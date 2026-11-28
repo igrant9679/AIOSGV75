@@ -82,4 +82,15 @@ assert.equal(pickLocalMachine([home, lm({ host: "a" })], ["a"]), null, "skipped 
 assert.equal(pickLocalMachine([home, lm({ host: "a", accepts: "off" }), lm({ host: "b", online: false })]), null);
 assert.equal(pickLocalMachine([home, lm({ host: "a", memory: undefined })]).host, "a", "unknown memory is not a reason to skip (rule 31)");
 assert.equal(pickLocalMachine([home, lm({ host: "a", localFits: false }), lm({ host: "b", via: "vault" })]).host, "b", "a machine that says its model won't fit in memory now is skipped");
+// 17. a run pinned to one login: only machines signed in to it, the run's own machine included
+const acc = (a) => [{ ...sub("claude", "ok", 40), account: a }, sub("codex", "ok", 40)];
+const pinA = { tools: ["claude", "codex"], pinned: false, accounts: { claude: "aaaaaaaaaaaa" } };
+p = placeTask([M({ ...home, subs: acc("bbbbbbbbbbbb") }), M({ ...legion, subs: acc("aaaaaaaaaaaa"), busy: 1 })], pinA);
+assert.equal(p.host, "legion", "the home machine is on another login, so the pinned tool goes to the one that matches");
+assert.equal(p.tool, "claude");
+assert.equal(blockedReason(M({ ...home, subs: acc("bbbbbbbbbbbb") }), pinA, "claude"), "signed in to a different account");
+assert.equal(blockedReason(M({ ...home, subs: all }), pinA, "claude"), "not signed in to the chosen account");
+assert.equal(blockedReason(M({ ...home, subs: acc("bbbbbbbbbbbb") }), pinA, "codex"), null, "a tool without a pin is not affected");
+p = placeTask([M({ ...home, subs: acc("bbbbbbbbbbbb") }), M({ ...legion, subs: acc("cccccccccccc") })], { ...pinA, tools: ["claude"] });
+assert.equal(p, null, "nobody on that login: not placed anywhere rather than on the wrong account");
 console.log("all placement tests passed");

@@ -10,6 +10,7 @@ import type { RecordRow } from "@/lib/runLessons";
 import { workerLabel } from "@/lib/sessionTools";
 import { useHub, HubError, Chip, ago } from "./common";
 import { SmallButton } from "./SessionPanel";
+import AccountPin from "./AccountPin";
 
 /**
  * Runs — hand over a project; it is planned into tasks, each task is done by a
@@ -171,7 +172,7 @@ function RunCard({ run, host, reload }: { run: Run; host: string; reload: () => 
           <p className="truncate text-sm font-semibold text-ink">{run.title}</p>
           <p className="truncate font-mono text-[10px] text-ink-faint">
             {run.hostLabel} · {run.folder === "~" ? "home folder" : run.folder} · {run.allowEdit ? "may edit files" : "answer-only"}
-            {run.spread ? " · spreads to other machines" : ""} · started {ago(run.createdAt)} ago
+            {run.spread ? " · spreads to other machines" : ""}{run.accounts ? " · kept on one account" : ""} · started {ago(run.createdAt)} ago
             {run.driver !== host ? ` · advanced by ${run.driverLabel}` : ""}
           </p>
         </button>
@@ -414,6 +415,7 @@ export default function RunsSection() {
   const [planner, setPlanner] = useState<"auto" | "claude" | "hermes" | "codex">("auto");
   const [allowEdit, setAllowEdit] = useState(false);
   const [spread, setSpread] = useState(true);
+  const [accounts, setAccounts] = useState<Record<string, string>>({});
   const [branch, setBranch] = useState(true);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
@@ -426,7 +428,7 @@ export default function RunsSection() {
     }
     setBusy(true);
     setMsg(null);
-    const r = await post({ action: "create", brief, host: chosen?.host, folder: chosen?.folder, project: chosen?.project, planner, allowEdit, spread, branch });
+    const r = await post({ action: "create", brief, host: chosen?.host, folder: chosen?.folder, project: chosen?.project, planner, allowEdit, spread, branch, accounts });
     setBusy(false);
     if (r.error) setMsg({ text: r.error, ok: false });
     else {
@@ -490,6 +492,9 @@ export default function RunsSection() {
               <input type="checkbox" checked={spread} onChange={(e) => setSpread(e.target.checked)} />
               Spread over my computers
             </label>
+            <span className="pl-2 font-mono text-[10px] text-ink-dim">
+              <AccountPin label="Keep on" value={accounts} onChange={setAccounts} />
+            </span>
             {allowEdit && chosen && chosen.folder !== "~" && chosen.host === hub?.host && (
               <label
                 className="flex cursor-pointer items-center gap-1.5 pl-2 font-mono text-[10px] text-ink-dim"

@@ -21,7 +21,7 @@ export async function GET() {
  * Nothing here advances a run: that is the driver machine's tick (lib/runs.ts).
  */
 export async function POST(request: Request) {
-  let b: { action?: string; id?: string; brief?: string; title?: string; host?: string; folder?: string; project?: string; planner?: string; allowEdit?: boolean; spread?: boolean; branch?: boolean };
+  let b: { accounts?: Record<string, string>; action?: string; id?: string; brief?: string; title?: string; host?: string; folder?: string; project?: string; planner?: string; allowEdit?: boolean; spread?: boolean; branch?: boolean };
   try {
     b = await request.json();
   } catch {
@@ -41,6 +41,7 @@ export async function POST(request: Request) {
           allowEdit: b.allowEdit === true,
           spread: b.spread === true,
           branch: b.branch !== false,
+          accounts: b.accounts && typeof b.accounts === "object" ? (b.accounts as Record<string, string>) : undefined,
         });
         return Response.json({ ok: true, run });
       }

@@ -85,6 +85,18 @@ export interface RepoTask {
 export interface WorkSettings {
   autoAssign: boolean;
   autoStart: boolean;
+  /** tool → account fingerprint (rule 51): Work uses that tool only on machines signed in to this login */
+  accounts?: Record<string, string>;
+}
+const cleanAccounts = (v: unknown): Record<string, string> | undefined => {
+  const out: Record<string, string> = {};
+  if (v && typeof v === "object") for (const [tool, fp] of Object.entries(v as Record<string, unknown>)) if (/^[a-z]{2,12}$/.test(tool) && typeof fp === "string" && /^[0-9a-f]{12}$/.test(fp)) out[tool] = fp;
+  return Object.keys(out).length ? out : undefined;
+};
+/** Places Work may use: one whose tool is pinned to another login is left out. */
+export function allowedPlaces<T extends { kind: string; tool?: string; account?: string }>(places: T[], accounts?: Record<string, string>): T[] {
+  if (!accounts) return places;
+  return places.filter((p) => p.kind !== "machine" || !p.tool || !accounts[p.tool] || p.account === accounts[p.tool]);
 }
 
 export interface Place {
@@ -101,6 +113,8 @@ export interface Place {
   folder: string;
   teammateId?: string;
   edit: boolean;
+  /** the login that tool is signed in to there (a fingerprint), when known */
+  account?: string;
 }
 
 const DATA = path.join(process.cwd(), "data");
@@ -149,7 +163,7 @@ const note = (t: RepoTask, what: string) => {
 export async function readWorkSettings(): Promise<WorkSettings> {
   try {
     const s = JSON.parse(await fsp.readFile(SETTINGS, "utf8"));
-    return { autoAssign: s.autoAssign !== false, autoStart: s.autoStart === true };
+    return { autoAssign: s.autoAssign !== false, autoStart: s.autoStart === true, accounts: cleanAccounts(s.accounts) };
   } catch {
     return { autoAssign: true, autoStart: false };
   }
@@ -157,7 +171,7 @@ export async function readWorkSettings(): Promise<WorkSettings> {
 
 export async function saveWorkSettings(v: Partial<WorkSettings>): Promise<WorkSettings> {
   const cur = await readWorkSettings();
-  const next = { autoAssign: typeof v.autoAssign === "boolean" ? v.autoAssign : cur.autoAssign, autoStart: typeof v.autoStart === "boolean" ? v.autoStart : cur.autoStart };
+  const next: WorkSettings = { autoAssign: typeof v.autoAssign === "boolean" ? v.autoAssign : cur.autoAssign, autoStart: typeof v.autoStart === "boolean" ? v.autoStart : cur.autoStart, accounts: v.accounts !== undefined ? cleanAccounts(v.accounts) : cur.accounts };
   await fsp.mkdir(DATA, { recursive: true });
   await fsp.writeFile(SETTINGS, JSON.stringify(next, null, 2), "utf8");
   return next;
@@ -289,7 +303,7 @@ export async function fleetPlaces(): Promise<Map<string, Place[]>> {
     const repo = localRemote(f, cache);
     if (!repo) continue;
     folderRepo.set(`${me()}|${f}`, repo);
-    for (const t of localTools) add(repo, { kind: "machine", key: `${me()}|${t.tool}${t.agent ? `:${t.agent}` : ""}|${f}`, label: `${myLabel} · ${t.agentLabel ?? toolName(t.tool)}`, host: me(), hostLabel: myLabel, local: true, lan: true, tool: t.tool, agent: t.agent, agentLabel: t.agentLabel, folder: f, edit: true });
+    for (const t of localTools) add(repo, { kind: "machine", key: `${me()}|${t.tool}${t.agent ? `:${t.agent}` : ""}|${f}`, label: `${myLabel} · ${t.agentLabel ?? toolName(t.tool)}`, host: me(), hostLabel: myLabel, local: true, lan: true, tool: t.tool, agent: t.agent, agentLabel: t.agentLabel, folder: f, edit: true, account: snap.subscriptions.find((x) => x.tool === t.tool)?.account });
   }
   try {
     fs.mkdirSync(DATA, { recursive: true });
@@ -310,7 +324,7 @@ export async function fleetPlaces(): Promise<Map<string, Place[]>> {
         const name = repo.split("/")[1];
         if (!names.split("|").includes(name)) continue;
         folderRepo.set(`${m.host}|${folder}`, repo);
-        for (const t of tools) add(repo, { kind: "machine", key: `${m.host}|${t.tool}${t.agent ? `:${t.agent}` : ""}|${folder}`, label: `${m.label} · ${t.agentLabel ?? toolName(t.tool)}`, host: m.host, hostLabel: m.label, local: false, lan: m.via === "lan", tool: t.tool, agent: t.agent, agentLabel: t.agentLabel, folder, edit: m.acceptsReplies === "edit" });
+        for (const t of tools) add(repo, { kind: "machine", key: `${m.host}|${t.tool}${t.agent ? `:${t.agent}` : ""}|${folder}`, label: `${m.label} · ${t.agentLabel ?? toolName(t.tool)}`, host: m.host, hostLabel: m.label, local: false, lan: m.via === "lan", tool: t.tool, agent: t.agent, agentLabel: t.agentLabel, folder, account: m.subscriptions.find((x) => x.tool === t.tool)?.account, edit: m.acceptsReplies === "edit" });
       }
     }
   }
@@ -344,13 +358,14 @@ function placeToAssignee(p: Place): Assignee {
 export async function autoAssign(): Promise<{ me: number; ai: number; nobody: number }> {
   await loadRepoNames();
   const places = await fleetPlaces();
+  const pins = (await readWorkSettings()).accounts;
   return mutate((tasks) => {
     const counts = { me: 0, ai: 0, nobody: 0 };
     for (const t of tasks) {
       const mine = t.assignee.kind === "none" || t.assignedBy === "auto";
       if (!mine || ["done", "dismissed", "doing", "review"].includes(t.status)) continue;
       const before = assigneeLabel(t.assignee);
-      const ps = places.get(t.repo.toLowerCase()) ?? [];
+      const ps = allowedPlaces(places.get(t.repo.toLowerCase()) ?? [], pins);
       const s = suggestAssignee({ title: t.title, owner: t.owner, sourceKind: t.source.kind }, ps.length > 0);
       if (s.who === "owner") {
         t.assignee = { kind: "me" };
@@ -383,6 +398,7 @@ export async function autoAssign(): Promise<{ me: number; ai: number; nobody: nu
 export async function smartAssign(): Promise<{ changed: number; asked: number; error?: string }> {
   await loadRepoNames();
   const places = await fleetPlaces();
+  const pins = (await readWorkSettings()).accounts;
   const tasks = (await readTasks()).filter((t) => (t.assignee.kind === "none" || t.assignedBy === "auto") && !["done", "dismissed", "doing", "review"].includes(t.status)).slice(0, 60);
   if (!tasks.length) return { changed: 0, asked: 0 };
   const prompt = [
@@ -407,7 +423,7 @@ export async function smartAssign(): Promise<{ changed: number; asked: number; e
       let next: Assignee | null = null;
       if (v.who === "owner") next = { kind: "me" };
       else {
-        const ps = places.get(t.repo.toLowerCase()) ?? [];
+        const ps = allowedPlaces(places.get(t.repo.toLowerCase()) ?? [], pins);
         // hard work to Claude Code, easy/standard may go to Codex when that's where it fits best
         const prefer = v.level === "hard" ? ps.filter((p) => p.kind === "teammate" || p.tool === "claude") : ps;
         const best = pickPlace(prefer.length ? prefer : ps);
@@ -488,6 +504,14 @@ export async function startTask(id: string): Promise<RepoTask> {
     job = { id: sys.jobId, via: "team", startedAt: Date.now() };
   } else if (t.assignee.kind === "machine") {
     const a = t.assignee;
+    // Work pinned to one login for this tool: the machine must be signed in to it now
+    const pin = (await readWorkSettings()).accounts?.[a.tool];
+    if (pin) {
+      const snap = await sessionsSnapshot();
+      const subs = a.host === me() ? snap.subscriptions : ((await mergeRemoteSessions(snap.sessions)).remote.find((r) => r.host === a.host)?.subscriptions ?? []);
+      const has = subs.find((x) => x.tool === a.tool)?.account;
+      if (has !== pin) throw new Error(`Work keeps ${toolName(a.tool)} on one account, and ${a.hostLabel} is ${has ? "signed in to a different one" : "not signed in to it"}. Assign the task to a machine on that account, or change the choice in Work.`);
+    }
     let stale: string | undefined;
     if (a.host === me() && a.folder !== "~") {
       const fr = freshenFolder(a.folder);

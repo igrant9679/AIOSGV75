@@ -33,7 +33,7 @@ export const maxDuration = 120;
  * POST { action: "smart-assign" }             ask Claude (no tools) about the unclear ones
  * POST { action: "update", id, assignee?, status?, access?, notes? }
  * POST { action: "start", id } | { action: "start-all" }
- * POST { action: "settings", autoAssign?, autoStart? }
+ * POST { action: "settings", autoAssign?, autoStart?, accounts? }   accounts: { tool: fingerprint } keeps a tool on one login ({} = any)
  * LevelUp (lib/levelup.ts, rule 46):
  * POST { action: "levelup-connect", url, key } | { action: "levelup-disconnect" } | { action: "levelup-sync" }
  * POST { action: "approve", id }               a LevelUp hand-off: approve it here
@@ -55,7 +55,7 @@ export async function GET(req: Request) {
 const STATUSES: TaskStatus[] = ["inbox", "todo", "doing", "review", "done", "dismissed"];
 
 export async function POST(req: Request) {
-  let b: { action?: string; id?: string; assignee?: Assignee; status?: string; access?: string; notes?: string; autoAssign?: boolean; autoStart?: boolean; url?: string; key?: string; repo?: string; area?: string | null; place?: { host: string; hostLabel: string; folder: string; tool: string; agent?: string; agentLabel?: string } | null; clients?: string[] };
+  let b: { action?: string; id?: string; assignee?: Assignee; status?: string; access?: string; notes?: string; autoAssign?: boolean; autoStart?: boolean; accounts?: Record<string, string>; url?: string; key?: string; repo?: string; area?: string | null; place?: { host: string; hostLabel: string; folder: string; tool: string; agent?: string; agentLabel?: string } | null; clients?: string[] };
   try {
     b = await req.json();
   } catch {
@@ -103,7 +103,7 @@ export async function POST(req: Request) {
       case "start-all":
         return Response.json(await startAllAssigned());
       case "settings":
-        return Response.json({ settings: await saveWorkSettings({ autoAssign: b.autoAssign, autoStart: b.autoStart }) });
+        return Response.json({ settings: await saveWorkSettings({ autoAssign: b.autoAssign, autoStart: b.autoStart, accounts: b.accounts }) });
       case "levelup-connect":
         if (!b.url || !b.key) throw new Error("Paste LevelUp's address and the key from LevelUp's Fleet panel.");
         return Response.json(await connectLevelup(b.url, b.key));

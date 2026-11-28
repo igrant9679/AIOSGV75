@@ -496,6 +496,11 @@ pm: it works in Claude Code's
     its fingerprint (rule 34; Gemini's is a hash of the CLI's active Google address, read alone), has its own
     limit, and can be named by the owner (Cluster/account-names.json, `accountsFrom`). `rankMachines` takes
     `account` to keep a job on one login's machines; the Hub's Agent mode and a fleet agent can pick one.
+    Work and project runs pin per TOOL ({ tool: fingerprint }): Work's setting (`accounts` in
+    repo-tasks-settings.json) limits automatic assigning to machines on that login (`allowedPlaces`) and
+    `startTask` refuses a machine that isn't on it; a run's `accounts` is checked by `blockedReason`
+    (lib/runPlacement.ts, tested) on every machine INCLUDING the run's own, and creating a run refuses a
+    home machine on another Claude account, because the no-placement fallback is Claude on that machine.
 52. **A tool is a form that becomes a prompt.** lib/toolsLibrary.ts: built-in and owner-made tools
     (vault Cluster/tools.json; `fillTool`, lib/toolRules.ts, scripts/test-tools.mjs) are answered by a model
     with no tools of its own; a Claude skill runs as an answer-only Claude Code session on this machine.

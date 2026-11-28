@@ -193,6 +193,8 @@ export interface Run {
   spread?: boolean;
   /** work on a git branch of its own when the folder allows it (phase 5) */
   branch?: boolean;
+  /** tool → account fingerprint (rule 51): with one set, that tool's tasks run only on machines signed in to it */
+  accounts?: Record<string, string>;
   /** the branch, once made */
   git?: RunGit;
   /** why there is no branch, or where the work ended up */
@@ -418,6 +420,8 @@ export interface CreateInput {
   allowEdit?: boolean;
   spread?: boolean;
   branch?: boolean;
+  /** tool → account fingerprint: keep that tool on one login */
+  accounts?: Record<string, string>;
 }
 
 export async function createRun(input: CreateInput): Promise<Run> {
@@ -446,6 +450,15 @@ export async function createRun(input: CreateInput): Promise<Run> {
     if (allowEdit && m.acceptsReplies !== "edit") throw new Error(`${m.label} only allows answers from other machines, so tasks there can't edit files.`);
   }
 
+  // A pin to one login: the run's own machine must be on it, because tasks that edit files stay there.
+  const accounts: Record<string, string> = {};
+  for (const [tool, fp] of Object.entries(input.accounts ?? {})) if (/^[a-z]{2,12}$/.test(tool) && /^[0-9a-f]{12}$/.test(String(fp))) accounts[tool] = String(fp);
+  const homeSubs = host === me() ? snap.subscriptions : (remote.find((r) => r.host === host)?.subscriptions ?? []);
+  for (const [tool, fp] of Object.entries(accounts)) {
+    const has = homeSubs.find((s) => s.tool === tool)?.account;
+    if (tool === "claude" && has !== fp) throw new Error(`${hostLabel} is ${has ? "signed in to a different Claude account" : "not signed in to that Claude account"}. Pick a machine on the account you chose, or clear the choice.`);
+  }
+
   // Checks are evidence about files, run by this machine: only when tasks may edit, and the run works here.
   const checks = allowEdit && host === me() && folder !== "~" ? (await readChecks(folder)).map((c) => c.name) : [];
   const title = (input.title?.trim() || brief.split(/\r?\n/)[0]).replace(/\s+/g, " ").slice(0, 90);
@@ -466,6 +479,7 @@ export async function createRun(input: CreateInput): Promise<Run> {
     planner,
     allowEdit,
     spread: input.spread === true,
+    accounts: Object.keys(accounts).length ? accounts : undefined,
     // a branch is made on this machine, in a real folder, for a run whose tasks may edit files
     branch: allowEdit && host === me() && folder !== "~" && input.branch !== false,
     checks,
@@ -769,7 +783,7 @@ async function chooseWorker(run: Run, t: RunTask, machines: PlacementMachine[], 
   const hermesBlind = t.access === "answer" && !!t.readsFolder;
   const order: SessionTool[] = t.workTier === "routine" ? (hermesBlind ? ["codex", "claude"] : ["hermes", "codex", "claude"]) : t.workTier === "standard" ? ["codex", "claude"] : ["claude", "codex"];
   const pinned = !run.spread || t.access === "edit" || (t.checks ?? []).length > 0;
-  const place = placeTask(machines, { tools: order, pinned, avoid: t.avoid }) ?? { tool: "claude" as SessionTool, host: run.host, label: run.hostLabel, folder: run.folder, home: true, why: "on the run's machine", skipped: order.filter((x) => x !== "claude") };
+  const place = placeTask(machines, { tools: order, pinned, avoid: t.avoid, accounts: run.accounts }) ?? { tool: "claude" as SessionTool, host: run.host, label: run.hostLabel, folder: run.folder, home: true, why: "on the run's machine", skipped: order.filter((x) => x !== "claude") };
   const tool = place.tool;
   const where = { host: place.host, hostLabel: place.label, folder: place.folder };
   const note = place.skipped.length ? ` (${place.skipped.map(toolLabel).join(", ")} not available${run.spread ? "" : " there"})` : "";

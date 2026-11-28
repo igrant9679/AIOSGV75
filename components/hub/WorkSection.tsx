@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import AccountPin from "./AccountPin";
 import Panel from "../ui/Panel";
 import Markdown from "../Markdown";
 import { ACCENTS, type Accent } from "@/lib/accents";
@@ -164,6 +165,7 @@ export default function WorkSection() {
               <label className="flex cursor-pointer items-center gap-1" title="Starts one assigned task at a time (two at most running), never while the fleet is paused. Answer-only unless a task is set to allow edits.">
                 <input type="checkbox" checked={view.settings.autoStart} onChange={(e) => void act("set", { action: "settings", autoStart: e.target.checked }, () => "Saved.")} /> start assigned tasks automatically
               </label>
+              <AccountPin label="Keep Work on" value={view.settings.accounts} onChange={(accounts) => void act("set", { action: "settings", accounts }, () => "Saved. Automatic assigning now uses only machines on that account, and a task assigned to another one won't start.")} />
             </div>
           )}
           <HomeBar home={view?.home ?? null} act={act} busy={busy} />

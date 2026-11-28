@@ -64,6 +64,8 @@ export interface PlacementTask {
   pinned: boolean;
   /** machines that failed to pick this task up before */
   avoid?: string[];
+  /** tool → account fingerprint: with one set, that tool runs only on machines signed in to it (rule 51) */
+  accounts?: Record<string, string>;
 }
 
 export interface Placement {
@@ -97,6 +99,12 @@ export function blockedReason(m: PlacementMachine, task: PlacementTask, tool: Se
   if (task.pinned && !m.home) return "the task stays on the run's machine";
   if (!m.online) return "offline";
   if (!toolUsable(m, tool)) return `${tool} is not available there`;
+  // a pin to one login holds on every machine, the run's own included
+  const want = task.accounts?.[tool];
+  if (want) {
+    const has = m.subs.find((s) => s.tool === tool)?.account;
+    if (has !== want) return has ? "signed in to a different account" : "not signed in to the chosen account";
+  }
   if (m.home) return null; // the run's own machine was accepted when the run was created
   if ((task.avoid ?? []).includes(m.host)) return "did not pick it up last time";
   if (m.accepts === "off") return "does not accept work from other machines";

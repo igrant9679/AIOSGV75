@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "27 November 2026",
-  version: "3.4",
+  version: "3.5",
 };
 
 const SUMMARY = [
@@ -58,6 +58,8 @@ const SECTIONS = [
       { name: "Abacus AI: its models and its coding agent", date: "28 Nov", what: "Abacus.AI is a one-pick provider in Settings (170+ models through one address; your key is saved on Raider18 and Legion7 and answered a test in under two seconds). Its coding agent, which comes with Abacus AI Desktop, is now a fleet tool like Claude Code and Codex: start it from the Hub, give it to an agent, reply into its sessions. Tested on Raider18: a new session, then a reply that remembered the first message. Its account is tracked under Connections. Both spend your Pro plan's monthly credits (a one-line test used 5.58), so nothing uses them unless you pick them." },
       { name: "LevelUp: a Studio look and a redrawn Fleet panel", date: "28 Nov", what: "LevelUp (build 296, live) has a Studio look that matches Mission Control: one violet accent, the same typeface, flat panels, a quiet menu, plain page titles, in light and dark. It is a switch (LevelUp Settings, Appearance, Studio look), off unless you turn it on. LevelUp's Fleet panel now shows four numbers, tabs, and what is waiting on you grouped by repository with search and the next step for each item. LevelUp is connected: Mission Control on Legion7 checks in." },
       { name: "One Abacus login on two machines counts as one account", date: "28 Nov", what: "Raider18 and Legion7 showed as two Abacus accounts although both use the same login. Mission Control now identifies the Abacus account by the login itself, so they count as one under Connections and for pinning." },
+      { name: "Work and project runs can be kept on one account", date: "28 Nov", what: "Work has a Keep Work on choice per tool (shown when your fleet has more than one login for it): automatic assigning then uses only machines on that login, and a task assigned to a machine on another login won't start. A new project run has the same choice, and its tasks then go only to machines signed in to it." },
+      { name: "The usip tasks moved from Raider18 to Legion7", date: "28 Nov", what: "Raider18 is usually off and was the only machine with the usip repository, so its 18 waiting tasks could not run. Legion7 now has a fresh copy of the repository from GitHub and those 18 tasks are assigned to it. One task with a finished result waiting for your review stayed where it is." },
       { name: "Mixed accounts across the fleet", date: "28 Nov", what: "Several logins of the same tool can run side by side: today two Claude accounts (Max on four machines, Team on two) and two ChatGPT accounts. Each has its own limit, so one at its limit doesn't stop the others. Connections → Accounts lists every login with its machines and lets you name it; the Hub's Agent mode and each agent can choose an account so the work stays on that login. Gemini sign-ins are now tracked too. The earlier logo (the orbital emblem) is back, in the sidebar and on the Hub." },
       { name: "Connections and Subscriptions", date: "28 Nov", what: "Every AI sign-in by machine with its plan and usage, the services (vault, GitHub, Telegram, LevelUp, Work home), extra models, and a subscriptions list: monthly cost, renewal date and what each plan is doing right now." },
       { name: "Modules, with LevelUp as its own page", date: "28 Nov", what: "Switch LevelUp, GitHub, Studio and content, Arena and evals, JARVIS, Hermes Lab, and Graph / journal / goals off or on for every machine. Off hides the pages and stops any background checking; nothing is deleted. LevelUp has its own page: connect, approve, follow, review, by area." },
@@ -177,6 +179,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "28 Nov 2026", change: "3.5: Work and runs can be kept on one account; 18 usip tasks moved to Legion7." },
   { date: "28 Nov 2026", change: "3.4: LevelUp's Studio look and Fleet panel; LevelUp connected; one Abacus login counts as one account." },
   { date: "28 Nov 2026", change: "3.3: Abacus AI's coding agent is a fleet tool; its key and CLI are set up (done)." },
   { date: "28 Nov 2026", change: "3.2: Abacus.AI added as a provider preset; waiting item for its key and CLI." },
