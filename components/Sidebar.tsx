@@ -192,10 +192,11 @@ export default function Sidebar() {
   const items = (
     <>
       <Link href="/" className="sb-brand items-center gap-2.5 px-2 pb-2 pt-1">
-        <Emblem size={34} />
+        <Emblem size={46} />
         <span className="min-w-0">
-          <span className="block truncate text-[13px] font-semibold text-ink">{brandName}</span>
-          <span className="block truncate text-[11px] text-ink-faint">{system?.hostname ?? ""}</span>
+          <span className="block truncate text-[14px] font-bold leading-tight text-ink">{brandName}</span>
+          <span className="block truncate text-[11px] font-semibold leading-tight text-ink-dim">AI Control Center</span>
+          <span className="block truncate text-[10px] leading-tight text-ink-faint">{system?.hostname ?? ""}</span>
         </span>
       </Link>
       {arrangeGroups(["brain", "agents", "workspace"], menu).map((gid, gi) => {

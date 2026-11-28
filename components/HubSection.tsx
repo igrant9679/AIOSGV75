@@ -160,7 +160,7 @@ export default function HubSection() {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-3 pt-2">
-        <Emblem size={44} glow />
+        <Emblem size={54} glow />
         <h2 className="text-2xl font-bold tracking-tight text-ink">Welcome back{first ? `, ${first}` : ""}</h2>
         <span className="flex-1" />
         {c && c.waiting > 0 && (
