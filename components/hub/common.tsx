@@ -33,6 +33,7 @@ export function useHub(intervalMs = 15_000) {
 
 export const SOURCE_META: Record<ActivitySource | "kimi" | "gemini", { label: string; accent: Accent }> = {
   gemini: { label: "Gemini", accent: "cyan" },
+  abacus: { label: "Abacus", accent: "magenta" },
   claude: { label: "Claude", accent: "violet" },
   codex: { label: "Codex", accent: "lime" },
   hermes: { label: "Hermes", accent: "amber" },

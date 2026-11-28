@@ -1171,6 +1171,25 @@ async function runTool(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Partial
     return done({ status: "done", reply, resultKey: sid ? `hermes:${sid}` : job.key });
   }
 
+  if (job.tool === "abacus") {
+    // `abacusai -p --output-format json`: the prompt on stdin, one JSON result line on stdout. What it may
+    // do is its permission mode: "plan" reads and answers without changing anything; "auto" lets it work.
+    const { abacusBin, parseAbacusResult } = await import("./abacusSessions");
+    const bin = abacusBin();
+    if (!bin) return done({ status: "error", error: "Abacus AI's CLI isn't installed on this machine (install Abacus AI Desktop, then run `abacusai auth login`)." });
+    const args = ["-p", "--output-format", "json", "--permission-mode", job.access === "edit" ? "auto" : "plan"];
+    if (job.model) args.push("--model", job.model);
+    if (job.mode === "reply") args.push("--resume", job.sessionId!);
+    const r = await runCli(bin, args, cwd, job.prompt, setPid, undefined, { MC_JOB_ID: job.id }, false);
+    const cur = (await listJobs()).find((x) => x.id === job.id);
+    if (cur && !isActive(cur)) return {};
+    const out = parseAbacusResult(r.out);
+    if (r.timedOut) return done({ status: "error", error: "Stopped after 20 minutes.", reply: out.reply });
+    if (out.error || (r.code !== 0 && !out.reply)) return done({ status: "error", error: (out.error || r.err.trim() || r.out.trim() || `abacusai exited with code ${r.code}`).slice(-800) });
+    if (!out.reply) return done({ status: "error", error: "Abacus finished without writing a reply." });
+    return done({ status: "done", reply: out.reply, resultKey: out.sessionId ? `abacus:${out.sessionId}` : job.key });
+  }
+
   // Codex
   const outFile = path.join(os.tmpdir(), `mc-codex-${job.id}.txt`);
   const args = ["exec"];

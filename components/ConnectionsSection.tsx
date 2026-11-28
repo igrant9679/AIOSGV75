@@ -7,7 +7,7 @@ import Link from "next/link";
 
 type Any = any;
 interface Sub { id: string; name: string; plan?: string; tool?: string; monthly: number; renewDay?: number; note?: string }
-const TOOL: Record<string, string> = { claude: "Claude", codex: "ChatGPT / Codex", gemini: "Gemini", hermes: "Hermes", kimi: "Kimi", other: "Other" };
+const TOOL: Record<string, string> = { claude: "Claude", codex: "ChatGPT / Codex", gemini: "Gemini", abacus: "Abacus AI", hermes: "Hermes", kimi: "Kimi", other: "Other" };
 const field = "rounded-lg border border-line bg-transparent px-2.5 py-1.5 text-[13px] text-ink outline-none";
 const ghost = "cursor-pointer rounded-lg border border-line px-3 py-1.5 text-[12px] text-ink-dim";
 const money = (n: number) => `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

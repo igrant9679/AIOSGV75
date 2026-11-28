@@ -43,7 +43,7 @@ interface ClusterView {
   nodes: ClusterNode[];
 }
 
-const TOOLS: SubscriptionMeter["tool"][] = ["claude", "codex", "gemini", "hermes", "kimi"];
+const TOOLS: SubscriptionMeter["tool"][] = ["claude", "codex", "gemini", "abacus", "hermes", "kimi"];
 
 /**
  * Fleet — machines × subscriptions. This machine's cells are live (read from

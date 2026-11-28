@@ -50,7 +50,7 @@ export async function saveSubscription(raw: Any): Promise<Subscription[]> {
     id: typeof raw?.id === "string" && raw.id ? raw.id : `sub-${Date.now().toString(36)}`,
     name,
     plan: String(raw?.plan ?? "").trim().slice(0, 40) || undefined,
-    tool: ["claude", "codex", "gemini", "hermes", "kimi", "other"].includes(raw?.tool) ? raw.tool : undefined,
+    tool: ["claude", "codex", "gemini", "abacus", "hermes", "kimi", "other"].includes(raw?.tool) ? raw.tool : undefined,
     monthly,
     renewDay: Number.isInteger(day) && day >= 1 && day <= 31 ? day : undefined,
     note: String(raw?.note ?? "").trim().slice(0, 200) || undefined,
@@ -106,7 +106,7 @@ export function accountsFrom(machines: Any[], names: Record<string, string> = {}
       let a = map.get(key);
       if (!a) {
         count[s.tool] = (count[s.tool] ?? 0) + 1;
-        a = { key, tool: s.tool, account: s.account, name: names[key] || s.accountLabel || `${s.plan ?? "Account"} ${count[s.tool] > 1 ? `(${count[s.tool]})` : ""}`.trim(), plan: s.plan, machines: [], limited: [] };
+        a = { key, tool: s.tool, account: s.account, name: names[key] || s.accountLabel || `${s.plan ?? ({ abacus: "Abacus AI", gemini: "Gemini", claude: "Claude", codex: "ChatGPT" } as Record<string, string>)[s.tool] ?? "Account"} ${count[s.tool] > 1 ? `(${count[s.tool]})` : ""}`.trim(), plan: s.plan, machines: [], limited: [] };
         map.set(key, a);
       }
       a.machines.push(m.label);
@@ -135,7 +135,7 @@ export async function connectionsView(): Promise<Any> {
   const home = (await import("./workHome")).readWorkHome();
   const vaultOk = await vaultAvailable();
   const bot = telegramTransport() === "bot";
-  const tools = ["claude", "codex", "gemini", "hermes", "kimi"];
+  const tools = ["claude", "codex", "gemini", "abacus", "hermes", "kimi"];
   const signins = tools
     .map((tool) => ({
       tool,

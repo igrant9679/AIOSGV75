@@ -14,7 +14,7 @@
  * execute() in lib/sessionActions.ts that runs it. Nothing else should need to
  * know the tool exists.
  */
-export type SessionTool = "claude" | "codex" | "hermes" | "acp";
+export type SessionTool = "claude" | "codex" | "hermes" | "abacus" | "acp";
 
 export interface SessionToolInfo {
   id: SessionTool;
@@ -67,6 +67,18 @@ export const SESSION_TOOLS: Record<SessionTool, SessionToolInfo> = {
     runsOn: "Hermes sign-in",
     resume: (id) => `hermes --resume ${id}`,
     cli: "hermes",
+    canFork: false,
+    canMove: false,
+    hasLiveStatus: false,
+  },
+  // Abacus AI's command-line agent (lib/abacusSessions.ts). Paid from the plan's monthly credits.
+  abacus: {
+    id: "abacus",
+    label: "Abacus AI",
+    short: "Abacus",
+    runsOn: "Abacus plan credits",
+    resume: (id) => `abacusai --resume ${id}`,
+    cli: "abacusai",
     canFork: false,
     canMove: false,
     hasLiveStatus: false,

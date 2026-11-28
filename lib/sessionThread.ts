@@ -257,7 +257,13 @@ function hermesThread(id: string): ThreadEntry[] {
 /** Full thread of a session on THIS machine; null when it isn't here. `limit` keeps the newest entries. */
 export async function readThread(s: Pick<SessionSummary, "key" | "tool">, limit = 600): Promise<Thread | null> {
   let all: ThreadEntry[];
-  if (s.tool === "hermes") {
+  if (s.tool === "abacus") {
+    // Abacus keeps the messages itself: what is on disk is each turn's prompt
+    const { abacusSessions } = await import("./abacusSessions");
+    const a = abacusSessions().find((x) => x.id === s.key.slice("abacus:".length));
+    all = (a?.prompts ?? []).map((p, i) => ({ id: `ab-${i}`, kind: "user" as const, ts: p.at, text: p.text })) as ThreadEntry[];
+    if (a) all.push({ id: "ab-note", kind: "assistant", ts: a.updatedAt, text: `_Abacus keeps its replies on its own servers, so only your messages are shown here. Open it in a terminal to read the whole conversation: \`abacusai --resume ${a.id}\` (${a.credits} credits used so far)._` } as ThreadEntry);
+  } else if (s.tool === "hermes") {
     all = hermesThread(s.key.slice("hermes:".length));
     if (all.length === 0) return null;
   } else if (s.tool === "acp") {

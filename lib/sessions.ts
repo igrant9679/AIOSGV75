@@ -23,6 +23,7 @@ import {
 import { readNames } from "./sessionNaming";
 import type { SessionTool } from "./sessionTools";
 import { hermesInstalled, hermesSessions } from "./hermesSessions";
+import { abacusAccount, abacusBin, abacusCredits, abacusReady, abacusSessions } from "./abacusSessions";
 import { listAcpSessions } from "./acpStore";
 
 /**
@@ -779,6 +780,31 @@ export async function sessionsSnapshot(): Promise<SessionsSnapshot> {
     sessions.push({ ...rest, ...named, lastOpenedAt, hidden, host, status });
   }
 
+  // Abacus AI: one row per conversation file (lib/abacusSessions.ts). Its messages aren't on disk.
+  for (const a of abacusSessions()) {
+    const key = `abacus:${a.id}`;
+    const firstPrompt = cleanPrompt(a.firstPrompt) || undefined;
+    const base: CachedEntry["summary"] = {
+      key,
+      id: a.id,
+      tool: "abacus",
+      title: "",
+      cwd: a.cwd,
+      project: "",
+      startedAt: a.startedAt,
+      updatedAt: a.updatedAt,
+      userTurns: a.userTurns,
+      tokensIn: 0,
+      tokensOut: 0,
+      tokensCached: 0,
+      origin: "abacus_cli",
+      firstPrompt,
+      aiTitle: a.title,
+    };
+    const named = resolveNames(base, { override: names.sessions[key], job: jobTitle(firstPrompt, a.startedAt, jobs) });
+    sessions.push({ ...base, ...named, hidden: names.sessions[key]?.hidden || undefined, host, status: "ended" });
+  }
+
   // Hermes: one row per session from its own store. No indexing stubs — the query is the index.
   for (const h of hermesSessions()) {
     const key = `hermes:${h.id}`;
@@ -1057,6 +1083,21 @@ async function buildMeters(cache: CacheFile, foundTools: Set<SessionTool>): Prom
       tokens7d: used(D7),
       status: rows.length > 0 ? "unknown" : "not_set_up",
       note: rows.length > 0 ? "Tokens from Hermes's own session store. Hermes doesn't record its plan's limits." : "Hermes is installed, but has no sessions on this machine yet.",
+    });
+  }
+
+  // Abacus AI's CLI: signed in or not, which account, and the credits its conversations here used.
+  if (abacusBin()) {
+    const ready = abacusReady();
+    meters.push({
+      id: "abacus",
+      tool: "abacus",
+      label: "Abacus AI",
+      account: ready ? abacusAccount() : undefined,
+      tokens5h: 0,
+      tokens7d: 0,
+      status: ready ? "unknown" : "not_set_up",
+      note: ready ? `Paid from your Abacus plan's monthly credits: ${abacusCredits(24 * 3600e3)} used by sessions on this machine today, ${abacusCredits(7 * 24 * 3600e3)} in 7 days.` : "Installed, but not signed in: run `abacusai auth login`.",
     });
   }
 

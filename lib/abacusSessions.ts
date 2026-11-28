@@ -1,0 +1,115 @@
+import fs from "fs";
+import os from "os";
+import path from "path";
+import crypto from "crypto";
+
+/**
+ * Abacus AI's command-line agent (session tool "abacus", rule 54). It ships inside Abacus AI Desktop
+ * (C:\Program Files\AbacusAI\Desktop\resources\native\cli\win32-x64\abacusai.exe) or installs on its own
+ * (npm @abacus-ai/cli → `abacusai`), signs in with `abacusai auth login`, and runs unattended:
+ * `abacusai -p --output-format json [--resume <id>]` prints one JSON result line with `result`,
+ * `session_id` and `credits_used`. Runs are paid from the Abacus plan's monthly CREDITS, not an
+ * unlimited subscription (a one-line test cost 5.58), so nothing picks this tool on its own.
+ *
+ * Its conversations are files: ~/.abacusai/projects/<folder slug>/<id>.json holds the title, folder,
+ * times, credits and each turn's prompt label. The messages themselves are kept by Abacus, not on disk,
+ * so a thread here shows what was asked and Mission Control's own record of the answer.
+ */
+
+const HOME = os.homedir();
+const ROOT = path.join(HOME, ".abacusai");
+
+/** The program to run, or null when it isn't installed on this machine. */
+export function abacusBin(): string | null {
+  const env = process.env.ABACUS_BIN;
+  if (env && fs.existsSync(env)) return env;
+  const candidates =
+    process.platform === "win32"
+      ? [
+          path.join(process.env.ProgramFiles ?? "C:\\Program Files", "AbacusAI", "Desktop", "resources", "native", "cli", process.arch === "arm64" ? "win32-arm64" : "win32-x64", "abacusai.exe"),
+          path.join(process.env.APPDATA ?? "", "npm", "abacusai.cmd"),
+        ]
+      : ["/Applications/AbacusAI Desktop.app/Contents/Resources/native/cli/darwin-arm64/abacusai", "/Applications/AbacusAI Desktop.app/Contents/Resources/native/cli/darwin-x64/abacusai", path.join(HOME, ".local", "bin", "abacusai"), "/usr/local/bin/abacusai"];
+  return candidates.find((c) => c && fs.existsSync(c)) ?? null;
+}
+/** Installed AND signed in (it writes its account folder at sign-in). */
+export function abacusReady(): boolean {
+  return abacusBin() !== null && fs.existsSync(path.join(ROOT, "account", "owner"));
+}
+
+/** Which Abacus account, as a fingerprint (the owner file is itself an opaque id; hashed again like the others). */
+export function abacusAccount(): string | undefined {
+  try {
+    const id = fs.readFileSync(path.join(ROOT, "account", "owner"), "utf8").trim();
+    return id ? crypto.createHash("sha256").update(`mission-control:abacus:${id}`).digest("hex").slice(0, 12) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export interface AbacusSession { id: string; title: string; cwd: string; startedAt: number; updatedAt: number; userTurns: number; credits: number; firstPrompt: string; prompts: { at: number; text: string }[] }
+
+let cache: { at: number; rows: AbacusSession[] } | null = null;
+/** Its conversations on this machine, newest first (cached for 20 seconds). */
+export function abacusSessions(): AbacusSession[] {
+  if (cache && Date.now() - cache.at < 20_000) return cache.rows;
+  const rows: AbacusSession[] = [];
+  try {
+    const dir = path.join(ROOT, "projects");
+    for (const proj of fs.readdirSync(dir)) {
+      let files: string[] = [];
+      try {
+        files = fs.readdirSync(path.join(dir, proj)).filter((f) => /^[\w.-]+\.json$/.test(f));
+      } catch {
+        continue;
+      }
+      for (const f of files) {
+        try {
+          const j = JSON.parse(fs.readFileSync(path.join(dir, proj, f), "utf8"));
+          if (!j?.conversationId) continue;
+          const prompts = (Array.isArray(j.checkpoints) ? j.checkpoints : []).filter((c: { kind?: string; label?: string }) => c?.kind === "turn_start" && c.label).map((c: { createdAt?: string; label: string }) => ({ at: Date.parse(c.createdAt ?? "") || 0, text: String(c.label).slice(0, 4000) }));
+          rows.push({
+            id: String(j.conversationId),
+            title: String(j.title ?? "").slice(0, 200),
+            cwd: String(j.workspacePath ?? ""),
+            startedAt: Date.parse(j.createdAt) || 0,
+            updatedAt: Date.parse(j.updatedAt) || 0,
+            userTurns: Array.isArray(j.turns) ? j.turns.length : prompts.length,
+            credits: Number(j.creditsUsed) || 0,
+            firstPrompt: prompts[0]?.text ?? "",
+            prompts,
+          });
+        } catch {
+          /* a file being written */
+        }
+      }
+    }
+  } catch {
+    /* not installed */
+  }
+  rows.sort((a, b) => b.updatedAt - a.updatedAt);
+  cache = { at: Date.now(), rows: rows.slice(0, 400) };
+  return cache.rows;
+}
+
+/** Credits used by conversations touched in the last `ms` milliseconds. */
+export function abacusCredits(ms: number): number {
+  const since = Date.now() - ms;
+  return Math.round(abacusSessions().filter((s) => s.updatedAt >= since).reduce((a, s) => a + s.credits, 0) * 100) / 100;
+}
+
+/** What `-p --output-format json` printed: the last JSON line with type "result". */
+export function parseAbacusResult(stdout: string): { reply: string; sessionId?: string; credits?: number; error?: string } {
+  const lines = String(stdout ?? "").split(/\r?\n/).map((l) => l.trim()).filter((l) => l.startsWith("{"));
+  for (let i = lines.length - 1; i >= 0; i--) {
+    try {
+      const j = JSON.parse(lines[i]);
+      if (j?.type !== "result") continue;
+      const errs = Array.isArray(j.errors) ? j.errors.map((e: unknown) => (typeof e === "string" ? e : JSON.stringify(e))).join("; ") : "";
+      return { reply: String(j.result ?? ""), sessionId: typeof j.session_id === "string" ? j.session_id : undefined, credits: typeof j.credits_used === "number" ? j.credits_used : undefined, error: j.is_error ? errs || String(j.result ?? j.subtype ?? "failed") : undefined };
+    } catch {
+      /* not that line */
+    }
+  }
+  return { reply: "", error: undefined };
+}

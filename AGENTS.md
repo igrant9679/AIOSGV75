@@ -505,6 +505,16 @@ pm: it works in Claude Code's
     module's pages, `ModuleGate` (components/useModules.tsx) replaces the page with a way back, and its
     background duty checks `moduleOn` (LevelUp's tick, the daily GitHub report). LevelUp is a module with its
     own page (/levelup) over the same Work tasks. A new optional feature should be a module.
+54. **Abacus AI is a session tool paid in credits, so nothing chooses it by itself.** lib/abacusSessions.ts:
+    the CLI ships inside Abacus AI Desktop (`abacusBin` finds it; it is NOT on PATH) or installs alone, signs in
+    with `abacusai auth login` (the desktop app's sign-in doesn't count), and runs unattended as
+    `abacusai -p --output-format json [--resume <id>]`, the prompt on stdin, one JSON result line out
+    (`parseAbacusResult`, scripts/test-abacus.mjs). Answer-only = `--permission-mode plan`, edit = `auto`.
+    Conversations are files under ~/.abacusai/projects (title, folder, credits, each turn's prompt); the
+    replies stay on Abacus's servers, so a thread shows the prompts only. A one-line test cost 5.58 credits of
+    the plan's monthly allowance: it is offered where the owner picks a tool (Hub, Agents, sessions) and is
+    not in runs' tool order, the fallback ladder or Auto. Its API side (RouteLLM, a provider preset) is a
+    model added by key on each machine, also off for Auto unless opted in.
 
 ## Dev cycle (production server auto-starts at login)
 

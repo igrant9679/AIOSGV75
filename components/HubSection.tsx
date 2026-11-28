@@ -138,7 +138,7 @@ export default function HubSection() {
         const r = await post("/api/hub/sessions", { action: "new", host: pick.host, folder: pick.folder ?? "~", tool, prompt: q, access, model: tool === "claude" && tier !== "auto" ? TIER_MODEL[tier] : undefined });
         const job = r.job ?? r;
         if (r.error || job?.status === "error") throw new Error(r.error ?? job?.error ?? "It couldn't be started.");
-        push({ who: "mc", text: `Started on ${pick.label}${machine === "auto" ? ` (${pick.reasons.slice(0, 2).join(", ")})` : ""}.`, via: `${tool === "claude" ? "Claude Code" : tool} · ${access === "edit" ? "may change files" : "answer only"}`, job: { id: job.id, machine: pick.label, status: job.status } });
+        push({ who: "mc", text: `Started on ${pick.label}${machine === "auto" ? ` (${pick.reasons.slice(0, 2).join(", ")})` : ""}.`, via: `${tool === "claude" ? "Claude Code" : tool === "abacus" ? "Abacus AI" : tool} · ${access === "edit" ? "may change files" : "answer only"}`, job: { id: job.id, machine: pick.label, status: job.status } });
         void followJob(job.id);
       }
     } catch (e) {
@@ -262,7 +262,7 @@ export default function HubSection() {
           {route === "chat" && <Seg label="Engine" value={engine} options={chatEngines} onPick={setEngine} />}
           {route === "agent" && (
             <>
-              <Seg label="Tool" value={tool} options={[{ v: "claude", l: "Claude Code" }, { v: "codex", l: "Codex" }, { v: "hermes", l: "Hermes" }]} onPick={setTool} />
+              <Seg label="Tool" value={tool} options={[{ v: "claude", l: "Claude Code" }, { v: "codex", l: "Codex" }, { v: "hermes", l: "Hermes" }, { v: "abacus", l: "Abacus AI" }]} onPick={setTool} />
               <span className="flex items-center gap-2">
                 <span className="text-[12px] text-ink-faint">Machine</span>
                 <select value={machine} onChange={(e) => setMachine(e.target.value)} aria-label="Machine" className="h-8 rounded-lg border border-line bg-transparent px-2 text-[12px] text-ink">
