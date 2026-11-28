@@ -944,3 +944,34 @@ body {
 :root[data-shell="studio"] .page-hero p { color: var(--color-ink-dim) !important; font-family: var(--mc-font-ui); font-size: 13px; letter-spacing: 0; text-transform: none; white-space: normal; }
 :root[data-shell="studio"] .page-hero .hero-crumb, :root[data-shell="studio"] .page-hero .hero-art, :root[data-shell="studio"] .page-hero .hero-line { display: none !important; }
 :root[data-shell="studio"] .page-hero.hero-hidden { display: none; }
+
+/* ── Phones (rule 57): the Studio frame was drawn for a desk. Below 700px the top bar keeps its controls
+   as icons, any row of choices scrolls sideways inside itself instead of pushing the page wide, the
+   Hub's wiring diagram stacks, and wide tables scroll in their own box. ── */
+@media (max-width: 700px) {
+  :root[data-shell="studio"] main { padding: 0 0.85rem 5rem; }
+  .studio-bar { gap: 0.4rem; padding: 0.5rem 0; }
+  .studio-bar-title, .studio-kbd, .studio-seg-text { display: none; }
+  .studio-search { min-width: 5.5rem; flex: 1 1 auto; }
+  .studio-bar .studio-engines { display: none !important; }
+  .studio-search-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .studio-chip { padding: 0 0.55rem; white-space: nowrap; flex-shrink: 0; }
+  .studio-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; flex-shrink: 1; min-width: 0; }
+  .studio-seg::-webkit-scrollbar { display: none; }
+  .studio-bar .studio-seg { flex-shrink: 0; }
+  /* the office drawing keeps a readable size and scrolls sideways in its own box */
+  .office-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .office-svg { min-width: 860px; max-height: none !important; }
+  .studio-seg button { white-space: nowrap; flex-shrink: 0; }
+  .seg-row { max-width: 100%; min-width: 0; }
+  .hub-wire { grid-template-columns: 1fr !important; gap: 0.75rem !important; }
+  .hub-wire-lines { display: none; }
+  .hub-wire-col { height: auto !important; display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  :root[data-shell="studio"] main h2.text-2xl { font-size: 1.3rem; }
+  /* a grid cell is as wide as its widest word unless told otherwise: that is what pushed Tools and Overview off the screen */
+  main .grid > * { min-width: 0; }
+  main .panel { max-width: 100%; }
+  :root[data-shell="studio"] main table { display: block; max-width: 100%; overflow-x: auto; }
+  :root[data-shell="studio"] main pre { max-width: 100%; overflow-x: auto; }
+  :root[data-shell="studio"] main input, :root[data-shell="studio"] main select, :root[data-shell="studio"] main textarea { max-width: 100%; font-size: 16px; }
+}

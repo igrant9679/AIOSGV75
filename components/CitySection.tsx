@@ -36,6 +36,7 @@ export default function CitySection() {
     try {
       const v = localStorage.getItem("mc-city-view");
       if (v === "board" || v === "office") setView(v);
+      else if (window.innerWidth < 700) setView("board"); // a phone: the list reads better than a small drawing
     } catch {
       /* default */
     }
@@ -93,7 +94,7 @@ export default function CitySection() {
 
       {view === "office" ? (
         <div className="panel overflow-hidden p-3">
-          {board ? <Office board={board} onPick={setSel} sel={sel} /> : <p className="p-6 text-[13px] text-ink-faint">Loading the office…</p>}
+          {board ? <div className="office-wrap"><Office board={board} onPick={setSel} sel={sel} /></div> : <p className="p-6 text-[13px] text-ink-faint">Loading the office…</p>}
           {selected && (
             <div className="mx-auto max-w-xl pb-2">
               <Card item={selected} act={act} busy={busy} />
@@ -219,7 +220,7 @@ function Office({ board, onPick, sel }: { board: Board; onPick: (id: string | nu
     );
   };
   return (
-    <svg viewBox={`${minX} ${minY} ${maxX - minX} ${maxY - minY}`} className="w-full" style={{ maxHeight: "66vh" }} role="img" aria-label="The office: one room per machine">
+    <svg viewBox={`${minX} ${minY} ${maxX - minX} ${maxY - minY}`} className="office-svg w-full" style={{ maxHeight: "66vh" }} role="img" aria-label="The office: one room per machine">
       <style>{`.city-bob{animation:cityBob 1.6s ease-in-out infinite}.city-ping{animation:cityPing 1.2s ease-in-out infinite}@keyframes cityBob{50%{transform:translateY(-3px)}}@keyframes cityPing{50%{opacity:.25}}@media (prefers-reduced-motion: reduce){.city-bob,.city-ping{animation:none}}`}</style>
       {/* the floor slab */}
       <polygon points={pts([iso(-0.6, -0.6), iso(span - GAP + 0.6, -0.6), iso(span - GAP + 0.6, D + 5.6), iso(-0.6, D + 5.6)])} fill="var(--surface-abyss)" stroke="var(--tone-line)" />

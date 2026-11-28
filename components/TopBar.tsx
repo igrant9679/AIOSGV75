@@ -58,11 +58,11 @@ export default function TopBar() {
   const ready = engines.filter((e) => e.ok).length;
   return (
     <div className="studio-only studio-bar">
-      <span className="text-[13px] font-semibold text-ink">{meta.title}</span>
+      <span className="studio-bar-title text-[13px] font-semibold text-ink">{meta.title}</span>
       <span className="flex-1" />
       <button type="button" className="studio-search" onClick={() => window.dispatchEvent(new Event("mc-open-palette"))} aria-label="Search or run a command">
         <IconSearch width={14} height={14} />
-        <span>Search, or go anywhere</span>
+        <span className="studio-search-text">Search, or go anywhere</span>
         <span className="studio-kbd">Ctrl K</span>
       </button>
       {waiting !== null && waiting > 0 && (
@@ -70,20 +70,20 @@ export default function TopBar() {
           <b>{waiting}</b> waiting on you
         </Link>
       )}
-      <span className="studio-chip hidden lg:inline-flex" title={engines.map((e) => `${e.name}: ${e.ok ? "ready" : "not available here"}`).join(" · ")}>
+      <span className="studio-chip studio-engines hidden lg:inline-flex" title={engines.map((e) => `${e.name}: ${e.ok ? "ready" : "not available here"}`).join(" · ")}>
         <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: ready ? "var(--ac-lime)" : "var(--ac-rose)" }} />
         {ready} of {engines.length} engines ready here
       </span>
       <span className="studio-seg" role="group" aria-label="Theme">
         <button type="button" aria-pressed={theme !== "dark"} onClick={() => pick("light")}>
-          <IconSun width={13} height={13} /> Light
+          <IconSun width={13} height={13} /> <span className="studio-seg-text">Light</span>
         </button>
         <button type="button" aria-pressed={theme === "dark"} onClick={() => pick("dark")}>
-          <IconMoon width={13} height={13} /> Dark
+          <IconMoon width={13} height={13} /> <span className="studio-seg-text">Dark</span>
         </button>
       </span>
       <button type="button" onClick={() => openHelp()} className="studio-chip cursor-pointer" aria-label="Help" title="Help (F1)">
-        <IconHelp width={14} height={14} /> Help
+        <IconHelp width={14} height={14} /> <span className="studio-seg-text">Help</span>
       </button>
     </div>
   );

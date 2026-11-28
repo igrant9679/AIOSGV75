@@ -551,6 +551,12 @@ pm: it works in Claude Code's
     machine old, two or more, none fresh = THIS machine's OneDrive stopped (`selfSyncStalled`). Health check
     "vault-sync" reports both, and Talos says so once a day per machine instead of "offline". Off-LAN
     machines are never asked, so they still read as offline when their file is old.
+57. **Every page must hold a phone's width.** The web front put the Studio pages on a phone, where the top bar,
+    the Hub's wiring diagram and two grids pushed the page wide (2026-11-28). The phone rules are one block at
+    the end of app/globals.css (max-width 700px): the top bar's controls become icons, a row of choices
+    (.studio-seg) scrolls inside itself, grid cells get min-width 0, tables and the office drawing scroll in
+    their own box, and inputs are 16px so iOS doesn't zoom on focus. A new page: check it at 440px wide and
+    that the document isn't wider than the screen (scrollWidth == clientWidth).
 
 ## Dev cycle (production server auto-starts at login)
 

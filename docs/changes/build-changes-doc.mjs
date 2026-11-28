@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "27 November 2026",
-  version: "3.8",
+  version: "3.9",
 };
 
 const SUMMARY = [
@@ -58,6 +58,7 @@ const SECTIONS = [
       { name: "Abacus AI: its models and its coding agent", date: "28 Nov", what: "Abacus.AI is a one-pick provider in Settings (170+ models through one address; your key is saved on Raider18 and Legion7 and answered a test in under two seconds). Its coding agent, which comes with Abacus AI Desktop, is now a fleet tool like Claude Code and Codex: start it from the Hub, give it to an agent, reply into its sessions. Tested on Raider18: a new session, then a reply that remembered the first message. Its account is tracked under Connections. Both spend your Pro plan's monthly credits (a one-line test used 5.58), so nothing uses them unless you pick them." },
       { name: "LevelUp: a Studio look and a redrawn Fleet panel", date: "28 Nov", what: "LevelUp (build 296, live) has a Studio look that matches Mission Control: one violet accent, the same typeface, flat panels, a quiet menu, plain page titles, in light and dark. It is a switch (LevelUp Settings, Appearance, Studio look), off unless you turn it on. LevelUp's Fleet panel now shows four numbers, tabs, and what is waiting on you grouped by repository with search and the next step for each item. LevelUp is connected: Mission Control on Legion7 checks in." },
       { name: "One Abacus login on two machines counts as one account", date: "28 Nov", what: "Raider18 and Legion7 showed as two Abacus accounts although both use the same login. Mission Control now identifies the Abacus account by the login itself, so they count as one under Connections and for pinning." },
+      { name: "The pages fit a phone", date: "28 Nov", what: "On the web front the new pages were too wide for an iPhone: the top bar was cramped, the engine picker ran off the edge, and the Hub's diagram pushed the machines off the screen. The top bar now shows its controls as icons, rows of choices scroll inside themselves, the Hub's diagram stacks, tables scroll in their own box, and the Board opens as a list on a phone (the office drawing is still there and scrolls sideways). Eighteen pages checked at iPhone Pro Max width: none is wider than the screen." },
       { name: "The app is now called Daedalus", date: "28 Nov", what: "The name shown in the app, the browser tab, the web front's sign-in page, the guide and Telegram messages is Daedalus (tagline: One mind, many machines). It is a network setting, so every machine follows it. The folder names, the GitHub repository and the Railway project keep their old names, and this document still says Mission Control where it describes earlier work." },
       { name: "A machine that is on with OneDrive stopped no longer shows as offline", date: "28 Nov", what: "Idris-2-16gb looked offline everywhere for two hours although Mission Control was running: its OneDrive had stopped syncing. Mission Control now checks over your home network before calling a machine offline. A machine that answers but whose shared files are old shows in amber as OneDrive not syncing, Health reports it on both ends with how to fix it, and Talos tells you once a day instead of saying it is offline." },
       { name: "A web front: Mission Control from any browser", date: "28 Nov", what: "Mission Control can now be reached through a web address of your own (to be hosted on Railway). Your machines call out to it, so nothing on the internet can call in to them. You sign in with a passkey, set up with a one-time code made on a machine. It shows the full interface; settings that take keys or passwords stay on the machines. Each machine has a switch (Full, the default; View only; Off), and backups stand in when the master is off. Tested on Raider18 against a local copy of the web front: sign-in is enforced, pages and actions work, and key settings are refused. Live on Railway since 28 Nov; five of six machines connected." },
@@ -183,6 +184,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "28 Nov 2026", change: "3.9: the pages fit a phone." },
   { date: "28 Nov 2026", change: "3.8: renamed to Daedalus (display name)." },
   { date: "28 Nov 2026", change: "3.7: OneDrive not syncing is told apart from offline." },
   { date: "28 Nov 2026", change: "3.6: the web front (relay, passkey sign-in, per-machine switch, backups); waiting on a Railway sign-in to deploy." },

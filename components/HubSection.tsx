@@ -28,7 +28,7 @@ const post = async (url: string, body: unknown, method = "POST") => (await fetch
 
 function Seg<T extends string>({ label, value, options, onPick }: { label: string; value: T; options: { v: T; l: string; title?: string; off?: boolean }[]; onPick: (v: T) => void }) {
   return (
-    <span className="flex items-center gap-2">
+    <span className="seg-row flex items-center gap-2">
       <span className="text-[12px] text-ink-faint">{label}</span>
       <span className="studio-seg" style={{ display: "inline-flex" }} role="group" aria-label={label}>
         {options.map((o) => (
@@ -311,14 +311,14 @@ function Wiring({ board, engines }: { board: Board | null; engines: { v: string;
   const running = (m: string) => board?.items.filter((i) => i.machine === m && i.state === "running").length ?? 0;
   return (
     <div className="panel p-4">
-      <div className="flex items-center justify-between pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pb-3">
         <p className="text-[15px] font-semibold text-ink">Your engines and machines, wired in</p>
         <span className="text-[12px] text-ink-faint">
           {right.filter((m) => m.online).length} of {right.length} machines up · <Link href="/connections" className="font-semibold" style={{ color: "var(--ac-violet)" }}>Connections</Link>
         </span>
       </div>
-      <div className="grid items-center gap-0" style={{ gridTemplateColumns: "minmax(150px,1fr) minmax(60px,0.6fr) minmax(190px,0.9fr) minmax(60px,0.6fr) minmax(170px,1fr)" }}>
-        <div className="flex flex-col justify-around gap-2" style={{ height: H }}>
+      <div className="hub-wire grid items-center gap-0" style={{ gridTemplateColumns: "minmax(150px,1fr) minmax(60px,0.6fr) minmax(190px,0.9fr) minmax(60px,0.6fr) minmax(170px,1fr)" }}>
+        <div className="hub-wire-col flex flex-col justify-around gap-2" style={{ height: H }}>
           {left.map((e) => (
             <div key={e.v} className="flex items-center gap-2 rounded-lg border border-line px-3 py-2">
               <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: e.off ? "var(--ac-rose)" : "var(--ac-lime)" }} />
@@ -327,7 +327,7 @@ function Wiring({ board, engines }: { board: Board | null; engines: { v: string;
             </div>
           ))}
         </div>
-        <svg viewBox={`0 0 100 ${H}`} preserveAspectRatio="none" style={{ height: H, width: "100%" }} aria-hidden>
+        <svg className="hub-wire-lines" viewBox={`0 0 100 ${H}`} preserveAspectRatio="none" style={{ height: H, width: "100%" }} aria-hidden>
           {left.map((e, i) => (
             <path key={e.v} d={`M0,${y(i, left.length)} C50,${y(i, left.length)} 50,${H / 2} 100,${H / 2}`} fill="none" strokeWidth="1.2" vectorEffect="non-scaling-stroke" style={{ stroke: "var(--ac-violet)", opacity: e.off ? 0.15 : 0.45 }} />
           ))}
@@ -344,12 +344,12 @@ function Wiring({ board, engines }: { board: Board | null; engines: { v: string;
             Open the board →
           </Link>
         </div>
-        <svg viewBox={`0 0 100 ${H}`} preserveAspectRatio="none" style={{ height: H, width: "100%" }} aria-hidden>
+        <svg className="hub-wire-lines" viewBox={`0 0 100 ${H}`} preserveAspectRatio="none" style={{ height: H, width: "100%" }} aria-hidden>
           {right.map((m, i) => (
             <path key={m.host} d={`M0,${H / 2} C50,${H / 2} 50,${y(i, right.length)} 100,${y(i, right.length)}`} fill="none" strokeWidth="1.2" vectorEffect="non-scaling-stroke" style={{ stroke: "var(--ac-violet)", opacity: m.online ? 0.45 : 0.15 }} />
           ))}
         </svg>
-        <div className="flex flex-col justify-around gap-2" style={{ height: H }}>
+        <div className="hub-wire-col flex flex-col justify-around gap-2" style={{ height: H }}>
           {right.map((m) => (
             <div key={m.host} className="flex items-center gap-2 rounded-lg border border-line px-3 py-2">
               <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: m.noSync ? "var(--ac-amber)" : m.online ? "var(--ac-lime)" : "var(--ac-rose)" }} />
