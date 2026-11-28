@@ -11,6 +11,7 @@ import StatusOrb from "./ui/StatusOrb";
 import Avatar, { type AvatarKind } from "./Avatar";
 import { useLook } from "./useLook";
 import { useModules } from "./useModules";
+import Emblem from "./Emblem";
 import { useNetSettings, NET_DEFAULTS } from "./useNetSettings";
 import { arrangeGroup, arrangeGroups } from "@/lib/lookCustom";
 import { IconGrid, IconTarget, IconBook, IconBrain, IconGear, IconPlus, IconRocket, IconSwords, IconPulse, IconCheck, IconHelp, IconWrench, IconSpark, IconGraph, IconWing, IconTerminal, IconMic, IconStudio, IconArticle, IconImport, IconSearch } from "./icons";
@@ -191,9 +192,7 @@ export default function Sidebar() {
   const items = (
     <>
       <Link href="/" className="sb-brand items-center gap-2.5 px-2 pb-2 pt-1">
-        <span className="flex h-7 w-7 items-center justify-center rounded-lg text-[12px] font-bold text-white" style={{ background: "var(--ac-violet)" }}>
-          MC
-        </span>
+        <Emblem size={34} />
         <span className="min-w-0">
           <span className="block truncate text-[13px] font-semibold text-ink">{brandName}</span>
           <span className="block truncate text-[11px] text-ink-faint">{system?.hostname ?? ""}</span>

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import StatusOrb from "./ui/StatusOrb";
+import Emblem from "./Emblem";
 import { IconSun, IconMoon, IconHelp } from "./icons";
 import { openHelp } from "./HelpDrawer";
 import { useMission } from "./store";
@@ -66,63 +67,12 @@ export default function Header() {
       <div className="flex items-center gap-4">
         {/* Orbital command emblem: gradient ring + counter-rotating orbit carrying
             satellites (the fleet) around a pulsing core (the deck). */}
-        <div className="relative h-14 w-14 md:h-20 md:w-20">
-          <div
-            className="absolute inset-0 rounded-full"
-            style={{
-              background:
-                "conic-gradient(from 180deg, var(--ac-cyan), var(--ac-magenta), var(--ac-violet), var(--ac-cyan))",
-              filter: "blur(18px)",
-              opacity: 0.5,
-            }}
-          />
-          <svg viewBox="0 0 40 40" className="relative h-14 w-14 md:h-20 md:w-20" aria-hidden>
-            <defs>
-              <linearGradient id="mc-emblem" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" style={{ stopColor: "var(--ac-cyan)" }} />
-                <stop offset="50%" style={{ stopColor: "var(--ac-violet)" }} />
-                <stop offset="100%" style={{ stopColor: "var(--ac-magenta)" }} />
-              </linearGradient>
-            </defs>
-            <g className="logo-orbit">
-              <circle
-                cx="20"
-                cy="20"
-                r="17"
-                fill="none"
-                stroke="url(#mc-emblem)"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                strokeDasharray="80 27"
-              />
-              <circle cx="20" cy="3" r="2" style={{ fill: "var(--ac-cyan)" }} />
-            </g>
-            <g className="logo-orbit-rev">
-              <circle
-                cx="20"
-                cy="20"
-                r="12"
-                fill="none"
-                strokeWidth="1"
-                strokeDasharray="3 5"
-                opacity="0.7"
-                style={{ stroke: "var(--ac-violet)" }}
-              />
-              <circle cx="32" cy="20" r="1.6" style={{ fill: "var(--ac-magenta)" }} />
-              <circle cx="8" cy="20" r="1.2" style={{ fill: "var(--ac-lime)" }} />
-            </g>
-            <circle
-              cx="20"
-              cy="20"
-              r="7.5"
-              fill="none"
-              strokeWidth="0.8"
-              opacity="0.5"
-              style={{ stroke: "var(--ac-cyan)" }}
-            />
-            <circle cx="20" cy="20" r="4.5" fill="url(#mc-emblem)" className="logo-core" />
-          </svg>
-        </div>
+        <span className="md:hidden">
+          <Emblem size={56} glow />
+        </span>
+        <span className="hidden md:inline-flex">
+          <Emblem size={80} glow />
+        </span>
         <div>
           <h1 className="font-display text-lg font-bold tracking-[0.08em] sm:text-2xl sm:tracking-[0.14em] md:text-4xl">
             <span className="logo-title">{appName}</span>

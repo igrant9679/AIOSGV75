@@ -5,6 +5,7 @@ import Link from "next/link";
 import Markdown from "./Markdown";
 import { useMission } from "./store";
 import { useNetSettings } from "./useNetSettings";
+import Emblem from "./Emblem";
 import { hubRoute, type HubRoute } from "@/lib/hubRoute";
 import type { Board } from "@/lib/board";
 
@@ -144,6 +145,7 @@ export default function HubSection() {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-3 pt-2">
+        <Emblem size={44} glow />
         <h2 className="text-2xl font-bold tracking-tight text-ink">Welcome back{first ? `, ${first}` : ""}</h2>
         <span className="flex-1" />
         {c && c.waiting > 0 && (
@@ -306,7 +308,7 @@ function Wiring({ board, engines }: { board: Board | null; engines: { v: string;
         </svg>
         <div className="flex flex-col gap-2 rounded-xl border px-4 py-3" style={{ borderColor: "color-mix(in srgb, var(--ac-violet) 40%, transparent)" }}>
           <p className="flex items-center gap-2 text-[14px] font-bold text-ink">
-            <span className="flex h-6 w-6 items-center justify-center rounded-md text-[10px] font-bold text-white" style={{ background: "var(--ac-violet)" }}>MC</span>
+            <Emblem size={30} />
             Mission Control
           </p>
           <p className="text-[12px] text-ink-dim">{c ? (c.running ? `${c.running} running now` : "Nothing running") : "…"}</p>
