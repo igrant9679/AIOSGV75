@@ -18,6 +18,9 @@ async function viaHome(req: Request, method: "GET" | "POST", body?: unknown): Pr
     const data = await peerFetch<Record<string, unknown>>(home.host, "/peer/work", method === "GET" ? { timeoutMs: 30_000 } : { body, timeoutMs: 115_000 });
     return Response.json(method === "GET" ? { ...data, home: { host: home.host, label: home.label, here: false } } : data);
   } catch (e) {
+    // the home answered and said no (a 4xx): that is its answer, not a connection problem
+    const refused = /^4\d\d: (.+)$/s.exec((e as Error).message);
+    if (refused) return Response.json({ error: refused[1] }, { status: 400 });
     return Response.json({ error: `Work lives on ${home.label}, which can't be reached right now (${(e as Error).message}).`, home: { host: home.host, label: home.label, here: false, unreachable: true } }, { status: method === "GET" ? 200 : 502 });
   }
 }
