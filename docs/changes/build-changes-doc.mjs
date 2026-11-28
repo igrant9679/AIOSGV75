@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "27 November 2026",
-  version: "3.1",
+  version: "3.2",
 };
 
 const SUMMARY = [
@@ -142,6 +142,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Abacus.AI: add your key, and install its CLI on one machine", status: "to do", why: "Abacus is now a one-pick provider in Settings (its RouteLLM endpoint: 170+ models from your Pro plan's credits). Its coding CLI can become a fleet tool once it is installed somewhere to test.", how: "Settings → Add LLM → Abacus.AI (RouteLLM), model route-llm, paste the key from routellm-apis.abacus.ai. For the CLI, in a normal PowerShell (not inside the Claude app): npm install -g @abacus-ai/cli, then run abacusai and /login." },
   { item: "Sign Claude in on Sabine-1", status: "to do", why: "A test agent sent there failed with “Not logged in”. Auto now moves on to another machine, but that one can't run Claude work until it is signed in.", how: "On Sabine-1, in a terminal: claude, then /login." },
   { item: "Look at the new interface", status: "to do", why: "The look, home page and menu changed.", how: "Open Mission Control: Hub, Board, Agents, Tools, Connections, LevelUp, Modules. Appearance → Presets → MissionCommand brings the old look back if you prefer it." },
   { item: "Add your subscriptions", status: "optional", why: "Connections can show what you pay and when it renews, next to live usage.", how: "Connections → Subscriptions → Add subscription." },
@@ -173,6 +174,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "28 Nov 2026", change: "3.2: Abacus.AI added as a provider preset; waiting item for its key and CLI." },
   { date: "28 Nov 2026", change: "3.1: mixed accounts (name them, choose one for a job), Gemini sign-ins tracked, the emblem logo restored." },
   { date: "28 Nov 2026", change: "3.0: the new front: Studio look, Hub, Board (office), Agents, Tools, Connections and Subscriptions, Modules with a LevelUp page." },
   { date: "28 Nov 2026", change: "2.2: Work lives on Legion7 (the Work home); two new waiting items." },

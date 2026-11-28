@@ -9,6 +9,14 @@ export interface ProviderPreset {
 
 export const PROVIDER_PRESETS: ProviderPreset[] = [
   {
+    // RouteLLM: one endpoint for 170+ models, paid from the Abacus plan's monthly credits (not unlimited)
+    id: "abacus",
+    name: "Abacus.AI (RouteLLM)",
+    baseUrl: "https://routellm.abacus.ai/v1",
+    exampleModel: "route-llm",
+    keyHint: "routellm-apis.abacus.ai → Sign In & Get API Key (uses your plan's credits)",
+  },
+  {
     id: "openrouter",
     name: "OpenRouter",
     baseUrl: "https://openrouter.ai/api/v1",
