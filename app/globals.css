@@ -975,3 +975,8 @@ body {
   :root[data-shell="studio"] main pre { max-width: 100%; overflow-x: auto; }
   :root[data-shell="studio"] main input, :root[data-shell="studio"] main select, :root[data-shell="studio"] main textarea { max-width: 100%; font-size: 16px; }
 }
+
+/* The web front (rule 55): what only works at a machine is hidden there, and a note says where to do it. */
+.front-note { display: none; }
+:root[data-front] .front-note { display: block; }
+:root[data-front] .machine-only { display: none !important; }

@@ -122,7 +122,9 @@ export default function HermesLabSection() {
   return (
     <div className="flex flex-col gap-4">
       <DaemonsPanel />
-      <HermesModelPanel />
+      <div className="machine-only flex flex-col gap-[inherit]">
+        <HermesModelPanel />
+      </div>
       <Panel title="Hermes Lab">
         <div className="flex flex-col gap-3 p-4">
           <div className="flex items-center gap-3">

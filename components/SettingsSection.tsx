@@ -1,5 +1,7 @@
 "use client";
 
+import { FrontNote } from "./FrontFlag";
+
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
@@ -256,9 +258,12 @@ export default function SettingsSection() {
         </div>
       )}
 
-      <NetworkSettingsPanel />
+      <FrontNote>Network settings, phone access, adding a model with a key and MCP servers are set on one of your machines, not here: they take keys and passwords, which never pass through the web front.</FrontNote>
+      <div className="machine-only flex flex-col gap-[inherit]">
+        <NetworkSettingsPanel />
 
-      <PhoneAccessPanel />
+        <PhoneAccessPanel />
+      </div>
 
       <Panel title="LLM Connections">
         <div className="grid gap-5 p-5 lg:grid-cols-2">
@@ -387,7 +392,7 @@ export default function SettingsSection() {
           </div>
 
           {/* add form */}
-          <div className="flex flex-col gap-3 rounded-xl border border-line bg-white/[0.02] p-4">
+          <div className="machine-only flex flex-col gap-3 rounded-xl border border-line bg-white/[0.02] p-4">
             <p className="panel-title">Add LLM Agent</p>
             <div>
               <label className={labelCls} htmlFor="llm-provider">PROVIDER</label>
@@ -530,7 +535,7 @@ export default function SettingsSection() {
             ))}
           </div>
 
-          <div className="flex flex-col gap-3 rounded-xl border border-line bg-white/[0.02] p-4">
+          <div className="machine-only flex flex-col gap-3 rounded-xl border border-line bg-white/[0.02] p-4">
             <p className="panel-title">Add MCP Server</p>
             <div className="grid grid-cols-2 gap-3">
               <div>

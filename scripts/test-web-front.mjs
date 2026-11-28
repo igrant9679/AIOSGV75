@@ -23,6 +23,9 @@ no("full", "POST", "/api/registry", { apiKey: "x" });
 no("full", "PUT", "/api/mcp", {});
 no("full", "POST", "/api/hub/sharing", { remoteReplies: "edit" });
 no("full", "POST", "/api/runs/checks", {});
+no("full", "POST", "/api/runs/checks", { folder: "C:/x", checks: [{ name: "t", command: "del *" }] });
+ok("full", "POST", "/api/runs/checks", { action: "run", folder: "C:/x", name: "tests" }); // running a check the machine defines is fine
+no("view", "POST", "/api/runs/checks", { action: "run", folder: "C:/x", name: "tests" });
 no("full", "POST", "/api/hub/agents-setup", {});
 no("full", "POST", "/api/work", { action: "levelup-connect", key: "k" });
 no("full", "POST", "/api/hub/sessions", { action: "open", what: "terminal" });

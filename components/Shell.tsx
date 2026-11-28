@@ -20,6 +20,7 @@ import { SessionAlertsWatcher } from "./hub/NetworkPanels";
 import PermissionPrompts from "./hub/PermissionPrompts";
 import { FleetPauseBar } from "./hub/FleetPause";
 import FleetLookSync from "./FleetLookSync";
+import FrontFlag from "./FrontFlag";
 import { ModuleGate } from "./useModules";
 
 /** Agent chat routes get a FULL theme takeover — the whole sky in their color. */
@@ -97,6 +98,7 @@ export default function Shell({ children }: { children: ReactNode }) {
         <SessionAlertsWatcher />
         <PermissionPrompts />
         <FleetLookSync />
+        <FrontFlag />
       </MissionProvider>
     </MotionConfig>
   );

@@ -3,6 +3,7 @@
 import Product from "@/components/Product";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AccountPin from "./AccountPin";
+import { FrontNote } from "../FrontFlag";
 import Panel from "../ui/Panel";
 import Markdown from "../Markdown";
 import { ACCENTS, type Accent } from "@/lib/accents";
@@ -471,7 +472,9 @@ function LevelupPanel({ lu, places, act, busy }: { lu: LuView; places: Record<st
             </SmallButton>
           </div>
         ) : (
-          <div className="flex flex-wrap items-end gap-2">
+          <>
+          <FrontNote>Connecting LevelUp takes its key, so do it on one of your machines (Work, LevelUp).</FrontNote>
+          <div className="machine-only flex flex-wrap items-end gap-2">
             <label className="flex flex-col gap-0.5 font-mono text-[10px] text-ink-dim">
               LevelUp address
               <input value={url} onChange={(e) => setUrl(e.target.value)} className="w-64 rounded-md border border-line bg-transparent px-2 py-1 text-[11px] text-ink outline-none" />
@@ -485,6 +488,7 @@ function LevelupPanel({ lu, places, act, busy }: { lu: LuView; places: Record<st
             </SmallButton>
             <span className="font-mono text-[9px] text-ink-faint">Connect on the machine whose Work page you use; the key stays on this machine.</span>
           </div>
+          </>
         )}
         {open && (
           <div className="flex flex-col gap-3 rounded-lg border border-line p-3">

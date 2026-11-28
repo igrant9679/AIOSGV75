@@ -1,6 +1,7 @@
 "use client";
 
 import Product from "@/components/Product";
+import { FrontNote } from "@/components/FrontFlag";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Markdown from "./Markdown";
@@ -78,8 +79,9 @@ export default function LevelupSection() {
           )}
           <Link href="/work" className={ghost}>Areas and folders (in Work)</Link>
         </div>
+        {lu && !lu.connected && <FrontNote>Connecting LevelUp takes its key, so do it on one of your machines.</FrontNote>}
         {lu && !lu.connected && (
-          <div className="flex flex-wrap items-end gap-2">
+          <div className="machine-only flex flex-wrap items-end gap-2">
             <label className="flex flex-col gap-1 text-[11px] text-ink-faint">LevelUp address<input value={url} onChange={(e) => setUrl(e.target.value)} className={`${field} w-64`} /></label>
             <label className="flex flex-col gap-1 text-[11px] text-ink-faint">Key (in LevelUp: Fleet → Make a key for <Product />)<input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder="luf_…" className={`${field} w-80`} /></label>
             <button type="button" className={primary} style={{ background: "var(--ac-violet)" }} disabled={!key || !!busy} onClick={() => void act("connect", { action: "levelup-connect", url, key }, "Connected to LevelUp.").then(() => setKey(""))}>{busy === "connect" ? "Connecting…" : "Connect"}</button>

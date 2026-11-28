@@ -18,6 +18,7 @@ import SetupPanel from "./SetupPanel";
 import AccountsPanel from "./AccountsPanel";
 import RemoteLogPanel from "./RemoteLogPanel";
 import WebFrontPanel from "./WebFrontPanel";
+import { FrontNote } from "../FrontFlag";
 import AgentsFallbackPanel from "./AgentsFallbackPanel";
 import TalosPanel from "./TalosPanel";
 import { useCallback } from "react";
@@ -194,12 +195,17 @@ export default function FleetSection() {
       <TalosPanel />
       <AccountsPanel hub={hub} labelOf={labelOf} />
       <VersionsPanel />
-      <SetupPanel />
-      <AgentsFallbackPanel />
+      <FrontNote>Machine setup (MCP servers, plugins, skills), agent commands, sharing and the web front&apos;s own switch are set on each machine, not here.</FrontNote>
+      <div className="machine-only flex flex-col gap-[inherit]">
+        <SetupPanel />
+        <AgentsFallbackPanel />
+      </div>
       <WebFrontPanel />
       <RemoteLogPanel />
       <NetworkPanel />
-      <SharingPanel onShared={reload} />
+      <div className="machine-only flex flex-col gap-[inherit]">
+        <SharingPanel onShared={reload} />
+      </div>
       <AlertsPanel />
       <BridgePanel />
     </div>

@@ -749,7 +749,7 @@ export function SessionDetail({
     <div className="flex flex-col gap-3 pb-4 pt-1" onClick={(e) => e.stopPropagation()}>
       <div className="flex flex-wrap items-center gap-1.5">
         {m.local ? (
-          <>
+          <span className="machine-only flex flex-wrap items-center gap-1.5">
             <SmallButton accent onClick={() => act({ action: "open", what: "terminal", key: s.key })} title={`Opens a terminal in ${s.cwd} running: ${resume}`}>
               Open in terminal
             </SmallButton>
@@ -757,7 +757,7 @@ export function SessionDetail({
               Open folder
             </SmallButton>
             <SmallButton onClick={() => act({ action: "open", what: "editor", key: s.key })}>VS Code</SmallButton>
-          </>
+          </span>
         ) : null}
         <SmallButton
           onClick={async () => {

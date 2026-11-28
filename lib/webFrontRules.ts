@@ -16,6 +16,9 @@ const NEVER = ["/api/web-front", "/api/phone", "/api/hermes/config"];
 /** Reading is fine (names only); changing takes or reveals a key, or changes this machine's own guard rails. */
 const NO_CHANGES = ["/api/registry", "/api/mcp", "/api/hub/agents-setup", "/api/hub/setup", "/api/hub/sharing", "/api/runs/checks", "/api/network-settings"];
 
+/** ...except these actions of those endpoints, which change nothing: [path, body field, value]. */
+const STILL_OK: [string, string, string][] = [["/api/runs/checks", "action", "run"]]; // running a check the machine already defines
+
 /** One action of an otherwise allowed endpoint: [path, body field, value, why]. */
 const NO_ACTIONS: [string, string, string, string][] = [
   ["/api/work", "action", "levelup-connect", "it takes a key"],
@@ -41,7 +44,9 @@ export function frontAllows(mode: FrontMode, method: string, rawPath: string, bo
   const read = method === "GET" || method === "HEAD";
   if (NEVER.some((b) => under(path, b))) return "This isn't available through the web front. Use Mission Control on one of your machines.";
   if (!read && mode === "view") return "The web front is set to view only on this machine.";
-  if (!read && NO_CHANGES.some((b) => under(path, b))) return "Settings that take keys or change what a machine allows are made on the machine itself, not through the web front.";
+  const b0 = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+  const excepted = STILL_OK.some(([base, field, value]) => under(path, base) && b0[field] === value);
+  if (!read && !excepted && NO_CHANGES.some((b) => under(path, b))) return "Settings that take keys or change what a machine allows are made on the machine itself, not through the web front.";
   if (!read && body && typeof body === "object") {
     for (const [base, field, value, why] of NO_ACTIONS) if (under(path, base) && (body as Record<string, unknown>)[field] === value) return `That isn't available through the web front (${why}).`;
   }
