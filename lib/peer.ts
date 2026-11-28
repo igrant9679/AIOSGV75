@@ -98,7 +98,7 @@ const safeEq = (a: string, b: string) => a.length === b.length && crypto.timingS
 
 const good = new Map<string, string>(); // host → address that worked
 const bad = new Map<string, number>(); // host → don't retry before
-const BACKOFF_MS = 60_000;
+const BACKOFF_MS = 20_000;
 
 /** Addresses to try for a host, best first; [] when it's Off-LAN or unknown. */
 export async function addressesFor(host: string): Promise<string[]> {
@@ -120,9 +120,12 @@ export class PeerUnavailable extends Error {}
  * when it's Off-LAN, has no known address, or can't be reached (then it isn't
  * retried for a minute, so callers fall back to the vault without waiting).
  */
-export async function peerFetch<T>(host: string, p: string, init: { method?: "GET" | "POST"; body?: unknown; timeoutMs?: number } = {}): Promise<T> {
+export async function peerFetch<T>(host: string, p: string, init: { method?: "GET" | "POST"; body?: unknown; timeoutMs?: number; /** something the owner is waiting on: try even if a quick background check just failed */ force?: boolean } = {}): Promise<T> {
   if (host === os.hostname()) throw new PeerUnavailable("that's this machine");
-  if ((bad.get(host) ?? 0) > Date.now()) throw new PeerUnavailable("unreachable a moment ago");
+  // A background ping that timed out must not block what the owner just clicked: a machine that is busy for
+  // two seconds (just restarted, building) is not off. Found 2026-11-28: choosing an area in Work did nothing
+  // because a 2-second ping to the Work home had failed a moment before.
+  if (!init.force && (bad.get(host) ?? 0) > Date.now()) throw new PeerUnavailable("unreachable a moment ago");
   const key = await peerKey();
   if (!key) throw new PeerUnavailable("vault unavailable (no shared key)");
   const addrs = await addressesFor(host);

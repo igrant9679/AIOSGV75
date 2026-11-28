@@ -210,7 +210,7 @@ export async function confirmCard(id: string, reply: string): Promise<TalosCard>
       await logRemote({ id: `talos-${card.id}`, dir: "in", host: me.host, hostLabel: me.label, from: me.host, fromLabel: me.label, kind: "talos", what, outcome: "accepted" }).catch(() => {});
     } else {
       const { peerFetch } = await import("./peer");
-      result = await peerFetch(card.host, "/peer/talos-call", { body: { id: card.id, method: card.method, path: card.path, body: card.body, summary: card.summary }, timeoutMs: 115_000 });
+      result = await peerFetch(card.host, "/peer/talos-call", { body: { id: card.id, method: card.method, path: card.path, body: card.body, summary: card.summary }, timeoutMs: 115_000, force: true });
     }
     return finish({ status: "done", result: trimResult(result) });
   } catch (e) {
@@ -230,7 +230,7 @@ export async function talosGet(p: unknown, host?: unknown): Promise<unknown> {
   const h = await hostInfo(typeof host === "string" ? host : undefined);
   if (h.host === os.hostname()) return trimResult(await callLocal("GET", s));
   const { peerFetch } = await import("./peer");
-  return trimResult(await peerFetch(h.host, `/peer/talos-get?path=${encodeURIComponent(s)}`, { timeoutMs: 60_000 }));
+  return trimResult(await peerFetch(h.host, `/peer/talos-get?path=${encodeURIComponent(s)}`, { timeoutMs: 60_000, force: true }));
 }
 
 /** On the machine that runs a card from another machine (peer route): only where edits from the fleet are allowed. */

@@ -15,7 +15,7 @@ async function viaHome(req: Request, method: "GET" | "POST", body?: unknown): Pr
   const home = readWorkHome()!;
   try {
     const { peerFetch } = await import("@/lib/peer");
-    const data = await peerFetch<Record<string, unknown>>(home.host, "/peer/work", method === "GET" ? { timeoutMs: 30_000 } : { body, timeoutMs: 115_000 });
+    const data = await peerFetch<Record<string, unknown>>(home.host, "/peer/work", method === "GET" ? { timeoutMs: 30_000, force: true } : { body, timeoutMs: 115_000, force: true });
     return Response.json(method === "GET" ? { ...data, home: { host: home.host, label: home.label, here: false } } : data);
   } catch (e) {
     // the home answered and said no (a 4xx): that is its answer, not a connection problem

@@ -57,7 +57,7 @@ export default function WebFrontPanel() {
     <Panel title="Web front">
       <div className="flex flex-col gap-3 p-4 text-[12px] text-ink-dim">
         <p className="max-w-3xl leading-relaxed">
-          Use <Product /> from any browser, through a web address of your own. This machine calls out to it; nothing on the internet can call in. You sign in there with a passkey. Settings that take keys stay on the machines.
+          Use <Product />{" "}from any browser, through a web address of your own. This machine calls out to it; nothing on the internet can call in. You sign in there with a passkey. Settings that take keys stay on the machines.
         </p>
         {v && (
           <>

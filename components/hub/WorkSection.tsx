@@ -127,7 +127,7 @@ export default function WorkSection() {
       <Panel title="Work" right={<span className="font-mono text-[10px] text-ink-faint">{open.length} open across {new Set(open.map((t) => t.repo)).size} projects</span>}>
         <div className="flex flex-col gap-3 p-4">
           <p className="text-[11px] leading-4 text-ink-faint">
-            Every task your repositories mention (to-do lists, next steps, “waiting on you” sections, open issues) plus what GitHub says needs you, in one place. Assign each to yourself, a Team teammate, or a machine and tool in the fleet that has the project&apos;s folder, or let <Product /> assign them. <b>Start</b> hands a task to its AI and follows it here.
+            Every task your repositories mention (to-do lists, next steps, “waiting on you” sections, open issues) plus what GitHub says needs you, in one place. Assign each to yourself, a Team teammate, or a machine and tool in the fleet that has the project&apos;s folder, or let <Product />{" "}assign them. <b>Start</b> hands a task to its AI and follows it here.
           </p>
           <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-ink-dim">
             <span>
@@ -221,7 +221,7 @@ export default function WorkSection() {
         </div>
       </Panel>
 
-      {view?.levelup && <LevelupPanel lu={view.levelup} places={view.places} act={act} busy={busy} />}
+      {view?.levelup && <LevelupPanel lu={view.levelup} places={view.places} act={act} busy={busy} note={msg} />}
 
       {view && mode === "board" && (
         <div className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-5">
@@ -435,7 +435,7 @@ type LuView = NonNullable<View["levelup"]>;
 type FolderPlace = { host: string; hostLabel: string; folder: string; tool: string; agent?: string; agentLabel?: string };
 
 /** LevelUp (rule 46): the connection, and the areas (client / personal) work is filed under. */
-function LevelupPanel({ lu, places, act, busy }: { lu: LuView; places: Record<string, Place[]>; act: Act; busy: string | null }) {
+function LevelupPanel({ lu, places, act, busy, note }: { lu: LuView; places: Record<string, Place[]>; act: Act; busy: string | null; note?: { text: string; bad?: boolean } | null }) {
   const [url, setUrl] = useState(lu.url ?? "https://levelupnow.tools");
   const [key, setKey] = useState("");
   const [open, setOpen] = useState(!lu.connected);
@@ -452,7 +452,7 @@ function LevelupPanel({ lu, places, act, busy }: { lu: LuView; places: Record<st
     <Panel title="LevelUp" right={<span className="font-mono text-[10px]" style={{ color: lu.connected ? (st?.ok === false ? ACCENTS.rose.base : ACCENTS.lime.base) : "var(--color-ink-faint)" }}>{lu.connected ? (st?.ok === false ? "can't reach LevelUp" : "connected") : "not connected"}</span>}>
       <div className="flex flex-col gap-3 p-4">
         <p className="text-[11px] leading-4 text-ink-faint">
-          Hand tasks and projects to the fleet from LevelUp, your planning app. <Product /> checks LevelUp every minute (it never accepts connections), proposes who does each one and where, and starts it only after you approve, in LevelUp or here. What is waiting on you here is listed in LevelUp&apos;s Fleet panel.
+          Hand tasks and projects to the fleet from LevelUp, your planning app. <Product />{" "}checks LevelUp every minute (it never accepts connections), proposes who does each one and where, and starts it only after you approve, in LevelUp or here. What is waiting on you here is listed in LevelUp&apos;s Fleet panel.
         </p>
         {lu.connected ? (
           <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-ink-dim">
@@ -529,6 +529,8 @@ function LevelupPanel({ lu, places, act, busy }: { lu: LuView; places: Record<st
                 </label>
               ))}
             </div>
+            {/* what the last change here did, next to where it was made (it used to show only at the top of Work) */}
+            {note && <p role="status" className={`font-mono text-[11px] ${note.bad ? "text-red-400" : "text-ink"}`}>{note.text}</p>}
             {repos.length > 0 && (
               <details>
                 <summary className="cursor-pointer font-mono text-[10px] text-ink-dim">

@@ -298,7 +298,7 @@ export async function shareFront(): Promise<{ sent: string[]; failed: string[] }
     if (n.host === os.hostname()) continue;
     const label = n.label ?? n.host;
     try {
-      await peerFetch(n.host, "/peer/web-front", { body: { url: c.url, key: c.key }, timeoutMs: 15_000 });
+      await peerFetch(n.host, "/peer/web-front", { body: { url: c.url, key: c.key }, timeoutMs: 15_000, force: true });
       sent.push(label);
       await logRemote({ id: `webfront-${Date.now().toString(36)}-${n.host}`, dir: "out", host: n.host, hostLabel: label, from: os.hostname(), kind: "web", via: "lan", what: "Connect this machine to the web front", outcome: "sent" });
     } catch (e) {
