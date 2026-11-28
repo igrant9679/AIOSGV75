@@ -19,7 +19,7 @@ async function viaHome(req: Request, method: "GET" | "POST", body?: unknown): Pr
     return Response.json(method === "GET" ? { ...data, home: { host: home.host, label: home.label, here: false } } : data);
   } catch (e) {
     // the home answered and said no (a 4xx): that is its answer, not a connection problem
-    const refused = /^4\d\d: (.+)$/s.exec((e as Error).message);
+    const refused = /^4\d\d: ([\s\S]+)$/.exec((e as Error).message);
     if (refused) return Response.json({ error: refused[1] }, { status: 400 });
     return Response.json({ error: `Work lives on ${home.label}, which can't be reached right now (${(e as Error).message}).`, home: { host: home.host, label: home.label, here: false, unreachable: true } }, { status: method === "GET" ? 200 : 502 });
   }
