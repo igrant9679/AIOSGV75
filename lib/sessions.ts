@@ -93,7 +93,7 @@ export interface SessionSummary {
 
 export interface SubscriptionMeter {
   id: string;
-  tool: SessionTool | "kimi";
+  tool: SessionTool | "kimi" | "gemini";
   label: string;
   plan?: string;
   /** 0-100 when the tool reports it; undefined = no limit data available */
@@ -909,6 +909,24 @@ function claudePlanName(orgType?: string, tier?: string | null): string | undefi
   return mult ? `${name} ${mult}` : name;
 }
 
+/** Is the Gemini CLI signed in here, and to which Google account (as a fingerprint)? */
+function geminiAccount(): { signedIn: boolean; account?: string } {
+  try {
+    const dir = path.join(HOME, ".gemini");
+    const signedIn = fs.existsSync(path.join(dir, "oauth_creds.json"));
+    let account: string | undefined;
+    try {
+      const a = JSON.parse(fs.readFileSync(path.join(dir, "google_accounts.json"), "utf8")) as { active?: unknown };
+      if (typeof a.active === "string" && a.active) account = accountFingerprint("gemini", a.active.trim().toLowerCase());
+    } catch {
+      /* no accounts file */
+    }
+    return { signedIn: signedIn || Boolean(account), account };
+  } catch {
+    return { signedIn: false };
+  }
+}
+
 /** A login's fingerprint: enough to tell two machines share an account, useless for anything else. */
 export const accountFingerprint = (tool: string, id: string) => crypto.createHash("sha256").update(`mission-control:${tool}:${id}`).digest("hex").slice(0, 12);
 
@@ -1041,6 +1059,20 @@ async function buildMeters(cache: CacheFile, foundTools: Set<SessionTool>): Prom
       note: rows.length > 0 ? "Tokens from Hermes's own session store. Hermes doesn't record its plan's limits." : "Hermes is installed, but has no sessions on this machine yet.",
     });
   }
+
+  // Gemini (the Gemini CLI's own Google sign-in; it runs as an ACP agent). Only whether it is signed in and
+  // WHICH account, as a fingerprint of the active address: the address itself, and the tokens, are never read out.
+  const gem = geminiAccount();
+  meters.push({
+    id: "gemini",
+    tool: "gemini",
+    label: "Gemini",
+    account: gem.account,
+    tokens5h: 0,
+    tokens7d: 0,
+    status: gem.signedIn ? "unknown" : "not_set_up",
+    note: gem.signedIn ? "Signed in to the Gemini CLI. It doesn't record how much of its limit is used." : "The Gemini CLI isn't signed in on this machine.",
+  });
 
   meters.push({
     id: "kimi",

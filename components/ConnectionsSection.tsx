@@ -102,6 +102,24 @@ export default function ConnectionsSection() {
         </div>
       </div>
 
+      <div className="panel flex flex-col gap-2 p-4">
+        <div className="flex flex-wrap items-baseline gap-3">
+          <p className="text-[14px] font-semibold text-ink">Accounts</p>
+          <span className="text-[12px] text-ink-faint">You can mix several logins of the same tool. Each has its own limit; name them, and pick one for a job in the Hub or for an agent.</span>
+        </div>
+        {(v.accounts ?? []).length === 0 && <p className="text-[12px] text-ink-faint">No signed-in accounts reported yet.</p>}
+        <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+          {(v.accounts ?? []).map((a: Any) => (
+            <div key={a.key} className="flex flex-col gap-1 rounded-xl border border-line p-3">
+              <p className="flex items-center gap-2 text-[11px] text-ink-faint">{dot(a.limited.length ? "warn" : true)} {TOOL[a.tool] ?? a.tool}{a.plan ? ` · ${a.plan}` : ""}</p>
+              <input defaultValue={a.name} key={a.key + a.name} aria-label={`Name for this ${TOOL[a.tool] ?? a.tool} account`} onBlur={(e) => e.target.value.trim() !== a.name && void post({ action: "account-name", key: a.key, name: e.target.value }, "Name saved.").then(() => load())} className="rounded-md border border-transparent bg-transparent px-1 py-0.5 text-[14px] font-semibold text-ink outline-none hover:border-line focus:border-[color:var(--ac-violet)]" />
+              <p className="text-[12px] text-ink-dim">{a.machines.length} machine{a.machines.length === 1 ? "" : "s"}: {a.machines.join(", ")}</p>
+              <p className="text-[11px]" style={{ color: a.limited.length ? "var(--ac-amber)" : "var(--color-ink-faint)" }}>{a.limited.length ? `At its limit${a.resetsAt ? `, resets ${new Date(a.resetsAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}: other accounts keep working` : a.usedPercent != null ? `${a.usedPercent}% of its limit used` : "Ready"}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="panel flex flex-col p-4">
           <p className="pb-1 text-[14px] font-semibold text-ink">Services</p>

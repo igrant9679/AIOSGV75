@@ -29,9 +29,12 @@ export interface Candidate {
   reasons: string[];
   /** why it can't take the task */
   blocked?: string;
+  /** the login it would run on (fingerprint) and its plan */
+  account?: string;
+  plan?: string;
 }
 
-export async function rankMachines(input: { project?: string; tool: SessionTool; agent?: string }): Promise<Candidate[]> {
+export async function rankMachines(input: { project?: string; tool: SessionTool; agent?: string; /** only machines signed in to this account (its fingerprint) */ account?: string }): Promise<Candidate[]> {
   const snap = await sessionsSnapshot();
   const [{ sessions, remote }, cfg, jobs, net, memoryOf] = await Promise.all([mergeRemoteSessions(snap.sessions), readConfig().catch(() => null), listJobs(), readNetwork(), memoryByHost()]);
   const toolName = input.tool === "codex" ? "ChatGPT / Codex" : toolShort(input.tool);
@@ -60,6 +63,8 @@ export async function rankMachines(input: { project?: string; tool: SessionTool;
     }
 
     const meter = m.subs.find((s) => s.tool === input.tool);
+    // several accounts of the same tool can be in one fleet: asked for one, only its machines qualify
+    if (input.account && input.tool !== "acp" && !blocked && meter?.account !== input.account) blocked = meter?.account ? "signed in to a different account" : "not signed in to that account";
     let used = 50;
     if (input.tool === "acp") {
       const a = agentsOn.get(m.host)?.find((x) => x.id === input.agent);
@@ -91,7 +96,7 @@ export async function rankMachines(input: { project?: string; tool: SessionTool;
     }
     const tight = Math.max(0, (mem ?? 0) - MEM_WARN) * 0.15;
     const score = (used / 100) * 2 + busy * 0.6 + (m.local ? -0.2 : 0) + (!m.local && m.via !== "lan" ? 0.5 : 0) + tight;
-    out.push({ host: m.host, label: m.label, local: m.local, ok: !blocked, score, folder, reasons, blocked });
+    out.push({ host: m.host, label: m.label, local: m.local, ok: !blocked, score, folder, reasons, blocked, account: meter?.account, plan: meter?.plan });
   }
   return out.sort((a, b) => Number(b.ok) - Number(a.ok) || a.score - b.score);
 }

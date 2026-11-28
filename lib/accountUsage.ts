@@ -142,7 +142,7 @@ export function accountUsage(machines: UsageMachine[], now = Date.now()): Accoun
       note,
     });
   }
-  const order = ["claude", "codex", "hermes", "kimi"];
+  const order = ["claude", "codex", "gemini", "hermes", "kimi"];
   return out.sort((a, b) => order.indexOf(a.tool) - order.indexOf(b.tool) || b.machines.length - a.machines.length || b.tokens7d - a.tokens7d);
 }
 

@@ -31,7 +31,8 @@ export function useHub(intervalMs = 15_000) {
   return { hub, error, reload: load };
 }
 
-export const SOURCE_META: Record<ActivitySource | "kimi", { label: string; accent: Accent }> = {
+export const SOURCE_META: Record<ActivitySource | "kimi" | "gemini", { label: string; accent: Accent }> = {
+  gemini: { label: "Gemini", accent: "cyan" },
   claude: { label: "Claude", accent: "violet" },
   codex: { label: "Codex", accent: "lime" },
   hermes: { label: "Hermes", accent: "amber" },
@@ -51,7 +52,7 @@ export const STATUS_META: Record<ActivityStatus, { label: string; accent: Accent
   error: { label: "Failed", accent: "rose" },
 };
 
-export function SourcePill({ source, label }: { source: ActivitySource | "kimi"; label?: string }) {
+export function SourcePill({ source, label }: { source: ActivitySource | "kimi" | "gemini"; label?: string }) {
   const m = SOURCE_META[source];
   const c = ACCENTS[m.accent];
   return (

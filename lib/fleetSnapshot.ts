@@ -136,7 +136,7 @@ export async function buildSnapshot(opts: { peers?: boolean } = {}): Promise<Any
       version: s?.build?.short ?? null,
       allowsFromOtherMachines: s?.acceptsReplies ?? null,
       health: health[n.host] ?? [],
-      subscriptions: (s?.subscriptions ?? []).map((m: Any) => ({ tool: m.tool, plan: m.plan, status: m.status, usedPercent: m.usedPercent, resetsAt: m.resetsAt ? new Date(m.resetsAt).toISOString() : undefined, note: m.note })),
+      subscriptions: (s?.subscriptions ?? []).map((m: Any) => ({ tool: m.tool, plan: m.plan, account: m.account, accountLabel: m.accountLabel, status: m.status, usedPercent: m.usedPercent, resetsAt: m.resetsAt ? new Date(m.resetsAt).toISOString() : undefined, note: m.note })),
       localModel: s?.localModel?.model ?? null,
       acpAgents: (s?.acpAgents ?? []).map((a: Any) => a.label),
     };

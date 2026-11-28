@@ -84,8 +84,8 @@ export async function runAgent(id: string, opts: { note?: string; scheduled?: bo
   let host = a.machine;
   let folder = a.folder || "~";
   if (host === "auto") {
-    const best = (await rankMachines({ tool: a.tool })).find((c) => c.ok && !(opts.exclude ?? []).includes(c.host));
-    if (!best) throw new Error("No machine can take it right now.");
+    const best = (await rankMachines({ tool: a.tool, account: a.account })).find((c) => c.ok && !(opts.exclude ?? []).includes(c.host));
+    if (!best) throw new Error(a.account ? "No machine signed in to that account can take it right now." : "No machine can take it right now.");
     host = best.host;
     if (folder === "~") folder = best.folder ?? "~";
   }

@@ -9,7 +9,7 @@ import { scheduleText, type FleetAgent, type AgentSchedule, type AgentTool } fro
 
 type Template = Pick<FleetAgent, "name" | "icon" | "persona" | "task" | "tool" | "access" | "web" | "subAgents" | "schedule">;
 type Draft = Partial<FleetAgent> & { name: string; task: string };
-interface View { agents: FleetAgent[]; templates: Template[]; machines: { host: string; label: string; ok: boolean; why?: string }[]; error?: string }
+interface View { agents: FleetAgent[]; templates: Template[]; machines: { host: string; label: string; ok: boolean; why?: string }[]; accounts?: { key: string; tool: string; account: string; name: string; machines: string[] }[]; error?: string }
 
 const EMPTY: Draft = { name: "", icon: "🤖", persona: "", task: "", tool: "claude", machine: "auto", folder: "~", access: "answer", web: true, subAgents: 0, schedule: null, enabled: true };
 const TOOL_NAME: Record<AgentTool, string> = { claude: "Claude Code", codex: "Codex", hermes: "Hermes" };
@@ -123,6 +123,17 @@ export default function AgentsFleetSection() {
                 ))}
               </select>
             </label>
+            {(draft.machine ?? "auto") === "auto" && (view?.accounts ?? []).filter((a) => a.tool === draft.tool).length > 1 && (
+              <label className="flex flex-col gap-1 text-[12px] font-semibold text-ink-dim">
+                Account
+                <select value={draft.account ?? ""} onChange={(e) => set({ account: e.target.value || undefined })} className={field}>
+                  <option value="" style={{ background: "var(--color-panel)" }}>Any account (whichever has room)</option>
+                  {(view?.accounts ?? []).filter((a) => a.tool === draft.tool).map((a) => (
+                    <option key={a.key} value={a.account} style={{ background: "var(--color-panel)" }}>{a.name} · {a.machines.join(", ")}</option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label className="flex flex-col gap-1 text-[12px] font-semibold text-ink-dim">
               Folder
               <input value={draft.folder ?? "~"} onChange={(e) => set({ folder: e.target.value })} className={field} />

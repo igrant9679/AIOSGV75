@@ -68,6 +68,56 @@ export async function deleteSubscription(id: string): Promise<Subscription[]> {
   return list;
 }
 
+// ─── accounts: several logins of the same tool can be in one fleet ───
+
+const namesFile = () => path.join(vaultInfo().base, "Cluster", "account-names.json");
+/** The owner's own names for logins, by "tool:fingerprint" (e.g. "Personal Max", "LSI Team"). */
+export function readAccountNames(): Record<string, string> {
+  try {
+    const j = JSON.parse(fs.readFileSync(namesFile(), "utf8"));
+    return j && typeof j.names === "object" && j.names ? j.names : {};
+  } catch {
+    return {};
+  }
+}
+export async function nameAccount(key: string, name: string): Promise<Record<string, string>> {
+  if (!/^[a-z]{2,12}:[0-9a-f]{12}$/.test(key)) throw new Error("Unknown account.");
+  if (!(await vaultAvailable())) throw new Error("The vault isn't available on this machine.");
+  const names = readAccountNames();
+  const n = String(name ?? "").trim().slice(0, 40);
+  if (n) names[key] = n;
+  else delete names[key];
+  const f = namesFile();
+  await fsp.mkdir(path.dirname(f), { recursive: true });
+  const tmp = `${f}.${process.pid}.${Date.now()}.tmp`;
+  await fsp.writeFile(tmp, JSON.stringify({ v: 1, names }, null, 1), "utf8");
+  await fsp.rename(tmp, f);
+  return names;
+}
+export interface FleetAccount { key: string; tool: string; account: string; name: string; plan?: string; machines: string[]; limited: string[]; usedPercent?: number; resetsAt?: string }
+/** Every distinct login in the fleet, per tool, with the machines signed in to it (pure). */
+export function accountsFrom(machines: Any[], names: Record<string, string> = {}): FleetAccount[] {
+  const map = new Map<string, FleetAccount>();
+  const count: Record<string, number> = {};
+  for (const m of machines ?? [])
+    for (const s of m.subscriptions ?? []) {
+      if (!s.account || s.status === "not_set_up") continue;
+      const key = `${s.tool}:${s.account}`;
+      let a = map.get(key);
+      if (!a) {
+        count[s.tool] = (count[s.tool] ?? 0) + 1;
+        a = { key, tool: s.tool, account: s.account, name: names[key] || s.accountLabel || `${s.plan ?? "Account"} ${count[s.tool] > 1 ? `(${count[s.tool]})` : ""}`.trim(), plan: s.plan, machines: [], limited: [] };
+        map.set(key, a);
+      }
+      a.machines.push(m.label);
+      if (s.status === "limited") a.limited.push(m.label);
+      if (typeof s.usedPercent === "number") a.usedPercent = Math.max(a.usedPercent ?? 0, s.usedPercent);
+      if (s.resetsAt) a.resetsAt = s.resetsAt;
+      if (!a.plan && s.plan) a.plan = s.plan;
+    }
+  return [...map.values()].sort((a, b) => a.tool.localeCompare(b.tool) || b.machines.length - a.machines.length);
+}
+
 export async function connectionsView(): Promise<Any> {
   const { buildSnapshot } = await import("./fleetSnapshot");
   const snap: Any = await buildSnapshot();
@@ -108,6 +158,7 @@ export async function connectionsView(): Promise<Any> {
     ],
     machines: (snap.machines ?? []).map((m: Any) => ({ label: m.label, online: m.online, localModel: m.localModel, acpAgents: m.acpAgents })),
     subscriptions: readSubscriptions(),
+    accounts: accountsFrom(snap.machines ?? [], readAccountNames()),
     notReached: snap.notReachedOverLan ?? [],
   };
 }

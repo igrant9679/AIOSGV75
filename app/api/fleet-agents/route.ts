@@ -15,7 +15,9 @@ export const maxDuration = 120;
 export async function GET() {
   try {
     const machines = await rankMachines({ tool: "claude" }).catch(() => []);
-    return Response.json({ agents: readAgents(), templates: AGENT_TEMPLATES, machines: machines.map((m) => ({ host: m.host, label: m.label, ok: m.ok, why: m.ok ? m.reasons[0] : m.blocked })) });
+    const { connectionsView } = await import("@/lib/connections");
+    const accounts = await connectionsView().then((v) => v.accounts).catch(() => []);
+    return Response.json({ agents: readAgents(), templates: AGENT_TEMPLATES, machines: machines.map((m) => ({ host: m.host, label: m.label, ok: m.ok, why: m.ok ? m.reasons[0] : m.blocked })), accounts });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });
   }

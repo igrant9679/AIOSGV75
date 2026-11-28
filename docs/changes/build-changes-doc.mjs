@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "27 November 2026",
-  version: "3.0",
+  version: "3.1",
 };
 
 const SUMMARY = [
@@ -55,6 +55,7 @@ const SECTIONS = [
       { name: "Board: the office and the live board", date: "28 Nov", what: "Everything the fleet is doing or waiting on in one place: Work tasks, LevelUp hand-offs, jobs, runs, missions, approvals, permission prompts and confirm cards. Office view: one room per machine, running work as bots at desks, what waits on you at the front desk. Board view: Waiting on you, Pending, Running, Done, Failed, with the buttons on each card." },
       { name: "Agents: your own standing agents", date: "28 Nov", what: "Name, persona, standing task, tool, machine (or Auto), web and file permissions, helpers, and an optional schedule. Five starters. If Auto lands on a machine where the tool isn't signed in, the run moves to the next machine and says which one needs a sign-in (found in testing: Claude on Sabine-1 isn't signed in)." },
       { name: "Tools: skills as short forms", date: "28 Nov", what: "Eight built-in tools (brief, email, proposal, meeting notes, research, social posts, checklist, second opinion), your own (write a prompt with {name} blanks), and every Claude skill on the machine with one box each. Results are saved to copy or download." },
+      { name: "Mixed accounts across the fleet", date: "28 Nov", what: "Several logins of the same tool can run side by side: today two Claude accounts (Max on four machines, Team on two) and two ChatGPT accounts. Each has its own limit, so one at its limit doesn't stop the others. Connections → Accounts lists every login with its machines and lets you name it; the Hub's Agent mode and each agent can choose an account so the work stays on that login. Gemini sign-ins are now tracked too. The earlier logo (the orbital emblem) is back, in the sidebar and on the Hub." },
       { name: "Connections and Subscriptions", date: "28 Nov", what: "Every AI sign-in by machine with its plan and usage, the services (vault, GitHub, Telegram, LevelUp, Work home), extra models, and a subscriptions list: monthly cost, renewal date and what each plan is doing right now." },
       { name: "Modules, with LevelUp as its own page", date: "28 Nov", what: "Switch LevelUp, GitHub, Studio and content, Arena and evals, JARVIS, Hermes Lab, and Graph / journal / goals off or on for every machine. Off hides the pages and stops any background checking; nothing is deleted. LevelUp has its own page: connect, approve, follow, review, by area." },
     ],
@@ -172,6 +173,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "28 Nov 2026", change: "3.1: mixed accounts (name them, choose one for a job), Gemini sign-ins tracked, the emblem logo restored." },
   { date: "28 Nov 2026", change: "3.0: the new front: Studio look, Hub, Board (office), Agents, Tools, Connections and Subscriptions, Modules with a LevelUp page." },
   { date: "28 Nov 2026", change: "2.2: Work lives on Legion7 (the Work home); two new waiting items." },
   { date: "28 Nov 2026", change: "2.1: first morning digest fixed: Work kept on three machines shown once, only real schedule problems listed, a job stopped on purpose not called a failure; the Telegram gateway check no longer reports a slow answer as the gateway being down." },

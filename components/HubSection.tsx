@@ -20,7 +20,7 @@ import type { Board } from "@/lib/board";
 type Mode = "auto" | HubRoute;
 type Tier = "auto" | "fast" | "balanced" | "best";
 interface Turn { who: "you" | "mc"; text: string; via?: string; card?: { id: string; text: string; state?: string }; job?: { id: string; machine: string; status: string; key?: string } }
-interface Candidate { host: string; label: string; ok: boolean; folder?: string; reasons: string[]; blocked?: string }
+interface Candidate { host: string; label: string; ok: boolean; folder?: string; reasons: string[]; blocked?: string; account?: string; plan?: string }
 
 const TIER_MODEL: Record<Exclude<Tier, "auto">, string> = { fast: "haiku", balanced: "sonnet", best: "opus" };
 const post = async (url: string, body: unknown, method = "POST") => (await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
@@ -50,6 +50,8 @@ export default function HubSection() {
   const [tool, setTool] = useState("claude");
   const [machine, setMachine] = useState("auto");
   const [access, setAccess] = useState<"answer" | "edit">("answer");
+  const [account, setAccount] = useState("");
+  const [accountNames, setAccountNames] = useState<Record<string, string>>({});
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);
   const [board, setBoard] = useState<Board | null>(null);
@@ -67,8 +69,19 @@ export default function HubSection() {
     };
   }, []);
   useEffect(() => {
+    setAccount("");
     fetch(`/api/hub/dispatch?tool=${tool}`).then((r) => r.json()).then((j) => setCands(j.candidates ?? [])).catch(() => {});
   }, [tool]);
+  useEffect(() => {
+    fetch("/api/connections").then((r) => r.json()).then((j) => setAccountNames(Object.fromEntries((j.accounts ?? []).map((a: { key: string; name: string }) => [a.key, a.name])))).catch(() => {});
+  }, []);
+  // the distinct logins of the chosen tool across the fleet (a mix of accounts is normal)
+  const accounts = useMemo(() => {
+    const m = new Map<string, { id: string; name: string; n: number }>();
+    for (const c of cands) if (c.account) m.set(c.account, { id: c.account, name: accountNames[`${tool}:${c.account}`] || c.plan || "Account", n: (m.get(c.account)?.n ?? 0) + 1 });
+    return [...m.values()];
+  }, [cands, accountNames, tool]);
+  const usable = useMemo(() => cands.filter((c) => !account || c.account === account), [cands, account]);
   useEffect(() => {
     feed.current?.scrollTo({ top: feed.current.scrollHeight, behavior: "smooth" });
   }, [turns, busy]);
@@ -120,8 +133,8 @@ export default function HubSection() {
         const r = await post("/api/auto", { prompt: q, history: history.map((h) => ({ role: h.role, content: h.content })), agent: engine });
         push({ who: "mc", text: r.error ? `That didn't work: ${r.error}` : (r.text ?? "No response."), via: r.routedTo ? `answered by ${r.routedTo}${r.reason ? ` (${r.reason})` : ""}` : undefined });
       } else {
-        const pick = machine === "auto" ? cands.find((c) => c.ok) : cands.find((c) => c.host === machine);
-        if (!pick) throw new Error("No machine can take it right now (see Fleet).");
+        const pick = machine === "auto" ? usable.find((c) => c.ok) : cands.find((c) => c.host === machine);
+        if (!pick) throw new Error(account ? "No machine signed in to that account can take it right now." : "No machine can take it right now (see Fleet).");
         const r = await post("/api/hub/sessions", { action: "new", host: pick.host, folder: pick.folder ?? "~", tool, prompt: q, access, model: tool === "claude" && tier !== "auto" ? TIER_MODEL[tier] : undefined });
         const job = r.job ?? r;
         if (r.error || job?.status === "error") throw new Error(r.error ?? job?.error ?? "It couldn't be started.");
@@ -253,14 +266,25 @@ export default function HubSection() {
               <span className="flex items-center gap-2">
                 <span className="text-[12px] text-ink-faint">Machine</span>
                 <select value={machine} onChange={(e) => setMachine(e.target.value)} aria-label="Machine" className="h-8 rounded-lg border border-line bg-transparent px-2 text-[12px] text-ink">
-                  <option value="auto" style={{ background: "var(--color-panel)" }}>Auto{cands.find((x) => x.ok) ? ` (${cands.find((x) => x.ok)!.label})` : ""}</option>
-                  {cands.map((x) => (
+                  <option value="auto" style={{ background: "var(--color-panel)" }}>Auto{usable.find((x) => x.ok) ? ` (${usable.find((x) => x.ok)!.label})` : ""}</option>
+                  {usable.map((x) => (
                     <option key={x.host} value={x.host} disabled={!x.ok} style={{ background: "var(--color-panel)" }}>
                       {x.label}{x.ok ? ` · ${x.reasons[0] ?? ""}` : ` · ${x.blocked ?? "can't take it"}`}
                     </option>
                   ))}
                 </select>
               </span>
+              {accounts.length > 1 && (
+                <span className="flex items-center gap-2">
+                  <span className="text-[12px] text-ink-faint">Account</span>
+                  <select value={account} onChange={(e) => { setAccount(e.target.value); setMachine("auto"); }} aria-label="Account" className="h-8 rounded-lg border border-line bg-transparent px-2 text-[12px] text-ink">
+                    <option value="" style={{ background: "var(--color-panel)" }}>Any account</option>
+                    {accounts.map((a) => (
+                      <option key={a.id} value={a.id} style={{ background: "var(--color-panel)" }}>{a.name} · {a.n} machine{a.n === 1 ? "" : "s"}</option>
+                    ))}
+                  </select>
+                </span>
+              )}
               <Seg label="It may" value={access} options={[{ v: "answer", l: "Answer only" }, { v: "edit", l: "Change files" }]} onPick={setAccess} />
               {tool === "claude" && <Seg label="Model" value={tier} options={[{ v: "auto", l: "Auto" }, { v: "fast", l: "Fast" }, { v: "balanced", l: "Balanced" }, { v: "best", l: "Best" }]} onPick={setTier} />}
             </>

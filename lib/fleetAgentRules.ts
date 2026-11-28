@@ -23,6 +23,8 @@ export interface FleetAgent {
   tool: AgentTool;
   /** "auto" = the best machine at the time (lib/dispatch.ts), or a machine's host */
   machine: string;
+  /** with machine "auto": only machines signed in to this account (its fingerprint); empty = any */
+  account?: string;
   folder: string;
   access: "answer" | "edit";
   web: boolean;
@@ -57,6 +59,7 @@ export function cleanAgent(raw: any, prev?: FleetAgent, now = Date.now()): Fleet
     task,
     tool,
     machine: clip(raw?.machine, 80) || "auto",
+    account: /^[0-9a-f]{12}$/.test(String(raw?.account ?? "")) ? String(raw.account) : undefined,
     folder: clip(raw?.folder, 400) || "~",
     access: raw?.access === "edit" ? "edit" : "answer",
     web: raw?.web !== false,

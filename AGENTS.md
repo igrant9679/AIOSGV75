@@ -492,6 +492,10 @@ pm: it works in Claude Code's
 51. **Connections shows; it does not hold.** lib/connections.ts gathers sign-ins per machine, models added by
     key (names only) and services from what other pages already know, and never returns a key's value.
     Subscriptions (cost, renewal day) are the owner's notes in the vault (Cluster/subscriptions.json).
+    A fleet may MIX logins of the same tool (2026-11-28: two Claude accounts, two ChatGPT accounts). Each is
+    its fingerprint (rule 34; Gemini's is a hash of the CLI's active Google address, read alone), has its own
+    limit, and can be named by the owner (Cluster/account-names.json, `accountsFrom`). `rankMachines` takes
+    `account` to keep a job on one login's machines; the Hub's Agent mode and a fleet agent can pick one.
 52. **A tool is a form that becomes a prompt.** lib/toolsLibrary.ts: built-in and owner-made tools
     (vault Cluster/tools.json; `fillTool`, lib/toolRules.ts, scripts/test-tools.mjs) are answered by a model
     with no tools of its own; a Claude skill runs as an answer-only Claude Code session on this machine.
