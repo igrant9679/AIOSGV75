@@ -511,9 +511,13 @@ function Composer({
   whenFree?: { available: boolean; busy: boolean };
 }) {
   const [text, setText] = useState("");
-  const [access, setAccess] = useState<"answer" | "edit">("answer");
+  // The owner's defaults (2026-11-28): may edit files where that is allowed, and wait until the session is
+  // free where the machine can hold a reply. Each follows what is possible until the owner picks for themselves.
+  const [accessPick, setAccess] = useState<"answer" | "edit" | null>(null);
+  const access: "answer" | "edit" = accessPick ?? (allowEdit ? "edit" : "answer");
   const [fork, setFork] = useState(forkDefault);
-  const [held, setHeld] = useState(false);
+  const [heldPick, setHeld] = useState<boolean | null>(null);
+  const held = Boolean(whenFree?.available) && (heldPick ?? true);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => setFork(forkDefault), [forkDefault]);
