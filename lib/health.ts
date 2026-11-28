@@ -288,6 +288,21 @@ async function checkVault(): Promise<HealthCheck> {
   return { ...base, level: "fail", detail: `Can't reach ${vaultInfo().root}.`, fix: "Make sure OneDrive is running and the vault folder is synced to this machine." };
 }
 
+/** OneDrive itself: the vault folder can be there and still not be syncing (lib/vaultSync.ts). */
+async function checkVaultSync(): Promise<HealthCheck | null> {
+  const c = await clusterStatus().catch(() => null);
+  if (!c || !c.config.enabled || c.nodes.length < 2) return null;
+  const base = { id: "vault-sync", label: "OneDrive sync (the shared brain)", impact: "Memory, approvals, runs and the other machines' status stop travelling: a machine looks offline to the rest while it is on." };
+  if (c.selfSyncStalled) {
+    return { ...base, level: "fail", detail: "OneDrive on this machine isn't syncing: your other machines answer over the network, but their shared files here are old.", fix: "Start or resume OneDrive on this machine (the cloud icon near the clock; sign in if it asks)." };
+  }
+  const stalled = c.nodes.filter((n) => n.syncStalled);
+  if (stalled.length) {
+    return { ...base, level: "warn", detail: `OneDrive isn't syncing on ${stalled.map((n) => `${n.label || n.host} (last synced ${Math.max(1, Math.round((Date.now() - n.ts) / 60000))} minutes ago)`).join(", ")}. ${stalled.length > 1 ? "They are" : "It is"} on and reachable over the network.`, fix: "On that machine, start or resume OneDrive (the cloud icon near the clock; sign in if it asks)." };
+  }
+  return { ...base, level: "ok", detail: "The other machines' shared files are current here." };
+}
+
 async function checkDaemons(): Promise<HealthCheck[]> {
   const list = await daemonStatus().catch(() => []);
   return list
@@ -651,6 +666,7 @@ export function runHealthChecks(): Promise<HealthReport> {
       checkCompanions(),
       checkLan(),
       checkHook(),
+      checkVaultSync(),
     ]);
     const checks = results.flat().filter((c): c is HealthCheck => Boolean(c));
     checks.push(checkMemory());

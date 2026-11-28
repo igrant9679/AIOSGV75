@@ -96,7 +96,8 @@ export function eventsFrom(snap: Any, s: TalosSettings, now = Date.now()): Talos
   if (e.permissions) for (const p of snap.permissionPrompts ?? []) out.push({ key: `perm:${p.host}:${p.id}`, text: `🔐 ${p.tool ?? "An AI"} on ${p.machine} asks permission${p.project ? ` in ${p.project}` : ""}: ${p.what}. Reply allow or deny.` });
   if (e.offline)
     for (const m of snap.machines ?? []) {
-      if (!m.online && (m.lastSeenMinutesAgo ?? 0) >= 10) out.push({ key: `off:${m.host}:${Math.floor((now - (m.lastSeenMinutesAgo ?? 0) * 60000) / 3600000)}`, text: `📴 ${m.label} has been offline for ${m.lastSeenMinutesAgo} minutes.` });
+      if (m.oneDriveNotSyncing) out.push({ key: `sync:${m.host}:${new Date(now).toISOString().slice(0, 10)}`, text: `☁️ ${m.label} is on, but its OneDrive stopped syncing ${m.lastSeenMinutesAgo} minutes ago. Start or resume OneDrive there.` });
+      else if (!m.online && (m.lastSeenMinutesAgo ?? 0) >= 10) out.push({ key: `off:${m.host}:${Math.floor((now - (m.lastSeenMinutesAgo ?? 0) * 60000) / 3600000)}`, text: `📴 ${m.label} has been offline for ${m.lastSeenMinutesAgo} minutes.` });
     }
   if (e.limits)
     for (const m of snap.machines ?? [])

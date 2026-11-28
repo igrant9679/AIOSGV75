@@ -29,7 +29,7 @@ export interface Board {
   at: number;
   items: BoardItem[];
   counts: Record<BoardState, number>;
-  machines: { host: string; label: string; online: boolean; master: boolean; cpu?: number; mem?: number; version?: string | null }[];
+  machines: { host: string; label: string; online: boolean; noSync?: boolean; master: boolean; cpu?: number; mem?: number; version?: string | null }[];
   /** the owner's own to-dos in Work (not on the board: they aren't the fleet's) */
   yours: number;
   notes: string[];
@@ -101,7 +101,7 @@ export async function buildBoard(): Promise<Board> {
     at: Date.now(),
     items: unique,
     counts,
-    machines: (snap.machines ?? []).map((m: Any) => ({ host: m.host, label: m.label, online: m.online, master: m.master, cpu: m.load?.cpu, mem: m.load?.commitUsed ?? m.load?.memUsed, version: m.version })),
+    machines: (snap.machines ?? []).map((m: Any) => ({ host: m.host, label: m.label, online: m.online, noSync: m.oneDriveNotSyncing === true || undefined, master: m.master, cpu: m.load?.cpu, mem: m.load?.commitUsed ?? m.load?.memUsed, version: m.version })),
     yours,
     notes,
   };

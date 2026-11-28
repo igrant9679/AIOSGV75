@@ -248,7 +248,7 @@ function Office({ board, onPick, sel }: { board: Board; onPick: (id: string | nu
             {run.slice(0, 6).map((it, d) => (
               <Bot key={it.id} x={x0 + 1.35 + (d % 3) * 1.45} y={1.75 + Math.floor(d / 3) * 1.6} color="var(--ac-violet)" label={`${it.title} (${it.kindLabel}${it.engine ? `, ${it.engine}` : ""})`} active selected={sel === it.id} onClick={() => onPick(sel === it.id ? null : it.id)} />
             ))}
-            {tag(x0 + W / 2, 0, 2.1, `${m.label}${m.master ? " ★" : ""}`, !m.online ? "off" : run.length ? `${run.length} running${run.length > 6 ? " (6 shown)" : ""}` : `quiet${done ? ` · ${done} done today` : ""}${failed ? ` · ${failed} failed` : ""}`, !m.online ? "var(--ac-rose)" : run.length ? "var(--ac-violet)" : "var(--ac-lime)")}
+            {tag(x0 + W / 2, 0, 2.1, `${m.label}${m.master ? " ★" : ""}`, m.noSync ? "OneDrive not syncing" : !m.online ? "off" : run.length ? `${run.length} running${run.length > 6 ? " (6 shown)" : ""}` : `quiet${done ? ` · ${done} done today` : ""}${failed ? ` · ${failed} failed` : ""}`, !m.online ? "var(--ac-rose)" : run.length ? "var(--ac-violet)" : "var(--ac-lime)")}
           </g>
         );
       })}

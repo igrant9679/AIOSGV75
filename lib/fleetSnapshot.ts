@@ -130,6 +130,7 @@ export async function buildSnapshot(opts: { peers?: boolean } = {}): Promise<Any
       role: n.role,
       master: !!n.isMaster,
       online: !!n.online,
+      oneDriveNotSyncing: n.syncStalled === true || undefined,
       lastSeenMinutesAgo: n.ts ? Math.round((Date.now() - n.ts) / 60000) : null,
       lan: n.lanAddrs?.length ? "yes" : "no",
       load: n.load ? { cpu: n.load.cpu, memUsed: n.load.memUsed, commitUsed: n.load.commitUsed, memTotalGb: n.load.memTotalGb } : null,

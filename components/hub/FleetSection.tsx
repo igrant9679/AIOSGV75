@@ -32,6 +32,7 @@ interface ClusterNode {
   platform: string;
   ts: number;
   online: boolean;
+  syncStalled?: boolean;
   self: boolean;
   isMaster: boolean;
   load?: MachineLoad;
@@ -73,7 +74,7 @@ export default function FleetSection() {
 
   const machines = useMemo(() => {
     const self = hub?.host ?? cluster?.self ?? "this machine";
-    const rows: { host: string; label: string; online: boolean; self: boolean; role?: string; seen?: number; master?: boolean; load?: MachineLoad }[] = [
+    const rows: { host: string; label: string; online: boolean; noSync?: boolean; self: boolean; role?: string; seen?: number; master?: boolean; load?: MachineLoad }[] = [
       {
         host: self,
         label: cluster?.config.enabled ? cluster.config.label : self,
@@ -86,7 +87,7 @@ export default function FleetSection() {
     ];
     for (const n of cluster?.nodes ?? []) {
       if (n.self || n.host === self) continue;
-      rows.push({ host: n.host, label: n.label, online: n.online, self: false, role: n.role, seen: n.ts, master: n.isMaster, load: n.load });
+      rows.push({ host: n.host, label: n.label, online: n.online, noSync: n.syncStalled, self: false, role: n.role, seen: n.ts, master: n.isMaster, load: n.load });
     }
     // machines that share sessions but aren't in this machine's node list (yet)
     for (const r of hub?.machines ?? []) {
@@ -237,7 +238,7 @@ function FleetRow({
   selected,
   onPick,
 }: {
-  m: { host: string; label: string; online: boolean; self: boolean; role?: string; seen?: number; master?: boolean; shares: boolean; publishedAt?: number; load?: MachineLoad };
+  m: { host: string; label: string; online: boolean; noSync?: boolean; self: boolean; role?: string; seen?: number; master?: boolean; shares: boolean; publishedAt?: number; load?: MachineLoad };
   cell: (host: string, tool: SubscriptionMeter["tool"]) => { meter?: SubscriptionMeter; sessions: unknown[]; open: unknown[] };
   selected: { host: string; tool: SubscriptionMeter["tool"] } | null;
   onPick: (p: { host: string; tool: SubscriptionMeter["tool"] }) => void;
@@ -246,14 +247,14 @@ function FleetRow({
   return (
     <>
       <span className="flex min-w-0 items-center gap-2 self-center">
-        <StatusOrb accent={m.online ? "lime" : "rose"} size={7} />
+        <StatusOrb accent={m.noSync ? "amber" : m.online ? "lime" : "rose"} size={7} />
         <span className="min-w-0">
           <span className="block truncate text-xs font-semibold text-ink">
             {m.label}
             {m.self ? " (this PC)" : ""}
           </span>
           <span className="block truncate font-mono text-[10px] text-ink-faint">
-            {[m.role, m.master ? "master" : "", !m.self && m.seen ? `seen ${ago(m.seen)} ago` : "", !m.self && m.publishedAt ? `shared ${ago(m.publishedAt)} ago` : ""]
+            {[m.role, m.master ? "master" : "", m.noSync ? "on, but OneDrive isn't syncing there" : "", !m.self && m.seen ? `${m.noSync ? "last synced" : "seen"} ${ago(m.seen)} ago` : "", !m.self && m.publishedAt ? `shared ${ago(m.publishedAt)} ago` : ""]
               .filter(Boolean)
               .join(" · ") || "standalone"}
           </span>

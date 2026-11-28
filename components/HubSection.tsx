@@ -350,9 +350,9 @@ function Wiring({ board, engines }: { board: Board | null; engines: { v: string;
         <div className="flex flex-col justify-around gap-2" style={{ height: H }}>
           {right.map((m) => (
             <div key={m.host} className="flex items-center gap-2 rounded-lg border border-line px-3 py-2">
-              <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: m.online ? "var(--ac-lime)" : "var(--ac-rose)" }} />
+              <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: m.noSync ? "var(--ac-amber)" : m.online ? "var(--ac-lime)" : "var(--ac-rose)" }} />
               <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">{m.label}{m.master ? " ★" : ""}</span>
-              <span className="text-[11px] text-ink-faint">{!m.online ? "off" : running(m.label) ? `${running(m.label)} running` : m.mem != null ? `mem ${m.mem}%` : "idle"}</span>
+              <span className="text-[11px] text-ink-faint" title={m.noSync ? "This machine is on and reachable, but its OneDrive has stopped syncing. Start or resume OneDrive there." : undefined}>{m.noSync ? "OneDrive not syncing" : !m.online ? "off" : running(m.label) ? `${running(m.label)} running` : m.mem != null ? `mem ${m.mem}%` : "idle"}</span>
             </div>
           ))}
           {!right.length && <p className="text-[12px] text-ink-faint">Loading machines…</p>}

@@ -17,6 +17,7 @@ interface NodeView {
   ts: number;
   isMaster: boolean;
   online: boolean;
+  syncStalled?: boolean;
   self: boolean;
 }
 interface Status {
@@ -202,7 +203,7 @@ export default function ClusterPanel() {
             )}
             {st?.nodes.map((n) => (
               <div key={n.host} className="flex items-center gap-3 rounded-xl border border-line bg-white/[0.02] px-3 py-2.5">
-                <StatusOrb accent={n.online ? "lime" : "rose"} pulsing={false} size={8} />
+                <StatusOrb accent={n.syncStalled ? "amber" : n.online ? "lime" : "rose"} pulsing={false} size={8} />
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-2 text-sm text-ink">
                     <span className="font-semibold">{n.label || n.host}</span>
@@ -210,7 +211,7 @@ export default function ClusterPanel() {
                     {st.master === n.host && <span className="rounded bg-neon-lime/10 px-1.5 py-0.5 font-mono text-[9px] tracking-wide text-neon-lime">MASTER</span>}
                   </p>
                   <p className="truncate font-mono text-[10px] text-ink-faint">
-                    {n.role} · {n.online ? `online · ${ago(n.ts)}` : `offline · ${ago(n.ts)}`} · {n.installDir}
+                    {n.role} · {n.syncStalled ? `on, but OneDrive isn't syncing there (last synced ${ago(n.ts)} ago)` : n.online ? `online · ${ago(n.ts)}` : `offline · ${ago(n.ts)}`} · {n.installDir}
                   </p>
                 </div>
                 {!n.self && (

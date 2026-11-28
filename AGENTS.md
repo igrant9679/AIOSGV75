@@ -542,6 +542,15 @@ pm: it works in Claude Code's
     Trust: whoever controls the front's host or its two secrets can act as the owner within those rules;
     that is the trade the owner chose, and the per-machine switch is the brake. Passkeys are bound to the
     front's address: a new domain means registering again with a setup code.
+56. **"Offline" by the vault is not "off": ask the LAN before saying so.** Idris-2-16gb showed offline on every
+    machine for two hours (2026-11-28) with Mission Control running: its OneDrive had stopped, so its heartbeat
+    file never left it, and from its side everyone else looked offline too. lib/vaultSync.ts pings (LAN, in
+    the background, at most once a minute) only the machines whose heartbeat is older than SYNC_STALE_MS, and
+    lib/vaultSyncRules.ts (pure, scripts/test-vault-sync.mjs) decides: old but answering = on with OneDrive
+    stopped (`syncStalled`, counted as online, shown amber as "OneDrive not syncing"); every answering
+    machine old, two or more, none fresh = THIS machine's OneDrive stopped (`selfSyncStalled`). Health check
+    "vault-sync" reports both, and Talos says so once a day per machine instead of "offline". Off-LAN
+    machines are never asked, so they still read as offline when their file is old.
 
 ## Dev cycle (production server auto-starts at login)
 

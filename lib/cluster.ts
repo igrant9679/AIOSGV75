@@ -269,8 +269,11 @@ export async function clusterTick(): Promise<boolean> {
 
 // ─── read-only status + manual actions for the UI ───
 export interface NodeView extends NodeInfo {
+  /** heard from through the vault lately, OR answering on the LAN (then see syncStalled) */
   online: boolean;
   self: boolean;
+  /** on (it answers over the LAN) but its OneDrive isn't syncing: its vault files here are old (lib/vaultSync.ts) */
+  syncStalled?: boolean;
 }
 
 export async function clusterStatus() {
@@ -278,11 +281,16 @@ export async function clusterStatus() {
   const now = Date.now();
   const lease = cfg.enabled ? await readLease() : null;
   const master = lease && lease.expiresAt > now ? lease.holder : null;
-  const nodes: NodeView[] = (cfg.enabled ? await readNodes() : [])
-    .map((n) => ({ ...n, online: now - n.ts < NODE_STALE_MS, self: n.host === nodeId() }))
+  const raw = (cfg.enabled ? await readNodes() : []).map((n) => ({ ...n, self: n.host === nodeId() }));
+  // "offline" by the vault's account may be a machine that is on with OneDrive stopped: the LAN knows
+  const sync = await import("./vaultSync").then((m) => m.syncPicture(raw)).catch(() => ({ selfStalled: false, stalled: new Set<string>() }));
+  const nodes: NodeView[] = raw
+    .map((n) => ({ ...n, online: now - n.ts < NODE_STALE_MS || sync.stalled.has(n.host) || (sync.selfStalled && !n.self && (sync as { lanUp?: Record<string, boolean> }).lanUp?.[n.host] === true), syncStalled: sync.stalled.has(n.host) || undefined }))
     .sort((a, b) => a.host.localeCompare(b.host));
   return {
     self: nodeId(),
+    /** this machine's own OneDrive has stopped: every machine that answers on the LAN looks old here */
+    selfSyncStalled: sync.selfStalled,
     config: cfg,
     master,
     masterIsSelf: master === nodeId(),
