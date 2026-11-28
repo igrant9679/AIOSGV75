@@ -514,7 +514,10 @@ pm: it works in Claude Code's
     replies stay on Abacus's servers, so a thread shows the prompts only. A one-line test cost 5.58 credits of
     the plan's monthly allowance: it is offered where the owner picks a tool (Hub, Agents, sessions) and is
     not in runs' tool order, the fallback ladder or Auto. Its API side (RouteLLM, a provider preset) is a
-    model added by key on each machine, also off for Auto unless opted in.
+    model added by key on each machine, also off for Auto unless opted in. Its account fingerprint is a hash of
+    the address and organisation `abacusai auth status` prints (asked once per sign-in, only the hash kept in
+    data/abacus-account.json): the on-disk owner file differs per machine, so two machines on one login had
+    shown as two accounts.
 
 ## Dev cycle (production server auto-starts at login)
 

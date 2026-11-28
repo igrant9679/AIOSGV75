@@ -37,14 +37,67 @@ export function abacusReady(): boolean {
   return abacusBin() !== null && fs.existsSync(path.join(ROOT, "account", "owner"));
 }
 
-/** Which Abacus account, as a fingerprint (the owner file is itself an opaque id; hashed again like the others). */
+/**
+ * Which Abacus account, as a fingerprint. The owner file differs on every machine for the same login
+ * (two machines on one login showed as two accounts), so the login itself is asked for once per sign-in:
+ * `abacusai auth status` prints the address and organisation, and only a hash of those is kept
+ * (data/abacus-account.json, keyed by a hash of the owner file so a new sign-in asks again).
+ */
+let acct: { owner: string; fp?: string; at: number } | null = null;
+const sha = (x: string) => crypto.createHash("sha256").update(x).digest("hex");
+export function parseAbacusStatus(out: string): { email?: string; org?: string } {
+  const email = /^\s*Email:\s*(\S+@\S+)\s*$/im.exec(out)?.[1]?.toLowerCase();
+  const org = /^\s*Org:\s*(.+?)\s*$/im.exec(out)?.[1];
+  return { email, org };
+}
+export function abacusFingerprint(email: string, org?: string): string {
+  return sha(`mission-control:abacus:${email.toLowerCase()}|${(org ?? "").trim().toLowerCase()}`).slice(0, 12);
+}
 export function abacusAccount(): string | undefined {
+  let owner = "";
   try {
-    const id = fs.readFileSync(path.join(ROOT, "account", "owner"), "utf8").trim();
-    return id ? crypto.createHash("sha256").update(`mission-control:abacus:${id}`).digest("hex").slice(0, 12) : undefined;
+    owner = fs.readFileSync(path.join(ROOT, "account", "owner"), "utf8").trim();
   } catch {
     return undefined;
   }
+  if (!owner) return undefined;
+  const key = sha(owner).slice(0, 16);
+  if (acct && acct.owner === key && (acct.fp || Date.now() - acct.at < 10 * 60_000)) return acct.fp ?? sha(`mission-control:abacus:${owner}`).slice(0, 12);
+  const file = path.join(process.cwd(), "data", "abacus-account.json");
+  try {
+    const j = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (j?.owner === key && /^[0-9a-f]{12}$/.test(j.fp)) {
+      acct = { owner: key, fp: j.fp, at: Date.now() };
+      return j.fp;
+    }
+  } catch {
+    /* not asked yet */
+  }
+  let fp: string | undefined;
+  const bin = abacusBin();
+  if (bin) {
+    try {
+      // No provider keys or Claude session variables in its environment (rule 8), spelled out here
+      // because this file stays free of local imports for its test.
+      const env: Record<string, string | undefined> = {};
+      for (const [k, v] of Object.entries(process.env)) if (!/^(CLAUDE_|ANTHROPIC_)|_API_KEY$/i.test(k)) env[k] = v;
+      const { execFileSync } = require("child_process") as typeof import("child_process");
+      const out = execFileSync(bin, ["auth", "status"], { encoding: "utf8", timeout: 15_000, env: env as NodeJS.ProcessEnv, windowsHide: true, shell: /\.cmd$/i.test(bin), stdio: ["ignore", "pipe", "ignore"] });
+      const st = parseAbacusStatus(out);
+      if (st.email) fp = abacusFingerprint(st.email, st.org);
+    } catch {
+      /* offline, or signed out: fall back below and ask again later */
+    }
+  }
+  acct = { owner: key, fp, at: Date.now() };
+  if (fp) {
+    try {
+      fs.writeFileSync(file, JSON.stringify({ owner: key, fp }), "utf8");
+    } catch {
+      /* the next start asks again */
+    }
+  }
+  return fp ?? sha(`mission-control:abacus:${owner}`).slice(0, 12);
 }
 
 export interface AbacusSession { id: string; title: string; cwd: string; startedAt: number; updatedAt: number; userTurns: number; credits: number; firstPrompt: string; prompts: { at: number; text: string }[] }

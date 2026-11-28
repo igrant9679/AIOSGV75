@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "27 November 2026",
-  version: "3.3",
+  version: "3.4",
 };
 
 const SUMMARY = [
@@ -56,6 +56,8 @@ const SECTIONS = [
       { name: "Agents: your own standing agents", date: "28 Nov", what: "Name, persona, standing task, tool, machine (or Auto), web and file permissions, helpers, and an optional schedule. Five starters. If Auto lands on a machine where the tool isn't signed in, the run moves to the next machine and says which one needs a sign-in (found in testing: Claude on Sabine-1 isn't signed in)." },
       { name: "Tools: skills as short forms", date: "28 Nov", what: "Eight built-in tools (brief, email, proposal, meeting notes, research, social posts, checklist, second opinion), your own (write a prompt with {name} blanks), and every Claude skill on the machine with one box each. Results are saved to copy or download." },
       { name: "Abacus AI: its models and its coding agent", date: "28 Nov", what: "Abacus.AI is a one-pick provider in Settings (170+ models through one address; your key is saved on Raider18 and Legion7 and answered a test in under two seconds). Its coding agent, which comes with Abacus AI Desktop, is now a fleet tool like Claude Code and Codex: start it from the Hub, give it to an agent, reply into its sessions. Tested on Raider18: a new session, then a reply that remembered the first message. Its account is tracked under Connections. Both spend your Pro plan's monthly credits (a one-line test used 5.58), so nothing uses them unless you pick them." },
+      { name: "LevelUp: a Studio look and a redrawn Fleet panel", date: "28 Nov", what: "LevelUp (build 296, live) has a Studio look that matches Mission Control: one violet accent, the same typeface, flat panels, a quiet menu, plain page titles, in light and dark. It is a switch (LevelUp Settings, Appearance, Studio look), off unless you turn it on. LevelUp's Fleet panel now shows four numbers, tabs, and what is waiting on you grouped by repository with search and the next step for each item. LevelUp is connected: Mission Control on Legion7 checks in." },
+      { name: "One Abacus login on two machines counts as one account", date: "28 Nov", what: "Raider18 and Legion7 showed as two Abacus accounts although both use the same login. Mission Control now identifies the Abacus account by the login itself, so they count as one under Connections and for pinning." },
       { name: "Mixed accounts across the fleet", date: "28 Nov", what: "Several logins of the same tool can run side by side: today two Claude accounts (Max on four machines, Team on two) and two ChatGPT accounts. Each has its own limit, so one at its limit doesn't stop the others. Connections → Accounts lists every login with its machines and lets you name it; the Hub's Agent mode and each agent can choose an account so the work stays on that login. Gemini sign-ins are now tracked too. The earlier logo (the orbital emblem) is back, in the sidebar and on the Hub." },
       { name: "Connections and Subscriptions", date: "28 Nov", what: "Every AI sign-in by machine with its plan and usage, the services (vault, GitHub, Telegram, LevelUp, Work home), extra models, and a subscriptions list: monthly cost, renewal date and what each plan is doing right now." },
       { name: "Modules, with LevelUp as its own page", date: "28 Nov", what: "Switch LevelUp, GitHub, Studio and content, Arena and evals, JARVIS, Hermes Lab, and Graph / journal / goals off or on for every machine. Off hides the pages and stops any background checking; nothing is deleted. LevelUp has its own page: connect, approve, follow, review, by area." },
@@ -148,7 +150,7 @@ const WAITING = [
   { item: "Look at the new interface", status: "to do", why: "The look, home page and menu changed.", how: "Open Mission Control: Hub, Board, Agents, Tools, Connections, LevelUp, Modules. Appearance → Presets → MissionCommand brings the old look back if you prefer it." },
   { item: "Add your subscriptions", status: "optional", why: "Connections can show what you pay and when it renews, next to live usage.", how: "Connections → Subscriptions → Add subscription." },
   { item: "GitHub sign-in on Legion7 (optional)", status: "optional", why: "Legion7 is now the Work home. It keeps Work up to date from other machines' GitHub reports, but with its own sign-in it makes them itself, even when the others are off.", how: "On Legion7, in a normal PowerShell window: gh auth login --hostname github.com --git-protocol https --web, approve in the browser; run it again for your other account." },
-  { item: "Connect LevelUp on Legion7", status: "to do", why: "LevelUp hand-offs are handled by the Work home (Legion7).", how: "LevelUp → Fleet → Make a key; then Work → LevelUp → Connect on any machine (it is stored on Legion7)." },
+  { item: "Connect LevelUp on Legion7", status: "done", why: "LevelUp hand-offs are handled by the Work home (Legion7).", how: "LevelUp → Fleet → Make a key; then Work → LevelUp → Connect on any machine (it is stored on Legion7)." },
   { item: "Talos: try it, and set notifications", status: "to do", why: "Talos now controls the fleet from Telegram.", how: "Ask it something in Telegram (e.g. how many open tasks across how many machines?), then try a change and reply yes. Fleet → Talos: notifications, quiet hours, digest time." },
   { item: "Telegram failover machine", status: "optional", why: "If Legion7 is down, nobody answers on Telegram.", how: "On a second machine: add the same Telegram channel in OpenClaw, stop its gateway and turn off its auto-start task, then Fleet → Talos → failover (primary IdrisLegion7)." },
   { item: "Update the machines for the fleet look", status: "to do", why: "Pushing a look to the whole Fleet, and the LevelUp hand-offs, need the latest version on each machine.", how: "Fleet → Versions → Update all (each waits until it is idle)." },
@@ -175,6 +177,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "28 Nov 2026", change: "3.4: LevelUp's Studio look and Fleet panel; LevelUp connected; one Abacus login counts as one account." },
   { date: "28 Nov 2026", change: "3.3: Abacus AI's coding agent is a fleet tool; its key and CLI are set up (done)." },
   { date: "28 Nov 2026", change: "3.2: Abacus.AI added as a provider preset; waiting item for its key and CLI." },
   { date: "28 Nov 2026", change: "3.1: mixed accounts (name them, choose one for a job), Gemini sign-ins tracked, the emblem logo restored." },
