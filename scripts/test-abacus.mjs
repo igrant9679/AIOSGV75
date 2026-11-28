@@ -13,5 +13,5 @@ ${ok}
 `).reply, "CLI test ok.");
 assert.equal(parseAbacusResult('{"type":"result","is_error":true,"result":"","errors":["Not logged in"],"session_id":"x"}').error, "Not logged in");
 assert.deepEqual(parseAbacusResult("not json at all"), { reply: "", error: undefined });
-console.log("ok - the result line is read; an error is reported; junk is not a reply
-1 test passed");
+console.log("ok - the result line is read; an error is reported; junk is not a reply");
+console.log("1 test passed");
