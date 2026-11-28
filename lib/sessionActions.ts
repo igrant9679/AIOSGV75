@@ -86,6 +86,8 @@ export interface SessionJob {
   prompt: string;
   access: JobAccess;
   fork: boolean;
+  /** the owner unticked "as a new branch" for a session that is open: continue the session itself */
+  same?: boolean;
   status: JobStatus;
   createdAt: number;
   startedAt?: number;
@@ -330,6 +332,8 @@ export interface StartInput {
   prompt?: string;
   access?: JobAccess;
   fork?: boolean;
+  /** reply: continue the session itself even though it is open (not while it is mid-reply) */
+  same?: boolean;
   /** stop: a Mission Control run */
   jobId?: string;
   openTerminal?: boolean;
@@ -428,9 +432,12 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
         cwd: s.cwd,
         project: s.project,
         title: s.title,
-        // only Claude can fork: it does when asked, or when the session is open right now (unless the
-        // message is to wait until it's free: then it continues the session itself, later)
-        fork: SESSION_TOOLS[s.tool].canFork && input.mode === "reply" && (Boolean(input.fork) || (!input.whenFree && local && s.status !== "ended")),
+        // only Claude can fork: it does when asked, and always when the session is in the middle of a reply
+        // (two writers would collide). A session that is open but idle continues itself when the owner
+        // asked for that (`same`, the default in the page since 2026-11-28); a reply held until it's free
+        // continues the session itself, later.
+        fork: SESSION_TOOLS[s.tool].canFork && input.mode === "reply" && (Boolean(input.fork) || (!input.whenFree && local && (s.status === "running" || (!input.same && s.status !== "ended")))),
+        same: input.mode === "reply" && input.same === true ? true : undefined,
         whenFree: input.mode === "reply" && input.whenFree === true ? true : undefined,
         ...(s.tool === "acp" ? { agent: splitAcpId(s.id)?.agent, agentLabel: s.model } : {}),
       };
@@ -729,7 +736,7 @@ async function acceptRequestInner(r: SessionJob, via: "lan" | "vault", content?:
       if (!s) throw new Error("That session isn't on this machine.");
       Object.assign(job, { key: s.key, sessionId: s.id, tool: s.tool, cwd: s.cwd, title: s.title });
       if (s.tool === "acp") Object.assign(job, { agent: splitAcpId(s.id)?.agent, agentLabel: s.model });
-      job.fork = SESSION_TOOLS[s.tool].canFork && r.mode === "reply" && (Boolean(r.fork) || (!job.whenFree && s.status !== "ended"));
+      job.fork = SESSION_TOOLS[s.tool].canFork && r.mode === "reply" && (Boolean(r.fork) || (!job.whenFree && (s.status === "running" || (r.same !== true && s.status !== "ended"))));
       if (r.mode === "reply" && !job.prompt.trim()) throw new Error("Empty message.");
       break;
     }

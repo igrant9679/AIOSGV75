@@ -58,7 +58,7 @@ export async function GET(req: Request) {
 }
 
 /**
- * { action: "reply", key, prompt, access?, fork?, whenFree? }   whenFree: wait until the session is free
+ * { action: "reply", key, prompt, access?, fork?, same?, whenFree? }   whenFree: wait until the session is free; same: continue an open (idle) session itself instead of a branch
  * { action: "new", host, folder, tool, agent?, project?, prompt, access? }   agent: an ACP agent's id (tool "acp")
  * { action: "thread", key }                     (a session on another machine)
  * { action: "open", what: terminal|folder|editor, key? | folder?, tool? }
@@ -116,6 +116,7 @@ export async function POST(req: Request) {
           prompt: b.prompt,
           access: (b.access === "edit" ? "edit" : "answer") as JobAccess,
           fork: b.fork === true,
+          same: (b as { same?: boolean }).same === true,
           host: b.host,
           folder: b.folder,
           tool: asSessionTool(b.tool),

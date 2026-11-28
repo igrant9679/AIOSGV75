@@ -485,6 +485,7 @@ function Composer({
   showFork,
   forkDefault,
   forkLocked,
+  openElsewhere,
   disabledReason,
   hint,
   onSend,
@@ -498,6 +499,8 @@ function Composer({
   showFork: boolean;
   forkDefault: boolean;
   forkLocked: boolean;
+  /** the session is open in an app or terminal, but not mid-reply */
+  openElsewhere?: boolean;
   disabledReason?: string;
   hint: string;
   onSend: (prompt: string, access: "answer" | "edit", fork: boolean, held: boolean) => Promise<string | undefined>;
@@ -578,9 +581,10 @@ function Composer({
           </label>
         )}
         {showFork && (
-          <label className="flex cursor-pointer items-center gap-1" title={forkLocked && !held ? "The session is open right now, so the reply goes into a new branch of it - the two can't collide." : "Leave the original session as it is and continue in a new branch."}>
+          <label className="flex cursor-pointer items-center gap-1" title={forkLocked && !held ? "The session is in the middle of a reply, so this one goes into a new branch of it - two at once would collide. Or tick 'when it's free'." : "Ticked: leave the original session as it is and continue in a copy. Unticked: continue the session itself."}>
             <input type="checkbox" checked={fork || (forkLocked && !held)} disabled={forkLocked && !held} onChange={(e) => setFork(e.target.checked)} /> as a new branch
-            {forkLocked && !held ? " (session is open)" : ""}
+            {forkLocked && !held ? " (it's mid-reply)" : ""}
+            {!forkLocked && openElsewhere && !fork && !held ? <span className="text-ink-faint"> · the session is open elsewhere: that window shows this reply after it is reopened</span> : null}
           </label>
         )}
         <span className="flex-1" />
@@ -859,12 +863,13 @@ export function SessionDetail({
         whenFree={{ available: m.local || m.queue, busy }}
         allowEdit={m.level === "edit"}
         showFork={SESSION_TOOLS[s.tool].canFork}
-        forkDefault={busy}
-        forkLocked={m.local && busy}
+        forkDefault={false}
+        forkLocked={s.status === "running"}
+        openElsewhere={busy && s.status !== "running"}
         disabledReason={!m.local && m.level === "off" ? `Replies to ${m.label} are off - turn on "Replies from my other machines" there (Fleet → Sharing).` : undefined}
         hint={s.tool === "acp" ? `Continues this ${s.model ?? "agent"} session on ${m.local ? "this machine" : m.label} with the agent's own sign-in (ACP session/load, in ${s.cwd}). Answer only lets it read, search and fetch; Can edit files also lets it edit files in this folder. Commands and deletions are always refused.` : `Continues this session on ${m.local ? "this machine" : m.label} with your ${toolRunsOn(s.tool)} (${s.tool === "claude" ? "claude --resume" : s.tool === "codex" ? "codex exec resume" : "hermes chat --resume"}, in ${s.cwd}). The reply is saved in the session itself, so ${s.tool === "claude" ? "the Claude app and terminal show" : s.tool === "codex" ? "the Codex app shows" : "Hermes shows"} it too.${s.tool === "hermes" ? " Hermes can't stop to ask, so a run from here never gets its terminal, browser or desktop tools: Answer only reads the web and its memory, Can edit files adds file access and its skills." : ""}`}
         onSend={async (prompt, access, fork, held) => {
-          const r = await sessionsPost({ action: "reply", key: s.key, prompt, access, fork, whenFree: held });
+          const r = await sessionsPost({ action: "reply", key: s.key, prompt, access, fork, same: !fork, whenFree: held });
           reloadJobs();
           return r.error;
         }}

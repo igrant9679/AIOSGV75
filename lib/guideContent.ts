@@ -193,6 +193,7 @@ Settings are stored in this browser (\`localStorage\`: \`mc-appearance\`, theme 
 - The channel and team list live on this machine (data/team.json); teammates can work on any machine that accepts requests from this one. Hand-offs are sent by the background tick, every 15 seconds.
 
 **Send when free — a reply that waits for the session**
+- **As a new branch** is off unless you tick it: a reply continues the session itself. Ticked, it goes into a copy and the original stays as it was. If the session is in the middle of a reply the box is ticked for you (two at once would collide); if it is open in an app or terminal but idle, the reply still continues it, and that window shows the reply once reopened.
 - Tick **when it's free** under a reply. Instead of going into a new branch now (what a reply to an open session does), the message is held on the machine that has the session until: no earlier message to that session is still running or waiting (they go **in order**), the session is closed in the app or terminal, and its plan isn't at its limit on that machine (it waits for the reset). Then it continues the session itself.
 - While it waits, the bubble says what for ("waiting for the session to close", "for Claude's limit to reset (6:10pm)"), with **cancel**. After 24 hours it gives up and says so.
 - A machine on an older version can't hold a message, so the box is greyed out for its sessions until it is updated.
