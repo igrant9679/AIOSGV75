@@ -224,6 +224,20 @@ async function routes(): Promise<Record<string, Handler>> {
       await logRemote({ id: `work-move-${Date.now().toString(36)}`, dir: "in", host: os.hostname(), hostLabel: cfg.label || os.hostname(), from: from || "unknown", kind: "work", via: "lan", what: `Work moved here (${r.written.join(", ") || "nothing new"})`, outcome: "accepted" });
       return r;
     },
+    // The hosted web front (rule 55): another of the owner's machines passes on where the front is and its key,
+    // over the LAN only, so backups can stand in for the master. It is a credential: never through the vault.
+    "POST /peer/web-front": async (_q, body, from) => {
+      const s = await gate();
+      const entry = { id: `webfront-${Date.now().toString(36)}`, dir: "in" as const, host: os.hostname(), hostLabel: cfg.label || os.hostname(), from: from || "unknown", kind: "web" as const, via: "lan" as const, what: "Connect this machine to the web front" };
+      if (s.remoteReplies !== "edit") {
+        await logRemote({ ...entry, outcome: "refused", reason: "changes from the fleet aren't allowed here" });
+        throw Object.assign(new Error(`${cfg.label || os.hostname()} doesn't allow changes from your other machines (set its "Replies from my other machines" to edit), so connect it to the web front there.`), { status: 403 });
+      }
+      const b = body as { url?: string; key?: string };
+      await (await import("./webFront")).connectFront(String(b?.url ?? ""), String(b?.key ?? ""));
+      await logRemote({ ...entry, outcome: "accepted" });
+      return { ok: true, label: cfg.label || os.hostname() };
+    },
     "GET /peer/github-report": async () => {
       await gate();
       return { report: await (await import("./githubReport")).readGithubReport() };

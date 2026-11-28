@@ -1,0 +1,62 @@
+/**
+ * What the hosted web front may ask this machine to do (rule 55). Pure, so it is tested without a
+ * server: scripts/test-web-front.mjs. The decision is made HERE, on the machine, for every request:
+ * the web front is only a sign-in and a relay, and a front that was taken over is still held to this.
+ *
+ * The owner's default is everything ON. What stays off is what would send a key, password or token
+ * through the front, change what other machines may do to this one, or only makes sense at the
+ * machine's own screen.
+ */
+
+export type FrontMode = "full" | "view" | "off";
+
+/** Never through the front, read or write: the front's own settings, phone access, another tool's config. */
+const NEVER = ["/api/web-front", "/api/phone", "/api/hermes/config"];
+
+/** Reading is fine (names only); changing takes or reveals a key, or changes this machine's own guard rails. */
+const NO_CHANGES = ["/api/registry", "/api/mcp", "/api/hub/agents-setup", "/api/hub/setup", "/api/hub/sharing", "/api/runs/checks", "/api/network-settings"];
+
+/** One action of an otherwise allowed endpoint: [path, body field, value, why]. */
+const NO_ACTIONS: [string, string, string, string][] = [
+  ["/api/work", "action", "levelup-connect", "it takes a key"],
+  ["/api/hub/sessions", "action", "open", "it opens a window on the machine itself"],
+];
+
+const under = (p: string, base: string) => p === base || p.startsWith(`${base}/`);
+
+/** The path part only, checked: "/api/…", no host, no "..". Null = not something to relay. */
+export function cleanPath(raw: string): string | null {
+  if (typeof raw !== "string" || raw.length > 4000 || !raw.startsWith("/api/") || raw.includes("\\") || /[\r\n]/.test(raw)) return null;
+  const path = raw.split("?")[0];
+  if (path.split("/").some((s) => s === ".." || s === ".")) return null;
+  return raw;
+}
+
+/** Why this request is refused, or null when it may go ahead. `body` is the parsed JSON body, when there is one. */
+export function frontAllows(mode: FrontMode, method: string, rawPath: string, body?: unknown): string | null {
+  if (mode === "off") return "The web front is switched off on this machine.";
+  const clean = cleanPath(rawPath);
+  if (!clean) return "Not an address the web front can use.";
+  const path = clean.split("?")[0];
+  const read = method === "GET" || method === "HEAD";
+  if (NEVER.some((b) => under(path, b))) return "This isn't available through the web front. Use Mission Control on one of your machines.";
+  if (!read && mode === "view") return "The web front is set to view only on this machine.";
+  if (!read && NO_CHANGES.some((b) => under(path, b))) return "Settings that take keys or change what a machine allows are made on the machine itself, not through the web front.";
+  if (!read && body && typeof body === "object") {
+    for (const [base, field, value, why] of NO_ACTIONS) if (under(path, base) && (body as Record<string, unknown>)[field] === value) return `That isn't available through the web front (${why}).`;
+  }
+  return null;
+}
+
+/** One line for the log: what a changing request was. */
+export function describeRequest(method: string, rawPath: string, body?: unknown): string {
+  const b = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+  const verb = typeof b.action === "string" ? b.action : typeof b.op === "string" ? b.op : "";
+  return `${method} ${rawPath.split("?")[0]}${verb ? ` (${verb.slice(0, 40)})` : ""}`;
+}
+
+/** A setup code: 8 characters from an alphabet without look-alikes, shown once on the machine. */
+export const SETUP_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+export function looksLikeSetupCode(s: unknown): s is string {
+  return typeof s === "string" && new RegExp(`^[${SETUP_ALPHABET}]{8}$`).test(s);
+}

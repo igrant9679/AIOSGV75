@@ -1,0 +1,388 @@
+// The hosted web front (AGENTS.md rule 55). Run on a web host: `node front/server.mjs`.
+//
+// It serves Mission Control's pages to the signed-in owner and RELAYS every /api request to one of the
+// owner's machines, which called out to it (lib/webFront.ts). It never runs Mission Control's own API
+// routes, and it stores nothing: passkeys live on the machines and arrive with each connection.
+//
+//   MC_RELAY_KEY     the key a machine presents to connect (32+ characters; required)
+//   SESSION_SECRET   signs the sign-in cookie (32+ characters; required)
+//   PUBLIC_HOST      the address people open, e.g. my-front.up.railway.app (else RAILWAY_PUBLIC_DOMAIN, else the Host header)
+//   PORT             default 8080
+import http from "node:http";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { WebSocketServer } from "ws";
+import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse } from "@simplewebauthn/server";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.join(here, "..");
+const PORT = Number(process.env.PORT || 8080);
+const RELAY_KEY = process.env.MC_RELAY_KEY || "";
+const SESSION_SECRET = process.env.SESSION_SECRET || "";
+if (RELAY_KEY.length < 32 || SESSION_SECRET.length < 32) {
+  console.error("[front] MC_RELAY_KEY and SESSION_SECRET must be set (32+ characters each).");
+  process.exit(1);
+}
+const NO_NEXT = process.env.FRONT_NO_NEXT === "1"; // tests: the relay and sign-in without the pages
+const SESSION_DAYS = 7;
+const MAX_BODY = 12 * 1024 * 1024;
+
+// ─── helpers ───
+const b64u = (b) => Buffer.from(b).toString("base64url");
+const sign = (s) => crypto.createHmac("sha256", SESSION_SECRET).update(s).digest("base64url");
+const safeEq = (a, b) => {
+  const x = Buffer.from(String(a)), y = Buffer.from(String(b));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+};
+const cookies = (req) => Object.fromEntries((req.headers.cookie || "").split(";").map((c) => c.trim().split("=")).filter((p) => p.length === 2));
+const hostOf = (req) => process.env.PUBLIC_HOST || process.env.RAILWAY_PUBLIC_DOMAIN || String(req.headers.host || "localhost");
+const isLocal = (host) => /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host);
+const originOf = (req) => `${isLocal(hostOf(req)) ? "http" : "https"}://${hostOf(req)}`;
+const rpIdOf = (req) => hostOf(req).replace(/:\d+$/, "");
+const ipOf = (req) => String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
+
+function makeSession() {
+  const body = b64u(JSON.stringify({ exp: Date.now() + SESSION_DAYS * 86400e3 }));
+  return `${body}.${sign(body)}`;
+}
+function hasSession(req) {
+  const v = cookies(req).mcf;
+  if (!v) return false;
+  const [body, mac] = v.split(".");
+  if (!body || !mac || !safeEq(mac, sign(body))) return false;
+  try {
+    return JSON.parse(Buffer.from(body, "base64url").toString()).exp > Date.now();
+  } catch {
+    return false;
+  }
+}
+const cookieLine = (req, name, value, maxAge) => `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${isLocal(hostOf(req)) ? "" : "; Secure"}`;
+function json(res, status, obj, extra = {}) {
+  res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", ...extra });
+  res.end(JSON.stringify(obj));
+}
+function readBody(req, limit = MAX_BODY) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let n = 0;
+    req.on("data", (c) => {
+      n += c.length;
+      if (n > limit) {
+        reject(Object.assign(new Error("too large"), { status: 413 }));
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", reject);
+  });
+}
+// a few tries per address per 15 minutes, for sign-in and setup codes
+const tries = new Map();
+function limited(key, max) {
+  const now = Date.now();
+  const t = (tries.get(key) || []).filter((x) => now - x < 15 * 60e3);
+  t.push(now);
+  tries.set(key, t);
+  if (tries.size > 5000) tries.clear();
+  return t.length > max;
+}
+
+// ─── the machines that called out ───
+/** host → { ws, host, label, master, mode, passkeys, at } */
+const machines = new Map();
+/** request id → { res, timer, host } */
+const pending = new Map();
+/** setup-code check id → resolve */
+const setupWaits = new Map();
+
+function activeMachine() {
+  const up = [...machines.values()].filter((m) => m.ws.readyState === 1 && m.mode !== "off");
+  return up.filter((m) => m.master).sort((a, b) => b.at - a.at)[0] || up.sort((a, b) => a.since - b.since)[0] || null;
+}
+/** passkey ids the owner removed on some machine: never accepted again, and every machine is told */
+const revoked = new Set();
+function noteRevoked(ids) {
+  const fresh = (Array.isArray(ids) ? ids : []).filter((x) => typeof x === "string" && !revoked.has(x)).slice(0, 50);
+  if (!fresh.length) return;
+  for (const id of fresh) revoked.add(id);
+  for (const m of machines.values()) {
+    m.passkeys = (m.passkeys || []).filter((p) => !revoked.has(p.id));
+    if (m.ws.readyState === 1) m.ws.send(JSON.stringify({ t: "revoke", ids: [...revoked].slice(-50) }));
+  }
+}
+function allPasskeys() {
+  const byId = new Map();
+  for (const m of machines.values()) for (const p of m.passkeys || []) if (p && p.id && p.publicKey && !revoked.has(p.id)) byId.set(p.id, p);
+  return [...byId.values()];
+}
+function tellPasskeys(list) {
+  for (const m of machines.values()) if (m.ws.readyState === 1) m.ws.send(JSON.stringify({ t: "passkeys", list }));
+}
+
+const wss = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024 * 1024 });
+wss.on("connection", (ws) => {
+  let me = null;
+  const late = setTimeout(() => !me && ws.close(4001, "no hello"), 8000);
+  ws.on("message", (raw) => {
+    let m;
+    try {
+      m = JSON.parse(String(raw));
+    } catch {
+      return;
+    }
+    if (!me) {
+      if (m.t !== "hello" || !safeEq(m.key || "", RELAY_KEY) || typeof m.host !== "string") return ws.close(4003, "wrong key");
+      clearTimeout(late);
+      const old = machines.get(m.host);
+      if (old && old.ws !== ws) old.ws.close(4000, "replaced by a newer connection");
+      me = { ws, host: m.host.slice(0, 80), label: String(m.label || m.host).slice(0, 80), master: m.master === true, mode: m.mode === "view" ? "view" : "full", passkeys: Array.isArray(m.passkeys) ? m.passkeys : [], at: Date.now(), since: Date.now() };
+      machines.set(me.host, me);
+      noteRevoked(m.revoked);
+      if (revoked.size) ws.send(JSON.stringify({ t: "revoke", ids: [...revoked].slice(-50) }));
+      console.log(`[front] ${me.label} connected${me.master ? " (master)" : ""}`);
+      // a machine that joins later learns the passkeys the others hold
+      const all = allPasskeys();
+      if (all.length > me.passkeys.length) ws.send(JSON.stringify({ t: "passkeys", list: all }));
+      return;
+    }
+    me.at = Date.now();
+    if (m.t === "status") {
+      me.master = m.master === true;
+      me.mode = m.mode === "view" ? "view" : m.mode === "off" ? "off" : "full";
+      if (Array.isArray(m.passkeys)) me.passkeys = m.passkeys;
+      noteRevoked(m.revoked);
+      return;
+    }
+    if (m.t === "setup-result") {
+      const done = setupWaits.get(m.id);
+      if (done) done({ ok: m.ok === true, host: me.host });
+      return;
+    }
+    const p = pending.get(m.id);
+    if (!p || p.host !== me.host) return;
+    if (m.t === "head") {
+      clearTimeout(p.timer);
+      const headers = { "x-mc-machine": encodeURIComponent(me.label) };
+      for (const h of ["content-type", "cache-control", "content-disposition"]) if (m.headers && typeof m.headers[h] === "string") headers[h] = m.headers[h];
+      if (!headers["cache-control"]) headers["cache-control"] = "no-store";
+      p.res.writeHead(Number(m.status) || 502, headers);
+      p.started = true;
+    } else if (m.t === "chunk" && p.started) p.res.write(Buffer.from(String(m.data || ""), "base64"));
+    else if (m.t === "end") {
+      p.res.end();
+      pending.delete(m.id);
+    } else if (m.t === "err") {
+      clearTimeout(p.timer);
+      if (!p.started) json(p.res, 502, { error: `${me.label} couldn't answer: ${String(m.message || "").slice(0, 200)}` });
+      else p.res.end();
+      pending.delete(m.id);
+    }
+  });
+  ws.on("close", () => {
+    clearTimeout(late);
+    if (!me) return;
+    if (machines.get(me.host) === me) machines.delete(me.host);
+    console.log(`[front] ${me.label} disconnected`);
+    for (const [id, p] of pending) {
+      if (p.host !== me.host) continue;
+      clearTimeout(p.timer);
+      if (!p.started) json(p.res, 502, { error: `${me.label} went away before answering. Try again.` });
+      else p.res.end();
+      pending.delete(id);
+    }
+  });
+});
+
+async function relay(req, res, url) {
+  const m = activeMachine();
+  if (!m) return json(res, 503, { error: "None of your machines is connected to the web front right now." });
+  let body;
+  try {
+    body = req.method === "GET" || req.method === "HEAD" ? null : await readBody(req);
+  } catch (e) {
+    return json(res, e.status || 400, { error: "That request is too large for the web front." });
+  }
+  // a changing request must come from this site's own pages
+  if (body !== null) {
+    const o = req.headers.origin;
+    if (o && o !== originOf(req)) return json(res, 403, { error: "bad origin" });
+  }
+  const id = crypto.randomBytes(12).toString("hex");
+  const p = { res, host: m.host, started: false, timer: setTimeout(() => {
+    if (pending.get(id) === p && !p.started) {
+      pending.delete(id);
+      json(res, 504, { error: `${m.label} took too long to answer.` });
+    }
+  }, 150_000) };
+  pending.set(id, p);
+  res.on("close", () => {
+    if (pending.get(id) === p) {
+      pending.delete(id);
+      clearTimeout(p.timer);
+      if (m.ws.readyState === 1) m.ws.send(JSON.stringify({ t: "abort", id }));
+    }
+  });
+  m.ws.send(JSON.stringify({ t: "req", id, method: req.method, path: url.pathname + url.search, ctype: req.headers["content-type"] || "", accept: req.headers.accept || "", body: body && body.length ? body.toString("base64") : "" }));
+}
+
+// ─── sign-in (passkeys) ───
+const challenges = new Map(); // temp id → { challenge, exp, register?: true }
+function newChallenge(req, res, challenge, extra = {}) {
+  const tid = crypto.randomBytes(16).toString("hex");
+  challenges.set(tid, { challenge, exp: Date.now() + 5 * 60e3, ...extra });
+  if (challenges.size > 2000) for (const [k, v] of challenges) if (v.exp < Date.now()) challenges.delete(k);
+  return cookieLine(req, "mcfc", tid, 300);
+}
+function takeChallenge(req) {
+  const tid = cookies(req).mcfc;
+  const c = tid && challenges.get(tid);
+  if (tid) challenges.delete(tid);
+  return c && c.exp > Date.now() ? c : null;
+}
+function askSetup(code) {
+  // every connected machine is asked; the one that issued the code says yes (once)
+  const up = [...machines.values()].filter((m) => m.ws.readyState === 1);
+  if (!up.length) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    let left = up.length, ok = false;
+    const ids = [];
+    const finish = () => {
+      for (const i of ids) setupWaits.delete(i);
+      resolve(ok);
+    };
+    const timer = setTimeout(finish, 8000);
+    for (const m of up) {
+      const id = crypto.randomBytes(8).toString("hex");
+      ids.push(id);
+      setupWaits.set(id, (r) => {
+        if (r.ok) ok = true;
+        if (--left <= 0 || ok) {
+          clearTimeout(timer);
+          finish();
+        }
+      });
+      m.ws.send(JSON.stringify({ t: "setup", id, code }));
+    }
+  });
+}
+
+async function frontApi(req, res, url) {
+  const name = url.pathname.replace("/_front/api/", "");
+  const body = req.method === "POST" ? JSON.parse((await readBody(req, 200_000)).toString("utf8") || "{}") : {};
+  if (req.method === "POST" && req.headers.origin && req.headers.origin !== originOf(req)) return json(res, 403, { error: "bad origin" });
+  const rpID = rpIdOf(req), origin = originOf(req);
+
+  if (name === "state") return json(res, 200, { signedIn: hasSession(req), machines: machines.size, hasPasskey: allPasskeys().length > 0 });
+  if (name === "status") {
+    if (!hasSession(req)) return json(res, 401, { error: "sign in" });
+    const a = activeMachine();
+    return json(res, 200, { active: a ? a.label : null, machines: [...machines.values()].map((m) => ({ label: m.label, master: m.master, mode: m.mode })) });
+  }
+  if (name === "logout") return json(res, 200, { ok: true }, { "set-cookie": cookieLine(req, "mcf", "", 0) });
+
+  if (name === "login-options") {
+    if (limited(`login:${ipOf(req)}`, 30)) return json(res, 429, { error: "Too many tries. Wait a few minutes." });
+    const keys = allPasskeys();
+    if (!machines.size) return json(res, 503, { error: "None of your machines is connected, so sign-in isn't possible right now." });
+    if (!keys.length) return json(res, 409, { error: "No passkey is registered yet. Use a setup code from Mission Control on one of your machines." });
+    const options = await generateAuthenticationOptions({ rpID, userVerification: "required", allowCredentials: keys.map((k) => ({ id: k.id, transports: k.transports })) });
+    return json(res, 200, options, { "set-cookie": newChallenge(req, res, options.challenge) });
+  }
+  if (name === "login-verify") {
+    const c = takeChallenge(req);
+    if (!c) return json(res, 400, { error: "That sign-in expired. Try again." });
+    const key = allPasskeys().find((k) => k.id === body?.id);
+    if (!key) return json(res, 400, { error: "That passkey isn't registered here." });
+    let v;
+    try {
+      v = await verifyAuthenticationResponse({ response: body, expectedChallenge: c.challenge, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true, credential: { id: key.id, publicKey: Buffer.from(key.publicKey, "base64url"), counter: key.counter || 0, transports: key.transports } });
+    } catch (e) {
+      return json(res, 400, { error: `Sign-in failed: ${String(e.message).slice(0, 120)}` });
+    }
+    if (!v.verified) return json(res, 400, { error: "Sign-in failed." });
+    if (v.authenticationInfo.newCounter > (key.counter || 0)) tellPasskeys([{ ...key, counter: v.authenticationInfo.newCounter }]);
+    return json(res, 200, { ok: true }, { "set-cookie": cookieLine(req, "mcf", makeSession(), SESSION_DAYS * 86400) });
+  }
+  if (name === "register-options") {
+    // a new passkey needs a setup code from one of the machines, or an existing sign-in
+    if (!hasSession(req)) {
+      if (limited(`setup:${ipOf(req)}`, 8)) return json(res, 429, { error: "Too many tries. Wait a few minutes." });
+      const code = String(body.code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+      if (code.length !== 8 || !(await askSetup(code))) return json(res, 403, { error: "That setup code isn't right, or it has expired. Make a new one in Mission Control (Fleet, Web front)." });
+    }
+    const options = await generateRegistrationOptions({ rpName: "Mission Control", rpID, userName: "owner", userDisplayName: "Owner", attestationType: "none", excludeCredentials: allPasskeys().map((k) => ({ id: k.id, transports: k.transports })), authenticatorSelection: { residentKey: "preferred", userVerification: "required" } });
+    return json(res, 200, options, { "set-cookie": newChallenge(req, res, options.challenge, { register: true, name: String(body.name || "").slice(0, 60) }) });
+  }
+  if (name === "register-verify") {
+    const c = takeChallenge(req);
+    if (!c || !c.register) return json(res, 400, { error: "That setup expired. Start again." });
+    let v;
+    try {
+      v = await verifyRegistrationResponse({ response: body, expectedChallenge: c.challenge, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true });
+    } catch (e) {
+      return json(res, 400, { error: `Couldn't register that passkey: ${String(e.message).slice(0, 120)}` });
+    }
+    if (!v.verified || !v.registrationInfo) return json(res, 400, { error: "Couldn't register that passkey." });
+    const cred = v.registrationInfo.credential;
+    const pk = { id: cred.id, publicKey: b64u(cred.publicKey), counter: cred.counter || 0, transports: body?.response?.transports, name: c.name || "Passkey", addedAt: Date.now() };
+    for (const m of machines.values()) m.passkeys = [...(m.passkeys || []).filter((p) => p.id !== pk.id), pk];
+    tellPasskeys([pk]);
+    return json(res, 200, { ok: true }, { "set-cookie": cookieLine(req, "mcf", makeSession(), SESSION_DAYS * 86400) });
+  }
+  return json(res, 404, { error: "not found" });
+}
+
+const LOGIN = fs.readFileSync(path.join(here, "login.html"), "utf8");
+const WEBAUTHN_JS = fs.readFileSync(path.join(here, "node_modules", "@simplewebauthn", "browser", "dist", "bundle", "index.umd.min.js"));
+const SECURITY = { "x-content-type-options": "nosniff", "x-frame-options": "DENY", "referrer-policy": "same-origin", "strict-transport-security": "max-age=31536000" };
+
+// ─── the pages (the same build the machines run), never its API routes ───
+let handle = null;
+if (!NO_NEXT) {
+  process.env.MC_NO_BACKGROUND = "1"; // no scheduler, no daemons: this host runs nothing of the fleet's
+  process.env.MC_FRONT = "1";
+  const next = (await import("next")).default;
+  const app = next({ dev: false, dir: root, hostname: "0.0.0.0", port: PORT });
+  await app.prepare();
+  handle = app.getRequestHandler();
+}
+
+const server = http.createServer(async (req, res) => {
+  try {
+    for (const [k, v] of Object.entries(SECURITY)) res.setHeader(k, v);
+    const url = new URL(req.url || "/", "http://x");
+    const p = url.pathname;
+    if (p === "/_front/health") return json(res, 200, { ok: true, machines: machines.size });
+    if (p === "/_front/webauthn.js") {
+      res.writeHead(200, { "content-type": "text/javascript", "cache-control": "public, max-age=86400" });
+      return res.end(WEBAUTHN_JS);
+    }
+    if (p === "/_front/login") {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; form-action 'none'; base-uri 'none'" });
+      return res.end(LOGIN);
+    }
+    if (p.startsWith("/_front/api/")) return await frontApi(req, res, url);
+    if (p.startsWith("/_front/")) return json(res, 404, { error: "not found" });
+    // the build's static files carry nothing private (the code is public); everything else needs the sign-in
+    const open = p.startsWith("/_next/static/") || /^\/(favicon\.ico|icon\.svg|apple-icon\.png|manifest\.webmanifest)$/.test(p);
+    if (!open && !hasSession(req)) {
+      if (p.startsWith("/api/")) return json(res, 401, { error: "Sign in to the web front again.", signIn: "/_front/login" });
+      res.writeHead(302, { location: "/_front/login", "cache-control": "no-store" });
+      return res.end();
+    }
+    if (p.startsWith("/api/")) return await relay(req, res, url);
+    if (!handle) return json(res, 404, { error: "pages are off in this mode" });
+    return await handle(req, res);
+  } catch (e) {
+    console.error("[front]", e);
+    if (!res.headersSent) json(res, 500, { error: "The web front hit an error." });
+    else res.end();
+  }
+});
+server.on("upgrade", (req, socket, head) => {
+  if ((req.url || "").split("?")[0] !== "/_front/relay") return socket.destroy();
+  wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
+});
+server.listen(PORT, "0.0.0.0", () => console.log(`[front] listening on ${PORT}${NO_NEXT ? " (relay and sign-in only)" : ""}`));

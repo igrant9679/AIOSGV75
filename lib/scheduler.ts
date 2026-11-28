@@ -57,6 +57,8 @@ export function startScheduler(): void {
   // Which build this process serves (Fleet → Versions), and: updates start from this instance only.
   recordRunningBuild();
   markSchedulerInstance();
+  // The hosted web front (rule 55): this machine calls out to it; nothing listens for it here.
+  void import("./webFront").then((m) => m.startWebFront()).catch(() => {});
   // Health checks run on EVERY machine (a signed-out CLI on a backup node
   // matters the moment it becomes master). Throttled to every 10 min inside.
   setInterval(() => void maybeRunHealth().catch(() => {}), 60_000);

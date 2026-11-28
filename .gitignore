@@ -45,3 +45,4 @@ data/
 
 # installer builds (installeruild-installer.cmd)
 /dist
+/front/node_modules

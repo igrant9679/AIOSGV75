@@ -523,6 +523,25 @@ pm: it works in Claude Code's
     the address and organisation `abacusai auth status` prints (asked once per sign-in, only the hash kept in
     data/abacus-account.json): the on-disk owner file differs per machine, so two machines on one login had
     shown as two accounts.
+55. **The web front is a sign-in and a relay; every machine still decides for itself.** The owner wanted Mission
+    Control from any browser, with everything on by default. front/server.mjs (its own package.json; deployed
+    with railway.json; `node front/server.mjs`) serves this same build's PAGES to the signed-in owner and
+    never runs its API routes: every /api request goes down a WebSocket that a MACHINE opened to it
+    (lib/webFront.ts, started from the scheduler's instance; data/web-front.json holds the address and key: a
+    credential, never in the vault or a log). So 127.0.0.1-only still holds: nothing calls in. Each request
+    is checked on the machine by lib/webFrontRules.ts (pure, scripts/test-web-front.mjs): the machine's own
+    switch (full, the default / view / off, read fresh each time), never /api/web-front itself, no changes to
+    endpoints that take keys or set a machine's guard rails (registry, MCP, sharing, run checks, agent setup),
+    no window-opening actions; then it is carried out against this machine's own server with header
+    x-mc-web-front and streamed back. A changing request is logged (remote log, kind "web"). A new endpoint
+    that takes a secret must be added to those lists. The front holds NO state: passkeys (public keys) and
+    removals live on the machines and arrive with each connection; a one-time setup code made on a machine
+    (15 minutes, single use) lets a browser register the first passkey. The front sends requests to the
+    connected machine that says it is master, else the longest-connected one, so backups stand in; the
+    connection is passed to other machines over the LAN only (POST /peer/web-front, edit access, logged).
+    Trust: whoever controls the front's host or its two secrets can act as the owner within those rules;
+    that is the trade the owner chose, and the per-machine switch is the brake. Passkeys are bound to the
+    front's address: a new domain means registering again with a setup code.
 
 ## Dev cycle (production server auto-starts at login)
 

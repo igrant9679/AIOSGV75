@@ -17,6 +17,7 @@ import VersionsPanel from "./VersionsPanel";
 import SetupPanel from "./SetupPanel";
 import AccountsPanel from "./AccountsPanel";
 import RemoteLogPanel from "./RemoteLogPanel";
+import WebFrontPanel from "./WebFrontPanel";
 import AgentsFallbackPanel from "./AgentsFallbackPanel";
 import TalosPanel from "./TalosPanel";
 import { useCallback } from "react";
@@ -194,6 +195,7 @@ export default function FleetSection() {
       <VersionsPanel />
       <SetupPanel />
       <AgentsFallbackPanel />
+      <WebFrontPanel />
       <RemoteLogPanel />
       <NetworkPanel />
       <SharingPanel onShared={reload} />

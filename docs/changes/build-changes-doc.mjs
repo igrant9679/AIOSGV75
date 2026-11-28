@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "27 November 2026",
-  version: "3.5",
+  version: "3.6",
 };
 
 const SUMMARY = [
@@ -58,6 +58,7 @@ const SECTIONS = [
       { name: "Abacus AI: its models and its coding agent", date: "28 Nov", what: "Abacus.AI is a one-pick provider in Settings (170+ models through one address; your key is saved on Raider18 and Legion7 and answered a test in under two seconds). Its coding agent, which comes with Abacus AI Desktop, is now a fleet tool like Claude Code and Codex: start it from the Hub, give it to an agent, reply into its sessions. Tested on Raider18: a new session, then a reply that remembered the first message. Its account is tracked under Connections. Both spend your Pro plan's monthly credits (a one-line test used 5.58), so nothing uses them unless you pick them." },
       { name: "LevelUp: a Studio look and a redrawn Fleet panel", date: "28 Nov", what: "LevelUp (build 296, live) has a Studio look that matches Mission Control: one violet accent, the same typeface, flat panels, a quiet menu, plain page titles, in light and dark. It is a switch (LevelUp Settings, Appearance, Studio look), off unless you turn it on. LevelUp's Fleet panel now shows four numbers, tabs, and what is waiting on you grouped by repository with search and the next step for each item. LevelUp is connected: Mission Control on Legion7 checks in." },
       { name: "One Abacus login on two machines counts as one account", date: "28 Nov", what: "Raider18 and Legion7 showed as two Abacus accounts although both use the same login. Mission Control now identifies the Abacus account by the login itself, so they count as one under Connections and for pinning." },
+      { name: "A web front: Mission Control from any browser", date: "28 Nov", what: "Mission Control can now be reached through a web address of your own (to be hosted on Railway). Your machines call out to it, so nothing on the internet can call in to them. You sign in with a passkey, set up with a one-time code made on a machine. It shows the full interface; settings that take keys or passwords stay on the machines. Each machine has a switch (Full, the default; View only; Off), and backups stand in when the master is off. Tested on Raider18 against a local copy of the web front: sign-in is enforced, pages and actions work, and key settings are refused. Not yet deployed to Railway." },
       { name: "Work and project runs can be kept on one account", date: "28 Nov", what: "Work has a Keep Work on choice per tool (shown when your fleet has more than one login for it): automatic assigning then uses only machines on that login, and a task assigned to a machine on another login won't start. A new project run has the same choice, and its tasks then go only to machines signed in to it." },
       { name: "The usip tasks moved from Raider18 to Legion7", date: "28 Nov", what: "Raider18 is usually off and was the only machine with the usip repository, so its 18 waiting tasks could not run. Legion7 now has a fresh copy of the repository from GitHub and those 18 tasks are assigned to it. One task with a finished result waiting for your review stayed where it is." },
       { name: "Mixed accounts across the fleet", date: "28 Nov", what: "Several logins of the same tool can run side by side: today two Claude accounts (Max on four machines, Team on two) and two ChatGPT accounts. Each has its own limit, so one at its limit doesn't stop the others. Connections → Accounts lists every login with its machines and lets you name it; the Hub's Agent mode and each agent can choose an account so the work stays on that login. Gemini sign-ins are now tracked too. The earlier logo (the orbital emblem) is back, in the sidebar and on the Hub." },
@@ -147,6 +148,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Web front: sign in to Railway so it can be deployed", status: "to do", why: "The web front is built and tested locally. Putting it on Railway needs your Railway sign-in on this machine.", how: "In a terminal on Raider18: railway login. Then tell Claude, who creates the project and connects the machines." },
   { item: "Abacus.AI: add your key, and install its CLI on one machine", status: "done", why: "Abacus is now a one-pick provider in Settings (its RouteLLM endpoint: 170+ models from your Pro plan's credits). Its coding CLI can become a fleet tool once it is installed somewhere to test.", how: "Settings → Add LLM → Abacus.AI (RouteLLM), model route-llm, paste the key from routellm-apis.abacus.ai. For the CLI, in a normal PowerShell (not inside the Claude app): npm install -g @abacus-ai/cli, then run abacusai and /login." },
   { item: "Sign Claude in on Sabine-1", status: "to do", why: "A test agent sent there failed with “Not logged in”. Auto now moves on to another machine, but that one can't run Claude work until it is signed in.", how: "On Sabine-1, in a terminal: claude, then /login." },
   { item: "Look at the new interface", status: "to do", why: "The look, home page and menu changed.", how: "Open Mission Control: Hub, Board, Agents, Tools, Connections, LevelUp, Modules. Appearance → Presets → MissionCommand brings the old look back if you prefer it." },
@@ -179,6 +181,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "28 Nov 2026", change: "3.6: the web front (relay, passkey sign-in, per-machine switch, backups); waiting on a Railway sign-in to deploy." },
   { date: "28 Nov 2026", change: "3.5: Work and runs can be kept on one account; 18 usip tasks moved to Legion7." },
   { date: "28 Nov 2026", change: "3.4: LevelUp's Studio look and Fleet panel; LevelUp connected; one Abacus login counts as one account." },
   { date: "28 Nov 2026", change: "3.3: Abacus AI's coding agent is a fleet tool; its key and CLI are set up (done)." },

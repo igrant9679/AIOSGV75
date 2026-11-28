@@ -1,0 +1,12 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "buildCommand": "npm ci && npm run build && cd front && npm ci"
+  },
+  "deploy": {
+    "startCommand": "node front/server.mjs",
+    "healthcheckPath": "/_front/health",
+    "healthcheckTimeout": 120,
+    "restartPolicyType": "ON_FAILURE"
+  }
+}

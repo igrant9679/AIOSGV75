@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+// Tests lib/webFrontRules.ts: what the hosted web front may ask a machine to do. Run: node scripts/test-web-front.mjs
+const here = path.dirname(fileURLToPath(import.meta.url));
+const { frontAllows, cleanPath, describeRequest, looksLikeSetupCode } = await import(pathToFileURL(path.join(here, "..", "lib", "webFrontRules.ts")).href);
+const ok = (...a) => assert.equal(frontAllows(...a), null, JSON.stringify(a));
+const no = (...a) => assert.equal(typeof frontAllows(...a), "string", JSON.stringify(a));
+
+// 1. the default is everything on: reads and ordinary actions go through
+ok("full", "GET", "/api/system");
+ok("full", "GET", "/api/work?x=1");
+ok("full", "POST", "/api/work", { action: "start", id: "t1" });
+ok("full", "POST", "/api/hub/sessions", { action: "new", host: "a", prompt: "hi" });
+ok("full", "POST", "/api/talos", { op: "act" });
+ok("full", "POST", "/api/hub/updates", { action: "update", host: "a" });
+ok("full", "GET", "/api/registry");
+console.log("ok - full mode: reads and actions are allowed");
+
+// 2. keys and guard rails stay on the machine
+no("full", "POST", "/api/registry", { apiKey: "x" });
+no("full", "PUT", "/api/mcp", {});
+no("full", "POST", "/api/hub/sharing", { remoteReplies: "edit" });
+no("full", "POST", "/api/runs/checks", {});
+no("full", "POST", "/api/hub/agents-setup", {});
+no("full", "POST", "/api/work", { action: "levelup-connect", key: "k" });
+no("full", "POST", "/api/hub/sessions", { action: "open", what: "terminal" });
+no("full", "GET", "/api/web-front");
+no("full", "POST", "/api/web-front", { action: "mode", mode: "full" });
+no("full", "GET", "/api/phone");
+no("full", "GET", "/api/hermes/config");
+ok("full", "GET", "/api/registryx"); // a different endpoint, not a prefix match
+console.log("ok - settings that take keys, the front's own switch and machine-only actions are refused");
+
+// 3. view only and off
+ok("view", "GET", "/api/hub");
+no("view", "POST", "/api/work", { action: "start" });
+no("view", "DELETE", "/api/tasks");
+no("off", "GET", "/api/system");
+console.log("ok - view only refuses every change; off refuses everything");
+
+// 4. only this server's own API paths
+const BS = String.fromCharCode(92), NL = String.fromCharCode(10);
+for (const bad of ["http://evil/api/x", "//evil/api/x", "/apix", "/api/../secret", "/api/a/./b", "/api/x" + BS + "y", "/api/x" + NL + "Host: y", "/_next/x", ""]) assert.equal(cleanPath(bad), null, bad);
+assert.equal(cleanPath("/api/hub/sessions?thread=claude:1"), "/api/hub/sessions?thread=claude:1");
+no("full", "GET", "/api/../data/registry.json");
+console.log("ok - only /api paths, no host, no dot segments");
+
+assert.equal(describeRequest("POST", "/api/work?x=1", { action: "start" }), "POST /api/work (start)");
+assert.equal(looksLikeSetupCode("ABCDEFGH"), true);
+assert.equal(looksLikeSetupCode("ABCDEFG1"), false); // 1 and 0, I, L, O are not in the alphabet
+assert.equal(looksLikeSetupCode("abcdefgh"), false);
+console.log("4 tests passed");

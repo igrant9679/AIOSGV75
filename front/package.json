@@ -1,0 +1,11 @@
+{
+  "name": "mission-control-front",
+  "private": true,
+  "type": "module",
+  "description": "The hosted web front: sign-in and a relay to the machines that call out to it. Holds no fleet data.",
+  "dependencies": {
+    "@simplewebauthn/browser": "13.1.0",
+    "@simplewebauthn/server": "13.1.1",
+    "ws": "8.18.0"
+  }
+}

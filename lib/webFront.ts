@@ -1,0 +1,314 @@
+import crypto from "crypto";
+import fsp from "fs/promises";
+import os from "os";
+import path from "path";
+import { describeRequest, frontAllows, SETUP_ALPHABET, type FrontMode } from "./webFrontRules";
+
+/**
+ * The hosted web front (rule 55): Mission Control's pages served from a web host, for the owner, from any
+ * browser. This machine still listens on 127.0.0.1 only. It CALLS OUT: one WebSocket to the front
+ * (front/server.mjs), opened from the scheduler's instance, down which the front sends the browser's API
+ * requests; each is checked here (lib/webFrontRules.ts), carried out against this machine's own server, and
+ * streamed back. Nothing about the fleet is stored on the front.
+ *
+ * data/web-front.json (this machine only; a credential: never shared, logged or put in the vault):
+ *   url, key        where the front is and the key that lets a machine connect to it
+ *   mode            "full" (the owner's default) | "view" | "off": this machine's own switch
+ *   passkeys        the owner's sign-in passkeys (public keys), kept here so the front holds no state
+ *   setup           a one-time code (hash + expiry) that lets a browser register the first passkey
+ * data/web-front-state.json: what the connection is doing, for the page (route handlers are another
+ * module instance, rule 1).
+ */
+
+const DATA = path.join(process.cwd(), "data");
+const FILE = path.join(DATA, "web-front.json");
+const STATE = path.join(DATA, "web-front-state.json");
+
+export interface Passkey { id: string; publicKey: string; counter: number; transports?: string[]; name?: string; addedAt: number }
+export interface FrontConfig { url?: string; key?: string; mode: FrontMode; passkeys: Passkey[]; setup?: { hash: string; exp: number }; /** passkeys removed by the owner: told to the front and, through it, to the other machines */ revoked?: string[] }
+export interface FrontState { connected: boolean; at: number; note?: string; served?: number; lastRequestAt?: number }
+
+export async function readFront(): Promise<FrontConfig> {
+  try {
+    const j = JSON.parse(await fsp.readFile(FILE, "utf8"));
+    return { url: typeof j.url === "string" ? j.url : undefined, key: typeof j.key === "string" ? j.key : undefined, mode: j.mode === "view" || j.mode === "off" ? j.mode : "full", passkeys: Array.isArray(j.passkeys) ? j.passkeys : [], setup: j.setup, revoked: Array.isArray(j.revoked) ? j.revoked.filter((x: unknown) => typeof x === "string").slice(-50) : [] };
+  } catch {
+    return { mode: "full", passkeys: [] };
+  }
+}
+async function writeFront(c: FrontConfig): Promise<void> {
+  await fsp.mkdir(DATA, { recursive: true });
+  const tmp = `${FILE}.${process.pid}.tmp`;
+  await fsp.writeFile(tmp, JSON.stringify(c, null, 1), "utf8");
+  await fsp.rename(tmp, FILE);
+}
+export async function readFrontState(): Promise<FrontState> {
+  try {
+    return JSON.parse(await fsp.readFile(STATE, "utf8"));
+  } catch {
+    return { connected: false, at: 0 };
+  }
+}
+async function writeState(s: FrontState): Promise<void> {
+  try {
+    await fsp.mkdir(DATA, { recursive: true });
+    await fsp.writeFile(STATE, JSON.stringify(s), "utf8");
+  } catch {
+    /* for the page only */
+  }
+}
+
+const sha = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
+
+/** Connect this machine to a front (or change its address / key). */
+export async function connectFront(url: string, key: string): Promise<FrontConfig> {
+  const u = new URL(url.trim());
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
+  if (u.protocol !== "https:" && !(u.protocol === "http:" && local)) throw new Error("The web front's address must start with https://");
+  if (!/^[A-Za-z0-9_-]{32,200}$/.test(key.trim())) throw new Error("That doesn't look like a web-front key.");
+  const c = await readFront();
+  const next = { ...c, url: u.origin, key: key.trim() };
+  await writeFront(next);
+  return next;
+}
+export async function disconnectFront(): Promise<void> {
+  const c = await readFront();
+  await writeFront({ mode: c.mode, passkeys: c.passkeys, revoked: c.revoked });
+}
+export async function setFrontMode(mode: FrontMode): Promise<FrontConfig> {
+  const c = await readFront();
+  const next = { ...c, mode };
+  await writeFront(next);
+  return next;
+}
+/** A one-time code (15 minutes) that lets a browser on the front register a passkey. Shown once, here. */
+export async function newSetupCode(): Promise<string> {
+  const bytes = crypto.randomBytes(8);
+  const code = [...bytes].map((b) => SETUP_ALPHABET[b % SETUP_ALPHABET.length]).join("");
+  const c = await readFront();
+  await writeFront({ ...c, setup: { hash: sha(`mc-front-setup:${code}`), exp: Date.now() + 15 * 60_000 } });
+  return code;
+}
+async function claimSetup(code: string): Promise<boolean> {
+  const c = await readFront();
+  if (!c.setup || c.setup.exp < Date.now()) return false;
+  const a = Buffer.from(c.setup.hash, "hex"), b = Buffer.from(sha(`mc-front-setup:${code}`), "hex");
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return false;
+  await writeFront({ ...c, setup: undefined }); // single use
+  return true;
+}
+export async function removePasskey(id: string): Promise<FrontConfig> {
+  const c = await readFront();
+  const next = { ...c, passkeys: c.passkeys.filter((p) => p.id !== id), revoked: [...new Set([...(c.revoked ?? []), id])].slice(-50) };
+  await writeFront(next);
+  return next;
+}
+function cleanPasskeys(list: unknown): Passkey[] {
+  if (!Array.isArray(list)) return [];
+  const out: Passkey[] = [];
+  for (const p of list.slice(0, 20)) {
+    if (!p || typeof p.id !== "string" || typeof p.publicKey !== "string" || !/^[A-Za-z0-9_-]{8,1024}$/.test(p.id) || !/^[A-Za-z0-9_-]{16,4096}$/.test(p.publicKey)) continue;
+    out.push({ id: p.id, publicKey: p.publicKey, counter: Number(p.counter) || 0, transports: Array.isArray(p.transports) ? p.transports.filter((t: unknown) => typeof t === "string").slice(0, 6) : undefined, name: typeof p.name === "string" ? p.name.slice(0, 60) : undefined, addedAt: Number(p.addedAt) || Date.now() });
+  }
+  return out;
+}
+
+// ─── the connection (scheduler instance only) ───
+
+let started = false;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+type Frame = Record<string, unknown> & { t: string };
+
+export function startWebFront(): void {
+  if (started) return;
+  started = true;
+  void (async () => {
+    let wait = 5_000;
+    for (;;) {
+      const c = await readFront();
+      if (!c.url || !c.key || c.mode === "off") {
+        await writeState({ connected: false, at: Date.now(), note: !c.url ? "not set up" : "switched off" });
+        await sleep(15_000);
+        continue;
+      }
+      const began = Date.now();
+      const note = await session(c).catch((e: Error) => e.message);
+      await writeState({ connected: false, at: Date.now(), note: `disconnected${note ? `: ${String(note).slice(0, 160)}` : ""}` });
+      wait = Date.now() - began > 60_000 ? 5_000 : Math.min(wait * 2, 60_000);
+      await sleep(wait);
+    }
+  })();
+}
+
+async function hello(c: FrontConfig): Promise<Frame> {
+  const { readConfig, isMasterNow } = await import("./cluster");
+  const cfg = await readConfig().catch(() => null);
+  return { t: "hello", key: c.key, host: os.hostname(), label: cfg?.label || os.hostname(), master: await isMasterNow().catch(() => false), mode: c.mode, passkeys: c.passkeys, revoked: c.revoked ?? [], v: 1 };
+}
+
+function session(c: FrontConfig): Promise<string> {
+  return new Promise((resolve) => {
+    const WS = (globalThis as { WebSocket?: typeof WebSocket }).WebSocket;
+    if (!WS) return resolve("this machine's Node is too old for the web front (22 or newer)");
+    const ws = new WS(`${c.url!.replace(/^http/, "ws")}/_front/relay`);
+    const live = new Map<string, AbortController>();
+    let served = 0;
+    let done = false;
+    const send = (f: Frame) => {
+      try {
+        if (ws.readyState === 1) ws.send(JSON.stringify(f));
+      } catch {
+        /* closing */
+      }
+    };
+    const finish = (why: string) => {
+      if (done) return;
+      done = true;
+      clearInterval(beat);
+      for (const a of live.values()) a.abort();
+      try {
+        ws.close();
+      } catch {
+        /* already closed */
+      }
+      resolve(why);
+    };
+    // every 20 s: say who is master and what this machine allows; leave when the settings changed
+    const beat = setInterval(() => {
+      void (async () => {
+        const now = await readFront();
+        if (now.url !== c.url || now.key !== c.key || now.mode === "off") return finish("settings changed");
+        c = now;
+        const h = await hello(now);
+        send({ ...h, t: "status", key: undefined });
+        await writeState({ connected: ws.readyState === 1, at: Date.now(), served, note: ws.readyState === 1 ? undefined : "connecting" });
+      })().catch(() => {});
+    }, 20_000);
+    ws.onopen = () => void hello(c).then((h) => (send(h), writeState({ connected: true, at: Date.now(), served })));
+    ws.onclose = (e) => finish(e.reason || `closed (${e.code})`);
+    ws.onerror = () => finish("couldn't reach the web front");
+    ws.onmessage = (ev) => {
+      let m: Frame;
+      try {
+        m = JSON.parse(String(ev.data));
+      } catch {
+        return;
+      }
+      if (m.t === "req") {
+        served++;
+        void relay(c, m, send, live).catch(() => {});
+      } else if (m.t === "abort" && typeof m.id === "string") live.get(m.id)?.abort();
+      else if (m.t === "setup" && typeof m.id === "string") void claimSetup(String(m.code ?? "")).then((ok) => send({ t: "setup-result", id: m.id, ok })).catch(() => send({ t: "setup-result", id: m.id, ok: false }));
+      else if (m.t === "passkeys") {
+        // the front registered (or used) a passkey: keep the list here, so the front holds nothing
+        void (async () => {
+          const cur = await readFront();
+          const gone = new Set(cur.revoked ?? []);
+          const got = cleanPasskeys(m.list).filter((p) => !gone.has(p.id));
+          const byId = new Map(cur.passkeys.map((p) => [p.id, p]));
+          for (const p of got) byId.set(p.id, { ...byId.get(p.id), ...p, addedAt: byId.get(p.id)?.addedAt ?? p.addedAt });
+          const next = { ...cur, passkeys: [...byId.values()].slice(0, 20) };
+          await writeFront(next);
+          c = next;
+        })().catch(() => {});
+      }
+      else if (m.t === "revoke" && Array.isArray(m.ids)) {
+        // a passkey removed on another machine: gone here too
+        void (async () => {
+          const ids = (m.ids as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 50);
+          const cur = await readFront();
+          const next = { ...cur, passkeys: cur.passkeys.filter((p) => !ids.includes(p.id)), revoked: [...new Set([...(cur.revoked ?? []), ...ids])].slice(-50) };
+          await writeFront(next);
+          c = next;
+        })().catch(() => {});
+      }
+    };
+  });
+}
+
+/** Carry out one request from the front against this machine's own server, and stream the answer back. */
+async function relay(c: FrontConfig, m: Frame, send: (f: Frame) => void, live: Map<string, AbortController>): Promise<void> {
+  const id = String(m.id ?? "");
+  const method = String(m.method ?? "GET").toUpperCase();
+  const rawPath = String(m.path ?? "");
+  const bodyB64 = typeof m.body === "string" ? m.body : "";
+  const body = bodyB64 ? Buffer.from(bodyB64, "base64") : undefined;
+  const ctype = typeof m.ctype === "string" ? m.ctype : "";
+  const refuse = (status: number, error: string) => {
+    send({ t: "head", id, status, headers: { "content-type": "application/json" } });
+    send({ t: "chunk", id, data: Buffer.from(JSON.stringify({ error })).toString("base64") });
+    send({ t: "end", id });
+  };
+  if (!id || !["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].includes(method)) return refuse(400, "bad request");
+  let parsed: unknown;
+  if (body && /json/i.test(ctype)) {
+    try {
+      parsed = JSON.parse(body.toString("utf8"));
+    } catch {
+      /* not JSON: the endpoint will say so */
+    }
+  }
+  const mode = (await readFront()).mode; // read fresh: the switch applies at once
+  const deny = frontAllows(mode, method, rawPath, parsed);
+  const changing = method !== "GET" && method !== "HEAD";
+  if (changing) {
+    const { logRemote } = await import("./remoteLog");
+    await logRemote({ id: `web-${id}`, dir: "in", host: os.hostname(), from: "web-front", fromLabel: "Web front", kind: "web", what: describeRequest(method, rawPath, parsed), outcome: deny ? "refused" : "accepted", reason: deny ?? undefined });
+  }
+  if (deny) return refuse(403, deny);
+  const ctl = new AbortController();
+  live.set(id, ctl);
+  try {
+    const target = new URL(rawPath, `http://127.0.0.1:${process.env.PORT || 3000}`);
+    if (target.hostname !== "127.0.0.1") return refuse(400, "bad address");
+    const r = await fetch(target, { method, headers: { ...(ctype ? { "content-type": ctype } : {}), accept: typeof m.accept === "string" ? m.accept : "*/*", "x-mc-web-front": "1" }, body: changing ? body : undefined, signal: ctl.signal });
+    const headers: Record<string, string> = {};
+    for (const h of ["content-type", "cache-control", "content-disposition"]) {
+      const v = r.headers.get(h);
+      if (v) headers[h] = v;
+    }
+    send({ t: "head", id, status: r.status, headers });
+    if (r.body) {
+      const reader = r.body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        for (let i = 0; i < value.length; i += 200_000) send({ t: "chunk", id, data: Buffer.from(value.subarray(i, i + 200_000)).toString("base64") });
+      }
+    }
+    send({ t: "end", id });
+  } catch (e) {
+    if (!ctl.signal.aborted) send({ t: "err", id, message: (e as Error).message.slice(0, 200) });
+  } finally {
+    live.delete(id);
+  }
+}
+
+/** Pass this machine's connection (address + key) to the owner's other machines over the LAN, so they can stand in. */
+export async function shareFront(): Promise<{ sent: string[]; failed: string[] }> {
+  const c = await readFront();
+  if (!c.url || !c.key) throw new Error("Connect this machine to the web front first.");
+  const { clusterStatus } = await import("./cluster");
+  const { peerFetch } = await import("./peer");
+  const { logRemote } = await import("./remoteLog");
+  const st = await clusterStatus();
+  const sent: string[] = [], failed: string[] = [];
+  for (const n of st.nodes as { host: string; label?: string }[]) {
+    if (n.host === os.hostname()) continue;
+    const label = n.label ?? n.host;
+    try {
+      await peerFetch(n.host, "/peer/web-front", { body: { url: c.url, key: c.key }, timeoutMs: 15_000 });
+      sent.push(label);
+      await logRemote({ id: `webfront-${Date.now().toString(36)}-${n.host}`, dir: "out", host: n.host, hostLabel: label, from: os.hostname(), kind: "web", via: "lan", what: "Connect this machine to the web front", outcome: "sent" });
+    } catch (e) {
+      failed.push(`${label}: ${(e as Error).message.slice(0, 120)}`);
+    }
+  }
+  return { sent, failed };
+}
+
+/** For the page: settings without the key. */
+export async function frontView() {
+  const [c, s] = await Promise.all([readFront(), readFrontState()]);
+  return { url: c.url ?? null, hasKey: Boolean(c.key), mode: c.mode, passkeys: c.passkeys.map((p) => ({ id: p.id, name: p.name ?? "Passkey", addedAt: p.addedAt })), setupPending: Boolean(c.setup && c.setup.exp > Date.now()), state: { ...s, connected: s.connected && Date.now() - s.at < 60_000 } };
+}

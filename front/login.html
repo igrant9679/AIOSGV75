@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Mission Control</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f8f7fc; --panel:#fff; --ink:#17151f; --dim:#4d4a5c; --line:rgba(24,20,45,.13); --ac:#6d28d9; --bad:#b91c1c; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0b0a10; --panel:#15131d; --ink:#eeecf5; --dim:#a9a5ba; --line:rgba(200,190,255,.16); --ac:#7c3aed; --bad:#fca5a5; } }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100dvh; display:grid; place-items:center; padding:16px; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { width:min(420px,100%); background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:28px 24px; }
+  h1 { font-size:20px; margin:0 0 4px; letter-spacing:-.01em; }
+  p { margin:0 0 16px; color:var(--dim); font-size:14px; }
+  button { width:100%; height:44px; border-radius:10px; border:1px solid var(--line); background:var(--ac); color:#fff; font:inherit; font-weight:600; cursor:pointer; }
+  button.plain { background:none; color:var(--ink); margin-top:10px; }
+  button:disabled { opacity:.6; cursor:default; }
+  label { display:block; font-size:13px; font-weight:600; margin:14px 0 6px; }
+  input { width:100%; height:44px; border-radius:10px; border:1px solid var(--line); background:transparent; color:var(--ink); font:inherit; padding:0 12px; }
+  #code { letter-spacing:.18em; text-transform:uppercase; font-family:ui-monospace, monospace; }
+  #msg { min-height:22px; margin:14px 0 0; font-size:14px; color:var(--bad); }
+  #msg.ok { color:var(--dim); }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Mission Control</h1>
+  <p id="lead">Sign in with your passkey.</p>
+  <section id="signin">
+    <button id="go">Sign in</button>
+    <button id="first" class="plain">Set up a passkey on this device</button>
+  </section>
+  <section id="setup" hidden>
+    <p>On one of your machines, open Mission Control, go to Fleet, then Web front, and choose <b>New setup code</b>. It works once, for 15 minutes.</p>
+    <label for="code">Setup code</label>
+    <input id="code" autocomplete="one-time-code" inputmode="text" maxlength="9" spellcheck="false">
+    <label for="name">A name for this device</label>
+    <input id="name" maxlength="60" placeholder="My phone">
+    <button id="reg" style="margin-top:16px">Create passkey</button>
+    <button id="back" class="plain">Back</button>
+  </section>
+  <div id="msg" role="status" aria-live="polite"></div>
+</main>
+<script src="/_front/webauthn.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var W = window.SimpleWebAuthnBrowser;
+  function say(text, ok) { $("msg").textContent = text || ""; $("msg").className = ok ? "ok" : ""; }
+  function post(name, body) {
+    return fetch("/_front/api/" + name, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}), credentials: "same-origin" })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || "Something went wrong."); return j; }); });
+  }
+  function busy(on) { ["go", "first", "reg", "back"].forEach(function (i) { $(i).disabled = on; }); }
+  function show(setup) { $("setup").hidden = !setup; $("signin").hidden = setup; $("lead").hidden = setup; say(""); if (setup) $("code").focus(); }
+
+  if (!W || !W.browserSupportsWebAuthn()) say("This browser can't use passkeys. Try a current Chrome, Edge, Safari or Firefox.");
+
+  fetch("/_front/api/state", { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (s) {
+    if (s.signedIn) { location.replace("/"); return; }
+    if (!s.machines) say("None of your machines is connected right now, so sign-in will have to wait.", true);
+    else if (!s.hasPasskey) show(true);
+  }).catch(function () {});
+
+  $("first").onclick = function () { show(true); };
+  $("back").onclick = function () { show(false); };
+  $("go").onclick = function () {
+    busy(true); say("Waiting for your passkey…", true);
+    post("login-options").then(function (o) { return W.startAuthentication({ optionsJSON: o }); })
+      .then(function (a) { return post("login-verify", a); })
+      .then(function () { location.replace("/"); })
+      .catch(function (e) { say(e && e.name === "NotAllowedError" ? "Cancelled." : (e.message || "Sign-in failed.")); busy(false); });
+  };
+  $("reg").onclick = function () {
+    var code = $("code").value.trim();
+    if (code.replace(/[^A-Za-z0-9]/g, "").length !== 8) { say("The setup code has 8 characters."); return; }
+    busy(true); say("Checking the code…", true);
+    post("register-options", { code: code, name: $("name").value.trim() })
+      .then(function (o) { say("Follow your device's prompt to create the passkey…", true); return W.startRegistration({ optionsJSON: o }); })
+      .then(function (a) { return post("register-verify", a); })
+      .then(function () { location.replace("/"); })
+      .catch(function (e) { say(e && e.name === "NotAllowedError" ? "Cancelled. You'll need a new setup code." : (e.message || "Couldn't create the passkey.")); busy(false); });
+  };
+})();
+</script>
+</body>
+</html>
