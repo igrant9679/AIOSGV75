@@ -143,7 +143,8 @@ export function startWebFront(): void {
 async function hello(c: FrontConfig): Promise<Frame> {
   const { readConfig, isMasterNow } = await import("./cluster");
   const cfg = await readConfig().catch(() => null);
-  return { t: "hello", key: c.key, host: os.hostname(), label: cfg?.label || os.hostname(), master: await isMasterNow().catch(() => false), mode: c.mode, passkeys: c.passkeys, revoked: c.revoked ?? [], v: 1 };
+  const name = await import("./netSettings").then((m) => m.productName()).catch(() => "");
+  return { t: "hello", name, key: c.key, host: os.hostname(), label: cfg?.label || os.hostname(), master: await isMasterNow().catch(() => false), mode: c.mode, passkeys: c.passkeys, revoked: c.revoked ?? [], v: 1 };
 }
 
 function session(c: FrontConfig): Promise<string> {

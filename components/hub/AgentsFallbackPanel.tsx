@@ -1,5 +1,6 @@
 "use client";
 
+import Product from "@/components/Product";
 import { useCallback, useEffect, useState } from "react";
 import Panel from "../ui/Panel";
 import { ACCENTS } from "@/lib/accents";
@@ -151,7 +152,7 @@ export default function AgentsFallbackPanel() {
           <h3 className="font-mono text-[11px] font-semibold text-ink">ACP agents</h3>
           <p className="text-[10px] leading-4 text-ink-faint">
             Agents that speak the Agent Client Protocol become session tools: New session, Run somewhere, Team and the fallback order can use them, and their sessions show on the Projects page. Each runs on its own sign-in, done by you in a terminal; {""}
-            Mission Control never signs in for it (Gemini, for one, also offers a billed API key). It answers the agent&apos;s permission requests for you: Answer only allows reading, searching and fetching; Can edit files also allows editing files in the session&apos;s folder; commands and deletions are always refused. An agent whose own settings approve things without asking isn&apos;t stopped by that.
+            <Product /> never signs in for it (Gemini, for one, also offers a billed API key). It answers the agent&apos;s permission requests for you: Answer only allows reading, searching and fetching; Can edit files also allows editing files in the session&apos;s folder; commands and deletions are always refused. An agent whose own settings approve things without asking isn&apos;t stopped by that.
           </p>
           {agents.map((a) => {
             const t = tests[a.id];

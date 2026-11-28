@@ -90,6 +90,11 @@ function limited(key, max) {
 }
 
 // ─── the machines that called out ───
+/** what the owner calls the app (network settings); told by the machines, shown on the sign-in page */
+let appName = "Mission Control";
+const noteName = (n) => {
+  if (typeof n === "string" && n.trim() && n.length <= 60) appName = n.trim().replace(/[<>&"]/g, "");
+};
 /** host → { ws, host, label, master, mode, passkeys, at } */
 const machines = new Map();
 /** request id → { res, timer, host } */
@@ -139,6 +144,7 @@ wss.on("connection", (ws) => {
       if (old && old.ws !== ws) old.ws.close(4000, "replaced by a newer connection");
       me = { ws, host: m.host.slice(0, 80), label: String(m.label || m.host).slice(0, 80), master: m.master === true, mode: m.mode === "view" ? "view" : "full", passkeys: Array.isArray(m.passkeys) ? m.passkeys : [], at: Date.now(), since: Date.now() };
       machines.set(me.host, me);
+      noteName(m.name);
       noteRevoked(m.revoked);
       if (revoked.size) ws.send(JSON.stringify({ t: "revoke", ids: [...revoked].slice(-50) }));
       console.log(`[front] ${me.label} connected${me.master ? " (master)" : ""}`);
@@ -152,6 +158,7 @@ wss.on("connection", (ws) => {
       me.master = m.master === true;
       me.mode = m.mode === "view" ? "view" : m.mode === "off" ? "off" : "full";
       if (Array.isArray(m.passkeys)) me.passkeys = m.passkeys;
+      noteName(m.name);
       noteRevoked(m.revoked);
       return;
     }
@@ -274,7 +281,7 @@ async function frontApi(req, res, url) {
   if (req.method === "POST" && req.headers.origin && req.headers.origin !== originOf(req)) return json(res, 403, { error: "bad origin" });
   const rpID = rpIdOf(req), origin = originOf(req);
 
-  if (name === "state") return json(res, 200, { signedIn: hasSession(req), machines: machines.size, hasPasskey: allPasskeys().length > 0 });
+  if (name === "state") return json(res, 200, { signedIn: hasSession(req), machines: machines.size, hasPasskey: allPasskeys().length > 0, name: appName });
   if (name === "status") {
     if (!hasSession(req)) return json(res, 401, { error: "sign in" });
     const a = activeMachine();
@@ -286,7 +293,7 @@ async function frontApi(req, res, url) {
     if (limited(`login:${ipOf(req)}`, 30)) return json(res, 429, { error: "Too many tries. Wait a few minutes." });
     const keys = allPasskeys();
     if (!machines.size) return json(res, 503, { error: "None of your machines is connected, so sign-in isn't possible right now." });
-    if (!keys.length) return json(res, 409, { error: "No passkey is registered yet. Use a setup code from Mission Control on one of your machines." });
+    if (!keys.length) return json(res, 409, { error: `No passkey is registered yet. Use a setup code from ${appName} on one of your machines.` });
     const options = await generateAuthenticationOptions({ rpID, userVerification: "required", allowCredentials: keys.map((k) => ({ id: k.id, transports: k.transports })) });
     return json(res, 200, options, { "set-cookie": newChallenge(req, res, options.challenge) });
   }
@@ -310,9 +317,9 @@ async function frontApi(req, res, url) {
     if (!hasSession(req)) {
       if (limited(`setup:${ipOf(req)}`, 8)) return json(res, 429, { error: "Too many tries. Wait a few minutes." });
       const code = String(body.code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-      if (code.length !== 8 || !(await askSetup(code))) return json(res, 403, { error: "That setup code isn't right, or it has expired. Make a new one in Mission Control (Fleet, Web front)." });
+      if (code.length !== 8 || !(await askSetup(code))) return json(res, 403, { error: `That setup code isn't right, or it has expired. Make a new one in ${appName} (Fleet, Web front).` });
     }
-    const options = await generateRegistrationOptions({ rpName: "Mission Control", rpID, userName: "owner", userDisplayName: "Owner", attestationType: "none", excludeCredentials: allPasskeys().map((k) => ({ id: k.id, transports: k.transports })), authenticatorSelection: { residentKey: "preferred", userVerification: "required" } });
+    const options = await generateRegistrationOptions({ rpName: appName, rpID, userName: "owner", userDisplayName: "Owner", attestationType: "none", excludeCredentials: allPasskeys().map((k) => ({ id: k.id, transports: k.transports })), authenticatorSelection: { residentKey: "preferred", userVerification: "required" } });
     return json(res, 200, options, { "set-cookie": newChallenge(req, res, options.challenge, { register: true, name: String(body.name || "").slice(0, 60) }) });
   }
   if (name === "register-verify") {

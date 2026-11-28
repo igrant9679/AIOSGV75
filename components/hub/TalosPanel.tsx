@@ -1,5 +1,6 @@
 "use client";
 
+import Product from "@/components/Product";
 import { useCallback, useEffect, useState } from "react";
 import Panel from "../ui/Panel";
 import { ACCENTS } from "@/lib/accents";
@@ -54,7 +55,7 @@ export default function TalosPanel() {
     <Panel title="Talos · control from Telegram">
       <div className="flex flex-col gap-3 p-4">
         <p className="text-[11px] leading-4 text-ink-faint">
-          Talos (OpenClaw on Telegram) can read anything in Mission Control on any machine and run any change you say yes to in Telegram. It asks Mission Control through one door (/api/talos): a picture of the whole fleet, every endpoint&apos;s manual, and confirm cards that run once, expire after 10 minutes and are logged in Remote actions. A change on another machine runs only where that machine allows edits from your other machines.
+          Talos (OpenClaw on Telegram) can read anything in <Product /> on any machine and run any change you say yes to in Telegram. It asks <Product /> through one door (/api/talos): a picture of the whole fleet, every endpoint&apos;s manual, and confirm cards that run once, expire after 10 minutes and are logged in Remote actions. A change on another machine runs only where that machine allows edits from your other machines.
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void ask()} placeholder="Try what Talos will answer, e.g. how many open tasks across how many machines?" aria-label="Ask about the fleet" className={`${field} min-w-0 flex-1`} />

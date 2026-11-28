@@ -1,5 +1,6 @@
 "use client";
 
+import Product from "@/components/Product";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Panel from "./ui/Panel";
 import { useLook, readSavedLooks, writeSavedLooks } from "./useLook";
@@ -487,7 +488,7 @@ function FleetLookPanel({ snapshot, say }: { snapshot: () => { appearance: Recor
             </button>
           ) : (
             <>
-              <span className="text-[11px]" style={{ color: "var(--ac-amber)" }}>Every machine’s Mission Control will switch to this look.</span>
+              <span className="text-[11px]" style={{ color: "var(--ac-amber)" }}>Every machine’s <Product /> will switch to this look.</span>
               <button type="button" className={btn} style={{ borderColor: "var(--ac-amber)", color: "var(--color-ink)" }} onClick={() => void push()} disabled={busy}>
                 {busy ? "Pushing…" : "Yes, push it"}
               </button>

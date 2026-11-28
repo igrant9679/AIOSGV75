@@ -1,5 +1,6 @@
 "use client";
 
+import Product from "@/components/Product";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Markdown from "./Markdown";
@@ -42,6 +43,7 @@ function Seg<T extends string>({ label, value, options, onPick }: { label: strin
 
 export default function HubSection() {
   const net = useNetSettings();
+  const product = net?.productName || "Mission Control";
   const { system, agents, registry } = useMission();
   const [text, setText] = useState("");
   const [mode, setMode] = useState<Mode>("auto");
@@ -128,7 +130,7 @@ export default function HubSection() {
     try {
       if (route === "fleet") {
         const r = await post("/api/talos", { op: "command", text: q, history });
-        push({ who: "mc", text: r.error ? `I couldn't do that: ${r.error}` : (r.say ?? ""), via: "Mission Control", card: r.card });
+        push({ who: "mc", text: r.error ? `I couldn't do that: ${r.error}` : (r.say ?? ""), via: product, card: r.card });
       } else if (route === "chat") {
         const r = await post("/api/auto", { prompt: q, history: history.map((h) => ({ role: h.role, content: h.content })), agent: engine });
         push({ who: "mc", text: r.error ? `That didn't work: ${r.error}` : (r.text ?? "No response."), via: r.routedTo ? `answered by ${r.routedTo}${r.reason ? ` (${r.reason})` : ""}` : undefined });
@@ -175,7 +177,7 @@ export default function HubSection() {
       </div>
 
       <div className="panel flex flex-col gap-3 p-4">
-        <p className="text-[15px] font-semibold text-ink">Ask Mission Control</p>
+        <p className="text-[15px] font-semibold text-ink">Ask <Product /></p>
         {turns.length > 0 && (
           <div ref={feed} className="flex max-h-[46vh] flex-col gap-2 overflow-y-auto pr-1">
             {turns.map((t, i) => (
@@ -229,14 +231,14 @@ export default function HubSection() {
             }}
             rows={2}
             placeholder="Ask anything, or give it a job. Enter sends, Shift and Enter adds a line."
-            aria-label="Ask Mission Control"
+            aria-label={`Ask ${product}`}
             className="w-full resize-none bg-transparent text-[14px] text-ink outline-none placeholder:text-ink-faint"
           />
           <div className="flex flex-wrap items-center gap-2 pt-2">
             <span className="studio-seg" style={{ display: "inline-flex" }} role="group" aria-label="Where it goes">
               {(
                 [
-                  ["auto", "Auto", "Mission Control picks: Fleet, Agent or Chat"],
+                  ["auto", "Auto", `${product} picks: Fleet, Agent or Chat`],
                   ["fleet", "Fleet", "Ask about, or control, your machines and their work"],
                   ["agent", "Agent", "A real session on a machine: it can read and (if you allow) change files"],
                   ["chat", "Chat", "An answer from a model"],
@@ -333,7 +335,7 @@ function Wiring({ board, engines }: { board: Board | null; engines: { v: string;
         <div className="flex flex-col gap-2 rounded-xl border px-4 py-3" style={{ borderColor: "color-mix(in srgb, var(--ac-violet) 40%, transparent)" }}>
           <p className="flex items-center gap-2 text-[14px] font-bold text-ink">
             <Emblem size={30} />
-            Mission Control
+            <Product />
           </p>
           <p className="text-[12px] text-ink-dim">{c ? (c.running ? `${c.running} running now` : "Nothing running") : "…"}</p>
           <p className="text-[12px]" style={{ color: c && c.waiting ? "var(--ac-amber)" : "var(--color-ink-dim)" }}>{c ? (c.waiting ? `${c.waiting} need your OK` : "Nothing waits on you") : ""}</p>

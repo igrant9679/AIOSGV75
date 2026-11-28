@@ -1,5 +1,6 @@
 "use client";
 
+import Product from "@/components/Product";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AccountPin from "./AccountPin";
 import Panel from "../ui/Panel";
@@ -125,7 +126,7 @@ export default function WorkSection() {
       <Panel title="Work" right={<span className="font-mono text-[10px] text-ink-faint">{open.length} open across {new Set(open.map((t) => t.repo)).size} projects</span>}>
         <div className="flex flex-col gap-3 p-4">
           <p className="text-[11px] leading-4 text-ink-faint">
-            Every task your repositories mention (to-do lists, next steps, “waiting on you” sections, open issues) plus what GitHub says needs you, in one place. Assign each to yourself, a Team teammate, or a machine and tool in the fleet that has the project&apos;s folder, or let Mission Control assign them. <b>Start</b> hands a task to its AI and follows it here.
+            Every task your repositories mention (to-do lists, next steps, “waiting on you” sections, open issues) plus what GitHub says needs you, in one place. Assign each to yourself, a Team teammate, or a machine and tool in the fleet that has the project&apos;s folder, or let <Product /> assign them. <b>Start</b> hands a task to its AI and follows it here.
           </p>
           <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-ink-dim">
             <span>
@@ -450,7 +451,7 @@ function LevelupPanel({ lu, places, act, busy }: { lu: LuView; places: Record<st
     <Panel title="LevelUp" right={<span className="font-mono text-[10px]" style={{ color: lu.connected ? (st?.ok === false ? ACCENTS.rose.base : ACCENTS.lime.base) : "var(--color-ink-faint)" }}>{lu.connected ? (st?.ok === false ? "can't reach LevelUp" : "connected") : "not connected"}</span>}>
       <div className="flex flex-col gap-3 p-4">
         <p className="text-[11px] leading-4 text-ink-faint">
-          Hand tasks and projects to the fleet from LevelUp, your planning app. Mission Control checks LevelUp every minute (it never accepts connections), proposes who does each one and where, and starts it only after you approve, in LevelUp or here. What is waiting on you here is listed in LevelUp&apos;s Fleet panel.
+          Hand tasks and projects to the fleet from LevelUp, your planning app. <Product /> checks LevelUp every minute (it never accepts connections), proposes who does each one and where, and starts it only after you approve, in LevelUp or here. What is waiting on you here is listed in LevelUp&apos;s Fleet panel.
         </p>
         {lu.connected ? (
           <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-ink-dim">
