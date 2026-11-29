@@ -146,8 +146,17 @@ export async function buildSnapshot(opts: { peers?: boolean } = {}): Promise<Any
   snap.pause = await safe(async () => (await import("./fleetPause")).readPause(), "pause", errors);
 
   // live sessions (every machine's summary) and jobs (this machine's view of what it sent and received)
+  // Sessions open right now, from the same live list Command → Live sessions shows. "Open" includes the ones
+  // sitting idle in an app or terminal: asked "do I have any active sessions?", the first version of this
+  // counted only the ones mid-reply and said one when five were open (2026-11-28).
+  const live: Any[] = (await safe(async () => (await (await import("./fleetLive")).fleetLive()).live, "live sessions", errors)) ?? [];
+  const openNow = live.length
+    ? live.map((x: Any) => ({ key: x.key, machine: x.hostLabel ?? x.host, tool: x.tool, project: x.project, title: String(x.title ?? "").slice(0, 120), state: x.status === "running" ? "working" : x.status === "waiting" ? "waiting on the owner" : "idle (open, doing nothing)", openIn: x.interactive ? "an app or terminal" : "the background", lastActivityMinutesAgo: Math.max(0, Math.round((Date.now() - (x.lastActivity ?? x.since ?? Date.now())) / 60000)), stuck: x.stuck || x.looping || undefined }))
+    : summaries.flatMap((s) => (s.sessions ?? []).filter((x: Any) => x.status === "running" || x.status === "waiting" || x.live).map((x: Any) => ({ key: x.key, machine: s.label, tool: x.tool, project: x.project, title: String(x.title ?? "").slice(0, 120), state: x.status === "running" ? "working" : x.status })));
   snap.sessions = {
-    open: summaries.flatMap((s) => (s.sessions ?? []).filter((x: Any) => x.status === "running" || x.status === "waiting" || x.live).map((x: Any) => ({ key: x.key, machine: s.label, tool: x.tool, project: x.project, title: String(x.title ?? "").slice(0, 120), status: x.status }))).slice(0, 60),
+    howToRead: "open = every session open right now on any machine. Asked about active or open sessions, list ALL of them, the working ones first, then waiting, then idle; say how many of each.",
+    counts: { open: openNow.length, working: openNow.filter((x: Any) => x.state === "working").length, waiting: openNow.filter((x: Any) => String(x.state).startsWith("waiting")).length, idle: openNow.filter((x: Any) => String(x.state).startsWith("idle")).length },
+    open: openNow.slice(0, 60),
     recentCount: summaries.reduce((a, s) => a + (s.sessions ?? []).filter((x: Any) => Date.now() - (x.updatedAt ?? 0) < 24 * 3600e3).length, 0),
   };
   const jobs: Any[] = (await safe(async () => (await import("./sessionActions")).listJobs(), "jobs", errors)) ?? [];
