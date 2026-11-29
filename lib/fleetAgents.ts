@@ -116,7 +116,7 @@ export async function runAgent(id: string, opts: { note?: string; scheduled?: bo
     host = best.host;
     if (folder === "~") folder = best.folder ?? "~";
   }
-  const job = await startJob({ mode: "new", host, folder, tool: a.tool, prompt: agentPrompt(a, opts.note, readPersona(a.personaFile)), access: a.access, web: a.web, denyTools: a.tool === "claude" ? deniedTools(a) : undefined, project: a.name, dispatch: `Agent · ${a.name}`, collect: true });
+  const job = await startJob({ mode: "new", host, folder, tool: a.tool, prompt: agentPrompt(a, opts.note, readPersona(a.personaFile)), access: a.access, web: a.web, denyTools: a.tool === "claude" ? deniedTools(a) : undefined, project: a.name, dispatch: `Agent · ${a.name}`, collect: true, outputsTitle: opts.note ? `${a.name}: ${opts.note.slice(0, 80)}` : a.name });
   const failed = job.status === "error";
   const run: AgentRun = { at: Date.now(), jobId: job.id, host: job.host, hostLabel: job.hostLabel, status: failed ? "failed" : "started", summary: failed ? String(job.error ?? "").slice(0, 300) : undefined, scheduled: opts.scheduled, tried: [...(opts.exclude ?? []), job.host], note: opts.carry };
   await mutate((agents) => {

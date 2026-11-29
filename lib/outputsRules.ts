@@ -101,3 +101,20 @@ export function docFiles(written: string[], cwd: string, home: string, skipRoots
   }
   return out;
 }
+
+/**
+ * The one client a piece of text names (a session's or task's title), or null when it names none or several.
+ * "LSI" and "MYS" count as whole words; extra clients (added by the owner) by their name.
+ */
+export function clientInText(text: string, extra: string[] = []): string | null {
+  const t = ` ${String(text ?? "").toLowerCase()} `;
+  const hits = new Set<string>();
+  if (/[^a-z0-9](lsi[ -]?media|lsi)[^a-z0-9]/.test(t)) hits.add("LSI Media");
+  if (/community ?force/.test(t)) hits.add("CommunityForce");
+  if (/meyou ?social|[^a-z0-9]mys[^a-z0-9]/.test(t)) hits.add("MeYouSocial");
+  for (const c of extra) {
+    const k = c.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (k.length >= 3 && t.replace(/[^a-z0-9]/g, "").includes(k)) hits.add(c);
+  }
+  return hits.size === 1 ? [...hits][0] : null;
+}

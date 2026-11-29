@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 // Tests lib/outputsRules.ts: which files a finished job's outputs include, and where they go. Run: node scripts/test-outputs.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { pickFiles, outputFolder, safeName, safeRel, cleanLimits, docFiles } = await import(pathToFileURL(path.join(here, "..", "lib", "outputsRules.ts")).href);
+const { pickFiles, outputFolder, safeName, safeRel, cleanLimits, docFiles, clientInText } = await import(pathToFileURL(path.join(here, "..", "lib", "outputsRules.ts")).href);
 
 const W = (s) => s.split("/").join(String.fromCharCode(92)); // Windows paths
 const cwd = W("C:/Users/Admin/meyousocial");
@@ -31,4 +31,11 @@ console.log("ok - the limits are the owner's, kept within bounds");
 const docs = docFiles(["C:/Users/i/proj/report.md", "C:/Users/i/proj/src/app.ts", "C:/Users/i/proj/CLAUDE.md", "C:/Users/i/Desktop/deck.pptx", "D:/Vault/Agentic OS/Memory.md", "C:/Users/i/.claude/plans/x.md", "C:/Users/i/proj/node_modules/a/README.md", "D:/Other/notes.pdf"], "C:/Users/i/proj", "C:/Users/i", ["D:/Vault"]);
 assert.deepEqual(docs.map((d) => d.rel), ["report.md", "Desktop/deck.pptx", "Other/notes.pdf"], "documents only: no code, no instruction files, no vault, no Claude folders, no dependencies");
 console.log("ok - the first run copies documents, never code");
-console.log("4 tests passed");
+assert.equal(clientInText("LSI Media AI sales presentation deck"), "LSI Media");
+assert.equal(clientInText("Fix lost spaces in Publisher page text"), null);
+assert.equal(clientInText("MeYouSocial Website_Remote"), "MeYouSocial");
+assert.equal(clientInText("LSI and MeYouSocial videos"), null, "two clients: neither");
+assert.equal(clientInText("Get CommunityForce staff billable"), "CommunityForce");
+assert.equal(clientInText("Islands of the world"), null, "lsi inside a word doesn't count");
+console.log("ok - a title that names one client files under that client");
+console.log("5 tests passed");

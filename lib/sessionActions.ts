@@ -128,6 +128,10 @@ export interface SessionJob {
   written?: string[];
   /** where its outputs were copied (or why not) */
   outputs?: string;
+  /** the outputs folder's client or project folder for it, when not its project (a Work task: the repository's client) */
+  outputsGroup?: string;
+  /** the name its outputs folder gets (the task's own title), when not the first line of the prompt */
+  outputsTitle?: string;
   /** Hermes: the most tool-calling rounds this run may take. Unset = Hermes's own limit. */
   maxTurns?: number;
   /** a project run's worker: Hermes gets no memory or session search (hermesToolsets), Claude no MCP servers */
@@ -357,6 +361,9 @@ export interface StartInput {
   denyTools?: string[];
   /** copy its answer and the files it wrote to the owner's outputs folder when it finishes (rule 60) */
   collect?: boolean;
+  outputsGroup?: string;
+  /** the name its outputs folder gets (the task's own title), when not the first line of the prompt */
+  outputsTitle?: string;
   /** files it wrote (Claude: from its tool calls), for that copy */
   written?: string[];
   maxTurns?: number;
@@ -412,6 +419,8 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
     web: typeof input.web === "boolean" ? input.web : undefined,
     denyTools: cleanDenyTools(input.denyTools),
     collect: input.collect === true ? true : undefined,
+    outputsGroup: typeof input.outputsGroup === "string" ? input.outputsGroup.slice(0, 80) : undefined,
+    outputsTitle: typeof input.outputsTitle === "string" ? input.outputsTitle.slice(0, 160) : undefined,
     maxTurns: turnCap(input.maxTurns),
     isolated: input.isolated === true ? true : undefined,
     noFallback: input.noFallback === true ? true : undefined,
@@ -744,6 +753,8 @@ async function acceptRequestInner(r: SessionJob, via: "lan" | "vault", content?:
     web: typeof r.web === "boolean" ? r.web : undefined,
     denyTools: cleanDenyTools(r.denyTools),
     collect: r.collect === true ? true : undefined,
+    outputsGroup: typeof r.outputsGroup === "string" ? r.outputsGroup.slice(0, 80) : undefined,
+    outputsTitle: typeof r.outputsTitle === "string" ? r.outputsTitle.slice(0, 160) : undefined,
     maxTurns: turnCap(r.maxTurns),
     isolated: r.isolated === true ? true : undefined,
     noFallback: r.noFallback === true ? true : undefined,

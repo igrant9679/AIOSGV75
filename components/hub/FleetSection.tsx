@@ -19,6 +19,7 @@ import AccountsPanel from "./AccountsPanel";
 import RemoteLogPanel from "./RemoteLogPanel";
 import WebFrontPanel from "./WebFrontPanel";
 import OutputsPanel from "./OutputsPanel";
+import VaultBackupPanel from "./VaultBackupPanel";
 import { FrontNote } from "../FrontFlag";
 import AgentsFallbackPanel from "./AgentsFallbackPanel";
 import TalosPanel from "./TalosPanel";
@@ -202,6 +203,7 @@ export default function FleetSection() {
         <AgentsFallbackPanel />
       </div>
       <OutputsPanel />
+      <VaultBackupPanel />
       <WebFrontPanel />
       <RemoteLogPanel />
       <NetworkPanel />

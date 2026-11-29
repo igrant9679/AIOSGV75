@@ -1,5 +1,5 @@
 import os from "os";
-import { backfillOutputs, backfillStatus } from "@/lib/outputsBackfill";
+import { backfillOutputs, backfillStatus, refileOutputs } from "@/lib/outputsBackfill";
 import { checkLocalFolder, outputsFolderHere, readOutputs, recentOutputs, saveOutputs, setOutputsEnabled, setOutputsLimits } from "@/lib/outputs";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +14,7 @@ export const dynamic = "force-dynamic";
  * POST { action: "limits", files, fileMB, totalMB }   how many files and how large one job may copy (1-500, 1-500 MB, 1-5000 MB)
  * POST { action: "clear" }
  * POST { action: "backfill", days }      the first run here: copy the documents this machine's sessions wrote (copies, never moves)
+ * POST { action: "refile" }               re-sort what is in the folder by client (titles naming one client; repositories whose client is known)
  * POST { action: "backfill-all", days }  the same on every machine reachable over the home network → { started[], failed[] }
  */
 export async function GET() {
@@ -34,6 +35,18 @@ export async function POST(req: Request) {
     if (b.action === "limits") return Response.json({ config: await setOutputsLimits(b) });
     if (b.action === "enabled") return Response.json({ config: await setOutputsEnabled(b.enabled !== false) });
     const days = Math.min(365, Math.max(1, Math.round(Number(b.days) || 30)));
+    if (b.action === "refile") {
+      // the owner's repository → client choices live with Work (on the Work home)
+      let repos: Record<string, string> = {};
+      try {
+        const { callLocalApi } = await import("@/lib/talos");
+        const w = (await callLocalApi("GET", "/api/work")) as { levelup?: { repoAreas?: Record<string, string | null> } };
+        repos = Object.fromEntries(Object.entries(w?.levelup?.repoAreas ?? {}).filter((e): e is [string, string] => typeof e[1] === "string" && !!e[1]));
+      } catch {
+        /* name rules only */
+      }
+      return Response.json(await refileOutputs(repos));
+    }
     if (b.action === "backfill") {
       void backfillOutputs(days).catch(() => {});
       return Response.json({ started: true, days });

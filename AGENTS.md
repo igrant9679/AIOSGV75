@@ -613,6 +613,25 @@ pm: it works in Claude Code's
     instruction files, nothing under the vault, the outputs folder, ~/.claude or AppData) that each machine's own
     Claude sessions wrote, read from their transcripts' Write/Edit calls; one folder per session under its
     client (name match) or project; each session once (data/outputs-backfill.json). A request names no files.
+    Filing by client: a title that names ONE client (`clientInText`: LSI / LSI Media, CommunityForce, MeYouSocial /
+    MYS) wins over the folder it was made in; a Work task goes under its REPOSITORY'S client (`outputsGroup`, from
+    the owner's Repositories by area, else `areaOfRepo`), titled with the task. Refile (POST /api/outputs refile)
+    moves session folders already there into their client's folder, inside the outputs folder only, and removes
+    only a group folder THAT run emptied: the first version removed the owner's four empty folders (AI Tech,
+    Education, Health, Personal Development, 2026-11-29; recreated at once).
+61. **The vault is backed up to a PRIVATE GitHub repository nightly, and keys never go with it.** OneDrive keeps
+    one current copy; a bad sync or an agent's mistake spreads to every machine. lib/vaultBackup.ts keeps the
+    git history OUTSIDE the vault (data/vault-backup.git, core.bare false, work tree = the vault root, so no .git
+    ever syncs through OneDrive) and before each copy resets the index to the repository's main (`reset --mixed`,
+    the working tree untouched), so copies from different machines form one history. Never copied: the whole
+    Agentic OS/Cluster folder (the shared network key, the Telegram token, coordination files) and temp /
+    conflict files (BACKUP_EXCLUDE); every staged file is also scanned (`secretIn`, lib/vaultBackupRules.ts,
+    scripts/test-vault-backup.mjs) and one that looks like it holds a key, token or password is unstaged and
+    named in the result. Setup refuses a PUBLIC repository. Pushing uses the GitHub CLI's own sign-in as the
+    repository's owner (credential helper `gh auth token --user <owner>`, nothing stored); any machine where
+    that works may make the night's copy, the first one on after the hour (Cluster/vault-backup.json: repo,
+    hour, last copy; a try is claimed for 20 minutes so two machines don't race). Not master-only: Raider18 was
+    the only machine signed in to GitHub when it was built.
 
 ## Dev cycle (production server auto-starts at login)
 

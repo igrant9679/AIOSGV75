@@ -36,8 +36,8 @@ const META = {
   title: "Mission Control: what changed this week",
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
-  updated: "27 November 2026",
-  version: "3.21",
+  updated: "29 November 2026",
+  version: "3.22",
 };
 
 const SUMMARY = [
@@ -59,6 +59,7 @@ const SECTIONS = [
       { name: "LevelUp: a Studio look and a redrawn Fleet panel", date: "28 Nov", what: "LevelUp (build 296, live) has a Studio look that matches Mission Control: one violet accent, the same typeface, flat panels, a quiet menu, plain page titles, in light and dark. It is a switch (LevelUp Settings, Appearance, Studio look), off unless you turn it on. LevelUp's Fleet panel now shows four numbers, tabs, and what is waiting on you grouped by repository with search and the next step for each item. LevelUp is connected: Mission Control on Legion7 checks in." },
       { name: "One Abacus login on two machines counts as one account", date: "28 Nov", what: "Raider18 and Legion7 showed as two Abacus accounts although both use the same login. Mission Control now identifies the Abacus account by the login itself, so they count as one under Connections and for pinning." },
       { name: "Asked about open sessions, Daedalus counts the idle ones too", date: "28 Nov", what: "Asked whether any sessions were active, Daedalus said one when five were open: it only counted sessions in the middle of a reply. It now answers from the same live list the Live sessions page shows, and says how many are working, waiting on you and idle, on which machine, and how long since each was last active. This applies to Talos on Telegram and JARVIS as well." },
+      { name: "Outputs filed by client; nightly vault backup to GitHub", date: "29 Nov", what: "Results in Fleet Outputs whose title names one client (LSI Media, CommunityForce, MeYouSocial) now go in that client's folder even when the work was done in another project, and a Work task goes under its repository's client, named after the task; three LSI Media items already there were moved. Your shared brain (the Obsidian vault) is now copied every night to a private GitHub repository, so any note can be brought back from its history: Fleet → Vault backup. The machines' keys and tokens are never copied, and any file that looks like it holds a key is held back and named." },
       { name: "Fleet Outputs: first run of the last 80 days", date: "29 Nov", what: "Fleet Outputs (in the Working Files Idris SharePoint library) is set up and found by every machine at its own path. A first run copies, never moves, the documents your Claude sessions wrote in the last 80 days on every machine (Markdown, Word, PDF, slides, spreadsheets, HTML, images; never code) into a folder per session under its client or project. Your own folders are used, LSI-Media included. Claude keeps conversation transcripts for about 30 days by default, so older sessions may have nothing left to copy." },
       { name: "Project outputs in one SharePoint folder; Help in plain words", date: "29 Nov", what: "Everything the fleet makes for you can now be copied to one folder in your synced SharePoint library: each finished Work task, LevelUp hand-off, agent and Hub agent job gets a dated folder under its client or project, with what was asked, the answer and the files it made. Each machine writes into its own synced copy, so SharePoint brings it to all of them. Set it in Work (or Fleet) → Project outputs, where you can also change how many files and how large one job may copy (40 files, 8 MB each, 40 MB a job to start). The Help panel also has an In plain words section for Work, the Hub, the Board, Fleet, Connections, Agents and LevelUp." },
       { name: "A client's hand-off stays in that client's folders; failed items can be dismissed", date: "29 Nov", what: "An LSI Media hand-off ran, with file edits, in the MeYouSocial repository because its notes mentioned it. A repository that belongs to another area is no longer used: the hand-off goes to its own area's work folder, or is answered in writing, and the plan says why. Failed items on the Board and in the Claude app panel now have a Dismiss button; the three stale ones were cleared. LevelUp build 297 fixed a dark layer that stayed over the screen after Send to the Fleet." },
@@ -165,6 +166,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Sign the GitHub CLI in on Legion7 (for the nightly vault backup)", status: "to do", why: "Only Raider18 is signed in to GitHub, and Raider18 is often off. The nightly vault backup is made by the first machine that is on and signed in.", how: "On Legion7, in a normal PowerShell window (not inside the Claude app): gh auth login --hostname github.com --git-protocol https --web, as igrant9679." },
   { item: "Web front: create your passkey and try it", status: "done", why: "The web front is live on Railway (project Mission Control Web Front) and five machines are connected; Legion7 answers as master. Area51 is not on the home network, so it was not connected.", how: "On any machine: Fleet, Web front, New setup code. Open the web front address on your phone or laptop, type the code, create the passkey. On Area51, paste the address and key under Fleet, Web front if you want it as a backup." },
   { item: "Abacus.AI: add your key, and install its CLI on one machine", status: "done", why: "Abacus is now a one-pick provider in Settings (its RouteLLM endpoint: 170+ models from your Pro plan's credits). Its coding CLI can become a fleet tool once it is installed somewhere to test.", how: "Settings → Add LLM → Abacus.AI (RouteLLM), model route-llm, paste the key from routellm-apis.abacus.ai. For the CLI, in a normal PowerShell (not inside the Claude app): npm install -g @abacus-ai/cli, then run abacusai and /login." },
   { item: "Sign Claude in on Sabine-1", status: "to do", why: "A test agent sent there failed with “Not logged in”. Auto now moves on to another machine, but that one can't run Claude work until it is signed in.", how: "On Sabine-1, in a terminal: claude, then /login." },
@@ -198,6 +200,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "29 Nov 2026", change: "3.22: outputs filed by client; nightly private GitHub backup of the vault." },
   { date: "29 Nov 2026", change: "3.21: Fleet Outputs set; first run copies the last 80 days' documents." },
   { date: "29 Nov 2026", change: "3.20: project outputs in one SharePoint folder; In plain words help." },
   { date: "29 Nov 2026", change: "3.19: hand-offs stay in their client's folders; Dismiss for failed items." },

@@ -3,7 +3,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { readOutputs, outputsFolderHere, writeOutputs } from "./outputs";
-import { cleanLimits, docFiles } from "./outputsRules";
+import { cleanLimits, clientInText, docFiles } from "./outputsRules";
 import { areaOfRepo } from "./levelupRules";
 import { vaultInfo } from "./vault";
 
@@ -66,12 +66,61 @@ async function writtenBy(file: string): Promise<string[]> {
 }
 
 /** Which client or project a session's documents belong to. */
-function groupOf(project: string, cwd: string): string {
+function groupOf(project: string, cwd: string, title = ""): string {
+  // a title that names one client wins over the folder it was done in ("LSI Media … deck" made in a MeYouSocial folder)
+  const named = clientInText(title);
+  if (named) return named;
   const name = (project || path.basename(cwd || "")).trim();
   const area = areaOfRepo(`x/${name.toLowerCase().replace(/\s+/g, "-")}`) ?? areaOfRepo(`x/${path.basename(cwd || "").toLowerCase()}`);
   if (area) return area;
   if (!name || /^unsorted$/i.test(name) || name.toLowerCase() === path.basename(os.homedir()).toLowerCase()) return "Other";
   return name;
+}
+
+/**
+ * Re-sort what is already in the outputs folder (run on one machine; the sync carries the moves): a session
+ * folder whose README title names one client, or that sits in a repository's folder whose client is known,
+ * moves into that client's folder. Moves only inside the outputs folder; never touches the owner's own files.
+ */
+export async function refileOutputs(repoAreas: Record<string, string> = {}): Promise<{ moved: string[]; kept: number }> {
+  const root = outputsFolderHere();
+  if (!root || !fs.existsSync(root)) throw new Error("The outputs folder isn't on this machine.");
+  const key = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const groups = (await fsp.readdir(root, { withFileTypes: true })).filter((d) => d.isDirectory() && !d.name.startsWith("."));
+  const clientFolder = (client: string) => groups.find((g) => key(g.name) === key(client))?.name ?? client;
+  const isClient = (name: string) => ["LSI Media", "CommunityForce", "MeYouSocial", "Personal", ...Object.values(repoAreas)].some((c) => key(c) === key(name));
+  // a repository's folder name (as Work files it) → its client, from the owner's choices and the name rules
+  const repoClient = (folder: string): string | null => {
+    for (const [repo, area] of Object.entries(repoAreas)) if (key(repo.split("/")[1] ?? repo) === key(folder) && area) return area;
+    return areaOfRepo(`x/${folder.toLowerCase().replace(/\s+/g, "-")}`);
+  };
+  const moved: string[] = [];
+  let kept = 0;
+  for (const g of groups) {
+    const inClient = isClient(g.name);
+    let movedHere = 0;
+    for (const s of await fsp.readdir(path.join(root, g.name), { withFileTypes: true })) {
+      if (!s.isDirectory()) continue;
+      const src = path.join(root, g.name, s.name);
+      const title = (await fsp.readFile(path.join(src, "README.md"), "utf8").catch(() => "")).split("\n")[0].replace(/^#\s*/, "");
+      // in a client's folder only a title naming a DIFFERENT client moves it; elsewhere the repository's client counts too
+      const client = inClient ? clientInText(title) : (clientInText(title) ?? repoClient(g.name));
+      if (!client || key(client) === key(g.name)) {
+        kept++;
+        continue;
+      }
+      const destDir = path.join(root, clientFolder(client));
+      await fsp.mkdir(destDir, { recursive: true });
+      let dest = path.join(destDir, s.name);
+      for (let i = 2; fs.existsSync(dest) && i < 50; i++) dest = path.join(destDir, `${s.name} (${i})`);
+      await fsp.rename(src, dest);
+      moved.push(`${g.name}/${s.name} → ${path.basename(destDir)}`);
+      movedHere++;
+    }
+    // only a folder THIS run emptied is removed: the owner's own empty folders stay (2026-11-29: four were removed)
+    if (movedHere && !inClient && !(await fsp.readdir(path.join(root, g.name))).length) await fsp.rmdir(path.join(root, g.name)).catch(() => {});
+  }
+  return { moved, kept };
 }
 
 export async function backfillOutputs(days = 30): Promise<BackfillStatus> {
@@ -117,8 +166,8 @@ export async function backfillOutputs(days = 30): Promise<BackfillStatus> {
       }
       const job = jobs.find((j) => j.resultKey === s.key || j.key === s.key);
       const r = await writeOutputs({
-        title: s.title || s.firstPrompt?.slice(0, 80) || "Session",
-        group: job?.project && job.collect ? job.project : groupOf(s.project, s.cwd),
+        title: job?.outputsTitle || s.title || s.firstPrompt?.slice(0, 80) || "Session",
+        group: job?.outputsGroup ?? (job?.project && job.collect ? job.project : groupOf(s.project, s.cwd, s.title || s.firstPrompt?.slice(0, 120) || "")),
         at: s.updatedAt,
         machine: me,
         tool: "Claude Code",

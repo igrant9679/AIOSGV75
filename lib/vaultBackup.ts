@@ -1,0 +1,181 @@
+import { spawn } from "child_process";
+import fs from "fs";
+import fsp from "fs/promises";
+import os from "os";
+import path from "path";
+import { vaultAvailable, vaultInfo } from "./vault";
+import { cleanEnv } from "./runners";
+import { BACKUP_EXCLUDE, secretIn } from "./vaultBackupRules";
+
+/**
+ * A nightly backup of the vault (the shared brain) to a PRIVATE GitHub repository (rule 61). OneDrive /
+ * SharePoint keeps one current copy; this keeps the history, so a bad sync, a deletion or an agent's mistake
+ * can be undone note by note.
+ *
+ * Any machine whose GitHub CLI is signed in to the repository's owner may make it; the first such machine
+ * that is on after the set hour makes that night's copy (a marker in the vault stops a second one). The git
+ * history lives OUTSIDE the vault (data/vault-backup.git, so .git never syncs through OneDrive) and is
+ * pointed at the vault as its working tree; before each copy it moves to the repository's latest commit, so
+ * copies from different machines form one history.
+ *
+ * Never backed up: Agentic OS/Cluster (the machines' shared network key, the Telegram token, coordination
+ * files), conflict copies and temp files (BACKUP_EXCLUDE); and any file that looks like it holds a key or
+ * token is left out that night and named in the result (secretIn, lib/vaultBackupRules.ts, tested).
+ */
+
+export interface VaultBackupConfig { repo: string; enabled: boolean; hour: number; lastAt?: number; lastBy?: string; lastResult?: string; lastTryAt?: number; lastTryBy?: string }
+const cfgFile = () => path.join(vaultInfo().base, "Cluster", "vault-backup.json");
+const GIT_DIR = path.join(process.cwd(), "data", "vault-backup.git");
+
+export function readBackupConfig(): VaultBackupConfig | null {
+  try {
+    const j = JSON.parse(fs.readFileSync(cfgFile(), "utf8"));
+    return typeof j?.repo === "string" ? { enabled: j.enabled !== false, hour: Number.isInteger(j.hour) ? j.hour : 2, ...j } : null;
+  } catch {
+    return null;
+  }
+}
+async function writeConfig(c: VaultBackupConfig): Promise<void> {
+  const f = cfgFile();
+  await fsp.mkdir(path.dirname(f), { recursive: true });
+  const tmp = `${f}.${process.pid}.tmp`;
+  await fsp.writeFile(tmp, JSON.stringify(c, null, 1), "utf8");
+  await fsp.rename(tmp, f);
+}
+
+function run(cmd: string, args: string[], opts: { timeoutMs?: number; input?: string } = {}): Promise<{ code: number; out: string; err: string }> {
+  return new Promise((resolve) => {
+    const p = spawn(cmd, args, { env: cleanEnv(), windowsHide: true, shell: false });
+    let out = "", err = "";
+    const t = setTimeout(() => p.kill(), opts.timeoutMs ?? 120_000);
+    p.stdout.on("data", (d) => (out += d));
+    p.stderr.on("data", (d) => (err += d));
+    p.on("error", (e) => {
+      clearTimeout(t);
+      resolve({ code: -1, out, err: e.message });
+    });
+    p.on("close", (code) => {
+      clearTimeout(t);
+      resolve({ code: code ?? -1, out, err });
+    });
+    if (opts.input !== undefined) p.stdin.end(opts.input);
+  });
+}
+const git = (args: string[], timeoutMs?: number) => run("git", ["--git-dir", GIT_DIR, "--work-tree", vaultInfo().root, ...args], { timeoutMs });
+
+/** Is this machine's GitHub CLI signed in as the repository's owner? */
+export async function canBackupHere(repo: string): Promise<boolean> {
+  const owner = repo.split("/")[0];
+  const r = await run("gh", ["auth", "token", "--hostname", "github.com", "--user", owner], { timeoutMs: 15_000 });
+  return r.code === 0 && r.out.trim().length > 10;
+}
+
+/** Create the private repository (once) and switch the backup on. */
+export async function setupBackup(repo: string, hour = 2): Promise<VaultBackupConfig> {
+  if (!/^[\w.-]{1,39}\/[\w.-]{1,100}$/.test(repo)) throw new Error("Name the repository as owner/name.");
+  if (!(await vaultAvailable())) throw new Error("The vault isn't available on this machine.");
+  if (!(await canBackupHere(repo))) throw new Error(`This machine's GitHub CLI isn't signed in as ${repo.split("/")[0]}. Set it up on a machine where it is (gh auth login in a normal terminal).`);
+  const view = await run("gh", ["repo", "view", repo, "--json", "isPrivate"], { timeoutMs: 30_000 });
+  if (view.code !== 0) {
+    const c = await run("gh", ["repo", "create", repo, "--private", "--description", "Nightly backup of the Daedalus vault (private)."], { timeoutMs: 60_000 });
+    if (c.code !== 0) throw new Error(`Couldn't create ${repo}: ${(c.err || c.out).trim().slice(0, 200)}`);
+  } else if (!/"isPrivate":\s*true/.test(view.out)) {
+    throw new Error(`${repo} exists and is PUBLIC. The vault holds private notes: use a private repository.`);
+  }
+  const cur = readBackupConfig();
+  const next: VaultBackupConfig = { ...(cur ?? {}), repo, enabled: true, hour: Math.min(23, Math.max(0, Math.round(hour))) };
+  await writeConfig(next);
+  return next;
+}
+export async function setBackupEnabled(enabled: boolean): Promise<VaultBackupConfig | null> {
+  const c = readBackupConfig();
+  if (!c) return null;
+  const next = { ...c, enabled };
+  await writeConfig(next);
+  return next;
+}
+
+let running = false;
+/** Make one copy now, from this machine. */
+export async function runBackup(): Promise<string> {
+  const c = readBackupConfig();
+  if (!c) throw new Error("The vault backup isn't set up.");
+  if (running) return "A copy is already being made here.";
+  running = true;
+  const { readConfig } = await import("./cluster");
+  const me = (await readConfig().catch(() => null))?.label || os.hostname();
+  try {
+    if (!(await canBackupHere(c.repo))) throw new Error(`the GitHub CLI here isn't signed in as ${c.repo.split("/")[0]}`);
+    const owner = c.repo.split("/")[0];
+    if (!fs.existsSync(path.join(GIT_DIR, "HEAD"))) {
+      const i = await run("git", ["init", "--bare", GIT_DIR]);
+      if (i.code !== 0) throw new Error(`git init: ${i.err.trim().slice(0, 160)}`);
+    }
+    for (const [k, v] of [
+      ["core.bare", "false"],
+      ["core.autocrlf", "false"],
+      ["core.quotepath", "off"],
+      ["core.longpaths", "true"],
+      ["user.name", "Daedalus vault backup"],
+      ["user.email", "vault-backup@daedalus.local"],
+      ["credential.helper", ""],
+    ]) await git(["config", k, v]);
+    await git(["config", "--replace-all", "credential.helper", `!f() { test "$1" = get || exit 0; echo username=${owner}; echo "password=$(gh auth token --hostname github.com --user ${owner})"; }; f`]);
+    const url = `https://github.com/${c.repo}.git`;
+    if ((await git(["remote", "get-url", "origin"])).code !== 0) await git(["remote", "add", "origin", url]);
+    else await git(["remote", "set-url", "origin", url]);
+    await fsp.mkdir(path.join(GIT_DIR, "info"), { recursive: true });
+    await fsp.writeFile(path.join(GIT_DIR, "info", "exclude"), BACKUP_EXCLUDE.join("\n") + "\n", "utf8");
+    // one history across machines: start from the repository's latest copy (the working tree is untouched)
+    const f = await git(["fetch", "origin", "main"], 300_000);
+    if (f.code === 0) await git(["reset", "--mixed", "origin/main"]);
+    const add = await git(["add", "-A"], 600_000);
+    if (add.code !== 0) throw new Error(`git add: ${add.err.trim().slice(0, 200)}`);
+    // anything that looks like a key or token stays out of GitHub
+    const staged = (await git(["diff", "--cached", "--name-only", "--diff-filter=AM", "-z"])).out.split("\0").filter(Boolean);
+    const held: string[] = [];
+    for (const rel of staged) {
+      const abs = path.join(vaultInfo().root, rel);
+      const st = await fsp.stat(abs).catch(() => null);
+      if (!st || st.size > 2 * 1024 * 1024) continue;
+      const text = await fsp.readFile(abs, "utf8").catch(() => "");
+      if (secretIn(text)) held.push(rel);
+    }
+    if (held.length) await git(["rm", "--cached", "--quiet", "--", ...held]);
+    const changed = (await git(["diff", "--cached", "--name-only"])).out.split("\n").filter(Boolean).length;
+    if (!changed) {
+      const msg = `No changes since the last copy${held.length ? `; held back (they look like they hold a key): ${held.join(", ")}` : ""}.`;
+      await writeConfig({ ...(readBackupConfig() ?? c), lastAt: Date.now(), lastBy: me, lastResult: msg });
+      return msg;
+    }
+    const cm = await git(["commit", "--quiet", "-m", `Vault backup ${new Date().toISOString().slice(0, 16).replace("T", " ")} from ${me}`], 300_000);
+    if (cm.code !== 0) throw new Error(`git commit: ${(cm.err || cm.out).trim().slice(0, 200)}`);
+    const p = await git(["push", "origin", "HEAD:main"], 600_000);
+    if (p.code !== 0) throw new Error(`git push: ${p.err.trim().slice(-240)}`);
+    const msg = `Copied ${changed} changed file${changed === 1 ? "" : "s"} to ${c.repo}${held.length ? `; held back (they look like they hold a key): ${held.join(", ")}` : ""}.`;
+    await writeConfig({ ...(readBackupConfig() ?? c), lastAt: Date.now(), lastBy: me, lastResult: msg });
+    return msg;
+  } catch (e) {
+    const msg = `Didn't copy: ${(e as Error).message}`;
+    await writeConfig({ ...(readBackupConfig() ?? c), lastTryAt: Date.now(), lastTryBy: me, lastResult: msg }).catch(() => {});
+    throw new Error(msg);
+  } finally {
+    running = false;
+  }
+}
+
+/** The scheduler's half-hourly look: past the hour, no copy since today's slot, and this machine can push. */
+export async function vaultBackupTick(): Promise<void> {
+  const c = readBackupConfig();
+  if (!c?.enabled) return;
+  const now = new Date();
+  const slot = new Date(now.getFullYear(), now.getMonth(), now.getDate(), c.hour).getTime();
+  const due = now.getTime() >= slot ? slot : slot - 24 * 3600e3;
+  if ((c.lastAt ?? 0) >= due) return;
+  if ((c.lastTryAt ?? 0) > Date.now() - 20 * 60_000) return; // someone tried in the last 20 minutes
+  if (!(await canBackupHere(c.repo))) return;
+  const { readConfig } = await import("./cluster");
+  const me = (await readConfig().catch(() => null))?.label || os.hostname();
+  await writeConfig({ ...c, lastTryAt: Date.now(), lastTryBy: me }); // claim the night, so a second machine waits
+  await runBackup().catch((e: Error) => console.error(`[vault-backup] ${e.message}`));
+}
