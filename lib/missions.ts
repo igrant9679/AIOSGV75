@@ -29,6 +29,7 @@ export interface Mission {
   strategy: MissionStrategy;
   agentIds: string[];
   synthesizerId?: string;
+  timeoutMs?: number;
   status: "running" | "done" | "error";
   createdAt: number;
   finishedAt?: number;
@@ -97,6 +98,8 @@ interface MissionInput {
   strategy: MissionStrategy;
   agentIds: string[];
   synthesizerId?: string;
+  /** each agent call's time limit (default: the runner's 5 minutes) */
+  timeoutMs?: number;
 }
 
 async function createMission(input: MissionInput): Promise<Mission> {
@@ -107,6 +110,7 @@ async function createMission(input: MissionInput): Promise<Mission> {
     strategy: input.strategy,
     agentIds: input.agentIds,
     synthesizerId: input.strategy === "moa" || input.strategy === "debate" ? input.synthesizerId : undefined,
+    timeoutMs: input.timeoutMs,
     status: "running",
     createdAt: Date.now(),
     results: input.agentIds.map((agentId) => ({ agentId, status: "pending", text: "", ms: 0 })),
@@ -189,6 +193,9 @@ function pipelinePrompt(original: string, previous: string): string {
   ].join("\n");
 }
 
+/** a mission's own time limit for each agent call, when it has one (scheduled reports) */
+const tmo = (m: Mission) => (m.timeoutMs ? { timeoutMs: m.timeoutMs } : {});
+
 async function runMission(mission: Mission): Promise<void> {
   try {
     if (mission.strategy === "debate") {
@@ -198,7 +205,7 @@ async function runMission(mission: Mission): Promise<void> {
         mission.results.map(async (result) => {
           result.status = "running";
           await saveMission(mission);
-          const r = await runAgentText(result.agentId, mission.prompt);
+          const r = await runAgentText(result.agentId, mission.prompt, tmo(mission));
           openings[result.agentId] = r.error ? `(errored: ${r.error})` : r.text;
           result.text = `**Opening**\n\n${r.error ? "" : r.text}`;
           result.ms = r.ms;
@@ -218,7 +225,7 @@ async function runMission(mission: Mission): Promise<void> {
             .filter((x) => x.agentId !== result.agentId)
             .map((x) => `--- ${x.agentId} ---\n${openings[x.agentId]}`)
             .join("\n\n");
-          const r = await runAgentText(result.agentId, rebuttalPrompt(mission.prompt, openings[result.agentId], others));
+          const r = await runAgentText(result.agentId, rebuttalPrompt(mission.prompt, openings[result.agentId], others), tmo(mission));
           result.text += `\n\n**Rebuttal & final position**\n\n${r.error ? `_(rebuttal errored: ${r.error})_` : r.text}`;
           result.ms += r.ms;
           result.status = "done";
@@ -227,7 +234,7 @@ async function runMission(mission: Mission): Promise<void> {
       );
       // the judge rules
       if (mission.synthesizerId) {
-        const r = await runAgentText(mission.synthesizerId, judgePrompt(mission), { injectMemory: false });
+        const r = await runAgentText(mission.synthesizerId, judgePrompt(mission), { injectMemory: false, ...tmo(mission) });
         if (r.error) mission.synthesisError = r.error;
         else mission.synthesis = r.text;
       }
@@ -237,7 +244,7 @@ async function runMission(mission: Mission): Promise<void> {
         result.status = "running";
         await saveMission(mission);
         const input = current ? pipelinePrompt(mission.prompt, current) : mission.prompt;
-        const r = await runAgentText(result.agentId, input);
+        const r = await runAgentText(result.agentId, input, tmo(mission));
         result.text = r.text;
         result.ms = r.ms;
         result.error = r.error;
@@ -252,7 +259,7 @@ async function runMission(mission: Mission): Promise<void> {
         mission.results.map(async (result) => {
           result.status = "running";
           await saveMission(mission);
-          const r = await runAgentText(result.agentId, mission.prompt);
+          const r = await runAgentText(result.agentId, mission.prompt, tmo(mission));
           result.text = r.text;
           result.ms = r.ms;
           result.error = r.error;
@@ -266,6 +273,7 @@ async function runMission(mission: Mission): Promise<void> {
         const good = mission.results.filter((r) => r.status === "done" && r.text.trim());
         if (good.length >= 2) {
           const r = await runAgentText(mission.synthesizerId, synthesisPrompt(mission, good), {
+            ...tmo(mission),
             injectMemory: false,
           });
           if (r.error) mission.synthesisError = r.error;

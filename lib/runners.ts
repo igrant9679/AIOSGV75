@@ -115,7 +115,7 @@ function killTree(pid: number | undefined): void {
 const CLAUDE_READ_ONLY = ["--disallowedTools", "Bash,PowerShell,Edit,Write,MultiEdit,NotebookEdit"];
 
 /** extraArgs: e.g. ["--model", "haiku", "--no-session-persistence"] for light housekeeping runs. */
-export function runClaudeText(prompt: string, extraArgs: string[] = [], cwd?: string): Promise<RunResult> {
+export function runClaudeText(prompt: string, extraArgs: string[] = [], cwd?: string, timeoutMs = CLI_TIMEOUT_MS): Promise<RunResult> {
   const started = Date.now();
   return new Promise((resolve) => {
     const child = spawn("claude", ["-p", "--output-format", "json", ...extraArgs], {
@@ -128,7 +128,7 @@ export function runClaudeText(prompt: string, extraArgs: string[] = [], cwd?: st
     const timer = setTimeout(() => {
       killTree(child.pid);
       resolve({ text: out, ms: Date.now() - started, error: "timed out" });
-    }, CLI_TIMEOUT_MS);
+    }, timeoutMs);
 
     child.stdout.on("data", (c: Buffer) => (out += c.toString("utf8")));
     child.stderr.on("data", (c: Buffer) => (err = (err + c.toString("utf8")).slice(-1500)));
@@ -336,6 +336,9 @@ export async function runAgentText(
      * Mission Control's own work (project runs, Help) needs none of them.
      */
     noMcp?: boolean;
+    /** Claude: how long it may take (default 5 minutes). Scheduled reports get 10: a status report that opened
+     * a few files took 19 s one Monday and over 5 minutes the next (2026-11-23), and was lost. */
+    timeoutMs?: number;
   } = {},
 ): Promise<RunResult> {
   // "auto" is virtual: route to a real agent. If the pick errors, climb the cost ladder one
@@ -377,7 +380,7 @@ export async function runAgentText(
 
   let result: RunResult | null = null;
   if (agentId === "claude") {
-    result = await runClaudeText((inject ? memoryBlock(ctx) : "") + prompt, [...(opts.readOnly ? CLAUDE_READ_ONLY : []), ...(opts.noMcp ? ["--strict-mcp-config"] : [])], opts.cwd);
+    result = await runClaudeText((inject ? memoryBlock(ctx) : "") + prompt, [...(opts.readOnly ? CLAUDE_READ_ONLY : []), ...(opts.noMcp ? ["--strict-mcp-config"] : [])], opts.cwd, opts.timeoutMs);
   } else if (agentId === "hermes-free") {
     result = await runHermesFree((inject ? memoryBlock(ctx) : "") + prompt);
   } else if (agentId === "codex-cli") {

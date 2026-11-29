@@ -184,6 +184,9 @@ async function patchSchedule(id: string, patch: Partial<Schedule>): Promise<void
   await save(schedules);
 }
 
+/** a scheduled report may take 10 minutes, not the usual 5: one Monday status went from 19 s to over 5 minutes in a week */
+const SCHEDULE_TIMEOUT_MS = 10 * 60_000;
+
 async function executeSchedule(s: Schedule): Promise<void> {
   if (inFlight.has(s.id)) return;
   inFlight.add(s.id);
@@ -194,6 +197,7 @@ async function executeSchedule(s: Schedule): Promise<void> {
       strategy: s.strategy,
       agentIds: s.agentIds,
       synthesizerId: s.synthesizerId,
+      timeoutMs: SCHEDULE_TIMEOUT_MS,
     });
 
     const finalText =
