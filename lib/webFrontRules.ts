@@ -11,7 +11,7 @@
 export type FrontMode = "full" | "view" | "off";
 
 /** Never through the front, read or write: the front's own settings, phone access, another tool's config. */
-const NEVER = ["/api/web-front", "/api/phone", "/api/hermes/config"];
+const NEVER = ["/api/web-front", "/api/phone", "/api/hermes/config", "/api/hub/inbox"];
 
 /** Reading is fine (names only); changing takes or reveals a key, or changes this machine's own guard rails. */
 const NO_CHANGES = ["/api/registry", "/api/mcp", "/api/hub/agents-setup", "/api/hub/setup", "/api/hub/sharing", "/api/runs/checks", "/api/network-settings"];

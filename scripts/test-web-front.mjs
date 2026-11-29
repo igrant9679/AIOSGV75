@@ -32,6 +32,7 @@ no("full", "POST", "/api/hub/sessions", { action: "open", what: "terminal" });
 no("full", "GET", "/api/web-front");
 no("full", "POST", "/api/web-front", { action: "mode", mode: "full" });
 no("full", "GET", "/api/phone");
+no("full", "GET", "/api/hub/inbox?session=abcdefgh"); // an open session's messages are for that session only
 no("full", "GET", "/api/hermes/config");
 ok("full", "GET", "/api/registryx"); // a different endpoint, not a prefix match
 console.log("ok - settings that take keys, the front's own switch and machine-only actions are refused");

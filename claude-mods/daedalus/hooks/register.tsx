@@ -10,6 +10,7 @@ import type { FleetAction, FleetBoard, FleetItem } from '../types'
 const BASE = 'http://127.0.0.1:3000'
 const PANE = 'daedalus'
 const EVERY_MS = 15_000
+const INBOX_MS = 5_000
 
 const EMPTY: FleetBoard = { at: 0, counts: { waiting: 0, pending: 0, running: 0, done: 0, failed: 0 }, waiting: [], running: [], failed: [], recent: [], cards: [], machinesUp: 0, machines: 0 }
 const board = atom({ plugin: 'daedalus', key: 'board' } as const, EMPTY, { shape: 'board-3' })
@@ -91,12 +92,34 @@ async function talos($: EngineInterface, body: Record<string, unknown>) {
   return { ok: r.ok, j }
 }
 
+/**
+ * Messages sent from Daedalus to THIS session while it is open: asked for every few seconds, and submitted
+ * here as if typed, so the open window answers them itself (one conversation, not a second copy).
+ * Asking is also what tells Daedalus this session is open and listening.
+ */
+async function deliver($: EngineInterface) {
+  try {
+    const id = await $.session.id()
+    if (!/^[\w-]{8,80}$/.test(id)) return
+    const r = await $.http.fetch(`${BASE}/api/hub/inbox?session=${id}`)
+    if (!r.ok) return
+    const list = (JSON.parse(r.text) as { messages?: { id?: string; text?: string }[] }).messages ?? []
+    for (const m of list) {
+      const text = String(m.text ?? '').trim()
+      if (text) await $.prompt.submit({ text, asUser: true })
+    }
+  } catch {
+    /* Daedalus isn't running: nothing to deliver */
+  }
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'daedalus', description: 'Show what the Daedalus fleet is doing, and what waits on you, in a pane' })
     void $.ui.open({ id: PANE, title: 'Daedalus' })
     void refresh($)
     $.clock.every(EVERY_MS, () => refresh($))
+    $.clock.every(INBOX_MS, () => deliver($))
 
     return next(e)
   })

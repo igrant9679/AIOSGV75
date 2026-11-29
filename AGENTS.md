@@ -573,6 +573,21 @@ pm: it works in Claude Code's
     edit Claude's settings file); a request names no folder and carries no code. The folder is read in place,
     so an app update updates the panel; it shows the next time the Claude app starts a session. The module is
     not Node or DOM code: tsconfig excludes claude-mods and front; check it with `claude plugin validate`.
+59. **A reply to an OPEN session goes into its own window, not into a second Claude.** The owner replies to
+    sessions from the app and does not want a new session, a branch, or a wait each time. Continuing an open
+    session headlessly (`claude -p --resume`) made two strands: the window that was open never saw the
+    question or the answer (2026-11-28, this very project's session). The panel that ships with the app
+    (rule 58) runs inside every Claude session on the machine, so it does the delivery: every 5 s it asks
+    GET /api/hub/inbox?session=<its id> (lib/sessionInbox.ts) and submits what it gets with
+    `$.prompt.submit({ text, asUser: true })`, which waits for the session to be idle by itself. That asking
+    is also the signal that the session is open and listening (40 s). `runTool` puts a Claude reply into the
+    inbox instead of running it when the session is listening and the owner did not tick "as a new branch"
+    (`forkAsked`; a fork forced because the session is mid-reply is ignored, and `waitReasons` no longer makes
+    a "when it's free" reply wait for the window to close). The job is settled at once with `live: true`; the
+    answer is read from the session's own thread. What the reply may do is the WINDOW's permission mode,
+    not the job's access. No panel in that session (older Claude, panel not installed, session closed) =
+    the old behaviour. One file per message and a rename to claim it, because two module instances touch
+    the inbox (rule 1). Never through the web front.
 
 ## Dev cycle (production server auto-starts at login)
 

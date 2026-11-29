@@ -88,6 +88,10 @@ export interface SessionJob {
   fork: boolean;
   /** the owner unticked "as a new branch" for a session that is open: continue the session itself */
   same?: boolean;
+  /** the owner ticked "as a new branch" themselves (fork can also be forced for a session mid-reply) */
+  forkAsked?: boolean;
+  /** handed to the open session's own window (lib/sessionInbox.ts) instead of being run here */
+  live?: boolean;
   status: JobStatus;
   createdAt: number;
   startedAt?: number;
@@ -438,6 +442,7 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
         // continues the session itself, later.
         fork: SESSION_TOOLS[s.tool].canFork && input.mode === "reply" && (Boolean(input.fork) || (!input.whenFree && local && (s.status === "running" || (!input.same && s.status !== "ended")))),
         same: input.mode === "reply" && input.same === true ? true : undefined,
+        forkAsked: input.mode === "reply" && input.fork === true ? true : undefined,
         whenFree: input.mode === "reply" && input.whenFree === true ? true : undefined,
         ...(s.tool === "acp" ? { agent: splitAcpId(s.id)?.agent, agentLabel: s.model } : {}),
       };
@@ -736,6 +741,7 @@ async function acceptRequestInner(r: SessionJob, via: "lan" | "vault", content?:
       if (!s) throw new Error("That session isn't on this machine.");
       Object.assign(job, { key: s.key, sessionId: s.id, tool: s.tool, cwd: s.cwd, title: s.title });
       if (s.tool === "acp") Object.assign(job, { agent: splitAcpId(s.id)?.agent, agentLabel: s.model });
+      if (r.mode === "reply" && r.forkAsked === true) job.forkAsked = true;
       job.fork = SESSION_TOOLS[s.tool].canFork && r.mode === "reply" && (Boolean(r.fork) || (!job.whenFree && (s.status === "running" || (r.same !== true && s.status !== "ended"))));
       if (r.mode === "reply" && !job.prompt.trim()) throw new Error("Empty message.");
       break;
@@ -1084,6 +1090,17 @@ const MAX_CARRY_PROMPT = CARRY_MAX + 4_000;
 
 async function runTool(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Partial<SessionJob>> {
   const done = (p: Partial<SessionJob>) => ({ finishedAt: Date.now(), pid: undefined, ...p });
+  // A reply to a session that is open with its own window listening goes INTO that window (rule 59): it
+  // answers there, in the one conversation, instead of a second Claude continuing its history unseen.
+  // Only an explicit "as a new branch" makes a copy; a fork forced because the session is busy is not needed,
+  // because the window takes the message when its current reply ends.
+  if (job.mode === "reply" && job.tool === "claude" && job.sessionId && !job.forkAsked && !job.isolated) {
+    const inbox = await import("./sessionInbox");
+    if (await inbox.listening(job.sessionId)) {
+      await inbox.enqueue(job.sessionId, job.prompt, job.id);
+      return done({ status: "done", live: true, fork: false, resultKey: job.key, reply: "Sent into the open session, as if you had typed it there. It answers in that window, and the answer appears in this thread as it is written. What it may do is that window's own setting, not the choice made here." });
+    }
+  }
   if (job.mode === "local") {
     // One plain completion on this machine's local model: no folder, no tools, no shared memory (rule 23)
     const pref = (await readWorkerModelSettings()).local;
@@ -1289,6 +1306,8 @@ async function waitReasons(jobs: SessionJob[]): Promise<Map<string, string>> {
       continue;
     }
     const s = snap.sessions.find((x) => x.key === j.key);
+    // an open session whose own window is listening takes the message itself: nothing to wait for (rule 59)
+    if (s && s.status !== "ended" && !j.forkAsked && j.tool === "claude" && (await (await import("./sessionInbox")).listening(j.sessionId))) continue;
     if (s && s.status !== "ended") {
       out.set(j.id, `the session to close (it is ${s.status === "idle" ? "open" : s.status} now)`);
       continue;
