@@ -7,7 +7,7 @@ import { ago } from "./common";
 
 /** Project outputs (rule 60): the one SharePoint folder where every machine copies what the fleet produces. */
 
-type View = { config: { enabled: boolean; rel: string } | null; here: string | null; check: { ok: boolean; detail: string } | null; recent: { at: number; title: string; folder: string; files: number }[]; error?: string };
+type View = { config: { enabled: boolean; rel: string; limits: { files: number; fileMB: number; totalMB: number } } | null; here: string | null; check: { ok: boolean; detail: string } | null; recent: { at: number; title: string; folder: string; files: number }[]; error?: string };
 const field = "rounded-md border border-line bg-transparent px-2 py-1 font-mono text-[11px] text-ink outline-none";
 
 export default function OutputsPanel() {
@@ -15,6 +15,7 @@ export default function OutputsPanel() {
   const [folder, setFolder] = useState("");
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [lim, setLim] = useState<{ files: string; fileMB: string; totalMB: string } | null>(null);
   const load = useCallback(() => {
     fetch("/api/outputs").then((r) => r.json()).then((j: View) => !j.error && setV(j)).catch(() => {});
   }, []);
@@ -65,6 +66,27 @@ export default function OutputsPanel() {
             </SmallButton>
           )}
         </div>
+        {v?.config && (
+          <div className="flex flex-wrap items-end gap-2 font-mono text-[10px]">
+            <span className="self-center uppercase tracking-wide">Limits for one job</span>
+            {(["files", "fileMB", "totalMB"] as const).map((k) => (
+              <label key={k} className="flex flex-col gap-1">
+                {k === "files" ? "files at most" : k === "fileMB" ? "MB per file" : "MB per job"}
+                <input
+                  className={`${field} w-24`}
+                  type="number"
+                  min={1}
+                  max={k === "totalMB" ? 5000 : 500}
+                  value={lim ? lim[k] : String(v.config!.limits[k])}
+                  onChange={(e) => setLim({ ...(lim ?? { files: String(v.config!.limits.files), fileMB: String(v.config!.limits.fileMB), totalMB: String(v.config!.limits.totalMB) }), [k]: e.target.value })}
+                />
+              </label>
+            ))}
+            <SmallButton disabled={busy || !lim} onClick={() => void post({ action: "limits", ...lim }, (r) => { setLim(null); const l = (r.config as View["config"])?.limits; return l ? `Saved for every machine: up to ${l.files} files, ${l.fileMB} MB each, ${l.totalMB} MB per job. Anything over is listed in the job's README as not copied.` : "Saved."; })}>
+              Save limits
+            </SmallButton>
+          </div>
+        )}
         {v?.recent?.length ? (
           <div className="flex flex-col gap-1">
             <span className="font-mono text-[10px] uppercase tracking-wide">Copied from this machine lately</span>

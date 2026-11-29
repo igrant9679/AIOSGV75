@@ -603,7 +603,8 @@ pm: it works in Claude Code's
     in startTask, fleet agents, the Hub's Agent mode) are copied when they finish "done" (not a reply handed to
     an open window): README.md (what was asked, the answer) plus files/… — the files Claude wrote in its folder,
     taken from its Write/Edit tool calls (`written`), only inside the job's folder, no dependency or build
-    folders, size and count capped (lib/outputsRules.ts, scripts/test-outputs.mjs). Into
+    folders, capped by the owner's limits (`limits` in the same file, `cleanLimits`: 1-500 files, 1-500 MB a
+    file, 1-5000 MB a job; over-limit files are named in the README as not copied) (lib/outputsRules.ts, scripts/test-outputs.mjs). Into
     <folder>/<job.project: the client for a hand-off, the repository for a Work task, the agent's name>/
     <date time> <title>/. Other tools' files aren't known, so only their answer is copied. Project runs and
     Tools results are not copied yet.

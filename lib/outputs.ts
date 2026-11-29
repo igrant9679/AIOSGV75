@@ -3,7 +3,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
-import { OUT_LIMITS, outputFolder, pickFiles, safeRel } from "./outputsRules";
+import { cleanLimits, MB, outputFolder, pickFiles, safeRel, type OutLimits } from "./outputsRules";
 
 /**
  * Project outputs (rule 60): one folder where everything the fleet produces for the owner lands, whichever
@@ -20,7 +20,8 @@ import { OUT_LIMITS, outputFolder, pickFiles, safeRel } from "./outputsRules";
  * files/… (the files it wrote in its folder). Settings: vault Cluster/outputs.json.
  */
 
-export interface OutputsConfig { enabled: boolean; rel: string; updatedAt?: number }
+export interface OutputsConfig { enabled: boolean; rel: string; updatedAt?: number; /** the owner's limits, in files and MB */ limits: { files: number; fileMB: number; totalMB: number } }
+const asShown = (l: OutLimits) => ({ files: l.files, fileMB: l.fileBytes / MB, totalMB: l.totalBytes / MB });
 export interface OutputPackage {
   title: string;
   group?: string;
@@ -41,7 +42,7 @@ export function readOutputs(): OutputsConfig | null {
   try {
     const j = JSON.parse(fs.readFileSync(cfgFile(), "utf8"));
     if (typeof j?.rel !== "string" || !j.rel) return null;
-    return { enabled: j.enabled !== false, rel: j.rel, updatedAt: j.updatedAt };
+    return { enabled: j.enabled !== false, rel: j.rel, updatedAt: j.updatedAt, limits: asShown(cleanLimits(j.limits)) };
   } catch {
     return null;
   }
@@ -81,10 +82,18 @@ export async function saveOutputs(folder: string | null, enabled = true): Promis
   }
   const c = await checkLocalFolder(abs);
   if (!c.ok) throw new Error(c.detail);
-  const next: OutputsConfig = { enabled, rel: path.relative(vaultInfo().root, abs), updatedAt: Date.now() };
+  const next: OutputsConfig = { enabled, rel: path.relative(vaultInfo().root, abs), updatedAt: Date.now(), limits: readOutputs()?.limits ?? asShown(cleanLimits(null)) };
   const tmp = `${f}.${process.pid}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify(next, null, 1), "utf8");
   await fsp.rename(tmp, f);
+  return next;
+}
+/** Change how many files, and how large, one job may copy. */
+export async function setOutputsLimits(v: unknown): Promise<OutputsConfig | null> {
+  const c = readOutputs();
+  if (!c) throw new Error("Choose the folder first.");
+  const next = { ...c, limits: asShown(cleanLimits(v)), updatedAt: Date.now() };
+  await fsp.writeFile(cfgFile(), JSON.stringify(next, null, 1), "utf8");
   return next;
 }
 export async function setOutputsEnabled(enabled: boolean): Promise<OutputsConfig | null> {
@@ -143,7 +152,7 @@ export async function writeOutputs(pkg: OutputPackage): Promise<{ folder: string
   await fsp.writeFile(path.join(dir, "README.md"), lines.filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n"), "utf8");
   let n = 0;
   const filesDir = path.join(dir, "files");
-  for (const f of pkg.files.slice(0, OUT_LIMITS.files)) {
+  for (const f of pkg.files) {
     const rel = safeRel(f.rel);
     if (!rel) continue;
     const target = path.join(filesDir, ...rel.split("/"));
@@ -178,15 +187,18 @@ export async function collectOutputs(job: { id: string; title?: string; prompt?:
   if (!cfg?.enabled) return "off";
   const { readConfig } = await import("./cluster");
   const me = (await readConfig().catch(() => null))?.label || os.hostname();
+  const lim = cleanLimits(cfg.limits);
   const files: OutputPackage["files"] = [];
   const skipped: string[] = [];
   let total = 0;
-  for (const f of pickFiles(job.written ?? [], job.cwd ?? "")) {
+  const picked = pickFiles(job.written ?? [], job.cwd ?? "", lim.files + 1);
+  if (picked.length > lim.files) skipped.push(`more than ${lim.files} files: the first ${lim.files} were copied`);
+  for (const f of picked.slice(0, lim.files)) {
     try {
       const st = await fsp.stat(f.abs);
       if (!st.isFile()) continue;
-      if (st.size > OUT_LIMITS.fileBytes || total + st.size > OUT_LIMITS.totalBytes) {
-        skipped.push(`${f.rel} (${Math.round(st.size / 1024)} KB, too large)`);
+      if (st.size > lim.fileBytes || total + st.size > lim.totalBytes) {
+        skipped.push(`${f.rel} (${Math.round(st.size / 1024)} KB: over the ${st.size > lim.fileBytes ? `${lim.fileBytes / MB} MB per file` : `${lim.totalBytes / MB} MB per job`} limit)`);
         continue;
       }
       total += st.size;

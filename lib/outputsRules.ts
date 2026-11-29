@@ -3,7 +3,21 @@
  * owner's central folder, and where in it they go. Tested by scripts/test-outputs.mjs.
  */
 
-export const OUT_LIMITS = { files: 40, fileBytes: 8 * 1024 * 1024, totalBytes: 40 * 1024 * 1024 };
+export interface OutLimits { files: number; fileBytes: number; totalBytes: number }
+export const OUT_LIMITS: OutLimits = { files: 40, fileBytes: 8 * 1024 * 1024, totalBytes: 40 * 1024 * 1024 };
+/** The owner's own limits, kept within sane bounds: 1-500 files, 1-500 MB a file, 1-5000 MB a job. */
+export const MB = 1024 * 1024;
+export function cleanLimits(v: unknown): OutLimits {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const n = (x: unknown, lo: number, hi: number, d: number) => {
+    const k = Math.round(Number(x));
+    return Number.isFinite(k) && k >= lo ? Math.min(hi, k) : d;
+  };
+  const files = n(o.files, 1, 500, OUT_LIMITS.files);
+  const fileMB = n(o.fileMB, 1, 500, OUT_LIMITS.fileBytes / MB);
+  const totalMB = Math.max(fileMB, n(o.totalMB, 1, 5000, OUT_LIMITS.totalBytes / MB));
+  return { files, fileBytes: fileMB * MB, totalBytes: totalMB * MB };
+}
 
 /** A folder or file name that is safe on Windows and Mac: no separators, no reserved characters, trimmed. */
 export function safeName(s: string, max = 80): string {
@@ -31,7 +45,7 @@ const SKIP = /(^|[\\/])(node_modules|\.git|\.next|dist|build|\.venv|venv|__pycac
  * dependency folder, is left out), each at most once, in the order written, up to the limits. `rel` is the
  * path relative to the job's folder with forward slashes and no "..".
  */
-export function pickFiles(written: string[], cwd: string): { abs: string; rel: string }[] {
+export function pickFiles(written: string[], cwd: string, maxFiles = OUT_LIMITS.files): { abs: string; rel: string }[] {
   const norm = (s: string) => s.replace(/\\/g, "/").replace(/\/+$/, "");
   const base = norm(cwd);
   if (!base || base === "~") return [];
@@ -46,7 +60,7 @@ export function pickFiles(written: string[], cwd: string): { abs: string; rel: s
     if (seen.has(rel.toLowerCase())) continue;
     seen.add(rel.toLowerCase());
     out.push({ abs: n, rel });
-    if (out.length >= OUT_LIMITS.files) break;
+    if (out.length >= maxFiles) break;
   }
   return out;
 }
