@@ -1,4 +1,4 @@
-import { connectionsView, deleteSubscription, nameAccount, saveSubscription } from "@/lib/connections";
+import { connectionsView, deleteSubscription, nameAccount, saveSubscription, testConnection } from "@/lib/connections";
 
 export const dynamic = "force-dynamic";
 
@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
  * POST { action: "sub-save", subscription }   add or change what a plan costs and when it renews
  * POST { action: "sub-delete", id }
  * POST { action: "account-name", key, name }  your own name for a login ("tool:fingerprint"); empty = clear
+ * POST { action: "test", id }                 try one service now (vault | github | telegram | levelup | workhome) → { ok, detail, ms }
  */
 export async function GET() {
   try {
@@ -26,6 +27,7 @@ export async function POST(req: Request) {
   try {
     if (b.action === "sub-save") return Response.json({ subscriptions: await saveSubscription(b.subscription) });
     if (b.action === "sub-delete" && b.id) return Response.json({ subscriptions: await deleteSubscription(b.id) });
+    if (b.action === "test" && b.id) return Response.json({ test: await testConnection(b.id) });
     if (b.action === "account-name" && b.key) return Response.json({ names: await nameAccount(b.key, b.name ?? "") });
     return Response.json({ error: "unknown action" }, { status: 400 });
   } catch (e) {

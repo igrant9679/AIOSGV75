@@ -476,7 +476,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     what: "One box for everything: ask about or control the fleet, start an agent on a machine, or just chat.",
     useFor: ["Asking what is running, waiting or failing anywhere", "Starting a job on the best machine without picking one", "A quick answer from the best available model"],
     steps: [{ title: "Use it", items: ["Type and press Enter. **Auto** shows where it will go (Fleet, Agent or Chat); click one to choose yourself.", "**Fleet** changes arrive as a card: **Yes, run it** or **Cancel**.", "**Agent**: pick the tool, the machine (or Auto), and whether it may change files."] }],
-    tips: ["The diagram below is live: engines on the left, your machines on the right. Amber means on, but OneDrive not syncing.", "In Agent mode you can pick the tool, the machine (or Auto), what it may do, and which account to keep it on.", "On a phone the diagram stacks and the rows of choices scroll sideways.", "The old home page is **Overview** in the menu."],
+    tips: ["In **Agent** mode on Auto, a machine that turns out not to be signed in to that tool is skipped and the next one tried (up to three); it says which.", "The diagram below is live: engines on the left, your machines on the right. Amber means on, but OneDrive not syncing.", "In Agent mode you can pick the tool, the machine (or Auto), what it may do, and which account to keep it on.", "On a phone the diagram stacks and the rows of choices scroll sideways.", "The old home page is **Overview** in the menu."],
     guide: ["hub-board-agents"],
   },
   "/city": {
@@ -487,10 +487,10 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     guide: ["hub-board-agents"],
   },
   "/agents": {
-    what: "Your own standing agents: a name, a persona, a task, the tool and machine it runs on, and an optional schedule.",
+    what: "Your own standing agents: a name, a persona, a task, the tool and machine it runs on, what it may use, and an optional schedule.",
     useFor: ["Work you want done the same way again and again", "A daily or weekly check that reports back"],
     steps: [{ title: "Make one", items: ["**+ New agent**, or **+ Add** on a starter and change anything.", "Machine **Auto** uses the best machine at the time.", "**Run** starts it now; add a note for that run if you like."] }],
-    tips: ["Scheduled runs are started by the master machine and wait while the fleet is paused.", "If the chosen machine isn't signed in, an Auto run moves to the next one and tells you."],
+    tips: ["**What it may use**: Read files, Run commands, Web and Change files. With Claude Code a switch that is off is a real limit: Claude refuses that tool. Read files off makes a research-only agent; Run commands off means it never stops to ask permission.", "**Persona as a note**: **save as a note** keeps the persona in your vault (Agentic OS/Agents/Personas). Pick it on other agents; editing the note in Obsidian changes every agent that uses it from its next run.", "Scheduled runs are started by the master machine and wait while the fleet is paused.", "If the chosen machine isn't signed in, an Auto run moves to the next one and tells you."],
     guide: ["hub-board-agents"],
   },
   "/tools": {
@@ -504,7 +504,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     what: "Every AI sign-in by machine, the services the fleet uses, extra models, and what your subscriptions cost.",
     useFor: ["Seeing which machine isn't signed in to which tool", "Checking a service is connected", "Tracking what you pay and when it renews"],
     steps: [{ title: "Accounts", items: ["Each login of Claude, ChatGPT, Gemini or Abacus is listed once with the machines signed in to it.", "Type over a login's name to rename it (for example “Personal Max”, “LSI Team”); it saves when you click away.", "Use that name to keep work on one login: Work → Keep Work on, a run's Keep on, the Hub's Agent mode, or an agent."] }],
-    tips: ["**Check all** asks every machine again.", "Keys' values are never shown here.", "On the web front this page is view only for anything that takes a key."],
+    tips: ["**Test** next to a service tries it for real, now, from this machine (writes and reads a note in the vault, asks GitHub, Telegram and LevelUp, reaches the Work home). Nothing is changed and no message is sent.", "**Check all** asks every machine again.", "Keys' values are never shown here.", "On the web front this page is view only for anything that takes a key."],
     guide: ["hub-board-agents"],
   },
   "/levelup": {

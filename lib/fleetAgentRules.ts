@@ -30,6 +30,12 @@ export interface FleetAgent {
   web: boolean;
   /** helpers it may start in one run (0 = works alone) */
   subAgents: number;
+  /** may read the files in its folder (off = it works only from what it is told and finds on the web) */
+  mayFiles: boolean;
+  /** may run commands (off = it never tries, so it never stops to ask permission) */
+  mayCommands: boolean;
+  /** a persona kept as a note in the vault (Agentic OS/Agents/Personas/<name>.md); read fresh at each run */
+  personaFile?: string;
   schedule?: AgentSchedule | null;
   enabled: boolean;
   createdAt: number;
@@ -64,6 +70,9 @@ export function cleanAgent(raw: any, prev?: FleetAgent, now = Date.now()): Fleet
     access: raw?.access === "edit" ? "edit" : "answer",
     web: raw?.web !== false,
     subAgents: Math.min(5, Math.max(0, Math.round(Number(raw?.subAgents) || 0))),
+    mayFiles: raw?.mayFiles !== false,
+    mayCommands: raw?.mayCommands !== false,
+    personaFile: PERSONA_NAME_RE.test(String(raw?.personaFile ?? "")) ? String(raw.personaFile) : undefined,
     schedule,
     enabled: raw?.enabled !== false,
     createdAt: prev?.createdAt ?? now,
@@ -73,11 +82,32 @@ export function cleanAgent(raw: any, prev?: FleetAgent, now = Date.now()): Fleet
   };
 }
 
+/** A persona file's name: a plain note name, no folders. */
+export const PERSONA_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9 _.-]{0,58}$/;
+
+/**
+ * The tools an agent is NOT given, by Claude Code's own tool names (passed as --disallowedTools, so it is
+ * the tool that refuses, not a sentence in the prompt). Other engines can't be limited this way: for them
+ * the same limits are only said in the prompt (Hermes's web is its toolsets, rule 17).
+ */
+export function deniedTools(a: Pick<FleetAgent, "mayFiles" | "mayCommands" | "web" | "subAgents" | "access">): string[] {
+  const out: string[] = [];
+  if (a.mayFiles === false) out.push("Read", "Glob", "Grep", "Edit", "Write", "MultiEdit", "NotebookEdit");
+  else if (a.access !== "edit") out.push("Edit", "Write", "MultiEdit", "NotebookEdit");
+  if (a.mayCommands === false) out.push("Bash", "PowerShell", "BashOutput", "KillShell");
+  if (a.web === false) out.push("WebSearch", "WebFetch");
+  if (!a.subAgents) out.push("Task", "Agent");
+  return [...new Set(out)];
+}
+
 /** What one run of the agent is told. The persona and task are the owner's own words. */
-export function agentPrompt(a: FleetAgent, note?: string): string {
+export function agentPrompt(a: FleetAgent, note?: string, personaText?: string): string {
+  const persona = (personaText ?? "").trim() || a.persona;
   return [
     `You are "${a.name}", one of the owner's standing agents in Mission Control.`,
-    a.persona ? `Who you are and how you work:\n${a.persona}` : "",
+    persona ? `Who you are and how you work:\n${persona}` : "",
+    a.mayFiles === false ? "You have no access to files here: work from what you are told and what you can find." : "",
+    a.mayCommands === false ? "You can't run commands on this machine. Don't try: do the work with the tools you have." : "",
     `Your standing task:\n${a.task}`,
     note ? `For this run, the owner adds:\n${note}` : "",
     a.subAgents > 0 ? `You may start up to ${a.subAgents} helper sub-agent${a.subAgents === 1 ? "" : "s"} for separate parts of the job, if your tools allow it; otherwise do the parts yourself, one after the other.` : "Work alone: don't start helper agents.",

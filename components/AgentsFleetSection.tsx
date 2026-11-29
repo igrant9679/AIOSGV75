@@ -11,7 +11,7 @@ type Template = Pick<FleetAgent, "name" | "icon" | "persona" | "task" | "tool" |
 type Draft = Partial<FleetAgent> & { name: string; task: string };
 interface View { agents: FleetAgent[]; templates: Template[]; machines: { host: string; label: string; ok: boolean; why?: string }[]; accounts?: { key: string; tool: string; account: string; name: string; machines: string[] }[]; error?: string }
 
-const EMPTY: Draft = { name: "", icon: "🤖", persona: "", task: "", tool: "claude", machine: "auto", folder: "~", access: "answer", web: true, subAgents: 0, schedule: null, enabled: true };
+const EMPTY: Draft = { name: "", icon: "🤖", persona: "", task: "", tool: "claude", machine: "auto", folder: "~", access: "answer", web: true, subAgents: 0, mayFiles: true, mayCommands: true, schedule: null, enabled: true };
 const TOOL_NAME: Record<AgentTool, string> = { claude: "Claude Code", codex: "Codex", hermes: "Hermes", abacus: "Abacus AI" };
 const field = "w-full rounded-lg border border-line bg-transparent px-3 py-2 text-[13px] text-ink outline-none focus:border-[color:var(--ac-violet)]";
 const primary = "cursor-pointer rounded-lg px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-40";
@@ -29,9 +29,11 @@ export default function AgentsFleetSection() {
   const [open, setOpen] = useState<string | null>(null);
   const [note, setNote] = useState<Record<string, string>>({});
   const fileRef = useRef<HTMLInputElement>(null);
+  const [personas, setPersonas] = useState<string[]>([]);
+  const [personaMsg, setPersonaMsg] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    fetch("/api/fleet-agents").then((r) => r.json()).then((v: View) => (v.error ? setMsg({ text: v.error, bad: true }) : setView(v))).catch((e: Error) => setMsg({ text: e.message, bad: true }));
+    fetch("/api/fleet-agents").then((r) => r.json()).then((v: View) => (v.error ? setMsg({ text: v.error, bad: true }) : (setView(v), setPersonas((v as View & { personas?: string[] }).personas ?? [])))).catch((e: Error) => setMsg({ text: e.message, bad: true }));
   }, []);
   const running = view?.agents.some((a) => a.runs?.[0]?.status === "started");
   useEffect(() => {
@@ -77,7 +79,45 @@ export default function AgentsFleetSection() {
               <input value={draft.name} onChange={(e) => set({ name: e.target.value })} placeholder="Name, e.g. Morning Brief" aria-label="Name" className={field} />
             </div>
             <label className="flex flex-col gap-1 text-[12px] font-semibold text-ink-dim">
-              <span className="flex items-center gap-2">Persona (who it is and how it works) <button type="button" className="font-normal underline" onClick={() => fileRef.current?.click()}>load a .md file</button></span>
+              <span className="flex flex-wrap items-center gap-2">
+                Persona (who it is and how it works)
+                <button type="button" className="font-normal underline" onClick={() => fileRef.current?.click()}>load a .md file</button>
+                <select
+                  aria-label="Persona kept as a note"
+                  title="A persona kept as a note in your vault (Agentic OS/Agents/Personas). Several agents can share one, and editing the note changes every agent that uses it from its next run."
+                  className="rounded border border-line bg-transparent px-1 py-0.5 text-[11px] font-normal text-ink"
+                  value={draft.personaFile ?? ""}
+                  onChange={async (e) => {
+                    const name = e.target.value;
+                    if (!name) return set({ personaFile: undefined });
+                    const r = await (await fetch("/api/fleet-agents", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "persona-read", name }) })).json();
+                    set({ personaFile: name, persona: r.text || draft.persona });
+                  }}
+                >
+                  <option value="">its own text (below)</option>
+                  {personas.map((n) => (
+                    <option key={n} value={n}>note: {n}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="font-normal underline"
+                  title="Keep this text as a note in your vault, to reuse on other agents and edit in Obsidian"
+                  onClick={async () => {
+                    const name = (window.prompt("Name for this persona note", draft.personaFile || draft.name || "") ?? "").trim();
+                    if (!name) return;
+                    const r = await (await fetch("/api/fleet-agents", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "persona-save", name, text: draft.persona ?? "" }) })).json();
+                    if (r.error) return setPersonaMsg(r.error);
+                    setPersonas(r.personas ?? []);
+                    set({ personaFile: name });
+                    setPersonaMsg(`Saved as the note “${name}”. This agent now reads it at each run.`);
+                  }}
+                >
+                  save as a note
+                </button>
+              </span>
+              {personaMsg && <span className="font-normal text-ink-faint">{personaMsg}</span>}
+              {draft.personaFile && <span className="font-normal text-ink-faint">Uses the note “{draft.personaFile}”: edit it in Obsidian (Agentic OS/Agents/Personas) and every agent using it follows. The text below is its copy from when you chose it.</span>}
               <textarea value={draft.persona ?? ""} onChange={(e) => set({ persona: e.target.value })} rows={3} placeholder="You are a patient scout. You only keep leads that match the niche, and you say plainly why each one made the list." className={field} />
               <input ref={fileRef} type="file" accept=".md,.txt,text/markdown,text/plain" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) set({ persona: (await f.text()).slice(0, 6000) }); }} />
             </label>
@@ -95,14 +135,23 @@ export default function AgentsFleetSection() {
                 <span className="text-ink-faint">{draft.subAgents ? "the most helpers in one run" : "0 = it works alone"}</span>
               </label>
             </div>
+            <p className="text-[12px] font-semibold text-ink-dim">What it may use <span className="font-normal text-ink-faint">(with Claude Code these are real limits: a tool that is off is refused, not just discouraged)</span></p>
             <div className="grid gap-2 sm:grid-cols-2">
+              <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-line p-2.5 text-[12px] text-ink">
+                <input type="checkbox" checked={draft.mayFiles !== false} onChange={(e) => set({ mayFiles: e.target.checked })} className="mt-0.5" />
+                <span><b>Read files</b><br /><span className="text-ink-faint">The files in its folder. Off = a research-only agent.</span></span>
+              </label>
+              <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-line p-2.5 text-[12px] text-ink">
+                <input type="checkbox" checked={draft.mayCommands !== false} onChange={(e) => set({ mayCommands: e.target.checked })} className="mt-0.5" />
+                <span><b>Run commands</b><br /><span className="text-ink-faint">Off = it never tries, so it never stops to ask permission.</span></span>
+              </label>
               <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-line p-2.5 text-[12px] text-ink">
                 <input type="checkbox" checked={draft.web !== false} onChange={(e) => set({ web: e.target.checked })} className="mt-0.5" />
                 <span><b>Web</b><br /><span className="text-ink-faint">Look things up and read pages</span></span>
               </label>
               <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-line p-2.5 text-[12px] text-ink">
                 <input type="checkbox" checked={draft.access === "edit"} onChange={(e) => set({ access: e.target.checked ? "edit" : "answer" })} className="mt-0.5" />
-                <span><b>Change files and run commands</b><br /><span className="text-ink-faint">Off = it answers in writing only. The machine must allow it too.</span></span>
+                <span><b>Change files</b><br /><span className="text-ink-faint">Off = it answers in writing only. The machine must allow it too.</span></span>
               </label>
             </div>
           </div>

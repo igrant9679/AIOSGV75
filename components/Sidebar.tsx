@@ -40,7 +40,6 @@ const BRAIN_NAV: NavItem[] = [
   { href: "/city", label: "Board", sub: "Live · waiting on you", accent: "violet", icon: IconGrid },
   { href: "/agents", label: "Agents", sub: "Your standing agents", accent: "violet", icon: IconWing },
   { href: "/tools", label: "Tools", sub: "Skills as short forms", accent: "violet", icon: IconWrench },
-  { href: "/connections", label: "Connections", sub: "Sign-ins · services · plans", accent: "violet", icon: IconTerminal },
   { href: "/levelup", label: "LevelUp", sub: "Hand-offs from your planner", accent: "violet", icon: IconTarget },
   { href: "/command", label: "Command", sub: "What needs you", accent: "cyan", icon: IconGrid },
   { href: "/timeline", label: "Timeline", sub: "Every AI action", accent: "violet", icon: IconPulse },
@@ -74,9 +73,14 @@ const WORKSPACE_NAV: NavItem[] = [
   { href: "/goals", label: "Goals", sub: "Checkbox targets", accent: "lime", icon: IconTarget },
   { href: "/journal", label: "Journal", sub: "One file per day", accent: "rose", icon: IconBook },
   { href: "/memory", label: "Memory", sub: "Shared by all agents", accent: "violet", icon: IconBrain },
-  { href: "/settings", label: "Settings", sub: "LLMs · agents · spaces", accent: "cyan", icon: IconGear },
-  { href: "/modules", label: "Modules", sub: "Switch features on or off", accent: "cyan", icon: IconGrid },
+];
+
+/** Settings and help, kept apart from the pages you work in (the owner's choice, 2026-11-28). */
+const SETUP_NAV: NavItem[] = [
+  { href: "/connections", label: "Connections", sub: "Sign-ins · services · plans", accent: "violet", icon: IconTerminal },
+  { href: "/settings", label: "Settings", sub: "Models · network · phone", accent: "cyan", icon: IconGear },
   { href: "/appearance", label: "Appearance", sub: "Look · type · layout", accent: "magenta", icon: IconStudio },
+  { href: "/modules", label: "Modules", sub: "Switch features on or off", accent: "cyan", icon: IconGrid },
   { href: "/guide", label: "Guide", sub: "Searchable manual", accent: "magenta", icon: IconHelp },
 ];
 
@@ -85,6 +89,7 @@ export const NAV_GROUPS: { id: string; label: string; items: { href: string; lab
   { id: "brain", label: "Second brain", items: BRAIN_NAV.map(({ href, label, sub }) => ({ href, label, sub })) },
   { id: "agents", label: "Agents", items: AGENT_NAV.map(({ href, label, sub }) => ({ href, label, sub })) },
   { id: "workspace", label: "Workspace", items: WORKSPACE_NAV.map(({ href, label, sub }) => ({ href, label, sub })) },
+  { id: "setup", label: "Settings & help", items: SETUP_NAV.map(({ href, label, sub }) => ({ href, label, sub })) },
 ];
 /** Never hidden from the menu: it's where the menu is changed back. */
 export const NAV_ALWAYS = ["/appearance"];
@@ -184,11 +189,11 @@ export default function Sidebar() {
     );
   };
 
-  const current = [...BRAIN_NAV, ...AGENT_NAV, ...dynamicNav, ...WORKSPACE_NAV].find((i) => i.href === pathname);
+  const current = [...BRAIN_NAV, ...AGENT_NAV, ...dynamicNav, ...WORKSPACE_NAV, ...SETUP_NAV].find((i) => i.href === pathname);
   // the owner's order, names and hidden items (Appearance → Menu); Appearance itself always stays
   const visibleMenu = menu ? { ...menu, hidden: (menu.hidden ?? []).filter((h) => !NAV_ALWAYS.includes(h)) } : undefined;
-  const groupItems: Record<string, NavItem[]> = { brain: BRAIN_NAV, agents: [...AGENT_NAV, ...dynamicNav], workspace: WORKSPACE_NAV };
-  const groupLabel: Record<string, string> = { brain: "Second brain", agents: "Agents", workspace: "Workspace" };
+  const groupItems: Record<string, NavItem[]> = { brain: BRAIN_NAV, agents: [...AGENT_NAV, ...dynamicNav], workspace: WORKSPACE_NAV, setup: SETUP_NAV };
+  const groupLabel: Record<string, string> = { brain: "Second brain", agents: "Agents", workspace: "Workspace", setup: "Settings & help" };
   const items = (
     <>
       <Link href="/" className="sb-brand items-center gap-2.5 px-2 pb-2 pt-1">
@@ -199,7 +204,7 @@ export default function Sidebar() {
           <span className="block truncate text-[10px] leading-tight text-ink-faint">{system?.hostname ?? ""}</span>
         </span>
       </Link>
-      {arrangeGroups(["brain", "agents", "workspace"], menu).map((gid, gi) => {
+      {arrangeGroups(["brain", "agents", "workspace", "setup"], menu).map((gid, gi) => {
         // pages of a module that is switched off leave the menu (rule 53)
         const list = arrangeGroup(gid, groupItems[gid], visibleMenu).filter((it) => !moduleHidden.has(it.href));
         if (!list.length && gid !== "agents") return null;

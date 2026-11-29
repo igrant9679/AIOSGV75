@@ -179,14 +179,24 @@ const U = 34; // one floor tile
 const iso = (x: number, y: number, z = 0): [number, number] => [x * U - y * U * 0.5, y * U * 0.82 - z * U];
 const pts = (p: [number, number][]) => p.map((a) => a.join(",")).join(" ");
 
-/** A small bot standing at (x, y). */
-function Bot({ x, y, color, label, active, selected, onClick }: { x: number; y: number; color: string; label: string; active?: boolean; selected?: boolean; onClick: () => void }) {
+/**
+ * A small bot standing at (x, y). With `from` it WALKS there when it first appears (a task leaving the inbox
+ * for a desk), and it walks again whenever its place changes. The move is a CSS transition started by a
+ * timer, not an animation frame: frames stop in a hidden tab and the bot would be left at the door (rule 13).
+ */
+function Bot({ x, y, from, color, label, active, selected, onClick }: { x: number; y: number; from?: [number, number]; color: string; label: string; active?: boolean; selected?: boolean; onClick: () => void }) {
   const [sx, sy] = iso(x, y);
+  const [pos, setPos] = useState<[number, number]>(() => (from ? iso(from[0], from[1]) : [sx, sy]));
+  useEffect(() => {
+    const t = setTimeout(() => setPos([sx, sy]), 40);
+    return () => clearTimeout(t);
+  }, [sx, sy]);
+  const walking = Math.abs(pos[0] - sx) > 0.5 || Math.abs(pos[1] - sy) > 0.5;
   return (
-    <g transform={`translate(${sx},${sy})`} style={{ cursor: "pointer" }} onClick={onClick} role="button" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && onClick()} aria-label={label}>
+    <g className="city-walker" style={{ transform: `translate(${pos[0]}px, ${pos[1]}px)`, cursor: "pointer" }} data-walking={walking || undefined} onClick={onClick} role="button" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && onClick()} aria-label={label}>
       <title>{label}</title>
       <ellipse cx="0" cy="2" rx="9" ry="4" fill="rgba(0,0,0,0.18)" />
-      <g className={active ? "city-bob" : undefined}>
+      <g className={`city-step${active && !walking ? " city-bob" : ""}`}>
         <rect x="-8" y="-24" width="16" height="22" rx="8" fill="var(--surface-panel)" stroke={color} strokeWidth={selected ? 2.6 : 1.6} />
         <circle cx="-3" cy="-15" r="1.6" fill={color} />
         <circle cx="3" cy="-15" r="1.6" fill={color} />
@@ -222,7 +232,7 @@ function Office({ board, onPick, sel }: { board: Board; onPick: (id: string | nu
   };
   return (
     <svg viewBox={`${minX} ${minY} ${maxX - minX} ${maxY - minY}`} className="office-svg w-full" style={{ maxHeight: "66vh" }} role="img" aria-label="The office: one room per machine">
-      <style>{`.city-bob{animation:cityBob 1.6s ease-in-out infinite}.city-ping{animation:cityPing 1.2s ease-in-out infinite}@keyframes cityBob{50%{transform:translateY(-3px)}}@keyframes cityPing{50%{opacity:.25}}@media (prefers-reduced-motion: reduce){.city-bob,.city-ping{animation:none}}`}</style>
+      <style>{`.city-walker{transition:transform 1.8s cubic-bezier(.45,.05,.3,1)}.city-walker[data-walking] .city-step{animation:cityStep .32s linear infinite}@keyframes cityStep{50%{transform:translateY(-2px) rotate(-3deg)}}.city-bob{animation:cityBob 1.6s ease-in-out infinite}.city-ping{animation:cityPing 1.2s ease-in-out infinite}@keyframes cityBob{50%{transform:translateY(-3px)}}@keyframes cityPing{50%{opacity:.25}}@media (prefers-reduced-motion: reduce){.city-bob,.city-ping,.city-step{animation:none!important}.city-walker{transition:none}}`}</style>
       {/* the floor slab */}
       <polygon points={pts([iso(-0.6, -0.6), iso(span - GAP + 0.6, -0.6), iso(span - GAP + 0.6, D + 5.6), iso(-0.6, D + 5.6)])} fill="var(--surface-abyss)" stroke="var(--tone-line)" />
       {machines.map((m, i) => {
@@ -248,7 +258,7 @@ function Office({ board, onPick, sel }: { board: Board; onPick: (id: string | nu
               );
             })}
             {run.slice(0, 6).map((it, d) => (
-              <Bot key={it.id} x={x0 + 1.35 + (d % 3) * 1.45} y={1.75 + Math.floor(d / 3) * 1.6} color="var(--ac-violet)" label={`${it.title} (${it.kindLabel}${it.engine ? `, ${it.engine}` : ""})`} active selected={sel === it.id} onClick={() => onPick(sel === it.id ? null : it.id)} />
+              <Bot key={it.id} x={x0 + 1.35 + (d % 3) * 1.45} y={1.75 + Math.floor(d / 3) * 1.6} from={[1.4, D + 2.4]} color="var(--ac-violet)" label={`${it.title} (${it.kindLabel}${it.engine ? `, ${it.engine}` : ""})`} active selected={sel === it.id} onClick={() => onPick(sel === it.id ? null : it.id)} />
             ))}
             {tag(x0 + W / 2, 0, 2.1, `${m.label}${m.master ? " ★" : ""}`, m.noSync ? "OneDrive not syncing" : !m.online ? "off" : run.length ? `${run.length} running${run.length > 6 ? " (6 shown)" : ""}` : `quiet${done ? ` · ${done} done today` : ""}${failed ? ` · ${failed} failed` : ""}`, !m.online ? "var(--ac-rose)" : run.length ? "var(--ac-violet)" : "var(--ac-lime)")}
           </g>

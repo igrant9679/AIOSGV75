@@ -21,6 +21,8 @@ const until = (day: number) => {
 };
 const dot = (ok: boolean | "warn") => <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: ok === "warn" ? "var(--ac-amber)" : ok ? "var(--ac-lime)" : "var(--color-ink-faint)" }} />;
 
+type TestResult = { ok: boolean; detail: string; ms: number };
+
 export default function ConnectionsSection() {
   const [v, setV] = useState<Any | null>(null);
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
@@ -38,6 +40,16 @@ export default function ConnectionsSection() {
     setChecking(false);
   }, []);
   useEffect(() => void load(), [load]);
+  const [tests, setTests] = useState<Record<string, TestResult | "…">>({});
+  const test = async (id: string) => {
+    setTests((x) => ({ ...x, [id]: "…" }));
+    try {
+      const r = await (await fetch("/api/connections", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "test", id }) })).json();
+      setTests((x) => ({ ...x, [id]: r.test ?? { ok: false, detail: r.error ?? "no answer", ms: 0 } }));
+    } catch (e) {
+      setTests((x) => ({ ...x, [id]: { ok: false, detail: (e as Error).message, ms: 0 } }));
+    }
+  };
   const post = async (body: object, ok: string) => {
     const r = await (await fetch("/api/connections", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
     setMsg(r.error ? { text: r.error, bad: true } : { text: ok });
@@ -129,7 +141,15 @@ export default function ConnectionsSection() {
               <span className="min-w-0 flex-1">
                 <b className="block text-[13px] text-ink">{s.name}</b>
                 <span className="block text-[12px] text-ink-dim">{s.detail}</span>
+                {tests[s.id] && tests[s.id] !== "…" && (
+                  <span className="block text-[12px]" style={{ color: (tests[s.id] as TestResult).ok ? "var(--ac-lime)" : "var(--ac-rose)" }}>
+                    {(tests[s.id] as TestResult).ok ? "Works" : "Didn't work"}: {(tests[s.id] as TestResult).detail} ({(tests[s.id] as TestResult).ms} ms)
+                  </span>
+                )}
               </span>
+              <button type="button" className={ghost} disabled={tests[s.id] === "…"} title="Try it for real, now, from this machine. Nothing is changed and no message is sent." onClick={() => void test(s.id)}>
+                {tests[s.id] === "…" ? "Testing…" : "Test"}
+              </button>
               <Link href={s.manage} className={ghost}>{s.ok ? "Manage" : "Connect"}</Link>
             </div>
           ))}

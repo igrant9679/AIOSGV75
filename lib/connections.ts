@@ -1,5 +1,6 @@
 import fs from "fs";
 import fsp from "fs/promises";
+import os from "os";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
 
@@ -116,6 +117,61 @@ export function accountsFrom(machines: Any[], names: Record<string, string> = {}
       if (!a.plan && s.plan) a.plan = s.plan;
     }
   return [...map.values()].sort((a, b) => a.tool.localeCompare(b.tool) || b.machines.length - a.machines.length);
+}
+
+/**
+ * Try one service for real, now, from this machine: not "is it configured" but "does it answer".
+ * Nothing is changed and no message is sent; a key's value never appears in the answer.
+ */
+export async function testConnection(id: string): Promise<{ ok: boolean; detail: string; ms: number }> {
+  const t0 = Date.now();
+  const out = (ok: boolean, detail: string) => ({ ok, detail, ms: Date.now() - t0 });
+  try {
+    if (id === "vault") {
+      if (!(await vaultAvailable())) return out(false, "The vault folder can't be reached on this machine. Is OneDrive running?");
+      const f = path.join(vaultInfo().base, "Cluster", `.connection-test-${process.pid}.tmp`);
+      const word = `ok ${Date.now()}`;
+      await fsp.mkdir(path.dirname(f), { recursive: true });
+      await fsp.writeFile(f, word, "utf8");
+      const back = await fsp.readFile(f, "utf8");
+      await fsp.unlink(f).catch(() => {});
+      return back === word ? out(true, "A test note was written, read back and removed. (This proves the folder works here; whether OneDrive is syncing it is the Health check.)") : out(false, "A test note was written but read back differently.");
+    }
+    if (id === "github") {
+      const { ghAccounts } = await import("./github");
+      const g = ghAccounts();
+      if (!g.installed) return out(false, "The GitHub CLI isn't installed on this machine.");
+      return g.accounts.length ? out(true, `GitHub answered: signed in as ${g.accounts.map((a: Any) => a.login).join(", ")}.`) : out(false, "The GitHub CLI is installed but not signed in here.");
+    }
+    if (id === "telegram") {
+      const { effectiveNetSettings } = await import("./netSettings");
+      const token = effectiveNetSettings().botToken;
+      if (!token) return out(false, "No bot token on this machine, so it can't send. (Only machines that may become master need one.)");
+      const r = await fetch(`https://api.telegram.org/bot${token}/getMe`, { signal: AbortSignal.timeout(12_000) });
+      const j = (await r.json().catch(() => ({}))) as { ok?: boolean; result?: { username?: string }; description?: string };
+      return j.ok ? out(true, `Telegram answered: the bot is @${j.result?.username ?? "?"}. No message was sent.`) : out(false, r.status === 401 || r.status === 404 ? "Telegram rejected the bot token." : `Telegram answered ${r.status}${j.description ? `: ${j.description}` : ""}.`);
+    }
+    if (id === "workhome") {
+      const home = (await import("./workHome")).readWorkHome();
+      if (!home) return out(false, "No Work home is chosen: each machine keeps its own Work.");
+      if (home.host === os.hostname()) return out(true, "Work is kept on this machine.");
+      const { probePeer } = await import("./peer");
+      const p = await probePeer(home.host);
+      return p.ok ? out(true, `${home.label} answered over your home network.`) : out(false, `${home.label} didn't answer over your home network (${p.error ?? "no reply"}).`);
+    }
+    if (id === "levelup") {
+      // the link lives on the Work home; asking Work to check it now goes there by itself
+      const { callLocalApi } = await import("./talos");
+      const r = (await callLocalApi("POST", "/api/work", { action: "levelup-sync" })) as Any;
+      if (r?.error) return out(false, String(r.error).slice(0, 200));
+      const lu = ((await callLocalApi("GET", "/api/work")) as Any)?.levelup;
+      if (!lu?.connected) return out(false, "Not connected to LevelUp.");
+      return lu?.status?.ok === false ? out(false, `LevelUp didn't accept the check: ${lu.status.error ?? "unknown"}.`) : out(true, "LevelUp answered and the hand-offs were checked just now.");
+    }
+    return out(false, "No test for that one.");
+  } catch (e) {
+    return out(false, (e as Error).message.slice(0, 200));
+  }
 }
 
 export async function connectionsView(): Promise<Any> {

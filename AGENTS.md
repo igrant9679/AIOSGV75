@@ -488,7 +488,11 @@ pm: it works in Claude Code's
     before starting) and only within six hours of its time. Auto placement that lands on a machine whose
     tool isn't signed in retries on the next-best machine, up to three (`isSignInFailure`): found on the
     first test, when Auto picked idle Sabine-1 and Claude there said "Not logged in". Pure rules:
-    lib/fleetAgentRules.ts, scripts/test-fleet-agents.mjs.
+    lib/fleetAgentRules.ts, scripts/test-fleet-agents.mjs. What an agent may use (mayFiles, mayCommands, web, access,
+    subAgents) becomes `deniedTools` → job `denyTools` → Claude's `--disallowedTools` (checked against a fixed
+    list in sessionActions.ts, `DENIABLE`; verified: with Read withheld, Claude says it can't read). Other engines
+    get the limits only as words. A persona may be a vault note (Agents/Personas/<name>.md, `personaFile`, a plain
+    name, read fresh at each run). The Hub's Agent mode on Auto retries the next machine on `isSignInFailure`.
 51. **Connections shows; it does not hold.** lib/connections.ts gathers sign-ins per machine, models added by
     key (names only) and services from what other pages already know, and never returns a key's value.
     Subscriptions (cost, renewal day) are the owner's notes in the vault (Cluster/subscriptions.json).

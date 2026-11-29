@@ -1,4 +1,4 @@
-import { deleteAgent, readAgents, runAgent, saveAgent, setAgentEnabled } from "@/lib/fleetAgents";
+import { deleteAgent, listPersonas, readAgents, readPersona, runAgent, saveAgent, savePersona, setAgentEnabled } from "@/lib/fleetAgents";
 import { AGENT_TEMPLATES } from "@/lib/fleetAgentRules";
 import { rankMachines } from "@/lib/dispatch";
 
@@ -11,20 +11,22 @@ export const maxDuration = 120;
  * POST { action: "save", agent }           create or change one (agent.id present = change)
  * POST { action: "delete", id } | { action: "enable", id, enabled }
  * POST { action: "run", id, note? }        start one run now
+ * POST { action: "persona-save", name, text }   keep a persona as a note in the vault (Agents/Personas) → { personas[] }
+ * POST { action: "persona-read", name }         → { text }
  */
 export async function GET() {
   try {
     const machines = await rankMachines({ tool: "claude" }).catch(() => []);
     const { connectionsView } = await import("@/lib/connections");
     const accounts = await connectionsView().then((v) => v.accounts).catch(() => []);
-    return Response.json({ agents: readAgents(), templates: AGENT_TEMPLATES, machines: machines.map((m) => ({ host: m.host, label: m.label, ok: m.ok, why: m.ok ? m.reasons[0] : m.blocked })), accounts });
+    return Response.json({ personas: listPersonas(), agents: readAgents(), templates: AGENT_TEMPLATES, machines: machines.map((m) => ({ host: m.host, label: m.label, ok: m.ok, why: m.ok ? m.reasons[0] : m.blocked })), accounts });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });
   }
 }
 
 export async function POST(req: Request) {
-  let b: { action?: string; id?: string; agent?: unknown; enabled?: boolean; note?: string };
+  let b: { action?: string; id?: string; agent?: unknown; enabled?: boolean; note?: string; name?: string; text?: string };
   try {
     b = await req.json();
   } catch {
@@ -42,6 +44,10 @@ export async function POST(req: Request) {
         if (!b.id) throw new Error("Which agent?");
         await setAgentEnabled(b.id, b.enabled !== false);
         return Response.json({ ok: true });
+      case "persona-save":
+        return Response.json({ personas: await savePersona(String(b.name ?? ""), String(b.text ?? "")) });
+      case "persona-read":
+        return Response.json({ text: readPersona(String(b.name ?? "")) });
       case "run":
         if (!b.id) throw new Error("Which agent?");
         return Response.json({ run: await runAgent(b.id, { note: typeof b.note === "string" ? b.note.slice(0, 2000) : undefined }) });

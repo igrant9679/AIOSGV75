@@ -8,6 +8,7 @@ import { useMission } from "./store";
 import { useNetSettings } from "./useNetSettings";
 import Emblem from "./Emblem";
 import { hubRoute, type HubRoute } from "@/lib/hubRoute";
+import { isSignInFailure } from "@/lib/fleetAgentRules";
 import type { Board } from "@/lib/board";
 
 /**
@@ -102,13 +103,21 @@ export default function HubSection() {
   const push = (t: Turn) => setTurns((x) => [...x, t]);
   const patchLast = (fn: (t: Turn) => Turn) => setTurns((x) => (x.length ? [...x.slice(0, -1), fn(x[x.length - 1])] : x));
 
-  const followJob = useCallback(async (id: string) => {
+  // Agent mode on Auto: a machine that turns out not to be signed in is skipped and the next one tried
+  // (up to three), as the Agents page already does. `retry` is what to send again and where it has been.
+  const again = useRef<(q: string, tried: string[]) => Promise<void>>(async () => {});
+  const followJob = useCallback(async (id: string, retry?: { q: string; tried: string[]; label: string }) => {
     for (let i = 0; i < 400; i++) {
       await new Promise((r) => setTimeout(r, 4000));
       try {
         const j = await (await fetch("/api/hub/sessions")).json();
         const job = (j.jobs ?? []).find((x: { id: string }) => x.id === id);
         if (!job) continue;
+        if (job.status === "error" && retry && retry.tried.length < 3 && isSignInFailure(String(job.error ?? ""))) {
+          setTurns((x) => x.map((t) => (t.job?.id === id ? { ...t, text: `${retry.label} isn't signed in to that tool (${String(job.error ?? "").slice(0, 80)}). Trying the next machine.`, job: { ...t.job!, status: "error" } } : t)));
+          void again.current(retry.q, retry.tried);
+          return;
+        }
         if (["done", "error", "expired"].includes(job.status)) {
           setTurns((x) => x.map((t) => (t.job?.id === id ? { ...t, text: job.status === "done" ? job.reply || "(finished, no text reply)" : `It didn't finish: ${job.error ?? job.status}`, job: { ...t.job!, status: job.status, key: job.resultKey } } : t)));
           return;
@@ -119,6 +128,25 @@ export default function HubSection() {
       }
     }
   }, []);
+
+  const startAgent = async (q: string, tried: string[]) => {
+    const pick = machine === "auto" ? usable.find((c) => c.ok && !tried.includes(c.host)) : cands.find((c) => c.host === machine);
+    if (!pick) {
+      push({ who: "mc", text: tried.length ? "No other machine can take it right now. Sign that tool in on one of them (Connections shows which)." : account ? "No machine signed in to that account can take it right now." : "No machine can take it right now (see Fleet)." });
+      return;
+    }
+    const r = await post("/api/hub/sessions", { action: "new", host: pick.host, folder: pick.folder ?? "~", tool, prompt: q, access, model: tool === "claude" && tier !== "auto" ? TIER_MODEL[tier] : undefined });
+    const job = r.job ?? r;
+    if (r.error || job?.status === "error") {
+      const why = String(r.error ?? job?.error ?? "It couldn't be started.");
+      if (machine === "auto" && tried.length < 2 && isSignInFailure(why)) return startAgent(q, [...tried, pick.host]);
+      push({ who: "mc", text: why });
+      return;
+    }
+    push({ who: "mc", text: `Started on ${pick.label}${machine === "auto" ? ` (${pick.reasons.slice(0, 2).join(", ")})` : ""}.`, via: `${tool === "claude" ? "Claude Code" : tool === "abacus" ? "Abacus AI" : tool} · ${access === "edit" ? "may change files" : "answer only"}`, job: { id: job.id, machine: pick.label, status: job.status } });
+    void followJob(job.id, machine === "auto" ? { q, tried: [...tried, pick.host], label: pick.label } : undefined);
+  };
+  again.current = startAgent;
 
   const send = async () => {
     const q = text.trim();
@@ -135,13 +163,7 @@ export default function HubSection() {
         const r = await post("/api/auto", { prompt: q, history: history.map((h) => ({ role: h.role, content: h.content })), agent: engine });
         push({ who: "mc", text: r.error ? `That didn't work: ${r.error}` : (r.text ?? "No response."), via: r.routedTo ? `answered by ${r.routedTo}${r.reason ? ` (${r.reason})` : ""}` : undefined });
       } else {
-        const pick = machine === "auto" ? usable.find((c) => c.ok) : cands.find((c) => c.host === machine);
-        if (!pick) throw new Error(account ? "No machine signed in to that account can take it right now." : "No machine can take it right now (see Fleet).");
-        const r = await post("/api/hub/sessions", { action: "new", host: pick.host, folder: pick.folder ?? "~", tool, prompt: q, access, model: tool === "claude" && tier !== "auto" ? TIER_MODEL[tier] : undefined });
-        const job = r.job ?? r;
-        if (r.error || job?.status === "error") throw new Error(r.error ?? job?.error ?? "It couldn't be started.");
-        push({ who: "mc", text: `Started on ${pick.label}${machine === "auto" ? ` (${pick.reasons.slice(0, 2).join(", ")})` : ""}.`, via: `${tool === "claude" ? "Claude Code" : tool === "abacus" ? "Abacus AI" : tool} · ${access === "edit" ? "may change files" : "answer only"}`, job: { id: job.id, machine: pick.label, status: job.status } });
-        void followJob(job.id);
+        await startAgent(q, []);
       }
     } catch (e) {
       push({ who: "mc", text: (e as Error).message });

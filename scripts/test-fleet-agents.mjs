@@ -51,4 +51,20 @@ t("a sign-in failure means try another machine; an ordinary failure doesn't", ()
   for (const e of ["Not logged in · Please run /login", "401 Unauthorized", "'codex' is not recognized as an internal or external command", "You are signed out"]) assert.ok(R.isSignInFailure(e), e);
   for (const e of ["The task timed out after 20 minutes", "Stopped from Raider18", "That folder isn't one this machine's sessions use.", ""]) assert.ok(!R.isSignInFailure(e), e);
 });
+t("an agent's limits become tools Claude itself refuses", () => {
+  const base = { mayFiles: true, mayCommands: true, web: true, subAgents: 1, access: "edit" };
+  assert.deepEqual(R.deniedTools(base), [], "everything on: nothing is withheld");
+  assert.deepEqual(R.deniedTools({ ...base, access: "answer" }), ["Edit", "Write", "MultiEdit", "NotebookEdit"], "answer only: it can read but not write");
+  const research = R.deniedTools({ ...base, mayFiles: false, mayCommands: false, access: "answer", subAgents: 0 });
+  for (const tool of ["Read", "Grep", "Edit", "Bash", "PowerShell", "Task"]) assert.ok(research.includes(tool), tool);
+  assert.ok(!research.includes("WebSearch"), "a research agent keeps the web");
+  assert.ok(R.deniedTools({ ...base, web: false }).includes("WebFetch"));
+  // older agents saved before these switches keep everything they had
+  const old = R.cleanAgent({ name: "Old", task: "Do the usual thing" });
+  assert.equal(old.mayFiles, true);
+  assert.equal(old.mayCommands, true);
+  assert.equal(R.cleanAgent({ name: "A", task: "Do the usual thing", personaFile: "../secret" }).personaFile, undefined, "a persona note is a plain name, never a path");
+  assert.equal(R.cleanAgent({ name: "A", task: "Do the usual thing", personaFile: "Patient scout" }).personaFile, "Patient scout");
+  assert.ok(R.agentPrompt(R.cleanAgent({ name: "A", task: "Do the usual thing", persona: "old text" }), undefined, "from the note").includes("from the note"), "the note wins over the saved copy");
+});
 console.log(`\n${n} tests passed`);

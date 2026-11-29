@@ -2,7 +2,7 @@ import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
-import { cleanAgent, agentPrompt, dueSlot, isSignInFailure, type FleetAgent, type AgentRun } from "./fleetAgentRules";
+import { cleanAgent, agentPrompt, deniedTools, dueSlot, isSignInFailure, PERSONA_NAME_RE, type FleetAgent, type AgentRun } from "./fleetAgentRules";
 
 /**
  * Fleet agents (/agents, rule 50): the owner's own standing agents. Each has a name, a persona, a standing
@@ -16,6 +16,33 @@ import { cleanAgent, agentPrompt, dueSlot, isSignInFailure, type FleetAgent, typ
  */
 
 const file = () => path.join(vaultInfo().base, "Cluster", "fleet-agents.json");
+
+// ─── personas as notes: written once, used by several agents, edited in Obsidian ───
+const personaDir = () => path.join(vaultInfo().base, "Agents", "Personas");
+export function listPersonas(): string[] {
+  try {
+    return fs.readdirSync(personaDir()).filter((n) => n.toLowerCase().endsWith(".md") && PERSONA_NAME_RE.test(n.slice(0, -3))).map((n) => n.slice(0, -3)).sort((a, b) => a.localeCompare(b));
+  } catch {
+    return [];
+  }
+}
+export function readPersona(name?: string): string {
+  if (!name || !PERSONA_NAME_RE.test(name)) return "";
+  try {
+    return fs.readFileSync(path.join(personaDir(), `${name}.md`), "utf8").slice(0, 6000);
+  } catch {
+    return "";
+  }
+}
+export async function savePersona(name: string, text: string): Promise<string[]> {
+  const n = String(name ?? "").trim();
+  if (!PERSONA_NAME_RE.test(n)) throw new Error("Name the persona with letters, numbers, spaces, dashes or dots (up to 59 characters).");
+  if (!String(text ?? "").trim()) throw new Error("Write the persona first.");
+  if (!(await vaultAvailable())) throw new Error("The vault isn't available on this machine.");
+  await fsp.mkdir(personaDir(), { recursive: true });
+  await fsp.writeFile(path.join(personaDir(), `${n}.md`), String(text).slice(0, 6000), "utf8");
+  return listPersonas();
+}
 
 export function readAgents(): FleetAgent[] {
   try {
@@ -89,7 +116,7 @@ export async function runAgent(id: string, opts: { note?: string; scheduled?: bo
     host = best.host;
     if (folder === "~") folder = best.folder ?? "~";
   }
-  const job = await startJob({ mode: "new", host, folder, tool: a.tool, prompt: agentPrompt(a, opts.note), access: a.access, web: a.web, project: a.name, dispatch: `Agent · ${a.name}` });
+  const job = await startJob({ mode: "new", host, folder, tool: a.tool, prompt: agentPrompt(a, opts.note, readPersona(a.personaFile)), access: a.access, web: a.web, denyTools: a.tool === "claude" ? deniedTools(a) : undefined, project: a.name, dispatch: `Agent · ${a.name}` });
   const failed = job.status === "error";
   const run: AgentRun = { at: Date.now(), jobId: job.id, host: job.host, hostLabel: job.hostLabel, status: failed ? "failed" : "started", summary: failed ? String(job.error ?? "").slice(0, 300) : undefined, scheduled: opts.scheduled, tried: [...(opts.exclude ?? []), job.host], note: opts.carry };
   await mutate((agents) => {

@@ -120,6 +120,8 @@ export interface SessionJob {
   model?: string;
   /** Hermes: false = no web toolset for this run. Unset = web on. */
   web?: boolean;
+  /** Claude tools this job is not given (a fleet agent's limits) */
+  denyTools?: string[];
   /** Hermes: the most tool-calling rounds this run may take. Unset = Hermes's own limit. */
   maxTurns?: number;
   /** a project run's worker: Hermes gets no memory or session search (hermesToolsets), Claude no MCP servers */
@@ -345,6 +347,8 @@ export interface StartInput {
   dispatch?: string;
   model?: string;
   web?: boolean;
+  /** Claude tools this job is not given (a fleet agent's limits) */
+  denyTools?: string[];
   maxTurns?: number;
   isolated?: boolean;
   /** check: the name of the check to run in `folder` */
@@ -396,6 +400,7 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
     dispatch: input.dispatch,
     model: isModelId(input.model) ? input.model : undefined,
     web: typeof input.web === "boolean" ? input.web : undefined,
+    denyTools: cleanDenyTools(input.denyTools),
     maxTurns: turnCap(input.maxTurns),
     isolated: input.isolated === true ? true : undefined,
     noFallback: input.noFallback === true ? true : undefined,
@@ -726,6 +731,7 @@ async function acceptRequestInner(r: SessionJob, via: "lan" | "vault", content?:
     dispatch: r.dispatch,
     model: isModelId(r.model) ? r.model : undefined,
     web: typeof r.web === "boolean" ? r.web : undefined,
+    denyTools: cleanDenyTools(r.denyTools),
     maxTurns: turnCap(r.maxTurns),
     isolated: r.isolated === true ? true : undefined,
     noFallback: r.noFallback === true ? true : undefined,
@@ -1088,6 +1094,13 @@ async function fallBack(job: SessionJob, first: Partial<SessionJob>): Promise<Pa
 /** a fallback's first message carries the conversation, so it may be longer than one typed by hand */
 const MAX_CARRY_PROMPT = CARRY_MAX + 4_000;
 
+/** Tool names a job may be denied: Claude Code's own, nothing else gets through to its command line. */
+const DENIABLE = new Set(["Read", "Glob", "Grep", "Edit", "Write", "MultiEdit", "NotebookEdit", "Bash", "PowerShell", "BashOutput", "KillShell", "WebSearch", "WebFetch", "Task", "Agent"]);
+function cleanDenyTools(v: unknown): string[] | undefined {
+  const out = Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && DENIABLE.has(x)))] : [];
+  return out.length ? out : undefined;
+}
+
 async function runTool(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Partial<SessionJob>> {
   const done = (p: Partial<SessionJob>) => ({ finishedAt: Date.now(), pid: undefined, ...p });
   // A reply to a session that is open with its own window listening goes INTO that window (rule 59): it
@@ -1143,6 +1156,8 @@ async function runTool(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Partial
     }
     if (job.access === "edit") args.push("--permission-mode", "acceptEdits");
     if (job.model) args.push("--model", job.model);
+    // tools this job is not given (a fleet agent's limits): Claude itself refuses them
+    if (job.denyTools?.length) args.push("--disallowedTools", job.denyTools.join(","));
     // a project run's worker starts without the owner's MCP servers (see `noMcp` in lib/runners.ts)
     if (job.isolated) args.push("--strict-mcp-config");
     const live = streamParser(job.id);
