@@ -117,6 +117,7 @@ export async function POST(req: Request) {
           access: (b.access === "edit" ? "edit" : "answer") as JobAccess,
           fork: b.fork === true,
           same: (b as { same?: boolean }).same === true,
+          collect: (b as { collect?: boolean }).collect === true,
           host: b.host,
           folder: b.folder,
           tool: asSessionTool(b.tool),

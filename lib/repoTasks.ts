@@ -523,7 +523,7 @@ export async function startTask(id: string): Promise<RepoTask> {
       }
     } else if (a.host !== me()) stale = `on ${a.hostLabel}, which Mission Control can't check from here: compare it with GitHub (git fetch) before relying on it`;
     const fromLu = t.origin?.kind === "levelup";
-    const j = await startJob({ mode: "new", host: a.host, folder: a.folder, tool: a.tool, agent: a.agent, prompt: taskPrompt(t, stale), access: t.access, project: fromLu ? (t.area ?? "LevelUp") : t.repo.split("/")[1], dispatch: fromLu ? `LevelUp · ${t.area ?? "Fleet"}` : `Work · ${t.repo}` });
+    const j = await startJob({ mode: "new", host: a.host, folder: a.folder, tool: a.tool, agent: a.agent, prompt: taskPrompt(t, stale), access: t.access, project: fromLu ? (t.area ?? "LevelUp") : t.repo.split("/")[1], dispatch: fromLu ? `LevelUp · ${t.area ?? "Fleet"}` : `Work · ${t.repo}`, collect: true });
     if (j.status === "error") throw new Error(j.error ?? "It couldn't be started.");
     job = { id: j.id, via: "job", startedAt: Date.now() };
   } else throw new Error(t.assignee.kind === "me" ? "This one is yours: mark it done when it is." : "Assign it first.");

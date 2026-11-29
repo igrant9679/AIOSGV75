@@ -243,6 +243,14 @@ function PageTab({ pathname, b, onTab }: { pathname: string; b: (t: string) => s
   return (
     <div>
       <p className="text-[15px] leading-6 font-medium text-ink">{b(h.what)}</p>
+      {h.simple && (
+        <details className="mt-3 rounded-lg border border-line px-3 py-2" open>
+          <summary className="cursor-pointer text-[13px] font-semibold text-ink">In plain words</summary>
+          <div className="pt-2 text-[13px] leading-6">
+            <Markdown>{b(h.simple)}</Markdown>
+          </div>
+        </details>
+      )}
       <H>Use it for</H>
       <ul className="list-disc space-y-1 pl-5">
         {h.useFor.map((u) => (

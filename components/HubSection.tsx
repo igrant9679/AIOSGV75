@@ -135,7 +135,7 @@ export default function HubSection() {
       push({ who: "mc", text: tried.length ? "No other machine can take it right now. Sign that tool in on one of them (Connections shows which)." : account ? "No machine signed in to that account can take it right now." : "No machine can take it right now (see Fleet)." });
       return;
     }
-    const r = await post("/api/hub/sessions", { action: "new", host: pick.host, folder: pick.folder ?? "~", tool, prompt: q, access, model: tool === "claude" && tier !== "auto" ? TIER_MODEL[tier] : undefined });
+    const r = await post("/api/hub/sessions", { action: "new", collect: true, host: pick.host, folder: pick.folder ?? "~", tool, prompt: q, access, model: tool === "claude" && tier !== "auto" ? TIER_MODEL[tier] : undefined });
     const job = r.job ?? r;
     if (r.error || job?.status === "error") {
       const why = String(r.error ?? job?.error ?? "It couldn't be started.");

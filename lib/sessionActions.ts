@@ -122,6 +122,12 @@ export interface SessionJob {
   web?: boolean;
   /** Claude tools this job is not given (a fleet agent's limits) */
   denyTools?: string[];
+  /** copy its answer and the files it wrote to the owner's outputs folder when it finishes (rule 60) */
+  collect?: boolean;
+  /** files it wrote (Claude: from its tool calls), for that copy */
+  written?: string[];
+  /** where its outputs were copied (or why not) */
+  outputs?: string;
   /** Hermes: the most tool-calling rounds this run may take. Unset = Hermes's own limit. */
   maxTurns?: number;
   /** a project run's worker: Hermes gets no memory or session search (hermesToolsets), Claude no MCP servers */
@@ -349,6 +355,10 @@ export interface StartInput {
   web?: boolean;
   /** Claude tools this job is not given (a fleet agent's limits) */
   denyTools?: string[];
+  /** copy its answer and the files it wrote to the owner's outputs folder when it finishes (rule 60) */
+  collect?: boolean;
+  /** files it wrote (Claude: from its tool calls), for that copy */
+  written?: string[];
   maxTurns?: number;
   isolated?: boolean;
   /** check: the name of the check to run in `folder` */
@@ -401,6 +411,7 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
     model: isModelId(input.model) ? input.model : undefined,
     web: typeof input.web === "boolean" ? input.web : undefined,
     denyTools: cleanDenyTools(input.denyTools),
+    collect: input.collect === true ? true : undefined,
     maxTurns: turnCap(input.maxTurns),
     isolated: input.isolated === true ? true : undefined,
     noFallback: input.noFallback === true ? true : undefined,
@@ -732,6 +743,7 @@ async function acceptRequestInner(r: SessionJob, via: "lan" | "vault", content?:
     model: isModelId(r.model) ? r.model : undefined,
     web: typeof r.web === "boolean" ? r.web : undefined,
     denyTools: cleanDenyTools(r.denyTools),
+    collect: r.collect === true ? true : undefined,
     maxTurns: turnCap(r.maxTurns),
     isolated: r.isolated === true ? true : undefined,
     noFallback: r.noFallback === true ? true : undefined,
@@ -955,6 +967,7 @@ function streamParser(jobId: string) {
   let liveKey = "";
   const steps: string[] = [];
   let result: ClaudeResult | null = null;
+  const written: string[] = [];
   let dirty = false;
   let saving: Promise<unknown> = Promise.resolve();
   const save = () => {
@@ -974,7 +987,11 @@ function streamParser(jobId: string) {
     if (e.type === "assistant" && Array.isArray(e.message?.content)) {
       for (const b of e.message.content as { type?: string; text?: string; name?: string; input?: Record<string, unknown> }[]) {
         if (b.type === "text" && b.text?.trim()) text += (text ? "\n\n" : "") + b.text.trim();
-        else if (b.type === "tool_use" && b.name) steps.push(describeTool(b.name, b.input));
+        else if (b.type === "tool_use" && b.name) {
+          steps.push(describeTool(b.name, b.input));
+          const fp = b.input?.file_path ?? b.input?.notebook_path;
+          if (/^(Write|Edit|MultiEdit|NotebookEdit)$/.test(b.name) && typeof fp === "string" && written.length < 400 && !written.includes(fp)) written.push(fp);
+        }
         dirty = true;
       }
     } else if (e.type === "result") {
@@ -1010,6 +1027,7 @@ function streamParser(jobId: string) {
     flush: () => save(),
     text: () => text,
     result: () => result,
+    written: () => written,
   };
 }
 
@@ -1175,6 +1193,7 @@ async function runTool(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Partial
         error: j.is_error ? j.result || "Claude reported an error" : undefined,
         resultKey: j.session_id ? `claude:${j.session_id}` : job.key,
         costUsd: j.total_cost_usd,
+        written: job.collect && live.written().length ? live.written() : undefined,
       });
     }
     const text = live.text() || r.out.trim();
@@ -1386,6 +1405,16 @@ async function pump(minAgeMs = 0): Promise<void> {
       void execute(next)
         .catch((e: Error): Partial<SessionJob> => ({ status: "error", error: e.message, finishedAt: Date.now() }))
         .then((p) => (Object.keys(p).length ? patchJob(next.id, p) : undefined))
+        .then(async () => {
+          // the owner's outputs folder (rule 60): the machine that ran it copies its answer and files there
+          if (!next.collect) return;
+          const fin = (await listJobs()).find((x) => x.id === next.id);
+          if (!fin || fin.status !== "done" || fin.live) return;
+          const { collectOutputs } = await import("./outputs");
+          const where = await collectOutputs(fin).catch((e: Error) => `not copied: ${e.message.slice(0, 200)}`);
+          if (where !== "off") await patchJob(next.id, { outputs: where }).catch(() => {});
+        })
+        .catch(() => {})
         .then(() => pump());
     }
   } finally {

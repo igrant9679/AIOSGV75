@@ -594,6 +594,19 @@ pm: it works in Claude Code's
     not the job's access. No panel in that session (older Claude, panel not installed, session closed) =
     the old behaviour. One file per message and a rename to claim it, because two module instances touch
     the inbox (rule 1). Never through the web front.
+60. **Project outputs go to ONE folder in the synced SharePoint library, written by whichever machine did the
+    work.** The owner wants every result in one place across the fleet. Every machine already syncs the library
+    that holds the vault, so lib/outputs.ts writes into the machine's OWN copy and the sync carries it (no LAN
+    transfer, works off-LAN). The library's path differs per machine, so the setting (vault
+    Cluster/outputs.json) is stored RELATIVE TO THE VAULT ROOT and resolved locally; saving refuses a folder
+    outside the library (`libraryRoot`). Jobs started with `collect: true` (Work tasks and LevelUp hand-offs
+    in startTask, fleet agents, the Hub's Agent mode) are copied when they finish "done" (not a reply handed to
+    an open window): README.md (what was asked, the answer) plus files/… — the files Claude wrote in its folder,
+    taken from its Write/Edit tool calls (`written`), only inside the job's folder, no dependency or build
+    folders, size and count capped (lib/outputsRules.ts, scripts/test-outputs.mjs). Into
+    <folder>/<job.project: the client for a hand-off, the repository for a Work task, the agent's name>/
+    <date time> <title>/. Other tools' files aren't known, so only their answer is copied. Project runs and
+    Tools results are not copied yet.
 
 ## Dev cycle (production server auto-starts at login)
 

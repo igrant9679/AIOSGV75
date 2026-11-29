@@ -1,0 +1,83 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Panel from "../ui/Panel";
+import { SmallButton } from "./SessionPanel";
+import { ago } from "./common";
+
+/** Project outputs (rule 60): the one SharePoint folder where every machine copies what the fleet produces. */
+
+type View = { config: { enabled: boolean; rel: string } | null; here: string | null; check: { ok: boolean; detail: string } | null; recent: { at: number; title: string; folder: string; files: number }[]; error?: string };
+const field = "rounded-md border border-line bg-transparent px-2 py-1 font-mono text-[11px] text-ink outline-none";
+
+export default function OutputsPanel() {
+  const [v, setV] = useState<View | null>(null);
+  const [folder, setFolder] = useState("");
+  const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => {
+    fetch("/api/outputs").then((r) => r.json()).then((j: View) => !j.error && setV(j)).catch(() => {});
+  }, []);
+  useEffect(() => load(), [load]);
+  const post = async (body: object, ok: (r: Record<string, unknown>) => string) => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await (await fetch("/api/outputs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
+      setMsg(r.error ? { text: r.error, bad: true } : { text: ok(r) });
+      load();
+    } catch (e) {
+      setMsg({ text: (e as Error).message, bad: true });
+    }
+    setBusy(false);
+  };
+  return (
+    <Panel title="Project outputs">
+      <div className="flex flex-col gap-3 p-4 text-[12px] text-ink-dim">
+        <p className="max-w-3xl leading-relaxed">
+          One folder for everything the fleet makes for you. When a Work task, a LevelUp hand-off, an agent or a Hub agent job finishes, the machine that did it copies the answer and the files it wrote into this folder, in a folder per client or project. Pick a folder in your synced SharePoint library: every machine writes into its own copy and SharePoint brings it to the others.
+        </p>
+        {v?.config ? (
+          <div className="flex flex-col gap-1 font-mono text-[11px]">
+            <span>
+              <span className="inline-block h-2 w-2 rounded-full align-middle" style={{ background: v.config.enabled && v.check?.ok ? "#22c55e" : "#94a3b8" }} />{" "}
+              <span className="text-ink">{v.config.enabled ? "Copying to" : "Switched off. Folder:"}</span> {v.here}
+            </span>
+            {v.check && <span className={v.check.ok ? "" : "text-red-400"}>{v.check.detail}</span>}
+          </div>
+        ) : (
+          <span className="font-mono text-[11px]">Not set: nothing is copied yet.</span>
+        )}
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="flex flex-col gap-1 font-mono text-[10px]">
+            The folder, as it is on this machine
+            <input className={`${field} w-[28rem] max-w-full`} placeholder="D:\LSI Media LLC\Working Files Idris - Documents\Fleet Outputs" value={folder} onChange={(e) => setFolder(e.target.value)} />
+          </label>
+          <SmallButton disabled={busy || !folder.trim()} onClick={() => void post({ action: "check", folder }, (r) => String(r.detail ?? ""))}>
+            Check
+          </SmallButton>
+          <SmallButton accent disabled={busy || !folder.trim()} onClick={() => void post({ action: "save", folder }, () => (setFolder(""), "Saved for every machine. Each one finds the same folder in its own copy of the library."))}>
+            {v?.config ? "Change" : "Use this folder"}
+          </SmallButton>
+          {v?.config && (
+            <SmallButton disabled={busy} onClick={() => void post({ action: "enabled", enabled: !v.config!.enabled }, () => (v.config!.enabled ? "Switched off on every machine." : "Switched on."))}>
+              {v.config.enabled ? "Switch off" : "Switch on"}
+            </SmallButton>
+          )}
+        </div>
+        {v?.recent?.length ? (
+          <div className="flex flex-col gap-1">
+            <span className="font-mono text-[10px] uppercase tracking-wide">Copied from this machine lately</span>
+            {v.recent.slice(0, 8).map((r, i) => (
+              <span key={i} className="font-mono text-[11px]">
+                {ago(r.at)} ago · {r.folder}
+                {r.files ? ` · ${r.files} file${r.files === 1 ? "" : "s"}` : ""}
+              </span>
+            ))}
+          </div>
+        ) : null}
+        {msg && <div className={`font-mono text-[11px] ${msg.bad ? "text-red-400" : "text-ink"}`}>{msg.text}</div>}
+      </div>
+    </Panel>
+  );
+}

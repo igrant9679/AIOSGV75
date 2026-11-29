@@ -3,6 +3,7 @@
 import Product from "@/components/Product";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AccountPin from "./AccountPin";
+import OutputsPanel from "./OutputsPanel";
 import { FrontNote } from "../FrontFlag";
 import Panel from "../ui/Panel";
 import Markdown from "../Markdown";
@@ -222,6 +223,7 @@ export default function WorkSection() {
       </Panel>
 
       {view?.levelup && <LevelupPanel lu={view.levelup} places={view.places} act={act} busy={busy} note={msg} />}
+      <OutputsPanel />
 
       {view && mode === "board" && (
         <div className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-5">

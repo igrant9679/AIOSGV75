@@ -20,6 +20,8 @@ export interface PageHelp {
   tips?: string[];
   /** ids of sections in lib/guideContent.ts that go deeper */
   guide?: string[];
+  /** the page explained in plain, everyday words (shown first, open) */
+  simple?: string;
 }
 
 export const HELP_INTRO = `**Mission Control is one control panel for all your AI tools.** Claude, ChatGPT's Codex, Hermes, local models and any AI you add with a key all work from here, on this computer and on your other computers.
@@ -178,6 +180,7 @@ export const HOW_TO: { q: string; a: string; href?: string; guide?: string }[] =
   { q: "Reply to a session without making a copy of it", a: "That is the default: under the reply box, **as a new branch** is unticked, so your reply continues the session itself. If the session is open in the Claude app on a machine with the Claude app panel installed, the reply is typed into that open window and answered there. Tick it when you want a side question that leaves the original untouched. **when it's free** (ticked by default) makes the reply wait its turn.", href: "/projects", guide: "fleet-control" },
   { q: "Use Abacus AI", a: "Its models: **Settings → Add LLM → Abacus.AI** with your key, per machine. Its coding agent: install Abacus AI Desktop on a machine, run *abacusai auth login* there, then pick **Abacus AI** in the Hub's Agent mode, on an agent, or for a session. Both spend your Abacus plan's credits, so nothing picks them automatically.", href: "/connections", guide: "hub-board-agents" },
   { q: "A machine shows “OneDrive not syncing”", a: "That machine is on, but its shared folder has stopped syncing, so memory, approvals and runs aren't reaching it. On that machine, start or resume OneDrive (the cloud icon near the clock; sign in if it asks). It turns green again within a minute or two.", href: "/fleet", guide: "multi-machine" },
+  { q: "Collect everything the fleet makes in one folder", a: "**Work → Project outputs** (or Fleet): type a folder in your synced SharePoint library, as it is on this machine, then **Use this folder**. From then on every finished Work task, LevelUp hand-off, agent and Hub agent job is copied there, in a folder per client or project, with the answer and the files it made.", href: "/work", guide: "hub-board-agents" },
   { q: "Change the app's name or tagline", a: "**Settings → Network**: App name, tagline and the name used in running text. Every machine follows it.", href: "/settings", guide: "settings-env" },
   { q: "Send my look to every machine", a: "**Appearance → Fleet look → Push to the whole Fleet**. Each machine applies it within a few minutes; a browser can opt out.", href: "/appearance", guide: "appearance" },
   { q: "Switch off a feature I don't use", a: "**Modules**: switch it off and its pages leave the menu on every machine and its background work stops. Nothing is deleted.", href: "/modules", guide: "hub-board-agents" },
@@ -267,6 +270,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     guide: ["second-brain", "fleet-control"],
   },
   "/fleet": {
+    simple: "Fleet is the control room for your computers.\n\n**The grid**: a row per computer and a column per AI subscription (Claude, ChatGPT and so on), showing how much of each plan is used. Under each computer's name: how busy it is and how full its memory is.\n\nThe panels below are the switches and gauges: which version each computer runs (and **Update** to bring it up to date), whether the computers can reach each other, what each one shares, alerts, Talos on Telegram, **Project outputs** (the shared folder for results), the **web front** (using it from your phone) and **Setup** (each computer's AI tools, and the Claude app panel).",
     what: "Your computers × your AI subscriptions, plus how the computers connect and share.",
     useFor: ["Seeing each computer's sessions and plan usage", "Updating every computer to the latest version from here (Versions)", "Checking computers can reach each other (Network)", "Choosing what each computer shares", "Setting up alerts and permission prompts", "Controlling everything from Telegram through Talos (Talos panel)"],
     steps: [
@@ -283,6 +287,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     guide: ["orchestrator-attention"],
   },
   "/work": {
+    simple: "Think of Work as a giant to-do board for all your projects. Some to-dos are yours; some you hand to your robot helpers (the AI on your computers).\n\n**The top line** counts them: *yours* (only you can do them: sign in, pay, decide), *fleet* (a robot has them), *unassigned* (nobody picked yet), *in progress* (a robot is working now) and *to review* (a robot finished; you check it).\n\n**The buttons:** *Sync from GitHub* looks for new to-dos. *Assign for me* sorts each into yours or a robot's by simple rules; *Smart assign* asks Claude about the unclear ones. *Start all assigned* tells every robot to begin.\n\n**The tick boxes:** *assign new tasks automatically* sorts new to-dos by itself. *start assigned tasks automatically* lets robots begin without asking; leaving it off means they wait for you.\n\n**Keep Work on** only matters if you have two logins for one tool: pick one and only machines on it are used. *any* means it doesn't matter.\n\n**\"This machine is the Work home\"**: the list lives on one computer (Legion7) so there is only ever one copy. The others show the same list.\n\n**The LevelUp box** is the bridge to your planner. **Areas** are your clients plus Personal. A **work folder** is like a desk for a client: hand-offs for that client work there and may change files once you approve. No desk means the robot can only write you an answer. **Repositories by area** says which client each project belongs to, so one client's work never lands in another client's project.\n\n**Project outputs**: the shared folder where every finished job's answer and files are copied, a folder per client or project.\n\n**The columns** are sticky notes moving left to right: Inbox (new) → To do (given to someone) → In progress → Review (you check) → Done.",
     what: "Every task your repositories mention (to-do lists, next steps, “waiting on you” sections, open issues, and what GitHub says needs you) on one board, each assigned to you, a Team teammate, or a machine and tool in the fleet.",
     useFor: ["Managing the work across all your apps and projects in one place", "Handing development tasks to the fleet and checking the results", "Keeping your own to-dos from every project together"],
     steps: [
@@ -473,6 +478,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     guide: ["settings-env", "api-llms", "multi-machine", "new-network"],
   },
   "/": {
+    simple: "The Hub is the front desk. You type what you want in one box, like texting an assistant.\n\n**Auto** decides what kind of request it is and tells you before it sends: a question about your computers and work (*Fleet*), a job for a robot on one of your computers (*Agent*), or just a chat (*Chat*). You can also pick one yourself.\n\nIf what you ask would **change** something (pause the fleet, start a task), you get a card with **Yes, run it** and **Cancel**. Nothing happens until you press Yes.\n\n**The diagram** is a live map: the AI engines on the left, your computers on the right, Daedalus in the middle. Green is on, rose is off, amber means on but its OneDrive has stopped syncing.",
     what: "One box for everything: ask about or control the fleet, start an agent on a machine, or just chat.",
     useFor: ["Asking what is running, waiting or failing anywhere", "Starting a job on the best machine without picking one", "A quick answer from the best available model"],
     steps: [{ title: "Use it", items: ["Type and press Enter. **Auto** shows where it will go (Fleet, Agent or Chat); click one to choose yourself.", "**Fleet** changes arrive as a card: **Yes, run it** or **Cancel**.", "**Agent**: pick the tool, the machine (or Auto), and whether it may change files."] }],
@@ -480,6 +486,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     guide: ["hub-board-agents"],
   },
   "/city": {
+    simple: "The Board is the scoreboard for everything your robots are doing.\n\nThere are five piles: **Waiting on you** (you need to answer something), **Pending** (in line), **Running** (being worked on now), **Done** (finished today) and **Failed** (didn't finish).\n\nEvery card has the buttons to deal with it right there: Approve, Accept, Start, Stop, or Dismiss for a failed one you've seen.\n\n**Office** shows the same thing as a little building: one room per computer, a bot at a desk for each job running there. Click a bot to see what it's doing.",
     what: "Everything the fleet is doing or waiting on, as an office (one room per machine) or a board with five columns.",
     useFor: ["Seeing what is running and on which machine", "Settling what waits on you: approvals, reviews, permission prompts", "Stopping or starting work from one place"],
     steps: [{ title: "Use it", items: ["**Office**: click a bot to see what it is and settle it.", "**Board**: the buttons on each card do the same as on that item's own page.", "Search, or pick a machine, to narrow the board."] }],
@@ -487,6 +494,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     guide: ["hub-board-agents"],
   },
   "/agents": {
+    simple: "An agent is a helper with a standing job, like \"every morning, read new issues and list the urgent ones\".\n\nYou give it a **name**, a **persona** (who it is and how it works), its **task**, which **AI tool** and **computer** it uses (*Auto* picks the best one at the time), and an optional **schedule**.\n\n**What it may use** are its permissions: read files, run commands, use the web, change files. Untick one and, with Claude Code, that tool is really taken away, not just discouraged.\n\n**Run** starts it now. A scheduled agent runs by itself at its time, unless the fleet is paused. A persona can be saved as a note so several agents share it.",
     what: "Your own standing agents: a name, a persona, a task, the tool and machine it runs on, what it may use, and an optional schedule.",
     useFor: ["Work you want done the same way again and again", "A daily or weekly check that reports back"],
     steps: [{ title: "Make one", items: ["**+ New agent**, or **+ Add** on a starter and change anything.", "Machine **Auto** uses the best machine at the time.", "**Run** starts it now; add a note for that run if you like."] }],
@@ -501,6 +509,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     guide: ["hub-board-agents"],
   },
   "/connections": {
+    simple: "Connections answers: is everything plugged in?\n\n**AI sign-ins, by machine**: which computer is signed in to Claude, ChatGPT, Gemini or Abacus. *Not signed in* means that computer can't do that kind of work.\n\n**Accounts**: each login listed once with the computers using it. Give each a name (like \"Personal Max\") so you can keep work on one of them.\n\n**Services**: your notes folder (the vault), GitHub, Telegram, LevelUp and the Work home. **Test** tries each one for real, right now, without changing anything.\n\n**Subscriptions**: what you pay for each plan and when it renews, for your own records.",
     what: "Every AI sign-in by machine, the services the fleet uses, extra models, and what your subscriptions cost.",
     useFor: ["Seeing which machine isn't signed in to which tool", "Checking a service is connected", "Tracking what you pay and when it renews"],
     steps: [{ title: "Accounts", items: ["Each login of Claude, ChatGPT, Gemini or Abacus is listed once with the machines signed in to it.", "Type over a login's name to rename it (for example “Personal Max”, “LSI Team”); it saves when you click away.", "Use that name to keep work on one login: Work → Keep Work on, a run's Keep on, the Hub's Agent mode, or an agent."] }],
@@ -508,6 +517,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     guide: ["hub-board-agents"],
   },
   "/levelup": {
+    simple: "This page is the bridge between your planner (LevelUp) and your robots.\n\nIn LevelUp you pick a task and choose **Hand off → Send to the Fleet**. It shows up here with a **plan**: which computer will do it, in which folder, and whether it may change files.\n\nNothing starts until you press **Approve** (here or in LevelUp). When it's done the result comes back for you to **Accept**, or to send back with a note saying what to change.\n\nEach hand-off carries an **area** (a client or Personal). The client's **work folder** decides where it may change files; without one, the robot only writes you an answer.",
     what: "The hand-offs from LevelUp, your planning app: connect, approve plans, follow the work, review results.",
     useFor: ["Approving what you delegated from LevelUp", "Seeing what the fleet did for each client or personal goal"],
     steps: [{ title: "Use it", items: ["Connect once with a key made in LevelUp (Fleet → Make a key).", "**Approve** a plan to let it start; **Accept** a result when it is right.", "Send something back with a note from LevelUp."] }],
