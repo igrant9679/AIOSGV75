@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 // Tests lib/outputsRules.ts: which files a finished job's outputs include, and where they go. Run: node scripts/test-outputs.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { pickFiles, outputFolder, safeName, safeRel, cleanLimits } = await import(pathToFileURL(path.join(here, "..", "lib", "outputsRules.ts")).href);
+const { pickFiles, outputFolder, safeName, safeRel, cleanLimits, docFiles } = await import(pathToFileURL(path.join(here, "..", "lib", "outputsRules.ts")).href);
 
 const W = (s) => s.split("/").join(String.fromCharCode(92)); // Windows paths
 const cwd = W("C:/Users/Admin/meyousocial");
@@ -28,4 +28,7 @@ assert.deepEqual(cleanLimits({ files: 100, fileMB: 50, totalMB: 200 }), { files:
 assert.deepEqual(cleanLimits({ files: 9999, fileMB: -3, totalMB: 2 }), { files: 500, fileBytes: 8 * MB, totalBytes: 8 * MB }, "kept in bounds; a job allows at least one whole file");
 assert.equal(pickFiles(["C:/p/a.md", "C:/p/b.md", "C:/p/c.md"], "C:/p", 2).length, 2, "the owner's file limit");
 console.log("ok - the limits are the owner's, kept within bounds");
-console.log("3 tests passed");
+const docs = docFiles(["C:/Users/i/proj/report.md", "C:/Users/i/proj/src/app.ts", "C:/Users/i/proj/CLAUDE.md", "C:/Users/i/Desktop/deck.pptx", "D:/Vault/Agentic OS/Memory.md", "C:/Users/i/.claude/plans/x.md", "C:/Users/i/proj/node_modules/a/README.md", "D:/Other/notes.pdf"], "C:/Users/i/proj", "C:/Users/i", ["D:/Vault"]);
+assert.deepEqual(docs.map((d) => d.rel), ["report.md", "Desktop/deck.pptx", "Other/notes.pdf"], "documents only: no code, no instruction files, no vault, no Claude folders, no dependencies");
+console.log("ok - the first run copies documents, never code");
+console.log("4 tests passed");

@@ -71,3 +71,33 @@ export function safeRel(rel: string): string | null {
   if (!parts.length || parts.length > 12 || parts.some((p) => p === ".." || p === ".")) return null;
   return parts.map((p) => safeName(p, 120)).join("/");
 }
+
+/** Documents, not code: what the first run copies from past sessions. */
+export const DOC_EXT = /\.(md|markdown|txt|rtf|docx?|odt|pdf|pptx?|key|xlsx?|csv|html?|png|jpe?g|gif|webp|svg|mp4|mov|mp3|wav)$/i;
+const NOT_DOCS = /(^|[\/])(CLAUDE|AGENTS|MEMORY|GEMINI)\.md$|(^|[\/])\.(claude|codex|git|github|vscode|cursor)([\/]|$)/i;
+
+/**
+ * The documents among the files a session wrote, wherever on the machine (a session in the home folder writes
+ * all over it): never under the skipped folders (the vault, the outputs folder itself, Claude's own folders),
+ * never code, dependencies or the agents' own instruction files. `rel` keeps where it came from readable:
+ * relative to the session's folder when inside it, else to the home folder, else the path without its drive.
+ */
+export function docFiles(written: string[], cwd: string, home: string, skipRoots: string[], maxFiles = OUT_LIMITS.files): { abs: string; rel: string }[] {
+  const norm = (s: string) => String(s ?? "").replace(/\\/g, "/").replace(/\/+$/, "");
+  const under =(p: string, root: string) => !!root && p.toLowerCase().startsWith(`${norm(root).toLowerCase()}/`);
+  const base = cwd && cwd !== "~" ? norm(cwd) : "";
+  const h = norm(home);
+  const out: { abs: string; rel: string }[] = [];
+  const seen = new Set<string>();
+  for (const w of written) {
+    const n = norm(w);
+    if (!/^([a-z]:)?\//i.test(n) || !DOC_EXT.test(n) || NOT_DOCS.test(n) || SKIP.test(n) || skipRoots.some((r) => under(n, r))) continue;
+    const rel = base && under(n, base) ? n.slice(base.length + 1) : under(n, h) ? n.slice(h.length + 1) : n.replace(/^[a-z]:\//i, "").replace(/^\//, "");
+    if (!rel || rel.split("/").some((seg) => seg === ".." || seg === ".")) continue;
+    if (seen.has(n.toLowerCase())) continue;
+    seen.add(n.toLowerCase());
+    out.push({ abs: n, rel });
+    if (out.length >= maxFiles) break;
+  }
+  return out;
+}

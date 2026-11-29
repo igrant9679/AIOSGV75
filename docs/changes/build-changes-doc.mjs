@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "27 November 2026",
-  version: "3.20",
+  version: "3.21",
 };
 
 const SUMMARY = [
@@ -59,6 +59,7 @@ const SECTIONS = [
       { name: "LevelUp: a Studio look and a redrawn Fleet panel", date: "28 Nov", what: "LevelUp (build 296, live) has a Studio look that matches Mission Control: one violet accent, the same typeface, flat panels, a quiet menu, plain page titles, in light and dark. It is a switch (LevelUp Settings, Appearance, Studio look), off unless you turn it on. LevelUp's Fleet panel now shows four numbers, tabs, and what is waiting on you grouped by repository with search and the next step for each item. LevelUp is connected: Mission Control on Legion7 checks in." },
       { name: "One Abacus login on two machines counts as one account", date: "28 Nov", what: "Raider18 and Legion7 showed as two Abacus accounts although both use the same login. Mission Control now identifies the Abacus account by the login itself, so they count as one under Connections and for pinning." },
       { name: "Asked about open sessions, Daedalus counts the idle ones too", date: "28 Nov", what: "Asked whether any sessions were active, Daedalus said one when five were open: it only counted sessions in the middle of a reply. It now answers from the same live list the Live sessions page shows, and says how many are working, waiting on you and idle, on which machine, and how long since each was last active. This applies to Talos on Telegram and JARVIS as well." },
+      { name: "Fleet Outputs: first run of the last 80 days", date: "29 Nov", what: "Fleet Outputs (in the Working Files Idris SharePoint library) is set up and found by every machine at its own path. A first run copies, never moves, the documents your Claude sessions wrote in the last 80 days on every machine (Markdown, Word, PDF, slides, spreadsheets, HTML, images; never code) into a folder per session under its client or project. Your own folders are used, LSI-Media included. Claude keeps conversation transcripts for about 30 days by default, so older sessions may have nothing left to copy." },
       { name: "Project outputs in one SharePoint folder; Help in plain words", date: "29 Nov", what: "Everything the fleet makes for you can now be copied to one folder in your synced SharePoint library: each finished Work task, LevelUp hand-off, agent and Hub agent job gets a dated folder under its client or project, with what was asked, the answer and the files it made. Each machine writes into its own synced copy, so SharePoint brings it to all of them. Set it in Work (or Fleet) → Project outputs, where you can also change how many files and how large one job may copy (40 files, 8 MB each, 40 MB a job to start). The Help panel also has an In plain words section for Work, the Hub, the Board, Fleet, Connections, Agents and LevelUp." },
       { name: "A client's hand-off stays in that client's folders; failed items can be dismissed", date: "29 Nov", what: "An LSI Media hand-off ran, with file edits, in the MeYouSocial repository because its notes mentioned it. A repository that belongs to another area is no longer used: the hand-off goes to its own area's work folder, or is answered in writing, and the plan says why. Failed items on the Board and in the Claude app panel now have a Dismiss button; the three stale ones were cleared. LevelUp build 297 fixed a dark layer that stayed over the screen after Send to the Fleet." },
       { name: "The rest of the YouTube-video list", date: "28 Nov", what: "The smaller pieces left from the Agent OS video are built. The Hub's Agent mode moves on to the next machine when the chosen one isn't signed in. Agents have separate switches for Read files, Run commands, Web and Change files; with Claude Code these are real limits (tested: with reading switched off, Claude said it could not read). A persona can be kept as a note in the vault and shared by several agents. Connections has a Test button per service (all five passed). The menu has a Settings & help group at the bottom. In the office view, a task's bot walks from the inbox to its desk." },
@@ -197,6 +198,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "29 Nov 2026", change: "3.21: Fleet Outputs set; first run copies the last 80 days' documents." },
   { date: "29 Nov 2026", change: "3.20: project outputs in one SharePoint folder; In plain words help." },
   { date: "29 Nov 2026", change: "3.19: hand-offs stay in their client's folders; Dismiss for failed items." },
   { date: "28 Nov 2026", change: "3.18: Hub retry, agent tool limits, persona notes, Connections tests, Settings & help menu group, walking bots." },

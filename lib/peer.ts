@@ -241,6 +241,21 @@ async function routes(): Promise<Record<string, Handler>> {
       await logRemote({ ...entry, outcome: "accepted" });
       return { ok: true, label: cfg.label || os.hostname() };
     },
+    // Project outputs, the first run (rule 60): another machine asks this one to copy its own recent documents
+    // into the shared outputs folder. Names no files: this machine picks them from its own sessions. Started in
+    // the background; the outcome is GET /api/outputs here.
+    "POST /peer/outputs-backfill": async (_q, body, from) => {
+      const s = await gate();
+      const days = Math.min(365, Math.max(1, Math.round(Number((body as { days?: number })?.days) || 30)));
+      const entry = { id: `outfill-${Date.now().toString(36)}`, dir: "in" as const, host: os.hostname(), hostLabel: cfg.label || os.hostname(), from: from || "unknown", kind: "work" as const, via: "lan" as const, what: `Copy the last ${days} days' documents to the outputs folder` };
+      if (s.remoteReplies !== "edit") {
+        await logRemote({ ...entry, outcome: "refused", reason: "changes from the fleet aren't allowed here" });
+        throw Object.assign(new Error(`${cfg.label || os.hostname()} doesn't allow changes from your other machines.`), { status: 403 });
+      }
+      await logRemote({ ...entry, outcome: "accepted" });
+      void (await import("./outputsBackfill")).backfillOutputs(days).catch(() => {});
+      return { started: true };
+    },
     "GET /peer/github-report": async () => {
       await gate();
       return { report: await (await import("./githubReport")).readGithubReport() };

@@ -607,7 +607,12 @@ pm: it works in Claude Code's
     file, 1-5000 MB a job; over-limit files are named in the README as not copied) (lib/outputsRules.ts, scripts/test-outputs.mjs). Into
     <folder>/<job.project: the client for a hand-off, the repository for a Work task, the agent's name>/
     <date time> <title>/. Other tools' files aren't known, so only their answer is copied. Project runs and
-    Tools results are not copied yet.
+    Tools results are not copied yet. The FIRST RUN (lib/outputsBackfill.ts; Project outputs → Copy the last 80
+    days' documents; POST /api/outputs backfill-all → each machine's POST /peer/outputs-backfill) copies, never
+    moves, the DOCUMENTS (`docFiles`: md, docx, pdf, pptx, xlsx, csv, html, images, media; no code, no agent
+    instruction files, nothing under the vault, the outputs folder, ~/.claude or AppData) that each machine's own
+    Claude sessions wrote, read from their transcripts' Write/Edit calls; one folder per session under its
+    client (name match) or project; each session once (data/outputs-backfill.json). A request names no files.
 
 ## Dev cycle (production server auto-starts at login)
 

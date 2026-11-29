@@ -7,7 +7,7 @@ import { ago } from "./common";
 
 /** Project outputs (rule 60): the one SharePoint folder where every machine copies what the fleet produces. */
 
-type View = { config: { enabled: boolean; rel: string; limits: { files: number; fileMB: number; totalMB: number } } | null; here: string | null; check: { ok: boolean; detail: string } | null; recent: { at: number; title: string; folder: string; files: number }[]; error?: string };
+type View = { backfill?: { running: boolean; startedAt: number; finishedAt?: number; copied: number; files: number; error?: string } | null; config: { enabled: boolean; rel: string; limits: { files: number; fileMB: number; totalMB: number } } | null; here: string | null; check: { ok: boolean; detail: string } | null; recent: { at: number; title: string; folder: string; files: number }[]; error?: string };
 const field = "rounded-md border border-line bg-transparent px-2 py-1 font-mono text-[11px] text-ink outline-none";
 
 export default function OutputsPanel() {
@@ -85,6 +85,19 @@ export default function OutputsPanel() {
             <SmallButton disabled={busy || !lim} onClick={() => void post({ action: "limits", ...lim }, (r) => { setLim(null); const l = (r.config as View["config"])?.limits; return l ? `Saved for every machine: up to ${l.files} files, ${l.fileMB} MB each, ${l.totalMB} MB per job. Anything over is listed in the job's README as not copied.` : "Saved."; })}>
               Save limits
             </SmallButton>
+          </div>
+        )}
+        {v?.config?.enabled && (
+          <div className="flex flex-wrap items-center gap-2 font-mono text-[10px]">
+            <SmallButton disabled={busy || v.backfill?.running} title="Copies (never moves) the documents your Claude sessions wrote lately on every machine: Markdown, Word, PDF, slides, spreadsheets, HTML and images. Code is skipped. Each session is copied once, so it is safe to run again." onClick={() => void post({ action: "backfill-all", days: 80 }, (r) => `Started on ${(r.started as string[]).join(", ")}.${(r.failed as string[])?.length ? ` Not reached: ${(r.failed as string[]).join("; ")}` : ""}`)}>
+              Copy the last 80 days' documents (every machine)
+            </SmallButton>
+            {v.backfill && (
+              <span>
+                {v.backfill.running ? "Copying here now…" : `Last run here ${ago(v.backfill.finishedAt ?? v.backfill.startedAt)} ago`}: {v.backfill.copied} session{v.backfill.copied === 1 ? "" : "s"}, {v.backfill.files} file{v.backfill.files === 1 ? "" : "s"}
+                {v.backfill.error ? ` · ${v.backfill.error}` : ""}
+              </span>
+            )}
           </div>
         )}
         {v?.recent?.length ? (
