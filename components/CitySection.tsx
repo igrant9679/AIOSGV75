@@ -65,6 +65,32 @@ export default function CitySection() {
     setTimeout(load, 600);
   };
 
+  // "Dismiss all" for a column: only what the list shows now (search and machine filter apply), after a second click
+  const [askAll, setAskAll] = useState<BoardState | null>(null);
+  const dismissAll = async (list: BoardItem[]) => {
+    const work: string[] = [];
+    const board: string[] = [];
+    for (const i of list) {
+      const a = i.actions?.find((x) => x.label === "Dismiss");
+      if (!a) continue;
+      if (a.path === "/api/work" && typeof a.body.id === "string") work.push(a.body.id);
+      else if (a.path === "/api/board" && Array.isArray(a.body.ids)) board.push(...(a.body.ids as string[]));
+    }
+    setAskAll(null);
+    setBusy("dismiss-all");
+    setMsg(null);
+    try {
+      const post = (path: string, body: object) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
+      const rs = await Promise.all([work.length ? post("/api/work", { action: "update-many", ids: work, status: "dismissed" }) : null, board.length ? post("/api/board", { action: "dismiss", ids: board }) : null]);
+      const err = rs.find((r) => r?.error)?.error;
+      setMsg(err ? { text: `Dismiss all: ${err}`, bad: true } : { text: `Dismissed ${work.length + board.length}.${work.length ? " Work tasks come back with Work → show dismissed." : ""}` });
+    } catch (e) {
+      setMsg({ text: (e as Error).message, bad: true });
+    }
+    setBusy(null);
+    setTimeout(load, 600);
+  };
+
   const items = useMemo(() => (board?.items ?? []).filter((i) => (!machine || i.machine === machine) && (!q || `${i.title} ${i.kindLabel} ${i.machine ?? ""} ${i.engine ?? ""} ${i.area ?? ""}`.toLowerCase().includes(q.toLowerCase()))), [board, q, machine]);
   const c = board?.counts ?? { waiting: 0, pending: 0, running: 0, done: 0, failed: 0 };
   const selected = board?.items.find((i) => i.id === sel) ?? null;
@@ -115,12 +141,25 @@ export default function CitySection() {
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
             {STATES.map((s) => {
               const list = items.filter((i) => i.state === s.key).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+              const canGo = list.filter((i) => i.actions?.some((a) => a.label === "Dismiss"));
               return (
                 <div key={s.key} className="panel flex max-h-[72vh] flex-col gap-2 overflow-y-auto p-3">
                   <p className="flex items-center gap-2 text-[13px] font-semibold text-ink">
                     <span className="inline-block h-2 w-2 rounded-full" style={{ background: s.color }} /> {s.label} <span className="ml-auto text-ink-faint">{list.length}</span>
                   </p>
                   <p className="text-[11px] text-ink-faint">{s.hint}</p>
+                  {canGo.length > 1 &&
+                    (askAll === s.key ? (
+                      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line p-2 text-[11px] text-ink-dim">
+                        Dismiss {canGo.length}{q || machine ? " (the ones shown)" : ""}?
+                        <button type="button" className="rounded-md border border-line px-2 py-0.5 text-ink" disabled={busy === "dismiss-all"} onClick={() => void dismissAll(canGo)}>Yes, dismiss</button>
+                        <button type="button" className="rounded-md px-2 py-0.5 text-ink-faint" onClick={() => setAskAll(null)}>No</button>
+                      </div>
+                    ) : (
+                      <button type="button" className="self-start rounded-md border border-line px-2 py-0.5 text-[11px] text-ink-dim hover:text-ink" onClick={() => setAskAll(s.key)} title="Search first to dismiss only some">
+                        Dismiss all {canGo.length}{q || machine ? " shown" : ""}
+                      </button>
+                    ))}
                   {list.slice(0, 60).map((i) => (
                     <Card key={i.id} item={i} act={act} busy={busy} />
                   ))}

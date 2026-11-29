@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "29 November 2026",
-  version: "3.23",
+  version: "3.24",
 };
 
 const SUMMARY = [
@@ -59,6 +59,7 @@ const SECTIONS = [
       { name: "LevelUp: a Studio look and a redrawn Fleet panel", date: "28 Nov", what: "LevelUp (build 296, live) has a Studio look that matches Mission Control: one violet accent, the same typeface, flat panels, a quiet menu, plain page titles, in light and dark. It is a switch (LevelUp Settings, Appearance, Studio look), off unless you turn it on. LevelUp's Fleet panel now shows four numbers, tabs, and what is waiting on you grouped by repository with search and the next step for each item. LevelUp is connected: Mission Control on Legion7 checks in." },
       { name: "One Abacus login on two machines counts as one account", date: "28 Nov", what: "Raider18 and Legion7 showed as two Abacus accounts although both use the same login. Mission Control now identifies the Abacus account by the login itself, so they count as one under Connections and for pinning." },
       { name: "Asked about open sessions, Daedalus counts the idle ones too", date: "28 Nov", what: "Asked whether any sessions were active, Daedalus said one when five were open: it only counted sessions in the middle of a reply. It now answers from the same live list the Live sessions page shows, and says how many are working, waiting on you and idle, on which machine, and how long since each was last active. This applies to Talos on Telegram and JARVIS as well." },
+      { name: "Dismiss old items on the Board, one at a time or all at once", date: "29 Nov", what: "Work tasks waiting to start (most were old usip items marked DEFERRED) or waiting for review now have a Dismiss button on the Board and in the Claude app panel. Dismiss all at the top of the Pending and Failed columns clears every item shown, after a second click; search first to clear only some. Dismissed Work tasks stay dismissed through GitHub re-syncs, and Work → show dismissed brings one back." },
       { name: "Raider18 can stay off; scheduled reports get 10 minutes", date: "29 Nov", what: "Everything that has to run while Raider18 is off now runs on Legion7: its own daily GitHub report and the nightly vault backup (Legion7 is signed in to GitHub and made a test copy), and the two repositories that lived only on Raider18 (communityforce-marine, createup) are cloned there, so Work tasks for them don't wait. Legion7 also has the local gpt-oss model, Grok and the Gemini CLI, and WINAI5 has the smaller qwen3:8b model; both lend their model to the fleet for small routine tasks. The LSI Monday Status report had failed with \"timed out\": the same report took 19 seconds one week and over 5 minutes the next. Scheduled reports may now take 10 minutes; a run today was delivered to Telegram." },
       { name: "Outputs filed by client; nightly vault backup to GitHub", date: "29 Nov", what: "Results in Fleet Outputs whose title names one client (LSI Media, CommunityForce, MeYouSocial) now go in that client's folder even when the work was done in another project, and a Work task goes under its repository's client, named after the task; three LSI Media items already there were moved. Your shared brain (the Obsidian vault) is now copied every night to a private GitHub repository, so any note can be brought back from its history: Fleet → Vault backup. The machines' keys and tokens are never copied, and any file that looks like it holds a key is held back and named." },
       { name: "Fleet Outputs: first run of the last 80 days", date: "29 Nov", what: "Fleet Outputs (in the Working Files Idris SharePoint library) is set up and found by every machine at its own path. A first run copies, never moves, the documents your Claude sessions wrote in the last 80 days on every machine (Markdown, Word, PDF, slides, spreadsheets, HTML, images; never code) into a folder per session under its client or project. Your own folders are used, LSI-Media included. Claude keeps conversation transcripts for about 30 days by default, so older sessions may have nothing left to copy." },
@@ -201,6 +202,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "29 Nov 2026", change: "3.24: Dismiss and Dismiss all on the Board." },
   { date: "29 Nov 2026", change: "3.23: Raider18 duties on Legion7; local models on Legion7 and WINAI5; scheduled reports get 10 minutes." },
   { date: "29 Nov 2026", change: "3.22: outputs filed by client; nightly private GitHub backup of the vault." },
   { date: "29 Nov 2026", change: "3.21: Fleet Outputs set; first run copies the last 80 days' documents." },

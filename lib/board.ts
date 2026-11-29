@@ -14,6 +14,9 @@ import { vaultAvailable, vaultInfo } from "./vault";
 
 type Any = any;
 
+/** A Work task the owner no longer wants: Work's own "dismissed" (Work → show dismissed brings it back). */
+const workDismiss = (id: string): BoardAction => ({ label: "Dismiss", method: "POST", path: "/api/work", body: { action: "update", id, status: "dismissed" } });
+
 // ─── dismissed failures: a failed item the owner has seen leaves the board on every machine ───
 const dismissedFile = () => path.join(vaultInfo().base, "Cluster", "board-dismissed.json");
 const DISMISS_KEEP_MS = 14 * 24 * 3600e3;
@@ -96,9 +99,9 @@ export async function buildBoard(): Promise<Board> {
     for (const t of w.levelupWaitingApproval ?? [])
       items.push({ id: `work:${t.id}`, kind: "levelup", kindLabel: "LevelUp hand-off", title: t.title, detail: `Plan: ${t.who}. Approve to start it.`, state: "waiting", machine: machineOf(t.who), engine: engineOf(t.who), area: t.area, href: "/work", actions: [{ label: "Approve", style: "primary", method: "POST", path: "/api/work", body: { action: "approve", id: t.id } }] });
     for (const t of w.review ?? [])
-      items.push({ id: `work:${t.id}`, kind: t.source === "levelup" ? "levelup" : "work", kindLabel: t.source === "levelup" ? "LevelUp hand-off" : "Work task", title: t.title, detail: `${t.who} finished: review the result${t.source === "levelup" ? " (accept or send back in LevelUp, or here)" : ""}.`, state: "waiting", machine: machineOf(t.who), engine: engineOf(t.who), area: t.area, href: "/work", actions: [{ label: "Accept", style: "primary", method: "POST", path: "/api/work", body: { action: "update", id: t.id, status: "done" } }] });
+      items.push({ id: `work:${t.id}`, kind: t.source === "levelup" ? "levelup" : "work", kindLabel: t.source === "levelup" ? "LevelUp hand-off" : "Work task", title: t.title, detail: `${t.who} finished: review the result${t.source === "levelup" ? " (accept or send back in LevelUp, or here)" : ""}.`, state: "waiting", machine: machineOf(t.who), engine: engineOf(t.who), area: t.area, href: "/work", actions: [{ label: "Accept", style: "primary", method: "POST", path: "/api/work", body: { action: "update", id: t.id, status: "done" } }, workDismiss(t.id)] });
     for (const t of w.doing ?? []) items.push({ id: `work:${t.id}`, kind: t.source === "levelup" ? "levelup" : "work", kindLabel: t.source === "levelup" ? "LevelUp hand-off" : "Work task", title: t.title, detail: t.repo && t.repo !== "levelup" ? t.repo : undefined, state: "running", machine: machineOf(t.who), engine: engineOf(t.who), area: t.area, href: "/work" });
-    for (const t of w.fleetReady ?? []) items.push({ id: `work:${t.id}`, kind: "work", kindLabel: "Work task", title: t.title, detail: `${t.repo} · assigned, not started`, state: "pending", machine: machineOf(t.who), engine: engineOf(t.who), area: t.area, href: "/work", actions: [{ label: "Start", style: "primary", method: "POST", path: "/api/work", body: { action: "start", id: t.id } }] });
+    for (const t of w.fleetReady ?? []) items.push({ id: `work:${t.id}`, kind: "work", kindLabel: "Work task", title: t.title, detail: `${t.repo} · assigned, not started`, state: "pending", machine: machineOf(t.who), engine: engineOf(t.who), area: t.area, href: "/work", actions: [{ label: "Start", style: "primary", method: "POST", path: "/api/work", body: { action: "start", id: t.id } }, workDismiss(t.id)] });
   }
 
   for (const a of snap.approvals ?? [])

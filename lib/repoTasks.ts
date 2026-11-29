@@ -469,6 +469,22 @@ export async function updateTask(id: string, patch: { assignee?: Assignee; statu
   });
 }
 
+/** Set one status on many tasks at once (the Board's "Dismiss all"); ids not in the list are skipped. */
+export async function updateMany(ids: string[], status: TaskStatus): Promise<{ changed: number }> {
+  const want = new Set(ids.slice(0, 1000));
+  return mutate((tasks) => {
+    let changed = 0;
+    for (const t of tasks) {
+      if (!want.has(t.id) || t.status === status) continue;
+      note(t, `${t.status} → ${status}`);
+      t.status = status;
+      t.updatedAt = Date.now();
+      changed++;
+    }
+    return { changed };
+  });
+}
+
 // ─── starting work ───
 
 function taskPrompt(t: RepoTask, stale?: string): string {

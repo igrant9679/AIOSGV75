@@ -1,4 +1,4 @@
-import { autoAssign, placesForPage, readTasks, readWorkSettings, saveWorkSettings, smartAssign, startAllAssigned, startTask, syncTasksFromReport, updateTask, type Assignee, type TaskStatus } from "@/lib/repoTasks";
+import { autoAssign, placesForPage, readTasks, readWorkSettings, saveWorkSettings, smartAssign, startAllAssigned, startTask, syncTasksFromReport, updateTask, updateMany, type Assignee, type TaskStatus } from "@/lib/repoTasks";
 import { readTeam } from "@/lib/team";
 import { approveLevelupTask, connectLevelup, disconnectLevelup, levelupForPage, levelupTick, saveAreas } from "@/lib/levelup";
 import os from "os";
@@ -35,6 +35,7 @@ export const maxDuration = 120;
  * POST { action: "auto-assign" }              assign open tasks by rules
  * POST { action: "smart-assign" }             ask Claude (no tools) about the unclear ones
  * POST { action: "update", id, assignee?, status?, access?, notes? }
+ * POST { action: "update-many", ids, status }   e.g. dismiss many tasks at once (the Board's Dismiss all)
  * POST { action: "start", id } | { action: "start-all" }
  * POST { action: "settings", autoAssign?, autoStart?, accounts? }   accounts: { tool: fingerprint } keeps a tool on one login ({} = any)
  * LevelUp (lib/levelup.ts, rule 46):
@@ -58,7 +59,7 @@ export async function GET(req: Request) {
 const STATUSES: TaskStatus[] = ["inbox", "todo", "doing", "review", "done", "dismissed"];
 
 export async function POST(req: Request) {
-  let b: { action?: string; id?: string; assignee?: Assignee; status?: string; access?: string; notes?: string; autoAssign?: boolean; autoStart?: boolean; accounts?: Record<string, string>; url?: string; key?: string; repo?: string; area?: string | null; place?: { host: string; hostLabel: string; folder: string; tool: string; agent?: string; agentLabel?: string } | null; clients?: string[] };
+  let b: { action?: string; id?: string; ids?: unknown[]; assignee?: Assignee; status?: string; access?: string; notes?: string; autoAssign?: boolean; autoStart?: boolean; accounts?: Record<string, string>; url?: string; key?: string; repo?: string; area?: string | null; place?: { host: string; hostLabel: string; folder: string; tool: string; agent?: string; agentLabel?: string } | null; clients?: string[] };
   try {
     b = await req.json();
   } catch {
@@ -99,6 +100,11 @@ export async function POST(req: Request) {
         const status = STATUSES.includes(b.status as TaskStatus) ? (b.status as TaskStatus) : undefined;
         const access = b.access === "edit" || b.access === "answer" ? b.access : undefined;
         return Response.json({ task: await updateTask(b.id, { assignee, status, access, notes: typeof b.notes === "string" ? b.notes : undefined }) });
+      }
+      case "update-many": {
+        const ids = Array.isArray(b.ids) ? b.ids.filter((x: unknown): x is string => typeof x === "string") : [];
+        if (!STATUSES.includes(b.status as TaskStatus)) throw new Error("Which status?");
+        return Response.json(await updateMany(ids, b.status as TaskStatus));
       }
       case "start":
         if (!b.id) throw new Error("Which task?");
