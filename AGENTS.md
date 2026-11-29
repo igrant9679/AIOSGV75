@@ -430,7 +430,9 @@ pm: it works in Claude Code's
     watches). Each pass also sends LevelUp the owner's Work items (to do / to review, with their area) for
     its Fleet panel: that is private repository text going to the owner's own LevelUp account, by design.
     Areas: LSI Media, CommunityForce, MeYouSocial (+ more in data/areas.json) and Personal; repositories get
-    theirs from data/areas.json, else an obvious name match (`areaOfRepo`).
+    theirs from data/areas.json, else an obvious name match (`areaOfRepo`). A repository the task names is used
+    only when it isn't another area's (planFor, `repoAreas`): an LSI Media hand-off once ran with edits in the
+    MeYouSocial repository because its notes mentioned it (2026-11-29).
 
 47. **Talos controls everything, through one door, and every change needs the owner's yes.** The owner wants
     full control of the fleet from Telegram, "as if using Mission Control directly", with a Telegram "yes" as

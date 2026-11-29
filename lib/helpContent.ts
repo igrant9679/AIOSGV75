@@ -483,7 +483,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     what: "Everything the fleet is doing or waiting on, as an office (one room per machine) or a board with five columns.",
     useFor: ["Seeing what is running and on which machine", "Settling what waits on you: approvals, reviews, permission prompts", "Stopping or starting work from one place"],
     steps: [{ title: "Use it", items: ["**Office**: click a bot to see what it is and settle it.", "**Board**: the buttons on each card do the same as on that item's own page.", "Search, or pick a machine, to narrow the board."] }],
-    tips: ["Your own to-dos stay in Work: this is the fleet's work.", "On a phone the Board opens as the list; Office is still there and scrolls sideways.", "The same list, with its buttons, is the panel in the Claude app (Fleet → Setup)."],
+    tips: ["**Dismiss** on a failed item takes it off the board on every machine once you've seen it; nothing else changes.", "Your own to-dos stay in Work: this is the fleet's work.", "On a phone the Board opens as the list; Office is still there and scrolls sideways.", "The same list, with its buttons, is the panel in the Claude app (Fleet → Setup)."],
     guide: ["hub-board-agents"],
   },
   "/agents": {

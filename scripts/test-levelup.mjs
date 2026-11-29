@@ -44,6 +44,23 @@ t("plan: a named repository wins, with its best place", () => {
   assert.match(p.summary, /may change files/);
 });
 
+t("plan: a repository of ANOTHER client is not used; the area's own folder (or answer only) instead", () => {
+  const lsi = { area: { type: "client", name: "LSI Media" }, instructions: "Look at what the meyousocial repo does for this" };
+  const repos = [...ctx.repos, "igrant9679/meyousocial"];
+  const places = { ...ctx.places, "igrant9679/meyousocial": [{ ...areaPlace, folder: "C:/meyousocial", label: "Legion7 · Claude Code" }] };
+  const none = R.planFor(item({}, lsi), { ...ctx, repos, places, areaPlaces: {} });
+  assert.equal(none.repo, null);
+  assert.equal(none.place, null, "no LSI Media folder: answer only, not edits in another client's repository");
+  assert.equal(none.access, "answer");
+  assert.match(none.why, /belongs to MeYouSocial, not LSI Media/);
+  const own = R.planFor(item({}, lsi), { ...ctx, repos, places, areaPlaces: { "LSI Media": { ...areaPlace, folder: "D:/LSI" } } });
+  assert.equal(own.place.folder, "D:/LSI", "the area's own work folder");
+  const same = R.planFor(item({}, { ...lsi, area: { type: "client", name: "MeYouSocial" } }), { ...ctx, repos, places, areaPlaces: {} });
+  assert.equal(same.repo, "igrant9679/meyousocial", "a repository of the same client still wins");
+  const chosen = R.planFor(item({}, lsi), { ...ctx, repos, places, areaPlaces: {}, repoAreas: { "igrant9679/meyousocial": "LSI Media" } });
+  assert.equal(chosen.repo, "igrant9679/meyousocial", "the owner's own area choice for a repository counts");
+});
+
 t("plan: else the area's work folder; a machine that doesn't allow edits makes it answer only", () => {
   const p = R.planFor(item(), ctx);
   assert.equal(p.place.folder, "D:/MYS 2026");

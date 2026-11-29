@@ -193,7 +193,7 @@ export async function levelupTick(): Promise<void> {
       try {
         if (step === "propose" || (item.status === "proposed" && item.data.claimedBy === myLabel && task && task.assignedBy === "you" && task.luProposed !== assigneeLabel(task.assignee))) {
           // a new hand-off, or the owner changed who does it here before approving: (re)propose
-          let plan = planFor(item, { repos, places, areaPlaces, pick, myLabel });
+          let plan = planFor(item, { repos, places, areaPlaces, pick, myLabel, repoAreas: areas.repos });
           let assignee = assigneeOf(plan.place, myLabel);
           if (task && task.assignedBy === "you" && item.status === "proposed") {
             assignee = task.assignee;

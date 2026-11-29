@@ -75,12 +75,19 @@ export interface Plan {
  * folder the owner set for the area, else this machine's home folder, ANSWER ONLY (with no folder chosen
  * it must not change files anywhere).
  */
-export function planFor(item: LuItem, o: { repos: string[]; places: Record<string, PlanPlace[]>; areaPlaces: Record<string, PlanPlace>; pick: (ps: PlanPlace[]) => PlanPlace | null; myLabel: string }): Plan {
+export function planFor(item: LuItem, o: { repos: string[]; places: Record<string, PlanPlace[]>; areaPlaces: Record<string, PlanPlace>; pick: (ps: PlanPlace[]) => PlanPlace | null; myLabel: string; /** the owner's own repository → area choices (data/areas.json) */ repoAreas?: Record<string, string> }): Plan {
   const text = [item.title, item.data.instructions ?? "", item.data.snapshot?.notes ?? "", item.data.snapshot?.projectName ?? ""].join("\n");
   const wantEdit = item.data.access !== "answer";
   const areaName = item.data.area?.name ?? "";
-  const repo = repoMentioned(text, o.repos);
+  const named = repoMentioned(text, o.repos);
+  // A repository that belongs to ANOTHER area is not where this work goes: an LSI Media task once ran, with
+  // file edits, in the MeYouSocial repository because its notes mentioned it (2026-11-29). Same area, or a
+  // repository with no area, or a task with no area: the repository still wins.
+  const namedArea = named ? areaOfRepo(named, o.repoAreas ?? {}) : null;
+  const otherArea = !!(named && areaName && namedArea && namedArea !== areaName);
+  const repo = otherArea ? null : named;
   const kind = item.data.kind === "project" ? "the project" : "it";
+  const aside = otherArea ? ` (it mentions ${named}, but that belongs to ${namedArea}, not ${areaName})` : "";
   if (repo) {
     const best = o.pick(o.places[repo.toLowerCase()] ?? o.places[repo] ?? []);
     if (best) {
@@ -91,13 +98,13 @@ export function planFor(item: LuItem, o: { repos: string[]; places: Record<strin
   const ap = areaName ? o.areaPlaces[areaName] : undefined;
   if (ap) {
     const access = wantEdit && ap.edit ? "edit" : "answer";
-    return { place: ap, repo: null, access, why: `the work folder set for ${areaName}`, summary: `${ap.label} works on ${kind} in the ${areaName} work folder (${ap.folder})${access === "edit" ? ", and may change files there" : ", answer only"}.` };
+    return { place: ap, repo: null, access, why: `the work folder set for ${areaName}${aside}`, summary: `${ap.label} works on ${kind} in the ${areaName} work folder (${ap.folder})${access === "edit" ? ", and may change files there" : ", answer only"}.` };
   }
   return {
     place: null,
     repo: null,
     access: "answer",
-    why: areaName ? `no work folder is set for ${areaName}` : "no area or repository to place it by",
+    why: areaName ? `no work folder is set for ${areaName}${aside}` : "no area or repository to place it by",
     summary: `Claude Code on ${o.myLabel} answers ${kind === "it" ? "it" : "the project"} in writing (no files changed)${wantEdit ? `: to let it change files, set a work folder for ${areaName || "this area"} in Mission Control → Work → Areas, or name the repository in the instructions` : ""}.`,
   };
 }
