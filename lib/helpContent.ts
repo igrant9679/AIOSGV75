@@ -26,55 +26,85 @@ export const HELP_INTRO = `**Mission Control is one control panel for all your A
 
 Underneath is a shared **brain**: a folder of notes (your Obsidian vault, synced by OneDrive) that every AI reads before it answers and writes to as it works. That is why an AI you talk to today knows what another one did yesterday, on another machine.
 
-You don't need to learn every page. Most days you use four or five of them.`;
+You don't need to learn every page. Most days you use four or five of them: the **Hub** to ask or tell it something, the **Board** to see what needs you, **Work** for your tasks, and **Projects** to pick a conversation back up.
+
+You can reach it from four places: this app on any of your computers, the **web front** in any browser or on your phone, the **panel in the Claude app**, and **Talos** on Telegram. They all show the same fleet.`;
 
 /** The handful of things most people actually do, in the order worth learning them. */
 export const START_HERE: { title: string; body: string; href: string; cta: string }[] = [
   {
-    title: "1. Check what needs you",
-    body: "The Command page is the home screen: anything waiting for your answer, what is running now, what finished today, and a health check that tells you if something has quietly stopped working (and how to fix it).",
-    href: "/command",
-    cta: "Open Command",
+    title: "1. Ask or tell it something: the Hub",
+    body: "The Hub is the home page: one box. Ask what is running, tell it to start something, or just chat. **Auto** decides whether your words are a question about the fleet, a job for an agent on a machine, or a chat, and tells you which before it sends. Anything that would change something comes back as a card with **Yes, run it** and **Cancel**.",
+    href: "/",
+    cta: "Open the Hub",
   },
   {
-    title: "2. Ask an AI something",
-    body: "Open **Auto** and type, the way you would in ChatGPT. Auto picks the cheapest AI that can do the job well and tells you who answered. Want a specific one? Open **Claude**, **Hermes** or any agent in the sidebar.",
-    href: "/auto",
-    cta: "Chat with Auto",
+    title: "2. See what needs you: the Board",
+    body: "Everything the fleet is doing or waiting on, in five columns: waiting on you, pending, running, done, failed. Each card has the buttons to settle it (Approve, Accept, Start, Stop). **Office** shows the same work as bots in one room per computer.",
+    href: "/city",
+    cta: "Open the Board",
   },
   {
-    title: "3. Hand over a whole project",
-    body: "On **Runs**, describe a bigger job in plain words. It is broken into tasks, you approve the plan, and real AI sessions do the work, check each other and hand you a finished delivery. Cheap or free models do the easy parts; Claude does the hard ones.",
+    title: "3. Your tasks across every project: Work",
+    body: "Work collects the to-dos your repositories mention and what GitHub says needs you. Each is yours, a teammate's, or a machine's. **Start** hands a task to its AI; the result comes back under Review for you to accept.",
+    href: "/work",
+    cta: "Open Work",
+  },
+  {
+    title: "4. Plan in LevelUp, hand off to the fleet",
+    body: "In LevelUp, open a task and choose **Hand off → Send to the Fleet**. Mission Control proposes who does it and where; nothing runs until you approve. File each by client (LSI Media, CommunityForce, MeYouSocial) or Personal.",
+    href: "/levelup",
+    cta: "Open LevelUp",
+  },
+  {
+    title: "5. Work you repeat: Agents and Tools",
+    body: "An **agent** is a saved job: a name, what to do, which tool and machine, and an optional schedule. A **tool** is a short form that produces a finished piece of writing (a proposal, an email, a brief), or runs one of your Claude skills.",
+    href: "/agents",
+    cta: "Open Agents",
+  },
+  {
+    title: "6. Hand over a whole project: Runs",
+    body: "Describe a bigger job in plain words. It is broken into tasks, you approve the plan, and real AI sessions do the work, check each other and hand you a finished delivery. Cheap or free models do the easy parts; Claude does the hard ones.",
     href: "/runs",
     cta: "Start a run",
   },
   {
-    title: "4. Pick up where you left off",
-    body: "**Projects** lists every Claude Code, Codex and Hermes session from every computer, grouped by project. Click one to read the whole conversation and reply to it right there.",
+    title: "7. Pick up where you left off: Projects",
+    body: "Every Claude Code, Codex, Hermes and Abacus session from every computer, grouped by project. Click one to read the whole conversation and reply to it right there.",
     href: "/projects",
     cta: "Open Projects",
   },
   {
-    title: "5. Make something happen on its own",
-    body: "On **Missions**, switch the launcher to **On a schedule** to run a prompt every morning, weekday or week (a Monday status report to your phone, say). The **Schedule** page shows everything that will run and when.",
-    href: "/missions",
-    cta: "Open Missions",
-  },
-  {
-    title: "6. See your computers",
-    body: "**Fleet** shows each computer, its AI subscriptions and how much of them is used, and whether the computers can reach each other.",
+    title: "8. Your computers and sign-ins: Fleet and Connections",
+    body: "**Fleet** shows each computer, its plan usage, versions and settings. **Connections** shows which AI is signed in on which computer, and lets you name each login so work can be kept on one account.",
     href: "/fleet",
     cta: "Open Fleet",
+  },
+  {
+    title: "9. Use it from anywhere",
+    body: "**Phone or any browser:** the web front (Fleet → Web front shows its address; sign in with a passkey). **Inside the Claude app:** the panel beside the chat, and “ask Daedalus …” in any conversation. **Telegram:** ask Talos, and reply yes to its card to make a change.",
+    href: "/fleet",
+    cta: "Set these up in Fleet",
   },
 ];
 
 /** "I want to… → use this page". Several pages overlap; this is the honest chooser. */
 export const WHICH_PAGE: { want: string; page: string; href: string; why: string }[] = [
+  { want: "Ask what is going on, or tell the fleet to do something", page: "Hub", href: "/", why: "One box. It answers from the live state of every machine, and a change needs your yes." },
+  { want: "See everything waiting on me and settle it", page: "Board", href: "/city", why: "Approvals, reviews, permission prompts and failed work in one place, with their buttons." },
+  { want: "Hand a task from one of my repositories to an AI", page: "Work", href: "/work", why: "Assign it to a machine and tool, Start it, and accept the result." },
+  { want: "Delegate something I planned in LevelUp", page: "LevelUp (in LevelUp: Hand off → Send to the Fleet)", href: "/levelup", why: "It arrives here with a proposed plan and waits for your approval." },
+  { want: "Run the same job again and again, or on a schedule", page: "Agents", href: "/agents", why: "A saved prompt plus a place; Run it now or give it a time." },
+  { want: "Get a proposal, email or brief written in a minute", page: "Tools", href: "/tools", why: "Answer a short form; the result is saved to copy or download." },
+  { want: "See which computer is signed in to which AI", page: "Connections", href: "/connections", why: "Every sign-in by machine, each login named, plus what your plans cost." },
+  { want: "Use it from my phone or another browser", page: "Fleet → Web front", href: "/fleet", why: "A web address of your own; your machines call out to it, and you sign in with a passkey." },
+  { want: "See the fleet while I work in the Claude app", page: "Fleet → Setup → Install the Claude app panel", href: "/fleet", why: "A panel beside the chat with what is running, what waits on you, and the buttons." },
+  { want: "Control it by message", page: "Talos on Telegram (Fleet → Talos)", href: "/fleet", why: "Ask anything; a change comes back as a card you answer with yes." },
   { want: "Ask one question, get one answer", page: "Auto (or any agent's page)", href: "/auto", why: "A normal chat. Auto chooses the AI; an agent's own page talks to just that one." },
   { want: "Have several AIs answer the same question", page: "Missions → Mixture of Agents or Debate", href: "/missions", why: "Each AI answers on its own and the best is merged, or two argue and a third judges." },
   { want: "Talk it through with several AIs in one room", page: "Mastermind", href: "/mastermind", why: "A group chat: they reply in turn and react to each other." },
   { want: "Get a project done: plan, work, check, deliver", page: "Runs", href: "/runs", why: "Real sessions in a folder, able to edit files if you allow it; you approve the plan; tasks are checked and retried." },
-  { want: "Get one written deliverable from a goal, quickly", page: "Board (or the Orchestrator on Tasks)", href: "/board", why: "Plans, writes, reviews and assembles text in one go. No folder, no file edits." },
+  { want: "Get one written deliverable from a goal, quickly", page: "Manager (or the Orchestrator on Tasks)", href: "/board", why: "Plans, writes, reviews and assembles text in one go. No folder, no file edits." },
   { want: "Turn a rough idea into something, with one approval", page: "Pipeline", href: "/pipeline", why: "Drop the idea; small things get filed, projects wait for your Approve and are then built." },
   { want: "Run something every day/week", page: "Missions → On a schedule", href: "/missions", why: "Then see and pause it on Schedule." },
   { want: "React when something happens (a file appears, a goal is done)", page: "Missions → Watchers", href: "/missions", why: "A watcher starts a mission when its trigger fires." },
@@ -85,6 +115,26 @@ export const WHICH_PAGE: { want: string; page: string; href: string; why: string
 ];
 
 export const GLOSSARY: { term: string; def: string }[] = [
+  { term: "Hub", def: "The home page: one box to ask about the fleet, tell it to do something, start an agent on a machine, or chat." },
+  { term: "Board", def: "One list of everything the fleet is doing or waiting on (Work, LevelUp hand-offs, jobs, runs, missions, approvals, permission prompts, proposed changes), in five states, with the buttons to settle each." },
+  { term: "Confirm card", def: "How a change is made safely from the Hub, Talos, JARVIS or the Claude app: Mission Control says what it will do and on which machine, and nothing happens until you answer yes. A card works once and lasts 10 minutes." },
+  { term: "Work", def: "The tasks your repositories mention, plus what GitHub says needs you, each assigned to you, a teammate or a machine. Kept on one computer, the Work home." },
+  { term: "Work home", def: "The one computer that keeps Work and the LevelUp link (Legion7 here), so there is a single copy. Every other computer shows it over your home network." },
+  { term: "Area", def: "Who a piece of work is for: a client (LSI Media, CommunityForce, MeYouSocial, or one you add) or Personal. A repository can have an area, and each area can have a work folder." },
+  { term: "Hand-off", def: "A task or project you sent to the fleet from LevelUp. It moves through: waiting for a plan, needs your approval, running, ready for review, done." },
+  { term: "Fleet agent", def: "A saved job on the Agents page: a name, a persona, a task, a tool, a machine (or Auto), and an optional schedule." },
+  { term: "Tool (Tools page)", def: "A short form that becomes a prompt and returns a finished piece of writing; or one of your Claude skills run for you." },
+  { term: "Module", def: "A whole feature you can switch off for every machine (LevelUp, GitHub, Studio…). Off hides its pages and stops its background work; nothing is deleted." },
+  { term: "Account (login)", def: "One sign-in to Claude, ChatGPT, Gemini or Abacus. Several machines can share one login and so share its limit. You can name each login in Connections and keep work on one of them." },
+  { term: "Web front", def: "Mission Control served from a web address of your own, for your phone or any browser. Your machines call out to it; nothing on the internet can call in to them." },
+  { term: "Passkey", def: "How you sign in to the web front: your device's fingerprint, face or PIN, with no password to type. It is tied to the web front's address." },
+  { term: "Setup code", def: "An 8-character code made on a machine (Fleet → Web front) that lets a new phone or computer create its passkey. It works once, for 15 minutes." },
+  { term: "Claude app panel", def: "A panel beside the chat in the Claude desktop app that shows the Board with its buttons. Installed per machine from Fleet → Setup." },
+  { term: "As a new branch", def: "A reply option. Ticked, your reply goes into a copy of the session and the original is left as it was. Unticked (the default), it continues the session itself." },
+  { term: "When it's free", def: "A reply option, ticked by default: the reply waits its turn on the machine that has the session, then continues that session." },
+  { term: "OneDrive not syncing", def: "A machine that is on and reachable, shown in amber, whose shared folder has stopped syncing. Start or resume OneDrive on that machine." },
+  { term: "Talos", def: "The assistant on Telegram (OpenClaw). It can read anything in Mission Control and make any change you answer yes to." },
+  { term: "JARVIS", def: "The voice page. It has the same control as Talos: ask, or tell it to do something and say yes to confirm." },
   { term: "Agent", def: "An AI you can talk to from the sidebar: Claude, OpenClaw (Talos), Hermes, Codex, a local model, or any AI you added with a key. Each has its own chat page." },
   { term: "Auto", def: "Not an AI itself: a router. You talk to Auto and it picks a real agent for each message, cheapest first, using what it has learned from Arena battles and how reliable each agent has been." },
   { term: "Session", def: "One conversation in Claude Code, Codex or Hermes, wherever you started it (terminal, desktop app, IDE or Mission Control). Sessions live on the computer that ran them; Projects shows all of them." },
@@ -112,6 +162,25 @@ export const GLOSSARY: { term: string; def: string }[] = [
 
 /** Searchable "How do I…" answers. Short; each points at the page that does it. */
 export const HOW_TO: { q: string; a: string; href?: string; guide?: string }[] = [
+  { q: "Ask what is running, or tell the fleet to do something", a: "On the **Hub**, type it in plain words (“what's running?”, “pause the fleet for an hour”, “start the next usip task”). A question is answered at once. A change comes back as a card: **Yes, run it** or **Cancel**.", href: "/", guide: "hub-board-agents" },
+  { q: "See and settle everything waiting on me", a: "Open the **Board**. The first column is *Waiting on you*: press the button on each card (Approve, Accept, Allow). The orange chip at the top of every page shows how many there are.", href: "/city", guide: "hub-board-agents" },
+  { q: "Hand a task to an AI and get the result back", a: "**Work** → find the task → choose who does it with the picker on the card (a machine and tool) → **Start**. It moves to *In progress*, then *Review* with the result. **Accept** it, or change the assignment and start again.", href: "/work", guide: "work-tasks" },
+  { q: "Delegate a task from LevelUp", a: "In LevelUp open the task → **Hand off** → **Send to the Fleet** → choose the area (a client, or Personal), whether it may change files, and any instructions. Within a minute a plan appears (in LevelUp's Fleet panel and here on the Board): **Approve** it. When it finishes, **Accept** the result or **Send back** with a note.", href: "/levelup", guide: "levelup-fleet" },
+  { q: "Let hand-offs for a client change files", a: "**Work → LevelUp → Areas**: give the area a work folder. Until an area has one, its hand-offs can only answer in writing. You can also give each repository an area in the list underneath.", href: "/work", guide: "levelup-fleet" },
+  { q: "Make an agent that does a job on a schedule", a: "**Agents → + New agent** (or **+ Add** on a starter): name it, write what it should do, pick the tool and the machine (**Auto** picks the best one at the time), and set a schedule if you want one. **Run** starts it now.", href: "/agents", guide: "hub-board-agents" },
+  { q: "Write a proposal, email or brief quickly", a: "**Tools** → pick a tool → answer its questions → **Run it**. The result is saved on the right to copy or download. **+ Make a tool** saves your own prompt as a form.", href: "/tools", guide: "hub-board-agents" },
+  { q: "Use Mission Control from my phone", a: "Open the **web front** address in your phone's browser (it is shown on **Fleet → Web front**). The first time: on any machine press **New setup code**, type the code on the phone, and create the passkey. After that, signing in is one tap.", href: "/fleet", guide: "anywhere" },
+  { q: "Limit or switch off the web front", a: "**Fleet → Web front** on each machine: **Full**, **View only** or **Off**. It applies at once. Remove a lost phone's passkey in the same panel.", href: "/fleet", guide: "anywhere" },
+  { q: "See the fleet inside the Claude desktop app", a: "**Fleet → Setup → Install the Claude app panel** for that machine. The panel appears beside the chat the next time the Claude app starts a session (a new conversation); type **/daedalus** to open it. Its buttons act on the real system.", href: "/fleet", guide: "anywhere" },
+  { q: "Ask Mission Control something from a Claude conversation", a: "With the Claude app panel installed, type “ask Daedalus what is running” (or any question) in a new conversation. If you ask for a change, Claude can only propose it: the **Yes, do it** and **No** buttons appear in the panel for you to press.", href: "/fleet", guide: "anywhere" },
+  { q: "Control the fleet from Telegram", a: "Message **Talos**: ask anything (“how many tasks are open?”), or tell it what to do. For a change it sends a card; reply **yes** to run it. Notifications, quiet hours and the morning digest are on **Fleet → Talos**.", href: "/fleet", guide: "talos-control" },
+  { q: "Keep work on one Claude or ChatGPT account", a: "Name your logins on **Connections → Accounts**. Then: **Work → Keep Work on** for tasks, **Keep on** when creating a run, the account picker in the Hub's Agent mode, or on an agent. Only machines signed in to that login are used.", href: "/connections", guide: "hub-board-agents" },
+  { q: "Reply to a session without making a copy of it", a: "That is the default: under the reply box, **as a new branch** is unticked, so your reply continues the session itself. Tick it when you want a side question that leaves the original untouched. **when it's free** (ticked by default) makes the reply wait its turn.", href: "/projects", guide: "fleet-control" },
+  { q: "Use Abacus AI", a: "Its models: **Settings → Add LLM → Abacus.AI** with your key, per machine. Its coding agent: install Abacus AI Desktop on a machine, run *abacusai auth login* there, then pick **Abacus AI** in the Hub's Agent mode, on an agent, or for a session. Both spend your Abacus plan's credits, so nothing picks them automatically.", href: "/connections", guide: "hub-board-agents" },
+  { q: "A machine shows “OneDrive not syncing”", a: "That machine is on, but its shared folder has stopped syncing, so memory, approvals and runs aren't reaching it. On that machine, start or resume OneDrive (the cloud icon near the clock; sign in if it asks). It turns green again within a minute or two.", href: "/fleet", guide: "multi-machine" },
+  { q: "Change the app's name or tagline", a: "**Settings → Network**: App name, tagline and the name used in running text. Every machine follows it.", href: "/settings", guide: "settings-env" },
+  { q: "Send my look to every machine", a: "**Appearance → Fleet look → Push to the whole Fleet**. Each machine applies it within a few minutes; a browser can opt out.", href: "/appearance", guide: "appearance" },
+  { q: "Switch off a feature I don't use", a: "**Modules**: switch it off and its pages leave the menu on every machine and its background work stops. Nothing is deleted.", href: "/modules", guide: "hub-board-agents" },
   { q: "Ask an AI a question", a: "Open **Auto** in the sidebar and type. Enter sends, Shift+Enter makes a new line. The line under each answer says which AI answered and why.", href: "/auto", guide: "auto" },
   { q: "Talk to one specific AI", a: "Click its name in the sidebar (Claude, Hermes, OpenClaw, or any agent you added). On Claude's page the buttons above the box set how much it may do on its own: **Safe** (default) asks nothing risky, **Full Access** can run commands on your PC.", href: "/claude", guide: "claude" },
   { q: "Give a bigger project to the AIs", a: "Go to **Runs** → write what you want in plain words → choose where it works (*Works in*: a project folder, or the home folder) → tick *Tasks may edit files there* only if they should change files → **Plan it**. Read the plan when it appears and **Approve** it. You can Pause or Stop at any time; the result lands in *Delivery*.", href: "/runs", guide: "orchestrator-attention" },
@@ -128,7 +197,7 @@ export const HOW_TO: { q: string; a: string; href?: string; guide?: string }[] =
   { q: "Use the free local model", a: "If the installer pulled it, it's already in the sidebar as *Local (gpt-oss 20b)*. Chat with it like any agent. It's free and private but less capable; Runs also gives it the smallest text-only tasks first.", guide: "local-and-coding-agents" },
   { q: "Stop a session or run that's stuck", a: "**Command → Live sessions** flags *Stuck?* and *Looping?* sessions; click **Stop**. A run on **Runs** has its own Stop button.", href: "/command", guide: "fleet-control" },
   { q: "Answer an AI's permission prompt without going to that computer", a: "Fleet → Session alerts → *Permission prompts from the app*. Then when Claude Code asks permission, a card pops up on every page with Allow / Always allow / Deny.", href: "/fleet", guide: "remote-control" },
-  { q: "Use Mission Control from my phone", a: "**Settings → Phone access**: set a PIN, switch it on, and open the address it shows on your phone (same Wi-Fi). Away from home, use Tailscale.", href: "/settings", guide: "remote-control" },
+  { q: "Use Mission Control on my home Wi-Fi without the web front", a: "**Settings → Phone access**: set a PIN, switch it on, and open the address it shows on a phone or tablet on the same Wi-Fi. For anywhere else, use the web front (Fleet → Web front).", href: "/settings", guide: "remote-control" },
   { q: "Get results and alerts on my phone (Telegram)", a: "Telegram is how Mission Control messages your phone (scheduled reports, watcher alerts, approvals). Make a bot with Telegram's @BotFather, then put its token and your chat in **Settings → This network → Telegram**. After that, choose *Telegram* as the delivery for a schedule, or switch on Telegram alerts on Fleet → Session alerts.", href: "/settings", guide: "new-network" },
   { q: "Get alerts when a session needs me", a: "**Fleet → Session alerts**: install the hook on every machine, then turn on browser notifications and/or Telegram alerts.", href: "/fleet", guide: "fleet-control" },
   { q: "Check that my computers can talk to each other", a: "**Fleet → Network**. Green *LAN ✓* is direct. Violet *other network → via OneDrive* still works, just slower. *Test OneDrive* proves both directions. Amber is worth a look.", href: "/fleet", guide: "fleet-control" },
@@ -191,7 +260,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     what: "All your sessions (Claude Code, Codex, Hermes, on every computer) grouped by project, which you can read and continue here.",
     useFor: ["Reopening an old conversation and replying to it", "Starting a new session in a project folder", "Searching across every session on every computer", "Moving a session to another computer"],
     steps: [
-      { title: "Reply to a session", items: ["Pick a project on the left, then click a session.", "The full conversation opens, tool calls included.", "Type under it. *Answer only* (default) reads and answers; *Can edit files* may change files.", "Ctrl+Enter sends. The reply is saved in the real session, so the Claude app or terminal shows it too."] },
+      { title: "Reply to a session", items: ["Pick a project on the left, then click a session.", "The full conversation opens, tool calls included.", "Type under it. **Can edit files** is chosen where that machine allows it; switch to *Answer only* to have it read and answer without changing anything.", "**when it's free** is ticked: the reply waits its turn, then continues the session. **as a new branch** is unticked: tick it to ask a side question in a copy and leave the original as it was.", "Ctrl+Enter sends. The reply is saved in the real session, so the Claude app or terminal shows it too."] },
       { title: "Start one", items: ["Open the project → **+ New session** → choose the tool → type the first message."] },
     ],
     tips: ["✎ renames a project or session. **Group with AI** sorts the Unsorted pile into projects.", "For sessions on another computer, that computer must allow it: Fleet → Sharing → *Replies from my other machines*."],
@@ -202,9 +271,10 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     useFor: ["Seeing each computer's sessions and plan usage", "Updating every computer to the latest version from here (Versions)", "Checking computers can reach each other (Network)", "Choosing what each computer shares", "Setting up alerts and permission prompts", "Controlling everything from Telegram through Talos (Talos panel)"],
     steps: [
       { title: "Talos (Telegram)", items: ["Ask Talos anything about the fleet; tell it what to do and reply **yes** to its confirm card.", "**Talos** panel: try a question, notifications, quiet hours, the morning digest, Telegram failover, and the changes made through Talos."] },
-      { title: "The panels, top to bottom", items: ["**The grid**: one row per computer, one column per subscription (sessions, tokens, % used). Under each name: CPU, memory and GPU; memory turns amber, then rose, as it nears the point where Windows runs out (hover for the biggest programs).", "**Setup**: each computer's AI tools side by side: versions, MCP servers, plugins, skills (and which it is missing). Click an MCP server or plugin to turn it off or on there.", "**Versions**: which version each computer runs and how far behind GitHub it is. **Update** pulls, builds and restarts it there once nothing is running; **Update all** does every computer that is behind.", "**Network**: green *LAN ✓* is direct; violet *other network → via OneDrive* still works, slower; *Test OneDrive* proves both directions.", "**Sharing across machines**: what this computer shares, and whether other computers may reply to its sessions.", "**Session alerts**: the hook, notifications, Telegram, permission prompts from the app, daily summary."] },
+      { title: "Use it from anywhere", items: ["**Web front**: this machine's connection to your web address, what the web front may do here (**Full**, **View only**, **Off**), **New setup code** to add a phone or computer, and the list of sign-in passkeys. **Send to my other machines** lets a backup stand in when the master is off.", "**Setup → Install the Claude app panel**: puts the Board beside the chat in the Claude desktop app on that machine. It appears in the next conversation started there; type **/daedalus** to open it."] },
+      { title: "The panels, top to bottom", items: ["**The grid**: one row per computer, one column per subscription (sessions, tokens, % used). A green dot is online, rose is off, and amber means the computer is on but its OneDrive has stopped syncing (start or resume OneDrive there). Under each name: CPU, memory and GPU; memory turns amber, then rose, as it nears the point where Windows runs out (hover for the biggest programs).", "**Setup**: each computer's AI tools side by side: versions, MCP servers, plugins, skills (and which it is missing). Click an MCP server or plugin to turn it off or on there.", "**Versions**: which version each computer runs and how far behind GitHub it is. **Update** pulls, builds and restarts it there once nothing is running; **Update all** does every computer that is behind.", "**Network**: green *LAN ✓* is direct; violet *other network → via OneDrive* still works, slower; *Test OneDrive* proves both directions.", "**Sharing across machines**: what this computer shares, and whether other computers may reply to its sessions.", "**Session alerts**: the hook, notifications, Telegram, permission prompts from the app, daily summary."] },
     ],
-    guide: ["fleet-control", "remote-control", "multi-machine"],
+    guide: ["fleet-control", "anywhere", "remote-control", "multi-machine"],
   },
   "/board": {
     what: "Give the fleet one goal; a manager (Claude) splits it up, workers write the parts, a reviewer checks them, and it is assembled into one deliverable.",
@@ -220,7 +290,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
       { title: "Work it", items: ["Change anyone's assignment with the picker on the card; choose *answer only* or *may edit files* for an AI.", "**Start** sends the task with its context; the card moves to *In progress*, then *Review* with the result and a link to the session.", "Mark **Done**, send it **Again**, or **✕** dismiss what isn't real work."] },
       { title: "From LevelUp", items: ["In LevelUp: **Fleet → Make a key**; here: **LevelUp → Connect** with the address and key.", "Tasks handed off in LevelUp appear here with **Waiting for your approval** and the proposed machine; change who does it if you like, then **Approve** (or approve in LevelUp).", "**Areas**: a work folder per client / Personal, and an area per repository; filter the board by area."] },
     ],
-    tips: ["*by project* shows each app's open, yours, the fleet's, in progress and done.", "A task that disappears from its document is flagged “no longer in its source”, not deleted.", "“start assigned tasks automatically” is off until you switch it on; it never runs while the fleet is paused.", "A LevelUp hand-off with no repository and no area work folder is answered in writing only."],
+    tips: ["**Keep Work on** (shown when a tool has more than one login in your fleet) keeps automatic assigning on machines signed in to the login you choose; a task on another login won't start.", "Work is kept on one computer, the Work home. From any other computer you see and change the same list over your home network.", "*by project* shows each app's open, yours, the fleet's, in progress and done.", "A task that disappears from its document is flagged “no longer in its source”, not deleted.", "“start assigned tasks automatically” is off until you switch it on; it never runs while the fleet is paused.", "A LevelUp hand-off with no repository and no area work folder is answered in writing only."],
     guide: ["work-tasks", "levelup-fleet"],
   },
   "/github": {
@@ -406,14 +476,14 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     what: "One box for everything: ask about or control the fleet, start an agent on a machine, or just chat.",
     useFor: ["Asking what is running, waiting or failing anywhere", "Starting a job on the best machine without picking one", "A quick answer from the best available model"],
     steps: [{ title: "Use it", items: ["Type and press Enter. **Auto** shows where it will go (Fleet, Agent or Chat); click one to choose yourself.", "**Fleet** changes arrive as a card: **Yes, run it** or **Cancel**.", "**Agent**: pick the tool, the machine (or Auto), and whether it may change files."] }],
-    tips: ["The diagram below is live: engines on the left, your machines on the right.", "The old home page is **Overview** in the menu."],
+    tips: ["The diagram below is live: engines on the left, your machines on the right. Amber means on, but OneDrive not syncing.", "In Agent mode you can pick the tool, the machine (or Auto), what it may do, and which account to keep it on.", "On a phone the diagram stacks and the rows of choices scroll sideways.", "The old home page is **Overview** in the menu."],
     guide: ["hub-board-agents"],
   },
   "/city": {
     what: "Everything the fleet is doing or waiting on, as an office (one room per machine) or a board with five columns.",
     useFor: ["Seeing what is running and on which machine", "Settling what waits on you: approvals, reviews, permission prompts", "Stopping or starting work from one place"],
     steps: [{ title: "Use it", items: ["**Office**: click a bot to see what it is and settle it.", "**Board**: the buttons on each card do the same as on that item's own page.", "Search, or pick a machine, to narrow the board."] }],
-    tips: ["Your own to-dos stay in Work: this is the fleet's work."],
+    tips: ["Your own to-dos stay in Work: this is the fleet's work.", "On a phone the Board opens as the list; Office is still there and scrolls sideways.", "The same list, with its buttons, is the panel in the Claude app (Fleet → Setup)."],
     guide: ["hub-board-agents"],
   },
   "/agents": {
@@ -433,14 +503,15 @@ export const PAGE_HELP: Record<string, PageHelp> = {
   "/connections": {
     what: "Every AI sign-in by machine, the services the fleet uses, extra models, and what your subscriptions cost.",
     useFor: ["Seeing which machine isn't signed in to which tool", "Checking a service is connected", "Tracking what you pay and when it renews"],
-    tips: ["**Check all** asks every machine again.", "Keys' values are never shown here."],
+    steps: [{ title: "Accounts", items: ["Each login of Claude, ChatGPT, Gemini or Abacus is listed once with the machines signed in to it.", "Type over a login's name to rename it (for example “Personal Max”, “LSI Team”); it saves when you click away.", "Use that name to keep work on one login: Work → Keep Work on, a run's Keep on, the Hub's Agent mode, or an agent."] }],
+    tips: ["**Check all** asks every machine again.", "Keys' values are never shown here.", "On the web front this page is view only for anything that takes a key."],
     guide: ["hub-board-agents"],
   },
   "/levelup": {
     what: "The hand-offs from LevelUp, your planning app: connect, approve plans, follow the work, review results.",
     useFor: ["Approving what you delegated from LevelUp", "Seeing what the fleet did for each client or personal goal"],
     steps: [{ title: "Use it", items: ["Connect once with a key made in LevelUp (Fleet → Make a key).", "**Approve** a plan to let it start; **Accept** a result when it is right.", "Send something back with a note from LevelUp."] }],
-    tips: ["Areas and their work folders are set in Work → LevelUp → Areas.", "Switch this page off in Modules if you don't use it."],
+    tips: ["Areas and their work folders are set in Work → LevelUp → Areas. Without a work folder an area's hand-offs can only answer in writing.", "LevelUp's own Fleet panel shows the same hand-offs, plus everything waiting on you, grouped by repository.", "Connecting takes LevelUp's key, so it is done on a machine, not on the web front.", "Switch this page off in Modules if you don't use it."],
     guide: ["levelup-fleet", "hub-board-agents"],
   },
   "/modules": { what: "Switch whole features on or off, for every machine.", useFor: ["Removing pages you don't use from the menu", "Stopping LevelUp or the GitHub report for a while"], tips: ["Nothing is deleted; switch a module back on and it is as you left it."], guide: ["hub-board-agents"] },

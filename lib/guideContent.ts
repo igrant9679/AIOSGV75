@@ -689,6 +689,40 @@ The token is stored in the vault, so any machine that takes over as master can s
 **Modules** — switch whole features off and on for every machine: LevelUp, GitHub, Studio and content, Arena and evals, JARVIS, Hermes Lab, and Graph / journal / goals. Off removes the pages from the menu and stops any background checking; nothing is deleted. **LevelUp** has its own page: connect, approve plans, follow the work and review results, by area.`,
   },
   {
+    id: "anywhere",
+    title: "Use it from anywhere — the web front, the Claude app panel, Telegram",
+    keywords: "phone iphone mobile browser web front railway address passkey sign in setup code view only full off backup failover claude desktop app panel pane daedalus ask tool mcp telegram talos jarvis remote",
+    body: `There are four ways in, and they all show the same fleet.
+
+**1. This app on one of your computers** — the full thing, including every setting.
+
+**2. The web front (phone, tablet, any browser)**
+- It is a web address of your own. Your machines call out to it; nothing on the internet can call in to them, and it stores nothing about your fleet.
+- **First time on a device:** on any machine open Fleet → Web front → **New setup code** (8 characters, works once, 15 minutes). Open the address on the device, type the code, name the device, and create the passkey when the device asks. After that, signing in is one tap.
+- **What works there:** everything, except settings that take keys or passwords (adding a model, MCP servers, network settings, phone access, machine setup, sharing, connecting LevelUp) and buttons that open a window on a machine. Those are hidden there, with a note.
+- **Each machine has its own switch** (Fleet → Web front): **Full**, **View only**, or **Off**. It applies at once.
+- **Backups:** press **Send to my other machines** once. The web front then uses whichever connected machine is master, or the next one if the master is off. Pages kept on one machine (Work, LevelUp) need that machine on.
+- **A lost phone:** remove its passkey in Fleet → Web front. Your other machines drop it too.
+- The passkey belongs to the address. If the address changes (a new domain), make a new setup code and register again.
+- The pages fit a phone: the top bar's controls become icons, rows of choices scroll sideways, and the Board opens as a list.
+
+**3. The panel in the Claude desktop app**
+- Install it per machine: Fleet → Setup → **Install the Claude app panel**. It appears beside the chat in the next conversation started in the Claude app on that machine. If it isn't open, type **/daedalus**.
+- It shows what is running, what waits on you with its buttons (Approve, Accept, Start), and what didn't finish, and refreshes every 15 seconds. Its buttons act on the real system.
+- **Asking from the chat:** in a new conversation type something like “ask Daedalus what is running” or “ask Daedalus which machines are up”. Claude asks and writes the answer.
+- **Changes:** Claude can only propose one. The panel then shows **Yes, do it** and **No**, and only your press runs it.
+- Updating the app updates the panel; nothing is copied between machines.
+
+**4. Telegram (Talos) and voice (JARVIS)**
+- Ask Talos anything about the fleet, or tell it what to do. A change comes back as a card; reply **yes** to run it. Anything else cancels it.
+- JARVIS has the same control by voice: ask, or tell it, and say yes to confirm.
+- Notifications, quiet hours and the morning digest: Fleet → Talos.
+
+**Which to use when**
+- At your desk: this app, or the Claude app panel if you are already in a conversation.
+- Away from your desk: the web front for anything detailed, Telegram for a quick question or approval.`,
+  },
+  {
     id: "talos-control",
     title: "Talos — control the whole fleet from Telegram",
     keywords: "talos openclaw telegram chat control fleet phone ask question command confirm yes card notifications alerts digest morning quiet hours failover backup gateway",
