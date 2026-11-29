@@ -126,7 +126,12 @@ export async function writeOutputs(pkg: OutputPackage): Promise<{ folder: string
   const root = outputsFolderHere(cfg);
   if (!cfg?.enabled || !root) throw new Error("Copying outputs is switched off.");
   if (!fs.existsSync(root)) throw new Error(`The outputs folder isn't on this machine (${root}). Is SharePoint syncing it here?`);
-  const { group, name } = outputFolder(pkg.group, pkg.title, pkg.at);
+  const { group: wanted, name } = outputFolder(pkg.group, pkg.title, pkg.at);
+  // use the owner's own folder for that client or project when it differs only in spaces, dashes or capitals
+  // ("LSI-Media" for the area "LSI Media"), rather than starting a second one
+  const key = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const existing = fs.readdirSync(root, { withFileTypes: true }).find((d) => d.isDirectory() && key(d.name) === key(wanted));
+  const group = existing?.name ?? wanted;
   let dir = path.join(root, group, name);
   for (let i = 2; fs.existsSync(dir) && i < 50; i++) dir = path.join(root, group, `${name} (${i})`);
   await fsp.mkdir(dir, { recursive: true });
