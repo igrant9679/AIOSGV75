@@ -145,7 +145,8 @@ function Card({ item, act, busy }: { item: BoardItem; act: (i: BoardItem, a: Boa
         {item.area ? ` · ${item.area}` : ""}
       </p>
       <p className="text-[13px] font-semibold leading-5 text-ink">{item.title}</p>
-      {item.detail && <p className="line-clamp-3 text-[12px] leading-4 text-ink-dim">{item.detail}</p>}
+      {item.asked && <p className="line-clamp-2 text-[12px] leading-4 text-ink"><span className="text-ink-faint">You asked: </span>{item.asked}</p>}
+      {item.answer ? <p className="line-clamp-4 text-[12px] leading-4 text-ink-dim"><span className="text-ink-faint">Answer: </span>{item.answer}</p> : item.detail && <p className="line-clamp-3 text-[12px] leading-4 text-ink-dim">{item.detail}</p>}
       {(item.machine || item.engine) && <p className="text-[11px] text-ink-faint">{[item.machine, item.engine].filter(Boolean).join(" · ")}</p>}
       <div className="flex flex-wrap items-center gap-1.5">
         {(item.actions ?? []).map((a) => (

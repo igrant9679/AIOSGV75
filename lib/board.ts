@@ -24,6 +24,9 @@ export interface BoardItem {
   at?: number;
   href?: string;
   actions?: BoardAction[];
+  /** a reply or new session: what was asked, and (when done) the start of the answer */
+  asked?: string;
+  answer?: string;
 }
 export interface Board {
   at: number;
@@ -79,7 +82,7 @@ export async function buildBoard(): Promise<Board> {
       const state: BoardState | null = ["queued", "sent", "waiting"].includes(j.status) ? "pending" : j.status === "running" ? "running" : j.status === "done" ? (age < DAY ? "done" : null) : j.status === "error" || j.status === "expired" ? (age < DAY && !/^stopped\b/i.test(String(j.error ?? "")) ? "failed" : null) : null;
       if (!state || workJobIds.has(j.id)) continue;
       const title = String(j.dispatch ? `${j.dispatch}: ` : "") + String(j.title ?? j.prompt ?? j.mode).replace(/\s+/g, " ").slice(0, 140);
-      items.push({ id: `job:${j.id}`, kind: "job", kindLabel: j.mode === "update" ? "Update" : j.mode === "new" ? "New session" : j.mode === "reply" ? "Reply" : j.mode === "local" ? "Local model task" : j.mode === "check" ? "Check" : j.mode === "setup" ? "Setup change" : "Job", title, detail: state === "failed" ? String(j.error ?? "").slice(0, 200) : j.waitReason || (state === "done" ? String(j.reply ?? "").replace(/\s+/g, " ").slice(0, 200) : undefined), state, machine: j.hostLabel, engine: j.agentLabel ?? engineName(j.tool), at: j.finishedAt ?? j.createdAt, href: j.resultKey ? `/projects?session=${encodeURIComponent(j.resultKey)}` : "/projects", actions: state === "running" || state === "pending" ? [{ label: "Stop", style: "danger", method: "POST", path: "/api/hub/sessions", body: { action: "stop", jobId: j.id } }] : undefined });
+      items.push({ id: `job:${j.id}`, kind: "job", kindLabel: j.mode === "update" ? "Update" : j.mode === "new" ? "New session" : j.mode === "reply" ? "Reply" : j.mode === "local" ? "Local model task" : j.mode === "check" ? "Check" : j.mode === "setup" ? "Setup change" : "Job", title, detail: state === "failed" ? String(j.error ?? "").slice(0, 200) : j.waitReason || (state === "done" ? String(j.reply ?? "").replace(/\s+/g, " ").slice(0, 200) : undefined), state, machine: j.hostLabel, engine: j.agentLabel ?? engineName(j.tool), at: j.finishedAt ?? j.createdAt, asked: (j.mode === "reply" || j.mode === "new") && j.prompt ? String(j.prompt).replace(/\s+/g, " ").slice(0, 300) : undefined, answer: state === "done" && j.reply ? String(j.reply).replace(/\s+/g, " ").slice(0, 700) : undefined, href: j.resultKey ? `/projects?session=${encodeURIComponent(j.resultKey)}` : "/projects", actions: state === "running" || state === "pending" ? [{ label: "Stop", style: "danger", method: "POST", path: "/api/hub/sessions", body: { action: "stop", jobId: j.id } }] : undefined });
     }
   } catch (e) {
     notes.push(`jobs: ${(e as Error).message}`);

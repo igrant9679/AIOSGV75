@@ -11,11 +11,11 @@ const BASE = 'http://127.0.0.1:3000'
 const PANE = 'daedalus'
 const EVERY_MS = 15_000
 
-const EMPTY: FleetBoard = { at: 0, counts: { waiting: 0, pending: 0, running: 0, done: 0, failed: 0 }, waiting: [], running: [], failed: [], cards: [], machinesUp: 0, machines: 0 }
-const board = atom({ plugin: 'daedalus', key: 'board' } as const, EMPTY, { shape: 'board-2' })
+const EMPTY: FleetBoard = { at: 0, counts: { waiting: 0, pending: 0, running: 0, done: 0, failed: 0 }, waiting: [], running: [], failed: [], recent: [], cards: [], machinesUp: 0, machines: 0 }
+const board = atom({ plugin: 'daedalus', key: 'board' } as const, EMPTY, { shape: 'board-3' })
 
 type RawAction = { label?: string; style?: string; method?: string; path?: string; body?: unknown }
-type RawItem = { id?: string; kind?: string; kindLabel?: string; title?: string; detail?: string; state?: string; machine?: string; engine?: string; actions?: RawAction[] }
+type RawItem = { id?: string; kind?: string; kindLabel?: string; title?: string; detail?: string; state?: string; machine?: string; engine?: string; actions?: RawAction[]; asked?: string; answer?: string; href?: string; at?: number }
 
 const clip = (s: unknown, n: number) => {
   const t = String(s ?? '').replace(/\s+/g, ' ').trim()
@@ -28,6 +28,10 @@ const item = (r: RawItem): FleetItem => ({
   detail: r.detail ? clip(r.detail, 140) : undefined,
   machine: r.machine,
   engine: r.engine,
+  asked: r.asked ? clip(r.asked, 220) : undefined,
+  answer: r.answer ? clip(r.answer, 420) : undefined,
+  // a page of Daedalus itself, never an address an item names
+  href: typeof r.href === 'string' && r.href.startsWith('/') && !r.href.startsWith('//') ? r.href : undefined,
   // only calls to Daedalus's own API on this machine, never an address an item names
   actions: (r.actions ?? [])
     .filter(a => typeof a.path === 'string' && a.path.startsWith('/api/') && typeof a.label === 'string')
@@ -57,6 +61,12 @@ async function refresh($: EngineInterface, note?: string) {
       waiting: pick('waiting', 8),
       running: pick('running', 8),
       failed: pick('failed', 4),
+      // what you asked from Daedalus lately and how each answer starts (newest first, last 12 hours)
+      recent: items
+        .filter(i => i.state === 'done' && i.kind === 'job' && i.asked && i.answer && Date.now() - (i.at ?? 0) < 12 * 3600e3)
+        .sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
+        .slice(0, 4)
+        .map(item),
       machinesUp: (j.machines ?? []).filter(m => m.online).length,
       machines: (j.machines ?? []).length,
       cards,
@@ -126,8 +136,11 @@ export const register: Register = on => {
         <Text bold>{it.title}</Text>
         <Text dimColor>
           {[it.kind, it.machine, it.engine].filter(Boolean).join(' · ')}
-          {it.detail ? ` · ${it.detail}` : ''}
+          {it.detail && !it.answer ? ` · ${it.detail}` : ''}
         </Text>
+        {it.asked && <Text>You asked: {it.asked}</Text>}
+        {it.answer && <Text dimColor>Answer: {it.answer}</Text>}
+        {it.answer && it.href && <Link href={`http://localhost:3000${it.href}`}>Read the whole answer</Link>}
         {withActions && it.actions.length > 0 && (
           <Box flexDirection="row" gap="sm">
             {it.actions.map(a => (
@@ -173,6 +186,9 @@ export const register: Register = on => {
 
         <Text bold>Running now</Text>
         {b.running.length === 0 ? <Text dimColor>Nothing is running.</Text> : b.running.map(it => row(it, false))}
+
+        {b.recent.length > 0 && <Text bold>Answered lately</Text>}
+        {b.recent.map(it => row(it, false))}
 
         {b.failed.length > 0 && <Text bold>Didn’t finish</Text>}
         {b.failed.map(it => row(it, true))}

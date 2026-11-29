@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "27 November 2026",
-  version: "3.15",
+  version: "3.16",
 };
 
 const SUMMARY = [
@@ -59,6 +59,7 @@ const SECTIONS = [
       { name: "LevelUp: a Studio look and a redrawn Fleet panel", date: "28 Nov", what: "LevelUp (build 296, live) has a Studio look that matches Mission Control: one violet accent, the same typeface, flat panels, a quiet menu, plain page titles, in light and dark. It is a switch (LevelUp Settings, Appearance, Studio look), off unless you turn it on. LevelUp's Fleet panel now shows four numbers, tabs, and what is waiting on you grouped by repository with search and the next step for each item. LevelUp is connected: Mission Control on Legion7 checks in." },
       { name: "One Abacus login on two machines counts as one account", date: "28 Nov", what: "Raider18 and Legion7 showed as two Abacus accounts although both use the same login. Mission Control now identifies the Abacus account by the login itself, so they count as one under Connections and for pinning." },
       { name: "Asked about open sessions, Daedalus counts the idle ones too", date: "28 Nov", what: "Asked whether any sessions were active, Daedalus said one when five were open: it only counted sessions in the middle of a reply. It now answers from the same live list the Live sessions page shows, and says how many are working, waiting on you and idle, on which machine, and how long since each was last active. This applies to Talos on Telegram and JARVIS as well." },
+      { name: "What you asked, and the answer, on the Board and in the Claude app panel", date: "28 Nov", what: "A reply or new session sent from Daedalus used to show only the session's name. The Board card and the Claude app panel now show what you asked and how the answer starts, with a link to read the whole answer. The panel has a new section, Answered lately, for the last twelve hours." },
       { name: "Help brought up to date", date: "28 Nov", what: "The Help panel (F1, or Help at the top right) now teaches the app as it is today. Start here is a nine-step tour beginning at the Hub; Which page do I use adds the Hub, Board, Work, LevelUp, Agents, Tools, Connections, the web front, the Claude app panel and Talos; nineteen new how-tos cover handing off work, LevelUp, agents, tools, the phone, the Claude app, Telegram, keeping work on one account, reply options, Abacus and OneDrive not syncing; twenty new glossary terms; and the guide has a new chapter, Use it from anywhere." },
       { name: "Daedalus can install its Claude app panel on your other machines", date: "28 Nov", what: "The panel now ships with the app, and Fleet, Setup has an Install the Claude app panel button per machine. Each machine installs its own copy with Claude's own installer, so nothing is copied between machines and an app update updates the panel. It appears the next time the Claude app starts a session there." },
       { name: "A Daedalus panel inside the Claude app", date: "28 Nov", what: "On Raider18 the Claude desktop app now shows a Daedalus panel beside every conversation: what is running, what waits on you with its buttons, what did not finish, and Yes / No buttons for changes Claude proposes. Accepting a finished task from the panel was tested and landed in Work. Asking Daedalus from the chat works too (say ask Daedalus ...): tested in a fresh session, where it listed seven open sessions across four machines. The first version of that tool never loaded, because of a fault in the Claude app's own tool hook, so it was rebuilt as a standard connector that ships with the panel." },
@@ -192,6 +193,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "28 Nov 2026", change: "3.16: what you asked and the answer show on the Board and in the Claude app panel." },
   { date: "28 Nov 2026", change: "3.15: Help and the guide brought up to date with everything added this week." },
   { date: "28 Nov 2026", change: "3.14: the Claude app panel can be installed on every machine from Fleet, Setup." },
   { date: "28 Nov 2026", change: "3.13: open sessions include idle ones; a Daedalus panel in the Claude app on Raider18." },
