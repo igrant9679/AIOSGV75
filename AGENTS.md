@@ -557,6 +557,18 @@ pm: it works in Claude Code's
     (.studio-seg) scrolls inside itself, grid cells get min-width 0, tables and the office drawing scroll in
     their own box, and inputs are 16px so iOS doesn't zoom on focus. A new page: check it at 440px wide and
     that the document isn't wider than the screen (scrollWidth == clientWidth).
+58. **The Claude app panel ships with the app and is installed by Claude's own installer, per machine.**
+    claude-mods/ is a plugin marketplace folder (claude-mods/.claude-plugin/marketplace.json, one plugin:
+    claude-mods/daedalus, a hooks module for the Claude app: a pane fed every 15 s from this machine's
+    /api/board, its items' own action buttons, pending confirm cards with Yes / No, and a tool `ask` that calls
+    /api/talos op "command"). The model can propose a change through `ask` but there is NO tool to confirm
+    one: only a button the person presses does (the same rule as Talos, rule 47). It calls 127.0.0.1:3000
+    only; links are written with `localhost` because the desktop app draws no link for any other http host.
+    Setup actions "panel-on" / "panel-off" (lib/machineSetup.ts) run `claude plugin marketplace add
+    <this machine's claude-mods>` and `claude plugin install daedalus@daedalus-local -s user` (rule 33: never
+    edit Claude's settings file); a request names no folder and carries no code. The folder is read in place,
+    so an app update updates the panel; it shows the next time the Claude app starts a session. The module is
+    not Node or DOM code: tsconfig excludes claude-mods and front; check it with `claude plugin validate`.
 
 ## Dev cycle (production server auto-starts at login)
 

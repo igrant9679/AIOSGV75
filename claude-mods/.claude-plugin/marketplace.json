@@ -1,0 +1,7 @@
+{
+  "name": "daedalus-local",
+  "owner": { "name": "Daedalus" },
+  "plugins": [
+    { "name": "daedalus", "source": "./daedalus", "description": "Daedalus beside the chat in the Claude app: the fleet's Board, with its buttons" }
+  ]
+}

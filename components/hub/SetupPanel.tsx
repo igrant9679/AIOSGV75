@@ -56,7 +56,7 @@ interface SetupView {
 }
 
 type Pending =
-  | { kind: "change"; host: string; label: string; change: "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on"; target: string; what: string }
+  | { kind: "change"; host: string; label: string; change: "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "panel-on" | "panel-off"; target: string; what: string }
   | { kind: "copy"; from: string; fromLabel: string; to: string; label: string; name: string; replace: boolean; what: string };
 
 const short = (id: string) => id.split("@")[0];
@@ -200,6 +200,21 @@ export default function SetupPanel() {
                 <span className="text-xs font-semibold text-ink">{m.label}</span>
                 {m.self && <span className="font-mono text-[10px] text-ink-faint">this machine</span>}
                 <span className="font-mono text-[10px] text-ink-faint">as of {ago(m.at)} ago</span>
+                {(() => {
+                  // the panel for the Claude app (claude-mods/, rule 58): installed from that machine's own copy
+                  const has = m.plugins.some((p) => p.id === "daedalus@daedalus-local");
+                  return (
+                    <button
+                      type="button"
+                      disabled={!canChange || busy}
+                      title={canChange ? "A panel beside the chat in the Claude desktop app on that machine: what the fleet is running and what waits on you, with the buttons. Shows the next time the Claude app starts there." : lockTitle}
+                      onClick={() => ask(m, has ? "panel-off" : "panel-on", "daedalus", has ? "Remove the panel from the Claude app" : "Install the panel in the Claude app")}
+                      className="rounded-md border border-line px-1.5 py-0.5 font-mono text-[10px] text-ink-dim disabled:opacity-40"
+                    >
+                      {has ? "Claude app panel: installed (remove)" : "Install the Claude app panel"}
+                    </button>
+                  );
+                })()}
                 {!canChange && (
                   <span className="font-mono text-[10px] text-ink-faint" title={lockTitle}>
                     · view only (answers-only machine)

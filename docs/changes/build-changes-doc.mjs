@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "27 November 2026",
-  version: "3.13",
+  version: "3.14",
 };
 
 const SUMMARY = [
@@ -59,6 +59,7 @@ const SECTIONS = [
       { name: "LevelUp: a Studio look and a redrawn Fleet panel", date: "28 Nov", what: "LevelUp (build 296, live) has a Studio look that matches Mission Control: one violet accent, the same typeface, flat panels, a quiet menu, plain page titles, in light and dark. It is a switch (LevelUp Settings, Appearance, Studio look), off unless you turn it on. LevelUp's Fleet panel now shows four numbers, tabs, and what is waiting on you grouped by repository with search and the next step for each item. LevelUp is connected: Mission Control on Legion7 checks in." },
       { name: "One Abacus login on two machines counts as one account", date: "28 Nov", what: "Raider18 and Legion7 showed as two Abacus accounts although both use the same login. Mission Control now identifies the Abacus account by the login itself, so they count as one under Connections and for pinning." },
       { name: "Asked about open sessions, Daedalus counts the idle ones too", date: "28 Nov", what: "Asked whether any sessions were active, Daedalus said one when five were open: it only counted sessions in the middle of a reply. It now answers from the same live list the Live sessions page shows, and says how many are working, waiting on you and idle, on which machine, and how long since each was last active. This applies to Talos on Telegram and JARVIS as well." },
+      { name: "Daedalus can install its Claude app panel on your other machines", date: "28 Nov", what: "The panel now ships with the app, and Fleet, Setup has an Install the Claude app panel button per machine. Each machine installs its own copy with Claude's own installer, so nothing is copied between machines and an app update updates the panel. It appears the next time the Claude app starts a session there." },
       { name: "A Daedalus panel inside the Claude app", date: "28 Nov", what: "On Raider18 the Claude desktop app now shows a Daedalus panel beside every conversation: what is running, what waits on you with its buttons, what did not finish, and Yes / No buttons for changes Claude proposes. Accepting a finished task from the panel was tested and landed in Work. A tool for asking Daedalus from the chat is included but did not load in the conversation it was built in; to be tried in a new one." },
       { name: "Choosing an area in Work now sticks", date: "28 Nov", what: "Picking an area for a repository sometimes did nothing and stayed on no area. Work is kept on Legion7, and a quick background check to Legion7 that timed out (it was busy for a couple of seconds) made Raider18 refuse every request to it for the next minute, including your click. Requests you make yourself now always go through, the wait after a failed check is shorter, and the result of a change in the Areas box is shown right there instead of only at the top of the page." },
       { name: "Replies continue the session unless you ask for a branch", date: "28 Nov", what: "Under a reply, as a new branch is now off by default. A reply continues the session itself, also when that session is open in an app or terminal but idle (that window shows the reply after it is reopened). Only a session in the middle of a reply still forces a branch, because two replies at once would collide. Two more defaults changed at your request: when it's free is ticked by default (a reply waits its turn and then continues the session), and Can edit files is the default wherever that machine allows edits." },
@@ -190,6 +191,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "28 Nov 2026", change: "3.14: the Claude app panel can be installed on every machine from Fleet, Setup." },
   { date: "28 Nov 2026", change: "3.13: open sessions include idle ones; a Daedalus panel in the Claude app on Raider18." },
   { date: "28 Nov 2026", change: "3.12: choosing an area in Work sticks; reply defaults." },
   { date: "28 Nov 2026", change: "3.11: as a new branch is off by default." },

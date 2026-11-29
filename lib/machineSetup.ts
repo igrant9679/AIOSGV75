@@ -303,8 +303,12 @@ export async function allSetups(): Promise<MachineSetup[]> {
 // ─── changes (this machine only; another machine's request arrives as a job, lib/sessionActions.ts) ───
 
 /** "skill-install" carries a packed skill with it (lib/skillCopy.ts); the others name what to switch. */
-export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install";
-export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install"];
+export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off";
+export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off"];
+
+/** The panel for the Claude app that ships in this repository (claude-mods/, rule 58), as Claude's CLI names it. */
+export const PANEL_MARKET = "daedalus-local";
+export const PANEL_ID = `daedalus@${PANEL_MARKET}`;
 
 /**
  * Apply one change here. The target is checked against this machine's own setup, never taken on
@@ -313,8 +317,28 @@ export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", 
 export async function applySetupAction(action: SetupAction, target: string): Promise<string> {
   if (!SETUP_ACTIONS.includes(action) || !SETUP_NAME_RE.test(target)) throw new Error("bad setup change");
   if (action === "skill-install") throw new Error("A skill copy needs the skill itself (lib/skillCopy.ts).");
-  const s = await collectSetup();
   const bin = claudeBin();
+  if (action === "panel-on" || action === "panel-off") {
+    // The panel is installed from THIS machine's own copy of the app, by Claude's own installer: a request
+    // names no folder and carries no code (rule 21's reasoning), so another machine can only say "install yours".
+    if (target !== "daedalus") throw new Error("bad setup change");
+    const folder = path.join(process.cwd(), "claude-mods");
+    if (action === "panel-on") {
+      if (!fs.existsSync(path.join(folder, "daedalus", "hooks", "register.tsx"))) throw new Error("This machine's copy of the app doesn't have the panel yet: update it first (Fleet, Versions).");
+      const add = await run(bin, ["plugin", "marketplace", "add", folder], 90_000);
+      if (add.code !== 0 && !/already/i.test(add.out)) throw new Error(`claude plugin marketplace add failed: ${add.out.slice(-200)}`);
+      const ins = await run(bin, ["plugin", "install", PANEL_ID, "-s", "user"], 90_000);
+      if (ins.code !== 0 && !/already installed/i.test(ins.out)) throw new Error(`claude plugin install failed: ${ins.out.slice(-200)}`);
+      void publishSetup(true).catch(() => {});
+      return "Installed the panel in the Claude app here. It shows beside the chat the next time the Claude app starts a session on this machine.";
+    }
+    const un = await run(bin, ["plugin", "uninstall", PANEL_ID, "-s", "user"], 90_000);
+    if (un.code !== 0 && !/not (installed|found)/i.test(un.out)) throw new Error(`claude plugin uninstall failed: ${un.out.slice(-200)}`);
+    await run(bin, ["plugin", "marketplace", "remove", PANEL_MARKET], 60_000).catch(() => null);
+    void publishSetup(true).catch(() => {});
+    return "Removed the panel from the Claude app here. Sessions already open keep it until they end.";
+  }
+  const s = await collectSetup();
   if (action === "mcp-off") {
     const claudeJson = readJson<{ mcpServers?: Record<string, Record<string, unknown>> }>(CLAUDE_JSON);
     const config = claudeJson?.mcpServers?.[target];

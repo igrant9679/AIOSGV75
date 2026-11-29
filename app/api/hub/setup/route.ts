@@ -5,7 +5,7 @@ import { PeerUnavailable, peerFetch } from "@/lib/peer";
 import { logRemote } from "@/lib/remoteLog";
 import { installSkill, packSkill, SKILL_NAME_RE, type SkillPackage } from "@/lib/skillCopy";
 import { readRemoteSessions } from "@/lib/sessionShare";
-import { allSetups, collectSetup, publishSetup, SETUP_ACTIONS, type SetupAction } from "@/lib/machineSetup";
+import { allSetups, collectSetup, PANEL_ID, publishSetup, SETUP_ACTIONS, type SetupAction } from "@/lib/machineSetup";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -68,6 +68,8 @@ export async function GET() {
 
 /**
  * { action: "change", host, change: "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on", target }
+ * { action: "change", host, change: "panel-on" | "panel-off", target: "daedalus" }   the panel for the Claude app, from that machine's own copy
+ * { action: "panel-all" }   install the panel on every machine that allows changes → { started[], skipped[] }
  * { action: "copy-skill", from, to, name, replace? }   copy one of your own skills between machines
  * { action: "refresh" }   re-read this machine now (CLI versions too) and share it
  */
@@ -90,6 +92,24 @@ export async function POST(req: Request) {
       const job = await startJob({ mode: "setup", host: b.host, setupAction: b.change as SetupAction, setupTarget: b.target });
       if (job.status === "error") return Response.json({ error: job.error, ...(await view()) }, { status: 400 });
       return Response.json({ job: { id: job.id, status: job.status, reply: job.reply }, ...(await view()) });
+    }
+    if (b.action === "panel-all") {
+      const v = await view();
+      const started: string[] = [], skipped: string[] = [];
+      for (const m of (v.machines ?? []) as { host: string; label: string; self?: boolean; acceptsReplies?: string; plugins?: { id: string }[] }[]) {
+        if ((m.plugins ?? []).some((p) => p.id === PANEL_ID)) {
+          skipped.push(`${m.label}: already installed`);
+          continue;
+        }
+        if (!m.self && m.acceptsReplies !== "edit") {
+          skipped.push(`${m.label}: it only allows answers from other machines`);
+          continue;
+        }
+        const job = await startJob({ mode: "setup", host: m.host, setupAction: "panel-on", setupTarget: "daedalus" });
+        if (job.status === "error") skipped.push(`${m.label}: ${job.error}`);
+        else started.push(m.label);
+      }
+      return Response.json({ started, skipped, ...(await view()) });
     }
     if (b.action === "copy-skill") {
       const r = await copySkill(b);
