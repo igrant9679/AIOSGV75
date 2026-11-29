@@ -4,7 +4,8 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { FleetAction, FleetBoard, FleetItem } from '../types'
 
 // Daedalus (the owner's fleet of AI machines) runs on this computer at 127.0.0.1:3000.
-// This mod shows its Board beside the chat and lets Claude ask it things.
+// This mod shows its Board beside the chat. Asking it things is the plugin's MCP server (mcp/server.mjs):
+// a tool registered from here ($.tool.register) connected but never listed its tools in this build.
 // Everything goes through the app's own API on this machine; nothing leaves it.
 const BASE = 'http://127.0.0.1:3000'
 const PANE = 'daedalus'
@@ -83,12 +84,6 @@ async function talos($: EngineInterface, body: Record<string, unknown>) {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'daedalus', description: 'Show what the Daedalus fleet is doing, and what waits on you, in a pane' })
-    await $.tool.register({
-      name: 'ask',
-      description:
-        "Ask Daedalus, the owner's own control centre for their fleet of AI machines, in plain words: what is running, what waits on the owner, which machines are up, usage, Work tasks, or to do something (start a task, pause the fleet, send work to a machine). It answers, or proposes ONE change as a card that does nothing until the owner approves it. You cannot approve it: tell the owner what was proposed and that the Yes / No buttons are in the Daedalus pane.",
-      inputSchema: { type: 'object', properties: { text: { type: 'string', description: 'The question or request, in plain words' } }, required: ['text'] },
-    })
     void $.ui.open({ id: PANE, title: 'Daedalus' })
     void refresh($)
     $.clock.every(EVERY_MS, () => refresh($))
@@ -102,16 +97,6 @@ export const register: Register = on => {
 
     return { text: 'Daedalus pane opened.' }
   })
-
-  on('tool.call', { tool: 'mcp__daedalus__ask' }, async ($, e) => {
-    const text = clip((e as unknown as { text?: string }).text, 2000)
-    if (!text) return { deny: 'Say what to ask Daedalus.' }
-    const { ok, j } = await talos($, { op: 'command', text })
-    if (!ok || j.error) return { deny: `Daedalus: ${clip(j.error ?? 'no answer', 300)}` }
-    const card = j.card as { id?: string; text?: string } | undefined
-    if (card) void refresh($)
-    return { result: card ? `${String(j.say ?? '')}\n\nProposed change (nothing has run). The owner approves or cancels it with the Yes / No buttons in the Daedalus pane, within 10 minutes:\n${String(card.text ?? '')}` : String(j.say ?? '') }
-  }).catch(() => ({ deny: 'Daedalus: asking it failed. Is it running on this machine?' }))
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Button, Link } = $.ui.resolve(e)

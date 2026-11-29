@@ -1,1 +1,1 @@
-{ "name": "daedalus", "version": "0.2.0", "description": "Daedalus beside the chat: what the fleet is running, what waits on you, with the buttons to act, and a tool to ask it things", "types": "./types/index.d.ts", "license": "UNLICENSED" }
+{ "name": "daedalus", "version": "0.3.0", "description": "Daedalus beside the chat: what the fleet is running, what waits on you, with the buttons to act, and a tool to ask it things", "types": "./types/index.d.ts", "license": "UNLICENSED" }

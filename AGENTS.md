@@ -560,8 +560,12 @@ pm: it works in Claude Code's
 58. **The Claude app panel ships with the app and is installed by Claude's own installer, per machine.**
     claude-mods/ is a plugin marketplace folder (claude-mods/.claude-plugin/marketplace.json, one plugin:
     claude-mods/daedalus, a hooks module for the Claude app: a pane fed every 15 s from this machine's
-    /api/board, its items' own action buttons, pending confirm cards with Yes / No, and a tool `ask` that calls
-    /api/talos op "command"). The model can propose a change through `ask` but there is NO tool to confirm
+    /api/board, its items' own action buttons, pending confirm cards with Yes / No; plus a small stdio MCP
+    server, claude-mods/daedalus/mcp/server.mjs, named in the plugin's .mcp.json, with tools `ask` (/api/talos
+    op "command") and `status`. A tool registered from the hooks module ($.tool.register) connected but its
+    tools/list failed in Claude Code 2.1.330-332, so the tools are a plain MCP server instead: one more small
+    node process per Claude session on that machine (rule 28 still keeps it out of Mission Control's own
+    isolated work). The model can propose a change through `ask` but there is NO tool to confirm
     one: only a button the person presses does (the same rule as Talos, rule 47). It calls 127.0.0.1:3000
     only; links are written with `localhost` because the desktop app draws no link for any other http host.
     Setup actions "panel-on" / "panel-off" (lib/machineSetup.ts) run `claude plugin marketplace add
