@@ -33,9 +33,20 @@ function chunk(text: string, size: number): string[] {
   return parts;
 }
 
-async function sendViaBotApi(token: string, text: string): Promise<boolean> {
-  // Long reports are split rather than truncated so nothing is silently lost.
-  for (const part of chunk(text, MAX_TELEGRAM_CHARS)) {
+/** Why the last send on this module instance failed (kept short: shown in a schedule's status). */
+let lastError = "";
+export function lastTelegramError(): string {
+  return lastError;
+}
+
+/** Tries per part. A scheduled report once failed for good on one passing hiccup (Legion7, 2026-11-29 19:00)
+ *  while every other message that day went through, so network errors, 429 and 5xx are tried again. */
+const ATTEMPTS = 3;
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function sendPart(token: string, part: string): Promise<string | null> {
+  let why = "";
+  for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
     try {
       const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
         method: "POST",
@@ -45,13 +56,37 @@ async function sendViaBotApi(token: string, text: string): Promise<boolean> {
         body: JSON.stringify({ chat_id: target(), text: part, disable_web_page_preview: true }),
         signal: AbortSignal.timeout(30_000),
       });
-      if (!res.ok) {
-        const detail = (await res.text().catch(() => "")).slice(0, 300);
-        console.error(`[telegram] Bot API ${res.status}: ${detail}`);
-        return false;
+      if (res.ok) return null;
+      const body = await res.text().catch(() => "");
+      let desc = body.slice(0, 200);
+      let retryAfter = 0;
+      try {
+        const j = JSON.parse(body) as { description?: string; parameters?: { retry_after?: number } };
+        desc = j.description ?? desc;
+        retryAfter = j.parameters?.retry_after ?? 0;
+      } catch {
+        /* not JSON */
       }
+      why = `Bot API ${res.status}: ${desc}`;
+      console.error(`[telegram] ${why} (try ${attempt} of ${ATTEMPTS})`);
+      // 4xx other than 429 won't change on a retry (bad chat id, revoked token)
+      if (res.status !== 429 && res.status < 500) return why;
+      await pause(Math.min(60, retryAfter || 5 * attempt) * 1000);
     } catch (err) {
-      console.error(`[telegram] Bot API request failed: ${(err as Error).message}`);
+      why = `request failed: ${(err as Error).message}`;
+      console.error(`[telegram] Bot API ${why} (try ${attempt} of ${ATTEMPTS})`);
+      if (attempt < ATTEMPTS) await pause(5000 * attempt);
+    }
+  }
+  return why || "unknown error";
+}
+
+async function sendViaBotApi(token: string, text: string): Promise<boolean> {
+  // Long reports are split rather than truncated so nothing is silently lost.
+  for (const part of chunk(text, MAX_TELEGRAM_CHARS)) {
+    const why = await sendPart(token, part);
+    if (why) {
+      lastError = why.replace(/\s+/g, " ").slice(0, 160);
       return false;
     }
   }
@@ -74,11 +109,15 @@ function sendViaOpenClaw(text: string): Promise<boolean> {
       clearTimeout(timer);
       // Failures used to be entirely silent — the #1 reason a missing message
       // was impossible to diagnose. Say something before returning false.
-      if (code !== 0) console.error(`[telegram] openclaw send exited ${code} (is OpenClaw installed on this machine?)`);
+      if (code !== 0) {
+        lastError = `openclaw send exited ${code}`;
+        console.error(`[telegram] openclaw send exited ${code} (is OpenClaw installed on this machine?)`);
+      }
       resolve(code === 0);
     });
     child.on("error", (err) => {
       clearTimeout(timer);
+      lastError = `could not start openclaw: ${err.message}`.slice(0, 160);
       console.error(`[telegram] could not spawn openclaw: ${err.message} — set TELEGRAM_BOT_TOKEN to send without it`);
       resolve(false);
     });
@@ -88,6 +127,7 @@ function sendViaOpenClaw(text: string): Promise<boolean> {
 export function sendTelegram(text: string): Promise<boolean> {
   const { botToken, chatId } = effectiveNetSettings();
   if (!chatId) {
+    lastError = "no chat ID set";
     console.error("[telegram] no chat ID set - Settings -> This network -> Telegram");
     return Promise.resolve(false);
   }

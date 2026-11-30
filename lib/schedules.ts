@@ -1,7 +1,7 @@
 import fs from "fs/promises";
 import path from "path";
 import { startMissionAwaited, type MissionStrategy } from "./missions";
-import { sendTelegram } from "./telegram";
+import { lastTelegramError, sendTelegram } from "./telegram";
 import { recentNotesDigest, todayStamp } from "./vault";
 
 /**
@@ -214,7 +214,8 @@ async function executeSchedule(s: Schedule): Promise<void> {
       const header = `🛰 Scheduled mission: ${s.title}\n\n`;
       const body = finalText.length > 3500 ? finalText.slice(0, 3500) + "\n…(full result in your vault)" : finalText;
       const sent = await sendTelegram(header + body);
-      lastStatus = sent ? "delivered to Telegram" : "ran, but Telegram delivery failed";
+      // the reason, so Health can say what went wrong (the console log is on that machine only)
+      lastStatus = sent ? "delivered to Telegram" : `ran, but Telegram delivery failed: ${lastTelegramError() || "no reason given"}`;
     } else {
       lastStatus = "saved to vault";
     }

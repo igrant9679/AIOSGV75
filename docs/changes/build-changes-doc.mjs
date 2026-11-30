@@ -36,8 +36,8 @@ const META = {
   title: "Mission Control: what changed this week",
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
-  updated: "29 November 2026",
-  version: "3.28",
+  updated: "30 November 2026",
+  version: "3.29",
 };
 
 const SUMMARY = [
@@ -206,6 +206,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "30 Nov 2026", change: "3.29: Telegram messages are retried on a passing failure, and a schedule whose message still fails says why (Ops Tuner, 29 Nov)." },
   { date: "29 Nov 2026", change: "3.28: Environments (other fleets managed from here, with reports); archive and delete in Work." },
   { date: "29 Nov 2026", change: "3.27: Work tidied (150 → 60 open); runs and Tools results copied to Fleet Outputs." },
   { date: "29 Nov 2026", change: "3.26: Waiting on you brought up to date (8 items done or settled)." },

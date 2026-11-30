@@ -260,7 +260,9 @@ async function checkSchedules(): Promise<HealthCheck[]> {
       label: "Scheduled jobs",
       level: "fail",
       detail: `${failing.length} of ${schedules.length} failed on their last run (${failing.map((s) => s.title.replace(/^[^\p{L}\p{N}]+/u, "")).join(", ")}) — oldest failure ${fmtAgo(since)}. ${failing[0].lastStatus}`,
-      fix: "Usually a signed-out CLI — fix any login check above, then run one from Schedule → Run now.",
+      fix: failing.every((s) => /Telegram delivery failed/.test(s.lastStatus ?? ""))
+        ? "The job ran; only the Telegram message failed (its result is in the vault). Sends are retried, so a one-off network hiccup clears itself on the next run; if it repeats, check the Telegram settings, then Schedule → Run now."
+        : "Usually a signed-out CLI — fix any login check above, then run one from Schedule → Run now.",
       impact: "Briefs, reports and upkeep jobs aren't being produced.",
     });
   } else {
