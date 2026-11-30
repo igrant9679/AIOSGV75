@@ -3,6 +3,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { describeRequest, frontAllows, SETUP_ALPHABET, type FrontMode } from "./webFrontRules";
+import { envIdOfKey } from "./environmentsRules";
 
 /**
  * The hosted web front (rule 55): Mission Control's pages served from a web host, for the owner, from any
@@ -18,6 +19,12 @@ import { describeRequest, frontAllows, SETUP_ALPHABET, type FrontMode } from "./
  *   setup           a one-time code (hash + expiry) that lets a browser register the first passkey
  * data/web-front-state.json: what the connection is doing, for the page (route handlers are another
  * module instance, rule 1).
+ *
+ * Environments (rule 62): a machine whose key is an ENVIRONMENT key (mce_<id>_…) belongs to a fleet that the
+ * owner manages from another Mission Control. It connects the same way and answers the owner's requests under its
+ * own rules, but it holds no passkeys, answers no setup codes and takes no passkey lists from the front: signing in
+ * is the managing fleet's business. A home machine tells the front which environments it manages (id, name, key
+ * fingerprint) and may ask an environment for a GET (its reports) over this same connection (`envFetch`).
  */
 
 const DATA = path.join(process.cwd(), "data");
@@ -144,7 +151,50 @@ async function hello(c: FrontConfig): Promise<Frame> {
   const { readConfig, isMasterNow } = await import("./cluster");
   const cfg = await readConfig().catch(() => null);
   const name = await import("./netSettings").then((m) => m.productName()).catch(() => "");
-  return { t: "hello", name, key: c.key, host: os.hostname(), label: cfg?.label || os.hostname(), master: await isMasterNow().catch(() => false), mode: c.mode, passkeys: c.passkeys, revoked: c.revoked ?? [], v: 1 };
+  const managed = envIdOfKey(c.key);
+  let envs: unknown = undefined;
+  if (!managed) envs = await import("./environments").then((m) => m.envListForFront()).catch(() => []);
+  return { t: "hello", name: managed ? "" : name, key: c.key, host: os.hostname(), label: cfg?.label || os.hostname(), master: await isMasterNow().catch(() => false), mode: c.mode, passkeys: managed ? [] : c.passkeys, revoked: managed ? [] : (c.revoked ?? []), envs, v: 2 };
+}
+
+// ─── asking another environment (reports), over this machine's connection ───
+
+type Wait = { status: number; chunks: Buffer[]; resolve: (r: { status: number; json: unknown }) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> };
+/** the live connection (scheduler instance only), for envFetch / frontEnvStatus */
+let link: { send: (f: Frame) => void; waits: Map<string, Wait>; status: Map<string, (list: unknown) => void>; managed: boolean } | null = null;
+
+/** A GET on another environment's machines, through the front. Only a home machine (relay key) may ask. */
+export function envFetch(env: string, apiPath: string, timeoutMs = 60_000): Promise<{ status: number; json: unknown }> {
+  if (!link) return Promise.reject(new Error("this machine isn't connected to the web front"));
+  if (link.managed) return Promise.reject(new Error("a managed environment can't ask other environments"));
+  if (!/^\/api\/[\w/.-]{1,200}(\?[\w=&.-]{0,200})?$/.test(apiPath)) return Promise.reject(new Error("bad path"));
+  const l = link;
+  const id = crypto.randomBytes(10).toString("hex");
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      l.waits.delete(id);
+      reject(new Error("no answer in time"));
+    }, timeoutMs);
+    l.waits.set(id, { status: 0, chunks: [], resolve, reject, timer });
+    l.send({ t: "ereq", id, env, method: "GET", path: apiPath });
+  });
+}
+/** Which environments have machines connected to the front right now. */
+export function frontEnvStatus(): Promise<{ id: string; machines: number; active: string | null }[]> {
+  if (!link || link.managed) return Promise.reject(new Error("not connected"));
+  const l = link;
+  const id = crypto.randomBytes(8).toString("hex");
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      l.status.delete(id);
+      reject(new Error("no answer"));
+    }, 8000);
+    l.status.set(id, (list) => {
+      clearTimeout(timer);
+      resolve(Array.isArray(list) ? list.filter((x) => x && typeof x.id === "string").map((x) => ({ id: String(x.id), machines: Number(x.machines) || 0, active: typeof x.active === "string" ? x.active : null })) : []);
+    });
+    l.send({ t: "envstatus", id });
+  });
 }
 
 function session(c: FrontConfig): Promise<string> {
@@ -162,10 +212,17 @@ function session(c: FrontConfig): Promise<string> {
         /* closing */
       }
     };
+    const managed = Boolean(envIdOfKey(c.key));
+    const mine = { send, waits: new Map<string, Wait>(), status: new Map<string, (list: unknown) => void>(), managed };
     const finish = (why: string) => {
       if (done) return;
       done = true;
       clearInterval(beat);
+      if (link === mine) link = null;
+      for (const w of mine.waits.values()) {
+        clearTimeout(w.timer);
+        w.reject(new Error("the web-front connection closed"));
+      }
       for (const a of live.values()) a.abort();
       try {
         ws.close();
@@ -185,7 +242,7 @@ function session(c: FrontConfig): Promise<string> {
         await writeState({ connected: ws.readyState === 1, at: Date.now(), served, note: ws.readyState === 1 ? undefined : "connecting" });
       })().catch(() => {});
     }, 20_000);
-    ws.onopen = () => void hello(c).then((h) => (send(h), writeState({ connected: true, at: Date.now(), served })));
+    ws.onopen = () => void hello(c).then((h) => (send(h), (link = mine), writeState({ connected: true, at: Date.now(), served })));
     ws.onclose = (e) => finish(e.reason || `closed (${e.code})`);
     ws.onerror = () => finish("couldn't reach the web front");
     ws.onmessage = (ev) => {
@@ -199,6 +256,26 @@ function session(c: FrontConfig): Promise<string> {
         served++;
         void relay(c, m, send, live).catch(() => {});
       } else if (m.t === "abort" && typeof m.id === "string") live.get(m.id)?.abort();
+      else if (m.t === "eres" && typeof m.id === "string") {
+        // the answer to one of our envFetch requests, in pieces
+        const w = mine.waits.get(m.id);
+        if (!w) return;
+        if (m.k === "head") w.status = Number(m.status) || 502;
+        else if (m.k === "chunk" && typeof m.data === "string") w.chunks.push(Buffer.from(m.data, "base64"));
+        else if (m.k === "end" || m.k === "err") {
+          clearTimeout(w.timer);
+          mine.waits.delete(m.id);
+          if (m.k === "err") return w.reject(new Error(String(m.message ?? "it couldn't answer").slice(0, 200)));
+          let json: unknown = null;
+          try {
+            json = JSON.parse(Buffer.concat(w.chunks).toString("utf8"));
+          } catch {
+            /* not JSON */
+          }
+          w.resolve({ status: w.status, json });
+        }
+      } else if (m.t === "envstatus" && typeof m.id === "string") mine.status.get(m.id)?.(m.list);
+      else if (managed) return; // a managed environment's machine takes no setup codes or passkeys from the front
       else if (m.t === "setup" && typeof m.id === "string") void claimSetup(String(m.code ?? "")).then((ok) => send({ t: "setup-result", id: m.id, ok })).catch(() => send({ t: "setup-result", id: m.id, ok: false }));
       else if (m.t === "passkeys") {
         // the front registered (or used) a passkey: keep the list here, so the front holds nothing
@@ -254,7 +331,8 @@ async function relay(c: FrontConfig, m: Frame, send: (f: Frame) => void, live: M
   const changing = method !== "GET" && method !== "HEAD";
   if (changing) {
     const { logRemote } = await import("./remoteLog");
-    await logRemote({ id: `web-${id}`, dir: "in", host: os.hostname(), from: "web-front", fromLabel: "Web front", kind: "web", what: describeRequest(method, rawPath, parsed), outcome: deny ? "refused" : "accepted", reason: deny ?? undefined });
+    const env = envIdOfKey(c.key);
+    await logRemote({ id: `web-${id}`, dir: "in", host: os.hostname(), from: "web-front", fromLabel: env ? `Web front (environment "${env}", managed from another fleet)` : "Web front", kind: "web", what: describeRequest(method, rawPath, parsed), outcome: deny ? "refused" : "accepted", reason: deny ?? undefined });
   }
   if (deny) return refuse(403, deny);
   const ctl = new AbortController();
@@ -311,5 +389,5 @@ export async function shareFront(): Promise<{ sent: string[]; failed: string[] }
 /** For the page: settings without the key. */
 export async function frontView() {
   const [c, s] = await Promise.all([readFront(), readFrontState()]);
-  return { url: c.url ?? null, hasKey: Boolean(c.key), mode: c.mode, passkeys: c.passkeys.map((p) => ({ id: p.id, name: p.name ?? "Passkey", addedAt: p.addedAt })), setupPending: Boolean(c.setup && c.setup.exp > Date.now()), state: { ...s, connected: s.connected && Date.now() - s.at < 60_000 } };
+  return { url: c.url ?? null, hasKey: Boolean(c.key), environment: envIdOfKey(c.key), mode: c.mode, passkeys: c.passkeys.map((p) => ({ id: p.id, name: p.name ?? "Passkey", addedAt: p.addedAt })), setupPending: Boolean(c.setup && c.setup.exp > Date.now()), state: { ...s, connected: s.connected && Date.now() - s.at < 60_000 } };
 }

@@ -1,4 +1,4 @@
-import { autoAssign, placesForPage, readTasks, readWorkSettings, saveWorkSettings, smartAssign, startAllAssigned, startTask, syncTasksFromReport, updateTask, updateMany, type Assignee, type TaskStatus } from "@/lib/repoTasks";
+import { autoAssign, placesForPage, readTasks, readWorkSettings, saveWorkSettings, smartAssign, startAllAssigned, startTask, syncTasksFromReport, updateTask, updateMany, archiveTasks, restoreTasks, deleteTasks, readArchive, type Assignee, type TaskStatus } from "@/lib/repoTasks";
 import { readTeam } from "@/lib/team";
 import { approveLevelupTask, connectLevelup, disconnectLevelup, levelupForPage, levelupTick, saveAreas } from "@/lib/levelup";
 import os from "os";
@@ -36,6 +36,11 @@ export const maxDuration = 120;
  * POST { action: "smart-assign" }             ask Claude (no tools) about the unclear ones
  * POST { action: "update", id, assignee?, status?, access?, notes? }
  * POST { action: "update-many", ids, status }   e.g. dismiss many tasks at once (the Board's Dismiss all)
+ * GET  ?archived=1                              → { archived[] } the tasks put away
+ * POST { action: "list-archived" }               → { archived[] } (the same, through the Work home)
+ * POST { action: "archive", ids }   dismissed or done tasks out of Work into the archive (open ones are left)
+ * POST { action: "restore", ids }   archived tasks back into Work
+ * POST { action: "delete", ids }    dismissed, done or archived tasks deleted for good (a sync never brings them back)
  * POST { action: "start", id } | { action: "start-all" }
  * POST { action: "settings", autoAssign?, autoStart?, accounts? }   accounts: { tool: fingerprint } keeps a tool on one login ({} = any)
  * LevelUp (lib/levelup.ts, rule 46):
@@ -47,6 +52,7 @@ export async function GET(req: Request) {
   try {
     const forwarded = await viaHome(req, "GET");
     if (forwarded) return forwarded;
+    if (new URL(req.url).searchParams.get("archived") === "1") return Response.json({ archived: (await readArchive()).map(({ brief: _b, ...t }) => t) });
     const wh = readWorkHome();
     const [tasks, settings, places, team, levelup] = await Promise.all([readTasks(), readWorkSettings(), placesForPage(), readTeam(), levelupForPage()]);
     // the prompt (brief) stays out of the page: it is the owner's own LevelUp text and only the worker needs it
@@ -105,6 +111,15 @@ export async function POST(req: Request) {
         const ids = Array.isArray(b.ids) ? b.ids.filter((x: unknown): x is string => typeof x === "string") : [];
         if (!STATUSES.includes(b.status as TaskStatus)) throw new Error("Which status?");
         return Response.json(await updateMany(ids, b.status as TaskStatus));
+      }
+      case "list-archived":
+        return Response.json({ archived: (await readArchive()).map(({ brief: _b, ...t }) => t) });
+      case "archive":
+      case "restore":
+      case "delete": {
+        const ids = Array.isArray(b.ids) ? b.ids.filter((x: unknown): x is string => typeof x === "string") : [];
+        if (!ids.length) throw new Error("Which tasks?");
+        return Response.json(b.action === "archive" ? await archiveTasks(ids) : b.action === "restore" ? await restoreTasks(ids) : await deleteTasks(ids));
       }
       case "start":
         if (!b.id) throw new Error("Which task?");

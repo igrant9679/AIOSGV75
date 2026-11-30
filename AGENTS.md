@@ -642,6 +642,28 @@ pm: it works in Claude Code's
     that works may make the night's copy, the first one on after the hour (Cluster/vault-backup.json: repo,
     hour, last copy; a try is claimed for 20 minutes so two machines don't race). Not master-only: Raider18 was
     the only machine signed in to GitHub when it was built.
+62. **Other fleets are managed through the web front, and their data stays theirs.** The owner wants to run
+    CommunityForce's machines from here without mixing data. An environment is a separate fleet (its own install,
+    vault, cluster, settings). lib/environments.ts keeps, in THIS vault, Cluster/environments.json (id, name, the
+    key's SHA-256 only) and Cluster/environments/<id>.json (its latest summary). Its machines connect to the owner's
+    web front with an environment key `mce_<id>_<secret>` (shown once; Fleet → Web front on their side). The front
+    (front/server.mjs, tested for real: scripts/test-front-envs.mjs) accepts an environment machine only while a
+    HOME machine (relay key) vouches for that id and fingerprint (`envs` in hello/status), and drops it at once when
+    the owner removes the environment or makes a new key. Environment machines hold no passkeys, answer no setup
+    codes and get no passkey lists (lib/webFront.ts ignores them when its key is an environment key). The signed-in
+    owner picks an environment (cookie `mcenv`, the switcher FrontFlag draws on the front, or a /_front/env/<id>
+    link) and the relay sends their requests to that environment's machines, which apply THEIR OWN rules and switch
+    (full / view / off) and log the requests as from a managing fleet. Reports: a home machine may ask an
+    environment for a GET only (`ereq` → `eres`, `envFetch`), GET /api/environment/summary (the same overview as
+    LevelUp's: names, counts, short texts). The master collects every `everyHours` (default 6; `environmentsTick`,
+    the scheduler instance, which holds the connection: the page asks through data/env-collect-request.json, rule
+    1). This fleet's own row is the MASTER's summary (it runs the schedules; another machine's schedule copies sit
+    idle with old results). A written report (Claude, tools off, data fenced) goes to the vault Reports/Environments.
+    Adding an environment or a new key makes a key: /api/environments is in NO_CHANGES (web front) except collect
+    and report. It is a module ("environments"). Pure parts: lib/environmentsRules.ts, scripts/test-environments.mjs.
+    Work: dismissed or done tasks can be archived (data/repo-tasks-archive.json, restorable) or deleted for good
+    (ids kept in data/repo-tasks-deleted.json); a GitHub sync never brings either back; open tasks are never
+    touched (scripts/test-work-archive.mjs).
 
 ## Dev cycle (production server auto-starts at login)
 

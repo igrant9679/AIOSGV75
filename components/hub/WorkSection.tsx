@@ -71,6 +71,9 @@ export default function WorkSection() {
   const [q, setQ] = useState("");
   const [showClosed, setShowClosed] = useState(false);
   const [area, setArea] = useState("");
+  const [showArchive, setShowArchive] = useState(false);
+  /** a column's "delete all" waiting for its second click */
+  const [askDelete, setAskDelete] = useState<string | null>(null);
 
   const load = useCallback(() => {
     fetch("/api/work")
@@ -216,12 +219,16 @@ export default function WorkSection() {
             <label className="flex cursor-pointer items-center gap-1 font-mono text-[10px] text-ink-dim">
               <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> show dismissed
             </label>
+            <label className="flex cursor-pointer items-center gap-1 font-mono text-[10px] text-ink-dim">
+              <input type="checkbox" checked={showArchive} onChange={(e) => setShowArchive(e.target.checked)} /> archive
+            </label>
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="search tasks" aria-label="Search tasks" className="ml-auto rounded-md border border-line bg-transparent px-2 py-1 font-mono text-[10px] text-ink outline-none" />
           </div>
           {view && !tasks.length && <p className="text-[12px] text-ink-faint">No tasks yet. Make a GitHub report (GitHub → Refresh); its tasks come in here, or press Sync from GitHub.</p>}
         </div>
       </Panel>
 
+      {showArchive && <ArchivePanel act={act} busy={busy} />}
       {view?.levelup && <LevelupPanel lu={view.levelup} places={view.places} act={act} busy={busy} note={msg} />}
       <OutputsPanel />
 
@@ -233,6 +240,27 @@ export default function WorkSection() {
               <Panel key={c.status} title={`${c.label} · ${list.length}`}>
                 <div className="flex max-h-[75vh] flex-col gap-2 overflow-y-auto p-3">
                   {c.hint && <p className="font-mono text-[9px] text-ink-faint">{c.hint}</p>}
+                  {(c.status === "dismissed" || c.status === "done") && list.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-ink-dim">
+                      <SmallButton disabled={!!busy} onClick={() => void act(`arch-${c.status}`, { action: "archive", ids: list.map((t) => t.id) }, (r) => `Archived ${r.archived ?? 0}. Tick "archive" to see or restore them.`)} title="Out of Work into the archive; restore any time">
+                        Archive all {list.length}
+                      </SmallButton>
+                      {askDelete === c.status ? (
+                        <>
+                          <span>Delete {list.length} for good?</span>
+                          <SmallButton disabled={!!busy} onClick={() => { setAskDelete(null); void act(`del-${c.status}`, { action: "delete", ids: list.map((t) => t.id) }, (r) => `Deleted ${r.deleted ?? 0} for good.`); }}>
+                            Yes, delete
+                          </SmallButton>
+                          <SmallButton onClick={() => setAskDelete(null)}>No</SmallButton>
+                        </>
+                      ) : (
+                        <SmallButton onClick={() => setAskDelete(c.status)} title="Removed for good; a GitHub sync never brings them back">
+                          Delete all…
+                        </SmallButton>
+                      )}
+                      {(repo || who || source || area || q) && <span>(the ones shown)</span>}
+                    </div>
+                  )}
                   {list.slice(0, 150).map((t) => (
                     <TaskCard key={t.id} t={t} places={placesFor(t)} act={act} busy={busy} area={areaOf(t)} />
                   ))}
@@ -250,6 +278,59 @@ export default function WorkSection() {
 }
 
 type Act = (name: string, body: object, done: (r: Record<string, unknown>) => string) => Promise<void>;
+
+/** The archive: dismissed and done tasks put away. Restore brings one back into Work; Delete removes it for good. */
+function ArchivePanel({ act, busy }: { act: Act; busy: string | null }) {
+  const [list, setList] = useState<(RepoTask & { archivedAt: number })[] | null>(null);
+  const [q, setQ] = useState("");
+  const [ask, setAsk] = useState<string | null>(null);
+  const load = useCallback(() => {
+    post({ action: "list-archived" }).then((r) => setList(Array.isArray(r.archived) ? (r.archived as (RepoTask & { archivedAt: number })[]) : [])).catch(() => setList([]));
+  }, []);
+  useEffect(() => load(), [load, busy]);
+  const shown = (list ?? []).filter((t) => !q || `${t.title} ${t.repo}`.toLowerCase().includes(q.toLowerCase()));
+  const run = (name: string, body: object, done: (r: Record<string, unknown>) => string) => void act(name, body, done).then(load);
+  return (
+    <Panel title={`Archive · ${list?.length ?? "…"}`}>
+      <div className="flex flex-col gap-2 p-4">
+        <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-ink-dim">
+          <span>Dismissed and done tasks you put away. A GitHub sync never brings them back; Restore does.</span>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="search the archive" aria-label="Search the archive" className="ml-auto rounded-md border border-line bg-transparent px-2 py-1 font-mono text-[10px] text-ink outline-none" />
+          {shown.length > 1 &&
+            (ask === "all" ? (
+              <>
+                <span>Delete {shown.length} for good?</span>
+                <SmallButton disabled={!!busy} onClick={() => { setAsk(null); run("del-archive", { action: "delete", ids: shown.map((t) => t.id) }, (r) => `Deleted ${r.deleted ?? 0} for good.`); }}>
+                  Yes, delete
+                </SmallButton>
+                <SmallButton onClick={() => setAsk(null)}>No</SmallButton>
+              </>
+            ) : (
+              <SmallButton onClick={() => setAsk("all")}>Delete all {shown.length}…</SmallButton>
+            ))}
+        </div>
+        {list && !list.length && <p className="text-[12px] text-ink-faint">Nothing archived yet.</p>}
+        {shown.slice(0, 200).map((t) => (
+          <div key={t.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-line px-2.5 py-1.5 text-[12px]">
+            <span className="min-w-0 flex-1 text-ink">{t.title}</span>
+            <span className="font-mono text-[10px] text-ink-faint">{t.repo.split("/")[1] ?? t.repo} · {t.status} · archived {new Date(t.archivedAt).toLocaleDateString()}</span>
+            <SmallButton disabled={!!busy} onClick={() => run(`rest-${t.id}`, { action: "restore", ids: [t.id] }, () => "Restored to Work.")}>
+              Restore
+            </SmallButton>
+            {ask === t.id ? (
+              <SmallButton disabled={!!busy} onClick={() => { setAsk(null); run(`del-${t.id}`, { action: "delete", ids: [t.id] }, () => "Deleted for good."); }}>
+                Sure?
+              </SmallButton>
+            ) : (
+              <SmallButton onClick={() => setAsk(t.id)}>Delete</SmallButton>
+            )}
+          </div>
+        ))}
+        {shown.length > 200 && <p className="font-mono text-[10px] text-ink-faint">+ {shown.length - 200} more: search to narrow it</p>}
+      </div>
+    </Panel>
+  );
+}
 
 function ByProject({ tasks, places, allPlaces, act, busy }: { tasks: RepoTask[]; places: Record<string, Place[]>; allPlaces: Place[]; act: Act; busy: string | null }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -293,6 +374,7 @@ function TaskCard({ t, places, act, busy, showStatus, area }: { t: RepoTask; pla
   const waiting = lu && t.approval !== "approved" && ["inbox", "todo"].includes(t.status);
   const [more, setMore] = useState(false);
   const [notes, setNotes] = useState(t.notes ?? "");
+  const [askDel, setAskDel] = useState(false);
   const fleet = t.assignee.kind === "machine" || t.assignee.kind === "teammate";
   const value = assigneeValue(t.assignee, places);
   const setAssignee = (v: string) => {
@@ -386,6 +468,22 @@ function TaskCard({ t, places, act, busy, showStatus, area }: { t: RepoTask; pla
             ✕
           </SmallButton>
         ) : null}
+        {(t.status === "done" || t.status === "dismissed") && (
+          <>
+            <SmallButton onClick={() => void act(`arch-${t.id}`, { action: "archive", ids: [t.id] }, () => "Archived.")} title="Out of Work into the archive; restore any time">
+              Archive
+            </SmallButton>
+            {askDel ? (
+              <SmallButton onClick={() => { setAskDel(false); void act(`del-${t.id}`, { action: "delete", ids: [t.id] }, () => "Deleted for good."); }} title="Click again to delete for good">
+                Sure?
+              </SmallButton>
+            ) : (
+              <SmallButton onClick={() => setAskDel(true)} title="Delete for good (asks once more)">
+                Delete
+              </SmallButton>
+            )}
+          </>
+        )}
         <button type="button" onClick={() => setMore(!more)} className="cursor-pointer font-mono text-[10px] text-ink-faint underline">
           {more ? "less" : "more"}
         </button>

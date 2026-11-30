@@ -14,10 +14,14 @@ export type FrontMode = "full" | "view" | "off";
 const NEVER = ["/api/web-front", "/api/phone", "/api/hermes/config", "/api/hub/inbox"];
 
 /** Reading is fine (names only); changing takes or reveals a key, or changes this machine's own guard rails. */
-const NO_CHANGES = ["/api/registry", "/api/mcp", "/api/hub/agents-setup", "/api/hub/setup", "/api/hub/sharing", "/api/runs/checks", "/api/network-settings"];
+const NO_CHANGES = ["/api/environments", "/api/registry", "/api/mcp", "/api/hub/agents-setup", "/api/hub/setup", "/api/hub/sharing", "/api/runs/checks", "/api/network-settings"];
 
 /** ...except these actions of those endpoints, which change nothing: [path, body field, value]. */
-const STILL_OK: [string, string, string][] = [["/api/runs/checks", "action", "run"]]; // running a check the machine already defines
+const STILL_OK: [string, string, string][] = [
+  ["/api/runs/checks", "action", "run"], // running a check the machine already defines
+  ["/api/environments", "action", "collect"], // asking for the environments' summaries (adding one makes a key: at the machine only)
+  ["/api/environments", "action", "report"],
+];
 
 /** One action of an otherwise allowed endpoint: [path, body field, value, why]. */
 const NO_ACTIONS: [string, string, string, string][] = [

@@ -527,6 +527,14 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     tips: ["Areas and their work folders are set in Work → LevelUp → Areas. Without a work folder an area's hand-offs can only answer in writing.", "LevelUp's own Fleet panel shows the same hand-offs, plus everything waiting on you, grouped by repository.", "Connecting takes LevelUp's key, so it is done on a machine, not on the web front.", "Switch this page off in Modules if you don't use it."],
     guide: ["levelup-fleet", "hub-board-agents"],
   },
+  "/environments": {
+    simple: "An **environment** is another fleet of computers you look after, such as CommunityForce's. It runs its own copy of this app with its own files and settings, and nothing of theirs is copied into yours.\n\nYou give its computers a **key** made here. They connect to your web front, so from any browser you can press **Open ↗** and use their app as if you were there; their computers still decide what they allow.\n\nThe table puts every environment side by side, yours included: computers on, work running, what failed, open tasks, logins at their limit, the backup. **Write a report** turns it into a short written report saved in your vault.",
+    what: "Other fleets you manage from here, each with its own data, compared side by side, with a written report.",
+    useFor: ["Looking after CommunityForce's machines without mixing their data with yours", "One report across every fleet you run"],
+    steps: [{ title: "Add one", items: ["**Add an environment** with its name; copy the key (shown once).", "On one of its machines: **Fleet → Web front**, paste your web front's address and the key, **Connect**; **Share with my other machines** gives the rest the same.", "Press **Collect reports now**; **Open ↗** opens its own interface on the web front."] }],
+    tips: ["Summaries are collected every few hours by your master machine; pick how often at the top.", "Its machines can set their web front to view only, or off, at any time: that is their brake.", "**Remove** stops managing it; its key stops working and nothing changes on its machines.", "Adding an environment or a new key is done on one of your machines, not through the web front."],
+    guide: ["anywhere"],
+  },
   "/modules": { what: "Switch whole features on or off, for every machine.", useFor: ["Removing pages you don't use from the menu", "Stopping LevelUp or the GitHub report for a while"], tips: ["Nothing is deleted; switch a module back on and it is as you left it."], guide: ["hub-board-agents"] },
   "/appearance": {
     what: "Change the look of the app: theme, colours, fonts, sizes, background, the menu's order and where it sits.",

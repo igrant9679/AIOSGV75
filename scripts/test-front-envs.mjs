@@ -1,0 +1,115 @@
+// node scripts/test-front-envs.mjs — the web front with environments (front/server.mjs, rule 62), for real:
+// the front runs on a free port (pages off), fake machines connect over WebSocket, a signed-in browser is faked.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import crypto from "node:crypto";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const RELAY_KEY = crypto.randomBytes(24).toString("hex");
+const SESSION_SECRET = crypto.randomBytes(24).toString("hex");
+const PORT = 18000 + Math.floor(Math.random() * 1000);
+const base = `http://127.0.0.1:${PORT}`;
+const front = spawn(process.execPath, [path.join(root, "front", "server.mjs")], { env: { ...process.env, MC_RELAY_KEY: RELAY_KEY, SESSION_SECRET, PORT: String(PORT), FRONT_NO_NEXT: "1", PUBLIC_HOST: `127.0.0.1:${PORT}` }, stdio: ["ignore", "pipe", "pipe"] });
+let log = "";
+front.stdout.on("data", (d) => (log += d));
+front.stderr.on("data", (d) => (log += d));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+for (let i = 0; i < 50 && !log.includes("listening"); i++) await sleep(100);
+
+const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
+const cfKey = `mce_cf_${crypto.randomBytes(30).toString("base64url")}`;
+const session = (() => {
+  const body = Buffer.from(JSON.stringify({ exp: Date.now() + 3600e3 })).toString("base64url");
+  return `${body}.${crypto.createHmac("sha256", SESSION_SECRET).update(body).digest("base64url")}`;
+})();
+
+/** A fake machine: answers every request with who it is; records what it was sent. */
+function machine(hello, answer = (m) => ({ machine: hello.label, path: m.path })) {
+  const ws = new WebSocket(`ws://127.0.0.1:${PORT}/_front/relay`);
+  const got = [];
+  const m = { ws, got, closed: null };
+  ws.onopen = () => ws.send(JSON.stringify({ t: "hello", host: hello.label, mode: "full", passkeys: [], ...hello }));
+  ws.onclose = (e) => (m.closed = { code: e.code, reason: e.reason });
+  ws.onmessage = (ev) => {
+    const f = JSON.parse(String(ev.data));
+    got.push(f);
+    if (f.t === "req") {
+      ws.send(JSON.stringify({ t: "head", id: f.id, status: 200, headers: { "content-type": "application/json" } }));
+      ws.send(JSON.stringify({ t: "chunk", id: f.id, data: Buffer.from(JSON.stringify(answer(f))).toString("base64") }));
+      ws.send(JSON.stringify({ t: "end", id: f.id }));
+    }
+  };
+  return m;
+}
+const browser = (p, env, init = {}) => fetch(base + p, { ...init, headers: { cookie: `mcf=${session}${env ? `; mcenv=${env}` : ""}`, ...(init.headers || {}) } });
+
+let n = 0;
+const t = async (name, fn) => { await fn(); n++; console.log("ok", name); };
+try {
+  await t("an environment machine is refused until a home machine vouches for its key", async () => {
+    const early = machine({ key: cfKey, label: "CF-1" });
+    await sleep(400);
+    assert.equal(early.closed?.code, 4003);
+  });
+  const home = machine({ key: RELAY_KEY, label: "Legion7", master: true, envs: [{ id: "cf", name: "CommunityForce", hash: sha(cfKey) }] });
+  await sleep(300);
+  const cf = machine({ key: cfKey, label: "CF-1", master: true, passkeys: [{ id: "x".repeat(20), publicKey: "y".repeat(40) }] });
+  const wrong = machine({ key: `mce_cf_${crypto.randomBytes(30).toString("base64url")}`, label: "CF-X" });
+  await sleep(400);
+
+  await t("the right environment key connects, a wrong one doesn't; its passkeys count for nothing", async () => {
+    assert.equal(cf.closed, null);
+    assert.equal(wrong.closed?.code, 4003);
+    const st = await (await fetch(`${base}/_front/api/state`)).json();
+    assert.deepEqual([st.machines, st.hasPasskey], [1, false]);
+  });
+  await t("the owner's requests go to home, or to the environment they picked", async () => {
+    assert.equal((await (await browser("/api/system", null)).json()).machine, "Legion7");
+    assert.equal((await (await browser("/api/system", "cf")).json()).machine, "CF-1");
+    assert.equal((await (await browser("/api/system", "nope")).json()).machine, "Legion7"); // not one of theirs: home
+    const st = await (await browser("/_front/api/status", "cf")).json();
+    assert.equal(st.envName, "CommunityForce");
+    assert.deepEqual(st.envs.map((e) => [e.id, e.machines]), [["home", 1], ["cf", 1]]);
+    const sw = await browser("/_front/api/env", null, { method: "POST", body: JSON.stringify({ env: "cf" }), headers: { "content-type": "application/json", origin: base } });
+    assert.match(sw.headers.get("set-cookie") || "", /mcenv=cf/);
+    const link = await browser("/_front/env/cf", null, { redirect: "manual" });
+    assert.equal(link.status, 302);
+    assert.match(link.headers.get("set-cookie") || "", /mcenv=cf/);
+    assert.equal((await fetch(`${base}/api/system`, { headers: { cookie: "mcenv=cf" } })).status, 401); // still needs the sign-in
+  });
+  await t("a home machine reads an environment (GET only) and sees who is connected", async () => {
+    const ask = (f) => new Promise((resolve) => {
+      const parts = [];
+      const on = (ev) => {
+        const x = JSON.parse(String(ev.data));
+        if (x.id !== f.id) return;
+        parts.push(x);
+        if (x.t === "envstatus" || x.k === "end" || x.k === "err") { home.ws.removeEventListener("message", on); resolve(parts); }
+      };
+      home.ws.addEventListener("message", on);
+      home.ws.send(JSON.stringify(f));
+    });
+    const got = await ask({ t: "ereq", id: "r1", env: "cf", method: "GET", path: "/api/environment/summary" });
+    assert.deepEqual(got.map((x) => x.k), ["head", "chunk", "end"]);
+    assert.equal(JSON.parse(Buffer.from(got[1].data, "base64").toString()).path, "/api/environment/summary");
+    assert.equal((await ask({ t: "ereq", id: "r2", env: "cf", method: "POST", path: "/api/work" }))[0].message, "only reading is allowed");
+    assert.match((await ask({ t: "ereq", id: "r3", env: "zz", method: "GET", path: "/api/x" }))[0].message, /not an environment/);
+    const st = await ask({ t: "envstatus", id: "s1" });
+    assert.deepEqual(st[0].list, [{ id: "cf", machines: 1, active: "CF-1" }]);
+    // an environment machine may not ask anything of the others
+    cf.ws.send(JSON.stringify({ t: "ereq", id: "bad", env: "cf", method: "GET", path: "/api/x" }));
+    await sleep(200);
+    assert.ok(!cf.got.some((x) => x.t === "eres"));
+  });
+  await t("removing the environment (or a new key) lets its machines go at once", async () => {
+    home.ws.send(JSON.stringify({ t: "status", master: true, mode: "full", passkeys: [], envs: [] }));
+    await sleep(400);
+    assert.equal(cf.closed?.code, 4003);
+  });
+} finally {
+  front.kill();
+}
+console.log(`${n} tests passed`);
+process.exit(0);

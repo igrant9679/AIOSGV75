@@ -121,6 +121,9 @@ const DATA = path.join(process.cwd(), "data");
 const FILE = path.join(DATA, "repo-tasks.json");
 const SETTINGS = path.join(DATA, "repo-tasks-settings.json");
 const FOLDER_CACHE = path.join(DATA, "repo-folders.json");
+/** dismissed or done tasks the owner put away (restorable), and ids of tasks deleted for good (never synced in again) */
+const ARCHIVE = path.join(DATA, "repo-tasks-archive.json");
+const DELETED = path.join(DATA, "repo-tasks-deleted.json");
 const me = () => os.hostname();
 const MAX_HISTORY = 30;
 
@@ -149,6 +152,100 @@ function mutate<T>(fn: (tasks: RepoTask[]) => T | Promise<T>): Promise<T> {
   });
   chain = run.catch(() => {});
   return run;
+}
+
+// ─── put away: archive (restorable) and delete (for good) ───
+
+export type ArchivedTask = RepoTask & { archivedAt: number };
+export async function readArchive(): Promise<ArchivedTask[]> {
+  try {
+    const t = JSON.parse(await fsp.readFile(ARCHIVE, "utf8"));
+    return Array.isArray(t) ? t : [];
+  } catch {
+    return [];
+  }
+}
+async function readDeleted(): Promise<Record<string, number>> {
+  try {
+    const t = JSON.parse(await fsp.readFile(DELETED, "utf8"));
+    return t && typeof t === "object" && !Array.isArray(t) ? t : {};
+  } catch {
+    return {};
+  }
+}
+async function writeWhole(file: string, v: unknown) {
+  await fsp.mkdir(DATA, { recursive: true });
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  await fsp.writeFile(tmp, JSON.stringify(v), "utf8");
+  await fsp.rename(tmp, file);
+}
+const closedStatus = (t: RepoTask) => t.status === "dismissed" || t.status === "done";
+
+/** Move dismissed or done tasks out of Work into the archive (a sync never brings them back; Restore does). Open tasks are left alone. */
+export async function archiveTasks(ids: string[]): Promise<{ archived: number; skipped: number }> {
+  const want = new Set(ids.slice(0, 2000));
+  return mutate(async (tasks) => {
+    const archive = await readArchive();
+    const moved: ArchivedTask[] = [];
+    let skipped = 0;
+    for (let i = tasks.length - 1; i >= 0; i--) {
+      const t = tasks[i];
+      if (!want.has(t.id)) continue;
+      if (!closedStatus(t)) { skipped++; continue; }
+      note(t, "archived");
+      moved.push({ ...t, archivedAt: Date.now() });
+      tasks.splice(i, 1);
+    }
+    if (moved.length) await writeWhole(ARCHIVE, [...moved, ...archive.filter((a) => !want.has(a.id))]);
+    return { archived: moved.length, skipped };
+  });
+}
+
+/** Bring archived tasks back into Work, as they were (dismissed or done). */
+export async function restoreTasks(ids: string[]): Promise<{ restored: number }> {
+  const want = new Set(ids.slice(0, 2000));
+  return mutate(async (tasks) => {
+    const archive = await readArchive();
+    const back = archive.filter((a) => want.has(a.id));
+    const have = new Set(tasks.map((t) => t.id));
+    for (const { archivedAt: _a, ...t } of back) {
+      if (have.has(t.id)) continue;
+      note(t as RepoTask, "restored from the archive");
+      tasks.push(t as RepoTask);
+    }
+    if (back.length) await writeWhole(ARCHIVE, archive.filter((a) => !want.has(a.id)));
+    return { restored: back.length };
+  });
+}
+
+/**
+ * Delete for good: dismissed or done tasks in Work, and anything in the archive. Their ids are remembered so a
+ * GitHub sync never brings them back (the newest 10,000). Open tasks are never deleted.
+ */
+export async function deleteTasks(ids: string[]): Promise<{ deleted: number; skipped: number }> {
+  const want = new Set(ids.slice(0, 2000));
+  return mutate(async (tasks) => {
+    const archive = await readArchive();
+    const gone: string[] = [];
+    let skipped = 0;
+    for (let i = tasks.length - 1; i >= 0; i--) {
+      const t = tasks[i];
+      if (!want.has(t.id)) continue;
+      if (!closedStatus(t)) { skipped++; continue; }
+      gone.push(t.id);
+      tasks.splice(i, 1);
+    }
+    const fromArchive = archive.filter((a) => want.has(a.id)).map((a) => a.id);
+    gone.push(...fromArchive);
+    if (fromArchive.length) await writeWhole(ARCHIVE, archive.filter((a) => !want.has(a.id)));
+    if (gone.length) {
+      const del = await readDeleted();
+      for (const id of gone) del[id] = Date.now();
+      const keep = Object.entries(del).sort((a, b) => b[1] - a[1]).slice(0, 10000);
+      await writeWhole(DELETED, Object.fromEntries(keep));
+    }
+    return { deleted: new Set(gone).size, skipped };
+  });
 }
 
 /** For lib/levelup.ts: the same one-at-a-time read-modify-write. */
@@ -213,14 +310,17 @@ export async function syncTasksFromReport(report?: GithubReport | null): Promise
   const { items, readDocs, closedIssues } = incomingFrom(report);
   const now = Date.now();
   const seen = new Set(items.map((i) => i.id));
-  return mutate((tasks) => {
+  return mutate(async (tasks) => {
     let added = 0;
     let updated = 0;
     let gone = 0;
     let closed = 0;
     const byId = new Map(tasks.map((t) => [t.id, t]));
+    // put away by the owner: archived (restorable) or deleted for good. Neither comes back with a sync
+    const putAway = new Set([...(await readArchive()).map((a) => a.id), ...Object.keys(await readDeleted())]);
     for (const inc of items) {
       const t = byId.get(inc.id);
+      if (!t && putAway.has(inc.id)) continue;
       if (!t) {
         const fresh: RepoTask = { ...inc, status: "inbox", assignee: { kind: "none" }, access: "answer", firstSeen: now, lastSeen: now, updatedAt: now, history: [{ at: now, what: `found in ${inc.source.label}` }] };
         tasks.push(fresh);

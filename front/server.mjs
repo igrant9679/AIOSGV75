@@ -8,6 +8,12 @@
 //   SESSION_SECRET   signs the sign-in cookie (32+ characters; required)
 //   PUBLIC_HOST      the address people open, e.g. my-front.up.railway.app (else RAILWAY_PUBLIC_DOMAIN, else the Host header)
 //   PORT             default 8080
+//
+// Environments (rule 62): besides the owner's own machines ("home", the relay key), machines of OTHER fleets the
+// owner manages connect with an environment key (mce_<id>_…) that a home machine vouches for (it tells the front
+// each environment's id, name and key fingerprint). The signed-in owner picks an environment (cookie mcenv) and
+// their requests go to that environment's machines, which apply their own rules. Environment machines hold no
+// passkeys and answer no setup codes. A home machine may ask an environment for a GET (reports) through here.
 import http from "node:http";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -95,15 +101,35 @@ let appName = "Mission Control";
 const noteName = (n) => {
   if (typeof n === "string" && n.trim() && n.length <= 60) appName = n.trim().replace(/[<>&"]/g, "");
 };
-/** host → { ws, host, label, master, mode, passkeys, at } */
+/** "<env>|<host>" → { ws, key, env, host, label, master, mode, passkeys, at, since, envs?, hash? } */
 const machines = new Map();
+const HOME = "home";
+const sha256 = (s) => crypto.createHash("sha256").update(String(s)).digest("hex");
+const ENV_KEY_RE = /^mce_([a-z0-9][a-z0-9-]{1,29})_[A-Za-z0-9_-]{32,120}$/;
+/** the environments the owner's machines manage: id → { name, hash } (from the home machines that are connected) */
+function envRegistry() {
+  const reg = new Map();
+  for (const m of machines.values()) {
+    if (m.env !== HOME || !Array.isArray(m.envs)) continue;
+    for (const e of m.envs) if (e && typeof e.id === "string" && /^[a-z0-9][a-z0-9-]{1,29}$/.test(e.id) && e.id !== HOME && /^[0-9a-f]{64}$/.test(String(e.hash))) reg.set(e.id, { name: String(e.name || e.id).slice(0, 60).replace(/[<>&"]/g, ""), hash: String(e.hash) });
+  }
+  return reg;
+}
+const homeUp = () => [...machines.values()].some((m) => m.env === HOME && m.ws.readyState === 1);
+/** an environment machine whose key the owner replaced, or whose environment they removed, is let go */
+function dropUnvouched() {
+  if (!homeUp()) return; // nobody to vouch either way: wait
+  const reg = envRegistry();
+  for (const m of machines.values()) if (m.env !== HOME && (!reg.has(m.env) || reg.get(m.env).hash !== m.hash)) m.ws.close(4003, "this environment's key is no longer accepted");
+}
+const homeMachines = () => [...machines.values()].filter((m) => m.env === HOME);
 /** request id → { res, timer, host } */
 const pending = new Map();
 /** setup-code check id → resolve */
 const setupWaits = new Map();
 
-function activeMachine() {
-  const up = [...machines.values()].filter((m) => m.ws.readyState === 1 && m.mode !== "off");
+function activeMachine(env = HOME) {
+  const up = [...machines.values()].filter((m) => m.env === env && m.ws.readyState === 1 && m.mode !== "off");
   return up.filter((m) => m.master).sort((a, b) => b.at - a.at)[0] || up.sort((a, b) => a.since - b.since)[0] || null;
 }
 /** passkey ids the owner removed on some machine: never accepted again, and every machine is told */
@@ -112,18 +138,18 @@ function noteRevoked(ids) {
   const fresh = (Array.isArray(ids) ? ids : []).filter((x) => typeof x === "string" && !revoked.has(x)).slice(0, 50);
   if (!fresh.length) return;
   for (const id of fresh) revoked.add(id);
-  for (const m of machines.values()) {
+  for (const m of homeMachines()) {
     m.passkeys = (m.passkeys || []).filter((p) => !revoked.has(p.id));
     if (m.ws.readyState === 1) m.ws.send(JSON.stringify({ t: "revoke", ids: [...revoked].slice(-50) }));
   }
 }
 function allPasskeys() {
   const byId = new Map();
-  for (const m of machines.values()) for (const p of m.passkeys || []) if (p && p.id && p.publicKey && !revoked.has(p.id)) byId.set(p.id, p);
+  for (const m of homeMachines()) for (const p of m.passkeys || []) if (p && p.id && p.publicKey && !revoked.has(p.id)) byId.set(p.id, p);
   return [...byId.values()];
 }
 function tellPasskeys(list) {
-  for (const m of machines.values()) if (m.ws.readyState === 1) m.ws.send(JSON.stringify({ t: "passkeys", list }));
+  for (const m of homeMachines()) if (m.ws.readyState === 1) m.ws.send(JSON.stringify({ t: "passkeys", list }));
 }
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024 * 1024 });
@@ -138,16 +164,29 @@ wss.on("connection", (ws) => {
       return;
     }
     if (!me) {
-      if (m.t !== "hello" || !safeEq(m.key || "", RELAY_KEY) || typeof m.host !== "string") return ws.close(4003, "wrong key");
+      if (m.t !== "hello" || typeof m.host !== "string") return ws.close(4003, "wrong key");
+      // the owner's own machine (relay key), or an environment's, vouched for by a home machine
+      let env = null, hash = null;
+      if (safeEq(m.key || "", RELAY_KEY)) env = HOME;
+      else {
+        const k = ENV_KEY_RE.exec(String(m.key || ""));
+        const reg = k && k[1] !== HOME ? envRegistry().get(k[1]) : null;
+        if (reg && safeEq(sha256(m.key), reg.hash)) [env, hash] = [k[1], reg.hash];
+      }
+      if (!env) return ws.close(4003, homeUp() ? "wrong key" : "wrong key, or none of the managing fleet's machines is connected yet");
       clearTimeout(late);
-      const old = machines.get(m.host);
+      const key = `${env}|${m.host.slice(0, 80)}`;
+      const old = machines.get(key);
       if (old && old.ws !== ws) old.ws.close(4000, "replaced by a newer connection");
-      me = { ws, host: m.host.slice(0, 80), label: String(m.label || m.host).slice(0, 80), master: m.master === true, mode: m.mode === "view" ? "view" : "full", passkeys: Array.isArray(m.passkeys) ? m.passkeys : [], at: Date.now(), since: Date.now() };
-      machines.set(me.host, me);
+      const home = env === HOME;
+      me = { ws, key, env, hash, host: m.host.slice(0, 80), label: String(m.label || m.host).slice(0, 80), master: m.master === true, mode: m.mode === "view" ? "view" : "full", passkeys: home && Array.isArray(m.passkeys) ? m.passkeys : [], envs: home && Array.isArray(m.envs) ? m.envs.slice(0, 50) : undefined, at: Date.now(), since: Date.now() };
+      machines.set(key, me);
+      console.log(`[front] ${me.label} connected${home ? "" : ` (environment ${env})`}${me.master ? " (master)" : ""}`);
+      if (!home) return;
       noteName(m.name);
       noteRevoked(m.revoked);
+      dropUnvouched();
       if (revoked.size) ws.send(JSON.stringify({ t: "revoke", ids: [...revoked].slice(-50) }));
-      console.log(`[front] ${me.label} connected${me.master ? " (master)" : ""}`);
       // a machine that joins later learns the passkeys the others hold
       const all = allPasskeys();
       if (all.length > me.passkeys.length) ws.send(JSON.stringify({ t: "passkeys", list: all }));
@@ -157,9 +196,36 @@ wss.on("connection", (ws) => {
     if (m.t === "status") {
       me.master = m.master === true;
       me.mode = m.mode === "view" ? "view" : m.mode === "off" ? "off" : "full";
+      if (me.env !== HOME) return;
       if (Array.isArray(m.passkeys)) me.passkeys = m.passkeys;
+      if (Array.isArray(m.envs)) me.envs = m.envs.slice(0, 50);
       noteName(m.name);
       noteRevoked(m.revoked);
+      dropUnvouched();
+      return;
+    }
+    // a home machine asks which environments have machines here
+    if (m.t === "envstatus" && me.env === HOME) {
+      const list = [...envRegistry().keys()].map((id) => ({ id, machines: [...machines.values()].filter((x) => x.env === id && x.ws.readyState === 1).length, active: activeMachine(id)?.label ?? null }));
+      return ws.send(JSON.stringify({ t: "envstatus", id: m.id, list }));
+    }
+    // a home machine asks an environment for a GET (its reports); the answer comes back in pieces
+    if (m.t === "ereq" && me.env === HOME) {
+      const back = (f) => ws.readyState === 1 && ws.send(JSON.stringify({ t: "eres", id: m.id, ...f }));
+      const env = String(m.env || "");
+      if (!envRegistry().has(env)) return back({ k: "err", message: "not an environment this fleet manages" });
+      if (m.method !== "GET" || typeof m.path !== "string" || !m.path.startsWith("/api/") || m.path.length > 400 || m.path.includes("..")) return back({ k: "err", message: "only reading is allowed" });
+      const target = activeMachine(env);
+      if (!target) return back({ k: "err", message: "none of its machines is connected to the web front" });
+      const id = crypto.randomBytes(12).toString("hex");
+      const p = { origin: ws, oid: m.id, host: target.key, started: false, timer: setTimeout(() => {
+        if (pending.get(id) === p) {
+          pending.delete(id);
+          back({ k: "err", message: `${target.label} took too long to answer` });
+        }
+      }, 100_000) };
+      pending.set(id, p);
+      target.ws.send(JSON.stringify({ t: "req", id, method: "GET", path: m.path, ctype: "", accept: "application/json", body: "" }));
       return;
     }
     if (m.t === "setup-result") {
@@ -168,7 +234,19 @@ wss.on("connection", (ws) => {
       return;
     }
     const p = pending.get(m.id);
-    if (!p || p.host !== me.host) return;
+    if (!p || p.host !== me.key) return;
+    if (p.origin) {
+      // the answer to a home machine's request: passed back to it as it comes
+      const back = (f) => p.origin.readyState === 1 && p.origin.send(JSON.stringify({ t: "eres", id: p.oid, ...f }));
+      if (m.t === "head") back({ k: "head", status: Number(m.status) || 502 });
+      else if (m.t === "chunk") back({ k: "chunk", data: String(m.data || "") });
+      else if (m.t === "end" || m.t === "err") {
+        clearTimeout(p.timer);
+        pending.delete(m.id);
+        back(m.t === "end" ? { k: "end" } : { k: "err", message: String(m.message || "").slice(0, 200) });
+      }
+      return;
+    }
     if (m.t === "head") {
       clearTimeout(p.timer);
       const headers = { "x-mc-machine": encodeURIComponent(me.label) };
@@ -190,21 +268,29 @@ wss.on("connection", (ws) => {
   ws.on("close", () => {
     clearTimeout(late);
     if (!me) return;
-    if (machines.get(me.host) === me) machines.delete(me.host);
+    if (machines.get(me.key) === me) machines.delete(me.key);
     console.log(`[front] ${me.label} disconnected`);
     for (const [id, p] of pending) {
-      if (p.host !== me.host) continue;
+      if (p.host !== me.key && p.origin !== me.ws) continue;
       clearTimeout(p.timer);
-      if (!p.started) json(p.res, 502, { error: `${me.label} went away before answering. Try again.` });
+      if (p.origin) {
+        if (p.origin !== me.ws && p.origin.readyState === 1) p.origin.send(JSON.stringify({ t: "eres", id: p.oid, k: "err", message: `${me.label} went away before answering` }));
+      } else if (!p.started) json(p.res, 502, { error: `${me.label} went away before answering. Try again.` });
       else p.res.end();
       pending.delete(id);
     }
   });
 });
 
+/** the environment the signed-in owner picked (cookie mcenv), if it is still one of theirs; else home */
+function envOf(req) {
+  const v = cookies(req).mcenv;
+  return v && v !== HOME && envRegistry().has(v) ? v : HOME;
+}
 async function relay(req, res, url) {
-  const m = activeMachine();
-  if (!m) return json(res, 503, { error: "None of your machines is connected to the web front right now." });
+  const env = envOf(req);
+  const m = activeMachine(env);
+  if (!m) return json(res, 503, { error: env === HOME ? "None of your machines is connected to the web front right now." : `None of ${envRegistry().get(env)?.name || env}'s machines is connected to the web front right now.` });
   let body;
   try {
     body = req.method === "GET" || req.method === "HEAD" ? null : await readBody(req);
@@ -217,7 +303,7 @@ async function relay(req, res, url) {
     if (o && o !== originOf(req)) return json(res, 403, { error: "bad origin" });
   }
   const id = crypto.randomBytes(12).toString("hex");
-  const p = { res, host: m.host, started: false, timer: setTimeout(() => {
+  const p = { res, host: m.key, started: false, timer: setTimeout(() => {
     if (pending.get(id) === p && !p.started) {
       pending.delete(id);
       json(res, 504, { error: `${m.label} took too long to answer.` });
@@ -250,7 +336,7 @@ function takeChallenge(req) {
 }
 function askSetup(code) {
   // every connected machine is asked; the one that issued the code says yes (once)
-  const up = [...machines.values()].filter((m) => m.ws.readyState === 1);
+  const up = homeMachines().filter((m) => m.ws.readyState === 1);
   if (!up.length) return Promise.resolve(false);
   return new Promise((resolve) => {
     let left = up.length, ok = false;
@@ -281,18 +367,27 @@ async function frontApi(req, res, url) {
   if (req.method === "POST" && req.headers.origin && req.headers.origin !== originOf(req)) return json(res, 403, { error: "bad origin" });
   const rpID = rpIdOf(req), origin = originOf(req);
 
-  if (name === "state") return json(res, 200, { signedIn: hasSession(req), machines: machines.size, hasPasskey: allPasskeys().length > 0, name: appName });
+  if (name === "state") return json(res, 200, { signedIn: hasSession(req), machines: homeMachines().length, hasPasskey: allPasskeys().length > 0, name: appName });
   if (name === "status") {
     if (!hasSession(req)) return json(res, 401, { error: "sign in" });
-    const a = activeMachine();
-    return json(res, 200, { active: a ? a.label : null, machines: [...machines.values()].map((m) => ({ label: m.label, master: m.master, mode: m.mode })) });
+    const env = envOf(req);
+    const a = activeMachine(env);
+    const reg = envRegistry();
+    const envs = [{ id: HOME, name: appName }, ...[...reg].map(([id, e]) => ({ id, name: e.name }))].map((e) => ({ ...e, machines: [...machines.values()].filter((m) => m.env === e.id && m.ws.readyState === 1).length }));
+    return json(res, 200, { env, envName: env === HOME ? appName : reg.get(env)?.name ?? env, envs, active: a ? a.label : null, machines: [...machines.values()].filter((m) => m.env === env).map((m) => ({ label: m.label, master: m.master, mode: m.mode })) });
+  }
+  if (name === "env") {
+    if (!hasSession(req)) return json(res, 401, { error: "sign in" });
+    const want = String(body.env || HOME);
+    if (want !== HOME && !envRegistry().has(want)) return json(res, 404, { error: "Not one of your environments (or none of your own machines is connected to vouch for it)." });
+    return json(res, 200, { ok: true, env: want }, { "set-cookie": cookieLine(req, "mcenv", want, 30 * 86400) });
   }
   if (name === "logout") return json(res, 200, { ok: true }, { "set-cookie": cookieLine(req, "mcf", "", 0) });
 
   if (name === "login-options") {
     if (limited(`login:${ipOf(req)}`, 30)) return json(res, 429, { error: "Too many tries. Wait a few minutes." });
     const keys = allPasskeys();
-    if (!machines.size) return json(res, 503, { error: "None of your machines is connected, so sign-in isn't possible right now." });
+    if (!homeMachines().length) return json(res, 503, { error: "None of your machines is connected, so sign-in isn't possible right now." });
     if (!keys.length) return json(res, 409, { error: `No passkey is registered yet. Use a setup code from ${appName} on one of your machines.` });
     const options = await generateAuthenticationOptions({ rpID, userVerification: "required", allowCredentials: keys.map((k) => ({ id: k.id, transports: k.transports })) });
     return json(res, 200, options, { "set-cookie": newChallenge(req, res, options.challenge) });
@@ -334,7 +429,7 @@ async function frontApi(req, res, url) {
     if (!v.verified || !v.registrationInfo) return json(res, 400, { error: "Couldn't register that passkey." });
     const cred = v.registrationInfo.credential;
     const pk = { id: cred.id, publicKey: b64u(cred.publicKey), counter: cred.counter || 0, transports: body?.response?.transports, name: c.name || "Passkey", addedAt: Date.now() };
-    for (const m of machines.values()) m.passkeys = [...(m.passkeys || []).filter((p) => p.id !== pk.id), pk];
+    for (const m of homeMachines()) m.passkeys = [...(m.passkeys || []).filter((p) => p.id !== pk.id), pk];
     tellPasskeys([pk]);
     return json(res, 200, { ok: true }, { "set-cookie": cookieLine(req, "mcf", makeSession(), SESSION_DAYS * 86400) });
   }
@@ -361,7 +456,7 @@ const server = http.createServer(async (req, res) => {
     for (const [k, v] of Object.entries(SECURITY)) res.setHeader(k, v);
     const url = new URL(req.url || "/", "http://x");
     const p = url.pathname;
-    if (p === "/_front/health") return json(res, 200, { ok: true, machines: machines.size });
+    if (p === "/_front/health") return json(res, 200, { ok: true, machines: homeMachines().length, environments: envRegistry().size });
     if (p === "/_front/webauthn.js") {
       res.writeHead(200, { "content-type": "text/javascript", "cache-control": "public, max-age=86400" });
       return res.end(WEBAUTHN_JS);
@@ -371,6 +466,17 @@ const server = http.createServer(async (req, res) => {
       return res.end(LOGIN);
     }
     if (p.startsWith("/_front/api/")) return await frontApi(req, res, url);
+    // a link from Mission Control's Environments page: open the web front on that environment
+    const ev = /^\/_front\/env\/([a-z0-9][a-z0-9-]{1,29})$/.exec(p);
+    if (ev) {
+      if (!hasSession(req)) {
+        res.writeHead(302, { location: "/_front/login", "cache-control": "no-store" });
+        return res.end();
+      }
+      const want = ev[1] === HOME || envRegistry().has(ev[1]) ? ev[1] : HOME;
+      res.writeHead(302, { location: "/", "cache-control": "no-store", "set-cookie": cookieLine(req, "mcenv", want, 30 * 86400) });
+      return res.end();
+    }
     if (p.startsWith("/_front/")) return json(res, 404, { error: "not found" });
     // the build's static files carry nothing private (the code is public); everything else needs the sign-in
     const open = p.startsWith("/_next/static/") || /^\/(favicon\.ico|icon\.svg|apple-icon\.png|manifest\.webmanifest)$/.test(p);

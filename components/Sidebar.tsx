@@ -45,6 +45,7 @@ const BRAIN_NAV: NavItem[] = [
   { href: "/timeline", label: "Timeline", sub: "Every AI action", accent: "violet", icon: IconPulse },
   { href: "/projects", label: "Projects", sub: "Brain by project", accent: "magenta", icon: IconBrain },
   { href: "/fleet", label: "Fleet", sub: "Machines × subscriptions", accent: "lime", icon: IconTerminal },
+  { href: "/environments", label: "Environments", sub: "Other fleets you manage", accent: "lime", icon: IconGrid },
   { href: "/board", label: "Manager", sub: "Manager · workers · reviewer", accent: "amber", icon: IconRocket },
   { href: "/runs", label: "Runs", sub: "Projects done by workers", accent: "violet", icon: IconRocket },
   { href: "/github", label: "GitHub", sub: "Repos · changes · waiting on you", accent: "lime", icon: IconBook },

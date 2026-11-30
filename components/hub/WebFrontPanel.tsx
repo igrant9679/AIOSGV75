@@ -8,7 +8,7 @@ import { ago } from "./common";
 
 /** Fleet → Web front (rule 55): this machine's connection to the hosted web front, its switch, and sign-in passkeys. */
 
-type View = { url: string | null; hasKey: boolean; mode: "full" | "view" | "off"; passkeys: { id: string; name: string; addedAt: number }[]; setupPending: boolean; state: { connected: boolean; at: number; note?: string; served?: number }; code?: string; sent?: string[]; failed?: string[]; error?: string };
+type View = { url: string | null; hasKey: boolean; environment?: string | null; mode: "full" | "view" | "off"; passkeys: { id: string; name: string; addedAt: number }[]; setupPending: boolean; state: { connected: boolean; at: number; note?: string; served?: number }; code?: string; sent?: string[]; failed?: string[]; error?: string };
 const field = "rounded-md border border-line bg-transparent px-2 py-1 font-mono text-[11px] text-ink outline-none";
 const MODES: [View["mode"], string, string][] = [
   ["full", "Full", "Everything you can do here, except settings that take keys"],
@@ -76,6 +76,11 @@ export default function WebFrontPanel() {
                 <span>Not set up on this machine.</span>
               )}
             </div>
+            {v.environment && (
+              <p className="rounded-lg border border-line px-3 py-2 text-[12px] text-ink">
+                This fleet is the environment <b>{v.environment}</b>, managed from another fleet&apos;s web front. Its owner can use this fleet&apos;s app from there, within what this machine allows below (view only, or off, at any time). Its data stays here; the other fleet collects only a summary (machines, usage, running work, failures, counts) for its reports. Sign-in passkeys and setup codes belong to the managing fleet, not to this one.
+              </p>
+            )}
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-[10px] uppercase tracking-wide">What it may do here</span>
               {MODES.map(([m, label, tip]) => (
