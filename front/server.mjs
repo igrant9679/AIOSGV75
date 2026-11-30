@@ -101,6 +101,12 @@ let appName = "Mission Control";
 const noteName = (n) => {
   if (typeof n === "string" && n.trim() && n.length <= 60) appName = n.trim().replace(/[<>&"]/g, "");
 };
+/** what the owner calls their own network (Settings -> This network); the switcher's name for "home" */
+let homeNet = "";
+const noteNet = (n) => {
+  if (typeof n === "string" && n.length <= 80) homeNet = n.trim().replace(/[<>&"]/g, "");
+};
+const homeName = () => homeNet || appName;
 /** "<env>|<host>" → { ws, key, env, host, label, master, mode, passkeys, at, since, envs?, hash? } */
 const machines = new Map();
 const HOME = "home";
@@ -184,6 +190,7 @@ wss.on("connection", (ws) => {
       console.log(`[front] ${me.label} connected${home ? "" : ` (environment ${env})`}${me.master ? " (master)" : ""}`);
       if (!home) return;
       noteName(m.name);
+      if ("network" in m) noteNet(m.network);
       noteRevoked(m.revoked);
       dropUnvouched();
       if (revoked.size) ws.send(JSON.stringify({ t: "revoke", ids: [...revoked].slice(-50) }));
@@ -200,6 +207,7 @@ wss.on("connection", (ws) => {
       if (Array.isArray(m.passkeys)) me.passkeys = m.passkeys;
       if (Array.isArray(m.envs)) me.envs = m.envs.slice(0, 50);
       noteName(m.name);
+      if ("network" in m) noteNet(m.network);
       noteRevoked(m.revoked);
       dropUnvouched();
       return;
@@ -373,8 +381,8 @@ async function frontApi(req, res, url) {
     const env = envOf(req);
     const a = activeMachine(env);
     const reg = envRegistry();
-    const envs = [{ id: HOME, name: appName }, ...[...reg].map(([id, e]) => ({ id, name: e.name }))].map((e) => ({ ...e, machines: [...machines.values()].filter((m) => m.env === e.id && m.ws.readyState === 1).length }));
-    return json(res, 200, { env, envName: env === HOME ? appName : reg.get(env)?.name ?? env, envs, active: a ? a.label : null, machines: [...machines.values()].filter((m) => m.env === env).map((m) => ({ label: m.label, master: m.master, mode: m.mode })) });
+    const envs = [{ id: HOME, name: homeName() }, ...[...reg].map(([id, e]) => ({ id, name: e.name }))].map((e) => ({ ...e, machines: [...machines.values()].filter((m) => m.env === e.id && m.ws.readyState === 1).length }));
+    return json(res, 200, { env, envName: env === HOME ? homeName() : reg.get(env)?.name ?? env, envs, active: a ? a.label : null, machines: [...machines.values()].filter((m) => m.env === env).map((m) => ({ label: m.label, master: m.master, mode: m.mode })) });
   }
   if (name === "env") {
     if (!hasSession(req)) return json(res, 401, { error: "sign in" });
@@ -454,7 +462,7 @@ if (!NO_NEXT) {
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 /** Shown instead of the app while the chosen network has no machine connected. */
 function offlinePage(name) {
-  const n = esc(name), home = esc(appName);
+  const n = esc(name), home = esc(homeName());
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${n} isn't connected</title>
 <style>body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:#f7f6fb;color:#1c1830;display:grid;place-items:center;min-height:100vh;padding:16px;box-sizing:border-box}
 @media (prefers-color-scheme:dark){body{background:#14121c;color:#ece9f7}.card{background:#1d1a28!important;border-color:#2e2a3d!important}.ghost{color:#ece9f7!important;border-color:#3a3550!important}}

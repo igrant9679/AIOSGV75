@@ -151,10 +151,12 @@ async function hello(c: FrontConfig): Promise<Frame> {
   const { readConfig, isMasterNow } = await import("./cluster");
   const cfg = await readConfig().catch(() => null);
   const name = await import("./netSettings").then((m) => m.productName()).catch(() => "");
+  // the owner's name for this network (Settings -> This network), for the front's Network switcher (rule 62)
+  const network = await import("./netSettings").then((m) => m.effectiveNetSettings().networkName).catch(() => "");
   const managed = envIdOfKey(c.key);
   let envs: unknown = undefined;
   if (!managed) envs = await import("./environments").then((m) => m.envListForFront()).catch(() => []);
-  return { t: "hello", name: managed ? "" : name, key: c.key, host: os.hostname(), label: cfg?.label || os.hostname(), master: await isMasterNow().catch(() => false), mode: c.mode, passkeys: managed ? [] : c.passkeys, revoked: managed ? [] : (c.revoked ?? []), envs, v: 2 };
+  return { t: "hello", name: managed ? "" : name, network: managed ? "" : network, key: c.key, host: os.hostname(), label: cfg?.label || os.hostname(), master: await isMasterNow().catch(() => false), mode: c.mode, passkeys: managed ? [] : c.passkeys, revoked: managed ? [] : (c.revoked ?? []), envs, v: 2 };
 }
 
 // ─── asking another environment (reports), over this machine's connection ───
