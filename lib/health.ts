@@ -302,6 +302,11 @@ async function checkVaultSync(): Promise<HealthCheck | null> {
   if (stalled.length) {
     return { ...base, level: "warn", detail: `OneDrive isn't syncing on ${stalled.map((n) => `${n.label || n.host} (last synced ${Math.max(1, Math.round((Date.now() - n.ts) / 60000))} minutes ago)`).join(", ")}. ${stalled.length > 1 ? "They are" : "It is"} on and reachable over the network.`, fix: "On that machine, start or resume OneDrive (the cloud icon near the clock; sign in if it asks)." };
   }
+  const skewed = c.nodes.filter((n) => n.clockOffMin);
+  if (skewed.length) {
+    const say = (m: number) => `${Math.abs(m)} min ${m < 0 ? "behind" : "ahead of"} this one`;
+    return { ...base, level: "warn", detail: `The clock is wrong on ${skewed.map((n) => `${n.label || n.host} (about ${say(n.clockOffMin!)})`).join(", ")}. Machines judge each other by the time on their heartbeats, so a wrong clock makes a running machine look off and can leave two machines thinking they are master.`, fix: "On that machine: Settings → Time & language → Date & time → turn on Set time automatically and press Sync now." };
+  }
   return { ...base, level: "ok", detail: "The other machines' shared files are current here." };
 }
 

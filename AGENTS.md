@@ -565,6 +565,11 @@ pm: it works in Claude Code's
     machine old, two or more, none fresh = THIS machine's OneDrive stopped (`selfSyncStalled`). Health check
     "vault-sync" reports both, and Talos says so once a day per machine instead of "offline". Off-LAN
     machines are never asked, so they still read as offline when their file is old.
+    A heartbeat's time is the WRITER's clock: a CommunityForce PC a few minutes behind looked off to the other
+    while running, and kept the master lease (6 min outlives the 3 min "off" line) (2026-11-30). readNodes
+    (`freshTs`, lib/cluster.ts) also notes when THIS machine saw each node's stamp change and uses the later of the
+    two; a stamp from the future is replaced by that moment; an offset over 3 minutes is `clockOffMin`, and Health's
+    vault-sync check names the machine whose clock to fix.
 57. **Every page must hold a phone's width.** The web front put the Studio pages on a phone, where the top bar,
     the Hub's wiring diagram and two grids pushed the page wide (2026-11-28). The phone rules are one block at
     the end of app/globals.css (max-width 700px): the top bar's controls become icons, a row of choices

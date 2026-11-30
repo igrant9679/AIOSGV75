@@ -52,6 +52,31 @@ interface NodeInfo {
   peerPort?: number;
   /** CPU, memory, commit, GPU and the biggest processes, sampled each minute (lib/machineLoad.ts) */
   load?: MachineLoad;
+  /** set by readNodes: about how many minutes this machine's clock is ahead (+) or behind (-) ours, when it is
+   *  off by more than CLOCK_WARN_MS (see freshTs) */
+  clockOffMin?: number;
+}
+
+/**
+ * A heartbeat's `ts` is stamped by the machine that wrote it, by ITS clock. One CommunityForce PC whose clock ran
+ * a few minutes behind looked "off" to the other while it was running (and still held the master lease, which
+ * lasts longer), 2026-11-30. So readNodes judges by THIS machine's clock too: when it sees a node's `ts` change,
+ * it notes the moment (process-wide: route handlers and the scheduler are separate module instances, rule 1, but
+ * one process), and a node counts as heard from at the later of its own stamp and that moment. A stamp from the
+ * future (a clock ahead) is replaced by that moment, or by nothing, so a stopped machine can't look fresh for hours.
+ */
+const CLOCK_WARN_MS = 3 * 60_000;
+const seenG = globalThis as { __mcNodeSeen?: Map<string, { ts: number; at: number }> };
+const seen = (seenG.__mcNodeSeen ??= new Map());
+function freshTs(n: NodeInfo, now: number): NodeInfo {
+  const s = seen.get(n.host);
+  if (!s) seen.set(n.host, { ts: n.ts, at: 0 }); // first look: can't tell when it was written
+  else if (s.ts !== n.ts) seen.set(n.host, { ts: n.ts, at: now });
+  const at = seen.get(n.host)!.at;
+  const ts = n.ts > now + 60_000 ? at : Math.max(n.ts, at);
+  // the offset, judged only from a change seen in the last few minutes (sync delay makes "behind" read a little high)
+  const off = at && now - at < NODE_STALE_MS ? n.ts - at : n.ts > now + 60_000 ? n.ts - now : 0;
+  return { ...n, ts, ...(Math.abs(off) > CLOCK_WARN_MS ? { clockOffMin: Math.round(off / 60_000) } : {}) };
 }
 
 const CONFIG_FILE = path.join(process.cwd(), "data", "cluster.json");
@@ -159,7 +184,7 @@ async function readNodes(): Promise<NodeInfo[]> {
     if (!f.endsWith(".json")) continue;
     try {
       const n = JSON.parse(await fs.readFile(path.join(nodesDir(), f), "utf8")) as NodeInfo;
-      if (!isRetired(retired, n.host)) nodes.push(n);
+      if (!isRetired(retired, n.host)) nodes.push(n.host === nodeId() ? n : freshTs(n, Date.now()));
     } catch {
       /* skip corrupt */
     }

@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "30 November 2026",
-  version: "3.31",
+  version: "3.32",
 };
 
 const SUMMARY = [
@@ -207,6 +207,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "30 Nov 2026", change: "3.32: A machine whose clock is wrong no longer looks off to the others, and Health names it." },
   { date: "30 Nov 2026", change: "3.31: The web front shows a page with a way back, instead of crashing, when the network you picked has no machine connected; your own network is named by its network name." },
   { date: "30 Nov 2026", change: "3.30: Environments are now called Networks, with a Network switcher at the top left." },
   { date: "30 Nov 2026", change: "3.29: Telegram messages are retried on a passing failure, and a schedule whose message still fails says why (Ops Tuner, 29 Nov)." },
