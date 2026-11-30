@@ -159,7 +159,10 @@ export async function probePeer(host: string): Promise<{ ok: boolean; ms?: numbe
   bad.delete(host);
   const t = Date.now();
   try {
-    await peerFetch<{ host: string }>(host, "/peer/ping", { timeoutMs: 2_000 });
+    const r = await peerFetch<{ host: string }>(host, "/peer/ping", { timeoutMs: 2_000 });
+    // a renamed PC answers at its old name's address: that is not the old name answering. CommunityForce's
+    // NUCBOX_M5Ultra (renamed WIN-AI1) showed "on, OneDrive not syncing" because WIN-AI1 answered (2026-11-30)
+    if (r?.host && r.host.toLowerCase() !== host.toLowerCase()) return { ok: false, error: `that address now belongs to ${r.host}` };
     return { ok: true, ms: Date.now() - t, address: good.get(host) };
   } catch (e) {
     return { ok: false, error: (e as Error).message };
