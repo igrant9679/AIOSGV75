@@ -21,7 +21,7 @@ interface View {
     connected: boolean;
     url: string | null;
     connectedAt: number | null;
-    status: { ok: boolean; at: number; error?: string; items?: number; open?: number; outboxAt?: number; outboxCount?: number } | null;
+    status: { ok: boolean; at: number; error?: string; items?: number; open?: number; outboxAt?: number; outboxCount?: number; overviewAt?: number; overviewError?: string } | null;
     areas: { names: string[]; clients: string[]; repos: Record<string, string>; folders: Record<string, { host: string; hostLabel: string; folder: string; tool: string; agent?: string; agentLabel?: string }> };
     repoAreas: Record<string, string | null>;
   };
@@ -461,7 +461,7 @@ function LevelupPanel({ lu, places, act, busy, note }: { lu: LuView; places: Rec
             <span>{lu.url}</span>
             {st && (
               <span style={{ color: st.ok ? undefined : ACCENTS.rose.base }}>
-                {st.ok ? `checked ${ago(st.at)} ago · ${st.open ?? 0} open hand-off${st.open === 1 ? "" : "s"}${st.outboxCount != null ? ` · told LevelUp about ${st.outboxCount} waiting on you` : ""}` : `last try ${ago(st.at)} ago: ${st.error}`}
+                {st.ok ? `checked ${ago(st.at)} ago · ${st.open ?? 0} open hand-off${st.open === 1 ? "" : "s"}${st.outboxCount != null ? ` · told LevelUp about ${st.outboxCount} waiting on you` : ""}${st.overviewAt ? ` · Overview sent ${ago(st.overviewAt)} ago` : ""}${st.overviewError ? ` · Overview not sent: ${st.overviewError}` : ""}` : `last try ${ago(st.at)} ago: ${st.error}`}
               </span>
             )}
             <span className="flex-1" />

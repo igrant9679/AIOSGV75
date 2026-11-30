@@ -29,7 +29,7 @@ const AREAS = path.join(DATA, "areas.json");
 const me = () => os.hostname();
 
 export interface LevelupConfig { url: string; key: string; connectedAt: number }
-export interface LevelupStatus { ok: boolean; at: number; error?: string; items?: number; open?: number; outboxAt?: number; outboxCount?: number; workspace?: number }
+export interface LevelupStatus { ok: boolean; at: number; error?: string; items?: number; open?: number; outboxAt?: number; outboxCount?: number; workspace?: number; overviewAt?: number; overviewError?: string }
 export interface AreasFile {
   /** extra client names besides LSI Media, CommunityForce, MeYouSocial */
   clients: string[];
@@ -154,6 +154,7 @@ let busy = false;
 let lastOutbox = { hash: "", at: 0 };
 /** when this server last sent LevelUp the overview (every OVERVIEW_EVERY, or when the owner asks: build -298) */
 let lastOverview = 0;
+let overviewNote: { at?: number; error?: string } = {};
 const OVERVIEW_EVERY = 4 * 3600e3;
 
 function toPlanPlace(p: Place): PlanPlace {
@@ -287,11 +288,13 @@ export async function levelupTick(): Promise<void> {
           backup: b ? { lastAt: b.lastAt ? new Date(b.lastAt).toISOString() : null, by: b.lastBy ?? "", result: b.lastResult ?? "", repo: b.repo } : null,
         });
         await api(cfg, "PUT", "/overview", { overview, machine: myLabel });
+        overviewNote = { at: Date.now() };
       } catch (e) {
         console.warn("[levelup] overview:", (e as Error).message); // an older LevelUp has no /overview: nothing else depends on it
+        overviewNote = { at: overviewNote.at, error: (e as Error).message.slice(0, 200) };
       }
     }
-    await writeJson(STATUS, { ok: true, at: Date.now(), items: items.length, open: items.filter((i) => ["requested", "proposed", "approved", "running", "review"].includes(i.status)).length, outboxAt, outboxCount: out.length } satisfies LevelupStatus);
+    await writeJson(STATUS, { ok: true, at: Date.now(), items: items.length, open: items.filter((i) => ["requested", "proposed", "approved", "running", "review"].includes(i.status)).length, outboxAt, outboxCount: out.length, overviewAt: overviewNote.at, overviewError: overviewNote.error } satisfies LevelupStatus);
   } catch (e) {
     await writeJson(STATUS, { ok: false, at: Date.now(), error: (e as Error).message.slice(0, 300) } satisfies LevelupStatus).catch(() => {});
   } finally {
