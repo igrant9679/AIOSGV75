@@ -212,8 +212,10 @@ function readFrontStatus(): { at: number; envs: { id: string; machines: number; 
 /** For the page: every environment with its latest summary, connection and the comparison rows. */
 export async function environmentsView() {
   const c = readEnvConfig();
-  const { productName } = await import("./netSettings");
-  const homeName = `${await Promise.resolve(productName()).catch(() => "Daedalus")} (your network)`;
+  const { productName, effectiveNetSettings } = await import("./netSettings");
+  // the network's own name (Settings -> This network) first: a new network's product name is the default one
+  const ownName = effectiveNetSettings().networkName || (await Promise.resolve(productName()).catch(() => "Daedalus"));
+  const homeName = `${ownName} (your network)`;
   const front = readFrontStatus();
   const { readFront } = await import("./webFront");
   const url = (await readFront()).url ?? null;

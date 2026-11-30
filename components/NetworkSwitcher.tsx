@@ -56,7 +56,7 @@ export default function NetworkSwitcher() {
         // the list already holds this network's own row ("<name> (your network)"); add one only if it doesn't
         nets: [
           ...(envs.some((e) => e.id === HOME) ? [] : [{ id: HOME, name: homeName, machines: null }]),
-          ...envs.map((e) => ({ id: e.id, name: e.id === HOME ? e.name.replace(/\s*\((this fleet|your network)\)$/, "") || homeName : e.name, machines: e.id === HOME ? null : e.connected })),
+          ...envs.map((e) => ({ id: e.id, name: e.id === HOME ? netSettings?.networkName || e.name.replace(/\s*\((this fleet|your network)\)$/, "") || homeName : e.name, machines: e.id === HOME ? null : e.connected })),
         ].sort((x, y) => (x.id === HOME ? -1 : y.id === HOME ? 1 : 0)),
       });
     };
