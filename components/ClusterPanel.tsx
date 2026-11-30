@@ -211,6 +211,8 @@ export default function ClusterPanel() {
                     {st.master === n.host && <span className="rounded bg-neon-lime/10 px-1.5 py-0.5 font-mono text-[9px] tracking-wide text-neon-lime">MASTER</span>}
                   </p>
                   <p className="truncate font-mono text-[10px] text-ink-faint">
+                    {/* the computer name too, when it isn't the label: two rows may share a label (a renamed PC's old entry) */}
+                    {n.host.toLowerCase() !== (n.label || n.host).toLowerCase() ? `${n.host} · ` : ""}
                     {n.role} · {n.syncStalled ? `on, but OneDrive isn't syncing there (last synced ${ago(n.ts)} ago)` : n.online ? `online · ${ago(n.ts)}` : `offline · ${ago(n.ts)}`} · {n.installDir}
                   </p>
                 </div>
