@@ -1,5 +1,6 @@
 "use client";
 
+import NetworkSwitcher from "./NetworkSwitcher";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
@@ -45,7 +46,7 @@ const BRAIN_NAV: NavItem[] = [
   { href: "/timeline", label: "Timeline", sub: "Every AI action", accent: "violet", icon: IconPulse },
   { href: "/projects", label: "Projects", sub: "Brain by project", accent: "magenta", icon: IconBrain },
   { href: "/fleet", label: "Fleet", sub: "Machines × subscriptions", accent: "lime", icon: IconTerminal },
-  { href: "/environments", label: "Environments", sub: "Other fleets you manage", accent: "lime", icon: IconGrid },
+  { href: "/environments", label: "Networks", sub: "Other networks you manage", accent: "lime", icon: IconGrid },
   { href: "/board", label: "Manager", sub: "Manager · workers · reviewer", accent: "amber", icon: IconRocket },
   { href: "/runs", label: "Runs", sub: "Projects done by workers", accent: "violet", icon: IconRocket },
   { href: "/github", label: "GitHub", sub: "Repos · changes · waiting on you", accent: "lime", icon: IconBook },
@@ -205,6 +206,7 @@ export default function Sidebar() {
           <span className="block truncate text-[10px] leading-tight text-ink-faint">{system?.hostname ?? ""}</span>
         </span>
       </Link>
+      <NetworkSwitcher />
       {arrangeGroups(["brain", "agents", "workspace", "setup"], menu).map((gid, gi) => {
         // pages of a module that is switched off leave the menu (rule 53)
         const list = arrangeGroup(gid, groupItems[gid], visibleMenu).filter((it) => !moduleHidden.has(it.href));

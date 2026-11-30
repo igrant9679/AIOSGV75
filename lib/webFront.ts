@@ -332,7 +332,7 @@ async function relay(c: FrontConfig, m: Frame, send: (f: Frame) => void, live: M
   if (changing) {
     const { logRemote } = await import("./remoteLog");
     const env = envIdOfKey(c.key);
-    await logRemote({ id: `web-${id}`, dir: "in", host: os.hostname(), from: "web-front", fromLabel: env ? `Web front (environment "${env}", managed from another fleet)` : "Web front", kind: "web", what: describeRequest(method, rawPath, parsed), outcome: deny ? "refused" : "accepted", reason: deny ?? undefined });
+    await logRemote({ id: `web-${id}`, dir: "in", host: os.hostname(), from: "web-front", fromLabel: env ? `Web front (network "${env}", managed from another network)` : "Web front", kind: "web", what: describeRequest(method, rawPath, parsed), outcome: deny ? "refused" : "accepted", reason: deny ?? undefined });
   }
   if (deny) return refuse(403, deny);
   const ctl = new AbortController();

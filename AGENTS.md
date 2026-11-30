@@ -664,6 +664,11 @@ pm: it works in Claude Code's
     Work: dismissed or done tasks can be archived (data/repo-tasks-archive.json, restorable) or deleted for good
     (ids kept in data/repo-tasks-deleted.json); a GitHub sync never brings either back; open tasks are never
     touched (scripts/test-work-archive.mjs).
+    The owner's word is NETWORK (2026-11-30): every visible label says Networks / network (the page, menu, module,
+    help, reports in Reports/Networks); code, routes (/environments, /api/environments) and ids keep "environment".
+    The switcher is components/NetworkSwitcher.tsx at the top left under the logo (Studio frame; in the phone
+    drawer): on the web front it switches (POST /_front/api/env), on a machine it opens the front on that network
+    in a new tab; amber while away from your own. FrontFlag no longer draws one.
 
 ## Dev cycle (production server auto-starts at login)
 

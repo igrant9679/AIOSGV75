@@ -60,13 +60,13 @@ export default function EnvironmentsSection() {
   const cell = "px-2 py-1.5 text-right font-mono text-[11px]";
   return (
     <div className="flex flex-col gap-4">
-      <Panel title="Environments">
+      <Panel title="Networks">
         <div className="flex flex-col gap-3 p-4 text-[12px] text-ink-dim">
           <p className="max-w-3xl leading-relaxed">
-            Other fleets you manage from here, such as CommunityForce&apos;s machines. Each runs its own copy of the app with its own vault, data and settings. Its machines connect to your web front with an environment key you make below, so you can open its full interface from any browser; its machines still decide what they allow. Nothing of theirs is copied here except a summary for the reports (machines, usage, running work, failures, counts), collected every {v?.everyHours ?? 6} hours.
+            Other networks you manage from here, such as CommunityForce&apos;s machines. Each runs its own copy of the app with its own vault, data and settings. Its machines connect to your web front with a network key you make below, so you can open its full interface from any browser; its machines still decide what they allow. Nothing of theirs is copied here except a summary for the reports (machines, usage, running work, failures, counts), collected every {v?.everyHours ?? 6} hours.
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            <SmallButton accent disabled={!!busy} onClick={() => void post("collect", { action: "collect" }, () => "Asked every environment for a summary. They arrive within a minute.")}>
+            <SmallButton accent disabled={!!busy} onClick={() => void post("collect", { action: "collect" }, () => "Asked every network for a summary. They arrive within a minute.")}>
               Collect reports now
             </SmallButton>
             <SmallButton disabled={!!busy} onClick={() => void post("report", { action: "report" }, (r) => (setWritten(String(r.text ?? "")), `Written and saved in the vault: ${r.file}`))}>
@@ -85,7 +85,7 @@ export default function EnvironmentsSection() {
             </select>
           </div>
           {msg && <span className={`font-mono text-[11px] ${msg.bad ? "text-red-400" : "text-ink"}`}>{msg.text}</span>}
-          {!v?.frontUrl && <span className="text-amber-400">This machine isn&apos;t connected to a web front (Fleet → Web front). Environments are reached through it.</span>}
+          {!v?.frontUrl && <span className="text-amber-400">This machine isn&apos;t connected to a web front (Fleet → Web front). Networks are reached through it.</span>}
         </div>
       </Panel>
 
@@ -94,7 +94,7 @@ export default function EnvironmentsSection() {
           <table className="w-full min-w-[860px] border-collapse text-[12px]">
             <thead>
               <tr className="text-left font-mono text-[10px] uppercase tracking-wide text-ink-faint">
-                <th className="px-2 py-1.5">Environment</th>
+                <th className="px-2 py-1.5">Network</th>
                 <th className="px-2 py-1.5 text-right">Machines on</th>
                 <th className="px-2 py-1.5 text-right">Working</th>
                 <th className="px-2 py-1.5 text-right">Jobs</th>
@@ -129,7 +129,7 @@ export default function EnvironmentsSection() {
                   <td className="px-2 py-1.5 text-[11px] text-ink-dim">{e.concerns.length ? e.concerns.join(" · ") : <span className="text-emerald-400">all well</span>}</td>
                   <td className="whitespace-nowrap px-2 py-1.5 text-right">
                     {openLink(e.id) && (
-                      <a className="font-mono text-[11px] text-ink underline" href={openLink(e.id)!} target="_blank" rel="noreferrer" title="Opens the web front on this environment (sign in there)">
+                      <a className="font-mono text-[11px] text-ink underline" href={openLink(e.id)!} target="_blank" rel="noreferrer" title="Opens the web front on this network (sign in there)">
                         Open ↗
                       </a>
                     )}
@@ -142,7 +142,7 @@ export default function EnvironmentsSection() {
         {open && <EnvDetail env={v?.envs.find((e) => e.id === open) ?? null} />}
       </Panel>
 
-      <Panel title="Add an environment">
+      <Panel title="Add a network">
         <div className="flex flex-col gap-3 p-4 text-[12px] text-ink-dim">
           <div className="flex flex-wrap items-end gap-2">
             <label className="flex flex-col gap-1 font-mono text-[10px]">
@@ -153,7 +153,7 @@ export default function EnvironmentsSection() {
               Add
             </SmallButton>
           </div>
-          <FrontNote>Adding an environment makes a key, so it is done on one of your machines, not through the web front.</FrontNote>
+          <FrontNote>Adding a network makes a key, so it is done on one of your machines, not through the web front.</FrontNote>
           {key && (
             <div className="flex flex-col gap-2 rounded-lg border border-line p-3">
               <b className="text-ink">{key.name}: its key (shown once)</b>

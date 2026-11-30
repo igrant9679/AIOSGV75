@@ -927,6 +927,8 @@ body {
 :root[data-shell="studio"] .mc-sidebar .sb-host { display: none; }
 :root[data-shell="studio"] .mc-sidebar .sb-brand { display: flex; }
 .sb-brand { display: none; }
+:root[data-shell="studio"] .mc-sidebar .sb-net { display: block; }
+.sb-net { display: none; }
 /* top bar */
 .studio-bar { align-items: center; gap: 0.75rem; padding: 0.7rem 0; position: sticky; top: 0; z-index: 30; background: color-mix(in srgb, var(--surface-void) 88%, transparent); backdrop-filter: blur(8px); margin-bottom: 0.5rem; }
 .studio-search { display: flex; align-items: center; gap: 0.5rem; height: 2.1rem; padding: 0 0.7rem; min-width: min(22rem, 40vw); border: 1px solid var(--tone-line); border-radius: 10px; background: var(--surface-panel); color: var(--color-ink-faint); font-size: 13px; cursor: pointer; }

@@ -84,7 +84,7 @@ export function envConcerns(r: EnvRow, staleHours = 12, now = Date.now()): strin
 export function rowsMarkdown(rows: EnvRow[], now = Date.now()): string {
   const cell = (v: unknown) => String(v ?? "—").replace(/\|/g, "/");
   const lines = [
-    "| Environment | Machines on | Working | Jobs | Didn't finish (24 h) | Work open | Yours | Logins at limit | Schedules failing | Backup | Report |",
+    "| Network | Machines on | Working | Jobs | Didn't finish (24 h) | Work open | Yours | Logins at limit | Schedules failing | Backup | Report |",
     "|---|---|---|---|---|---|---|---|---|---|---|",
     ...rows.map((r) => `| ${cell(r.name)} | ${r.machinesOn}/${r.machines} | ${r.working} | ${r.jobsActive} | ${r.failed24h} | ${cell(r.workOpen)} | ${cell(r.yours)} | ${r.loginsAtLimit} | ${r.schedulesFailing} | ${r.backupAgeHours === null ? "—" : `${r.backupAgeHours} h ago`} | ${r.error ? `failed: ${cell(r.error).slice(0, 60)}` : r.at ? `${Math.round((now - r.at) / 60000)} min ago` : "none"} |`),
   ];

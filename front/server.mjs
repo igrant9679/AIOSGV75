@@ -379,7 +379,7 @@ async function frontApi(req, res, url) {
   if (name === "env") {
     if (!hasSession(req)) return json(res, 401, { error: "sign in" });
     const want = String(body.env || HOME);
-    if (want !== HOME && !envRegistry().has(want)) return json(res, 404, { error: "Not one of your environments (or none of your own machines is connected to vouch for it)." });
+    if (want !== HOME && !envRegistry().has(want)) return json(res, 404, { error: "Not one of your networks (or none of your own machines is connected to vouch for it)." });
     return json(res, 200, { ok: true, env: want }, { "set-cookie": cookieLine(req, "mcenv", want, 30 * 86400) });
   }
   if (name === "logout") return json(res, 200, { ok: true }, { "set-cookie": cookieLine(req, "mcf", "", 0) });

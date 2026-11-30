@@ -55,6 +55,7 @@ export const ROUTE_META: Record<string, { title: string; tagline: string }> = {
   "/tools": { title: "Tools", tagline: "Your skills as short forms: fill it in, pick an engine, keep the result." },
   "/levelup": { title: "LevelUp", tagline: "Hand-offs from your planning app: approve, follow, review." },
   "/modules": { title: "Modules", tagline: "Switch whole pages on or off." },
+  "/environments": { title: "Networks", tagline: "Other networks you manage from here, side by side." },
   "/command": { title: "Command", tagline: "Second brain · what needs you" },
   "/timeline": { title: "Timeline", tagline: "Every AI action, one stream" },
   "/projects": { title: "Projects", tagline: "The brain, by project" },

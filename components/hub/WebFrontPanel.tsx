@@ -78,7 +78,7 @@ export default function WebFrontPanel() {
             </div>
             {v.environment && (
               <p className="rounded-lg border border-line px-3 py-2 text-[12px] text-ink">
-                This fleet is the environment <b>{v.environment}</b>, managed from another fleet&apos;s web front. Its owner can use this fleet&apos;s app from there, within what this machine allows below (view only, or off, at any time). Its data stays here; the other fleet collects only a summary (machines, usage, running work, failures, counts) for its reports. Sign-in passkeys and setup codes belong to the managing fleet, not to this one.
+                This is the managed network <b>{v.environment}</b>, managed from another fleet&apos;s web front. Its owner can use this fleet&apos;s app from there, within what this machine allows below (view only, or off, at any time). Its data stays here; the other fleet collects only a summary (machines, usage, running work, failures, counts) for its reports. Sign-in passkeys and setup codes belong to the managing fleet, not to this one.
               </p>
             )}
             <div className="flex flex-wrap items-center gap-2">
