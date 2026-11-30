@@ -1229,6 +1229,19 @@ async function deliver(id: string): Promise<void> {
   });
   await boardFinish(run.boardTaskId, ok);
   await log(id, ok ? `Delivered: ${done.length} of ${run.tasks.length} tasks done.` : "Run failed: no task produced a result.");
+  // the owner's outputs folder (rule 60): the delivery, plus the files the run's workers wrote in its folder
+  if (ok) {
+    const jobs = await listJobs().catch(() => [] as SessionJob[]);
+    const ids = new Set(done.flatMap((t) => t.jobIds ?? []));
+    const written = [...new Set(jobs.filter((j) => ids.has(j.id)).flatMap((j) => j.written ?? []))];
+    const { clientInText } = await import("./outputsRules");
+    const { areaOfRepo } = await import("./levelupRules");
+    const proj = run.project || path.basename(String(run.folder ?? "").replace(/[\\/]+$/, "")) || "Runs";
+    const group = clientInText(run.title) ?? areaOfRepo(`x/${proj.toLowerCase().replace(/\s+/g, "-")}`) ?? proj;
+    const { saveResultOutput } = await import("./outputs");
+    const copied = await saveResultOutput({ title: run.title, group, prompt: run.brief, reply: md, tool: "Project run", written, cwd: run.folder && run.folder !== "~" ? run.folder : undefined });
+    if (copied !== "off") await log(id, `Outputs: ${copied}`);
+  }
   void sendTelegram(
     ok
       ? `🧭 Run finished: "${run.title.slice(0, 100)}"\n${done.length} of ${run.tasks.length} tasks done${failed.length ? ` (${failed.length} failed)` : ""}${unreviewed.length ? ` · ${unreviewed.length} not reviewed` : ""}. Delivery is in the vault.${where ? `\n\n${where}` : ""}\n\n${body.slice(0, 500)}`

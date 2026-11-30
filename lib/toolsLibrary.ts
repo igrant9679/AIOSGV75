@@ -113,6 +113,8 @@ export async function runTool(id: string, values: Record<string, unknown>, engin
   if (r.error && !r.text) throw new Error(r.error.slice(0, 300));
   const result: ToolResult = { id: `tr-${Date.now().toString(36)}`, toolId: tool.id, toolName: tool.name, at: Date.now(), engine: r.routedTo ?? agent, input: Object.values(values ?? {}).map((v) => String(v ?? "")).join(" · ").slice(0, 300), text: r.text, status: "done" };
   await mutateResults((l) => void l.unshift(result));
+  // the owner's outputs folder (rule 60), under Tools
+  void import("./outputs").then((o) => o.saveResultOutput({ title: `${tool.name}${result.input ? ` · ${result.input.slice(0, 50)}` : ""}`, group: "Tools", prompt: filled.prompt, reply: r.text, tool: result.engine }));
   return result;
 }
 
@@ -122,7 +124,7 @@ export async function runSkill(name: string, input: string): Promise<ToolResult>
   const ask = String(input ?? "").trim().slice(0, 8000);
   if (!ask) throw new Error("Say what you need from it.");
   const { startJob } = await import("./sessionActions");
-  const job = await startJob({ mode: "new", host: os.hostname(), folder: "~", tool: "claude", access: "answer", project: "Tools", dispatch: `Tool · ${name}`, prompt: `Use your "${name}" skill for this request, and give the finished result in your reply (don't change any files).\n\n${ask}` });
+  const job = await startJob({ mode: "new", host: os.hostname(), folder: "~", tool: "claude", access: "answer", project: "Tools", dispatch: `Tool · ${name}`, collect: true, outputsTitle: `${name} · ${ask.split("\n")[0].slice(0, 50)}`, prompt: `Use your "${name}" skill for this request, and give the finished result in your reply (don't change any files).\n\n${ask}` });
   if (job.status === "error") throw new Error(job.error ?? "It couldn't be started.");
   const result: ToolResult = { id: `tr-${Date.now().toString(36)}`, toolId: `skill:${name}`, toolName: name, at: Date.now(), engine: "Claude Code", input: ask.slice(0, 300), text: "", jobId: job.id, status: "running" };
   await mutateResults((l) => void l.unshift(result));

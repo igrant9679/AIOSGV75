@@ -187,6 +187,35 @@ export async function recentOutputs(limit = 20): Promise<Record<string, unknown>
 }
 
 /** On the machine that ran a job: copy its answer and the files it wrote into the outputs folder. */
+/**
+ * Copy a finished result that isn't a session job (a project run's delivery, a Tools answer) to the outputs
+ * folder. Never throws: returns where it went, "off", or why not, for the caller to log.
+ */
+export async function saveResultOutput(o: { title: string; group?: string; prompt?: string; reply: string; tool?: string; at?: number; written?: string[]; cwd?: string }): Promise<string> {
+  const cfg = readOutputs();
+  if (!cfg?.enabled) return "off";
+  try {
+    const { cleanLimits, pickFiles } = await import("./outputsRules");
+    const lim = cleanLimits(cfg.limits);
+    const files: { rel: string; abs: string }[] = [];
+    const skipped: string[] = [];
+    let total = 0;
+    for (const f of o.written?.length && o.cwd ? pickFiles(o.written, o.cwd, lim.files) : []) {
+      const st = await fsp.stat(f.abs).catch(() => null);
+      if (!st?.isFile()) continue;
+      if (st.size > lim.fileBytes || total + st.size > lim.totalBytes) { skipped.push(`${f.rel} (over the limits)`); continue; }
+      total += st.size;
+      files.push(f);
+    }
+    const { readConfig } = await import("./cluster");
+    const me = (await readConfig().catch(() => null))?.label || os.hostname();
+    const r = await writeOutputs({ title: o.title, group: o.group, at: o.at ?? Date.now(), machine: me, tool: o.tool, prompt: o.prompt, reply: o.reply, files, skipped });
+    return `copied to ${path.relative(outputsFolderHere(cfg)!, r.folder)}${r.files ? ` (${r.files} file${r.files === 1 ? "" : "s"})` : ""}`;
+  } catch (e) {
+    return `not copied: ${(e as Error).message.slice(0, 200)}`;
+  }
+}
+
 export async function collectOutputs(job: { id: string; title?: string; prompt?: string; project?: string; outputsGroup?: string; outputsTitle?: string; cwd?: string; reply?: string; resultKey?: string; tool?: string; written?: string[]; finishedAt?: number }): Promise<string> {
   const cfg = readOutputs();
   if (!cfg?.enabled) return "off";
