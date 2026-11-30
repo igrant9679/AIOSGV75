@@ -104,9 +104,21 @@ try {
     assert.ok(!cf.got.some((x) => x.t === "eres"));
   });
   await t("removing the environment (or a new key) lets its machines go at once", async () => {
-    home.ws.send(JSON.stringify({ t: "status", master: true, mode: "full", passkeys: [], envs: [] }));
+    home.ws.send(JSON.stringify({ t: "status", master: true, mode: "full", passkeys: [], envs: [{ id: "cf", name: "CommunityForce", hash: sha(cfKey) }, { id: "idle", name: "Idle & Co", hash: sha("mce_idle_x") }] }));
+    await sleep(300);
+    home.ws.send(JSON.stringify({ t: "status", master: true, mode: "full", passkeys: [], envs: [{ id: "idle", name: "Idle & Co", hash: sha("mce_idle_x") }] }));
     await sleep(400);
     assert.equal(cf.closed?.code, 4003);
+  });
+  await t("a network with no machine connected gets a page with a way back, not the app", async () => {
+    const r = await browser("/", "idle", { headers: { accept: "text/html" } });
+    assert.equal(r.status, 200);
+    const html = await r.text();
+    assert.match(html, /Idle\s+Co isn't connected yet/); // names are cleaned by the front, then escaped
+    assert.match(html, /Back to /);
+    // the app's own data requests and home still go through as before
+    assert.equal((await browser("/api/system", "idle")).status, 503);
+    assert.notEqual((await browser("/", null, { headers: { accept: "text/html" } })).status, 200);
   });
 } finally {
   front.kill();

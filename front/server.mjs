@@ -451,6 +451,26 @@ if (!NO_NEXT) {
   handle = app.getRequestHandler();
 }
 
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+/** Shown instead of the app while the chosen network has no machine connected. */
+function offlinePage(name) {
+  const n = esc(name), home = esc(appName);
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${n} isn't connected</title>
+<style>body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:#f7f6fb;color:#1c1830;display:grid;place-items:center;min-height:100vh;padding:16px;box-sizing:border-box}
+@media (prefers-color-scheme:dark){body{background:#14121c;color:#ece9f7}.card{background:#1d1a28!important;border-color:#2e2a3d!important}.ghost{color:#ece9f7!important;border-color:#3a3550!important}}
+.card{max-width:30rem;background:#fff;border:1px solid #e4e1ee;border-radius:14px;padding:24px}h1{font-size:19px;margin:0 0 8px}p{margin:0 0 12px;color:inherit;opacity:.85}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}button{font:inherit;font-weight:600;border-radius:9px;padding:9px 14px;cursor:pointer;border:1px solid #6d28d9;background:#6d28d9;color:#fff}.ghost{background:transparent;color:#1c1830;border-color:#d6d2e4}</style></head>
+<body><div class="card"><h1>${n} isn't connected yet</h1>
+<p>None of ${n}'s machines is connected to this web front, so there is nothing to show yet.</p>
+<p>To connect it: on one of ${n}'s machines open <b>Fleet &rarr; Web front</b>, paste this web front's address and the ${n} key (Networks &rarr; New key on one of your machines), then press <b>Connect</b>. This page opens its app by itself once it is connected.</p>
+<div class="row"><button id="home">Back to ${home}</button><button class="ghost" id="again">Try again</button></div></div>
+<script>
+document.getElementById("home").onclick=function(){fetch("/_front/api/env",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({env:"home"})}).then(function(){location.assign("/")})};
+document.getElementById("again").onclick=function(){location.reload()};
+setTimeout(function(){location.reload()},30000);
+</script></body></html>`;
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     for (const [k, v] of Object.entries(SECURITY)) res.setHeader(k, v);
@@ -486,6 +506,13 @@ const server = http.createServer(async (req, res) => {
       return res.end();
     }
     if (p.startsWith("/api/")) return await relay(req, res, url);
+    // a network with no machine connected: every request it made came back 503 and the app crashed ("This page
+    // couldn't load"), and the cookie kept it there. Say so, with a way back, instead of loading the app.
+    const env = envOf(req);
+    if (env !== HOME && !activeMachine(env) && req.method === "GET" && !p.startsWith("/_next/") && !req.headers.rsc && /text\/html/.test(String(req.headers.accept || ""))) {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'" });
+      return res.end(offlinePage(envRegistry().get(env)?.name || env));
+    }
     if (!handle) return json(res, 404, { error: "pages are off in this mode" });
     return await handle(req, res);
   } catch (e) {
