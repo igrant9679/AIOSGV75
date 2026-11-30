@@ -190,3 +190,122 @@ export function outboxFrom(tasks: OutTask[], areaMap: Record<string, string> = {
     out.push({ id: t.id, title: t.title, detail: "The fleet finished this: review it in Mission Control → Work", kind: "review", area: areaOfRepo(t.repo, areaMap), project: t.repo, at: new Date(t.updatedAt).toISOString() });
   return out.slice(0, max);
 }
+
+
+// ─── updates while a hand-off is with the fleet, and the overview (LevelUp build -298) ───
+
+/**
+ * The progress note Mission Control adds to a hand-off it holds, or null. LevelUp shows the latest one on the
+ * hand-off and, by the owner's setting, notifies them. Each kind is said once (or, for "still working", every
+ * 30 minutes after the first 10), judged from the hand-off's own updates, so it works across restarts.
+ *  - running: "Still working: 25 min so far on Legion7 · Claude Code"
+ *  - approved, start day ahead: "Waiting for its start day (2026-12-01)"
+ *  - approved, the fleet paused: "Held: the fleet is paused in Mission Control"
+ *  - finished, its outputs copied: "Saved in Fleet Outputs: LSI-Media/2026-11-29 1530 Draft (3 files)"
+ */
+export function progressNote(item: LuItem, task: (WorkLike & { job?: { id: string; startedAt?: number } }) | undefined, o: { me: string; now: number; today: string; paused: boolean; who?: string; outputs?: string }): string | null {
+  if (item.data.claimedBy !== o.me) return null;
+  const ups = item.data.updates ?? [];
+  const at = (u: { at: string }) => Date.parse(u.at) || 0;
+  // updates since the last time the hand-off changed state (a send-back or retry starts the sayings afresh)
+  let since = 0;
+  for (const u of ups) if (u.state) since = Math.max(since, at(u));
+  const said = (prefix: string) => ups.some((u) => u.by === "fleet" && at(u) >= since && u.text.startsWith(prefix));
+  if (item.status === "running" && task?.status === "doing" && task.job?.startedAt) {
+    const mins = Math.floor((o.now - task.job.startedAt) / 60000);
+    if (mins < 10) return null;
+    const last = [...ups].reverse().find((u) => u.by === "fleet");
+    const lastAt = last ? at(last) : 0;
+    const gap = last && last.text.startsWith("Still working") ? 30 : 10;
+    if (o.now - lastAt < gap * 60000) return null;
+    return `Still working: ${mins} min so far${o.who ? ` on ${o.who}` : ""}`;
+  }
+  if (item.status === "approved") {
+    if (item.data.when && item.data.when > o.today) return said("Waiting for its start day") ? null : `Waiting for its start day (${item.data.when}); it starts then.`;
+    if (o.paused) return said("Held: the fleet is paused") ? null : "Held: the fleet is paused in Mission Control; it starts when the fleet is resumed.";
+    return null;
+  }
+  if ((item.status === "review" || item.status === "done") && o.outputs && /^copied to /.test(o.outputs)) {
+    return ups.some((u) => u.by === "fleet" && u.text.startsWith("Saved in Fleet Outputs")) ? null : `Saved in Fleet Outputs: ${o.outputs.replace(/^copied to /, "")}`;
+  }
+  return null;
+}
+
+type Any = any;
+/**
+ * The fleet in one compact picture for LevelUp's Overview tab, from the Talos snapshot (lib/fleetSnapshot.ts)
+ * plus what the Work home knows itself (Work counts, hand-offs, the vault backup). Names, counts and short texts
+ * only: no keys, no addresses, no prompts. LevelUp cleans it again on arrival.
+ */
+export function overviewFrom(snap: Any, x: { from: string; work?: Any; handoffs?: Any; backup?: Any }): Any {
+  const machines = (snap?.machines ?? []).map((m: Any) => ({
+    label: m.label ?? m.host,
+    online: !!m.online,
+    master: !!m.master,
+    cpu: m.load?.cpu ?? null,
+    mem: m.load?.commitUsed ?? m.load?.memUsed ?? null,
+    version: m.version ?? "",
+    notSyncing: !!m.oneDriveNotSyncing,
+    localModel: m.localModel ?? "",
+    issues: (m.health ?? []).slice(0, 4).map((h: Any) => `${h.label}${h.detail ? `: ${String(h.detail).slice(0, 140)}` : ""}`),
+  }));
+  // one row per login (rule 34): the same account on four machines is one allowance
+  const acc = new Map<string, Any>();
+  for (const m of snap?.machines ?? [])
+    for (const s of m.subscriptions ?? []) {
+      if (!s?.tool || s.status === "not_set_up") continue;
+      const k = `${s.tool}|${s.account ?? m.host}`;
+      const cur = acc.get(k);
+      if (cur) { cur.machines++; if (s.usedPercent != null && (cur.used == null || s.usedPercent > cur.used)) cur.used = s.usedPercent; if (/limit/i.test(String(s.status))) cur.status = s.status; continue; }
+      acc.set(k, { tool: s.tool, name: s.accountLabel ?? s.plan ?? "", status: s.status ?? "", used: s.usedPercent ?? null, resetsAt: s.resetsAt ?? null, machines: 1 });
+    }
+  const accounts = [...acc.values()].sort((a, b) => String(a.tool).localeCompare(String(b.tool)) || b.machines - a.machines);
+  const jobs = snap?.jobs ?? {};
+  const working = (snap?.sessions?.open ?? []).filter((s: Any) => s.state === "working");
+  const running = [
+    ...(jobs.active ?? []).map((j: Any) => ({ title: j.title || j.mode, machine: j.machine ?? "", tool: j.tool ?? "", minutes: null })),
+    ...working.map((s: Any) => ({ title: s.title || s.project || "A session", machine: s.machine ?? "", tool: s.tool ?? "", minutes: s.lastActivityMinutesAgo ?? null })),
+  ];
+  const seen = new Set<string>();
+  const runningOnce = running.filter((r) => { const k = `${r.machine}|${r.title}`; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 15);
+  const sched = (snap?.schedules ?? []).filter((s: Any) => s.enabled).map((s: Any) => ({
+    title: s.title, lastStatus: s.lastStatus ?? "", lastRun: s.lastRun ?? null, nextRun: s.nextRun ?? null,
+    ok: !s.lastStatus ? null : /^(delivered|saved)/i.test(s.lastStatus) ? true : /fail|error|timed out/i.test(s.lastStatus) ? false : null,
+  }));
+  return {
+    v: 1,
+    at: new Date(snap?.at ?? Date.now()).toISOString(),
+    from: x.from,
+    paused: !!snap?.pause?.paused,
+    machines,
+    accounts,
+    counts: {
+      sessionsOpen: snap?.sessions?.counts?.open ?? 0, working: snap?.sessions?.counts?.working ?? 0, waiting: snap?.sessions?.counts?.waiting ?? 0,
+      jobsActive: (jobs.active ?? []).length, failed24h: (jobs.failedLast24h ?? []).length,
+      approvals: (snap?.approvals ?? []).length, permissionPrompts: (snap?.permissionPrompts ?? []).length,
+    },
+    work: x.work ?? null,
+    handoffs: x.handoffs ?? { waitingApproval: 0, running: 0, review: 0 },
+    running: runningOnce,
+    failed: (jobs.failedLast24h ?? []).slice(0, 10).map((j: Any) => ({ title: j.mode === "new" ? "A new session" : j.mode === "reply" ? "A reply" : j.mode ? `A ${j.mode} job` : "A job", machine: j.machine ?? "", error: j.error ?? "" })),
+    schedules: sched,
+    backup: x.backup ?? null,
+    notes: [...(snap?.notReachedOverLan ?? []).map((s: string) => `Not reached: ${s}`), ...(snap?.errors ?? [])].slice(0, 6),
+  };
+}
+
+/** Work counts for the overview, from the Work home's own tasks. */
+export function workCounts(tasks: { status: string; assignee: { kind: string }; area?: string | null; repo: string; origin?: { kind: string } }[], areaMap: Record<string, string> = {}): Any {
+  const open = tasks.filter((t) => !["done", "dismissed"].includes(t.status));
+  const byArea = new Map<string, number>();
+  for (const t of open) {
+    const a = t.area ?? areaOfRepo(t.repo, areaMap) ?? "No area";
+    byArea.set(a, (byArea.get(a) ?? 0) + 1);
+  }
+  const c = (s: string) => open.filter((t) => t.status === s).length;
+  return {
+    open: open.length, inbox: c("inbox"), todo: c("todo"), doing: c("doing"), review: c("review"),
+    yours: open.filter((t) => t.assignee.kind === "me").length,
+    byArea: [...byArea].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count).slice(0, 12),
+  };
+}

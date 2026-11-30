@@ -433,6 +433,14 @@ pm: it works in Claude Code's
     theirs from data/areas.json, else an obvious name match (`areaOfRepo`). A repository the task names is used
     only when it isn't another area's (planFor, `repoAreas`): an LSI Media hand-off once ran with edits in the
     MeYouSocial repository because its notes mentioned it (2026-11-29).
+    Updates and the Overview (LevelUp build -298): while the Work home holds a hand-off it adds progress notes
+    (`progressNote`, pure: "Still working: N min so far on …" after 10 min then every 30, "Held: the fleet is
+    paused", "Waiting for its start day", "Saved in Fleet Outputs: …"; each said once per state, judged from the
+    hand-off's own updates, so restarts don't repeat them); LevelUp notifies the owner by their setting. Every 4 h,
+    or soon after the owner presses Refresh in LevelUp (`overviewAskedAt` on GET /items), it sends PUT /overview:
+    `overviewFrom(buildSnapshot({peers:false}), …)` + `workCounts` + the hand-offs + the vault backup. Names,
+    counts and short texts only (no keys, addresses or prompts); LevelUp cleans it again. An older LevelUp without
+    /overview just logs a warning. Tests: scripts/test-levelup.mjs (16).
 
 47. **Talos controls everything, through one door, and every change needs the owner's yes.** The owner wants
     full control of the fleet from Telegram, "as if using Mission Control directly", with a Telegram "yes" as

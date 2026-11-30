@@ -7,8 +7,8 @@ import { readTasks, mutateTasks, noteTask, startTask, fleetPlaces, assigneeLabel
 import { readGithubReport } from "./githubReport";
 import { pickPlace } from "./repoTaskRules";
 import { isPaused } from "./fleetPause";
-import { startJob } from "./sessionActions";
-import { planFor, luPrompt, sentBackNotes, nextStep, outboxFrom, areaOfRepo, DEFAULT_CLIENTS, type LuItem, type PlanPlace } from "./levelupRules";
+import { startJob, listJobs } from "./sessionActions";
+import { planFor, luPrompt, sentBackNotes, nextStep, outboxFrom, areaOfRepo, progressNote, overviewFrom, workCounts, DEFAULT_CLIENTS, type LuItem, type PlanPlace } from "./levelupRules";
 
 /**
  * LevelUp ↔ Fleet (rule 46). LevelUp is the owner's planning app (a cloud service); from it they hand
@@ -152,6 +152,9 @@ const today = () => {
 const taskIdOf = (itemId: number) => `lu-${itemId}`;
 let busy = false;
 let lastOutbox = { hash: "", at: 0 };
+/** when this server last sent LevelUp the overview (every OVERVIEW_EVERY, or when the owner asks: build -298) */
+let lastOverview = 0;
+const OVERVIEW_EVERY = 4 * 3600e3;
 
 function toPlanPlace(p: Place): PlanPlace {
   return { key: p.key, label: p.label, host: p.host, hostLabel: p.hostLabel, folder: p.folder, tool: p.tool, agent: p.agent, agentLabel: p.agentLabel, kind: p.kind, teammateId: p.teammateId, edit: p.edit, local: p.local, lan: p.lan };
@@ -171,7 +174,7 @@ export async function levelupTick(): Promise<void> {
   busy = true;
   try {
     const myLabel = await machineLabel();
-    const { items } = await api<{ items: LuItem[] }>(cfg, "GET", "/items?days=7");
+    const { items, overviewAskedAt } = await api<{ items: LuItem[]; overviewAskedAt?: string | null }>(cfg, "GET", "/items?days=7");
     let tasks = await readTasks();
     const byId = new Map(tasks.map((t) => [t.id, t]));
     const needPlaces = items.some((i) => i.status === "requested" || (i.status === "proposed" && i.data.claimedBy === myLabel));
@@ -208,7 +211,11 @@ export async function levelupTick(): Promise<void> {
           await patch(tid, (t) => noteTask(t, "approval sent to LevelUp"));
         } else if (step === "start") {
           // approved work may be planned for a day nobody is watching: the fleet pause holds it (rule 32)
-          if (isPaused()) continue;
+          if (isPaused()) {
+            const held = progressNote(item, task, { me: myLabel, now: Date.now(), today: today(), paused: true });
+            if (held) await act(cfg, item.id, { action: "note", text: held });
+            continue;
+          }
           const notes = sentBackNotes(item);
           await upsertTask(item, item, {});
           await mutateTasks((all) => {
@@ -244,6 +251,12 @@ export async function levelupTick(): Promise<void> {
         } else if (task && (item.title !== task.title || areaOf(item) !== task.area)) {
           await patch(tid, (t) => { t.title = item.title; t.area = areaOf(item); });
         }
+        if (step === "none" || step === "done") {
+          // progress the owner can follow in LevelUp: still working, held, waiting for its day, where the files went
+          const outputs = task?.job && (item.status === "review" || item.status === "done") ? (await listJobs().catch(() => [])).find((j) => j.id === task.job!.id)?.outputs : undefined;
+          const text = progressNote(item, task, { me: myLabel, now: Date.now(), today: today(), paused: isPaused(), who: task ? assigneeLabel(task.assignee) : undefined, outputs });
+          if (text) await act(cfg, item.id, { action: "note", text });
+        }
       } catch (e) {
         console.warn(`[levelup] hand-off ${item.id} (${item.status} → ${step}):`, (e as Error).message);
       }
@@ -258,6 +271,25 @@ export async function levelupTick(): Promise<void> {
       await api(cfg, "PUT", "/outbox", { items: out, machine: myLabel });
       lastOutbox = { hash, at: Date.now() };
       outboxAt = lastOutbox.at;
+    }
+    // the fleet in one picture for LevelUp's Overview tab: every few hours, or soon after the owner presses Refresh
+    const asked = overviewAskedAt ? Date.parse(overviewAskedAt) : 0;
+    if (Date.now() - lastOverview > OVERVIEW_EVERY || (asked && asked > lastOverview)) {
+      lastOverview = Date.now();
+      try {
+        const snap = await (await import("./fleetSnapshot")).buildSnapshot({ peers: false });
+        const b = (await import("./vaultBackup")).readBackupConfig();
+        const open = (s: string) => items.filter((i) => i.status === s).length;
+        const overview = overviewFrom(snap, {
+          from: myLabel,
+          work: workCounts(tasks as any, areas.repos),
+          handoffs: { waitingApproval: open("proposed"), running: open("running") + open("approved") + open("requested"), review: open("review") },
+          backup: b ? { lastAt: b.lastAt ? new Date(b.lastAt).toISOString() : null, by: b.lastBy ?? "", result: b.lastResult ?? "", repo: b.repo } : null,
+        });
+        await api(cfg, "PUT", "/overview", { overview, machine: myLabel });
+      } catch (e) {
+        console.warn("[levelup] overview:", (e as Error).message); // an older LevelUp has no /overview: nothing else depends on it
+      }
     }
     await writeJson(STATUS, { ok: true, at: Date.now(), items: items.length, open: items.filter((i) => ["requested", "proposed", "approved", "running", "review"].includes(i.status)).length, outboxAt, outboxCount: out.length } satisfies LevelupStatus);
   } catch (e) {

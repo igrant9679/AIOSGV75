@@ -133,4 +133,76 @@ t("the outbox: the owner's own tasks and results to review, never LevelUp's own 
   assert.deepEqual(out.map((o) => [o.id, o.kind, o.area]), [["a", "yours", "LSI Media"], ["b", "review", "CommunityForce"]]);
 });
 
+// ─── progress notes and the overview (LevelUp build -298) ───
+t("progress: still working after 10 min, then every 30; nothing before or for another machine", () => {
+  const now = Date.parse("2026-11-29T16:00:00Z");
+  const ago = (m) => new Date(now - m * 60000).toISOString();
+  const run = (ups, startedMin) => [item({ status: "running" }, { claimedBy: "Raider18", updates: ups }), { status: "doing", job: { id: "j", startedAt: now - startedMin * 60000 } }];
+  const o = { me: "Raider18", now, today: "2026-11-29", paused: false, who: "Legion7 · Claude Code" };
+  let [i, w] = run([{ at: ago(12), by: "fleet", text: "Started with Legion7 · Claude Code", state: "running" }], 12);
+  assert.equal(R.progressNote(i, w, o), "Still working: 12 min so far on Legion7 · Claude Code");
+  [i, w] = run([{ at: ago(5), by: "fleet", text: "Started", state: "running" }], 5);
+  assert.equal(R.progressNote(i, w, o), null);
+  [i, w] = run([{ at: ago(40), by: "fleet", text: "Started", state: "running" }, { at: ago(20), by: "fleet", text: "Still working: 20 min so far" }], 40);
+  assert.equal(R.progressNote(i, w, o), null); // the last one is 20 min old: wait for 30
+  [i, w] = run([{ at: ago(60), by: "fleet", text: "Started", state: "running" }, { at: ago(31), by: "fleet", text: "Still working: 29 min so far" }], 60);
+  assert.equal(R.progressNote(i, w, o), "Still working: 60 min so far on Legion7 · Claude Code");
+  assert.equal(R.progressNote(i, w, { ...o, me: "Legion7" }), null);
+});
+t("progress: held while paused, waiting for its day, each said once per approval; outputs once", () => {
+  const o = { me: "Raider18", now: Date.parse("2026-11-29T16:00:00Z"), today: "2026-11-29", paused: true };
+  const appr = { at: "2026-11-29T15:00:00Z", by: "owner", text: "Approved", state: "approved" };
+  let i = item({ status: "approved" }, { claimedBy: "Raider18", updates: [appr] });
+  assert.match(R.progressNote(i, undefined, o), /^Held: the fleet is paused/);
+  i = item({ status: "approved" }, { claimedBy: "Raider18", updates: [appr, { at: "2026-11-29T15:01:00Z", by: "fleet", text: "Held: the fleet is paused in Mission Control" }] });
+  assert.equal(R.progressNote(i, undefined, o), null);
+  // sent back later: a new approval, so it is said again
+  i = item({ status: "approved" }, { claimedBy: "Raider18", updates: [appr, { at: "2026-11-29T15:01:00Z", by: "fleet", text: "Held: the fleet is paused" }, { at: "2026-11-29T15:30:00Z", by: "owner", text: "Sent back: shorter", state: "approved" }] });
+  assert.match(R.progressNote(i, undefined, o), /^Held/);
+  i = item({ status: "approved" }, { claimedBy: "Raider18", when: "2026-12-01", updates: [appr] });
+  assert.equal(R.progressNote(i, undefined, { ...o, paused: false }), "Waiting for its start day (2026-12-01); it starts then.");
+  assert.equal(R.progressNote(item({ status: "approved" }, { claimedBy: "Raider18", updates: [appr] }), undefined, { ...o, paused: false }), null);
+  const rev = item({ status: "review" }, { claimedBy: "Raider18", updates: [] });
+  assert.equal(R.progressNote(rev, undefined, { ...o, outputs: "copied to LSI-Media/2026-11-29 1530 Draft (3 files)" }), "Saved in Fleet Outputs: LSI-Media/2026-11-29 1530 Draft (3 files)");
+  assert.equal(R.progressNote(rev, undefined, { ...o, outputs: "not copied: the folder is missing" }), null);
+  const said = item({ status: "done" }, { claimedBy: "Raider18", updates: [{ at: "2026-11-29T15:40:00Z", by: "fleet", text: "Saved in Fleet Outputs: x" }] });
+  assert.equal(R.progressNote(said, undefined, { ...o, outputs: "copied to x" }), null);
+});
+t("overview: one row per login, names only, schedules judged, notes kept short", () => {
+  const sub = (o) => ({ tool: "claude", plan: "Max", status: "ok", ...o });
+  const snap = {
+    at: Date.parse("2026-11-29T16:00:00Z"), pause: { paused: false },
+    machines: [
+      { label: "Legion7", host: "L", online: true, master: true, load: { cpu: 39, memUsed: 30, commitUsed: 52 }, version: "977fc32", localModel: "gpt-oss:20b", health: [{ level: "warn", label: "Ollama", detail: "not answering" }], subscriptions: [sub({ account: "a1", accountLabel: "Main", usedPercent: 40 }), sub({ tool: "codex", account: "c1", status: "not_set_up" })] },
+      { label: "WINAI5", host: "W", online: true, load: { cpu: 6, memUsed: 52 }, subscriptions: [sub({ account: "a1", accountLabel: "Main", usedPercent: 70, status: "limited" })] },
+      { label: "Raider18", host: "R", online: false, subscriptions: [] },
+    ],
+    sessions: { counts: { open: 5, working: 1, waiting: 0 }, open: [{ state: "working", title: "Fix the deck", machine: "Legion7", tool: "claude", lastActivityMinutesAgo: 2 }, { state: "idle (open, doing nothing)", title: "x" }] },
+    jobs: { active: [{ mode: "new", machine: "WINAI5", tool: "claude", title: "Research", status: "running" }], failedLast24h: [{ mode: "reply", machine: "Idris-2-16gb", error: "Not logged in" }] },
+    approvals: [], permissionPrompts: [{ id: 1 }],
+    schedules: [{ title: "Chief of Staff", enabled: true, lastStatus: "delivered to Telegram", lastRun: "x" }, { title: "LSI Monday Status", enabled: true, lastStatus: "mission failed: timed out" }, { title: "Off", enabled: false }],
+    notReachedOverLan: ["IdrisArea51 (timeout)"],
+  };
+  const ov = R.overviewFrom(snap, { from: "IdrisLegion7", work: { open: 3 }, backup: { lastAt: null, by: "", result: "No copy yet", repo: "o/r" } });
+  assert.equal(ov.machines.length, 3);
+  assert.deepEqual([ov.machines[0].mem, ov.machines[1].mem, ov.machines[0].issues], [52, 52, ["Ollama: not answering"]]);
+  assert.deepEqual(ov.accounts, [{ tool: "claude", name: "Main", status: "limited", used: 70, resetsAt: null, machines: 2 }]);
+  assert.deepEqual(ov.counts, { sessionsOpen: 5, working: 1, waiting: 0, jobsActive: 1, failed24h: 1, approvals: 0, permissionPrompts: 1 });
+  assert.deepEqual(ov.running.map((r) => r.title), ["Research", "Fix the deck"]);
+  assert.deepEqual(ov.failed, [{ title: "A reply", machine: "Idris-2-16gb", error: "Not logged in" }]);
+  assert.deepEqual(ov.schedules.map((s) => s.ok), [true, false]);
+  assert.deepEqual(ov.notes, ["Not reached: IdrisArea51 (timeout)"]);
+  assert.equal(ov.from, "IdrisLegion7");
+});
+t("work counts: open by status, yours, by area (the task's own, else its repository's)", () => {
+  const w = R.workCounts([
+    { status: "todo", assignee: { kind: "me" }, repo: "igrant9679/usip" },
+    { status: "doing", assignee: { kind: "machine" }, repo: "igrant9679/meyousocial-site", area: null },
+    { status: "inbox", assignee: { kind: "none" }, repo: "levelup", area: "Personal" },
+    { status: "dismissed", assignee: { kind: "me" }, repo: "x/y" },
+  ], { "igrant9679/usip": "LSI Media" });
+  assert.deepEqual([w.open, w.todo, w.doing, w.inbox, w.yours], [3, 1, 1, 1, 1]);
+  assert.deepEqual(w.byArea.map((a) => a.name).sort(), ["LSI Media", "MeYouSocial", "Personal"]);
+});
+
 console.log(`\n${n} tests passed`);
