@@ -1,4 +1,6 @@
 import fs from "fs/promises";
+import fsSync from "fs";
+import crypto from "crypto";
 import path from "path";
 import os from "os";
 import { vaultInfo, vaultAvailable } from "./vault";
@@ -52,6 +54,8 @@ interface NodeInfo {
   peerPort?: number;
   /** CPU, memory, commit, GPU and the biggest processes, sampled each minute (lib/machineLoad.ts) */
   load?: MachineLoad;
+  /** a random id made once per install (data/node-instance.txt): tells apart two PCs that share a computer name */
+  instance?: string;
   /** set by readNodes: about how many minutes this machine's clock is ahead (+) or behind (-) ours, when it is
    *  off by more than CLOCK_WARN_MS (see freshTs) */
   clockOffMin?: number;
@@ -184,6 +188,8 @@ async function readNodes(): Promise<NodeInfo[]> {
     if (!f.endsWith(".json")) continue;
     try {
       const n = JSON.parse(await fs.readFile(path.join(nodesDir(), f), "utf8")) as NodeInfo;
+      // a OneDrive conflict copy ("<host>-<PC>.json") is not another machine (46 of them once filled a Fleet)
+      if (!n?.host || path.basename(nodeFile(n.host)).toLowerCase() !== f.toLowerCase()) continue;
       if (!isRetired(retired, n.host)) nodes.push(n.host === nodeId() ? n : freshTs(n, Date.now()));
     } catch {
       /* skip corrupt */
@@ -218,8 +224,60 @@ async function sweepNodeCopies(): Promise<number> {
   return n;
 }
 
+/**
+ * Two PCs with the SAME computer name (two mini PCs of one model keep the factory name, NUCBOX_M7_Ultra) write
+ * one heartbeat file: OneDrive made a conflict copy a minute (46 "machines" in CommunityForce's Fleet, half
+ * WIN-AI3 and half WIN-AI4) and both claimed the master lease, which is held by computer name (2026-11-30).
+ * Everything here is keyed by the computer name, so the cure is renaming one PC; this only notices it: before
+ * each write, any heartbeat for our name (the file or a OneDrive copy) written lately by ANOTHER install is a
+ * clash. Health says so (`duplicateHost`).
+ */
+function instanceId(): string {
+  const f = path.join(process.cwd(), "data", "node-instance.txt");
+  try {
+    const id = fsSync.readFileSync(f, "utf8").trim();
+    if (/^[0-9a-f]{12}$/.test(id)) return id;
+  } catch {
+    /* none yet */
+  }
+  const id = crypto.randomBytes(6).toString("hex");
+  try {
+    fsSync.mkdirSync(path.dirname(f), { recursive: true });
+    fsSync.writeFileSync(f, id, "utf8");
+  } catch {
+    /* read-only: the id still holds for this run */
+  }
+  return id;
+}
+const dupG = globalThis as { __mcDupHost?: { label: string; installDir: string; at: number } | null };
+/** Another PC uses this computer name, seen in the last 10 minutes (for Health). */
+export function duplicateHost(): { label: string; installDir: string; at: number } | null {
+  const d = dupG.__mcDupHost;
+  return d && Date.now() - d.at < 10 * 60_000 ? d : null;
+}
+async function noticeClash(cfg: ClusterConfig, me: string, mine: string): Promise<void> {
+  const files = await fs.readdir(nodesDir()).catch(() => [] as string[]);
+  const ours = files.filter((f) => f.endsWith(".json") && f.toLowerCase().startsWith(path.basename(nodeFile(me), ".json").toLowerCase()));
+  for (const f of ours) {
+    try {
+      const n = JSON.parse(await fs.readFile(path.join(nodesDir(), f), "utf8")) as NodeInfo;
+      if (n.host !== me || Date.now() - n.ts > 5 * 60_000) continue;
+      const other = n.instance ? n.instance !== mine : n.label !== cfg.label || n.installDir !== cfg.installDir;
+      if (other) {
+        dupG.__mcDupHost = { label: n.label || "?", installDir: n.installDir || "", at: Date.now() };
+        return;
+      }
+    } catch {
+      /* unreadable copy */
+    }
+  }
+}
+
 async function writeHeartbeat(cfg: ClusterConfig, isMaster: boolean): Promise<void> {
+  const mine = instanceId();
+  await noticeClash(cfg, nodeId(), mine).catch(() => {});
   const info: NodeInfo = {
+    instance: mine,
     host: nodeId(),
     role: cfg.role,
     installDir: cfg.installDir,

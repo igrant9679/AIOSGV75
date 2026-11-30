@@ -34,6 +34,72 @@ const reportFile = (id: string) => path.join(base(), "environments", `${id}.json
 const DATA = path.join(process.cwd(), "data");
 const ASK = path.join(DATA, "env-collect-request.json");
 const FRONT_STATUS = path.join(DATA, "env-front-status.json");
+const PEEK = path.join(DATA, "env-peek");
+const PEEK_PATH_RE = /^\/api\/[\w/.-]{1,200}(\?[\w=&.-]{0,200})?$/;
+
+/**
+ * Read ONE page of a managed network on demand (GET only, through the web front; nothing is kept here: the answer
+ * is handed back and its file removed). The route asks; the scheduler instance, which holds the web front
+ * connection, answers (`peekTick`, rule 1). Built to see CommunityForce's machine list (/api/cluster) when its
+ * summary said "45 machines" with names only (2026-11-30).
+ */
+export async function askPeek(env: string, apiPath: string, timeoutMs = 80_000): Promise<{ status: number; json: unknown }> {
+  if (env === HOME || !ENV_ID_RE.test(env) || !readEnvConfig().envs.some((e) => e.id === env)) throw new Error("Pick one of your networks.");
+  if (!PEEK_PATH_RE.test(apiPath)) throw new Error("Give a page path such as /api/cluster.");
+  const id = crypto.randomBytes(8).toString("hex");
+  const req = path.join(PEEK, `${id}.req.json`);
+  const res = path.join(PEEK, `${id}.res.json`);
+  await fsp.mkdir(PEEK, { recursive: true });
+  await fsp.writeFile(req, JSON.stringify({ env, path: apiPath, at: Date.now() }), "utf8");
+  try {
+    for (const until = Date.now() + timeoutMs; Date.now() < until; await new Promise((r) => setTimeout(r, 500))) {
+      let text: string;
+      try {
+        text = await fsp.readFile(res, "utf8");
+      } catch {
+        continue; // not answered yet
+      }
+      const j = JSON.parse(text) as { status: number; json: unknown; error?: string };
+      if (j.error) throw new Error(j.error);
+      return { status: j.status, json: j.json };
+    }
+    throw new Error("The network didn't answer in time (is one of its machines connected to the web front?).");
+  } finally {
+    await fsp.rm(req, { force: true }).catch(() => {});
+    await fsp.rm(res, { force: true }).catch(() => {});
+  }
+}
+
+/** The scheduler instance answers peeks every couple of seconds (only it holds the web front connection). */
+export async function peekTick(): Promise<void> {
+  let files: string[];
+  try {
+    files = (await fsp.readdir(PEEK)).filter((f) => f.endsWith(".req.json"));
+  } catch {
+    return;
+  }
+  for (const f of files) {
+    const p = path.join(PEEK, f);
+    let r: { env: string; path: string; at: number };
+    try {
+      r = JSON.parse(await fsp.readFile(p, "utf8"));
+    } catch {
+      continue;
+    }
+    await fsp.rm(p, { force: true }).catch(() => {});
+    if (Date.now() - r.at > 90_000 || !PEEK_PATH_RE.test(r.path)) continue;
+    const out = path.join(PEEK, f.replace(".req.json", ".res.json"));
+    let body: unknown;
+    try {
+      const { envFetch } = await import("./webFront");
+      body = await envFetch(r.env, r.path, 60_000);
+    } catch (e) {
+      body = { error: (e as Error).message };
+    }
+    await fsp.writeFile(out + ".tmp", JSON.stringify(body), "utf8");
+    await fsp.rename(out + ".tmp", out).catch(() => {});
+  }
+}
 const sha = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
 
 export function readEnvConfig(): EnvConfig {

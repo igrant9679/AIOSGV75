@@ -22,7 +22,7 @@ import { fleetAgentsTick } from "./fleetAgents";
 import { talosNotifyTick } from "./talosNotify";
 import { failoverTick } from "./telegramFailover";
 import { vaultBackupTick } from "./vaultBackup";
-import { environmentsTick } from "./environments";
+import { environmentsTick, peekTick } from "./environments";
 import { startPeerServer } from "./peer";
 import { alertsTick, drainSpool, maintainHooks } from "./sessionEvents";
 import { publishLive } from "./fleetLive";
@@ -89,6 +89,7 @@ export function startScheduler(): void {
   setInterval(() => void failoverTick().catch((e: Error) => console.error(`[mission-control] telegram failover: ${e.message}`)), 60_000);
   // Environments (rule 62): a collection the page asked for, and the master's regular one; who is connected
   setInterval(() => void (async () => environmentsTick(await (await import("./cluster")).isMasterNow().catch(() => false)))().catch((e: Error) => console.error(`[mission-control] environments: ${e.message}`)), 20_000);
+  setInterval(() => void peekTick().catch((e: Error) => console.error(`[mission-control] network peek: ${e.message}`)), 2_000);
   // Vault backup (rule 61): nightly, from the first machine that is on and signed in to GitHub as the repository's owner
   setTimeout(() => void vaultBackupTick().catch(() => {}), 90_000);
   setInterval(() => void vaultBackupTick().catch((e: Error) => console.error(`[mission-control] vault backup: ${e.message}`)), 30 * 60_000);

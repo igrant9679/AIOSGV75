@@ -570,6 +570,14 @@ pm: it works in Claude Code's
     (`freshTs`, lib/cluster.ts) also notes when THIS machine saw each node's stamp change and uses the later of the
     two; a stamp from the future is replaced by that moment; an offset over 3 minutes is `clockOffMin`, and Health's
     vault-sync check names the machine whose clock to fix.
+    Two PCs with ONE computer name (two mini PCs keep the factory name NUCBOX_M7_Ultra: CommunityForce's WIN-AI3 and
+    WIN-AI4, 2026-11-30) write one heartbeat file: OneDrive made a conflict copy a minute (46 "machines") and both
+    held the master lease, which is keyed by computer name like everything else (os.hostname(), ~95 places). The
+    cure is renaming one PC. readNodes now lists only real heartbeat files (a "<host>-<PC>.json" copy is not a
+    machine); each install has `instance` (data/node-instance.txt) and `noticeClash` makes Health's vault-sync
+    check fail with "Another PC uses this PC's computer name". A managed network's pages can be read on demand
+    from here: POST /api/environments {action:"peek", env, path} (GET only, nothing kept; `peekTick` in the
+    scheduler instance answers through the web front; local only: /api/environments is NO_CHANGES on the front).
 57. **Every page must hold a phone's width.** The web front put the Studio pages on a phone, where the top bar,
     the Hub's wiring diagram and two grids pushed the page wide (2026-11-28). The phone rules are one block at
     the end of app/globals.css (max-width 700px): the top bar's controls become icons, a row of choices

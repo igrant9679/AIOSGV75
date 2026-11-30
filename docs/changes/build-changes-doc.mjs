@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "30 November 2026",
-  version: "3.33",
+  version: "3.34",
 };
 
 const SUMMARY = [
@@ -207,6 +207,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "30 Nov 2026", change: "3.34: Two PCs with the same computer name are reported in Health (they had filled CommunityForce's Fleet with 46 copies); a managed network's pages can be read from here on demand." },
   { date: "30 Nov 2026", change: "3.33: Your own network is named LSI Media (the app stays Daedalus); the web front's Network switcher uses that name." },
   { date: "30 Nov 2026", change: "3.32: A machine whose clock is wrong no longer looks off to the others, and Health names it." },
   { date: "30 Nov 2026", change: "3.31: The web front shows a page with a way back, instead of crashing, when the network you picked has no machine connected; your own network is named by its network name." },

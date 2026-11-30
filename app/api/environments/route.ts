@@ -1,4 +1,4 @@
-import { addEnvironment, askCollect, environmentsView, newEnvironmentKey, removeEnvironment, renameEnvironment, setReportEvery, writeEnvironmentsReport } from "@/lib/environments";
+import { addEnvironment, askCollect, askPeek, environmentsView, newEnvironmentKey, removeEnvironment, renameEnvironment, setReportEvery, writeEnvironmentsReport } from "@/lib/environments";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -12,6 +12,7 @@ export const maxDuration = 300;
  * POST { action: "rename", id, name } | { action: "remove", id }
  * POST { action: "collect" }           ask every environment for its summary now (done within about 20 seconds)
  * POST { action: "report" }            → { file, text } a written report across every environment, saved in the vault
+ * POST { action: "peek", env, path }   → { status, json } one page of that network, read now (GET only, nothing kept)
  * POST { action: "every", hours }      how often summaries are collected (1-48 hours; the master does it)
  */
 export async function GET() {
@@ -22,7 +23,7 @@ export async function GET() {
   }
 }
 export async function POST(req: Request) {
-  let b: { action?: string; name?: string; id?: string; hours?: number };
+  let b: { action?: string; name?: string; id?: string; hours?: number; env?: string; path?: string };
   try {
     b = await req.json();
   } catch {
@@ -45,6 +46,9 @@ export async function POST(req: Request) {
         return Response.json({ ok: true });
       case "report":
         return Response.json(await writeEnvironmentsReport());
+      case "peek":
+        // read one page of a managed network (GET only, nothing kept here), e.g. /api/cluster
+        return Response.json(await askPeek(String(b.env ?? ""), String(b.path ?? "")));
       case "every":
         await setReportEvery(Number(b.hours));
         return Response.json({ ok: true });

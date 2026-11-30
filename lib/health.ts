@@ -293,8 +293,12 @@ async function checkVault(): Promise<HealthCheck> {
 /** OneDrive itself: the vault folder can be there and still not be syncing (lib/vaultSync.ts). */
 async function checkVaultSync(): Promise<HealthCheck | null> {
   const c = await clusterStatus().catch(() => null);
-  if (!c || !c.config.enabled || c.nodes.length < 2) return null;
   const base = { id: "vault-sync", label: "OneDrive sync (the shared brain)", impact: "Memory, approvals, runs and the other machines' status stop travelling: a machine looks offline to the rest while it is on." };
+  const dup = (await import("./cluster")).duplicateHost();
+  if (c && c.config.enabled && dup) {
+    return { ...base, level: "fail", detail: `Another PC uses this PC's computer name (${c.self}): it calls itself "${dup.label}"${dup.installDir ? ` (installed in ${dup.installDir})` : ""}. Machines are told apart by computer name, so the two overwrite each other's status, both try to be master, and OneDrive fills Fleet with copies.`, fix: "Rename one of the two PCs: Settings → System → About → Rename this PC (e.g. to its label), then restart it. Then remove the leftover entries in Fleet." };
+  }
+  if (!c || !c.config.enabled || c.nodes.length < 2) return null;
   if (c.selfSyncStalled) {
     return { ...base, level: "fail", detail: "OneDrive on this machine isn't syncing: your other machines answer over the network, but their shared files here are old.", fix: "Start or resume OneDrive on this machine (the cloud icon near the clock; sign in if it asks)." };
   }
