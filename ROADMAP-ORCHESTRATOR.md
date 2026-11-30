@@ -338,14 +338,17 @@ until then a task's tool is whatever the plan names.
 
 ---
 
-## 5. Decisions needed before building
+## 5. What was decided (built in phase 2)
 
-1. **Checkpoints.** Approve the plan only (proposed default), or also approve the
-   delivery before anything is merged or sent?
-2. **Commands.** May a run execute a project's allowlisted check commands, or should
-   phase 2 stop at file edits plus a model's review?
-3. **Where "edit" is allowed.** Two machines are answer-only or off today. A run can
-   only place edit work on machines set to allow it.
+**Checkpoints.** The owner approves the plan before a run starts; a run's delivery is
+reviewed by a model and reported, not merged or sent by itself (rule 27: a run never
+pushes, merges or deletes).
+
+**Commands.** A run may name a project's check commands, but only the machine defines
+them (data/project-checks.json, changed only through that machine's own page: rule 21).
+
+**Where "edit" is allowed.** Edit work goes only to machines set to allow file edits from
+the fleet (`blockedReason`, lib/runPlacement.ts, tested).
 
 ---
 
