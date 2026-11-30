@@ -74,7 +74,9 @@ const seenG = globalThis as { __mcNodeSeen?: Map<string, { ts: number; at: numbe
 const seen = (seenG.__mcNodeSeen ??= new Map());
 function freshTs(n: NodeInfo, now: number): NodeInfo {
   const s = seen.get(n.host);
-  if (!s) seen.set(n.host, { ts: n.ts, at: 0 }); // first look: can't tell when it was written
+  // first look: can't tell when it was written. A stamp from the future (a clock ahead) counts from NOW, so it is
+  // fresh until it stops changing; at 0 it read as "last seen 20,788 days ago" (1970) on CommunityForce's WIN-AI1
+  if (!s) seen.set(n.host, { ts: n.ts, at: n.ts > now + 60_000 ? now : 0 });
   else if (s.ts !== n.ts) seen.set(n.host, { ts: n.ts, at: now });
   const at = seen.get(n.host)!.at;
   const ts = n.ts > now + 60_000 ? at : Math.max(n.ts, at);
