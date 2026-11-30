@@ -34,6 +34,11 @@ pins the OneDrive vault, writes `.env.local`, joins the machine group (name +
 role), offers the official Hermes / OpenClaw installers, opens the Claude /
 Codex browser sign-ins, sets everything to start at login (Windows: Startup +
 watchdog; Mac: LaunchAgent), then starts it and runs the health check.
+On Windows one administrator approval covers the firewall rule for the LAN link
+and "Set time automatically" (scripts\admin-fixes.ps1). After the install and
+after every update, each machine installs the Daedalus panel in the Claude app by
+itself (unless it was taken off there in Fleet -> Setup). If the administrator
+step was skipped, Health shows **Fix with administrator approval** on that PC.
 Add `-DryRun` / `--dry-run` to see what it would do without changing anything.
 
 The parts that stay manual: Studio/WordPress keys in Settings, OpenClaw's own

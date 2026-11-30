@@ -14,6 +14,8 @@ interface HealthView {
   lastAlertAt?: number;
   machines: MachineHealth[];
   error?: string;
+  /** a line about what a button just did (e.g. Windows is asking for approval) */
+  note?: string;
 }
 
 const LEVEL: Record<HealthLevel, { accent: Accent; label: string }> = {
@@ -42,7 +44,7 @@ function Rich({ text }: { text: string }) {
   );
 }
 
-function CheckRow({ c }: { c: HealthCheck }) {
+function CheckRow({ c, onAction, busy }: { c: HealthCheck; onAction?: (body: Record<string, unknown>) => void; busy?: boolean }) {
   const m = LEVEL[c.level];
   const tone = ACCENTS[m.accent];
   const problem = c.level === "fail" || c.level === "warn";
@@ -71,6 +73,14 @@ function CheckRow({ c }: { c: HealthCheck }) {
           </p>
         )}
         {problem && c.impact && <p className="pt-0.5 text-[10px] leading-4 text-ink-faint">While broken: {c.impact}</p>}
+        {actionable && c.action && onAction && (
+          // only at the machine itself (Windows asks for approval on its screen): hidden on the web front
+          <p className="machine-only pt-1.5">
+            <button type="button" disabled={busy} onClick={() => onAction(c.action!.body)} className="cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-semibold disabled:opacity-50" style={{ borderColor: tone.border, color: tone.base }}>
+              {c.action.label}
+            </button>
+          </p>
+        )}
         {actionable && c.links && c.links.length > 0 && (
           <p className="flex flex-wrap gap-x-3 gap-y-1 pt-1">
             {c.links.map((l) => (
@@ -118,6 +128,8 @@ export default function HealthPanel() {
     setBusy(true);
     await load({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     setBusy(false);
+    // the administrator fixes run after Windows' approval: look again once they have had time
+    if ((body as { action?: string }).action === "admin-fix") setTimeout(() => void load({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "run" }) }), 30_000);
   };
 
   if (!view) {
@@ -201,10 +213,11 @@ export default function HealthPanel() {
     >
       <div className="flex flex-col gap-3 p-4">
         {view.error && <p className="font-mono text-[10px] text-ink-faint">Last refresh failed: {view.error}</p>}
+        {view.note && <p className="rounded-lg border border-line px-3 py-2 text-[12px] text-ink">{view.note}</p>}
         <div className="flex flex-col rounded-xl border px-3" style={{ borderColor: ACCENTS[headAccent].border }}>
           {shown.length === 0 && <p className="py-2.5 text-[11px] text-ink-faint">No problems on this machine.</p>}
           {shown.map((c) => (
-            <CheckRow key={c.id} c={c} />
+            <CheckRow key={c.id} c={c} busy={busy} onAction={(b) => void post(b)} />
           ))}
         </div>
 

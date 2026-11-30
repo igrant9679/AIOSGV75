@@ -330,11 +330,13 @@ export async function applySetupAction(action: SetupAction, target: string): Pro
       const ins = await run(bin, ["plugin", "install", PANEL_ID, "-s", "user"], 90_000);
       if (ins.code !== 0 && !/already installed/i.test(ins.out)) throw new Error(`claude plugin install failed: ${ins.out.slice(-200)}`);
       void publishSetup(true).catch(() => {});
+      (await import("./machineUpkeep")).setPanelChoice(true);
       return "Installed the panel in the Claude app here. It shows beside the chat the next time the Claude app starts a session on this machine.";
     }
     const un = await run(bin, ["plugin", "uninstall", PANEL_ID, "-s", "user"], 90_000);
     if (un.code !== 0 && !/not (installed|found)/i.test(un.out)) throw new Error(`claude plugin uninstall failed: ${un.out.slice(-200)}`);
     await run(bin, ["plugin", "marketplace", "remove", PANEL_MARKET], 60_000).catch(() => null);
+    (await import("./machineUpkeep")).setPanelChoice(false); // updates leave it off on this machine
     void publishSetup(true).catch(() => {});
     return "Removed the panel from the Claude app here. Sessions already open keep it until they end.";
   }

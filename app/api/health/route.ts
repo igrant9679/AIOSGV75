@@ -15,6 +15,7 @@ export async function GET() {
 /**
  * { action: "run" } — re-check now
  * { action: "settings", telegram: boolean } — Telegram alerts on/off
+ * { action: "admin-fix" } — the firewall rule and the clock, after Windows' approval on this PC (scripts/admin-fixes.ps1)
  */
 export async function POST(req: Request) {
   let body: { action?: string; telegram?: unknown };
@@ -32,6 +33,11 @@ export async function POST(req: Request) {
       await setHealthSettings({ telegram: body.telegram });
       await runHealthChecks(); // reflect the change (and send current failures once if just turned on)
       return Response.json(await healthSnapshot());
+    }
+    if (body.action === "admin-fix") {
+      // Windows asks for approval on this PC; the script writes data/admin-fixes.json, the next check shows it
+      (await import("@/lib/machineUpkeep")).launchAdminFixes();
+      return Response.json({ ...(await healthSnapshot()), note: "Windows is asking for approval on this PC: click Yes there. Then press Re-check in a few seconds." });
     }
     return Response.json({ error: "unknown action" }, { status: 400 });
   } catch (e) {

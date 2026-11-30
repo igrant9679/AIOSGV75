@@ -259,29 +259,52 @@ $vbs = Join-Path $startupDir 'Mission Control Server.vbs'
 $server = Join-Path $RepoDir 'server.cmd'
 $WatchdogTask = 'Mission Control Watchdog'
 $PeerRule = 'Mission Control LAN link'
+function Test-ClockAuto {
+  # "Set time automatically" = Windows Time syncing from NTP (or from the domain). Readable without admin.
+  try { return (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Parameters' -ErrorAction Stop).Type -in @('NTP', 'NT5DS', 'AllSync') } catch { return $true }
+}
 function Set-PeerFirewall {
-  # Machines on the same LAN talk directly on TCP 3101 (peer endpoints only; the app stays on 127.0.0.1:3000).
-  if ($DryRun) { Warn "would allow TCP 3101 in Windows Firewall (private/domain networks) for the LAN link"; return }
-  if (Get-NetFirewallRule -DisplayName $PeerRule -ErrorAction SilentlyContinue) { Ok "LAN link: firewall rule present"; return }
-  if ($NoFirewall) { Info "LAN link: firewall rule not selected - other machines reach this one through OneDrive only"; return }
-  $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-  $add = "New-NetFirewallRule -DisplayName '$PeerRule' -Direction Inbound -Protocol TCP -LocalPort 3101 -Action Allow -Profile Domain,Private"
-  if ($admin) {
-    try {
-      New-NetFirewallRule -DisplayName $PeerRule -Direction Inbound -Protocol TCP -LocalPort 3101 -Action Allow -Profile Domain,Private -ErrorAction Stop | Out-Null
-      Done "LAN link: allowed TCP 3101 on private/work networks"
-    } catch { Todo "LAN link: couldn't add the firewall rule ($($_.Exception.Message))" }
+  # The steps that need an administrator, in ONE approval (scripts\admin-fixes.ps1, the same script Health's
+  # "Fix with administrator approval" button runs): the LAN link's firewall rule (machines on the same LAN talk
+  # directly on TCP 3101; the app stays on 127.0.0.1:3000) and the clock (automatic time + a sync now: a clock a
+  # few minutes off makes a running machine look off to the others).
+  if ($DryRun) { Warn "would allow TCP 3101 in Windows Firewall (private/domain networks) and turn on automatic time"; return }
+  $needRule = -not $NoFirewall -and -not (Get-NetFirewallRule -DisplayName $PeerRule -ErrorAction SilentlyContinue)
+  $needClock = -not (Test-ClockAuto)
+  if (-not $needRule -and -not $needClock) {
+    if ($NoFirewall) { Info "LAN link: firewall rule not selected - other machines reach this one through OneDrive only" } else { Ok "LAN link: firewall rule present" }
+    Ok "Clock: set time automatically is on"
     return
   }
-  # Not elevated (the normal case): only this one step needs administrator rights, so ask Windows
-  # for them just for the firewall rule. Everything else keeps running as you, in your profile.
-  Info "LAN link: other machines on your network reach this one on port 3101 - Windows will ask for permission to allow it"
-  if (-not $script:firewallChosen -and -not (YesNo "Add the Windows Firewall rule now?" $true)) { Todo "LAN link: allow TCP 3101 later - run this installer again (Modify -> Auto-start)"; return }
+  $script = Join-Path $RepoDir 'scripts\admin-fixes.ps1'
+  $add = "New-NetFirewallRule -DisplayName '$PeerRule' -Direction Inbound -Protocol TCP -LocalPort 3101 -Action Allow -Profile Domain,Private"
+  $args2 = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$script`"")
+  if ($NoFirewall) { $args2 += "-NoFirewall" }
+  $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+  if (-not (Test-Path $script)) {
+    # an older copy of the app: the firewall rule alone, as before
+    $args2 = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", $add)
+    if (-not $needRule) { return }
+  }
+  if (-not $admin) {
+    # Not elevated (the normal case): only these steps need administrator rights, so ask Windows for them just
+    # here. Everything else keeps running as you, in your profile.
+    $what = @(); if ($needRule) { $what += "let your other machines reach this one on port 3101" }; if ($needClock) { $what += "set the clock to sync automatically" }
+    Info "Windows will ask for permission to $($what -join ' and ')"
+    if (-not $script:firewallChosen -and -not (YesNo "Do that now?" $true)) { Todo "Later: $productName -> Health -> Fix with administrator approval (or run this installer again: Modify -> Auto-start)"; return }
+  }
   try {
-    $p = Start-Process -FilePath "powershell.exe" -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", $add)
-  } catch { $p = $null }
-  if (Get-NetFirewallRule -DisplayName $PeerRule -ErrorAction SilentlyContinue) { Done "LAN link: allowed TCP 3101 on private/work networks" }
-  else { Todo "LAN link: the firewall rule wasn't added (permission declined?). Later, in an administrator PowerShell: $add" }
+    if ($admin) { & powershell.exe @args2 | Out-Null }
+    else { Start-Process -FilePath "powershell.exe" -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList $args2 | Out-Null }
+  } catch { }
+  if ($needRule) {
+    if (Get-NetFirewallRule -DisplayName $PeerRule -ErrorAction SilentlyContinue) { Done "LAN link: allowed TCP 3101 on private/work networks" }
+    else { Todo "LAN link: the firewall rule wasn't added (permission declined?). Later: Health -> Fix with administrator approval, or in an administrator PowerShell: $add" }
+  }
+  if ($needClock) {
+    if (Test-ClockAuto) { Done "Clock: set time automatically is on, and synced" }
+    else { Todo "Clock: not set to sync automatically. Later: Health -> Fix with administrator approval" }
+  }
 }
 function Read-EnvValue($key) {
   if (-not (Test-Path $envFile)) { return $null }

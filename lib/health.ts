@@ -45,6 +45,8 @@ export interface HealthCheck {
   impact?: string;
   /** docs / downloads */
   links?: { label: string; url: string }[];
+  /** a button for THIS machine's own report: POST /api/health with this body (e.g. the administrator fixes) */
+  action?: { label: string; body: Record<string, unknown> };
 }
 
 export interface HealthReport {
@@ -369,6 +371,42 @@ async function checkWatchdog(): Promise<HealthCheck> {
   }
 }
 
+/**
+ * This PC's clock against the internet's. Heartbeats carry the writer's time, so a clock a few minutes off makes
+ * a running machine look off to the others, and the machine itself only sees the OTHERS as wrong (CommunityForce's
+ * WIN-06, 2026-11-30). References: the Date header of Windows' own connectivity check and Google's.
+ */
+async function checkClock(): Promise<HealthCheck | null> {
+  const base = { id: "clock", label: "Clock", impact: "The other machines see this one as off, or think nobody is master, and schedules may run twice or not at all." };
+  // two independent references (rule 31: cross-check a new metric); they must agree, or nothing is said
+  const offsetFrom = async (url: string): Promise<number | null> => {
+    try {
+      const t0 = Date.now();
+      const r = await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(8_000), cache: "no-store" });
+      const t1 = Date.now();
+      const d = Date.parse(r.headers.get("date") ?? "");
+      return Number.isFinite(d) ? (t0 + t1) / 2 - d : null; // + = this clock is ahead
+    } catch {
+      return null; // offline: can't tell
+    }
+  };
+  const [a, b] = await Promise.all([offsetFrom("http://www.msftconnecttest.com/connecttest.txt"), offsetFrom("http://www.google.com/generate_204")]);
+  if (a === null && b === null) return null;
+  if (a !== null && b !== null && Math.abs(a - b) > 60_000) return null; // the references disagree
+  const off = a ?? b!;
+  const mins = Math.round(Math.abs(off) / 60_000);
+  if (Math.abs(off) < 90_000) return { ...base, level: "ok", detail: "Matches the internet's time." };
+  const fixes = (await import("./machineUpkeep")).lastAdminFixes();
+  const tried = fixes && Date.now() - fixes.at < 30 * 60_000 && fixes.failed.some((f) => /clock/i.test(f)) ? ` The last try said: ${fixes.failed.find((f) => /clock/i.test(f))}` : "";
+  return {
+    ...base,
+    level: "warn",
+    detail: `This PC's clock is about ${mins || 1} minute${mins === 1 ? "" : "s"} ${off > 0 ? "ahead" : "behind"}.${tried}`,
+    fix: process.platform === "win32" ? "Press the button and click Yes when Windows asks: it turns on Set time automatically and syncs now. Or: Settings → Time & language → Date & time → Set time automatically, Sync now." : "Turn on automatic time (NTP) in this computer's settings.",
+    ...(process.platform === "win32" ? { action: { label: "Fix with administrator approval", body: { action: "admin-fix" } } } : {}),
+  };
+}
+
 /** LAN link (lib/peer.ts): the listener is up, Windows Firewall lets it through, and which LAN machines answer. */
 async function checkLan(): Promise<HealthCheck | null> {
   const c = await clusterStatus().catch(() => null);
@@ -386,7 +424,8 @@ async function checkLan(): Promise<HealthCheck | null> {
         ...base,
         level: "warn",
         detail: `Windows Firewall has no rule for the LAN link (port ${PEER_PORT}), so other machines may not reach this one directly.`,
-        fix: `Run the installer (MissionControlSetup.exe) -> Modify -> 6 Auto-start and click Yes when Windows asks, or in an administrator PowerShell: New-NetFirewallRule -DisplayName 'Mission Control LAN link' -Direction Inbound -Protocol TCP -LocalPort ${PEER_PORT} -Action Allow -Profile Domain,Private`,
+        fix: `Press the button and click Yes when Windows asks (on this PC). Or, in an administrator PowerShell: New-NetFirewallRule -DisplayName 'Mission Control LAN link' -Direction Inbound -Protocol TCP -LocalPort ${PEER_PORT} -Action Allow -Profile Domain,Private`,
+        action: { label: "Fix with administrator approval", body: { action: "admin-fix" } },
       };
     }
   }
@@ -676,6 +715,7 @@ export function runHealthChecks(): Promise<HealthReport> {
       checkDisk(),
       checkCompanions(),
       checkLan(),
+      checkClock(),
       checkHook(),
       checkVaultSync(),
     ]);

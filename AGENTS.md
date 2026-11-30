@@ -683,6 +683,21 @@ pm: it works in Claude Code's
     drawer): on the web front it switches (POST /_front/api/env), on a machine it opens the front on that network
     in a new tab; amber while away from your own. FrontFlag no longer draws one.
 
+63. **Setup steps that used to be manual run themselves; the ones that need an administrator ask once.** The owner
+    asked (2026-11-30) for the Claude app panel, the firewall rule "and any other manual steps" to be part of
+    install/update, after doing them by hand on CommunityForce's PCs. lib/machineUpkeep.ts: once per build (the
+    scheduler instance, 90 s after start: so after every install and update) the panel is installed through
+    Claude's own CLI (rule 58's setup action) unless the owner took it off on that machine (`panelOff`, set by the
+    panel-off action, data/upkeep.json). An update runs unattended and Windows' approval can't be given for it, so
+    the administrator steps (scripts/admin-fixes.ps1: the LAN link's firewall rule, Windows Time + "Set time
+    automatically" unless in a domain, a sync now; writes data/admin-fixes.json) run from the installer's
+    Auto-start step (one approval) or from Health's **Fix with administrator approval** button (HealthCheck
+    `action`, POST /api/health {action:"admin-fix"}, Start-Process -Verb RunAs on THAT machine; refused through the
+    web front and hidden there, .machine-only). Health's "clock" check compares this PC with two internet Date
+    headers (msftconnecttest.com, google.com/generate_204) and says nothing when they disagree (rule 31): a machine
+    can't see its own wrong clock from heartbeats, only the others "behind". Sign-ins stay manual (they are the
+    owner's accounts).
+
 ## Dev cycle (production server auto-starts at login)
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"
