@@ -300,6 +300,13 @@ async function checkVaultSync(): Promise<HealthCheck | null> {
   if (c && c.config.enabled && dup) {
     return { ...base, level: "fail", detail: `Another PC uses this PC's computer name (${c.self}): it calls itself "${dup.label}"${dup.installDir ? ` (installed in ${dup.installDir})` : ""}. Machines are told apart by computer name, so the two overwrite each other's status, both try to be master, and OneDrive fills Fleet with copies.`, fix: "Rename one of the two PCs: Settings → System → About → Rename this PC (e.g. to its label), then restart it. Then remove the leftover entries in Fleet." };
   }
+  const od = (await import("./machineUpkeep")).oneDriveState();
+  if (od && od.running === false && od.checkedAt && Date.now() - od.checkedAt < 15 * 60_000) {
+    return { ...base, level: "fail", detail: `OneDrive for ${od.name} (the library that holds the vault) isn't running on this machine.${od.restartedAt ? ` Daedalus started it at ${new Date(od.restartedAt).toLocaleTimeString()} (${od.restarts} time${od.restarts === 1 ? "" : "s"} so far); it stopped again.` : ""}`, fix: "Start OneDrive from the Start menu and sign in to that account if it asks. If it keeps stopping, look at its error near the clock." };
+  }
+  if (od?.restartedAt && Date.now() - od.restartedAt < 6 * 3600_000) {
+    return { ...base, level: "warn", detail: `OneDrive for ${od.name} had stopped on this machine; Daedalus started it again at ${new Date(od.restartedAt).toLocaleTimeString()}. Shared files catch up over the next minutes.`, fix: "Nothing, unless it stops again." };
+  }
   if (!c || !c.config.enabled || c.nodes.length < 2) return null;
   if (c.selfSyncStalled) {
     return { ...base, level: "fail", detail: "OneDrive on this machine isn't syncing: your other machines answer over the network, but their shared files here are old.", fix: "Start or resume OneDrive on this machine (the cloud icon near the clock; sign in if it asks)." };

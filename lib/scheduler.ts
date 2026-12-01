@@ -90,6 +90,8 @@ export function startScheduler(): void {
   // Environments (rule 62): a collection the page asked for, and the master's regular one; who is connected
   setInterval(() => void (async () => environmentsTick(await (await import("./cluster")).isMasterNow().catch(() => false)))().catch((e: Error) => console.error(`[mission-control] environments: ${e.message}`)), 20_000);
   setInterval(() => void peekTick().catch((e: Error) => console.error(`[mission-control] network peek: ${e.message}`)), 2_000);
+  // the OneDrive client that syncs the vault's library: started again if it stopped (lib/machineUpkeep.ts)
+  setInterval(() => void import("./machineUpkeep").then((m) => m.oneDriveTick()).catch(() => {}), 60_000);
   // after every install or update: the Daedalus panel in the Claude app (lib/machineUpkeep.ts), once per build
   setTimeout(() => void import("./machineUpkeep").then((m) => m.upkeepTick()).catch((e: Error) => console.error(`[mission-control] upkeep: ${e.message}`)), 90_000);
   // Machine backup (rule 65): this machine's sessions, Claude data and skills, nightly after the owner's hour or when asked

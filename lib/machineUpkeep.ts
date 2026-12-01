@@ -112,3 +112,80 @@ export function launchAdminFixes(): void {
   );
   child.unref();
 }
+
+// ─── OneDrive for the vault's library ───
+
+/**
+ * The OneDrive client that syncs the vault's library can stop by itself: on Raider18 (2026-11-30, 20:58, as the
+ * first machine backup uploaded 6,900 files) the LSI Media client exited while the other two accounts' clients kept
+ * running, and nothing synced for eleven hours, so every machine looked stale to every other. Every 5 minutes on
+ * Windows the scheduler instance finds the OneDrive account whose folder holds the vault (HKCU\Software\Microsoft\
+ * OneDrive\Accounts\*\UserFolder) and, when no OneDrive.exe runs with /client=<that account>, starts it the way
+ * Windows does at sign-in (`OneDrive.exe /client=<account> /background`), at most once every 30 minutes. It only
+ * starts the owner's own sync client; Health's vault-sync check reports it.
+ */
+export interface OneDriveState { account?: string; name?: string; running?: boolean; checkedAt?: number; restartedAt?: number; restarts?: number; error?: string }
+const OD_FILE = path.join(DATA, "onedrive-watch.json");
+
+export function oneDriveState(): OneDriveState | null {
+  try {
+    return JSON.parse(fs.readFileSync(OD_FILE, "utf8")) as OneDriveState;
+  } catch {
+    return null;
+  }
+}
+
+function psJson(cmd: string): Promise<unknown> {
+  return new Promise((resolve) => {
+    const p = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", cmd], { windowsHide: true });
+    let out = "";
+    p.stdout.on("data", (d) => (out += d));
+    const t = setTimeout(() => p.kill(), 30_000);
+    p.on("close", () => {
+      clearTimeout(t);
+      try {
+        resolve(JSON.parse(out.trim() || "null"));
+      } catch {
+        resolve(null);
+      }
+    });
+    p.on("error", () => resolve(null));
+  });
+}
+
+let odLast = 0;
+export async function oneDriveTick(): Promise<void> {
+  if (process.platform !== "win32" || Date.now() - odLast < 5 * 60_000) return;
+  odLast = Date.now();
+  const { vaultInfo } = await import("./vault");
+  const root = path.resolve(vaultInfo().root).toLowerCase();
+  const j = (await psJson(
+    "$a=@(Get-ChildItem HKCU:\Software\Microsoft\OneDrive\Accounts -ErrorAction SilentlyContinue | % { $p=Get-ItemProperty $_.PSPath; [pscustomobject]@{id=$_.PSChildName;name=$p.DisplayName;folder=$p.UserFolder} } | ? { $_.folder });" +
+      "$c=@(Get-CimInstance Win32_Process -Filter \"Name='OneDrive.exe'\" | % { $_.CommandLine });" +
+      "$x=(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\OneDrive' -ErrorAction SilentlyContinue).OneDriveTrigger;" +
+      "[pscustomobject]@{accounts=$a;cmds=$c;exe=$x} | ConvertTo-Json -Depth 4 -Compress",
+  )) as { accounts?: { id: string; name?: string; folder: string }[] | { id: string; name?: string; folder: string }; cmds?: string[] | string; exe?: string } | null;
+  if (!j) return;
+  const accounts = ([] as { id: string; name?: string; folder: string }[]).concat(j.accounts ?? []);
+  const acct = accounts
+    .filter((a) => root.startsWith(path.resolve(a.folder).toLowerCase() + path.sep) || root === path.resolve(a.folder).toLowerCase())
+    .sort((a, b) => b.folder.length - a.folder.length)[0];
+  const prev = oneDriveState() ?? {};
+  if (!acct) {
+    fs.writeFileSync(OD_FILE, JSON.stringify({ checkedAt: Date.now(), error: "the vault isn't in a OneDrive folder on this machine" }));
+    return;
+  }
+  const cmds = ([] as string[]).concat(j.cmds ?? []).map((c) => String(c).toLowerCase());
+  const running = cmds.some((c) => c.includes(`/client=${acct.id.toLowerCase()}`));
+  const st: OneDriveState = { ...prev, account: acct.id, name: acct.name || acct.id, running, checkedAt: Date.now(), error: undefined };
+  if (!running && (!prev.restartedAt || Date.now() - prev.restartedAt > 30 * 60_000)) {
+    const exe = [j.exe, path.join(process.env.ProgramFiles || "C:\Program Files", "Microsoft OneDrive", "OneDrive.exe"), path.join(process.env.LOCALAPPDATA || "", "Microsoft", "OneDrive", "OneDrive.exe")].find((p) => p && fs.existsSync(p));
+    if (exe) {
+      spawn(exe, [`/client=${acct.id}`, "/background"], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+      st.restartedAt = Date.now();
+      st.restarts = (prev.restarts ?? 0) + 1;
+      console.log(`[mission-control] OneDrive for ${st.name} (the vault's library) wasn't running: started it`);
+    } else st.error = "OneDrive.exe not found";
+  }
+  fs.writeFileSync(OD_FILE, JSON.stringify(st));
+}
