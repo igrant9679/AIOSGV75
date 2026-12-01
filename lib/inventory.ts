@@ -149,6 +149,15 @@ export async function fleetInventory(sp: URLSearchParams) {
   }
 
   const rows = dedupe(all);
+  // a session copied or moved between machines is listed once, under the copy used last: say so per machine
+  for (const c of coverage) {
+    const kept = rows.filter((r) => r.kind === "session" && r.machine === c.machine).length;
+    if (kept < c.matched) {
+      const n = c.matched - kept;
+      c.note = [c.note, `${n} of its ${c.matched} match${c.matched === 1 ? "" : "es"} ${n === 1 ? "is a copy" : "are copies"} of sessions listed under another machine (counted once)`].filter(Boolean).join("; ");
+      c.matched = kept;
+    }
+  }
   return {
     asOf: new Date().toISOString(),
     asked: describeQuery(q),
