@@ -739,6 +739,9 @@ pm: it works in Claude Code's
     The library is kept "always on this device" for the vault, so every machine downloaded every other machine's backup in
     full (16,000 files, 4.8 GB queued on Raider18 after the first night, the vault's heartbeats stuck behind them): on
     Windows the backup folder is marked online-only (`attrib +U -P`, `keepOnlineOnly`, hourly and after each run).
+    Every run also removes EMPTY folders in the machine's backup (`pruneEmpty`): an older version left empty folders
+    with over-long paths, and OneDrive showed a "path is too long" box for those too (WINAI5, 2026-12-01). POST
+    /api/machine-backup {action:"run-all", host} asks just one machine.
 
 ## Dev cycle (production server auto-starts at login)
 

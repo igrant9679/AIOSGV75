@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
  * POST { action: "settings", folder?, enabled?, hour?, include?: { claudeSessions, claudeSetup, skills, desktop, codex, missionControl }, maxFileMB? }
  *      for every machine (the folder must be inside the synced library)
  * POST { action: "run" }        back this machine up now
- * POST { action: "run-all" }    back up every machine that is on (each copies its own files)
+ * POST { action: "run-all", host? }    back up every machine that is on (each copies its own files); host: only that machine
  * POST { action: "off-here", off: boolean }   leave this machine out of the nightly backup (or back in)
  * POST { action: "restore", from: "<machine label>", what: ["skills","claudeSessions","claudeSetup","codex"] }
  *      copy files this machine doesn't have from that machine's backup (never over one it has; at the machine only)
@@ -35,12 +35,15 @@ export async function POST(req: Request) {
         await requestBackup("asked here");
         return Response.json({ started: [os.hostname()] });
       case "run-all": {
-        await requestBackup("asked here");
-        const started: string[] = [os.hostname()], failed: string[] = [];
+        // host: only that one machine (it copies its own files), not this one
+        const only = typeof b.host === "string" && b.host && b.host !== os.hostname() ? b.host : "";
+        if (!only) await requestBackup("asked here");
+        const started: string[] = only ? [] : [os.hostname()], failed: string[] = [];
         const { clusterStatus } = await import("@/lib/cluster");
         const { peerFetch } = await import("@/lib/peer");
         const { logRemote } = await import("@/lib/remoteLog");
-        const nodes = ((await clusterStatus()).nodes as { host: string; label?: string; online?: boolean }[]).filter((n) => n.host !== os.hostname() && n.online !== false);
+        const nodes = ((await clusterStatus()).nodes as { host: string; label?: string; online?: boolean }[]).filter((n) => n.host !== os.hostname() && n.online !== false && (!only || n.host === only || n.label === only));
+        if (only && !nodes.length) return Response.json({ error: `${only} isn't on or isn't in this fleet.` }, { status: 404 });
         await Promise.all(
           nodes.map(async (n) => {
             const id = `backup-${Date.now().toString(36)}-${n.host}`;

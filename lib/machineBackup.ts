@@ -263,7 +263,10 @@ async function shortenExisting(dest: string, map: Record<string, string>, errors
       if (errors.length < 60) errors.push(`shortening ${f.rel.slice(0, 80)}…: ${(e as Error).message.slice(0, 100)}`);
     }
   }
-  if (moved) await pruneEmpty(dest, true);
+  // Every run, not only after a move: an older version left EMPTY folders with over-long paths, and
+  // OneDrive stops on those with "the path is too long" as well (WINAI5, 2026-12-01). A backup holds
+  // files only, so an empty folder in it is never anything to keep.
+  await pruneEmpty(dest, true);
   return moved;
 }
 
