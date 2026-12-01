@@ -28,4 +28,18 @@ assert.deepEqual(v.stalled, ["a"]);
 v = syncVerdict([me, n("a", old, undefined), n("b", old, undefined)]);
 assert.deepEqual(v, { selfStalled: false, stalled: [], reachable: [] });
 console.log("ok - off, on-but-not-syncing, and this machine not syncing are told apart");
-console.log("1 test passed");
+
+// 6. a renamed PC: one install id under two computer names; the old name's heartbeat is a leftover
+const { renamedHosts, RENAMED_GAP_MS } = await import(pathToFileURL(path.join(here, "..", "lib", "vaultSyncRules.ts")).href);
+const T = Date.parse("2026-12-01T03:12:00Z");
+const hb = (host, instance, ts) => ({ host, instance, ts });
+// the real case: WIN-AI1 was NUCBOX_M5Ultra (old file 30 Nov 17:30), both with id 2f88...
+assert.deepEqual(renamedHosts([hb("NUCBOX_M5Ultra", "2f88747394f5", Date.parse("2026-11-30T17:30:12Z")), hb("WIN-AI1", "2f88747394f5", T), hb("WIN-AI4", "0a3d4e7e2b63", T - 5 * 3600_000)]), ["NUCBOX_M5Ultra"]);
+// renamed back: the name written last is the machine
+assert.deepEqual(renamedHosts([hb("A", "x", T), hb("B", "x", T - RENAMED_GAP_MS - 1)]), ["B"]);
+// two PCs writing fresh heartbeats under one id (a copied install): both kept
+assert.deepEqual(renamedHosts([hb("A", "x", T), hb("B", "x", T - 60_000)]), []);
+// no id (older Mission Control) or a lone heartbeat: never dropped, however old
+assert.deepEqual(renamedHosts([hb("A", undefined, T), hb("B", undefined, T - 10 * RENAMED_GAP_MS), hb("C", "y", T - 10 * RENAMED_GAP_MS)]), []);
+console.log("ok - a renamed PC's old heartbeat is dropped; copied installs and old versions are kept");
+console.log("2 tests passed");

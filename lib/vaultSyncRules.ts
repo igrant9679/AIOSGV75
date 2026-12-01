@@ -22,3 +22,19 @@ export function syncVerdict(nodes: SyncNode[]): { selfStalled: boolean; stalled:
 }
 
 export const minutes = (ms: number) => Math.max(1, Math.round(ms / 60_000));
+
+/** How much older a heartbeat must be than its install's newest one before it counts as a former name. */
+export const RENAMED_GAP_MS = 60 * 60_000;
+
+/**
+ * Heartbeats left behind by a PC that was RENAMED. Every heartbeat carries its install's id (data/node-instance.txt),
+ * which a rename doesn't change, so two heartbeats with one id and two computer names are one PC: the newer name is
+ * the machine, the older is a leftover (CommunityForce's WIN-AI1 showed twice in Versions, once as its factory name
+ * NUCBOX_M5Ultra, 2026-12-01). Only a heartbeat at least RENAMED_GAP_MS older than the newest is dropped: two PCs
+ * that both write fresh heartbeats under one id (a Mission Control folder copied with its data/ folder) are both kept.
+ */
+export function renamedHosts(nodes: { host: string; instance?: string; ts: number }[]): string[] {
+  const newest = new Map<string, number>();
+  for (const n of nodes) if (n.instance) newest.set(n.instance, Math.max(newest.get(n.instance) ?? 0, n.ts));
+  return nodes.filter((n) => n.instance && n.ts < (newest.get(n.instance) ?? 0) - RENAMED_GAP_MS).map((n) => n.host);
+}

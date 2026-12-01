@@ -583,7 +583,11 @@ pm: it works in Claude Code's
     held the master lease, which is keyed by computer name like everything else (os.hostname(), ~95 places). The
     cure is renaming one PC. readNodes now lists only real heartbeat files (a "<host>-<PC>.json" copy is not a
     machine); each install has `instance` (data/node-instance.txt) and `noticeClash` makes Health's vault-sync
-    check fail with "Another PC uses this PC's computer name". A managed network's pages can be read on demand
+    check fail with "Another PC uses this PC's computer name". The reverse, a PC that was RENAMED, leaves its old
+    name's heartbeat behind (CommunityForce's WIN-AI1 showed twice in Versions, once as NUCBOX_M5Ultra, 2026-12-01):
+    a heartbeat whose `instance` matches a newer one and is RENAMED_GAP_MS (1 h) older is a former name (`renamedHosts`,
+    lib/vaultSyncRules.ts, tested), left out by readNodes, and the PC deletes its own (`sweepFormerNames`, hourly);
+    two installs writing fresh heartbeats under one id (a copied data folder) both stay. A managed network's pages can be read on demand
     from here: POST /api/environments {action:"peek", env, path} (GET only, nothing kept; `peekTick` in the
     scheduler instance answers through the web front; local only: /api/environments is NO_CHANGES on the front).
 57. **Every page must hold a phone's width.** The web front put the Studio pages on a phone, where the top bar,

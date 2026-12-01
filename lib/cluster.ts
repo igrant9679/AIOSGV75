@@ -7,6 +7,7 @@ import { vaultInfo, vaultAvailable } from "./vault";
 import { lanAddresses, PEER_PORT } from "./netAddrs";
 import { sweepConflictCopies } from "./conflictCopies";
 import { readLoad, type MachineLoad } from "./machineLoad";
+import { renamedHosts, RENAMED_GAP_MS } from "./vaultSyncRules";
 
 /**
  * Cluster coordination across machines that share ONE vault (via OneDrive) but
@@ -192,12 +193,38 @@ async function readNodes(): Promise<NodeInfo[]> {
       const n = JSON.parse(await fs.readFile(path.join(nodesDir(), f), "utf8")) as NodeInfo;
       // a OneDrive conflict copy ("<host>-<PC>.json") is not another machine (46 of them once filled a Fleet)
       if (!n?.host || path.basename(nodeFile(n.host)).toLowerCase() !== f.toLowerCase()) continue;
-      if (!isRetired(retired, n.host)) nodes.push(n.host === nodeId() ? n : freshTs(n, Date.now()));
+      if (!isRetired(retired, n.host)) nodes.push(n);
     } catch {
       /* skip corrupt */
     }
   }
-  return nodes;
+  // a PC that was renamed leaves its old name's heartbeat behind (same install id, much older): not a machine.
+  // Judged on the writers' own stamps, before freshTs, so the order heartbeats are first seen here can't matter.
+  const former = new Set(renamedHosts(nodes).filter((h) => h !== nodeId()));
+  return nodes.filter((n) => !former.has(n.host)).map((n) => (n.host === nodeId() ? n : freshTs(n, Date.now())));
+}
+
+/**
+ * This PC's heartbeats under a FORMER computer name (same install id, another host, an hour or more old): written by
+ * this install before the PC was renamed, so it removes them itself. Hourly, from clusterTick, on every machine.
+ */
+async function sweepFormerNames(mine: string): Promise<number> {
+  let n = 0;
+  const me = nodeId();
+  for (const f of await fs.readdir(nodesDir()).catch(() => [] as string[])) {
+    if (!f.endsWith(".json")) continue;
+    const file = path.join(nodesDir(), f);
+    try {
+      const info = JSON.parse(await fs.readFile(file, "utf8")) as NodeInfo;
+      if (info?.instance !== mine || !info.host || info.host.toLowerCase() === me.toLowerCase()) continue;
+      if (Date.now() - info.ts < RENAMED_GAP_MS) continue; // still being written: a copied install, not a rename
+      await fs.unlink(file);
+      n++;
+    } catch {
+      /* unreadable or already gone */
+    }
+  }
+  return n;
 }
 
 /**
@@ -331,6 +358,7 @@ async function elect(cfg: ClusterConfig): Promise<boolean> {
  * machine so nothing silently stops. Heartbeat + election happen as a side effect.
  */
 let lastLeaseSweep = 0;
+let lastFormerSweep = 0;
 export async function clusterTick(): Promise<boolean> {
   const cfg = await readConfig();
   if (!cfg.enabled) return !(await groupMasterElsewhere());
@@ -345,6 +373,11 @@ export async function clusterTick(): Promise<boolean> {
       lastLeaseSweep = Date.now();
       await sweepConflictCopies(clusterDir(), /^lease-.+\.json$/i).catch(() => 0);
       await sweepNodeCopies().catch(() => 0);
+    }
+    // every machine removes its own heartbeats left under a former computer name (renamed PC), hourly
+    if (Date.now() - lastFormerSweep > 60 * 60 * 1000) {
+      lastFormerSweep = Date.now();
+      await sweepFormerNames(instanceId()).catch(() => 0);
     }
     return isMaster;
   } catch {
