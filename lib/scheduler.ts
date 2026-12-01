@@ -67,6 +67,8 @@ export function startScheduler(): void {
   // Session summaries, conversation digests and tool memory → the vault, for
   // the rest of the machine group (every machine; throttled to 5 min inside).
   setInterval(() => void maybeShare().catch(() => {}), 60_000);
+  // Web chats: a ChatGPT / Claude.ai data export left in Downloads is imported and distilled by itself (every 30 min inside)
+  setInterval(() => void import("./llmImport").then((m) => m.autoImportTick()).catch((e: Error) => console.error(`[mission-control] chat import: ${e.message}`)), 5 * 60_000);
   // Session notes (rule 66): a short note of each quiet session, one at a time, capped per day (every 2 min inside)
   setInterval(() => void import("./sessionIndex").then((m) => m.notesTick()).catch((e: Error) => console.error(`[mission-control] session notes: ${e.message}`)), 60_000);
   // Each machine's AI-tool setup (MCP servers, skills, plugins, CLI versions) → the vault for

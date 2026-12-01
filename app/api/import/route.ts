@@ -29,6 +29,12 @@ function summarize(state: ImportState, vaultOk: boolean) {
   };
 }
 
+/**
+ * GET → web chat import on this machine: ChatGPT and Claude.ai conversations from their data exports (how many,
+ * by source, how many distilled into the vault's History notes, oldest / newest, the running job). New exports left in
+ * Downloads are picked up by themselves. Search what was imported with /api/vault/search?folder=history&q=….
+ * POST { action: "scan" | "distill", max? } scan the exports folder / distill the next conversations.
+ */
 export async function GET() {
   return Response.json(summarize(await readState(), await importAvailable()));
 }

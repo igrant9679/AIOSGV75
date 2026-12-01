@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "1 December 2026",
-  version: "3.44",
+  version: "3.45",
 };
 
 const SUMMARY = [
@@ -50,6 +50,8 @@ const SECTIONS = [
   {
     title: "Memory check everywhere a local model loads; OneDrive kept running; backup paths (1 Dec)",
     items: [
+      { name: "Reports and analytics on sessions and work, with written insights", date: "1 Dec", what: "Reports has a new Sessions & Work section with seven templates, each for the last 7, 30, 90 or 180 days: Session Insights, What Got Done, Open Loops, Project Pulse, Machine Activity, Topics & Trends and Web Chats. Every report now has an Insights button: Claude reads the report and writes the headline, what it shows, what to watch and the next steps, and these go into the exports and vault notes. Analytics shows sessions across the fleet with a weekday-by-hour heat map." },
+      { name: "Web chats are part of what the Hub knows", date: "1 Dec", what: "Conversations had in ChatGPT or Claude.ai, outside Claude Code, now count too. Those services only give your history as a data export, so a ChatGPT or Claude.ai export left in Downloads is picked up within half an hour, read, and distilled into the vault's History notes, with nothing else to do. The Hub searches them next to the session notes and says which each finding came from." },
       { name: "The Fleet remembers every session, and what it did", date: "1 Dec", what: "Asked about sessions, the Hub had answered with a 404 and 'the vault copy is trimmed': a machine that was off or on older code gave nothing, the shared list held only each machine's newest 500 sessions, and nothing knew what a session had actually done. Now every machine keeps a complete list of its sessions in the vault, kept even after a session is deleted, and writes a short note of each one once it has been quiet for 45 minutes: what was asked, what was done, what is still open, files and commits. Notes are written by Claude Haiku with no tools, at most 40 a day per machine, and never while the fleet is paused or Claude is at its limit. A machine that is off is noted from its nightly backup, and its sessions can be read from there. The notes are searchable, so the Hub's box answers 'what did we do about OneDrive last week?', 'what's still open?' or 'where did I leave off? continue that session', and can start or continue a session on the right machine and folder after your yes. A machine on an older version is named as needing an update. Fleet → Session notes shows the progress and has the on/off switch. The notes go to your private vault backup on GitHub, not to the public code repository." },
       { name: "A renamed PC no longer shows twice", date: "1 Dec", what: "CommunityForce's WIN-AI1 showed twice in Fleet → Versions: once live, and once offline as 'older Mission Control'. It was the same PC: its old heartbeat, from before it was renamed from its factory name, stayed in the vault. Each heartbeat carries its install's id, which a rename doesn't change, so a heartbeat with the same id as a newer one, and an hour or more older, is now read as a former name and left out; the PC itself deletes it within the hour. Two PCs that both keep writing under one id (a copied install) are still both shown." },
       { name: "Machine backup: empty folders with long paths removed", date: "1 Dec", what: "WINAI5 showed OneDrive's 'path is too long' box for an empty folder that last night's backup left behind (from before long names were shortened). Every backup run now removes empty folders in that machine's backup, so these go on the next run; a backup can now be asked of a single machine." },
@@ -224,6 +226,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "1 Dec 2026", change: "3.45: Sessions & Work reports (7 templates, 7 to 180 days) with written insights on every report; session heat map on Analytics; web chat exports imported by themselves." },
   { date: "1 Dec 2026", change: "3.44: Every session kept in a complete record with a note of what it did; the Hub answers from the notes and starts or continues sessions." },
   { date: "1 Dec 2026", change: "3.43: A renamed PC no longer shows twice in the Fleet (CommunityForce's WIN-AI1, old heartbeat under its factory name)." },
   { date: "1 Dec 2026", change: "3.42: Machine backups remove empty folders left with over-long paths (OneDrive's 'path is too long' on WINAI5)." },

@@ -108,6 +108,8 @@ const ok = (msg) => (n++, console.log(`ok - ${msg}`));
   assert.deepEqual(R.commitsIn("[link text](http://x) and [ab] nothing"), []);
   assert.equal(R.shortFile("C:\\Users\\me\\mc\\lib\\a.ts", "C:/Users/me/mc"), "lib/a.ts");
   assert.equal(R.shortFile("D:/other/place/file.md", "C:/Users/me/mc"), "place/file.md");
+  assert.equal(R.keepFile("C:\\Users\\me\\AppData\\Local\\Temp\\claude\\x\\scratchpad\\a.js"), false, "scratch files aren't named");
+  assert.equal(R.keepFile("C:/Users/me/mc/lib/a.ts"), true);
   ok("commits are read from git's reply line; files are shown relative to the session's folder");
 }
 

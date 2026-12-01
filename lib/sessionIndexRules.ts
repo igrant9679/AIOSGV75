@@ -287,6 +287,11 @@ export function commitsIn(text: string, max = 10): string[] {
   return out;
 }
 
+/** A file worth naming in a note: not a temporary or scratch file (the first notes listed a session's scratchpad). */
+export function keepFile(file: string): boolean {
+  return !/[\\/](AppData[\\/]Local[\\/]Temp|Temp|tmp|scratchpad|node_modules|\.next)[\\/]/i.test(file);
+}
+
 /** A file path shown relative to the session's folder when it is inside it, else by its last two parts. */
 export function shortFile(file: string, folder?: string): string {
   const f = file.replace(/\\/g, "/");

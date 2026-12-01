@@ -1,0 +1,351 @@
+/**
+ * Reports over the fleet's session records and notes (rule 66): pure, so they are tested
+ * (scripts/test-session-reports.mjs). lib/reports.ts wraps them as report templates in the "Sessions & Work"
+ * category; each takes a period (7 / 30 / 90 days).
+ */
+import type { IndexRow } from "./sessionIndexRules";
+
+export interface MRow {
+  machine: string;
+  r: IndexRow;
+}
+
+export interface Kpi {
+  label: string;
+  value: string;
+  hint?: string;
+  accent?: "cyan" | "violet" | "amber" | "rose" | "lime" | "magenta";
+}
+export interface Chart {
+  title: string;
+  unit?: string;
+  bars: { label: string; value: number }[];
+}
+export interface Table {
+  title: string;
+  columns: string[];
+  rows: (string | number)[][];
+}
+export interface Parts {
+  kpis: Kpi[];
+  charts: Chart[];
+  tables: Table[];
+  notes: string[];
+}
+
+const DAY = 86_400_000;
+const fmt = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}k` : String(Math.round(n)));
+const day = (t: number) => (t > 0 ? new Date(t).toISOString().slice(0, 10) : "");
+const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "0%");
+const proj = (r: IndexRow) => (r.project && r.project !== "Unsorted" ? r.project : "Unsorted");
+
+/** Sessions active in the window: last activity within `days` of `now`. */
+export function inWindow(rows: MRow[], now: number, days: number): MRow[] {
+  return rows.filter((x) => x.r.updatedAt >= now - days * DAY && x.r.userTurns > 0);
+}
+
+function count<T>(items: T[], key: (t: T) => string, weight: (t: T) => number = () => 1): { label: string; value: number }[] {
+  const m = new Map<string, number>();
+  for (const t of items) m.set(key(t), (m.get(key(t)) ?? 0) + weight(t));
+  return [...m.entries()].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value);
+}
+
+/** The periods the session reports offer, in days. */
+export const PERIODS = [7, 30, 90, 180] as const;
+export const cleanDays = (v: unknown): number => {
+  const n = Number(v);
+  return (PERIODS as readonly number[]).includes(n) ? n : 30;
+};
+
+/**
+ * Sessions per day for the window, oldest first (days with none show as 0); over 45 days, per WEEK instead (labelled
+ * by the week's first day), so 90 and 180 days stay readable.
+ */
+export function perDay(rows: MRow[], now: number, days: number): { label: string; value: number }[] {
+  const out: { label: string; value: number }[] = [];
+  if (days <= 45) {
+    for (let i = days - 1; i >= 0; i--) {
+      const d = day(now - i * DAY);
+      out.push({ label: d.slice(5), value: rows.filter((x) => day(x.r.updatedAt) === d).length });
+    }
+    return out;
+  }
+  const weeks = Math.ceil(days / 7);
+  for (let w = weeks - 1; w >= 0; w--) {
+    const end = now - w * 7 * DAY;
+    const start = end - 7 * DAY;
+    out.push({ label: `wk ${day(start + DAY).slice(5)}`, value: rows.filter((x) => x.r.updatedAt > start && x.r.updatedAt <= end).length });
+  }
+  return out;
+}
+
+const period = (days: number) => (days === 1 ? "the last day" : `the last ${days} days`);
+
+/** Session Insights: how much happened, where, with what, and how it ended. */
+export function sessionInsights(all: MRow[], now: number, days: number): Parts {
+  const rows = inWindow(all, now, days);
+  const prev = all.filter((x) => x.r.updatedAt >= now - 2 * days * DAY && x.r.updatedAt < now - days * DAY && x.r.userTurns > 0);
+  const noted = rows.filter((x) => x.r.note);
+  const prompts = rows.reduce((n, x) => n + x.r.userTurns, 0);
+  const tokens = rows.reduce((n, x) => n + (x.r.tokensIn ?? 0) + (x.r.tokensOut ?? 0), 0);
+  const open = noted.reduce((n, x) => n + (x.r.note?.open.length ?? 0), 0);
+  const change = prev.length ? Math.round(((rows.length - prev.length) / prev.length) * 100) : 0;
+  const outcomes = count(noted, (x) => x.r.note!.outcome);
+  const longest = [...rows].sort((a, b) => b.r.userTurns - a.r.userTurns).slice(0, 12);
+  const projects = count(rows, (x) => proj(x.r));
+  return {
+    kpis: [
+      { label: "Sessions", value: String(rows.length), hint: prev.length ? `${change >= 0 ? "+" : ""}${change}% vs previous` : period(days), accent: "cyan" },
+      { label: "Prompts", value: fmt(prompts), hint: rows.length ? `${Math.round(prompts / rows.length)} per session` : "", accent: "violet" },
+      { label: "Projects", value: String(projects.length), hint: projects[0] ? `most: ${projects[0].label}` : "", accent: "magenta" },
+      { label: "Machines", value: String(new Set(rows.map((x) => x.machine)).size), accent: "lime" },
+      { label: "Tokens", value: fmt(tokens), hint: "recorded by the tools", accent: "amber" },
+      { label: "Open items", value: String(open), hint: `${pct(noted.length, rows.length)} noted`, accent: open ? "rose" : "lime" },
+    ],
+    charts: [
+      { title: days <= 45 ? "Sessions per day" : "Sessions per week", bars: perDay(rows, now, days) },
+      { title: "Sessions by machine", bars: count(rows, (x) => x.machine).slice(0, 12) },
+      { title: "Sessions by project", bars: projects.slice(0, 12) },
+      { title: "Prompts by project", bars: count(rows, (x) => proj(x.r), (x) => x.r.userTurns).slice(0, 12) },
+      { title: "Sessions by tool", bars: count(rows, (x) => x.r.tool) },
+      { title: "How noted sessions ended", bars: outcomes },
+    ],
+    tables: [
+      {
+        title: "Biggest sessions",
+        columns: ["Session", "Machine", "Project", "Prompts", "Last active", "Outcome", "Open"],
+        rows: longest.map((x) => [x.r.title.slice(0, 70), x.machine, proj(x.r), x.r.userTurns, day(x.r.updatedAt), x.r.note?.outcome ?? "not noted yet", x.r.note?.open.length ?? ""]),
+      },
+    ],
+    notes: [
+      `${rows.length} sessions with at least one prompt were active in ${period(days)} across ${new Set(rows.map((x) => x.machine)).size} machines${prev.length ? ` (${prev.length} in the ${days} days before)` : ""}.`,
+      noted.length < rows.length ? `${rows.length - noted.length} of them have no note yet: notes are written once a session has been quiet for a while, at most a set number a day per machine.` : "Every session in the period has a note.",
+      outcomes.length ? `Outcomes of the noted ones: ${outcomes.map((o) => `${o.value} ${o.label}`).join(", ")}.` : "",
+    ].filter(Boolean),
+  };
+}
+
+/** What Got Done: the done items and commits from the notes, by project. */
+export function workDone(all: MRow[], now: number, days: number): Parts {
+  const rows = inWindow(all, now, days).filter((x) => x.r.note);
+  const byProject = new Map<string, MRow[]>();
+  for (const x of rows) byProject.set(proj(x.r), [...(byProject.get(proj(x.r)) ?? []), x]);
+  const done = rows.reduce((n, x) => n + x.r.note!.done.length, 0);
+  const commits = rows.reduce((n, x) => n + x.r.note!.commits.length, 0);
+  const files = new Set(rows.flatMap((x) => x.r.note!.files)).size;
+  const order = [...byProject.entries()].sort((a, b) => b[1].reduce((n, x) => n + x.r.note!.done.length, 0) - a[1].reduce((n, x) => n + x.r.note!.done.length, 0));
+  return {
+    kpis: [
+      { label: "Things done", value: String(done), accent: "lime" },
+      { label: "Commits", value: String(commits), accent: "violet" },
+      { label: "Files written", value: String(files), accent: "cyan" },
+      { label: "Noted sessions", value: String(rows.length), accent: "magenta" },
+      { label: "Projects", value: String(byProject.size), accent: "amber" },
+      { label: "Finished", value: pct(rows.filter((x) => x.r.note!.outcome === "done").length, rows.length), hint: "outcome done", accent: "lime" },
+    ],
+    charts: [
+      { title: "Things done by project", bars: order.map(([p, xs]) => ({ label: p, value: xs.reduce((n, x) => n + x.r.note!.done.length, 0) })).slice(0, 12) },
+      { title: "Commits by project", bars: count(rows, (x) => proj(x.r), (x) => x.r.note!.commits.length).filter((b) => b.value).slice(0, 12) },
+    ],
+    tables: [
+      {
+        title: "Done, by project",
+        columns: ["Project", "Date", "Machine", "Done"],
+        rows: order.flatMap(([p, xs]) => xs.sort((a, b) => b.r.updatedAt - a.r.updatedAt).flatMap((x) => x.r.note!.done.map((d) => [p, day(x.r.updatedAt), x.machine, d] as (string | number)[]))).slice(0, 300),
+      },
+      {
+        title: "Commits",
+        columns: ["Project", "Date", "Machine", "Commit"],
+        rows: rows.flatMap((x) => x.r.note!.commits.map((c) => [proj(x.r), day(x.r.updatedAt), x.machine, c] as (string | number)[])).slice(0, 200),
+      },
+    ],
+    notes: order.slice(0, 8).map(([p, xs]) => `**${p}**: ${xs.reduce((n, x) => n + x.r.note!.done.length, 0)} things done in ${xs.length} session${xs.length === 1 ? "" : "s"}; latest: ${xs[0].r.note!.summary.slice(0, 220)}`),
+  };
+}
+
+/** Open Loops: everything the notes say is unfinished, oldest first. */
+export function openLoops(all: MRow[], now: number, days: number): Parts {
+  const rows = inWindow(all, now, days).filter((x) => x.r.note?.open.length);
+  const items = rows.flatMap((x) => x.r.note!.open.map((o) => ({ x, o }))).sort((a, b) => a.x.r.updatedAt - b.x.r.updatedAt);
+  const oldest = items[0]?.x.r.updatedAt ?? 0;
+  const stuck = rows.filter((x) => x.r.note!.outcome === "stuck").length;
+  const owner = items.filter((i) => /\b(owner|you|paste|sign in|approve|merge|click|choose|decide)\b/i.test(i.o)).length;
+  return {
+    kpis: [
+      { label: "Open items", value: String(items.length), accent: items.length ? "rose" : "lime" },
+      { label: "Sessions", value: String(rows.length), hint: "with something open", accent: "amber" },
+      { label: "Waiting on you", value: String(owner), hint: "worded as the owner's step", accent: "magenta" },
+      { label: "Stuck", value: String(stuck), hint: "outcome stuck", accent: "rose" },
+      { label: "Oldest", value: oldest ? `${Math.round((now - oldest) / DAY)} d` : "-", hint: oldest ? day(oldest) : "", accent: "violet" },
+      { label: "Projects", value: String(new Set(rows.map((x) => proj(x.r))).size), accent: "cyan" },
+    ],
+    charts: [
+      { title: "Open items by project", bars: count(items, (i) => proj(i.x.r)).slice(0, 12) },
+      { title: "Open items by machine", bars: count(items, (i) => i.x.machine).slice(0, 12) },
+    ],
+    tables: [
+      {
+        title: "Open items, oldest first",
+        columns: ["Since", "Project", "Machine", "Open item", "Session"],
+        rows: items.slice(0, 300).map((i) => [day(i.x.r.updatedAt), proj(i.x.r), i.x.machine, i.o, i.x.r.title.slice(0, 50)]),
+      },
+    ],
+    notes: [
+      items.length ? `${items.length} open items across ${rows.length} sessions; ${owner} read as steps only you can take (pasting a key, signing in, approving, merging).` : `Nothing left open in the notes for ${period(days)}.`,
+      "Ask the Hub \"continue the session about …\" to pick one up: it offers a card that continues that session on its own machine.",
+    ],
+  };
+}
+
+/** Project Pulse: one row per project. */
+export function projectPulse(all: MRow[], now: number, days: number): Parts {
+  const rows = inWindow(all, now, days);
+  const by = new Map<string, MRow[]>();
+  for (const x of rows) by.set(proj(x.r), [...(by.get(proj(x.r)) ?? []), x]);
+  const table = [...by.entries()]
+    .map(([p, xs]) => {
+      const notes = xs.map((x) => x.r.note).filter(Boolean);
+      const topics = count(notes.flatMap((n) => n!.topics), (t) => t.toLowerCase()).slice(0, 4).map((t) => t.label).join(", ");
+      return {
+        p,
+        sessions: xs.length,
+        prompts: xs.reduce((n, x) => n + x.r.userTurns, 0),
+        machines: [...new Set(xs.map((x) => x.machine))].join(", "),
+        last: Math.max(...xs.map((x) => x.r.updatedAt)),
+        done: notes.reduce((n, x) => n + x!.done.length, 0),
+        open: notes.reduce((n, x) => n + x!.open.length, 0),
+        topics,
+      };
+    })
+    .sort((a, b) => b.prompts - a.prompts);
+  return {
+    kpis: [
+      { label: "Active projects", value: String(table.length), accent: "cyan" },
+      { label: "Busiest", value: table[0]?.p ?? "-", hint: table[0] ? `${table[0].prompts} prompts` : "", accent: "violet" },
+      { label: "Most open", value: [...table].sort((a, b) => b.open - a.open)[0]?.p ?? "-", accent: "rose" },
+      { label: "Unsorted sessions", value: String(by.get("Unsorted")?.length ?? 0), hint: "no project", accent: "amber" },
+    ],
+    charts: [
+      { title: "Prompts by project", bars: table.slice(0, 12).map((t) => ({ label: t.p, value: t.prompts })) },
+      { title: "Open items by project", bars: table.filter((t) => t.open).sort((a, b) => b.open - a.open).slice(0, 12).map((t) => ({ label: t.p, value: t.open })) },
+    ],
+    tables: [
+      {
+        title: "Projects",
+        columns: ["Project", "Sessions", "Prompts", "Done", "Open", "Last active", "Machines", "Topics"],
+        rows: table.map((t) => [t.p, t.sessions, t.prompts, t.done, t.open, day(t.last), t.machines, t.topics]),
+      },
+    ],
+    notes: table.slice(0, 5).map((t) => `**${t.p}**: ${t.sessions} sessions, ${t.prompts} prompts, ${t.done} done, ${t.open} open, last ${day(t.last)} (${t.machines}).`),
+  };
+}
+
+/** Machine Activity: who did the work, and when in the day. */
+export function machineActivity(all: MRow[], now: number, days: number, extra: Record<string, { version?: string; online?: boolean; recordAge?: number }> = {}): Parts {
+  const rows = inWindow(all, now, days);
+  const machines = [...new Set(all.map((x) => x.machine))];
+  const hours = Array.from({ length: 24 }, (_, h) => ({ label: `${String(h).padStart(2, "0")}:00`, value: rows.filter((x) => new Date(x.r.updatedAt).getHours() === h).length }));
+  const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d, i) => ({ label: d, value: rows.filter((x) => new Date(x.r.updatedAt).getDay() === i).length }));
+  const peak = [...hours].sort((a, b) => b.value - a.value)[0];
+  return {
+    kpis: [
+      { label: "Machines", value: String(machines.length), hint: "with a session record", accent: "cyan" },
+      { label: "Active", value: String(new Set(rows.map((x) => x.machine)).size), hint: period(days), accent: "lime" },
+      { label: "Busiest hour", value: peak?.value ? peak.label : "-", accent: "violet" },
+      { label: "Kept after deletion", value: String(all.filter((x) => x.r.goneAt).length), hint: "sessions gone from disk", accent: "amber" },
+    ],
+    charts: [
+      { title: "Sessions by hour of day (local time)", bars: hours },
+      { title: "Sessions by weekday", bars: weekdays },
+      { title: "Prompts by machine", bars: count(rows, (x) => x.machine, (x) => x.r.userTurns).slice(0, 12) },
+    ],
+    tables: [
+      {
+        title: "Machines",
+        columns: ["Machine", "Sessions (all)", "In period", "Prompts", "Noted", "Gone from disk", "Version", "Record updated"],
+        rows: machines
+          .map((m) => {
+            const mine = all.filter((x) => x.machine === m);
+            const inP = rows.filter((x) => x.machine === m);
+            const e = extra[m] ?? {};
+            return [m, mine.length, inP.length, inP.reduce((n, x) => n + x.r.userTurns, 0), mine.filter((x) => x.r.note).length, mine.filter((x) => x.r.goneAt).length, e.version ?? "", e.recordAge ? `${Math.round((now - e.recordAge) / 3_600_000)} h ago` : ""] as (string | number)[];
+          })
+          .sort((a, b) => Number(b[2]) - Number(a[2])),
+      },
+    ],
+    notes: [peak?.value ? `Most sessions end around ${peak.label}.` : "", `${machines.length} machines keep a session record; a machine on an older version keeps none until it is updated.`].filter(Boolean),
+  };
+}
+
+/** Topics & Trends: what the notes are about, this period against the one before. */
+export function topicTrends(all: MRow[], now: number, days: number): Parts {
+  const cur = inWindow(all, now, days).filter((x) => x.r.note);
+  const prev = all.filter((x) => x.r.note && x.r.updatedAt >= now - 2 * days * DAY && x.r.updatedAt < now - days * DAY);
+  const topics = (xs: MRow[]) => count(xs.flatMap((x) => x.r.note!.topics), (t) => t.toLowerCase());
+  const c = topics(cur);
+  const p = new Map(topics(prev).map((t) => [t.label, t.value]));
+  const rising = c.map((t) => ({ label: t.label, value: t.value - (p.get(t.label) ?? 0) })).filter((t) => t.value > 0).sort((a, b) => b.value - a.value);
+  const fading = [...p.entries()].map(([label, v]) => ({ label, value: v - (c.find((t) => t.label === label)?.value ?? 0) })).filter((t) => t.value > 0).sort((a, b) => b.value - a.value);
+  return {
+    kpis: [
+      { label: "Topics", value: String(c.length), accent: "magenta" },
+      { label: "Top topic", value: c[0]?.label ?? "-", hint: c[0] ? `${c[0].value} sessions` : "", accent: "cyan" },
+      { label: "Rising", value: rising[0]?.label ?? "-", accent: "lime" },
+      { label: "Fading", value: fading[0]?.label ?? "-", accent: "amber" },
+    ],
+    charts: [
+      { title: "Top topics", bars: c.slice(0, 15) },
+      { title: "Rising vs the previous period", bars: rising.slice(0, 12) },
+      { title: "Fading vs the previous period", bars: fading.slice(0, 12) },
+    ],
+    tables: [
+      {
+        title: "Topics",
+        columns: ["Topic", "Sessions now", "Before", "Projects"],
+        rows: c.slice(0, 60).map((t) => [t.label, t.value, p.get(t.label) ?? 0, [...new Set(cur.filter((x) => x.r.note!.topics.some((y) => y.toLowerCase() === t.label)).map((x) => proj(x.r)))].slice(0, 4).join(", ")]),
+      },
+    ],
+    notes: [c.length ? `Most-mentioned: ${c.slice(0, 6).map((t) => t.label).join(", ")}.` : "No topics yet: they come from session notes."],
+  };
+}
+
+/** Web chats: what came in from ChatGPT / Claude.ai exports. */
+export function webChats(convos: { source: string; title: string; createdAt: number; messageCount: number; processed: boolean }[], historyNotes: number, now: number, days: number): Parts {
+  const months = count(convos.filter((c) => c.createdAt), (c) => new Date(c.createdAt).toISOString().slice(0, 7)).sort((a, b) => a.label.localeCompare(b.label)).slice(-18);
+  const recent = convos.filter((c) => c.createdAt >= now - days * DAY);
+  const processed = convos.filter((c) => c.processed).length;
+  return {
+    kpis: [
+      { label: "Web chats", value: fmt(convos.length), hint: "in this machine's imports", accent: "cyan" },
+      { label: "Distilled", value: pct(processed, convos.length), hint: `${processed} into notes`, accent: "lime" },
+      { label: "History notes", value: String(historyNotes), hint: "in the vault, all machines", accent: "violet" },
+      { label: `New in ${days} d`, value: String(recent.length), accent: "amber" },
+    ],
+    charts: [
+      { title: "Web chats by source", bars: count(convos, (c) => (c.source === "chatgpt" ? "ChatGPT" : "Claude.ai")) },
+      { title: "Web chats by month", bars: months },
+    ],
+    tables: [
+      {
+        title: "Longest web chats",
+        columns: ["Title", "Source", "Date", "Messages", "Distilled"],
+        rows: [...convos].sort((a, b) => b.messageCount - a.messageCount).slice(0, 40).map((c) => [c.title.slice(0, 70), c.source === "chatgpt" ? "ChatGPT" : "Claude.ai", day(c.createdAt), c.messageCount, c.processed ? "yes" : "not yet"]),
+      },
+    ],
+    notes: [
+      convos.length ? `${convos.length} web chats were imported on this machine; ${historyNotes} distilled History notes are in the shared vault, which the Hub searches.` : `No web chats imported on this machine; the vault holds ${historyNotes} History notes from earlier imports.`,
+      "To add more: in ChatGPT, Settings → Data controls → Export data; in Claude.ai, Settings → Privacy → Export data. Leave the emailed zip in Downloads: it is imported and distilled by itself within half an hour.",
+    ],
+  };
+}
+
+/** Sessions by weekday (0 = Sunday) and hour of their last activity, local time, for the Analytics heat map. */
+export function activityGrid(all: MRow[], now: number, days: number): { cells: number[][]; max: number; total: number } {
+  const cells = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => 0));
+  const rows = inWindow(all, now, days);
+  for (const x of rows) {
+    const d = new Date(x.r.updatedAt);
+    cells[d.getDay()][d.getHours()]++;
+  }
+  return { cells, max: Math.max(1, ...cells.flat()), total: rows.length };
+}

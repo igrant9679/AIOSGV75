@@ -13,11 +13,23 @@ export const dynamic = "force-dynamic";
  *       note has every word (newest first), each with its full note: summary, done, open, outcome, files, commits.
  *       Use it for "what was done about X", "which session fixed Y", "what is still open" questions; works for
  *       machines that are off (their record is in the vault).
+ * GET ?activity=7|30|90|180 → the period's session totals across the fleet, a weekday × hour grid of when sessions
+ *       happen, and the top projects (the Analytics page). For full reports: /api/reports?id=session-insights&days=….
  * POST { action: "settings", enabled?, perDay?, idleMinutes?, model?: "haiku"|"sonnet" } → for every machine.
  */
 export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams;
   try {
+    if (sp.has("activity")) {
+      const R = await import("@/lib/sessionReportRules");
+      const { readAllIndexes } = await import("@/lib/sessionIndex");
+      const days = R.cleanDays(sp.get("activity"));
+      const all = (await readAllIndexes()).flatMap((m) => Object.values(m.rows).map((r) => ({ machine: m.label, r })));
+      const now = Date.now();
+      const ins = R.sessionInsights(all, now, days);
+      const projects = ins.charts.find((c) => c.title === "Prompts by project")?.bars.slice(0, 10) ?? [];
+      return Response.json({ days, grid: R.activityGrid(all, now, days), kpis: ins.kpis, projects });
+    }
     if (sp.has("q") || sp.has("open") || sp.has("machine") || sp.has("days")) {
       return Response.json(
         await searchNotes({

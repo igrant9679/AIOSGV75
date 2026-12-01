@@ -16,6 +16,7 @@ import {
   parseNoteReply,
   partName,
   plainNote,
+  keepFile,
   pickForNotes,
   renderMonth,
   rowFrom,
@@ -308,7 +309,7 @@ async function scanTranscript(file: string, folder?: string): Promise<{ files: s
         try {
           for (const b of JSON.parse(line)?.message?.content ?? []) {
             const fp = b?.type === "tool_use" && /^(Write|Edit|MultiEdit|NotebookEdit)$/.test(b.name) ? (b.input?.file_path ?? b.input?.notebook_path) : undefined;
-            if (typeof fp === "string") {
+            if (typeof fp === "string" && keepFile(fp)) {
               const s = shortFile(fp, folder);
               if (!files.includes(s) && files.length < 40) files.push(s);
             }

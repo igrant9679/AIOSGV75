@@ -12,6 +12,7 @@ import { useMission } from "./store";
 import { IconPulse } from "./icons";
 
 const CATEGORIES: { id: ReportDef["category"]; label: string }[] = [
+  { id: "work", label: "Sessions & Work" },
   { id: "operations", label: "Operations" },
   { id: "brain", label: "The Brain" },
   { id: "quality", label: "Quality" },
@@ -55,6 +56,8 @@ export default function ReportsSection() {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
+  const [days, setDays] = useState(30);
+  const [thinking, setThinking] = useState(false);
 
   useEffect(() => {
     fetch("/api/reports")
@@ -63,13 +66,13 @@ export default function ReportsSection() {
       .catch(() => {});
   }, []);
 
-  const open = useCallback(async (id: string) => {
+  const open = useCallback(async (id: string, d = days) => {
     setActive(id);
     setReport(null);
     setErr("");
     setLoading(true);
     try {
-      const res = await fetch(`/api/reports?id=${encodeURIComponent(id)}`);
+      const res = await fetch(`/api/reports?id=${encodeURIComponent(id)}&days=${d}`);
       const j = (await res.json()) as { report?: ReportData; error?: string };
       if (!res.ok || !j.report) setErr(j.error ?? "failed to build report");
       else setReport(j.report);
@@ -78,7 +81,23 @@ export default function ReportsSection() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [days]);
+
+  const writeInsights = async () => {
+    if (!report) return;
+    setThinking(true);
+    setErr("");
+    try {
+      const res = await fetch("/api/reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: report.id, days: report.days, action: "insights" }) });
+      const j = (await res.json()) as { insights?: ReportData["insights"]; error?: string };
+      if (j.insights) setReport({ ...report, insights: j.insights });
+      else setErr(j.error ?? "insights failed");
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setThinking(false);
+    }
+  };
 
   const saveToVault = async () => {
     if (!report) return;
@@ -87,7 +106,7 @@ export default function ReportsSection() {
       const res = await fetch("/api/reports", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: report.id, action: "vault" }),
+        body: JSON.stringify({ id: report.id, days: report.days, action: "vault" }),
       });
       const j = (await res.json()) as { ok?: boolean; file?: string; error?: string };
       if (j.ok) addEvent("REPORTS", `Saved to vault: ${j.file}`, "lime");
@@ -149,15 +168,33 @@ export default function ReportsSection() {
             title={def.title}
             right={
               report ? (
-                <span className="flex items-center gap-2">
+                <span className="flex flex-wrap items-center gap-2">
+                  {def.periods && (
+                    <span className="studio-seg" style={{ display: "inline-flex" }} role="group" aria-label="Period">
+                      {[7, 30, 90, 180].map((d) => (
+                        <button key={d} type="button" aria-pressed={days === d} onClick={() => { setDays(d); void open(active, d); }}>
+                          {d} days
+                        </button>
+                      ))}
+                    </span>
+                  )}
+                  <button
+                    onClick={writeInsights}
+                    disabled={thinking}
+                    title="Claude reads this report and writes what it means, what to watch and what to do next"
+                    className="cursor-pointer rounded-md border border-line px-2 py-1 font-mono text-[10px] transition-colors hover:bg-white/[0.06] disabled:opacity-40"
+                    style={{ color: "var(--page-accent, var(--ac-violet))" }}
+                  >
+                    {thinking ? "Writing insights…" : report.insights ? "✦ Rewrite insights" : "✦ Insights"}
+                  </button>
                   <a
-                    href={`/api/reports/export?id=${report.id}&format=md`}
+                    href={`/api/reports/export?id=${report.id}&format=md${report.days ? `&days=${report.days}` : ""}`}
                     className="cursor-pointer rounded-md border border-line px-2 py-1 font-mono text-[10px] text-ink-dim transition-colors hover:bg-white/[0.06]"
                   >
                     ↓ Markdown
                   </a>
                   <a
-                    href={`/api/reports/export?id=${report.id}&format=html`}
+                    href={`/api/reports/export?id=${report.id}&format=html${report.days ? `&days=${report.days}` : ""}`}
                     className="cursor-pointer rounded-md border border-line px-2 py-1 font-mono text-[10px] text-ink-dim transition-colors hover:bg-white/[0.06]"
                   >
                     ↓ HTML
@@ -194,6 +231,32 @@ export default function ReportsSection() {
                     {def.tagline.toUpperCase()} · GENERATED{" "}
                     {new Date(report.generatedAt).toLocaleString("en-US", { hour12: false })}
                   </p>
+
+                  {report.insights && (
+                    <div className="flex flex-col gap-2 rounded-xl border p-3" style={{ borderColor: "color-mix(in srgb, var(--page-accent, var(--ac-violet)) 45%, transparent)" }}>
+                      <p className="panel-title">Insights · {report.insights.model} · {new Date(report.insights.at).toLocaleString("en-US", { hour12: false })}</p>
+                      <p className="text-[14px] font-semibold text-ink">{report.insights.headline}</p>
+                      <div className="grid gap-3 lg:grid-cols-3">
+                        {(
+                          [
+                            ["What it shows", report.insights.insights],
+                            ["Watch", report.insights.watch],
+                            ["Next steps", report.insights.next],
+                          ] as const
+                        ).map(([h, items]) =>
+                          items.length ? (
+                            <div key={h} className="flex flex-col gap-1">
+                              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-faint">{h}</p>
+                              {items.map((t, i) => (
+                                <p key={i} className="text-[12px] leading-5 text-ink-dim">• {t}</p>
+                              ))}
+                            </div>
+                          ) : null,
+                        )}
+                      </div>
+                    </div>
+                  )}
+                  {thinking && !report.insights && <EmptyState accent={def.accent} title="Writing insights" hint="Claude is reading this report (about a minute)…" />}
 
                   {report.kpis.length > 0 && (
                     <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
@@ -265,7 +328,7 @@ export default function ReportsSection() {
 
       {!active && defs.length > 0 && (
         <p className="text-center font-mono text-[10px] tracking-[0.2em] text-ink-faint">
-          PICK A REPORT · EVERY ONE EXPORTS AS MARKDOWN · HTML (PRINT → PDF) · OR A VAULT NOTE
+          PICK A REPORT · ✦ INSIGHTS WRITES WHAT IT MEANS · EVERY ONE EXPORTS AS MARKDOWN · HTML (PRINT → PDF) · OR A VAULT NOTE
         </p>
       )}
     </div>

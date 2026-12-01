@@ -9,7 +9,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const id = url.searchParams.get("id") ?? "";
   const format = url.searchParams.get("format") === "html" ? "html" : "md";
-  const report = await buildReport(id);
+  const report = await buildReport(id, Number(url.searchParams.get("days")) || undefined);
   if (!report) return Response.json({ error: "unknown report" }, { status: 404 });
   const md = reportMarkdown(report);
   const stamp = new Date().toISOString().slice(0, 10);

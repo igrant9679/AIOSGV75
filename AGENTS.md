@@ -784,6 +784,20 @@ pm: it works in Claude Code's
       detail, or proposes a card to START a session (POST /api/hub/sessions new, machine and folder from the record) or
       CONTINUE one (reply with whenFree). Notes and the record go to the private vault backup on GitHub (rule 61), never
       to this public repository; transcripts stay on the machine and in its SharePoint backup.
+    - Notes spend the allowance on real work: sessions with 2+ prompts are picked first, and a one-prompt session with
+      under 1,200 characters is recorded as it is (`plainNote`, no model, not counted). Scratch / temp files are left
+      out of a note's files (`keepFile`).
+    - REPORTS: Reports → "Sessions & Work" (lib/sessionReportRules.ts, pure, scripts/test-session-reports.mjs): Session
+      Insights, What Got Done, Open Loops, Project Pulse, Machine Activity, Topics & Trends, Web Chats; each takes days
+      7 / 30 / 90 / 180 (`cleanDays`; over 45 days the activity chart is weekly). Any report can get written insights
+      (lib/reportInsights.ts: Claude Sonnet, no tools, the report fenced as data, cached 24 h per report + period in
+      data/report-insights.json, carried into exports). Analytics' "Sessions across the fleet" reads
+      /api/session-index?activity=<days>.
+    - WEB CHATS: ChatGPT / Claude.ai conversations come only from their data exports (no API reads consumer chat
+      history). `autoImportTick` (lib/llmImport.ts, every 30 min) copies an export zip it recognises by NAME from
+      Downloads into the exports folder, scans it, and distills 40 (a new export at once, an older backlog once a day),
+      held by the fleet pause. /api/vault/search takes folder=history|sessions|notes|…; commandFleet searches web chats
+      next to the session notes and names the source of each finding.
 
 ## Dev cycle (production server auto-starts at login)
 

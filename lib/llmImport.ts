@@ -826,3 +826,57 @@ export function liveJob(job: ImportJob): ImportJob {
   }
   return job;
 }
+
+// ─── picked up by itself (rule 66) ───
+
+/**
+ * A ChatGPT or Claude.ai data export left in Downloads is copied into the exports folder, scanned, and distilled into
+ * the vault, with nothing else to do: the owner asked for the Hub to know about web chats too (2026-12-01), and those
+ * services offer no other way to read the history. Names only (no zip is opened here; the scan extracts the copy):
+ *   Claude.ai: data-YYYY-MM-DD-HH-MM-SS[-batch-NNNN].zip      ChatGPT: <hex>-YYYY-MM-DD-HH-MM-SS-<hex>.zip
+ * Each export once (name + size), files up to 3 GB, from the last 30 days. The distill is capped (40 per pass, the
+ * richest first), held by the fleet pause, and runs on this machine (its Claude sign-in). Every 30 minutes.
+ */
+const AUTO_FILE = path.join(process.cwd(), "data", "llm-auto-import.json");
+const EXPORT_NAME = /^(data-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}(?:-batch-\d{4})?|[0-9a-f]{16,}-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}(?:-[0-9a-f]{4,})?)\.zip$/i;
+const autoG = globalThis as { __mcAutoImportAt?: number };
+
+export function looksLikeChatExport(name: string): boolean {
+  return EXPORT_NAME.test(name);
+}
+
+export async function autoImportTick(): Promise<void> {
+  if (Date.now() - (autoG.__mcAutoImportAt ?? 0) < 30 * 60_000) return;
+  autoG.__mcAutoImportAt = Date.now();
+  if (!(await vaultAvailable())) return;
+  const { isPaused } = await import("./fleetPause");
+  if (isPaused()) return;
+  let st0: { seen: Record<string, number>; lastDistill?: number } = { seen: {} };
+  try {
+    const j = JSON.parse(await fs.readFile(AUTO_FILE, "utf8")) as Partial<typeof st0>;
+    st0 = { seen: j.seen ?? {}, lastDistill: j.lastDistill };
+  } catch {
+    /* first time */
+  }
+  const downloads = path.join(os.homedir(), "Downloads");
+  const names = await fs.readdir(downloads).catch(() => [] as string[]);
+  let copied = 0;
+  for (const n of names) {
+    if (!looksLikeChatExport(n)) continue;
+    const st = await fs.stat(path.join(downloads, n)).catch(() => null);
+    if (!st || !st.isFile() || st.size > 3 * 1024 ** 3 || Date.now() - st.mtimeMs > 30 * 86_400_000) continue;
+    if (st0.seen[n] === st.size) continue;
+    await fs.mkdir(exportsDir(), { recursive: true });
+    await fs.copyFile(path.join(downloads, n), path.join(exportsDir(), n)).then(() => copied++).catch(() => {});
+    st0.seen[n] = st.size;
+  }
+  // a new export: one capped pass now. An older backlog: one capped pass a day (it spends Claude usage).
+  const state = await readState();
+  const waiting = state.conversations.filter((c) => !c.processed).length;
+  const daily = waiting > 0 && Date.now() - (st0.lastDistill ?? 0) > 24 * 60 * 60_000;
+  if (copied || daily) {
+    st0.lastDistill = Date.now();
+    await startDistill("claude", 40).catch(() => {});
+  }
+  await fs.writeFile(AUTO_FILE, JSON.stringify(st0), "utf8").catch(() => {});
+}

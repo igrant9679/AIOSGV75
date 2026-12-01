@@ -8,6 +8,7 @@ import NumberTicker from "./ui/NumberTicker";
 import EmptyState from "./ui/EmptyState";
 import Avatar, { type AvatarKind } from "./Avatar";
 import { useMission } from "./store";
+import SessionActivityPanel from "./hub/SessionActivityPanel";
 
 /** Tiny inline trend — one bar per day, in the stat's accent. */
 function TrendSpark({ values, accent }: { values: number[]; accent: Accent }) {
@@ -179,6 +180,7 @@ export default function AnalyticsSection() {
   return (
     <div className="grid gap-4 xl:grid-cols-3">
       <div className="flex flex-col gap-4 xl:col-span-2">
+        <SessionActivityPanel />
         {/* headline stats — each panel takes its stat's accent + a 14-day trend */}
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           {(

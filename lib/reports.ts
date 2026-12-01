@@ -59,17 +59,40 @@ export interface ReportData {
   charts: ReportChart[];
   tables: ReportTable[];
   notes: string[];
+  /** the period in days, for templates that take one ("Sessions & Work") */
+  days?: number;
+  /** what the numbers mean, written by Claude (no tools) from this report: cached, see lib/reportInsights.ts */
+  insights?: ReportInsights;
+}
+
+export interface ReportInsights {
+  headline: string;
+  insights: string[];
+  watch: string[];
+  next: string[];
+  at: number;
+  model: string;
 }
 
 export interface ReportDef {
   id: string;
   title: string;
   tagline: string;
-  category: "operations" | "brain" | "quality" | "output";
+  category: "work" | "operations" | "brain" | "quality" | "output";
   accent: Accent;
+  /** takes a period (7 / 30 / 90 / 180 days) */
+  periods?: boolean;
 }
 
 export const REPORT_DEFS: ReportDef[] = [
+  // Sessions & Work: from every machine's session record and notes (rule 66)
+  { id: "session-insights", title: "Session Insights", tagline: "Every session on every machine: how much, where, and how it ended", category: "work", accent: "cyan", periods: true },
+  { id: "work-done", title: "What Got Done", tagline: "Things finished and commits made, by project", category: "work", accent: "lime", periods: true },
+  { id: "open-loops", title: "Open Loops", tagline: "Everything the sessions left unfinished, oldest first", category: "work", accent: "rose", periods: true },
+  { id: "project-pulse", title: "Project Pulse", tagline: "One line per project: effort, progress, open items", category: "work", accent: "violet", periods: true },
+  { id: "machine-activity", title: "Machine Activity", tagline: "Which machines did the work, and when in the day", category: "work", accent: "amber", periods: true },
+  { id: "topic-trends", title: "Topics & Trends", tagline: "What the work is about, rising and fading", category: "work", accent: "magenta", periods: true },
+  { id: "web-chats", title: "Web Chats", tagline: "ChatGPT and Claude.ai conversations brought in from exports", category: "work", accent: "cyan", periods: true },
   { id: "executive-brief", title: "Executive Brief", tagline: "The whole OS on one page", category: "operations", accent: "cyan" },
   { id: "fleet-performance", title: "Fleet Performance", tagline: "Runs, success & speed per agent", category: "operations", accent: "violet" },
   { id: "cost-spend", title: "Cost & Spend", tagline: "Where the dollars go, and the month-end call", category: "operations", accent: "amber" },
@@ -777,10 +800,57 @@ const BUILDERS: Record<string, Builder> = {
   "content-seo": buildContentSeo,
 };
 
-export async function buildReport(id: string): Promise<ReportData | null> {
+/** The "Sessions & Work" templates: lib/sessionReportRules.ts over every machine's session record (rule 66). */
+async function buildWorkReport(def: ReportDef, days: number): Promise<ReportData> {
+  const R = await import("./sessionReportRules");
+  const now = Date.now();
+  if (def.id === "web-chats") {
+    const st = await readImportState().catch(() => null);
+    const { base } = vaultInfo();
+    const history = base ? (await fs.readdir(path.join(base, "History")).catch(() => [] as string[])).filter((f) => f.endsWith(".md")).length : 0;
+    return { ...skeleton(def), ...R.webChats(st?.conversations ?? [], history, now, days), days };
+  }
+  const { readAllIndexes } = await import("./sessionIndex");
+  const all = (await readAllIndexes().catch(() => [])).flatMap((m) => Object.values(m.rows).map((r) => ({ machine: m.label, r })));
+  let parts;
+  switch (def.id) {
+    case "work-done":
+      parts = R.workDone(all, now, days);
+      break;
+    case "open-loops":
+      parts = R.openLoops(all, now, days);
+      break;
+    case "project-pulse":
+      parts = R.projectPulse(all, now, days);
+      break;
+    case "topic-trends":
+      parts = R.topicTrends(all, now, days);
+      break;
+    case "machine-activity": {
+      const extra: Record<string, { version?: string; recordAge?: number }> = {};
+      for (const m of await (await import("./sessionIndex")).readAllIndexes().catch(() => [])) extra[m.label] = { recordAge: m.updatedAt };
+      const { readRemoteSessions } = await import("./sessionShare");
+      for (const f of await readRemoteSessions().catch(() => [])) extra[f.label || f.host] = { ...(extra[f.label || f.host] ?? {}), version: f.build?.short };
+      parts = R.machineActivity(all, now, days, extra);
+      break;
+    }
+    default:
+      parts = R.sessionInsights(all, now, days);
+  }
+  if (!all.length) parts.notes.unshift("No session records yet: each machine writes its own within five minutes of running the version that keeps them.");
+  return { ...skeleton(def), ...parts, days };
+}
+
+export async function buildReport(id: string, days?: number): Promise<ReportData | null> {
   const def = REPORT_DEFS.find((d) => d.id === id);
   if (!def) return null;
-  return BUILDERS[id](def);
+  const d = def.periods ? (await import("./sessionReportRules")).cleanDays(days) : undefined;
+  const report = def.category === "work" ? await buildWorkReport(def, d ?? 30) : await BUILDERS[id](def);
+  // attach the written insights when there are fresh ones for this report and period
+  const cached = await import("./reportInsights").then((m) => m.cachedInsights(id, d)).catch(() => null);
+  if (cached) report.insights = cached;
+  if (d) report.title = `${report.title} · last ${d} days`;
+  return report;
 }
 
 // ─── export ─────────────────────────────────────────────────────────────────
@@ -798,6 +868,13 @@ export function reportMarkdown(r: ReportData): string {
     `_${r.tagline} · generated ${new Date(r.generatedAt).toLocaleString("en-US", { hour12: false })} on ${os.hostname()}_`,
     "",
   ];
+  if (r.insights) {
+    lines.push("## Insights", "", `**${r.insights.headline}**`, "");
+    for (const i of r.insights.insights) lines.push(`- ${i}`);
+    if (r.insights.watch.length) lines.push("", "**Watch:**", "", ...r.insights.watch.map((w) => `- ${w}`));
+    if (r.insights.next.length) lines.push("", "**Next steps:**", "", ...r.insights.next.map((w) => `- ${w}`));
+    lines.push("", `_Written by ${r.insights.model} from this report's data._`, "");
+  }
   if (r.kpis.length) {
     lines.push("| " + r.kpis.map((k) => k.label).join(" | ") + " |");
     lines.push("| " + r.kpis.map(() => "---").join(" | ") + " |");
