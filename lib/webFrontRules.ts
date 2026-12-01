@@ -28,6 +28,7 @@ const NO_ACTIONS: [string, string, string, string][] = [
   ["/api/work", "action", "levelup-connect", "it takes a key"],
   ["/api/hub/sessions", "action", "open", "it opens a window on the machine itself"],
   ["/api/health", "action", "admin-fix", "Windows asks for approval on the machine itself"],
+  ["/api/machine-backup", "action", "restore", "it adds skills and sessions to the machine itself"],
 ];
 
 const under = (p: string, base: string) => p === base || p.startsWith(`${base}/`);

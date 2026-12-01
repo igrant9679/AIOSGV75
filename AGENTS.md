@@ -698,6 +698,33 @@ pm: it works in Claude Code's
     can't see its own wrong clock from heartbeats, only the others "behind". Sign-ins stay manual (they are the
     owner's accounts).
 
+64. **A fleet-wide question needs a fleet-wide source, filtered where the data is.** Asked on the Hub for "an inventory
+    of all the chats/sessions, across all of the machines, that have been dormant for 6 months" (2026-11-30), Daedalus
+    said it couldn't: every read was cut at 20,000 characters, the shared session copies hold each machine's newest 500,
+    this machine's own sessions were in none of them, and nothing filtered by date. GET /api/inventory (lib/inventory.ts,
+    pure parts lib/inventoryRules.ts, scripts/test-inventory.mjs) asks every online machine for its FULL list over the
+    LAN (its own /api/inventory?local=1 through the peer read door), filters there (idle / active / before / after,
+    machine, tool, words), falls back to the shared copy only for a machine it can't ask and says so in `coverage`, adds
+    the vault's chats, and returns counts plus compact rows. commandFleet is told to use it for any session / chat
+    question; its reads are cut at 45,000 characters each and 90,000 together, and the cut says it is Mission Control's
+    (rule 18). The Hub asks with `screen: true`: Markdown lists up to 60 items instead of four spoken sentences.
+
+65. **Each machine backs up its own sessions, Claude data and skills; sign-ins never travel.** The owner asked for it
+    (2026-11-30). lib/machineBackup.ts (pure parts lib/machineBackupRules.ts, scripts/test-machine-backup.mjs): one
+    setting in the vault (Cluster/machine-backup.json: folder relative to the vault root, inside the synced library like
+    Project outputs; hour; categories; per-file cap), each machine copying into <folder>/<its label>/ in its OWN copy,
+    so a network's backups stay in its own library. Categories: Claude Code projects (transcripts + memory) and prompt
+    history; setup (settings and ~/.claude.json written REDACTED: env / headers / key-named / key-looking values
+    blanked, account and project history dropped); skills (~/.claude, ~/.codex, ~/.agents); the Claude app's Code and
+    Cowork sessions (its data folder differs per install: %LOCALAPPDATA%\Claude-Data\claude_*, %APPDATA%\Claude, the
+    MSIX package; caches and the 13 GB vm_bundles skipped); Codex (sessions, index, config.toml redacted, no sqlite,
+    no auth.json); Daedalus data/*.json minus key files and any file `secretIn` flags. Never copied by name: credential,
+    token, cookie, key and .env files. Only new or changed files (size / mtime, kept on the copy); nothing in the backup
+    is deleted. Only the scheduler's instance runs it (rule 1): nightly after the hour, or a request file left by
+    "Back up now"; POST /peer/machine-backup asks another machine (answer access is enough: it only copies its own files;
+    logged, kind "backup"). Restore copies only files a machine doesn't have, never over one, at the machine only
+    (refused through the web front: it adds skills). Transcripts are copied as they are, so the folder must stay private.
+
 ## Dev cycle (production server auto-starts at login)
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

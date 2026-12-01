@@ -53,7 +53,7 @@ export function outputsFolderHere(c = readOutputs()): string | null {
 }
 
 /** The synced library on this machine: the folder that holds the vault, a few levels up (stop at the drive or home). */
-function libraryRoot(): string {
+export function libraryRoot(): string {
   // the vault is <library>\…\<vault>; the library is the highest ancestor that is not a drive root or the home folder
   let p = path.resolve(vaultInfo().root);
   let best = p;

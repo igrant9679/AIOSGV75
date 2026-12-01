@@ -92,6 +92,8 @@ export function startScheduler(): void {
   setInterval(() => void peekTick().catch((e: Error) => console.error(`[mission-control] network peek: ${e.message}`)), 2_000);
   // after every install or update: the Daedalus panel in the Claude app (lib/machineUpkeep.ts), once per build
   setTimeout(() => void import("./machineUpkeep").then((m) => m.upkeepTick()).catch((e: Error) => console.error(`[mission-control] upkeep: ${e.message}`)), 90_000);
+  // Machine backup (rule 65): this machine's sessions, Claude data and skills, nightly after the owner's hour or when asked
+  setInterval(() => void import("./machineBackup").then((m) => m.backupTick()).catch((e: Error) => console.error(`[mission-control] machine backup: ${e.message}`)), 30_000);
   // Vault backup (rule 61): nightly, from the first machine that is on and signed in to GitHub as the repository's owner
   setTimeout(() => void vaultBackupTick().catch(() => {}), 90_000);
   setInterval(() => void vaultBackupTick().catch((e: Error) => console.error(`[mission-control] vault backup: ${e.message}`)), 30 * 60_000);

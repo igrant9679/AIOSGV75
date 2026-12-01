@@ -9,7 +9,7 @@ export const maxDuration = 300;
  * Talos (OpenClaw on Telegram) controls Mission Control, rule 47 (lib/talos.ts):
  * GET  ?what=guide | manual | snapshot | cards | settings
  * POST { op: "ask", question }                                   a plain answer about the fleet
- * POST { op: "command", text, history? }                         any request in plain words → { say } or { say, card } (JARVIS)
+ * POST { op: "command", text, history?, screen? }                any request in plain words (screen: Markdown lists allowed) → { say } or { say, card } (JARVIS)
  * POST { op: "get", path, host? }                                read any GET endpoint (here or on another machine)
  * POST { op: "act", method, path, body?, host?, summary }        → a confirm card for the owner (nothing runs yet)
  * POST { op: "confirm", id, reply }                              the owner's reply: yes runs it once, anything else cancels
@@ -41,7 +41,7 @@ export async function POST(req: Request) {
       case "ask":
         return Response.json(await askFleet(String(b.question ?? "")));
       case "command":
-        return Response.json(await commandFleet(String(b.text ?? ""), Array.isArray(b.history) ? (b.history as { who: string; text: string }[]) : []));
+        return Response.json(await commandFleet(String(b.text ?? ""), Array.isArray(b.history) ? (b.history as { who: string; text: string }[]) : [], undefined, b.screen === true));
       case "get":
         return Response.json({ data: await talosGet(b.path, b.host) });
       case "act": {

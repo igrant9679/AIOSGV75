@@ -259,6 +259,19 @@ async function routes(): Promise<Record<string, Handler>> {
       void (await import("./outputsBackfill")).backfillOutputs(days).catch(() => {});
       return { started: true };
     },
+    // Machine backup (rule 65): another machine asks this one to back itself up now. Names nothing: this machine
+    // copies its own files into its own copy of the backup folder. Copies only, so "answer" access is enough.
+    "POST /peer/machine-backup": async (_q, _body, from) => {
+      const s = await gate();
+      const entry = { id: `backup-${Date.now().toString(36)}`, dir: "in" as const, host: os.hostname(), hostLabel: cfg.label || os.hostname(), from: from || "unknown", kind: "backup" as const, via: "lan" as const, what: "Back up this machine now" };
+      if (s.remoteReplies === "off") {
+        await logRemote({ ...entry, outcome: "refused", reason: "this machine doesn't answer the fleet" });
+        throw Object.assign(new Error(`${cfg.label || os.hostname()} doesn't answer your other machines.`), { status: 403 });
+      }
+      await (await import("./machineBackup")).requestBackup(from || "another machine");
+      await logRemote({ ...entry, outcome: "accepted" });
+      return { started: true };
+    },
     "GET /peer/github-report": async () => {
       await gate();
       return { report: await (await import("./githubReport")).readGithubReport() };

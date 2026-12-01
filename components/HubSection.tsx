@@ -157,7 +157,7 @@ export default function HubSection() {
     const history = turns.slice(-6).map((t) => ({ who: t.who === "you" ? "owner" : "mission control", text: t.text, role: t.who === "you" ? "user" : "assistant", content: t.text }));
     try {
       if (route === "fleet") {
-        const r = await post("/api/talos", { op: "command", text: q, history });
+        const r = await post("/api/talos", { op: "command", text: q, history, screen: true });
         push({ who: "mc", text: r.error ? `I couldn't do that: ${r.error}` : (r.say ?? ""), via: product, card: r.card });
       } else if (route === "chat") {
         const r = await post("/api/auto", { prompt: q, history: history.map((h) => ({ role: h.role, content: h.content })), agent: engine });
