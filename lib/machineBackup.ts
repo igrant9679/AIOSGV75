@@ -284,6 +284,32 @@ async function pruneEmpty(dir: string, top = false): Promise<boolean> {
   return empty;
 }
 
+// ─── online-only ───
+
+/**
+ * The backup folder lives in a library each machine keeps "always on this device" (the vault's), so every machine was
+ * downloading every other machine's backup in full: 16,000 files and 4.8 GB queued on Raider18 the morning after the
+ * first nightly run, with the vault's heartbeats stuck behind them (2026-12-01). On Windows the folder is marked
+ * online-only (Files On-Demand: attrib +U -P), so the files stay in SharePoint and a machine downloads one only when it
+ * is opened (Restore). This machine's own copies are freed once uploaded; size and time are still readable, so the
+ * nightly "only changed files" check doesn't download anything. Hourly and after each run.
+ */
+let onlineOnlyAt = 0;
+async function keepOnlineOnly(root: string, force = false): Promise<void> {
+  if (process.platform !== "win32" || (!force && Date.now() - onlineOnlyAt < 3600_000)) return;
+  onlineOnlyAt = Date.now();
+  const { spawn } = await import("child_process");
+  const run = (args: string[]) =>
+    new Promise<void>((resolve) => {
+      const c = spawn("attrib.exe", args, { windowsHide: true, stdio: "ignore" });
+      const t = setTimeout(() => c.kill(), 10 * 60_000);
+      c.on("close", () => (clearTimeout(t), resolve()));
+      c.on("error", () => (clearTimeout(t), resolve()));
+    });
+  await run(["+U", "-P", root]);
+  await run(["+U", "-P", path.join(root, "*"), "/S", "/D"]);
+}
+
 // ─── running ───
 
 let running = false;
@@ -418,6 +444,7 @@ export async function runBackup(requestedBy = "schedule"): Promise<BackupState> 
     st.finishedAt = Date.now();
     await writeJson(STATE, st);
     await publishStatus(label, st, requestedBy).catch(() => {});
+    await keepOnlineOnly(root, true).catch(() => {});
   }
   return st;
 }
@@ -478,6 +505,8 @@ export async function backupTick(): Promise<void> {
   }
   const cfg = readBackupConfig();
   if (!cfg) return;
+  const here = backupFolderHere(cfg);
+  if (here && fs.existsSync(here)) await keepOnlineOnly(here).catch(() => {});
   if (backupDue({ enabled: cfg.enabled, off: backupOffHere(), hour: cfg.hour, now: new Date(), lastDay: readState().lastDay, running })) await runBackup("schedule");
 }
 

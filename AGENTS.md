@@ -732,6 +732,9 @@ pm: it works in Claude Code's
     200-character project name in three ids; 2026-12-01): `shortRel` keeps a path inside a machine's folder to MAX_REL (180)
     characters by shortening its longest names (first 12 characters + ~ + a hash), the same way each time; long-paths.json in
     the machine's folder maps them back for Restore, and a run first moves files an older version wrote under long paths.
+    The library is kept "always on this device" for the vault, so every machine downloaded every other machine's backup in
+    full (16,000 files, 4.8 GB queued on Raider18 after the first night, the vault's heartbeats stuck behind them): on
+    Windows the backup folder is marked online-only (`attrib +U -P`, `keepOnlineOnly`, hourly and after each run).
 
 ## Dev cycle (production server auto-starts at login)
 
