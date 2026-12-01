@@ -137,7 +137,8 @@ export function oneDriveState(): OneDriveState | null {
 
 function psJson(cmd: string): Promise<unknown> {
   return new Promise((resolve) => {
-    const p = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", cmd], { windowsHide: true });
+    // -EncodedCommand: passed through -Command, the backslashes in the registry path were lost on the way
+    const p = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(cmd, "utf16le").toString("base64")], { windowsHide: true });
     let out = "";
     p.stdout.on("data", (d) => (out += d));
     const t = setTimeout(() => p.kill(), 30_000);
@@ -160,9 +161,9 @@ export async function oneDriveTick(): Promise<void> {
   const { vaultInfo } = await import("./vault");
   const root = path.resolve(vaultInfo().root).toLowerCase();
   const j = (await psJson(
-    "$a=@(Get-ChildItem HKCU:\Software\Microsoft\OneDrive\Accounts -ErrorAction SilentlyContinue | % { $p=Get-ItemProperty $_.PSPath; [pscustomobject]@{id=$_.PSChildName;name=$p.DisplayName;folder=$p.UserFolder} } | ? { $_.folder });" +
+    "$a=@(Get-ChildItem HKCU:/Software/Microsoft/OneDrive/Accounts -ErrorAction SilentlyContinue | % { $p=Get-ItemProperty $_.PSPath; [pscustomobject]@{id=$_.PSChildName;name=$p.DisplayName;folder=$p.UserFolder} } | ? { $_.folder });" +
       "$c=@(Get-CimInstance Win32_Process -Filter \"Name='OneDrive.exe'\" | % { $_.CommandLine });" +
-      "$x=(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\OneDrive' -ErrorAction SilentlyContinue).OneDriveTrigger;" +
+      "$x=(Get-ItemProperty 'HKLM:/SOFTWARE/Microsoft/OneDrive' -ErrorAction SilentlyContinue).OneDriveTrigger;" +
       "[pscustomobject]@{accounts=$a;cmds=$c;exe=$x} | ConvertTo-Json -Depth 4 -Compress",
   )) as { accounts?: { id: string; name?: string; folder: string }[] | { id: string; name?: string; folder: string }; cmds?: string[] | string; exe?: string } | null;
   if (!j) return;
