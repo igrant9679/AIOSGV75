@@ -162,9 +162,30 @@ export function needsNote(r: IndexRow, now: number, idleMinutes: number, backgro
   return r.updatedAt > r.note.forUpdatedAt && r.userTurns - r.note.turns >= 2;
 }
 
-/** The sessions to note next: the most recent first, so recent work is findable soonest; older ones fill in over days. */
+/**
+ * The sessions to note next: real conversations (two or more prompts) before one-line runs, each the most recent first,
+ * so recent work is findable soonest; older ones fill in over days. (The first run spent its first three notes on
+ * one-line test jobs.)
+ */
 export function pickForNotes(rows: IndexRow[], now: number, idleMinutes: number, background: (origin?: string) => boolean, limit: number): IndexRow[] {
-  return rows.filter((r) => !r.goneAt && needsNote(r, now, idleMinutes, background)).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, Math.max(0, limit));
+  const weight = (r: IndexRow) => (r.userTurns >= 2 ? 0 : 1);
+  return rows
+    .filter((r) => !r.goneAt && needsNote(r, now, idleMinutes, background))
+    .sort((a, b) => weight(a) - weight(b) || b.updatedAt - a.updatedAt)
+    .slice(0, Math.max(0, limit));
+}
+
+/** A session this short is recorded as it is, without asking a model: one prompt and a short reply. */
+export const PLAIN_MAX_CHARS = 1_200;
+
+/** The note's words for a very short session (one prompt, little text), or null when it needs the model. */
+export function plainNote(turns: NoteTurn[], clean: (s: string) => string): Pick<SessionNote, "summary" | "done" | "open" | "outcome" | "topics"> | null {
+  const asks = turns.filter((t) => t.role === "user");
+  const total = turns.reduce((n, t) => n + t.text.length, 0);
+  if (asks.length !== 1 || total > PLAIN_MAX_CHARS) return null;
+  const one = (t: string, n: number) => clean(t).replace(/\s+/g, " ").trim().slice(0, n);
+  const reply = turns.filter((t) => t.role === "assistant").map((t) => t.text).join(" ");
+  return { summary: `Asked: ${one(asks[0].text, 300)}${reply ? ` Reply: ${one(reply, 400)}` : " (no reply)"}`, done: [], open: [], outcome: reply ? "done" : "unknown", topics: [] };
 }
 
 /** Today's count (by local day) and whether another note fits under the cap. */

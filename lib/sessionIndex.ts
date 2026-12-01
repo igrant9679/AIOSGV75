@@ -15,6 +15,7 @@ import {
   overlayBackupNotes,
   parseNoteReply,
   partName,
+  plainNote,
   pickForNotes,
   renderMonth,
   rowFrom,
@@ -347,11 +348,14 @@ const day = (t: number) => (t > 0 ? new Date(t).toISOString().slice(0, 16).repla
  * Ask Claude (no tools) for a session's note. `turns` are the conversation without tool traffic; the rest is what the
  * transcript showed. Returns the note, or why not.
  */
-async function writeNote(row: IndexRow, machine: string, turns: { role: "user" | "assistant"; text: string }[], extra: { files: string[]; commits: string[]; links: string[] }, settings: NotesSettings, source: SessionNote["source"], by?: string): Promise<{ note?: SessionNote; error?: string; limited?: boolean; signedOut?: boolean }> {
+async function writeNote(row: IndexRow, machine: string, turns: { role: "user" | "assistant"; text: string }[], extra: { files: string[]; commits: string[]; links: string[] }, settings: NotesSettings, source: SessionNote["source"], by?: string): Promise<{ note?: SessionNote; plain?: boolean; error?: string; limited?: boolean; signedOut?: boolean }> {
   const { redactSecrets } = await import("./sessionDigest");
   const { secretIn } = await import("./vaultBackupRules");
   const clean = (t: string) => redactSecrets(t);
   if (!turns.some((t) => t.role === "user")) return { error: "no prompts in the session" };
+  // one prompt and a short reply: recorded as it is, no model (saves the allowance for real sessions)
+  const plain = plainNote(turns, clean);
+  if (plain) return { note: { at: Date.now(), forUpdatedAt: row.updatedAt, turns: row.userTurns, ...plain, files: extra.files.map(clean), commits: extra.commits.map(clean), links: extra.links, model: "none (short session, recorded as it is)", source, ...(by ? { by } : {}) }, plain: true };
   const transcript = transcriptText(turns.map((t) => ({ role: t.role, text: clean(t.text) })));
   const prompt = notePrompt({ title: row.title, project: row.project, folder: row.folder, machine, tool: row.tool, started: day(row.startedAt), last: day(row.updatedAt), prompts: row.userTurns, files: extra.files, commits: extra.commits }, transcript);
   const { claudeNoTools, extractJson } = await import("./githubReport");
@@ -406,7 +410,7 @@ async function notesPass(): Promise<void> {
   const { launchSurface } = await import("./launchSurface");
   const background = (o?: string) => launchSurface(o) === "background";
   const mine = await readIndex(os.hostname(), false);
-  const next = mine ? pickForNotes(Object.values(mine.rows), now, settings.idleMinutes, background, 1)[0] : undefined;
+  const queue = mine ? pickForNotes(Object.values(mine.rows), now, settings.idleMinutes, background, 10) : [];
 
   const count = (s: NotesState) => ({ ...s, day: today, count: (s.day === today ? s.count ?? 0 : 0) + 1 });
   const fail = (r: { error?: string; limited?: boolean; signedOut?: boolean }) => {
@@ -414,12 +418,13 @@ async function notesPass(): Promise<void> {
     writeState({ ...s, lastError: r.error, ...(r.limited ? { pausedUntil: Date.now() + 60 * 60_000, pausedWhy: "Claude's usage limit" } : r.signedOut ? { pausedUntil: Date.now() + 6 * 60 * 60_000, pausedWhy: "Claude isn't signed in here" } : {}) });
   };
 
-  if (next) {
+  // short sessions are recorded without a model and don't count; the first one that needs the model ends the pass
+  for (const next of queue) {
     const { turnsOf } = await import("./sessionDigest");
     const turns = await turnsOf({ key: next.key, id: next.id, tool: next.tool as SessionSummary["tool"] }).catch(() => null);
     if (!turns) {
       await setNote(next.key, next.startedAt, label, null, "its conversation couldn't be read");
-      return;
+      continue;
     }
     let extra = { files: [] as string[], commits: [] as string[] };
     if (next.tool === "claude") {
@@ -430,6 +435,7 @@ async function notesPass(): Promise<void> {
     const r = await writeNote(next, label, turns, { ...extra, links: await linksFor(next.key) }, settings, "machine");
     if (r.note) {
       await setNote(next.key, next.startedAt, label, r.note);
+      if (r.plain) continue;
       writeState({ ...count(readState()), lastAt: Date.now(), lastTitle: next.title.slice(0, 120), lastError: undefined });
     } else {
       // a limit or sign-out is the machine's problem, not the session's: don't mark the session
@@ -438,6 +444,7 @@ async function notesPass(): Promise<void> {
     }
     return;
   }
+  if (queue.length) return;
   await backupPass(settings, label, today, background);
 }
 
