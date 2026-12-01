@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "1 December 2026",
-  version: "3.40",
+  version: "3.41",
 };
 
 const SUMMARY = [
@@ -50,6 +50,7 @@ const SECTIONS = [
   {
     title: "Memory check everywhere a local model loads; OneDrive kept running; backup paths (1 Dec)",
     items: [
+      { name: "Telegram standby on WINAI5", date: "1 Dec", what: "WINAI5 is the Telegram standby: if Legion7 goes quiet for 10 minutes, WINAI5 starts its own Talos and answers on Telegram, and hands back as soon as Legion7 returns. The standby no longer judges from heartbeat files alone: a Legion7 that still answers on the network counts as alive, and a standby whose own OneDrive has stopped (so every heartbeat looks old) doesn't take over, so two machines never answer the bot at once." },
       { name: "OneDrive is started again when it stops", date: "1 Dec", what: "On Raider18 the OneDrive client for LSI Media stopped at 20:58 on 30 November, as the first machine backup was uploading, while the CommunityForce and personal ones kept running. For eleven hours nothing synced, so every machine saw the others as stale, and Idris-2-16gb couldn't see the network. Each machine now checks every five minutes that the OneDrive client for the vault's library is running and starts it if not (at most every 30 minutes); Health says when it had to." },
       { name: "Machine backup: no more 'path is too long'", date: "1 Dec", what: "The Claude app's Cowork folders nest very long names, so 145 backed-up files were over SharePoint's path limit and OneDrive showed an error on every machine (seen on IdrisArea51). Long names in the backup are now shortened, the same way every time; long-paths.json in each machine's folder lists their real paths, and Restore puts them back. Raider18's backup was fixed in place." },
       { name: "Backups stay in SharePoint, not on every machine", date: "1 Dec", what: "The library that holds the vault is kept on every machine, so after the first night each machine was downloading every other machine's backup (16,000 files and 4.8 GB queued on Raider18), and the vault's status files waited behind them. The Machine Backups folder is now online-only on every machine: the files stay in SharePoint and come down only when opened, for example by Restore." },
@@ -220,6 +221,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "1 Dec 2026", change: "3.41: WINAI5 is the Telegram standby for Legion7; the standby takes over only when Legion7 is really gone." },
   { date: "1 Dec 2026", change: "3.40: OneDrive for the vault's library is started again when it stops (it had stopped on Raider18 for eleven hours, so every machine looked stale); machine backup paths stay within SharePoint's limit." },
   { date: "1 Dec 2026", change: "3.39: Chats, Auto, missions and schedules load a local model only when it fits in memory; WanGP off on Raider18; the old crash-dump setting removed." },
   { date: "30 Nov 2026", change: "3.38: The Hub answers session and chat questions across every machine (a full inventory, filtered by date, machine, tool and words); each machine backs up its sessions, Claude data and skills nightly into one synced folder, with Restore." },

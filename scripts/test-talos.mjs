@@ -72,6 +72,12 @@ t("failover: takes over only after the primary is quiet long enough, hands back 
   assert.equal(F.failoverDecision({ ...base, enabled: false, primaryAgeMin: 60 }), "none");
   assert.equal(F.failoverDecision({ ...base, enabled: false, active: true }), "stop");
   assert.equal(F.failoverDecision({ ...base, isPrimary: true, primaryAgeMin: 60 }), "none"); // never on the primary itself
+  const now = 1_000_000_000;
+  assert.equal(F.primaryAgeMinutes({ ts: now - 20 * 60000, now }), 20);
+  assert.equal(F.primaryAgeMinutes({ online: true, ts: now - 20 * 60000, now }), 0); // answering on the LAN: alive
+  assert.equal(F.primaryAgeMinutes({ ts: now - 20 * 60000, selfSyncStalled: true, now }), null); // my OneDrive stopped: unknown
+  assert.equal(F.primaryAgeMinutes({ online: true, selfSyncStalled: true, now }), 0);
+  assert.equal(F.primaryAgeMinutes({ now }), null);
 });
 
 const S = await imp("fleetSnapshot.ts");

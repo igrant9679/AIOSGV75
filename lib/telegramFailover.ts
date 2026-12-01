@@ -30,6 +30,15 @@ export function failoverDecision(o: { enabled: boolean; active: boolean; primary
   return "none";
 }
 
+/** Minutes since the primary was last heard from, or null when it can't be known. A primary answering on the
+ *  LAN is alive even when its heartbeat file is old (its OneDrive stopped: rule 56), and a standby whose OWN
+ *  OneDrive has stopped sees every heartbeat go old, so it must not judge from them (WINAI5, 2026-12-01). */
+export function primaryAgeMinutes(o: { online?: boolean; ts?: number; selfSyncStalled?: boolean; now: number }): number | null {
+  if (o.online) return 0;
+  if (o.selfSyncStalled) return null;
+  return o.ts ? (o.now - o.ts) / 60000 : null;
+}
+
 export function readFailoverState(): FailoverState {
   try {
     return JSON.parse(fs.readFileSync(STATE, "utf8"));
@@ -44,7 +53,9 @@ function writeState(s: FailoverState) {
 
 function openclaw(args: string[]): Promise<{ ok: boolean; out: string }> {
   return new Promise((resolve) => {
-    const cmd = process.env.OPENCLAW_CMD || "openclaw";
+    // npm's global folder may not be on the server's PATH when OpenClaw was installed after it started
+    const npmShim = process.platform === "win32" && process.env.APPDATA ? path.join(process.env.APPDATA, "npm", "openclaw.cmd") : "";
+    const cmd = process.env.OPENCLAW_CMD || (npmShim && fs.existsSync(npmShim) ? `"${npmShim}"` : "openclaw");
     const p = spawn(cmd, args, { shell: process.platform === "win32", windowsHide: true });
     let out = "";
     p.stdout?.on("data", (d) => (out += d));
@@ -70,7 +81,7 @@ export async function failoverTick(): Promise<void> {
   const st: Any = await clusterStatus().catch(() => null);
   const primary = st?.nodes?.find((n: Any) => n.host === s.primaryHost || n.label === s.primaryHost);
   const isPrimary = !!primary && primary.host === os.hostname();
-  const primaryAgeMin = primary?.ts ? (Date.now() - primary.ts) / 60000 : null;
+  const primaryAgeMin = primary ? primaryAgeMinutes({ online: primary.online, ts: primary.ts, selfSyncStalled: st?.selfSyncStalled, now: Date.now() }) : null;
   const d = failoverDecision({ enabled: s.enabled && !!primary, active: state.active, primaryAgeMin, minutes: s.minutes, isPrimary });
   if (d === "none") return;
   const { sendTelegram } = await import("./telegram");

@@ -458,7 +458,11 @@ pm: it works in Claude Code's
     lib/talosNotify.ts (`talosNotifyTick`, master only, each event once, quiet hours held for the digest,
     approvals/health left to their existing alerts). Failover: lib/telegramFailover.ts (a standby starts its
     OpenClaw gateway only after the primary's heartbeat is `minutes` old, stops it as soon as it returns;
-    never on the primary; the standby must be prepared by the owner with its gateway stopped). Settings:
+    never on the primary; the standby must be prepared by the owner with its gateway stopped). The primary's age is
+    `primaryAgeMinutes`: a primary answering on the LAN is alive whatever its heartbeat says, and a standby whose own
+    OneDrive stopped (`selfSyncStalled`) can't judge, so it does nothing (2026-12-01: WINAI5, the standby, had a stalled
+    OneDrive and saw Legion7 as 14 hours quiet). Standby: WINAI5 (OpenClaw 2026.7.1, task "OpenClaw Gateway" with its
+    logon trigger off so `gateway start` still works). Settings:
     data/talos.json. Pure parts tested: scripts/test-talos.mjs. Talos learns all this from
     ~/.openclaw/workspace/TOOLS.md on the Telegram machine ("Mission Control: full control").
     JARVIS (/jarvis) has the same control: `op: "command"` (`commandFleet`) turns any request in plain words into
