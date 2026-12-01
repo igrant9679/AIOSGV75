@@ -66,4 +66,16 @@ assert.equal(s.rows[0][4], "t0", "oldest first");
 assert.equal(s.columns[5], "lastActive");
 assert.match(R.describeQuery(dormant), /last active before 2026-05-30/);
 
+// notes (rule 66): words across title, project and note, every one; open=1; the note and "gone" in the rows
+const noted = row({ title: "Backup fix", summary: "Cleared the OneDrive path error on WIN-AI3", open: ["check Area51"], gone: true });
+assert.equal(R.rowMatches(noted, R.parseInventoryQuery(new URLSearchParams("q=onedrive area51"), now)), true);
+assert.equal(R.rowMatches(noted, R.parseInventoryQuery(new URLSearchParams("q=onedrive qlik"), now)), false);
+assert.equal(R.rowMatches(row(), R.parseInventoryQuery(new URLSearchParams("open=1"), now)), false);
+assert.equal(R.rowMatches(noted, R.parseInventoryQuery(new URLSearchParams("open=1"), now)), true);
+assert.match(R.queryParams(R.parseInventoryQuery(new URLSearchParams("open=1"), now)), /open=1/, "passed on to the machines asked");
+const ns = R.summarize([noted], { ...R.parseInventoryQuery(new URLSearchParams(""), now) });
+assert.deepEqual(ns.columns.slice(-2), ["summary", "open"]);
+assert.match(ns.rows[0][4], /no longer on the machine/);
+assert.equal(ns.rows[0][9], "check Area51");
+
 console.log("inventory rules: all passed");

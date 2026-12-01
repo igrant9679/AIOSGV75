@@ -18,6 +18,13 @@ const cases = [
   ["Refactor the login component to use the new API", "agent"],
   ["Add a dark mode toggle to the settings page", "agent"],
   ["Explain how photosynthesis works", "chat"],
+  // past work and picking it up again: the session notes (rule 66)
+  ["What did we do about OneDrive last week?", "fleet"],
+  ["Where did I leave off on the LevelUp app?", "fleet"],
+  ["What's still open from yesterday?", "fleet"],
+  ["Continue my work on the Velocity deck", "fleet"],
+  ["Start a Claude session on Legion7 in the levelup repo", "fleet"],
+  ["What did Shakespeare write about love?", "chat"],
 ];
 let n = 0;
 for (const [text, want] of cases) {

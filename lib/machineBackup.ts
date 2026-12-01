@@ -555,6 +555,34 @@ export async function restoreFrom(fromLabel: string, cats: CategoryId[]): Promis
   await writeJson(STATE, { ...readState(), restore: st.restore });
 }
 
+/**
+ * A Claude Code session's transcript in a machine's backup (claude-code/projects/<project>/<id>.jsonl), found through
+ * long-paths.json when its path was shortened. For reading a session, or writing its note, while that machine is off
+ * (rule 66). The backup folder is online-only, so opening the file downloads just that one.
+ */
+export function backupTranscriptFile(label: string, sessionId: string): string | null {
+  const root = backupFolderHere();
+  if (!root || !/^[\w-]{8,80}$/.test(sessionId)) return null;
+  const dir = path.join(root, machineFolder(label));
+  const want = `/${sessionId}.jsonl`;
+  for (const [stored, orig] of Object.entries(readJson<Record<string, string>>(path.join(dir, LONG_MAP), {}))) {
+    if (orig.startsWith("claude-code/projects/") && orig.endsWith(want)) {
+      const f = path.join(dir, ...stored.split("/"));
+      if (fs.existsSync(f)) return f;
+    }
+  }
+  const projects = path.join(dir, "claude-code", "projects");
+  try {
+    for (const d of fs.readdirSync(projects)) {
+      const f = path.join(projects, d, `${sessionId}.jsonl`);
+      if (fs.existsSync(f)) return f;
+    }
+  } catch {
+    /* no backup of that machine's Claude Code sessions here */
+  }
+  return null;
+}
+
 /** The machines that have a backup in the folder (as this machine sees it). */
 export async function backedUpMachines(): Promise<string[]> {
   const root = backupFolderHere();

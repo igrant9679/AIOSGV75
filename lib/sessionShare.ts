@@ -72,6 +72,8 @@ export interface SharedSessionsFile {
    * none, or a version that doesn't take "local" jobs, so runs never send it one.
    */
   localModel?: SharedLocalModel;
+  /** it keeps the complete session record and notes (SESSION_INDEX) */
+  sessionIndex?: number;
 }
 
 /** A machine's local model as others see it: name, size, and whether it can be loaded there now. */
@@ -82,6 +84,9 @@ export interface SharedLocalModel {
   /** false = that machine hasn't the free memory to load it right now (lib/localModel.ts localModelFits) */
   fits?: boolean;
 }
+
+/** It keeps the complete session record and notes in the vault (lib/sessionIndex.ts, rule 66); missing = an older version, named as needing an update. */
+export const SESSION_INDEX = 1;
 
 /** Version of "send when free": a reply with whenFree waits on the target instead of running as a new branch. */
 export const QUEUE = 1;
@@ -108,7 +113,7 @@ export interface RemoteMachine {
 }
 
 /** What this machine can do for the others beyond its version: hold messages, and its ACP agents (names only). */
-const capabilityFields = async () => ({ queue: QUEUE, acpAgents: await acpAgentInfos().catch(() => [] as AcpAgentInfo[]), localModel: await sharedLocalModel().catch(() => undefined) });
+const capabilityFields = async () => ({ queue: QUEUE, sessionIndex: SESSION_INDEX, acpAgents: await acpAgentInfos().catch(() => [] as AcpAgentInfo[]), localModel: await sharedLocalModel().catch(() => undefined) });
 
 /** The local model this machine runs for other machines' "local" jobs: its preferred one, if running. */
 async function sharedLocalModel(): Promise<SharedLocalModel | undefined> {
@@ -268,6 +273,8 @@ export function shareNow(): Promise<ShareResult> {
     }
 
     const digests = settings.conversations ? await publishDigests(local, label).catch(() => 0) : 0;
+    // the complete record of every session, kept in the vault (rule 66): no cap, and kept after a session is deleted
+    await import("./sessionIndex").then((m) => m.publishIndex(local, label, true)).catch(() => 0);
     const memoryFiles = settings.toolMemory ? await mirrorToolMemory(label).catch(() => 0) : 0;
     const result: ShareResult = { on: true, summaries, digests, memoryFiles, at: Date.now() };
     await fsp.writeFile(STATE_FILE, JSON.stringify(result), "utf8").catch(() => {});

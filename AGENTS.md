@@ -466,7 +466,7 @@ pm: it works in Claude Code's
     data/talos.json. Pure parts tested: scripts/test-talos.mjs. Talos learns all this from
     ~/.openclaw/workspace/TOOLS.md on the Telegram machine ("Mission Control: full control").
     JARVIS (/jarvis) has the same control: `op: "command"` (`commandFleet`) turns any request in plain words into
-    an answer or ONE confirm card (Claude, tools off, over the snapshot + manual, up to 4 reads first); JARVIS
+    an answer or ONE confirm card (Claude, tools off, over the snapshot + manual, up to two rounds of 4 reads first); JARVIS
     reads the card out and a spoken or typed yes / no confirms or cancels it (anything else cancels it and is
     taken as a new request). Talos may use the same op instead of choosing endpoints itself.
 
@@ -746,6 +746,42 @@ pm: it works in Claude Code's
     Every run also removes EMPTY folders in the machine's backup (`pruneEmpty`): an older version left empty folders
     with over-long paths, and OneDrive showed a "path is too long" box for those too (WINAI5, 2026-12-01). POST
     /api/machine-backup {action:"run-all", host} asks just one machine.
+
+66. **The fleet remembers every session: a complete record per machine, and a note of each, written with no tools.**
+    The owner asked how to make the Fleet "much smarter about the sessions that have occurred" (2026-12-01) after a
+    session question came back with a 404 and "the vault copy is trimmed": a machine that was off or on older code gave
+    nothing, the shared copy holds each machine's newest 500 (MAX_SESSIONS) as titles only, and nothing knew what a
+    session did. lib/sessionIndex.ts (pure parts lib/sessionIndexRules.ts, scripts/test-session-index.mjs):
+    - The RECORD: each machine writes Agentic OS/Session Index/<host>/<YYYY-MM>.json (month the session started) with
+      every session, no cap, from each sharing pass (`publishIndex` in shareNow). A session gone from disk stays, marked
+      `goneAt`, and only when the session list was read in full. A month file that won't parse (mid-sync) is never
+      overwritten: that pass writes nothing. Writes go through one in-process lock (route instance + scheduler instance,
+      one process) and a retried rename (rule 24). Status is left out on purpose (it churns and says nothing later).
+    - NOTES: the scheduler instance's `notesTick` (every 2 min, one at a time) asks Claude with every tool off
+      (`claudeNoTools`, Haiku by default) for {summary, done, open, outcome, topics} from the conversation (turns
+      without tool traffic, redacted, opening + end within 24,000 characters, the cut said to be Mission Control's:
+      rule 18), plus the files it wrote and commits it made (read from the transcript, streamed) and the jobs that ran
+      in it. A session is noted once quiet `idleMinutes` (45) and again after 2+ more prompts; MC's own background runs
+      are skipped; a failure waits 6 h; a limit or missing sign-in pauses the machine, not the session. Held by the
+      fleet pause (rule 32), memory at MEM_WARN, and `perDay` (40 per machine); settings in vault
+      Cluster/session-notes.json (Fleet → Session notes, POST /api/session-index settings). Notes never come from a
+      local model (rule 23). Output is redacted and a note `secretIn` still flags is not kept.
+    - SEARCH: the notes are also Agentic OS/Session Notes/<label>/<YYYY-MM>.md (newest first; split into "part N"
+      files under 180 KB because vault search skips notes over 200 KB), with their own FOLDER_BUDGETS entry.
+      GET /api/session-index?q=… returns full notes from every machine's record; /api/inventory falls back to a
+      machine's record (source "session record", complete) before its 500-capped shared copy, matches words against
+      notes, takes open=1, and returns `needsUpdate` for machines whose summary lacks `sessionIndex` (SESSION_INDEX in
+      lib/sessionShare.ts, rule 25) instead of failing quietly.
+    - OFF MACHINES: the master notes a machine offline 6 h+ from its nightly backup (`backupTranscriptFile`, through
+      long-paths.json), into Session Index/<host>/from-backup.json + Session Notes/<label>/From backup.md, written by the
+      master only; the machine adopts those notes into its own record when it is back and removes both files.
+      /api/hub/conversation reads a session from the backup when there is no digest, and finds sessions that are only
+      in a record.
+    - THE HUB: Auto sends past-work phrasing ("what did we do…", "where did I leave off", "still open", "continue my…")
+      to Fleet (lib/hubRoute.ts `PAST`); commandFleet reads the notes in up to two rounds of 4 reads and answers in
+      detail, or proposes a card to START a session (POST /api/hub/sessions new, machine and folder from the record) or
+      CONTINUE one (reply with whenFree). Notes and the record go to the private vault backup on GitHub (rule 61), never
+      to this public repository; transcripts stay on the machine and in its SharePoint backup.
 
 ## Dev cycle (production server auto-starts at login)
 

@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "1 December 2026",
-  version: "3.43",
+  version: "3.44",
 };
 
 const SUMMARY = [
@@ -50,6 +50,7 @@ const SECTIONS = [
   {
     title: "Memory check everywhere a local model loads; OneDrive kept running; backup paths (1 Dec)",
     items: [
+      { name: "The Fleet remembers every session, and what it did", date: "1 Dec", what: "Asked about sessions, the Hub had answered with a 404 and 'the vault copy is trimmed': a machine that was off or on older code gave nothing, the shared list held only each machine's newest 500 sessions, and nothing knew what a session had actually done. Now every machine keeps a complete list of its sessions in the vault, kept even after a session is deleted, and writes a short note of each one once it has been quiet for 45 minutes: what was asked, what was done, what is still open, files and commits. Notes are written by Claude Haiku with no tools, at most 40 a day per machine, and never while the fleet is paused or Claude is at its limit. A machine that is off is noted from its nightly backup, and its sessions can be read from there. The notes are searchable, so the Hub's box answers 'what did we do about OneDrive last week?', 'what's still open?' or 'where did I leave off? continue that session', and can start or continue a session on the right machine and folder after your yes. A machine on an older version is named as needing an update. Fleet → Session notes shows the progress and has the on/off switch. The notes go to your private vault backup on GitHub, not to the public code repository." },
       { name: "A renamed PC no longer shows twice", date: "1 Dec", what: "CommunityForce's WIN-AI1 showed twice in Fleet → Versions: once live, and once offline as 'older Mission Control'. It was the same PC: its old heartbeat, from before it was renamed from its factory name, stayed in the vault. Each heartbeat carries its install's id, which a rename doesn't change, so a heartbeat with the same id as a newer one, and an hour or more older, is now read as a former name and left out; the PC itself deletes it within the hour. Two PCs that both keep writing under one id (a copied install) are still both shown." },
       { name: "Machine backup: empty folders with long paths removed", date: "1 Dec", what: "WINAI5 showed OneDrive's 'path is too long' box for an empty folder that last night's backup left behind (from before long names were shortened). Every backup run now removes empty folders in that machine's backup, so these go on the next run; a backup can now be asked of a single machine." },
       { name: "Telegram standby on WINAI5", date: "1 Dec", what: "WINAI5 is the Telegram standby: if Legion7 goes quiet for 10 minutes, WINAI5 starts its own Talos and answers on Telegram, and hands back as soon as Legion7 returns. The standby no longer judges from heartbeat files alone: a Legion7 that still answers on the network counts as alive, and a standby whose own OneDrive has stopped (so every heartbeat looks old) doesn't take over, so two machines never answer the bot at once." },
@@ -223,6 +224,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "1 Dec 2026", change: "3.44: Every session kept in a complete record with a note of what it did; the Hub answers from the notes and starts or continues sessions." },
   { date: "1 Dec 2026", change: "3.43: A renamed PC no longer shows twice in the Fleet (CommunityForce's WIN-AI1, old heartbeat under its factory name)." },
   { date: "1 Dec 2026", change: "3.42: Machine backups remove empty folders left with over-long paths (OneDrive's 'path is too long' on WINAI5)." },
   { date: "1 Dec 2026", change: "3.41: WINAI5 is the Telegram standby for Legion7; the standby takes over only when Legion7 is really gone." },

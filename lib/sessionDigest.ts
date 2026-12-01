@@ -267,7 +267,7 @@ export async function publishDigests(sessions: SessionSummary[], machine: string
  * A session's conversation as Markdown: built live from the session file when
  * it's on this machine, otherwise read from the digest its machine published.
  */
-export async function conversationFor(s: SessionSummary, machineLabel: string): Promise<{ markdown: string; source: "local" | "vault" } | null> {
+export async function conversationFor(s: SessionSummary, machineLabel: string): Promise<{ markdown: string; source: "local" | "vault" | "backup" } | null> {
   if (s.host === os.hostname()) {
     const turns = await turnsOf(s);
     if (turns) return { markdown: digestMarkdown(s, turns, machineLabel), source: "local" };
@@ -276,6 +276,12 @@ export async function conversationFor(s: SessionSummary, machineLabel: string): 
   for (const m of machines) {
     const hit = await findDigest(path.join(digestRoot(), m), s);
     if (hit) return { markdown: await fsp.readFile(hit, "utf8"), source: "vault" };
+  }
+  // no digest (conversations not shared there, or not written yet): its machine's nightly backup (rule 66)
+  if (s.tool === "claude") {
+    const file = await import("./machineBackup").then((m) => m.backupTranscriptFile(machineLabel, s.id)).catch(() => null);
+    const turns = file ? await readTurns(file, "claude").catch(() => null) : null;
+    if (turns?.length) return { markdown: digestMarkdown(s, turns, machineLabel), source: "backup" };
   }
   return null;
 }

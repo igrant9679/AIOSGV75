@@ -35,7 +35,7 @@ const REBUILD_MS = 120_000;
 const MAX_FILES = 3000;
 const MAX_FILE_BYTES = 200_000;
 /** Backstop only — the per-folder budgets below are what normally bound the index. */
-const MAX_PASSAGES = 9000;
+const MAX_PASSAGES = 11_500; // raised from 9000 when Session Notes joined (rule 66)
 const PASSAGE_CHARS = 600;
 /** Files the index will look at (stat only; it reads far fewer). */
 const MAX_INDEX_FILES = 25_000;
@@ -57,6 +57,8 @@ interface FolderBudget {
  */
 const FOLDER_BUDGETS: Record<string, FolderBudget> = {
   Sessions: { max: 2000, perFile: 24, pick: "ends" },
+  // a month of one machine's session notes (rule 66): newest first in the file, so "head" keeps the recent ones
+  "Session Notes": { max: 2500, perFile: 400, pick: "head" },
   "Tool Memory": { max: 1200, perFile: 24, pick: "head" },
   History: { max: 700, perFile: 12, pick: "head" },
   Missions: { max: 800, perFile: 10, pick: "tail" },
@@ -66,7 +68,7 @@ const DEFAULT_BUDGET: FolderBudget = { max: 700, perFile: 250, pick: "head" };
 /** The user's own notes, outside Agentic OS (per top-level folder). */
 const OWN_NOTES_BUDGET: FolderBudget = { max: 1500, perFile: 250, pick: "head" };
 /** Filled last, so the backstop can never starve the small folders. */
-const HEAVY_ORDER = ["Missions", "History", "Tool Memory", "Sessions"];
+const HEAVY_ORDER = ["Missions", "History", "Session Notes", "Tool Memory", "Sessions"];
 const SKIP_DIRS = new Set([".obsidian", ".trash", ".git"]);
 
 const STOP = new Set([

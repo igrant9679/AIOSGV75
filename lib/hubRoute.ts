@@ -8,12 +8,15 @@
 export type HubRoute = "fleet" | "agent" | "chat";
 
 const FLEET = /\b(fleet|machines?|computers?|sessions?|jobs?|runs?|schedules?|approv\w*|pause|resume|updat\w* (all|the|every)? ?(machines?|fleet)|level ?up|hand-?offs?|waiting on (me|you)|limits?|work tasks?|open tasks?|tasks? (on|across|assigned)|github|talos|jarvis|mission control|online|offline|legion7|raider18|area51|winai5|sabine|what('?s| is) running|status)\b/i;
-const DO = /^(please\s+)?(fix|build|implement|refactor|create|write|add|update|debug|test|review|rename|migrate|install|run|deploy|clean up|investigate|find out why|look into|audit|scaffold|generate)\b/i;
+/** questions about past work and picking it up again: answered from the session notes, or a card that continues a session (rule 66) */
+const PAST = /\b(what (did|have) (we|i|you) (do|done|work(ed)? on|fix(ed)?|change(d)?|decide(d)?)|worked on|left open|still open|unfinished|loose ends|where (did|do) (we|i) leave off|pick (it |this |that )?up (again|where)|carry on (with )?(the|my|that)|continue (the|my|that|our) (session|work|chat|conversation)|(last|this) week'?s? work)\b/i;
+const DO =/^(please\s+)?(fix|build|implement|refactor|create|write|add|update|debug|test|review|rename|migrate|install|run|deploy|clean up|investigate|find out why|look into|audit|scaffold|generate)\b/i;
 const CODE = /\b(repo(sitory)?|code(base)?|files?|folders?|bugs?|functions?|components?|pages?|scripts?|projects?|branch(es)?|commits?|tests?|builds?|api|endpoint|database|css|typescript|python|package|dependenc\w+|readme|pull request|pr)\b/i;
 
 export function hubRoute(text: string): { route: HubRoute; why: string } {
   const t = text.trim();
   if (!t) return { route: "chat", why: "" };
+  if (PAST.test(t)) return { route: "fleet", why: "it is about past sessions (their notes)" };
   if (DO.test(t) && CODE.test(t)) return { route: "agent", why: "it asks for work on code or files" };
   if (FLEET.test(t)) return { route: "fleet", why: "it is about your fleet or its work" };
   if (DO.test(t) && t.length > 160) return { route: "agent", why: "it is a longer job" };

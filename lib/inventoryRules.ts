@@ -24,6 +24,11 @@ export interface InvRow {
   turns: number;
   /** a session's key, for de-duplication (a session copied between machines) */
   key?: string;
+  /** its note (rule 66): what it was for and did, and what it left open */
+  summary?: string;
+  open?: string[];
+  /** no longer on its machine's disk: known from the machine's session record */
+  gone?: boolean;
 }
 
 export interface InvQuery {
@@ -35,6 +40,8 @@ export interface InvQuery {
   machines: string[];
   tools: string[];
   q: string;
+  /** only sessions whose note lists something left open */
+  open: boolean;
   limit: number;
   sort: "oldest" | "newest";
 }
@@ -73,7 +80,7 @@ const list = (v: string | null) =>
 /**
  * Query parameters: kind=sessions|chats|all; idle=6m (or idleDays=180, or before=YYYY-MM-DD): last activity
  * before then; active=7d (or activeDays=7, or after=YYYY-MM-DD): last activity since then; machine=a,b; tool=a,b;
- * q=words in the title or project; sort=oldest|newest; limit (1-5000, default 200).
+ * q=words (every one) in the title, project or note; open=1: only sessions with something left open; sort=oldest|newest; limit (1-5000, default 200).
  */
 export function parseInventoryQuery(sp: URLSearchParams, now = Date.now()): InvQuery {
   const kindRaw = (sp.get("kind") ?? "all").toLowerCase();
@@ -86,7 +93,7 @@ export function parseInventoryQuery(sp: URLSearchParams, now = Date.now()): InvQ
   const sortRaw = (sp.get("sort") ?? "").toLowerCase();
   // a "dormant" question reads best oldest first; anything else newest first
   const sort = sortRaw === "oldest" || sortRaw === "newest" ? sortRaw : lastBefore !== undefined && lastAfter === undefined ? "oldest" : "newest";
-  return { kind, lastBefore, lastAfter, machines: list(sp.get("machine")), tools: list(sp.get("tool")), q: (sp.get("q") ?? "").trim().toLowerCase().slice(0, 200), limit, sort };
+  return { kind, lastBefore, lastAfter, machines: list(sp.get("machine")), tools: list(sp.get("tool")), q: (sp.get("q") ?? "").trim().toLowerCase().slice(0, 200), open: /^(1|true|yes)$/i.test(sp.get("open") ?? ""), limit, sort };
 }
 
 /** The same filters as query parameters again, for asking another machine for its own rows. */
@@ -96,6 +103,7 @@ export function queryParams(q: InvQuery, limit = 5000): string {
   if (q.lastAfter !== undefined) p.set("after", new Date(q.lastAfter).toISOString());
   if (q.tools.length) p.set("tool", q.tools.join(","));
   if (q.q) p.set("q", q.q);
+  if (q.open) p.set("open", "1");
   p.set("limit", String(limit));
   return p.toString();
 }
@@ -114,7 +122,11 @@ export function rowMatches(r: InvRow, q: InvQuery, host = ""): boolean {
   if (q.lastAfter !== undefined && !(r.last >= q.lastAfter)) return false;
   if (!machineMatches(q.machines, r.machine, host)) return false;
   if (q.tools.length && !q.tools.some((t) => r.tool.toLowerCase().includes(t))) return false;
-  if (q.q && !`${r.title} ${r.project}`.toLowerCase().includes(q.q)) return false;
+  if (q.open && !r.open?.length) return false;
+  if (q.q) {
+    const text = `${r.title} ${r.project} ${r.summary ?? ""} ${(r.open ?? []).join(" ")}`.toLowerCase();
+    if (!q.q.split(/\s+/).filter(Boolean).every((w) => text.includes(w))) return false;
+  }
   return true;
 }
 
@@ -140,7 +152,7 @@ const tally = (rows: InvRow[], key: (r: InvRow) => string) => {
   return Object.fromEntries(Object.entries(m).sort((a, b) => b[1] - a[1]));
 };
 
-export const COLUMNS = ["kind", "machine", "tool", "project", "title", "lastActive", "started", "turns"] as const;
+export const COLUMNS = ["kind", "machine", "tool", "project", "title", "lastActive", "started", "turns", "summary", "open"] as const;
 
 /** Counts over everything that matched, then the first `limit` rows as compact arrays (COLUMNS). */
 export function summarize(rows: InvRow[], q: InvQuery) {
@@ -154,7 +166,7 @@ export function summarize(rows: InvRow[], q: InvQuery) {
     oldest: day(sorted.length ? Math.min(...sorted.map((r) => r.last).filter((t) => t > 0)) : 0),
     newest: day(sorted.length ? Math.max(...sorted.map((r) => r.last)) : 0),
     columns: COLUMNS,
-    rows: shown.map((r) => [r.kind, r.machine, r.tool, r.project, r.title.replace(/\s+/g, " ").slice(0, 90), day(r.last), day(r.started), r.turns]),
+    rows: shown.map((r) => [r.kind, r.machine, r.tool, r.project, r.title.replace(/\s+/g, " ").slice(0, 90) + (r.gone ? " (no longer on the machine)" : ""), day(r.last), day(r.started), r.turns, (r.summary ?? "").slice(0, 240), (r.open ?? []).join("; ").slice(0, 240)]),
     notShown: Math.max(0, sorted.length - shown.length),
   };
 }
@@ -167,5 +179,6 @@ export function describeQuery(q: InvQuery): string {
   if (q.machines.length) parts.push(`on ${q.machines.join(", ")}`);
   if (q.tools.length) parts.push(`tool ${q.tools.join(", ")}`);
   if (q.q) parts.push(`mentioning "${q.q}"`);
+  if (q.open) parts.push("with something left open");
   return parts.join(", ");
 }

@@ -313,8 +313,23 @@ export default function HubSection() {
               {tool === "claude" && <Seg label="Model" value={tier} options={[{ v: "auto", l: "Auto" }, { v: "fast", l: "Fast" }, { v: "balanced", l: "Balanced" }, { v: "best", l: "Best" }]} onPick={setTier} />}
             </>
           )}
-          {route === "fleet" && <span className="text-[12px] text-ink-faint">Answers come from a fresh picture of all your machines. A change is shown as a card first: nothing runs until you say yes.</span>}
+          {route === "fleet" && <span className="text-[12px] text-ink-faint">Answers come from a fresh picture of all your machines and the notes of every session. A change, or a session to start or continue, is shown as a card first: nothing runs until you say yes.</span>}
         </div>
+        {!text.trim() && !busy && (
+          <div className="flex flex-wrap gap-2" aria-label="Try asking">
+            {[
+              "What did the fleet work on this week, by project?",
+              "What's still open across my sessions?",
+              "Where did I leave off on Mission Control? Continue that session.",
+              "Which sessions touched OneDrive, and what was done?",
+              "Start a Claude session on Legion7 in my LevelUp repository to review open issues",
+            ].map((q) => (
+              <button key={q} type="button" onClick={() => { setText(q); setMode("auto"); }} className="cursor-pointer rounded-full border border-line px-3 py-1 text-[12px] text-ink-dim hover:bg-white/[0.06]">
+                {q}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <Wiring board={board} engines={chatEngines.filter((e) => e.v !== "auto")} />
