@@ -2,7 +2,7 @@ import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
-import { CATEGORIES, MC_DATA_SKIP, backupDue, claudeJsonForBackup, cleanConfig, localDay, machineFolder, needsCopy, redactJson, redactToml, skipName, type BackupConfig, type CategoryId } from "./machineBackupRules";
+import { CATEGORIES, MAX_REL, MC_DATA_SKIP, backupDue, shortRel, claudeJsonForBackup, cleanConfig, localDay, machineFolder, needsCopy, redactJson, redactToml, skipName, type BackupConfig, type CategoryId } from "./machineBackupRules";
 import { vaultAvailable, vaultInfo } from "./vault";
 
 /**
@@ -238,6 +238,52 @@ async function writeIfChanged(dest: string, text: string): Promise<boolean> {
   return true;
 }
 
+// ─── long paths (machineBackupRules.ts shortRel) ───
+
+const LONG_MAP = "long-paths.json";
+
+/** Move files an earlier version wrote under over-long paths to their short names, then drop the emptied folders. */
+async function shortenExisting(dest: string, map: Record<string, string>, errors: string[]): Promise<number> {
+  let moved = 0;
+  const long: { abs: string; rel: string }[] = [];
+  for await (const f of walk(dest)) if (f.rel.length > MAX_REL) long.push(f);
+  for (const f of long) {
+    const short = shortRel(f.rel);
+    if (short === f.rel) continue;
+    const to = path.join(dest, ...short.split("/"));
+    try {
+      if (fs.existsSync(to)) await fsp.rm(f.abs, { force: true }); // already copied under the short name
+      else {
+        await fsp.mkdir(path.dirname(to), { recursive: true });
+        await fsp.rename(f.abs, to);
+      }
+      map[short] = f.rel;
+      moved++;
+    } catch (e) {
+      if (errors.length < 60) errors.push(`shortening ${f.rel.slice(0, 80)}…: ${(e as Error).message.slice(0, 100)}`);
+    }
+  }
+  if (moved) await pruneEmpty(dest, true);
+  return moved;
+}
+
+async function pruneEmpty(dir: string, top = false): Promise<boolean> {
+  let list: fs.Dirent[];
+  try {
+    list = await fsp.readdir(dir, { withFileTypes: true });
+  } catch {
+    return false;
+  }
+  let empty = true;
+  for (const d of list) {
+    if (d.isDirectory() && !d.isSymbolicLink()) {
+      if (!(await pruneEmpty(path.join(dir, d.name)))) empty = false;
+    } else empty = false;
+  }
+  if (empty && !top) await fsp.rmdir(dir).catch(() => {});
+  return empty;
+}
+
 // ─── running ───
 
 let running = false;
@@ -260,6 +306,9 @@ export async function runBackup(requestedBy = "schedule"): Promise<BackupState> 
   const note = (arr: string[], s: string) => arr.length < 60 && arr.push(s);
   try {
     await fsp.mkdir(dest, { recursive: true });
+    const longMap = readJson<Record<string, string>>(path.join(dest, LONG_MAP), {});
+    const mapBefore = JSON.stringify(longMap);
+    await shortenExisting(dest, longMap, st.errors);
     for (const s of sources()) {
       if (!cfg.include[s.cat]) continue;
       const cat = (st.perCategory[s.cat] ??= { files: 0, copied: 0, bytes: 0 });
@@ -272,7 +321,10 @@ export async function runBackup(requestedBy = "schedule"): Promise<BackupState> 
               note(st.leftOut, `${s.dest}/${f.rel} (${Math.round(f.size / 1048576)} MB, over the ${cfg.maxFileMB} MB limit)`);
               continue;
             }
-            const to = path.join(target, ...f.rel.split("/"));
+            const full = `${s.dest}/${f.rel}`;
+            const rel = shortRel(full); // SharePoint's path limit (machineBackupRules.ts)
+            if (rel !== full) longMap[rel] = full;
+            const to = path.join(dest, ...rel.split("/"));
             if (!needsCopy(f, await statOrNull(to))) {
               st.unchanged++;
               continue;
@@ -352,6 +404,10 @@ export async function runBackup(requestedBy = "schedule"): Promise<BackupState> 
         }
       }
     }
+    if (JSON.stringify(longMap) !== mapBefore) {
+      const sorted = Object.fromEntries(Object.entries(longMap).sort(([a], [b]) => a.localeCompare(b)));
+      await writeIfChanged(path.join(dest, LONG_MAP), JSON.stringify(sorted, null, 1));
+    }
     st.lastDay = localDay(new Date());
     await writeIfChanged(path.join(dest, "README.md"), readme(label, cfg, st));
   } catch (e) {
@@ -377,6 +433,8 @@ function readme(label: string, cfg: BackupConfig, st: BackupState): string {
     ...lines,
     "",
     "Never copied: sign-in files (Claude's .credentials.json, Codex's auth.json, tokens, keys, cookies). Settings files that can hold keys (settings.json, the MCP server lists, Codex's config.toml) are written with those values blanked, so they show the setup but must be signed in / given keys again. Transcripts are copied as they are: anything said in a session is in its transcript.",
+    "",
+    "Paths longer than SharePoint allows are shortened (the longest names become their first 12 characters, ~ and a code); long-paths.json lists each one's real path, and Restore puts them back under it.",
     "",
     "To restore on a machine: Fleet → Machine backup → Restore copies skills, Claude Code sessions and memory, agents and commands from here into that machine, only files it doesn't already have. By hand: copy claude-code/projects into ~/.claude/projects, skills/claude into ~/.claude/skills, codex/sessions into ~/.codex/sessions.",
     "",
@@ -436,6 +494,7 @@ export async function restoreFrom(fromLabel: string, cats: CategoryId[]): Promis
   const from = path.join(root, machineFolder(fromLabel));
   if (!fs.existsSync(from)) throw new Error(`There is no backup of ${fromLabel} in ${root} on this machine (yet).`);
   const allowed = new Set<CategoryId>(["skills", "claudeSessions", "claudeSetup", "codex"]);
+  const longMap = readJson<Record<string, string>>(path.join(from, LONG_MAP), {});
   const pick = sources().filter((s) => s.kind === "dir" && allowed.has(s.cat) && cats.includes(s.cat) && !s.dest.startsWith("claude-app"));
   const st = readState();
   st.restore = { running: true, from: fromLabel, startedAt: Date.now(), copied: 0, kept: 0 };
@@ -443,7 +502,10 @@ export async function restoreFrom(fromLabel: string, cats: CategoryId[]): Promis
   try {
     for (const s of pick) {
       for await (const f of walk(path.join(from, ...s.dest.split("/")))) {
-        const to = path.join(s.src, ...f.rel.split("/"));
+        const stored = `${s.dest}/${f.rel}`;
+        const orig = longMap[stored] ?? stored; // a shortened path goes back under its real name
+        if (!orig.startsWith(`${s.dest}/`)) continue;
+        const to = path.join(s.src, ...orig.slice(s.dest.length + 1).split("/"));
         if (fs.existsSync(to)) {
           st.restore.kept++;
           continue;

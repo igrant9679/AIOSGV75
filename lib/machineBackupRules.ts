@@ -151,3 +151,48 @@ export function localDay(d: Date): string {
 export function machineFolder(label: string): string {
   return label.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").replace(/[. ]+$/, "").slice(0, 60) || "machine";
 }
+
+/**
+ * SharePoint refuses a path over 400 characters (library and site included), and OneDrive then shows every
+ * machine syncing the library a "path is too long" error: the Claude app's Cowork folders nest a 200-character
+ * project name inside three ids (Raider18, 2026-12-01). A file's path inside its machine's folder is kept to
+ * MAX_REL characters by shortening its longest names to their first 12 characters, "~" and a hash of the full
+ * name (a file keeps its extension), the same way every time; long-paths.json in the machine's folder maps each
+ * shortened path back, and Restore uses it.
+ */
+export const MAX_REL = 180;
+
+function hash8(s: string): string {
+  let h = 0x811c9dc5; // FNV-1a, 32 bits
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, "0");
+}
+
+function shortName(name: string, isFile: boolean): string {
+  const dot = isFile ? name.lastIndexOf(".") : -1;
+  const ext = dot > 0 && name.length - dot <= 10 ? name.slice(dot) : "";
+  const base = ext ? name.slice(0, dot) : name;
+  return `${base.slice(0, 12)}~${hash8(name)}${ext}`;
+}
+
+/** `rel` ("claude-app/local-agent-mode-sessions/…/file.jsonl") shortened to at most `max` characters where it can be. */
+export function shortRel(rel: string, max = MAX_REL): string {
+  if (rel.length <= max) return rel;
+  const segs = rel.split("/");
+  const done = new Set<number>();
+  for (;;) {
+    const total = segs.join("/").length;
+    if (total <= max) break;
+    let at = -1;
+    segs.forEach((s, i) => {
+      if (!done.has(i) && s.length > 24 && (at < 0 || s.length > segs[at].length)) at = i;
+    });
+    if (at < 0) break; // nothing left worth shortening
+    segs[at] = shortName(segs[at], at === segs.length - 1);
+    done.add(at);
+  }
+  return segs.join("/");
+}

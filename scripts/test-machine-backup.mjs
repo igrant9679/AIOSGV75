@@ -72,3 +72,21 @@ assert.equal(c2.rel, "x");
 assert.equal(R.machineFolder('Idris: "Legion7"'), "Idris_ _Legion7_");
 
 console.log("machine backup rules: all passed");
+
+// long paths are shortened the same way every time, and short ones are left alone
+{
+  const longDir = "local_0c706472-fde9-4cc5-87e5-c6d5ab866b2d";
+  const proj = "C--Users-idris-AppData-Roaming-Claude-local-agent-mode-sessions-1be1c2af-c1bb-4694-a56f-facf7bf3574f-e2fc832e-5663-46db-9dfd-6da0bf3f2948-local-0c706472-fde9-4cc5-87e5-c6d5ab866b2d-outputs";
+  const rel = `claude-app/local-agent-mode-sessions/1be1c2af-c1bb-4694-a56f-facf7bf3574f/e2fc832e-5663-46db-9dfd-6da0bf3f2948/${longDir}/.claude/projects/${proj}/3f2a9c1e-aaaa-bbbb-cccc-1234567890ab.jsonl`;
+  const s = R.shortRel(rel);
+  assert.ok(s.length <= R.MAX_REL, `shortened to ${s.length}`);
+  assert.equal(R.shortRel(rel), s, "deterministic");
+  assert.ok(s.startsWith("claude-app/local-agent-mode-sessions/"), "short top folders kept");
+  assert.ok(s.endsWith(".jsonl"), "extension kept");
+  assert.equal(s.split("/").length, rel.split("/").length, "same depth");
+  // two files in the same long folder land in the same short folder
+  const a = R.shortRel(`claude-app/x/${proj}/a.jsonl`, 60), b = R.shortRel(`claude-app/x/${proj}/b.jsonl`, 60);
+  assert.equal(path.posix.dirname(a), path.posix.dirname(b));
+  assert.equal(R.shortRel("skills/claude/watch/SKILL.md"), "skills/claude/watch/SKILL.md");
+}
+console.log("long paths ok");

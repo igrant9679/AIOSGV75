@@ -724,6 +724,10 @@ pm: it works in Claude Code's
     "Back up now"; POST /peer/machine-backup asks another machine (answer access is enough: it only copies its own files;
     logged, kind "backup"). Restore copies only files a machine doesn't have, never over one, at the machine only
     (refused through the web front: it adds skills). Transcripts are copied as they are, so the folder must stay private.
+    SharePoint refuses paths over 400 characters and OneDrive then shows every machine an error (the Claude app nests a
+    200-character project name in three ids; 2026-12-01): `shortRel` keeps a path inside a machine's folder to MAX_REL (180)
+    characters by shortening its longest names (first 12 characters + ~ + a hash), the same way each time; long-paths.json in
+    the machine's folder maps them back for Restore, and a run first moves files an older version wrote under long paths.
 
 ## Dev cycle (production server auto-starts at login)
 
