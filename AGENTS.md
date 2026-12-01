@@ -565,6 +565,10 @@ pm: it works in Claude Code's
     machine old, two or more, none fresh = THIS machine's OneDrive stopped (`selfSyncStalled`). Health check
     "vault-sync" reports both, and Talos says so once a day per machine instead of "offline". Off-LAN
     machines are never asked, so they still read as offline when their file is old.
+    OneDrive's client for ONE account can exit while the others keep running (Raider18, 2026-11-30 20:58, as the first
+    machine backup uploaded 6,900 files: eleven hours with no sync). `oneDriveTick` (lib/machineUpkeep.ts, scheduler
+    instance, every 5 min, Windows) finds the account whose UserFolder holds the vault and, when no OneDrive.exe runs with
+    /client=<it>, starts it (`/background`, at most every 30 min); Health's vault-sync check reports it.
     A heartbeat's time is the WRITER's clock: a CommunityForce PC a few minutes behind looked off to the other
     while running, and kept the master lease (6 min outlives the 3 min "off" line) (2026-11-30). readNodes
     (`freshTs`, lib/cluster.ts) also notes when THIS machine saw each node's stamp change and uses the later of the

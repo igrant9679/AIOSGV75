@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "1 December 2026",
-  version: "3.39",
+  version: "3.40",
 };
 
 const SUMMARY = [
@@ -48,8 +48,10 @@ const SUMMARY = [
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
   {
-    title: "Memory check everywhere a local model loads (1 Dec)",
+    title: "Memory check everywhere a local model loads; OneDrive kept running; backup paths (1 Dec)",
     items: [
+      { name: "OneDrive is started again when it stops", date: "1 Dec", what: "On Raider18 the OneDrive client for LSI Media stopped at 20:58 on 30 November, as the first machine backup was uploading, while the CommunityForce and personal ones kept running. For eleven hours nothing synced, so every machine saw the others as stale, and Idris-2-16gb couldn't see the network. Each machine now checks every five minutes that the OneDrive client for the vault's library is running and starts it if not (at most every 30 minutes); Health says when it had to." },
+      { name: "Machine backup: no more 'path is too long'", date: "1 Dec", what: "The Claude app's Cowork folders nest very long names, so 145 backed-up files were over SharePoint's path limit and OneDrive showed an error on every machine (seen on IdrisArea51). Long names in the backup are now shortened, the same way every time; long-paths.json in each machine's folder lists their real paths, and Restore puts them back. Raider18's backup was fixed in place." },
       { name: "Chats and Auto check memory before loading a local model", date: "1 Dec", what: "Runs and other machines' requests already loaded a local model only if the PC's memory would stay below 93% afterwards (it takes about 1.4 times the model's size). Now a chat, Auto, missions and schedules do too: a model that doesn't fit isn't offered to Auto, and a chat with it says why instead of loading it and risking a crash. A model that is already loaded is always fine." },
     ],
   },
@@ -217,6 +219,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "1 Dec 2026", change: "3.40: OneDrive for the vault's library is started again when it stops (it had stopped on Raider18 for eleven hours, so every machine looked stale); machine backup paths stay within SharePoint's limit." },
   { date: "1 Dec 2026", change: "3.39: Chats, Auto, missions and schedules load a local model only when it fits in memory; WanGP off on Raider18; the old crash-dump setting removed." },
   { date: "30 Nov 2026", change: "3.38: The Hub answers session and chat questions across every machine (a full inventory, filtered by date, machine, tool and words); each machine backs up its sessions, Claude data and skills nightly into one synced folder, with Restore." },
   { date: "30 Nov 2026", change: "3.37: The Claude app panel installs itself after every install and update; the firewall rule and the clock are one administrator approval (installer, or Health's button); Health checks the clock against the internet." },
