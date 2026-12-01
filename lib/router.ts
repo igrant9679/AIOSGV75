@@ -213,8 +213,12 @@ export async function routablePool(): Promise<RoutablePool> {
       })),
   ];
 
+  // a local model that won't fit in memory right now isn't a choice (rule 42; it would be refused anyway)
+  const { localLoadRefusal } = await import("./localModel");
+  const tooBig = new Set<string>();
+  await Promise.all(eligible.filter((l) => isLocalEndpoint(l.baseUrl)).map(async (l) => ((await localLoadRefusal(l)) ? tooBig.add(l.id) : null)));
   // drop anything that looks broken right now
-  const healthy = candidates.filter((c) => c.health === null || c.health >= HEALTH_FLOOR);
+  const healthy = candidates.filter((c) => (c.health === null || c.health >= HEALTH_FLOOR) && !tooBig.has(c.id));
   const degraded = healthy.length === 0;
   return {
     candidates,

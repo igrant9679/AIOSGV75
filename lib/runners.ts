@@ -201,6 +201,10 @@ export async function runLlmText(llm: LlmConfig, prompt: string, system: string)
   if (!llm.apiKey && !isLocalEndpoint(llm.baseUrl)) {
     return { text: "", ms: 0, error: `no API key saved for ${llm.name}` };
   }
+  // Auto, missions and schedules load a local model only where it fits (rule 42)
+  const { localLoadRefusal } = await import("./localModel");
+  const refusal = await localLoadRefusal(llm);
+  if (refusal) return { text: "", ms: 0, error: refusal };
   try {
     const res = await fetch(`${llm.baseUrl}/chat/completions`, {
       method: "POST",

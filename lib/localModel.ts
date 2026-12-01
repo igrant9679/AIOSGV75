@@ -86,3 +86,13 @@ export async function localModelFits(lm: LocalModel): Promise<{ ok: boolean; why
   }
   return used < 85 ? { ok: true, gb: f.gb } : { ok: false, gb: f.gb, why: `memory ${used}% used` };
 }
+
+/**
+ * The same check for a registry LLM that a chat or Auto is about to call (the owner's yes, 2026-12-01):
+ * null when it may go ahead (a keyed or remote endpoint is not loaded here, so it always may), else why not.
+ */
+export async function localLoadRefusal(llm: { id: string; name: string; model: string; baseUrl: string; apiKey?: string }): Promise<string | null> {
+  if (llm.apiKey || !isLocalEndpoint(llm.baseUrl) || !llm.model) return null;
+  const fit = await localModelFits({ id: llm.id, name: llm.name, model: llm.model, baseUrl: llm.baseUrl.replace(/\/+$/, "") });
+  return fit.ok ? null : `${llm.name} wasn't started: ${fit.why}. Loading it could crash this PC; close something or pick another model.`;
+}

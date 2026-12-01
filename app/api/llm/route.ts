@@ -1,4 +1,5 @@
 import { findLlm, isLocalEndpoint } from "@/lib/registry";
+import { localLoadRefusal } from "@/lib/localModel";
 import { productName } from "@/lib/netSettings";
 import { gatherContext, memorySystemBlock, type AgentContext } from "@/lib/retrieval";
 import { toolDefs, executeTool } from "@/lib/llmTools";
@@ -44,6 +45,9 @@ export async function POST(request: Request) {
   if (!llm.apiKey && !isLocalEndpoint(llm.baseUrl)) {
     return Response.json({ error: `No API key saved for ${llm.name} — add one in Settings` }, { status: 400 });
   }
+  // a local model is loaded only where it fits (AGENTS.md rule 42): a chat used to skip this check
+  const refusal = await localLoadRefusal(llm);
+  if (refusal) return Response.json({ error: refusal }, { status: 503 });
 
   const history = (body.messages ?? [])
     .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string")

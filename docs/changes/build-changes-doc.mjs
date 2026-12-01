@@ -36,8 +36,8 @@ const META = {
   title: "Mission Control: what changed this week",
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
-  updated: "30 November 2026",
-  version: "3.38",
+  updated: "1 December 2026",
+  version: "3.39",
 };
 
 const SUMMARY = [
@@ -47,6 +47,12 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Memory check everywhere a local model loads (1 Dec)",
+    items: [
+      { name: "Chats and Auto check memory before loading a local model", date: "1 Dec", what: "Runs and other machines' requests already loaded a local model only if the PC's memory would stay below 93% afterwards (it takes about 1.4 times the model's size). Now a chat, Auto, missions and schedules do too: a model that doesn't fit isn't offered to Auto, and a chat with it says why instead of loading it and risking a crash. A model that is already loaded is always fine." },
+    ],
+  },
   {
     title: "A new front: Studio look, Hub, Board, Agents, Tools, Connections, Modules (28 Nov)",
     items: [
@@ -199,11 +205,11 @@ const WAITING = [
   { item: "Kimi CLI (if you want Kimi as a tool)", status: "optional", why: "Kimi is one of your subscriptions; its CLI isn't installed on any machine yet.", how: "Install Kimi CLI and sign in, then add it in Fleet → Agents & fallback." },
   { item: "inkling-2-mini on the stronger machines", status: "done", why: "Replaced 29 Nov: Legion7 runs gpt-oss:20b and WINAI5 qwen3:8b for routine work, and lend them to the fleet.", how: "Run the installer on each stronger machine and tick “Routine-work model” (or Modify → Tools)." },
   { item: "OpenClaw gateway on Raider18", status: "done", why: "Settled: Raider18's gateway has no Telegram channel, so it never polls the bot; Legion7 is the only one that does. It can stay.", how: "Confirm it should run here, or turn off the “OpenClaw Gateway” task on Raider18." },
-  { item: "WanGP MCP servers", status: "decision", why: "Two WanGP servers take about 8 GB on Raider18 whenever a Claude session loads them; memory is what crashed it before.", how: "Turn them off in Fleet → Setup when you're not generating video, or keep them." },
-  { item: "Raider18's Claude login", status: "decision", why: "It is on a different Claude plan from the other machines.", how: "Confirm it's intended, or sign Raider18 in to the same account." },
+  { item: "WanGP MCP servers", status: "done", why: "Done 1 Dec (your yes): both WanGP servers are off on Raider18 (the wangp server and the local-media plugin that brings the other); turn them on in Fleet → Setup when you make video.", how: "Turn them off in Fleet → Setup when you're not generating video, or keep them." },
+  { item: "Raider18's Claude login", status: "done", why: "Intended (1 Dec): machines may be on different Claude logins from time to time; Accounts and placement already treat each login separately.", how: "Confirm it's intended, or sign Raider18 in to the same account." },
   { item: "Node.js on the other machines", status: "optional", why: "Only Raider18 has the newer Node (24.22.3, seven months of fixes).", how: "Run the official Node 24 LTS installer on each machine." },
-  { item: "Memory check for chats and Auto", status: "decision", why: "Chats and Auto can still load a local model without the new memory check.", how: "Say if you want the same check there." },
-  { item: "Crash-dump registry setting", status: "optional", why: "Windows' own crash dumps for node.exe were turned on but can't catch a Node crash (ProcDump does instead). Harmless.", how: "Say if you want it removed (one admin prompt)." },
+  { item: "Memory check for chats and Auto", status: "done", why: "Done 1 Dec (3.39): chats, Auto, missions and schedules now load a local model only when it fits in memory.", how: "Say if you want the same check there." },
+  { item: "Crash-dump registry setting", status: "done", why: "Removed 1 Dec on Raider18 (your administrator approval). ProcDump still catches crashes.", how: "Say if you want it removed (one admin prompt)." },
   { item: "First real Mac install", status: "to do", why: "The Mac installer's new option was tested with a simulated Mac only.", how: "Run it on a Mac and watch the “Local models” step." },
   { item: "Next build to choose", status: "done", why: "Settled: superseded by the builds since (web front, Board, outputs, vault backup, LevelUp overview).", how: "Pick one (or none)." },
 ];
@@ -211,6 +217,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "1 Dec 2026", change: "3.39: Chats, Auto, missions and schedules load a local model only when it fits in memory; WanGP off on Raider18; the old crash-dump setting removed." },
   { date: "30 Nov 2026", change: "3.38: The Hub answers session and chat questions across every machine (a full inventory, filtered by date, machine, tool and words); each machine backs up its sessions, Claude data and skills nightly into one synced folder, with Restore." },
   { date: "30 Nov 2026", change: "3.37: The Claude app panel installs itself after every install and update; the firewall rule and the clock are one administrator approval (installer, or Health's button); Health checks the clock against the internet." },
   { date: "30 Nov 2026", change: "3.36: A machine whose clock runs ahead no longer shows as last seen in 1970." },
