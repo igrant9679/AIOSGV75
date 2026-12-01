@@ -761,8 +761,10 @@ pm: it works in Claude Code's
       (`claudeNoTools`, Haiku by default) for {summary, done, open, outcome, topics} from the conversation (turns
       without tool traffic, redacted, opening + end within 24,000 characters, the cut said to be Mission Control's:
       rule 18), plus the files it wrote and commits it made (read from the transcript, streamed) and the jobs that ran
-      in it. A session is noted once quiet `idleMinutes` (45) and again after 2+ more prompts; MC's own background runs
-      are skipped; a failure waits 6 h; a limit or missing sign-in pauses the machine, not the session. Held by the
+      in it. A session is noted once quiet `idleMinutes` (45) and again after 2+ more prompts; MC's own internal
+      background runs are skipped, but a headless session a job of the owner's ran in (Hub Agent mode, Work, LevelUp,
+      fleet agents, replies) is marked `viaJob` in the record and IS noted (found on the first run: those were 72 of
+      Raider18's November sessions, all "background"); a failure waits 6 h; a limit or missing sign-in pauses the machine, not the session. Held by the
       fleet pause (rule 32), memory at MEM_WARN, and `perDay` (40 per machine); settings in vault
       Cluster/session-notes.json (Fleet → Session notes, POST /api/session-index settings). Notes never come from a
       local model (rule 23). Output is redacted and a note `secretIn` still flags is not kept.

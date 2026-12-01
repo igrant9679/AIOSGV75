@@ -53,6 +53,11 @@ export interface IndexRow {
   firstPrompt?: string;
   /** no longer on the machine's disk (deleted or moved away): kept here, as history */
   goneAt?: number;
+  /**
+   * A Mission Control job ran in it (the Hub's Agent mode, a Work task, a LevelUp hand-off, a fleet agent, a reply): its
+   * title. Such sessions are headless ("background" launch point) but they are the owner's work, so they are noted.
+   */
+  viaJob?: string;
   note?: SessionNote;
   /** set when a note could not be written (it is tried again later), so one bad session doesn't block the rest */
   noteError?: { at: number; error: string };
@@ -125,7 +130,7 @@ export function mergeRows(prev: Record<string, IndexRow>, current: IndexRow[], c
   const next: Record<string, IndexRow> = {};
   for (const c of current) {
     const p = prev[c.key];
-    next[c.key] = { ...c, ...(p?.note ? { note: p.note } : {}), ...(p?.noteError ? { noteError: p.noteError } : {}) };
+    next[c.key] = { ...c, ...(p?.note ? { note: p.note } : {}), ...(p?.noteError ? { noteError: p.noteError } : {}), ...(p?.viaJob && !c.viaJob ? { viaJob: p.viaJob } : {}) };
   }
   for (const [k, p] of Object.entries(prev)) {
     if (next[k]) continue;
@@ -145,11 +150,12 @@ const NOTE_RETRY_MS = 6 * 60 * 60_000;
 
 /**
  * Does this session need a (new) note? It must have had at least one prompt, be quiet for `idleMinutes`, not be one
- * of Mission Control's own background runs (their results are kept as missions), and either have no note or have
- * gone on since its note by two or more prompts. A failed attempt waits six hours.
+ * of Mission Control's own internal background runs (planners, reviewers, reports: headless with no job of the
+ * owner's in it), and either have no note or have gone on since its note by two or more prompts. A failed attempt
+ * waits six hours.
  */
 export function needsNote(r: IndexRow, now: number, idleMinutes: number, background: (origin?: string) => boolean): boolean {
-  if (r.userTurns < 1 || background(r.origin)) return false;
+  if (r.userTurns < 1 || (background(r.origin) && !r.viaJob)) return false;
   if (now - r.updatedAt < idleMinutes * 60_000) return false;
   if (r.noteError && now - r.noteError.at < NOTE_RETRY_MS && (!r.note || r.updatedAt <= r.note.forUpdatedAt)) return false;
   if (!r.note) return true;

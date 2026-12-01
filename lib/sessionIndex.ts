@@ -197,7 +197,23 @@ export function publishIndex(local: SessionSummary[], label: string, complete: b
     }
     const backup = await readBackupNotes(host);
     if (backup) prev = overlayBackupNotes(prev, backup.notes);
-    const current = local.filter((s) => s.host === host && !s.indexing).map((s) => rowFrom(s));
+    // sessions a Mission Control job ran in (Hub Agent mode, Work, LevelUp, fleet agents, replies) are the owner's work
+    const viaJob = new Map<string, string>();
+    try {
+      const { listJobs } = await import("./sessionActions");
+      for (const j of await listJobs()) {
+        if (j.mode !== "new" && j.mode !== "reply") continue;
+        const title = (j.outputsTitle || j.title || j.prompt.split("\n")[0] || "a job").replace(/\s+/g, " ").slice(0, 80);
+        for (const k of [j.resultKey, j.liveKey, j.mode === "reply" ? j.key : undefined]) if (k && !viaJob.has(k)) viaJob.set(k, title);
+      }
+    } catch {
+      /* no job list: the marks already in the record stay */
+    }
+    const current = local.filter((s) => s.host === host && !s.indexing).map((s) => {
+      const r = rowFrom(s);
+      const t = viaJob.get(s.key);
+      return t ? { ...r, viaJob: t } : r;
+    });
     const next = mergeRows(prev, current, complete, now);
     let written = 0;
     for (const [month, sessions] of Object.entries(byMonth(next))) {
