@@ -24,7 +24,7 @@ export async function GET(req: Request) {
       const R = await import("@/lib/sessionReportRules");
       const { readAllIndexes } = await import("@/lib/sessionIndex");
       const days = R.cleanDays(sp.get("activity"));
-      const all = (await readAllIndexes()).flatMap((m) => Object.values(m.rows).map((r) => ({ machine: m.label, r })));
+      const all = R.dedupeRows((await readAllIndexes()).flatMap((m) => Object.values(m.rows).map((r) => ({ machine: m.label, r }))));
       const now = Date.now();
       const ins = R.sessionInsights(all, now, days);
       const projects = ins.charts.find((c) => c.title === "Prompts by project")?.bars.slice(0, 10) ?? [];

@@ -34,11 +34,15 @@ export interface ReportKpi {
   value: string;
   accent?: Accent;
   hint?: string;
+  /** a small trend under the value (stat tile sparkline) */
+  spark?: number[];
 }
 
 export interface ReportChart {
   title: string;
   unit?: string;
+  /** how it is drawn (components/ReportCharts.tsx): trend over time, columns for a cycle, share of a whole, or ranked bars (default) */
+  kind?: "bars" | "trend" | "columns" | "share";
   bars: { label: string; value: number }[];
 }
 
@@ -811,7 +815,7 @@ async function buildWorkReport(def: ReportDef, days: number): Promise<ReportData
     return { ...skeleton(def), ...R.webChats(st?.conversations ?? [], history, now, days), days };
   }
   const { readAllIndexes } = await import("./sessionIndex");
-  const all = (await readAllIndexes().catch(() => [])).flatMap((m) => Object.values(m.rows).map((r) => ({ machine: m.label, r })));
+  const all = R.dedupeRows((await readAllIndexes().catch(() => [])).flatMap((m) => Object.values(m.rows).map((r) => ({ machine: m.label, r }))));
   let parts;
   switch (def.id) {
     case "work-done":

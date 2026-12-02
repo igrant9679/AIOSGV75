@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "1 December 2026",
-  version: "3.45",
+  version: "3.46",
 };
 
 const SUMMARY = [
@@ -50,6 +50,8 @@ const SECTIONS = [
   {
     title: "Memory check everywhere a local model loads; OneDrive kept running; backup paths (1 Dec)",
     items: [
+      { name: "Ask about what was said in your chats and sessions", date: "1 Dec", what: "The Hub now answers questions about the content of your chats and sessions, such as 'what did we decide about the Publisher trial cap?' or 'did we ever discuss pricing for Velocity?'. Before answering it searches every session's conversation, the session notes, your imported web chats and Mission Control's own chats, and answers from what was actually said, naming the session, machine and date for each point." },
+      { name: "Charts that show the shape of the data", date: "1 Dec", what: "Report charts now take the form that suits the data: trends over time as area charts with the peak and latest value labelled, hours and weekdays as columns with the busiest one picked out, shares as one segmented bar with percentages, and rankings as bars, each with a value on hover. The older reports get the same treatment. A session copied between machines is now counted once, and the project charts leave out sessions with no project (they are still in the totals)." },
       { name: "Reports and analytics on sessions and work, with written insights", date: "1 Dec", what: "Reports has a new Sessions & Work section with seven templates, each for the last 7, 30, 90 or 180 days: Session Insights, What Got Done, Open Loops, Project Pulse, Machine Activity, Topics & Trends and Web Chats. Every report now has an Insights button: Claude reads the report and writes the headline, what it shows, what to watch and the next steps, and these go into the exports and vault notes. Analytics shows sessions across the fleet with a weekday-by-hour heat map." },
       { name: "Web chats are part of what the Hub knows", date: "1 Dec", what: "Conversations had in ChatGPT or Claude.ai, outside Claude Code, now count too. Those services only give your history as a data export, so a ChatGPT or Claude.ai export left in Downloads is picked up within half an hour, read, and distilled into the vault's History notes, with nothing else to do. The Hub searches them next to the session notes and says which each finding came from." },
       { name: "The Fleet remembers every session, and what it did", date: "1 Dec", what: "Asked about sessions, the Hub had answered with a 404 and 'the vault copy is trimmed': a machine that was off or on older code gave nothing, the shared list held only each machine's newest 500 sessions, and nothing knew what a session had actually done. Now every machine keeps a complete list of its sessions in the vault, kept even after a session is deleted, and writes a short note of each one once it has been quiet for 45 minutes: what was asked, what was done, what is still open, files and commits. Notes are written by Claude Haiku with no tools, at most 40 a day per machine, and never while the fleet is paused or Claude is at its limit. A machine that is off is noted from its nightly backup, and its sessions can be read from there. The notes are searchable, so the Hub's box answers 'what did we do about OneDrive last week?', 'what's still open?' or 'where did I leave off? continue that session', and can start or continue a session on the right machine and folder after your yes. A machine on an older version is named as needing an update. Fleet → Session notes shows the progress and has the on/off switch. The notes go to your private vault backup on GitHub, not to the public code repository." },
@@ -226,6 +228,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "1 Dec 2026", change: "3.46: The Hub answers questions about what was said in chats and sessions, with sources; report charts redrawn by data shape; copies counted once." },
   { date: "1 Dec 2026", change: "3.45: Sessions & Work reports (7 templates, 7 to 180 days) with written insights on every report; session heat map on Analytics; web chat exports imported by themselves." },
   { date: "1 Dec 2026", change: "3.44: Every session kept in a complete record with a note of what it did; the Hub answers from the notes and starts or continues sessions." },
   { date: "1 Dec 2026", change: "3.43: A renamed PC no longer shows twice in the Fleet (CommunityForce's WIN-AI1, old heartbeat under its factory name)." },

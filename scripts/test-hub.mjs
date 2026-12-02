@@ -25,6 +25,11 @@ const cases = [
   ["Continue my work on the Velocity deck", "fleet"],
   ["Start a Claude session on Legion7 in the levelup repo", "fleet"],
   ["What did Shakespeare write about love?", "chat"],
+  // the content of chats and sessions
+  ["What did I say about the Publisher trial cap?", "fleet"],
+  ["Did we ever discuss pricing for Velocity?", "fleet"],
+  ["Find where I talked about OmniVoice licensing", "fleet"],
+  ["What did Claude recommend for the OneDrive path issue in my chats?", "fleet"],
 ];
 let n = 0;
 for (const [text, want] of cases) {

@@ -15,10 +15,12 @@ export interface Kpi {
   value: string;
   hint?: string;
   accent?: "cyan" | "violet" | "amber" | "rose" | "lime" | "magenta";
+  spark?: number[];
 }
 export interface Chart {
   title: string;
   unit?: string;
+  kind?: "bars" | "trend" | "columns" | "share";
   bars: { label: string; value: number }[];
 }
 export interface Table {
@@ -38,6 +40,19 @@ const fmt = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `
 const day = (t: number) => (t > 0 ? new Date(t).toISOString().slice(0, 10) : "");
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "0%");
 const proj = (r: IndexRow) => (r.project && r.project !== "Unsorted" ? r.project : "Unsorted");
+
+/**
+ * One session copied or moved between machines appears in both records under one key: count it once, the copy with the
+ * later activity (a noted copy wins a tie). The first reports showed "Producer Studio, 123 prompts" on two machines.
+ */
+export function dedupeRows(rows: MRow[]): MRow[] {
+  const by = new Map<string, MRow>();
+  for (const x of rows) {
+    const p = by.get(x.r.key);
+    if (!p || x.r.updatedAt > p.r.updatedAt || (x.r.updatedAt === p.r.updatedAt && x.r.note && !p.r.note)) by.set(x.r.key, x);
+  }
+  return [...by.values()];
+}
 
 /** Sessions active in the window: last activity within `days` of `now`. */
 export function inWindow(rows: MRow[], now: number, days: number): MRow[] {
@@ -61,12 +76,13 @@ export const cleanDays = (v: unknown): number => {
  * Sessions per day for the window, oldest first (days with none show as 0); over 45 days, per WEEK instead (labelled
  * by the week's first day), so 90 and 180 days stay readable.
  */
-export function perDay(rows: MRow[], now: number, days: number): { label: string; value: number }[] {
+export function perDay(rows: MRow[], now: number, days: number, weight: (x: MRow) => number = () => 1): { label: string; value: number }[] {
+  const sum = (xs: MRow[]) => xs.reduce((n, x) => n + weight(x), 0);
   const out: { label: string; value: number }[] = [];
   if (days <= 45) {
     for (let i = days - 1; i >= 0; i--) {
       const d = day(now - i * DAY);
-      out.push({ label: d.slice(5), value: rows.filter((x) => day(x.r.updatedAt) === d).length });
+      out.push({ label: d.slice(5), value: sum(rows.filter((x) => day(x.r.updatedAt) === d)) });
     }
     return out;
   }
@@ -74,7 +90,7 @@ export function perDay(rows: MRow[], now: number, days: number): { label: string
   for (let w = weeks - 1; w >= 0; w--) {
     const end = now - w * 7 * DAY;
     const start = end - 7 * DAY;
-    out.push({ label: `wk ${day(start + DAY).slice(5)}`, value: rows.filter((x) => x.r.updatedAt > start && x.r.updatedAt <= end).length });
+    out.push({ label: `wk ${day(start + DAY).slice(5)}`, value: sum(rows.filter((x) => x.r.updatedAt > start && x.r.updatedAt <= end)) });
   }
   return out;
 }
@@ -95,7 +111,7 @@ export function sessionInsights(all: MRow[], now: number, days: number): Parts {
   const projects = count(rows, (x) => proj(x.r));
   return {
     kpis: [
-      { label: "Sessions", value: String(rows.length), hint: prev.length ? `${change >= 0 ? "+" : ""}${change}% vs previous` : period(days), accent: "cyan" },
+      { label: "Sessions", value: String(rows.length), hint: prev.length ? `${change >= 0 ? "+" : ""}${change}% vs prior ${days} d` : period(days), accent: "cyan", spark: perDay(rows, now, days).map((b) => b.value) },
       { label: "Prompts", value: fmt(prompts), hint: rows.length ? `${Math.round(prompts / rows.length)} per session` : "", accent: "violet" },
       { label: "Projects", value: String(projects.length), hint: projects[0] ? `most: ${projects[0].label}` : "", accent: "magenta" },
       { label: "Machines", value: String(new Set(rows.map((x) => x.machine)).size), accent: "lime" },
@@ -103,12 +119,12 @@ export function sessionInsights(all: MRow[], now: number, days: number): Parts {
       { label: "Open items", value: String(open), hint: `${pct(noted.length, rows.length)} noted`, accent: open ? "rose" : "lime" },
     ],
     charts: [
-      { title: days <= 45 ? "Sessions per day" : "Sessions per week", bars: perDay(rows, now, days) },
+      { title: days <= 45 ? "Sessions per day" : "Sessions per week", kind: "trend", bars: perDay(rows, now, days) },
       { title: "Sessions by machine", bars: count(rows, (x) => x.machine).slice(0, 12) },
-      { title: "Sessions by project", bars: projects.slice(0, 12) },
-      { title: "Prompts by project", bars: count(rows, (x) => proj(x.r), (x) => x.r.userTurns).slice(0, 12) },
-      { title: "Sessions by tool", bars: count(rows, (x) => x.r.tool) },
-      { title: "How noted sessions ended", bars: outcomes },
+      { title: "Sessions by project", bars: projects.filter((b) => b.label !== "Unsorted").slice(0, 12) },
+      { title: "Prompts by project", bars: count(rows, (x) => proj(x.r), (x) => x.r.userTurns).filter((b) => b.label !== "Unsorted").slice(0, 12) },
+      { title: "Sessions by tool", kind: "share", bars: count(rows, (x) => x.r.tool) },
+      { title: "How noted sessions ended", kind: "share", bars: outcomes },
     ],
     tables: [
       {
@@ -119,6 +135,7 @@ export function sessionInsights(all: MRow[], now: number, days: number): Parts {
     ],
     notes: [
       `${rows.length} sessions with at least one prompt were active in ${period(days)} across ${new Set(rows.map((x) => x.machine)).size} machines${prev.length ? ` (${prev.length} in the ${days} days before)` : ""}.`,
+      projects.find((b) => b.label === "Unsorted") ? `${projects.find((b) => b.label === "Unsorted")!.value} sessions have no project (mostly headless runs); they are counted in the totals and left out of the project charts.` : "",
       noted.length < rows.length ? `${rows.length - noted.length} of them have no note yet: notes are written once a session has been quiet for a while, at most a set number a day per machine.` : "Every session in the period has a note.",
       outcomes.length ? `Outcomes of the noted ones: ${outcomes.map((o) => `${o.value} ${o.label}`).join(", ")}.` : "",
     ].filter(Boolean),
@@ -144,6 +161,7 @@ export function workDone(all: MRow[], now: number, days: number): Parts {
       { label: "Finished", value: pct(rows.filter((x) => x.r.note!.outcome === "done").length, rows.length), hint: "outcome done", accent: "lime" },
     ],
     charts: [
+      { title: `Things done per ${days <= 45 ? "day" : "week"}`, kind: "trend", bars: perDay(rows, now, days, (x) => x.r.note!.done.length) },
       { title: "Things done by project", bars: order.map(([p, xs]) => ({ label: p, value: xs.reduce((n, x) => n + x.r.note!.done.length, 0) })).slice(0, 12) },
       { title: "Commits by project", bars: count(rows, (x) => proj(x.r), (x) => x.r.note!.commits.length).filter((b) => b.value).slice(0, 12) },
     ],
@@ -180,6 +198,7 @@ export function openLoops(all: MRow[], now: number, days: number): Parts {
       { label: "Projects", value: String(new Set(rows.map((x) => proj(x.r))).size), accent: "cyan" },
     ],
     charts: [
+      { title: `Open items left per ${days <= 45 ? "day" : "week"}`, kind: "trend", bars: perDay(rows, now, days, (x) => x.r.note!.open.length) },
       { title: "Open items by project", bars: count(items, (i) => proj(i.x.r)).slice(0, 12) },
       { title: "Open items by machine", bars: count(items, (i) => i.x.machine).slice(0, 12) },
     ],
@@ -226,7 +245,7 @@ export function projectPulse(all: MRow[], now: number, days: number): Parts {
       { label: "Unsorted sessions", value: String(by.get("Unsorted")?.length ?? 0), hint: "no project", accent: "amber" },
     ],
     charts: [
-      { title: "Prompts by project", bars: table.slice(0, 12).map((t) => ({ label: t.p, value: t.prompts })) },
+      { title: "Prompts by project", bars: table.filter((t) => t.p !== "Unsorted").slice(0, 12).map((t) => ({ label: t.p, value: t.prompts })) },
       { title: "Open items by project", bars: table.filter((t) => t.open).sort((a, b) => b.open - a.open).slice(0, 12).map((t) => ({ label: t.p, value: t.open })) },
     ],
     tables: [
@@ -255,8 +274,8 @@ export function machineActivity(all: MRow[], now: number, days: number, extra: R
       { label: "Kept after deletion", value: String(all.filter((x) => x.r.goneAt).length), hint: "sessions gone from disk", accent: "amber" },
     ],
     charts: [
-      { title: "Sessions by hour of day (local time)", bars: hours },
-      { title: "Sessions by weekday", bars: weekdays },
+      { title: "Sessions by hour of day (local time)", kind: "columns", bars: hours },
+      { title: "Sessions by weekday", kind: "columns", bars: weekdays },
       { title: "Prompts by machine", bars: count(rows, (x) => x.machine, (x) => x.r.userTurns).slice(0, 12) },
     ],
     tables: [
@@ -322,8 +341,8 @@ export function webChats(convos: { source: string; title: string; createdAt: num
       { label: `New in ${days} d`, value: String(recent.length), accent: "amber" },
     ],
     charts: [
-      { title: "Web chats by source", bars: count(convos, (c) => (c.source === "chatgpt" ? "ChatGPT" : "Claude.ai")) },
-      { title: "Web chats by month", bars: months },
+      { title: "Web chats by source", kind: "share", bars: count(convos, (c) => (c.source === "chatgpt" ? "ChatGPT" : "Claude.ai")) },
+      { title: "Web chats by month", kind: "trend", bars: months },
     ],
     tables: [
       {

@@ -798,6 +798,16 @@ pm: it works in Claude Code's
       Downloads into the exports folder, scans it, and distills 40 (a new export at once, an older backlog once a day),
       held by the fleet pause. /api/vault/search takes folder=history|sessions|notes|…; commandFleet searches web chats
       next to the session notes and names the source of each finding.
+    - WHAT WAS SAID: every commandFleet call first runs `recallPassages` (vault BM25 over Sessions, Session Notes,
+      History, Chats; no model; ~12,000 characters, each passage led by its path) and is told to answer content questions
+      from it with sources; hubRoute's `PAST` also catches "what did I say / did we discuss / talked about / in my chats".
+      Verified: "what did we decide about the Publisher trial cap" came back with the decision, figures, commit, open
+      steps and three named sources.
+    - CHARTS (components/ReportCharts.tsx): a chart's `kind` picks trend (area + 2px line, peak and end labelled,
+      crosshair), columns (cycle; peak emphasised, its label positioned outside the column so it doesn't shorten it),
+      share (tall segmented bar, ≤6 parts, the rest "Other") or ranked bars; one hue per chart (--page-accent stepped),
+      text in ink tokens, hover on every mark. Old reports get a kind from their chart titles (`kindOf`). Reports count a
+      session copied between machines once (`dedupeRows`), and project charts leave out "Unsorted".
 
 ## Dev cycle (production server auto-starts at login)
 

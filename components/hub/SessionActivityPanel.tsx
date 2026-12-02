@@ -67,6 +67,13 @@ export default function SessionActivityPanel() {
                   <Row key={d} label={DAYS[d]} row={row} max={v.grid.max} />
                 ))}
               </div>
+              <div className="mt-2 flex items-center gap-1.5 text-[10px] text-ink-faint">
+                <span>fewer</span>
+                {[0, 0.25, 0.5, 0.75, 1].map((f) => (
+                  <span key={f} className="h-3 w-4 rounded-[3px]" style={{ background: f ? `color-mix(in srgb, var(--ac-violet) ${Math.round(15 + f * 85)}%, transparent)` : "var(--color-line)" }} />
+                ))}
+                <span>more · busiest slot {v.grid.max} session{v.grid.max === 1 ? "" : "s"}</span>
+              </div>
             </div>
             {v.projects.length > 0 && (
               <div>

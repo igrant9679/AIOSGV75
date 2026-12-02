@@ -10,6 +10,17 @@ import EmptyState from "./ui/EmptyState";
 import Markdown from "./Markdown";
 import { useMission } from "./store";
 import { IconPulse } from "./icons";
+import { ReportChartView, Sparkline, type ChartKind } from "./ReportCharts";
+
+/** The form a chart takes: its own kind, else read from its title, so the older reports get the richer forms too. */
+function kindOf(c: ReportData["charts"][number]): ChartKind {
+  if (c.kind) return c.kind;
+  const t = c.title.toLowerCase();
+  if (/per (day|week)|by (day|date|month|week)|daily|weekly|over time|trend|timeline|last d+ days/.test(t)) return "trend";
+  if (/hour|weekday|day of (the )?week/.test(t)) return "columns";
+  if (/(mix|split|share)/.test(t) && c.bars.length <= 6) return "share";
+  return "bars";
+}
 
 const CATEGORIES: { id: ReportDef["category"]; label: string }[] = [
   { id: "work", label: "Sessions & Work" },
@@ -20,33 +31,6 @@ const CATEGORIES: { id: ReportDef["category"]; label: string }[] = [
 ];
 
 const accentVar = (a: Accent): CSSProperties => ({ "--page-accent": ACCENTS[a].base }) as CSSProperties;
-
-function BarRows({ chart }: { chart: ReportData["charts"][number] }) {
-  const max = Math.max(...chart.bars.map((b) => b.value), 1);
-  return (
-    <div className="flex flex-col gap-1.5">
-      {chart.bars.map((b, i) => (
-        <div key={i} className="flex items-center gap-2">
-          <span className="w-28 shrink-0 truncate text-right font-mono text-[10px] text-ink-dim" title={b.label}>
-            {b.label}
-          </span>
-          <div className="h-3 flex-1 overflow-hidden rounded-full bg-white/5">
-            <div
-              className="h-full rounded-full transition-[width] duration-500"
-              style={{
-                width: `${Math.max(2, (b.value / max) * 100)}%`,
-                background: `linear-gradient(90deg, var(--page-accent, var(--ac-cyan)), color-mix(in srgb, var(--page-accent, var(--ac-cyan)) 45%, transparent))`,
-              }}
-            />
-          </div>
-          <span className="w-16 shrink-0 font-mono text-[10px] tabular-nums text-ink-dim">
-            {chart.unit === "$" ? `$${b.value.toFixed(2)}` : Math.round(b.value * 10) / 10}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
 
 export default function ReportsSection() {
   const { addEvent } = useMission();
@@ -263,6 +247,7 @@ export default function ReportsSection() {
                       {report.kpis.map((k) => (
                         <GlowTile key={k.label} accent={k.accent ?? def.accent} label={k.label} value={k.value}>
                           {k.hint && <span className="truncate font-mono text-[9px] text-ink-faint">{k.hint.toUpperCase()}</span>}
+                          {k.spark && k.spark.length > 1 && <Sparkline values={k.spark} />}
                         </GlowTile>
                       ))}
                     </div>
@@ -271,12 +256,23 @@ export default function ReportsSection() {
                   <div className="grid gap-4 lg:grid-cols-2">
                     {report.charts
                       .filter((c) => c.bars.length)
-                      .map((c) => (
-                        <div key={c.title} className="rounded-xl border border-line p-3">
-                          <p className="panel-title mb-2.5">{c.title}</p>
-                          <BarRows chart={c} />
-                        </div>
-                      ))}
+                      .map((c) => {
+                        const kind = kindOf(c);
+                        const total = c.bars.reduce((n, b) => n + b.value, 0);
+                        return (
+                          <div
+                            key={c.title}
+                            className={`min-w-0 rounded-xl border border-line p-4 ${kind === "trend" ? "lg:col-span-2" : ""}`}
+                            style={{ background: "radial-gradient(420px 140px at 0% 0%, color-mix(in srgb, var(--page-accent, var(--ac-violet)) 7%, transparent), transparent 70%)" }}
+                          >
+                            <div className="mb-3 flex items-baseline justify-between gap-3">
+                              <p className="panel-title">{c.title}</p>
+                              {kind !== "columns" && total > 0 && <span className="font-mono text-[10px] text-ink-faint">{kind === "trend" ? "total" : "sum"} {c.unit === "$" ? `${total.toFixed(2)}` : Math.round(total).toLocaleString("en-US")}</span>}
+                            </div>
+                            <ReportChartView kind={kind} bars={c.bars} unit={c.unit} />
+                          </div>
+                        );
+                      })}
                   </div>
 
                   {report.tables

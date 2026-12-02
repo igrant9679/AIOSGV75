@@ -77,4 +77,17 @@ assert.equal(g.cells[0].length, 24);
 assert.equal(g.total, 3);
 ok("Web Chats reports imports and how to add more; the heat map is 7 × 24");
 
+// 7. a session copied between machines counts once (the later copy; a noted one wins a tie)
+{
+  const a = { machine: 'Idris-2', r: { key: 'claude:same', updatedAt: now - DAY, userTurns: 9 } };
+  const b = { machine: 'Sabine-1', r: { key: 'claude:same', updatedAt: now - 2 * DAY, userTurns: 9 } };
+  const c = { machine: 'Sabine-1', r: { key: 'claude:tie', updatedAt: now, userTurns: 2, note: {} } };
+  const d = { machine: 'Idris-2', r: { key: 'claude:tie', updatedAt: now, userTurns: 2 } };
+  const out = R.dedupeRows([b, a, d, c]);
+  assert.equal(out.length, 2);
+  assert.equal(out.find((x) => x.r.key === 'claude:same').machine, 'Idris-2');
+  assert.equal(out.find((x) => x.r.key === 'claude:tie').machine, 'Sabine-1');
+  ok('a session copied between machines is counted once');
+}
+
 console.log(`${n} tests passed`);
