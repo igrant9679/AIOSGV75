@@ -837,6 +837,10 @@ pm: it works in Claude Code's
     - FULL TRANSCRIPTS (lib/transcriptIndex.ts): each machine's word index of its OWN transcripts (data/transcript-index.json,
       never shared), so /api/hub/search (searchLocal on each machine, via LAN or front) considers every session at once
       and opens only those holding every query word; unindexed sessions are still scanned within the budget.
+    - ONEDRIVE WATCH FIX: OneDrive's main account runs WITHOUT a /client= switch ("OneDrive.exe /updateInstalled
+      /background"), so `oneDriveTick` also counts the account as running when its log folder
+      (%LOCALAPPDATA%MicrosoftOneDrivelogs<account>) was written in the last 15 minutes. Before, Idris-2 and Sabine-1
+      were "restarted" ~47 times each while syncing fine, and Health and the morning briefing reported a failure.
 
 ## Dev cycle (production server auto-starts at login)
 

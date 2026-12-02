@@ -177,10 +177,22 @@ export async function oneDriveTick(): Promise<void> {
     return;
   }
   const cmds = ([] as string[]).concat(j.cmds ?? []).map((c) => String(c).toLowerCase());
-  const running = cmds.some((c) => c.includes(`/client=${acct.id.toLowerCase()}`));
+  // OneDrive's MAIN account runs with no /client= switch ("OneDrive.exe /updateInstalled /background"), so a missing
+  // switch is not a stopped client: Idris-2 and Sabine-1 were "restarted" ~47 times each while syncing fine, and Health
+  // and the morning briefing reported a failure (2026-12-02). The account's own sync log being written lately is the
+  // proof that its sync engine is running (rule 67).
+  const logDir = path.join(process.env.LOCALAPPDATA || "", "Microsoft", "OneDrive", "logs", acct.id);
+  let newestLog = 0;
+  try {
+    for (const n of fs.readdirSync(logDir)) newestLog = Math.max(newestLog, fs.statSync(path.join(logDir, n)).mtimeMs);
+  } catch {
+    /* no log folder for that account */
+  }
+  const logFresh = newestLog > 0 && Date.now() - newestLog < 15 * 60_000;
+  const running = cmds.some((c) => c.includes(`/client=${acct.id.toLowerCase()}`)) || (cmds.length > 0 && logFresh);
   const st: OneDriveState = { ...prev, account: acct.id, name: acct.name || acct.id, running, checkedAt: Date.now(), error: undefined };
   if (!running && (!prev.restartedAt || Date.now() - prev.restartedAt > 30 * 60_000)) {
-    const exe = [j.exe, path.join(process.env.ProgramFiles || "C:\Program Files", "Microsoft OneDrive", "OneDrive.exe"), path.join(process.env.LOCALAPPDATA || "", "Microsoft", "OneDrive", "OneDrive.exe")].find((p) => p && fs.existsSync(p));
+    const exe = [j.exe, path.join(process.env.ProgramFiles || "C:\\Program Files", "Microsoft OneDrive", "OneDrive.exe"), path.join(process.env.LOCALAPPDATA || "", "Microsoft", "OneDrive", "OneDrive.exe")].find((p) => p && fs.existsSync(p));
     if (exe) {
       spawn(exe, [`/client=${acct.id}`, "/background"], { detached: true, stdio: "ignore", windowsHide: true }).unref();
       st.restartedAt = Date.now();
