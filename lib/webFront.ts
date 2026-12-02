@@ -162,11 +162,50 @@ async function hello(c: FrontConfig): Promise<Frame> {
 // ─── asking another environment (reports), over this machine's connection ───
 
 type Wait = { status: number; chunks: Buffer[]; resolve: (r: { status: number; json: unknown }) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> };
-/** the live connection (scheduler instance only), for envFetch / frontEnvStatus */
-let link: { send: (f: Frame) => void; waits: Map<string, Wait>; status: Map<string, (list: unknown) => void>; managed: boolean } | null = null;
+type PWait = { resolve: (r: { status: number; body: unknown }) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> };
+type Link = { send: (f: Frame) => void; waits: Map<string, Wait>; status: Map<string, (list: unknown) => void>; pwaits: Map<string, PWait>; managed: boolean };
+/**
+ * The live connection. Opened by the scheduler's instance, but kept process-wide (rule 1: route handlers are another
+ * module instance in the same process), so a route handler's peerFetch can use it too (rule 67).
+ */
+const linkG = globalThis as { __mcFrontLink?: Link | null };
+const getLink = () => linkG.__mcFrontLink ?? null;
+const setLink = (l: Link | null) => {
+  linkG.__mcFrontLink = l;
+};
+
+/**
+ * A peer request to another machine of this network through the web front (rule 67): for when the LAN can't reach it
+ * (another network, a blocked link). The target treats it as a peer request vouched for by the front (both machines
+ * connect with this network's key) and applies its own rules, as over the LAN.
+ */
+export function frontPeerFetch<T>(host: string, p: string, init: { method?: "GET" | "POST"; body?: unknown; timeoutMs?: number } = {}): Promise<T> {
+  const l = getLink();
+  if (!l) return Promise.reject(new Error("this machine isn't connected to the web front"));
+  const id = crypto.randomBytes(10).toString("hex");
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      l.pwaits.delete(id);
+      reject(new Error("no answer through the web front in time"));
+    }, Math.max(8_000, init.timeoutMs ?? 0));
+    l.pwaits.set(id, {
+      timer,
+      reject,
+      resolve: (r) => {
+        if (r.status >= 200 && r.status < 300) return resolve(r.body as T);
+        reject(Object.assign(new Error(String((r.body as { error?: string })?.error ?? `HTTP ${r.status}`)), { peerAnswered: r.status !== 503 }));
+      },
+    });
+    l.send({ t: "preq", id, to: host, method: init.method ?? (init.body === undefined ? "GET" : "POST"), path: p, body: init.body === undefined ? null : init.body });
+  });
+}
+
+/** Is this machine connected to the front right now (so frontPeerFetch can be tried)? */
+export const frontLinked = () => Boolean(getLink());
 
 /** A GET on another environment's machines, through the front. Only a home machine (relay key) may ask. */
 export function envFetch(env: string, apiPath: string, timeoutMs = 60_000): Promise<{ status: number; json: unknown }> {
+  const link = getLink();
   if (!link) return Promise.reject(new Error("this machine isn't connected to the web front"));
   if (link.managed) return Promise.reject(new Error("a managed environment can't ask other environments"));
   if (!/^\/api\/[\w/.-]{1,200}(\?[\w=&.-]{0,200})?$/.test(apiPath)) return Promise.reject(new Error("bad path"));
@@ -183,6 +222,7 @@ export function envFetch(env: string, apiPath: string, timeoutMs = 60_000): Prom
 }
 /** Which environments have machines connected to the front right now. */
 export function frontEnvStatus(): Promise<{ id: string; machines: number; active: string | null }[]> {
+  const link = getLink();
   if (!link || link.managed) return Promise.reject(new Error("not connected"));
   const l = link;
   const id = crypto.randomBytes(8).toString("hex");
@@ -215,13 +255,22 @@ function session(c: FrontConfig): Promise<string> {
       }
     };
     const managed = Boolean(envIdOfKey(c.key));
-    const mine = { send, waits: new Map<string, Wait>(), status: new Map<string, (list: unknown) => void>(), managed };
+    const mine: Link = { send, waits: new Map<string, Wait>(), status: new Map<string, (list: unknown) => void>(), pwaits: new Map<string, PWait>(), managed };
+    // this machine's heartbeat, through the front, so the others hear it even when OneDrive is stopped (rule 67)
+    const beatNow = async () => {
+      const node = await (await import("./cluster")).heartbeatNow().catch(() => null);
+      if (node) send({ t: "beat", node });
+    };
     const finish = (why: string) => {
       if (done) return;
       done = true;
       clearInterval(beat);
-      if (link === mine) link = null;
+      if (getLink() === mine) setLink(null);
       for (const w of mine.waits.values()) {
+        clearTimeout(w.timer);
+        w.reject(new Error("the web-front connection closed"));
+      }
+      for (const w of mine.pwaits.values()) {
         clearTimeout(w.timer);
         w.reject(new Error("the web-front connection closed"));
       }
@@ -241,10 +290,11 @@ function session(c: FrontConfig): Promise<string> {
         c = now;
         const h = await hello(now);
         send({ ...h, t: "status", key: undefined });
+        await beatNow();
         await writeState({ connected: ws.readyState === 1, at: Date.now(), served, note: ws.readyState === 1 ? undefined : "connecting" });
       })().catch(() => {});
     }, 20_000);
-    ws.onopen = () => void hello(c).then((h) => (send(h), (link = mine), writeState({ connected: true, at: Date.now(), served })));
+    ws.onopen = () => void hello(c).then((h) => (send(h), setLink(mine), void beatNow(), writeState({ connected: true, at: Date.now(), served })));
     ws.onclose = (e) => finish(e.reason || `closed (${e.code})`);
     ws.onerror = () => finish("couldn't reach the web front");
     ws.onmessage = (ev) => {
@@ -277,6 +327,21 @@ function session(c: FrontConfig): Promise<string> {
           w.resolve({ status: w.status, json });
         }
       } else if (m.t === "envstatus" && typeof m.id === "string") mine.status.get(m.id)?.(m.list);
+      // rule 67: this network's machines as the front hears them; a peer request relayed to us; the answer to ours
+      else if (m.t === "nodes") void import("./cluster").then((x) => x.noteFrontNodes(m.list)).catch(() => {});
+      else if (m.t === "preq" && typeof m.id === "string") {
+        void import("./peer")
+          .then((x) => x.handlePeerOverFront(String(m.method ?? "GET"), String(m.path ?? ""), m.body, String(m.from ?? "")))
+          .then((r) => send({ t: "pres", id: m.id, status: r.status, body: r.body }))
+          .catch((e: Error) => send({ t: "pres", id: m.id, status: 500, body: { error: e.message.slice(0, 200) } }));
+      } else if (m.t === "pres" && typeof m.id === "string") {
+        const w = mine.pwaits.get(m.id);
+        if (w) {
+          clearTimeout(w.timer);
+          mine.pwaits.delete(m.id);
+          w.resolve({ status: Number(m.status) || 502, body: m.body });
+        }
+      }
       else if (managed) return; // a managed environment's machine takes no setup codes or passkeys from the front
       else if (m.t === "setup" && typeof m.id === "string") void claimSetup(String(m.code ?? "")).then((ok) => send({ t: "setup-result", id: m.id, ok })).catch(() => send({ t: "setup-result", id: m.id, ok: false }));
       else if (m.t === "passkeys") {

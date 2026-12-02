@@ -131,6 +131,24 @@ function dropUnvouched() {
 const homeMachines = () => [...machines.values()].filter((m) => m.env === HOME);
 /** request id → { res, timer, host } */
 const pending = new Map();
+
+// ─── machine to machine (rule 67): heartbeats and peer requests between machines of ONE network ───
+
+/** A heartbeat as passed on: plain fields only, size-capped (it is the machines' own data, held in memory only). */
+function cleanNode(n) {
+  if (!n || typeof n !== "object" || typeof n.host !== "string") return null;
+  const t = JSON.stringify(n);
+  return t.length <= 16_000 ? JSON.parse(t) : null;
+}
+/** Tell every connected machine of a network which of its machines are here, with their latest heartbeat. */
+function tellNodes(env) {
+  const here = [...machines.values()].filter((m) => m.env === env && m.ws.readyState === 1);
+  const list = here.filter((m) => m.node).map((m) => ({ host: m.host, label: m.label, node: m.node, at: m.beatAt }));
+  const msg = JSON.stringify({ t: "nodes", list });
+  for (const m of here) m.ws.send(msg);
+}
+/** peer request id (as sent to the target) → { origin ws, oid, target key, timer } */
+const peerWaits = new Map();
 /** setup-code check id → resolve */
 const setupWaits = new Map();
 
@@ -200,6 +218,39 @@ wss.on("connection", (ws) => {
       return;
     }
     me.at = Date.now();
+    if (m.t === "beat") {
+      const node = cleanNode(m.node);
+      if (!node || node.host !== me.host) return;
+      me.node = node;
+      me.beatAt = Date.now();
+      return tellNodes(me.env);
+    }
+    // a machine asks another machine of ITS network for a peer endpoint; the answer comes back in one piece
+    if (m.t === "preq") {
+      const back = (status, body) => ws.readyState === 1 && ws.send(JSON.stringify({ t: "pres", id: m.id, status, body }));
+      const to = String(m.to || "").toLowerCase();
+      if (typeof m.path !== "string" || !m.path.startsWith("/peer/") || m.path.length > 600 || m.path.includes("..") || m.path.startsWith("/peer/web-front") || !["GET", "POST"].includes(m.method)) return back(400, { error: "not a peer request" });
+      const target = [...machines.values()].find((x) => x.env === me.env && x.host.toLowerCase() === to && x.ws.readyState === 1);
+      if (!target || target === me) return back(503, { error: `${m.to} isn't connected to the web front` });
+      const id = crypto.randomBytes(12).toString("hex");
+      const w = { origin: ws, oid: m.id, target: target.key, timer: setTimeout(() => {
+        if (peerWaits.get(id) === w) {
+          peerWaits.delete(id);
+          back(504, { error: `${target.label} took too long to answer` });
+        }
+      }, 120_000) };
+      peerWaits.set(id, w);
+      target.ws.send(JSON.stringify({ t: "preq", id, from: me.host, method: m.method, path: m.path, body: m.body ?? null }));
+      return;
+    }
+    if (m.t === "pres") {
+      const w = peerWaits.get(m.id);
+      if (!w || w.target !== me.key) return;
+      clearTimeout(w.timer);
+      peerWaits.delete(m.id);
+      if (w.origin.readyState === 1) w.origin.send(JSON.stringify({ t: "pres", id: w.oid, status: Number(m.status) || 502, body: m.body ?? null }));
+      return;
+    }
     if (m.t === "status") {
       me.master = m.master === true;
       me.mode = m.mode === "view" ? "view" : m.mode === "off" ? "off" : "full";
@@ -278,6 +329,13 @@ wss.on("connection", (ws) => {
     if (!me) return;
     if (machines.get(me.key) === me) machines.delete(me.key);
     console.log(`[front] ${me.label} disconnected`);
+    tellNodes(me.env);
+    for (const [id, w] of peerWaits) {
+      if (w.target !== me.key && w.origin !== me.ws) continue;
+      clearTimeout(w.timer);
+      if (w.origin !== me.ws && w.origin.readyState === 1) w.origin.send(JSON.stringify({ t: "pres", id: w.oid, status: 503, body: { error: `${me.label} went away before answering` } }));
+      peerWaits.delete(id);
+    }
     for (const [id, p] of pending) {
       if (p.host !== me.key && p.origin !== me.ws) continue;
       clearTimeout(p.timer);

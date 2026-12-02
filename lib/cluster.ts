@@ -60,6 +60,11 @@ interface NodeInfo {
   /** set by readNodes: about how many minutes this machine's clock is ahead (+) or behind (-) ours, when it is
    *  off by more than CLOCK_WARN_MS (see freshTs) */
   clockOffMin?: number;
+  /** set by readNodes: when its heartbeat FILE in the vault was last written (as seen here); `ts` may be fresher,
+   *  from the web front. 0 = no file. Used to tell "OneDrive not syncing" apart from "off" (rule 67). */
+  vaultTs?: number;
+  /** set by readNodes: its heartbeat arrived through the web front within the last 90 s */
+  viaFront?: boolean;
 }
 
 /**
@@ -201,7 +206,66 @@ async function readNodes(): Promise<NodeInfo[]> {
   // a PC that was renamed leaves its old name's heartbeat behind (same install id, much older): not a machine.
   // Judged on the writers' own stamps, before freshTs, so the order heartbeats are first seen here can't matter.
   const former = new Set(renamedHosts(nodes).filter((h) => h !== nodeId()));
-  return nodes.filter((n) => !former.has(n.host)).map((n) => (n.host === nodeId() ? n : freshTs(n, Date.now())));
+  const fromVault = nodes.filter((n) => !former.has(n.host)).map((n) => (n.host === nodeId() ? n : freshTs(n, Date.now())));
+  return mergeFrontNodes(fromVault, retired);
+}
+
+// ─── heartbeats through the web front (rule 67) ───
+
+/**
+ * The other machines' heartbeats as the web front last passed them on, stamped with when THIS machine received them
+ * (its own clock, so a machine whose clock is off still reads right). Process-wide: the scheduler instance holds the
+ * connection, route handlers read it (rule 1: one process, two module instances).
+ */
+const frontG = globalThis as { __mcFrontNodes?: Map<string, { node: NodeInfo; at: number }> };
+const frontNodes = (frontG.__mcFrontNodes ??= new Map());
+const FRONT_FRESH_MS = 90_000;
+
+/** Called by lib/webFront.ts with the front's list of this network's connected machines. */
+export function noteFrontNodes(list: unknown): void {
+  if (!Array.isArray(list)) return;
+  const now = Date.now();
+  const seen = new Set<string>();
+  for (const x of list.slice(0, 100)) {
+    const n = (x as { node?: NodeInfo })?.node;
+    if (!n || typeof n.host !== "string" || !/^[\w.-]{1,80}$/.test(n.host) || n.host === nodeId()) continue;
+    seen.add(n.host);
+    frontNodes.set(n.host, { node: { ...n, lanAddrs: Array.isArray(n.lanAddrs) ? n.lanAddrs.filter((a) => typeof a === "string").slice(0, 8) : undefined }, at: now });
+  }
+  // a machine that left the front is no longer heard there (its last time stays, and ages out)
+  for (const [h, v] of frontNodes) if (!seen.has(h) && now - v.at < FRONT_FRESH_MS) frontNodes.set(h, { ...v, at: now - FRONT_FRESH_MS });
+}
+
+/** Machines heard through the front in the last 90 s. */
+export function frontHeard(): Map<string, { node: NodeInfo; at: number }> {
+  const now = Date.now();
+  return new Map([...frontNodes].filter(([, v]) => now - v.at < FRONT_FRESH_MS));
+}
+
+/**
+ * Add what the front says to the vault's picture: a machine heard through the front counts as heard from NOW, even
+ * when its heartbeat file is old because OneDrive stopped (Raider18 for eleven hours on 2026-11-30, WIN-AI3 and
+ * Idris-2 since); one heard only through the front (its file never synced) is listed too. `vaultTs` keeps the
+ * file's own time for the OneDrive check (lib/vaultSync.ts).
+ */
+function mergeFrontNodes(vault: NodeInfo[], retired: Record<string, RetiredMachine>): NodeInfo[] {
+  const heard = frontHeard();
+  const out = vault.map((n) => {
+    const f = [...heard].find(([h]) => h.toLowerCase() === n.host.toLowerCase())?.[1];
+    if (!f || n.host === nodeId()) return { ...n, vaultTs: n.ts };
+    return { ...n, ...f.node, host: n.host, ts: Math.max(n.ts, f.at), vaultTs: n.ts, viaFront: true, clockOffMin: n.clockOffMin };
+  });
+  for (const [h, f] of heard) {
+    if (out.some((n) => n.host.toLowerCase() === h.toLowerCase()) || isRetired(retired, h)) continue;
+    out.push({ ...f.node, host: h, ts: f.at, vaultTs: 0, viaFront: true });
+  }
+  return out;
+}
+
+/** The machine the front says is master right now (heard in the last 90 s), if any other than this one. */
+export function frontMaster(): string | null {
+  for (const [h, v] of frontHeard()) if (v.node.isMaster && h !== nodeId()) return h;
+  return null;
 }
 
 /**
@@ -302,10 +366,9 @@ async function noticeClash(cfg: ClusterConfig, me: string, mine: string): Promis
   }
 }
 
-async function writeHeartbeat(cfg: ClusterConfig, isMaster: boolean): Promise<void> {
-  const mine = instanceId();
-  await noticeClash(cfg, nodeId(), mine).catch(() => {});
-  const info: NodeInfo = {
+/** This machine's heartbeat as it is now: written to the vault each tick, and sent over the web front (rule 67). */
+function heartbeatOf(cfg: ClusterConfig, isMaster: boolean, mine = instanceId()): NodeInfo {
+  return {
     instance: mine,
     host: nodeId(),
     role: cfg.role,
@@ -318,6 +381,19 @@ async function writeHeartbeat(cfg: ClusterConfig, isMaster: boolean): Promise<vo
     peerPort: PEER_PORT,
     load: readLoad() ?? undefined,
   };
+}
+
+/** The heartbeat the web front carries (lib/webFront.ts): null while clustering is off. */
+export async function heartbeatNow(): Promise<NodeInfo | null> {
+  const cfg = await readConfig();
+  if (!cfg.enabled) return null;
+  return heartbeatOf(cfg, await isMasterNow().catch(() => false));
+}
+
+async function writeHeartbeat(cfg: ClusterConfig, isMaster: boolean): Promise<void> {
+  const mine = instanceId();
+  await noticeClash(cfg, nodeId(), mine).catch(() => {});
+  const info = heartbeatOf(cfg, isMaster, mine);
   await fs.mkdir(nodesDir(), { recursive: true });
   await fs.writeFile(nodeFile(nodeId()), JSON.stringify(info, null, 2), "utf8");
 }
@@ -342,7 +418,11 @@ async function elect(cfg: ClusterConfig): Promise<boolean> {
     }
     return false; // respect a valid lease held by someone else
   }
-  // Lease is free or expired → claim it. Backups defer to a live primary first.
+  // Lease is free or expired → claim it. But first: a master heard on the web front in the last 90 s is alive, its
+  // lease file just hasn't synced here (OneDrive stopped): taking over would make two masters (rule 67).
+  const elsewhere = frontMaster();
+  if (elsewhere && !(cfg.role === "primary" && lease?.role !== "primary")) return false;
+  // Backups defer to a live primary first.
   if (cfg.role === "backup") {
     const nodes = await readNodes();
     const livePrimaryElsewhere = nodes.some((n) => n.role === "primary" && n.host !== me && now - n.ts < NODE_STALE_MS);
@@ -401,7 +481,8 @@ export async function clusterStatus() {
   const master = lease && lease.expiresAt > now ? lease.holder : null;
   const raw = (cfg.enabled ? await readNodes() : []).map((n) => ({ ...n, self: n.host === nodeId() }));
   // "offline" by the vault's account may be a machine that is on with OneDrive stopped: the LAN knows
-  const sync = await import("./vaultSync").then((m) => m.syncPicture(raw)).catch(() => ({ selfStalled: false, stalled: new Set<string>() }));
+  // the OneDrive check judges the heartbeat FILES (vaultTs); a machine heard on the front is known to be on
+  const sync = await import("./vaultSync").then((m) => m.syncPicture(raw.map((n) => ({ host: n.host, self: n.self, ts: n.self ? n.ts : n.vaultTs ?? n.ts, frontUp: n.viaFront })))).catch(() => ({ selfStalled: false, stalled: new Set<string>() }));
   const nodes: NodeView[] = raw
     .map((n) => ({ ...n, online: now - n.ts < NODE_STALE_MS || sync.stalled.has(n.host) || (sync.selfStalled && !n.self && (sync as { lanUp?: Record<string, boolean> }).lanUp?.[n.host] === true), syncStalled: sync.stalled.has(n.host) || undefined }))
     .sort((a, b) => a.host.localeCompare(b.host));

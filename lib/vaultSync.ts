@@ -8,9 +8,13 @@ import { syncVerdict, SYNC_STALE_MS, type SyncNode } from "./vaultSyncRules";
 let last: { at: number; lanUp: Record<string, boolean> } = { at: 0, lanUp: {} };
 let asking = false;
 
-export function syncPicture(nodes: { host: string; self: boolean; ts: number }[]): { selfStalled: boolean; stalled: Set<string>; lanUp: Record<string, boolean> } {
+/**
+ * `ts` is when the machine's heartbeat FILE was written; `frontUp` = it was heard through the web front lately (rule
+ * 67), which proves it is on as well as a LAN answer does, and also reaches machines on another network.
+ */
+export function syncPicture(nodes: { host: string; self: boolean; ts: number; frontUp?: boolean }[]): { selfStalled: boolean; stalled: Set<string>; lanUp: Record<string, boolean> } {
   const now = Date.now();
-  const old = nodes.filter((n) => !n.self && now - n.ts >= SYNC_STALE_MS);
+  const old = nodes.filter((n) => !n.self && now - n.ts >= SYNC_STALE_MS && !n.frontUp);
   if (!old.length) return { selfStalled: false, stalled: new Set(), lanUp: {} };
   if (!asking && now - last.at > 60_000) {
     asking = true;
@@ -28,7 +32,7 @@ export function syncPicture(nodes: { host: string; self: boolean; ts: number }[]
       }
     })();
   }
-  const view: SyncNode[] = nodes.map((n) => ({ host: n.host, self: n.self, ageMs: now - n.ts, lanUp: n.self ? undefined : now - n.ts < SYNC_STALE_MS ? undefined : last.lanUp[n.host] }));
+  const view: SyncNode[] = nodes.map((n) => ({ host: n.host, self: n.self, ageMs: now - n.ts, lanUp: n.self ? undefined : now - n.ts < SYNC_STALE_MS ? undefined : n.frontUp || last.lanUp[n.host] }));
   // machines with a fresh heartbeat count as reachable and current: they are the proof that this machine syncs
   const fresh = nodes.filter((n) => !n.self && now - n.ts < SYNC_STALE_MS).length;
   const v = syncVerdict(view);

@@ -40,6 +40,8 @@ function machine(hello, answer = (m) => ({ machine: hello.label, path: m.path })
       ws.send(JSON.stringify({ t: "chunk", id: f.id, data: Buffer.from(JSON.stringify(answer(f))).toString("base64") }));
       ws.send(JSON.stringify({ t: "end", id: f.id }));
     }
+    // rule 67: a peer request relayed by the front, answered with who asked and who answered
+    if (f.t === "preq") ws.send(JSON.stringify({ t: "pres", id: f.id, status: 200, body: { me: hello.label, from: f.from, path: f.path, body: f.body } }));
   };
   return m;
 }
@@ -102,6 +104,39 @@ try {
     cf.ws.send(JSON.stringify({ t: "ereq", id: "bad", env: "cf", method: "GET", path: "/api/x" }));
     await sleep(200);
     assert.ok(!cf.got.some((x) => x.t === "eres"));
+  });
+  await t("heartbeats reach only the machines of the same network, and only for the sender's own host", async () => {
+    const home2 = machine({ key: RELAY_KEY, label: "Raider18" });
+    await sleep(300);
+    home.ws.send(JSON.stringify({ t: "beat", node: { host: "Legion7", isMaster: true, ts: 1 } }));
+    cf.ws.send(JSON.stringify({ t: "beat", node: { host: "CF-1", ts: 1 } }));
+    home2.ws.send(JSON.stringify({ t: "beat", node: { host: "Someone-Else", ts: 1 } })); // not its own: ignored
+    await sleep(400);
+    const lastNodes = (mm) => [...mm.got].reverse().find((x) => x.t === "nodes")?.list.map((x) => x.host) ?? [];
+    assert.deepEqual(lastNodes(home2), ["Legion7"]);
+    assert.deepEqual(lastNodes(cf), ["CF-1"]);
+    globalThis.__home2 = home2;
+  });
+  await t("a peer request goes to the named machine of the SAME network and comes back", async () => {
+    const home2 = globalThis.__home2;
+    const ask = (mm, f) => new Promise((resolve) => {
+      const on = (ev) => {
+        const x = JSON.parse(String(ev.data));
+        if (x.t !== "pres" || x.id !== f.id) return;
+        mm.ws.removeEventListener("message", on);
+        resolve(x);
+      };
+      mm.ws.addEventListener("message", on);
+      mm.ws.send(JSON.stringify({ t: "preq", ...f }));
+    });
+    const ok = await ask(home2, { id: "p1", to: "legion7", method: "POST", path: "/peer/machine-backup", body: { a: 1 } });
+    assert.equal(ok.status, 200);
+    assert.deepEqual(ok.body, { me: "Legion7", from: "Raider18", path: "/peer/machine-backup", body: { a: 1 } }, "the front names the real sender");
+    assert.equal((await ask(home2, { id: "p2", to: "CF-1", method: "GET", path: "/peer/ping" })).status, 503, "another network's machine is out of reach");
+    assert.equal((await ask(cf, { id: "p3", to: "Legion7", method: "GET", path: "/peer/ping" })).status, 503);
+    assert.equal((await ask(home2, { id: "p4", to: "Legion7", method: "POST", path: "/peer/web-front" })).status, 400, "the front's own key never travels through it");
+    assert.equal((await ask(home2, { id: "p5", to: "Legion7", method: "GET", path: "/api/system" })).status, 400, "peer endpoints only");
+    home2.ws.close();
   });
   await t("removing the environment (or a new key) lets its machines go at once", async () => {
     home.ws.send(JSON.stringify({ t: "status", master: true, mode: "full", passkeys: [], envs: [{ id: "cf", name: "CommunityForce", hash: sha(cfKey) }, { id: "idle", name: "Idle & Co", hash: sha("mce_idle_x") }] }));

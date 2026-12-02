@@ -120,16 +120,37 @@ export class PeerUnavailable extends Error {}
  * when it's Off-LAN, has no known address, or can't be reached (then it isn't
  * retried for a minute, so callers fall back to the vault without waiting).
  */
+/**
+ * Peer calls that never go through the web front (rule 67): the full session summary and event broadcasts are fetched
+ * every few seconds from every machine and are covered by the vault copy, so through the front they would only add
+ * megabytes a minute; the front's address and key travel over the LAN only (rule 55).
+ */
+const NOT_VIA_FRONT = new Set(["/peer/summary", "/peer/event", "/peer/web-front"]);
+
+/** The same call through the web front, when the target is connected to it; else the LAN's reason stands. */
+async function viaFront<T>(host: string, p: string, init: { method?: "GET" | "POST"; body?: unknown; timeoutMs?: number }, why: string): Promise<T> {
+  if (NOT_VIA_FRONT.has(p.split("?")[0])) throw new PeerUnavailable(why);
+  const wf = await import("./webFront");
+  const heard = [...(await import("./cluster")).frontHeard().keys()].some((h) => h.toLowerCase() === host.toLowerCase());
+  if (!wf.frontLinked() || !heard) throw new PeerUnavailable(why);
+  try {
+    return await wf.frontPeerFetch<T>(host, p, init);
+  } catch (e) {
+    if ((e as { peerAnswered?: boolean }).peerAnswered) throw e; // it answered through the front: a real error
+    throw new PeerUnavailable(`${why}; through the web front: ${(e as Error).message}`);
+  }
+}
+
 export async function peerFetch<T>(host: string, p: string, init: { method?: "GET" | "POST"; body?: unknown; timeoutMs?: number; /** something the owner is waiting on: try even if a quick background check just failed */ force?: boolean } = {}): Promise<T> {
   if (host === os.hostname()) throw new PeerUnavailable("that's this machine");
   // A background ping that timed out must not block what the owner just clicked: a machine that is busy for
   // two seconds (just restarted, building) is not off. Found 2026-11-28: choosing an area in Work did nothing
   // because a 2-second ping to the Work home had failed a moment before.
-  if (!init.force && (bad.get(host) ?? 0) > Date.now()) throw new PeerUnavailable("unreachable a moment ago");
+  if (!init.force && (bad.get(host) ?? 0) > Date.now()) return viaFront<T>(host, p, init, "unreachable on the LAN a moment ago");
   const key = await peerKey();
-  if (!key) throw new PeerUnavailable("vault unavailable (no shared key)");
+  if (!key) return viaFront<T>(host, p, init, "vault unavailable (no shared key)");
   const addrs = await addressesFor(host);
-  if (!addrs.length) throw new PeerUnavailable("Off-LAN or no LAN address known");
+  if (!addrs.length) return viaFront<T>(host, p, init, "Off-LAN or no LAN address known");
   let lastErr = "";
   for (const a of addrs) {
     try {
@@ -151,7 +172,7 @@ export async function peerFetch<T>(host: string, p: string, init: { method?: "GE
   }
   bad.set(host, Date.now() + BACKOFF_MS);
   good.delete(host);
-  throw new PeerUnavailable(lastErr || "unreachable");
+  return viaFront<T>(host, p, init, lastErr || "unreachable");
 }
 
 /** Is this host reachable over the LAN right now? (Fleet → Network) */
@@ -347,6 +368,24 @@ async function routes(): Promise<Record<string, Handler>> {
 
 let server: http.Server | null = null;
 let routeTable: Promise<Record<string, Handler>> | null = null;
+
+/**
+ * A peer request that came through the web front from another machine of this network (rule 67): the same handlers
+ * as the LAN listener, which apply this machine's own settings and log; the front vouched for the sender (it connected
+ * with this network's key) instead of the vault's shared key. Never the front's own address and key (LAN only).
+ */
+export async function handlePeerOverFront(method: string, rawPath: string, body: unknown, from: string): Promise<{ status: number; body: unknown }> {
+  const url = new URL(rawPath, "http://peer");
+  if (!url.pathname.startsWith("/peer/") || NOT_VIA_FRONT.has(url.pathname)) return { status: 403, body: { error: "not through the web front" } };
+  routeTable ??= routes();
+  const h = (await routeTable)[`${method.toUpperCase()} ${url.pathname}`];
+  if (!h) return { status: 404, body: { error: "unknown peer endpoint" } };
+  try {
+    return { status: 200, body: await h(url.searchParams, method.toUpperCase() === "POST" ? (body ?? {}) : undefined, from.slice(0, 80)) };
+  } catch (e) {
+    return { status: (e as { status?: number }).status ?? 400, body: { error: (e as Error).message } };
+  }
+}
 
 /** Only meaningful in the module instance that started the server - use peerListening() elsewhere. */
 export function peerServerRunning(): boolean {
