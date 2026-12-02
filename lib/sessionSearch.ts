@@ -92,7 +92,8 @@ export async function searchLocal(q: string, limit = 30): Promise<SearchHit[]> {
   const label = cfg?.label || os.hostname();
   const hits: SearchHit[] = [];
   const tx = await import("./transcriptIndex");
-  const words = tx.queryWords(q);
+  // longest first: a snippet should show the distinctive word ("pagespeed"), not the common one ("api")
+  const words = tx.queryWords(q).sort((a, b) => b.length - a.length);
   const cand = words.length ? tx.candidates(words) : null;
   // indexed sessions that can't match are skipped without opening them
   const order: typeof files = [];

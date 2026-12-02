@@ -90,7 +90,7 @@ export function pagePrompt(project: string, previous: string | null, notes: PRow
     "Reply with ONLY the page body in Markdown (no frontmatter, no title line), with exactly these sections as ## headings, in this order:",
     "## Where it stands — 3 to 6 sentences: what the project is, its current state, and what is happening now.",
     "## Decisions — bullets: what was decided and when (date), newest first; only real decisions.",
-    "## Open — bullets: what is unfinished, failing, or waiting on someone (say who: the owner, a machine, a person), most urgent first.",
+    `## Open — bullets: what is unfinished, failing, or waiting on someone (say who: the owner, a machine, a person), most urgent first. End each with the date it was last mentioned, as (last mentioned YYYY-MM-DD). Items not mentioned in the 30 days before ${day(Date.now())} go last, under a "### Possibly stale" sub-heading: they may have been dealt with without a note saying so.`,
     "## Recent work — bullets: the last sessions' work, newest first, each with its date and machine.",
     "## Systems and files — bullets: repositories, apps, services, machines, key files and URLs involved.",
     "Plain, specific words. Names, numbers, dates and commit hashes where they matter. No filler.",
