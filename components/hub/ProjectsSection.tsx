@@ -14,6 +14,8 @@ import { SESSION_SORTS } from "./sorts";
 import { NewSessionPanel, SessionDetail, SmallButton, machineInfo, sessionsPost, useSessionJobs } from "./SessionPanel";
 import { BulkBar, FleetSearch, useSessionFilter } from "./ProjectTools";
 import { Sparkbars, perWeek } from "./Charts";
+import { ASK_LABEL } from "@/lib/needsYouRules";
+import type { EventsView, NeedsItem } from "@/lib/sessionEvents";
 
 interface Passage {
   file: string;
@@ -162,6 +164,22 @@ export default function ProjectsSection() {
   const sf = useSessionFilter(hub);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [pendingOpen, setPendingOpen] = useState<string | null>(null);
+  // sessions waiting on you (a permission prompt, or a reply that asked you to sign in / approve / answer: rule 68)
+  const [waiting, setWaiting] = useState<Map<string, NeedsItem>>(new Map());
+  useEffect(() => {
+    let live = true;
+    const load = () =>
+      fetch("/api/hub/events")
+        .then((r) => (r.ok ? (r.json() as Promise<EventsView>) : null))
+        .then((v) => live && v?.needs && setWaiting(new Map(v.needs.filter((n) => n.reason === "waiting").map((n) => [`${n.host}|${n.key}`, n]))))
+        .catch(() => {});
+    load();
+    const t = setInterval(load, 20_000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, []);
 
   // /projects?session=<key> (links from Command, alerts, notifications): open that session
   useEffect(() => {
@@ -506,7 +524,7 @@ export default function ProjectsSection() {
                           className="shrink-0 cursor-pointer"
                         />
                         <span className="w-3 shrink-0 font-mono text-[11px] text-ink-faint">{open ? "▾" : "▸"}</span>
-                        <StatusDot status={s.status === "ended" ? "done" : s.status} />
+                        <StatusDot status={waiting.has(`${s.host}|${s.key}`) && s.status !== "running" ? "waiting" : s.status === "ended" ? "done" : s.status} />
                         <span className="min-w-0 flex-1" style={s.hidden ? { opacity: 0.55 } : undefined}>
                           <Renamable value={s.title} label="Rename this session" onSave={(t) => renameSession(s.key, t)} className="text-xs font-semibold text-ink" />
                           <span className="block truncate font-mono text-[10px] text-ink-faint">{timesLine(s)}</span>
@@ -517,6 +535,15 @@ export default function ProjectsSection() {
                             {s.hidden ? " · hidden" : ""}
                             {jobs.some((j) => j.key === s.key && ["queued", "sent", "running"].includes(j.status)) ? " · reply in progress" : ""}
                           </span>
+                          {(() => {
+                            const w = s.status !== "running" ? waiting.get(`${s.host}|${s.key}`) : undefined;
+                            return w ? (
+                              <span className="block truncate font-mono text-[10px] font-semibold" style={{ color: "var(--ac-amber)" }} title={w.message}>
+                                ⏳ {w.ask ? ASK_LABEL[w.ask] : "Waiting for you"}
+                                {w.message ? `: ${w.message}` : ""}
+                              </span>
+                            ) : null;
+                          })()}
                         </span>
                         <ViaTag via={launchSurface(s.origin)} />
                         <SourcePill source={s.tool} />

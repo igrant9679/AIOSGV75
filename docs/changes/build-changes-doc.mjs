@@ -36,8 +36,8 @@ const META = {
   title: "Mission Control: what changed this week",
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
-  updated: "1 December 2026",
-  version: "3.47",
+  updated: "2 December 2026",
+  version: "3.48",
 };
 
 const SUMMARY = [
@@ -50,6 +50,7 @@ const SECTIONS = [
   {
     title: "Memory check everywhere a local model loads; OneDrive kept running; backup paths (1 Dec)",
     items: [
+      { name: "Sessions that are waiting for you say so", date: "2 Dec", what: "A session that finished its reply by asking you to do something, such as signing in to a website in the browser pane, approving a step or answering a question, used to look merely idle: Claude Code only calls a session 'waiting' while it sits at a permission prompt. Mission Control now reads the end of each reply as the turn ends, and when it asks something of you the session is marked as waiting for you, with the reason (sign in, go-ahead, answer, something to do) and the sentence that asks. It shows in the Board's Waiting on you column and the top bar's count, as an amber line under the session on the Projects page, as an amber WAITING row at the end of its thread, and in Telegram when waiting alerts are on. Optional offers at the end of a finished reply ('Want me to also…?') don't count. Dismiss on the Board hides one on every machine." },
       { name: "No more false 'OneDrive stopped' on Idris-2 and Sabine-1", date: "2 Dec", what: "Health and this morning's briefing said OneDrive had stopped on Idris-2 and Sabine-1 and had been restarted over 40 times. It hadn't stopped: on those machines the vault's account is OneDrive's main one, which runs without the switch the check looked for. The check now also looks at whether that account's sync log is being written, so it only reports, and restarts, a OneDrive that has really stopped." },
       { name: "The fleet talks through the web front, not only OneDrive", date: "2 Dec", what: "Machines now pass their heartbeats and requests to each other through the web front as well as the local network. A machine whose OneDrive has stopped no longer looks switched off, a machine on another network can still be asked, and a second machine no longer takes over as master because the first one's file was slow to sync. OneDrive still carries the notes, and the OneDrive check still tells you when it stops." },
       { name: "Search by meaning, living project pages, and full-transcript search", date: "2 Dec", what: "Search now works by meaning as well as by words: a local model on Legion7, Raider18 and Area51 indexes the vault (nothing leaves your machines), so a question finds the right chat even when it uses different words; the other machines ask one of them. Every project with real activity gets a living page (where it stands, decisions, open items, recent work, systems and files), kept current from the session notes by the master machine; the Hub reads it first when you ask where a project stands. And each machine keeps a word index of its own full transcripts, so a search for an exact error, command or number reaches every session, not just the newest." },
@@ -231,6 +232,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "2 Dec 2026", change: "3.48: Sessions whose last reply asks you to sign in, approve, answer or do something are shown as waiting for you (Board, Projects, thread, Telegram)." },
   { date: "2 Dec 2026", change: "3.47: Fleet traffic through the web front (heartbeats, requests, master check); search by meaning; living project pages; full-transcript word index." },
   { date: "1 Dec 2026", change: "3.46: The Hub answers questions about what was said in chats and sessions, with sources; report charts redrawn by data shape; copies counted once." },
   { date: "1 Dec 2026", change: "3.45: Sessions & Work reports (7 templates, 7 to 180 days) with written insights on every report; session heat map on Analytics; web chat exports imported by themselves." },

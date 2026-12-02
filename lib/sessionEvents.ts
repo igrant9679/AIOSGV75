@@ -9,6 +9,7 @@ import { sessionsSnapshot, cleanPromptText, textOf, type SessionSummary, type Se
 import { broadcastPeers } from "./peer";
 import { sendTelegram } from "./telegram";
 import { hookStatus, installHooks, removeHooks } from "./hooks";
+import { asksOwner, ASK_LABEL, type AskReason } from "./needsYouRules";
 
 /**
  * Session events from Claude Code hooks and Codex's notify program
@@ -45,6 +46,8 @@ export interface SessionEvent {
   filesChanged?: number;
   toolCalls?: number;
   long?: boolean;
+  /** waiting because the turn ENDED by asking the owner for something (rule 68), not at a permission prompt */
+  ask?: AskReason;
 }
 
 export interface AlertSettings {
@@ -221,6 +224,7 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
   let sessionId: string;
   let message = "";
   let stats: TurnStats | undefined;
+  let ask: AskReason | undefined;
   const cwd = String(p.cwd ?? "");
 
   if (tool === "claude") {
@@ -236,6 +240,14 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
       kind = "finished";
       if (typeof p.transcript_path === "string") stats = await claudeTurnStats(p.transcript_path, at).catch(() => undefined);
       message = stats?.lastText ?? "";
+      // a turn that ends by asking the owner to sign in / approve / answer / do something leaves the session waiting on
+      // them, though Claude Code calls it idle (rule 68)
+      const asked = asksOwner(message || (typeof p.last_assistant_message === "string" ? p.last_assistant_message : ""));
+      if (asked) {
+        kind = "waiting";
+        ask = asked.reason;
+        message = asked.text;
+      }
     } else if (ev === "SessionEnd") {
       kind = "ended";
       message = `Closed${p.reason ? ` (${String(p.reason)})` : ""}`;
@@ -266,6 +278,7 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
     turnMs: stats?.turnMs,
     filesChanged: stats?.filesChanged,
     toolCalls: stats?.toolCalls,
+    ...(ask ? { ask } : {}),
   };
   ev.long = kind === "finished" && (ev.turnMs ?? 0) >= settings.longMinutes * 60_000;
   await mutate((st) => {
@@ -431,7 +444,7 @@ export async function alertsTick(sessions: SessionSummary[]): Promise<void> {
     const mins = n.turnMs ? Math.round(n.turnMs / 60_000) : 0;
     const text =
       n.reason === "waiting"
-        ? `⏳ ${n.hostLabel} · ${n.title}\n${n.message}`
+        ? `⏳ ${n.hostLabel} · ${n.title}\n${n.ask ? `${ASK_LABEL[n.ask]}: ` : ""}${n.message}`
         : `✅ ${n.hostLabel} · ${n.title} finished after ${mins} min${n.filesChanged ? ` · ${n.filesChanged} files changed` : ""}\n${clip(n.message, 300)}`;
     await sendTelegram(text).catch(() => false);
     sent.push(n.id);

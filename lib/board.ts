@@ -28,7 +28,7 @@ function readDismissed(): Record<string, number> {
     return {};
   }
 }
-/** Take failed items off the board (on every machine, through the vault). Nothing else is changed. */
+/** Take failed items, and sessions waiting on the owner, off the board (on every machine, through the vault). Nothing else is changed. */
 export async function dismissItems(ids: string[]): Promise<number> {
   const clean = ids.filter((x) => typeof x === "string" && /^[\w:.@|-]{1,200}$/.test(x)).slice(0, 200);
   if (!clean.length) return 0;
@@ -56,7 +56,7 @@ export type BoardState = "waiting" | "pending" | "running" | "done" | "failed";
 export interface BoardAction { label: string; style?: "primary" | "danger"; method: "POST" | "PATCH"; path: string; body: Record<string, unknown> }
 export interface BoardItem {
   id: string;
-  kind: "work" | "levelup" | "job" | "run" | "mission" | "approval" | "permission" | "card";
+  kind: "work" | "levelup" | "job" | "run" | "mission" | "approval" | "permission" | "card" | "session";
   kindLabel: string;
   title: string;
   detail?: string;
@@ -109,6 +109,19 @@ export async function buildBoard(): Promise<Board> {
   for (const p of snap.permissionPrompts ?? [])
     items.push({ id: `perm:${p.host}:${p.id}`, kind: "permission", kindLabel: "AI asks permission", title: p.what || "Permission request", detail: p.project ? `In ${p.project}` : undefined, state: "waiting", machine: p.machine, engine: engineName(p.tool), actions: [{ label: "Allow", style: "primary", method: "POST", path: "/api/hub/permissions", body: { action: "decide", host: p.host, id: p.id, behavior: "allow" } }, { label: "Deny", style: "danger", method: "POST", path: "/api/hub/permissions", body: { action: "decide", host: p.host, id: p.id, behavior: "deny" } }] });
 
+  // sessions waiting on the owner: a reply that ended by asking them to sign in / approve / answer / do something
+  // (rule 68), or a Claude notification that isn't a permission prompt (those are listed above)
+  try {
+    const { fleetEvents } = await import("./fleetLive");
+    const { ASK_LABEL } = await import("./needsYouRules");
+    for (const n of (await fleetEvents()).needs) {
+      if (n.reason !== "waiting" || (!n.ask && /permission/i.test(n.message))) continue;
+      items.push({ id: `needs:${n.id}`, kind: "session", kindLabel: n.ask ? ASK_LABEL[n.ask] : "Session needs you", title: n.title, detail: n.message || undefined, state: "waiting", machine: n.hostLabel, engine: engineName(n.tool), at: n.ts, href: `/projects?session=${encodeURIComponent(n.key)}`, actions: [{ label: "Dismiss", method: "POST", path: "/api/board", body: { action: "dismiss", ids: [`needs:${n.id}`] } }] });
+    }
+  } catch (e) {
+    notes.push(`sessions waiting: ${(e as Error).message}`);
+  }
+
   for (const r of snap.runs ?? []) {
     const state: BoardState = r.status === "awaiting_approval" ? "waiting" : r.status === "done" ? "done" : r.status === "failed" || r.status === "stopped" ? "failed" : r.status === "paused" ? "pending" : "running";
     items.push({ id: `run:${r.id}`, kind: "run", kindLabel: "Project run", title: r.title, detail: `${r.done} of ${r.tasks} steps done · ${r.status.replace("_", " ")}`, state, machine: r.machine, href: "/runs", actions: r.status === "awaiting_approval" ? [{ label: "Approve the plan", style: "primary", method: "POST", path: "/api/runs", body: { action: "approve", id: r.id } }, { label: "Reject", style: "danger", method: "POST", path: "/api/runs", body: { action: "reject", id: r.id } }] : undefined });
@@ -144,7 +157,7 @@ export async function buildBoard(): Promise<Board> {
   const dismissed = readDismissed();
   const unique = items
     .filter((i) => (seen.has(i.id) ? false : (seen.add(i.id), true)))
-    .filter((i) => !(i.state === "failed" && dismissed[i.id]))
+    .filter((i) => !((i.state === "failed" || i.kind === "session") && dismissed[i.id]))
     .map((i) => (i.state === "failed" ? { ...i, actions: [...(i.actions ?? []), { label: "Dismiss", method: "POST" as const, path: "/api/board", body: { action: "dismiss", ids: [i.id] } }] } : i));
   const counts: Record<BoardState, number> = { waiting: 0, pending: 0, running: 0, done: 0, failed: 0 };
   for (const i of unique) counts[i.state]++;

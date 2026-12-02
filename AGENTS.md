@@ -842,6 +842,20 @@ pm: it works in Claude Code's
       (%LOCALAPPDATA%MicrosoftOneDrivelogs<account>) was written in the last 15 minutes. Before, Idris-2 and Sabine-1
       were "restarted" ~47 times each while syncing fine, and Health and the morning briefing reported a failure.
 
+68. **"Idle" is not "done": a reply that asks the owner for something leaves the session waiting on them.** Claude Code
+    marks a session waiting only at a permission prompt, so a turn that ENDED with "the WordPress sign-in has expired…
+    once you're signed in, I'll…" read as idle, and nothing anywhere said it waited (2026-12-02). The Stop hook
+    (`ingestHook`, lib/sessionEvents.ts) runs `asksOwner` (lib/needsYouRules.ts, pure, client-safe,
+    scripts/test-needs-you.mjs) over the turn's last text: a sign-in, an approval, a real closing question or an action
+    asked of the owner makes the event kind "waiting" with `ask` (its reason) and the asking sentence as its message,
+    instead of "finished". Optional offers ("Want me to also…?", "If you'd like…") and reports that nothing waits are
+    not waits. It then flows where waiting events already go (Command → Needs you, Telegram waiting alerts) plus the
+    Board (kind "session", "Waiting on you"; Dismiss goes through the Board's vault-shared dismissals) and the Projects
+    page (an amber line under the session, and an amber WAITING row at the end of the thread, judged client-side from
+    the thread's last entry). It clears when the session moves on (its next event) or after WAITING_EXPIRES_MS.
+    Tested on the last 189 real session endings on Raider18: 16 flagged, incl. CLI "OAuth session expired" errors (a
+    real sign-in need).
+
 ## Dev cycle (production server auto-starts at login)
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

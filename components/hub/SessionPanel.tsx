@@ -10,6 +10,7 @@ import type { HubSnapshot } from "@/lib/activity";
 import { ACCENTS } from "@/lib/accents";
 import { ago, stamp } from "./common";
 import { ConversationView } from "./Conversation";
+import { asksOwner, ASK_LABEL } from "@/lib/needsYouRules";
 import { SESSION_TOOLS, SESSION_TOOL_IDS, isSessionTool, resumeCommand, toolLabel, toolRunsOn, toolShort, type SessionTool } from "@/lib/sessionTools";
 
 /**
@@ -133,9 +134,31 @@ function ToolEntry({ e }: { e: Extract<ThreadEntry, { kind: "tool" }> }) {
   );
 }
 
-function ThreadEntries({ thread, tool, showTools }: { thread: Thread; tool: string; showTools: boolean }) {
+/**
+ * The end of a thread whose last reply asks the owner to sign in, approve, answer or do something (rule 68): shown
+ * like a TOOL row, in amber, so a session that is idle but waiting on you says so where you read it.
+ */
+function WaitingEntry({ label, text }: { label: string; text: string }) {
+  return (
+    <div className="flex items-center gap-2 rounded-lg border px-2.5 py-1.5 font-mono text-[10.5px]" style={{ borderColor: ACCENTS.amber.border, background: ACCENTS.amber.soft }}>
+      <span className="shrink-0 rounded px-1 py-px text-[9px] font-bold" style={{ background: ACCENTS.amber.soft, color: ACCENTS.amber.base }}>
+        WAITING
+      </span>
+      <span className="shrink-0 font-semibold" style={{ color: ACCENTS.amber.base }}>{label}</span>
+      <span className="min-w-0 flex-1 truncate text-ink-dim" title={text}>{text}</span>
+    </div>
+  );
+}
+
+function ThreadEntries({ thread, tool, showTools, running }: { thread: Thread; tool: string; showTools: boolean; running?: boolean }) {
   const name = toolShort(tool);
   const shown = showTools ? thread.entries : thread.entries.filter((e) => e.kind !== "tool");
+  // the turn ended with Claude's words (nothing after them but notes) and they ask something of the owner
+  const ask = useMemo(() => {
+    if (running) return null;
+    const last = [...thread.entries].reverse().find((e) => e.kind !== "note");
+    return last?.kind === "assistant" ? asksOwner(last.text) : null;
+  }, [thread.entries, running]);
   return (
     <div className="flex flex-col gap-2">
       {shown.map((e, i) => {
@@ -170,6 +193,7 @@ function ThreadEntries({ thread, tool, showTools }: { thread: Thread; tool: stri
           </p>
         );
       })}
+      {ask && <WaitingEntry label={ASK_LABEL[ask.reason]} text={ask.text} />}
     </div>
   );
 }
@@ -322,7 +346,7 @@ function ThreadView({ s, local, level, machineLabel, refresh, jobs, reloadJobs }
       {!local && fetched && (fetched.status === "error" || fetched.status === "expired") && <p className="text-[11px] text-ink-faint">{fetched.error}</p>}
       {thread ? (
         <div ref={box} className="max-h-[62vh] overflow-y-auto rounded-xl border border-line bg-black/[0.04] p-3">
-          {thread.entries.length === 0 ? <p className="text-[11px] text-ink-faint">Nothing in this session yet.</p> : <ThreadEntries thread={thread} tool={s.tool} showTools={showTools} />}
+          {thread.entries.length === 0 ? <p className="text-[11px] text-ink-faint">Nothing in this session yet.</p> : <ThreadEntries thread={thread} tool={s.tool} showTools={showTools} running={s.status === "running"} />}
         </div>
       ) : (
         !local && (
