@@ -9,7 +9,7 @@ import { sessionsSnapshot, cleanPromptText, textOf, type SessionSummary, type Se
 import { broadcastPeers } from "./peer";
 import { sendTelegram } from "./telegram";
 import { hookStatus, installHooks, removeHooks } from "./hooks";
-import { asksOwner, ASK_LABEL, type AskReason } from "./needsYouRules";
+import { askFromTool, asksOwner, ASK_LABEL, type AskReason, type ToolAsk } from "./needsYouRules";
 
 /**
  * Session events from Claude Code hooks and Codex's notify program
@@ -161,6 +161,8 @@ interface TurnStats {
   filesChanged: number;
   toolCalls: number;
   lastText: string;
+  /** a question the turn asked through a tool (the Claude app's wrap-up card, AskUserQuestion): rule 68 */
+  toolAsk?: ToolAsk;
 }
 
 /** What the last turn of a Claude Code session did, from the end of its transcript. */
@@ -174,6 +176,7 @@ async function claudeTurnStats(file: string, at: number): Promise<TurnStats> {
   let files = new Set<string>();
   let calls = 0;
   let text = "";
+  let toolAsk: ToolAsk | undefined;
   let first = start > 0;
   for await (const line of rl) {
     if (first) {
@@ -197,11 +200,13 @@ async function claudeTurnStats(file: string, at: number): Promise<TurnStats> {
       files = new Set();
       calls = 0;
       text = "";
+      toolAsk = undefined;
     } else if (o.type === "assistant" && Array.isArray(c)) {
       for (const x of c as { type?: string; text?: string; name?: string; input?: { file_path?: string; notebook_path?: string } }[]) {
         if (x?.type === "text" && x.text?.trim()) text = x.text.trim();
         if (x?.type === "tool_use") {
           calls++;
+          toolAsk = askFromTool(x.name, (x as { input?: unknown }).input) ?? toolAsk;
           if (/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(x.name ?? "")) {
             const f = x.input?.file_path ?? x.input?.notebook_path;
             if (f) files.add(f);
@@ -210,7 +215,7 @@ async function claudeTurnStats(file: string, at: number): Promise<TurnStats> {
       }
     }
   }
-  return { turnMs: turnStart ? Math.max(0, at - turnStart) : undefined, filesChanged: files.size, toolCalls: calls, lastText: text };
+  return { turnMs: turnStart ? Math.max(0, at - turnStart) : undefined, filesChanged: files.size, toolCalls: calls, lastText: text, toolAsk };
 }
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -242,11 +247,13 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
       message = stats?.lastText ?? "";
       // a turn that ends by asking the owner to sign in / approve / answer / do something leaves the session waiting on
       // them, though Claude Code calls it idle (rule 68)
-      const asked = asksOwner(message || (typeof p.last_assistant_message === "string" ? p.last_assistant_message : ""));
+      const asked = stats?.toolAsk ?? asksOwner(message || (typeof p.last_assistant_message === "string" ? p.last_assistant_message : ""));
       if (asked) {
         kind = "waiting";
         ask = asked.reason;
-        message = asked.text;
+        const options = stats?.toolAsk === asked ? stats.toolAsk.options : [];
+        const opts = options.length ? ` (${options.join(" / ")})` : "";
+        message = asked.text + opts;
       }
     } else if (ev === "SessionEnd") {
       kind = "ended";

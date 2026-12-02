@@ -855,6 +855,12 @@ pm: it works in Claude Code's
     the thread's last entry). It clears when the session moves on (its next event) or after WAITING_EXPIRES_MS.
     Tested on the last 189 real session endings on Raider18: 16 flagged, incl. CLI "OAuth session expired" errors (a
     real sign-in need).
+    A question can also live in a TOOL's input, not the reply: the Claude app ends a turn with mcp__ccd_turn__wrap_up
+    { recap, ask?, actions: [{ label }] } and draws `ask` as a card with buttons, and AskUserQuestion carries
+    { questions: [{ question, options }] }. The ACF JV session's "Is acfjvllc.com the domain this site will move to?"
+    showed in Daedalus only as a TOOL row (2026-12-02). `askFromTool` reads both; the Stop hook prefers it over the reply
+    text (options appended to the message), the thread draws such calls as an amber QUESTION row with the options (shown
+    even with tool calls hidden), and `turnAsk` judges the last turn from the owner's last message on.
 
 ## Dev cycle (production server auto-starts at login)
 

@@ -10,7 +10,7 @@ import type { HubSnapshot } from "@/lib/activity";
 import { ACCENTS } from "@/lib/accents";
 import { ago, stamp } from "./common";
 import { ConversationView } from "./Conversation";
-import { asksOwner, ASK_LABEL } from "@/lib/needsYouRules";
+import { askFromTool, ASK_LABEL, turnAsk } from "@/lib/needsYouRules";
 import { SESSION_TOOLS, SESSION_TOOL_IDS, isSessionTool, resumeCommand, toolLabel, toolRunsOn, toolShort, type SessionTool } from "@/lib/sessionTools";
 
 /**
@@ -105,6 +105,29 @@ const when = (ts: number) => (ts ? new Date(ts).toLocaleString(undefined, { mont
 // ─── the thread ───
 
 function ToolEntry({ e }: { e: Extract<ThreadEntry, { kind: "tool" }> }) {
+  // a question asked through a tool (the Claude app's wrap-up card, AskUserQuestion): show the question, not "TOOL"
+  const ask = askFromTool(e.name, e.input);
+  if (ask) {
+    return (
+      <div className="rounded-lg border px-2.5 py-1.5" style={{ borderColor: ACCENTS.amber.border }}>
+        <p className="flex items-center gap-2 font-mono text-[10.5px]">
+          <span className="shrink-0 rounded px-1 py-px text-[9px] font-bold" style={{ background: ACCENTS.amber.soft, color: ACCENTS.amber.base }}>
+            QUESTION
+          </span>
+          <span className="min-w-0 flex-1 text-ink">{ask.text}</span>
+        </p>
+        {ask.options.length > 0 && (
+          <p className="flex flex-wrap gap-1.5 pt-1.5 pl-[3.6rem]">
+            {ask.options.map((o) => (
+              <span key={o} className="rounded-md border border-line px-2 py-0.5 text-[10.5px] text-ink-dim">
+                {o}
+              </span>
+            ))}
+          </p>
+        )}
+      </div>
+    );
+  }
   const tone = e.isError ? ACCENTS.rose : ACCENTS.cyan;
   return (
     <details className="group rounded-lg border border-line bg-black/[0.06]">
@@ -152,13 +175,9 @@ function WaitingEntry({ label, text }: { label: string; text: string }) {
 
 function ThreadEntries({ thread, tool, showTools, running }: { thread: Thread; tool: string; showTools: boolean; running?: boolean }) {
   const name = toolShort(tool);
-  const shown = showTools ? thread.entries : thread.entries.filter((e) => e.kind !== "tool");
+  const shown = showTools ? thread.entries : thread.entries.filter((e) => e.kind !== "tool" || askFromTool(e.name, e.input));
   // the turn ended with Claude's words (nothing after them but notes) and they ask something of the owner
-  const ask = useMemo(() => {
-    if (running) return null;
-    const last = [...thread.entries].reverse().find((e) => e.kind !== "note");
-    return last?.kind === "assistant" ? asksOwner(last.text) : null;
-  }, [thread.entries, running]);
+  const ask = useMemo(() => (running ? null : turnAsk(thread.entries)), [thread.entries, running]);
   return (
     <div className="flex flex-col gap-2">
       {shown.map((e, i) => {
@@ -193,7 +212,7 @@ function ThreadEntries({ thread, tool, showTools, running }: { thread: Thread; t
           </p>
         );
       })}
-      {ask && <WaitingEntry label={ASK_LABEL[ask.reason]} text={ask.text} />}
+      {ask && <WaitingEntry label={ASK_LABEL[ask.reason]} text={ask.options?.length ? `${ask.text} (${ask.options.join(" / ")})` : ask.text} />}
     </div>
   );
 }

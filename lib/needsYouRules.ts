@@ -93,3 +93,81 @@ export function asksOwner(reply: string | null | undefined): OwnerAsk | null {
   if (waits) return { reason: "action", text: clip(waits) };
   return null;
 }
+
+// ─── questions asked through a tool, not in the reply's words ───
+
+/** An ask carried by a tool call, with the answer buttons it offered. */
+export interface ToolAsk extends OwnerAsk {
+  options: string[];
+}
+
+const questionReason = (q: string): AskReason =>
+  APPROVE.test(q) || /^(?:should|shall|can|may) i\b/i.test(q) || /^(?:commit|push|deploy|publish|delete|merge|send|go ahead)\b/i.test(q) ? "approve" : "question";
+
+/**
+ * The Claude app ends a turn with its own tool (mcp__ccd_turn__wrap_up: { recap, ask?, actions?: [{ label }] }) and
+ * shows `ask` as a question card with buttons; Claude Code's AskUserQuestion ({ questions: [{ question, options }] })
+ * asks mid-turn. Either way the question is in the tool's INPUT, not the reply text, so a reply reader never saw it
+ * (the ACF JV "Is acfjvllc.com the domain this site will move to?" card, 2026-12-02). `input` may be the object or its
+ * JSON text (as the thread view holds it).
+ */
+export function askFromTool(name: string | undefined, input: unknown): ToolAsk | null {
+  if (!name) return null;
+  let i: unknown = input;
+  if (typeof i === "string") {
+    try {
+      i = JSON.parse(i);
+    } catch {
+      return null;
+    }
+  }
+  if (!i || typeof i !== "object") return null;
+  const o = i as Record<string, unknown>;
+  const labels = (xs: unknown) =>
+    (Array.isArray(xs) ? xs : [])
+      .map((a) => (typeof a === "string" ? a : String((a as { label?: unknown })?.label ?? "")).trim())
+      .filter(Boolean)
+      .slice(0, 6);
+  if (/(?:^|__)wrap_up$/.test(name)) {
+    const ask = typeof o.ask === "string" ? o.ask.replace(/\s+/g, " ").trim() : "";
+    return ask ? { reason: questionReason(ask), text: clip(ask, 300), options: labels(o.actions) } : null;
+  }
+  if (name === "AskUserQuestion") {
+    const q = (Array.isArray(o.questions) ? o.questions[0] : null) as { question?: unknown; options?: unknown } | null;
+    const text = typeof q?.question === "string" ? q.question.replace(/\s+/g, " ").trim() : "";
+    return text ? { reason: questionReason(text), text: clip(text, 300), options: labels(q?.options) } : null;
+  }
+  return null;
+}
+
+/** A thread entry, as far as this needs one (lib/sessionThread.ts ThreadEntry). */
+export interface AskEntry {
+  kind: string;
+  name?: string;
+  input?: unknown;
+  text?: string;
+}
+
+/**
+ * What the LAST turn of a thread leaves waiting on the owner: a question asked through a tool since their last
+ * message, else the reply's own words when the thread ends with them. Null when the owner has the last word.
+ */
+export function turnAsk(entries: AskEntry[]): (OwnerAsk & { options?: string[] }) | null {
+  let from = 0;
+  for (let k = entries.length - 1; k >= 0; k--)
+    if (entries[k].kind === "user") {
+      from = k + 1;
+      break;
+    }
+  const turn = entries.slice(from);
+  if (!turn.length) return null;
+  for (let k = turn.length - 1; k >= 0; k--) {
+    const e = turn[k];
+    if (e.kind === "tool") {
+      const a = askFromTool(e.name, e.input);
+      if (a) return a;
+    }
+  }
+  const last = [...turn].reverse().find((e) => e.kind !== "note");
+  return last?.kind === "assistant" ? asksOwner(last.text) : null;
+}

@@ -53,4 +53,29 @@ t("reports that nothing waits are not waits", () => {
 t("a CLI whose login expired needs a sign-in", () => {
   assert.equal(r("Failed to authenticate: OAuth session expired and could not be refreshed"), "sign-in");
 });
+const { askFromTool, turnAsk } = await import("../lib/needsYouRules.ts");
+t("the Claude app's wrap-up question (the ACF JV card)", () => {
+  const input = { recap: "The SEWP page now shows business size…", ask: "Is acfjvllc.com the domain this site will move to?", actions: [{ label: "Yes, acfjvllc.com" }, { label: "Not decided yet" }] };
+  const a = askFromTool("mcp__ccd_turn__wrap_up", input);
+  assert.equal(a.reason, "question");
+  assert.deepEqual(a.options, ["Yes, acfjvllc.com", "Not decided yet"]);
+  assert.equal(askFromTool("mcp__ccd_turn__wrap_up", JSON.stringify(input)).text, input.ask);
+  assert.equal(askFromTool("mcp__ccd_turn__wrap_up", { recap: "Done." }), null);
+  assert.equal(askFromTool("mcp__ccd_turn__wrap_up", { recap: "x", ask: "Commit and push the crash logging?", actions: [{ label: "Commit & push" }] }).reason, "approve");
+});
+t("AskUserQuestion", () => {
+  const a = askFromTool("AskUserQuestion", { questions: [{ question: "Which files should I delete?", options: [{ label: "Just the scratch file" }, { label: "All of them" }] }] });
+  assert.equal(a.reason, "question");
+  assert.deepEqual(a.options, ["Just the scratch file", "All of them"]);
+  assert.equal(askFromTool("Bash", { command: "ls" }), null);
+});
+t("the last turn of a thread", () => {
+  const wrap = { kind: "tool", name: "mcp__ccd_turn__wrap_up", input: JSON.stringify({ recap: "r", ask: "Is acfjvllc.com the domain?", actions: [{ label: "Yes" }] }) };
+  // the app's order: the wrap-up tool, then the reply text
+  assert.equal(turnAsk([{ kind: "user", text: "go" }, wrap, { kind: "assistant", text: "If acfjvllc.com is where the site is moving, I can fill that in." }]).text, "Is acfjvllc.com the domain?");
+  // answered: the owner has the last word
+  assert.equal(turnAsk([wrap, { kind: "assistant", text: "…" }, { kind: "user", text: "Yes" }]), null);
+  assert.equal(turnAsk([{ kind: "user", text: "go" }, { kind: "assistant", text: "Done, all deployed." }]), null);
+  assert.equal(turnAsk([{ kind: "user", text: "go" }, { kind: "assistant", text: "Please sign in to WordPress, then tell me." }]).reason, "sign-in");
+});
 console.log(`${n} passed`);
