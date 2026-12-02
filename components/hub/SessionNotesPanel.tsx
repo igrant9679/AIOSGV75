@@ -13,6 +13,7 @@ type View = {
   settings: Settings;
   here: { host: string; today: number; lastAt?: number; lastTitle?: string; lastError?: string; pausedUntil?: number; pausedWhy?: string; fromBackups: number };
   machines: Machine[];
+  semantic?: { model?: string; passages: number; pending: number; updatedAt?: number } | null;
   error?: string;
 };
 
@@ -69,6 +70,13 @@ export default function SessionNotesPanel() {
           </p>
         )}
         {v.here.lastError && !v.here.pausedUntil && <p className="text-ink-faint">Last attempt here: {v.here.lastError}</p>}
+        <p className="text-ink-faint">
+          Search by meaning on this machine:{" "}
+          {v.semantic?.passages
+            ? `${v.semantic.passages.toLocaleString("en-US")} passages indexed with ${v.semantic.model}${v.semantic.pending ? `, ${v.semantic.pending.toLocaleString("en-US")} still to do` : ", up to date"}`
+            : "no local embedding model here, so it asks a machine that has one (Legion7, Raider18 or Area51)"}
+          .
+        </p>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[520px] text-left text-[12px]">
             <thead className="text-ink-faint">

@@ -32,7 +32,7 @@ export interface SearchHit {
   snippets: { role: string; text: string }[];
 }
 
-const BUDGET_MS = 8_000;
+const BUDGET_MS = 12_000;
 const PER_SESSION = 3;
 
 function snippet(text: string, ql: string): string | null {
@@ -43,7 +43,10 @@ function snippet(text: string, ql: string): string | null {
   return redactSecrets(`${a > 0 ? "…" : ""}${text.slice(a, b).replace(/\s+/g, " ").trim()}${b < text.length ? "…" : ""}`);
 }
 
-/** Texts worth searching in one transcript line, with a label for each. */
+/** Texts worth searching in one transcript line, with a label for each (also what lib/transcriptIndex.ts indexes). */
+export function textsOfLine(line: string, tool: SessionTool): { role: string; text: string }[] {
+  return textsOf(line, tool);
+}
 function textsOf(line: string, tool: SessionTool): { role: string; text: string }[] {
   let o: Record<string, unknown>;
   try {
@@ -74,6 +77,12 @@ function textsOf(line: string, tool: SessionTool): { role: string; text: string 
   return out;
 }
 
+/**
+ * Search this machine's full threads. With the word index (lib/transcriptIndex.ts) every session is considered at once:
+ * only the sessions holding every query word are opened, for snippets; sessions not indexed yet are scanned newest
+ * first as before, within the time budget. A query of several words matches them anywhere in the session; the
+ * snippets favour lines with the whole phrase, then lines with any of the words.
+ */
 export async function searchLocal(q: string, limit = 30): Promise<SearchHit[]> {
   const ql = q.trim().toLowerCase();
   if (ql.length < 2) return [];
@@ -82,14 +91,30 @@ export async function searchLocal(q: string, limit = 30): Promise<SearchHit[]> {
   const meta = new Map(snap.sessions.map((s) => [s.key, s]));
   const label = cfg?.label || os.hostname();
   const hits: SearchHit[] = [];
+  const tx = await import("./transcriptIndex");
+  const words = tx.queryWords(q);
+  const cand = words.length ? tx.candidates(words) : null;
+  // indexed sessions that can't match are skipped without opening them
+  const order: typeof files = [];
   for (const f of files) {
+    if (!cand) {
+      order.push(f);
+      continue;
+    }
+    const st = await fsp.stat(f.file).catch(() => null);
+    if (cand.has(f.key) || !st || !tx.covers(f.key, st.mtimeMs, st.size)) order.push(f);
+  }
+  for (const f of order) {
     if (hits.length >= limit || Date.now() - started > BUDGET_MS) break;
     const s = meta.get(f.key);
     const snippets: { role: string; text: string }[] = [];
     const consider = (line: string) => {
-      if (!line.toLowerCase().includes(ql)) return;
+      const low = line.toLowerCase();
+      const phrase = low.includes(ql);
+      const word = phrase ? ql : words.find((w) => low.includes(w));
+      if (!word) return;
       for (const t of textsOf(line, f.tool)) {
-        const sn = snippet(t.text, ql);
+        const sn = snippet(t.text, word);
         if (sn) snippets.push({ role: t.role, text: sn });
         if (snippets.length >= PER_SESSION) return;
       }

@@ -41,7 +41,8 @@ export async function GET(req: Request) {
         }),
       );
     }
-    return Response.json(await notesStatus());
+    const semantic = await import("@/lib/semanticIndex").then((m) => m.semanticStatus()).catch(() => null);
+    return Response.json({ ...(await notesStatus()), semantic });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });
   }

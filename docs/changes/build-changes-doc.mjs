@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "1 December 2026",
-  version: "3.46",
+  version: "3.47",
 };
 
 const SUMMARY = [
@@ -50,6 +50,8 @@ const SECTIONS = [
   {
     title: "Memory check everywhere a local model loads; OneDrive kept running; backup paths (1 Dec)",
     items: [
+      { name: "The fleet talks through the web front, not only OneDrive", date: "2 Dec", what: "Machines now pass their heartbeats and requests to each other through the web front as well as the local network. A machine whose OneDrive has stopped no longer looks switched off, a machine on another network can still be asked, and a second machine no longer takes over as master because the first one's file was slow to sync. OneDrive still carries the notes, and the OneDrive check still tells you when it stops." },
+      { name: "Search by meaning, living project pages, and full-transcript search", date: "2 Dec", what: "Search now works by meaning as well as by words: a local model on Legion7, Raider18 and Area51 indexes the vault (nothing leaves your machines), so a question finds the right chat even when it uses different words; the other machines ask one of them. Every project with real activity gets a living page (where it stands, decisions, open items, recent work, systems and files), kept current from the session notes by the master machine; the Hub reads it first when you ask where a project stands. And each machine keeps a word index of its own full transcripts, so a search for an exact error, command or number reaches every session, not just the newest." },
       { name: "Ask about what was said in your chats and sessions", date: "1 Dec", what: "The Hub now answers questions about the content of your chats and sessions, such as 'what did we decide about the Publisher trial cap?' or 'did we ever discuss pricing for Velocity?'. Before answering it searches every session's conversation, the session notes, your imported web chats and Mission Control's own chats, and answers from what was actually said, naming the session, machine and date for each point." },
       { name: "Charts that show the shape of the data", date: "1 Dec", what: "Report charts now take the form that suits the data: trends over time as area charts with the peak and latest value labelled, hours and weekdays as columns with the busiest one picked out, shares as one segmented bar with percentages, and rankings as bars, each with a value on hover. The older reports get the same treatment. A session copied between machines is now counted once, and the project charts leave out sessions with no project (they are still in the totals)." },
       { name: "Reports and analytics on sessions and work, with written insights", date: "1 Dec", what: "Reports has a new Sessions & Work section with seven templates, each for the last 7, 30, 90 or 180 days: Session Insights, What Got Done, Open Loops, Project Pulse, Machine Activity, Topics & Trends and Web Chats. Every report now has an Insights button: Claude reads the report and writes the headline, what it shows, what to watch and the next steps, and these go into the exports and vault notes. Analytics shows sessions across the fleet with a weekday-by-hour heat map." },
@@ -228,6 +230,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "2 Dec 2026", change: "3.47: Fleet traffic through the web front (heartbeats, requests, master check); search by meaning; living project pages; full-transcript word index." },
   { date: "1 Dec 2026", change: "3.46: The Hub answers questions about what was said in chats and sessions, with sources; report charts redrawn by data shape; copies counted once." },
   { date: "1 Dec 2026", change: "3.45: Sessions & Work reports (7 templates, 7 to 180 days) with written insights on every report; session heat map on Analytics; web chat exports imported by themselves." },
   { date: "1 Dec 2026", change: "3.44: Every session kept in a complete record with a note of what it did; the Hub answers from the notes and starts or continues sessions." },

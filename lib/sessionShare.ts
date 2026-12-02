@@ -74,6 +74,8 @@ export interface SharedSessionsFile {
   localModel?: SharedLocalModel;
   /** it keeps the complete session record and notes (SESSION_INDEX) */
   sessionIndex?: number;
+  /** passages in its meaning-search index (lib/semanticIndex.ts): machines without one ask it (rule 67) */
+  semantic?: number;
 }
 
 /** A machine's local model as others see it: name, size, and whether it can be loaded there now. */
@@ -113,7 +115,7 @@ export interface RemoteMachine {
 }
 
 /** What this machine can do for the others beyond its version: hold messages, and its ACP agents (names only). */
-const capabilityFields = async () => ({ queue: QUEUE, sessionIndex: SESSION_INDEX, acpAgents: await acpAgentInfos().catch(() => [] as AcpAgentInfo[]), localModel: await sharedLocalModel().catch(() => undefined) });
+const capabilityFields = async () => ({ queue: QUEUE, sessionIndex: SESSION_INDEX, semantic: await import("./semanticIndex").then((m) => m.semanticStatus().passages).catch(() => 0), acpAgents: await acpAgentInfos().catch(() => [] as AcpAgentInfo[]), localModel: await sharedLocalModel().catch(() => undefined) });
 
 /** The local model this machine runs for other machines' "local" jobs: its preferred one, if running. */
 async function sharedLocalModel(): Promise<SharedLocalModel | undefined> {

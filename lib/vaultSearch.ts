@@ -57,6 +57,8 @@ interface FolderBudget {
  */
 const FOLDER_BUDGETS: Record<string, FolderBudget> = {
   Sessions: { max: 2000, perFile: 24, pick: "ends" },
+  // living project pages (rule 67): short, current, the first answer to "where are we on X"
+  "Project Pages": { max: 1500, perFile: 80, pick: "head" },
   // a month of one machine's session notes (rule 66): newest first in the file, so "head" keeps the recent ones
   "Session Notes": { max: 2500, perFile: 400, pick: "head" },
   "Tool Memory": { max: 1200, perFile: 24, pick: "head" },
@@ -301,11 +303,33 @@ async function ensureIndex(): Promise<void> {
   await building;
 }
 
+/** Every passage the word index holds (note path + text): what the meaning index embeds (lib/semanticIndex.ts). */
+export async function indexPassages(): Promise<{ file: string; text: string }[]> {
+  await ensureIndex();
+  return (index?.passages ?? []).map((p) => ({ file: p.file, text: p.text }));
+}
+
+/** Rank fusion: a passage high in either list ranks high (k = 60, the usual constant). */
+function fuse(lists: { file: string; text: string }[][], k: number): VaultPassage[] {
+  const by = new Map<string, VaultPassage>();
+  for (const list of lists) {
+    list.forEach((p, r) => {
+      const key = `${p.file}\n${p.text.slice(0, 200)}`;
+      const prev = by.get(key);
+      const add = 1 / (60 + r + 1);
+      by.set(key, { file: p.file, text: p.text, score: (prev?.score ?? 0) + add });
+    });
+  }
+  return [...by.values()].sort((a, b) => b.score - a.score).slice(0, k);
+}
+
 export async function searchVault(query: string, k = 3, followLinks = true): Promise<VaultPassage[]> {
   await ensureIndex();
   if (!index || index.passages.length === 0) return [];
   const q = tokens(query);
-  if (q.size === 0) return [];
+  // by meaning (rule 67): a local or a fleet machine's vector index; empty when there is none
+  const semantic = await import("./semanticIndex").then((m) => m.semanticHits(query, Math.max(40, k * 4))).catch(() => []);
+  if (q.size === 0 && !semantic.length) return [];
   const n = index.passages.length;
 
   const scored: VaultPassage[] = [];
@@ -318,7 +342,13 @@ export async function searchVault(query: string, k = 3, followLinks = true): Pro
   }
   let ranked = scored.sort((a, b) => b.score - a.score);
 
-  // hybrid rerank: when an embeddings endpoint is configured, blend BM25 with
+  if (semantic.length) {
+    // words and meaning, fused by rank: finds "cap on free members" when asked about "the trial limit"
+    const hits = fuse([ranked.slice(0, Math.max(40, k * 4)), semantic], k);
+    return followLinks ? expandLinks(hits, 2) : hits;
+  }
+
+  // no meaning index anywhere yet: when an embeddings endpoint is configured, blend BM25 with
   // semantic similarity over the lexical top candidates
   const { embeddingsConfigured, embedTexts, cosine } = await import("./embeddings");
   if (embeddingsConfigured() && ranked.length > 1) {

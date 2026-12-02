@@ -69,6 +69,12 @@ export function startScheduler(): void {
   setInterval(() => void maybeShare().catch(() => {}), 60_000);
   // Web chats: a ChatGPT / Claude.ai data export left in Downloads is imported and distilled by itself (every 30 min inside)
   setInterval(() => void import("./llmImport").then((m) => m.autoImportTick()).catch((e: Error) => console.error(`[mission-control] chat import: ${e.message}`)), 5 * 60_000);
+  // Living project pages (rule 67): the master revises one page per 10 minutes from the session notes
+  setInterval(() => void import("./projectPages").then((m) => m.projectPagesTick()).catch((e: Error) => console.error(`[mission-control] project pages: ${e.message}`)), 60_000);
+  // Transcript word index (rule 67): this machine's full threads, so a search reaches every session (local only)
+  setInterval(() => void import("./transcriptIndex").then((m) => m.transcriptIndexTick()).catch(() => {}), 60_000);
+  // Meaning search (rule 67): this machine's vector index of the vault's passages, with a local embedding model
+  setInterval(() => void import("./semanticIndex").then((m) => m.semanticTick()).catch(() => {}), 60_000);
   // Session notes (rule 66): a short note of each quiet session, one at a time, capped per day (every 2 min inside)
   setInterval(() => void import("./sessionIndex").then((m) => m.notesTick()).catch((e: Error) => console.error(`[mission-control] session notes: ${e.message}`)), 60_000);
   // Each machine's AI-tool setup (MCP servers, skills, plugins, CLI versions) → the vault for

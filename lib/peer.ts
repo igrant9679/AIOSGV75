@@ -293,6 +293,12 @@ async function routes(): Promise<Record<string, Handler>> {
       await logRemote({ ...entry, outcome: "accepted" });
       return { started: true };
     },
+    // meaning search for a machine without its own index (rule 67): passages of the shared vault, so nothing new leaves
+    "GET /peer/semantic": async (q) => {
+      await gate();
+      const k = Math.max(1, Math.min(80, Number(q.get("k")) || 40));
+      return { hits: await (await import("./semanticIndex")).localSemanticHits(String(q.get("q") ?? "").slice(0, 300), k) };
+    },
     "GET /peer/github-report": async () => {
       await gate();
       return { report: await (await import("./githubReport")).readGithubReport() };

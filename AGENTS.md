@@ -809,6 +809,35 @@ pm: it works in Claude Code's
       text in ink tokens, hover on every mark. Old reports get a kind from their chart titles (`kindOf`). Reports count a
       session copied between machines once (`dedupeRows`), and project charts leave out "Unsorted".
 
+67. **OneDrive carries notes; the web front carries the fleet's own traffic; Daedalus searches by meaning.** Asked whether
+    to "move from OneDrive to Obsidian" (2026-12-02): Obsidian is the vault's format, not its sync, and most OneDrive pain
+    was machine-to-machine traffic (heartbeats every 30 s, the lease, job files), which no file sync carries well.
+    - FLEET LINK (lib/webFront.ts, front/server.mjs, lib/cluster.ts, lib/peer.ts): every machine sends its heartbeat
+      (`heartbeatNow`) over its front connection every 20 s ("beat"); the front passes the list ("nodes") to the
+      machines of THAT network only (envs never mix; tested for real in scripts/test-front-envs.mjs). readNodes merges
+      it (`mergeFrontNodes`): ts = when this machine received it (its own clock), `vaultTs` = the file's time, which
+      the OneDrive check (lib/vaultSync.ts, `frontUp`) still judges, so "OneDrive not syncing" stays visible. peerFetch
+      falls back to the front ("preq"/"pres": one JSON answer) when the LAN can't reach a machine, except /peer/summary
+      and /peer/event (fetched every few seconds from every machine and covered by the vault copy: megabytes a minute
+      through the host) and /peer/web-front (the front's own key travels over the LAN only, rule 55). The target runs
+      the same handlers (`handlePeerOverFront`), so its own settings and logs apply; the front names the real sender.
+      A machine won't claim an expired lease while the front hears another master (`frontMaster`). The link is kept
+      process-wide (globalThis) so route handlers can use it (rule 1).
+    - MEANING SEARCH (lib/semanticIndex.ts): a vector index of the word index's passages (`indexPassages`) with a local
+      Ollama embedding model found by itself (nomic-embed-text: Legion7, Raider18, Area51; "search_document:"/
+      "search_query:" prefixes), built 384 a minute, held in memory and rewritten at most every 5 minutes while catching
+      up (data/semantic/meta.json + vectors.bin). searchVault fuses word and meaning ranks (RRF, k 60). A machine
+      without the model asks the one advertising the most passages (`semantic` in its summary; GET /peer/semantic,
+      gated like other reads); plain word search remains when none answers. Query embeds time out at 8 s.
+    - PROJECT PAGES (lib/projectPages.ts, pure lib/projectPagesRules.ts, scripts/test-project-pages.mjs): the MASTER keeps
+      Agentic OS/Project Pages/<project>.md from the session notes (projects with 2+ noted real sessions; never Unsorted
+      or scratch), one revision per 10 minutes, 30 a day, Claude Sonnet with tools off, the previous page + only newer
+      notes in (frontmatter `through`), sections checked (`cleanPage`), secrets redacted. GET /api/project-pages; the
+      Hub reads the page first for project questions; recall searches it first.
+    - FULL TRANSCRIPTS (lib/transcriptIndex.ts): each machine's word index of its OWN transcripts (data/transcript-index.json,
+      never shared), so /api/hub/search (searchLocal on each machine, via LAN or front) considers every session at once
+      and opens only those holding every query word; unindexed sessions are still scanned within the budget.
+
 ## Dev cycle (production server auto-starts at login)
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"
