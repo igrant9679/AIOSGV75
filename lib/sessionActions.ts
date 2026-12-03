@@ -4,6 +4,7 @@ import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
+import { replaceFile } from "./safeWrite";
 import { cleanEnv } from "./runners";
 import { liveClaudeProcesses, sessionsSnapshot, type SessionSummary, type SessionTool } from "./sessions";
 import { mergeRemoteSessions, readShareSettings, type RemoteReplies } from "./sessionShare";
@@ -219,19 +220,37 @@ export async function listJobs(): Promise<SessionJob[]> {
   }
 }
 
-let chain: Promise<unknown> = Promise.resolve();
-/** Serialized read-modify-write (per process; tmp+rename keeps the file whole across processes). */
+/**
+ * Serialized read-modify-write. The queue lives on globalThis so the route handlers' and the scheduler's module
+ * instances (rule 1: one process, two copies of this module) take turns instead of renaming over each other;
+ * replaceFile retries while Windows has the file open elsewhere (a scan, the backup), which once failed a reply
+ * with "EPERM: operation not permitted, rename" (2026-12-03).
+ */
+const G = globalThis as unknown as { __mcJobsChain?: Promise<unknown>; __mcJobsSwept?: boolean };
+/** Temporary copies left by saves that failed before the retry existed (142 on Raider18): removed once per process. */
+async function sweepJobTemps(): Promise<void> {
+  if (G.__mcJobsSwept) return;
+  G.__mcJobsSwept = true;
+  const dir = path.dirname(JOBS_FILE);
+  const base = path.basename(JOBS_FILE);
+  const names = await fsp.readdir(dir).catch(() => [] as string[]);
+  for (const n of names) {
+    if (!n.startsWith(`${base}.`) || !n.endsWith(".tmp")) continue;
+    const f = path.join(dir, n);
+    const st = await fsp.stat(f).catch(() => null);
+    if (st && Date.now() - st.mtimeMs > 10 * 60_000) await fsp.unlink(f).catch(() => {});
+  }
+}
 function mutate<T>(fn: (jobs: SessionJob[]) => T): Promise<T> {
-  const run = chain.then(async () => {
+  void sweepJobTemps();
+  const run = (G.__mcJobsChain ?? Promise.resolve()).then(async () => {
     const jobs = await listJobs();
     const out = fn(jobs);
     await fsp.mkdir(path.dirname(JOBS_FILE), { recursive: true });
-    const tmp = `${JOBS_FILE}.${process.pid}.${Date.now()}.tmp`;
-    await fsp.writeFile(tmp, JSON.stringify(jobs.slice(0, MAX_KEPT), null, 2), "utf8");
-    await fsp.rename(tmp, JOBS_FILE);
+    await replaceFile(JOBS_FILE, JSON.stringify(jobs.slice(0, MAX_KEPT), null, 2));
     return out;
   });
-  chain = run.catch(() => {});
+  G.__mcJobsChain = run.catch(() => {});
   return run;
 }
 
