@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "2 December 2026",
-  version: "3.48",
+  version: "3.49",
 };
 
 const SUMMARY = [
@@ -50,6 +50,7 @@ const SECTIONS = [
   {
     title: "Memory check everywhere a local model loads; OneDrive kept running; backup paths (1 Dec)",
     items: [
+      { name: "Sessions: every conversation on every machine, by how recent", date: "2 Dec", what: "A new Sessions page (in the menu under Board, and a chip on the Hub) lists every conversation on every machine in this network, newest first, in bands: Needs you, Running now, then the last hour, 1–4, 4–8, 8–12 and 12–24 hours, then days. Chips at the top choose how far back it reaches (Running, 1h, 4h, 8h, 12h, 24h, 3 days, 7 days, 30 days, All) with a count on each, and it remembers your choice. Running sessions show what they are doing right now; ones waiting on you say what for. Filter by machine, tool, where it was started, or words in the title, project or folder. Click a session to open its full thread, live from the machine it is on, and reply to it there, as on Projects. Area51 was also marked Off-LAN (it is on a different network), so the others stop trying to reach it directly." },
       { name: "Sessions that are waiting for you say so", date: "2 Dec", what: "A session that finished its reply by asking you to do something, such as signing in to a website in the browser pane, approving a step or answering a question, used to look merely idle: Claude Code only calls a session 'waiting' while it sits at a permission prompt. Mission Control now reads the end of each reply as the turn ends, and when it asks something of you the session is marked as waiting for you, with the reason (sign in, go-ahead, answer, something to do) and the sentence that asks. It shows in the Board's Waiting on you column and the top bar's count, as an amber line under the session on the Projects page, as an amber WAITING row at the end of its thread, and in Telegram when waiting alerts are on. Optional offers at the end of a finished reply ('Want me to also…?') don't count. Dismiss on the Board hides one on every machine. Questions the Claude app shows as a card with buttons, such as the ACF JV 'Is acfjvllc.com the domain this site will move to?', count too, and show in the thread as an amber QUESTION row with the choices instead of a plain TOOL row." },
       { name: "No more false 'OneDrive stopped' on Idris-2 and Sabine-1", date: "2 Dec", what: "Health and this morning's briefing said OneDrive had stopped on Idris-2 and Sabine-1 and had been restarted over 40 times. It hadn't stopped: on those machines the vault's account is OneDrive's main one, which runs without the switch the check looked for. The check now also looks at whether that account's sync log is being written, so it only reports, and restarts, a OneDrive that has really stopped." },
       { name: "The fleet talks through the web front, not only OneDrive", date: "2 Dec", what: "Machines now pass their heartbeats and requests to each other through the web front as well as the local network. A machine whose OneDrive has stopped no longer looks switched off, a machine on another network can still be asked, and a second machine no longer takes over as master because the first one's file was slow to sync. OneDrive still carries the notes, and the OneDrive check still tells you when it stops." },
@@ -232,6 +233,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "2 Dec 2026", change: "3.49: A Sessions page: every conversation on every machine in time bands (needs you, running, last 1, 4, 8, 12, 24 hours, days), each one opens with its thread and a reply box." },
   { date: "2 Dec 2026", change: "3.48: Sessions whose last reply asks you to sign in, approve, answer or do something, or that end on a question card, are shown as waiting for you (Board, Projects, thread, Telegram)." },
   { date: "2 Dec 2026", change: "3.47: Fleet traffic through the web front (heartbeats, requests, master check); search by meaning; living project pages; full-transcript word index." },
   { date: "1 Dec 2026", change: "3.46: The Hub answers questions about what was said in chats and sessions, with sources; report charts redrawn by data shape; copies counted once." },
