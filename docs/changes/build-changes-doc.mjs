@@ -36,8 +36,8 @@ const META = {
   title: "Mission Control: what changed this week",
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
-  updated: "2 December 2026",
-  version: "3.50",
+  updated: "3 December 2026",
+  version: "3.51",
 };
 
 const SUMMARY = [
@@ -50,6 +50,7 @@ const SECTIONS = [
   {
     title: "Memory check everywhere a local model loads; OneDrive kept running; backup paths (1 Dec)",
     items: [
+      { name: "The Hub can find any task by its title, and say where its output is", date: "3 Dec", what: "Asked on the Hub where the output of the task titled Daedalus Enhancements was, Daedalus couldn't answer. The question went to plain chat, because the Hub didn't recognise a question about a task's output, and even the fleet side only knew about open tasks, while this one was marked done. Now such questions go to the fleet side, which looks the task up among every Work task and LevelUp hand-off, finished and archived ones included, and answers with its status, who it went to, its result and where to see it, or plainly that it never ran. Daedalus Enhancements came from LevelUp on 3 December at 10:49 with the note Give me a plan for all of these before starting work, was proposed for Idris-2, and was marked done by hand at 10:51 before it was approved, so it never ran and there is no output." },
       { name: "The Claude app's branch question shows as waiting for you", date: "2 Dec", what: "A LevelUp session on WINAI5 stopped at the Claude app's Work on a separate branch? card, and the Daedalus panel and Board said nothing was waiting. The app reports that card as needing permission to use Propose Branch, and the Board had dropped every permission notice on the assumption that it already showed the Allow/Deny prompt. Now that card, the folder chooser and plan approval are read for what they ask (Work on a separate branch? suggested: fix/new-note-link-picker, with both choices) and shown as waiting for your answer on the Board, the Claude app panel, Sessions and Projects. A permission notice is now only skipped when its own Allow/Deny prompt is listed. A question you already answered with its buttons no longer counts as waiting." },
       { name: "Sessions: every conversation on every machine, by how recent", date: "2 Dec", what: "A new Sessions page (in the menu under Board, and a chip on the Hub) lists every conversation on every machine in this network, newest first, in bands: Needs you, Running now, then the last hour, 1–4, 4–8, 8–12 and 12–24 hours, then days. Chips at the top choose how far back it reaches (Running, 1h, 4h, 8h, 12h, 24h, 3 days, 7 days, 30 days, All) with a count on each, and it remembers your choice. Running sessions show what they are doing right now; ones waiting on you say what for. Filter by machine, tool, where it was started, or words in the title, project or folder. Click a session to open its full thread, live from the machine it is on, and reply to it there, as on Projects. Area51 was also marked Off-LAN (it is on a different network), so the others stop trying to reach it directly." },
       { name: "Sessions that are waiting for you say so", date: "2 Dec", what: "A session that finished its reply by asking you to do something, such as signing in to a website in the browser pane, approving a step or answering a question, used to look merely idle: Claude Code only calls a session 'waiting' while it sits at a permission prompt. Mission Control now reads the end of each reply as the turn ends, and when it asks something of you the session is marked as waiting for you, with the reason (sign in, go-ahead, answer, something to do) and the sentence that asks. It shows in the Board's Waiting on you column and the top bar's count, as an amber line under the session on the Projects page, as an amber WAITING row at the end of its thread, and in Telegram when waiting alerts are on. Optional offers at the end of a finished reply ('Want me to also…?') don't count. Dismiss on the Board hides one on every machine. Questions the Claude app shows as a card with buttons, such as the ACF JV 'Is acfjvllc.com the domain this site will move to?', count too, and show in the thread as an amber QUESTION row with the choices instead of a plain TOOL row." },
@@ -234,6 +235,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "3 Dec 2026", change: "3.51: The Hub finds any Work task or LevelUp hand-off by title, finished ones included, and says where its output is or that it never ran." },
   { date: "2 Dec 2026", change: "3.50: The Claude app's branch, folder and plan cards count as waiting for you; the Board no longer drops permission-worded notices that have no Allow/Deny prompt." },
   { date: "2 Dec 2026", change: "3.49: A Sessions page: every conversation on every machine in time bands (needs you, running, last 1, 4, 8, 12, 24 hours, days), each one opens with its thread and a reply box." },
   { date: "2 Dec 2026", change: "3.48: Sessions whose last reply asks you to sign in, approve, answer or do something, or that end on a question card, are shown as waiting for you (Board, Projects, thread, Telegram)." },

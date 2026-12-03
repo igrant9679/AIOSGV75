@@ -869,6 +869,16 @@ pm: it works in Claude Code's
     question, and the Board skips a permission notice only when that machine lists a real Allow/Deny prompt. A tool
     whose RESULT is the owner's answer (all but wrap_up: `answeredByResult`) stops counting once its result arrives.
 
+69. **A question about one task must be able to find it, finished or not.** Asked on the Hub "Where can I see the last
+    task's output? The one titled Daedalus Enhancements?" (2026-12-03), Daedalus couldn't answer: Auto sent it to Chat
+    (hubRoute had no words for a task's output or a task by title), and even Fleet couldn't have, because the snapshot
+    lists only OPEN Work tasks and the vault holds none. GET /api/work/find?q= (lib/workFindRules.ts, pure,
+    scripts/test-work-find.mjs) matches every Work task and LevelUp hand-off of every status, archived included, by
+    title words, and returns its result, the session that did it and `where`: plain words for where the output is, or
+    that it never ran (the Daedalus hand-off was marked done three minutes after it arrived, before approval, and never
+    ran). hubRoute sends "task's output / result / status", "the task titled X", "output of that hand-off" to Fleet, and
+    commandFleet is told to use the lookup for any question about one task.
+
 ## Dev cycle (production server auto-starts at login)
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

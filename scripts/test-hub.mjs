@@ -6,6 +6,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const { hubRoute } = await import(pathToFileURL(path.join(here, "..", "lib", "hubRoute.ts")).href);
 const cases = [
+  ["Where can I seet the last tasks output?  The one that titled Daedalus Enhancements?", "fleet"],
+  ["What was the result of the hand-off called Daedalus Enhancements?", "fleet"],
+  ["Did the task named Daedalus Enhancements run?", "fleet"],
   ["What is the best cat in the world?", "chat"],
   ["Write a short poem about autumn", "chat"],
   ["How many open tasks do we have across how many machines?", "fleet"],
