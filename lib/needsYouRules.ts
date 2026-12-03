@@ -94,6 +94,76 @@ export function asksOwner(reply: string | null | undefined): OwnerAsk | null {
   return null;
 }
 
+// ─── a suggested next prompt: an offer at the end of finished work (not a wait) ───
+
+export interface NextStep {
+  /** the reply's own sentence that offers it */
+  text: string;
+  /** that offer as a prompt the owner can send ("Update the docs") */
+  prompt: string;
+}
+
+// "Want me to also…?", "If you want X, I can…", "I can also…", "Or ask the Hub to…", "Tell me the folder, or I'll…"
+const SUGGEST =
+  /^(?:or\s+)?(?:want\b|do you want me to|would you like me to|shall i|should i (?:also|next)|if you(?:'d)? (?:like|want)|if (?:that's|it's) useful|happy to|i can (?:also|next|then)|i could (?:also|next|then)|next,? i (?:can|could)|a (?:good|sensible|natural) next step|the next step (?:is|would be)|tell me (?:the|which|what|where)\b[^.?!]*,? or i(?:'ll| will)|say (?:the word|yes|go)|ask (?:the hub|me) to)\b/i;
+// "I can start a Claude session…" inside "If you want the plan, I can start…"
+const SUGGEST_ANYWHERE = /\b(?:i can|i could|i(?:'ll| will) happily)\s+(?:also\s+)?(\w[^.?!]*)/i;
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** The offer as something to send: "Want me to also update the docs?" → "Update the docs". */
+function asPrompt(s: string): string {
+  // "…; it offers to do that now": the aside after a semicolon isn't part of the ask
+  let t = s.replace(/;.*$/, "").replace(/[?.!]+\s*$/, "").trim();
+  const strip = [
+    /^or\s+/i,
+    /^(?:want me to|do you want me to|would you like me to|shall i|should i)\s+(?:also\s+|next\s+)?/i,
+    /^want\s+(?:me\s+to\s+)?/i,
+    /^(?:i can|i could|happy to|next,? i (?:can|could))\s+(?:also\s+|next\s+|then\s+)?/i,
+    /^(?:a (?:good|sensible|natural) next step|the next step) (?:is|would be)(?: to)?\s+/i,
+    /^ask (?:the hub|me) to\s+/i,
+  ];
+  // "If you want the plan…, I can start a session…" → the part after "I can"
+  const m = /^if\b[^,]*,\s*(.*)$/i.exec(t);
+  if (m) t = m[1];
+  for (const r of strip) t = t.replace(r, "");
+  t = t.replace(/\b(?:for you|if you(?:'d)? like|if you want)\b/gi, "").replace(/\s+,/g, ",").replace(/\s{2,}/g, " ").trim().replace(/,$/, "");
+  return t ? cap(t) : s;
+}
+
+/**
+ * The next step a FINISHED reply offers, as a quiet suggestion (never a wait: asksOwner says what blocks). Taken from
+ * the reply's last paragraph (and the one before when the last is short); a bare "anything else?" is not one.
+ * ("If you want the plan the note asks for, I can start a Claude session on Idris-2 for it." 2026-12-03)
+ */
+export function suggestsNext(reply: string | null | undefined): NextStep | null {
+  if (!reply) return null;
+  const pars = plain(String(reply))
+    .split(/\n\s*\n/)
+    .map((p) => p.replace(/\s*\n\s*/g, " ").trim())
+    .filter((p) => p && !/^[-*•]?\s*$/.test(p));
+  if (!pars.length) return null;
+  let tail = pars.slice(-1);
+  if (pars.length > 1 && tail[0].length < 160) tail = pars.slice(-2);
+  const sents = tail.flatMap(sentences);
+  for (let k = sents.length - 1; k >= 0; k--) {
+    const s = sents[k];
+    if (FAREWELL.test(s) || /^let me know if you need\b/i.test(s) || /^any(?:thing)? else\b/i.test(s)) continue;
+    const offer = SUGGEST.test(s) || (/^if you\b/i.test(s) && SUGGEST_ANYWHERE.test(s));
+    if (!offer) continue;
+    // "Tell me the folder, or I'll use X": the offer is the sentence before ("I can start a session…") when there is one
+    if (/^tell me\b/i.test(s) && k > 0 && (SUGGEST.test(sents[k - 1]) || SUGGEST_ANYWHERE.test(sents[k - 1]))) {
+      const both = `${sents[k - 1]} ${s}`;
+      return { text: clip(both, 300), prompt: clip(`${asPrompt(sents[k - 1])}. ${s.replace(/^tell me\b[^,]*,?\s*or\s+/i, "").replace(/^i(?:'ll| will)\s+/i, "").replace(/[.!]+$/, "").replace(/^\w/, (c) => c.toUpperCase())}.`, 300) };
+    }
+    const prompt = asPrompt(s);
+    // "Want either?" names nothing to do
+    if (prompt.split(/\s+/).length < 2) continue;
+    return { text: clip(s, 300), prompt: clip(prompt, 300) };
+  }
+  return null;
+}
+
 // ─── questions asked through a tool, not in the reply's words ───
 
 /** An ask carried by a tool call, with the answer buttons it offered. */

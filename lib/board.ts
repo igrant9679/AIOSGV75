@@ -117,7 +117,12 @@ export async function buildBoard(): Promise<Board> {
     // a permission notice is skipped only when its Allow/Deny prompt is listed above: the Claude app's own cards
     // ("Claude needs your permission to use Propose Branch") never reach the permission hook, and were lost (2026-12-02)
     const permHosts = new Set((snap.permissionPrompts ?? []).map((p: { host?: string }) => String(p.host ?? "").toLowerCase()));
-    for (const n of (await fleetEvents()).needs) {
+    const ev = await fleetEvents();
+    // a finished session's offered next step (never a wait): quiet, with the finished work; opens with it in the reply box
+    for (const e of ev.suggestions ?? [])
+      if (e.suggest)
+        items.push({ id: `next:${e.id}`, kind: "session", kindLabel: "Suggested next", title: e.title, detail: e.suggest.prompt, state: "done", machine: e.hostLabel, engine: engineName(e.tool), at: e.ts, href: `/sessions?session=${encodeURIComponent(e.key)}&prompt=${encodeURIComponent(e.suggest.prompt)}`, actions: [{ label: "Dismiss", method: "POST", path: "/api/board", body: { action: "dismiss", ids: [`next:${e.id}`] } }] });
+    for (const n of ev.needs) {
       if (n.reason !== "waiting" || (!n.ask && /permission/i.test(n.message) && permHosts.has(n.host.toLowerCase()))) continue;
       items.push({ id: `needs:${n.id}`, kind: "session", kindLabel: n.ask ? ASK_LABEL[n.ask] : "Session needs you", title: n.title, detail: n.message || undefined, state: "waiting", machine: n.hostLabel, engine: engineName(n.tool), at: n.ts, href: `/projects?session=${encodeURIComponent(n.key)}`, actions: [{ label: "Dismiss", method: "POST", path: "/api/board", body: { action: "dismiss", ids: [`needs:${n.id}`] } }] });
     }

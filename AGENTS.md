@@ -868,6 +868,15 @@ pm: it works in Claude Code's
     nowhere (2026-12-02). Now a "permission to use X" Notification reads the pending call and records it as that
     question, and the Board skips a permission notice only when that machine lists a real Allow/Deny prompt. A tool
     whose RESULT is the owner's answer (all but wrap_up: `answeredByResult`) stops counting once its result arrives.
+    An OFFER at the end of finished work is not a wait, but the owner wants to see it (2026-12-03: "If you want the
+    plan…, I can start a Claude session on Idris-2… Tell me the folder, or I'll use the MeYouSocial repository." read
+    as finished, correctly, and showed nowhere). `suggestsNext` (same file, same tests) turns it into `suggest`
+    { text, prompt } on the finished event ("Want me to also update the docs?" → "Update the docs"; bare "anything
+    else?" / "Want either?" are not suggestions). eventsView returns `suggestions` (each session's latest event when it
+    is a finished one with a suggestion, under a day old); Sessions shows a grey "↪ Suggested next" line that opens
+    the thread with the prompt in the reply box (Composer `prefill`; also /sessions?session=<key>&prompt=), and the
+    Board lists it as kind "session", state "done", kindLabel "Suggested next", id next:<event id>. Never make a
+    suggestion count as waiting: that is what asksOwner decides.
 
 69. **A question about one task must be able to find it, finished or not.** Asked on the Hub "Where can I see the last
     task's output? The one titled Daedalus Enhancements?" (2026-12-03), Daedalus couldn't answer: Auto sent it to Chat

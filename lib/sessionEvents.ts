@@ -9,7 +9,7 @@ import { sessionsSnapshot, cleanPromptText, textOf, type SessionSummary, type Se
 import { broadcastPeers } from "./peer";
 import { sendTelegram } from "./telegram";
 import { hookStatus, installHooks, removeHooks } from "./hooks";
-import { answeredByResult, askFromTool, asksOwner, ASK_LABEL, type AskReason, type ToolAsk } from "./needsYouRules";
+import { answeredByResult, askFromTool, asksOwner, ASK_LABEL, suggestsNext, type AskReason, type NextStep, type ToolAsk } from "./needsYouRules";
 
 /**
  * Session events from Claude Code hooks and Codex's notify program
@@ -48,6 +48,8 @@ export interface SessionEvent {
   long?: boolean;
   /** waiting because the turn ENDED by asking the owner for something (rule 68), not at a permission prompt */
   ask?: AskReason;
+  /** finished: the next step the reply offered ("Want me to also update the docs?"), as a prompt to send; never a wait */
+  suggest?: NextStep;
 }
 
 export interface AlertSettings {
@@ -239,6 +241,7 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
   let message = "";
   let stats: TurnStats | undefined;
   let ask: AskReason | undefined;
+  let suggest: NextStep | null = null;
   const cwd = String(p.cwd ?? "");
 
   if (tool === "claude") {
@@ -274,7 +277,7 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
         const options = stats?.toolAsk === asked ? stats.toolAsk.options : [];
         const opts = options.length ? ` (${options.join(" / ")})` : "";
         message = asked.text + opts;
-      }
+      } else suggest = suggestsNext(message || (typeof p.last_assistant_message === "string" ? p.last_assistant_message : ""));
     } else if (ev === "SessionEnd") {
       kind = "ended";
       message = `Closed${p.reason ? ` (${String(p.reason)})` : ""}`;
@@ -284,6 +287,7 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
     kind = "finished";
     sessionId = String(p["thread-id"] ?? p.thread_id ?? "");
     message = String(p["last-assistant-message"] ?? "");
+    suggest = suggestsNext(message);
   }
   if (!/^[\w-]{6,80}$/.test(sessionId)) return null;
 
@@ -306,6 +310,7 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
     filesChanged: stats?.filesChanged,
     toolCalls: stats?.toolCalls,
     ...(ask ? { ask } : {}),
+    ...(suggest ? { suggest } : {}),
   };
   ev.long = kind === "finished" && (ev.turnMs ?? 0) >= settings.longMinutes * 60_000;
   await mutate((st) => {
@@ -388,6 +393,8 @@ export interface NeedsItem extends SessionEvent {
 export interface EventsView {
   needs: NeedsItem[];
   recent: SessionEvent[];
+  /** the last event of each session, when it finished offering a next step (not dismissed, under a day old) */
+  suggestions: SessionEvent[];
   settings: AlertSettings;
 }
 
@@ -407,6 +414,7 @@ export async function eventsView(sessions?: SessionSummary[], extra: SessionEven
   const status = new Map((sessions ?? []).map((s) => [s.key, s]));
   const now = Date.now();
   const needs: NeedsItem[] = [];
+  const suggestions: SessionEvent[] = [];
   for (const e of all) {
     if (st.dismissed[e.id] || now - e.ts > NEEDS_WINDOW_MS) continue;
     const movedOn = (latestByKey.get(`${e.host}|${e.key}`) ?? 0) > e.ts;
@@ -417,8 +425,9 @@ export async function eventsView(sessions?: SessionSummary[], extra: SessionEven
     } else if (e.kind === "finished" && e.long && !movedOn) {
       needs.push({ ...e, reason: "long" });
     }
+    if (e.kind === "finished" && e.suggest && !movedOn) suggestions.push(e);
   }
-  return { needs, recent: all.slice(0, 60), settings };
+  return { needs, recent: all.slice(0, 60), suggestions, settings };
 }
 
 // ─── background duties ───

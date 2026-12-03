@@ -535,6 +535,7 @@ function Composer({
   extra,
   toolName,
   whenFree,
+  prefill,
 }: {
   placeholder: string;
   tool: string;
@@ -552,8 +553,13 @@ function Composer({
   toolName?: string;
   /** offer "when it's free": available = the machine can hold a message */
   whenFree?: { available: boolean; busy: boolean };
+  /** text to start the box with (a "Suggested next" prompt), replaced when it changes */
+  prefill?: string;
 }) {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(prefill ?? "");
+  useEffect(() => {
+    if (prefill) setText(prefill);
+  }, [prefill]);
   // The owner's defaults (2026-11-28): may edit files where that is allowed, and wait until the session is
   // free where the machine can hold a reply. Each follows what is possible until the owner picks for themselves.
   const [accessPick, setAccess] = useState<"answer" | "edit" | null>(null);
@@ -748,6 +754,7 @@ export function SessionDetail({
   reloadHub,
   projectNames,
   onOpenSession,
+  prefill,
 }: {
   s: SessionSummary;
   hub: HubSnapshot | null;
@@ -756,6 +763,8 @@ export function SessionDetail({
   reloadHub: () => void;
   projectNames: string[];
   onOpenSession: (key: string) => void;
+  /** start the reply box with this (a "Suggested next" prompt) */
+  prefill?: string;
 }) {
   const m = machineInfo(hub, s.host);
   const [msg, setMsg] = useState<string | null>(null);
@@ -905,6 +914,7 @@ export function SessionDetail({
 
       <Composer
         placeholder={`Reply to this session…`}
+        prefill={prefill}
         tool={s.tool}
         toolName={s.tool === "acp" ? s.model : undefined}
         whenFree={{ available: m.local || m.queue, busy }}

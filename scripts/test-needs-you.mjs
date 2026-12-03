@@ -94,4 +94,17 @@ t("an answered tool question no longer waits", () => {
   const wrap = { kind: "tool", name: "mcp__ccd_turn__wrap_up", input: JSON.stringify({ recap: "r", ask: "Ship it?" }), output: "shown" };
   assert.equal(turnAsk([{ kind: "user", text: "go" }, wrap]).text, "Ship it?");
 });
+const { suggestsNext } = await import("../lib/needsYouRules.ts");
+t("a suggested next prompt (2026-12-03: the Daedalus Enhancements plan offer)", () => {
+  const hub = "There's no output to see.\n\nIf you want the plan the note asks for, I can start a Claude session on Idris-2-16gb for it. Tell me the folder, or I'll use the MeYouSocial repository.";
+  assert.equal(r(hub), null); // an offer, not a wait
+  assert.equal(suggestsNext(hub).prompt, "Start a Claude session on Idris-2-16gb for it. Use the MeYouSocial repository.");
+  assert.equal(suggestsNext("To get the plan, approve or re-send it in LevelUp. Or ask the Hub to start a planning session on Idris-2; it offers to do that now.").prompt, "Start a planning session on Idris-2");
+  assert.equal(suggestsNext("Fixed the bug and the tests pass.\n\nWant me to also update the docs?").prompt, "Update the docs");
+  assert.equal(suggestsNext("Done — the report is in the vault. If you'd like, I can also send it to Telegram.").prompt, "Send it to Telegram");
+  assert.equal(suggestsNext("Everything is deployed.\n\nLet me know if you need anything else."), null);
+  assert.equal(suggestsNext("Done. All six machines are on 6459710."), null);
+  assert.equal(suggestsNext("Two designs are ready.\n\nWant either?"), null);
+  assert.equal(suggestsNext(null), null);
+});
 console.log(`${n} passed`);

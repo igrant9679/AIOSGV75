@@ -5,8 +5,8 @@ import Panel from "../ui/Panel";
 import EmptyState from "../ui/EmptyState";
 import type { SessionSummary } from "@/lib/sessions";
 import type { LiveSession } from "@/lib/sessionLive";
-import type { EventsView, NeedsItem } from "@/lib/sessionEvents";
-import { ASK_LABEL } from "@/lib/needsYouRules";
+import type { EventsView, NeedsItem, SessionEvent } from "@/lib/sessionEvents";
+import { ASK_LABEL, type NextStep } from "@/lib/needsYouRules";
 import { BANDS, WINDOWS, bandOf, inWindow, type BandId } from "@/lib/sessionBands";
 import { launchSurface } from "@/lib/launchSurface";
 import { useHub, SourcePill, ViaTag, StatusDot, HubError, IndexingNote, ago, fmtTokens, timesTitle } from "./common";
@@ -22,6 +22,8 @@ interface Row {
   running: boolean;
   needsYou: boolean;
   band: BandId;
+  /** finished, and the reply offered a next step (never a wait) */
+  next?: NextStep;
 }
 
 /** A session the live feed knows about but the session index hasn't caught up with yet. */
@@ -59,6 +61,9 @@ export default function SessionsSection() {
   const [collapsed, setCollapsed] = useState<Set<BandId>>(new Set());
   const [live, setLive] = useState<LiveSession[]>([]);
   const [needs, setNeeds] = useState<NeedsItem[]>([]);
+  const [suggestions, setSuggestions] = useState<SessionEvent[]>([]);
+  // a "Suggested next" clicked (or ?prompt= from the Board): the reply box starts with it
+  const [prefill, setPrefill] = useState<{ key: string; text: string } | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -73,6 +78,8 @@ export default function SessionsSection() {
     if (k) {
       setOpenKey(k);
       setWin("all");
+      const pr = new URLSearchParams(window.location.search).get("prompt");
+      if (pr) setPrefill({ key: k, text: pr.slice(0, 2000) });
     }
   }, []);
   const pickWindow = (id: string) => {
@@ -95,7 +102,11 @@ export default function SessionsSection() {
       fetch("/api/hub/events")
         .then((r) => (r.ok ? (r.json() as Promise<EventsView>) : null))
         // "long" needs are long runs that finished (worth a look), not waits
-        .then((v) => on && v?.needs && setNeeds(v.needs.filter((n) => n.reason === "waiting")))
+        .then((v) => {
+          if (!on || !v?.needs) return;
+          setNeeds(v.needs.filter((n) => n.reason === "waiting"));
+          setSuggestions(v.suggestions ?? []);
+        })
         .catch(() => {});
       setNow(Date.now());
     };
@@ -112,6 +123,7 @@ export default function SessionsSection() {
   const rows = useMemo<Row[]>(() => {
     const liveBy = new Map(live.map((l) => [`${l.host}|${l.key}`, l]));
     const needBy = new Map(needs.map((n) => [`${n.host}|${n.key}`, n]));
+    const nextBy = new Map(suggestions.map((e) => [`${e.host}|${e.key}`, e]));
     const all = (hub?.sessions ?? []).filter((s) => !s.indexing && !s.hidden);
     const seen = new Set(all.map((s) => `${s.host}|${s.key}`));
     // open sessions the index hasn't picked up yet still belong in "Running now"
@@ -126,12 +138,15 @@ export default function SessionsSection() {
         const running = l ? l.status === "running" || l.status === "waiting" : s.status === "running" || s.status === "waiting";
         const needsYou = l?.status === "waiting" || s.status === "waiting" || (!!need && !(l?.status === "running"));
         const updatedAt = Math.max(s.updatedAt, l?.lastActivity ?? 0);
-        return { s: { ...s, updatedAt }, live: l, need, running, needsYou, band: bandOf({ updatedAt, running, needsYou }, now) };
+        const sug = nextBy.get(k);
+        // only while nothing has happened in the session since that reply
+        const next = !needsYou && !running && sug?.suggest && updatedAt <= sug.ts + 120_000 ? sug.suggest : undefined;
+        return { s: { ...s, updatedAt }, live: l, need, running, needsYou, next, band: bandOf({ updatedAt, running, needsYou }, now) };
       })
       .filter((r) => !needle || `${r.s.title} ${r.s.project} ${label(r.s.host)} ${r.s.cwd}`.toLowerCase().includes(needle))
       .sort((a, b) => b.s.updatedAt - a.s.updatedAt);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hub, live, needs, q, sf.filter, now]);
+  }, [hub, live, needs, suggestions, q, sf.filter, now]);
 
   const windowMs = WINDOWS.find((w) => w.id === win)?.ms ?? 24 * 3_600_000;
   const shown = rows.filter((r) => inWindow({ updatedAt: r.s.updatedAt, running: r.running, needsYou: r.needsYou }, windowMs, now) || r.s.key === openKey);
@@ -288,13 +303,28 @@ export default function SessionsSection() {
                               {r.live?.stuck ? `⚠ ${r.live.stuck}` : r.live?.looping ? `⚠ ${r.live.looping}` : `▶ ${r.live?.step}`}
                             </span>
                           )}
+                          {r.next && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setPrefill({ key: s.key, text: r.next!.prompt });
+                                setOpenKey(s.key);
+                              }}
+                              className="block max-w-full cursor-pointer truncate text-left font-mono text-[10px] text-ink-dim hover:text-ink hover:underline"
+                              title={`The reply offered: ${r.next.text}
+Click to open the thread with this in the reply box (nothing is sent until you press Send).`}
+                            >
+                              ↪ Suggested next: {r.next.prompt}
+                            </button>
+                          )}
                         </span>
                         <ViaTag via={launchSurface(s.origin)} />
                         <SourcePill source={s.tool} />
                       </div>
                       {open &&
                         (inIndex ? (
-                          <SessionDetail s={s} hub={hub} jobs={jobs} reloadJobs={reloadJobs} reloadHub={reload} projectNames={projectNames} onOpenSession={openSession} />
+                          <SessionDetail s={s} hub={hub} jobs={jobs} reloadJobs={reloadJobs} reloadHub={reload} projectNames={projectNames} onOpenSession={openSession} prefill={prefill?.key === s.key ? prefill.text : undefined} />
                         ) : (
                           <p className="px-6 pb-3 font-mono text-[11px] text-ink-faint">This session only just started; its thread opens here within a minute, once {label(s.host)} has indexed it.</p>
                         ))}
