@@ -308,6 +308,11 @@ async function routes(): Promise<Record<string, Handler>> {
       await gate();
       return (await import("./fleetSnapshot")).localPart();
     },
+    // Flow (lib/flowData.ts): this machine's own job list, trimmed, so one page can show every machine's line
+    "GET /peer/flow": async () => {
+      await gate();
+      return { host: os.hostname(), jobs: await (await import("./flowData")).localFlowJobs() };
+    },
     "GET /peer/talos-get": async (q) => (await import("./talos")).peerGet(q.get("path") ?? ""),
     "POST /peer/talos-call": async (_q, body, from) => (await import("./talos")).runPeerCard(body, from),
     "POST /peer/event": async (_q, body) => ({ ok: await events.ingestRemote((body as { events?: never[] }).events ?? []) }),

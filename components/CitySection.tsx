@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { Board, BoardAction, BoardItem, BoardState } from "@/lib/board";
+import { TrackRequest } from "./hub/RequestTrail";
 
 /**
  * The Board (/city, rule 49): everything the fleet is doing or waiting on, two ways.
@@ -176,6 +177,9 @@ export default function CitySection() {
 }
 
 function Card({ item, act, busy }: { item: BoardItem; act: (i: BoardItem, a: BoardAction) => void; busy: string | null }) {
+  // a fleet request (a job, a Work task, a LevelUp hand-off): its trail, from Flow
+  const trackable = /^(?:job|work):/.test(item.id);
+  const [track, setTrack] = useState(false);
   return (
     <div className="flex flex-col gap-1.5 rounded-xl border border-line p-2.5" style={item.state === "waiting" ? { borderColor: "color-mix(in srgb, var(--ac-amber) 45%, transparent)" } : undefined}>
       <p className="flex items-center gap-1.5 text-[11px] text-ink-faint">
@@ -200,12 +204,25 @@ function Card({ item, act, busy }: { item: BoardItem; act: (i: BoardItem, a: Boa
             {a.label}
           </button>
         ))}
+        {trackable && (
+          <button type="button" onClick={() => setTrack((x) => !x)} aria-expanded={track} className="ml-auto cursor-pointer text-[11px] text-ink-faint underline hover:text-ink">
+            {track ? "Hide trail" : "Track"}
+          </button>
+        )}
         {item.href && (
-          <Link href={item.href} className="ml-auto text-[11px] text-ink-faint underline">
+          <Link href={item.href} className={`${trackable ? "" : "ml-auto "}text-[11px] text-ink-faint underline`}>
             Open
           </Link>
         )}
       </div>
+      {track && (
+        <div className="border-t border-line pt-2">
+          <TrackRequest id={item.id} />
+          <Link href={`/flow?track=${encodeURIComponent(item.id)}`} className="mt-1 inline-block text-[11px] text-ink-faint underline">
+            See it in Flow
+          </Link>
+        </div>
+      )}
     </div>
   );
 }

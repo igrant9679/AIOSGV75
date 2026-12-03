@@ -126,6 +126,8 @@ export async function POST(req: Request) {
           openTerminal: b.openTerminal === true,
           hideSource: b.hideSource !== false,
           dispatch: typeof b.dispatch === "string" ? b.dispatch.slice(0, 300) : undefined,
+          // Flow: Talos / the Hub say so in a header; anything else came from you in the app
+          origin: /^[a-z-]{2,20}$/.test(req.headers.get("x-mc-origin") ?? "") ? (req.headers.get("x-mc-origin") as string) : "you",
           model: typeof b.model === "string" ? b.model : undefined,
           web: typeof b.web === "boolean" ? b.web : undefined,
           agent: typeof b.agent === "string" ? b.agent : undefined,

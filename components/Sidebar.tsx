@@ -40,6 +40,7 @@ const BRAIN_NAV: NavItem[] = [
   { href: "/", label: "Hub", sub: "One box for everything", accent: "violet", icon: IconSpark },
   { href: "/city", label: "Board", sub: "Live · waiting on you", accent: "violet", icon: IconGrid },
   { href: "/sessions", label: "Sessions", sub: "Every machine · by recency", accent: "violet", icon: IconPulse },
+  { href: "/flow", label: "Flow", sub: "Every request · line · result", accent: "violet", icon: IconGraph },
   { href: "/agents", label: "Agents", sub: "Your standing agents", accent: "violet", icon: IconWing },
   { href: "/tools", label: "Tools", sub: "Skills as short forms", accent: "violet", icon: IconWrench },
   { href: "/levelup", label: "LevelUp", sub: "Hand-offs from your planner", accent: "violet", icon: IconTarget },
@@ -132,7 +133,7 @@ export default function Sidebar() {
     if (href === "/hermes-lab") { const h = agents.find((a) => a.id === "hermes"); return h?.available ? "lime" : "rose"; }
     if (href === "/watcher") return "lime";
     if (href === "/overview" || href === "/city" || href === "/agents" || href === "/connections" || href === "/tools" || href === "/levelup" || href === "/modules") return "lime";
-    if (href === "/command" || href === "/timeline" || href === "/projects" || href === "/sessions" || href === "/fleet" || href === "/board" || href === "/runs" || href === "/github" || href === "/work" || href === "/appearance") return "lime";
+    if (href === "/command" || href === "/timeline" || href === "/projects" || href === "/sessions" || href === "/flow" || href === "/fleet" || href === "/board" || href === "/runs" || href === "/github" || href === "/work" || href === "/appearance") return "lime";
     if (href === "/" || href === "/settings" || href === "/missions" || href === "/arena" || href === "/analytics" || href === "/reports" || href === "/evals" || href === "/guide" || href === "/tasks" || href === "/schedule" || href === "/mastermind" || href === "/jarvis" || href === "/pipeline") return "lime";
     if (href === "/goals" || href === "/journal" || href === "/memory" || href === "/library" || href === "/graph" || href === "/builds" || href === "/studio" || href === "/content" || href === "/import" || href === "/conversations") return vaultOk ? "lime" : "rose";
     const id = href.replace("/agent/", "").replace("/", "");

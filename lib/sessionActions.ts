@@ -116,6 +116,8 @@ export interface SessionJob {
   handoff?: { fromHost: string; fromLabel: string; oldCwd: string; targetCwd: string; openTerminal: boolean; hideSource: boolean };
   /** run-somewhere: why this machine was picked */
   dispatch?: string;
+  /** where it was asked (Flow, lib/flowRules.ts): "you" (the UI), "talos" (Hub / Telegram), "run", "team", "schedule" */
+  origin?: string;
   /** the model to run on, when the caller chose one (cost tiers); unset = the tool's own default */
   model?: string;
   /** Hermes: false = no web toolset for this run. Unset = web on. */
@@ -355,6 +357,8 @@ export interface StartInput {
   openTerminal?: boolean;
   hideSource?: boolean;
   dispatch?: string;
+  /** where it was asked (SessionJob.origin) */
+  origin?: string;
   model?: string;
   web?: boolean;
   /** Claude tools this job is not given (a fleet agent's limits) */
@@ -415,6 +419,7 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
     status: "queued" as JobStatus,
     createdAt: Date.now(),
     dispatch: input.dispatch,
+    ...(input.origin ? { origin: String(input.origin).slice(0, 40) } : {}),
     model: isModelId(input.model) ? input.model : undefined,
     web: typeof input.web === "boolean" ? input.web : undefined,
     denyTools: cleanDenyTools(input.denyTools),

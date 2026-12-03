@@ -111,6 +111,7 @@ export const WHICH_PAGE: { want: string; page: string; href: string; why: string
   { want: "Run something every day/week", page: "Missions → On a schedule", href: "/missions", why: "Then see and pause it on Schedule." },
   { want: "React when something happens (a file appears, a goal is done)", page: "Missions → Watchers", href: "/missions", why: "A watcher starts a mission when its trigger fires." },
   { want: "Continue a Claude Code / Codex session", page: "Projects", href: "/projects", why: "Every session from every computer; reply in place." },
+  { want: "See where a request is: its place in line, which machine has it, and how it ended", page: "Flow", href: "/flow", why: "One lane per machine (line, running now, last results); click a request for its trail from asked to result. Track on a Board card shows the same." },
   { want: "See what is running, or ran in the last few hours, on every machine", page: "Sessions", href: "/sessions", why: "Every conversation in time bands (running, last 1, 4, 8, 12, 24 hours); open one to read and reply." },
   { want: "Find something I discussed before", page: "Conversations", href: "/conversations", why: "Searches every chat with every agent, on every computer." },
   { want: "Keep a to-do list", page: "Tasks (or Goals)", href: "/tasks", why: "Tasks is a kanban board; Goals is a checklist per workspace. Both are notes in your vault." },

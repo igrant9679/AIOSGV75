@@ -888,6 +888,22 @@ pm: it works in Claude Code's
     ran). hubRoute sends "task's output / result / status", "the task titled X", "output of that hand-off" to Fleet, and
     commandFleet is told to use the lookup for any question about one task.
 
+70. **Every request has one trail, and Flow shows them all.** "I want to see where a request is in the queue, where
+    it lands, which machine services it, and the result" (2026-12-03). A request was spread over a LevelUp hand-off,
+    a Work task, a job on one machine (and its copy on the machine that asked) and a session, each with its own id.
+    lib/flowRules.ts (pure, client-safe, scripts/test-flow.mjs) joins them: `dedupeJobs` keeps the copy from the
+    machine that runs it, a Work task and its job (task.job.id) are one request, and `toRequest` gives each a stage
+    (held / queued / running / done / failed), its place in its machine's line (queued, oldest first: #1 next), what
+    it waits for, `source` (where it was asked), `why` (why that machine) and the steps Asked → Routed → Held →
+    Queued → Running → Result. lib/flowData.ts gathers this machine's jobs (`localFlowJobs`), every other machine's
+    over the LAN (GET /peer/flow; a machine that can't be read shows as far as this one knows its jobs), Work from
+    the Work home and the live sessions; GET /api/flow (?upkeep=1 adds fleet updates, setup changes and checks,
+    hidden by default because they swamp the rest; ?track=job:<id>|work:<id> gives one trail). Jobs carry `origin`
+    ("you" from the app, "talos" when callLocal / the Hub / Telegram asked: the x-mc-origin header on
+    /api/hub/sessions; "run", "team"). Pages: /flow (lanes; click a chip for its trail; ?track= preselects) and the
+    Board's Track on job and Work cards (components/hub/RequestTrail.tsx, shared). New job kinds should set
+    `origin` or a `dispatch` that says where they came from.
+
 ## Dev cycle (production server auto-starts at login)
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

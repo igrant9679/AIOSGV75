@@ -166,7 +166,7 @@ export async function callLocalApi(method: string, p: string, body?: unknown, he
   return callLocal(method, p, body, headers);
 }
 async function callLocal(method: string, p: string, body?: unknown, extra: Record<string, string> = {}): Promise<unknown> {
-  const res = await fetch(LOCAL + p, { method, headers: { ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...extra }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(110_000) });
+  const res = await fetch(LOCAL + p, { method, headers: { ...(body === undefined ? {} : { "Content-Type": "application/json" }), "x-mc-origin": "talos", ...extra }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(110_000) });
   const text = await res.text();
   let data: unknown = text;
   try {

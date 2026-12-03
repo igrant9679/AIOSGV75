@@ -1496,10 +1496,10 @@ async function step(id: string): Promise<void> {
     try {
       const job = await startJob(
         s.mode === "local"
-          ? { mode: "local", id: t.job.id, host: t.host ?? state.host, prompt: s.prompt, project: state.project, isolated: true, dispatch: `run ${state.title.slice(0, 60)} · ${t.id}` }
+          ? { mode: "local", id: t.job.id, host: t.host ?? state.host, prompt: s.prompt, project: state.project, isolated: true, origin: "run", dispatch: `run ${state.title.slice(0, 60)} · ${t.id}` }
           : s.mode === "reply"
-          ? { mode: "reply", id: t.job.id, key: t.sessionKey, host: t.host ?? state.host, folder: t.folder ?? state.folder, prompt: s.prompt, access: t.access, model: t.tool === "hermes" ? t.model : undefined, web: t.tool === "hermes" ? t.needsWeb : undefined, maxTurns: t.tool === "hermes" ? HERMES_TURNS[t.workTier] : undefined, isolated: true }
-          : { mode: "new", id: t.job.id, host: t.host ?? state.host, folder: t.folder ?? state.folder, tool: t.tool === "local" ? undefined : t.tool, project: state.project, prompt: s.prompt, access: t.access, model: t.model, web: t.tool === "hermes" ? t.needsWeb : undefined, maxTurns: t.tool === "hermes" ? HERMES_TURNS[t.workTier] : undefined, isolated: true, dispatch: `run ${state.title.slice(0, 60)} · ${t.id}` },
+          ? { mode: "reply", id: t.job.id, key: t.sessionKey, host: t.host ?? state.host, folder: t.folder ?? state.folder, prompt: s.prompt, access: t.access, model: t.tool === "hermes" ? t.model : undefined, web: t.tool === "hermes" ? t.needsWeb : undefined, maxTurns: t.tool === "hermes" ? HERMES_TURNS[t.workTier] : undefined, isolated: true, origin: "run" }
+          : { mode: "new", id: t.job.id, host: t.host ?? state.host, folder: t.folder ?? state.folder, tool: t.tool === "local" ? undefined : t.tool, project: state.project, prompt: s.prompt, access: t.access, model: t.model, web: t.tool === "hermes" ? t.needsWeb : undefined, maxTurns: t.tool === "hermes" ? HERMES_TURNS[t.workTier] : undefined, isolated: true, origin: "run", dispatch: `run ${state.title.slice(0, 60)} · ${t.id}` },
       );
       // a refusal comes back as an error job, picked up on the next pass like any other failure
       void job;

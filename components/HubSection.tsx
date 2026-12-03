@@ -196,6 +196,9 @@ export default function HubSection() {
         <Link href="/sessions" className="studio-chip" style={{ display: "inline-flex" }}>
           Sessions
         </Link>
+        <Link href="/flow" className="studio-chip" style={{ display: "inline-flex" }}>
+          Flow
+        </Link>
         <Link href="/fleet" className="studio-chip" style={{ display: "inline-flex" }}>
           Fleet
         </Link>

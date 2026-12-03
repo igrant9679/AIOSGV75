@@ -189,7 +189,7 @@ async function sendTo(member: TeamMember, team: TeamMember[], text: string, from
   const body = `${fromLabel} says:\n${text}`;
   if (member.sessionKey) {
     const reply = (whenFree: boolean) =>
-      startJob({ mode: "reply", key: member.sessionKey, host: member.host, folder: member.folder, prompt: `${reminder(member)}\n\n${body}`, access: member.access, whenFree, project: member.project });
+      startJob({ mode: "reply", key: member.sessionKey, host: member.host, folder: member.folder, prompt: `${reminder(member)}\n\n${body}`, access: member.access, whenFree, project: member.project, origin: "team" });
     // held until the teammate's session is free; a machine on an older version can't hold it, so it goes now
     return reply(true).catch((e: Error) => (/can't hold a message/.test(e.message) ? reply(false) : Promise.reject(e)));
   }
@@ -202,6 +202,7 @@ async function sendTo(member: TeamMember, team: TeamMember[], text: string, from
     project: member.project,
     prompt: `${intro(member, team)}\n\n---\n\n${body}`,
     access: member.access,
+    origin: "team",
   });
 }
 
