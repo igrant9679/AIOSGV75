@@ -13,7 +13,7 @@ import Avatar, { type AvatarKind } from "./Avatar";
 import { useLook } from "./useLook";
 import { useModules } from "./useModules";
 import Emblem from "./Emblem";
-import { useNetSettings, NET_DEFAULTS } from "./useNetSettings";
+import { APP_NAME, APP_SUBTITLE } from "./useNetSettings";
 import { arrangeGroup, arrangeGroups } from "@/lib/lookCustom";
 import { IconGrid, IconTarget, IconBook, IconBrain, IconGear, IconPlus, IconRocket, IconSwords, IconPulse, IconCheck, IconHelp, IconWrench, IconSpark, IconGraph, IconWing, IconTerminal, IconMic, IconStudio, IconArticle, IconImport, IconSearch } from "./icons";
 
@@ -99,8 +99,8 @@ export const NAV_GROUPS: { id: string; label: string; items: { href: string; lab
 export const NAV_ALWAYS = ["/appearance"];
 
 export default function Sidebar() {
-  const net = useNetSettings();
-  const brandName = net?.appName || NET_DEFAULTS.appName;
+  // fixed on every machine and network (rule 71)
+  const brandName = APP_NAME;
   const { hidden: moduleHidden } = useModules();
   const { look } = useLook();
   const menu = look.menu;
@@ -204,7 +204,7 @@ export default function Sidebar() {
         <Emblem size={46} />
         <span className="min-w-0">
           <span className="block truncate text-[14px] font-bold leading-tight text-ink">{brandName}</span>
-          <span className="block truncate text-[11px] font-semibold leading-tight text-ink-dim">AI Control Center</span>
+          <span className="block truncate text-[11px] font-semibold leading-tight text-ink-dim">{APP_SUBTITLE}</span>
           <span className="block truncate text-[10px] leading-tight text-ink-faint">{system?.hostname ?? ""}</span>
         </span>
       </Link>

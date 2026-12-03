@@ -96,11 +96,9 @@ function limited(key, max) {
 }
 
 // ─── the machines that called out ───
-/** what the owner calls the app (network settings); told by the machines, shown on the sign-in page */
-let appName = "Mission Control";
-const noteName = (n) => {
-  if (typeof n === "string" && n.trim() && n.length <= 60) appName = n.trim().replace(/[<>&"]/g, "");
-};
+/** the app's name: fixed on every machine and network (Mission Control AGENTS.md rule 71), never what a machine reports */
+const appName = "Daedalus";
+const noteName = () => {};
 /** what the owner calls their own network (Settings -> This network); the switcher's name for "home" */
 let homeNet = "";
 const noteNet = (n) => {

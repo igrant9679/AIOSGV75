@@ -6,7 +6,7 @@ import Panel from "./ui/Panel";
 import StatusOrb from "./ui/StatusOrb";
 import { IconCheck } from "./icons";
 import { useMission } from "./store";
-import { refreshNetSettings, useNetSettings, NET_DEFAULTS } from "./useNetSettings";
+import { refreshNetSettings, useNetSettings, APP_NAME, APP_TITLE } from "./useNetSettings";
 
 const inputCls =
   "w-full rounded-lg border border-line bg-panel-2 px-3 py-2 font-mono text-[12px] text-ink outline-none placeholder:text-ink-faint focus:border-line-bright";
@@ -39,9 +39,6 @@ export default function NetworkSettingsPanel() {
 
   const [networkName, setNetworkName] = useState("");
   const [ownerName, setOwnerName] = useState("");
-  const [appName, setAppName] = useState("");
-  const [appTagline, setAppTagline] = useState("");
-  const [productName, setProductName] = useState("");
   const [chatId, setChatId] = useState("");
   const [token, setToken] = useState("");
   const [vaultPath, setVaultPath] = useState("");
@@ -57,9 +54,6 @@ export default function NetworkSettingsPanel() {
     loaded.current = true;
     setNetworkName(net.networkName);
     setOwnerName(net.ownerName);
-    setAppName(net.appName === NET_DEFAULTS.appName ? "" : net.appName);
-    setAppTagline(net.appTagline === NET_DEFAULTS.appTagline ? "" : net.appTagline);
-    setProductName(net.productName === NET_DEFAULTS.productName ? "" : net.productName);
     setChatId(net.telegram.chatId);
     setVaultPath(net.vaultRoot);
   }, [net]);
@@ -78,7 +72,7 @@ export default function NetworkSettingsPanel() {
 
   const saveNames = () =>
     run("names", async () => {
-      await post({ action: "save", networkName, ownerName, appName, appTagline, productName });
+      await post({ action: "save", networkName, ownerName });
       await refreshNetSettings();
       setMsg({ kind: "ok", text: "Saved for every machine in this network (they pick it up within a minute of the vault syncing)." });
       addEvent("SETTINGS", "Network settings saved", "cyan");
@@ -111,7 +105,7 @@ export default function NetworkSettingsPanel() {
     run("vault", async () => {
       const j = (await post({ action: "vault", path: vaultPath, create: createVault })) as { created?: boolean };
       setRestartOffered(true);
-      setMsg({ kind: "ok", text: `${j.created ? "New vault created and set" : "Vault folder set"} for this machine. Restart ${net?.productName || NET_DEFAULTS.productName} to switch to it.` });
+      setMsg({ kind: "ok", text: `${j.created ? "New vault created and set" : "Vault folder set"} for this machine. Restart ${APP_NAME} to switch to it.` });
     });
 
   const restart = () =>
@@ -161,18 +155,7 @@ export default function NetworkSettingsPanel() {
               <label className={labelCls} htmlFor="ns-owner">YOUR NAME <span className="normal-case">(agents work for this person)</span></label>
               <input id="ns-owner" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} placeholder="e.g. Sam" className={inputCls} />
             </div>
-            <div>
-              <label className={labelCls} htmlFor="ns-app">APP NAME <span className="normal-case">(header)</span></label>
-              <input id="ns-app" value={appName} onChange={(e) => setAppName(e.target.value)} placeholder={NET_DEFAULTS.appName} className={inputCls} />
-            </div>
-            <div>
-              <label className={labelCls} htmlFor="ns-tag">SUBTITLE</label>
-              <input id="ns-tag" value={appTagline} onChange={(e) => setAppTagline(e.target.value)} placeholder={NET_DEFAULTS.appTagline} className={inputCls} />
-            </div>
-            <div className="md:col-span-2">
-              <label className={labelCls} htmlFor="ns-product">NAME IN TEXT <span className="normal-case">(Guide, messages, agent prompts)</span></label>
-              <input id="ns-product" value={productName} onChange={(e) => setProductName(e.target.value)} placeholder={NET_DEFAULTS.productName} className={inputCls} />
-            </div>
+            <p className="text-[12px] text-ink-faint md:col-span-2">The app is always called <b className="text-ink-dim">{APP_TITLE}</b>, on every machine and in every network. It can&apos;t be renamed.</p>
           </div>
           <div className="mt-3">
             <motion.button whileTap={{ scale: 0.96 }} onClick={saveNames} disabled={!!busy || !net?.vaultOk} className={saveCls}>

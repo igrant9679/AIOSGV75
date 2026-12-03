@@ -3,7 +3,7 @@ import localFont from "next/font/local";
 import Shell from "@/components/Shell";
 import { appearanceBootScript } from "@/lib/appearance";
 import { lookBootScript } from "@/lib/lookCustom";
-import { effectiveNetSettings } from "@/lib/netSettings";
+import { APP_TITLE } from "@/lib/netSettings";
 import "./globals.css";
 
 // Fonts live in app/fonts (latin subset, SIL Open Font License; see app/fonts/README.md).
@@ -44,16 +44,9 @@ const firaCode = localFont({ variable: "--font-fira-code", src: "./fonts/fira-co
 
 const FONT_VARS = [jakarta, spaceGrotesk, jetbrains, inter, plexSans, plexMono, atkinson, sourceSerif, firaCode].map((f) => f.variable).join(" ");
 
-// The name is the network's own (Settings → Network, kept in the vault), so the tab says it from the first paint.
+// The app's name is fixed on every machine and network (rule 71), web front included.
 export function generateMetadata(): Metadata {
-  let title = "AI OPERATIONS CONTROL // Local AI Operations Deck";
-  try {
-    const n = effectiveNetSettings();
-    if (n.appName) title = `${n.appName} // ${n.appTagline}`;
-  } catch {
-    /* no vault here (the web front): the page sets its title once it has loaded */
-  }
-  return { title, description: "Your own fleet of AI machines, run from one place" };
+  return { title: APP_TITLE, description: "Your own fleet of AI machines, run from one place" };
 }
 
 export default function RootLayout({

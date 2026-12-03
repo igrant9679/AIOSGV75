@@ -18,10 +18,20 @@ export interface NetView {
   telegram: { tokenSet: boolean; tokenMasked: string; tokenFrom: string | null; chatId: string; chatIdFrom: string | null };
 }
 
+/**
+ * The app's name is fixed on every machine and network (rule 71, lib/netSettings.ts APP_NAME): "Daedalus - AI
+ * Control Center". Not a setting: the browser uses these, never a network's stored name.
+ */
+export const APP_NAME = "Daedalus";
+export const APP_SUBTITLE = "AI Control Center";
+export const APP_TITLE = `${APP_NAME} - ${APP_SUBTITLE}`;
+/** how the help text is written before the name is put in */
+const SOURCE_NAME = "Mission Control";
+
 export const NET_DEFAULTS = {
-  appName: "AI OPERATIONS CONTROL",
-  appTagline: "LOCAL AI OPERATIONS DECK",
-  productName: "Mission Control",
+  appName: APP_NAME,
+  appTagline: APP_SUBTITLE,
+  productName: APP_NAME,
   obsidianVault: "IdrisGV75",
 };
 
@@ -59,12 +69,12 @@ export function useNetSettings(): NetView | null {
 
 /** The product's name in running text, e.g. in the Guide. */
 export function useProductName(): string {
-  return useNetSettings()?.productName || NET_DEFAULTS.productName;
+  return APP_NAME;
 }
 
-/** Swap the default product name for this network's, in help text written as "Mission Control". */
-export function brandText(text: string, product: string): string {
-  return product === NET_DEFAULTS.productName ? text : text.split(NET_DEFAULTS.productName).join(product);
+/** Put the app's name into help text written as "Mission Control". */
+export function brandText(text: string, product: string = APP_NAME): string {
+  return product === SOURCE_NAME ? text : text.split(SOURCE_NAME).join(product);
 }
 
 /** Obsidian vault name for obsidian:// links (the vault folder's name). */

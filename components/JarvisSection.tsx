@@ -136,7 +136,7 @@ interface Line {
 export default function JarvisSection() {
   const net = useNetSettings();
   const owner = net ? net.ownerName : "Idris";
-  const deckName = net?.appName || NET_DEFAULTS.appName;
+  const deckName = NET_DEFAULTS.appName;
   const router = useRouter();
   const [booted, setBooted] = useState(false);
   const [bootStep, setBootStep] = useState(0);

@@ -8,16 +8,15 @@ import { IconSun, IconMoon, IconHelp } from "./icons";
 import { openHelp } from "./HelpDrawer";
 import { useMission } from "./store";
 import { APPEARANCE_EVENT } from "@/lib/appearance";
-import { useNetSettings, NET_DEFAULTS } from "./useNetSettings";
+import { APP_NAME, APP_SUBTITLE, APP_TITLE } from "./useNetSettings";
 
 export default function Header() {
-  const net = useNetSettings();
-  const appName = net?.appName || NET_DEFAULTS.appName;
-  const appTagline = net?.appTagline || NET_DEFAULTS.appTagline;
-  // the tab title follows the network's app name (the static title is the build-time default)
+  // the app's name is fixed on every machine and network (rule 71)
+  const appName = APP_NAME;
+  const appTagline = APP_SUBTITLE;
   useEffect(() => {
-    if (net?.appName) document.title = `${net.appName} // ${net.appTagline || NET_DEFAULTS.appTagline}`;
-  }, [net?.appName, net?.appTagline]);
+    document.title = APP_TITLE;
+  }, []);
   const { system, busy } = useMission();
   const claudeBusy = Boolean(busy.claude);
   const [clock, setClock] = useState<string>("");

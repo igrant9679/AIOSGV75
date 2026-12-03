@@ -32,9 +32,17 @@ export interface NetSettings {
 }
 
 const LEGACY_CHAT_ID = "7284896916";
-export const DEFAULT_APP_NAME = "AI OPERATIONS CONTROL";
-export const DEFAULT_APP_TAGLINE = "LOCAL AI OPERATIONS DECK";
-export const DEFAULT_PRODUCT_NAME = "Mission Control";
+/**
+ * The app's name, the same on every machine in every network: "Daedalus - AI Control Center". The owner's rule
+ * (2026-12-03): it is NOT a setting and must not be customized per network (a network's settings file may still
+ * hold old appName / appTagline / productName values; they are ignored). See AGENTS.md rule 71.
+ */
+export const APP_NAME = "Daedalus";
+export const APP_SUBTITLE = "AI Control Center";
+export const APP_TITLE = `${APP_NAME} - ${APP_SUBTITLE}`;
+export const DEFAULT_APP_NAME = APP_NAME;
+export const DEFAULT_APP_TAGLINE = APP_SUBTITLE;
+export const DEFAULT_PRODUCT_NAME = APP_NAME;
 
 function file(): string {
   return path.join(vaultInfo().base, "Cluster", "settings.json");
@@ -85,9 +93,10 @@ export function effectiveNetSettings() {
     hasFile,
     networkName: str(f?.networkName),
     ownerName: str(f?.ownerName) || (hasFile ? "" : "Idris"),
-    appName: str(f?.appName) || DEFAULT_APP_NAME,
-    appTagline: str(f?.appTagline) || DEFAULT_APP_TAGLINE,
-    productName: str(f?.productName) || DEFAULT_PRODUCT_NAME,
+    // fixed, whatever the file says (rule 71)
+    appName: APP_NAME,
+    appTagline: APP_SUBTITLE,
+    productName: APP_NAME,
     botToken: envToken || str(f?.telegram.botToken),
     botTokenFrom: envToken ? ("this machine (.env.local)" as const) : str(f?.telegram.botToken) ? ("network settings" as const) : null,
     chatId: envChat || str(f?.telegram.chatId) || (hasFile ? "" : LEGACY_CHAT_ID),
@@ -95,7 +104,7 @@ export function effectiveNetSettings() {
   };
 }
 
-/** The product's name in running text ("Mission Control" unless the network renamed it). */
+/** The product's name in running text: always "Daedalus" (rule 71). */
 export function productName(): string {
   return effectiveNetSettings().productName;
 }
@@ -157,9 +166,10 @@ export async function writeNetSettings(patch: NetSettingsPatch, by: string): Pro
     ...cur,
     ...(patch.networkName !== undefined ? { networkName: clip(patch.networkName, 80) ?? "" } : {}),
     ...(patch.ownerName !== undefined ? { ownerName: clip(patch.ownerName, 80) ?? "" } : {}),
-    ...(patch.appName !== undefined ? { appName: clip(patch.appName, 60) ?? "" } : {}),
-    ...(patch.appTagline !== undefined ? { appTagline: clip(patch.appTagline, 80) ?? "" } : {}),
-    ...(patch.productName !== undefined ? { productName: clip(patch.productName, 60) ?? "" } : {}),
+    // the app's name is fixed (rule 71): any old custom name is cleared, and a new one is never stored
+    appName: "",
+    appTagline: "",
+    productName: "",
     telegram: {
       botToken: patch.telegram?.botToken !== undefined ? (clip(patch.telegram.botToken, 200) ?? "") : cur.telegram.botToken,
       chatId: patch.telegram?.chatId !== undefined ? (clip(patch.telegram.chatId, 40) ?? "") : cur.telegram.chatId,

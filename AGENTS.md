@@ -904,6 +904,15 @@ pm: it works in Claude Code's
     Board's Track on job and Work cards (components/hub/RequestTrail.tsx, shared). New job kinds should set
     `origin` or a `dispatch` that says where they came from.
 
+71. **The app is called "Daedalus - AI Control Center" everywhere, and that is not a setting.** The owner's rule
+    (2026-12-03): the same name on every machine in every network, CommunityForce included, never customized. It
+    used to come from each network's settings file (appName / appTagline / productName, Settings → Network), so
+    networks could differ. Now lib/netSettings.ts APP_NAME / APP_SUBTITLE / APP_TITLE (and the same constants in
+    components/useNetSettings.ts for the browser) are used for the tab title, the sidebar, the classic header,
+    the deck, the Hub and running text (`brandText` turns "Mission Control" in help text into "Daedalus");
+    `effectiveNetSettings` ignores any stored name and a save clears it; the settings panel has no name fields;
+    the web front's name is fixed too (front/server.mjs). Never add a way to rename the app.
+
 ## Dev cycle (production server auto-starts at login)
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

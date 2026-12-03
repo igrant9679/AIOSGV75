@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Markdown from "./Markdown";
 import { useMission } from "./store";
-import { useNetSettings } from "./useNetSettings";
+import { useNetSettings, NET_DEFAULTS } from "./useNetSettings";
 import Emblem from "./Emblem";
 import { hubRoute, type HubRoute } from "@/lib/hubRoute";
 import { isSignInFailure } from "@/lib/fleetAgentRules";
@@ -44,7 +44,7 @@ function Seg<T extends string>({ label, value, options, onPick }: { label: strin
 
 export default function HubSection() {
   const net = useNetSettings();
-  const product = net?.productName || "Mission Control";
+  const product = NET_DEFAULTS.productName;
   const { system, agents, registry } = useMission();
   const [text, setText] = useState("");
   const [mode, setMode] = useState<Mode>("auto");
