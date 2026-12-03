@@ -99,7 +99,16 @@ export function asksOwner(reply: string | null | undefined): OwnerAsk | null {
 /** An ask carried by a tool call, with the answer buttons it offered. */
 export interface ToolAsk extends OwnerAsk {
   options: string[];
+  /** the tool that asked (its full name) */
+  tool?: string;
 }
+
+/**
+ * Does this tool's RESULT carry the owner's answer? AskUserQuestion, the branch card, the folder picker and plan
+ * approval return the owner's choice as their result, so a result means it was answered. The Claude app's wrap-up
+ * returns at once and the answer arrives as the owner's next message, so its result means nothing.
+ */
+export const answeredByResult = (tool: string | undefined): boolean => !!tool && !/(?:^|__)wrap_up$/.test(tool);
 
 const questionReason = (q: string): AskReason =>
   APPROVE.test(q) || /^(?:should|shall|can|may) i\b/i.test(q) || /^(?:commit|push|deploy|publish|delete|merge|send|go ahead)\b/i.test(q) ? "approve" : "question";
@@ -130,13 +139,23 @@ export function askFromTool(name: string | undefined, input: unknown): ToolAsk |
       .slice(0, 6);
   if (/(?:^|__)wrap_up$/.test(name)) {
     const ask = typeof o.ask === "string" ? o.ask.replace(/\s+/g, " ").trim() : "";
-    return ask ? { reason: questionReason(ask), text: clip(ask, 300), options: labels(o.actions) } : null;
+    return ask ? { reason: questionReason(ask), text: clip(ask, 300), options: labels(o.actions), tool: name } : null;
   }
   if (name === "AskUserQuestion") {
     const q = (Array.isArray(o.questions) ? o.questions[0] : null) as { question?: unknown; options?: unknown } | null;
     const text = typeof q?.question === "string" ? q.question.replace(/\s+/g, " ").trim() : "";
-    return text ? { reason: questionReason(text), text: clip(text, 300), options: labels(q?.options) } : null;
+    return text ? { reason: questionReason(text), text: clip(text, 300), options: labels(q?.options), tool: name } : null;
   }
+  // the Claude app's own cards (2026-12-02: "Work on a separate branch?" in a LevelUp session showed nowhere)
+  if (/(?:^|__)propose_branch$/.test(name)) {
+    const b = typeof o.suggested === "string" ? o.suggested.trim().slice(0, 120) : "";
+    return { reason: "question", text: `Work on a separate branch?${b ? ` (suggested: ${b})` : ""}`, options: [b ? `New branch ${b}` : "New branch", "Stay on the current branch"], tool: name };
+  }
+  if (/(?:^|__)request_directory$/.test(name)) {
+    const why = [o.reason, o.message, o.prompt, o.purpose].find((v) => typeof v === "string" && v.trim()) as string | undefined;
+    return { reason: "action", text: clip(`Choose a folder for this session${why ? `: ${why.replace(/\s+/g, " ").trim()}` : ""}`, 300), options: [], tool: name };
+  }
+  if (name === "ExitPlanMode") return { reason: "approve", text: "Approve the plan?", options: ["Approve", "Keep planning"], tool: name };
   return null;
 }
 
@@ -145,6 +164,8 @@ export interface AskEntry {
   kind: string;
   name?: string;
   input?: unknown;
+  /** a tool's result, when it has one */
+  output?: string;
   text?: string;
 }
 
@@ -165,7 +186,8 @@ export function turnAsk(entries: AskEntry[]): (OwnerAsk & { options?: string[] }
     const e = turn[k];
     if (e.kind === "tool") {
       const a = askFromTool(e.name, e.input);
-      if (a) return a;
+      // answered already: the result holds the owner's choice
+      if (a && !(answeredByResult(e.name) && e.output !== undefined)) return a;
     }
   }
   const last = [...turn].reverse().find((e) => e.kind !== "note");

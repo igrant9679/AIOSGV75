@@ -114,8 +114,11 @@ export async function buildBoard(): Promise<Board> {
   try {
     const { fleetEvents } = await import("./fleetLive");
     const { ASK_LABEL } = await import("./needsYouRules");
+    // a permission notice is skipped only when its Allow/Deny prompt is listed above: the Claude app's own cards
+    // ("Claude needs your permission to use Propose Branch") never reach the permission hook, and were lost (2026-12-02)
+    const permHosts = new Set((snap.permissionPrompts ?? []).map((p: { host?: string }) => String(p.host ?? "").toLowerCase()));
     for (const n of (await fleetEvents()).needs) {
-      if (n.reason !== "waiting" || (!n.ask && /permission/i.test(n.message))) continue;
+      if (n.reason !== "waiting" || (!n.ask && /permission/i.test(n.message) && permHosts.has(n.host.toLowerCase()))) continue;
       items.push({ id: `needs:${n.id}`, kind: "session", kindLabel: n.ask ? ASK_LABEL[n.ask] : "Session needs you", title: n.title, detail: n.message || undefined, state: "waiting", machine: n.hostLabel, engine: engineName(n.tool), at: n.ts, href: `/projects?session=${encodeURIComponent(n.key)}`, actions: [{ label: "Dismiss", method: "POST", path: "/api/board", body: { action: "dismiss", ids: [`needs:${n.id}`] } }] });
     }
   } catch (e) {

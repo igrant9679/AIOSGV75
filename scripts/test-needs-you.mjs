@@ -78,4 +78,20 @@ t("the last turn of a thread", () => {
   assert.equal(turnAsk([{ kind: "user", text: "go" }, { kind: "assistant", text: "Done, all deployed." }]), null);
   assert.equal(turnAsk([{ kind: "user", text: "go" }, { kind: "assistant", text: "Please sign in to WordPress, then tell me." }]).reason, "sign-in");
 });
+t("the Claude app's branch, folder and plan cards", () => {
+  const b = askFromTool("mcp__ccd_directory__propose_branch", { suggested: "fix/new-note-link-picker" });
+  assert.equal(b.reason, "question");
+  assert.match(b.text, /separate branch.*fix\/new-note-link-picker/);
+  assert.deepEqual(b.options, ["New branch fix/new-note-link-picker", "Stay on the current branch"]);
+  assert.equal(askFromTool("mcp__ccd_directory__request_directory", {}).reason, "action");
+  assert.equal(askFromTool("ExitPlanMode", { plan: "x" }).reason, "approve");
+});
+t("an answered tool question no longer waits", () => {
+  const q = { kind: "tool", name: "AskUserQuestion", input: JSON.stringify({ questions: [{ question: "Which one?", options: [{ label: "A" }] }] }) };
+  assert.equal(turnAsk([{ kind: "user", text: "go" }, q]).text, "Which one?");
+  assert.equal(turnAsk([{ kind: "user", text: "go" }, { ...q, output: "User chose A" }, { kind: "assistant", text: "Done with A." }]), null);
+  // the wrap-up's result means nothing: the answer comes as the next message
+  const wrap = { kind: "tool", name: "mcp__ccd_turn__wrap_up", input: JSON.stringify({ recap: "r", ask: "Ship it?" }), output: "shown" };
+  assert.equal(turnAsk([{ kind: "user", text: "go" }, wrap]).text, "Ship it?");
+});
 console.log(`${n} passed`);

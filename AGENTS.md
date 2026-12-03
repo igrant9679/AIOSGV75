@@ -861,6 +861,13 @@ pm: it works in Claude Code's
     showed in Daedalus only as a TOOL row (2026-12-02). `askFromTool` reads both; the Stop hook prefers it over the reply
     text (options appended to the message), the thread draws such calls as an amber QUESTION row with the options (shown
     even with tool calls hidden), and `turnAsk` judges the last turn from the owner's last message on.
+    The Claude app's other cards are tools too, asked MID-turn: mcp__ccd_directory__propose_branch { suggested } ("Work
+    on a separate branch?"), mcp__ccd_directory__request_directory, and ExitPlanMode. They arrive as a Notification
+    worded "Claude needs your permission to use Propose Branch", never reach the permission hook, and the Board used to
+    drop every permission-worded notice as a duplicate of an Allow/Deny prompt, so the LevelUp branch card showed
+    nowhere (2026-12-02). Now a "permission to use X" Notification reads the pending call and records it as that
+    question, and the Board skips a permission notice only when that machine lists a real Allow/Deny prompt. A tool
+    whose RESULT is the owner's answer (all but wrap_up: `answeredByResult`) stops counting once its result arrives.
 
 ## Dev cycle (production server auto-starts at login)
 

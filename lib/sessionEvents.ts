@@ -9,7 +9,7 @@ import { sessionsSnapshot, cleanPromptText, textOf, type SessionSummary, type Se
 import { broadcastPeers } from "./peer";
 import { sendTelegram } from "./telegram";
 import { hookStatus, installHooks, removeHooks } from "./hooks";
-import { askFromTool, asksOwner, ASK_LABEL, type AskReason, type ToolAsk } from "./needsYouRules";
+import { answeredByResult, askFromTool, asksOwner, ASK_LABEL, type AskReason, type ToolAsk } from "./needsYouRules";
 
 /**
  * Session events from Claude Code hooks and Codex's notify program
@@ -177,6 +177,7 @@ async function claudeTurnStats(file: string, at: number): Promise<TurnStats> {
   let calls = 0;
   let text = "";
   let toolAsk: ToolAsk | undefined;
+  let askId = "";
   let first = start > 0;
   for await (const line of rl) {
     if (first) {
@@ -193,7 +194,11 @@ async function claudeTurnStats(file: string, at: number): Promise<TurnStats> {
     if (o.isSidechain || o.isMeta || !o.message) continue;
     const c = o.message.content;
     if (o.type === "user") {
-      if (Array.isArray(c) && c.some((x) => (x as { type?: string })?.type === "tool_result")) continue;
+      if (Array.isArray(c) && c.some((x) => (x as { type?: string })?.type === "tool_result")) {
+        // the owner answered a question asked through a tool: it no longer waits
+        if (toolAsk && askId && answeredByResult(toolAsk.tool) && c.some((x) => (x as { tool_use_id?: string })?.tool_use_id === askId)) toolAsk = undefined;
+        continue;
+      }
       if (!cleanPromptText(textOf(c))) continue;
       // a new prompt: the turn starts here
       turnStart = o.timestamp ? Date.parse(o.timestamp) : 0;
@@ -206,7 +211,11 @@ async function claudeTurnStats(file: string, at: number): Promise<TurnStats> {
         if (x?.type === "text" && x.text?.trim()) text = x.text.trim();
         if (x?.type === "tool_use") {
           calls++;
-          toolAsk = askFromTool(x.name, (x as { input?: unknown }).input) ?? toolAsk;
+          const a = askFromTool(x.name, (x as { input?: unknown }).input);
+          if (a) {
+            toolAsk = a;
+            askId = String((x as { id?: unknown }).id ?? "");
+          }
           if (/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(x.name ?? "")) {
             const f = x.input?.file_path ?? x.input?.notebook_path;
             if (f) files.add(f);
@@ -240,6 +249,17 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
       // "waiting for your input" after an idle minute just repeats the Stop event - only real asks count
       if (p.notification_type === "idle_prompt" || /waiting for your input/i.test(message)) return null;
       kind = "waiting";
+      // "Claude needs your permission to use Propose Branch": the Claude app's own question cards arrive worded as a
+      // permission request. Read the pending call, so it says what is asked (and isn't taken for an Allow/Deny prompt).
+      const perm = /permission to use (.+?)\.?$/i.exec(message);
+      if (perm && typeof p.transcript_path === "string") {
+        const st = await claudeTurnStats(p.transcript_path, at).catch(() => undefined);
+        const norm = (x: string) => x.toLowerCase().replace(/[^a-z]/g, "");
+        if (st?.toolAsk?.tool && norm(st.toolAsk.tool.split("__").pop() ?? "") === norm(perm[1])) {
+          ask = st.toolAsk.reason;
+          message = st.toolAsk.text + (st.toolAsk.options.length ? ` (${st.toolAsk.options.join(" / ")})` : "");
+        }
+      }
     } else if (ev === "Stop") {
       if (p.stop_hook_active) return null;
       kind = "finished";
