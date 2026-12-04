@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "4 December 2026",
-  version: "3.58",
+  version: "3.59",
 };
 
 const SUMMARY = [
@@ -54,6 +54,7 @@ const SECTIONS = [
       { name: "One request on several machines at once", date: "4 Dec", what: "Naming more than one machine (or \"all machines\") runs the request on each of them, one session per machine, with the same tool and access. Machines that can't take it (offline, the tool not installed or signed in, at its limit) are listed with the reason. **Flow** shows the set as one request, **Sent to several machines**, with each machine's progress and result, and a request's trail links the others. Talos and JARVIS can do the same with one confirm card." },
       { name: "Hermes Bots inside Daedalus", date: "4 Dec", what: "Hermes's new Bots are Hermes profiles, each with its own model, persona, memory and skills. Daedalus now finds every Bot on every machine (names and titles only, never their keys) and offers them wherever you pick a tool: the Hub's Agent mode, Agents, Team, New session and Run somewhere (\"Hermes · Researcher (Bot)\"). On Auto only machines that have that Bot are picked, and a machine on an older Daedalus refuses rather than quietly answering as plain Hermes. Sessions from every Bot appear in Sessions and Projects and continue with the same Bot. Not taken over from Hermes: its group rooms as the organiser, its own vault, and its unrestricted actions across devices; Daedalus keeps its own routing, access levels and logs." },
       { name: "Daedalus uses Hermes's new launcher", date: "4 Dec", what: "After you updated Hermes on Raider18 (0.18.2 → 0.23.6), it worked from Daedalus but warned that its packages were built for Python 3.14 while it ran on Python 3.11: Hermes now has its own launcher (in the hermes\\bin folder) that starts it on the right Python, and Daedalus was still using the old one inside hermes-agent. Daedalus now switches to the new launcher by itself at start and after Update Hermes, on every machine that has it, and the installer picks it too. The same warning line is where Legion7's \"3.14\" came from." },
+      { name: "Update Hermes no longer trips over the Control Room", date: "4 Dec", what: "WINAI5's update was refused: Hermes won't update while one of its processes runs, and Daedalus keeps one running on every machine (the Hermes dashboard behind the Control Room). Update Hermes now stops that dashboard, updates, and starts it again. It never forces the update, so any other Hermes process (your gateway, a chat) is left alone and named in the error if it is in the way." },
       { name: "Update Hermes from Fleet → Setup", date: "4 Dec", what: "Click a machine's Hermes version chip (↻) to run Hermes's own update there (\"hermes update\"; its profiles, memory and sign-ins are kept). It runs in the background and shows in Recent changes. Legion7's Hermes version also read as 3.14 (the version of its Python); it is now read from Hermes's own line." },
     ],
   },
@@ -251,6 +252,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "4 Dec 2026", change: "3.59: Update Hermes stops and restarts the Control Room dashboard around the update; a refusal names the processes in the way." },
   { date: "4 Dec 2026", change: "3.58: Daedalus uses Hermes 0.23's own launcher (right Python, no warning) at start and after Update Hermes; the installer prefers it. Tool versions are re-read after a fix or a new launcher instead of after 6 hours." },
   { date: "4 Dec 2026", change: "3.57: Machines named in a request (@name, \"on X and Y:\", \"on all machines:\"); one request on several machines, shown as one in Flow; Hermes Bots in every tool picker; Update Hermes from Fleet → Setup." },
   { date: "3 Dec 2026", change: "3.56: A machine's update counts as done once it runs the new version; the update script retries its progress save; 45-minute limit for slow builds." },

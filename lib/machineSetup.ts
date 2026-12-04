@@ -332,13 +332,24 @@ export async function applySetupAction(action: SetupAction, target: string): Pro
     const hb = process.env.HERMES_BIN || "hermes";
     const before = (await run(hb, ["--version"], 60_000)).out.match(/Hermes Agent v?(\d+\.\d+(?:\.\d+)?)/i)?.[1];
     if (!before) throw new Error("Hermes isn't installed on this machine (or doesn't answer).");
+    // Hermes's updater refuses while a Hermes process runs, and this app keeps one: the Control Room's dashboard.
+    // Stop that one (only that one), update, start it again. Never --force: other Hermes processes are the owner's.
+    const daemons = await import("./daemons");
+    const stopped = await daemons.stopHermesDashboard().catch(() => false);
     const up = await run(hb, ["update", "--yes"], 15 * 60_000);
     // an update to 0.23+ installs Hermes's own launcher: use it from now on (lib/hermesBin.ts)
     await import("./hermesBin").then((m) => m.preferHermesLauncher()).catch(() => null);
     const after = (await run(process.env.HERMES_BIN || hb, ["--version"], 60_000)).out.match(/Hermes Agent v?(\d+\.\d+(?:\.\d+)?)/i)?.[1];
+    const restarted: { ok: boolean; error?: string } | null = stopped ? await daemons.startDaemon("hermes-dashboard").catch((e: Error) => ({ ok: false, error: e.message })) : null;
+    const dash = !restarted ? "" : restarted.ok ? " Its dashboard (Control Room) was stopped for the update and started again." : ` Its dashboard was stopped for the update and hasn't come back yet (${restarted.error ?? "starting"}).`;
     void cliVersions(true).then(() => publishSetup(true)).catch(() => {});
-    if (up.code !== 0 && after === before) throw new Error(`hermes update didn't finish: ${up.out.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").slice(-300)}`);
-    return after && after !== before ? `Updated Hermes ${before} → ${after}. Its profiles (Bots), memory and sign-ins are kept.` : `Hermes is up to date (${after ?? before}).`;
+    if (up.code !== 0 && after === before) {
+      // keep what Hermes names (the processes in the way), not only its last words: the head used to be cut off
+      const lines = up.out.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const named = lines.filter((l) => /pid|process|running|gateway|close|stop/i.test(l)).slice(0, 8).join(" · ");
+      throw new Error(`hermes update didn't finish${stopped ? " (its dashboard was stopped first)" : ""}: ${named || lines.slice(-6).join(" · ")}`.slice(0, 900) + dash);
+    }
+    return (after && after !== before ? `Updated Hermes ${before} → ${after}. Its profiles (Bots), memory and sign-ins are kept.` : `Hermes is up to date (${after ?? before}).`) + dash;
   }
   const bin = claudeBin();
   if (action === "panel-on" || action === "panel-off") {

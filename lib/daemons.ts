@@ -225,3 +225,30 @@ export async function ensureDaemons(): Promise<void> {
     }
   }
 }
+
+/**
+ * Stop the Hermes dashboard this app started (port 9119), so `hermes update` can replace Hermes's files:
+ * on Windows the updater refuses while any Hermes process runs (WINAI5, 2026-12-04: "taskkill /PID …").
+ * Only a process listening on that port whose command line is Hermes's own `dashboard` is stopped; anything
+ * else (the owner's gateway, a chat) is left for Hermes to report. Returns whether one was stopped.
+ */
+export async function stopHermesDashboard(): Promise<boolean> {
+  const d = findDaemon("hermes-dashboard");
+  if (!d || process.platform !== "win32" || !(await checkPort(d.port))) return false;
+  const ps = `$c = Get-NetTCPConnection -LocalPort ${d.port} -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1; if ($c) { $p = Get-CimInstance Win32_Process -Filter "ProcessId=$($c.OwningProcess)"; if ($p -and $p.CommandLine -match 'hermes' -and $p.CommandLine -match 'dashboard') { $p.ProcessId } }`;
+  const pid = await new Promise<number | null>((resolve) => {
+    let out = "";
+    const c = spawn("powershell", ["-NoProfile", "-NonInteractive", "-Command", ps], { windowsHide: true });
+    c.stdout.on("data", (b) => (out += b));
+    c.on("error", () => resolve(null));
+    c.on("close", () => resolve(/^\d+$/.test(out.trim()) ? Number(out.trim()) : null));
+  });
+  if (!pid) return false;
+  await new Promise<void>((resolve) => {
+    const k = spawn("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true });
+    k.on("error", () => resolve());
+    k.on("close", () => resolve());
+  });
+  for (let i = 0; i < 15 && (await checkPort(d.port)); i++) await sleep(500);
+  return true;
+}
