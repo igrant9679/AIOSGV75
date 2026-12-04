@@ -928,7 +928,11 @@ pm: it works in Claude Code's
     it). NOT adopted from Hermes: its rooms as the orchestrator, its vault, and its unrestricted cross-device actions:
     Daedalus keeps its own routing, access levels and logs. Fleet → Setup's Hermes chip updates Hermes through its own
     CLI (setup action "hermes-update": `hermes update --yes`, run in the background, profiles and sign-ins kept); the
-    version is read from Hermes's own "Hermes Agent vX" line (Legion7 had shown its Python's 3.14).
+    version is read from Hermes's own "Hermes Agent vX" line (Legion7 had shown its Python's 3.14). Hermes 0.23+
+    has its own launcher, %LOCALAPPDATA%\hermes\bin\hermes.exe, that starts it on the Python its packages were
+    built for; the old hermes-agent\venv\Scripts\hermes.exe still answers but on the old Python (a warning line,
+    older packages). `preferHermesLauncher` (lib/hermesBin.ts) switches HERMES_BIN / HERMES_CMD to it at server
+    start and after "hermes-update", only from the venv path or an unset one; install.ps1's Find-Hermes prefers it.
 73. **A request can name its machines, and one request can run on several at once.** lib/machineTargets.ts (pure,
     scripts/test-machine-targets.mjs) reads "@legion7 …", a leading "on Legion7 and WINAI5: …" / "on all machines: …",
     or a trailing "… on Area51"; aliases come from each machine's label and computer name (Idris/Desktop/LSI/WIN

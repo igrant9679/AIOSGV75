@@ -562,6 +562,7 @@ Chats are tagged with their machine automatically going forward; older exchanges
 2. In \`.env.local\`, set both (write the **full path** in each — this file does no variable expansion; adjust the username):
    \`HERMES_BIN=C:\\Users\\<you>\\AppData\\Local\\hermes\\hermes-agent\\venv\\Scripts\\hermes.exe\`
    \`HERMES_CMD=C:\\Users\\<you>\\AppData\\Local\\hermes\\hermes-agent\\venv\\Scripts\\hermes.exe -z {input}\`
+   Hermes 0.23 and newer also has its own launcher, \`%LOCALAPPDATA%\\hermes\\bin\\hermes.exe\`, which starts it on the Python its packages were built for. When it exists, Mission Control uses it by itself (at start and after Fleet → Setup → Update Hermes) in place of the venv path above, so there is nothing to change.
 3. Confirm it runs: \`hermes --version\`.
 4. Rebuild + restart Mission Control. Hermes turns green; Hermes Lab works and the Control Room dashboard **auto-starts** (the service supervisor launches \`hermes dashboard --skip-build --no-open\` on boot; there's also a Start button).
 

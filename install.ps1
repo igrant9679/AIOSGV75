@@ -1070,6 +1070,9 @@ if ($useOllama -and (Have ollama)) {
 $HermesDocs = "https://hermes-agent.nousresearch.com/docs/getting-started/installation"
 $OpenClawDocs = "https://docs.openclaw.ai/install"
 function Find-Hermes {
+  # Hermes 0.23+ has its own launcher, which starts it on the Python its packages were built for
+  $l = Join-Path $env:LOCALAPPDATA "hermes\bin\hermes.exe"
+  if (Test-Path $l) { return $l }
   $p = Join-Path $env:LOCALAPPDATA "hermes\hermes-agent\venv\Scripts\hermes.exe"
   if (Test-Path $p) { return $p }
   $c = Get-Command hermes -ErrorAction SilentlyContinue

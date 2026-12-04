@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "4 December 2026",
-  version: "3.57",
+  version: "3.58",
 };
 
 const SUMMARY = [
@@ -53,6 +53,7 @@ const SECTIONS = [
       { name: "Name the machines in plain words", date: "4 Dec", what: "On the Hub, write **@legion7** (or any machine's name), start with **\"On Legion7 and WINAI5: …\"** or **\"On all machines: …\"**, or end with **\"… on Area51\"**. Daedalus recognises each machine by its name or computer name in the forms people use (\"legion7\", \"Legion 7\", \"area51\", \"winai5\"), shows which machines it understood before you send, and greys out the machine picker. A name two machines could share is not guessed." },
       { name: "One request on several machines at once", date: "4 Dec", what: "Naming more than one machine (or \"all machines\") runs the request on each of them, one session per machine, with the same tool and access. Machines that can't take it (offline, the tool not installed or signed in, at its limit) are listed with the reason. **Flow** shows the set as one request, **Sent to several machines**, with each machine's progress and result, and a request's trail links the others. Talos and JARVIS can do the same with one confirm card." },
       { name: "Hermes Bots inside Daedalus", date: "4 Dec", what: "Hermes's new Bots are Hermes profiles, each with its own model, persona, memory and skills. Daedalus now finds every Bot on every machine (names and titles only, never their keys) and offers them wherever you pick a tool: the Hub's Agent mode, Agents, Team, New session and Run somewhere (\"Hermes · Researcher (Bot)\"). On Auto only machines that have that Bot are picked, and a machine on an older Daedalus refuses rather than quietly answering as plain Hermes. Sessions from every Bot appear in Sessions and Projects and continue with the same Bot. Not taken over from Hermes: its group rooms as the organiser, its own vault, and its unrestricted actions across devices; Daedalus keeps its own routing, access levels and logs." },
+      { name: "Daedalus uses Hermes's new launcher", date: "4 Dec", what: "After you updated Hermes on Raider18 (0.18.2 → 0.23.6), it worked from Daedalus but warned that its packages were built for Python 3.14 while it ran on Python 3.11: Hermes now has its own launcher (in the hermes\\bin folder) that starts it on the right Python, and Daedalus was still using the old one inside hermes-agent. Daedalus now switches to the new launcher by itself at start and after Update Hermes, on every machine that has it, and the installer picks it too. The same warning line is where Legion7's \"3.14\" came from." },
       { name: "Update Hermes from Fleet → Setup", date: "4 Dec", what: "Click a machine's Hermes version chip (↻) to run Hermes's own update there (\"hermes update\"; its profiles, memory and sign-ins are kept). It runs in the background and shows in Recent changes. Legion7's Hermes version also read as 3.14 (the version of its Python); it is now read from Hermes's own line." },
     ],
   },
@@ -213,7 +214,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "Update Hermes where it is old, and make a Bot to try", status: "optional", why: "All LSI and CommunityForce machines run the Bots release (f533201, 4 Dec). Raider18 runs Hermes 0.18.2 (July); WINAI5 has 0.21.3 and Area51 0.22.7. Bots are Hermes profiles; Raider18 has only the default one so far, so there is nothing to pick yet.", how: "Fleet → Setup → click the Hermes chip on a machine to update it. Then in a terminal there: hermes profile create <name> (or Hermes's Bot Mode). It appears as \"Hermes · <name> (Bot)\" within a minute or two." },
+  { item: "Update Hermes where it is old, and make a Bot to try", status: "optional", why: "All LSI and CommunityForce machines run the Bots release (f533201, 4 Dec). Raider18 was updated to Hermes 0.23.6 on 4 Dec; WINAI5 has 0.21.3 and Area51 0.22.7. Bots are Hermes profiles; Raider18 has only the default one so far, so there is nothing to pick yet.", how: "Fleet → Setup → click the Hermes chip on a machine to update it. Then in a terminal there: hermes profile create <name> (or Hermes's Bot Mode). It appears as \"Hermes · <name> (Bot)\" within a minute or two." },
   { item: "Rename one of CommunityForce's two NUCBOX PCs", status: "done", why: "Done by 4 Dec: WIN-AI4 now reports its own computer name (WIN-AI4); WIN-AI3 keeps NUCBOX_M7_Ultra. Each writes its own status again.", how: "-" },
   { item: "Connect CommunityForce's machines (network added here)", status: "done", why: "Connected 30 Nov: WIN-AI3 (master) and WIN-06 report in; open it from the Network button.", how: "-" },
   { item: "Sign the GitHub CLI in on Legion7 (for the nightly vault backup)", status: "done", why: "Done 29 Nov: Legion7 is signed in as igrant9679 and made a test backup (same history as Raider18's). With Raider18 off most days, Legion7 now makes the nightly vault backup and its own daily GitHub report, and holds communityforce-marine and createup (cloned there) so Work tasks for them don't wait for Raider18.", how: "On Legion7, in a normal PowerShell window (not inside the Claude app): gh auth login --hostname github.com --git-protocol https --web, as igrant9679." },
@@ -250,6 +251,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "4 Dec 2026", change: "3.58: Daedalus uses Hermes 0.23's own launcher (right Python, no warning) at start and after Update Hermes; the installer prefers it." },
   { date: "4 Dec 2026", change: "3.57: Machines named in a request (@name, \"on X and Y:\", \"on all machines:\"); one request on several machines, shown as one in Flow; Hermes Bots in every tool picker; Update Hermes from Fleet → Setup." },
   { date: "3 Dec 2026", change: "3.56: A machine's update counts as done once it runs the new version; the update script retries its progress save; 45-minute limit for slow builds." },
   { date: "3 Dec 2026", change: "3.55: Saving the job list retries while Windows has the file open, so replies no longer fail with EPERM; leftover copies cleaned up." },

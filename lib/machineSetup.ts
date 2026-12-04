@@ -327,7 +327,9 @@ export async function applySetupAction(action: SetupAction, target: string): Pro
     const before = (await run(hb, ["--version"], 60_000)).out.match(/Hermes Agent v?(\d+\.\d+(?:\.\d+)?)/i)?.[1];
     if (!before) throw new Error("Hermes isn't installed on this machine (or doesn't answer).");
     const up = await run(hb, ["update", "--yes"], 15 * 60_000);
-    const after = (await run(hb, ["--version"], 60_000)).out.match(/Hermes Agent v?(\d+\.\d+(?:\.\d+)?)/i)?.[1];
+    // an update to 0.23+ installs Hermes's own launcher: use it from now on (lib/hermesBin.ts)
+    await import("./hermesBin").then((m) => m.preferHermesLauncher()).catch(() => null);
+    const after = (await run(process.env.HERMES_BIN || hb, ["--version"], 60_000)).out.match(/Hermes Agent v?(\d+\.\d+(?:\.\d+)?)/i)?.[1];
     void cliVersions(true).then(() => publishSetup(true)).catch(() => {});
     if (up.code !== 0 && after === before) throw new Error(`hermes update didn't finish: ${up.out.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").slice(-300)}`);
     return after && after !== before ? `Updated Hermes ${before} → ${after}. Its profiles (Bots), memory and sign-ins are kept.` : `Hermes is up to date (${after ?? before}).`;
