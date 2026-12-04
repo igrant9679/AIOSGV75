@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "3 December 2026",
-  version: "3.55",
+  version: "3.56",
 };
 
 const SUMMARY = [
@@ -50,6 +50,7 @@ const SECTIONS = [
   {
     title: "Memory check everywhere a local model loads; OneDrive kept running; backup paths (1 Dec)",
     items: [
+      { name: "A slow machine's update no longer reads as failed when it worked", date: "3 Dec", what: "Sabine-1's update said \"The update stopped reporting at build\" although it had built and restarted on the new version: its build took 23 minutes, close to the 25-minute limit, and the update script's last progress save can be refused by Windows while Daedalus reads the file. Now the script retries that save, a machine that is already running the version it was building counts as updated whatever the progress file says, and the limit is 45 minutes." },
       { name: "Replies no longer fail with \"EPERM: operation not permitted, rename\"", date: "3 Dec", what: "Sending a reply from Sessions sometimes failed with an EPERM error about data/session-jobs.json. Windows briefly refuses to replace a file that something else has open (a virus scan, the backup), and the job list gave up on the first refusal: Raider18 had 142 leftover copies from saves that failed this way, so some job updates had been lost without a word. Saves now retry for about three seconds, the two parts of the server that write the list take turns, and the leftover copies are cleaned up." },
       { name: "The app is called Daedalus - AI Control Center on every machine and network", date: "3 Dec", what: "The app's name used to come from each network's settings, so CommunityForce and LSI Media could show different names. Now it is always **Daedalus - AI Control Center**: in the browser tab, the sidebar, the header, the Hub, help text and the web front's sign-in page, on every machine in every network. Settings → Network no longer has fields to rename it, and any old custom name is ignored. The network's own name and your name are still set there." },
       { name: "Flow: where every request is, and a Track button on the Board", date: "3 Dec", what: "A new **Flow** page shows every request in the fleet, one lane per machine: its line in order (#1 goes next, and anything held for your approval), what it is running now with the live step (amber when the session waits on you), and its results from the last day. Click a request to see its trail, like parcel tracking: where it was asked (the Hub or Telegram, the Sessions page, LevelUp, Work, a project run, an agent), which machine it went to and why, how long it waited and for what, how long it ran, and the result or the error, with links to the thread and Work. A LevelUp hand-off, its Work task, its job and its session now show as one request. The Board's job and Work cards have a **Track** button that opens the same trail. Fleet updates and setup changes are hidden unless you tick Show fleet upkeep, and a summary shows where the last day's requests came from and how they ended. Each machine reports its own line once it has this update." },
@@ -239,6 +240,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "3 Dec 2026", change: "3.56: A machine's update counts as done once it runs the new version; the update script retries its progress save; 45-minute limit for slow builds." },
   { date: "3 Dec 2026", change: "3.55: Saving the job list retries while Windows has the file open, so replies no longer fail with EPERM; leftover copies cleaned up." },
   { date: "3 Dec 2026", change: "3.51: The Hub finds any Work task or LevelUp hand-off by title, finished ones included, and says where its output is or that it never ran." },
   { date: "2 Dec 2026", change: "3.50: The Claude app's branch, folder and plan cards count as waiting for you; the Board no longer drops permission-worded notices that have no Allow/Deny prompt." },

@@ -1544,7 +1544,8 @@ function orphanProcesses(pid: number, tool: string, startedAt: number): number[]
 // ─── updates asked of this machine (lib/selfUpdate.ts) ───
 
 const UPDATE_WAIT_MS = 6 * 60 * 60_000;
-const UPDATE_STALL_MS = 25 * 60_000;
+// Sabine-1 (16 GB, busy) took 23 minutes to build on 2026-12-03
+const UPDATE_STALL_MS = 45 * 60_000;
 const UPDATE_RESTART_MS = 12 * 60_000;
 const short = (c?: string) => (c ?? "").slice(0, 7);
 
@@ -1592,6 +1593,14 @@ async function updateJobsTick(): Promise<void> {
     // the script writes its first step within seconds; nothing after two minutes = it never started
     if (mine.step === "starting" && !mine.steps.length && now - mine.at > 2 * 60_000) {
       await patchJob(job.id, { status: "error", error: "The update script didn't start, so nothing was changed.", finishedAt: now });
+      return;
+    }
+    // serving the commit it was building = it finished and restarted, whatever the status file still says
+    // (its last save can be refused while this server reads it)
+    const serving = buildInfo()?.commit;
+    if (mine.newHead && serving === mine.newHead && mine.newHead !== (mine.fromBuild || mine.oldHead)) {
+      const reply = `Updated ${short(mine.fromBuild || mine.oldHead || "")} → ${short(mine.newHead)} and restarted.`;
+      await patchJob(job.id, { status: "done", reply, progress: progress(reply), finishedAt: now });
       return;
     }
     if (now - mine.at > UPDATE_STALL_MS) {

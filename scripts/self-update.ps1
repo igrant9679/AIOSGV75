@@ -47,7 +47,13 @@ function Save {
   $tmp = "$StatusFile.$PID.tmp"
   # .NET writes UTF-8 without a BOM (Set-Content -Encoding UTF8 would add one)
   [IO.File]::WriteAllText($tmp, $json)
-  Move-Item -Force $tmp $StatusFile
+  # Windows refuses the replace for a moment while the server is reading the file; a lost "done"
+  # once made a good update read as stalled (Sabine-1, 2026-12-03). Retry, then write in place.
+  for ($i = 1; $i -le 8; $i++) {
+    try { Move-Item -Force -ErrorAction Stop $tmp $StatusFile; return } catch { Start-Sleep -Milliseconds (100 * $i) }
+  }
+  try { [IO.File]::WriteAllText($StatusFile, $json) } catch { Log "couldn't save the status: $_" }
+  Remove-Item $tmp -Force -ErrorAction SilentlyContinue
 }
 
 function Log([string]$t) { Add-Content -Path $LogFile -Value $t -Encoding UTF8 }
