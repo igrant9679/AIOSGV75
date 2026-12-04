@@ -985,6 +985,17 @@ pm: it works in Claude Code's
     log it; a refusal waits an hour per machine and kind. Saving the GLM key on another machine also sends it to the
     primary, which passes it on. Machines without `keys` (older versions) are left alone. Networks never mix: the
     primary only knows its own network's machines, so CommunityForce needs its key entered on one of its machines.
+    EVERY model key works this way (the owner, 2026-12-04: "separate keys for everything except Anthropic and
+    OpenAI"): `shareable` = a remote https endpoint with a key whose host and provider are not Anthropic's / OpenAI's /
+    Claude's (`excludedEndpoint`; those tools run on subscriptions only, rule 8). A key is known by its endpoint
+    (`endpointId`, a hash of the base URL; every model on one URL gets the same key); summaries carry
+    `keys.models` {endpointId: key fingerprint}. POST /peer/model-key (NOT_VIA_FRONT, edit access, logged) gives the
+    key to the target's models on that URL, or adds the model as the sender has it (name, provider, model, colour,
+    autoRoute as the owner set it there: rule 20 still holds). Saving or changing a key in Settings (registry POST /
+    PATCH) calls `modelKeySaved`: share now on the primary, else send it to the primary. data/key-share.json on the
+    primary marks a key first seen there as a BASELINE: machines that already hold a different key for that service
+    keep it (it may be on purpose); once the key changes on the primary it goes to every machine whose key differs.
+    Removing a model is not shared.
 
 ## Dev cycle (production server auto-starts at login)
 

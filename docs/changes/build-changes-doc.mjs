@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "4 December 2026",
-  version: "3.63",
+  version: "3.64",
 };
 
 const SUMMARY = [
@@ -50,6 +50,7 @@ const SECTIONS = [
   {
     title: "Your GLM Coding Plan in the fleet; answering questions from Daedalus (4 Dec)",
     items: [
+      { name: "Every model key is shared the same way (except Anthropic and OpenAI)", date: "4 Dec", what: "Add or change a key in Settings → Add LLM once, on any machine (DeepSeek, Grok, Gemini, OpenRouter, Kimi, Abacus RouteLLM, GLM, a custom endpoint…), and the network's primary machine passes it to the other machines, adding the model where it's missing with the same name and settings (including whether Auto may use it). Each network keeps its own keys. Anthropic and OpenAI keys are never shared: Claude and Codex run on your subscriptions. To be safe with keys you set up by hand earlier: a machine that already has a DIFFERENT key for a service keeps it, until you change that key on any machine; then the new one goes everywhere. Removing a model stays per machine. Same rules as before: home network only, machines must allow changes from your other machines, every copy logged on both ends." },
       { name: "A key added on any machine reaches all of them, CommunityForce included", date: "4 Dec", what: "CommunityForce has no Work home, so it had no primary machine and the GLM key you added there stayed on that one machine. Now a network without a Work home uses its master as the primary, and a machine that holds a GLM key the primary lacks gives it to the primary on its next pass (within 10 minutes); the primary then passes it to the rest. Same rules as before: home network only, edit access needed, logged on both ends." },
       { name: "Legion7 is the primary machine for shared keys", date: "4 Dec", what: "Your Work home, Legion7 (always on), now also keeps the keys the fleet shares: the GLM Coding Plan key and the web front connection. Every 10 minutes, and straight away when a key changes there, it gives them to each of your machines it can reach on your home network that is missing them or has an older one, so a machine that was off gets them when it comes back. Save the GLM key on any machine and it is first sent to Legion7, which passes it on. Only fingerprints are compared, never the keys; machines must allow changes from your other machines, and both ends log every copy. A machine you disconnected from the web front on purpose is left disconnected. CommunityForce stays separate: enter its key on one of its machines." },
       { name: "Type the GLM key once; Daedalus may use GLM by itself", date: "4 Dec", what: "Your two choices. **The key:** Fleet → Agents & fallback has a **GLM Coding Plan key** box: paste it, Save, then **Copy to my other machines**. It goes over your home network only (never the vault, OneDrive, the GitHub backup or the web front), the same way the web front's own key does, to machines that allow changes from your other machines; both ends log it in Remote actions, and a machine that can't take it is named with the reason. The key is never shown back, only a short fingerprint. **Using it:** Auto may now pick the GLM chat model for a task (it counts as cheap, like a local model; switch it off for that model in Settings), and GLM is in every machine's fallback order after Codex, added once to orders you had saved (take it out and it stays out). It is only used where the key is and its plan isn't at its limit." },
@@ -225,6 +226,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Update CommunityForce for shared model keys", status: "to do", why: "Your home machines run it already; CommunityForce's need the update before its primary (WIN-AI3) shares model keys other than GLM.", how: "Fleet → Versions → switch to CommunityForce → Update." },
   { item: "Update CommunityForce so its GLM key spreads", status: "done", why: "Done 4 Dec: CommunityForce has its own GLM key (a different one from your home network's), added on WIN-AI3, which handed it to WIN-04, WIN-06, WIN-AI1, WIN-AI2 and WIN-AI4 within minutes (same fingerprint on all six).", how: "-" },
   { item: "Add your GLM Coding Plan key once and copy it to your machines", status: "done", why: "Done 4 Dec: added on Legion7, which passed it to Raider18, WINAI5, Idris-2 and Sabine-1 within minutes (same fingerprint everywhere). A one-line test on Raider18 answered from GLM-5.4 in about 5 seconds. Area51 is off your home network, so it has no key yet; CommunityForce is separate.", how: "To use it: pick GLM in the Hub's Agent mode (or any tool picker). For Area51: add the key there, or let Legion7 hand it over next time Area51 is on your home network. For CommunityForce: add it on one of its machines." },
   { item: "Update Hermes where it is old, and make a Bot to try", status: "optional", why: "All LSI and CommunityForce machines run the Bots release (f533201, 4 Dec). Raider18 was updated to Hermes 0.23.6 on 4 Dec; WINAI5 has 0.21.3 and Area51 0.22.7. Bots are Hermes profiles; Raider18 has only the default one so far, so there is nothing to pick yet.", how: "Fleet → Setup → click the Hermes chip on a machine to update it. Then in a terminal there: hermes profile create <name> (or Hermes's Bot Mode). It appears as \"Hermes · <name> (Bot)\" within a minute or two." },
@@ -264,6 +266,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "4 Dec 2026", change: "3.64: every Settings model key shared by the primary (POST /peer/model-key), except Anthropic / OpenAI; baseline keys only fill gaps." },
   { date: "4 Dec 2026", change: "3.63: primary for shared keys falls back to the master where there is no Work home; a machine gives the primary a GLM key it lacks." },
   { date: "4 Dec 2026", change: "3.62 fix: a GLM job's live key is glm:<id>, and Claude Code's Anthropic-priced cost estimate is not shown for GLM." },
   { date: "4 Dec 2026", change: "3.62: primary machine for shared keys = the Work home (Legion7): hands out the GLM key and the web front connection over the LAN by fingerprint, every 10 min and on change." },

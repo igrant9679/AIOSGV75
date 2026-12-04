@@ -394,6 +394,9 @@ export default function SettingsSection() {
           {/* add form */}
           <div className="machine-only flex flex-col gap-3 rounded-xl border border-line bg-white/[0.02] p-4">
             <p className="panel-title">Add LLM Agent</p>
+            <p className="text-[11px] leading-4 text-ink-faint">
+              Add a key once, on any machine: your primary machine (the Work home) passes it to this network&apos;s other machines over your home network only, and to any that come on later. Each network keeps its own keys. Anthropic and OpenAI keys are never shared (those run on your subscriptions).
+            </p>
             <div>
               <label className={labelCls} htmlFor="llm-provider">PROVIDER</label>
               <select id="llm-provider" value={preset} onChange={(e) => pickPreset(e.target.value)} className={`${inputCls} cursor-pointer`}>

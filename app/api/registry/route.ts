@@ -61,6 +61,8 @@ export async function POST(request: Request) {
     };
     reg.llms.push(llm);
     await writeRegistry(reg);
+    // rule 75: the primary machine passes the key to this network's machines (never Anthropic / OpenAI)
+    void import("@/lib/keyHome").then((m) => m.modelKeySaved(llm));
     return Response.json({ ok: true, id: llm.id });
   }
 
@@ -124,6 +126,7 @@ export async function PATCH(request: Request) {
       llm.accent = d.accent as Accent;
     }
     await writeRegistry(reg);
+    if (typeof d.apiKey === "string" && d.apiKey) void import("@/lib/keyHome").then((m) => m.modelKeySaved(llm));
     return Response.json({ ok: true });
   }
 

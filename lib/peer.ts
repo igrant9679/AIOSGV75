@@ -125,7 +125,7 @@ export class PeerUnavailable extends Error {}
  * every few seconds from every machine and are covered by the vault copy, so through the front they would only add
  * megabytes a minute; the front's address and key travel over the LAN only (rule 55).
  */
-const NOT_VIA_FRONT = new Set(["/peer/summary", "/peer/event", "/peer/web-front", "/peer/glm-key"]);
+const NOT_VIA_FRONT = new Set(["/peer/summary", "/peer/event", "/peer/web-front", "/peer/glm-key", "/peer/model-key"]);
 
 /** The same call through the web front, when the target is connected to it; else the LAN's reason stands. */
 async function viaFront<T>(host: string, p: string, init: { method?: "GET" | "POST"; body?: unknown; timeoutMs?: number }, why: string): Promise<T> {
@@ -264,6 +264,22 @@ async function routes(): Promise<Record<string, Handler>> {
       await (await import("./webFront")).connectFront(String(b?.url ?? ""), String(b?.key ?? ""));
       await logRemote({ ...entry, outcome: "accepted" });
       return { ok: true, label: cfg.label || os.hostname() };
+    },
+    // A model key (rule 75: every Settings model key except Anthropic's and OpenAI's), passed on by another of the
+    // owner's machines over the LAN only: taken only where changes from the fleet are allowed, checked, stored, logged.
+    "POST /peer/model-key": async (_q, body, from) => {
+      const s = await gate();
+      const b = (body ?? {}) as { name?: string };
+      const entry = { id: `modelkey-${Date.now().toString(36)}`, dir: "in" as const, host: os.hostname(), hostLabel: cfg.label || os.hostname(), from: from || "unknown", kind: "setup" as const, via: "lan" as const, what: `Store the ${String(b.name ?? "model").slice(0, 40)} key` };
+      if (s.remoteReplies !== "edit") {
+        await logRemote({ ...entry, outcome: "refused", reason: "changes from the fleet aren't allowed here" });
+        throw Object.assign(new Error(`${cfg.label || os.hostname()} doesn't allow changes from your other machines (its "Replies from my other machines" isn't edit), so add the key in Settings there.`), { status: 403 });
+      }
+      const kh = await import("./keyHome");
+      const result = await kh.storeModelKey(body as Partial<import("./keyHome").SharedModel>);
+      await logRemote({ ...entry, outcome: "accepted" });
+      if (result !== "same") kh.keyChanged();
+      return { ok: true, result, label: cfg.label || os.hostname() };
     },
     // The GLM Coding Plan key (rule 74), passed on by another of the owner's machines over the LAN only. A credential:
     // taken only where changes from the fleet are allowed, checked, stored in this machine's own registry, logged.
