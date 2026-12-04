@@ -129,7 +129,12 @@ export type WorkerTool = SessionTool | "local";
 export const workerLabel = (tool: string): string => (tool === "local" ? "Local model" : toolLabel(tool));
 export const toolShort = (tool: string): string => (isSessionTool(tool) ? SESSION_TOOLS[tool].short : tool);
 export const toolRunsOn = (tool: string): string => (isSessionTool(tool) ? SESSION_TOOLS[tool].runsOn : "sign-in");
-export const resumeCommand = (tool: string, id: string): string => (isSessionTool(tool) ? SESSION_TOOLS[tool].resume(id) : "");
+/** `bot`: a Hermes session that belongs to a Bot (profile) resumes with `-p <bot>` (its store is the profile's own). */
+export const resumeCommand = (tool: string, id: string, bot?: string): string => {
+  if (!isSessionTool(tool)) return "";
+  const cmd = SESSION_TOOLS[tool].resume(id);
+  return tool === "hermes" && bot && bot !== "default" && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(bot) ? cmd.replace(/^hermes /, `hermes -p ${bot} `) : cmd;
+};
 
 /**
  * Hermes toolsets a run from Mission Control may use. Hermes's non-interactive

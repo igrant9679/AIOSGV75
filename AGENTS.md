@@ -913,6 +913,34 @@ pm: it works in Claude Code's
     `effectiveNetSettings` ignores any stored name and a save clears it; the settings panel has no name fields;
     the web front's name is fixed too (front/server.mjs). Never add a way to rename the app.
 
+72. **A Hermes Bot is a Hermes profile, named by its name, run with `-p` on the machine that has it.** The owner asked
+    (2026-12-03) whether Hermes's new Bots and group chats can be used inside Daedalus. A Bot (Hermes's Bot Mode) is a
+    profile: <hermes home>/profiles/<name>/ (Windows: %LOCALAPPDATA%\hermes) with its own model, persona (SOUL.md),
+    memory, skills and state.db. lib/hermesBots.ts lists them (a folder counts only when it holds an identity file;
+    names match ^[a-z0-9][a-z0-9_-]{0,63}$; title from profile.yaml ui_meta.hermes-bots.title or display_name, the model
+    from config.yaml model.default) and reads NOTHING else: never .env or auth.json (rule 33). Machines share the names
+    (`hermesBots` in the shared summary, `cleanBots` on arrival). A job carries `bot`; Hermes runs `hermes -p <bot> chat
+    -q …` (-p FIRST: Hermes pre-parses it, verified on 0.18.2). The bot is checked on the TARGET (`findHermesBot`), and a
+    requester refuses a machine whose summary has no `hermesBots` ("runs an older version") instead of letting it drop
+    the field and answer as the default profile (rule 25). Sessions from every profile are read (`hermesProfiles`,
+    each profile's own state.db); a session's `bot` resumes it with -p. Bots appear wherever a tool is picked (Hub,
+    Agents, Team, Sessions, Run somewhere: `hermes:<bot>` choices; `rankMachines({bot})` keeps only machines that have
+    it). NOT adopted from Hermes: its rooms as the orchestrator, its vault, and its unrestricted cross-device actions:
+    Daedalus keeps its own routing, access levels and logs. Fleet → Setup's Hermes chip updates Hermes through its own
+    CLI (setup action "hermes-update": `hermes update --yes`, run in the background, profiles and sign-ins kept); the
+    version is read from Hermes's own "Hermes Agent vX" line (Legion7 had shown its Python's 3.14).
+73. **A request can name its machines, and one request can run on several at once.** lib/machineTargets.ts (pure,
+    scripts/test-machine-targets.mjs) reads "@legion7 …", a leading "on Legion7 and WINAI5: …" / "on all machines: …",
+    or a trailing "… on Area51"; aliases come from each machine's label and computer name (Idris/Desktop/LSI/WIN
+    prefixes dropped, CamelCase and digit parts, a letters-only form), and an alias two machines share is dropped
+    rather than guessed. The Hub resolves targets BEFORE hubRoute (which takes them precomputed, so it stays pure): one
+    machine → Agent on it; several → fan-out; a trailing form that is a question stays with Fleet. Fan-out
+    (lib/fanout.ts, POST /api/hub/sessions {action:"fanout", hosts | all, tool, prompt, access, bot?}) ranks the named
+    machines with `rankMachines`, starts one ordinary job per machine that can take it (cap FANOUT_MAX 16), and names
+    each one it skipped and why; the jobs share `group` / `groupSize` / `groupTitle`, Flow draws them as one request
+    ("Sent to several machines", `FlowGroup` in lib/flowRules.ts) and the trail links its siblings. Every job is still
+    an ordinary job: the target's own settings, access levels and logs apply.
+
 ## Dev cycle (production server auto-starts at login)
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

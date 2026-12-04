@@ -58,7 +58,8 @@ export function useSessionJobs() {
 
 /**
  * The tools a new session can use, as select options: the session tools, then each ACP agent
- * ("acp:gemini"). With a host, that machine's agents only; without, every agent any machine has.
+ * ("acp:gemini"), then each Hermes Bot ("hermes:researcher", a Hermes profile: rule 72). With a host,
+ * that machine's agents and Bots only; without, every one any machine has.
  */
 export function toolChoices(hub: HubSnapshot | null, host?: string): { value: string; label: string }[] {
   const base = SESSION_TOOL_IDS.filter((t) => t !== "acp").map((t) => ({ value: t as string, label: toolLabel(t) }));
@@ -66,12 +67,16 @@ export function toolChoices(hub: HubSnapshot | null, host?: string): { value: st
   const seen = new Set<string>();
   const agents: { value: string; label: string }[] = [];
   for (const l of lists) for (const a of l) if (!seen.has(a.id)) seen.add(a.id) && agents.push({ value: `acp:${a.id}`, label: `${a.label} (ACP)` });
-  return [...base, ...agents];
+  const botLists = !hub ? [] : host ? [host === hub.host ? (hub.hermesBots ?? []) : (hub.machines.find((m) => m.host === host)?.hermesBots ?? [])] : [hub.hermesBots ?? [], ...hub.machines.map((m) => m.hermesBots ?? [])];
+  const bots: { value: string; label: string }[] = [];
+  for (const l of botLists) for (const b of l) if (b.name !== "default" && !seen.has(`hermes:${b.name}`)) seen.add(`hermes:${b.name}`) && bots.push({ value: `hermes:${b.name}`, label: `Hermes · ${b.title || b.name} (Bot)` });
+  return [...base, ...agents, ...bots];
 }
 
-/** "acp:gemini" → { tool: "acp", agent: "gemini" }; "codex" → { tool: "codex" }. */
-export function parseToolChoice(v: string): { tool: SessionTool; agent?: string } {
+/** "acp:gemini" → { tool: "acp", agent: "gemini" }; "hermes:researcher" → { tool: "hermes", bot: "researcher" }; "codex" → { tool: "codex" }. */
+export function parseToolChoice(v: string): { tool: SessionTool; agent?: string; bot?: string } {
   if (v.startsWith("acp:")) return { tool: "acp", agent: v.slice(4) };
+  if (v.startsWith("hermes:")) return { tool: "hermes", bot: v.slice(7) };
   return { tool: isSessionTool(v) ? v : "claude" };
 }
 
@@ -770,7 +775,7 @@ export function SessionDetail({
   const [msg, setMsg] = useState<string | null>(null);
   const [moving, setMoving] = useState(false);
   const [moveTo, setMoveTo] = useState(s.project === "Unsorted" ? "" : s.project);
-  const resume = resumeCommand(s.tool, s.id);
+  const resume = resumeCommand(s.tool, s.id, s.bot);
   const copyCmd = `cd "${s.cwd}" && ${resume}`;
 
   const [stopAsk, setStopAsk] = useState(false);
@@ -956,7 +961,7 @@ export function NewSessionPanel({
 }) {
   const m = machineInfo(hub, host);
   const [choice, setChoice] = useState("claude");
-  const { tool, agent } = parseToolChoice(choice);
+  const { tool, agent, bot } = parseToolChoice(choice);
   const choices = toolChoices(hub, host);
   const agentLabel = choices.find((c) => c.value === choice)?.label.replace(/ \(ACP\)$/, "");
   const knownKeys = useMemo(() => new Set(hub?.sessions.map((x) => x.key)), [hub]);
@@ -991,7 +996,7 @@ export function NewSessionPanel({
           </select>
         }
         onSend={async (prompt, access) => {
-          const r = await sessionsPost({ action: "new", host, folder, tool, agent, project, prompt, access });
+          const r = await sessionsPost({ action: "new", host, folder, tool, agent, bot, project, prompt, access });
           reloadJobs();
           return r.error;
         }}

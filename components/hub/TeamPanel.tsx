@@ -33,7 +33,7 @@ const post = async (body: object): Promise<{ error?: string }> => {
   }
 };
 
-const memberTool = (m: TeamMember) => (m.tool === "acp" ? m.agentLabel || "ACP agent" : toolLabel(m.tool));
+const memberTool = (m: TeamMember) => (m.tool === "acp" ? m.agentLabel || "ACP agent" : m.tool === "hermes" && m.bot ? `Hermes · ${m.bot}` : toolLabel(m.tool));
 const ACCENT_CYCLE = ["violet", "lime", "amber", "cyan", "magenta", "rose"] as const;
 
 /**
@@ -222,7 +222,7 @@ function MemberForm({ hub, initial, onClose, onSaved }: { hub: HubSnapshot | nul
     return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1]));
   }, [hub, host]);
   const choices = toolChoices(hub, host);
-  const choice = m.tool === "acp" ? `acp:${m.agent}` : (m.tool ?? "claude");
+  const choice = m.tool === "acp" ? `acp:${m.agent}` : m.tool === "hermes" && m.bot ? `hermes:${m.bot}` : (m.tool ?? "claude");
   const remote = machines.find((x) => x.host === host && x.host !== hub?.host);
   const level = remote ? hub?.machines.find((x) => x.host === host)?.acceptsReplies : "edit";
   const inp = "rounded-md border border-line bg-transparent px-2 py-1 font-mono text-[10px] text-ink outline-none";
@@ -246,7 +246,7 @@ function MemberForm({ hub, initial, onClose, onSaved }: { hub: HubSnapshot | nul
           value={choice}
           onChange={(e) => {
             const p = parseToolChoice(e.target.value);
-            setM({ ...m, tool: p.tool, agent: p.agent });
+            setM({ ...m, tool: p.tool, agent: p.agent, bot: p.bot });
           }}
           aria-label="Tool"
           className={inp}

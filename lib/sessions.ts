@@ -71,6 +71,8 @@ export interface SessionSummary {
   tokensOut: number;
   tokensCached: number;
   model?: string;
+  /** Hermes: the Bot (profile) it belongs to; unset = the default profile (lib/hermesBots.ts) */
+  bot?: string;
   origin?: string; // claude-desktop, sdk-cli, Codex Desktop, …
   /** cleaned first human prompt (also used to recognize Mission Control jobs) */
   firstPrompt?: string;
@@ -825,6 +827,7 @@ export async function sessionsSnapshot(): Promise<SessionsSnapshot> {
       tokensOut: h.tokensOut,
       tokensCached: h.tokensCached,
       model: h.model,
+      ...(h.profile ? { bot: h.profile } : {}),
       // read by launchSurface(): *_exec = background, *_cli = terminal, anything else (telegram, cron…) = other
       origin: fromApp ? "hermes_exec" : h.source === "cli" ? "hermes_cli" : `hermes ${h.source}`,
       firstPrompt,

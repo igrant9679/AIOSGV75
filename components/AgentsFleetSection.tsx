@@ -31,6 +31,16 @@ export default function AgentsFleetSection() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [personas, setPersonas] = useState<string[]>([]);
   const [personaMsg, setPersonaMsg] = useState<string | null>(null);
+  // Hermes Bots (profiles) across the fleet, by machine, for the Bot picker (rule 72)
+  const [bots, setBots] = useState<{ host: string; label: string; bots: { name: string; title?: string }[] }[]>([]);
+  useEffect(() => {
+    if (draft?.tool !== "hermes") return;
+    fetch("/api/hub/dispatch?tool=hermes")
+      .then((r) => r.json())
+      .then((j) => setBots(((j.candidates ?? []) as { host: string; label: string; bots?: { name: string; title?: string }[] }[]).map((c) => ({ host: c.host, label: c.label, bots: (c.bots ?? []).filter((b) => b.name !== "default") }))))
+      .catch(() => {});
+  }, [draft?.tool]);
+  const botNames = [...new Map(bots.flatMap((m) => m.bots.map((b) => [b.name, b] as const))).values()];
 
   const load = useCallback(() => {
     fetch("/api/fleet-agents").then((r) => r.json()).then((v: View) => (v.error ? setMsg({ text: v.error, bad: true }) : (setView(v), setPersonas((v as View & { personas?: string[] }).personas ?? [])))).catch((e: Error) => setMsg({ text: e.message, bad: true }));
@@ -172,6 +182,20 @@ export default function AgentsFleetSection() {
                 ))}
               </select>
             </label>
+            {draft.tool === "hermes" && (
+              <label className="flex flex-col gap-1 text-[12px] font-semibold text-ink-dim">
+                Hermes Bot
+                <select value={draft.bot ?? ""} onChange={(e) => set({ bot: e.target.value || undefined })} className={field}>
+                  <option value="" style={{ background: "var(--color-panel)" }}>Hermes (default profile)</option>
+                  {botNames.map((b) => (
+                    <option key={b.name} value={b.name} style={{ background: "var(--color-panel)" }}>
+                      {b.title ? `${b.title} (${b.name})` : b.name} · on {bots.filter((m) => m.bots.some((x) => x.name === b.name)).map((m) => m.label).join(", ")}
+                    </option>
+                  ))}
+                </select>
+                <span className="font-normal text-ink-faint">A Bot is a Hermes profile with its own model, persona, memory and skills. With Machine on Auto, only machines that have it are picked.</span>
+              </label>
+            )}
             {(draft.machine ?? "auto") === "auto" && (view?.accounts ?? []).filter((a) => a.tool === draft.tool).length > 1 && (
               <label className="flex flex-col gap-1 text-[12px] font-semibold text-ink-dim">
                 Account
@@ -230,7 +254,7 @@ export default function AgentsFleetSection() {
                   <span className="text-xl">{a.icon}</span>
                   <span className="min-w-0 flex-1">
                     <b className="block truncate text-[14px] text-ink">{a.name}</b>
-                    <span className="block truncate text-[11px] text-ink-faint">{TOOL_NAME[a.tool]} · {machine} · {a.access === "edit" ? "may change files" : "answer only"} · {scheduleText(a.schedule)}</span>
+                    <span className="block truncate text-[11px] text-ink-faint">{TOOL_NAME[a.tool]}{a.tool === "hermes" && a.bot ? ` · ${a.bot}` : ""} · {machine} · {a.access === "edit" ? "may change files" : "answer only"} · {scheduleText(a.schedule)}</span>
                   </span>
                   <label className="flex cursor-pointer items-center gap-1 text-[11px] text-ink-faint" title="Scheduled runs on or off">
                     <input type="checkbox" checked={a.enabled} onChange={(e) => void call(`en-${a.id}`, { action: "enable", id: a.id, enabled: e.target.checked }, e.target.checked ? "Switched on." : "Switched off.")} /> on

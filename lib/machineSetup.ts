@@ -136,10 +136,11 @@ function claudeBin(): string {
   return fs.existsSync(native) ? native : "claude";
 }
 
-const CLIS: { name: string; cmd: string; args: string[] }[] = [
+const CLIS: { name: string; cmd: string; args: string[]; pattern?: RegExp }[] = [
   { name: "Claude Code", cmd: "claude", args: ["--version"] },
   { name: "Codex", cmd: "codex", args: ["--version"] },
-  { name: "Hermes", cmd: process.env.HERMES_BIN || "hermes", args: ["--version"] },
+  // "Hermes Agent v0.18.2 (2026.7.7.2) …": its own line, not the first number (Legion7 showed "3.14", its Python)
+  { name: "Hermes", cmd: process.env.HERMES_BIN || "hermes", args: ["--version"], pattern: /Hermes Agent v?(\d+\.\d+(?:\.\d+)?)/i },
   { name: "Gemini", cmd: "gemini", args: ["--version"] },
   { name: "Ollama", cmd: "ollama", args: ["--version"] },
   { name: "Node", cmd: "node", args: ["--version"] },
@@ -154,8 +155,9 @@ async function cliVersions(force = false): Promise<MachineSetup["clis"]> {
     CLIS.map(async (c) => {
       const cmd = c.name === "Claude Code" ? claudeBin() : c.cmd;
       const r = await run(cmd, c.args, 30_000);
-      const m = r.code === 0 ? r.out.match(/\d+\.\d+(?:\.\d+)?(?:[-.\w]*)?/) : null;
-      return { name: c.name, version: m ? m[0] : undefined };
+      const own = r.code === 0 && c.pattern ? r.out.match(c.pattern)?.[1] : undefined;
+      const m = r.code === 0 && !c.pattern ? r.out.match(/\d+\.\d+(?:\.\d+)?(?:[-.\w]*)?/) : null;
+      return { name: c.name, version: own ?? (m ? m[0] : undefined) };
     }),
   );
   try {
@@ -303,8 +305,8 @@ export async function allSetups(): Promise<MachineSetup[]> {
 // ─── changes (this machine only; another machine's request arrives as a job, lib/sessionActions.ts) ───
 
 /** "skill-install" carries a packed skill with it (lib/skillCopy.ts); the others name what to switch. */
-export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off";
-export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off"];
+export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update";
+export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update"];
 
 /** The panel for the Claude app that ships in this repository (claude-mods/, rule 58), as Claude's CLI names it. */
 export const PANEL_MARKET = "daedalus-local";
@@ -317,6 +319,19 @@ export const PANEL_ID = `daedalus@${PANEL_MARKET}`;
 export async function applySetupAction(action: SetupAction, target: string): Promise<string> {
   if (!SETUP_ACTIONS.includes(action) || !SETUP_NAME_RE.test(target)) throw new Error("bad setup change");
   if (action === "skill-install") throw new Error("A skill copy needs the skill itself (lib/skillCopy.ts).");
+  if (action === "hermes-update") {
+    // Hermes updates itself (rule 33: a tool's own CLI): `hermes update --yes` pulls its code, reinstalls its
+    // packages and migrates its config, keeping profiles, memory and sign-ins. The request names nothing else.
+    if (target !== "hermes") throw new Error("bad setup change");
+    const hb = process.env.HERMES_BIN || "hermes";
+    const before = (await run(hb, ["--version"], 60_000)).out.match(/Hermes Agent v?(\d+\.\d+(?:\.\d+)?)/i)?.[1];
+    if (!before) throw new Error("Hermes isn't installed on this machine (or doesn't answer).");
+    const up = await run(hb, ["update", "--yes"], 15 * 60_000);
+    const after = (await run(hb, ["--version"], 60_000)).out.match(/Hermes Agent v?(\d+\.\d+(?:\.\d+)?)/i)?.[1];
+    void cliVersions(true).then(() => publishSetup(true)).catch(() => {});
+    if (up.code !== 0 && after === before) throw new Error(`hermes update didn't finish: ${up.out.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").slice(-300)}`);
+    return after && after !== before ? `Updated Hermes ${before} → ${after}. Its profiles (Bots), memory and sign-ins are kept.` : `Hermes is up to date (${after ?? before}).`;
+  }
   const bin = claudeBin();
   if (action === "panel-on" || action === "panel-off") {
     // The panel is installed from THIS machine's own copy of the app, by Claude's own installer: a request

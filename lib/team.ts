@@ -33,6 +33,8 @@ export interface TeamMember {
   tool: SessionTool;
   agent?: string;
   agentLabel?: string;
+  /** tool hermes: the Hermes Bot (profile) this teammate is; unset = Hermes's default profile */
+  bot?: string;
   host: string;
   hostLabel: string;
   /** the project folder on that machine ("~" = home) */
@@ -105,6 +107,7 @@ export interface MemberInput {
   tool?: string;
   agent?: string;
   agentLabel?: string;
+  bot?: string;
   host?: string;
   hostLabel?: string;
   folder?: string;
@@ -127,7 +130,8 @@ export async function saveMember(m: MemberInput): Promise<TeamMember> {
     if (t.members.some((x) => x.name.toLowerCase() === name.toLowerCase() && x.id !== m.id)) throw new Error(`There is already a teammate called ${name}.`);
     const old = m.id ? t.members.find((x) => x.id === m.id) : undefined;
     // a teammate moved to another tool, machine or folder starts a fresh session there
-    const sameSeat = old && old.tool === m.tool && old.agent === m.agent && old.host === host && old.folder === folder;
+    const bot = m.tool === "hermes" && typeof m.bot === "string" && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(m.bot) && m.bot !== "default" ? m.bot : undefined;
+    const sameSeat = old && old.tool === m.tool && old.agent === m.agent && old.bot === bot && old.host === host && old.folder === folder;
     const member: TeamMember = {
       id: old?.id ?? newId("tm"),
       name,
@@ -135,6 +139,7 @@ export async function saveMember(m: MemberInput): Promise<TeamMember> {
       tool: m.tool as SessionTool,
       agent: m.tool === "acp" ? m.agent : undefined,
       agentLabel: m.tool === "acp" ? m.agentLabel || m.agent : undefined,
+      bot,
       host,
       hostLabel: host === me() ? cfg?.label || me() : m.hostLabel || host,
       folder,
@@ -199,6 +204,7 @@ async function sendTo(member: TeamMember, team: TeamMember[], text: string, from
     folder: member.folder,
     tool: member.tool,
     agent: member.agent,
+    bot: member.tool === "hermes" ? member.bot : undefined,
     project: member.project,
     prompt: `${intro(member, team)}\n\n---\n\n${body}`,
     access: member.access,

@@ -34,6 +34,12 @@ export interface FlowJob {
   agentLabel?: string;
   model?: string;
   fellBack?: { fromLabel?: string; toLabel?: string };
+  /** tool hermes: the Bot (profile) that runs it */
+  bot?: string;
+  /** one request sent to several machines (rule 73) */
+  group?: string;
+  groupSize?: number;
+  groupTitle?: string;
   /** the machine whose list this copy came from (the one that runs it holds the truest copy) */
   from?: string;
 }
@@ -108,8 +114,25 @@ export interface FlowRequest {
   liveStep?: string;
   steps: FlowStep[];
   result?: { text?: string; error?: string; sessionKey?: string };
+  /** part of one request sent to several machines: its id and how many machines */
+  group?: string;
+  groupSize?: number;
   /** when it last changed */
   at: number;
+}
+
+/** One request sent to several machines (rule 73): each machine's part, together. */
+export interface FlowGroup {
+  id: string;
+  title: string;
+  source: string;
+  at: number;
+  /** machines asked (may exceed members.length while copies are still arriving) */
+  size: number;
+  members: FlowRequest[];
+  counts: Record<FlowStage, number>;
+  /** every machine's part has ended */
+  settled: boolean;
 }
 
 export interface FlowLane extends FlowMachine {
@@ -126,6 +149,8 @@ export interface FlowView {
   counts: Record<FlowStage, number>;
   /** where the last day's requests came from, went and ended (the flow summary) */
   summary: { source: string; machine: string; stage: FlowStage; n: number }[];
+  /** requests sent to several machines at once, newest first */
+  groups: FlowGroup[];
   /** every request (keepAll), for finding one the lanes leave out */
   all?: FlowRequest[];
 }
@@ -137,7 +162,7 @@ const clip = (s: string | undefined, n: number) => {
   return t.length > n ? `${t.slice(0, n - 1)}…` : t;
 };
 const rank = (st: string) => (st === "done" || st === "error" || st === "expired" ? 3 : st === "running" ? 2 : st === "sent" ? 1 : 0);
-const engineName = (t?: string, agent?: string) => agent || (t === "claude" ? "Claude Code" : t === "codex" ? "Codex" : t === "hermes" ? "Hermes" : t === "acp" ? "ACP agent" : t === "local" ? "Local model" : t || undefined);
+const engineName = (t?: string, agent?: string, bot?: string) => agent || (t === "claude" ? "Claude Code" : t === "codex" ? "Codex" : t === "hermes" ? (bot && bot !== "default" ? `Hermes · ${bot}` : "Hermes") : t === "acp" ? "ACP agent" : t === "local" ? "Local model" : t || undefined);
 
 /** "8 min", "1 h 20 min" */
 export function dur(ms: number): string {
@@ -164,6 +189,7 @@ export function sourceOf(j?: FlowJob, t?: FlowTask): string {
   if (/^agent\b/i.test(d)) return "Agent";
   if (/^tool\b/i.test(d)) return "Tools";
   if (/^run\b/i.test(d)) return "Project run";
+  if (j.group) return o === "talos" ? "Hub / Telegram, several machines" : "Several machines at once";
   if (j.mode === "update") return "Fleet update";
   if (j.mode === "setup") return "Setup change";
   if (j.mode === "check") return "Check";
@@ -286,7 +312,7 @@ export function toRequest(j: FlowJob | undefined, t: FlowTask | undefined, live:
     source,
     host,
     machine,
-    engine: j && ["update", "setup", "check"].includes(j.mode) ? undefined : engineName(j?.tool ?? t?.assignee?.tool, j?.agentLabel),
+    engine: j && ["update", "setup", "check"].includes(j.mode) ? undefined : engineName(j?.tool ?? t?.assignee?.tool, j?.agentLabel, j?.bot),
     stage,
     waitingOn,
     why,
@@ -296,6 +322,7 @@ export function toRequest(j: FlowJob | undefined, t: FlowTask | undefined, live:
     liveStep,
     steps,
     result: resText || error || sessionKey ? { text: neverRan ? undefined : resText, error, sessionKey } : undefined,
+    ...(j?.group ? { group: j.group, groupSize: j.groupSize } : {}),
     at,
   };
 }
@@ -309,7 +336,10 @@ export function dedupeJobs(jobs: FlowJob[]): FlowJob[] {
     if (!had) by.set(j.id, j);
     else {
       const own = (x: FlowJob) => (x.from && x.from === x.host ? 1 : 0);
-      if (own(j) > own(had) || (own(j) === own(had) && rank(j.status) > rank(had.status))) by.set(j.id, j);
+      const keep = own(j) > own(had) || (own(j) === own(had) && rank(j.status) > rank(had.status)) ? j : had;
+      const other = keep === j ? had : j;
+      // the machine that asked knows the group even when the target's (older) copy dropped it
+      by.set(j.id, keep.group || !other.group ? keep : { ...keep, group: other.group, groupSize: other.groupSize, groupTitle: other.groupTitle });
     }
   }
   return [...by.values()];
@@ -377,7 +407,29 @@ export function buildFlow(input: { jobs: FlowJob[]; tasks: FlowTask[]; live: Flo
     sum.set(k, e);
   }
 
-  return { at: now, lanes, unrouted: visible.filter((r) => !r.host), counts, summary: [...sum.values()].sort((a, b) => b.n - a.n), ...(input.keepAll ? { all: visible } : {}) };
+  // one request on several machines: its parts side by side (each still sits in its own machine's lane)
+  const titles = new Map(jobs.filter((j) => j.group).map((j) => [j.group as string, j.groupTitle]));
+  const byGroup = new Map<string, FlowRequest[]>();
+  for (const r of visible) if (r.group) byGroup.set(r.group, [...(byGroup.get(r.group) ?? []), r]);
+  const groups: FlowGroup[] = [...byGroup.entries()]
+    .map(([id, members]) => {
+      const gc: Record<FlowStage, number> = { held: 0, queued: 0, running: 0, done: 0, failed: 0 };
+      for (const r of members) gc[r.stage]++;
+      const size = Math.max(members.length, ...members.map((r) => r.groupSize ?? 0));
+      return {
+        id,
+        title: clip(titles.get(id) || members[0].title, 140),
+        source: members[0].source,
+        at: Math.max(...members.map((r) => r.at)),
+        size,
+        members: [...members].sort((a, b) => (a.machine ?? "").localeCompare(b.machine ?? "")),
+        counts: gc,
+        settled: members.length >= size && members.every((r) => r.stage === "done" || r.stage === "failed"),
+      };
+    })
+    .sort((a, b) => b.at - a.at);
+
+  return { at: now, lanes, unrouted: visible.filter((r) => !r.host), counts, summary: [...sum.values()].sort((a, b) => b.n - a.n), groups, ...(input.keepAll ? { all: visible } : {}) };
 }
 
 /** A request by the Board's id (job:<id> or work:<id>), wherever it sits. */

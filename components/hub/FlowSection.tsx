@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { FlowLane, FlowRequest, FlowStage, FlowView } from "@/lib/flowRules";
+import type { FlowGroup, FlowLane, FlowRequest, FlowStage, FlowView } from "@/lib/flowRules";
 import { RequestTrail, STAGE_COLOR } from "./RequestTrail";
 
 const STAGES: { id: FlowStage; label: string }[] = [
@@ -70,6 +70,42 @@ function Lane({ l, sel, onPick }: { l: FlowLane; sel: string | null; onPick: (id
           <RequestTrail r={open} />
         </div>
       )}
+    </div>
+  );
+}
+
+/** One request sent to several machines: a row per request, a chip per machine (rule 73). */
+function Groups({ groups, sel, onPick }: { groups: FlowGroup[]; sel: string | null; onPick: (id: string) => void }) {
+  return (
+    <div className="panel px-4 py-3">
+      <p className="mb-2 text-[12px] font-semibold text-ink">Sent to several machines</p>
+      <div className="flex flex-col gap-2.5">
+        {groups.map((g) => {
+          const open = g.members.find((r) => r.id === sel);
+          const ended = g.counts.done + g.counts.failed;
+          return (
+            <div key={g.id} className="border-b border-line pb-2.5 last:border-b-0 last:pb-0">
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <span className="text-[13px] text-ink">{g.title}</span>
+                <span className="font-mono text-[10px] text-ink-faint">
+                  {g.source} · {g.size} machine{g.size === 1 ? "" : "s"} · {g.settled ? `finished: ${g.counts.done} done${g.counts.failed ? `, ${g.counts.failed} failed` : ""}` : `${ended} of ${g.size} finished${g.counts.running ? `, ${g.counts.running} running` : ""}${g.counts.queued ? `, ${g.counts.queued} waiting` : ""}`}
+                </span>
+              </div>
+              <div className="mt-1.5 flex flex-wrap gap-1">
+                {g.members.map((r) => (
+                  <Chip key={r.id} r={{ ...r, title: `${r.machine ?? "?"}${r.stage === "done" && r.result?.text ? `: ${r.result.text}` : r.stage === "failed" ? `: ${r.result?.error ?? "failed"}` : ""}` }} sel={sel === r.id} onPick={onPick} />
+                ))}
+                {g.members.length < g.size && <span className="self-center font-mono text-[10px] text-ink-faint">+{g.size - g.members.length} not heard from yet</span>}
+              </div>
+              {open && (
+                <div className="mt-2.5 rounded-xl border border-line p-3">
+                  <RequestTrail r={open} />
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -185,6 +221,8 @@ export default function FlowSection() {
           </div>
         )}
       </div>
+
+      {v && v.groups?.length > 0 && <Groups groups={v.groups} sel={sel} onPick={pick} />}
 
       {v && v.unrouted.length > 0 && (
         <div className="panel px-4 py-3">

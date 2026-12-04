@@ -15,7 +15,7 @@ import { PeerUnavailable, peerFetch } from "./peer";
 import { describeJob, logRemote } from "./remoteLog";
 import { exportSession, importSession, type HandoffPackage } from "./handoff";
 import { setHidden } from "./sessionNaming";
-import { SESSION_KEY_RE, SESSION_TOOLS, asSessionTool, hermesToolsets, toolLabel, toolOfKey } from "./sessionTools";
+import { SESSION_KEY_RE, SESSION_TOOLS, asSessionTool, hermesToolsets, resumeCommand as resumeTool, toolLabel, toolOfKey } from "./sessionTools";
 import { isModelId } from "./nousModels";
 import { findCheck } from "./projectChecks";
 import { buildInfo, isSchedulerInstance, launchUpdate, readUpdateStatus, updateBlockers } from "./selfUpdate";
@@ -23,6 +23,7 @@ import { isPaused } from "./fleetPause";
 import { applySetupAction, publishSetup, SETUP_ACTIONS, SETUP_NAME_RE, type SetupAction } from "./machineSetup";
 import { installSkill, type SkillPackage } from "./skillCopy";
 import { findAcpAgent } from "./acpAgents";
+import { findHermesBot } from "./hermesBots";
 import { runAcpTurn } from "./acpClient";
 import { readAcpSession, writeAcpSession, forgetAcpListing, type AcpSessionRecord } from "./acpStore";
 import { splitAcpId } from "./sessionTools";
@@ -158,6 +159,12 @@ export interface SessionJob {
   /** tool "acp": which of the machine's ACP agents (data/acp-agents.json there), and its name */
   agent?: string;
   agentLabel?: string;
+  /** tool "hermes": the Bot (Hermes profile) that runs it, checked against the target's own list (lib/hermesBots.ts) */
+  bot?: string;
+  /** one request sent to several machines (rule 73): the request's id, how many machines, its short title */
+  group?: string;
+  groupSize?: number;
+  groupTitle?: string;
   /**
    * A reply that waits until the session is free: not open in a terminal or app, no other message
    * to it running or waiting ahead of it, and its login not at its limit. Then it continues the
@@ -401,6 +408,12 @@ export interface StartInput {
   replace?: boolean;
   /** tool "acp": the agent's id on the machine that runs it */
   agent?: string;
+  /** tool "hermes": a Bot (profile) name on the machine that runs it */
+  bot?: string;
+  /** one request to several machines (SessionJob.group) */
+  group?: string;
+  groupSize?: number;
+  groupTitle?: string;
   /** reply: wait until the session is free (see SessionJob.whenFree) */
   whenFree?: boolean;
   noFallback?: boolean;
@@ -411,6 +424,16 @@ export interface StartInput {
    */
   id?: string;
 }
+
+/** A multi-machine request's fields, cleaned (they also arrive from other machines). */
+const cleanGroup = (r: { group?: unknown; groupSize?: unknown; groupTitle?: unknown }) =>
+  typeof r.group === "string" && /^[\w-]{4,40}$/.test(r.group)
+    ? {
+        group: r.group,
+        groupSize: typeof r.groupSize === "number" && Number.isInteger(r.groupSize) && r.groupSize >= 1 && r.groupSize <= 64 ? r.groupSize : undefined,
+        groupTitle: typeof r.groupTitle === "string" ? r.groupTitle.slice(0, 120) : undefined,
+      }
+    : {};
 
 const turnCap = (v: unknown): number | undefined => (typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 90 ? v : undefined);
 
@@ -448,6 +471,7 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
     maxTurns: turnCap(input.maxTurns),
     isolated: input.isolated === true ? true : undefined,
     noFallback: input.noFallback === true ? true : undefined,
+    ...cleanGroup(input),
   };
 
   let job: SessionJob;
@@ -494,6 +518,7 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
         forkAsked: input.mode === "reply" && input.fork === true ? true : undefined,
         whenFree: input.mode === "reply" && input.whenFree === true ? true : undefined,
         ...(s.tool === "acp" ? { agent: splitAcpId(s.id)?.agent, agentLabel: s.model } : {}),
+        ...(s.tool === "hermes" && s.bot ? { bot: s.bot } : {}),
       };
       break;
     }
@@ -511,6 +536,17 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
         if (!info) throw new Error(`${labelOf(host)} has no ACP agent "${id}" switched on (Fleet → Agents & fallback there).`);
         job.agent = info.id;
         job.agentLabel = info.label;
+      }
+      if (input.bot && input.bot !== "default") {
+        if (tool !== "hermes") throw new Error("A Bot is a Hermes profile: pick Hermes as the tool.");
+        if (host === me()) {
+          if (!findHermesBot(input.bot)) throw new Error(`${myLabel} has no Hermes Bot "${input.bot}".`);
+        } else {
+          const bots = remote.find((r) => r.host === host)?.hermesBots;
+          if (!bots) throw new Error(`${labelOf(host)} runs an older version that doesn't list its Hermes Bots. Update it first (Fleet → Versions).`);
+          if (!bots.some((b) => b.name === input.bot)) throw new Error(`${labelOf(host)} has no Hermes Bot "${input.bot}".`);
+        }
+        job.bot = input.bot;
       }
       break;
     }
@@ -618,7 +654,7 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
   if (job.host === me()) {
     await mutate((jobs) => void jobs.unshift(job));
     if (job.mode === "stop") return finishInline(job, () => stopLocal(job));
-    if (job.mode === "setup") return finishInline(job, async () => ({ status: "done", reply: await applySetup(job, input.skillPackage) }));
+    if (job.mode === "setup") return finishSetup(job, input.skillPackage);
     void pump();
     return job;
   }
@@ -687,6 +723,18 @@ async function applySetup(job: SessionJob, pkg?: SkillPackage): Promise<string> 
     return reply;
   }
   return applySetupAction(job.setupAction!, job.setupTarget!);
+}
+
+/**
+ * A setup change: quick ones finish inline. Updating Hermes (`hermes update`) can take minutes, so that job is
+ * marked running and settles by itself; the requester follows it like any running job.
+ */
+async function finishSetup(job: SessionJob, pkg?: SkillPackage): Promise<SessionJob> {
+  if (job.setupAction !== "hermes-update") return finishInline(job, async () => ({ status: "done", reply: await applySetup(job, pkg) }));
+  const startedAt = Date.now();
+  const running = (await patchJob(job.id, { status: "running", startedAt, serverPid: process.pid })) ?? { ...job, status: "running" as const, startedAt };
+  void finishInline({ ...job, startedAt }, async () => ({ status: "done", reply: await applySetup(job, pkg) }));
+  return running;
 }
 
 /** Run a quick job (stop, handoff) right away and record its outcome. */
@@ -783,6 +831,7 @@ async function acceptRequestInner(r: SessionJob, via: "lan" | "vault", content?:
     isolated: r.isolated === true ? true : undefined,
     noFallback: r.noFallback === true ? true : undefined,
     whenFree: r.mode === "reply" && r.whenFree === true ? true : undefined,
+    ...cleanGroup(r),
   };
   if (r.access === "edit" && job.access !== "edit") throw Object.assign(new Error(`${myLabel} only allows answers (no file edits) from other machines.`), { status: 403 });
 
@@ -794,6 +843,7 @@ async function acceptRequestInner(r: SessionJob, via: "lan" | "vault", content?:
       if (!s) throw new Error("That session isn't on this machine.");
       Object.assign(job, { key: s.key, sessionId: s.id, tool: s.tool, cwd: s.cwd, title: s.title });
       if (s.tool === "acp") Object.assign(job, { agent: splitAcpId(s.id)?.agent, agentLabel: s.model });
+      if (s.tool === "hermes" && s.bot) job.bot = s.bot; // its own record says which Bot, not the request
       if (r.mode === "reply" && r.forkAsked === true) job.forkAsked = true;
       job.fork = SESSION_TOOLS[s.tool].canFork && r.mode === "reply" && (Boolean(r.fork) || (!job.whenFree && (s.status === "running" || (r.same !== true && s.status !== "ended"))));
       if (r.mode === "reply" && !job.prompt.trim()) throw new Error("Empty message.");
@@ -809,6 +859,13 @@ async function acceptRequestInner(r: SessionJob, via: "lan" | "vault", content?:
         const a = await findAcpAgent(r.agent);
         if (!a) throw new Error(`No ACP agent "${String(r.agent ?? "")}" is switched on on ${myLabel}.`);
         Object.assign(job, { agent: a.id, agentLabel: a.label });
+      }
+      if (r.bot && r.bot !== "default") {
+        // by name only: the Bot's model, persona and sign-ins are this machine's own profile
+        if (job.tool !== "hermes") throw new Error("A Bot is a Hermes profile: the request must be for Hermes.");
+        const b = findHermesBot(r.bot);
+        if (!b) throw new Error(`${myLabel} has no Hermes Bot "${String(r.bot)}".`);
+        job.bot = b.name;
       }
       break;
     }
@@ -871,7 +928,7 @@ async function acceptRequestInner(r: SessionJob, via: "lan" | "vault", content?:
 
   // quick ones run right away; AI runs wait for a slot
   if (job.mode === "stop") return finishInline(job, () => stopLocal(job));
-  if (job.mode === "setup") return finishInline(job, async () => ({ status: "done", reply: await applySetup(job, r.skillPackage) }));
+  if (job.mode === "setup") return finishSetup(job, r.skillPackage);
   if (job.mode === "thread") {
     return finishInline(job, async () => {
       const t = await readThread({ key: job.key!, tool: job.tool }, 1500);
@@ -1241,7 +1298,10 @@ async function runTool(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Partial
     // `hermes chat -q … -Q`: the reply on stdout, "session_id: <id>" on stderr. (`hermes -z` is
     // cleaner but ignores --resume.) Neither mode can stop and ask, so what the run may do is
     // set by the toolsets it is given: an explicit -t list REPLACES the configured one.
-    const args = ["chat", "-q", job.prompt, "-Q", "-t", hermesToolsets(job.access, job.web, job.isolated)];
+    // a Bot is a profile: `-p <name>` FIRST, so nothing in the prompt can be read as a profile flag
+    const bot = job.bot && job.bot !== "default" ? findHermesBot(job.bot)?.name : undefined;
+    if (job.bot && job.bot !== "default" && !bot) return done({ status: "error", error: `There is no Hermes Bot "${job.bot}" on this machine any more.` });
+    const args = [...(bot ? ["-p", bot] : []), "chat", "-q", job.prompt, "-Q", "-t", hermesToolsets(job.access, job.web, job.isolated)];
     if (job.model) args.push("-m", job.model);
     // A small model does not always know when it has read enough: one research task made 66
     // web calls in nine minutes. The cap ends the run with whatever it has by then.
@@ -1819,8 +1879,8 @@ export function openTerminal(cwd: string, command: string): void {
 }
 
 /** The command that resumes a session interactively. */
-export function resumeCommand(s: Pick<SessionSummary, "tool" | "id">): string {
-  return SESSION_TOOLS[s.tool].resume(s.id);
+export function resumeCommand(s: Pick<SessionSummary, "tool" | "id" | "bot">): string {
+  return resumeTool(s.tool, s.id, s.bot);
 }
 
 export async function openLocal(what: OpenWhat, target: { key?: string; folder?: string; tool?: SessionTool }): Promise<string> {

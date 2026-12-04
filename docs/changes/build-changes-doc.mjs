@@ -36,8 +36,8 @@ const META = {
   title: "Mission Control: what changed this week",
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
-  updated: "3 December 2026",
-  version: "3.56",
+  updated: "4 December 2026",
+  version: "3.57",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Name the machines in a request, one request on several machines, Hermes Bots (4 Dec)",
+    items: [
+      { name: "Name the machines in plain words", date: "4 Dec", what: "On the Hub, write **@legion7** (or any machine's name), start with **\"On Legion7 and WINAI5: …\"** or **\"On all machines: …\"**, or end with **\"… on Area51\"**. Daedalus recognises each machine by its name or computer name in the forms people use (\"legion7\", \"Legion 7\", \"area51\", \"winai5\"), shows which machines it understood before you send, and greys out the machine picker. A name two machines could share is not guessed." },
+      { name: "One request on several machines at once", date: "4 Dec", what: "Naming more than one machine (or \"all machines\") runs the request on each of them, one session per machine, with the same tool and access. Machines that can't take it (offline, the tool not installed or signed in, at its limit) are listed with the reason. **Flow** shows the set as one request, **Sent to several machines**, with each machine's progress and result, and a request's trail links the others. Talos and JARVIS can do the same with one confirm card." },
+      { name: "Hermes Bots inside Daedalus", date: "4 Dec", what: "Hermes's new Bots are Hermes profiles, each with its own model, persona, memory and skills. Daedalus now finds every Bot on every machine (names and titles only, never their keys) and offers them wherever you pick a tool: the Hub's Agent mode, Agents, Team, New session and Run somewhere (\"Hermes · Researcher (Bot)\"). On Auto only machines that have that Bot are picked, and a machine on an older Daedalus refuses rather than quietly answering as plain Hermes. Sessions from every Bot appear in Sessions and Projects and continue with the same Bot. Not taken over from Hermes: its group rooms as the organiser, its own vault, and its unrestricted actions across devices; Daedalus keeps its own routing, access levels and logs." },
+      { name: "Update Hermes from Fleet → Setup", date: "4 Dec", what: "Click a machine's Hermes version chip (↻) to run Hermes's own update there (\"hermes update\"; its profiles, memory and sign-ins are kept). It runs in the background and shows in Recent changes. Legion7's Hermes version also read as 3.14 (the version of its Python); it is now read from Hermes's own line." },
+    ],
+  },
   {
     title: "Memory check everywhere a local model loads; OneDrive kept running; backup paths (1 Dec)",
     items: [
@@ -204,6 +213,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Update Hermes where it is old, and make a Bot to try", status: "optional", why: "Raider18 runs Hermes 0.18.2 (July); WINAI5 has 0.21.3 and Area51 0.22.7. Bots are Hermes profiles; Raider18 has only the default one so far, so there is nothing to pick yet.", how: "Fleet → Setup → click the Hermes chip on a machine to update it. Then in a terminal there: hermes profile create <name> (or Hermes's Bot Mode). It appears as \"Hermes · <name> (Bot)\" within a minute or two." },
   { item: "Rename one of CommunityForce's two NUCBOX PCs", status: "to do", why: "WIN-AI3 and WIN-AI4 both have the computer name NUCBOX_M7_Ultra, so they overwrite each other's status, both try to be master, and their Fleet filled with 46 copies.", how: "On WIN-AI4: Settings → System → About → Rename this PC → WIN-AI4, restart. (WIN-AI3 can become WIN-AI3 the same way.) Then in their Fleet remove the old NUCBOX_M7_Ultra entries." },
   { item: "Connect CommunityForce's machines (network added here)", status: "done", why: "Connected 30 Nov: WIN-AI3 (master) and WIN-06 report in; open it from the Network button.", how: "-" },
   { item: "Sign the GitHub CLI in on Legion7 (for the nightly vault backup)", status: "done", why: "Done 29 Nov: Legion7 is signed in as igrant9679 and made a test backup (same history as Raider18's). With Raider18 off most days, Legion7 now makes the nightly vault backup and its own daily GitHub report, and holds communityforce-marine and createup (cloned there) so Work tasks for them don't wait for Raider18.", how: "On Legion7, in a normal PowerShell window (not inside the Claude app): gh auth login --hostname github.com --git-protocol https --web, as igrant9679." },
@@ -240,6 +250,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "4 Dec 2026", change: "3.57: Machines named in a request (@name, \"on X and Y:\", \"on all machines:\"); one request on several machines, shown as one in Flow; Hermes Bots in every tool picker; Update Hermes from Fleet → Setup." },
   { date: "3 Dec 2026", change: "3.56: A machine's update counts as done once it runs the new version; the update script retries its progress save; 45-minute limit for slow builds." },
   { date: "3 Dec 2026", change: "3.55: Saving the job list retries while Windows has the file open, so replies no longer fail with EPERM; leftover copies cleaned up." },
   { date: "3 Dec 2026", change: "3.51: The Hub finds any Work task or LevelUp hand-off by title, finished ones included, and says where its output is or that it never ran." },

@@ -8,6 +8,7 @@ import { toolLabel, toolShort } from "./sessionTools";
 import { MEM_FULL, MEM_WARN, memoryByHost } from "./machineLoad";
 import { withAccountLimits } from "./accountUsage";
 import { acpAgentInfos } from "./acpAgents";
+import { hermesBots } from "./hermesBots";
 
 /**
  * "Run this somewhere": rank the machines that could take a task right now.
@@ -32,14 +33,19 @@ export interface Candidate {
   /** the login it would run on (fingerprint) and its plan */
   account?: string;
   plan?: string;
+  /** tool hermes: that machine's Bots (names, titles); undefined = an older version that doesn't say */
+  bots?: { name: string; title?: string }[];
 }
 
-export async function rankMachines(input: { project?: string; tool: SessionTool; agent?: string; /** only machines signed in to this account (its fingerprint) */ account?: string }): Promise<Candidate[]> {
+export async function rankMachines(input: { project?: string; tool: SessionTool; agent?: string; /** only machines signed in to this account (its fingerprint) */ account?: string; /** tool hermes: only machines that have this Bot (profile) */ bot?: string }): Promise<Candidate[]> {
   const snap = await sessionsSnapshot();
   const [{ sessions, remote }, cfg, jobs, net, memoryOf] = await Promise.all([mergeRemoteSessions(snap.sessions), readConfig().catch(() => null), listJobs(), readNetwork(), memoryByHost()]);
   const toolName = input.tool === "codex" ? "ChatGPT / Codex" : toolShort(input.tool);
   // ACP agents: which machines have this one switched on (by id; each machine's own list)
   const agentsOn = new Map<string, { id: string; label: string }[]>([[os.hostname(), input.tool === "acp" ? await acpAgentInfos() : []], ...remote.map((m) => [m.host, m.acpAgents ?? []] as [string, { id: string; label: string }[]])]);
+  // Hermes Bots: each machine's own list (names only); undefined = an older version that doesn't say
+  const wantBot = input.tool === "hermes" && input.bot && input.bot !== "default" ? input.bot : undefined;
+  const botsOn = new Map<string, { name: string; title?: string }[] | undefined>([[os.hostname(), input.tool === "hermes" ? hermesBots().map((b) => ({ name: b.name, title: b.title })) : []], ...remote.map((m) => [m.host, m.hermesBots] as [string, { name: string; title?: string }[] | undefined])]);
   // a login that hit its limit on one machine is limited on all of them (lib/accountUsage.ts)
   const machines = withAccountLimits([
     { host: os.hostname(), label: cfg?.label || os.hostname(), local: true, online: true, via: "self", accepts: "edit", subs: snap.subscriptions as SubscriptionMeter[] },
@@ -80,6 +86,14 @@ export async function rankMachines(input: { project?: string; tool: SessionTool;
       reasons.push(`${toolName} ${Math.round(used)}% used${meter.windowLabel ? ` (${meter.windowLabel})` : ""}`);
     }
 
+    if (wantBot && !blocked) {
+      const list = botsOn.get(m.host);
+      const b = list?.find((x) => x.name === wantBot);
+      if (!list) blocked = "runs an older version that doesn't list its Hermes Bots";
+      else if (!b) blocked = `has no Hermes Bot "${wantBot}"`;
+      else reasons.unshift(`has ${b.title || b.name}`);
+    }
+
     const busy =
       sessions.filter((s) => s.host === m.host && (s.status === "running" || s.status === "waiting")).length +
       jobs.filter((j) => j.host === m.host && (j.status === "running" || j.status === "queued")).length;
@@ -96,7 +110,7 @@ export async function rankMachines(input: { project?: string; tool: SessionTool;
     }
     const tight = Math.max(0, (mem ?? 0) - MEM_WARN) * 0.15;
     const score = (used / 100) * 2 + busy * 0.6 + (m.local ? -0.2 : 0) + (!m.local && m.via !== "lan" ? 0.5 : 0) + tight;
-    out.push({ host: m.host, label: m.label, local: m.local, ok: !blocked, score, folder, reasons, blocked, account: meter?.account, plan: meter?.plan });
+    out.push({ host: m.host, label: m.label, local: m.local, ok: !blocked, score, folder, reasons, blocked, account: meter?.account, plan: meter?.plan, ...(input.tool === "hermes" ? { bots: botsOn.get(m.host)?.map((b) => ({ name: b.name, title: b.title })) } : {}) });
   }
   return out.sort((a, b) => Number(b.ok) - Number(a.ok) || a.score - b.score);
 }

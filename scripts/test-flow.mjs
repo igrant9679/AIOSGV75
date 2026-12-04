@@ -107,4 +107,26 @@ assert.equal(buildFlow({ jobs: up, tasks, live, machines, now, keepAll: true }).
 const withUp = buildFlow({ jobs: up, tasks, live, machines, now, keepAll: true, upkeep: true }).all.find((r) => r.jobId === "u1");
 assert.equal(withUp.upkeep, true);
 assert.equal(withUp.source, "Fleet update");
+// one request on several machines: its parts side by side, each still in its own lane
+const g = { group: "g-abc12", groupSize: 3, groupTitle: "Install the addon" };
+const fan = [
+  { id: "f1", mode: "new", tool: "claude", host: "LEGION", status: "done", createdAt: now - 6 * min, startedAt: now - 5 * min, finishedAt: now - 2 * min, reply: "Installed.", origin: "you", from: "LEGION", ...g },
+  { id: "f2", mode: "new", tool: "claude", host: "IDRIS2", status: "running", createdAt: now - 6 * min, startedAt: now - 5 * min, origin: "you", from: "RAIDER", ...g },
+  // the target's copy (an older version) dropped the group: the asking machine's copy supplies it
+  { id: "f3", mode: "new", tool: "hermes", bot: "researcher", host: "WINAI5", status: "error", error: "Hermes is signed out", createdAt: now - 6 * min, finishedAt: now - 4 * min, origin: "you", from: "WINAI5" },
+  { id: "f3", mode: "new", tool: "hermes", bot: "researcher", host: "WINAI5", status: "sent", createdAt: now - 6 * min, origin: "you", from: "RAIDER", ...g },
+];
+const gv = buildFlow({ jobs: fan, tasks: [], live: [], machines, now, keepAll: true });
+assert.equal(gv.groups.length, 1);
+const grp = gv.groups[0];
+assert.equal(grp.title, "Install the addon");
+assert.equal(grp.size, 3);
+assert.equal(grp.members.length, 3);
+assert.deepEqual(grp.counts, { held: 0, queued: 0, running: 1, done: 1, failed: 1 });
+assert.equal(grp.settled, false);
+assert.equal(grp.source, "Several machines at once");
+assert.equal(grp.members.find((r) => r.jobId === "f3").stage, "failed"); // the target's own copy, with the group kept
+assert.equal(grp.members.find((r) => r.jobId === "f3").engine, "Hermes · researcher");
+assert.ok(gv.lanes.find((l) => l.label === "IdrisLegion7").recent.some((r) => r.jobId === "f1"));
+assert.equal(v.groups.length, 0);
 console.log("flow: all passed");

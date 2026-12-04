@@ -14,6 +14,7 @@ import type { LiveSession } from "./sessionLive";
 import type { SessionEvent } from "./sessionEvents";
 import { buildInfo, COMMIT_RE, SELF_UPDATE, type BuildInfo } from "./selfUpdate";
 import { acpAgentInfos } from "./acpAgents";
+import { cleanBots, hermesBots, type HermesBot } from "./hermesBots";
 import type { AcpAgentInfo } from "./acpPresets";
 import { ACP_AGENT_RE } from "./sessionTools";
 import { localModelFits, servedLocalModel } from "./localModel";
@@ -66,6 +67,8 @@ export interface SharedSessionsFile {
   queue?: number;
   /** its switched-on ACP agents, by id and name only (lib/acpAgents.ts) */
   acpAgents?: AcpAgentInfo[];
+  /** its Hermes Bots (profiles): name, title, description, model name only (lib/hermesBots.ts). Missing = an older version */
+  hermesBots?: HermesBot[];
   /**
    * The local model it runs for the others' "local" jobs (project-run routine tasks), when one is
    * running and not switched off ("local": false in its data/worker-models.json). Name only. Missing =
@@ -111,11 +114,12 @@ export interface RemoteMachine {
   updatesAllowed?: boolean;
   queue?: number;
   acpAgents?: AcpAgentInfo[];
+  hermesBots?: HermesBot[];
   localModel?: SharedLocalModel;
 }
 
 /** What this machine can do for the others beyond its version: hold messages, and its ACP agents (names only). */
-const capabilityFields = async () => ({ queue: QUEUE, sessionIndex: SESSION_INDEX, semantic: await import("./semanticIndex").then((m) => m.semanticStatus().passages).catch(() => 0), acpAgents: await acpAgentInfos().catch(() => [] as AcpAgentInfo[]), localModel: await sharedLocalModel().catch(() => undefined) });
+const capabilityFields = async () => ({ queue: QUEUE, sessionIndex: SESSION_INDEX, semantic: await import("./semanticIndex").then((m) => m.semanticStatus().passages).catch(() => 0), acpAgents: await acpAgentInfos().catch(() => [] as AcpAgentInfo[]), hermesBots: (() => { try { return hermesBots(); } catch { return [] as HermesBot[]; } })(), localModel: await sharedLocalModel().catch(() => undefined) });
 
 /** The local model this machine runs for other machines' "local" jobs: its preferred one, if running. */
 async function sharedLocalModel(): Promise<SharedLocalModel | undefined> {
@@ -417,6 +421,7 @@ export async function mergeRemoteSessions(local: SessionSummary[]): Promise<Merg
       acpAgents: Array.isArray(f.acpAgents)
         ? f.acpAgents.filter((a) => a && typeof a.id === "string" && ACP_AGENT_RE.test(a.id) && typeof a.label === "string").map((a) => ({ id: a.id, label: a.label.slice(0, 40) })).slice(0, 20)
         : undefined,
+      hermesBots: cleanBots(f.hermesBots),
       localModel: f.localModel && typeof f.localModel.model === "string" && /^[\w.:/@-]{1,120}$/.test(f.localModel.model) ? { model: f.localModel.model, gb: typeof f.localModel.gb === "number" ? f.localModel.gb : undefined, fits: typeof f.localModel.fits === "boolean" ? f.localModel.fits : undefined } : undefined,
     });
     for (const raw of f.sessions) {

@@ -71,6 +71,11 @@ export function RequestTrail({ r, compact }: { r: FlowRequest; compact?: boolean
           </Link>
         )}
         {r.why && <span className="text-ink-faint">Why {r.machine ?? "this machine"}: {r.why}</span>}
+        {r.group && (
+          <Link href={`/flow?track=${encodeURIComponent(r.id)}`} className="text-ink-faint underline hover:text-ink">
+            Part of one request to {r.groupSize ?? "several"} machines
+          </Link>
+        )}
       </div>
     </div>
   );

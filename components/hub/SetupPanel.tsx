@@ -56,7 +56,7 @@ interface SetupView {
 }
 
 type Pending =
-  | { kind: "change"; host: string; label: string; change: "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "panel-on" | "panel-off"; target: string; what: string }
+  | { kind: "change"; host: string; label: string; change: "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "panel-on" | "panel-off" | "hermes-update"; target: string; what: string }
   | { kind: "copy"; from: string; fromLabel: string; to: string; label: string; name: string; replace: boolean; what: string };
 
 const short = (id: string) => id.split("@")[0];
@@ -225,9 +225,12 @@ export default function SetupPanel() {
                 <span className="w-16 shrink-0 text-[10px] text-ink-faint">Tools</span>
                 {m.clis.map((c) => {
                   const behind = c.version && fleet.newest.get(c.name) && newer(fleet.newest.get(c.name)!, c.version);
+                  // Hermes updates itself through its own CLI (`hermes update --yes`), from here or another machine
+                  const hermesUp = c.name === "Hermes" && c.version && canChange && !busy ? () => ask(m, "hermes-update", "hermes", `Update Hermes on ${m.label} (hermes update; profiles, memory and sign-ins are kept)`) : undefined;
                   return (
-                    <Chip key={c.name} accent={behind ? "amber" : undefined} dim={!c.version} title={behind ? `Newest in the fleet: ${fleet.newest.get(c.name)}` : undefined}>
+                    <Chip key={c.name} accent={behind ? "amber" : undefined} dim={!c.version} onClick={hermesUp} title={`${behind ? `Newest in the fleet: ${fleet.newest.get(c.name)}` : ""}${hermesUp ? `${behind ? "\n" : ""}Click to update Hermes here (hermes update)` : ""}` || undefined}>
                       {c.name} {c.version ?? "—"}
+                      {hermesUp ? " ↻" : ""}
                     </Chip>
                   );
                 })}

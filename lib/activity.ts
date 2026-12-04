@@ -65,6 +65,8 @@ export interface HubSnapshot {
   machines: RemoteMachine[];
   /** this machine's switched-on ACP agents (names only), for the tool pickers */
   acpAgents?: AcpAgentInfo[];
+  /** this machine's Hermes Bots (profiles: names, titles), for the tool pickers */
+  hermesBots?: { name: string; title?: string }[];
 }
 
 const MEMORY_LINE_RE = /^- \[(\d{4}-\d{2}-\d{2}) (\d{2}):(\d{2}) · (?:\[\[(?:[^|\]]*\|)?([^\]]+)\]\]|([^\]]+))\] (.+)$/;
@@ -206,5 +208,6 @@ export async function hubSnapshot(): Promise<HubSnapshot> {
     memory: memory.slice(0, 200),
     indexing: snap.indexing,
     acpAgents: await acpAgentInfos().catch(() => []),
+    hermesBots: await import("./hermesBots").then((m) => m.hermesBots().map((b) => ({ name: b.name, title: b.title }))).catch(() => []),
   };
 }

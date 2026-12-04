@@ -8,6 +8,7 @@ import { useMission } from "./store";
 import { useNetSettings, NET_DEFAULTS } from "./useNetSettings";
 import Emblem from "./Emblem";
 import { hubRoute, type HubRoute } from "@/lib/hubRoute";
+import { mentionsMachine, parseTargets, targetsText, type Targets } from "@/lib/machineTargets";
 import { isSignInFailure } from "@/lib/fleetAgentRules";
 import type { Board } from "@/lib/board";
 
@@ -21,8 +22,9 @@ import type { Board } from "@/lib/board";
 
 type Mode = "auto" | HubRoute;
 type Tier = "auto" | "fast" | "balanced" | "best";
-interface Turn { who: "you" | "mc"; text: string; via?: string; card?: { id: string; text: string; state?: string }; job?: { id: string; machine: string; status: string; key?: string } }
-interface Candidate { host: string; label: string; ok: boolean; folder?: string; reasons: string[]; blocked?: string; account?: string; plan?: string }
+interface GroupItem { jobId: string; machine: string; status: string; text?: string; key?: string }
+interface Turn { who: "you" | "mc"; text: string; via?: string; card?: { id: string; text: string; state?: string }; job?: { id: string; machine: string; status: string; key?: string }; group?: { id: string; items: GroupItem[] } }
+interface Candidate { host: string; label: string; ok: boolean; folder?: string; reasons: string[]; blocked?: string; account?: string; plan?: string; bots?: { name: string; title?: string }[] }
 
 const TIER_MODEL: Record<Exclude<Tier, "auto">, string> = { fast: "haiku", balanced: "sonnet", best: "opus" };
 const post = async (url: string, body: unknown, method = "POST") => (await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
@@ -52,6 +54,7 @@ export default function HubSection() {
   const [tier, setTier] = useState<Tier>("auto");
   const [tool, setTool] = useState("claude");
   const [machine, setMachine] = useState("auto");
+  const [bot, setBot] = useState("default");
   const [access, setAccess] = useState<"answer" | "edit">("answer");
   const [account, setAccount] = useState("");
   const [accountNames, setAccountNames] = useState<Record<string, string>>({});
@@ -73,7 +76,24 @@ export default function HubSection() {
   }, []);
   useEffect(() => {
     setAccount("");
-    fetch(`/api/hub/dispatch?tool=${tool}`).then((r) => r.json()).then((j) => setCands(j.candidates ?? [])).catch(() => {});
+    if (tool !== "hermes") setBot("default");
+  }, [tool]);
+  useEffect(() => {
+    const b = tool === "hermes" && bot !== "default" ? `&bot=${encodeURIComponent(bot)}` : "";
+    fetch(`/api/hub/dispatch?tool=${tool}${b}`).then((r) => r.json()).then((j) => setCands(j.candidates ?? [])).catch(() => {});
+  }, [tool, bot]);
+  // Hermes Bots across the fleet (each machine's own profiles), for the Bot picker
+  const [allBots, setAllBots] = useState<{ name: string; title?: string; n: number }[]>([]);
+  useEffect(() => {
+    if (tool !== "hermes") return;
+    fetch("/api/hub/dispatch?tool=hermes")
+      .then((r) => r.json())
+      .then((j) => {
+        const m = new Map<string, { name: string; title?: string; n: number }>();
+        for (const c of (j.candidates ?? []) as Candidate[]) for (const b of c.bots ?? []) if (b.name !== "default") m.set(b.name, { name: b.name, title: m.get(b.name)?.title || b.title, n: (m.get(b.name)?.n ?? 0) + 1 });
+        setAllBots([...m.values()].sort((a, b) => a.name.localeCompare(b.name)));
+      })
+      .catch(() => {});
   }, [tool]);
   useEffect(() => {
     fetch("/api/connections").then((r) => r.json()).then((j) => setAccountNames(Object.fromEntries((j.accounts ?? []).map((a: { key: string; name: string }) => [a.key, a.name])))).catch(() => {});
@@ -89,8 +109,12 @@ export default function HubSection() {
     feed.current?.scrollTo({ top: feed.current.scrollHeight, behavior: "smooth" });
   }, [turns, busy]);
 
-  const guess = useMemo(() => hubRoute(text), [text]);
+  // machines named in the request (rule 73): "@legion7 ...", "on Area51: ...", "... on Legion7 and Sabine", "on all machines: ..."
+  const fleetMs = useMemo(() => (board?.machines ?? []).map((m) => ({ host: m.host, label: m.label })), [board]);
+  const targets: Targets | null = useMemo(() => (fleetMs.length ? parseTargets(text, fleetMs) : null), [text, fleetMs]);
+  const guess = useMemo(() => hubRoute(text, { targets, namesMachine: fleetMs.length ? mentionsMachine(text, fleetMs) : false }), [text, targets, fleetMs]);
   const route: HubRoute = mode === "auto" ? guess.route : mode;
+  const aimed = route === "agent" ? targets : null;
   const chatEngines = useMemo(
     () => [
       { v: "auto", l: "Auto" },
@@ -129,24 +153,74 @@ export default function HubSection() {
     }
   }, []);
 
-  const startAgent = async (q: string, tried: string[]) => {
-    const pick = machine === "auto" ? usable.find((c) => c.ok && !tried.includes(c.host)) : cands.find((c) => c.host === machine);
+  const startAgent = async (q: string, tried: string[], forced?: string) => {
+    const chosen = forced ?? (machine === "auto" ? undefined : machine);
+    const pick = chosen ? cands.find((c) => c.host === chosen) : usable.find((c) => c.ok && !tried.includes(c.host));
+    if (forced && pick && !pick.ok) {
+      push({ who: "mc", text: `${pick.label} can't take it right now: ${pick.blocked ?? "unavailable"}.` });
+      return;
+    }
     if (!pick) {
       push({ who: "mc", text: tried.length ? "No other machine can take it right now. Sign that tool in on one of them (Connections shows which)." : account ? "No machine signed in to that account can take it right now." : "No machine can take it right now (see Fleet)." });
       return;
     }
-    const r = await post("/api/hub/sessions", { action: "new", collect: true, host: pick.host, folder: pick.folder ?? "~", tool, prompt: q, access, model: tool === "claude" && tier !== "auto" ? TIER_MODEL[tier] : undefined });
+    const r = await post("/api/hub/sessions", { action: "new", collect: true, host: pick.host, folder: pick.folder ?? "~", tool, bot: tool === "hermes" && bot !== "default" ? bot : undefined, prompt: q, access, model: tool === "claude" && tier !== "auto" ? TIER_MODEL[tier] : undefined });
     const job = r.job ?? r;
     if (r.error || job?.status === "error") {
       const why = String(r.error ?? job?.error ?? "It couldn't be started.");
-      if (machine === "auto" && tried.length < 2 && isSignInFailure(why)) return startAgent(q, [...tried, pick.host]);
+      if (!chosen && tried.length < 2 && isSignInFailure(why)) return startAgent(q, [...tried, pick.host]);
       push({ who: "mc", text: why });
       return;
     }
-    push({ who: "mc", text: `Started on ${pick.label}${machine === "auto" ? ` (${pick.reasons.slice(0, 2).join(", ")})` : ""}.`, via: `${tool === "claude" ? "Claude Code" : tool === "abacus" ? "Abacus AI" : tool} · ${access === "edit" ? "may change files" : "answer only"}`, job: { id: job.id, machine: pick.label, status: job.status } });
-    void followJob(job.id, machine === "auto" ? { q, tried: [...tried, pick.host], label: pick.label } : undefined);
+    push({ who: "mc", text: `Started on ${pick.label}${!chosen ? ` (${pick.reasons.slice(0, 2).join(", ")})` : ""}.`, via: `${toolName()} · ${access === "edit" ? "may change files" : "answer only"}`, job: { id: job.id, machine: pick.label, status: job.status } });
+    void followJob(job.id, !chosen ? { q, tried: [...tried, pick.host], label: pick.label } : undefined);
   };
   again.current = startAgent;
+  const toolName = () => (tool === "claude" ? "Claude Code" : tool === "abacus" ? "Abacus AI" : tool === "hermes" ? (bot !== "default" ? `Hermes · ${allBots.find((b) => b.name === bot)?.title || bot}` : "Hermes") : tool === "codex" ? "Codex" : tool);
+
+  // one request, several machines: a session on each, followed together (rule 73)
+  const followGroup = useCallback(async (gid: string) => {
+    for (let i = 0; i < 400; i++) {
+      await new Promise((r) => setTimeout(r, 5000));
+      try {
+        const j = await (await fetch("/api/hub/sessions")).json();
+        const jobs = (j.jobs ?? []) as { id: string; status: string; reply?: string; error?: string; resultKey?: string; progress?: { text?: string } }[];
+        const isEnd = (st: string) => ["done", "error", "expired"].includes(st);
+        let open = 0;
+        setTurns((x) =>
+          x.map((t) => {
+            if (t.group?.id !== gid) return t;
+            const items = t.group.items.map((it) => {
+              const job = jobs.find((y) => y.id === it.jobId);
+              if (!job) return it;
+              const ended = isEnd(job.status);
+              return { ...it, status: job.status, key: job.resultKey ?? it.key, text: job.status === "done" ? job.reply || "finished" : ended ? (job.error ?? job.status) : job.progress?.text ? String(job.progress.text).slice(-120) : it.text };
+            });
+            return { ...t, group: { ...t.group, items } };
+          }),
+        );
+        open = jobs.filter((y) => (y as { group?: string }).group === gid && !isEnd(y.status)).length;
+        if (!open) return;
+      } catch {
+        /* next round */
+      }
+    }
+  }, []);
+  const fanOut = async (q: string, t: Targets) => {
+    const r = await post("/api/hub/sessions", { action: "fanout", hosts: t.all ? undefined : t.hosts, all: t.all, tool, bot: tool === "hermes" && bot !== "default" ? bot : undefined, prompt: q, access, collect: true, model: tool === "claude" && tier !== "auto" ? TIER_MODEL[tier] : undefined });
+    if (r.error) return push({ who: "mc", text: r.error });
+    const started = (r.started ?? []) as { host: string; label: string; job: { id: string; status: string } }[];
+    const skipped = (r.skipped ?? []) as { label: string; why: string }[];
+    const skip = skipped.length ? `\n\nSkipped: ${skipped.map((x) => `**${x.label}** (${x.why})`).join(", ")}.` : "";
+    if (!started.length) return push({ who: "mc", text: `No machine could take it.${skip}` });
+    push({
+      who: "mc",
+      text: `Sent to ${started.length} machine${started.length === 1 ? "" : "s"}: ${started.map((x) => x.label).join(", ")}. Flow shows them together.${skip}`,
+      via: `${toolName()} · ${access === "edit" ? "may change files" : "answer only"}`,
+      group: { id: r.group, items: started.map((x) => ({ jobId: x.job.id, machine: x.label, status: x.job.status })) },
+    });
+    void followGroup(r.group);
+  };
 
   const send = async () => {
     const q = text.trim();
@@ -162,6 +236,10 @@ export default function HubSection() {
       } else if (route === "chat") {
         const r = await post("/api/auto", { prompt: q, history: history.map((h) => ({ role: h.role, content: h.content })), agent: engine });
         push({ who: "mc", text: r.error ? `That didn't work: ${r.error}` : (r.text ?? "No response."), via: r.routedTo ? `answered by ${r.routedTo}${r.reason ? ` (${r.reason})` : ""}` : undefined });
+      } else if (aimed && (aimed.all || aimed.hosts.length > 1)) {
+        await fanOut(aimed.prompt, aimed);
+      } else if (aimed && aimed.hosts.length === 1) {
+        await startAgent(aimed.prompt, [], aimed.hosts[0]);
       } else {
         await startAgent(q, []);
       }
@@ -229,6 +307,29 @@ export default function HubSection() {
                     )}
                   </div>
                 )}
+                {t.group && (
+                  <div className="mt-1.5 flex flex-col gap-1">
+                    {t.group.items.map((it) => (
+                      <p key={it.jobId} className="text-[12px] leading-5">
+                        <span className="font-mono text-[11px]" style={{ color: it.status === "done" ? "var(--ac-lime)" : it.status === "error" || it.status === "expired" ? "var(--ac-rose)" : "var(--color-ink-faint)" }}>
+                          {it.status === "done" ? "✓" : it.status === "error" || it.status === "expired" ? "✕" : "…"}
+                        </span>{" "}
+                        <b className="text-ink">{it.machine}</b> <span className="text-ink-dim">{it.text ? it.text.replace(/\s+/g, " ").slice(0, 220) : it.status}</span>
+                        {it.key && (
+                          <>
+                            {" · "}
+                            <Link href={`/sessions?session=${encodeURIComponent(it.key)}`} className="text-[11px] text-ink-faint underline">
+                              thread
+                            </Link>
+                          </>
+                        )}
+                      </p>
+                    ))}
+                    <Link href={`/flow?track=${encodeURIComponent(`job:${t.group.items[0]?.jobId ?? ""}`)}`} className="text-[11px] text-ink-faint underline">
+                      See it in Flow
+                    </Link>
+                  </div>
+                )}
                 {t.job && (
                   <p className="pt-1 text-[11px] text-ink-faint">
                     {t.job.status === "done" ? "Finished" : t.job.status === "error" ? "Stopped" : `${t.job.status}…`} on {t.job.machine}
@@ -277,9 +378,23 @@ export default function HubSection() {
                 </button>
               ))}
             </span>
+            {mode === "agent" && aimed && (
+              <span className="text-[12px] text-ink-faint">
+                → on <b className="text-ink-dim">{targetsText(aimed, fleetMs)}</b>
+                {aimed.all || aimed.hosts.length > 1 ? " (one session on each)" : ""}
+              </span>
+            )}
             {mode === "auto" && text.trim() && (
               <span className="text-[12px] text-ink-faint">
-                → <b className="text-ink-dim">{route === "fleet" ? "Fleet" : route === "agent" ? "Agent" : "Chat"}</b>: {guess.why}
+                → <b className="text-ink-dim">{route === "fleet" ? "Fleet" : route === "agent" ? "Agent" : "Chat"}</b>
+                {aimed ? (
+                  <>
+                    {" "}on <b className="text-ink-dim">{targetsText(aimed, fleetMs)}</b>
+                    {aimed.all || aimed.hosts.length > 1 ? " (one session on each)" : ""}
+                  </>
+                ) : (
+                  <>: {guess.why}</>
+                )}
               </span>
             )}
             <span className="flex-1" />
@@ -293,9 +408,34 @@ export default function HubSection() {
           {route === "agent" && (
             <>
               <Seg label="Tool" value={tool} options={[{ v: "claude", l: "Claude Code" }, { v: "codex", l: "Codex" }, { v: "hermes", l: "Hermes" }, { v: "abacus", l: "Abacus AI" }]} onPick={setTool} />
-              <span className="flex items-center gap-2">
+              {tool === "hermes" && (
+                <span className="flex items-center gap-2">
+                  <span className="text-[12px] text-ink-faint">Bot</span>
+                  <select
+                    value={bot}
+                    onChange={(e) => {
+                      setBot(e.target.value);
+                      setMachine("auto");
+                    }}
+                    aria-label="Hermes Bot"
+                    title="A Hermes Bot is a Hermes profile: its own model, persona, memory and skills, on the machine it lives on"
+                    className="h-8 rounded-lg border border-line bg-transparent px-2 text-[12px] text-ink"
+                  >
+                    <option value="default" style={{ background: "var(--color-panel)" }}>
+                      Hermes (default profile)
+                    </option>
+                    {allBots.map((b) => (
+                      <option key={b.name} value={b.name} style={{ background: "var(--color-panel)" }}>
+                        {b.title ? `${b.title} (${b.name})` : b.name} · {b.n} machine{b.n === 1 ? "" : "s"}
+                      </option>
+                    ))}
+                  </select>
+                </span>
+              )}
+              <span className="flex items-center gap-2" style={aimed ? { opacity: 0.45 } : undefined} title={aimed ? "The request names its machines" : undefined}>
                 <span className="text-[12px] text-ink-faint">Machine</span>
-                <select value={machine} onChange={(e) => setMachine(e.target.value)} aria-label="Machine" className="h-8 rounded-lg border border-line bg-transparent px-2 text-[12px] text-ink">
+                <select value={aimed ? "named" : machine} disabled={!!aimed} onChange={(e) => setMachine(e.target.value)} aria-label="Machine" className="h-8 rounded-lg border border-line bg-transparent px-2 text-[12px] text-ink">
+                  {aimed && <option value="named" style={{ background: "var(--color-panel)" }}>{targetsText(aimed, fleetMs)} (named in the request)</option>}
                   <option value="auto" style={{ background: "var(--color-panel)" }}>Auto{usable.find((x) => x.ok) ? ` (${usable.find((x) => x.ok)!.label})` : ""}</option>
                   {usable.map((x) => (
                     <option key={x.host} value={x.host} disabled={!x.ok} style={{ background: "var(--color-panel)" }}>
@@ -329,6 +469,7 @@ export default function HubSection() {
               "Where did I leave off on Mission Control? Continue that session.",
               "Which sessions touched OneDrive, and what was done?",
               "Start a Claude session on Legion7 in my LevelUp repository to review open issues",
+              "On all machines: how much free disk space is there?",
             ].map((q) => (
               <button key={q} type="button" onClick={() => { setText(q); setMode("auto"); }} className="cursor-pointer rounded-full border border-line px-3 py-1 text-[12px] text-ink-dim hover:bg-white/[0.06]">
                 {q}

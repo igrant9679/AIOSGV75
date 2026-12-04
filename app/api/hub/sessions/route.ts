@@ -6,6 +6,7 @@ import { readShareSettings } from "@/lib/sessionShare";
 import { renameSessions, setHidden } from "@/lib/sessionNaming";
 import { dismissJob, listJobs, openLocal, readJobThread, refreshLanJobs, sessionJobsTick, startJob, type JobAccess, type JobMode, type OpenWhat } from "@/lib/sessionActions";
 import { SESSION_KEY_RE, asSessionTool } from "@/lib/sessionTools";
+import { startFanout } from "@/lib/fanout";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -59,7 +60,8 @@ export async function GET(req: Request) {
 
 /**
  * { action: "reply", key, prompt, access?, fork?, same?, whenFree? }   whenFree: wait until the session is free; same: continue an open (idle) session itself instead of a branch
- * { action: "new", host, folder, tool, agent?, project?, prompt, access? }   agent: an ACP agent's id (tool "acp")
+ * { action: "new", host, folder, tool, agent?, bot?, project?, prompt, access? }   agent: an ACP agent's id (tool "acp"); bot: a Hermes Bot (profile) name on that machine (tool "hermes")
+ * { action: "fanout", hosts? | all?, tool, bot?, prompt, access?, model? }   ONE request run on several machines (or every machine that can take it): one new session on each, in its home folder, under its own access setting; returns { group, started, skipped } and Flow shows them together
  * { action: "thread", key }                     (a session on another machine)
  * { action: "open", what: terminal|folder|editor, key? | folder?, tool? }
  * { action: "hide", keys, hidden }
@@ -92,6 +94,9 @@ export async function POST(req: Request) {
     model?: unknown;
     web?: unknown;
     agent?: unknown;
+    bot?: unknown;
+    hosts?: unknown;
+    all?: boolean;
     whenFree?: boolean;
   };
   try {
@@ -131,10 +136,26 @@ export async function POST(req: Request) {
           model: typeof b.model === "string" ? b.model : undefined,
           web: typeof b.web === "boolean" ? b.web : undefined,
           agent: typeof b.agent === "string" ? b.agent : undefined,
+          bot: typeof b.bot === "string" && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(b.bot) ? b.bot : undefined,
           whenFree: b.whenFree === true,
         });
         if ((b.action === "stop" || b.action === "export") && job.status === "error") return Response.json({ error: job.error, job }, { status: 400 });
         return Response.json({ job });
+      }
+      case "fanout": {
+        const hosts = Array.isArray(b.hosts) ? (b.hosts as unknown[]).filter((h): h is string => typeof h === "string" && /^[\w.-]{1,64}$/.test(h)) : [];
+        const r = await startFanout({
+          hosts,
+          all: b.all === true,
+          tool: asSessionTool(b.tool),
+          prompt: String(b.prompt ?? ""),
+          access: (b.access === "edit" ? "edit" : "answer") as JobAccess,
+          bot: typeof b.bot === "string" && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(b.bot) ? b.bot : undefined,
+          model: typeof b.model === "string" ? b.model : undefined,
+          origin: /^[a-z-]{2,20}$/.test(req.headers.get("x-mc-origin") ?? "") ? (req.headers.get("x-mc-origin") as string) : "you",
+          collect: (b as { collect?: boolean }).collect === true,
+        });
+        return Response.json(r);
       }
       case "open": {
         const what = (["terminal", "folder", "editor"].includes(b.what ?? "") ? b.what : "folder") as OpenWhat;

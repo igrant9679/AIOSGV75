@@ -21,6 +21,8 @@ import path from "path";
 
 export interface HermesSessionRow {
   id: string;
+  /** the Hermes profile (a Bot in Hermes's Bot Mode) whose store holds it; unset = the default profile */
+  profile?: string;
   /** where it was started: cli, telegram, discord, cron, … */
   source: string;
   title?: string;
@@ -75,8 +77,8 @@ interface Db {
  * bundler never tries to resolve it, and so an older Node simply reports "no
  * Hermes sessions" instead of failing the whole sessions page.
  */
-function openDb(): Db | null {
-  const file = path.join(hermesHome(), "state.db");
+function openDb(home = hermesHome()): Db | null {
+  const file = path.join(home, "state.db");
   if (!fs.existsSync(file)) return null;
   try {
     const get = (process as unknown as { getBuiltinModule?: (id: string) => unknown }).getBuiltinModule;
@@ -86,6 +88,37 @@ function openDb(): Db | null {
   } catch {
     return null; // locked mid-migration, or not a database we understand
   }
+}
+
+/** Hermes's rule for a profile name (hermes_cli/profiles.py _PROFILE_ID_RE). */
+export const HERMES_PROFILE_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+/** what makes a folder under profiles/ a profile (Hermes ignores a bare folder left by logging) */
+const IDENTITY = ["config.yaml", ".env", "SOUL.md", "profile.yaml", "auth.json", "state.db"];
+
+/**
+ * Every Hermes profile on this machine with its home: the default one (Hermes's home itself) and each
+ * <home>/profiles/<name>/ that carries an identity file. In Hermes's Bot Mode each profile is a Bot.
+ */
+export function hermesProfiles(): { name: string; home: string; isDefault: boolean }[] {
+  const root = hermesHome();
+  const out = [{ name: "default", home: root, isDefault: true }];
+  let names: string[] = [];
+  try {
+    names = fs.readdirSync(path.join(root, "profiles"));
+  } catch {
+    return out;
+  }
+  for (const n of names.sort()) {
+    if (n === "default" || !HERMES_PROFILE_RE.test(n)) continue;
+    const home = path.join(root, "profiles", n);
+    try {
+      if (!fs.statSync(home).isDirectory() || fs.lstatSync(home).isSymbolicLink()) continue;
+    } catch {
+      continue;
+    }
+    if (IDENTITY.some((f) => fs.existsSync(path.join(home, f)))) out.push({ name: n, home, isDefault: false });
+  }
+  return out;
 }
 
 /** Columns differ between Hermes versions; ask instead of assuming. */
@@ -136,7 +169,17 @@ export function hermesInstalled(): boolean {
  */
 export function hermesSessions(limit = 400): HermesSessionRow[] {
   if (memo && Date.now() - memo.at < 4_000) return memo.rows;
-  const db = openDb();
+  const rows = hermesProfiles()
+    .flatMap((p) => profileSessions(p.home, p.isDefault ? undefined : p.name, limit))
+    .sort((a, b) => b.startedAt - a.startedAt)
+    .slice(0, limit);
+  memo = { at: Date.now(), rows };
+  return rows;
+}
+
+/** One profile's sessions (its own state.db). */
+function profileSessions(home: string, profile: string | undefined, limit: number): HermesSessionRow[] {
+  const db = openDb(home);
   if (!db) return [];
   try {
     const s = columns(db, "sessions");
@@ -165,6 +208,7 @@ export function hermesSessions(limit = 400): HermesSessionRow[] {
       const startedAt = ms(r.started_at);
       return {
         id: String(r.id),
+        ...(profile ? { profile } : {}),
         source: str(r.source) ?? "cli",
         title: str(r.title),
         cwd: str(r.cwd) ?? "",
@@ -182,7 +226,6 @@ export function hermesSessions(limit = 400): HermesSessionRow[] {
         billingMode: str(r.billing_mode),
       };
     });
-    memo = { at: Date.now(), rows: out };
     return out;
   } catch {
     return [];
@@ -194,7 +237,21 @@ export function hermesSessions(limit = 400): HermesSessionRow[] {
 /** Every live message of one session, oldest first. Empty when the session isn't in this machine's store. */
 export function hermesMessages(id: string): HermesMessage[] {
   if (!/^[\w.-]{1,120}$/.test(id)) return [];
-  const db = openDb();
+  for (const p of hermesProfiles()) {
+    const got = profileMessages(p.home, id);
+    if (got.length) return got;
+  }
+  return [];
+}
+
+/** The profile whose store holds this session (unset = default, or not found). */
+export function hermesProfileOf(id: string): string | undefined {
+  const row = hermesSessions().find((r) => r.id === id);
+  return row?.profile;
+}
+
+function profileMessages(home: string, id: string): HermesMessage[] {
+  const db = openDb(home);
   if (!db) return [];
   try {
     const m = columns(db, "messages");

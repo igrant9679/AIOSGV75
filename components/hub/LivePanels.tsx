@@ -186,7 +186,7 @@ export function RunSomewherePanel({ hub }: { hub: HubSnapshot | null }) {
   const [prompt, setPrompt] = useState("");
   const [project, setProject] = useState("");
   const [choice, setChoice] = useState("claude");
-  const { tool, agent } = parseToolChoice(choice);
+  const { tool, agent, bot } = parseToolChoice(choice);
   const [access, setAccess] = useState<"answer" | "edit">("answer");
   const [ranked, setRanked] = useState<Candidate[] | null>(null);
   const [pick, setPick] = useState<string>("");
@@ -203,7 +203,7 @@ export function RunSomewherePanel({ hub }: { hub: HubSnapshot | null }) {
   useEffect(() => {
     let live = true;
     setRanked(null);
-    fetch(`/api/hub/dispatch?tool=${tool}${agent ? `&agent=${encodeURIComponent(agent)}` : ""}${project ? `&project=${encodeURIComponent(project)}` : ""}`)
+    fetch(`/api/hub/dispatch?tool=${tool}${agent ? `&agent=${encodeURIComponent(agent)}` : ""}${bot ? `&bot=${encodeURIComponent(bot)}` : ""}${project ? `&project=${encodeURIComponent(project)}` : ""}`)
       .then((r) => r.json())
       .then((b: { candidates?: Candidate[] }) => {
         if (!live) return;
@@ -214,7 +214,7 @@ export function RunSomewherePanel({ hub }: { hub: HubSnapshot | null }) {
     return () => {
       live = false;
     };
-  }, [tool, agent, project]);
+  }, [tool, agent, bot, project]);
 
   const chosen = ranked?.find((c) => c.host === pick);
   const run = async () => {
@@ -227,6 +227,7 @@ export function RunSomewherePanel({ hub }: { hub: HubSnapshot | null }) {
       folder: chosen.folder ?? "~",
       tool,
       agent,
+      bot,
       project: project || undefined,
       prompt: prompt.trim(),
       access,
