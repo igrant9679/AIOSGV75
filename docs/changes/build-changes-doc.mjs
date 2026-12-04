@@ -251,7 +251,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
-  { date: "4 Dec 2026", change: "3.58: Daedalus uses Hermes 0.23's own launcher (right Python, no warning) at start and after Update Hermes; the installer prefers it." },
+  { date: "4 Dec 2026", change: "3.58: Daedalus uses Hermes 0.23's own launcher (right Python, no warning) at start and after Update Hermes; the installer prefers it. Tool versions are re-read after a fix or a new launcher instead of after 6 hours." },
   { date: "4 Dec 2026", change: "3.57: Machines named in a request (@name, \"on X and Y:\", \"on all machines:\"); one request on several machines, shown as one in Flow; Hermes Bots in every tool picker; Update Hermes from Fleet → Setup." },
   { date: "3 Dec 2026", change: "3.56: A machine's update counts as done once it runs the new version; the update script retries its progress save; 45-minute limit for slow builds." },
   { date: "3 Dec 2026", change: "3.55: Saving the job list retries while Windows has the file open, so replies no longer fail with EPERM; leftover copies cleaned up." },

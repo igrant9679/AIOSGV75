@@ -140,20 +140,26 @@ const CLIS: { name: string; cmd: string; args: string[]; pattern?: RegExp }[] = 
   { name: "Claude Code", cmd: "claude", args: ["--version"] },
   { name: "Codex", cmd: "codex", args: ["--version"] },
   // "Hermes Agent v0.18.2 (2026.7.7.2) …": its own line, not the first number (Legion7 showed "3.14", its Python)
-  { name: "Hermes", cmd: process.env.HERMES_BIN || "hermes", args: ["--version"], pattern: /Hermes Agent v?(\d+\.\d+(?:\.\d+)?)/i },
+  { name: "Hermes", cmd: "hermes", args: ["--version"], pattern: /Hermes Agent v?(\d+\.\d+(?:\.\d+)?)/i },
   { name: "Gemini", cmd: "gemini", args: ["--version"] },
   { name: "Ollama", cmd: "ollama", args: ["--version"] },
   { name: "Node", cmd: "node", args: ["--version"] },
   { name: "Git", cmd: "git", args: ["--version"] },
 ];
 
-/** Versions of the CLIs (cached 6 hours: a cold Hermes or Gemini start can take many seconds). */
+/**
+ * Versions of the CLIs (cached 6 hours: a cold Hermes or Gemini start can take many seconds). The cache is
+ * keyed by how versions are read and which Hermes runs, so a fix to the reading or a new Hermes launcher
+ * shows at once instead of after six hours (Legion7 kept showing "3.14" after the fix, 2026-12-04).
+ */
+const CLI_READ = 2;
 async function cliVersions(force = false): Promise<MachineSetup["clis"]> {
-  const cached = readJson<{ at: number; clis: MachineSetup["clis"] }>(CLI_CACHE);
-  if (cached && !force && Date.now() - cached.at < CLI_TTL_MS) return cached.clis;
+  const key = `${CLI_READ}|${process.env.HERMES_BIN || "hermes"}`;
+  const cached = readJson<{ at: number; key?: string; clis: MachineSetup["clis"] }>(CLI_CACHE);
+  if (cached && !force && cached.key === key && Date.now() - cached.at < CLI_TTL_MS) return cached.clis;
   const clis = await Promise.all(
     CLIS.map(async (c) => {
-      const cmd = c.name === "Claude Code" ? claudeBin() : c.cmd;
+      const cmd = c.name === "Claude Code" ? claudeBin() : c.name === "Hermes" ? process.env.HERMES_BIN || "hermes" : c.cmd;
       const r = await run(cmd, c.args, 30_000);
       const own = r.code === 0 && c.pattern ? r.out.match(c.pattern)?.[1] : undefined;
       const m = r.code === 0 && !c.pattern ? r.out.match(/\d+\.\d+(?:\.\d+)?(?:[-.\w]*)?/) : null;
@@ -161,7 +167,7 @@ async function cliVersions(force = false): Promise<MachineSetup["clis"]> {
     }),
   );
   try {
-    fs.writeFileSync(CLI_CACHE, JSON.stringify({ at: Date.now(), clis }), "utf8");
+    fs.writeFileSync(CLI_CACHE, JSON.stringify({ at: Date.now(), key, clis }), "utf8");
   } catch {
     /* next time */
   }
