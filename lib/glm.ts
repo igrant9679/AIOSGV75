@@ -1,7 +1,8 @@
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
-import { readRegistry } from "./registry";
+import os from "os";
+import { readRegistry, uniqueId, writeRegistry } from "./registry";
 
 /**
  * Z.ai's GLM Coding Plan as session tool "glm": Claude Code running on GLM (rule 74).
@@ -29,6 +30,65 @@ export async function glmKey(): Promise<string | undefined> {
   const reg = await readRegistry().catch(() => null);
   const l = reg?.llms.find((x) => GLM_CODING_RE.test(x.baseUrl.trim()) && x.apiKey);
   return l?.apiKey || undefined;
+}
+
+/** A key as Z.ai issues it: one token, no spaces (checked before it is stored or sent). */
+export const GLM_KEY_RE = /^[\w.\-]{16,256}$/;
+
+/**
+ * Save a Coding Plan key on THIS machine: the existing "GLM Coding Plan" model gets it, or one is added (GLM-5.4,
+ * Auto allowed: the owner chose that Auto and the fallback may use the plan, 2026-12-04). Returns whether it changed.
+ */
+export async function storeGlmKey(key: string): Promise<"added" | "updated" | "same"> {
+  if (!GLM_KEY_RE.test(key)) throw new Error("That doesn't look like a GLM Coding Plan key.");
+  const reg = await readRegistry();
+  const l = reg.llms.find((x) => GLM_CODING_RE.test(x.baseUrl.trim()));
+  if (l) {
+    if (l.apiKey === key) return "same";
+    l.apiKey = key;
+    await writeRegistry(reg);
+    return "updated";
+  }
+  const taken = new Set([...reg.llms.map((x) => x.id), ...reg.commandAgents.map((a) => a.id)]);
+  reg.llms.push({ id: uniqueId("glm-coding-plan", taken), name: "GLM Coding Plan", provider: "glm-coding", baseUrl: "https://api.z.ai/api/coding/paas/v4", model: GLM_MODELS.sonnet, apiKey: key, accent: "lime", autoRoute: true });
+  await writeRegistry(reg);
+  return "added";
+}
+
+/**
+ * Copy this machine's Coding Plan key to the other machines, over the LAN only (rule 74; the same path as the web
+ * front's key, rule 55: never the vault, OneDrive, the GitHub backup or the web front). Each target takes it only
+ * when it allows changes from the fleet, and both ends log it. `hosts` limits it to some machines.
+ */
+export async function shareGlmKey(hosts?: string[]): Promise<{ sent: string[]; skipped: string[] }> {
+  const key = await glmKey();
+  if (!key) throw new Error("This machine has no GLM Coding Plan key to copy. Add it in Settings here first.");
+  const { clusterStatus } = await import("./cluster");
+  const { peerFetch, PeerUnavailable } = await import("./peer");
+  const { logRemote } = await import("./remoteLog");
+  const st = await clusterStatus().catch(() => null);
+  const me = os.hostname();
+  const nodes = (st?.nodes ?? []).filter((n) => !n.self && n.host !== me && (!hosts?.length || hosts.some((h) => h.toLowerCase() === n.host.toLowerCase())));
+  const sent: string[] = [];
+  const skipped: string[] = [];
+  for (const n of nodes) {
+    const label = (n as { label?: string }).label || n.host;
+    if (!n.online) {
+      skipped.push(`${label}: offline`);
+      continue;
+    }
+    const entry = { id: `glmkey-${Date.now().toString(36)}-${n.host}`, dir: "out" as const, host: n.host, hostLabel: label, from: me, kind: "setup" as const, via: "lan" as const, what: "Copy the GLM Coding Plan key" };
+    try {
+      const r = await peerFetch<{ ok?: boolean; result?: string }>(n.host, "/peer/glm-key", { body: { key }, timeoutMs: 10_000, force: true });
+      sent.push(`${label}${r?.result === "same" ? " (already had it)" : ""}`);
+      await logRemote({ ...entry, outcome: "accepted" }).catch(() => {});
+    } catch (e) {
+      const why = (e as Error).message;
+      skipped.push(`${label}: ${e instanceof PeerUnavailable ? "not reachable on your home network (the key is never sent any other way)" : why}`);
+      await logRemote({ ...entry, outcome: "refused", reason: why.slice(0, 200) }).catch(() => {});
+    }
+  }
+  return { sent, skipped };
 }
 
 /** A short fingerprint of the key (rule 34's idea: machines on one plan add up), never the key. */

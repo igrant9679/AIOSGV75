@@ -14,7 +14,7 @@ export type FrontMode = "full" | "view" | "off";
 const NEVER = ["/api/web-front", "/api/phone", "/api/hermes/config", "/api/hub/inbox"];
 
 /** Reading is fine (names only); changing takes or reveals a key, or changes this machine's own guard rails. */
-const NO_CHANGES = ["/api/environments", "/api/registry", "/api/mcp", "/api/hub/agents-setup", "/api/hub/setup", "/api/hub/sharing", "/api/runs/checks", "/api/network-settings"];
+const NO_CHANGES = ["/api/environments", "/api/registry", "/api/glm", "/api/mcp", "/api/hub/agents-setup", "/api/hub/setup", "/api/hub/sharing", "/api/runs/checks", "/api/network-settings"];
 
 /** ...except these actions of those endpoints, which change nothing: [path, body field, value]. */
 const STILL_OK: [string, string, string][] = [

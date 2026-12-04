@@ -43,6 +43,93 @@ const post = async (body: object): Promise<{ error?: string; ok?: boolean; detai
 };
 
 /**
+ * The GLM Coding Plan key (rule 74): type it once here, then copy it to the other machines over the LAN only.
+ * The key is never shown back; the page only learns whether there is one and its short fingerprint.
+ */
+function GlmKeyBox({ onChange }: { onChange: () => void }) {
+  const [st, setSt] = useState<{ hasKey: boolean; fingerprint: string | null } | null>(null);
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState<"" | "save" | "share">("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const load = useCallback(() => {
+    fetch("/api/glm")
+      .then((r) => r.json())
+      .then((b) => !b.error && setSt(b))
+      .catch(() => {});
+  }, []);
+  useEffect(load, [load]);
+  const call = async (body: object) => {
+    const r = await fetch("/api/glm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    return r.json();
+  };
+  const save = async () => {
+    setBusy("save");
+    setMsg(null);
+    try {
+      const r = await call({ action: "save", key });
+      if (r.error) setMsg({ ok: false, text: r.error });
+      else {
+        setKey("");
+        setMsg({ ok: true, text: r.result === "same" ? "That key was already saved here." : "Saved on this machine." });
+      }
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message });
+    }
+    setBusy("");
+    load();
+    onChange();
+  };
+  const share = async () => {
+    setBusy("share");
+    setMsg(null);
+    try {
+      const r = await call({ action: "share" });
+      if (r.error) setMsg({ ok: false, text: r.error });
+      else {
+        const parts = [r.sent?.length ? `Copied to ${r.sent.join(", ")}.` : "", r.skipped?.length ? `Not copied: ${r.skipped.join("; ")}.` : ""].filter(Boolean);
+        setMsg({ ok: !r.skipped?.length, text: parts.join(" ") || "No other machines found." });
+      }
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message });
+    }
+    setBusy("");
+  };
+  return (
+    <section className="machine-only flex flex-col gap-2">
+      <h3 className="font-mono text-[11px] font-semibold text-ink">GLM Coding Plan key</h3>
+      <p className="text-[10px] leading-4 text-ink-faint">
+        Your Z.ai key gives this machine the GLM chat model and the GLM engine (Claude Code on GLM); Auto may use it and it sits in the fallback order. Copy sends it to your other machines over your home network only (never the vault, OneDrive, backups or the web front), to machines that allow changes from your other machines; both ends log it.
+      </p>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="font-mono text-[10px]" style={{ color: st?.hasKey ? ACCENTS.lime.base : ACCENTS.amber.base }}>
+          {st == null ? "…" : st.hasKey ? `key saved here (${st.fingerprint})` : "no key here yet"}
+        </span>
+        <input
+          type="password"
+          autoComplete="off"
+          value={key}
+          onChange={(e) => setKey(e.target.value)}
+          placeholder={st?.hasKey ? "replace the key" : "paste your GLM Coding Plan key"}
+          aria-label="GLM Coding Plan key"
+          className="min-w-0 flex-1 rounded-md border border-line bg-transparent px-2 py-1 font-mono text-[10px] text-ink outline-none"
+        />
+        <SmallButton accent disabled={!key.trim() || !!busy} onClick={() => void save()}>
+          {busy === "save" ? "Saving…" : "Save"}
+        </SmallButton>
+        <SmallButton disabled={!st?.hasKey || !!busy} onClick={() => void share()} title="Over your home network only">
+          {busy === "share" ? "Copying…" : "Copy to my other machines"}
+        </SmallButton>
+      </div>
+      {msg && (
+        <p className="text-[10px] leading-4" style={{ color: msg.ok ? ACCENTS.lime.base : ACCENTS.amber.base }}>
+          {msg.text}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/**
  * Fleet → Agents & fallback, for THIS machine: which ACP agents it can run (lib/acpAgents.ts), and
  * what carries a conversation on when a plan hits its limit (lib/fallback.ts). Another machine's
  * settings are changed on that machine: commands are never set from elsewhere.
@@ -146,6 +233,8 @@ export default function AgentsFallbackPanel() {
             </div>
           )}
         </section>
+
+        <GlmKeyBox onChange={load} />
 
         {/* ── ACP agents ── */}
         <section className="flex flex-col gap-2">

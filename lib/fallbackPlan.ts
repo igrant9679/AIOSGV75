@@ -10,7 +10,8 @@ export type FallbackStep = string;
 
 export const STEP_RE = /^(claude|codex|hermes|glm|local|acp:[a-z0-9][a-z0-9-]{0,31})$/;
 
-export const DEFAULT_ORDER: FallbackStep[] = ["claude", "codex", "local"];
+// "glm" (Claude Code on the owner's GLM Coding Plan) is ready only where its key is (2026-12-04: the owner chose to let the fallback use it)
+export const DEFAULT_ORDER: FallbackStep[] = ["claude", "codex", "glm", "local"];
 
 /**
  * Does this error mean "no more allowance right now" (or the provider is overloaded), rather than

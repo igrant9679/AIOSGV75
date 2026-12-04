@@ -72,8 +72,12 @@ const FREE_COST_RANK = 0;
  * Free tiers are rate-limited rather than unlimited, but a throttled agent is
  * already handled downstream by the okRate health filter.
  */
+/** Z.ai's Coding Plan address (lib/glm.ts GLM_CODING_RE; repeated here because the router stays free of server-only imports) */
+const GLM_PLAN_RE = /^https:\/\/api\.z\.ai\/api\/coding\/paas\/v4\/?$/i;
+
 function costRankFor(llm: { provider: string; baseUrl: string; model: string }): number {
   if (isLocalEndpoint(llm.baseUrl)) return FREE_COST_RANK;
+  if (GLM_PLAN_RE.test(llm.baseUrl.trim())) return COST_RANK["glm-coding"] ?? 1;
   if (/:free$/i.test((llm.model ?? "").trim())) return FREE_COST_RANK;
   return COST_RANK[llm.provider] ?? 6;
 }
@@ -175,8 +179,10 @@ export async function routablePool(): Promise<RoutablePool> {
   const standingFor = (id: string) => standings.find((s) => s.agentId === id);
 
   // A keyed, remote model is billed by its provider: it joins the pool only when opted in.
-  const eligible = reg.llms.filter((l) => isLocalEndpoint(l.baseUrl) || (l.apiKey && l.autoRoute === true));
-  const excluded = reg.llms.filter((l) => l.apiKey && !isLocalEndpoint(l.baseUrl) && l.autoRoute !== true).map((l) => ({ id: l.id, name: l.name }));
+  // The GLM Coding Plan is a flat plan the owner chose to let Auto use (2026-12-04): in unless switched off (autoRoute false).
+  const autoOk = (l: { baseUrl: string; autoRoute?: boolean }) => l.autoRoute === true || (l.autoRoute !== false && GLM_PLAN_RE.test(l.baseUrl.trim()));
+  const eligible = reg.llms.filter((l) => isLocalEndpoint(l.baseUrl) || (l.apiKey && autoOk(l)));
+  const excluded = reg.llms.filter((l) => l.apiKey && !isLocalEndpoint(l.baseUrl) && !autoOk(l)).map((l) => ({ id: l.id, name: l.name }));
   const own = (id: string, name: string, band: CostBand, costRank: number): Candidate => ({
     id,
     name,

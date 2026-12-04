@@ -954,13 +954,20 @@ pm: it works in Claude Code's
     there; verified only the Z.ai key arrives), ANTHROPIC_BASE_URL https://api.z.ai/api/anthropic, the key and the
     model slots (opus/sonnet glm-5.4, haiku glm-5.3-flash), all added AFTER cleanEnv() for that child only (rule 8
     still holds for everything else). The key is THIS machine's Settings model whose base URL is the Coding Plan's
-    (https://api.z.ai/api/coding/paas/v4); it never travels. Machines share a "glm" meter (status, tokens, a
+    (https://api.z.ai/api/coding/paas/v4). It travels only when the owner presses Copy (Fleet → Agents & fallback,
+    POST /api/glm share; the owner's choice, 2026-12-04): `shareGlmKey` sends it over the LAN only (POST /peer/glm-key
+    is in NOT_VIA_FRONT, like the web front's key, rule 55; never the vault, OneDrive, the GitHub backup or the front),
+    each target stores it only when it allows changes from the fleet (remoteReplies "edit"), both ends log it (kind
+    "setup"), and /api/glm is NO_CHANGES on the web front. Machines share a "glm" meter (status, tokens, a
     sha-256 fingerprint of the key): no meter = an older version, refused before sending (it would read "glm" as
     Claude, rule 25); not_set_up = no key. GLM transcripts live under data/glm-claude/projects, are read with the
     Claude parser (`claudeTranscript(tool)` in lib/sessionTools.ts: threads, search, notes, live, digests) under keys
-    "glm:<id>", and their limit lines count on the GLM meter, never the Claude account's (rule 34). Nothing chooses
-    GLM by itself: it is offered where a tool is picked (Hub, Agents, Team, Sessions, Run somewhere) and may be added
-    to a machine's fallback order by the owner (step "glm"). A GLM session can't be continued with a plain
+    "glm:<id>", and their limit lines count on the GLM meter, never the Claude account's (rule 34). It is offered
+    where a tool is picked (Hub, Agents, Team, Sessions, Run somewhere), and the owner chose (2026-12-04) to let
+    Daedalus use it by itself, an exception to rule 20 because it is a flat plan: the Coding Plan chat model is in
+    Auto's pool unless its autoRoute is false (`autoOk` in lib/router.ts, cost rank 1), and step "glm" is in the
+    fallback's DEFAULT_ORDER after Codex, added once to orders saved before it (`glmSeen` in data/fallback.json, so
+    taking it out sticks); `stepReady` keeps it out where there is no key or its meter is limited. A GLM session can't be continued with a plain
     `claude --resume` (it needs Z.ai's settings), so it has no resume command; replies go through Daedalus.
 
 ## Dev cycle (production server auto-starts at login)
