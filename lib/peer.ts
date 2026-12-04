@@ -276,6 +276,8 @@ async function routes(): Promise<Record<string, Handler>> {
       }
       const result = await (await import("./glm")).storeGlmKey(String((body as { key?: string })?.key ?? ""));
       await logRemote({ ...entry, outcome: "accepted" });
+      // on the primary machine (rule 75) a new key is passed on to the rest
+      if (result !== "same") (await import("./keyHome")).keyChanged();
       return { ok: true, result, label: cfg.label || os.hostname() };
     },
     // Project outputs, the first run (rule 60): another machine asks this one to copy its own recent documents

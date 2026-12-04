@@ -103,7 +103,7 @@ export default function WebFrontPanel() {
               </SmallButton>
               {v.url && (
                 <>
-                  <SmallButton disabled={busy} onClick={() => void act({ action: "share" }, (r) => `Sent to ${r.sent?.length ? r.sent.join(", ") : "no machine"}.${r.failed?.length ? ` Not sent: ${r.failed.join("; ")}` : ""}`)} title="Pass this address and key to your other machines over your own network, so a backup can stand in when the master is off. A machine must allow changes from your other machines to accept it.">
+                  <SmallButton disabled={busy} onClick={() => void act({ action: "share" }, (r) => `Sent to ${r.sent?.length ? r.sent.join(", ") : "no machine"}.${r.failed?.length ? ` Not sent: ${r.failed.join("; ")}` : ""}`)} title="Pass this address and key to your other machines over your own network, so a backup can stand in when the master is off. A machine must allow changes from your other machines to accept it. The primary machine (your Work home) also does this by itself every 10 minutes, except for machines you disconnected on purpose.">
                     Send to my other machines
                   </SmallButton>
                   <SmallButton disabled={busy} onClick={() => void act({ action: "disconnect" }, () => "Disconnected on this machine.")}>

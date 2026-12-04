@@ -970,6 +970,20 @@ pm: it works in Claude Code's
     taking it out sticks); `stepReady` keeps it out where there is no key or its meter is limited. A GLM session can't be continued with a plain
     `claude --resume` (it needs Z.ai's settings), so it has no resume command; replies go through Daedalus.
 
+75. **Shared keys have a primary machine, the Work home (Legion7), which hands them out over the LAN.** The owner
+    asked (2026-12-04) that Legion7, already the Work home because it is always on, be the primary machine "even for
+    the share keys". lib/keyHome.ts: `keyHomeHost()` is the Work home (rule 48: move Work and the primary moves with
+    it; unset = no machine shares by itself). Every summary carries `keys` {glm, front, frontOptOut}: 12-hex
+    fingerprints only, never a key. The primary's `keySharingTick` (scheduler instance, every 10 minutes, and at once
+    through `keyChanged()` when a key changes there) sends each machine it reaches on the LAN (`via: "lan"`) whose
+    fingerprint differs the GLM key (POST /peer/glm-key) and the web front connection (POST /peer/web-front), both in
+    NOT_VIA_FRONT; the connection only while the primary is itself connected (a stale key must not replace good ones)
+    and never a managed network's environment key, and never to a machine disconnected on purpose
+    (`optOut`, set by disconnectFront, cleared by connectFront). Each target still needs edit access and both ends
+    log it; a refusal waits an hour per machine and kind. Saving the GLM key on another machine also sends it to the
+    primary, which passes it on. Machines without `keys` (older versions) are left alone. Networks never mix: the
+    primary only knows its own network's machines, so CommunityForce needs its key entered on one of its machines.
+
 ## Dev cycle (production server auto-starts at login)
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

@@ -32,13 +32,13 @@ const FILE = path.join(DATA, "web-front.json");
 const STATE = path.join(DATA, "web-front-state.json");
 
 export interface Passkey { id: string; publicKey: string; counter: number; transports?: string[]; name?: string; addedAt: number }
-export interface FrontConfig { url?: string; key?: string; mode: FrontMode; passkeys: Passkey[]; setup?: { hash: string; exp: number }; /** passkeys removed by the owner: told to the front and, through it, to the other machines */ revoked?: string[] }
+export interface FrontConfig { url?: string; key?: string; mode: FrontMode; passkeys: Passkey[]; setup?: { hash: string; exp: number }; /** passkeys removed by the owner: told to the front and, through it, to the other machines */ revoked?: string[]; /** disconnected on purpose: the primary machine doesn't reconnect it (rule 75) */ optOut?: boolean }
 export interface FrontState { connected: boolean; at: number; note?: string; served?: number; lastRequestAt?: number }
 
 export async function readFront(): Promise<FrontConfig> {
   try {
     const j = JSON.parse(await fsp.readFile(FILE, "utf8"));
-    return { url: typeof j.url === "string" ? j.url : undefined, key: typeof j.key === "string" ? j.key : undefined, mode: j.mode === "view" || j.mode === "off" ? j.mode : "full", passkeys: Array.isArray(j.passkeys) ? j.passkeys : [], setup: j.setup, revoked: Array.isArray(j.revoked) ? j.revoked.filter((x: unknown) => typeof x === "string").slice(-50) : [] };
+    return { url: typeof j.url === "string" ? j.url : undefined, key: typeof j.key === "string" ? j.key : undefined, mode: j.mode === "view" || j.mode === "off" ? j.mode : "full", passkeys: Array.isArray(j.passkeys) ? j.passkeys : [], setup: j.setup, revoked: Array.isArray(j.revoked) ? j.revoked.filter((x: unknown) => typeof x === "string").slice(-50) : [], optOut: j.optOut === true || undefined };
   } catch {
     return { mode: "full", passkeys: [] };
   }
@@ -74,13 +74,14 @@ export async function connectFront(url: string, key: string): Promise<FrontConfi
   if (u.protocol !== "https:" && !(u.protocol === "http:" && local)) throw new Error("The web front's address must start with https://");
   if (!/^[A-Za-z0-9_-]{32,200}$/.test(key.trim())) throw new Error("That doesn't look like a web-front key.");
   const c = await readFront();
-  const next = { ...c, url: u.origin, key: key.trim() };
+  const next = { ...c, url: u.origin, key: key.trim(), optOut: undefined };
   await writeFront(next);
+  (await import("./keyHome")).keyChanged();
   return next;
 }
 export async function disconnectFront(): Promise<void> {
   const c = await readFront();
-  await writeFront({ mode: c.mode, passkeys: c.passkeys, revoked: c.revoked });
+  await writeFront({ mode: c.mode, passkeys: c.passkeys, revoked: c.revoked, optOut: true });
 }
 export async function setFrontMode(mode: FrontMode): Promise<FrontConfig> {
   const c = await readFront();

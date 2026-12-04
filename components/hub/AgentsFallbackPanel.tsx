@@ -47,7 +47,7 @@ const post = async (body: object): Promise<{ error?: string; ok?: boolean; detai
  * The key is never shown back; the page only learns whether there is one and its short fingerprint.
  */
 function GlmKeyBox({ onChange }: { onChange: () => void }) {
-  const [st, setSt] = useState<{ hasKey: boolean; fingerprint: string | null } | null>(null);
+  const [st, setSt] = useState<{ hasKey: boolean; fingerprint: string | null; home: { host: string; label: string | null; isThis: boolean } | null } | null>(null);
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState<"" | "save" | "share">("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -70,7 +70,16 @@ function GlmKeyBox({ onChange }: { onChange: () => void }) {
       if (r.error) setMsg({ ok: false, text: r.error });
       else {
         setKey("");
-        setMsg({ ok: true, text: r.result === "same" ? "That key was already saved here." : "Saved on this machine." });
+        const here = r.result === "same" ? "That key was already saved here." : "Saved on this machine.";
+        const homeTxt =
+          r.home === "this"
+            ? " This is the primary machine: it gives the key to your other machines now, and to any that come on later."
+            : r.home === "sent"
+              ? ` Sent to ${r.homeLabel}, the primary machine, which gives it to the rest.`
+              : r.home === "failed"
+                ? ` Couldn't reach ${r.homeLabel}, the primary machine (${r.homeError}); press Copy to send it from here.`
+                : "";
+        setMsg({ ok: r.home !== "failed", text: here + homeTxt });
       }
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message });
@@ -98,7 +107,8 @@ function GlmKeyBox({ onChange }: { onChange: () => void }) {
     <section className="machine-only flex flex-col gap-2">
       <h3 className="font-mono text-[11px] font-semibold text-ink">GLM Coding Plan key</h3>
       <p className="text-[10px] leading-4 text-ink-faint">
-        Your Z.ai key gives this machine the GLM chat model and the GLM engine (Claude Code on GLM); Auto may use it and it sits in the fallback order. Copy sends it to your other machines over your home network only (never the vault, OneDrive, backups or the web front), to machines that allow changes from your other machines; both ends log it.
+        Your Z.ai key gives this machine the GLM chat model and the GLM engine (Claude Code on GLM); Auto may use it and it sits in the fallback order.{" "}
+        {st?.home ? (st.home.isThis ? "This is the primary machine for shared keys: it gives the key to your other machines, and to any that come on later." : `${st.home.label}, the primary machine for shared keys, keeps it and gives it to your other machines, including ones that come on later; Save here sends it there.`) : ""} Keys travel over your home network only (never the vault, OneDrive, backups or the web front), to machines that allow changes from your other machines; both ends log it. Copy sends it from this machine now.
       </p>
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="font-mono text-[10px]" style={{ color: st?.hasKey ? ACCENTS.lime.base : ACCENTS.amber.base }}>

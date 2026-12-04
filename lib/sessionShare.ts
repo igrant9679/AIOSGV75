@@ -1,3 +1,4 @@
+import type { KeyFingerprints } from "./keyHome";
 import crypto from "crypto";
 import fsp from "fs/promises";
 import os from "os";
@@ -75,6 +76,8 @@ export interface SharedSessionsFile {
    * none, or a version that doesn't take "local" jobs, so runs never send it one.
    */
   localModel?: SharedLocalModel;
+  /** fingerprints of its shared keys (lib/keyHome.ts, rule 75); missing = an older version, left alone by the primary */
+  keys?: KeyFingerprints;
   /** it keeps the complete session record and notes (SESSION_INDEX) */
   sessionIndex?: number;
   /** passages in its meaning-search index (lib/semanticIndex.ts): machines without one ask it (rule 67) */
@@ -116,10 +119,11 @@ export interface RemoteMachine {
   acpAgents?: AcpAgentInfo[];
   hermesBots?: HermesBot[];
   localModel?: SharedLocalModel;
+  keys?: KeyFingerprints;
 }
 
 /** What this machine can do for the others beyond its version: hold messages, and its ACP agents (names only). */
-const capabilityFields = async () => ({ queue: QUEUE, sessionIndex: SESSION_INDEX, semantic: await import("./semanticIndex").then((m) => m.semanticStatus().passages).catch(() => 0), acpAgents: await acpAgentInfos().catch(() => [] as AcpAgentInfo[]), hermesBots: (() => { try { return hermesBots(); } catch { return [] as HermesBot[]; } })(), localModel: await sharedLocalModel().catch(() => undefined) });
+const capabilityFields = async () => ({ queue: QUEUE, sessionIndex: SESSION_INDEX, semantic: await import("./semanticIndex").then((m) => m.semanticStatus().passages).catch(() => 0), acpAgents: await acpAgentInfos().catch(() => [] as AcpAgentInfo[]), hermesBots: (() => { try { return hermesBots(); } catch { return [] as HermesBot[]; } })(), localModel: await sharedLocalModel().catch(() => undefined), keys: await import("./keyHome").then((m) => m.keyFingerprints()).catch(() => undefined) });
 
 /** The local model this machine runs for other machines' "local" jobs: its preferred one, if running. */
 async function sharedLocalModel(): Promise<SharedLocalModel | undefined> {
