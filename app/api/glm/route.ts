@@ -1,6 +1,6 @@
 import os from "os";
 import { glmFingerprint, glmKey, shareGlmKey, storeGlmKey } from "@/lib/glm";
-import { isKeyHome, keyChanged, keyHomeHost, keyHomeLabel } from "@/lib/keyHome";
+import { keyChanged, keyHome } from "@/lib/keyHome";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -18,8 +18,7 @@ export const maxDuration = 120;
 export async function GET() {
   try {
     const key = await glmKey();
-    const host = keyHomeHost();
-    return Response.json({ hasKey: !!key, fingerprint: key ? glmFingerprint(key) : null, home: host ? { host, label: keyHomeLabel(), isThis: isKeyHome() } : null });
+    return Response.json({ hasKey: !!key, fingerprint: key ? glmFingerprint(key) : null, home: await keyHome() });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });
   }
@@ -36,13 +35,14 @@ export async function POST(req: Request) {
     if (b.action === "save") {
       const key = String(b.key ?? "").trim();
       const result = await storeGlmKey(key);
-      const home = keyHomeHost();
-      if (!home || isKeyHome()) {
+      const h = await keyHome();
+      if (!h || h.isThis) {
         if (result !== "same") keyChanged();
-        return Response.json({ result, home: home ? "this" : null });
+        return Response.json({ result, home: h ? "this" : null });
       }
       // not the primary: give it to the primary, which passes it on (LAN only, logged on both ends)
-      const label = keyHomeLabel() || home;
+      const home = h.host;
+      const label = h.label;
       const { peerFetch } = await import("@/lib/peer");
       const { logRemote } = await import("@/lib/remoteLog");
       const entry = { id: `glmkey-${Date.now().toString(36)}-${home}`, dir: "out" as const, host: home, hostLabel: label, from: os.hostname(), kind: "setup" as const, via: "lan" as const, what: "Give the GLM Coding Plan key to the primary machine" };

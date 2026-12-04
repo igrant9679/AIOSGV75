@@ -90,7 +90,7 @@ export function startScheduler(): void {
   setInterval(() => void workTick().catch((e: Error) => console.error(`[mission-control] work: ${e.message}`)), 30_000);
   // LevelUp hand-offs (rule 46): this machine calls LevelUp when it holds a connection (data/levelup.json)
   setInterval(() => void levelupTick().catch((e: Error) => console.error(`[mission-control] levelup: ${e.message}`)), 60_000);
-  // the primary machine hands shared keys to machines that lack them (rule 75; only the Work home acts)
+  // shared keys (rule 75): the primary hands them to machines that lack them; the others give it a GLM key it lacks
   setInterval(() => void import("./keyHome").then((m) => m.keySharingTick()).catch((e: Error) => console.error(`[mission-control] key sharing: ${e.message}`)), 10 * 60_000);
   // fleet agents (rule 50): the master starts scheduled ones; every machine settles the runs it started
   setInterval(() => void fleetAgentsTick().catch((e: Error) => console.error(`[mission-control] agents: ${e.message}`)), 60_000);

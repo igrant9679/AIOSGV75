@@ -972,8 +972,10 @@ pm: it works in Claude Code's
 
 75. **Shared keys have a primary machine, the Work home (Legion7), which hands them out over the LAN.** The owner
     asked (2026-12-04) that Legion7, already the Work home because it is always on, be the primary machine "even for
-    the share keys". lib/keyHome.ts: `keyHomeHost()` is the Work home (rule 48: move Work and the primary moves with
-    it; unset = no machine shares by itself). Every summary carries `keys` {glm, front, frontOptOut}: 12-hex
+    the share keys". lib/keyHome.ts: `keyHome()` is the Work home (rule 48: move Work and the primary moves with
+    it), else the current master: CommunityForce has no Work home, and its key, added on one machine, went nowhere
+    (2026-12-04). A machine holding a GLM key the primary lacks (fingerprint null) gives it to the primary on its
+    own pass, so a key added anywhere ends up everywhere. Every summary carries `keys` {glm, front, frontOptOut}: 12-hex
     fingerprints only, never a key. The primary's `keySharingTick` (scheduler instance, every 10 minutes, and at once
     through `keyChanged()` when a key changes there) sends each machine it reaches on the LAN (`via: "lan"`) whose
     fingerprint differs the GLM key (POST /peer/glm-key) and the web front connection (POST /peer/web-front), both in
