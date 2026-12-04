@@ -62,7 +62,7 @@ export async function storeGlmKey(key: string): Promise<"added" | "updated" | "s
  */
 export async function shareGlmKey(hosts?: string[]): Promise<{ sent: string[]; skipped: string[] }> {
   const key = await glmKey();
-  if (!key) throw new Error("This machine has no GLM Coding Plan key to copy. Add it in Settings here first.");
+  if (!key) throw new Error("This machine has no GLM Coding Plan key to copy. Save it here first (Fleet → Agents & fallback, or Settings).");
   const { clusterStatus } = await import("./cluster");
   const { peerFetch, PeerUnavailable } = await import("./peer");
   const { logRemote } = await import("./remoteLog");
