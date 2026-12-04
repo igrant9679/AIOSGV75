@@ -6,6 +6,7 @@ import { readOutputs, outputsFolderHere, writeOutputs } from "./outputs";
 import { cleanLimits, clientInText, docFiles } from "./outputsRules";
 import { areaOfRepo } from "./levelupRules";
 import { vaultInfo } from "./vault";
+import { claudeTranscript } from "./sessionTools";
 
 /**
  * Project outputs, the first run (rule 60): copy the DOCUMENTS this machine's Claude sessions wrote lately
@@ -141,7 +142,7 @@ export async function backfillOutputs(days = 30): Promise<BackfillStatus> {
     const me = (await readConfig().catch(() => null))?.label || os.hostname();
     const since = Date.now() - days * 24 * 3600e3;
     const skipRoots = [vaultInfo().root, root, path.join(os.homedir(), ".claude"), path.join(os.homedir(), "AppData")];
-    const sessions = (await sessionsSnapshot()).sessions.filter((s) => s.host === os.hostname() && s.tool === "claude" && s.updatedAt >= since && !done[s.key]);
+    const sessions = (await sessionsSnapshot()).sessions.filter((s) => s.host === os.hostname() && claudeTranscript(s.tool) && s.updatedAt >= since && !done[s.key]);
     for (const s of sessions) {
       status.sessions++;
       const t = transcriptOf(s.id);

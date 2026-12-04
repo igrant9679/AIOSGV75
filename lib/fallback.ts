@@ -75,6 +75,13 @@ export async function stepReady(step: FallbackStep, meters: SubscriptionMeter[] 
     if (!(bin ? fs.existsSync(bin) : cliAvailable("hermes")) || !hermesInstalled()) return { ok: false, why: "not installed" };
     return { ok: true };
   }
+  if (step === "glm") {
+    // Claude Code on the GLM Coding Plan (lib/glm.ts): this machine's key in Settings, and the plan not at its limit
+    if (!cliAvailable("claude")) return { ok: false, why: "Claude Code not installed" };
+    if (!(await (await import("./glm")).glmKey())) return { ok: false, why: "no GLM Coding Plan key in Settings" };
+    if (limited("glm")) return { ok: false, why: "at its limit" };
+    return { ok: true };
+  }
   if (step === "local") {
     const pref = (await readWorkerModelSettings()).local;
     if (pref === false) return { ok: false, why: 'switched off ("local": false)' };
@@ -94,7 +101,7 @@ export async function stepReady(step: FallbackStep, meters: SubscriptionMeter[] 
 
 /** Labels for the steps, ACP agents by their configured name. */
 export async function stepLabels(): Promise<Record<string, string>> {
-  const out: Record<string, string> = { claude: "Claude Code", codex: "Codex", hermes: "Hermes", local: "Local model" };
+  const out: Record<string, string> = { claude: "Claude Code", codex: "Codex", hermes: "Hermes", glm: "GLM (Claude Code)", local: "Local model" };
   for (const a of await readAcpAgents()) out[`acp:${a.id}`] = a.label;
   return out;
 }

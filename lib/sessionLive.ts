@@ -7,6 +7,7 @@ import { cleanPromptText, findSessionFile, liveClaudeProcesses, readCodexText, s
 import { summarize } from "./sessionThread";
 import { launchSurface } from "./launchSurface";
 import { redactSecrets } from "./sessionDigest";
+import { claudeTranscript } from "./sessionTools";
 
 /**
  * What each OPEN session on this machine is doing right now - its current
@@ -202,7 +203,7 @@ export async function liveSnapshot(): Promise<LiveSession[]> {
     if (!file) continue;
     try {
       const mtime = (await fsp.stat(file)).mtimeMs;
-      const p = s.tool === "claude" ? parseClaude(await tailLines(file)) : parseCodex(await readCodexText(file));
+      const p = claudeTranscript(s.tool) ? parseClaude(await tailLines(file)) : parseCodex(await readCodexText(file));
       const pending = [...p.calls].reverse().find((c) => !c.done);
       const step =
         s.status === "waiting"

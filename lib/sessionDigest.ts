@@ -6,7 +6,7 @@ import path from "path";
 import readline from "readline";
 import { cleanPromptText, findSessionFile, readCodexText, textOf, type SessionSummary } from "./sessions";
 import { hermesMessages } from "./hermesSessions";
-import { toolShort } from "./sessionTools";
+import { toolShort, claudeTranscript } from "./sessionTools";
 import { launchSurface } from "./launchSurface";
 import { vaultInfo } from "./vault";
 
@@ -132,7 +132,7 @@ async function codexTurns(file: string): Promise<Turn[]> {
 }
 
 export async function readTurns(file: string, tool: SessionSummary["tool"]): Promise<Turn[]> {
-  return tool === "claude" ? claudeTurns(file) : codexTurns(file);
+  return claudeTranscript(tool) ? claudeTurns(file) : codexTurns(file);
 }
 
 /** Hermes keeps messages in its database: user messages and the assistant's words, tool traffic left out. */

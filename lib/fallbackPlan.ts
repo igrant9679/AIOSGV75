@@ -8,7 +8,7 @@
 
 export type FallbackStep = string;
 
-export const STEP_RE = /^(claude|codex|hermes|local|acp:[a-z0-9][a-z0-9-]{0,31})$/;
+export const STEP_RE = /^(claude|codex|hermes|glm|local|acp:[a-z0-9][a-z0-9-]{0,31})$/;
 
 export const DEFAULT_ORDER: FallbackStep[] = ["claude", "codex", "local"];
 
@@ -73,4 +73,4 @@ export function handoffPrompt(o: { fromLabel: string; reason: string; entries: C
 }
 
 export const stepLabel = (s: FallbackStep, labels: Record<string, string> = {}): string =>
-  labels[s] ?? (s === "claude" ? "Claude Code" : s === "codex" ? "Codex" : s === "hermes" ? "Hermes" : s === "local" ? "the local model" : s.startsWith("acp:") ? s.slice(4) : s);
+  labels[s] ?? (s === "claude" ? "Claude Code" : s === "glm" ? "GLM (Claude Code)" : s === "codex" ? "Codex" : s === "hermes" ? "Hermes" : s === "local" ? "the local model" : s.startsWith("acp:") ? s.slice(4) : s);

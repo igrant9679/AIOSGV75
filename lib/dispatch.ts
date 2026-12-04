@@ -78,7 +78,8 @@ export async function rankMachines(input: { project?: string; tool: SessionTool;
       else if (a) reasons.push(`has ${a.label}`);
     } else if (!meter || meter.status === "not_set_up") {
       // Claude is the one tool every machine in the group is assumed to have
-      if (!blocked && input.tool !== "claude") blocked = `${toolLabel(input.tool)} isn't set up there`;
+      if (!blocked && input.tool === "glm") blocked = meter ? "has no GLM Coding Plan key (Settings there)" : "runs an older version that doesn't know GLM";
+      else if (!blocked && input.tool !== "claude") blocked = `${toolLabel(input.tool)} isn't set up there`;
     } else if (meter.status === "limited") {
       if (!blocked) blocked = `${toolName} limit reached${meter.resetsAt ? ` (resets ${new Date(meter.resetsAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })})` : ""}`;
     } else if (typeof meter.usedPercent === "number") {

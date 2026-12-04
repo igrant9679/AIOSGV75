@@ -537,6 +537,17 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
         job.agent = info.id;
         job.agentLabel = info.label;
       }
+      if (tool === "glm") {
+        // GLM runs with the target's OWN Coding Plan key (lib/glm.ts); an older version would not know the tool and
+        // must not be sent it (it would read "glm" as Claude): only a machine whose summary has a GLM meter qualifies
+        if (host === me()) {
+          if (!(await (await import("./glm")).glmKey())) throw new Error(`${myLabel} has no GLM Coding Plan key. Add the "GLM Coding Plan (subscription)" model with its key in Settings there.`);
+        } else {
+          const g = remote.find((r) => r.host === host)?.subscriptions?.find((m) => m.tool === "glm");
+          if (!g) throw new Error(`${labelOf(host)} runs an older version that doesn't know GLM. Update it first (Fleet → Versions).`);
+          if (g.status === "not_set_up") throw new Error(`${labelOf(host)} has no GLM Coding Plan key. Add it in Settings on that machine.`);
+        }
+      }
       if (input.bot && input.bot !== "default") {
         if (tool !== "hermes") throw new Error("A Bot is a Hermes profile: pick Hermes as the tool.");
         if (host === me()) {
@@ -860,6 +871,7 @@ async function acceptRequestInner(r: SessionJob, via: "lan" | "vault", content?:
         if (!a) throw new Error(`No ACP agent "${String(r.agent ?? "")}" is switched on on ${myLabel}.`);
         Object.assign(job, { agent: a.id, agentLabel: a.label });
       }
+      if (job.tool === "glm" && !(await (await import("./glm")).glmKey())) throw new Error(`${myLabel} has no GLM Coding Plan key (Settings there).`);
       if (r.bot && r.bot !== "default") {
         // by name only: the Bot's model, persona and sign-ins are this machine's own profile
         if (job.tool !== "hermes") throw new Error("A Bot is a Hermes profile: the request must be for Hermes.");
@@ -1257,7 +1269,16 @@ async function runTool(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Partial
     return done({ status: "error", exitCode: r.code ?? -1, reply: tail, error: `"${check.command}" exited with code ${r.code ?? "?"}.` });
   }
 
-  if (job.tool === "claude") {
+  if (job.tool === "claude" || job.tool === "glm") {
+    // GLM (rule 74): Claude Code with a config folder of its own (no Claude sign-in, which Claude Code would
+    // otherwise send to Z.ai), Z.ai's address and THIS machine's Coding Plan key, added after cleanEnv()
+    let glmEnvVars: Record<string, string> = {};
+    if (job.tool === "glm") {
+      const g = await import("./glm");
+      const key = await g.glmKey();
+      if (!key) return done({ status: "error", error: "This machine has no GLM Coding Plan key (Settings → add the GLM Coding Plan model)." });
+      glmEnvVars = g.glmEnv(key);
+    }
     // stream-json: one event per line, so the run can be watched live (text + tool calls)
     const args = ["-p", "--output-format", "stream-json", "--verbose"];
     if (job.mode === "reply") {
@@ -1271,7 +1292,7 @@ async function runTool(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Partial
     // a project run's worker starts without the owner's MCP servers (see `noMcp` in lib/runners.ts)
     if (job.isolated) args.push("--strict-mcp-config");
     const live = streamParser(job.id);
-    const r = await runCli("claude", args, cwd, job.prompt, setPid, live.push, { MC_JOB_ID: job.id });
+    const r = await runCli("claude", args, cwd, job.prompt, setPid, live.push, { MC_JOB_ID: job.id, ...glmEnvVars });
     live.end();
     await live.flush();
     const cur = (await listJobs()).find((x) => x.id === job.id);
@@ -1282,8 +1303,8 @@ async function runTool(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Partial
       return done({
         status: j.is_error ? "error" : "done",
         reply: j.result ?? live.text(),
-        error: j.is_error ? j.result || "Claude reported an error" : undefined,
-        resultKey: j.session_id ? `claude:${j.session_id}` : job.key,
+        error: j.is_error ? j.result || (job.tool === "glm" ? "GLM reported an error" : "Claude reported an error") : undefined,
+        resultKey: j.session_id ? `${job.tool}:${j.session_id}` : job.key,
         costUsd: j.total_cost_usd,
         written: job.collect && live.written().length ? live.written() : undefined,
       });

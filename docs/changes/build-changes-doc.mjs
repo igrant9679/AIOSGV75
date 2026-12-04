@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "4 December 2026",
-  version: "3.59",
+  version: "3.60",
 };
 
 const SUMMARY = [
@@ -47,6 +47,13 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Your GLM Coding Plan in the fleet; answering questions from Daedalus (4 Dec)",
+    items: [
+      { name: "GLM (Claude Code): your Z.ai plan as an engine for real work", date: "4 Dec", what: "Add the **GLM Coding Plan (subscription)** model with its key in Settings on a machine, and that machine gets both a GLM chat model (now GLM-5.4) and the new **GLM** engine: Claude Code running on GLM, able to read and edit files in its folders. It is offered wherever you pick a tool (Hub Agent mode with Fast / Balanced / Best, Agents, Team, New session, Run somewhere) and can be added to a machine's fallback order; Daedalus never picks it by itself. **Why it has its own settings folder:** Z.ai's own instructions put its address into Claude Code's main settings, and a test showed Claude Code then sends your Claude sign-in token to that address. Daedalus runs GLM from a separate, empty settings folder instead, where only your Z.ai key is sent (checked the same way). Your Claude sessions and limits are untouched; GLM sessions have their own meter. Machines without a key, or on an older Daedalus, are skipped with the reason." },
+      { name: "Answer a session's question from Daedalus", date: "4 Dec", what: "When a session asks you to choose (Claude's question cards), the choices on its QUESTION row in Sessions are now buttons: pick one, or one per question when it asks several, and it goes into the reply box. All questions of a card are shown, not just the first." },
+    ],
+  },
   {
     title: "Name the machines in a request, one request on several machines, Hermes Bots (4 Dec)",
     items: [
@@ -215,6 +222,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Add your GLM Coding Plan key on the machines you want GLM on", status: "to do", why: "GLM runs only where its key is in that machine's Settings (keys never travel between machines).", how: "Settings → Add LLM → GLM Coding Plan (subscription) → paste the key from the GLM Coding Plan console. Then pick GLM in the Hub's Agent mode to try it." },
   { item: "Update Hermes where it is old, and make a Bot to try", status: "optional", why: "All LSI and CommunityForce machines run the Bots release (f533201, 4 Dec). Raider18 was updated to Hermes 0.23.6 on 4 Dec; WINAI5 has 0.21.3 and Area51 0.22.7. Bots are Hermes profiles; Raider18 has only the default one so far, so there is nothing to pick yet.", how: "Fleet → Setup → click the Hermes chip on a machine to update it. Then in a terminal there: hermes profile create <name> (or Hermes's Bot Mode). It appears as \"Hermes · <name> (Bot)\" within a minute or two." },
   { item: "Rename one of CommunityForce's two NUCBOX PCs", status: "done", why: "Done by 4 Dec: WIN-AI4 now reports its own computer name (WIN-AI4); WIN-AI3 keeps NUCBOX_M7_Ultra. Each writes its own status again.", how: "-" },
   { item: "Connect CommunityForce's machines (network added here)", status: "done", why: "Connected 30 Nov: WIN-AI3 (master) and WIN-06 report in; open it from the Network button.", how: "-" },
@@ -252,6 +260,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "4 Dec 2026", change: "3.60: GLM (Claude Code) engine on the owner's Z.ai Coding Plan, in its own config folder (Claude's sign-in never sent); GLM preset GLM-5.4; question choices clickable in Sessions." },
   { date: "4 Dec 2026", change: "3.59: Update Hermes stops and restarts the Control Room dashboard around the update; a refusal names the processes in the way." },
   { date: "4 Dec 2026", change: "3.58: Daedalus uses Hermes 0.23's own launcher (right Python, no warning) at start and after Update Hermes; the installer prefers it. Tool versions are re-read after a fix or a new launcher instead of after 6 hours." },
   { date: "4 Dec 2026", change: "3.57: Machines named in a request (@name, \"on X and Y:\", \"on all machines:\"); one request on several machines, shown as one in Flow; Hermes Bots in every tool picker; Update Hermes from Fleet → Setup." },

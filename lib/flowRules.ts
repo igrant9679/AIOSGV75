@@ -162,7 +162,7 @@ const clip = (s: string | undefined, n: number) => {
   return t.length > n ? `${t.slice(0, n - 1)}…` : t;
 };
 const rank = (st: string) => (st === "done" || st === "error" || st === "expired" ? 3 : st === "running" ? 2 : st === "sent" ? 1 : 0);
-const engineName = (t?: string, agent?: string, bot?: string) => agent || (t === "claude" ? "Claude Code" : t === "codex" ? "Codex" : t === "hermes" ? (bot && bot !== "default" ? `Hermes · ${bot}` : "Hermes") : t === "acp" ? "ACP agent" : t === "local" ? "Local model" : t || undefined);
+const engineName = (t?: string, agent?: string, bot?: string) => agent || (t === "claude" ? "Claude Code" : t === "glm" ? "GLM (Claude Code)" : t === "codex" ? "Codex" : t === "hermes" ? (bot && bot !== "default" ? `Hermes · ${bot}` : "Hermes") : t === "acp" ? "ACP agent" : t === "local" ? "Local model" : t || undefined);
 
 /** "8 min", "1 h 20 min" */
 export function dur(ms: number): string {

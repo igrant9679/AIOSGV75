@@ -83,7 +83,7 @@ export interface Board {
 }
 
 const DAY = 24 * 3600e3;
-const engineName = (t?: string) => (t === "claude" ? "Claude Code" : t === "codex" ? "Codex" : t === "hermes" ? "Hermes" : t === "acp" ? "ACP agent" : t === "local" ? "Local model" : t || undefined);
+const engineName = (t?: string) => (t === "claude" ? "Claude Code" : t === "glm" ? "GLM (Claude Code)" : t === "codex" ? "Codex" : t === "hermes" ? "Hermes" : t === "acp" ? "ACP agent" : t === "local" ? "Local model" : t || undefined);
 const machineOf = (who?: string) => (who && who.includes(" · ") ? who.split(" · ")[0] : undefined);
 const engineOf = (who?: string) => (who && who.includes(" · ") ? who.split(" · ")[1] : undefined);
 

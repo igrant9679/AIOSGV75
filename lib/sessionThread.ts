@@ -4,6 +4,7 @@ import { cleanPromptText, findSessionFile, readCodexText, textOf, type SessionSu
 import { redactSecrets } from "./sessionDigest";
 import { hermesMessages } from "./hermesSessions";
 import { readAcpSession } from "./acpStore";
+import { claudeTranscript } from "./sessionTools";
 
 /**
  * The COMPLETE thread of a Claude Code / Codex session, for the Projects page:
@@ -274,7 +275,7 @@ export async function readThread(s: Pick<SessionSummary, "key" | "tool">, limit 
   } else {
     const file = await findSessionFile(s.key);
     if (!file) return null;
-    all = s.tool === "claude" ? await claudeThread(file) : await codexThread(file);
+    all = claudeTranscript(s.tool) ? await claudeThread(file) : await codexThread(file);
   }
   const entries = limit > 0 && all.length > limit ? all.slice(all.length - limit) : all;
   return { key: s.key, entries, total: all.length, truncated: entries.length < all.length };

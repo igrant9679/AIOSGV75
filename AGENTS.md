@@ -945,6 +945,24 @@ pm: it works in Claude Code's
     ("Sent to several machines", `FlowGroup` in lib/flowRules.ts) and the trail links its siblings. Every job is still
     an ordinary job: the target's own settings, access levels and logs apply.
 
+74. **GLM is Claude Code on Z.ai's Coding Plan, in a config folder of its own, never Claude's.** The owner asked
+    (2026-12-04) to add their Z.ai GLM Coding Plan (Pro) to the fleet, both as a chat model and for real work. Z.ai's
+    own setup writes its address and key into ~/.claude/settings.json: that would move every Claude session on the
+    machine to GLM, and, tested against a stand-in server, Claude Code signed in to a Claude subscription sends its
+    OWN sign-in token (not ANTHROPIC_AUTH_TOKEN) to a custom ANTHROPIC_BASE_URL. So session tool "glm"
+    (lib/glm.ts) runs `claude -p` with CLAUDE_CONFIG_DIR = data/glm-claude (no Claude sign-in, MCP servers or hooks
+    there; verified only the Z.ai key arrives), ANTHROPIC_BASE_URL https://api.z.ai/api/anthropic, the key and the
+    model slots (opus/sonnet glm-5.4, haiku glm-5.3-flash), all added AFTER cleanEnv() for that child only (rule 8
+    still holds for everything else). The key is THIS machine's Settings model whose base URL is the Coding Plan's
+    (https://api.z.ai/api/coding/paas/v4); it never travels. Machines share a "glm" meter (status, tokens, a
+    sha-256 fingerprint of the key): no meter = an older version, refused before sending (it would read "glm" as
+    Claude, rule 25); not_set_up = no key. GLM transcripts live under data/glm-claude/projects, are read with the
+    Claude parser (`claudeTranscript(tool)` in lib/sessionTools.ts: threads, search, notes, live, digests) under keys
+    "glm:<id>", and their limit lines count on the GLM meter, never the Claude account's (rule 34). Nothing chooses
+    GLM by itself: it is offered where a tool is picked (Hub, Agents, Team, Sessions, Run somewhere) and may be added
+    to a machine's fallback order by the owner (step "glm"). A GLM session can't be continued with a plain
+    `claude --resume` (it needs Z.ai's settings), so it has no resume command; replies go through Daedalus.
+
 ## Dev cycle (production server auto-starts at login)
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

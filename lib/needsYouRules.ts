@@ -169,6 +169,8 @@ export function suggestsNext(reply: string | null | undefined): NextStep | null 
 /** An ask carried by a tool call, with the answer buttons it offered. */
 export interface ToolAsk extends OwnerAsk {
   options: string[];
+  /** AskUserQuestion can ask up to four questions at once: each with its options (the first is also text/options) */
+  questions?: { text: string; options: string[] }[];
   /** the tool that asked (its full name) */
   tool?: string;
 }
@@ -212,9 +214,12 @@ export function askFromTool(name: string | undefined, input: unknown): ToolAsk |
     return ask ? { reason: questionReason(ask), text: clip(ask, 300), options: labels(o.actions), tool: name } : null;
   }
   if (name === "AskUserQuestion") {
-    const q = (Array.isArray(o.questions) ? o.questions[0] : null) as { question?: unknown; options?: unknown } | null;
-    const text = typeof q?.question === "string" ? q.question.replace(/\s+/g, " ").trim() : "";
-    return text ? { reason: questionReason(text), text: clip(text, 300), options: labels(q?.options), tool: name } : null;
+    const qs = ((Array.isArray(o.questions) ? o.questions : []) as { question?: unknown; options?: unknown }[])
+      .slice(0, 4)
+      .map((q) => ({ text: typeof q?.question === "string" ? clip(q.question.replace(/\s+/g, " ").trim(), 300) : "", options: labels(q?.options) }))
+      .filter((q) => q.text);
+    if (!qs.length) return null;
+    return { reason: questionReason(qs[0].text), text: qs[0].text, options: qs[0].options, ...(qs.length > 1 ? { questions: qs } : {}), tool: name };
   }
   // the Claude app's own cards (2026-12-02: "Work on a separate branch?" in a LevelUp session showed nowhere)
   if (/(?:^|__)propose_branch$/.test(name)) {

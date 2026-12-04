@@ -10,7 +10,7 @@ import type { HubSnapshot } from "@/lib/activity";
 import { ACCENTS } from "@/lib/accents";
 import { ago, stamp } from "./common";
 import { ConversationView } from "./Conversation";
-import { askFromTool, ASK_LABEL, turnAsk } from "@/lib/needsYouRules";
+import { answeredByResult, askFromTool, ASK_LABEL, turnAsk } from "@/lib/needsYouRules";
 import { SESSION_TOOLS, SESSION_TOOL_IDS, isSessionTool, resumeCommand, toolLabel, toolRunsOn, toolShort, type SessionTool } from "@/lib/sessionTools";
 
 /**
@@ -109,27 +109,56 @@ const when = (ts: number) => (ts ? new Date(ts).toLocaleString(undefined, { mont
 
 // ─── the thread ───
 
-function ToolEntry({ e }: { e: Extract<ThreadEntry, { kind: "tool" }> }) {
+function ToolEntry({ e, onAnswer }: { e: Extract<ThreadEntry, { kind: "tool" }>; onAnswer?: (text: string) => void }) {
   // a question asked through a tool (the Claude app's wrap-up card, AskUserQuestion): show the question, not "TOOL"
   const ask = askFromTool(e.name, e.input);
+  const [picks, setPicks] = useState<Record<number, string>>({});
   if (ask) {
+    const qs = ask.questions ?? [{ text: ask.text, options: ask.options }];
+    // still open: its result is the answer and none came yet (a wrap-up card's result is not an answer)
+    const open = !!onAnswer && !(answeredByResult(ask.tool) && e.output !== undefined);
+    // a choice goes into the reply box (sent as a reply, which the session reads as the answer); with several
+    // questions, one line per question, in order
+    const pick = (qi: number, o: string) => {
+      const next = { ...picks, [qi]: o };
+      setPicks(next);
+      onAnswer?.(qs.length === 1 ? o : qs.map((q, i) => (next[i] ? `${i + 1}. ${next[i]}` : "")).filter(Boolean).join("\n"));
+    };
     return (
-      <div className="rounded-lg border px-2.5 py-1.5" style={{ borderColor: ACCENTS.amber.border }}>
-        <p className="flex items-center gap-2 font-mono text-[10.5px]">
-          <span className="shrink-0 rounded px-1 py-px text-[9px] font-bold" style={{ background: ACCENTS.amber.soft, color: ACCENTS.amber.base }}>
-            QUESTION
-          </span>
-          <span className="min-w-0 flex-1 text-ink">{ask.text}</span>
-        </p>
-        {ask.options.length > 0 && (
-          <p className="flex flex-wrap gap-1.5 pt-1.5 pl-[3.6rem]">
-            {ask.options.map((o) => (
-              <span key={o} className="rounded-md border border-line px-2 py-0.5 text-[10.5px] text-ink-dim">
-                {o}
+      <div className="flex flex-col gap-1.5 rounded-lg border px-2.5 py-1.5" style={{ borderColor: ACCENTS.amber.border }}>
+        {qs.map((q, qi) => (
+          <div key={qi}>
+            <p className="flex items-center gap-2 font-mono text-[10.5px]">
+              <span className="shrink-0 rounded px-1 py-px text-[9px] font-bold" style={{ background: ACCENTS.amber.soft, color: ACCENTS.amber.base }}>
+                {qs.length > 1 ? `QUESTION ${qi + 1}` : "QUESTION"}
               </span>
-            ))}
-          </p>
-        )}
+              <span className="min-w-0 flex-1 text-ink">{q.text}</span>
+            </p>
+            {q.options.length > 0 && (
+              <p className="flex flex-wrap gap-1.5 pt-1.5 pl-[3.6rem]">
+                {q.options.map((o) =>
+                  open ? (
+                    <button
+                      key={o}
+                      type="button"
+                      onClick={() => pick(qi, o)}
+                      title="Put this answer in the reply box"
+                      className="cursor-pointer rounded-md border px-2 py-0.5 text-[10.5px] transition-colors hover:bg-white/[0.06]"
+                      style={picks[qi] === o ? { borderColor: ACCENTS.amber.base, color: ACCENTS.amber.base, background: ACCENTS.amber.soft } : { borderColor: "var(--color-line)", color: "var(--color-ink-dim)" }}
+                    >
+                      {o}
+                    </button>
+                  ) : (
+                    <span key={o} className="rounded-md border border-line px-2 py-0.5 text-[10.5px] text-ink-dim">
+                      {o}
+                    </span>
+                  ),
+                )}
+              </p>
+            )}
+          </div>
+        ))}
+        {open && qs.some((q) => q.options.length) && <p className="pl-[3.6rem] text-[10px] text-ink-faint">Pick an answer: it goes into the reply box below; press Send.</p>}
       </div>
     );
   }
@@ -178,7 +207,7 @@ function WaitingEntry({ label, text }: { label: string; text: string }) {
   );
 }
 
-function ThreadEntries({ thread, tool, showTools, running }: { thread: Thread; tool: string; showTools: boolean; running?: boolean }) {
+function ThreadEntries({ thread, tool, showTools, running, onAnswer }: { thread: Thread; tool: string; showTools: boolean; running?: boolean; onAnswer?: (text: string) => void }) {
   const name = toolShort(tool);
   const shown = showTools ? thread.entries : thread.entries.filter((e) => e.kind !== "tool" || askFromTool(e.name, e.input));
   // the turn ended with Claude's words (nothing after them but notes) and they ask something of the owner
@@ -210,7 +239,7 @@ function ThreadEntries({ thread, tool, showTools, running }: { thread: Thread; t
             </div>
           );
         }
-        if (e.kind === "tool") return <ToolEntry key={e.id + i} e={e} />;
+        if (e.kind === "tool") return <ToolEntry key={e.id + i} e={e} onAnswer={onAnswer} />;
         return (
           <p key={i} className="py-1 text-center font-mono text-[10px] italic text-ink-faint">
             {e.text} · {when(e.ts)}
@@ -227,7 +256,8 @@ function ThreadEntries({ thread, tool, showTools, running }: { thread: Thread; t
  * is active); for another machine's session it shows the shared conversation
  * and can fetch the full thread through the vault.
  */
-function ThreadView({ s, local, level, machineLabel, refresh, jobs, reloadJobs }: {
+function ThreadView({ s, local, level, machineLabel, refresh, jobs, reloadJobs, onAnswer }: {
+  onAnswer?: (text: string) => void;
   s: SessionSummary;
   local: boolean;
   level: Level;
@@ -370,7 +400,7 @@ function ThreadView({ s, local, level, machineLabel, refresh, jobs, reloadJobs }
       {!local && fetched && (fetched.status === "error" || fetched.status === "expired") && <p className="text-[11px] text-ink-faint">{fetched.error}</p>}
       {thread ? (
         <div ref={box} className="max-h-[62vh] overflow-y-auto rounded-xl border border-line bg-black/[0.04] p-3">
-          {thread.entries.length === 0 ? <p className="text-[11px] text-ink-faint">Nothing in this session yet.</p> : <ThreadEntries thread={thread} tool={s.tool} showTools={showTools} running={s.status === "running"} />}
+          {thread.entries.length === 0 ? <p className="text-[11px] text-ink-faint">Nothing in this session yet.</p> : <ThreadEntries thread={thread} tool={s.tool} showTools={showTools} running={s.status === "running"} onAnswer={onAnswer} />}
         </div>
       ) : (
         !local && (
@@ -773,6 +803,8 @@ export function SessionDetail({
 }) {
   const m = machineInfo(hub, s.host);
   const [msg, setMsg] = useState<string | null>(null);
+  // an answer picked on a QUESTION row in the thread, put into the reply box
+  const [answer, setAnswer] = useState<string | undefined>(undefined);
   const [moving, setMoving] = useState(false);
   const [moveTo, setMoveTo] = useState(s.project === "Unsorted" ? "" : s.project);
   const resume = resumeCommand(s.tool, s.id, s.bot);
@@ -911,7 +943,7 @@ export function SessionDetail({
         {s.cwd}
       </p>
 
-      <ThreadView s={s} local={m.local} level={m.level} machineLabel={m.label} refresh={refresh} jobs={jobs} reloadJobs={reloadJobs} />
+      <ThreadView s={s} local={m.local} level={m.level} machineLabel={m.label} refresh={refresh} jobs={jobs} reloadJobs={reloadJobs} onAnswer={setAnswer} />
 
       {showJobs.map((j) => (
         <JobBubble key={j.id} job={j} onOpenSession={onOpenSession} knownKeys={knownKeys} />
@@ -919,7 +951,7 @@ export function SessionDetail({
 
       <Composer
         placeholder={`Reply to this session…`}
-        prefill={prefill}
+        prefill={answer ?? prefill}
         tool={s.tool}
         toolName={s.tool === "acp" ? s.model : undefined}
         whenFree={{ available: m.local || m.queue, busy }}

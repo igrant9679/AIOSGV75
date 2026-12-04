@@ -50,8 +50,8 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     // NOT /api/paas/v4 — z.ai's two OpenAI endpoints are not interchangeable and
     // the general one bills per token. This is the flat-rate Coding Plan path.
     baseUrl: "https://api.z.ai/api/coding/paas/v4",
-    exampleModel: "glm-5.2",
-    keyHint: "the GLM Coding Plan console — NOT the general z.ai API console",
+    exampleModel: "glm-5.4",
+    keyHint: "the GLM Coding Plan console — NOT the general z.ai API console. The same key also runs GLM sessions (GLM (Claude Code)) on this machine",
   },
   {
     id: "glm",

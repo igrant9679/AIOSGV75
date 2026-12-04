@@ -242,7 +242,7 @@ export async function collectOutputs(job: { id: string; title?: string; prompt?:
     }
   }
   const title = job.outputsTitle || job.title || String(job.prompt ?? "").split("\n")[0].slice(0, 90) || "Result";
-  const r = await writeOutputs({ title, group: job.outputsGroup ?? job.project, at: job.finishedAt ?? Date.now(), machine: me, tool: job.tool === "claude" ? "Claude Code" : job.tool, prompt: job.prompt, reply: job.reply, resultKey: job.resultKey, files, skipped });
+  const r = await writeOutputs({ title, group: job.outputsGroup ?? job.project, at: job.finishedAt ?? Date.now(), machine: me, tool: job.tool === "claude" ? "Claude Code" : job.tool === "glm" ? "GLM (Claude Code)" : job.tool, prompt: job.prompt, reply: job.reply, resultKey: job.resultKey, files, skipped });
   const shown = path.relative(outputsFolderHere(cfg)!, r.folder);
   await note({ at: Date.now(), job: job.id, title, folder: shown, files: r.files });
   return `copied to ${shown}${r.files ? ` (${r.files} file${r.files === 1 ? "" : "s"})` : ""}`;

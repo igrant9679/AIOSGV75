@@ -14,7 +14,7 @@
  * execute() in lib/sessionActions.ts that runs it. Nothing else should need to
  * know the tool exists.
  */
-export type SessionTool = "claude" | "codex" | "hermes" | "abacus" | "acp";
+export type SessionTool = "claude" | "codex" | "hermes" | "abacus" | "acp" | "glm";
 
 export interface SessionToolInfo {
   id: SessionTool;
@@ -83,6 +83,21 @@ export const SESSION_TOOLS: Record<SessionTool, SessionToolInfo> = {
     canMove: false,
     hasLiveStatus: false,
   },
+  // Claude Code running on Z.ai's GLM Coding Plan (lib/glm.ts, rule 74): its own config folder (no Claude sign-in
+  // in it, so only the Z.ai key is ever sent), Z.ai's Anthropic-compatible address, the key from this machine's
+  // Settings → GLM Coding Plan. Its transcripts are Claude Code's format, kept apart from Claude's own.
+  glm: {
+    id: "glm",
+    label: "GLM (Claude Code)",
+    short: "GLM",
+    runsOn: "GLM Coding Plan",
+    // continuing it in a terminal needs Z.ai's settings, which a plain `claude --resume` would not have
+    resume: () => "",
+    cli: "claude",
+    canFork: false,
+    canMove: false,
+    hasLiveStatus: false,
+  },
   // Any agent that speaks the Agent Client Protocol (Gemini CLI, Kimi CLI, Goose, Qwen Code, …),
   // configured per machine in data/acp-agents.json (lib/acpAgents.ts). The session id is
   // "<agent id>.<the agent's own session id>"; Mission Control keeps these sessions' threads itself
@@ -118,6 +133,9 @@ export function isSessionTool(v: unknown): v is SessionTool {
 export function asSessionTool(v: unknown, fallback: SessionTool = "claude"): SessionTool {
   return isSessionTool(v) ? v : fallback;
 }
+
+/** Tools whose sessions are Claude Code transcripts (read, searched and noted the same way). */
+export const claudeTranscript = (tool: string | undefined): boolean => tool === "claude" || tool === "glm";
 
 export const toolLabel = (tool: string): string => (isSessionTool(tool) ? SESSION_TOOLS[tool].label : tool);
 /**

@@ -120,6 +120,8 @@ export interface SubscriptionMeter {
 
 const HOME = os.homedir();
 const CLAUDE_PROJECTS = path.join(HOME, ".claude", "projects");
+// GLM runs (Claude Code on Z.ai's Coding Plan, lib/glm.ts) keep their transcripts in their own config folder
+const GLM_PROJECTS = path.join(process.cwd(), "data", "glm-claude", "projects");
 const CLAUDE_LIVE = path.join(HOME, ".claude", "sessions");
 const CLAUDE_JSON = path.join(HOME, ".claude.json");
 const CODEX_SESSIONS = path.join(HOME, ".codex", "sessions");
@@ -205,26 +207,26 @@ async function statSig(file: string): Promise<{ sig: string; mtimeMs: number } |
   }
 }
 
-async function findClaudeFiles(): Promise<Found[]> {
+async function findClaudeFiles(root = CLAUDE_PROJECTS, tool: SessionTool = "claude"): Promise<Found[]> {
   const out: Found[] = [];
   let dirs: string[] = [];
   try {
-    dirs = await fsp.readdir(CLAUDE_PROJECTS);
+    dirs = await fsp.readdir(root);
   } catch {
     return out;
   }
   for (const d of dirs) {
     let names: string[] = [];
     try {
-      names = await fsp.readdir(path.join(CLAUDE_PROJECTS, d));
+      names = await fsp.readdir(path.join(root, d));
     } catch {
       continue;
     }
     for (const n of names) {
       if (!n.endsWith(".jsonl")) continue;
-      const file = path.join(CLAUDE_PROJECTS, d, n);
+      const file = path.join(root, d, n);
       const st = await statSig(file);
-      if (st) out.push({ file, tool: "claude", ...st });
+      if (st) out.push({ file, tool, ...st });
     }
   }
   return out;
@@ -334,7 +336,7 @@ function idFromFile(file: string): string {
 
 const CLAUDE_WANTED = ['"type":"user"', '"type":"assistant"', '"type":"ai-title"', '"type":"custom-title"'];
 
-async function parseClaude(file: string): Promise<CachedEntry["summary"] & { samples: [number, number][]; limitHit?: ClaudeLimitHit }> {
+async function parseClaude(file: string, tool: SessionTool = "claude"): Promise<CachedEntry["summary"] & { samples: [number, number][]; limitHit?: ClaudeLimitHit }> {
   const id = idFromFile(file);
   let cwd = "";
   let firstPrompt = "";
@@ -428,9 +430,9 @@ async function parseClaude(file: string): Promise<CachedEntry["summary"] & { sam
   if (!updatedAt && st) updatedAt = st.mtimeMs;
   if (!startedAt) startedAt = updatedAt;
   return {
-    key: `claude:${id}`,
+    key: `${tool}:${id}`,
     id,
-    tool: "claude",
+    tool,
     title: customTitle || aiTitle || firstPrompt || "Untitled session",
     cwd,
     project: projectOf(cwd),
@@ -687,7 +689,7 @@ export interface SessionsSnapshot {
  */
 export async function sessionsSnapshot(): Promise<SessionsSnapshot> {
   const host = os.hostname();
-  const found = [...(await findClaudeFiles()), ...(await findCodexFiles())].sort((a, b) => b.mtimeMs - a.mtimeMs);
+  const found = [...(await findClaudeFiles()), ...(await findClaudeFiles(GLM_PROJECTS, "glm")), ...(await findCodexFiles())].sort((a, b) => b.mtimeMs - a.mtimeMs);
   const cache = await readCache();
 
   const pending = found.filter((f) => cache.entries[f.file]?.sig !== f.sig);
@@ -700,9 +702,9 @@ export async function sessionsSnapshot(): Promise<SessionsSnapshot> {
         for (const f of pending) {
           if (Date.now() - started > PARSE_BUDGET_MS) break;
           try {
-            if (f.tool === "claude") {
-              const { samples, limitHit, ...summary } = await parseClaude(f.file);
-              updates[f.file] = { sig: f.sig, summary, samples, limitHit };
+            if (f.tool === "claude" || f.tool === "glm") {
+              const { samples, limitHit, ...summary } = await parseClaude(f.file, f.tool);
+                          updates[f.file] = { sig: f.sig, summary, samples, limitHit };
             } else {
               const r = await parseCodex(f.file);
               updates[f.file] = { sig: f.sig, summary: r.summary, rateLimits: r.rateLimits, openTurn: r.openTurn, samples: r.samples };
@@ -744,7 +746,7 @@ export async function sessionsSnapshot(): Promise<SessionsSnapshot> {
         tool: f.tool,
         title: "Indexing…",
         cwd: "",
-        project: f.tool === "claude" ? projectOf(path.basename(path.dirname(f.file))) : "(indexing)",
+        project: f.tool === "claude" || f.tool === "glm" ? projectOf(path.basename(path.dirname(f.file))) : "(indexing)",
         host,
         startedAt: f.mtimeMs,
         updatedAt: f.mtimeMs,
@@ -1019,7 +1021,8 @@ async function buildMeters(cache: CacheFile, foundTools: Set<SessionTool>): Prom
   const acct = await claudeAccountLabel();
   // Claude Code records no limit figure, only the moment a limit is hit (and when it resets)
   let hit: ClaudeLimitHit | undefined;
-  for (const e of Object.values(cache.entries)) if (e.limitHit && (!hit || e.limitHit.ts > hit.ts)) hit = e.limitHit;
+  // Claude's own sessions only: a GLM session's limit is the Coding Plan's, never the Claude account's (rule 34)
+  for (const e of Object.values(cache.entries)) if (e.summary.tool === "claude" && e.limitHit && (!hit || e.limitHit.ts > hit.ts)) hit = e.limitHit;
   const now = Date.now();
   const limitedNow = !!hit && (hit.resetsAt ? hit.resetsAt > now : now - hit.ts < H5);
   meters.push({
@@ -1041,6 +1044,34 @@ async function buildMeters(cache: CacheFile, foundTools: Set<SessionTool>): Prom
         ? `Hit the ${hit!.kind === "other" ? "usage" : hit!.kind} limit at ${clock(hit!.ts)}${hit!.resetsAt ? `; resets at ${clock(hit!.resetsAt)}` : ""}.`
         : "Claude Code doesn't write how much of its limit is used, only when it's hit — showing tokens used from local sessions.",
   });
+
+  // GLM Coding Plan (session tool "glm", lib/glm.ts): set up = this machine has the plan's key in Settings. Shared
+  // with the other machines as this meter (status + a fingerprint of the key, never the key), which is how they
+  // know a GLM job can go here; an older version sends no "glm" meter and is refused (rule 25).
+  {
+    const { glmKey, glmFingerprint } = await import("./glm");
+    const key = await glmKey();
+    let ghit: ClaudeLimitHit | undefined;
+    for (const e of Object.values(cache.entries)) if (e.summary.tool === "glm" && e.limitHit && (!ghit || e.limitHit.ts > ghit.ts)) ghit = e.limitHit;
+    const glimited = !!ghit && (ghit.resetsAt ? ghit.resetsAt > now : now - ghit.ts < H5);
+    meters.push({
+      id: "glm",
+      tool: "glm",
+      label: "GLM Coding Plan",
+      plan: key ? "Z.ai" : undefined,
+      account: key ? glmFingerprint(key) : undefined,
+      tokens5h: sumWindow(cache, "glm", H5),
+      tokens7d: sumWindow(cache, "glm", D7),
+      status: !key ? "not_set_up" : glimited ? "limited" : "unknown",
+      resetsAt: glimited ? ghit!.resetsAt : undefined,
+      observedAt: ghit?.ts,
+      note: !key
+        ? "Add the GLM Coding Plan model with its key in Settings on this machine to run GLM sessions here."
+        : glimited
+          ? `Hit the plan's limit at ${clock(ghit!.ts)}${ghit!.resetsAt ? `; resets at ${clock(ghit!.resetsAt)}` : ""}.`
+          : "Claude Code on GLM, with this machine's Coding Plan key. Z.ai doesn't report how much of the plan is used; showing tokens from local GLM sessions.",
+    });
+  }
 
   let rl: CodexRateLimits | undefined;
   for (const e of Object.values(cache.entries)) if (e.rateLimits && (!rl || e.rateLimits.ts > rl.ts)) rl = e.rateLimits;

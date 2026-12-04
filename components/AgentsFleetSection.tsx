@@ -12,7 +12,7 @@ type Draft = Partial<FleetAgent> & { name: string; task: string };
 interface View { agents: FleetAgent[]; templates: Template[]; machines: { host: string; label: string; ok: boolean; why?: string }[]; accounts?: { key: string; tool: string; account: string; name: string; machines: string[] }[]; error?: string }
 
 const EMPTY: Draft = { name: "", icon: "🤖", persona: "", task: "", tool: "claude", machine: "auto", folder: "~", access: "answer", web: true, subAgents: 0, mayFiles: true, mayCommands: true, schedule: null, enabled: true };
-const TOOL_NAME: Record<AgentTool, string> = { claude: "Claude Code", codex: "Codex", hermes: "Hermes", abacus: "Abacus AI" };
+const TOOL_NAME: Record<AgentTool, string> = { claude: "Claude Code", codex: "Codex", hermes: "Hermes", abacus: "Abacus AI", glm: "GLM (Claude Code)" };
 const field = "w-full rounded-lg border border-line bg-transparent px-3 py-2 text-[13px] text-ink outline-none focus:border-[color:var(--ac-violet)]";
 const primary = "cursor-pointer rounded-lg px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-40";
 const ghost = "cursor-pointer rounded-lg border border-line px-3 py-1.5 text-[12px] text-ink-dim disabled:opacity-40";
@@ -167,7 +167,7 @@ export default function AgentsFleetSection() {
           </div>
           <div className="flex flex-col gap-3">
             <p className="text-[13px] font-semibold text-ink">Where it runs</p>
-            {(["claude", "codex", "hermes", "abacus"] as const).map((t) => (
+            {(["claude", "codex", "hermes", "abacus", "glm"] as const).map((t) => (
               <label key={t} className="flex cursor-pointer items-center gap-2 rounded-lg border p-2.5 text-[13px] text-ink" style={{ borderColor: draft.tool === t ? "var(--ac-violet)" : "var(--tone-line)" }}>
                 <input type="radio" name="ag-tool" checked={draft.tool === t} onChange={() => set({ tool: t })} /> <b>{TOOL_NAME[t]}</b>
                 <span className="text-[11px] text-ink-faint">{t === "claude" ? "best for builds and careful work" : t === "codex" ? "your ChatGPT plan" : t === "hermes" ? "free models, good for research" : "uses your Abacus credits"}</span>

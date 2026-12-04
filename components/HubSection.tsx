@@ -164,7 +164,7 @@ export default function HubSection() {
       push({ who: "mc", text: tried.length ? "No other machine can take it right now. Sign that tool in on one of them (Connections shows which)." : account ? "No machine signed in to that account can take it right now." : "No machine can take it right now (see Fleet)." });
       return;
     }
-    const r = await post("/api/hub/sessions", { action: "new", collect: true, host: pick.host, folder: pick.folder ?? "~", tool, bot: tool === "hermes" && bot !== "default" ? bot : undefined, prompt: q, access, model: tool === "claude" && tier !== "auto" ? TIER_MODEL[tier] : undefined });
+    const r = await post("/api/hub/sessions", { action: "new", collect: true, host: pick.host, folder: pick.folder ?? "~", tool, bot: tool === "hermes" && bot !== "default" ? bot : undefined, prompt: q, access, model: (tool === "claude" || tool === "glm") && tier !== "auto" ? TIER_MODEL[tier] : undefined });
     const job = r.job ?? r;
     if (r.error || job?.status === "error") {
       const why = String(r.error ?? job?.error ?? "It couldn't be started.");
@@ -176,7 +176,7 @@ export default function HubSection() {
     void followJob(job.id, !chosen ? { q, tried: [...tried, pick.host], label: pick.label } : undefined);
   };
   again.current = startAgent;
-  const toolName = () => (tool === "claude" ? "Claude Code" : tool === "abacus" ? "Abacus AI" : tool === "hermes" ? (bot !== "default" ? `Hermes · ${allBots.find((b) => b.name === bot)?.title || bot}` : "Hermes") : tool === "codex" ? "Codex" : tool);
+  const toolName = () => (tool === "claude" ? "Claude Code" : tool === "glm" ? "GLM (Claude Code)" : tool === "abacus" ? "Abacus AI" : tool === "hermes" ? (bot !== "default" ? `Hermes · ${allBots.find((b) => b.name === bot)?.title || bot}` : "Hermes") : tool === "codex" ? "Codex" : tool);
 
   // one request, several machines: a session on each, followed together (rule 73)
   const followGroup = useCallback(async (gid: string) => {
@@ -207,7 +207,7 @@ export default function HubSection() {
     }
   }, []);
   const fanOut = async (q: string, t: Targets) => {
-    const r = await post("/api/hub/sessions", { action: "fanout", hosts: t.all ? undefined : t.hosts, all: t.all, tool, bot: tool === "hermes" && bot !== "default" ? bot : undefined, prompt: q, access, collect: true, model: tool === "claude" && tier !== "auto" ? TIER_MODEL[tier] : undefined });
+    const r = await post("/api/hub/sessions", { action: "fanout", hosts: t.all ? undefined : t.hosts, all: t.all, tool, bot: tool === "hermes" && bot !== "default" ? bot : undefined, prompt: q, access, collect: true, model: (tool === "claude" || tool === "glm") && tier !== "auto" ? TIER_MODEL[tier] : undefined });
     if (r.error) return push({ who: "mc", text: r.error });
     const started = (r.started ?? []) as { host: string; label: string; job: { id: string; status: string } }[];
     const skipped = (r.skipped ?? []) as { label: string; why: string }[];
@@ -407,7 +407,7 @@ export default function HubSection() {
           {route === "chat" && <Seg label="Engine" value={engine} options={chatEngines} onPick={setEngine} />}
           {route === "agent" && (
             <>
-              <Seg label="Tool" value={tool} options={[{ v: "claude", l: "Claude Code" }, { v: "codex", l: "Codex" }, { v: "hermes", l: "Hermes" }, { v: "abacus", l: "Abacus AI" }]} onPick={setTool} />
+              <Seg label="Tool" value={tool} options={[{ v: "claude", l: "Claude Code" }, { v: "codex", l: "Codex" }, { v: "hermes", l: "Hermes" }, { v: "abacus", l: "Abacus AI" }, { v: "glm", l: "GLM" }]} onPick={setTool} />
               {tool === "hermes" && (
                 <span className="flex items-center gap-2">
                   <span className="text-[12px] text-ink-faint">Bot</span>
@@ -456,7 +456,7 @@ export default function HubSection() {
                 </span>
               )}
               <Seg label="It may" value={access} options={[{ v: "answer", l: "Answer only" }, { v: "edit", l: "Change files" }]} onPick={setAccess} />
-              {tool === "claude" && <Seg label="Model" value={tier} options={[{ v: "auto", l: "Auto" }, { v: "fast", l: "Fast" }, { v: "balanced", l: "Balanced" }, { v: "best", l: "Best" }]} onPick={setTier} />}
+              {(tool === "claude" || tool === "glm") && <Seg label="Model" value={tier} options={[{ v: "auto", l: "Auto" }, { v: "fast", l: "Fast" }, { v: "balanced", l: "Balanced" }, { v: "best", l: "Best" }]} onPick={setTier} />}
             </>
           )}
           {route === "fleet" && <span className="text-[12px] text-ink-faint">Answers come from a fresh picture of all your machines and the notes of every session. A change, or a session to start or continue, is shown as a card first: nothing runs until you say yes.</span>}

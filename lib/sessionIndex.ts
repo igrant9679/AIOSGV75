@@ -29,6 +29,7 @@ import {
   type SessionNote,
 } from "./sessionIndexRules";
 import type { SessionSummary } from "./sessions";
+import { claudeTranscript } from "./sessionTools";
 
 /**
  * The fleet's session record and session notes (rule 66; pure parts in lib/sessionIndexRules.ts).
@@ -428,7 +429,7 @@ async function notesPass(): Promise<void> {
       continue;
     }
     let extra = { files: [] as string[], commits: [] as string[] };
-    if (next.tool === "claude") {
+    if (claudeTranscript(next.tool)) {
       const { findSessionFile } = await import("./sessions");
       const f = await findSessionFile(next.key).catch(() => undefined);
       if (f) extra = await scanTranscript(f, next.folder);
@@ -462,7 +463,7 @@ async function backupPass(settings: NotesSettings, label: string, today: string,
   for (const n of off) {
     const idx = await readIndex(n.host);
     if (!idx) continue;
-    const candidates = pickForNotes(Object.values(idx.rows).filter((r) => r.tool === "claude"), now, settings.idleMinutes, background, 25);
+    const candidates = pickForNotes(Object.values(idx.rows).filter((r) => claudeTranscript(r.tool)), now, settings.idleMinutes, background, 25);
     for (const row of candidates) {
       const file = backupTranscriptFile(idx.label, row.id);
       if (!file) continue;

@@ -19,7 +19,7 @@ export const maxDuration = 60;
 export async function GET() {
   try {
     const [acp, fallback, labels, snap] = await Promise.all([acpOverview(), readFallback(), stepLabels(), sessionsSnapshot()]);
-    const candidates = [...new Set(["claude", "codex", "local", "hermes", ...acp.agents.map((a) => `acp:${a.id}`), ...fallback.order])];
+    const candidates = [...new Set(["claude", "codex", "local", "hermes", "glm", ...acp.agents.map((a) => `acp:${a.id}`), ...fallback.order])];
     const steps = await Promise.all(candidates.map(async (step) => ({ step, label: labels[step] ?? step, ...(await stepReady(step, snap.subscriptions)) })));
     return Response.json({ acp, fallback, steps });
   } catch (e) {

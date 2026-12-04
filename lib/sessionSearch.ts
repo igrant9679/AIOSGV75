@@ -9,7 +9,7 @@ import { localSessionFiles, readCodexText, sessionsSnapshot, textOf, type Sessio
 import { readRemoteSessions } from "./sessionShare";
 import { PeerUnavailable, peerFetch } from "./peer";
 import { redactSecrets } from "./sessionDigest";
-import { toolOfKey } from "./sessionTools";
+import { claudeTranscript, toolOfKey } from "./sessionTools";
 
 /**
  * Search the full threads of every session on every machine - messages,
@@ -55,7 +55,7 @@ function textsOf(line: string, tool: SessionTool): { role: string; text: string 
     return [];
   }
   const out: { role: string; text: string }[] = [];
-  if (tool === "claude") {
+  if (claudeTranscript(tool)) {
     const msg = o.message as { content?: unknown } | undefined;
     if (!msg || o.isMeta) return out;
     const c = msg.content;
@@ -121,7 +121,7 @@ export async function searchLocal(q: string, limit = 30): Promise<SearchHit[]> {
       }
     };
     try {
-      if (f.tool === "claude") {
+      if (claudeTranscript(f.tool)) {
         const rl = readline.createInterface({ input: fs.createReadStream(f.file, { encoding: "utf8" }), crlfDelay: Infinity });
         for await (const line of rl) {
           consider(line);

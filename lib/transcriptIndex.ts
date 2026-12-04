@@ -2,6 +2,7 @@ import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
 import readline from "readline";
+import { claudeTranscript } from "./sessionTools";
 
 /**
  * A word index of THIS machine's full session transcripts (rule 67): every word of every message, reply, tool call and
@@ -122,7 +123,7 @@ export async function transcriptIndexTick(): Promise<void> {
         for (const t of textsOfLine(line, f.tool)) for (const w of wordsOf(t.text)) if (words.size < MAX_WORDS) words.add(w);
       };
       try {
-        if (f.tool === "claude") {
+        if (claudeTranscript(f.tool)) {
           const rl = readline.createInterface({ input: fs.createReadStream(f.file, { encoding: "utf8" }), crlfDelay: Infinity });
           for await (const line of rl) take(line);
         } else for (const line of (await readCodexText(f.file)).split("\n")) take(line);

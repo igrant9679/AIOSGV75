@@ -3,7 +3,7 @@
  * prompt its run gets, when a schedule is due, and the starter templates.
  */
 
-export type AgentTool = "claude" | "codex" | "hermes" | "abacus";
+export type AgentTool = "claude" | "codex" | "hermes" | "abacus" | "glm";
 export interface AgentSchedule { freq: "hourly" | "daily" | "weekdays" | "weekly"; time: string; weekday?: number }
 export interface AgentRun { at: number; jobId?: string; host?: string; hostLabel?: string; status: "started" | "done" | "failed"; summary?: string; scheduled?: boolean; key?: string; /** machines already tried for this run (Auto placement moves on when one isn't signed in) */ tried?: string[]; note?: string }
 
@@ -56,7 +56,7 @@ export function cleanAgent(raw: any, prev?: FleetAgent, now = Date.now()): Fleet
   if (!name) throw new Error("Give the agent a name.");
   const task = clip(raw?.task, 4000);
   if (task.length < 8) throw new Error("Say what the agent's task is.");
-  const tool: AgentTool = ["claude", "codex", "hermes", "abacus"].includes(raw?.tool) ? raw.tool : "claude";
+  const tool: AgentTool = ["claude", "codex", "hermes", "abacus", "glm"].includes(raw?.tool) ? raw.tool : "claude";
   const s = raw?.schedule;
   const schedule: AgentSchedule | null = s && ["hourly", "daily", "weekdays", "weekly"].includes(s.freq) ? { freq: s.freq, time: hhmm(s.time), ...(s.freq === "weekly" ? { weekday: Math.min(6, Math.max(0, Number(s.weekday) || 0)) } : {}) } : null;
   return {
