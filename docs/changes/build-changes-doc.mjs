@@ -224,7 +224,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "Add your GLM Coding Plan key once and copy it to your machines", status: "to do", why: "GLM runs only where its key is. Daedalus can copy it for you over your home network, but the key itself has to come from you (and CommunityForce's machines need Fleet → Versions → Update first).", how: "On Legion7 (or any machine): Fleet → Agents & fallback → GLM Coding Plan key → paste the key from the Z.ai console → Save. Legion7 gives it to the other machines within a minute and to any that come on later. Then pick GLM in the Hub's Agent mode to try it." },
+  { item: "Add your GLM Coding Plan key once and copy it to your machines", status: "done", why: "Done 4 Dec: added on Legion7, which passed it to Raider18, WINAI5, Idris-2 and Sabine-1 within minutes (same fingerprint everywhere). A one-line test on Raider18 answered from GLM-5.4 in about 5 seconds. Area51 is off your home network, so it has no key yet; CommunityForce is separate.", how: "To use it: pick GLM in the Hub's Agent mode (or any tool picker). For Area51: add the key there, or let Legion7 hand it over next time Area51 is on your home network. For CommunityForce: add it on one of its machines." },
   { item: "Update Hermes where it is old, and make a Bot to try", status: "optional", why: "All LSI and CommunityForce machines run the Bots release (f533201, 4 Dec). Raider18 was updated to Hermes 0.23.6 on 4 Dec; WINAI5 has 0.21.3 and Area51 0.22.7. Bots are Hermes profiles; Raider18 has only the default one so far, so there is nothing to pick yet.", how: "Fleet → Setup → click the Hermes chip on a machine to update it. Then in a terminal there: hermes profile create <name> (or Hermes's Bot Mode). It appears as \"Hermes · <name> (Bot)\" within a minute or two." },
   { item: "Rename one of CommunityForce's two NUCBOX PCs", status: "done", why: "Done by 4 Dec: WIN-AI4 now reports its own computer name (WIN-AI4); WIN-AI3 keeps NUCBOX_M7_Ultra. Each writes its own status again.", how: "-" },
   { item: "Connect CommunityForce's machines (network added here)", status: "done", why: "Connected 30 Nov: WIN-AI3 (master) and WIN-06 report in; open it from the Network button.", how: "-" },
@@ -262,6 +262,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "4 Dec 2026", change: "3.62 fix: a GLM job's live key is glm:<id>, and Claude Code's Anthropic-priced cost estimate is not shown for GLM." },
   { date: "4 Dec 2026", change: "3.62: primary machine for shared keys = the Work home (Legion7): hands out the GLM key and the web front connection over the LAN by fingerprint, every 10 min and on change." },
   { date: "4 Dec 2026", change: "3.61: GLM key typed once and copied over the LAN only (POST /peer/glm-key, edit access, logged both ends); GLM chat model in Auto's pool unless switched off; GLM in the fallback order after Codex." },
   { date: "4 Dec 2026", change: "3.60: GLM (Claude Code) engine on the owner's Z.ai Coding Plan, in its own config folder (Claude's sign-in never sent); GLM preset GLM-5.4; question choices clickable in Sessions." },

@@ -1065,7 +1065,7 @@ function describeTool(name: string, input: Record<string, unknown> = {}): string
  * far and the tools used, saves them on the job about once a second (the UI and other
  * machines poll it), and picks out the final `result` event.
  */
-function streamParser(jobId: string) {
+function streamParser(jobId: string, tool: "claude" | "glm" = "claude") {
   let buf = "";
   let text = "";
   let liveKey = "";
@@ -1085,7 +1085,7 @@ function streamParser(jobId: string) {
   const onEvent = (e: { type?: string; message?: { content?: unknown }; [k: string]: unknown }) => {
     // the first event ("system" init) names the session: record it at once, while the run is still going
     if (!liveKey && typeof e.session_id === "string" && /^[\w.-]+$/.test(e.session_id)) {
-      liveKey = `claude:${e.session_id}`;
+      liveKey = `${tool}:${e.session_id}`;
       saving = saving.then(() => patchJob(jobId, { liveKey })).catch(() => {});
     }
     if (e.type === "assistant" && Array.isArray(e.message?.content)) {
@@ -1291,7 +1291,7 @@ async function runTool(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Partial
     if (job.denyTools?.length) args.push("--disallowedTools", job.denyTools.join(","));
     // a project run's worker starts without the owner's MCP servers (see `noMcp` in lib/runners.ts)
     if (job.isolated) args.push("--strict-mcp-config");
-    const live = streamParser(job.id);
+    const live = streamParser(job.id, job.tool === "glm" ? "glm" : "claude");
     const r = await runCli("claude", args, cwd, job.prompt, setPid, live.push, { MC_JOB_ID: job.id, ...glmEnvVars });
     live.end();
     await live.flush();
@@ -1305,7 +1305,8 @@ async function runTool(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Partial
         reply: j.result ?? live.text(),
         error: j.is_error ? j.result || (job.tool === "glm" ? "GLM reported an error" : "Claude reported an error") : undefined,
         resultKey: j.session_id ? `${job.tool}:${j.session_id}` : job.key,
-        costUsd: j.total_cost_usd,
+        // Claude Code prices a run at Anthropic's rates; on the flat GLM plan that figure means nothing
+        costUsd: job.tool === "glm" ? undefined : j.total_cost_usd,
         written: job.collect && live.written().length ? live.written() : undefined,
       });
     }
