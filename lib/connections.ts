@@ -214,6 +214,7 @@ export async function connectionsView(): Promise<Any> {
     ],
     machines: (snap.machines ?? []).map((m: Any) => ({ label: m.label, online: m.online, localModel: m.localModel, acpAgents: m.acpAgents })),
     subscriptions: readSubscriptions(),
+    keys: await import("./keyHome").then((m) => m.keysViewFromPrimary()).catch(() => null),
     accounts: accountsFrom(snap.machines ?? [], readAccountNames()),
     notReached: snap.notReachedOverLan ?? [],
   };

@@ -121,14 +121,20 @@ export interface KeyFingerprints {
   frontOptOut: boolean;
   /** model keys by endpoint (endpointId → key fingerprint); missing = a version that doesn't share model keys */
   models?: Record<string, string>;
+  /** the service's name per endpoint, for Connections (a model name, not secret) */
+  labels?: Record<string, string>;
 }
 
 export async function keyFingerprints(): Promise<KeyFingerprints> {
   const [{ glmKey, glmFingerprint }, { readFront }] = await Promise.all([import("./glm"), import("./webFront")]);
   const [g, f, reg] = await Promise.all([glmKey().catch(() => null), readFront().catch(() => null), readRegistry().catch(() => null)]);
   const models: Record<string, string> = {};
-  for (const l of endpoints(reg?.llms ?? [])) models[endpointId(l.baseUrl)] = keyFp(l.apiKey);
-  return { glm: g ? glmFingerprint(g) : null, front: f?.url && f.key ? fp(`${f.url}|${f.key}`, "front") : null, frontOptOut: Boolean(f?.optOut), models };
+  const labels: Record<string, string> = {};
+  for (const l of endpoints(reg?.llms ?? [])) {
+    models[endpointId(l.baseUrl)] = keyFp(l.apiKey);
+    labels[endpointId(l.baseUrl)] = l.name.slice(0, 40);
+  }
+  return { glm: g ? glmFingerprint(g) : null, front: f?.url && f.key ? fp(`${f.url}|${f.key}`, "front") : null, frontOptOut: Boolean(f?.optOut), models, labels };
 }
 
 export interface KeyHome {
@@ -149,6 +155,85 @@ export async function keyHome(): Promise<KeyHome | null> {
   if (!st?.master) return null;
   const n = (st.nodes as { host: string; label?: string }[]).find((x) => x.host === st.master);
   return { host: st.master, label: n?.label || st.master, isThis: st.master.toLowerCase() === me, as: "master" };
+}
+
+export type KeyCell = "same" | "different" | "missing" | "opted-out" | "unknown";
+export interface KeysView {
+  primary: { label: string; as: "work-home" | "master" } | null;
+  machines: { host: string; label: string; primary: boolean; lan: boolean; reports: boolean }[];
+  rows: { id: string; name: string; kind: "model" | "front"; cells: Record<string, KeyCell> }[];
+  /** the machine whose view this is (the primary's when it answered: "away" means away from the one handing keys out) */
+  seenFrom: string;
+}
+
+/** The table as the PRIMARY sees it (it is the one that must reach each machine); this machine's own view if it can't be asked. */
+export async function keysViewFromPrimary(): Promise<KeysView> {
+  const home = await keyHome().catch(() => null);
+  if (home && !home.isThis) {
+    try {
+      const { peerFetch } = await import("./peer");
+      const r = (await peerFetch(home.host, `/peer/talos-get?path=${encodeURIComponent("/api/connections?keys=1")}`, { timeoutMs: 15_000, force: true })) as { keys?: KeysView };
+      if (r?.keys?.rows) return r.keys;
+    } catch {
+      /* fall back to this machine's own view */
+    }
+  }
+  return keysView();
+}
+
+/**
+ * Connections → Shared keys, by machine (rule 75): which machine holds which key, compared by fingerprint with the
+ * primary's (or, where the primary has none, with the key most machines hold). Fingerprints never leave the server.
+ * A machine that doesn't report keys (older version, or no summary yet) is "unknown", never "missing".
+ */
+export async function keysView(): Promise<KeysView> {
+  const { readRemoteSessions } = await import("./sessionShare");
+  const { readConfig } = await import("./cluster");
+  const [home, mine, peers, cfg] = await Promise.all([keyHome().catch(() => null), keyFingerprints(), readRemoteSessions().catch(() => []), readConfig().catch(() => null)]);
+  const me = os.hostname();
+  const list = [
+    { host: me, label: cfg?.label || me, lan: true, keys: mine as KeyFingerprints | undefined },
+    ...peers.map((p) => ({ host: p.host, label: p.label || p.host, lan: p.via === "lan", keys: p.keys })),
+  ];
+  const isPrimary = (h: string) => !!home && home.host.toLowerCase() === h.toLowerCase();
+  list.sort((a, b) => Number(isPrimary(b.host)) - Number(isPrimary(a.host)) || a.label.localeCompare(b.label));
+  const names: Record<string, string> = {};
+  for (const m of list) for (const [id, n] of Object.entries(m.keys?.labels ?? {})) names[id] ??= n;
+  const ids = [...new Set(list.flatMap((m) => Object.keys(m.keys?.models ?? {})))];
+  const reference = (get: (k: KeyFingerprints) => string | null | undefined): string | null => {
+    const p = list.find((m) => isPrimary(m.host))?.keys;
+    const pv = p ? get(p) : null;
+    if (pv) return pv;
+    const counts = new Map<string, number>();
+    for (const m of list) {
+      const v = m.keys ? get(m.keys) : null;
+      if (v) counts.set(v, (counts.get(v) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  };
+  const rows: KeysView["rows"] = ids
+    .map((id) => {
+      const ref = reference((k) => k.models?.[id]);
+      const cells: Record<string, KeyCell> = {};
+      for (const m of list) {
+        const v = m.keys?.models ? m.keys.models[id] : undefined;
+        cells[m.host] = !m.keys?.models ? "unknown" : !v ? "missing" : v === ref ? "same" : "different";
+      }
+      return { id, name: names[id] || "Model", kind: "model" as const, cells };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+  if (list.some((m) => m.keys?.front)) {
+    const ref = reference((k) => k.front);
+    const cells: Record<string, KeyCell> = {};
+    for (const m of list) cells[m.host] = !m.keys ? "unknown" : m.keys.frontOptOut ? "opted-out" : !m.keys.front ? "missing" : m.keys.front === ref ? "same" : "different";
+    rows.push({ id: "front", name: "Web front connection", kind: "front", cells });
+  }
+  return {
+    primary: home ? { label: home.label, as: home.as } : null,
+    machines: list.map((m) => ({ host: m.host, label: m.label, primary: isPrimary(m.host), lan: m.lan, reports: !!m.keys?.models })),
+    rows,
+    seenFrom: cfg?.label || me,
+  };
 }
 
 const backoff = new Map<string, number>();

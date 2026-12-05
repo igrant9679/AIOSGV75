@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "4 December 2026",
-  version: "3.64",
+  version: "3.65",
 };
 
 const SUMMARY = [
@@ -50,6 +50,7 @@ const SECTIONS = [
   {
     title: "Your GLM Coding Plan in the fleet; answering questions from Daedalus (4 Dec)",
     items: [
+      { name: "Connections: shared keys, by machine", date: "4 Dec", what: "A new table on the Connections page: one row per service (each model key, plus the web front connection), one column per machine, as the primary machine sees it. Each cell says whether that machine has the primary's key, a different key, none yet, is away (the primary can't reach it on your home network right now) or isn't reporting (an older version). Keys are compared by fingerprint only; no key is ever shown. On the first look it showed that Raider18 and WINAI5 hold a different Grok key from Legion7's (set by hand earlier, kept on purpose) and that Area51 has none of the keys (it's away)." },
       { name: "Every model key is shared the same way (except Anthropic and OpenAI)", date: "4 Dec", what: "Add or change a key in Settings → Add LLM once, on any machine (DeepSeek, Grok, Gemini, OpenRouter, Kimi, Abacus RouteLLM, GLM, a custom endpoint…), and the network's primary machine passes it to the other machines, adding the model where it's missing with the same name and settings (including whether Auto may use it). Each network keeps its own keys. Anthropic and OpenAI keys are never shared: Claude and Codex run on your subscriptions. To be safe with keys you set up by hand earlier: a machine that already has a DIFFERENT key for a service keeps it, until you change that key on any machine; then the new one goes everywhere. Removing a model stays per machine. Same rules as before: home network only, machines must allow changes from your other machines, every copy logged on both ends." },
       { name: "A key added on any machine reaches all of them, CommunityForce included", date: "4 Dec", what: "CommunityForce has no Work home, so it had no primary machine and the GLM key you added there stayed on that one machine. Now a network without a Work home uses its master as the primary, and a machine that holds a GLM key the primary lacks gives it to the primary on its next pass (within 10 minutes); the primary then passes it to the rest. Same rules as before: home network only, edit access needed, logged on both ends." },
       { name: "Legion7 is the primary machine for shared keys", date: "4 Dec", what: "Your Work home, Legion7 (always on), now also keeps the keys the fleet shares: the GLM Coding Plan key and the web front connection. Every 10 minutes, and straight away when a key changes there, it gives them to each of your machines it can reach on your home network that is missing them or has an older one, so a machine that was off gets them when it comes back. Save the GLM key on any machine and it is first sent to Legion7, which passes it on. Only fingerprints are compared, never the keys; machines must allow changes from your other machines, and both ends log every copy. A machine you disconnected from the web front on purpose is left disconnected. CommunityForce stays separate: enter its key on one of its machines." },
@@ -266,6 +267,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "4 Dec 2026", change: "3.65: Connections → Shared keys, by machine (fingerprints compared on the server, as the primary sees it)." },
   { date: "4 Dec 2026", change: "3.64: every Settings model key shared by the primary (POST /peer/model-key), except Anthropic / OpenAI; baseline keys only fill gaps." },
   { date: "4 Dec 2026", change: "3.63: primary for shared keys falls back to the master where there is no Work home; a machine gives the primary a GLM key it lacks." },
   { date: "4 Dec 2026", change: "3.62 fix: a GLM job's live key is glm:<id>, and Claude Code's Anthropic-priced cost estimate is not shown for GLM." },

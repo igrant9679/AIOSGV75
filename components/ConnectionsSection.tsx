@@ -114,6 +114,56 @@ export default function ConnectionsSection() {
         </div>
       </div>
 
+      {v.keys && v.keys.rows.length > 0 && (
+        <div className="panel p-4">
+          <div className="flex flex-wrap items-baseline gap-3 pb-2">
+            <p className="text-[14px] font-semibold text-ink">Shared keys, by machine</p>
+            <span className="min-w-0 flex-1 text-[12px] text-ink-faint">
+              {v.keys.primary ? `${v.keys.primary.label} is the primary machine (${v.keys.primary.as === "master" ? "this network's master: it has no Work home" : "the Work home"}) and hands keys out over your home network. ` : "No primary machine yet: keys are copied only when you press Copy. "}
+              {v.keys.seenFrom && v.keys.primary && v.keys.seenFrom !== v.keys.primary.label ? `(Shown as ${v.keys.seenFrom} sees it: the primary couldn't be asked.) ` : ""}Compared by fingerprint only; a key's value never leaves its machine. Anthropic and OpenAI keys are never shared.
+            </span>
+            <Link href="/settings" className="text-[12px] text-ink-faint underline">Add a key in Settings</Link>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-[12px]">
+              <thead>
+                <tr className="text-ink-faint">
+                  <th className="py-1.5 pr-3 font-medium">Key</th>
+                  {v.keys.machines.map((m: Any) => (
+                    <th key={m.host} className="px-2 py-1.5 font-medium" title={m.lan ? undefined : "The primary can't reach it on your home network right now: it gets keys when it can."}>
+                      {m.label}
+                      {m.primary ? " ★" : ""}
+                      {m.lan ? "" : " (away)"}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {v.keys.rows.map((r: Any) => (
+                  <tr key={r.id} className="border-t border-line">
+                    <td className="py-2 pr-3 font-semibold text-ink">{r.name}</td>
+                    {v.keys.machines.map((m: Any) => {
+                      const c = r.cells[m.host] as string;
+                      return (
+                        <td key={m.host} className="px-2 py-2 text-ink-dim">
+                          <span className="flex items-center gap-1.5">
+                            {dot(c === "same" ? true : c === "different" ? "warn" : false)}
+                            {c === "same" ? (m.primary ? "primary's key" : "same key") : c === "different" ? "different key" : c === "missing" ? "none" : c === "opted-out" ? "disconnected on purpose" : "not reported"}
+                          </span>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="pt-2 text-[11px] text-ink-faint">
+            ★ primary. <b>none</b>: the primary gives it the key on its next pass (within 10 minutes) if that machine allows changes from your other machines. <b>different key</b>: kept on purpose until you change that key on any machine; then the new one goes everywhere. <b>not reported</b>: an older version, or no news from it yet. <b>away</b>: the primary can't reach it on your home network right now, so it gets keys when it can.
+          </p>
+        </div>
+      )}
+
       <div className="panel flex flex-col gap-2 p-4">
         <div className="flex flex-wrap items-baseline gap-3">
           <p className="text-[14px] font-semibold text-ink">Accounts</p>

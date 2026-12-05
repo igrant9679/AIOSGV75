@@ -995,7 +995,10 @@ pm: it works in Claude Code's
     PATCH) calls `modelKeySaved`: share now on the primary, else send it to the primary. data/key-share.json on the
     primary marks a key first seen there as a BASELINE: machines that already hold a different key for that service
     keep it (it may be on purpose); once the key changes on the primary it goes to every machine whose key differs.
-    Removing a model is not shared.
+    Removing a model is not shared. Connections shows the table (`keysView`: rows per endpoint + the web front, cells
+    same / different / missing / opted-out / unknown against the primary's fingerprint, else the most common one);
+    other machines ask the primary for it (`keysViewFromPrimary`, GET /api/connections?keys=1 through the peer read
+    door) because "away" must mean away from the machine that hands keys out. Summaries carry `keys.labels` (names).
 
 ## Dev cycle (production server auto-starts at login)
 
