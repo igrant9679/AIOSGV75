@@ -21,6 +21,7 @@ import { findCheck } from "./projectChecks";
 import { buildInfo, isSchedulerInstance, launchUpdate, readUpdateStatus, updateBlockers } from "./selfUpdate";
 import { isPaused } from "./fleetPause";
 import { applySetupAction, publishSetup, SETUP_ACTIONS, SETUP_NAME_RE, SLOW_SETUP_ACTIONS, type SetupAction } from "./machineSetup";
+import { createProject, isProjectFolder, GITHUB_REPO_RE, PROJECT_NAME_RE } from "./projectFolders";
 import { installSkill, type SkillPackage } from "./skillCopy";
 import { findAcpAgent } from "./acpAgents";
 import { findHermesBot } from "./hermesBots";
@@ -177,6 +178,10 @@ export interface SessionJob {
   noFallback?: boolean;
   /** it hit its plan's limit and another tool took over (lib/fallback.ts) */
   fellBack?: FellBack;
+  /** setup "project-new": the GitHub repository ("owner/name") to copy; unset = an empty project (rule 79) */
+  setupRepo?: string;
+  /** setup "project-new": the folder that was made, on the machine that made it */
+  madeFolder?: string;
 }
 
 export interface FellBack {
@@ -337,6 +342,7 @@ const resultOf = (job: SessionJob) => ({
   progress: job.progress,
   fellBack: job.fellBack,
   waitReason: job.waitReason,
+  madeFolder: job.madeFolder,
 });
 
 async function writeVaultResult(job: SessionJob): Promise<void> {
@@ -406,6 +412,8 @@ export interface StartInput {
   /** setup "skill-install": the packed skill, and whether a different one of that name may be replaced */
   skillPackage?: SkillPackage;
   replace?: boolean;
+  /** setup "project-new": "owner/name" on GitHub to copy (unset = an empty project) */
+  setupRepo?: string;
   /** tool "acp": the agent's id on the machine that runs it */
   agent?: string;
   /** tool "hermes": a Bot (profile) name on the machine that runs it */
@@ -527,7 +535,9 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
       const tool: SessionTool = asSessionTool(input.tool);
       const folder = input.folder ?? "";
       // only folders that sessions on that machine actually used (or its home folder) - never an arbitrary path
-      const known = folder === "~" || sessions.some((x) => x.host === host && (x.folder === folder || x.cwd === folder));
+      // ...or a project made from Daedalus on that machine (lib/projectFolders.ts, rule 79)
+      const made = host === me() ? isProjectFolder(folder) : Boolean(remote.find((r) => r.host === host)?.projects?.folders.includes(folder));
+      const known = folder === "~" || made || sessions.some((x) => x.host === host && (x.folder === folder || x.cwd === folder));
       if (!folder || !known) throw new Error("Pick a project that has a folder first.");
       job = { ...base, mode: "new", tool, host, hostLabel: labelOf(host), cwd: folder, project: input.project };
       if (tool === "acp") {
@@ -633,6 +643,13 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
       if (!input.setupAction || !SETUP_ACTIONS.includes(input.setupAction) || !input.setupTarget || !SETUP_NAME_RE.test(input.setupTarget)) throw new Error("Pick what to change.");
       if (input.setupAction === "skill-install" && input.skillPackage?.name !== input.setupTarget) throw new Error("Pick a skill to copy.");
       job = { ...base, access: "edit", mode: "setup", tool: "claude", host, hostLabel: labelOf(host), cwd: "", title: `${input.setupAction} ${input.setupTarget}`, setupAction: input.setupAction, setupTarget: input.setupTarget, replace: input.replace === true ? true : undefined };
+      if (input.setupAction === "project-new") {
+        // a NAME and, for a copy, "owner/repository": the folder is the target's own projects folder (rule 79)
+        if (!PROJECT_NAME_RE.test(input.setupTarget)) throw new Error("A project name is letters, digits, dots, dashes and underscores, starting with a letter or digit.");
+        if (input.setupRepo && !GITHUB_REPO_RE.test(input.setupRepo)) throw new Error("A repository is named owner/repository, as on github.com.");
+        if (host !== me() && !remote.find((r) => r.host === host)?.projects) throw new Error(`${labelOf(host)} runs an older version that can't make projects. Update it first (Fleet → Versions).`);
+        Object.assign(job, { title: `New project ${input.setupTarget}`, setupRepo: input.setupRepo || undefined, project: input.setupTarget });
+      }
       break;
     }
     case "local": {
@@ -755,7 +772,15 @@ async function finishSetup(job: SessionJob, pkg?: SkillPackage): Promise<Session
   if (!SLOW_SETUP_ACTIONS.includes(job.setupAction!)) return finishInline(job, async () => ({ status: "done", reply: await applySetup(job, pkg) }));
   const startedAt = Date.now();
   const running = (await patchJob(job.id, { status: "running", startedAt, serverPid: process.pid })) ?? { ...job, status: "running" as const, startedAt };
-  void finishInline({ ...job, startedAt }, async () => ({ status: "done", reply: await applySetup(job, pkg) }));
+  void finishInline({ ...job, startedAt }, async () => {
+    if (job.setupAction === "project-new") {
+      // rule 79: an empty project, or a copy of a GitHub repository, in THIS machine's projects folder
+      const made = await createProject({ name: job.setupTarget!, repo: job.setupRepo }, (await readConfig().catch(() => null))?.label || me());
+      void import("./sessionShare").then((m) => m.shareNow()).catch(() => {});
+      return { status: "done", reply: made.reply, madeFolder: made.folder, cwd: made.folder };
+    }
+    return { status: "done", reply: await applySetup(job, pkg) };
+  });
   return running;
 }
 
@@ -872,7 +897,7 @@ async function acceptRequestInner(r: SessionJob, via: "lan" | "vault", content?:
       break;
     }
     case "new": {
-      const ok = r.cwd === "~" || snap.sessions.some((x) => x.folder === r.cwd || x.cwd === r.cwd);
+      const ok = r.cwd === "~" || isProjectFolder(String(r.cwd ?? "")) || snap.sessions.some((x) => x.folder === r.cwd || x.cwd === r.cwd);
       if (!ok) throw new Error("That folder isn't one this machine's sessions use.");
       if (!job.prompt.trim()) throw new Error("Empty message.");
       job.cwd = r.cwd;
@@ -910,6 +935,10 @@ async function acceptRequestInner(r: SessionJob, via: "lan" | "vault", content?:
       if (!r.setupAction || !SETUP_ACTIONS.includes(r.setupAction) || typeof r.setupTarget !== "string" || !SETUP_NAME_RE.test(r.setupTarget)) throw new Error("bad setup change");
       if (r.setupAction === "skill-install" && (!r.skillPackage || r.skillPackage.name !== r.setupTarget)) throw new Error("bad skill copy");
       Object.assign(job, { setupAction: r.setupAction, setupTarget: r.setupTarget, title: `${r.setupAction} ${r.setupTarget}`, replace: r.replace === true ? true : undefined });
+      if (r.setupAction === "project-new") {
+        if (!PROJECT_NAME_RE.test(r.setupTarget) || (r.setupRepo !== undefined && (typeof r.setupRepo !== "string" || !GITHUB_REPO_RE.test(r.setupRepo)))) throw new Error("bad project request");
+        Object.assign(job, { title: `New project ${r.setupTarget}`, setupRepo: r.setupRepo, project: r.setupTarget });
+      }
       break;
     }
     case "local": {
@@ -1833,6 +1862,7 @@ async function collectOne(j: SessionJob): Promise<void> {
       progress: res.progress,
       fellBack: res.fellBack,
       waitReason: res.waitReason,
+      madeFolder: typeof res.madeFolder === "string" ? res.madeFolder : undefined,
     };
     // a pulled session waits in the vault: import it here
     if (j.mode === "export" && res.status === "done" && j.via === "vault") {

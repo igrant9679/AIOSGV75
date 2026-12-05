@@ -82,6 +82,8 @@ export interface SharedSessionsFile {
   sessionIndex?: number;
   /** passages in its meaning-search index (lib/semanticIndex.ts): machines without one ask it (rule 67) */
   semantic?: number;
+  /** its projects folder and the projects made in it from Daedalus (rule 79); missing = an older version that can't make one */
+  projects?: { root: string; folders: string[] };
 }
 
 /** A machine's local model as others see it: name, size, and whether it can be loaded there now. */
@@ -120,10 +122,11 @@ export interface RemoteMachine {
   hermesBots?: HermesBot[];
   localModel?: SharedLocalModel;
   keys?: KeyFingerprints;
+  projects?: { root: string; folders: string[] };
 }
 
 /** What this machine can do for the others beyond its version: hold messages, and its ACP agents (names only). */
-const capabilityFields = async () => ({ queue: QUEUE, sessionIndex: SESSION_INDEX, semantic: await import("./semanticIndex").then((m) => m.semanticStatus().passages).catch(() => 0), acpAgents: await acpAgentInfos().catch(() => [] as AcpAgentInfo[]), hermesBots: (() => { try { return hermesBots(); } catch { return [] as HermesBot[]; } })(), localModel: await sharedLocalModel().catch(() => undefined), keys: await import("./keyHome").then((m) => m.keyFingerprints()).catch(() => undefined) });
+const capabilityFields = async () => ({ queue: QUEUE, sessionIndex: SESSION_INDEX, semantic: await import("./semanticIndex").then((m) => m.semanticStatus().passages).catch(() => 0), acpAgents: await acpAgentInfos().catch(() => [] as AcpAgentInfo[]), hermesBots: (() => { try { return hermesBots(); } catch { return [] as HermesBot[]; } })(), localModel: await sharedLocalModel().catch(() => undefined), keys: await import("./keyHome").then((m) => m.keyFingerprints()).catch(() => undefined), projects: await import("./projectFolders").then((m) => m.sharedProjects()).catch(() => undefined) });
 
 /** The local model this machine runs for other machines' "local" jobs: its preferred one, if running. */
 async function sharedLocalModel(): Promise<SharedLocalModel | undefined> {
@@ -426,6 +429,7 @@ export async function mergeRemoteSessions(local: SessionSummary[]): Promise<Merg
         ? f.acpAgents.filter((a) => a && typeof a.id === "string" && ACP_AGENT_RE.test(a.id) && typeof a.label === "string").map((a) => ({ id: a.id, label: a.label.slice(0, 40) })).slice(0, 20)
         : undefined,
       hermesBots: cleanBots(f.hermesBots),
+      projects: f.projects && typeof f.projects.root === "string" && Array.isArray(f.projects.folders) ? { root: f.projects.root.slice(0, 300), folders: f.projects.folders.filter((p): p is string => typeof p === "string" && p.length < 400).slice(0, 300) } : undefined,
       localModel: f.localModel && typeof f.localModel.model === "string" && /^[\w.:/@-]{1,120}$/.test(f.localModel.model) ? { model: f.localModel.model, gb: typeof f.localModel.gb === "number" ? f.localModel.gb : undefined, fits: typeof f.localModel.fits === "boolean" ? f.localModel.fits : undefined } : undefined,
     });
     for (const raw of f.sessions) {

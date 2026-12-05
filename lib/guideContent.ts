@@ -800,6 +800,18 @@ The token is stored in the vault, so any machine that takes over as master can s
 **What LevelUp sees from here:** your Work items marked yours and the fleet's results waiting for review here, with their area, listed in LevelUp's Fleet panel under "Mission Control: waiting on you".`,
   },
   {
+    id: "coding",
+    title: "Coding from the browser — new projects, pictures, and what a session is doing",
+    keywords: "coding vibe code new project create app clone github repository template starter scaffold projects folder screenshots images pictures what claude sees thread unattended headless bare sign-in health",
+    body: `Everything a coding session needs can be done from Daedalus in a browser; nobody has to open the Claude app or a terminal on the machine that does the work.
+
+**New project** — **Projects → + New project**. Give it a name (letters, digits, dots, dashes, underscores), pick the machine, and choose where it starts: an **empty project** (a folder with git started), **a GitHub repository** (owner/repository or its github.com address, copied to that machine; a private one needs the GitHub CLI signed in there), or a **starter**: web app (Next.js), single-page app (Vite + React), API service (Node), Python service (FastAPI), simple website, or a command-line tool. A starter is not a download: it is the first message to the coding agent, which builds it on that machine, checks that it builds, and makes the first commit. Add what the app should do in your own words and the first session starts by itself, allowed to edit files in the new folder. Each machine keeps projects in its own **projects folder** (your user folder's Projects unless you change it on that machine); another machine makes a project only when it allows file edits from your other machines (Fleet → Sharing).
+
+**Pictures in a thread** — when Claude takes a screenshot, reads an image or you paste one, the thread shows it under that step; click to enlarge. While the session is working, **What it is looking at** above the thread shows its newest picture and changes as new ones arrive. This is what Claude saw, not a live view of that machine's screen. Pictures are read from the machine that has the session: here, or over your home network; they are not sent through the web front.
+
+**Health: Claude Code, unattended** — everything Daedalus runs by itself uses Claude Code without a window, on your subscription. Claude Code has said a future version will stop reading the sign-in for such runs by default. So each machine makes one tiny test call for every new Claude Code version; if it fails while the app says signed in, Health shows it (and alerts, if alerts are on) before the rest of the fleet updates.`,
+  },
+  {
     id: "work-tasks",
     title: "Work — the tasks your repositories mention, assigned to you or the fleet",
     keywords: "work tasks todo to-do next steps action items waiting on you issues assign assignee fleet teammate machine tool start review done dismissed board by project auto assign smart assign automatically repo tasks",

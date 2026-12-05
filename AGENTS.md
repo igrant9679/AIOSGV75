@@ -1014,6 +1014,43 @@ pm: it works in Claude Code's
     `winsec-sac-off` is per machine, behind a warning saying so, never in bulk. "Allow" never switches any
     protection off. Windows PowerShell 5.1 trap: Get-ChildItem on a MISSING folder with -Recurse searches its parent,
     so the script checks every folder first.
+77. **A thread shows the pictures Claude saw, read from the session file when the page shows them.** The owner asked
+    (2026-12-05) for "the various images and screenshots that are appearing in the claude window as it's doing its
+    work". A Claude transcript holds them as base64 blocks (a tool's result, or a message the owner pasted a picture
+    into). `claudeThread` (lib/sessionThread.ts) gives a tool / user entry `images`: REFERENCES only
+    ("<line>.<block>[.<part>]", where the picture sits in the file), so a thread stays small. GET
+    /api/hub/session-image?key=&ref=[&host=] reads one (`readThreadImage`: streams to that line, base64 image blocks
+    only, 12 MB cap, png/jpeg/webp/gif) from this machine, or from the machine that owns the session over the LAN
+    (GET /peer/image, the same gate as a thread). Nothing is copied, cached or put in the vault; a thread fetched
+    through the vault says how many pictures it has instead. The endpoint is in the web front's NEVER list
+    (megabytes a picture through the relay). UI: components/hub/ThreadImages.tsx (thumbnails under the tool row
+    even when it is closed, click to enlarge, and "What it is looking at": the newest picture of a session that is
+    working, above its thread). It shows what Claude SAW, not the machine's screen.
+78. **Prove once per Claude Code version that an unattended call still uses the sign-in.** Everything Daedalus runs
+    by itself is `claude -p` on the subscription. Claude Code's headless documentation (read 2026-12-05) says bare
+    mode, in which "OAuth and keychain are never read", "will become the default for `-p` in a future release".
+    The day an update does that, `claude auth status` still says signed in and every reply, agent, schedule and
+    note fails. Health's "Claude Code, unattended" check (`checkClaudeHeadless`, lib/health.ts) makes one tiny real
+    call (`claudeNoTools`, Haiku) per CLI version per machine, in the background, keeps the answer in
+    data/claude-headless.json, retries a failure after 6 hours, and records nothing for a plan limit or a
+    signed-out CLI (the login check covers that). It alerts like any failing check. When it fails for a sign-in
+    reason, the fix is in the CLI's own flags at that time (read `claude --help`; today `--bare` is opt-in and
+    Daedalus never passes it): do not guess a flag from memory.
+79. **A new project is a NAME in the machine's own projects folder; a template is a first message, not files.**
+    The owner's team should never need the Claude app or a terminal to start an app. Before, a session could only
+    start in a folder an earlier session had used. lib/projectFolders.ts: each machine has a projects folder
+    (data/project-folders.json `root`, default ~/Projects, changed at the machine only) and setup action
+    "project-new" (a slow setup job, so it travels, needs edit access from another machine and is logged like any
+    setup change) makes <root>/<name>: `git init -b main`, or a clone of "owner/repository" from github.com
+    (`gh repo clone` when the GitHub CLI is there, for private repositories; else git over https; prompts
+    disabled so it fails instead of waiting). A request names only the name and the repository (PROJECT_NAME_RE,
+    GITHUB_REPO_RE): never a path, URL or command, and the folder must not exist. The job ends with `madeFolder`.
+    Folders made this way count as places a session may start (`isProjectFolder`, checked on the requester from
+    the target's shared `projects` and again on the target). A machine without `projects` in its summary is an
+    older version and is refused before sending (rule 25). Templates (lib/projectTemplates.ts, client-safe) are
+    the first session's prompt: the agent builds the starter with that machine's own tools, non-interactively,
+    checks it and makes the first commit. UI: Projects → + New project (components/hub/NewProject.tsx);
+    /api/projects.
 
 ## Dev cycle (production server auto-starts at login)
 

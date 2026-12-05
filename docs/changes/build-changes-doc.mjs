@@ -36,8 +36,8 @@ const META = {
   title: "Mission Control: what changed this week",
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
-  updated: "4 December 2026",
-  version: "3.69",
+  updated: "5 December 2026",
+  version: "3.72",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Coding from the browser, for you and your assistants (5 Dec)",
+    intro: "You asked for Daedalus to be the place you and your assistants build and change apps, with nobody opening the Claude app or a terminal on any machine. These are the pieces, in the order they were built.",
+    items: [
+      { name: "New project, from the browser", date: "5 Dec", what: "**Projects → + New project**: a name, a machine, and a starting point: empty (a folder with git started), a copy of a GitHub repository, or a starter (web app, single-page app, API, Python service, website, command-line tool) that the coding agent builds, checks and commits. Describe the app in your own words and the first session starts by itself. Each machine keeps projects in its own projects folder (your user folder's Projects unless changed on that machine). Another machine makes one only when it allows file edits from your other machines." },
+      { name: "Health proves Claude still runs unattended", date: "5 Dec", what: "Claude Code has said a future version will, by default, stop using your sign-in for runs without a window, which is how Daedalus runs everything. Health now makes one tiny test call per machine for each new Claude Code version (**Claude Code, unattended**). If an update breaks it, you see it on the first machine, with what to do, before the others update." },
+      { name: "The pictures Claude sees, in the thread", date: "5 Dec", what: "Screenshots Claude takes, images it reads and pictures you paste now show in a session's thread under the step that produced them; click to enlarge. While a session is working, **What it is looking at** above the thread shows its newest picture. They are read from the machine that has the session (here or over your home network), never copied, and not sent through the web front. It is what Claude saw, not a live view of the machine's screen." },
+    ],
+  },
   {
     title: "Your GLM Coding Plan in the fleet; answering questions from Daedalus (4 Dec)",
     items: [
@@ -271,6 +280,9 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "5 Dec 2026", change: "3.72: New project (lib/projectFolders.ts, setup action project-new, /api/projects, Projects → + New project; rule 79)." },
+  { date: "5 Dec 2026", change: "3.71: Health check claude-headless: one unattended call per Claude Code version (rule 78)." },
+  { date: "5 Dec 2026", change: "3.70: Thread pictures (session-image endpoint, /peer/image, ThreadImages.tsx; rule 77)." },
   { date: "5 Dec 2026", change: "3.69: winsec published right after each check; capped counts shown with +." },
   { date: "5 Dec 2026", change: "3.68: Fleet → Setup Windows line (lib/windowsSecurity.ts, setup winsec, actions winsec-allow / winsec-sac-off; script -ReportOnly/-Quiet/-SacOff)." },
   { date: "5 Dec 2026", change: "3.67: a sent update whose answer never came back expires (target rebuilt since, or 45 min) instead of blocking new ones." },

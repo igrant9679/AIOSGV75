@@ -13,6 +13,7 @@ import { useSort, type SortOption } from "./SortControl";
 import { SESSION_SORTS } from "./sorts";
 import { NewSessionPanel, SessionDetail, SmallButton, machineInfo, sessionsPost, useSessionJobs } from "./SessionPanel";
 import { BulkBar, FleetSearch, useSessionFilter } from "./ProjectTools";
+import { NewProjectPanel } from "./NewProject";
 import { Sparkbars, perWeek } from "./Charts";
 import { ASK_LABEL } from "@/lib/needsYouRules";
 import type { EventsView, NeedsItem } from "@/lib/sessionEvents";
@@ -157,6 +158,7 @@ export default function ProjectsSection() {
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [showHidden, setShowHidden] = useState(false);
   const [composing, setComposing] = useState(false);
+  const [newProject, setNewProject] = useState(false);
   const [projMsg, setProjMsg] = useState<string | null>(null);
   const { jobs, reloadJobs } = useSessionJobs();
   const projectSort = useSort<ProjectGroup>("projects", PROJECT_SORTS);
@@ -341,9 +343,19 @@ export default function ProjectsSection() {
         {sf.bar}
         <BulkBar keys={[...picked]} projectNames={projects.map((p) => p.name).filter((n) => n !== "Unsorted")} onDone={reload} onClear={() => setPicked(new Set())} />
       </div>
+      {newProject && <NewProjectPanel hub={hub} jobs={jobs} reloadJobs={reloadJobs} onOpenSession={openSession} onClose={() => setNewProject(false)} />}
       <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
         <Panel title={`Projects · ${projects.length}`} right={projectSort.control}>
           <div className="flex flex-col gap-2 border-b border-line p-3">
+            <button
+              type="button"
+              onClick={() => setNewProject((v) => !v)}
+              title="Make a new project on any machine: empty, a copy of a GitHub repository, or a starter the coding agent builds"
+              className="cursor-pointer rounded-lg px-3 py-1.5 font-mono text-[11px] font-semibold transition-opacity hover:opacity-90"
+              style={{ background: "var(--page-accent)", color: "var(--color-bg, #0b0d12)" }}
+            >
+              {newProject ? "Close new project" : "+ New project"}
+            </button>
             <button
               type="button"
               onClick={groupWithAi}
