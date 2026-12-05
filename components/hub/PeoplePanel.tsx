@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
-import { ROLE_LABEL, type Person, type Role } from "@/lib/peopleRules";
+import { ROLE_LABEL, WORK_HOME, pageShown, type Person, type Role } from "@/lib/peopleRules";
 import Panel from "../ui/Panel";
 import { SmallButton } from "./SessionPanel";
 
@@ -19,15 +21,53 @@ interface View {
 }
 
 /** Who is signed in to this browser (the owner unless a person's passkey signed in, or this machine is set to someone). */
+let meAsked: Promise<View["me"] | null> | null = null;
+let meKnown: View["me"] | null = null;
 export function useMe(): View["me"] | null {
-  const [me, setMe] = useState<View["me"] | null>(null);
+  const [me, setMe] = useState<View["me"] | null>(meKnown);
   useEffect(() => {
-    fetch("/api/people?me=1")
+    let on = true;
+    // one request per page load, shared by the menu, the top bar, the page gate and the page itself
+    meAsked ??= fetch("/api/people?me=1")
       .then((r) => (r.ok ? (r.json() as Promise<{ me: View["me"] }>) : null))
-      .then((v) => v && setMe(v.me))
-      .catch(() => {});
+      .then((v) => (meKnown = v?.me ?? null))
+      .catch(() => {
+        meAsked = null; // a failed ask is tried again by the next part that needs it
+        return null;
+      });
+    void meAsked.then((m) => on && m && setMe(m));
+    return () => {
+      on = false;
+    };
   }, []);
   return me;
+}
+
+/**
+ * A member or viewer who opens a page that isn't theirs: the start page takes them to Projects, any other
+ * says whose it is. Tidiness, not protection (rule 84): the machine decides what they may change.
+ */
+export function PersonGate({ children }: { children: React.ReactNode }) {
+  const me = useMe();
+  const pathname = usePathname();
+  const router = useRouter();
+  const stray = Boolean(me && me.role !== "owner" && !pageShown(me.role, pathname));
+  useEffect(() => {
+    if (stray && pathname === "/") router.replace(WORK_HOME);
+  }, [stray, pathname, router]);
+  if (!stray) return <>{children}</>;
+  if (pathname === "/") return null;
+  return (
+    <div className="panel mx-auto mt-6 flex max-w-xl flex-col items-start gap-3 p-6">
+      <p className="text-[16px] font-semibold text-ink">This page is the owner&apos;s</p>
+      <p className="text-[13px] text-ink-dim">
+        You are signed in as {me?.name} ({me ? ROLE_LABEL[me.role].toLowerCase() : ""}). Settings, machines, keys and the fleet&apos;s own controls are the owner&apos;s; your pages are the work: Projects, Workbench, Inbox, Work, Sessions and the Board.
+      </p>
+      <Link href={WORK_HOME} className="rounded-lg px-3.5 py-1.5 text-[13px] font-semibold text-white" style={{ background: "var(--ac-violet)" }}>
+        Go to Projects
+      </Link>
+    </div>
+  );
 }
 
 /** A small "who you are" tag for people who aren't the owner. */
@@ -35,7 +75,7 @@ export function MeBadge() {
   const me = useMe();
   if (!me || me.role === "owner") return null;
   return (
-    <span className="shrink-0 rounded-md border border-line px-1.5 py-0.5 font-mono text-[10px] text-ink-dim" title={me.role === "viewer" ? "You can look but not change anything." : "You can do the work (sessions, projects, the Workbench); settings and whole-fleet controls are the owner's."}>
+    <span className="studio-me min-w-0 truncate rounded-md border border-line px-1.5 py-0.5 font-mono text-[10px] text-ink-dim" title={me.role === "viewer" ? "You can look but not change anything." : "You can do the work (sessions, projects, the Workbench); settings and whole-fleet controls are the owner's."}>
       {me.name} · {ROLE_LABEL[me.role].toLowerCase()}
     </span>
   );

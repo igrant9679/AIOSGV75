@@ -68,4 +68,18 @@ assert.equal(cleanPerson({ id: "Bad Id", name: "X" }), null);
 assert.equal(cleanPerson({ id: "dana", name: "<b>Dana</b>\nLee", role: "weird" }).role, "member");
 assert.ok(!cleanPerson({ id: "dana", name: "<b>Dana</b>\nLee" }).name.includes("<"));
 console.log("ok - names are cleaned, 'owner' can't be taken");
+// a member's menu is the work; the owner's is everything
+const { pageShown, WORK_HOME } = await import("../lib/peopleRules.ts");
+for (const p of ["/projects", "/workbench", "/workbench?folder=x", "/inbox", "/inbox#brief", "/work", "/sessions", "/city", "/flow", "/tools", "/github", "/guide"]) {
+  assert.ok(pageShown("member", p), p);
+  assert.ok(pageShown("viewer", p), p);
+}
+for (const p of ["/", "/fleet", "/settings", "/environments", "/connections", "/modules", "/claude", "/agent/grok", "/schedule", "/workbenchx", "/appearance", "/jarvis"]) {
+  assert.ok(!pageShown("member", p), p);
+  assert.ok(!pageShown("viewer", p), p);
+  assert.ok(pageShown("owner", p), p);
+}
+assert.ok(pageShown(undefined, "/fleet"), "until we know who it is, nothing is hidden (the owner is the usual case)");
+assert.ok(pageShown("member", WORK_HOME));
+console.log("ok - a member's and a viewer's menu is the work pages");
 console.log("\nall people tests passed");

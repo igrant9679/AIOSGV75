@@ -12,6 +12,8 @@ import StatusOrb from "./ui/StatusOrb";
 import Avatar, { type AvatarKind } from "./Avatar";
 import { useLook } from "./useLook";
 import { useModules } from "./useModules";
+import { useMe } from "./hub/PeoplePanel";
+import { WORK_HOME, WORK_PAGES, pageShown } from "@/lib/peopleRules";
 import Emblem from "./Emblem";
 import { APP_NAME, APP_SUBTITLE } from "./useNetSettings";
 import { arrangeGroup, arrangeGroups } from "@/lib/lookCustom";
@@ -104,6 +106,9 @@ export default function Sidebar() {
   // fixed on every machine and network (rule 71)
   const brandName = APP_NAME;
   const { hidden: moduleHidden } = useModules();
+  // a member or viewer sees the work pages only (rule 84)
+  const me = useMe();
+  const guest = Boolean(me && me.role !== "owner");
   const { look } = useLook();
   const menu = look.menu;
   const pathname = usePathname();
@@ -202,7 +207,7 @@ export default function Sidebar() {
   const groupLabel: Record<string, string> = { brain: "Second brain", agents: "Agents", workspace: "Workspace", setup: "Settings & help" };
   const items = (
     <>
-      <Link href="/" className="sb-brand items-center gap-2.5 px-2 pb-2 pt-1">
+      <Link href={guest ? WORK_HOME : "/"} className="sb-brand items-center gap-2.5 px-2 pb-2 pt-1">
         <Emblem size={46} />
         <span className="min-w-0">
           <span className="block truncate text-[14px] font-bold leading-tight text-ink">{brandName}</span>
@@ -210,14 +215,16 @@ export default function Sidebar() {
           <span className="block truncate text-[10px] leading-tight text-ink-faint">{system?.hostname ?? ""}</span>
         </span>
       </Link>
-      <NetworkSwitcher />
+      {!guest && <NetworkSwitcher />}
       {arrangeGroups(["brain", "agents", "workspace", "setup"], menu).map((gid, gi) => {
         // pages of a module that is switched off leave the menu (rule 53)
-        const list = arrangeGroup(gid, groupItems[gid], visibleMenu).filter((it) => !moduleHidden.has(it.href));
-        if (!list.length && gid !== "agents") return null;
+        const shownItems = arrangeGroup(gid, groupItems[gid], visibleMenu).filter((it) => !moduleHidden.has(it.href) && pageShown(me?.role, it.href));
+        // an assistant's menu reads in the order of the work: Projects, Workbench, Inbox, …
+        const list = guest ? [...shownItems].sort((x, y) => WORK_PAGES.indexOf(x.href) - WORK_PAGES.indexOf(y.href)) : shownItems;
+        if (!list.length && (gid !== "agents" || guest)) return null;
         return (
           <div key={gid} className="contents">
-            <span className={`sb-section panel-title px-2 pb-2 ${gi === 0 ? "pt-1" : "pt-4"}`}>{menu?.groupLabels?.[gid] || groupLabel[gid]}</span>
+            <span className={`sb-section panel-title px-2 pb-2 ${gi === 0 ? "pt-1" : "pt-4"}`}>{guest ? (gid === "brain" ? "Your work" : gid === "setup" ? "Help" : groupLabel[gid]) : menu?.groupLabels?.[gid] || groupLabel[gid]}</span>
             {list.map((item) => renderItem(item))}
             {gid === "agents" && (
               <Link

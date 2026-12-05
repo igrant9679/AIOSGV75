@@ -88,6 +88,16 @@ export function describeCode(op: string, b: CodeBody): string {
 
 const HOST_RE = /^[\w.-]{1,64}$/;
 
+/** A machine that doesn't know /peer/code runs a version from before the Workbench: say that, not "unknown peer endpoint". */
+async function askPeer<T>(host: string, ask: () => Promise<T>): Promise<T> {
+  try {
+    return await ask();
+  } catch (e) {
+    if (/unknown peer endpoint/i.test((e as Error).message)) throw new Error(`${host} runs an older version of Daedalus that has no Workbench. Update it first (Fleet → Versions).`);
+    throw e;
+  }
+}
+
 /** Run an op here, or on the machine named. */
 export async function codeCall(host: unknown, op: string, b: CodeBody): Promise<unknown> {
   const here = !host || host === os.hostname();
@@ -96,7 +106,7 @@ export async function codeCall(host: unknown, op: string, b: CodeBody): Promise<
     if (here) return codeRead(op, b);
     const { peerFetch } = await import("./peer");
     const q = new URLSearchParams({ op, folder: String(b.folder ?? ""), ...(typeof b.path === "string" ? { path: b.path } : {}), ...(typeof b.base === "string" ? { base: b.base } : {}) });
-    return peerFetch(host as string, `/peer/code?${q}`, { timeoutMs: 45_000, force: true });
+    return askPeer(host as string, () => peerFetch(host as string, `/peer/code?${q}`, { timeoutMs: 45_000, force: true }));
   }
   if (!isWriteOp(op)) throw new Error("unknown action");
   if (here) return codeWrite(op, b);
@@ -105,7 +115,7 @@ export async function codeCall(host: unknown, op: string, b: CodeBody): Promise<
   const rid = `code-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const entry = { id: rid, dir: "out" as const, host: host as string, hostLabel: host as string, from: os.hostname(), fromLabel: cfg?.label || os.hostname(), kind: "code" as const, via: "lan" as const, what: describeCode(op, b) };
   try {
-    const r = await peerFetch(host as string, "/peer/code", { body: { ...b, op, rid }, timeoutMs: 200_000, force: true });
+    const r = await askPeer(host as string, () => peerFetch(host as string, "/peer/code", { body: { ...b, op, rid }, timeoutMs: 200_000, force: true }));
     await logRemote({ ...entry, outcome: "sent" }).catch(() => {});
     return r;
   } catch (e) {

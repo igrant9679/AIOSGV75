@@ -42,7 +42,9 @@ export function NewProjectPanel({ hub, jobs, reloadJobs, onOpenSession, onClose 
   const [error, setError] = useState<string | null>(null);
   const [makeId, setMakeId] = useState<string | null>(null);
   const [firstId, setFirstId] = useState<string | null>(null);
-  const [pending, setPending] = useState<{ prompt: string; choice: string; name: string } | null>(null);
+  const [pending, setPending] = useState<{ prompt: string; choice: string; name: string; auto: boolean } | null>(null);
+  // a starting point is built by installing and running things: without this the first session stops at its first command
+  const [runCmds, setRunCmds] = useState(true);
   const [rootDraft, setRootDraft] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -75,7 +77,7 @@ export function NewProjectPanel({ hub, jobs, reloadJobs, onOpenSession, onClose 
     setPending(null);
     void (async () => {
       const { tool, agent, bot } = parseToolChoice(p.choice);
-      const r = await sessionsPost({ action: "new", host: make.host, folder: make.madeFolder, tool, agent, bot, prompt: p.prompt, access: "edit", project: p.name, collect: false });
+      const r = await sessionsPost({ action: "new", host: make.host, folder: make.madeFolder, tool, agent, bot, prompt: p.prompt, access: "edit", permit: p.auto ? "auto" : undefined, project: p.name, collect: false });
       if (r.error) setError(`The project was made, but its first session didn't start: ${r.error}`);
       else if (r.job) setFirstId(r.job.id);
       reloadJobs();
@@ -93,7 +95,7 @@ export function NewProjectPanel({ hub, jobs, reloadJobs, onOpenSession, onClose 
       const b = (await r.json()) as { job?: SessionJob; error?: string };
       if (!r.ok || !b.job) return setError(b.error ?? `HTTP ${r.status}`);
       const prompt = start === "clone" ? (describe.trim() ? describe.trim() : null) : starterPrompt(n, template?.id, describe);
-      setPending(prompt ? { prompt, choice, name: n } : null);
+      setPending(prompt ? { prompt, choice, name: n, auto: runCmds } : null);
       setFirstId(null);
       setMakeId(b.job.id);
       reloadJobs();
@@ -213,6 +215,12 @@ export function NewProjectPanel({ hub, jobs, reloadJobs, onOpenSession, onClose 
             ))}
           </select>
           <span className="text-[10.5px] text-ink-faint">{start === "clone" && describe.trim() ? "The first session starts when the copy is done, allowed to edit files there." : "The first session starts by itself, allowed to edit files in the new folder."}</span>
+          <label className="flex w-full cursor-pointer items-start gap-2 text-[11px] text-ink-dim">
+            <input type="checkbox" className="mt-0.5" checked={runCmds} onChange={(e) => setRunCmds(e.target.checked)} />
+            <span>
+              Let it install and run commands by itself (needed to set up most starting points). Off: it only edits files, and each command waits for your approval in the Inbox. A machine that doesn&apos;t allow commands keeps it to file edits either way.
+            </span>
+          </label>
         </div>
       )}
 

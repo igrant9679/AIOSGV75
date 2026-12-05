@@ -931,9 +931,16 @@ body {
 .sb-net { display: none; }
 /* top bar */
 .studio-bar { align-items: center; gap: 0.75rem; padding: 0.7rem 0; position: sticky; top: 0; z-index: 30; background: color-mix(in srgb, var(--surface-void) 88%, transparent); backdrop-filter: blur(8px); margin-bottom: 0.5rem; }
-.studio-search { display: flex; align-items: center; gap: 0.5rem; height: 2.1rem; padding: 0 0.7rem; min-width: min(22rem, 40vw); border: 1px solid var(--tone-line); border-radius: 10px; background: var(--surface-panel); color: var(--color-ink-faint); font-size: 13px; cursor: pointer; }
+.studio-search { display: flex; align-items: center; gap: 0.5rem; height: 2.1rem; padding: 0 0.7rem; flex: 0 100 22rem; min-width: 7rem; border: 1px solid var(--tone-line); border-radius: 10px; background: var(--surface-panel); color: var(--color-ink-faint); font-size: 13px; cursor: pointer; }
 .studio-search:hover { border-color: var(--tone-line-bright); color: var(--color-ink-dim); }
-.studio-kbd { margin-left: auto; font-family: var(--font-mono); font-size: 10px; padding: 1px 5px; border: 1px solid var(--tone-line); border-radius: 5px; }
+/* the search box is the part of the bar that gives way: at 800-1100px wide the bar used to run 100px past the page */
+.studio-search-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio-bar > :not(.studio-search):not(.flex-1):not(.studio-me) { flex-shrink: 0; }
+@media (max-width: 1023px) { .studio-seg-text, .studio-kbd { display: none; } }
+/* .studio-chip sets display, which beats Tailwind's `hidden`: the engines chip is shown by this rule alone */
+.studio-bar .studio-engines { display: none; }
+@media (min-width: 1280px) { .studio-bar .studio-engines { display: inline-flex; } }
+.studio-kbd { margin-left: auto; flex-shrink: 0; font-family: var(--font-mono); font-size: 10px; padding: 1px 5px; border: 1px solid var(--tone-line); border-radius: 5px; }
 .studio-seg { display: inline-flex; padding: 2px; border: 1px solid var(--tone-line); border-radius: 10px; background: var(--surface-panel); }
 .studio-seg button { display: inline-flex; align-items: center; gap: 0.35rem; height: 1.7rem; padding: 0 0.6rem; border-radius: 8px; font-size: 12px; color: var(--color-ink-dim); cursor: pointer; }
 .studio-seg button[aria-pressed="true"] { background: var(--surface-panel-2); color: var(--color-ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--tone-line); }

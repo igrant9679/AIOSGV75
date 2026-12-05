@@ -33,6 +33,19 @@ export const ROLE_WHAT: Record<Role, string> = {
   viewer: "Reading only: nothing can be started or changed.",
 };
 
+/**
+ * The pages a member or viewer is shown: the work. Everything else is the owner's and leaves their menu.
+ * This is tidiness, not protection: what they may CHANGE is `roleAllows`, enforced on the machine.
+ */
+export const WORK_PAGES = ["/projects", "/workbench", "/inbox", "/work", "/sessions", "/city", "/flow", "/tools", "/github", "/guide"];
+/** Where a member or viewer starts. */
+export const WORK_HOME = "/projects";
+export function pageShown(role: Role | undefined, href: string): boolean {
+  if (!role || role === "owner") return true;
+  const p = href.split(/[?#]/)[0];
+  return WORK_PAGES.some((w) => p === w || p.startsWith(`${w}/`));
+}
+
 /** An id from a name: "Dana Lee" → "dana-lee". */
 export function personId(name: string): string {
   return name

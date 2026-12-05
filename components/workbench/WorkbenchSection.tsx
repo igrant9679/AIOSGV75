@@ -61,6 +61,9 @@ export default function WorkbenchSection() {
   const [discardAsk, setDiscardAsk] = useState<string | null>(null);
   const [checks, setChecks] = useState<ChecksView | null>(null);
   const fromUrl = useRef<{ folder?: string; host?: string; session?: string } | null>(null);
+  // folders that turned out to be deleted (their sessions still list them), and whether the page chose the place itself
+  const [gone, setGone] = useState<Set<string>>(() => new Set());
+  const autoPick = useRef(false);
 
   // /workbench?folder=&host=&session=
   useEffect(() => {
@@ -90,8 +93,8 @@ export default function WorkbenchSection() {
     for (const s of hub.sessions) if (!s.indexing && !s.hidden) add(s.host, s.cwd, s.updatedAt, true);
     for (const f of projects?.folders ?? []) add(hub.host, f.path, 0, false);
     for (const m of projects?.machines ?? []) for (const f of m.folders) add(m.host, f, 0, false);
-    return [...map.values()].sort((a, b) => b.at - a.at);
-  }, [hub, projects]);
+    return [...map.values()].filter((p) => !gone.has(`${p.host}|${norm(p.folder)}`)).sort((a, b) => b.at - a.at);
+  }, [hub, projects, gone]);
 
   // first choice: the address, else the session named in it, else the last place used here, else the newest
   useEffect(() => {
@@ -102,11 +105,15 @@ export default function WorkbenchSection() {
     if (u?.folder) return setSel({ host: u.host || hub.host, folder: u.folder });
     try {
       const saved = JSON.parse(localStorage.getItem(PLACE_KEY) ?? "null") as { host: string; folder: string } | null;
-      if (saved && places.some((p) => p.host === saved.host && norm(p.folder) === norm(saved.folder))) return setSel(saved);
+      if (saved && places.some((p) => p.host === saved.host && norm(p.folder) === norm(saved.folder))) {
+        autoPick.current = true;
+        return setSel(saved);
+      }
     } catch {
       /* private window */
     }
     const first = places.find((p) => p.local) ?? places[0];
+    autoPick.current = true;
     setSel({ host: first.host, folder: first.folder });
   }, [hub, places, sel]);
 
@@ -119,6 +126,7 @@ export default function WorkbenchSection() {
   const pk = place ? placeKey(place) : "";
 
   const pick = (host: string, folder: string) => {
+    autoPick.current = false;
     setSel({ host, folder });
     setOpenKey(null);
     setWantNew(false);
@@ -163,7 +171,24 @@ export default function WorkbenchSection() {
       setStatus(await codeGet<CodeStatus>("status", place));
       setStatusErr(null);
     } catch (e) {
-      setStatusErr((e as Error).message);
+      const msg = (e as Error).message;
+      // a deleted folder leaves the list; when the page chose it itself (the last place used here), it moves on
+      // to the next project instead of opening on an error. A link or a pick of yours keeps the message.
+      if (/doesn't exist on this machine any more/.test(msg)) {
+        setGone((g) => new Set(g).add(`${place.host}|${norm(place.folder)}`));
+        try {
+          const saved = JSON.parse(localStorage.getItem(PLACE_KEY) ?? "null") as { host: string; folder: string } | null;
+          if (saved && saved.host === place.host && norm(saved.folder) === norm(place.folder)) localStorage.removeItem(PLACE_KEY);
+        } catch {
+          /* private window */
+        }
+        if (autoPick.current) {
+          fromUrl.current = null;
+          setOpenKey(null);
+          return setSel(null);
+        }
+      }
+      setStatusErr(msg);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pk]);

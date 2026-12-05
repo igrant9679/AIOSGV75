@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import { useMission } from "./store";
+import { useMe } from "./hub/PeoplePanel";
+import { pageShown } from "@/lib/peopleRules";
 
 /**
  * ⌘K / Ctrl+K command palette: fuzzy jump to any page or agent.
@@ -68,6 +70,7 @@ const PAGES: Command[] = [
 export default function CommandPalette() {
   const router = useRouter();
   const { registry, agents } = useMission();
+  const me = useMe();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
@@ -87,17 +90,19 @@ export default function CommandPalette() {
 
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return commands;
+    // a member or viewer is offered their own pages only (rule 84)
+    const shown = commands.filter((c) => !c.href || pageShown(me?.role, c.href));
+    if (!q) return shown;
     // fuzzy-ish: every query char must appear in order
     const fuzzy = (text: string) => {
       let i = 0;
       for (const ch of text.toLowerCase()) if (ch === q[i]) i++;
       return i === q.length;
     };
-    return commands
+    return shown
       .filter((c) => c.label.toLowerCase().includes(q) || c.hint.toLowerCase().includes(q) || fuzzy(c.label))
       .sort((a, b) => Number(b.label.toLowerCase().startsWith(q)) - Number(a.label.toLowerCase().startsWith(q)));
-  }, [commands, query]);
+  }, [commands, query, me?.role]);
 
   const go = useCallback(
     (cmd: Command | undefined) => {

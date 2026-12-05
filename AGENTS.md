@@ -1105,6 +1105,12 @@ pm: it works in Claude Code's
     and would break large uploads fleet-wide, so roles are enforced for sign-ins through the front and in routes
     that call `actorOf`; "who uses this machine's own screen" only names the work and cannot restrain someone
     at the PC (the UI says so; it is set before the owner check so the owner can't be locked out).
+    A member or viewer is SHOWN only the work (`pageShown`, WORK_PAGES in lib/peopleRules.ts: Projects, Workbench,
+    Inbox, Work, Sessions, Board, Flow, Tools, GitHub, Guide): the menu and the command palette list those, "/"
+    takes them to Projects, the network switcher is hidden, and any other page shows "This page is the owner's"
+    (`PersonGate` in components/hub/PeoplePanel.tsx, around ModuleGate in Shell). That is tidiness, never the
+    protection: `roleAllows` on the machine is. `useMe` shares one /api/people?me=1 request per page load; until
+    it answers nothing is hidden, because the owner is the usual case.
     Tests: scripts/test-people.mjs, scripts/test-front-envs.mjs.
 85. **The terminal runs the owner's commands on the machine in front of them, and nowhere else.** lib/terminal.ts,
     /api/terminal, the Workbench's Terminal and Preview tabs. It is the most direct power in the app, so: this

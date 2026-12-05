@@ -72,7 +72,7 @@ export default function TopBar() {
           <b>{waiting}</b> waiting on you
         </Link>
       )}
-      <span className="studio-chip studio-engines hidden lg:inline-flex" title={engines.map((e) => `${e.name}: ${e.ok ? "ready" : "not available here"}`).join(" · ")}>
+      <span className="studio-chip studio-engines" title={engines.map((e) => `${e.name}: ${e.ok ? "ready" : "not available here"}`).join(" · ")}>
         <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: ready ? "var(--ac-lime)" : "var(--ac-rose)" }} />
         {ready} of {engines.length} engines ready here
       </span>
