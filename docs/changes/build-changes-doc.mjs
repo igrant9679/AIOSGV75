@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "5 December 2026",
-  version: "3.79",
+  version: "3.80",
 };
 
 const SUMMARY = [
@@ -292,6 +292,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "5 Dec 2026", change: "3.80: removed watchdog.vbs, unused since 8 Nov: security software on WIN-04 had deleted it, which made that copy of the app read as locally changed." },
   { date: "5 Dec 2026", change: "3.79: Inbox (/inbox, /api/inbox, lib/inboxRules.ts), Web Push with Node's crypto (lib/push.ts, lib/pushCrypto.ts, public/inbox-sw.js, app/manifest.ts), missed approvals (lib/permissions.ts revive / forget); rule 86." },
   { date: "5 Dec 2026", change: "3.78: Terminal and Preview (lib/terminal.ts, /api/terminal, Workbench tabs; this machine only, never the web front); rule 85." },
   { date: "5 Dec 2026", change: "3.77: People (lib/people.ts, /api/people, person-bound passkeys on the front, roles in the relay); rule 84." },
