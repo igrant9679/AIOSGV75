@@ -67,6 +67,8 @@ export interface MachineSetup {
   hooks: Record<string, number>;
   claudeMd?: { bytes: number; hash: string };
   codexAgentsMd?: { bytes: number; hash: string };
+  /** Windows Security as it affects Claude (rule 76, lib/windowsSecurity.ts): states and blocked file names only */
+  winsec?: { at: number; sac: 0 | 1 | 2 | null; cfa: number | null; blocks: number; blocked: { file: string; count: number; lastAt?: number }[]; hints: string[] };
 }
 
 const HOME = os.homedir();
@@ -237,6 +239,10 @@ export async function collectSetup(forceClis = false): Promise<MachineSetup> {
     hooks: Object.fromEntries(Object.entries(settings?.hooks ?? {}).map(([k, v]) => [k, Array.isArray(v) ? v.length : 0])),
     claudeMd: fingerprint(path.join(CLAUDE_DIR, "CLAUDE.md")),
     codexAgentsMd: fingerprint(path.join(HOME, ".codex", "AGENTS.md")),
+    winsec: await import("./windowsSecurity").then((m) => {
+      const w = m.readWinSec();
+      return w ? { at: w.at, sac: w.sac, cfa: w.cfa, blocks: w.blocks, blocked: w.blocked.slice(0, 5), hints: w.hints } : undefined;
+    }).catch(() => undefined),
   };
 }
 
@@ -311,8 +317,10 @@ export async function allSetups(): Promise<MachineSetup[]> {
 // ─── changes (this machine only; another machine's request arrives as a job, lib/sessionActions.ts) ───
 
 /** "skill-install" carries a packed skill with it (lib/skillCopy.ts); the others name what to switch. */
-export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update";
-export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update"];
+export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off";
+export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update", "winsec-allow", "winsec-sac-off"];
+/** Setup changes that can take minutes (they wait for a CLI, or for someone to answer Windows' prompt there). */
+export const SLOW_SETUP_ACTIONS: SetupAction[] = ["hermes-update", "winsec-allow", "winsec-sac-off"];
 
 /** The panel for the Claude app that ships in this repository (claude-mods/, rule 58), as Claude's CLI names it. */
 export const PANEL_MARKET = "daedalus-local";
@@ -325,6 +333,15 @@ export const PANEL_ID = `daedalus@${PANEL_MARKET}`;
 export async function applySetupAction(action: SetupAction, target: string): Promise<string> {
   if (!SETUP_ACTIONS.includes(action) || !SETUP_NAME_RE.test(target)) throw new Error("bad setup change");
   if (action === "skill-install") throw new Error("A skill copy needs the skill itself (lib/skillCopy.ts).");
+  if (action === "winsec-allow" || action === "winsec-sac-off") {
+    // rule 76: the script on THIS machine, as administrator; Windows asks on this machine's screen
+    if (target !== "windows") throw new Error("bad setup change");
+    const ws = await import("./windowsSecurity");
+    const label = (await readConfig().catch(() => null))?.label || os.hostname();
+    const reply = await ws.runWinSecChange(action === "winsec-allow" ? "allow" : "sac-off", label);
+    void publishSetup(true).catch(() => {});
+    return reply;
+  }
   if (action === "hermes-update") {
     // Hermes updates itself (rule 33: a tool's own CLI): `hermes update --yes` pulls its code, reinstalls its
     // packages and migrates its config, keeping profiles, memory and sign-ins. The request names nothing else.

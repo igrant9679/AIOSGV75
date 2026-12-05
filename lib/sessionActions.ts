@@ -20,7 +20,7 @@ import { isModelId } from "./nousModels";
 import { findCheck } from "./projectChecks";
 import { buildInfo, isSchedulerInstance, launchUpdate, readUpdateStatus, updateBlockers } from "./selfUpdate";
 import { isPaused } from "./fleetPause";
-import { applySetupAction, publishSetup, SETUP_ACTIONS, SETUP_NAME_RE, type SetupAction } from "./machineSetup";
+import { applySetupAction, publishSetup, SETUP_ACTIONS, SETUP_NAME_RE, SLOW_SETUP_ACTIONS, type SetupAction } from "./machineSetup";
 import { installSkill, type SkillPackage } from "./skillCopy";
 import { findAcpAgent } from "./acpAgents";
 import { findHermesBot } from "./hermesBots";
@@ -752,7 +752,7 @@ async function applySetup(job: SessionJob, pkg?: SkillPackage): Promise<string> 
  * marked running and settles by itself; the requester follows it like any running job.
  */
 async function finishSetup(job: SessionJob, pkg?: SkillPackage): Promise<SessionJob> {
-  if (job.setupAction !== "hermes-update") return finishInline(job, async () => ({ status: "done", reply: await applySetup(job, pkg) }));
+  if (!SLOW_SETUP_ACTIONS.includes(job.setupAction!)) return finishInline(job, async () => ({ status: "done", reply: await applySetup(job, pkg) }));
   const startedAt = Date.now();
   const running = (await patchJob(job.id, { status: "running", startedAt, serverPid: process.pid })) ?? { ...job, status: "running" as const, startedAt };
   void finishInline({ ...job, startedAt }, async () => ({ status: "done", reply: await applySetup(job, pkg) }));

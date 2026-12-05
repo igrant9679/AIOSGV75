@@ -92,6 +92,11 @@ export function startScheduler(): void {
   setInterval(() => void levelupTick().catch((e: Error) => console.error(`[mission-control] levelup: ${e.message}`)), 60_000);
   // shared keys (rule 75): the primary hands them to machines that lack them; the others give it a GLM key it lacks
   setInterval(() => void import("./keyHome").then((m) => m.keySharingTick()).catch((e: Error) => console.error(`[mission-control] key sharing: ${e.message}`)), 10 * 60_000);
+  // Windows Security (rule 76): read Smart App Control / Controlled folder access and the week's blocks (no admin,
+  // changes nothing) for Fleet → Setup: 2 minutes after start, then every 6 hours
+  const winsec = () => void import("./windowsSecurity").then((m) => m.refreshWinSec()).catch(() => {});
+  setTimeout(winsec, 2 * 60_000);
+  setInterval(winsec, 6 * 60 * 60_000);
   // fleet agents (rule 50): the master starts scheduled ones; every machine settles the runs it started
   setInterval(() => void fleetAgentsTick().catch((e: Error) => console.error(`[mission-control] agents: ${e.message}`)), 60_000);
   // the Work home keeps a fresh GitHub report even without its own GitHub sign-in (rule 48)

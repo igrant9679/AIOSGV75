@@ -69,6 +69,7 @@ export async function GET() {
 /**
  * { action: "change", host, change: "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on", target }
  * { action: "change", host, change: "panel-on" | "panel-off", target: "daedalus" }   the panel for the Claude app, from that machine's own copy
+ * { action: "change", host, change: "winsec-allow" | "winsec-sac-off", target: "windows" }   rule 76: Windows asks for approval on THAT machine's screen
  * { action: "panel-all" }   install the panel on every machine that allows changes → { started[], skipped[] }
  * { action: "copy-skill", from, to, name, replace? }   copy one of your own skills between machines
  * { action: "refresh" }   re-read this machine now (CLI versions too) and share it
@@ -82,6 +83,7 @@ export async function POST(req: Request) {
   }
   try {
     if (b.action === "refresh") {
+      await import("@/lib/windowsSecurity").then((m) => m.refreshWinSec()).catch(() => null);
       await collectSetup(true);
       await publishSetup(true);
       return Response.json(await view());

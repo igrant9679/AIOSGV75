@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "4 December 2026",
-  version: "3.67",
+  version: "3.68",
 };
 
 const SUMMARY = [
@@ -50,6 +50,7 @@ const SECTIONS = [
   {
     title: "Your GLM Coding Plan in the fleet; answering questions from Daedalus (4 Dec)",
     items: [
+      { name: "Windows Security, pushed from Fleet → Setup", date: "5 Dec", what: "Each machine's Setup card has a Windows line: whether Smart App Control is on, and which files Windows blocked in the last 7 days (checked every 6 hours, without changing anything), with a plain note when the cause is known (claude-mem, Nahimic, Norton). Two buttons push a fix to that machine: Allow Claude (lets Claude, Node, Git, Codex and Ollama past ransomware protection, stops Defender scanning the Daedalus folder, removes downloaded marks; switches nothing off) and Switch Smart App Control off (the only way to let an unsigned tool such as claude-mem run; Windows only lets you switch it back on by resetting the PC, so it asks first and is per machine). Both need a Yes on that machine's own screen; Daedalus can't press it for you." },
       { name: "Fleet updates no longer stick on an old request", date: "5 Dec", what: "Idris-2 finished an update last night, but the answer never reached Raider18, which kept showing it as sent; every new Update then returned that old request, so nothing went out. Now a sent update counts as over once the machine has rebuilt since, or after 45 minutes, and a new one goes out." },
       { name: "A script for Windows Security blocks", date: "5 Dec", what: "scripts/windows-security-allow.ps1, run by hand on a machine that shows \"Windows blocked\" notices (it asks for administrator approval). It lets Claude (CLI and desktop app), Node, Git and its Bash tools, Codex and Ollama write to protected folders (Controlled folder access), stops Defender scanning the Daedalus folder only, removes the downloaded-from-internet mark from Daedalus, the Claude CLI and Claude plugins, then lists the last 7 days of blocks with the file each one named. It never switches Smart App Control, Defender or the firewall off. On Raider18 the blocks were Nahimic (MSI audio software) trying to load itself into the Claude app; Claude itself was never blocked." },
       { name: "Connections: shared keys, by machine", date: "4 Dec", what: "A new table on the Connections page: one row per service (each model key, plus the web front connection), one column per machine, as the primary machine sees it. Each cell says whether that machine has the primary's key, a different key, none yet, is away (the primary can't reach it on your home network right now) or isn't reporting (an older version). Keys are compared by fingerprint only; no key is ever shown. On the first look it showed that Raider18 and WINAI5 hold a different Grok key from Legion7's (set by hand earlier, kept on purpose) and that Area51 has none of the keys (it's away)." },
@@ -269,6 +270,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "5 Dec 2026", change: "3.68: Fleet → Setup Windows line (lib/windowsSecurity.ts, setup winsec, actions winsec-allow / winsec-sac-off; script -ReportOnly/-Quiet/-SacOff)." },
   { date: "5 Dec 2026", change: "3.67: a sent update whose answer never came back expires (target rebuilt since, or 45 min) instead of blocking new ones." },
   { date: "5 Dec 2026", change: "3.66: scripts/windows-security-allow.ps1 (CFA allow-list, Defender folder exclusion, unblock, 7-day block report)." },
   { date: "4 Dec 2026", change: "3.65: Connections → Shared keys, by machine (fingerprints compared on the server, as the primary sees it)." },

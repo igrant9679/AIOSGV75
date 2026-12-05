@@ -36,6 +36,7 @@ interface Machine {
   hooks: Record<string, number>;
   claudeMd?: { bytes: number; hash: string };
   codexAgentsMd?: { bytes: number; hash: string };
+  winsec?: { at: number; sac: 0 | 1 | 2 | null; cfa: number | null; blocks: number; blocked: { file: string; count: number; lastAt?: number }[]; hints: string[] };
 }
 interface ChangeJob {
   id: string;
@@ -56,10 +57,17 @@ interface SetupView {
 }
 
 type Pending =
-  | { kind: "change"; host: string; label: string; change: "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "panel-on" | "panel-off" | "hermes-update"; target: string; what: string }
+  | { kind: "change"; host: string; label: string; change: "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off"; target: string; what: string }
   | { kind: "copy"; from: string; fromLabel: string; to: string; label: string; name: string; replace: boolean; what: string };
 
 const short = (id: string) => id.split("@")[0];
+const fileName = (f: string) => f.split(/[\\/]/).pop() || f;
+const SAC_TEXT: Record<string, string> = { "0": "off", "1": "on", "2": "evaluating" };
+const HINTS: Record<string, string> = {
+  "claude-mem": "claude-mem (a Claude Code memory add-on) is unsigned, so Smart App Control blocks it",
+  nahimic: "Nahimic audio software tries to load into Claude; harmless, uninstall Nahimic to stop the notices",
+  norton: "Norton and Windows disagree about a Norton file; not Claude",
+};
 
 /** "1.2.10" > "1.2.9": compares the numeric parts. */
 function newer(a: string, b: string): boolean {
@@ -162,7 +170,13 @@ export default function SetupPanel() {
         {pending && (
           <div className="flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2" style={{ borderColor: ACCENTS.amber.border }}>
             <span className="min-w-0 flex-1 text-xs text-ink">
-              {pending.what} {pending.kind === "copy" ? "to" : "on"} <b>{pending.label}</b>? New Claude sessions there get the change; sessions already open keep what they started with.
+              {pending.what} {pending.kind === "copy" ? "to" : "on"} <b>{pending.label}</b>?{" "}
+              {pending.kind === "change" && pending.change.startsWith("winsec-")
+                ? `Windows asks for administrator approval on ${pending.label}'s own screen: someone there has to press Yes within 5 minutes, or nothing changes.`
+                : "New Claude sessions there get the change; sessions already open keep what they started with."}
+              {pending.kind === "change" && pending.change === "winsec-sac-off" && (
+                <b style={{ color: ACCENTS.rose.base }}> Windows only lets you switch Smart App Control back on by resetting that PC. Defender and SmartScreen keep protecting it.</b>
+              )}
               {pending.kind === "copy" && " A skill can include scripts Claude may run, so copy only skills you trust."}
               {pending.kind === "copy" && pending.replace && " The copy it replaces is kept in ~/.claude/skills-replaced there."}
             </span>
@@ -178,7 +192,17 @@ export default function SetupPanel() {
               className="cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-bold text-black disabled:opacity-50"
               style={{ background: ACCENTS.amber.base }}
             >
-              {pending.kind === "copy" ? (pending.replace ? "Replace" : "Copy") : pending.change.endsWith("-off") ? "Turn off" : "Turn on"}
+              {pending.kind === "copy"
+                ? pending.replace
+                  ? "Replace"
+                  : "Copy"
+                : pending.change === "winsec-sac-off"
+                  ? "Switch it off for good"
+                  : pending.change === "winsec-allow"
+                    ? "Allow"
+                    : pending.change.endsWith("-off")
+                      ? "Turn off"
+                      : "Turn on"}
             </button>
             <button type="button" onClick={() => setPending(null)} className="cursor-pointer rounded-md border border-line px-2.5 py-1 text-[11px] text-ink-dim hover:bg-white/[0.06]">
               Cancel
@@ -317,6 +341,59 @@ export default function SetupPanel() {
                       {o.name} {o.gb ? `${o.gb} GB` : ""}
                     </Chip>
                   ))
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-1 text-[10px] leading-4">
+                <span className="w-16 shrink-0 text-ink-faint" title="Windows Security as it affects Claude and Daedalus (scripts/windows-security-allow.ps1)">
+                  Windows
+                </span>
+                {!m.winsec ? (
+                  <span className="font-mono text-ink-faint">not checked yet{m.self ? " (within 2 minutes of a start)" : " (an older version, or not checked yet)"}</span>
+                ) : (
+                  <>
+                    <Chip accent={m.winsec.sac === 1 ? "amber" : undefined} title="Smart App Control blocks every unsigned program; it can't allow one file. Off = Defender and SmartScreen still protect the PC.">
+                      Smart App Control {m.winsec.sac === null ? "—" : SAC_TEXT[String(m.winsec.sac)]}
+                    </Chip>
+                    {m.winsec.cfa !== null && m.winsec.cfa !== 0 && <Chip title="Controlled folder access (ransomware protection) is on: Allow Claude lets Claude and its tools write to protected folders.">Folder protection on</Chip>}
+                    {m.winsec.blocked.length === 0 ? (
+                      <span className="font-mono text-ink-faint">no blocks in 7 days</span>
+                    ) : (
+                      m.winsec.blocked.slice(0, 3).map((b) => (
+                        <Chip key={b.file} accent="rose" title={`${b.file}\nblocked ${b.count} times in the last 7 days${b.lastAt ? `, last ${ago(b.lastAt)} ago` : ""}`}>
+                          ⊘ {fileName(b.file)} ×{b.count}
+                        </Chip>
+                      ))
+                    )}
+                    {m.winsec.hints.map((h) =>
+                      HINTS[h] ? (
+                        <span key={h} className="font-mono text-ink-faint">
+                          · {HINTS[h]}
+                        </span>
+                      ) : null,
+                    )}
+                    <span className="font-mono text-ink-faint">· checked {ago(m.winsec.at)} ago</span>
+                  </>
+                )}
+                <button
+                  type="button"
+                  disabled={!canChange || busy}
+                  title={canChange ? "Lets Claude, Node, Git, Codex and Ollama write to protected folders, stops Defender scanning the Daedalus folder, and removes downloaded marks. Never switches any protection off. Needs a Yes on that machine's screen." : lockTitle}
+                  onClick={() => ask(m, "winsec-allow", "windows", "Allow Claude and its tools past Windows Security")}
+                  className="rounded-md border border-line px-1.5 py-0.5 font-mono text-[10px] text-ink-dim disabled:opacity-40"
+                >
+                  Allow Claude
+                </button>
+                {m.winsec && m.winsec.sac !== 0 && m.winsec.sac !== null && (
+                  <button
+                    type="button"
+                    disabled={!canChange || busy}
+                    title={canChange ? "The only way to let an unsigned tool (like claude-mem) run. Windows only lets you switch it back on by resetting the PC." : lockTitle}
+                    onClick={() => ask(m, "winsec-sac-off", "windows", "Switch Smart App Control off")}
+                    className="rounded-md border px-1.5 py-0.5 font-mono text-[10px] disabled:opacity-40"
+                    style={{ borderColor: ACCENTS.rose.border, color: ACCENTS.rose.base }}
+                  >
+                    Switch Smart App Control off…
+                  </button>
                 )}
               </div>
               <div className="flex flex-wrap items-baseline gap-1 font-mono text-[10px] leading-4 text-ink-faint">
