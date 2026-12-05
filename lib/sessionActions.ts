@@ -653,7 +653,18 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
         if (m.updatesAllowed === false) throw new Error(`${labelOf(host)} doesn't take updates from other machines (its Fleet → Versions setting).`);
       }
       const pending = (await listJobs()).find((j) => j.host === host && j.mode === "update" && isActive(j) && !j.requestedBy);
-      if (pending) return pending;
+      // A "sent" update whose answer never came back (Idris-2, 2026-12-05: it finished, but this machine still
+      // showed "sent" 11 hours later and every new Update returned that old job, so nothing went out). Once the
+      // target has rebuilt since it was sent, or 45 minutes have passed, it is over: close it and send a new one.
+      const m = host !== me() ? remote.find((r) => r.host === host) : undefined;
+      const stale =
+        !!pending && pending.status === "sent" && !!m && ((m.build?.builtAt ?? 0) > pending.createdAt || Date.now() - pending.createdAt > 45 * 60_000);
+      if (stale) {
+        await mutate((jobs) => {
+          const j = jobs.find((x) => x.id === pending!.id);
+          if (j) Object.assign(j, { status: "expired" as JobStatus, finishedAt: Date.now(), error: "No answer came back; a new update was sent." });
+        });
+      } else if (pending) return pending;
       job = { ...base, mode: "update", tool: "claude", host, hostLabel: labelOf(host), cwd: "", title: `Update ${productName()}` };
       break;
     }
