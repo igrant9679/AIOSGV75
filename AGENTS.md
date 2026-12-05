@@ -88,6 +88,9 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `board.ts` (/city: one live list of everything, and the office view), `hubRoute.ts` (the Hub's Auto),
   `fleetAgents.ts` + `fleetAgentRules.ts` (/agents), `connections.ts` (/connections, subscriptions),
   `toolsLibrary.ts` + `toolRules.ts` (/tools), `modules.ts` + `moduleList.ts` (/modules, /levelup); rules 49–53,
+  `codeOps.ts` + `codeApi.ts` + `codeChecks.ts` + `sessionLimits.ts` (the Workbench: diff, files, git, undo points, checks,
+  limits; rules 80-83), `people.ts` (assistants: names and roles; rule 84), `terminal.ts` (rule 85),
+  `inboxRules.ts` + `push.ts` + `pushCrypto.ts` (the Inbox, brief and phone notifications; rule 86),
   `talos.ts` + `fleetSnapshot.ts` + `talosNotify.ts` + `telegramFailover.ts` (Talos on Telegram controls
   the whole fleet: snapshot, ask, get, confirm cards for any change, notifications, digest, failover; rule 47),
   `team.ts` + `teamParse.ts` (Command -> Team: named teammates in their own sessions, @mentions and
@@ -1051,6 +1054,95 @@ pm: it works in Claude Code's
     the first session's prompt: the agent builds the starter with that machine's own tools, non-interactively,
     checks it and makes the first commit. UI: Projects → + New project (components/hub/NewProject.tsx);
     /api/projects.
+
+80. **The Workbench is one project on one page; it adds a view, not powers.** The owner wants assistants to build
+    apps from a browser with no Claude app and no terminal (2026-12-05). /workbench?folder=&host=&session=
+    (components/workbench/): the session (the same SessionDetail / NewSessionPanel as Projects), what changed
+    (DiffView: our own renderer over `git diff`, a note per line, sent back to the session as one message), the
+    files (read-only, secrets hidden), and Save & share + Proof. Everything goes through /api/code
+    (lib/codeApi.ts → lib/codeOps.ts): READ_OPS need the target's answer access, WRITE_OPS its edit access, another
+    machine is reached over GET/POST /peer/code and applies its own settings. `resolveFolder` refuses a home
+    folder, a drive root and anything that isn't a folder a session used or a project folder (rule 79), and file
+    reads stay inside it. A "second opinion" session is never taken for the working session (`isReview`): the
+    newest session in the folder used to take over, and "send the findings to the session" would have gone to
+    the reviewer. Diff parsing trap: a section's last newline makes an empty last piece; drop it or every hunk
+    ends with a phantom context line.
+81. **What a session may do is three levels, and its limits are the machine's.** A reply / new session carries
+    `access` (answer | edit) and `permit`: "plan" (Claude's plan mode: reads, proposes, changes nothing, whatever
+    access was picked) or "auto" (with edit access: may also run commands, Claude Code's auto mode, which works
+    headless on the subscription; checked on CLI 2.1.332). Attachments are uploaded to the machine first
+    (kept under data/, passed with `--add-dir`), a skill is a first line, a model is one of the registry's ids.
+    lib/sessionLimits.ts (data/session-limits.json, changed at the machine only: Fleet → Coding sessions on this
+    machine) holds how many run at once, the time after which a turn is stopped, whether commands are allowed at
+    all there, and `autoChecks`. A request can never raise them.
+82. **Git from the browser never loses work and never pushes the main branch by accident.** lib/codeOps.ts:
+    start a branch (task/<slug>), commit (hooks run; a non-owner's commit gets a "Requested-by: <name>" trailer),
+    push / pull (fast-forward only), a pull request through the machine's own GitHub CLI sign-in, discard one
+    file, and undo points. An undo point is a commit object on refs/daedalus/checkpoints/<id> made from a
+    temporary index, so it holds tracked AND untracked files without touching the branch, the index or the
+    stash; one is saved before every turn that may change files (`checkpoint` on the job), before a restore and
+    before a discard. Restore puts the tree back and says what it replaced. Pushing the base branch needs
+    `allowBase` and the owner; nothing force-pushes, resets a branch or deletes one. The PR form warns when
+    checks are failing. Not verified here: a real pull request (the test remote was a local bare repository).
+83. **Checks are run by name; a review reads the diff as data.** lib/codeChecks.ts extends rule 21 to the
+    Workbench: commands stay in each machine's data/project-checks.json; `suggestChecks` proposes them from the
+    project's own package.json and only the machine's own screen can accept them; other machines get names and
+    may run one by name (`check-run`). After a done, non-live, non-isolated edit turn, `checksAfterTurn` runs
+    them once if the tree changed since that turn's undo point and `autoChecks` is on. "Second opinion" is a
+    fresh answer-only Claude session given the on-screen diff fenced as data (70,000 characters; the cut is said
+    to be Daedalus's, rule 18) whose reply must start "VERDICT: ready" or "VERDICT: needs work"; its findings go
+    to the working session only when the person sends them.
+84. **A person is a name and a role on the owner's sign-ins, enforced where the request comes in.** The owner's
+    assistants act strictly on the owner's behalf, on the owner's subscriptions (2026-12-05). lib/people.ts keeps
+    the list in the vault (Cluster/people.json): owner / member (the work: sessions, projects, Workbench, Inbox) /
+    viewer (read only); off or unknown = viewer. A person registers their OWN passkey on the web front with a
+    one-time code made at a machine; the passkey is bound to that person and the binding never changes. The
+    front sends `person` with each relayed request, and the machine's relay (lib/webFront.ts) decides with
+    `roleAllows`, reading the list fresh, then sets x-mc-person so routes can name the work (`actorOf`: jobs'
+    `by`, commit trailers, logs). A person's requests go only to machines that advertise `people: 1`: an older
+    one would drop the field and treat them as the owner (rule 25), so the front refuses instead. A person
+    stays on the home network. There is NO Next `proxy.ts`: in Next 16 it buffers every request body (10 MB cap)
+    and would break large uploads fleet-wide, so roles are enforced for sign-ins through the front and in routes
+    that call `actorOf`; "who uses this machine's own screen" only names the work and cannot restrain someone
+    at the PC (the UI says so; it is set before the owner check so the owner can't be locked out).
+    Tests: scripts/test-people.mjs, scripts/test-front-envs.mjs.
+85. **The terminal runs the owner's commands on the machine in front of them, and nowhere else.** lib/terminal.ts,
+    /api/terminal, the Workbench's Terminal and Preview tabs. It is the most direct power in the app, so: this
+    machine only (no peer endpoint; the tabs say so for a project elsewhere), never through the web front
+    (NEVER in lib/webFrontRules.ts, refused again in the route, hidden with .machine-only), only Daedalus's own
+    page (an Origin that isn't this server's host is refused, and POSTs must be JSON, so neither another site
+    open in the browser nor the previewed app's own page can call it), typed commands are the owner's, one line,
+    in a project folder (`resolveFolder`), every one logged to data/terminal-log.jsonl, four running at most,
+    stopped after 30 minutes. It is not a real terminal (no native module, so it installs wherever the app
+    does): a command runs, its output shows, a prompt can be answered, the command stopped (`killTree`).
+    A preview is the project's own dev server (`devCommand`: the dev / start / serve script of its
+    package.json, manage.py, or a static folder), one per folder, eight hours at most; a member may start it
+    because they choose no command (a typed one is the owner's). Its port is read from what the server prints
+    and the page is shown from http://localhost:<port>, so only in a browser on that machine.
+    The one other way in is the owner's own door (rule 47): Talos / JARVIS can propose POST /api/terminal as a
+    confirm card like any other endpoint, and it runs only on the owner's yes; that is the owner's standing choice.
+86. **The Inbox is the Board's waiting list for a phone; notifications are sent by the machine, calling out.**
+    /inbox (components/InboxSection.tsx, GET /api/inbox): one column, the Board's own items and action buttons
+    (no new powers), a reply box on a session's question (a `whenFree` reply), and the brief
+    (`briefFrom`, lib/inboxRules.ts, pure: the last 16 hours, counts and titles, no model; updates and checks
+    that worked are counted, not listed). Notifications are Web Push written with Node's crypto
+    (lib/pushCrypto.ts: RFC 8291 encryption, RFC 8292 VAPID; no package, so nothing new to install on an
+    update; checked against http_ece, jws and web-push in a scratch folder, and by scripts/test-inbox.mjs).
+    The network's signing key and the subscribed browsers live in the vault (Cluster/push.json, with the other
+    shared credentials, never in the GitHub backup); the MASTER's `inboxPushTick` (every minute, nothing while no
+    browser subscribed) sends one notification when something starts waiting (several = one, counted), holds
+    them through Talos's quiet hours, and sends the morning brief at the digest time. Only the browser makers'
+    push services are ever called (`pushEndpointOk`: a subscription is an address WE call, so anything else is
+    refused), the message is encrypted for that one browser, and it says a title and one line. The worker
+    (public/inbox-sw.js) only shows it and opens /inbox; app/manifest.ts lets a phone install the app (an iPhone
+    delivers notifications only to an installed one). One browser follows one network (a subscription is tied
+    to one key). Missed approvals: a headless run's permission request that nobody answered in ten minutes
+    (rule 22) used to be refused for good. It now stays as "Missed approval" (`missedLocal`, 48 hours);
+    **Approve and carry on** (`reviveFleet` → the session's machine, POST /peer/permission behavior "revive")
+    marks a one-hour, one-use grant and sends the session a reply saying so; when it asks for the same thing
+    (`sameAsk`: a command's own text, any other tool's input minus its description; same session or folder) the
+    hook is answered "allow" at once. Not verified here: delivery to a real phone (the built-in browser has
+    notifications blocked; the owner switches it on and presses Send a test).
 
 ## Dev cycle (production server auto-starts at login)
 

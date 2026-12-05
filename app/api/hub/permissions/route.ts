@@ -1,4 +1,5 @@
-import { askPermission, decideFleet, pendingFleet, waitForDecision, type HookAsk } from "@/lib/permissions";
+import { askPermission, decideFleet, pendingFleet, reviveFleet, revivePrompt, waitForDecision, type HookAsk } from "@/lib/permissions";
+import { actorOf } from "@/lib/people";
 import { readAlertSettings } from "@/lib/sessionEvents";
 
 export const dynamic = "force-dynamic";
@@ -9,6 +10,10 @@ export const dynamic = "force-dynamic";
  *   GET ?wait=<id>     → the hook's long poll: { status, output } once decided (≤25 s per call)
  *   POST {payload,…}   → from the hook: { id, waitMs } to wait for, or { skip }
  *   POST {action:"decide", host, id, behavior:"allow"|"deny", always?, message?}
+ *   POST {action:"revive", host, id}   say yes to a request one of the app's own runs made that nobody answered in
+ *                                      time (GET's `missed`): the session is told to carry on, and the same ask is
+ *                                      allowed once in the next hour → { ok, request, job }
+ *   POST {action:"forget", host, id}   take a missed request off the list
  */
 export async function GET(req: Request) {
   const url = new URL(req.url);
@@ -18,8 +23,8 @@ export async function GET(req: Request) {
       const r = await waitForDecision(wait);
       return r ? Response.json(r) : Response.json({ error: "unknown request" }, { status: 404 });
     }
-    const [{ items, unreachable }, settings] = await Promise.all([pendingFleet(), readAlertSettings()]);
-    return Response.json({ items, unreachable, mode: settings.permissions.mode, waitSeconds: settings.permissions.waitSeconds });
+    const [{ items, unreachable, missed }, settings] = await Promise.all([pendingFleet(), readAlertSettings()]);
+    return Response.json({ items, unreachable, missed, mode: settings.permissions.mode, waitSeconds: settings.permissions.waitSeconds });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });
   }
@@ -37,6 +42,22 @@ export async function POST(req: Request) {
       if (!body.id || (body.behavior !== "allow" && body.behavior !== "deny")) return Response.json({ error: "id and behavior required" }, { status: 400 });
       const r = await decideFleet(body.host ?? "", body.id, body.behavior, { always: body.always, message: body.message });
       return Response.json({ ok: true, request: r });
+    }
+    if (body.action === "revive" || body.action === "forget") {
+      if (!body.id) return Response.json({ error: "id required" }, { status: 400 });
+      const actor = await actorOf(req);
+      if (actor.role === "viewer") return Response.json({ error: `${actor.name} can look but not approve (viewer).` }, { status: 403 });
+      const r = await reviveFleet(body.host ?? "", body.id, body.action, actor.role === "owner" ? undefined : actor.name);
+      if (body.action === "forget") return Response.json({ ok: true, request: r });
+      // tell the session; what it may do is what the run that asked was allowed (the job's own access), decided on its machine
+      const { startJob, listJobs } = await import("@/lib/sessionActions");
+      const was = r.jobId ? (await listJobs()).find((j) => j.id === r.jobId) : undefined;
+      try {
+        const job = await startJob({ mode: "reply", key: r.key, prompt: revivePrompt(r), access: was ? was.access : "edit", same: true, whenFree: true, origin: "you", ...(actor.role === "owner" ? {} : { by: actor.name }) } as Parameters<typeof startJob>[0]);
+        return Response.json({ ok: true, request: r, job });
+      } catch (e) {
+        return Response.json({ ok: true, request: r, warning: `Approved, but the session couldn't be told to carry on: ${(e as Error).message}. Open it and reply yourself.` });
+      }
     }
     return Response.json(await askPermission(body));
   } catch (e) {

@@ -173,6 +173,8 @@ export async function buildSnapshot(opts: { peers?: boolean } = {}): Promise<Any
   snap.approvals = approvals.filter((a) => a.status === "pending").map((a) => ({ id: a.id, kind: a.kind, source: a.source, ageMinutes: Math.round((Date.now() - a.ts) / 60000), what: String(a.payload ?? "").slice(0, 200) }));
   const perms: Any = await safe(async () => (await import("./permissions")).pendingFleet(), "permission prompts", errors);
   snap.permissionPrompts = (perms?.items ?? []).map((p: Any) => ({ id: p.id, machine: p.hostLabel ?? p.host, host: p.host, tool: p.tool, what: String(p.summary ?? p.toolName ?? "").slice(0, 160), project: p.project }));
+  // asked by one of the app's own runs, nobody answered in time: can still be approved (rule 86)
+  snap.missedPermissions = (perms?.missed ?? []).map((p: Any) => ({ id: p.id, machine: p.hostLabel ?? p.host, host: p.host, what: String(p.summary ?? p.toolName ?? "").slice(0, 160), folder: String(p.cwd ?? "").split(/[\\/]/).pop() || undefined, key: p.key, at: p.createdAt }));
   const schedules: Any[] = (await safe(async () => (await import("./schedules")).listSchedules(), "schedules", errors)) ?? [];
   snap.schedules = schedules.map((s) => ({ id: s.id, title: s.title, enabled: s.enabled, freq: s.freq, time: s.time, weekday: s.weekday, lastRun: s.lastRun ? new Date(s.lastRun).toISOString() : null, lastStatus: s.lastStatus ?? null, nextRun: s.nextRun ? new Date(s.nextRun).toISOString() : null }));
 

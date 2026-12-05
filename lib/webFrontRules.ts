@@ -11,10 +11,10 @@
 export type FrontMode = "full" | "view" | "off";
 
 /** Never through the front, read or write: the front's own settings, phone access, another tool's config. */
-const NEVER = ["/api/web-front", "/api/phone", "/api/hermes/config", "/api/hub/inbox", "/api/hub/session-image"];
+const NEVER = ["/api/web-front", "/api/phone", "/api/hermes/config", "/api/hub/inbox", "/api/hub/session-image", "/api/terminal"];
 
 /** Reading is fine (names only); changing takes or reveals a key, or changes this machine's own guard rails. */
-const NO_CHANGES = ["/api/environments", "/api/registry", "/api/glm", "/api/mcp", "/api/hub/agents-setup", "/api/hub/setup", "/api/hub/sharing", "/api/runs/checks", "/api/network-settings"];
+const NO_CHANGES = ["/api/environments", "/api/registry", "/api/glm", "/api/mcp", "/api/hub/agents-setup", "/api/hub/setup", "/api/hub/sharing", "/api/hub/limits", "/api/runs/checks", "/api/network-settings"];
 
 /** ...except these actions of those endpoints, which change nothing: [path, body field, value]. */
 const STILL_OK: [string, string, string][] = [

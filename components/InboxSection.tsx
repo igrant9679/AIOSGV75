@@ -1,0 +1,413 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ACCENTS } from "@/lib/accents";
+import type { BoardAction, BoardItem } from "@/lib/board";
+import type { Brief } from "@/lib/inboxRules";
+import { ago } from "./hub/common";
+
+/**
+ * The Inbox (rule 86): what waits on you, made for a phone held in one hand. One column, big buttons, the
+ * Board's own items and actions (nothing here can do what the Board can't). On top, the morning brief; at the
+ * end, notifications for this device.
+ */
+interface View {
+  at: number;
+  me: { name: string; role: "owner" | "member" | "viewer" };
+  waiting: BoardItem[];
+  failed: BoardItem[];
+  finished: BoardItem[];
+  running: number;
+  brief: Brief;
+  push: { publicKey: string | null; devices: { id: string; label: string; person?: string; at: number }[] };
+  notes: string[];
+  error?: string;
+}
+
+const post = async (path: string, body: object, method = "POST") => {
+  try {
+    const r = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    return (await r.json()) as { ok?: boolean; error?: string; warning?: string; message?: string; publicKey?: string };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+};
+
+function Btn({ children, onClick, kind, disabled, small }: { children: React.ReactNode; onClick: () => void; kind?: "primary" | "danger"; disabled?: boolean; small?: boolean }) {
+  const c = kind === "primary" ? ACCENTS.lime : kind === "danger" ? ACCENTS.rose : null;
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className={`${small ? "min-h-[36px] px-3 text-[12px]" : "min-h-[44px] flex-1 px-4 text-[14px]"} cursor-pointer rounded-xl border font-medium transition-opacity disabled:cursor-default disabled:opacity-40`}
+      style={c ? { borderColor: c.border, background: c.soft, color: c.base } : { borderColor: "var(--line)", color: "var(--ink-dim)" }}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Card({ children, tone }: { children: React.ReactNode; tone?: "amber" | "rose" }) {
+  return (
+    <div className="rounded-2xl border bg-panel p-4" style={{ borderColor: tone ? ACCENTS[tone].border : "var(--line)" }}>
+      {children}
+    </div>
+  );
+}
+
+/** A waiting item: what it is, where, and the buttons that settle it. A session that asked something also takes a reply. */
+function Waiting({ item, canAct, onDone }: { item: BoardItem; canAct: boolean; onDone: (msg: { text: string; bad?: boolean }) => void }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [reply, setReply] = useState("");
+  const [answerOnly, setAnswerOnly] = useState(false);
+  const act = async (a: BoardAction) => {
+    setBusy(a.label);
+    const r = await post(a.path, a.body, a.method);
+    setBusy(null);
+    onDone(r.error ? { text: `${a.label}: ${r.error}`, bad: true } : { text: r.warning ?? `${a.label}: done.`, bad: Boolean(r.warning) });
+  };
+  const send = async () => {
+    if (!item.sessionKey || !reply.trim()) return;
+    setBusy("reply");
+    const r = await post("/api/hub/sessions", { action: "reply", key: item.sessionKey, prompt: reply.trim(), access: answerOnly ? "answer" : "edit", fork: false, same: true, whenFree: true });
+    setBusy(null);
+    if (r.error) return onDone({ text: r.error, bad: true });
+    setReply("");
+    onDone({ text: "Sent. The session carries on with your answer." });
+  };
+  const question = item.kind === "session" && Boolean(item.sessionKey);
+  return (
+    <Card tone="amber">
+      <div className="flex items-center gap-2 text-[11px]">
+        <span className="rounded-md px-1.5 py-0.5 font-medium" style={{ background: ACCENTS.amber.soft, color: ACCENTS.amber.base }}>
+          {item.kindLabel}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-ink-faint">
+          {[item.machine, item.engine].filter(Boolean).join(" · ")}
+        </span>
+        {item.at ? <span className="shrink-0 text-ink-faint">{ago(item.at)}</span> : null}
+      </div>
+      <p className="mt-2 break-words text-[15px] font-medium leading-snug text-ink">{item.title}</p>
+      {item.detail && <p className="mt-1 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-ink-dim">{item.detail}</p>}
+      {question && canAct && (
+        <div className="mt-3 flex flex-col gap-2">
+          <textarea value={reply} onChange={(e) => setReply(e.target.value)} rows={2} placeholder="Answer it here…" className="w-full resize-y rounded-xl border border-line bg-transparent px-3 py-2 text-[16px] text-ink outline-none focus:border-[var(--page-accent)]" />
+          <div className="flex items-center gap-2">
+            <Btn kind="primary" disabled={busy !== null || !reply.trim()} onClick={() => void send()}>
+              {busy === "reply" ? "Sending…" : "Send answer"}
+            </Btn>
+            <label className="flex shrink-0 items-center gap-1.5 text-[12px] text-ink-dim">
+              <input type="checkbox" checked={answerOnly} onChange={(e) => setAnswerOnly(e.target.checked)} /> answer only
+            </label>
+          </div>
+        </div>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {(item.actions ?? []).map((a) => (
+          <Btn key={a.label} kind={a.style} small={question && a.label === "Dismiss"} disabled={!canAct || busy !== null} onClick={() => void act(a)}>
+            {busy === a.label ? "…" : a.label}
+          </Btn>
+        ))}
+        {item.href && (
+          <Link href={item.href} className="flex min-h-[36px] items-center rounded-xl border border-line px-3 text-[12px] text-ink-dim">
+            Open
+          </Link>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+// ─── notifications on this device ───
+const keyBytes = (b64u: string) => Uint8Array.from(atob(b64u.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+const b64u = (buf: ArrayBuffer | null) => (buf ? btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") : "");
+function deviceLabel(): string {
+  const ua = navigator.userAgent;
+  const dev = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac/.test(ua) ? "Mac" : "A device";
+  const br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "";
+  return br ? `${dev} (${br})` : dev;
+}
+
+function Notifications({ view, reload }: { view: View; reload: () => void }) {
+  const [state, setState] = useState<"checking" | "unsupported" | "ios-install" | "off" | "on" | "blocked">("checking");
+  const [endpoint, setEndpoint] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
+
+  const check = useCallback(async () => {
+    const ios = /iPhone|iPad/.test(navigator.userAgent);
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return setState(ios ? "ios-install" : "unsupported");
+    if (Notification.permission === "denied") return setState("blocked");
+    const reg = await navigator.serviceWorker.getRegistration("/inbox-sw.js");
+    const sub = reg ? await reg.pushManager.getSubscription() : null;
+    setEndpoint(sub?.endpoint ?? null);
+    setState(sub && Notification.permission === "granted" ? "on" : "off");
+  }, []);
+  useEffect(() => {
+    void check().catch(() => setState("unsupported"));
+  }, [check]);
+
+  const on = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const k = await post("/api/inbox", { action: "key" });
+      if (!k.publicKey) throw new Error(k.error ?? "This machine couldn't make a notification key.");
+      const reg = await navigator.serviceWorker.register("/inbox-sw.js");
+      await navigator.serviceWorker.ready;
+      if ((await Notification.requestPermission()) !== "granted") {
+        setState(Notification.permission === "denied" ? "blocked" : "off");
+        throw new Error("Notifications weren't allowed for this site.");
+      }
+      let sub = await reg.pushManager.getSubscription();
+      // a subscription made for another network's key can't be reused: one browser follows one network
+      if (sub && b64u(sub.options.applicationServerKey) !== k.publicKey) {
+        await sub.unsubscribe();
+        sub = null;
+      }
+      sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(k.publicKey) });
+      const r = await post("/api/inbox", { action: "subscribe", subscription: sub.toJSON(), label: deviceLabel() });
+      if (r.error) throw new Error(r.error);
+      setEndpoint(sub.endpoint);
+      setState("on");
+      setMsg({ text: "On. This device is told when something starts waiting on you, and gets the morning brief." });
+      reload();
+    } catch (e) {
+      setMsg({ text: (e as Error).message, bad: true });
+    }
+    setBusy(false);
+  };
+  const off = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const reg = await navigator.serviceWorker.getRegistration("/inbox-sw.js");
+      const sub = reg ? await reg.pushManager.getSubscription() : null;
+      if (sub) {
+        await post("/api/inbox", { action: "unsubscribe", endpoint: sub.endpoint });
+        await sub.unsubscribe();
+      }
+      setEndpoint(null);
+      setState("off");
+      reload();
+    } catch (e) {
+      setMsg({ text: (e as Error).message, bad: true });
+    }
+    setBusy(false);
+  };
+  const test = async () => {
+    if (!endpoint) return;
+    setBusy(true);
+    const r = await post("/api/inbox", { action: "test", endpoint });
+    setMsg(r.error ? { text: r.error, bad: true } : { text: "Sent. It should appear in a few seconds." });
+    setBusy(false);
+  };
+  const owner = view.me.role === "owner";
+  return (
+    <Card>
+      <p className="text-[13px] font-medium text-ink">Notifications on this device</p>
+      <p className="mt-1 text-[12px] leading-relaxed text-ink-dim">
+        {state === "on" && "On. You are told when something starts waiting on you, and each morning what happened overnight. Quiet hours and the brief's time are the ones set for Talos (Fleet)."}
+        {state === "off" && "Off. Switch them on to be told when something starts waiting on you, and to get the morning brief."}
+        {state === "checking" && "Checking…"}
+        {state === "blocked" && "This browser has notifications blocked for this site. Allow them in the browser's site settings, then come back."}
+        {state === "unsupported" && "This browser can't receive notifications from a web page."}
+        {state === "ios-install" && "On an iPhone or iPad: tap Share, then Add to Home Screen, open Daedalus from the home screen, and switch notifications on there."}
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {state === "off" && (
+          <Btn kind="primary" disabled={busy} onClick={() => void on()}>
+            {busy ? "Switching on…" : "Switch on"}
+          </Btn>
+        )}
+        {state === "on" && (
+          <>
+            <Btn small disabled={busy} onClick={() => void test()}>
+              Send a test
+            </Btn>
+            <Btn small disabled={busy} onClick={() => void off()}>
+              Switch off
+            </Btn>
+          </>
+        )}
+      </div>
+      {msg && <p className="mt-2 text-[12px]" style={{ color: msg.bad ? ACCENTS.rose.base : ACCENTS.lime.base }}>{msg.text}</p>}
+      {view.push.devices.length > 0 && (
+        <div className="mt-3 border-t border-line pt-2">
+          <p className="text-[11px] text-ink-faint">{owner ? "Devices that get notifications" : "Your devices"}</p>
+          {view.push.devices.map((d) => (
+            <div key={d.id} className="mt-1 flex items-center gap-2 text-[12px] text-ink-dim">
+              <span className="min-w-0 flex-1 truncate">
+                {d.label}
+                {d.person ? ` · ${d.person}` : ""} · since {ago(d.at)} ago
+              </span>
+              {owner && (
+                <button type="button" className="cursor-pointer text-[11px] text-ink-faint underline" onClick={() => void post("/api/inbox", { action: "unsubscribe", id: d.id }).then(reload)}>
+                  remove
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+export default function InboxSection() {
+  const [view, setView] = useState<View | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
+  const [openBrief, setOpenBrief] = useState(true);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const r = await fetch("/api/inbox");
+      const j = (await r.json()) as View;
+      if (j.error) setErr(j.error);
+      else {
+        setView(j);
+        setErr(null);
+      }
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  }, []);
+  useEffect(() => {
+    let on = true;
+    const tick = async () => {
+      if (document.visibilityState === "visible") await load();
+      if (on) timer.current = setTimeout(tick, 10_000);
+    };
+    void tick();
+    const vis = () => document.visibilityState === "visible" && void load();
+    document.addEventListener("visibilitychange", vis);
+    return () => {
+      on = false;
+      if (timer.current) clearTimeout(timer.current);
+      document.removeEventListener("visibilitychange", vis);
+    };
+  }, [load]);
+
+  const done = (m: { text: string; bad?: boolean }) => {
+    setMsg(m);
+    setTimeout(() => void load(), 700);
+  };
+  if (!view) return <p className="py-10 text-center text-sm text-ink-faint">{err ?? "Reading what waits on you…"}</p>;
+  const canAct = view.me.role !== "viewer";
+  const b = view.brief;
+  return (
+    <div className="mx-auto flex w-full max-w-xl flex-col gap-3">
+      <div className="flex items-baseline gap-2">
+        <h1 className="text-[20px] font-semibold text-ink">{view.waiting.length ? `${view.waiting.length} waiting on you` : "Nothing waits on you"}</h1>
+        <span className="flex-1" />
+        <span className="text-[11px] text-ink-faint">{view.running} running</span>
+      </div>
+      {err && <p className="text-[12px]" style={{ color: ACCENTS.rose.base }}>{err}</p>}
+      {msg && <p className="text-[13px]" style={{ color: msg.bad ? ACCENTS.rose.base : ACCENTS.lime.base }}>{msg.text}</p>}
+      {!canAct && <p className="text-[12px] text-ink-dim">You are signed in as {view.me.name} (viewer): you can read this, and the owner or a member answers.</p>}
+
+      <div id="brief">
+        <Card>
+          <button type="button" className="flex w-full cursor-pointer items-center gap-2 text-left" onClick={() => setOpenBrief((v) => !v)} aria-expanded={openBrief}>
+            <span className="text-[13px] font-medium text-ink">Brief</span>
+            <span className="text-[11px] text-ink-faint">since {ago(b.since)} ago</span>
+            <span className="flex-1" />
+            <span className="text-[11px] text-ink-faint">{openBrief ? "hide" : "show"}</span>
+          </button>
+          <p className="mt-1 text-[14px] leading-relaxed text-ink-dim">{b.line}</p>
+          {openBrief && (
+            <div className="mt-2 flex flex-col gap-2 text-[13px]">
+              {b.finished.length > 0 && (
+                <div>
+                  <p className="text-[11px] text-ink-faint">Finished</p>
+                  {b.finished.map((f, i) => (
+                    <p key={i} className="truncate text-ink-dim">
+                      <span style={{ color: ACCENTS.lime.base }}>✓</span> {f.title} <span className="text-ink-faint">{f.machine ? `· ${f.machine}` : ""}</span>
+                    </p>
+                  ))}
+                  {b.finishedCount > b.finished.length && <p className="text-[11px] text-ink-faint">and {b.finishedCount - b.finished.length} more</p>}
+                </div>
+              )}
+              {b.failed.length > 0 && (
+                <div>
+                  <p className="text-[11px] text-ink-faint">Didn&apos;t finish</p>
+                  {b.failed.map((f, i) => (
+                    <p key={i} className="truncate text-ink-dim">
+                      <span style={{ color: ACCENTS.rose.base }}>✕</span> {f.title} <span className="text-ink-faint">{f.machine ? `· ${f.machine}` : ""}</span>
+                    </p>
+                  ))}
+                </div>
+              )}
+              <p className="text-[11px] text-ink-faint">
+                Machines: {b.machinesUp} of {b.machines} on{b.machinesDown.length ? ` (off: ${b.machinesDown.join(", ")})` : ""}
+                {b.upkeep ? ` · ${b.upkeep} update${b.upkeep === 1 ? "" : "s"} and checks went through` : ""}
+                {b.yours ? ` · ${b.yours} of your own to-dos in Work` : ""}
+              </p>
+            </div>
+          )}
+        </Card>
+      </div>
+
+      {view.waiting.map((i) => (
+        <Waiting key={i.id} item={i} canAct={canAct} onDone={done} />
+      ))}
+      {view.waiting.length === 0 && <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-[13px] text-ink-dim">You&apos;re clear. Approvals, questions and permission requests from every machine show here as they come.</p>}
+
+      {view.failed.length > 0 && (
+        <>
+          <p className="mt-2 text-[12px] font-medium text-ink-dim">Didn&apos;t finish</p>
+          {view.failed.map((i) => (
+            <Card key={i.id} tone="rose">
+              <div className="flex items-center gap-2 text-[11px] text-ink-faint">
+                <span>{i.kindLabel}</span>
+                <span className="min-w-0 flex-1 truncate">{i.machine}</span>
+                {i.at ? <span>{ago(i.at)}</span> : null}
+              </div>
+              <p className="mt-1 break-words text-[14px] text-ink">{i.title}</p>
+              {i.detail && <p className="mt-1 line-clamp-3 break-words text-[12px] text-ink-dim">{i.detail}</p>}
+              <div className="mt-2 flex flex-wrap gap-2">
+                {(i.actions ?? []).map((a) => (
+                  <Btn key={a.label} small kind={a.style} disabled={!canAct} onClick={() => void post(a.path, a.body, a.method).then((r) => done(r.error ? { text: `${a.label}: ${r.error}`, bad: true } : { text: `${a.label}: done.` }))}>
+                    {a.label}
+                  </Btn>
+                ))}
+                {i.href && (
+                  <Link href={i.href} className="flex min-h-[36px] items-center rounded-xl border border-line px-3 text-[12px] text-ink-dim">
+                    Open
+                  </Link>
+                )}
+              </div>
+            </Card>
+          ))}
+        </>
+      )}
+
+      {view.finished.length > 0 && (
+        <>
+          <p className="mt-2 text-[12px] font-medium text-ink-dim">Finished in the last day</p>
+          <Card>
+            {view.finished.map((i) => (
+              <Link key={i.id} href={i.href ?? "/city"} className="flex items-center gap-2 border-b border-line py-2 text-[13px] last:border-b-0">
+                <span style={{ color: ACCENTS.lime.base }}>✓</span>
+                <span className="min-w-0 flex-1 truncate text-ink-dim">{i.title}</span>
+                <span className="shrink-0 text-[11px] text-ink-faint">{i.at ? ago(i.at) : ""}</span>
+              </Link>
+            ))}
+          </Card>
+        </>
+      )}
+
+      <div className="mt-2">
+        <Notifications view={view} reload={() => void load()} />
+      </div>
+      {view.notes.length > 0 && <p className="text-[11px] text-ink-faint">{view.notes.join(" · ")}</p>}
+      <p className="pb-6 text-center text-[11px] text-ink-faint">
+        Everything, in every state, is on the <Link href="/city" className="underline">Board</Link>.
+      </p>
+    </div>
+  );
+}

@@ -2,6 +2,7 @@ import os from "os";
 import { readChecks, saveChecks, CHECK_TIMEOUT } from "@/lib/projectChecks";
 import { sessionsSnapshot } from "@/lib/sessions";
 import { listJobs, startJob } from "@/lib/sessionActions";
+import { isProjectFolder } from "@/lib/projectFolders";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +14,8 @@ export const dynamic = "force-dynamic";
 async function knownFolder(folder: string): Promise<boolean> {
   if (!folder || folder === "~") return false;
   const snap = await sessionsSnapshot();
+  // a project made from Daedalus counts before its first session (rule 79)
+  if (isProjectFolder(folder)) return true;
   return snap.sessions.some((s) => s.host === os.hostname() && (s.folder === folder || s.cwd === folder));
 }
 

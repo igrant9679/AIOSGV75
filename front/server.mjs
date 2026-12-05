@@ -49,21 +49,30 @@ const originOf = (req) => `${isLocal(hostOf(req)) ? "http" : "https"}://${hostOf
 const rpIdOf = (req) => hostOf(req).replace(/:\d+$/, "");
 const ipOf = (req) => String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
 
-function makeSession() {
-  const body = b64u(JSON.stringify({ exp: Date.now() + SESSION_DAYS * 86400e3 }));
+// People (rule 84): a passkey may belong to one of the owner's assistants. The session then names that person
+// (`p`, their id) and every request relayed for it carries the id, so the MACHINE applies the person's role.
+// A session without `p` is the owner's.
+const PERSON_RE = /^[a-z0-9][a-z0-9-]{1,30}$/;
+const personOk = (p) => (typeof p === "string" && PERSON_RE.test(p) && p !== "owner" ? p : undefined);
+function makeSession(person) {
+  const p = personOk(person);
+  const body = b64u(JSON.stringify({ exp: Date.now() + SESSION_DAYS * 86400e3, ...(p ? { p } : {}) }));
   return `${body}.${sign(body)}`;
 }
-function hasSession(req) {
+/** the signed-in session: { person? } or null */
+function sessionOf(req) {
   const v = cookies(req).mcf;
-  if (!v) return false;
+  if (!v) return null;
   const [body, mac] = v.split(".");
-  if (!body || !mac || !safeEq(mac, sign(body))) return false;
+  if (!body || !mac || !safeEq(mac, sign(body))) return null;
   try {
-    return JSON.parse(Buffer.from(body, "base64url").toString()).exp > Date.now();
+    const j = JSON.parse(Buffer.from(body, "base64url").toString());
+    return j.exp > Date.now() ? { person: personOk(j.p) } : null;
   } catch {
-    return false;
+    return null;
   }
 }
+const hasSession = (req) => Boolean(sessionOf(req));
 const cookieLine = (req, name, value, maxAge) => `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${isLocal(hostOf(req)) ? "" : "; Secure"}`;
 function json(res, status, obj, extra = {}) {
   res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", ...extra });
@@ -150,8 +159,8 @@ const peerWaits = new Map();
 /** setup-code check id → resolve */
 const setupWaits = new Map();
 
-function activeMachine(env = HOME) {
-  const up = [...machines.values()].filter((m) => m.env === env && m.ws.readyState === 1 && m.mode !== "off");
+function activeMachine(env = HOME, needPeople = false) {
+  const up = [...machines.values()].filter((m) => m.env === env && m.ws.readyState === 1 && m.mode !== "off" && (!needPeople || m.people));
   return up.filter((m) => m.master).sort((a, b) => b.at - a.at)[0] || up.sort((a, b) => a.since - b.since)[0] || null;
 }
 /** passkey ids the owner removed on some machine: never accepted again, and every machine is told */
@@ -167,11 +176,26 @@ function noteRevoked(ids) {
 }
 function allPasskeys() {
   const byId = new Map();
-  for (const m of homeMachines()) for (const p of m.passkeys || []) if (p && p.id && p.publicKey && !revoked.has(p.id)) byId.set(p.id, p);
+  for (const m of homeMachines())
+    for (const p of m.passkeys || []) {
+      if (!p || !p.id || !p.publicKey || revoked.has(p.id)) continue;
+      // a passkey that belongs to a person stays that person's, whichever machine's copy is read last
+      const prev = byId.get(p.id);
+      const person = personOk(m.people ? p.person : undefined) || prev?.person;
+      byId.set(p.id, person ? { ...p, person } : { ...p, person: undefined });
+    }
   return [...byId.values()];
 }
+/**
+ * A person's passkey goes only to machines that know about people (`people` in their hello): an older version
+ * would store it without its owner's name, and the next sign-in with it would count as the owner's.
+ */
+const passkeysFor = (m, list) => (m.people ? list : list.filter((p) => !p.person));
 function tellPasskeys(list) {
-  for (const m of homeMachines()) if (m.ws.readyState === 1) m.ws.send(JSON.stringify({ t: "passkeys", list }));
+  for (const m of homeMachines()) {
+    const mine = passkeysFor(m, list);
+    if (m.ws.readyState === 1 && mine.length) m.ws.send(JSON.stringify({ t: "passkeys", list: mine }));
+  }
 }
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024 * 1024 });
@@ -201,7 +225,7 @@ wss.on("connection", (ws) => {
       const old = machines.get(key);
       if (old && old.ws !== ws) old.ws.close(4000, "replaced by a newer connection");
       const home = env === HOME;
-      me = { ws, key, env, hash, host: m.host.slice(0, 80), label: String(m.label || m.host).slice(0, 80), master: m.master === true, mode: m.mode === "view" ? "view" : "full", passkeys: home && Array.isArray(m.passkeys) ? m.passkeys : [], envs: home && Array.isArray(m.envs) ? m.envs.slice(0, 50) : undefined, at: Date.now(), since: Date.now() };
+      me = { ws, key, env, hash, host: m.host.slice(0, 80), label: String(m.label || m.host).slice(0, 80), master: m.master === true, mode: m.mode === "view" ? "view" : "full", people: home && m.people === 1, passkeys: home && Array.isArray(m.passkeys) ? m.passkeys : [], envs: home && Array.isArray(m.envs) ? m.envs.slice(0, 50) : undefined, at: Date.now(), since: Date.now() };
       machines.set(key, me);
       console.log(`[front] ${me.label} connected${home ? "" : ` (environment ${env})`}${me.master ? " (master)" : ""}`);
       if (!home) return;
@@ -211,7 +235,7 @@ wss.on("connection", (ws) => {
       dropUnvouched();
       if (revoked.size) ws.send(JSON.stringify({ t: "revoke", ids: [...revoked].slice(-50) }));
       // a machine that joins later learns the passkeys the others hold
-      const all = allPasskeys();
+      const all = passkeysFor(me, allPasskeys());
       if (all.length > me.passkeys.length) ws.send(JSON.stringify({ t: "passkeys", list: all }));
       return;
     }
@@ -348,12 +372,17 @@ wss.on("connection", (ws) => {
 
 /** the environment the signed-in owner picked (cookie mcenv), if it is still one of theirs; else home */
 function envOf(req) {
+  // an assistant's sign-in works on the owner's own network only: other networks don't know them
+  if (sessionOf(req)?.person) return HOME;
   const v = cookies(req).mcenv;
   return v && v !== HOME && envRegistry().has(v) ? v : HOME;
 }
 async function relay(req, res, url) {
   const env = envOf(req);
-  const m = activeMachine(env);
+  // a person's request goes only to a machine that will apply their role (an older version would not)
+  const asPerson = Boolean(sessionOf(req)?.person);
+  const m = activeMachine(env, asPerson);
+  if (!m && asPerson && activeMachine(env)) return json(res, 503, { error: "The machines that are connected right now run an older version that can't check your role. Ask the owner to update them." });
   if (!m) return json(res, 503, { error: env === HOME ? "None of your machines is connected to the web front right now." : `None of ${envRegistry().get(env)?.name || env}'s machines is connected to the web front right now.` });
   let body;
   try {
@@ -381,7 +410,8 @@ async function relay(req, res, url) {
       if (m.ws.readyState === 1) m.ws.send(JSON.stringify({ t: "abort", id }));
     }
   });
-  m.ws.send(JSON.stringify({ t: "req", id, method: req.method, path: url.pathname + url.search, ctype: req.headers["content-type"] || "", accept: req.headers.accept || "", body: body && body.length ? body.toString("base64") : "" }));
+  const person = sessionOf(req)?.person;
+  m.ws.send(JSON.stringify({ t: "req", id, method: req.method, path: url.pathname + url.search, ctype: req.headers["content-type"] || "", accept: req.headers.accept || "", body: body && body.length ? body.toString("base64") : "", ...(person ? { person } : {}) }));
 }
 
 // ─── sign-in (passkeys) ───
@@ -401,20 +431,24 @@ function takeChallenge(req) {
 function askSetup(code) {
   // every connected machine is asked; the one that issued the code says yes (once)
   const up = homeMachines().filter((m) => m.ws.readyState === 1);
-  if (!up.length) return Promise.resolve(false);
+  if (!up.length) return Promise.resolve(null);
   return new Promise((resolve) => {
-    let left = up.length, ok = false;
+    let left = up.length, ok = false, person;
     const ids = [];
     const finish = () => {
       for (const i of ids) setupWaits.delete(i);
-      resolve(ok);
+      // null = no machine knows the code; else who the code was made for (undefined = the owner)
+      resolve(ok ? { person } : null);
     };
     const timer = setTimeout(finish, 8000);
     for (const m of up) {
       const id = crypto.randomBytes(8).toString("hex");
       ids.push(id);
       setupWaits.set(id, (r) => {
-        if (r.ok) ok = true;
+        if (r.ok) {
+          ok = true;
+          person = personOk(r.person);
+        }
         if (--left <= 0 || ok) {
           clearTimeout(timer);
           finish();
@@ -438,10 +472,13 @@ async function frontApi(req, res, url) {
     const a = activeMachine(env);
     const reg = envRegistry();
     const envs = [{ id: HOME, name: homeName() }, ...[...reg].map(([id, e]) => ({ id, name: e.name }))].map((e) => ({ ...e, machines: [...machines.values()].filter((m) => m.env === e.id && m.ws.readyState === 1).length }));
+    const who = sessionOf(req)?.person;
+    if (who) return json(res, 200, { env: HOME, envName: homeName(), envs: [], person: who, active: a ? a.label : null, machines: [...machines.values()].filter((m) => m.env === HOME).map((m) => ({ label: m.label, master: m.master, mode: m.mode })) });
     return json(res, 200, { env, envName: env === HOME ? homeName() : reg.get(env)?.name ?? env, envs, active: a ? a.label : null, machines: [...machines.values()].filter((m) => m.env === env).map((m) => ({ label: m.label, master: m.master, mode: m.mode })) });
   }
   if (name === "env") {
     if (!hasSession(req)) return json(res, 401, { error: "sign in" });
+    if (sessionOf(req)?.person) return json(res, 403, { error: "Other networks are the owner's to open." });
     const want = String(body.env || HOME);
     if (want !== HOME && !envRegistry().has(want)) return json(res, 404, { error: "Not one of your networks (or none of your own machines is connected to vouch for it)." });
     return json(res, 200, { ok: true, env: want }, { "set-cookie": cookieLine(req, "mcenv", want, 30 * 86400) });
@@ -469,17 +506,21 @@ async function frontApi(req, res, url) {
     }
     if (!v.verified) return json(res, 400, { error: "Sign-in failed." });
     if (v.authenticationInfo.newCounter > (key.counter || 0)) tellPasskeys([{ ...key, counter: v.authenticationInfo.newCounter }]);
-    return json(res, 200, { ok: true }, { "set-cookie": cookieLine(req, "mcf", makeSession(), SESSION_DAYS * 86400) });
+    return json(res, 200, { ok: true }, { "set-cookie": cookieLine(req, "mcf", makeSession(key.person), SESSION_DAYS * 86400) });
   }
   if (name === "register-options") {
-    // a new passkey needs a setup code from one of the machines, or an existing sign-in
+    // a new passkey needs a setup code from one of the machines, or an existing sign-in. A code made for a
+    // person makes that person's passkey; someone already signed in adds a passkey for themselves only.
+    let person = sessionOf(req)?.person;
     if (!hasSession(req)) {
       if (limited(`setup:${ipOf(req)}`, 8)) return json(res, 429, { error: "Too many tries. Wait a few minutes." });
       const code = String(body.code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-      if (code.length !== 8 || !(await askSetup(code))) return json(res, 403, { error: `That setup code isn't right, or it has expired. Make a new one in ${appName} (Fleet, Web front).` });
+      const claimed = code.length === 8 ? await askSetup(code) : null;
+      if (!claimed) return json(res, 403, { error: `That setup code isn't right, or it has expired. Ask for a new one (${appName}: Fleet, Web front or People).` });
+      person = claimed.person;
     }
-    const options = await generateRegistrationOptions({ rpName: appName, rpID, userName: "owner", userDisplayName: "Owner", attestationType: "none", excludeCredentials: allPasskeys().map((k) => ({ id: k.id, transports: k.transports })), authenticatorSelection: { residentKey: "preferred", userVerification: "required" } });
-    return json(res, 200, options, { "set-cookie": newChallenge(req, res, options.challenge, { register: true, name: String(body.name || "").slice(0, 60) }) });
+    const options = await generateRegistrationOptions({ rpName: appName, rpID, userName: person || "owner", userDisplayName: person || "Owner", attestationType: "none", excludeCredentials: allPasskeys().map((k) => ({ id: k.id, transports: k.transports })), authenticatorSelection: { residentKey: "preferred", userVerification: "required" } });
+    return json(res, 200, options, { "set-cookie": newChallenge(req, res, options.challenge, { register: true, name: String(body.name || "").slice(0, 60), person }) });
   }
   if (name === "register-verify") {
     const c = takeChallenge(req);
@@ -492,10 +533,11 @@ async function frontApi(req, res, url) {
     }
     if (!v.verified || !v.registrationInfo) return json(res, 400, { error: "Couldn't register that passkey." });
     const cred = v.registrationInfo.credential;
-    const pk = { id: cred.id, publicKey: b64u(cred.publicKey), counter: cred.counter || 0, transports: body?.response?.transports, name: c.name || "Passkey", addedAt: Date.now() };
+    const who = personOk(c.person);
+    const pk = { id: cred.id, publicKey: b64u(cred.publicKey), counter: cred.counter || 0, transports: body?.response?.transports, name: c.name || "Passkey", addedAt: Date.now(), ...(who ? { person: who } : {}) };
     for (const m of homeMachines()) m.passkeys = [...(m.passkeys || []).filter((p) => p.id !== pk.id), pk];
     tellPasskeys([pk]);
-    return json(res, 200, { ok: true }, { "set-cookie": cookieLine(req, "mcf", makeSession(), SESSION_DAYS * 86400) });
+    return json(res, 200, { ok: true }, { "set-cookie": cookieLine(req, "mcf", makeSession(who), SESSION_DAYS * 86400) });
   }
   return json(res, 404, { error: "not found" });
 }

@@ -306,6 +306,8 @@ export const APPEARANCE_OPTIONS: AppearanceOption[] = [
       { value: "/command", label: "Command" },
       { value: "/timeline", label: "Timeline" },
       { value: "/projects", label: "Projects" },
+      { value: "/workbench", label: "Workbench" },
+      { value: "/inbox", label: "Inbox" },
       { value: "/sessions", label: "Sessions" },
       { value: "/flow", label: "Flow" },
       { value: "/board", label: "Board" },

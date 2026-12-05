@@ -357,6 +357,35 @@ async function routes(): Promise<Record<string, Handler>> {
       if (!t) throw Object.assign(new Error("That session isn't on this machine."), { status: 404 });
       return t;
     },
+    // the Workbench (rule 80): reads of a project folder this machine's sessions use; changes need edit access
+    "GET /peer/code": async (q) => {
+      await gate();
+      const api = await import("./codeApi");
+      const op = q.get("op") ?? "";
+      if (!api.isReadOp(op)) throw Object.assign(new Error("unknown op"), { status: 400 });
+      return api.codeRead(op, { folder: q.get("folder"), path: q.get("path") ?? undefined, base: q.get("base") ?? undefined }, true);
+    },
+    "POST /peer/code": async (_q, body, from) => {
+      const s = await gate();
+      const api = await import("./codeApi");
+      const b = (body ?? {}) as import("./codeApi").CodeBody & { rid?: unknown };
+      const op = String(b.op ?? "");
+      if (!api.isWriteOp(op)) throw Object.assign(new Error("unknown action"), { status: 400 });
+      const rid = typeof b.rid === "string" && /^code-[a-z0-9]{6,20}$/.test(b.rid) ? b.rid : `code-${Date.now().toString(36)}`;
+      const entry = { id: rid, dir: "in" as const, host: os.hostname(), hostLabel: cfg.label || os.hostname(), from: from || "unknown", kind: "code" as const, via: "lan" as const, what: api.describeCode(op, b) };
+      if (s.remoteReplies !== "edit") {
+        await logRemote({ ...entry, outcome: "refused", reason: "file edits from the fleet aren't allowed here" });
+        throw Object.assign(new Error(`${cfg.label || os.hostname()} only allows answers from your other machines. Branches, commits and undo there need "Answers + file edits" (Fleet → Sharing on that machine).`), { status: 403 });
+      }
+      try {
+        const r = await api.codeWrite(op, b);
+        await logRemote({ ...entry, outcome: "accepted" });
+        return r;
+      } catch (e) {
+        await logRemote({ ...entry, outcome: "refused", reason: (e as Error).message.slice(0, 200) });
+        throw Object.assign(e as Error, { status: 400 });
+      }
+    },
     "GET /peer/image": async (q) => {
       // one picture of a session's thread (rule 77): read where the session lives, sent as it is stored
       await gate();
@@ -396,13 +425,19 @@ async function routes(): Promise<Record<string, Handler>> {
     // permission prompts waiting on this machine, and answering one (lib/permissions.ts)
     "GET /peer/permissions": async () => {
       await gate();
-      return { items: await perms.pendingLocal() };
+      return { items: await perms.pendingLocal(), missed: await perms.missedLocal() };
     },
     "POST /peer/permission": async (_q, body, from) => {
       const b = body as { id?: string; behavior?: string; always?: boolean; message?: string; by?: string };
       const entry = { id: `perm-${String(b.id ?? "").slice(0, 60)}`, dir: "in" as const, host: os.hostname(), hostLabel: cfg.label || os.hostname(), from: from || "unknown", fromLabel: b.by, kind: "permission" as const, via: "lan" as const, what: `${b.behavior ?? "?"}${b.always ? " (always)" : ""} a permission request` };
       try {
         await gate();
+        if (b.id && (b.behavior === "revive" || b.behavior === "forget")) {
+          // a request nobody answered in time, approved (or dismissed) afterwards (rule 86)
+          const request = b.behavior === "revive" ? await perms.reviveLocal(b.id, b.by) : await perms.forgetLocal(b.id);
+          await logRemote({ ...entry, what: `${b.behavior === "revive" ? "approved after it timed out" : "dismissed a missed request"} ${permWhat(request)}`, outcome: "accepted" });
+          return { request };
+        }
         if (!b.id || (b.behavior !== "allow" && b.behavior !== "deny")) throw Object.assign(new Error("id and behavior (allow/deny) required"), { status: 400 });
         const request = await perms.decideLocal(b.id, b.behavior, { always: b.always, message: b.message, by: b.by });
         await logRemote({ ...entry, what: `${b.behavior}${b.always ? " (always)" : ""} ${permWhat(request)}`, outcome: "accepted" });

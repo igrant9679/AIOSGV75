@@ -45,6 +45,12 @@ export interface PermissionRequest {
   decidedBy?: string;
   always?: boolean;
   message?: string;
+  /** a missed request the owner approved afterwards (rule 86): the same ask from that session is allowed once until then */
+  grantUntil?: number;
+  revivedAt?: number;
+  revivedBy?: string;
+  /** a missed request the owner doesn't want to see again */
+  forgotAt?: number;
 }
 
 const FILE = path.join(process.cwd(), "data", "permissions.json");
@@ -128,12 +134,104 @@ export async function askPermission(a: HookAsk): Promise<{ id: string; waitMs: n
     expiresAt: Date.now() + waitMs,
     status: "pending",
   };
-  await mutate((all) => all.push(req));
+  // approved after it timed out (rule 86): the session was told to carry on, and this is it asking again
+  const granted = await mutate((all) => {
+    const g = headless ? all.find((x) => x.grantUntil && x.grantUntil > Date.now() && sameAsk(x, req)) : undefined;
+    if (g) {
+      g.grantUntil = undefined; // once
+      req.status = "allowed";
+      req.decidedAt = Date.now();
+      req.decidedBy = g.revivedBy ? `${g.revivedBy}, approved after it timed out` : "approved after it timed out";
+    }
+    all.push(req);
+    return Boolean(g);
+  });
+  if (granted) return { id: req.id, waitMs };
   if (settings.telegram.permissions) {
     const where = path.basename(req.cwd) || req.cwd;
     void sendTelegram(`🔐 Permission needed on ${req.hostLabel} (${where}):\n${req.summary}\n\nAnswer in ${productName()} (Fleet or any page) within ${Math.round(waitMs / 1000)}s.`).catch(() => false);
   }
   return { id: req.id, waitMs };
+}
+
+const squash = (s: string) => s.replace(/\s+/g, " ").trim();
+/** What was asked for, without the words around it: a command's own text; any other tool's input minus its free-text description. */
+function askOf(r: PermissionRequest): string {
+  try {
+    const j = JSON.parse(r.input) as Record<string, unknown>;
+    if ((r.toolName === "Bash" || r.toolName === "PowerShell") && typeof j.command === "string") return squash(j.command);
+    const { description: _d, ...rest } = j;
+    return JSON.stringify(rest);
+  } catch {
+    return squash(r.input); // the stored input was clipped: compare what there is
+  }
+}
+/** The same tool asked for the same thing, by the same session or in the same folder. */
+function sameAsk(a: PermissionRequest, b: PermissionRequest): boolean {
+  return a.toolName === b.toolName && askOf(a) === askOf(b) && (a.sessionId === b.sessionId || (Boolean(a.cwd) && a.cwd.toLowerCase() === b.cwd.toLowerCase()));
+}
+
+const MISSED_KEEP_MS = 48 * 3600e3;
+const GRANT_MS = 60 * 60_000;
+/**
+ * Requests one of the app's own runs made that nobody answered in time (rule 86). The run was refused that
+ * step and went on or stopped; the owner can still say yes, and the session is told to carry on.
+ * The newest per session and ask; not once the session got the same ask answered later.
+ */
+export async function missedLocal(): Promise<PermissionRequest[]> {
+  const now = Date.now();
+  const all = await readAll();
+  const out: PermissionRequest[] = [];
+  for (let i = all.length - 1; i >= 0; i--) {
+    const r = all[i];
+    const expired = r.status === "expired" || (r.status === "pending" && r.expiresAt <= now);
+    if (!expired || !r.headless || r.revivedAt || r.forgotAt || now - r.createdAt > MISSED_KEEP_MS) continue;
+    if (all.slice(i + 1).some((x) => sameAsk(x, r))) continue; // asked again since: that one counts
+    out.push({ ...r, status: "expired" });
+  }
+  return out.reverse();
+}
+
+/** Say yes to a missed request: the same ask from that session is allowed once in the next hour. */
+export async function reviveLocal(id: string, by?: string): Promise<PermissionRequest> {
+  const r = await mutate((all) => {
+    const x = all.find((y) => y.id === id);
+    if (!x) return { err: "That request isn't on this machine." };
+    if (x.status !== "expired" || !x.headless) return { err: x.status === "pending" ? "It is still waiting: answer it with Allow or Deny." : "That request was already answered." };
+    if (x.revivedAt) return { err: "Already approved; the session was told to carry on." };
+    x.revivedAt = Date.now();
+    x.revivedBy = by;
+    x.grantUntil = Date.now() + GRANT_MS;
+    return { ok: { ...x } };
+  });
+  if ("err" in r) throw Object.assign(new Error(r.err), { status: 409 });
+  return r.ok;
+}
+
+/** Take a missed request off the list. Nothing else changes. */
+export async function forgetLocal(id: string): Promise<PermissionRequest> {
+  const r = await mutate((all) => {
+    const x = all.find((y) => y.id === id);
+    if (!x) return { err: "That request isn't on this machine." };
+    x.forgotAt = Date.now();
+    x.grantUntil = undefined;
+    return { ok: { ...x } };
+  });
+  if ("err" in r) throw Object.assign(new Error(r.err), { status: 409 });
+  return r.ok;
+}
+
+/** What the session is told when the owner approves a step it was refused earlier. */
+export function revivePrompt(r: PermissionRequest): string {
+  const mins = Math.max(1, Math.round((Date.now() - r.createdAt) / 60_000));
+  const ago = mins < 90 ? `${mins} minutes ago` : `${Math.round(mins / 60)} hours ago`;
+  return [
+    `About ${ago} you asked permission for this step and nobody answered in time, so it was refused:`,
+    "",
+    `${r.toolName}: ${r.summary}`,
+    "",
+    "I have approved it now. If the work still needs that step, do it (ask for exactly the same thing and it will be allowed) and carry on from where you stopped. If you already finished another way, say so briefly and change nothing.",
+  ].join("\n");
 }
 
 /** Claude Code's PermissionRequest hook output for a decided request. */
@@ -194,26 +292,46 @@ export async function decideLocal(id: string, behavior: "allow" | "deny", opts: 
   return r.ok;
 }
 
-let fleetCache: { at: number; items: PermissionRequest[]; unreachable: string[] } | null = null;
+let fleetCache: { at: number; items: PermissionRequest[]; unreachable: string[]; missed: PermissionRequest[] } | null = null;
 /** Waiting requests on every machine reachable over the LAN (this one included). */
-export async function pendingFleet(): Promise<{ items: PermissionRequest[]; unreachable: string[] }> {
+export async function pendingFleet(): Promise<{ items: PermissionRequest[]; unreachable: string[]; missed: PermissionRequest[] }> {
   if (fleetCache && Date.now() - fleetCache.at < 1_500) return fleetCache;
   const st = await clusterStatus().catch(() => null);
   const others = (st?.nodes ?? []).filter((n) => !n.self && n.online);
   const unreachable: string[] = [];
   const remote = await Promise.all(
     others.map((n) =>
-      peerFetch<{ items: PermissionRequest[] }>(n.host, "/peer/permissions", { timeoutMs: 1_500 })
-        .then((r) => r.items ?? [])
+      peerFetch<{ items: PermissionRequest[]; missed?: PermissionRequest[] }>(n.host, "/peer/permissions", { timeoutMs: 1_500 })
+        .then((r) => ({ items: r.items ?? [], missed: r.missed ?? [] }))
         .catch((e) => {
           if (e instanceof PeerUnavailable) unreachable.push(n.label || n.host);
-          return [] as PermissionRequest[];
+          return { items: [] as PermissionRequest[], missed: [] as PermissionRequest[] };
         }),
     ),
   );
-  const items = [...(await pendingLocal()), ...remote.flat()].sort((a, b) => a.createdAt - b.createdAt);
-  fleetCache = { at: Date.now(), items, unreachable };
+  const items = [...(await pendingLocal()), ...remote.flatMap((r) => r.items)].sort((a, b) => a.createdAt - b.createdAt);
+  const missed = [...(await missedLocal()), ...remote.flatMap((r) => r.missed)].sort((a, b) => b.createdAt - a.createdAt).slice(0, 40);
+  fleetCache = { at: Date.now(), items, unreachable, missed };
   return fleetCache;
+}
+
+/** Approve a missed request on any machine, or take it off the list ("forget"). The caller then tells the session to carry on. */
+export async function reviveFleet(host: string, id: string, what: "revive" | "forget" = "revive", byName?: string): Promise<PermissionRequest> {
+  fleetCache = null;
+  const cfg = await readConfig().catch(() => null);
+  const by = byName || cfg?.label || me();
+  if (!host || host === me()) return what === "forget" ? forgetLocal(id) : reviveLocal(id, by);
+  const { logRemote } = await import("./remoteLog");
+  const entry = { id: `perm-${id.slice(0, 60)}`, dir: "out" as const, host, from: me(), fromLabel: by, kind: "permission" as const, via: "lan" as const };
+  try {
+    const r = await peerFetch<{ request: PermissionRequest }>(host, "/peer/permission", { body: { id, behavior: what, by }, timeoutMs: 5_000 });
+    const q = r.request;
+    await logRemote({ ...entry, hostLabel: q.hostLabel, what: `${what === "forget" ? "dismissed a missed request" : "approved after it timed out"} ${q.toolName}: ${q.summary.slice(0, 80)}`, outcome: "accepted" });
+    return q;
+  } catch (e) {
+    await logRemote({ ...entry, what: `${what} a missed permission request`, outcome: "refused", reason: (e as Error).message });
+    throw e;
+  }
 }
 
 /** Answer a request on any machine (over the LAN for other machines). */

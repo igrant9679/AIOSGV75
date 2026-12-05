@@ -8,6 +8,7 @@ import { openHelp } from "./HelpDrawer";
 import { useMission } from "./store";
 import { APPEARANCE_EVENT } from "@/lib/appearance";
 import { metaForPath } from "@/lib/accents";
+import { MeBadge } from "./hub/PeoplePanel";
 
 /**
  * The Studio frame's top bar (Appearance → Frame → Studio): where you are, one search box that opens the
@@ -59,6 +60,7 @@ export default function TopBar() {
   return (
     <div className="studio-only studio-bar">
       <span className="studio-bar-title text-[13px] font-semibold text-ink">{meta.title}</span>
+      <MeBadge />
       <span className="flex-1" />
       <button type="button" className="studio-search" onClick={() => window.dispatchEvent(new Event("mc-open-palette"))} aria-label="Search or run a command">
         <IconSearch width={14} height={14} />
@@ -66,7 +68,7 @@ export default function TopBar() {
         <span className="studio-kbd">Ctrl K</span>
       </button>
       {waiting !== null && waiting > 0 && (
-        <Link href="/city" className="studio-chip" style={{ borderColor: "color-mix(in srgb, var(--ac-amber) 50%, transparent)", color: "var(--ac-amber)" }}>
+        <Link href="/inbox" className="studio-chip" title="What waits on you (the Inbox). The Board shows everything else too." style={{ borderColor: "color-mix(in srgb, var(--ac-amber) 50%, transparent)", color: "var(--ac-amber)" }}>
           <b>{waiting}</b> waiting on you
         </Link>
       )}

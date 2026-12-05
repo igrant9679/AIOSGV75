@@ -3,6 +3,8 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { describeRequest, frontAllows, SETUP_ALPHABET, type FrontMode } from "./webFrontRules";
+import { PERSON_ID_RE, roleAllows, type Actor } from "./peopleRules";
+import { readPeople } from "./people";
 import { envIdOfKey } from "./environmentsRules";
 
 /**
@@ -31,8 +33,8 @@ const DATA = path.join(process.cwd(), "data");
 const FILE = path.join(DATA, "web-front.json");
 const STATE = path.join(DATA, "web-front-state.json");
 
-export interface Passkey { id: string; publicKey: string; counter: number; transports?: string[]; name?: string; addedAt: number }
-export interface FrontConfig { url?: string; key?: string; mode: FrontMode; passkeys: Passkey[]; setup?: { hash: string; exp: number }; /** passkeys removed by the owner: told to the front and, through it, to the other machines */ revoked?: string[]; /** disconnected on purpose: the primary machine doesn't reconnect it (rule 75) */ optOut?: boolean }
+export interface Passkey { id: string; publicKey: string; counter: number; transports?: string[]; name?: string; addedAt: number; /** the person it belongs to (rule 84); unset = the owner's */ person?: string }
+export interface FrontConfig { url?: string; key?: string; mode: FrontMode; passkeys: Passkey[]; setup?: { hash: string; exp: number; /** the person the code is for; unset = the owner */ person?: string }; /** passkeys removed by the owner: told to the front and, through it, to the other machines */ revoked?: string[]; /** disconnected on purpose: the primary machine doesn't reconnect it (rule 75) */ optOut?: boolean }
 export interface FrontState { connected: boolean; at: number; note?: string; served?: number; lastRequestAt?: number }
 
 export async function readFront(): Promise<FrontConfig> {
@@ -90,20 +92,33 @@ export async function setFrontMode(mode: FrontMode): Promise<FrontConfig> {
   return next;
 }
 /** A one-time code (15 minutes) that lets a browser on the front register a passkey. Shown once, here. */
-export async function newSetupCode(): Promise<string> {
+export async function newSetupCode(person?: string): Promise<string> {
   const bytes = crypto.randomBytes(8);
   const code = [...bytes].map((b) => SETUP_ALPHABET[b % SETUP_ALPHABET.length]).join("");
   const c = await readFront();
-  await writeFront({ ...c, setup: { hash: sha(`mc-front-setup:${code}`), exp: Date.now() + 15 * 60_000 } });
+  if (!c.url || !c.key) throw new Error("This machine isn't connected to the web front (Fleet → Web front).");
+  await writeFront({ ...c, setup: { hash: sha(`mc-front-setup:${code}`), exp: Date.now() + 15 * 60_000, ...(person && PERSON_ID_RE.test(person) ? { person } : {}) } });
   return code;
 }
-async function claimSetup(code: string): Promise<boolean> {
+/** Is this the code made here? Says who it was made for (a person's id; nobody = the owner). Single use. */
+async function claimSetup(code: string): Promise<{ ok: boolean; person?: string }> {
   const c = await readFront();
-  if (!c.setup || c.setup.exp < Date.now()) return false;
+  if (!c.setup || c.setup.exp < Date.now()) return { ok: false };
   const a = Buffer.from(c.setup.hash, "hex"), b = Buffer.from(sha(`mc-front-setup:${code}`), "hex");
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return false;
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return { ok: false };
+  const person = typeof c.setup.person === "string" && PERSON_ID_RE.test(c.setup.person) ? c.setup.person : undefined;
   await writeFront({ ...c, setup: undefined }); // single use
-  return true;
+  // a code for someone who was removed or switched off meanwhile is worth nothing
+  if (person && !readPeople().some((p) => p.id === person && !p.off)) return { ok: false };
+  return { ok: true, person };
+}
+/** A person was removed or switched off: their passkeys stop working everywhere. */
+export async function removePasskeysOf(person: string): Promise<number> {
+  const c = await readFront();
+  const gone = c.passkeys.filter((p) => p.person === person).map((p) => p.id);
+  if (!gone.length) return 0;
+  await writeFront({ ...c, passkeys: c.passkeys.filter((p) => p.person !== person), revoked: [...new Set([...(c.revoked ?? []), ...gone])].slice(-50) });
+  return gone.length;
 }
 export async function removePasskey(id: string): Promise<FrontConfig> {
   const c = await readFront();
@@ -116,7 +131,7 @@ function cleanPasskeys(list: unknown): Passkey[] {
   const out: Passkey[] = [];
   for (const p of list.slice(0, 20)) {
     if (!p || typeof p.id !== "string" || typeof p.publicKey !== "string" || !/^[A-Za-z0-9_-]{8,1024}$/.test(p.id) || !/^[A-Za-z0-9_-]{16,4096}$/.test(p.publicKey)) continue;
-    out.push({ id: p.id, publicKey: p.publicKey, counter: Number(p.counter) || 0, transports: Array.isArray(p.transports) ? p.transports.filter((t: unknown) => typeof t === "string").slice(0, 6) : undefined, name: typeof p.name === "string" ? p.name.slice(0, 60) : undefined, addedAt: Number(p.addedAt) || Date.now() });
+    out.push({ id: p.id, publicKey: p.publicKey, counter: Number(p.counter) || 0, transports: Array.isArray(p.transports) ? p.transports.filter((t: unknown) => typeof t === "string").slice(0, 6) : undefined, name: typeof p.name === "string" ? p.name.slice(0, 60) : undefined, addedAt: Number(p.addedAt) || Date.now(), ...(typeof p.person === "string" && PERSON_ID_RE.test(p.person) && p.person !== "owner" ? { person: p.person } : {}) });
   }
   return out;
 }
@@ -157,7 +172,7 @@ async function hello(c: FrontConfig): Promise<Frame> {
   const managed = envIdOfKey(c.key);
   let envs: unknown = undefined;
   if (!managed) envs = await import("./environments").then((m) => m.envListForFront()).catch(() => []);
-  return { t: "hello", name: managed ? "" : name, network: managed ? "" : network, key: c.key, host: os.hostname(), label: cfg?.label || os.hostname(), master: await isMasterNow().catch(() => false), mode: c.mode, passkeys: managed ? [] : c.passkeys, revoked: managed ? [] : (c.revoked ?? []), envs, v: 2 };
+  return { t: "hello", name: managed ? "" : name, network: managed ? "" : network, key: c.key, host: os.hostname(), label: cfg?.label || os.hostname(), master: await isMasterNow().catch(() => false), mode: c.mode, passkeys: managed ? [] : c.passkeys, revoked: managed ? [] : (c.revoked ?? []), envs, v: 2, ...(managed ? {} : { people: 1 }) };
 }
 
 // ─── asking another environment (reports), over this machine's connection ───
@@ -344,7 +359,7 @@ function session(c: FrontConfig): Promise<string> {
         }
       }
       else if (managed) return; // a managed environment's machine takes no setup codes or passkeys from the front
-      else if (m.t === "setup" && typeof m.id === "string") void claimSetup(String(m.code ?? "")).then((ok) => send({ t: "setup-result", id: m.id, ok })).catch(() => send({ t: "setup-result", id: m.id, ok: false }));
+      else if (m.t === "setup" && typeof m.id === "string") void claimSetup(String(m.code ?? "")).then((r) => send({ t: "setup-result", id: m.id, ok: r.ok, ...(r.person ? { person: r.person } : {}) })).catch(() => send({ t: "setup-result", id: m.id, ok: false }));
       else if (m.t === "passkeys") {
         // the front registered (or used) a passkey: keep the list here, so the front holds nothing
         void (async () => {
@@ -352,7 +367,12 @@ function session(c: FrontConfig): Promise<string> {
           const gone = new Set(cur.revoked ?? []);
           const got = cleanPasskeys(m.list).filter((p) => !gone.has(p.id));
           const byId = new Map(cur.passkeys.map((p) => [p.id, p]));
-          for (const p of got) byId.set(p.id, { ...byId.get(p.id), ...p, addedAt: byId.get(p.id)?.addedAt ?? p.addedAt });
+          // whose passkey it is never changes after it is first stored here: a list that leaves the person out
+          // (an older machine's copy) must not turn an assistant's passkey into the owner's
+          for (const p of got) {
+            const had = byId.get(p.id);
+            byId.set(p.id, { ...had, ...p, addedAt: had?.addedAt ?? p.addedAt, person: had ? had.person : p.person });
+          }
           const next = { ...cur, passkeys: [...byId.values()].slice(0, 20) };
           await writeFront(next);
           c = next;
@@ -395,12 +415,26 @@ async function relay(c: FrontConfig, m: Frame, send: (f: Frame) => void, live: M
     }
   }
   const mode = (await readFront()).mode; // read fresh: the switch applies at once
-  const deny = frontAllows(mode, method, rawPath, parsed);
+  // People (rule 84): the front says whose sign-in this is; this machine decides what that person may do,
+  // from the People list read fresh, so switching someone off works at once whatever their browser holds
+  const named = typeof m.person === "string" ? m.person : undefined;
+  let who: Actor | undefined;
+  let personDeny: string | null = null;
+  if (named !== undefined) {
+    const p = PERSON_ID_RE.test(named) ? readPeople().find((x) => x.id === named) : undefined;
+    if (envIdOfKey(c.key)) personDeny = "This network is managed from another one; only its owner works here through the web front.";
+    else if (!p || p.off) personDeny = "This sign-in has been switched off. Ask the owner.";
+    else {
+      who = { id: p.id, name: p.name, role: p.role };
+      personDeny = roleAllows(who, method, rawPath, parsed);
+    }
+  }
+  const deny = personDeny ?? frontAllows(mode, method, rawPath, parsed);
   const changing = method !== "GET" && method !== "HEAD";
   if (changing) {
     const { logRemote } = await import("./remoteLog");
     const env = envIdOfKey(c.key);
-    await logRemote({ id: `web-${id}`, dir: "in", host: os.hostname(), from: "web-front", fromLabel: env ? `Web front (network "${env}", managed from another network)` : "Web front", kind: "web", what: describeRequest(method, rawPath, parsed), outcome: deny ? "refused" : "accepted", reason: deny ?? undefined });
+    await logRemote({ id: `web-${id}`, dir: "in", host: os.hostname(), from: "web-front", fromLabel: env ? `Web front (network "${env}", managed from another network)` : who ? `Web front (${who.name})` : "Web front", kind: "web", what: describeRequest(method, rawPath, parsed), outcome: deny ? "refused" : "accepted", reason: deny ?? undefined });
   }
   if (deny) return refuse(403, deny);
   const ctl = new AbortController();
@@ -408,7 +442,7 @@ async function relay(c: FrontConfig, m: Frame, send: (f: Frame) => void, live: M
   try {
     const target = new URL(rawPath, `http://127.0.0.1:${process.env.PORT || 3000}`);
     if (target.hostname !== "127.0.0.1") return refuse(400, "bad address");
-    const r = await fetch(target, { method, headers: { ...(ctype ? { "content-type": ctype } : {}), accept: typeof m.accept === "string" ? m.accept : "*/*", "x-mc-web-front": "1" }, body: changing ? body : undefined, signal: ctl.signal });
+    const r = await fetch(target, { method, headers: { ...(ctype ? { "content-type": ctype } : {}), accept: typeof m.accept === "string" ? m.accept : "*/*", "x-mc-web-front": "1", ...(who ? { "x-mc-person": who.id } : {}) }, body: changing ? body : undefined, signal: ctl.signal });
     const headers: Record<string, string> = {};
     for (const h of ["content-type", "cache-control", "content-disposition"]) {
       const v = r.headers.get(h);
@@ -457,5 +491,5 @@ export async function shareFront(): Promise<{ sent: string[]; failed: string[] }
 /** For the page: settings without the key. */
 export async function frontView() {
   const [c, s] = await Promise.all([readFront(), readFrontState()]);
-  return { url: c.url ?? null, hasKey: Boolean(c.key), environment: envIdOfKey(c.key), mode: c.mode, passkeys: c.passkeys.map((p) => ({ id: p.id, name: p.name ?? "Passkey", addedAt: p.addedAt })), setupPending: Boolean(c.setup && c.setup.exp > Date.now()), state: { ...s, connected: s.connected && Date.now() - s.at < 60_000 } };
+  return { url: c.url ?? null, hasKey: Boolean(c.key), environment: envIdOfKey(c.key), mode: c.mode, passkeys: c.passkeys.map((p) => ({ id: p.id, name: p.name ?? "Passkey", addedAt: p.addedAt, person: p.person })), setupPending: Boolean(c.setup && c.setup.exp > Date.now()), state: { ...s, connected: s.connected && Date.now() - s.at < 60_000 } };
 }

@@ -107,6 +107,8 @@ export function startScheduler(): void {
   setInterval(() => void borrowGithubReport().catch((e: Error) => console.error(`[mission-control] work home report: ${e.message}`)), 5 * 60_000);
   // Talos (rule 47): Telegram notifications + morning digest (the master sends), and Telegram failover on a standby
   setInterval(() => void talosNotifyTick().catch((e: Error) => console.error(`[mission-control] talos notify: ${e.message}`)), 60_000);
+  // phone notifications for the Inbox (rule 86): the master only, and only once a browser has asked for them
+  setInterval(() => void (async () => ((await (await import("./cluster")).isMasterNow().catch(() => false)) ? (await import("./push")).inboxPushTick() : undefined))().catch((e: Error) => console.error(`[mission-control] inbox push: ${e.message}`)), 60_000);
   setInterval(() => void failoverTick().catch((e: Error) => console.error(`[mission-control] telegram failover: ${e.message}`)), 60_000);
   // Environments (rule 62): a collection the page asked for, and the master's regular one; who is connected
   setInterval(() => void (async () => environmentsTick(await (await import("./cluster")).isMasterNow().catch(() => false)))().catch((e: Error) => console.error(`[mission-control] environments: ${e.message}`)), 20_000);

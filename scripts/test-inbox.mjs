@@ -1,0 +1,125 @@
+// node --experimental-strip-types scripts/test-inbox.mjs : the Inbox's brief and notifications (lib/inboxRules.ts, lib/pushCrypto.ts)
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+const { briefFrom, waitingNote, briefNote, freshWaiting, inWindow } = await import("../lib/inboxRules.ts");
+const { newVapidKeys, vapidHeader, encryptPush, pushEndpointOk } = await import("../lib/pushCrypto.ts");
+
+const now = 1_800_000_000_000;
+const h = 3600e3;
+const items = [
+  { id: "perm:A:1", kind: "permission", kindLabel: "AI asks permission", title: "$ npm test", state: "waiting", machine: "Legion7", at: now - 60_000 },
+  { id: "needs:2", kind: "session", kindLabel: "Needs a sign-in", title: "WordPress build", state: "waiting", machine: "Raider18", at: now - 5 * h },
+  { id: "job:3", kind: "job", kindLabel: "Reply", title: "Fix the header", state: "done", machine: "Legion7", at: now - 2 * h },
+  { id: "job:4", kind: "job", kindLabel: "Reply", title: "Old thing", state: "done", machine: "Legion7", at: now - 40 * h },
+  { id: "next:5", kind: "session", kindLabel: "Suggested next", title: "Docs", state: "done", at: now - 1 * h },
+  { id: "job:6", kind: "job", kindLabel: "New session", title: "Build the report", state: "failed", machine: "Area51", at: now - 3 * h },
+  { id: "run:7", kind: "run", kindLabel: "Project run", title: "Site refresh", state: "running" },
+  { id: "mission:8", kind: "mission", kindLabel: "Mission", title: "No time on it", state: "done" },
+];
+const machines = [{ label: "Legion7", online: true }, { label: "Raider18", online: false }];
+
+// the brief: the last 16 hours, counts and titles
+let b = briefFrom({ items, machines, yours: 3 }, now);
+assert.equal(b.waiting, 2);
+assert.equal(b.finishedCount, 1, "only what finished in the window; an offered next step isn't finished work; no time = not counted");
+assert.equal(b.finished[0].title, "Fix the header");
+assert.equal(b.failedCount, 1);
+assert.equal(b.running, 1);
+assert.deepEqual(b.machinesDown, ["Raider18"]);
+assert.equal(b.yours, 3);
+assert.match(b.line, /^2 things are waiting on you · 1 finished · 1 didn't finish · 1 running now · Raider18 is off\.$/);
+// since: a longer window takes in older work; a nonsense one falls back
+assert.equal(briefFrom({ items }, now, now - 48 * h).finishedCount, 2);
+assert.equal(briefFrom({ items }, now, now + h).finishedCount, 1);
+assert.equal(briefFrom({ items }, now, 5).finishedCount, 1);
+assert.match(briefFrom({ items: [] }, now).line, /^Nothing is waiting on you · 0 finished\.$/);
+assert.match(briefFrom({ items: [items[0]] }, now).line, /^1 thing is waiting on you/);
+// updates and checks that worked are counted apart, not listed; a failed one is still named
+const upkeep = [
+  { id: "job:u1", kind: "job", kindLabel: "Update", title: "Update Daedalus", state: "done", at: now - h },
+  { id: "job:u2", kind: "job", kindLabel: "Check", title: "check: build", state: "done", at: now - h },
+  { id: "job:u3", kind: "job", kindLabel: "Update", title: "Update Daedalus", state: "failed", at: now - h },
+  { id: "job:r1", kind: "job", kindLabel: "New session", title: "You are reviewing changes another coding session made. Be strict.", state: "done", at: now - h },
+];
+b = briefFrom({ items: upkeep }, now);
+assert.equal(b.finishedCount, 1);
+assert.equal(b.upkeep, 2);
+assert.equal(b.finished[0].title, "Second opinion on the changes");
+assert.equal(b.failed[0].title, "Update Daedalus");
+b = briefFrom({ items, machines, yours: 3 }, now);
+
+// notifications: one named, several counted
+assert.equal(waitingNote([]), null);
+let n = waitingNote([items[0]]);
+assert.equal(n.title, "Waiting on you: AI asks permission");
+assert.equal(n.body, "$ npm test (Legion7)");
+assert.equal(n.url, "/inbox");
+n = waitingNote([items[0], items[1], items[0], items[1], items[0]]);
+assert.equal(n.title, "5 things are waiting on you");
+assert.match(n.body, /and 2 more$/);
+assert.ok(waitingNote([{ ...items[0], title: "x".repeat(900) }]).body.length <= 180);
+assert.equal(briefNote(b).title, "Morning brief");
+
+// each waiting item is told once; what stopped waiting is forgotten after two weeks
+const seen = {};
+assert.equal(freshWaiting(items, seen, now).length, 2);
+assert.equal(freshWaiting(items, seen, now + 60_000).length, 0);
+assert.equal(freshWaiting([...items, { id: "card:9", kind: "card", kindLabel: "Confirm", title: "Restart", state: "waiting" }], seen, now + 120_000).length, 1);
+seen["gone:1"] = now - 15 * 24 * h;
+freshWaiting(items, seen, now);
+assert.equal(seen["gone:1"], undefined);
+assert.ok(seen["perm:A:1"]);
+
+// quiet hours, across midnight
+assert.equal(inWindow("23:10", "22:00", "07:00"), true);
+assert.equal(inWindow("06:59", "22:00", "07:00"), true);
+assert.equal(inWindow("07:00", "22:00", "07:00"), false);
+assert.equal(inWindow("12:00", "09:00", "17:00"), true);
+assert.equal(inWindow("12:00", "08:00", "08:00"), false);
+
+// only the browser makers' push services are ever called
+assert.ok(pushEndpointOk("https://fcm.googleapis.com/fcm/send/abc"));
+assert.ok(pushEndpointOk("https://web.push.apple.com/QGz"));
+assert.ok(pushEndpointOk("https://updates.push.services.mozilla.com/wpush/v2/x"));
+assert.ok(pushEndpointOk("https://wns2-by3p.notify.windows.com/w/?token=x"));
+for (const bad of ["http://fcm.googleapis.com/x", "https://127.0.0.1:3000/api/terminal", "https://fcm.googleapis.com.evil.example/x", "https://evil.example/fcm.googleapis.com", "https://user@fcm.googleapis.com/x", "https://fcm.googleapis.com:8443/x", "file:///c:/x", 7, null])
+  assert.equal(pushEndpointOk(bad), false, String(bad));
+
+// the sender's signature (RFC 8292): a token for that service only, signed with the network's key
+const keys = newVapidKeys();
+assert.equal(Buffer.from(keys.publicKey, "base64url").length, 65);
+const head = vapidHeader("https://fcm.googleapis.com/fcm/send/abc", keys, "https://front.example", now);
+const m = /^vapid t=([\w-]+)\.([\w-]+)\.([\w-]+), k=([\w-]+)$/.exec(head);
+assert.ok(m);
+const claims = JSON.parse(Buffer.from(m[2], "base64url").toString());
+assert.equal(claims.aud, "https://fcm.googleapis.com");
+assert.equal(claims.sub, "https://front.example");
+assert.ok(claims.exp > now / 1000 && claims.exp <= now / 1000 + 24 * 3600);
+const pt = Buffer.from(m[4], "base64url");
+const pub = crypto.createPublicKey({ key: { kty: "EC", crv: "P-256", x: pt.subarray(1, 33).toString("base64url"), y: pt.subarray(33).toString("base64url") }, format: "jwk" });
+assert.ok(crypto.verify("sha256", Buffer.from(`${m[1]}.${m[2]}`), { key: pub, dsaEncoding: "ieee-p1363" }, Buffer.from(m[3], "base64url")));
+
+// the message (RFC 8291): decrypt it the way the browser does, with the browser's own private key
+const ua = crypto.createECDH("prime256v1");
+ua.generateKeys();
+const auth = crypto.randomBytes(16);
+const text = JSON.stringify({ title: "Waiting on you", body: "Approve the plan — ünïcode ✓" });
+const body = encryptPush(text, ua.getPublicKey().toString("base64url"), auth.toString("base64url"));
+const salt = body.subarray(0, 16);
+assert.equal(body.readUInt32BE(16), 4096);
+const idlen = body[20];
+assert.equal(idlen, 65);
+const asPublic = body.subarray(21, 21 + idlen);
+const ct = body.subarray(21 + idlen);
+const hk = (ikm, s, info, len) => Buffer.from(crypto.hkdfSync("sha256", ikm, s, info, len));
+const ikm = hk(ua.computeSecret(asPublic), auth, Buffer.concat([Buffer.from("WebPush: info\0"), ua.getPublicKey(), asPublic]), 32);
+const d = crypto.createDecipheriv("aes-128-gcm", hk(ikm, salt, Buffer.from("Content-Encoding: aes128gcm\0"), 16), hk(ikm, salt, Buffer.from("Content-Encoding: nonce\0"), 12));
+d.setAuthTag(ct.subarray(ct.length - 16));
+const plain = Buffer.concat([d.update(ct.subarray(0, ct.length - 16)), d.final()]);
+assert.equal(plain[plain.length - 1], 2, "the last record's mark");
+assert.equal(plain.subarray(0, plain.length - 1).toString("utf8"), text);
+assert.throws(() => encryptPush("x", "AAAA", auth.toString("base64url")));
+// two messages never share a key
+assert.notDeepEqual(encryptPush(text, ua.getPublicKey().toString("base64url"), auth.toString("base64url")), body);
+
+console.log("inbox: all tests pass");

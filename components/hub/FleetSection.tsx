@@ -12,6 +12,8 @@ import { MEM_FULL, MEM_WARN } from "@/lib/runPlacement";
 import { useSort } from "./SortControl";
 import { SESSION_SORTS } from "./sorts";
 import SharingPanel from "./SharingPanel";
+import CodingLimits from "./CodingLimits";
+import PeoplePanel from "./PeoplePanel";
 import BridgePanel from "./BridgePanel";
 import VersionsPanel from "./VersionsPanel";
 import SetupPanel from "./SetupPanel";
@@ -214,6 +216,8 @@ export default function FleetSection() {
       <div className="machine-only flex flex-col gap-[inherit]">
         <SharingPanel onShared={reload} />
       </div>
+      <CodingLimits />
+      <PeoplePanel />
       <AlertsPanel />
       <BridgePanel />
     </div>

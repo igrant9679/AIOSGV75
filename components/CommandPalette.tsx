@@ -52,6 +52,8 @@ const PAGES: Command[] = [
   { id: "settings", label: "Settings", hint: "LLMs · agents · spaces", accent: "cyan", href: "/settings" },
   { id: "hub", label: "Hub", hint: "one box for everything", accent: "violet", href: "/" },
   { id: "city", label: "Board", hint: "live · office · waiting on you", accent: "violet", href: "/city" },
+  { id: "inbox", label: "Inbox", hint: "needs you · approve · answer · morning brief · phone notifications", accent: "amber", href: "/inbox" },
+  { id: "workbench", label: "Workbench", hint: "code · what changed · commit · push · pull request · undo", accent: "cyan", href: "/workbench" },
   { id: "flow", label: "Flow", hint: "every request · its place in line · which machine · result", accent: "violet", href: "/flow" },
   { id: "sessions", label: "Sessions", hint: "every conversation on every machine · running · last 1-24 h", accent: "violet", href: "/sessions" },
   { id: "agents-fleet", label: "Agents", hint: "your standing agents", accent: "violet", href: "/agents" },

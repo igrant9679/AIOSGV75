@@ -1,0 +1,115 @@
+import os from "os";
+import * as ops from "./codeOps";
+
+/**
+ * One door for the Workbench (rule 80): reads and git steps on a project folder, here or on the machine that has
+ * it. `codeRead` / `codeWrite` run on THIS machine; `codeCall` sends a request to the machine named, over the
+ * LAN link (GET /peer/code for reads, POST /peer/code for changes: edit access there, logged on both ends).
+ */
+export const READ_OPS = ["status", "diff", "tree", "file", "pr-status", "checks"] as const;
+export const WRITE_OPS = ["branch", "commit", "push", "pull", "pr", "checkpoint", "restore", "discard", "check-run"] as const;
+export type ReadOp = (typeof READ_OPS)[number];
+export type WriteOp = (typeof WRITE_OPS)[number];
+export const isReadOp = (o: unknown): o is ReadOp => READ_OPS.includes(o as ReadOp);
+export const isWriteOp = (o: unknown): o is WriteOp => WRITE_OPS.includes(o as WriteOp);
+
+export interface CodeQuery {
+  folder?: unknown;
+  path?: unknown;
+  base?: unknown;
+}
+
+export async function codeRead(op: ReadOp, q: CodeQuery, remote = false): Promise<unknown> {
+  switch (op) {
+    case "checks":
+      // another machine is told the names of this machine's checks, never the commands (rule 21)
+      return (await import("./codeChecks")).checksView(q.folder, { commands: !remote });
+    case "status":
+      return ops.codeStatus(q.folder);
+    case "diff":
+      return ops.codeDiff(q.folder, { base: typeof q.base === "string" ? q.base.slice(0, 40) : undefined, path: typeof q.path === "string" && q.path ? q.path : undefined });
+    case "tree":
+      return ops.codeTree(q.folder, q.path);
+    case "file":
+      return ops.codeFile(q.folder, q.path);
+    case "pr-status":
+      return ops.codePrStatus(q.folder);
+  }
+}
+
+export interface CodeBody extends CodeQuery {
+  op?: unknown;
+  name?: unknown;
+  message?: unknown;
+  files?: unknown;
+  title?: unknown;
+  body?: unknown;
+  draft?: unknown;
+  id?: unknown;
+  label?: unknown;
+  allowBase?: unknown;
+  /** who asked, when it wasn't the owner (a person's name: rule 84); goes into the commit as a trailer */
+  by?: unknown;
+}
+
+export async function codeWrite(op: WriteOp, b: CodeBody): Promise<unknown> {
+  const by = typeof b.by === "string" && b.by.trim() ? { name: b.by.trim().slice(0, 60) } : undefined;
+  switch (op) {
+    case "branch":
+      return ops.codeBranch(b.folder, b.name);
+    case "commit":
+      return ops.codeCommit(b.folder, b.message, b.files, by);
+    case "push":
+      return ops.codePush(b.folder, { allowBase: b.allowBase === true });
+    case "pull":
+      return ops.codePull(b.folder);
+    case "pr":
+      return ops.codePr(b.folder, { title: b.title, body: b.body, draft: b.draft });
+    case "checkpoint": {
+      const cp = await ops.codeCheckpoint(b.folder, typeof b.label === "string" ? b.label : "checkpoint");
+      return cp ? { checkpoint: cp, reply: "Saved a checkpoint of the files as they are now." } : { reply: "This folder has no git history, so there is nothing to save a checkpoint with." };
+    }
+    case "restore":
+      return ops.codeRestore(b.folder, b.id);
+    case "discard":
+      return ops.codeDiscard(b.folder, b.path);
+    case "check-run":
+      // by name only: the command is whatever this machine's own list says
+      return (await import("./codeChecks")).runChecks(b.folder, b.name);
+  }
+}
+
+/** What a change was, in a few words, for the remote-actions log. */
+export function describeCode(op: string, b: CodeBody): string {
+  const folder = typeof b.folder === "string" ? b.folder.split(/[\\/]/).filter(Boolean).pop() : "?";
+  const extra = op === "commit" ? `: ${String(b.message ?? "").split("\n")[0].slice(0, 60)}` : op === "branch" || op === "check-run" ? ` ${String(b.name ?? (op === "check-run" ? "(all)" : "")).slice(0, 60)}` : op === "discard" ? ` ${String(b.path ?? "").slice(0, 80)}` : "";
+  return `code ${op} in ${folder}${extra}`;
+}
+
+const HOST_RE = /^[\w.-]{1,64}$/;
+
+/** Run an op here, or on the machine named. */
+export async function codeCall(host: unknown, op: string, b: CodeBody): Promise<unknown> {
+  const here = !host || host === os.hostname();
+  if (!here && (typeof host !== "string" || !HOST_RE.test(host))) throw new Error("bad machine");
+  if (isReadOp(op)) {
+    if (here) return codeRead(op, b);
+    const { peerFetch } = await import("./peer");
+    const q = new URLSearchParams({ op, folder: String(b.folder ?? ""), ...(typeof b.path === "string" ? { path: b.path } : {}), ...(typeof b.base === "string" ? { base: b.base } : {}) });
+    return peerFetch(host as string, `/peer/code?${q}`, { timeoutMs: 45_000, force: true });
+  }
+  if (!isWriteOp(op)) throw new Error("unknown action");
+  if (here) return codeWrite(op, b);
+  const [{ peerFetch }, { logRemote }, { readConfig }] = await Promise.all([import("./peer"), import("./remoteLog"), import("./cluster")]);
+  const cfg = await readConfig().catch(() => null);
+  const rid = `code-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const entry = { id: rid, dir: "out" as const, host: host as string, hostLabel: host as string, from: os.hostname(), fromLabel: cfg?.label || os.hostname(), kind: "code" as const, via: "lan" as const, what: describeCode(op, b) };
+  try {
+    const r = await peerFetch(host as string, "/peer/code", { body: { ...b, op, rid }, timeoutMs: 200_000, force: true });
+    await logRemote({ ...entry, outcome: "sent" }).catch(() => {});
+    return r;
+  } catch (e) {
+    await logRemote({ ...entry, outcome: "failed", reason: (e as Error).message.slice(0, 200) }).catch(() => {});
+    throw e;
+  }
+}

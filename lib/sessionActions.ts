@@ -22,6 +22,8 @@ import { buildInfo, isSchedulerInstance, launchUpdate, readUpdateStatus, updateB
 import { isPaused } from "./fleetPause";
 import { applySetupAction, publishSetup, SETUP_ACTIONS, SETUP_NAME_RE, SLOW_SETUP_ACTIONS, type SetupAction } from "./machineSetup";
 import { createProject, isProjectFolder, GITHUB_REPO_RE, PROJECT_NAME_RE } from "./projectFolders";
+import { readLimits } from "./sessionLimits";
+import { attachmentNote, isPicture, packUploads, receiveFiles, uploadPaths } from "./attachments";
 import { installSkill, type SkillPackage } from "./skillCopy";
 import { findAcpAgent } from "./acpAgents";
 import { findHermesBot } from "./hermesBots";
@@ -178,6 +180,18 @@ export interface SessionJob {
   noFallback?: boolean;
   /** it hit its plan's limit and another tool took over (lib/fallback.ts) */
   fellBack?: FellBack;
+  /**
+   * Beyond answer / edit (rule 81). "plan": read, think and propose a plan, change nothing (Claude's plan mode;
+   * always answer access). "auto": with edit access, also run commands by itself, each one judged by the tool's
+   * own safety check (Claude's auto mode), where this machine allows it (lib/sessionLimits.ts `commands`).
+   */
+  permit?: "plan" | "auto";
+  /** files attached to the message, as paths on the machine that runs it (lib/attachments.ts) */
+  attachments?: string[];
+  /** the person who asked, when it wasn't the owner (rule 84): a name, for the record */
+  by?: string;
+  /** the undo point saved before this turn (lib/codeOps.ts): "what this turn changed" compares with it */
+  checkpoint?: string;
   /** setup "project-new": the GitHub repository ("owner/name") to copy; unset = an empty project (rule 79) */
   setupRepo?: string;
   /** setup "project-new": the folder that was made, on the machine that made it */
@@ -205,10 +219,12 @@ export interface JobProgress {
 const JOBS_FILE = path.join(process.cwd(), "data", "session-jobs.json");
 const THREADS_DIR = path.join(process.cwd(), "data", "threads");
 const MAX_KEPT = 200;
-const MAX_RUNNING = 2;
-const RUN_TIMEOUT_MS = 20 * 60_000;
+// how many run at once and for how long is this machine's own setting (lib/sessionLimits.ts, rule 81)
+const maxRunning = () => readLimits().maxRunning;
+const runTimeoutMs = () => readLimits().timeoutMin * 60_000;
+const stoppedMsg = () => `Stopped after ${readLimits().timeoutMin} minutes (this machine's limit: Fleet → Sharing → Coding sessions).`;
 const REMOTE_EXPIRE_MS = 30 * 60_000;
-const MAX_PROMPT = 20_000;
+const MAX_PROMPT = 100_000;
 /** a "local" job's prompt: project runs keep theirs under 6,000 characters (LOCAL_PROMPT_MAX in lib/runs.ts) */
 const LOCAL_JOB_MAX = 8_000;
 /** a "send when free" message gives up after this long */
@@ -343,6 +359,7 @@ const resultOf = (job: SessionJob) => ({
   fellBack: job.fellBack,
   waitReason: job.waitReason,
   madeFolder: job.madeFolder,
+  checkpoint: job.checkpoint,
 });
 
 async function writeVaultResult(job: SessionJob): Promise<void> {
@@ -414,6 +431,12 @@ export interface StartInput {
   replace?: boolean;
   /** setup "project-new": "owner/name" on GitHub to copy (unset = an empty project) */
   setupRepo?: string;
+  /** "plan" = propose a plan and change nothing; "auto" = with edit access, run commands by itself (SessionJob.permit) */
+  permit?: "plan" | "auto";
+  /** ids of files uploaded to THIS machine for the message (POST /api/hub/attach) */
+  attachments?: string[];
+  /** the person who asked (SessionJob.by) */
+  by?: string;
   /** tool "acp": the agent's id on the machine that runs it */
   agent?: string;
   /** tool "hermes": a Bot (profile) name on the machine that runs it */
@@ -455,7 +478,10 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
   const myLabel = cfg?.label || me();
   const labelOf = (host: string) => (host === me() ? myLabel : (remote.find((r) => r.host === host)?.label ?? host));
   const prompt = (input.prompt ?? "").trim();
-  const access: JobAccess = input.access === "edit" ? "edit" : "answer";
+  // a plan changes nothing, whatever access was picked with it; running commands needs edit access
+  const permit = input.permit === "plan" ? "plan" : input.permit === "auto" && input.access === "edit" ? "auto" : undefined;
+  const access: JobAccess = input.access === "edit" && permit !== "plan" ? "edit" : "answer";
+  const attachIds = (input.mode === "reply" || input.mode === "new") && Array.isArray(input.attachments) && input.attachments.length ? input.attachments : undefined;
   if ((input.mode === "reply" || input.mode === "new") && !prompt) throw new Error("Write a message first.");
   if (prompt.length > MAX_PROMPT) throw new Error(`That message is too long (max ${MAX_PROMPT.toLocaleString()} characters).`);
   const id = input.id && ID_RE.test(input.id) ? input.id : newId();
@@ -479,8 +505,10 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
     maxTurns: turnCap(input.maxTurns),
     isolated: input.isolated === true ? true : undefined,
     noFallback: input.noFallback === true ? true : undefined,
+    ...(permit ? { permit } : {}),
+    ...(typeof input.by === "string" && input.by.trim() ? { by: input.by.replace(/[\r\n<>]/g, " ").trim().slice(0, 60) } : {}),
     ...cleanGroup(input),
-  };
+  } satisfies Partial<SessionJob>;
 
   let job: SessionJob;
   let content: HandoffPackage | undefined;
@@ -577,7 +605,7 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
       // another machine to run one is refused in acceptRequest ("unknown request").
       const folder = input.folder ?? "";
       const name = input.check ?? "";
-      if (!folder || folder === "~" || !sessions.some((x) => x.host === me() && (x.folder === folder || x.cwd === folder))) {
+      if (!folder || folder === "~" || !(sessions.some((x) => x.host === me() && (x.folder === folder || x.cwd === folder)) || isProjectFolder(folder))) {
         throw new Error("Checks run in a project folder that this machine's sessions use.");
       }
       if (!(await findCheck(folder, name))) throw new Error(`No check named "${name}" is allowed for that folder on this machine.`);
@@ -691,6 +719,7 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
 
   // ── on this machine ──
   if (job.host === me()) {
+    if (attachIds) job.attachments = uploadPaths(attachIds);
     await mutate((jobs) => void jobs.unshift(job));
     if (job.mode === "stop") return finishInline(job, () => stopLocal(job));
     if (job.mode === "setup") return finishSetup(job, input.skillPackage);
@@ -706,7 +735,11 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
   // an older version would drop the field and run the message at once, as a new branch (rule 25)
   if (job.whenFree && !((m?.queue ?? 0) >= QUEUE)) throw new Error(`${job.hostLabel} runs an older ${productName()} that can't hold a message until the session is free. Update it (Fleet → Versions), or send it now.`);
   // a copied skill rides along with the request only; it is never kept in this machine's job store
-  const request = { ...job, requestedBy: me(), requestedByLabel: myLabel, ...(input.skillPackage && job.mode === "setup" ? { skillPackage: input.skillPackage } : {}) };
+  // attached files ride along the same way, and only over the LAN link (megabytes don't belong in the vault)
+  if (attachIds && m?.via !== "lan") throw new Error(`Pictures and files can only go to a machine that is reachable on your home network right now, and ${job.hostLabel} isn't. Send the message without them, or try again when it is.`);
+  if (job.permit && !m?.projects) throw new Error(`${job.hostLabel} runs an older version that doesn't know "${job.permit === "plan" ? "plan first" : "run commands"}". Update it first (Fleet → Versions).`);
+  const attachmentFiles = attachIds ? await packUploads(attachIds) : undefined;
+  const request = { ...job, requestedBy: me(), requestedByLabel: myLabel, ...(input.skillPackage && job.mode === "setup" ? { skillPackage: input.skillPackage } : {}), ...(attachmentFiles?.length ? { attachmentFiles } : {}) };
   // the remote-action log (lib/remoteLog.ts): reads of a conversation aren't actions, everything else is
   const logOut = (outcome: "sent" | "refused" | "accepted", via: "lan" | "vault", reason?: string) =>
     job.mode === "thread"
@@ -743,6 +776,7 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
   }
 
   // 2) the vault
+  if (attachmentFiles?.length) throw new Error(`${job.hostLabel} can't be reached on your home network right now, so the attached files can't go with the message. Send it without them, or try again later.`);
   if (!(await groupOn())) throw new Error(`${job.hostLabel} can't be reached over the LAN, and the machine group is off here, so the vault can't carry it either.`);
   if (content) await fsp.mkdir(path.dirname(handoffFile(job.id)), { recursive: true }).then(() => fsp.writeFile(handoffFile(job.id), JSON.stringify(content), "utf8"));
   job.via = "vault";
@@ -878,9 +912,21 @@ async function acceptRequestInner(r: SessionJob, via: "lan" | "vault", content?:
     isolated: r.isolated === true ? true : undefined,
     noFallback: r.noFallback === true ? true : undefined,
     whenFree: r.mode === "reply" && r.whenFree === true ? true : undefined,
+    ...(typeof r.by === "string" && r.by.trim() ? { by: r.by.replace(/[\r\n<>]/g, " ").trim().slice(0, 60) } : {}),
     ...cleanGroup(r),
   };
   if (r.access === "edit" && job.access !== "edit") throw Object.assign(new Error(`${myLabel} only allows answers (no file edits) from other machines.`), { status: 403 });
+  // "plan" only ever narrows; "auto" (run commands by itself) needs edit access here AND this machine's own switch
+  if (r.permit === "plan") Object.assign(job, { permit: "plan", access: "answer" });
+  else if (r.permit === "auto") {
+    if (job.access !== "edit" || !readLimits().commands) throw Object.assign(new Error(`${myLabel} doesn't let jobs run commands by themselves (Fleet → Sharing → Coding sessions there). Send it with "Can edit files" instead.`), { status: 403 });
+    job.permit = "auto";
+  }
+  const sentFiles = (r as { attachmentFiles?: unknown }).attachmentFiles;
+  if ((r.mode === "reply" || r.mode === "new") && Array.isArray(sentFiles) && sentFiles.length) {
+    if (via !== "lan") throw new Error("Attached files only travel over the home network.");
+    job.attachments = await receiveFiles(job.id, sentFiles);
+  }
 
   switch (r.mode) {
     case "reply":
@@ -1045,7 +1091,7 @@ function runCli(
   extraEnv?: Record<string, string>,
   /** false = start the program directly. Needed when an ARGUMENT can span lines (a prompt): cmd.exe ends the command at the first newline. */
   shell = true,
-  timeoutMs = RUN_TIMEOUT_MS,
+  timeoutMs = runTimeoutMs(),
 ): Promise<{ out: string; err: string; errHead: string; code: number | null; timedOut: boolean }> {
   return new Promise((resolve) => {
     const child = spawn(cmd, shell ? args.map(q) : args, { cwd, shell, env: { ...cleanEnv(), ...extraEnv }, detached: process.platform !== "win32", windowsHide: true });
@@ -1263,7 +1309,23 @@ function cleanDenyTools(v: unknown): string[] | undefined {
   return out.length ? out : undefined;
 }
 
+/**
+ * Before a turn that may edit files: remember the folder as it is (an undo point, lib/codeOps.ts rule 82), and add
+ * the attached files to the message. Then the turn itself. A folder without git, or the home folder, has no
+ * checkpoint: that never stops the turn.
+ */
 async function runTool(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Partial<SessionJob>> {
+  if (job.access === "edit" && !job.isolated && (job.mode === "reply" || job.mode === "new") && job.cwd && job.cwd !== "~") {
+    const cp = await import("./codeOps")
+      .then((m) => m.codeCheckpoint(job.cwd, `before: ${job.prompt.split("\n")[0].slice(0, 100)}`))
+      .catch(() => null);
+    if (cp) await patchJob(job.id, { checkpoint: cp.id }).catch(() => {});
+  }
+  const files = (job.attachments ?? []).filter((p) => fs.existsSync(p));
+  return runToolInner(files.length ? { ...job, prompt: job.prompt + attachmentNote(files), attachments: files } : { ...job, attachments: undefined }, maxPrompt);
+}
+
+async function runToolInner(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Partial<SessionJob>> {
   const done = (p: Partial<SessionJob>) => ({ finishedAt: Date.now(), pid: undefined, ...p });
   // A reply to a session that is open with its own window listening goes INTO that window (rule 59): it
   // answers there, in the one conversation, instead of a second Claude continuing its history unseen.
@@ -1325,7 +1387,12 @@ async function runTool(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Partial
       args.push("--resume", job.sessionId!);
       if (job.fork) args.push("--fork-session");
     }
-    if (job.access === "edit") args.push("--permission-mode", "acceptEdits");
+    // what it may do: a plan changes nothing; edit lets it change files; "auto" also lets it run commands, each
+    // judged by Claude's own safety check (its auto mode), where this machine allows that (rule 81)
+    if (job.permit === "plan") args.push("--permission-mode", "plan");
+    else if (job.access === "edit") args.push("--permission-mode", job.permit === "auto" && readLimits().commands ? "auto" : "acceptEdits");
+    // attached files live outside the project: give their folders, so reading them needs no approval
+    for (const d of new Set((job.attachments ?? []).map((p) => path.dirname(p)))) args.push("--add-dir", d);
     if (job.model) args.push("--model", job.model);
     // tools this job is not given (a fleet agent's limits): Claude itself refuses them
     if (job.denyTools?.length) args.push("--disallowedTools", job.denyTools.join(","));
@@ -1337,7 +1404,7 @@ async function runTool(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Partial
     await live.flush();
     const cur = (await listJobs()).find((x) => x.id === job.id);
     if (cur && !isActive(cur)) return {}; // stopped meanwhile - keep that outcome
-    if (r.timedOut) return done({ status: "error", error: "Stopped after 20 minutes." });
+    if (r.timedOut) return done({ status: "error", error: stoppedMsg() });
     const j = live.result();
     if (j) {
       return done({
@@ -1378,7 +1445,7 @@ async function runTool(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Partial
       .replace(/\r\n/g, "\n")
       .replace(/^↪ restored workspace dir:[^\n]*\n?/m, "")
       .trim();
-    if (r.timedOut) return done({ status: "error", error: "Stopped after 20 minutes.", reply });
+    if (r.timedOut) return done({ status: "error", error: stoppedMsg(), reply });
     const sid = plain(r.err).match(/session_id:\s*([\w.-]+)/)?.[1];
     // Hermes prints a failure (signed out, no credit, bad model) where the reply would go, and exits non-zero
     if (r.code !== 0) return done({ status: "error", error: (plain(r.err).replace(/session_id:[^\n]*/g, "").trim() || reply.replace(/\s+/g, " ") || `hermes exited with code ${r.code}`).slice(-800) });
@@ -1399,7 +1466,7 @@ async function runTool(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Partial
     const cur = (await listJobs()).find((x) => x.id === job.id);
     if (cur && !isActive(cur)) return {};
     const out = parseAbacusResult(r.out);
-    if (r.timedOut) return done({ status: "error", error: "Stopped after 20 minutes.", reply: out.reply });
+    if (r.timedOut) return done({ status: "error", error: stoppedMsg(), reply: out.reply });
     if (out.error || (r.code !== 0 && !out.reply)) return done({ status: "error", error: (out.error || r.err.trim() || r.out.trim() || `abacusai exited with code ${r.code}`).slice(-800) });
     if (!out.reply) return done({ status: "error", error: "Abacus finished without writing a reply." });
     return done({ status: "done", reply: out.reply, resultKey: out.sessionId ? `abacus:${out.sessionId}` : job.key });
@@ -1411,13 +1478,14 @@ async function runTool(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Partial
   if (job.mode === "reply") args.push("resume", job.sessionId!);
   args.push("-", "--skip-git-repo-check", "-o", outFile);
   if (job.access === "edit") args.push("-c", "sandbox_mode=workspace-write");
+  for (const p of job.attachments ?? []) if (isPicture(p)) args.push("-i", p);
   if (job.model) args.push("-m", job.model);
   const r = await runCli("codex", args, cwd, job.prompt, setPid);
   const reply = await fsp.readFile(outFile, "utf8").catch(() => "");
   await fsp.rm(outFile, { force: true }).catch(() => {});
   const cur = (await listJobs()).find((x) => x.id === job.id);
   if (cur && !isActive(cur)) return {};
-  if (r.timedOut) return done({ status: "error", error: "Stopped after 20 minutes.", reply });
+  if (r.timedOut) return done({ status: "error", error: stoppedMsg(), reply });
   if (r.code !== 0 && !reply.trim()) return done({ status: "error", error: (r.err.trim() || `codex exited with code ${r.code}`).slice(-800) });
   // "session id: <uuid>" in the header on stderr - the same id the session list keys it by (codex:<id>),
   // so a project run's rework can go back to the session that did the work instead of a fresh one
@@ -1447,14 +1515,14 @@ async function runAcp(job: SessionJob, cwd: string, setPid: (pid?: number) => vo
     void writeAcpSession(rec).then(forgetAcpListing).catch(() => {});
   };
   const sid = job.mode === "reply" && job.sessionId ? splitAcpId(job.sessionId)?.sessionId : undefined;
-  let r = await runAcpTurn({ agent, cwd, prompt: job.prompt, access: job.access, sessionId: sid, timeoutMs: RUN_TIMEOUT_MS, onSpawn: setPid, onProgress: progress, onSession });
+  let r = await runAcpTurn({ agent, cwd, prompt: job.prompt, access: job.access, sessionId: sid, timeoutMs: runTimeoutMs(), onSpawn: setPid, onProgress: progress, onSession });
   let sent = job.prompt;
   if (sid && r.loaded === false) {
     const cur = (await listJobs()).find((x) => x.id === job.id);
     if (cur && !isActive(cur)) return {};
     const entries: CarryEntry[] = (old?.entries ?? []).map((e) => (e.kind === "tool" ? { kind: "tool", summary: e.summary } : { kind: e.kind, text: e.text }));
     sent = handoffPrompt({ fromLabel: `an earlier ${agent.label} session`, reason: "the agent couldn't reopen it", entries, message: job.prompt, folder: cwd, max: CARRY_MAX });
-    r = await runAcpTurn({ agent, cwd, prompt: sent, access: job.access, timeoutMs: RUN_TIMEOUT_MS, onSpawn: setPid, onProgress: progress, onSession });
+    r = await runAcpTurn({ agent, cwd, prompt: sent, access: job.access, timeoutMs: runTimeoutMs(), onSpawn: setPid, onProgress: progress, onSession });
   }
   const cur = (await listJobs()).find((x) => x.id === job.id);
   const final = rec as AcpSessionRecord | null;
@@ -1511,7 +1579,7 @@ async function waitReasons(jobs: SessionJob[]): Promise<Map<string, string>> {
 
 let pumping = false;
 /**
- * Start queued local AI runs, at most MAX_RUNNING at a time. The background
+ * Start queued local AI runs, at most maxRunning() at a time. The background
  * tick runs in a different module instance than the API route, so it only
  * picks up jobs older than `minAgeMs` (the route starts its own at once).
  */
@@ -1541,7 +1609,7 @@ async function pump(minAgeMs = 0): Promise<void> {
         // An update is waiting for this machine to go quiet: start nothing new until it has restarted.
         if (jobs.some((j) => j.host === me() && j.mode === "update" && isActive(j))) return undefined;
         const running = jobs.filter((j) => j.host === me() && j.status === "running").length;
-        if (running >= MAX_RUNNING) return undefined;
+        if (running >= maxRunning()) return undefined;
         // Fleet → Pause holds project-run work (workers are isolated; checks are run checks). What
         // someone started by hand - a reply, a new session, Run somewhere - still runs.
         const held = (x: SessionJob) => paused && (x.isolated === true || x.mode === "check" || x.mode === "local");
@@ -1562,6 +1630,14 @@ async function pump(minAgeMs = 0): Promise<void> {
       void execute(next)
         .catch((e: Error): Partial<SessionJob> => ({ status: "error", error: e.message, finishedAt: Date.now() }))
         .then((p) => (Object.keys(p).length ? patchJob(next.id, p) : undefined))
+        .then(async () => {
+          // a turn that changed a project's files is followed by that project's checks (rule 83)
+          if (next.access !== "edit" || next.isolated || (next.mode !== "reply" && next.mode !== "new") || !next.cwd || next.cwd === "~") return;
+          const fin = (await listJobs()).find((x) => x.id === next.id);
+          if (!fin || fin.status !== "done" || fin.live) return;
+          await (await import("./codeChecks")).checksAfterTurn(fin.cwd, fin.checkpoint);
+        })
+        .catch(() => {})
         .then(async () => {
           // the owner's outputs folder (rule 60): the machine that ran it copies its answer and files there
           if (!next.collect) return;
@@ -1771,7 +1847,7 @@ export async function sessionJobsTick(minAgeMs = 10_000): Promise<void> {
         // more, but the CLI it started keeps going (once, a run's worker, allowed to edit files, ran on
         // for fifteen minutes after a crash). Stop it now instead of waiting out the 20-minute limit.
         const orphan = j.serverPid !== undefined && j.serverPid !== process.pid;
-        if (orphan || Date.now() - (j.startedAt ?? j.createdAt) > RUN_TIMEOUT_MS + 5 * 60_000) {
+        if (orphan || Date.now() - (j.startedAt ?? j.createdAt) > runTimeoutMs() + 5 * 60_000) {
           if (orphan && j.pid && j.mode !== "check") orphans.push({ pid: j.pid, tool: j.tool, startedAt: j.startedAt ?? j.createdAt });
           Object.assign(j, { status: "error", error: `Interrupted (${productName()} restarted while it ran${orphan ? "; its process was stopped" : ""}).`, finishedAt: Date.now(), pid: undefined });
         }
@@ -1863,6 +1939,7 @@ async function collectOne(j: SessionJob): Promise<void> {
       fellBack: res.fellBack,
       waitReason: res.waitReason,
       madeFolder: typeof res.madeFolder === "string" ? res.madeFolder : undefined,
+      checkpoint: typeof res.checkpoint === "string" && /^[a-z0-9]{6,14}$/.test(res.checkpoint) ? res.checkpoint : undefined,
     };
     // a pulled session waits in the vault: import it here
     if (j.mode === "export" && res.status === "done" && j.via === "vault") {

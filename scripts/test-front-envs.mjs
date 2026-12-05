@@ -155,6 +155,55 @@ try {
     assert.equal((await browser("/api/system", "idle")).status, 503);
     assert.notEqual((await browser("/", null, { headers: { accept: "text/html" } })).status, 200);
   });
+  // People (rule 84): a session that names a person
+  const danaSession = (() => {
+    const body = Buffer.from(JSON.stringify({ exp: Date.now() + 3600e3, p: "dana" })).toString("base64url");
+    return `${body}.${crypto.createHmac("sha256", SESSION_SECRET).update(body).digest("base64url")}`;
+  })();
+  const asDana = (p, env, init = {}) => fetch(base + p, { ...init, headers: { cookie: `mcf=${danaSession}${env ? `; mcenv=${env}` : ""}`, ...(init.headers || {}) } });
+  await t("a person's request is refused while only older machines (that can't check a role) are connected", async () => {
+    const r = await asDana("/api/system", null);
+    assert.equal(r.status, 503);
+    assert.match((await r.json()).error, /older version/);
+    assert.equal((await browser("/api/system", null)).status, 200); // the owner is served as before
+  });
+  const dk = { id: "d".repeat(22), publicKey: "k".repeat(44), counter: 0, person: "dana" };
+  const newer = machine({ key: RELAY_KEY, label: "Area51", people: 1, passkeys: [dk] });
+  await sleep(300);
+  await t("with a machine that knows people, the person's requests go there and carry their id; the owner's carry none", async () => {
+    assert.equal((await (await asDana("/api/work", null)).json()).machine, "Area51");
+    assert.equal(newer.got.filter((f) => f.t === "req" && f.path === "/api/work").pop().person, "dana");
+    await browser("/api/owner-check", null);
+    const all = [home, newer].flatMap((m) => m.got).filter((f) => f.t === "req" && f.path === "/api/owner-check");
+    assert.equal(all.length, 1);
+    assert.equal("person" in all[0], false);
+  });
+  await t("a person stays on the owner's own network and can't open another", async () => {
+    home.ws.send(JSON.stringify({ t: "status", master: true, mode: "full", passkeys: [], envs: [{ id: "cf", name: "CommunityForce", hash: sha(cfKey) }] }));
+    await sleep(200);
+    const cf2 = machine({ key: cfKey, label: "CF-2", master: true });
+    await sleep(300);
+    assert.equal((await (await asDana("/api/system", "cf")).json()).machine, "Area51");
+    const sw = await asDana("/_front/api/env", null, { method: "POST", body: JSON.stringify({ env: "cf" }), headers: { "content-type": "application/json", origin: base } });
+    assert.equal(sw.status, 403);
+    const st = await (await asDana("/_front/api/status", "cf")).json();
+    assert.deepEqual([st.person, st.env, st.envs.length], ["dana", "home", 0]);
+    assert.equal(cf2.got.some((f) => f.t === "req"), false);
+  });
+  await t("a person's passkey is given only to machines that know people, and keeps its person", async () => {
+    const older = machine({ key: RELAY_KEY, label: "OldBox" });
+    const fresh = machine({ key: RELAY_KEY, label: "NewBox", people: 1 });
+    await sleep(400);
+    assert.equal(older.got.filter((f) => f.t === "passkeys").flatMap((f) => f.list).some((p) => p.id === dk.id), false);
+    const got = fresh.got.filter((f) => f.t === "passkeys").flatMap((f) => f.list).find((p) => p.id === dk.id);
+    assert.equal(got?.person, "dana");
+    // an older machine that claims the same passkey without a person doesn't make it the owner's
+    const liar = machine({ key: RELAY_KEY, label: "ZBox", passkeys: [{ ...dk, person: undefined }] });
+    const late = machine({ key: RELAY_KEY, label: "ZZNew", people: 1 });
+    await sleep(400);
+    assert.equal(late.got.filter((f) => f.t === "passkeys").flatMap((f) => f.list).find((p) => p.id === dk.id)?.person, "dana");
+    assert.equal(liar.closed, null);
+  });
 } finally {
   front.kill();
 }

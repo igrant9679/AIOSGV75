@@ -7,6 +7,7 @@ import { renameSessions, setHidden } from "@/lib/sessionNaming";
 import { dismissJob, listJobs, openLocal, readJobThread, refreshLanJobs, sessionJobsTick, startJob, type JobAccess, type JobMode, type OpenWhat } from "@/lib/sessionActions";
 import { SESSION_KEY_RE, asSessionTool } from "@/lib/sessionTools";
 import { startFanout } from "@/lib/fanout";
+import { actorOf } from "@/lib/people";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -59,7 +60,9 @@ export async function GET(req: Request) {
 }
 
 /**
- * { action: "reply", key, prompt, access?, fork?, same?, whenFree? }   whenFree: wait until the session is free; same: continue an open (idle) session itself instead of a branch
+ * { action: "reply", key, prompt, access?, fork?, same?, whenFree?, permit?, model?, attachments? }   whenFree: wait until the session is free; same: continue an open (idle) session itself instead of a branch
+ *      permit: "plan" = read and propose a plan, change nothing; "auto" (with access "edit") = also run commands by itself, each judged by the tool's own safety check
+ *      model: e.g. "opus" | "sonnet" | "haiku" for Claude; attachments: ids from POST /api/hub/attach (pictures and files for the message)
  * { action: "new", host, folder, tool, agent?, bot?, project?, prompt, access? }   agent: an ACP agent's id (tool "acp"); bot: a Hermes Bot (profile) name on that machine (tool "hermes")
  * { action: "fanout", hosts? | all?, tool, bot?, prompt, access?, model? }   ONE request run on several machines (or every machine that can take it): one new session on each, in its home folder, under its own access setting; returns { group, started, skipped } and Flow shows them together
  * { action: "thread", key }                     (a session on another machine)
@@ -105,6 +108,7 @@ export async function POST(req: Request) {
     return Response.json({ error: "invalid JSON" }, { status: 400 });
   }
   const keys = Array.isArray(b.keys) ? (b.keys as unknown[]).filter((k): k is string => typeof k === "string" && KEY_RE.test(k)) : [];
+  const actor = await actorOf(req);
   try {
     switch (b.action) {
       case "reply":
@@ -138,6 +142,9 @@ export async function POST(req: Request) {
           agent: typeof b.agent === "string" ? b.agent : undefined,
           bot: typeof b.bot === "string" && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(b.bot) ? b.bot : undefined,
           whenFree: b.whenFree === true,
+          permit: (b as { permit?: string }).permit === "plan" ? "plan" : (b as { permit?: string }).permit === "auto" ? "auto" : undefined,
+          attachments: Array.isArray((b as { attachments?: unknown }).attachments) ? ((b as { attachments: unknown[] }).attachments.filter((x) => typeof x === "string") as string[]) : undefined,
+          by: actor.role === "owner" ? undefined : actor.name,
         });
         if ((b.action === "stop" || b.action === "export") && job.status === "error") return Response.json({ error: job.error, job }, { status: 400 });
         return Response.json({ job });

@@ -4,6 +4,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useProductName } from "../useNetSettings";
 import Markdown from "../Markdown";
 import { ThreadImages, LatestImageStrip, imageBase } from "./ThreadImages";
+import { AttachButton, AttachChips, CLAUDE_MODELS, SkillPicker, useAttachments } from "./ComposerExtras";
+
+/** What a message carries beyond its words and access (rule 81). */
+export interface SendMore {
+  permit?: "plan" | "auto";
+  model?: string;
+  attachments?: string[];
+}
 import type { SessionSummary } from "@/lib/sessions";
 import type { SessionJob } from "@/lib/sessionActions";
 import type { Thread, ThreadEntry } from "@/lib/sessionThread";
@@ -475,8 +483,9 @@ export function JobBubble({ job, onOpenSession, knownKeys }: { job: SessionJob; 
     <div className="flex flex-col gap-1.5 rounded-xl border border-dashed border-line px-3 py-2">
       <div className="flex items-start gap-2">
         <p className="min-w-0 flex-1 font-mono text-[10px] text-ink-faint">
-          <span style={{ color: "var(--page-accent)" }}>You, from {product}</span> · {when(job.createdAt)}
-          {job.requestedByLabel ? ` · asked from ${job.requestedByLabel}` : ""} · {job.access === "edit" ? "can edit files" : "answer only"}
+          <span style={{ color: "var(--page-accent)" }}>{job.by ? `${job.by}, from ${product}` : `You, from ${product}`}</span> · {when(job.createdAt)}
+          {job.requestedByLabel ? ` · asked from ${job.requestedByLabel}` : ""} · {job.permit === "plan" ? "plan only" : job.access === "edit" ? (job.permit === "auto" ? "can edit files and run commands" : "can edit files") : "answer only"}
+          {job.attachments?.length ? ` · ${job.attachments.length} file${job.attachments.length > 1 ? "s" : ""} attached` : ""}
           {job.fork ? " · as a new branch" : ""}
           {job.whenFree ? " · when it's free" : ""}
         </p>
@@ -582,6 +591,7 @@ function Composer({
   toolName,
   whenFree,
   prefill,
+  host,
 }: {
   placeholder: string;
   tool: string;
@@ -593,7 +603,9 @@ function Composer({
   openElsewhere?: boolean;
   disabledReason?: string;
   hint: string;
-  onSend: (prompt: string, access: "answer" | "edit", fork: boolean, held: boolean) => Promise<string | undefined>;
+  onSend: (prompt: string, access: "answer" | "edit", fork: boolean, held: boolean, more: SendMore) => Promise<string | undefined>;
+  /** the machine that will run it (for its skills) */
+  host?: string;
   extra?: ReactNode;
   /** the button's name for the tool, when toolShort can't say (an ACP agent) */
   toolName?: string;
@@ -608,8 +620,13 @@ function Composer({
   }, [prefill]);
   // The owner's defaults (2026-11-28): may edit files where that is allowed, and wait until the session is
   // free where the machine can hold a reply. Each follows what is possible until the owner picks for themselves.
-  const [accessPick, setAccess] = useState<"answer" | "edit" | null>(null);
-  const access: "answer" | "edit" = accessPick ?? (allowEdit ? "edit" : "answer");
+  // four levels (rule 81): answer, plan (a plan and nothing else), edit files, edit files and run commands
+  const [levelPick, setLevel] = useState<"answer" | "plan" | "edit" | "auto" | null>(null);
+  const level = levelPick ?? (allowEdit ? "edit" : "answer");
+  const access: "answer" | "edit" = level === "edit" || level === "auto" ? "edit" : "answer";
+  const claudeLike = tool === "claude" || tool === "glm";
+  const [model, setModel] = useState("");
+  const files = useAttachments();
   const [fork, setFork] = useState(forkDefault);
   const [heldPick, setHeld] = useState<boolean | null>(null);
   const held = Boolean(whenFree?.available) && (heldPick ?? true);
@@ -618,13 +635,16 @@ function Composer({
   useEffect(() => setFork(forkDefault), [forkDefault]);
 
   const send = async () => {
-    if (!text.trim() || busy || disabledReason) return;
+    if (!text.trim() || busy || disabledReason || files.busy) return;
     setBusy(true);
     setErr(null);
-    const e = await onSend(text.trim(), access, fork, held);
+    const e = await onSend(text.trim(), access, fork, held, { permit: level === "plan" ? "plan" : level === "auto" ? "auto" : undefined, model: claudeLike && model ? model : undefined, attachments: files.ids.length ? files.ids : undefined });
     setBusy(false);
     if (e) setErr(e);
-    else setText("");
+    else {
+      setText("");
+      files.clear();
+    }
   };
 
   return (
@@ -644,28 +664,54 @@ function Composer({
             send();
           }
         }}
+        onPaste={files.onPaste}
+        onDrop={files.onDrop}
+        onDragOver={(e) => e.preventDefault()}
         disabled={Boolean(disabledReason)}
         rows={3}
         placeholder={disabledReason ?? placeholder}
         aria-label={placeholder}
         className="min-h-[70px] w-full resize-y rounded-lg border border-line bg-transparent px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-line-bright disabled:opacity-60"
       />
+      <AttachChips items={files.items} busy={files.busy} onRemove={files.remove} />
+      {files.error && <p className="text-[10.5px]" style={{ color: ACCENTS.amber.base }}>{files.error}</p>}
       <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-ink-dim">
         {extra}
         <select
-          value={access}
-          onChange={(e) => setAccess(e.target.value as "answer" | "edit")}
+          value={level}
+          onChange={(e) => setLevel(e.target.value as "answer" | "plan" | "edit" | "auto")}
           aria-label="What it may do"
           className="rounded-md border border-line bg-transparent px-1.5 py-1 text-[10px] text-ink"
-          title="Answer only: it can read and answer, but anything that needs approval (editing files, running commands) is refused. Can edit files: file edits are allowed; commands still need approval."
+          title={"Answer only: it reads and answers; anything that needs approval is refused.\nPlan first: it reads, thinks and proposes a plan, and changes nothing. Reply to approve or adjust the plan.\nCan edit files: file edits are allowed; commands still wait for your approval.\nEdit files and run commands: it also runs commands (installs, builds, tests, git) by itself; Claude's own safety check judges each one and stops risky ones."}
         >
           <option value="answer" style={{ background: "var(--color-panel)" }}>
             Answer only
           </option>
+          {claudeLike && (
+            <option value="plan" style={{ background: "var(--color-panel)" }}>
+              Plan first (changes nothing)
+            </option>
+          )}
           <option value="edit" disabled={!allowEdit} style={{ background: "var(--color-panel)" }}>
             Can edit files{allowEdit ? "" : " (not allowed there)"}
           </option>
+          {claudeLike && (
+            <option value="auto" disabled={!allowEdit} style={{ background: "var(--color-panel)" }}>
+              Edit files and run commands{allowEdit ? "" : " (not allowed there)"}
+            </option>
+          )}
         </select>
+        {claudeLike && (
+          <select value={model} onChange={(e) => setModel(e.target.value)} aria-label="Model" className="rounded-md border border-line bg-transparent px-1.5 py-1 text-[10px] text-ink" title="Which model answers this message. Default = what Claude Code on that machine is set to.">
+            {CLAUDE_MODELS.map((m) => (
+              <option key={m.value} value={m.value} style={{ background: "var(--color-panel)" }}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+        )}
+        <AttachButton onFiles={(f) => void files.add(f)} disabled={Boolean(disabledReason)} />
+        {claudeLike && <SkillPicker host={host} disabled={Boolean(disabledReason)} onPick={(sk) => setText((t) => `/${sk} ${t.replace(/^\/[\w:.-]+\s*/, "")}`)} />}
         {whenFree && (
           <label
             className={`flex items-center gap-1 ${whenFree.available ? "cursor-pointer" : "opacity-50"}`}
@@ -690,7 +736,7 @@ function Composer({
         <span className="text-ink-faint">Ctrl+Enter</span>
         <button
           type="submit"
-          disabled={busy || !text.trim() || Boolean(disabledReason)}
+          disabled={busy || files.busy || !text.trim() || Boolean(disabledReason)}
           className="cursor-pointer rounded-md border px-3 py-1 font-mono text-[11px] font-semibold transition-colors hover:bg-white/[0.06] disabled:cursor-default disabled:opacity-40"
           style={{ borderColor: "var(--page-accent)", color: "var(--page-accent)" }}
         >
@@ -973,8 +1019,9 @@ export function SessionDetail({
         openElsewhere={busy && s.status !== "running"}
         disabledReason={!m.local && m.level === "off" ? `Replies to ${m.label} are off - turn on "Replies from my other machines" there (Fleet → Sharing).` : undefined}
         hint={s.tool === "acp" ? `Continues this ${s.model ?? "agent"} session on ${m.local ? "this machine" : m.label} with the agent's own sign-in (ACP session/load, in ${s.cwd}). Answer only lets it read, search and fetch; Can edit files also lets it edit files in this folder. Commands and deletions are always refused.` : `Continues this session on ${m.local ? "this machine" : m.label} with your ${toolRunsOn(s.tool)} (${s.tool === "claude" ? "claude --resume" : s.tool === "codex" ? "codex exec resume" : "hermes chat --resume"}, in ${s.cwd}). The reply is saved in the session itself, so ${s.tool === "claude" ? "the Claude app and terminal show" : s.tool === "codex" ? "the Codex app shows" : "Hermes shows"} it too.${s.tool === "hermes" ? " Hermes can't stop to ask, so a run from here never gets its terminal, browser or desktop tools: Answer only reads the web and its memory, Can edit files adds file access and its skills." : ""}`}
-        onSend={async (prompt, access, fork, held) => {
-          const r = await sessionsPost({ action: "reply", key: s.key, prompt, access, fork, same: !fork, whenFree: held });
+        host={s.host}
+        onSend={async (prompt, access, fork, held, more) => {
+          const r = await sessionsPost({ action: "reply", key: s.key, prompt, access, fork, same: !fork, whenFree: held, ...more });
           reloadJobs();
           return r.error;
         }}
@@ -1038,8 +1085,9 @@ export function NewSessionPanel({
             ))}
           </select>
         }
-        onSend={async (prompt, access) => {
-          const r = await sessionsPost({ action: "new", host, folder, tool, agent, bot, project, prompt, access });
+        host={host}
+        onSend={async (prompt, access, _fork, _held, more) => {
+          const r = await sessionsPost({ action: "new", host, folder, tool, agent, bot, project, prompt, access, ...more });
           reloadJobs();
           return r.error;
         }}

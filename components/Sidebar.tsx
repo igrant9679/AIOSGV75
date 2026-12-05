@@ -15,7 +15,7 @@ import { useModules } from "./useModules";
 import Emblem from "./Emblem";
 import { APP_NAME, APP_SUBTITLE } from "./useNetSettings";
 import { arrangeGroup, arrangeGroups } from "@/lib/lookCustom";
-import { IconGrid, IconTarget, IconBook, IconBrain, IconGear, IconPlus, IconRocket, IconSwords, IconPulse, IconCheck, IconHelp, IconWrench, IconSpark, IconGraph, IconWing, IconTerminal, IconMic, IconStudio, IconArticle, IconImport, IconSearch } from "./icons";
+import { IconGrid, IconTarget, IconBook, IconBrain, IconGear, IconPlus, IconRocket, IconSwords, IconPulse, IconCheck, IconHelp, IconWrench, IconSpark, IconGraph, IconWing, IconTerminal, IconMic, IconStudio, IconArticle, IconImport, IconSearch, IconSend } from "./icons";
 
 interface NavItem {
   href: string;
@@ -39,6 +39,7 @@ const AGENT_NAV: NavItem[] = [
 const BRAIN_NAV: NavItem[] = [
   { href: "/", label: "Hub", sub: "One box for everything", accent: "violet", icon: IconSpark },
   { href: "/city", label: "Board", sub: "Live · waiting on you", accent: "violet", icon: IconGrid },
+  { href: "/inbox", label: "Inbox", sub: "Needs you · made for a phone", accent: "amber", icon: IconSend },
   { href: "/sessions", label: "Sessions", sub: "Every machine · by recency", accent: "violet", icon: IconPulse },
   { href: "/flow", label: "Flow", sub: "Every request · line · result", accent: "violet", icon: IconGraph },
   { href: "/agents", label: "Agents", sub: "Your standing agents", accent: "violet", icon: IconWing },
@@ -47,6 +48,7 @@ const BRAIN_NAV: NavItem[] = [
   { href: "/command", label: "Command", sub: "What needs you", accent: "cyan", icon: IconGrid },
   { href: "/timeline", label: "Timeline", sub: "Every AI action", accent: "violet", icon: IconPulse },
   { href: "/projects", label: "Projects", sub: "Brain by project", accent: "magenta", icon: IconBrain },
+  { href: "/workbench", label: "Workbench", sub: "Code · changes · save", accent: "cyan", icon: IconTerminal },
   { href: "/fleet", label: "Fleet", sub: "Machines × subscriptions", accent: "lime", icon: IconTerminal },
   { href: "/environments", label: "Networks", sub: "Other networks you manage", accent: "lime", icon: IconGrid },
   { href: "/board", label: "Manager", sub: "Manager · workers · reviewer", accent: "amber", icon: IconRocket },
@@ -132,8 +134,8 @@ export default function Sidebar() {
     if (href === "/auto") return busy.auto ? "amber" : "lime";
     if (href === "/hermes-lab") { const h = agents.find((a) => a.id === "hermes"); return h?.available ? "lime" : "rose"; }
     if (href === "/watcher") return "lime";
-    if (href === "/overview" || href === "/city" || href === "/agents" || href === "/connections" || href === "/tools" || href === "/levelup" || href === "/modules") return "lime";
-    if (href === "/command" || href === "/timeline" || href === "/projects" || href === "/sessions" || href === "/flow" || href === "/fleet" || href === "/board" || href === "/runs" || href === "/github" || href === "/work" || href === "/appearance") return "lime";
+    if (href === "/overview" || href === "/city" || href === "/inbox" || href === "/agents" || href === "/connections" || href === "/tools" || href === "/levelup" || href === "/modules") return "lime";
+    if (href === "/command" || href === "/timeline" || href === "/projects" || href === "/workbench" || href === "/sessions" || href === "/flow" || href === "/fleet" || href === "/board" || href === "/runs" || href === "/github" || href === "/work" || href === "/appearance") return "lime";
     if (href === "/" || href === "/settings" || href === "/missions" || href === "/arena" || href === "/analytics" || href === "/reports" || href === "/evals" || href === "/guide" || href === "/tasks" || href === "/schedule" || href === "/mastermind" || href === "/jarvis" || href === "/pipeline") return "lime";
     if (href === "/goals" || href === "/journal" || href === "/memory" || href === "/library" || href === "/graph" || href === "/builds" || href === "/studio" || href === "/content" || href === "/import" || href === "/conversations") return vaultOk ? "lime" : "rose";
     const id = href.replace("/agent/", "").replace("/", "");

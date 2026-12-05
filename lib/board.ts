@@ -68,6 +68,8 @@ export interface BoardItem {
   at?: number;
   href?: string;
   actions?: BoardAction[];
+  /** the session it is about, when a reply to it would settle it (the Inbox's quick reply) */
+  sessionKey?: string;
   /** a reply or new session: what was asked, and (when done) the start of the answer */
   asked?: string;
   answer?: string;
@@ -108,6 +110,11 @@ export async function buildBoard(): Promise<Board> {
     items.push({ id: `approval:${a.id}`, kind: "approval", kindLabel: "Mission approval", title: a.what || "A mission wants to start", detail: `Asked by ${a.source}, ${a.ageMinutes} min ago`, state: "waiting", href: "/overview", actions: [{ label: "Approve", style: "primary", method: "PATCH", path: "/api/approvals", body: { id: a.id, approve: true } }, { label: "Reject", style: "danger", method: "PATCH", path: "/api/approvals", body: { id: a.id, approve: false } }] });
   for (const p of snap.permissionPrompts ?? [])
     items.push({ id: `perm:${p.host}:${p.id}`, kind: "permission", kindLabel: "AI asks permission", title: p.what || "Permission request", detail: p.project ? `In ${p.project}` : undefined, state: "waiting", machine: p.machine, engine: engineName(p.tool), actions: [{ label: "Allow", style: "primary", method: "POST", path: "/api/hub/permissions", body: { action: "decide", host: p.host, id: p.id, behavior: "allow" } }, { label: "Deny", style: "danger", method: "POST", path: "/api/hub/permissions", body: { action: "decide", host: p.host, id: p.id, behavior: "deny" } }] });
+  // a step one of the app's own runs asked for and nobody answered in time (it was refused): still approvable (rule 86)
+  for (const p of snap.missedPermissions ?? []) {
+    const mins = Math.max(1, Math.round((Date.now() - (p.at ?? Date.now())) / 60_000));
+    items.push({ id: `missed:${p.host}:${p.id}`, kind: "permission", kindLabel: "Missed approval", title: p.what || "A step that needed your yes", detail: `Asked ${mins < 90 ? `${mins} min` : `${Math.round(mins / 60)} h`} ago${p.folder ? ` in ${p.folder}` : ""}. Nobody answered in time, so it was refused. Approve it and the session is told to carry on.`, state: "waiting", machine: p.machine, at: p.at, sessionKey: p.key, href: p.key ? `/projects?session=${encodeURIComponent(p.key)}` : undefined, actions: [{ label: "Approve and carry on", style: "primary", method: "POST", path: "/api/hub/permissions", body: { action: "revive", host: p.host, id: p.id } }, { label: "Dismiss", method: "POST", path: "/api/hub/permissions", body: { action: "forget", host: p.host, id: p.id } }] });
+  }
 
   // sessions waiting on the owner: a reply that ended by asking them to sign in / approve / answer / do something
   // (rule 68), or a Claude notification that isn't a permission prompt (those are listed above)
@@ -124,7 +131,7 @@ export async function buildBoard(): Promise<Board> {
         items.push({ id: `next:${e.id}`, kind: "session", kindLabel: "Suggested next", title: e.title, detail: e.suggest.prompt, state: "done", machine: e.hostLabel, engine: engineName(e.tool), at: e.ts, href: `/sessions?session=${encodeURIComponent(e.key)}&prompt=${encodeURIComponent(e.suggest.prompt)}`, actions: [{ label: "Dismiss", method: "POST", path: "/api/board", body: { action: "dismiss", ids: [`next:${e.id}`] } }] });
     for (const n of ev.needs) {
       if (n.reason !== "waiting" || (!n.ask && /permission/i.test(n.message) && permHosts.has(n.host.toLowerCase()))) continue;
-      items.push({ id: `needs:${n.id}`, kind: "session", kindLabel: n.ask ? ASK_LABEL[n.ask] : "Session needs you", title: n.title, detail: n.message || undefined, state: "waiting", machine: n.hostLabel, engine: engineName(n.tool), at: n.ts, href: `/projects?session=${encodeURIComponent(n.key)}`, actions: [{ label: "Dismiss", method: "POST", path: "/api/board", body: { action: "dismiss", ids: [`needs:${n.id}`] } }] });
+      items.push({ id: `needs:${n.id}`, kind: "session", kindLabel: n.ask ? ASK_LABEL[n.ask] : "Session needs you", title: n.title, detail: n.message || undefined, state: "waiting", machine: n.hostLabel, engine: engineName(n.tool), at: n.ts, sessionKey: n.key, href: `/projects?session=${encodeURIComponent(n.key)}`, actions: [{ label: "Dismiss", method: "POST", path: "/api/board", body: { action: "dismiss", ids: [`needs:${n.id}`] } }] });
     }
   } catch (e) {
     notes.push(`sessions waiting: ${(e as Error).message}`);
