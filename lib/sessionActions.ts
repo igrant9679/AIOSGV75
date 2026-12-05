@@ -819,12 +819,22 @@ async function finishSetup(job: SessionJob, pkg?: SkillPackage): Promise<Session
     if (job.setupAction === "project-new") {
       // rule 79: an empty project, or a copy of a GitHub repository, in THIS machine's projects folder
       const made = await createProject({ name: job.setupTarget!, repo: job.setupRepo }, (await readConfig().catch(() => null))?.label || me());
-      void import("./sessionShare").then((m) => m.shareNow()).catch(() => {});
+      void import("./sessionShare")
+        .then((m) => {
+          m.summaryChanged();
+          return m.shareNow();
+        })
+        .catch(() => {});
       return { status: "done", reply: made.reply, madeFolder: made.folder, cwd: made.folder };
     }
     if (job.setupAction === "project-purge") {
       const r = await purgeProject(job.setupTarget!, (await readConfig().catch(() => null))?.label || me());
-      void import("./sessionShare").then((m) => m.shareNow()).catch(() => {});
+      void import("./sessionShare")
+        .then((m) => {
+          m.summaryChanged();
+          return m.shareNow();
+        })
+        .catch(() => {});
       return { status: "done", reply: r.reply };
     }
     if (job.setupAction === "project-remove" || job.setupAction === "project-restore") {
@@ -836,7 +846,12 @@ async function finishSetup(job: SessionJob, pkg?: SkillPackage): Promise<Session
         if (busy) throw new Error(`${label} is still working in ${job.setupTarget} (${busy.title || busy.mode}). Wait for it or stop it, then remove the project.`);
       }
       const r = job.setupAction === "project-remove" ? await removeProject(job.setupTarget!, label) : await restoreProject(job.setupTarget!, label);
-      void import("./sessionShare").then((m) => m.shareNow()).catch(() => {});
+      void import("./sessionShare")
+        .then((m) => {
+          m.summaryChanged();
+          return m.shareNow();
+        })
+        .catch(() => {});
       return { status: "done", reply: r.reply, cwd: r.folder, ...(job.setupAction === "project-restore" ? { madeFolder: r.folder } : {}) };
     }
     return { status: "done", reply: await applySetup(job, pkg) };
@@ -1951,6 +1966,17 @@ async function collectOne(j: SessionJob): Promise<void> {
       res = JSON.parse(await fsp.readFile(file, "utf8"));
     } catch {
       res = null;
+    }
+    // OneDrive can sit on a result for a long time, or stop: Idris-2's update twice read "Getting the new code"
+    // here for half an hour after it had finished (2026-12-05), and the next update was then refused as "one is
+    // running". The machine itself knows, so while the vault has no final answer, ask it (LAN, else the web front).
+    if (!res?.status || ACTIVE.includes(res.status)) {
+      try {
+        const direct = await peerFetch<Partial<SessionJob> & { thread?: Thread }>(j.host, `/peer/job?id=${encodeURIComponent(j.id)}`, { timeoutMs: 4_000 });
+        if (direct?.status && (!res?.status || !ACTIVE.includes(direct.status) || (direct.progress?.updatedAt ?? 0) >= (res.progress?.updatedAt ?? 0))) res = direct;
+      } catch {
+        /* out of reach, or the request hasn't reached it yet: the vault's answer stands */
+      }
     }
   }
   if (res?.status) {

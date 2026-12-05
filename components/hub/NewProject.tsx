@@ -57,9 +57,9 @@ export function NewProjectPanel({ hub, jobs, reloadJobs, onOpenSession, onClose 
   const me = useMe();
   const isOwner = !me || me.role === "owner";
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (fresh = false) => {
     try {
-      const r = await fetch("/api/projects");
+      const r = await fetch(`/api/projects${fresh ? "?fresh=1" : ""}`);
       if (r.ok) setInfo((await r.json()) as ProjectsInfo);
     } catch {
       /* shown as "loading" */
@@ -132,7 +132,7 @@ export function NewProjectPanel({ hub, jobs, reloadJobs, onOpenSession, onClose 
     if (!back || back.status === "queued" || back.status === "sent" || back.status === "running") return;
     setBackId(null);
     setBackMsg(back.status === "done" ? { ok: true, text: back.reply ?? "Done." } : { ok: false, text: back.error ?? "It didn't work." });
-    void load();
+    void load(true);
   }, [back, load]);
   const putBack = async (n: string, action: "restore" | "purge" = "restore") => {
     setBackMsg(null);

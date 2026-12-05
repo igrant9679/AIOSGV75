@@ -341,7 +341,17 @@ export async function localSummary(): Promise<SharedSessionsFile> {
   return data;
 }
 
+/** Something the summary carries just changed here (a project made, removed, put back): the next ask gets it fresh. */
+export function summaryChanged(): void {
+  summaryCache = null;
+}
+
 const lanCache = new Map<string, { at: number; f: SharedSessionsFile }>();
+
+/** Ask LAN peers again on the next read instead of reusing their last answer: we just changed something on one of them. */
+export function forgetLanSummaries(): void {
+  lanCache.clear();
+}
 
 /** A LAN peer's live summary (cached 15 s; a recent copy is reused for 2 min if it drops off). */
 async function lanSummary(host: string): Promise<SharedSessionsFile | null> {

@@ -1,7 +1,8 @@
+import fs from "fs";
 import os from "os";
 import { readConfig } from "@/lib/cluster";
 import { sessionsSnapshot } from "@/lib/sessions";
-import { mergeRemoteSessions } from "@/lib/sessionShare";
+import { forgetLanSummaries, mergeRemoteSessions } from "@/lib/sessionShare";
 import { startJob } from "@/lib/sessionActions";
 import { GITHUB_REPO_RE, PROJECT_NAME_RE, listProjectFolders, listRemovedProjects, projectsRoot, setProjectsRoot } from "@/lib/projectFolders";
 import { actorOf } from "@/lib/people";
@@ -14,7 +15,7 @@ export const maxDuration = 60;
  * New projects (rule 79): an empty folder with git started, or a copy of a GitHub repository, in a machine's own
  * projects folder, so a new app can start from the browser.
  *
- * GET  → { host, label, root, folders[{path,name,createdAt,kind,repo?}], removed[{name,removedAt}],
+ * GET [?fresh=1]  → { host, label, root, folders[{path,name,createdAt,kind,repo?}], removed[{name,removedAt}], gone[path],
  *          machines[{host,label,root,folders[],level,canRemove,removed[name]}], templates[{id,label,what}] }
  *        this machine's projects folder, the projects made here and the removed ones it still keeps; the same for
  *        each other machine that can make one
@@ -30,8 +31,10 @@ export const maxDuration = 60;
  *        holding folder). It cannot be undone. Only a project that was removed first; the owner's alone. Returns { job }.
  * POST { action: "root", root }   this machine's projects folder (a full path), at the machine only
  */
-export async function GET() {
+export async function GET(req: Request) {
   try {
+    // ?fresh=1: a project was just made, removed or put back on another machine, so ask the machines again
+    if (new URL(req.url).searchParams.get("fresh")) forgetLanSummaries();
     const snap = await sessionsSnapshot();
     const merged = await mergeRemoteSessions(snap.sessions);
     const cfg = await readConfig().catch(() => null);
@@ -41,6 +44,16 @@ export async function GET() {
       root: projectsRoot(),
       folders: listProjectFolders(),
       removed: listRemovedProjects().map((f) => ({ name: f.name, removedAt: f.removedAt })),
+      // folders this machine's sessions ran in that are no longer there: the Workbench leaves them out of its list
+      gone: [...new Set(snap.sessions.map((s) => s.cwd).filter((p): p is string => Boolean(p) && p !== "~"))]
+        .filter((p) => {
+          try {
+            return !fs.statSync(p).isDirectory();
+          } catch {
+            return true;
+          }
+        })
+        .slice(0, 500),
       machines: merged.remote.filter((m) => m.projects && !m.stale).map((m) => ({ host: m.host, label: m.label, root: m.projects!.root, folders: m.projects!.folders, level: m.acceptsReplies, canRemove: m.projects!.remove === 1, removed: m.projects!.removed ?? [] })),
       templates: PROJECT_TEMPLATES.map(({ id, label, what }) => ({ id, label, what })),
     });

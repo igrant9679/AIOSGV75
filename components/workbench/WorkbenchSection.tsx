@@ -25,6 +25,8 @@ interface ProjectsInfo {
   label: string;
   root: string;
   folders: { path: string; name: string }[];
+  /** folders this machine's sessions ran in that no longer exist */
+  gone?: string[];
   machines: { host: string; label: string; root: string; folders: string[]; level: string; canRemove?: boolean }[];
 }
 
@@ -68,8 +70,8 @@ export default function WorkbenchSection() {
   const [removeAsk, setRemoveAsk] = useState(false);
   const [removing, setRemoving] = useState<{ id: string; host: string; folder: string } | null>(null);
   const [removeMsg, setRemoveMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const loadProjects = useCallback(() => {
-    fetch("/api/projects")
+  const loadProjects = useCallback((fresh = false) => {
+    fetch(`/api/projects${fresh ? "?fresh=1" : ""}`)
       .then((r) => (r.ok ? (r.json() as Promise<ProjectsInfo>) : null))
       .then((v) => v && setProjects(v))
       .catch(() => {});
@@ -100,7 +102,8 @@ export default function WorkbenchSection() {
     for (const s of hub.sessions) if (!s.indexing && !s.hidden) add(s.host, s.cwd, s.updatedAt, true);
     for (const f of projects?.folders ?? []) add(hub.host, f.path, 0, false);
     for (const m of projects?.machines ?? []) for (const f of m.folders) add(m.host, f, 0, false);
-    return [...map.values()].filter((p) => !gone.has(`${p.host}|${norm(p.folder)}`)).sort((a, b) => b.at - a.at);
+    const goneHere = new Set((projects?.gone ?? []).map(norm));
+    return [...map.values()].filter((p) => !gone.has(`${p.host}|${norm(p.folder)}`) && !(p.local && goneHere.has(norm(p.folder)))).sort((a, b) => b.at - a.at);
   }, [hub, projects, gone]);
 
   // first choice: the address, else the session named in it, else the last place used here, else the newest
@@ -189,7 +192,7 @@ export default function WorkbenchSection() {
     } catch {
       /* private window */
     }
-    loadProjects();
+    loadProjects(true);
     autoPick.current = true;
     fromUrl.current = null;
     setOpenKey(null);

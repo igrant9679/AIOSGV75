@@ -1163,6 +1163,14 @@ pm: it works in Claude Code's
     hook is answered "allow" at once. Not verified here: delivery to a real phone (the built-in browser has
     notifications blocked; the owner switches it on and presses Send a test).
 
+87. **A result that travels through OneDrive may never arrive: ask the machine that has it.** A job sent through the
+    vault (the LAN didn't answer at that moment) gets its progress and result as files OneDrive carries back. Idris-2's
+    update twice read "Getting the new code" on Raider18 for half an hour after it had finished, was then marked "No
+    answer came back", and the NEXT update to it was refused as "one is running" (2026-12-05). `collectOne`
+    (lib/sessionActions.ts) now also asks the machine itself (GET /peer/job: LAN, else the web front) while the vault
+    has no final answer, and takes the direct answer when it is final or newer. A machine that doesn't know the job
+    yet (the request is still syncing) answers 404 and the vault's answer stands.
+
 ## Dev cycle (production server auto-starts at login)
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"
