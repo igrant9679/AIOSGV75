@@ -131,6 +131,22 @@ if (-not $found) { Say '  none logged' }
 
 Say ''
 $all = $texts -join "`n"
+# The same file is usually blocked many times: name each blocked file once, with a count.
+$blocked = @{}
+foreach ($t in $texts) {
+  if ($t -match 'attempted to load (.+?) that did not') { $f = $Matches[1] -replace '^\\Device\\HarddiskVolume\d+', 'C:'; $blocked[$f] = 1 + [int]$blocked[$f] }
+}
+if ($blocked.Count) {
+  Say 'Blocked files (times):' 'Cyan'
+  $blocked.GetEnumerator() | Sort-Object Value -Descending | ForEach-Object { Say ("  {0,4}  {1}" -f $_.Value, $_.Key) }
+  Say ''
+}
+if ($all -match 'claude-mem') {
+  Say 'CLAUDE-MEM is blocked: a memory add-on for Claude Code (not Daedalus) whose claude-mem.exe is unsigned.' 'Yellow'
+  Say 'Claude still runs; only claude-mem fails, and each try makes a notice. To stop them, remove it if you' 'Yellow'
+  Say "don't use it: run 'claude plugin list', then 'claude plugin uninstall <its name>'." 'Yellow'
+  Say ''
+}
 if ($all -match 'Nahimic|A-Volute') {
   Say 'Most of these are NAHIMIC (MSI/Dell audio software, AudioDevProps2.dll) trying to load itself into Claude' 'Yellow'
   Say 'and other apps. Windows refuses because that file is not signed well enough. Claude still works; this is' 'Yellow'
