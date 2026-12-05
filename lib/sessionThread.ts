@@ -15,9 +15,9 @@ import { claudeTranscript } from "./sessionTools";
  */
 
 export type ThreadEntry =
-  | { kind: "user"; ts: number; text: string }
+  | { kind: "user"; ts: number; text: string; images?: string[] }
   | { kind: "assistant"; ts: number; text: string }
-  | { kind: "tool"; ts: number; id: string; name: string; summary: string; input: string; output?: string; isError?: boolean }
+  | { kind: "tool"; ts: number; id: string; name: string; summary: string; input: string; output?: string; isError?: boolean; images?: string[] }
   | { kind: "note"; ts: number; text: string };
 
 export interface Thread {
@@ -79,11 +79,53 @@ function resultText(content: unknown): string {
   return stringify(content);
 }
 
+/**
+ * Pictures in a Claude transcript (rule 77): screenshots a tool returned, images Claude read, pictures the owner
+ * pasted. The thread carries only a REFERENCE to each ("<line>.<block>" or "<line>.<block>.<part>": where it sits
+ * in the session file); `readThreadImage` reads one when the page shows it. Nothing is copied or cached.
+ */
+const IMAGE_REF_RE = /^\d{1,9}\.\d{1,4}(\.\d{1,4})?$/;
+const MAX_IMAGE_B64 = 12 * 1024 * 1024;
+const isImage = (c: unknown) => (c as { type?: string })?.type === "image";
+
+/** One picture of a session on THIS machine, by its reference; null when it isn't there (or isn't a picture). */
+export async function readThreadImage(key: string, ref: string): Promise<{ mediaType: string; data: string } | null> {
+  if (!IMAGE_REF_RE.test(ref)) return null;
+  const file = await findSessionFile(key);
+  if (!file) return null;
+  const [ln, bi, pi] = ref.split(".").map(Number);
+  const rl = readline.createInterface({ input: fs.createReadStream(file, { encoding: "utf8" }), crlfDelay: Infinity });
+  let n = -1;
+  try {
+    for await (const line of rl) {
+      if (++n < ln) continue;
+      const o = JSON.parse(line) as { message?: { content?: unknown } };
+      const blocks = o.message?.content;
+      let b: unknown = Array.isArray(blocks) ? blocks[bi] : undefined;
+      if (pi !== undefined) {
+        const inner = (b as { content?: unknown })?.content;
+        b = Array.isArray(inner) ? inner[pi] : undefined;
+      }
+      const src = (b as { type?: string; source?: { type?: string; media_type?: string; data?: string } })?.source;
+      if (!isImage(b) || src?.type !== "base64" || typeof src.data !== "string" || src.data.length > MAX_IMAGE_B64) return null;
+      const mediaType = /^image\/(png|jpeg|webp|gif)$/.test(src.media_type ?? "") ? src.media_type! : "image/png";
+      return { mediaType, data: src.data };
+    }
+  } catch {
+    return null;
+  } finally {
+    rl.close();
+  }
+  return null;
+}
+
 async function claudeThread(file: string): Promise<ThreadEntry[]> {
   const out: ThreadEntry[] = [];
   const tools = new Map<string, Extract<ThreadEntry, { kind: "tool" }>>();
   const rl = readline.createInterface({ input: fs.createReadStream(file, { encoding: "utf8" }), crlfDelay: Infinity });
+  let ln = -1;
   for await (const line of rl) {
+    ln++;
     if (!line || !(line.includes('"type":"user"') || line.includes('"type":"assistant"') || line.includes('"type":"system"'))) continue;
     let o: {
       type?: string;
@@ -114,19 +156,22 @@ async function claudeThread(file: string): Promise<ThreadEntry[]> {
     const content = o.message.content;
     if (o.type === "user") {
       if (Array.isArray(content) && content.some((c) => (c as { type?: string })?.type === "tool_result")) {
-        for (const c of content as { type?: string; tool_use_id?: string; content?: unknown; is_error?: boolean }[]) {
-          if (c?.type !== "tool_result") continue;
+        (content as { type?: string; tool_use_id?: string; content?: unknown; is_error?: boolean }[]).forEach((c, ci) => {
+          if (c?.type !== "tool_result") return;
           const t = c.tool_use_id ? tools.get(c.tool_use_id) : undefined;
           const text = tidy(resultText(c.content), MAX_TOOL_OUT);
           if (t) {
             t.output = text;
             t.isError = Boolean(c.is_error);
+            const imgs = Array.isArray(c.content) ? c.content.map((x, j) => (isImage(x) ? `${ln}.${ci}.${j}` : "")).filter(Boolean) : [];
+            if (imgs.length) t.images = imgs;
           }
-        }
+        });
         continue;
       }
       const text = cleanPromptText(textOf(content));
-      if (text) out.push({ kind: "user", ts, text: tidy(text, MAX_TEXT) });
+      const pasted = Array.isArray(content) ? content.map((x, ci) => (isImage(x) ? `${ln}.${ci}` : "")).filter(Boolean) : [];
+      if (text || pasted.length) out.push({ kind: "user", ts, text: tidy(text, MAX_TEXT), ...(pasted.length ? { images: pasted } : {}) });
     } else if (o.type === "assistant" && Array.isArray(content)) {
       for (const c of content as { type?: string; text?: string; id?: string; name?: string; input?: unknown }[]) {
         if (c?.type === "text" && c.text?.trim()) {

@@ -357,6 +357,13 @@ async function routes(): Promise<Record<string, Handler>> {
       if (!t) throw Object.assign(new Error("That session isn't on this machine."), { status: 404 });
       return t;
     },
+    "GET /peer/image": async (q) => {
+      // one picture of a session's thread (rule 77): read where the session lives, sent as it is stored
+      await gate();
+      const img = await (await import("./sessionThread")).readThreadImage(q.get("key") ?? "", q.get("ref") ?? "");
+      if (!img) throw Object.assign(new Error("That picture isn't in the session any more."), { status: 404 });
+      return img;
+    },
     "GET /peer/export": async (q, _b, from) => {
       // a move: this session's content leaves for the asking machine (logged; lib/remoteLog.ts)
       const key = q.get("key") ?? "";

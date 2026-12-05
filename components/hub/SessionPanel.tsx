@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useProductName } from "../useNetSettings";
 import Markdown from "../Markdown";
+import { ThreadImages, LatestImageStrip, imageBase } from "./ThreadImages";
 import type { SessionSummary } from "@/lib/sessions";
 import type { SessionJob } from "@/lib/sessionActions";
 import type { Thread, ThreadEntry } from "@/lib/sessionThread";
@@ -109,7 +110,7 @@ const when = (ts: number) => (ts ? new Date(ts).toLocaleString(undefined, { mont
 
 // ─── the thread ───
 
-function ToolEntry({ e, onAnswer }: { e: Extract<ThreadEntry, { kind: "tool" }>; onAnswer?: (text: string) => void }) {
+function ToolEntry({ e, onAnswer, imgBase }: { e: Extract<ThreadEntry, { kind: "tool" }>; onAnswer?: (text: string) => void; imgBase?: string | null }) {
   // a question asked through a tool (the Claude app's wrap-up card, AskUserQuestion): show the question, not "TOOL"
   const ask = askFromTool(e.name, e.input);
   const [picks, setPicks] = useState<Record<number, string>>({});
@@ -164,6 +165,7 @@ function ToolEntry({ e, onAnswer }: { e: Extract<ThreadEntry, { kind: "tool" }>;
   }
   const tone = e.isError ? ACCENTS.rose : ACCENTS.cyan;
   return (
+    <>
     <details className="group rounded-lg border border-line bg-black/[0.06]">
       <summary className="flex cursor-pointer list-none items-center gap-2 px-2.5 py-1.5 font-mono text-[10.5px] text-ink-dim hover:text-ink">
         <span className="shrink-0 rounded px-1 py-px text-[9px] font-bold" style={{ background: tone.soft, color: tone.base }}>
@@ -188,6 +190,9 @@ function ToolEntry({ e, onAnswer }: { e: Extract<ThreadEntry, { kind: "tool" }>;
         )}
       </div>
     </details>
+    {/* the pictures this call returned (a screenshot, an image it read): shown without opening the row (rule 77) */}
+    {e.images?.length ? <ThreadImages refs={e.images} base={imgBase} caption={e.summary} /> : null}
+    </>
   );
 }
 
@@ -207,7 +212,7 @@ function WaitingEntry({ label, text }: { label: string; text: string }) {
   );
 }
 
-function ThreadEntries({ thread, tool, showTools, running, onAnswer }: { thread: Thread; tool: string; showTools: boolean; running?: boolean; onAnswer?: (text: string) => void }) {
+function ThreadEntries({ thread, tool, showTools, running, onAnswer, imgBase }: { thread: Thread; tool: string; showTools: boolean; running?: boolean; onAnswer?: (text: string) => void; imgBase?: string | null }) {
   const name = toolShort(tool);
   const shown = showTools ? thread.entries : thread.entries.filter((e) => e.kind !== "tool" || askFromTool(e.name, e.input));
   // the turn ended with Claude's words (nothing after them but notes) and they ask something of the owner
@@ -221,9 +226,12 @@ function ThreadEntries({ thread, tool, showTools, running, onAnswer }: { thread:
               <p className="pb-1 font-mono text-[10px] font-semibold" style={{ color: "var(--page-accent)" }}>
                 You <span className="font-normal text-ink-faint">· {when(e.ts)}</span>
               </p>
-              <div className="text-xs">
-                <Markdown>{e.text}</Markdown>
-              </div>
+              {e.text && (
+                <div className="text-xs">
+                  <Markdown>{e.text}</Markdown>
+                </div>
+              )}
+              {e.images?.length ? <ThreadImages refs={e.images} base={imgBase} caption="You attached it" /> : null}
             </div>
           );
         }
@@ -239,7 +247,7 @@ function ThreadEntries({ thread, tool, showTools, running, onAnswer }: { thread:
             </div>
           );
         }
-        if (e.kind === "tool") return <ToolEntry key={e.id + i} e={e} onAnswer={onAnswer} />;
+        if (e.kind === "tool") return <ToolEntry key={e.id + i} e={e} onAnswer={onAnswer} imgBase={imgBase} />;
         return (
           <p key={i} className="py-1 text-center font-mono text-[10px] italic text-ink-faint">
             {e.text} · {when(e.ts)}
@@ -356,6 +364,8 @@ function ThreadView({ s, local, level, machineLabel, refresh, jobs, reloadJobs, 
 
   const tools = thread?.entries.filter((e) => e.kind === "tool").length ?? 0;
   const msgs = thread ? thread.entries.length - tools : 0;
+  // pictures are read where the session lives: here, or over the LAN; a thread fetched through the vault has none
+  const imgBase = local ? imageBase(s.key) : lan === "up" ? imageBase(s.key, s.host) : null;
 
   return (
     <div className="flex flex-col gap-2">
@@ -398,9 +408,10 @@ function ThreadView({ s, local, level, machineLabel, refresh, jobs, reloadJobs, 
         </p>
       )}
       {!local && fetched && (fetched.status === "error" || fetched.status === "expired") && <p className="text-[11px] text-ink-faint">{fetched.error}</p>}
+      {live && s.status !== "idle" && <LatestImageStrip thread={thread} base={imgBase} when={when} />}
       {thread ? (
         <div ref={box} className="max-h-[62vh] overflow-y-auto rounded-xl border border-line bg-black/[0.04] p-3">
-          {thread.entries.length === 0 ? <p className="text-[11px] text-ink-faint">Nothing in this session yet.</p> : <ThreadEntries thread={thread} tool={s.tool} showTools={showTools} running={s.status === "running"} onAnswer={onAnswer} />}
+          {thread.entries.length === 0 ? <p className="text-[11px] text-ink-faint">Nothing in this session yet.</p> : <ThreadEntries thread={thread} tool={s.tool} showTools={showTools} running={s.status === "running"} onAnswer={onAnswer} imgBase={imgBase} />}
         </div>
       ) : (
         !local && (
