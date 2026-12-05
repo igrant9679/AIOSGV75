@@ -23,6 +23,8 @@ export interface WinSecState {
   done: string[];
   failed: string[];
   blocks: number;
+  /** a log held more than the 200 events read, so every count is "at least" */
+  capped?: boolean;
   blocked: { file: string; count: number; lastAt?: number }[];
   hints: string[];
 }

@@ -36,7 +36,7 @@ interface Machine {
   hooks: Record<string, number>;
   claudeMd?: { bytes: number; hash: string };
   codexAgentsMd?: { bytes: number; hash: string };
-  winsec?: { at: number; sac: 0 | 1 | 2 | null; cfa: number | null; blocks: number; blocked: { file: string; count: number; lastAt?: number }[]; hints: string[] };
+  winsec?: { at: number; sac: 0 | 1 | 2 | null; cfa: number | null; blocks: number; capped?: boolean; blocked: { file: string; count: number; lastAt?: number }[]; hints: string[] };
 }
 interface ChangeJob {
   id: string;
@@ -359,8 +359,9 @@ export default function SetupPanel() {
                       <span className="font-mono text-ink-faint">no blocks in 7 days</span>
                     ) : (
                       m.winsec.blocked.slice(0, 3).map((b) => (
-                        <Chip key={b.file} accent="rose" title={`${b.file}\nblocked ${b.count} times in the last 7 days${b.lastAt ? `, last ${ago(b.lastAt)} ago` : ""}`}>
+                        <Chip key={b.file} accent="rose" title={`${b.file}\nblocked ${m.winsec!.capped ? "at least " : ""}${b.count} times in the last 7 days${b.lastAt ? `, last ${ago(b.lastAt)} ago` : ""}${m.winsec!.capped ? "\n(Windows logged more than the 200 blocks read, so the counts are at least these)" : ""}`}>
                           ⊘ {fileName(b.file)} ×{b.count}
+                          {m.winsec!.capped || b.count >= 200 ? "+" : ""}
                         </Chip>
                       ))
                     )}

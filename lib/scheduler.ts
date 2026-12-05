@@ -94,7 +94,11 @@ export function startScheduler(): void {
   setInterval(() => void import("./keyHome").then((m) => m.keySharingTick()).catch((e: Error) => console.error(`[mission-control] key sharing: ${e.message}`)), 10 * 60_000);
   // Windows Security (rule 76): read Smart App Control / Controlled folder access and the week's blocks (no admin,
   // changes nothing) for Fleet → Setup: 2 minutes after start, then every 6 hours
-  const winsec = () => void import("./windowsSecurity").then((m) => m.refreshWinSec()).catch(() => {});
+  const winsec = () =>
+    void import("./windowsSecurity")
+      .then((m) => m.refreshWinSec())
+      .then((w) => (w ? import("./machineSetup").then((s) => s.publishSetup(true)) : null))
+      .catch(() => {});
   setTimeout(winsec, 2 * 60_000);
   setInterval(winsec, 6 * 60 * 60_000);
   // fleet agents (rule 50): the master starts scheduled ones; every machine settles the runs it started

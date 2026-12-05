@@ -68,7 +68,7 @@ export interface MachineSetup {
   claudeMd?: { bytes: number; hash: string };
   codexAgentsMd?: { bytes: number; hash: string };
   /** Windows Security as it affects Claude (rule 76, lib/windowsSecurity.ts): states and blocked file names only */
-  winsec?: { at: number; sac: 0 | 1 | 2 | null; cfa: number | null; blocks: number; blocked: { file: string; count: number; lastAt?: number }[]; hints: string[] };
+  winsec?: { at: number; sac: 0 | 1 | 2 | null; cfa: number | null; blocks: number; capped?: boolean; blocked: { file: string; count: number; lastAt?: number }[]; hints: string[] };
 }
 
 const HOME = os.homedir();
@@ -241,7 +241,7 @@ export async function collectSetup(forceClis = false): Promise<MachineSetup> {
     codexAgentsMd: fingerprint(path.join(HOME, ".codex", "AGENTS.md")),
     winsec: await import("./windowsSecurity").then((m) => {
       const w = m.readWinSec();
-      return w ? { at: w.at, sac: w.sac, cfa: w.cfa, blocks: w.blocks, blocked: w.blocked.slice(0, 5), hints: w.hints } : undefined;
+      return w ? { at: w.at, sac: w.sac, cfa: w.cfa, blocks: w.blocks, capped: w.capped, blocked: w.blocked.slice(0, 5), hints: w.hints } : undefined;
     }).catch(() => undefined),
   };
 }

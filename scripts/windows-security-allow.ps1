@@ -142,8 +142,11 @@ $logs = @(
 )
 $blocked = @{}
 $lastAt = @{}
+# each log is read up to 200 events: past that the counts are "at least"
+$capped = $false
 foreach ($s in $logs) {
-  $ev = Get-WinEvent -FilterHashtable @{ LogName = $s.L; Id = $s.I; StartTime = $since } -MaxEvents 200 -ErrorAction SilentlyContinue
+  $ev = @(Get-WinEvent -FilterHashtable @{ LogName = $s.L; Id = $s.I; StartTime = $since } -MaxEvents 200 -ErrorAction SilentlyContinue)
+  if ($ev.Count -ge 200) { $capped = $true }
   foreach ($e in $ev) {
     $found++
     $texts.Add($e.Message)
@@ -208,7 +211,7 @@ try {
   [ordered]@{
     at = [DateTimeOffset]::Now.ToUnixTimeMilliseconds(); mode = $mode; admin = $isAdmin
     sac = $sacVal; cfa = $cfaVal; done = @($done); failed = @($failed)
-    blocks = $found; blocked = $top; hints = @($hints)
+    blocks = $found; capped = $capped; blocked = $top; hints = @($hints)
   } | ConvertTo-Json -Depth 4 | Set-Content -Path (Join-Path $dataDir 'windows-security.json') -Encoding UTF8
 } catch { Say "Couldn't save the result for Daedalus: $($_.Exception.Message)" 'Red' }
 

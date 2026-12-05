@@ -1005,7 +1005,7 @@ pm: it works in Claude Code's
     the work: `-ReportOnly` (no admin, changes nothing; lib/windowsSecurity.ts `refreshWinSec`, scheduler instance
     2 minutes after start and every 6 hours, and on Setup's Re-read) writes data/windows-security.json (Smart App
     Control 0/1/2, Controlled folder access, the week's blocked files by count, hints such as claude-mem / Nahimic /
-    Norton), which the setup summary carries as `winsec`. Setup actions `winsec-allow` (Controlled folder access
+    Norton; `capped` when a log held more than the 200 events read, so counts show "+"), which the setup summary carries as `winsec`, published at once after each check. Setup actions `winsec-allow` (Controlled folder access
     allow-list for Claude CLI + desktop app, Node, Git + its Bash tools, Codex, Ollama; Defender skips the Daedalus
     folder only; Unblock-File) and `winsec-sac-off` (Smart App Control off, nothing else) run the script elevated
     on the target (`runWinSecChange`: Start-Process -Verb RunAs, waits 5 minutes for the prompt, then for the
