@@ -178,6 +178,80 @@ async function checkClaude(): Promise<HealthCheck> {
   }
 }
 
+/**
+ * Does an UNATTENDED Claude still use the sign-in (rule 78)? Everything Daedalus runs by itself is `claude -p`.
+ * Claude Code's documentation says its bare mode, in which "OAuth and keychain are never read", will become the
+ * default for `-p` in a later release. The day a CLI update does that, `claude auth status` still says signed in
+ * while every reply, agent and schedule fails. So once per Claude Code VERSION on each machine, one tiny real
+ * call (Haiku, no tools, no MCP, an empty folder) proves it; the answer is kept in data/claude-headless.json and
+ * a failure is tried again after 6 hours. A plan limit or a signed-out CLI proves nothing and is not recorded.
+ * The call runs in the background: Health never waits for it.
+ */
+const HEADLESS_FILE = path.join(process.cwd(), "data", "claude-headless.json");
+const HEADLESS_RETRY_MS = 6 * 3600_000;
+interface HeadlessProof {
+  version: string;
+  at: number;
+  ok: boolean;
+  error?: string;
+}
+let headlessProbe: Promise<void> | null = null;
+
+function readHeadless(): HeadlessProof | null {
+  try {
+    const j = JSON.parse(fs.readFileSync(HEADLESS_FILE, "utf8")) as HeadlessProof;
+    return typeof j?.version === "string" && typeof j.at === "number" ? j : null;
+  } catch {
+    return null;
+  }
+}
+
+async function probeHeadless(version: string): Promise<void> {
+  const [{ claudeNoTools }, { isLimitError }] = await Promise.all([import("./githubReport"), import("./fallbackPlan")]);
+  const r = await claudeNoTools("Reply with the single word: ok", "haiku");
+  if (!r.error && r.text.trim()) {
+    await fsp.writeFile(HEADLESS_FILE, JSON.stringify({ version, at: Date.now(), ok: true } satisfies HeadlessProof));
+    return;
+  }
+  const error = (r.error || "no reply came back").slice(0, 300);
+  if (isLimitError(error)) return;
+  // a failure only counts while the CLI itself says it is signed in: otherwise the login check already says why
+  const st = await run("claude", ["auth", "status", "--json"]);
+  if (!/"loggedIn"\s*:\s*true/.test(st.out)) return;
+  await fsp.writeFile(HEADLESS_FILE, JSON.stringify({ version, at: Date.now(), ok: false, error } satisfies HeadlessProof));
+}
+
+async function checkClaudeHeadless(): Promise<HealthCheck | null> {
+  const base = {
+    id: "claude-headless",
+    label: "Claude Code, unattended",
+    impact: "Replies, agents, Work tasks, schedules and session notes all run Claude unattended on this machine; they fail while the app itself looks signed in.",
+  };
+  const v = await run("claude", ["--version"], 15_000);
+  const version = v.out.match(/\d+\.\d+\.\d+/)?.[0];
+  if (v.missing || !version) return null;
+  const proof = readHeadless();
+  const current = proof?.version === version ? proof : null;
+  if (current?.ok) return { ...base, level: "ok", detail: `Claude Code ${version} runs unattended with your sign-in (proved ${fmtAgo(current.at)}; proved again when Claude Code updates).` };
+  if ((!current || Date.now() - current.at > HEADLESS_RETRY_MS) && !headlessProbe) {
+    headlessProbe = probeHeadless(version)
+      .catch(() => {})
+      .finally(() => (headlessProbe = null));
+  }
+  if (current) {
+    const signIn = /not logged in|\/login|authentication|invalid api key|401|oauth/i.test(current.error ?? "");
+    return {
+      ...base,
+      level: "fail",
+      detail: `Claude Code ${version} is signed in, but an unattended call failed ${fmtAgo(current.at)}: ${current.error}${signIn ? " This is what happens when a Claude Code update stops reading your sign-in for unattended runs (its bare mode)." : ""}`,
+      fix: signIn
+        ? `Don't update Claude Code on the other machines yet (Fleet → Setup shows each machine's version). On this one go back a version: \`claude install <the version another machine runs>\`, then press Re-check. Then update ${productName()} (Fleet → Versions): a newer build may already handle it.`
+        : "Run `claude -p \"say ok\"` in a terminal on this machine to see the full error, then press Re-check (it is tried again every 6 hours).",
+    };
+  }
+  return { ...base, level: "info", detail: `Checking that Claude Code ${version} still runs unattended with your sign-in (one small call, once per version). The answer shows at the next health check.` };
+}
+
 async function checkCodex(): Promise<HealthCheck> {
   const base = { id: "codex-login", label: "Codex CLI login", impact: "Codex workers and the ChatGPT usage meter stop updating." };
   const r = await run("codex", ["login", "status"]);
@@ -712,6 +786,7 @@ export function runHealthChecks(): Promise<HealthReport> {
     const settings = (await readHealthFile()).settings;
     const results = await Promise.all([
       checkClaude(),
+      checkClaudeHeadless(),
       checkCodex(),
       checkBilling(),
       checkSchedules(),
