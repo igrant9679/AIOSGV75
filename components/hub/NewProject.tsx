@@ -5,6 +5,7 @@ import type { HubSnapshot } from "@/lib/activity";
 import type { SessionJob } from "@/lib/sessionActions";
 import { PROJECT_TEMPLATES, starterPrompt } from "@/lib/projectTemplates";
 import { JobBubble, NewSessionPanel, SmallButton, parseToolChoice, sessionsPost, toolChoices } from "./SessionPanel";
+import { useMe } from "./PeoplePanel";
 
 /**
  * New project (rule 79): pick a machine, a name and a starting point (empty, a GitHub repository, or a template
@@ -17,12 +18,16 @@ interface MachineProjects {
   root: string;
   folders: string[];
   level?: string;
+  /** names of the removed projects it still keeps */
+  removed?: string[];
 }
 interface ProjectsInfo {
   host: string;
   label: string;
   root: string;
   folders: { path: string; name: string; createdAt: number; kind: string; repo?: string }[];
+  /** projects removed on this machine that it still keeps */
+  removed?: { name: string; removedAt: number }[];
   machines: MachineProjects[];
 }
 
@@ -46,6 +51,11 @@ export function NewProjectPanel({ hub, jobs, reloadJobs, onOpenSession, onClose 
   // a starting point is built by installing and running things: without this the first session stops at its first command
   const [runCmds, setRunCmds] = useState(true);
   const [rootDraft, setRootDraft] = useState<string | null>(null);
+  const [backId, setBackId] = useState<string | null>(null);
+  const [backMsg, setBackMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [purgeAsk, setPurgeAsk] = useState<string | null>(null);
+  const me = useMe();
+  const isOwner = !me || me.role === "owner";
 
   const load = useCallback(async () => {
     try {
@@ -113,6 +123,26 @@ export function NewProjectPanel({ hub, jobs, reloadJobs, onOpenSession, onClose 
     if (!r.ok) return setError(b.error ?? `HTTP ${r.status}`);
     setRootDraft(null);
     void load();
+  };
+
+  // removed projects that machine still keeps (the owner can put one back)
+  const removedNames = local ? [...new Set((info?.removed ?? []).map((r) => r.name))] : (machine?.removed ?? []);
+  const back = useMemo(() => jobs.find((j) => j.id === backId), [jobs, backId]);
+  useEffect(() => {
+    if (!back || back.status === "queued" || back.status === "sent" || back.status === "running") return;
+    setBackId(null);
+    setBackMsg(back.status === "done" ? { ok: true, text: back.reply ?? "Done." } : { ok: false, text: back.error ?? "It didn't work." });
+    void load();
+  }, [back, load]);
+  const putBack = async (n: string, action: "restore" | "purge" = "restore") => {
+    setBackMsg(null);
+    setPurgeAsk(null);
+    const r = await fetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, host: local ? undefined : target, name: n }) });
+    const b = (await r.json().catch(() => ({}))) as { job?: SessionJob; error?: string };
+    if (!r.ok || !b.job) return setBackMsg({ ok: false, text: b.error ?? `HTTP ${r.status}` });
+    setBackId(b.job.id);
+    reloadJobs();
+    window.dispatchEvent(new Event("mc-session-jobs"));
   };
 
   const working = make && (make.status === "queued" || make.status === "sent" || make.status === "running");
@@ -235,6 +265,42 @@ export function NewProjectPanel({ hub, jobs, reloadJobs, onOpenSession, onClose 
       </div>
 
       {make?.status === "error" && <p className="text-[11px]" style={{ color: "var(--ac-rose)" }}>{make.error}</p>}
+      {isOwner && (removedNames.length > 0 || backId || backMsg) && (
+        <div className="flex flex-col gap-1.5 border-t border-line pt-3">
+          <p className={label}>Removed projects</p>
+          <p className="text-[10.5px] text-ink-faint">Removed from the list, kept on that machine in a holding folder. Put one back to work on it again.</p>
+          <div className="flex flex-wrap gap-2">
+            {removedNames.map((n) => (
+              <span key={n} className="flex items-center gap-2 rounded-lg border border-line px-2 py-1 text-xs text-ink">
+                {n}
+                <SmallButton onClick={() => void putBack(n)} disabled={Boolean(backId) || (!local && machine?.level !== "edit")}>
+                  Put back
+                </SmallButton>
+                <button type="button" className="cursor-pointer font-mono text-[10px] text-ink-faint underline disabled:opacity-40" disabled={Boolean(backId) || (!local && machine?.level !== "edit")} onClick={() => setPurgeAsk(n)}>
+                  delete for good
+                </button>
+              </span>
+            ))}
+          </div>
+          {purgeAsk && (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-xs text-ink-dim" style={{ borderColor: "var(--ac-rose)" }}>
+              <span>
+                Delete <b className="text-ink">{purgeAsk}</b> for good from {local ? (info?.label ?? "this machine") : (machine?.label ?? "that machine")}? Its files are erased there and this cannot be undone.
+              </span>
+              <SmallButton onClick={() => void putBack(purgeAsk, "purge")}>Delete for good</SmallButton>
+              <SmallButton onClick={() => setPurgeAsk(null)} accent>
+                Keep it
+              </SmallButton>
+            </div>
+          )}
+          {backId && <p className="font-mono text-[10px] text-ink-faint">Working…</p>}
+          {backMsg && (
+            <p className="text-[11px]" style={{ color: backMsg.ok ? "var(--color-ink-dim)" : "var(--ac-rose)" }}>
+              {backMsg.text}
+            </p>
+          )}
+        </div>
+      )}
       {made && (
         <div className="flex flex-col gap-2 border-t border-line pt-3">
           <p className="text-xs text-ink">{made.reply}</p>

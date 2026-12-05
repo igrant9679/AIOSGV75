@@ -3,7 +3,8 @@ import { readConfig } from "@/lib/cluster";
 import { sessionsSnapshot } from "@/lib/sessions";
 import { mergeRemoteSessions } from "@/lib/sessionShare";
 import { startJob } from "@/lib/sessionActions";
-import { GITHUB_REPO_RE, PROJECT_NAME_RE, listProjectFolders, projectsRoot, setProjectsRoot } from "@/lib/projectFolders";
+import { GITHUB_REPO_RE, PROJECT_NAME_RE, listProjectFolders, listRemovedProjects, projectsRoot, setProjectsRoot } from "@/lib/projectFolders";
+import { actorOf } from "@/lib/people";
 import { PROJECT_TEMPLATES } from "@/lib/projectTemplates";
 
 export const dynamic = "force-dynamic";
@@ -13,12 +14,20 @@ export const maxDuration = 60;
  * New projects (rule 79): an empty folder with git started, or a copy of a GitHub repository, in a machine's own
  * projects folder, so a new app can start from the browser.
  *
- * GET  → { host, label, root, folders[{path,name,createdAt,kind,repo?}], machines[{host,label,root,folders[],level}], templates[{id,label,what}] }
- *        this machine's projects folder and the projects made here; the same for each other machine that can make one
+ * GET  → { host, label, root, folders[{path,name,createdAt,kind,repo?}], removed[{name,removedAt}],
+ *          machines[{host,label,root,folders[],level,canRemove,removed[name]}], templates[{id,label,what}] }
+ *        this machine's projects folder, the projects made here and the removed ones it still keeps; the same for
+ *        each other machine that can make one
  * POST { action: "create", host?, name, repo? }   make it on that machine (default: this one). `name` is letters, digits,
  *        . _ - ; `repo` is "owner/repository" on github.com (left out = empty project). Returns { job }: a setup job that
  *        ends with `madeFolder`, the folder to start a session in (POST /api/hub/sessions action "new", folder = madeFolder).
  *        Another machine makes one only when it allows file edits from the fleet.
+ * POST { action: "remove", host?, name }    take a project MADE FROM DAEDALUS off that machine: its folder is moved to a
+ *        holding folder beside the projects (".removed"), never deleted. Refused while a session works in it, and for
+ *        any folder Daedalus didn't make. The owner's alone. Returns { job }.
+ * POST { action: "restore", host?, name }   put the newest removed project of that name back where it was. Returns { job }.
+ * POST { action: "purge", host?, name }     DELETE a removed project for good (the newest of that name in that machine's
+ *        holding folder). It cannot be undone. Only a project that was removed first; the owner's alone. Returns { job }.
  * POST { action: "root", root }   this machine's projects folder (a full path), at the machine only
  */
 export async function GET() {
@@ -31,7 +40,8 @@ export async function GET() {
       label: cfg?.label || os.hostname(),
       root: projectsRoot(),
       folders: listProjectFolders(),
-      machines: merged.remote.filter((m) => m.projects && !m.stale).map((m) => ({ host: m.host, label: m.label, root: m.projects!.root, folders: m.projects!.folders, level: m.acceptsReplies })),
+      removed: listRemovedProjects().map((f) => ({ name: f.name, removedAt: f.removedAt })),
+      machines: merged.remote.filter((m) => m.projects && !m.stale).map((m) => ({ host: m.host, label: m.label, root: m.projects!.root, folders: m.projects!.folders, level: m.acceptsReplies, canRemove: m.projects!.remove === 1, removed: m.projects!.removed ?? [] })),
       templates: PROJECT_TEMPLATES.map(({ id, label, what }) => ({ id, label, what })),
     });
   } catch (e) {
@@ -64,6 +74,16 @@ export async function POST(req: Request) {
       if (repo && !GITHUB_REPO_RE.test(repo)) return Response.json({ error: "Name the repository as owner/repository, or paste its github.com address." }, { status: 400 });
       const host = typeof b.host === "string" && /^[\w.-]{1,64}$/.test(b.host) ? b.host : undefined;
       const job = await startJob({ mode: "setup", host, setupAction: "project-new", setupTarget: name, setupRepo: repo || undefined, access: "edit", origin: "you" });
+      if (job.status === "error") return Response.json({ error: job.error, job }, { status: 400 });
+      return Response.json({ job });
+    }
+    if (b.action === "remove" || b.action === "restore" || b.action === "purge") {
+      const me = await actorOf(req);
+      if (me.role !== "owner") return Response.json({ error: "Removing a project, putting one back or deleting one is the owner's." }, { status: 403 });
+      const name = String(b.name ?? "").trim();
+      if (!PROJECT_NAME_RE.test(name)) return Response.json({ error: "Which project? Give its name." }, { status: 400 });
+      const host = typeof b.host === "string" && /^[\w.-]{1,64}$/.test(b.host) ? b.host : undefined;
+      const job = await startJob({ mode: "setup", host, setupAction: b.action === "remove" ? "project-remove" : b.action === "restore" ? "project-restore" : "project-purge", setupTarget: name, access: "edit", origin: "you" });
       if (job.status === "error") return Response.json({ error: job.error, job }, { status: 400 });
       return Response.json({ job });
     }

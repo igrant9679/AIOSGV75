@@ -317,10 +317,12 @@ export async function allSetups(): Promise<MachineSetup[]> {
 // ─── changes (this machine only; another machine's request arrives as a job, lib/sessionActions.ts) ───
 
 /** "skill-install" carries a packed skill with it (lib/skillCopy.ts); the others name what to switch. */
-export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "project-new";
-export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update", "winsec-allow", "winsec-sac-off", "project-new"];
+export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "project-new" | "project-remove" | "project-restore" | "project-purge";
+export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge"];
 /** Setup changes that can take minutes (they wait for a CLI, or for someone to answer Windows' prompt there). */
-export const SLOW_SETUP_ACTIONS: SetupAction[] = ["hermes-update", "winsec-allow", "winsec-sac-off", "project-new"];
+export const SLOW_SETUP_ACTIONS: SetupAction[] = ["hermes-update", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge"];
+/** The project actions: done by their job in lib/sessionActions.ts with lib/projectFolders.ts, never by applySetupAction. */
+export const PROJECT_ACTIONS: SetupAction[] = ["project-new", "project-remove", "project-restore", "project-purge"];
 
 /** The panel for the Claude app that ships in this repository (claude-mods/, rule 58), as Claude's CLI names it. */
 export const PANEL_MARKET = "daedalus-local";
@@ -333,7 +335,7 @@ export const PANEL_ID = `daedalus@${PANEL_MARKET}`;
 export async function applySetupAction(action: SetupAction, target: string): Promise<string> {
   if (!SETUP_ACTIONS.includes(action) || !SETUP_NAME_RE.test(target)) throw new Error("bad setup change");
   if (action === "skill-install") throw new Error("A skill copy needs the skill itself (lib/skillCopy.ts).");
-  if (action === "project-new") throw new Error("A new project is made by its job (lib/projectFolders.ts).");
+  if (PROJECT_ACTIONS.includes(action)) throw new Error("A project is made, removed or put back by its job (lib/projectFolders.ts).");
   if (action === "winsec-allow" || action === "winsec-sac-off") {
     // rule 76: the script on THIS machine, as administrator; Windows asks on this machine's screen
     if (target !== "windows") throw new Error("bad setup change");

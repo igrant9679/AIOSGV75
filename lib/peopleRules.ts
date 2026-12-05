@@ -109,6 +109,9 @@ const MEMBER_OK: [string, string, string][] = [
 /** One action of an otherwise allowed endpoint that stays the owner's: [path, body field, value]. */
 const OWNER_ACTIONS: [string, string, string][] = [
   ["/api/projects", "action", "root"],
+  ["/api/projects", "action", "remove"],
+  ["/api/projects", "action", "restore"],
+  ["/api/projects", "action", "purge"],
   ["/api/work", "action", "levelup-connect"],
   ["/api/work", "action", "move-home"],
   ["/api/hub/sessions", "action", "open"],

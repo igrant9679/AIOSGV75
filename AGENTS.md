@@ -1054,6 +1054,19 @@ pm: it works in Claude Code's
     the first session's prompt: the agent builds the starter with that machine's own tools, non-interactively,
     checks it and makes the first commit. UI: Projects → + New project (components/hub/NewProject.tsx);
     /api/projects.
+    The first session may run commands (`permit: "auto"`, a tick box that is on by default): a starter is built
+    by installing and running things, and without it the session stopped at its first command.
+    Removing one (setup actions "project-remove" / "project-restore", POST /api/projects remove | restore, the
+    owner's alone) is by NAME too, only for a folder THAT machine recorded when it made the project, never while a
+    job runs or waits in it, and nothing is deleted: the folder is renamed into <its parent>/.removed/<name>-<time>
+    and "Put back" renames it back (refused when the name is taken again). A dot name can't be a project's, and
+    the holding folder is not a place a session or the Workbench may use. Machines advertise `projects.remove`
+    (and the removed NAMES); one without it is refused before sending (rule 25). UI: the Workbench's Remove
+    project, and Removed projects under New project.
+    "project-purge" (action purge) is the one thing that deletes: the newest REMOVED project of that name, a
+    folder that machine's own record says it moved into .removed, checked again by path (parent named .removed,
+    name starting <name>-, not a link). A project still on the list is never deleted: it must be removed first,
+    so deleting takes two deliberate steps and a confirmation that says it cannot be undone.
 
 80. **The Workbench is one project on one page; it adds a view, not powers.** The owner wants assistants to build
     apps from a browser with no Claude app and no terminal (2026-12-05). /workbench?folder=&host=&session=

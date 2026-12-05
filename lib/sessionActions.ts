@@ -21,7 +21,10 @@ import { findCheck } from "./projectChecks";
 import { buildInfo, isSchedulerInstance, launchUpdate, readUpdateStatus, updateBlockers } from "./selfUpdate";
 import { isPaused } from "./fleetPause";
 import { applySetupAction, publishSetup, SETUP_ACTIONS, SETUP_NAME_RE, SLOW_SETUP_ACTIONS, type SetupAction } from "./machineSetup";
-import { createProject, isProjectFolder, GITHUB_REPO_RE, PROJECT_NAME_RE } from "./projectFolders";
+import { createProject, isProjectFolder, purgeProject, removeProject, restoreProject, samePath, GITHUB_REPO_RE, PROJECT_NAME_RE } from "./projectFolders";
+
+/** What a project's removal, return or deletion is called in a job's title. */
+const PROJECT_VERB: Record<string, string> = { "project-remove": "Remove", "project-restore": "Put back", "project-purge": "Delete for good" };
 import { readLimits } from "./sessionLimits";
 import { attachmentNote, isPicture, packUploads, receiveFiles, uploadPaths } from "./attachments";
 import { installSkill, type SkillPackage } from "./skillCopy";
@@ -678,6 +681,12 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
         if (host !== me() && !remote.find((r) => r.host === host)?.projects) throw new Error(`${labelOf(host)} runs an older version that can't make projects. Update it first (Fleet → Versions).`);
         Object.assign(job, { title: `New project ${input.setupTarget}`, setupRepo: input.setupRepo || undefined, project: input.setupTarget });
       }
+      if (PROJECT_VERB[input.setupAction]) {
+        // a NAME only: the folder is the one the target itself recorded when it made the project (rule 79)
+        if (!PROJECT_NAME_RE.test(input.setupTarget)) throw new Error("bad project name");
+        if (host !== me() && !remote.find((r) => r.host === host)?.projects?.remove) throw new Error(`${labelOf(host)} runs an older version that can't remove a project. Update it first (Fleet → Versions).`);
+        Object.assign(job, { title: `${PROJECT_VERB[input.setupAction]} project ${input.setupTarget}`, project: input.setupTarget });
+      }
       break;
     }
     case "local": {
@@ -812,6 +821,23 @@ async function finishSetup(job: SessionJob, pkg?: SkillPackage): Promise<Session
       const made = await createProject({ name: job.setupTarget!, repo: job.setupRepo }, (await readConfig().catch(() => null))?.label || me());
       void import("./sessionShare").then((m) => m.shareNow()).catch(() => {});
       return { status: "done", reply: made.reply, madeFolder: made.folder, cwd: made.folder };
+    }
+    if (job.setupAction === "project-purge") {
+      const r = await purgeProject(job.setupTarget!, (await readConfig().catch(() => null))?.label || me());
+      void import("./sessionShare").then((m) => m.shareNow()).catch(() => {});
+      return { status: "done", reply: r.reply };
+    }
+    if (job.setupAction === "project-remove" || job.setupAction === "project-restore") {
+      const label = (await readConfig().catch(() => null))?.label || me();
+      if (job.setupAction === "project-remove") {
+        // never under work in progress: a session or check that is running or waiting in that folder
+        const folder = (await import("./projectFolders")).listProjectFolders().find((f) => f.name === job.setupTarget)?.path;
+        const busy = folder ? (await listJobs()).find((j) => j.id !== job.id && j.host === me() && (j.status === "running" || j.status === "queued") && j.cwd && samePath(j.cwd, folder)) : undefined;
+        if (busy) throw new Error(`${label} is still working in ${job.setupTarget} (${busy.title || busy.mode}). Wait for it or stop it, then remove the project.`);
+      }
+      const r = job.setupAction === "project-remove" ? await removeProject(job.setupTarget!, label) : await restoreProject(job.setupTarget!, label);
+      void import("./sessionShare").then((m) => m.shareNow()).catch(() => {});
+      return { status: "done", reply: r.reply, cwd: r.folder, ...(job.setupAction === "project-restore" ? { madeFolder: r.folder } : {}) };
     }
     return { status: "done", reply: await applySetup(job, pkg) };
   });
@@ -984,6 +1010,10 @@ async function acceptRequestInner(r: SessionJob, via: "lan" | "vault", content?:
       if (r.setupAction === "project-new") {
         if (!PROJECT_NAME_RE.test(r.setupTarget) || (r.setupRepo !== undefined && (typeof r.setupRepo !== "string" || !GITHUB_REPO_RE.test(r.setupRepo)))) throw new Error("bad project request");
         Object.assign(job, { title: `New project ${r.setupTarget}`, setupRepo: r.setupRepo, project: r.setupTarget });
+      }
+      if (PROJECT_VERB[r.setupAction]) {
+        if (!PROJECT_NAME_RE.test(r.setupTarget)) throw new Error("bad project request");
+        Object.assign(job, { title: `${PROJECT_VERB[r.setupAction]} project ${r.setupTarget}`, project: r.setupTarget });
       }
       break;
     }

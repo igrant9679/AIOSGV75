@@ -25,7 +25,7 @@ interface ProjectsInfo {
   label: string;
   root: string;
   folders: { path: string; name: string }[];
-  machines: { host: string; label: string; root: string; folders: string[]; level: string }[];
+  machines: { host: string; label: string; root: string; folders: string[]; level: string; canRemove?: boolean }[];
 }
 
 const PLACE_KEY = "mc-workbench-place";
@@ -64,17 +64,24 @@ export default function WorkbenchSection() {
   // folders that turned out to be deleted (their sessions still list them), and whether the page chose the place itself
   const [gone, setGone] = useState<Set<string>>(() => new Set());
   const autoPick = useRef(false);
+  // removing a project made from Daedalus (the owner's): asked, then the job that does it
+  const [removeAsk, setRemoveAsk] = useState(false);
+  const [removing, setRemoving] = useState<{ id: string; host: string; folder: string } | null>(null);
+  const [removeMsg, setRemoveMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const loadProjects = useCallback(() => {
+    fetch("/api/projects")
+      .then((r) => (r.ok ? (r.json() as Promise<ProjectsInfo>) : null))
+      .then((v) => v && setProjects(v))
+      .catch(() => {});
+  }, []);
 
   // /workbench?folder=&host=&session=
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     fromUrl.current = { folder: q.get("folder") ?? undefined, host: q.get("host") ?? undefined, session: q.get("session") ?? undefined };
     if (fromUrl.current.session) setOpenKey(fromUrl.current.session);
-    fetch("/api/projects")
-      .then((r) => (r.ok ? (r.json() as Promise<ProjectsInfo>) : null))
-      .then((v) => v && setProjects(v))
-      .catch(() => {});
-  }, []);
+    loadProjects();
+  }, [loadProjects]);
 
   // every project folder the fleet knows: where sessions ran, and projects made from Daedalus
   const places = useMemo(() => {
@@ -127,6 +134,8 @@ export default function WorkbenchSection() {
 
   const pick = (host: string, folder: string) => {
     autoPick.current = false;
+    setRemoveAsk(false);
+    setRemoveMsg(null);
     setSel({ host, folder });
     setOpenKey(null);
     setWantNew(false);
@@ -164,6 +173,30 @@ export default function WorkbenchSection() {
     if (session) q.set("session", session.key);
     window.history.replaceState(null, "", `/workbench?${q}`);
   }, [place, session]);
+
+  // the remove job settled: on success the project leaves the list and the page moves to the next one
+  useEffect(() => {
+    if (!removing) return;
+    const j = jobs.find((x) => x.id === removing.id);
+    if (!j || j.status === "queued" || j.status === "sent" || j.status === "running") return;
+    setRemoving(null);
+    setRemoveAsk(false);
+    if (j.status !== "done") return setRemoveMsg({ ok: false, text: j.error ?? "It couldn't be removed." });
+    setRemoveMsg({ ok: true, text: j.reply ?? "Removed." });
+    setGone((g) => new Set(g).add(`${removing.host}|${norm(removing.folder)}`));
+    try {
+      localStorage.removeItem(PLACE_KEY);
+    } catch {
+      /* private window */
+    }
+    loadProjects();
+    autoPick.current = true;
+    fromUrl.current = null;
+    setOpenKey(null);
+    setStatus(null);
+    setDiff(null);
+    setSel(null);
+  }, [jobs, removing, loadProjects]);
 
   const loadStatus = useCallback(async () => {
     if (!place) return;
@@ -293,6 +326,28 @@ export default function WorkbenchSection() {
     return [...g.entries()].sort((a, b) => (a[0] === hub?.host ? -1 : b[0] === hub?.host ? 1 : a[1][0].label.localeCompare(b[1][0].label)));
   }, [places, hub?.host]);
 
+  // a project made from Daedalus on its machine can be removed from here (moved aside there, never deleted)
+  const madeName = !place
+    ? null
+    : place.local
+      ? (projects?.folders.find((f) => norm(f.path) === norm(place.folder))?.name ?? null)
+      : projects?.machines.find((m) => m.host === place.host && m.canRemove && m.level === "edit")?.folders.some((f) => norm(f) === norm(place.folder))
+        ? place.name
+        : null;
+  const askRemove = async () => {
+    if (!place || !madeName) return;
+    setRemoveMsg(null);
+    try {
+      const r = await fetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "remove", host: place.local ? undefined : place.host, name: madeName }) });
+      const b = (await r.json()) as { job?: { id: string }; error?: string };
+      if (!r.ok || !b.job) return setRemoveMsg({ ok: false, text: b.error ?? `HTTP ${r.status}` });
+      setRemoving({ id: b.job.id, host: place.host, folder: place.folder });
+      reloadJobs();
+      window.dispatchEvent(new Event("mc-session-jobs"));
+    } catch (e) {
+      setRemoveMsg({ ok: false, text: (e as Error).message });
+    }
+  };
   const col = (v: View) => (view === v ? "" : "hidden xl:block");
   return (
     <div className="flex flex-col gap-3">
@@ -334,7 +389,29 @@ export default function WorkbenchSection() {
         <a href="/projects" className="font-mono text-[10px] text-ink-faint underline">
           + New project
         </a>
+        {place && isOwner && madeName && !busyHere && !removeAsk && !removing && (
+          <button type="button" className="cursor-pointer font-mono text-[10px] text-ink-faint underline" title="Take this project off the list. Its folder is moved to a holding folder on that machine, not deleted, and can be put back." onClick={() => setRemoveAsk(true)}>
+            Remove project
+          </button>
+        )}
       </div>
+      {place && removeAsk && !removing && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line px-3 py-2 text-xs text-ink-dim">
+          <span>
+            Remove <b className="text-ink">{place.name}</b> from {place.label}? Nothing is deleted: its folder is moved to a holding folder there, and New project → Removed projects puts it back.
+          </span>
+          <SmallButton onClick={() => void askRemove()} accent>
+            Remove
+          </SmallButton>
+          <SmallButton onClick={() => setRemoveAsk(false)}>Keep it</SmallButton>
+        </div>
+      )}
+      {removing && <p className="font-mono text-[10px] text-ink-faint">Removing it…</p>}
+      {removeMsg && (
+        <p className="text-xs" style={{ color: removeMsg.ok ? "var(--color-ink-dim)" : ACCENTS.rose.base }}>
+          {removeMsg.text}
+        </p>
+      )}
 
       {/* narrow screens: one column at a time */}
       <div className="studio-seg self-start xl:!hidden">
