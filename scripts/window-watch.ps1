@@ -100,15 +100,18 @@ Unregister-Event -SourceIdentifier DaedalusProcStart -ErrorAction SilentlyContin
 # a console program's own window belongs to the terminal or console host, so name the programs that started then
 $hosts = @('conhost.exe', 'OpenConsole.exe', 'WindowsTerminal.exe')
 $terminal = @('CASCADIA_HOSTING_WINDOW_CLASS', 'ConsoleWindowClass', 'PseudoConsoleWindow')
+# a message box ("Windows cannot find 'ollama'") is named too: it is what a failed launch leaves on screen
+$boxes = @('#32770')
 Write-Output ""
 Write-Output ("{0} windows appeared, {1} programs started." -f $windows.Count, $starts.Count)
 $consoleWindows = @($windows | Where-Object { $terminal -contains $_.class })
-Write-Output ("{0} of the windows were terminal / console windows." -f $consoleWindows.Count)
+$boxWindows = @($windows | Where-Object { $boxes -contains $_.class })
+Write-Output ("{0} of the windows were terminal / console windows, {1} were message boxes." -f $consoleWindows.Count, $boxWindows.Count)
 Write-Output ""
-$shown = if ($All) { $windows } else { $consoleWindows }
-if (-not $All -and $windows.Count -gt $consoleWindows.Count) {
+$shown = if ($All) { $windows } else { @($windows | Where-Object { $terminal -contains $_.class -or $boxes -contains $_.class }) }
+if (-not $All -and $windows.Count -gt $shown.Count) {
   Write-Output "Other windows (ordinary apps; run with -All for detail):"
-  $windows | Where-Object { $terminal -notcontains $_.class } | Group-Object { if ($names.ContainsKey($_.id)) { $names[$_.id][0] } else { '(gone)' } } | Sort-Object Count -Descending | ForEach-Object { Write-Output ("  {0} x {1}" -f $_.Count, $_.Name) }
+  $windows | Where-Object { $terminal -notcontains $_.class -and $boxes -notcontains $_.class } | Group-Object { if ($names.ContainsKey($_.id)) { $names[$_.id][0] } else { '(gone)' } } | Sort-Object Count -Descending | ForEach-Object { Write-Output ("  {0} x {1}" -f $_.Count, $_.Name) }
   Write-Output ""
 }
 foreach ($w in $shown) {
@@ -131,4 +134,12 @@ if ($consoleWindows.Count -gt 0) {
   $blame.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 12 | ForEach-Object { Write-Output ("  {0} x {1}" -f $_.Value, $_.Key) }
 } else {
   Write-Output "No terminal or console window opened while watching."
+}
+# A launcher (`cmd /c start "" ...`) is gone in a moment. One still here is waiting behind a message box, and when
+# it was started with no window its box is HIDDEN too: nothing on screen, and it waits for good (measured).
+$stuck = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'cmd.exe' -and $_.CommandLine -match '/c\s+"?start\s+""' -and $_.CreationDate -lt (Get-Date).AddSeconds(-5) })
+if ($stuck.Count -gt 0) {
+  Write-Output ""
+  Write-Output "Launchers waiting behind a message box (the box may be hidden):"
+  foreach ($s in $stuck) { Write-Output ("  since {0}: {1} | {2}" -f $s.CreationDate.ToString('HH:mm:ss'), (Chain ([int]$s.ProcessId)), (Short ([string]$s.CommandLine) 110)) }
 }

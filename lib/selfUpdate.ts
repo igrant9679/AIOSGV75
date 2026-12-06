@@ -1,5 +1,5 @@
 import { spawn } from "child_process";
-import { launchLine } from "./daemonRules";
+import { endIfStuck, launchLine } from "./daemonRules";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -326,4 +326,5 @@ export function launchUpdate(jobId: string, by: string): void {
       : spawn("cmd.exe", ["/d", "/c", "powershell.exe", ...psArgs], { cwd: REPO, detached: true, stdio: "ignore", windowsHide: true, env: cleanEnv() });
   child.on("error", () => {});
   child.unref();
+  if (win && line) endIfStuck(child);
 }

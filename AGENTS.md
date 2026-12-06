@@ -1251,7 +1251,14 @@ pm: it works in Claude Code's
     Ollama `start` answered with a "Windows cannot find 'ollama'" box on the owner's screen, minutes after the
     rollout, where the old launch had failed silently. `resolveBin` finds the file first (`where`, then
     Ollama's own install folder); a daemon whose program isn't there is not installed: never started, and no
-    longer listed by Health as "installed but not answering". A daemon an older version
+    longer listed by Health as "installed but not answering". And a launcher that is still there after ten
+    seconds is ended (`endIfStuck`): started with `windowsHide`, the box Windows shows for a failed `start`
+    is HIDDEN too (measured on Raider18: a #32770 window, not visible, cmd.exe waiting behind it for good), so
+    "no box on screen" proves nothing. The launcher has exited long before when the program did start, so
+    nothing that runs is ended. scripts/window-watch.ps1 records new windows and program starts side by side
+    and names such launchers: run it before reading code the next time something flashes on screen. Whether a
+    screenshot shows THIS machine matters: the owner works on Raider18 with remote-desktop windows of other
+    machines open, and the box that started this was most likely Idris-2's. A daemon an older version
     started is restarted ONCE at server start (`reconsole`, Ollama only: `helpers`): the listener on its port
     whose parent is gone or a node (`looksOldLaunch`; one started by Ollama's own app or from a terminal keeps
     its parent and is left alone), not the one data/daemon-console.json says we started the new way, and only

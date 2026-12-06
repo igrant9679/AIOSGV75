@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 // windows, which running one is restarted, and when (rule 89).
 // Run: node --experimental-strip-types scripts/test-daemons.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { launchLine, looksOldLaunch, quietEnough } = await import(pathToFileURL(path.join(here, "..", "lib", "daemonRules.ts")).href);
+const { endIfStuck, launchLine, looksOldLaunch, quietEnough } = await import(pathToFileURL(path.join(here, "..", "lib", "daemonRules.ts")).href);
 
 // the command line: start's empty title, every word quoted, one outer pair for /s
 const OLLAMA = "C:\\Users\\x\\AppData\\Local\\Programs\\Ollama\\ollama.exe";
@@ -65,4 +65,19 @@ assert.equal(quietEnough([M("qwen3:8b"), M("gpt-oss:20b")], quietEnough([M("gpt-
 // a model kept loaded for good has an unload time that never moves: it still counts after ten minutes
 assert.equal(quietEnough([M("gpt-oss:20b", "0001-01-01T00:00:00Z")], { sig: "gpt-oss:20b@0001-01-01T00:00:00Z", at: T }, T + 11 * 60_000).ok, true);
 console.log("ok - restarted only when nobody is using it");
+// a launcher still there after its time is ended; one that finished, or a program that started, is left alone
+{
+  const stuck = { exitCode: null, killed: 0, kill() { this.killed++; return true; } };
+  const done = { exitCode: 0, killed: 0, kill() { this.killed++; return true; } };
+  const late = { exitCode: null, killed: 0, kill() { this.killed++; return true; } };
+  endIfStuck(stuck, 30);
+  endIfStuck(done, 30);
+  endIfStuck(late, 30);
+  setTimeout(() => (late.exitCode = 0), 10);
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(stuck.killed, 1, "waiting behind a box: ended");
+  assert.equal(done.killed, 0, "finished at once: nothing to end");
+  assert.equal(late.killed, 0, "finished within its time");
+}
+console.log("ok - a launcher stuck behind a message box is ended");
 console.log("all passed");

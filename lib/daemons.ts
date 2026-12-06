@@ -2,7 +2,7 @@ import { spawn, spawnSync } from "child_process";
 import net from "net";
 import fs from "fs";
 import path from "path";
-import { launchLine, looksOldLaunch, quietEnough, type Listener, type LoadedModel } from "./daemonRules";
+import { endIfStuck, launchLine, looksOldLaunch, quietEnough, type Listener, type LoadedModel } from "./daemonRules";
 
 /**
  * Local service supervisor. Some app features depend on companion daemons that
@@ -163,6 +163,7 @@ function launch(d: Daemon, args = d.args): void {
     const child = spawn("cmd.exe", ["/d", "/s", "/c", line], { stdio, windowsHide: true, windowsVerbatimArguments: true });
     child.on("error", () => {});
     child.unref();
+    endIfStuck(child);
     void markConsole(d);
     return;
   }

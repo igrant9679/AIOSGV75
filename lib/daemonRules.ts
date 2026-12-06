@@ -24,6 +24,25 @@ export function launchLine(bin: string, args: string[]): string | null {
   return `"start "" /b ${words.map((w) => `"${w}"`).join(" ")}"`;
 }
 
+/**
+ * The launcher (that cmd.exe) is done in a moment: it starts the program and exits. One still there after
+ * `ms` is waiting behind a message box Windows put up ("Windows cannot find...", a blocked file), which may not
+ * even be visible: started with no window, its box is hidden too, and it would wait for good (measured,
+ * 2026-12-06). Ending the launcher takes the box with it. A program that DID start is not its concern: by
+ * then the launcher has already exited, so nothing is ended.
+ */
+export function endIfStuck(child: { exitCode: number | null; kill: () => boolean }, ms = 10_000): void {
+  const t = setTimeout(() => {
+    if (child.exitCode !== null) return;
+    try {
+      child.kill();
+    } catch {
+      /* already gone */
+    }
+  }, ms);
+  (t as { unref?: () => void }).unref?.();
+}
+
 export interface Listener {
   pid: number;
   name: string;
