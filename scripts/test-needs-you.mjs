@@ -107,4 +107,46 @@ t("a suggested next prompt (2026-12-03: the Daedalus Enhancements plan offer)", 
   assert.equal(suggestsNext("Two designs are ready.\n\nWant either?"), null);
   assert.equal(suggestsNext(null), null);
 });
+const { checkFailureText, checkFixPrompt, ASK_LABEL } = await import("../lib/needsYouRules.ts");
+t("a check that failed after a turn says what broke (2026-12-05: it showed only as a job named check: test)", () => {
+  const nodeTail = [
+    "> app@1.0.0 test",
+    "> node test.js",
+    "",
+    "node:assert:152",
+    "  throw new AssertionError(obj);",
+    "  ^",
+    "",
+    "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+    "",
+    "-1 !== 5",
+    "",
+    "    at Object.<anonymous> (C:\\Users\\x\\Projects\\app\\test.js:3:8)",
+    "    at node:internal/main/run_main_module:36:49 {",
+    "  generatedMessage: true,",
+    "  code: 'ERR_ASSERTION',",
+    "  operator: 'strictEqual'",
+    "}",
+    "",
+    "Node.js v24.22.3",
+  ].join("\n");
+  const m = checkFailureText("test", '"npm test" exited with code 1.', nodeTail);
+  assert.match(m, /^The "test" check failed after this session's last turn: "npm test" exited with code 1\./);
+  assert.match(m, /ERR_ASSERTION|AssertionError/, "the line that names the failure, not the stack or the version line");
+  assert.equal(/Node\.js v|run_main_module/.test(m), false);
+  assert.ok(m.length <= 400);
+  // a compiler: the last error line
+  const tsc = checkFailureText("types", '"npx tsc --noEmit" exited with code 2.', "src/a.ts(3,7): error TS2322: Type 'string' is not assignable to type 'number'.\n\nFound 1 error in src/a.ts:3\n");
+  assert.match(tsc, /Found 1 error|TS2322/);
+  // nothing printed: the reason alone; no reason: still a sentence
+  assert.equal(checkFailureText("lint", '"npm run lint" exited with code 1.', ""), 'The "lint" check failed after this session\'s last turn: "npm run lint" exited with code 1.');
+  assert.equal(checkFailureText("lint", undefined, ""), 'The "lint" check failed after this session\'s last turn.');
+  // colour codes from a test runner don't reach a phone
+  assert.equal(checkFailureText("test", "x", "\x1b[31mFAIL\x1b[0m sum.test.js").includes("\x1b"), false);
+  assert.ok(checkFailureText("test", "x", "y".repeat(2000) + " error").length <= 400);
+  const p = checkFixPrompt(m);
+  assert.match(p, /after your last turn/, "the prompt speaks to the session");
+  assert.match(p, /find the cause and fix it/);
+  assert.equal(ASK_LABEL.check, "Its check failed");
+});
 console.log(`${n} passed`);

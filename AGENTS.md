@@ -1081,6 +1081,10 @@ pm: it works in Claude Code's
     newest session in the folder used to take over, and "send the findings to the session" would have gone to
     the reviewer. Diff parsing trap: a section's last newline makes an empty last piece; drop it or every hunk
     ends with a phantom context line.
+    A machine that can't be reached says which of three things it is (`explainUnreachable`, lib/peer.ts; words in
+    the pure lib/reachRules.ts, scripts/test-reach.mjs): off; on but away from the home network and not on the
+    web front (its connection travels over the LAN only, rule 55, so a machine that left before it was handed out
+    has none: Area51, 2026-12-05); or just not answering.
 81. **What a session may do is three levels, and its limits are the machine's.** A reply / new session carries
     `access` (answer | edit) and `permit`: "plan" (Claude's plan mode: reads, proposes, changes nothing, whatever
     access was picked) or "auto" (with edit access: may also run commands, Claude Code's auto mode, which works
@@ -1106,6 +1110,14 @@ pm: it works in Claude Code's
     fresh answer-only Claude session given the on-screen diff fenced as data (70,000 characters; the cut is said
     to be Daedalus's, rule 18) whose reply must start "VERDICT: ready" or "VERDICT: needs work"; its findings go
     to the working session only when the person sends them.
+    A check that ran by itself and FAILED leaves its session waiting on the owner (2026-12-05: it showed only as a
+    finished job named "check: test", and nowhere on a phone). The check job carries `follows` (the turn's session
+    key, set by `checksAfterTurn` only); `recordCheckResult` (lib/sessionEvents.ts) records a "waiting" event with
+    ask "check" and the line that says what broke (`checkFailureText`, lib/needsYouRules.ts, tested), so it goes
+    where waiting sessions go (rule 68): the Board and Inbox on every machine, with **Ask it to fix this** (a
+    `whenFree` reply) and a link to the Workbench, Telegram and the phone. It closes when the session moves on, or
+    when the check next passes (a "finished" event). A check the person started by hand reports nothing.
+    Verified end to end on Raider18: changed files → ran once and passed; no change → no run; broken → failed.
 84. **A person is a name and a role on the owner's sign-ins, enforced where the request comes in.** The owner's
     assistants act strictly on the owner's behalf, on the owner's subscriptions (2026-12-05). lib/people.ts keeps
     the list in the vault (Cluster/people.json): owner / member (the work: sessions, projects, Workbench, Inbox) /

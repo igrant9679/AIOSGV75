@@ -96,7 +96,7 @@ export async function checksView(folderIn: unknown, opts: { commands?: boolean }
 }
 
 /** Run a folder's checks now: all of them, or the one named. One already waiting or running is not started twice. */
-export async function runChecks(folderIn: unknown, nameIn?: unknown): Promise<{ reply: string; started: string[] }> {
+export async function runChecks(folderIn: unknown, nameIn?: unknown, follows?: string): Promise<{ reply: string; started: string[] }> {
   const folder = await resolveFolder(folderIn);
   const defined = await readChecks(folder);
   if (!defined.length) throw new Error("No checks are set for this project on that machine yet. Set them in the Workbench on the machine itself.");
@@ -108,7 +108,7 @@ export async function runChecks(folderIn: unknown, nameIn?: unknown): Promise<{ 
   const started: string[] = [];
   for (const c of wanted) {
     if (active.some((j) => j.check === c.name)) continue;
-    await startJob({ mode: "check", folder, check: c.name });
+    await startJob({ mode: "check", folder, check: c.name, follows });
     started.push(c.name);
   }
   return { started, reply: started.length ? `Started ${started.join(", ")}.` : "Those checks are already running." };
@@ -118,7 +118,7 @@ export async function runChecks(folderIn: unknown, nameIn?: unknown): Promise<{ 
  * After a turn that may have edited files: run the folder's checks when this machine does that by itself and
  * the files really changed during the turn. Never throws (it runs after the job is settled).
  */
-export async function checksAfterTurn(folder: string, checkpoint?: string): Promise<void> {
+export async function checksAfterTurn(folder: string, checkpoint?: string, sessionKey?: string): Promise<void> {
   try {
     if (!readLimits().autoChecks) return;
     if (!(await readChecks(folder)).length) return;
@@ -126,7 +126,7 @@ export async function checksAfterTurn(folder: string, checkpoint?: string): Prom
       const { changedSince } = await import("./codeOps");
       if (!(await changedSince(folder, checkpoint).catch(() => true))) return;
     }
-    await runChecks(folder);
+    await runChecks(folder, undefined, sessionKey);
   } catch {
     /* the turn itself is done; a check that couldn't start is not its failure */
   }

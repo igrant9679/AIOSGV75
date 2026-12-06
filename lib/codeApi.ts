@@ -94,6 +94,9 @@ async function askPeer<T>(host: string, ask: () => Promise<T>): Promise<T> {
     return await ask();
   } catch (e) {
     if (/unknown peer endpoint/i.test((e as Error).message)) throw new Error(`${host} runs an older version of Daedalus that has no Workbench. Update it first (Fleet → Versions).`);
+    // a network failure: say whether it is off, away without the web front, or just not answering
+    const peer = await import("./peer");
+    if (e instanceof peer.PeerUnavailable) throw Object.assign(new Error(await peer.explainUnreachable(host, (e as Error).message)), { status: 503 });
     throw e;
   }
 }

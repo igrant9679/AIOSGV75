@@ -175,6 +175,13 @@ export async function peerFetch<T>(host: string, p: string, init: { method?: "GE
   return viaFront<T>(host, p, init, lastErr || "unreachable");
 }
 
+/** Why that machine could not be reached, in words the owner can act on (lib/reachRules.ts). */
+export async function explainUnreachable(host: string, reason: string): Promise<string> {
+  const [{ unreachableWords }, wf, st] = await Promise.all([import("./reachRules"), import("./webFront"), clusterStatus().catch(() => null)]);
+  const n = st?.nodes.find((x) => x.host.toLowerCase() === host.toLowerCase());
+  return unreachableWords({ label: n?.label || host, online: Boolean(n?.online), onFront: Boolean(n?.viaFront), selfOnFront: wf.frontLinked(), reason });
+}
+
 /** Is this host reachable over the LAN right now? (Fleet → Network) */
 export async function probePeer(host: string): Promise<{ ok: boolean; ms?: number; address?: string; error?: string }> {
   bad.delete(host);

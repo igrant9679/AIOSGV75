@@ -9,7 +9,7 @@
  * at the end of a finished reply ("Want me to also…?") are not a wait.
  */
 
-export type AskReason = "sign-in" | "approve" | "question" | "action";
+export type AskReason = "sign-in" | "approve" | "question" | "action" | "check";
 
 export interface OwnerAsk {
   reason: AskReason;
@@ -22,7 +22,31 @@ export const ASK_LABEL: Record<AskReason, string> = {
   approve: "Waiting for your go-ahead",
   question: "Waiting for your answer",
   action: "Waiting for you to do something",
+  check: "Its check failed",
 };
+
+/**
+ * A check that ran by itself after a session's turn and FAILED (rule 83) leaves that session waiting on the owner:
+ * the code is broken and nobody was told (2026-12-05: it showed only as a finished job named "check: test").
+ * The line that says what broke: the last one that names an error, else the last line. `tail` is the end of the
+ * check's output.
+ */
+export function checkFailureText(name: string, error: string | undefined, tail: string): string {
+  const lines = tail
+    .replace(/\x1b\[[0-9;]*[A-Za-z]/g, "")
+    .split(/\r?\n/)
+    .map((l) => l.replace(/\s+/g, " ").trim())
+    .filter((l) => l && !/^(npm (ERR!|error)|node:internal|at .+\(.+\)$|at .+:\d+:\d+$|\^+$|[{}]$|Node\.js v)/i.test(l));
+  const telling = [...lines].reverse().find((l) => /error|fail|assert|expected|cannot|not found|undefined|exception|panic/i.test(l)) ?? lines[lines.length - 1] ?? "";
+  const why = (error ?? "").replace(/\s+/g, " ").trim();
+  const said = telling && !why.includes(telling) ? ` ${telling.slice(0, 220)}` : "";
+  return `The "${name}" check failed after this session's last turn${why ? `: ${why}` : "."}${said}`.slice(0, 400);
+}
+
+/** What "Ask it to fix this" sends to the session (the Inbox and the Board; the Workbench sends the full output). */
+export function checkFixPrompt(message: string): string {
+  return `${message.replace(/after this session's last turn/, "after your last turn")}\n\nPlease find the cause and fix it, then tell me briefly what was wrong. The check will run again by itself when you are done.`;
+}
 
 /** Plain text of a reply's end: no code blocks, no markdown marks, whitespace squeezed. */
 function plain(s: string): string {

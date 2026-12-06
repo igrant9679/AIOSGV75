@@ -150,6 +150,8 @@ export interface SessionJob {
   check?: string;
   /** mode "check": how the command ended (-1 = timed out or could not start) */
   exitCode?: number;
+  /** mode "check": the session whose turn it ran after, by itself (rule 83); a failure is reported against it */
+  follows?: string;
   /** mode "setup": the change, and the MCP server or plugin it applies to (checked on the target) */
   setupAction?: SetupAction;
   setupTarget?: string;
@@ -426,6 +428,8 @@ export interface StartInput {
   isolated?: boolean;
   /** check: the name of the check to run in `folder` */
   check?: string;
+  /** check: the session whose turn this follows (set by checksAfterTurn only) */
+  follows?: string;
   /** setup: what to change, and the MCP server / plugin name */
   setupAction?: SetupAction;
   setupTarget?: string;
@@ -612,7 +616,7 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
         throw new Error("Checks run in a project folder that this machine's sessions use.");
       }
       if (!(await findCheck(folder, name))) throw new Error(`No check named "${name}" is allowed for that folder on this machine.`);
-      job = { ...base, mode: "check", tool: "claude", host: me(), hostLabel: myLabel, cwd: folder, project: input.project, title: `check: ${name}`, check: name };
+      job = { ...base, mode: "check", tool: "claude", host: me(), hostLabel: myLabel, cwd: folder, project: input.project ?? path.basename(folder), title: `check: ${name}`, check: name, ...(input.follows && SESSION_KEY_RE.test(input.follows) ? { follows: input.follows } : {}) };
       break;
     }
     case "stop": {
@@ -1411,9 +1415,12 @@ async function runToolInner(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Pa
     if (cur && !isActive(cur)) return {};
     // the END of the output is where a failing test or compiler says what broke
     const tail = `${r.out}\n${r.err}`.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").replace(/\r\n/g, "\n").trim().slice(-6000);
-    if (r.timedOut) return done({ status: "error", exitCode: -1, reply: tail, error: `"${check.command}" was still running after ${check.timeoutSec} seconds and was stopped.` });
+    const error = r.timedOut ? `"${check.command}" was still running after ${check.timeoutSec} seconds and was stopped.` : r.code === 0 ? undefined : `"${check.command}" exited with code ${r.code ?? "?"}.`;
+    // a failure after a session's own turn leaves that session waiting on the owner; a pass closes an open one
+    if (!error || job.follows) void import("./sessionEvents").then((m) => m.recordCheckResult({ key: job.follows, cwd, name: check.name, passed: !error, error, tail })).catch(() => {});
+    if (r.timedOut) return done({ status: "error", exitCode: -1, reply: tail, error });
     if (r.code === 0) return done({ status: "done", exitCode: 0, reply: tail });
-    return done({ status: "error", exitCode: r.code ?? -1, reply: tail, error: `"${check.command}" exited with code ${r.code ?? "?"}.` });
+    return done({ status: "error", exitCode: r.code ?? -1, reply: tail, error });
   }
 
   if (job.tool === "claude" || job.tool === "glm") {
@@ -1680,7 +1687,7 @@ async function pump(minAgeMs = 0): Promise<void> {
           if (next.access !== "edit" || next.isolated || (next.mode !== "reply" && next.mode !== "new") || !next.cwd || next.cwd === "~") return;
           const fin = (await listJobs()).find((x) => x.id === next.id);
           if (!fin || fin.status !== "done" || fin.live) return;
-          await (await import("./codeChecks")).checksAfterTurn(fin.cwd, fin.checkpoint);
+          await (await import("./codeChecks")).checksAfterTurn(fin.cwd, fin.checkpoint, fin.resultKey ?? fin.liveKey ?? fin.key);
         })
         .catch(() => {})
         .then(async () => {

@@ -9,7 +9,7 @@ import { sessionsSnapshot, cleanPromptText, textOf, type SessionSummary, type Se
 import { broadcastPeers } from "./peer";
 import { sendTelegram } from "./telegram";
 import { hookStatus, installHooks, removeHooks } from "./hooks";
-import { answeredByResult, askFromTool, asksOwner, ASK_LABEL, suggestsNext, type AskReason, type NextStep, type ToolAsk } from "./needsYouRules";
+import { answeredByResult, askFromTool, asksOwner, ASK_LABEL, checkFailureText, suggestsNext, type AskReason, type NextStep, type ToolAsk } from "./needsYouRules";
 
 /**
  * Session events from Claude Code hooks and Codex's notify program
@@ -319,6 +319,54 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
   void broadcastPeers("/peer/event", { events: [ev] }).catch(() => {});
   schedulePublish();
   return ev;
+}
+
+/**
+ * A check that ran by itself after a session's turn (rule 83) and how it ended. A failure is a "waiting" event for
+ * that session (ask "check"), so it reaches everything a waiting session reaches: the Board and Inbox on every
+ * machine, Telegram and the phone. A pass after an open failure is a "finished" event, which closes it everywhere
+ * (a waiting event ends when its session has a later one). Never throws: the check itself is already settled.
+ */
+export async function recordCheckResult(r: { key?: string; cwd: string; name: string; passed: boolean; error?: string; tail?: string }): Promise<SessionEvent | null> {
+  try {
+    const now = Date.now();
+    const same = (a: string, b: string) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+    const st = await readStore();
+    const mine = st.own.filter((e) => e.host === me() && e.cwd && same(e.cwd, r.cwd));
+    // the newest event of each session in this folder: an open check failure is one that is still its session's last word
+    const open = mine.filter((e) => e.ask === "check" && e.kind === "waiting" && !st.dismissed[e.id] && now - e.ts < WAITING_EXPIRES_MS && !mine.some((x) => x.key === e.key && x.ts > e.ts));
+    let key = r.key;
+    if (r.passed) {
+      if (!open.length) return null;
+      key = open[0].key;
+    }
+    const m = key ? /^([a-z]+):([\w-]{6,80})$/.exec(key) : null;
+    if (!m || !key) return null;
+    const [snap, cfg] = await Promise.all([sessionsSnapshot().catch(() => null), readConfig().catch(() => null)]);
+    const s = snap?.sessions.find((x) => x.key === key);
+    const ev: SessionEvent = {
+      id: `ev-${now.toString(36)}-${m[2].slice(0, 8)}-${r.passed ? "p" : "c"}`,
+      host: me(),
+      hostLabel: cfg?.label || me(),
+      kind: r.passed ? "finished" : "waiting",
+      tool: m[1] as SessionTool,
+      key,
+      title: s?.title ?? path.basename(r.cwd),
+      project: s?.project ?? path.basename(r.cwd),
+      cwd: r.cwd,
+      message: r.passed ? `The "${r.name}" check passes again.` : checkFailureText(r.name, r.error, r.tail ?? ""),
+      ts: now,
+      ...(r.passed ? {} : { ask: "check" as AskReason }),
+    };
+    await mutate((store) => {
+      if (!store.own.some((e) => e.id === ev.id)) store.own.unshift(ev);
+    });
+    void broadcastPeers("/peer/event", { events: [ev] }).catch(() => {});
+    schedulePublish();
+    return ev;
+  } catch {
+    return null;
+  }
 }
 
 /** Events pushed by another machine over the LAN. */
