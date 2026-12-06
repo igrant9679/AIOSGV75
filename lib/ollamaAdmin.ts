@@ -202,15 +202,37 @@ const psList = async (name: string): Promise<number[]> => {
  * window: rule 89); it is stopped for the update and started again the same way. Ollama's tray app is only left
  * running if it was running before.
  */
-/** Ollama's version once it has changed from `before`, or what it says after half a minute. */
+/**
+ * Ollama's version once it has changed from `before`. An old server still answering gets half a minute; one that
+ * doesn't answer yet gets three (the first start after an update took over a minute on Legion7, 2026-12-06, and the
+ * report fell back to the old number while 0.40.21 was installed and working).
+ */
 async function settledVersion(before: string | null): Promise<string | null> {
   let v: string | null = null;
-  for (let i = 0; i < 10; i++) {
+  let old = 0;
+  for (let i = 0; i < 60 && old < 10; i++) {
     v = await ollamaVersion();
     if (v && v !== before) return v;
+    if (v) old++;
     await new Promise((r) => setTimeout(r, 3_000));
   }
   return v;
+}
+
+/** the version of the ollama.exe on disk ("client version is 0.40.21" when no server answers) */
+async function fileVersion(): Promise<string | null> {
+  const own = path.join(process.env.LOCALAPPDATA ?? "", "Programs", "Ollama", "ollama.exe");
+  const r = await run(fs.existsSync(own) ? own : "ollama", ["--version"], 20_000);
+  return [...r.out.matchAll(/(\d+\.\d+\.\d+)/g)].pop()?.[1] ?? null;
+}
+
+/** winget's ways of saying there is nothing to update */
+export const NO_UPGRADE_RE = /no (available |applicable )?upgrade|no newer|already installed/i;
+
+/** the full paths of the ollama.exe processes running now */
+async function ollamaPaths(): Promise<string[]> {
+  const r = await run("powershell", ["-NoProfile", "-Command", "Get-Process ollama -ErrorAction SilentlyContinue | ForEach-Object { $_.Path } | Sort-Object -Unique"], 20_000);
+  return r.out.split(/\r?\n/).map((l) => l.trim()).filter((l) => /\.exe$/i.test(l));
 }
 
 export async function updateOllama(label: string): Promise<string> {
@@ -233,7 +255,7 @@ export async function updateOllama(label: string): Promise<string> {
   // the installer can still be finishing, or an old server still shutting down: the first answer may be the old
   // version (seen on Raider18, 2026-12-06: the report said 0.40.19 while 0.40.21 was installed)
   let after = await settledVersion(before);
-  if (after && after === before && up.code === 0 && !/no (available )?upgrade|no newer|already installed/i.test(up.out)) {
+  if (after && after === before && up.code === 0 && !NO_UPGRADE_RE.test(up.out)) {
     for (const pid of await psList("ollama.exe")) await run("taskkill", ["/PID", String(pid), "/T", "/F"], 20_000);
     started = await d.startDaemon("ollama").catch((e: Error) => ({ ok: false, error: e.message }));
     after = await settledVersion(before);
@@ -241,7 +263,16 @@ export async function updateOllama(label: string): Promise<string> {
   void import("./machineSetup").then((m) => m.publishSetup(true)).catch(() => {});
   const back = started.ok || after ? "" : ` Ollama hasn't started again yet: ${started.error ?? "no answer"}.`;
   if (after && before && after !== before) return `Updated Ollama on ${label}: ${before} → ${after}. Its models are kept.${back}`;
-  if (/no (available )?upgrade|no newer|already installed/i.test(up.out)) return `Ollama on ${label} is already the newest version winget has (${after ?? before}).${back}`;
-  if (up.code !== 0) throw new Error(`winget couldn't update Ollama on ${label}: ${text.slice(-4).join(" · ").slice(0, 400)}${back}`);
-  return `Ollama on ${label} is ${after ?? before ?? "installed"}.${back}`;
+  if (!after) {
+    // nothing answers yet: the file on disk says whether the update happened
+    const file = await fileVersion();
+    if (file && file !== before) return `Updated Ollama on ${label}: ${before ?? "?"} → ${file}. It is still starting; its models are kept.`;
+  }
+  const said = text.slice(-4).join(" · ").slice(0, 400);
+  if (NO_UPGRADE_RE.test(up.out)) return `Ollama on ${label} is already the newest version winget has (${after ?? before}). winget said: ${said}${back}`;
+  if (up.code !== 0) throw new Error(`winget couldn't update Ollama on ${label} (exit ${up.code}): ${said}${back}`);
+  // winget finished but the Ollama that answers is the old one: say what winget said and which ollama.exe runs, so the
+  // cause can be seen from here (a second copy elsewhere on PATH, an install winget doesn't manage…)
+  const exes = await ollamaPaths();
+  return `Ollama on ${label} still answers as ${after ?? before ?? "unknown"} after winget finished. winget said: ${said || "(nothing)"}. Running: ${exes.join(", ") || "no ollama.exe"}.${back}`;
 }

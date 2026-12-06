@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 // Tests lib/ollamaAdmin.ts's pure parts: which model names a request may carry, Ollama's "needs a newer version",
 // and the progress line (rule 93). Run: node --experimental-strip-types scripts/test-ollama-admin.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { LIBRARY_MODEL_RE, neededVersion, pullText } = await import(pathToFileURL(path.join(here, "..", "lib", "ollamaAdmin.ts")).href);
+const { LIBRARY_MODEL_RE, NO_UPGRADE_RE, neededVersion, pullText } = await import(pathToFileURL(path.join(here, "..", "lib", "ollamaAdmin.ts")).href);
 const { SETUP_NAME_RE } = await import(pathToFileURL(path.join(here, "..", "lib", "machineSetup.ts")).href).catch(() => ({ SETUP_NAME_RE: /^[\w@.:-]{1,100}$/ }));
 
 for (const ok of ["qwen4", "qwen4:35b-a3b", "gpt-oss:20b", "inkling-2-mini", "nomic-embed-text:latest", "qwen4:35b-a3b-q4_K_M"]) {
@@ -26,4 +26,9 @@ assert.equal(pullText({ model: "qwen4", completed: 0, total: 37_000_000_000 }), 
 assert.equal(pullText({ model: "qwen4", status: "pulling manifest" }), "qwen4: pulling manifest");
 assert.equal(pullText({ model: "qwen4" }), "qwen4: starting");
 console.log("ok - the progress line");
+
+for (const none of ["No applicable upgrade found.", "No available upgrade found.", "No newer package versions are available from the configured sources.", "Found an existing package already installed."])
+  assert.ok(NO_UPGRADE_RE.test(none), none);
+assert.equal(NO_UPGRADE_RE.test("Successfully installed"), false);
+console.log("ok - winget saying there is nothing to update");
 console.log("all passed");

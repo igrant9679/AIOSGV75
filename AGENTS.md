@@ -1384,8 +1384,11 @@ pm: it works in Claude Code's
     runs `winget upgrade --id Ollama.Ollama` silently (per-user install, no administrator prompt), refuses while
     a pull is running, stops Ollama first (the installer can't replace a running exe), stops the tray app the
     installer leaves running when none ran before (so Ollama stays out of sight, rule 89) and starts Ollama again
-    through `startDaemon`. The new exe reports its version a few seconds after it starts, so `settledVersion`
-    waits for it, and restarts once more if the old version still answers. Those two jobs may run 8 hours
+    through `startDaemon`. The new exe can take over a minute to answer after an update (Legion7, 2026-12-06:
+    the first report said "is 0.40.19" while 0.40.21 was installed and pulling Qwen 4), so `settledVersion`
+    waits up to 3 minutes while nothing answers (30 s while the OLD version answers, then one more restart), and
+    with still no answer the installed file's own `--version` decides. A report that the version didn't change
+    quotes winget's last lines and names the running ollama.exe paths, so the cause shows from here. Those two jobs may run 8 hours
     (orphan / timeout limit) because a 36 GB download takes that long on a slow line. Restarting the server
     mid-pull orphans the job; adding the same model again resumes the download (Ollama keeps the parts).
     Tests: scripts/test-ollama-admin.mjs.
