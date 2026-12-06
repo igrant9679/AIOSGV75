@@ -61,6 +61,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `versionWatchRules.ts` (what an open page says while its machine updates, and when it reloads; rule 90),
   `scheduleHome.ts` + `scheduleRules.ts` (schedules run on the master: every other machine shows and changes the master's list; rule 91),
   `ollamaAdmin.ts` (Fleet -> Setup -> Local AI: add a model from Ollama's library, update Ollama through winget; rule 93),
+  `wake.ts` + `wakeRules.ts` (Fleet -> Wake & power cuts: each machine's network cards in its heartbeat, the magic packet; rule 94),
   `selfUpdate.ts` (Fleet -> Versions: build stamp, how far each machine is behind
   GitHub, wait-until-idle, the detached `scripts/self-update.ps1` / `.sh`),
   `machineLoad.ts` (CPU / memory / commit / GPU / biggest processes each minute,
@@ -1396,6 +1397,28 @@ pm: it works in Claude Code's
     (orphan / timeout limit) because a 36 GB download takes that long on a slow line. Restarting the server
     mid-pull orphans the job; adding the same model again resumes the download (Ollama keeps the parts).
     Tests: scripts/test-ollama-admin.mjs.
+94. **A machine that is off is woken by a machine on its network, from the cards it recorded while it was on.**
+    A power cut (2026-12-06) left Legion7 (master, Work home, key primary, Telegram), Sabine-1, WINAI5 (the
+    Telegram standby) and Idris-2 off with nobody home; the router came back, they didn't, and no machine had
+    ever recorded their network card addresses, so nothing could wake them. Raider18 stayed up (a laptop), but
+    as a workstation it never takes the lease, so nothing was master either. lib/wake.ts: each machine reads its
+    own cards and settings every 6 hours (scheduler instance, PowerShell WITHOUT an administrator:
+    Get-NetAdapter -Physical, the driver's advanced settings "Wake on Magic Packet" / "Shutdown Wake-On-Lan",
+    Fast startup and AutoAdminLogon from the registry; Get-NetAdapterPowerManagement needs an administrator, so
+    it isn't used) into data/wake-info.json, and its heartbeat carries `wake`. A heartbeat file outlives its
+    machine in the vault; every machine also keeps the last `wake` it saw per machine (data/wake-known.json) in
+    case that file goes. Nothing in a `wake` is trusted on arrival (`cleanWake`, lib/wakeRules.ts, pure,
+    scripts/test-wake.mjs). POST /api/wake {host} names a MACHINE only: the addresses come from the sender's own
+    records. Sent from here (UDP to 255.255.255.255 and each own network's broadcast, ports 9 and 7, three
+    rounds) when the target's LAN address is on one of this machine's networks; otherwise relayed to an online
+    machine nearest it (POST /peer/wake, which decides with ITS records and never relays again; through the
+    web front when the LAN can't reach it), so Area51 or the web front can wake a desktop at home while one
+    machine there is on. Logged on both ends (kind "wake"). `wakeAdvice` says, for Health ("Wake from Daedalus,
+    power cuts", never above info) and Fleet → Wake & power cuts: Wi-Fi only can't wake a PC that is off; a
+    wired card with wake off; Fast startup; no automatic sign-in (Daedalus starts only after someone signs in:
+    the Watchdog task is a logon trigger); and the BIOS "Restore on AC power loss" line, which Windows can't read.
+    Changing BIOS, Windows sign-in or a machine's role is the owner's: Daedalus only says what to change. Not
+    verified here: waking a real machine (none had recorded cards yet when it was built).
 
 ## Dev cycle (production server auto-starts at login)
 

@@ -350,6 +350,17 @@ async function routes(): Promise<Record<string, Handler>> {
       if (!r.ok) throw Object.assign(new Error(`${cfg.label || os.hostname()}: ${r.error}`), { status: 409 });
       return r.view;
     },
+    // Wake a machine that is off (rule 94): another of the owner's machines, on another network or the web front's,
+    // asks this one to send the wake signal because it is on the target's network. The request names the machine
+    // only: the card addresses come from THIS machine's own records, and only a machine on its network sends.
+    "POST /peer/wake": async (_q, body, from) => {
+      await gate();
+      const host = String((body as { host?: unknown })?.host ?? "");
+      if (!/^[\w.-]{1,64}$/.test(host)) throw Object.assign(new Error("Name a machine."), { status: 400 });
+      const r = await (await import("./wake")).wakeMachine(host, { relayed: true });
+      await logRemote({ id: `wake-${Date.now().toString(36)}`, dir: "in", host: os.hostname(), hostLabel: cfg.label || os.hostname(), from: from || "unknown", kind: "wake", via: "lan", what: `Wake ${host}`, outcome: r.ok ? "accepted" : "refused", ...(r.ok ? {} : { reason: r.message.slice(0, 200) }) });
+      return r;
+    },
     // meaning search for a machine without its own index (rule 67): passages of the shared vault, so nothing new leaves
     "GET /peer/semantic": async (q) => {
       await gate();

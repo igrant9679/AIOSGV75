@@ -5,6 +5,8 @@ import path from "path";
 import os from "os";
 import { vaultInfo, vaultAvailable } from "./vault";
 import { lanAddresses, PEER_PORT } from "./netAddrs";
+import { readWakeInfo } from "./wake";
+import type { WakeInfo } from "./wakeRules";
 import { sweepConflictCopies } from "./conflictCopies";
 import { readLoad, type MachineLoad } from "./machineLoad";
 import { renamedHosts, RENAMED_GAP_MS } from "./vaultSyncRules";
@@ -65,6 +67,8 @@ interface NodeInfo {
   vaultTs?: number;
   /** set by readNodes: its heartbeat arrived through the web front within the last 90 s */
   viaFront?: boolean;
+  /** its network cards and the settings that decide whether it can be woken (lib/wake.ts, rule 94); cleaned on use */
+  wake?: WakeInfo;
 }
 
 /**
@@ -380,6 +384,8 @@ function heartbeatOf(cfg: ClusterConfig, isMaster: boolean, mine = instanceId())
     lanAddrs: lanAddresses(),
     peerPort: PEER_PORT,
     load: readLoad() ?? undefined,
+    // its network cards and wake settings, so the others can wake it once it is off (rule 94)
+    wake: readWakeInfo() ?? undefined,
   };
 }
 

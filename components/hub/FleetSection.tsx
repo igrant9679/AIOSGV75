@@ -17,6 +17,7 @@ import PeoplePanel from "./PeoplePanel";
 import BridgePanel from "./BridgePanel";
 import VersionsPanel from "./VersionsPanel";
 import WindowWatchPanel from "./WindowWatchPanel";
+import WakePanel from "./WakePanel";
 import SetupPanel from "./SetupPanel";
 import AccountsPanel from "./AccountsPanel";
 import RemoteLogPanel from "./RemoteLogPanel";
@@ -207,6 +208,7 @@ export default function FleetSection() {
         <SetupPanel />
         <AgentsFallbackPanel />
       </div>
+      <WakePanel />
       <WindowWatchPanel />
       <OutputsPanel />
       <VaultBackupPanel />

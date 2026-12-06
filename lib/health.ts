@@ -463,6 +463,26 @@ async function checkWatchdog(): Promise<HealthCheck> {
 }
 
 /**
+ * Can this machine be woken from Daedalus, and does it come back by itself after a power cut (rule 94)? From its own
+ * records (lib/wake.ts). Never above "info": a laptop on Wi-Fi is normal, and the BIOS and sign-in are the owner's.
+ */
+async function checkWake(): Promise<HealthCheck | null> {
+  if (process.platform !== "win32") return null;
+  const { readWakeInfo, refreshWakeInfo } = await import("./wake");
+  const w = readWakeInfo() ?? (await refreshWakeInfo());
+  const { wakeAdvice } = await import("./wakeRules");
+  const a = wakeAdvice(w);
+  return {
+    id: "wake",
+    label: "Wake from Daedalus, power cuts",
+    impact: "After a power cut or a shutdown, this machine stays off (or at the sign-in screen) until someone is there.",
+    level: a.level === "ok" ? "ok" : "info",
+    detail: `${a.wake} ${a.powerCut}`,
+    ...(a.fixes.length ? { fix: a.fixes.join(" ") } : {}),
+  };
+}
+
+/**
  * This PC's clock against the internet's. Heartbeats carry the writer's time, so a clock a few minutes off makes
  * a running machine look off to the others, and the machine itself only sees the OTHERS as wrong (CommunityForce's
  * WIN-06, 2026-11-30). References: the Date header of Windows' own connectivity check and Google's.
@@ -808,6 +828,7 @@ export function runHealthChecks(): Promise<HealthReport> {
       checkCompanions(),
       checkLan(),
       checkClock(),
+      checkWake(),
       checkHook(),
       checkVaultSync(),
     ]);

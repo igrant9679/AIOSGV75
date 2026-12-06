@@ -115,6 +115,9 @@ export function startScheduler(): void {
   setInterval(() => void peekTick().catch((e: Error) => console.error(`[mission-control] network peek: ${e.message}`)), 2_000);
   // the OneDrive client that syncs the vault's library: started again if it stopped (lib/machineUpkeep.ts)
   setInterval(() => void import("./machineUpkeep").then((m) => m.oneDriveTick()).catch(() => {}), 60_000);
+  // Wake-on-LAN (rule 94): this machine's network cards and wake settings every 6 hours, everyone's remembered
+  setTimeout(() => void import("./wake").then((m) => m.wakeTick()).catch(() => {}), 45_000);
+  setInterval(() => void import("./wake").then((m) => m.wakeTick()).catch(() => {}), 5 * 60_000);
   // the daemons' logs (Ollama's above all) are cut back once they pass 30 MB (lib/daemons.ts)
   setTimeout(() => void import("./daemons").then((m) => m.trimDaemonLogs()).catch(() => {}), 3 * 60_000);
   setInterval(() => void import("./daemons").then((m) => m.trimDaemonLogs()).catch(() => {}), 60 * 60_000);
