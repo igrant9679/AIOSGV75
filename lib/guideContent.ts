@@ -336,6 +336,8 @@ Every API LLM automatically gets: shared memory + vault RAG context, **native fu
    - API key: **leave blank** — localhost endpoints don't need one
 3. The agent appears in the sidebar instantly, with everything included: streaming chat, shared memory + vault RAG, the function-calling tool loop (tool-capable models like llama3.1+ and qwen2.5 can search your vault and file goals), Arena, MoA, debate, and Auto routing — at $0.00 per token.
 
+Daedalus starts Ollama by itself when it isn't running, out of sight. If blank windows flash up and vanish on a machine about once a minute, that machine's Ollama was started by an older version of Daedalus: updating it (Fleet → Versions) restarts Ollama the right way within a few minutes, as soon as no local model is in use.
+
 Notes: local speed/quality depends on your hardware — 7–8B models run comfortably on 24 GB RAM. **LM Studio** works the same way (Custom, \`http://localhost:1234/v1\`, no key).
 
 **Codex — OpenAI's coding agent**

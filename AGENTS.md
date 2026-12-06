@@ -56,6 +56,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   branch per run, one commit per accepted edit task, the diff for reviewers),
   `nousModels.ts` (cheapest Nous model for a Hermes run),
   `updateWaits.ts` + `versionRules.ts` (an update for a machine that is off waits for it; rule 88),
+  `daemons.ts` + `daemonRules.ts` (Ollama and the Hermes dashboard started in a console with no window; rule 89),
   `selfUpdate.ts` (Fleet -> Versions: build stamp, how far each machine is behind
   GitHub, wait-until-idle, the detached `scripts/self-update.ps1` / `.sh`),
   `machineLoad.ts` (CPU / memory / commit / GPU / biggest processes each minute,
@@ -1233,6 +1234,26 @@ pm: it works in Claude Code's
     only by files under docs/ (`docsOnly`; the changes write-up is committed by itself) reads "up to date" and is
     not offered an update, and a build made with local changes names the files (the stamp's `dirtyFiles`, names only,
     cleaned on arrival by `cleanBuild`). Pure parts: lib/versionRules.ts, scripts/test-versions.mjs.
+89. **A background program needs a console, just not a window.** For weeks every machine showed stacks of blank
+    windows that came and went about once a minute (the owner, 2026-12-06). They were Windows Terminal windows
+    for Ollama's `llama-server.exe` helpers, which newer Ollama starts each time it loads or unloads a model and
+    checks the graphics card. lib/daemons.ts started Ollama with `detached: true`, which on Windows means NO
+    console (DETACHED_PROCESS; `windowsHide` changes nothing then), and Windows gives every console program such
+    a process starts a new, VISIBLE console, which the default terminal draws as a window. Found by recording
+    process starts and new top-level windows side by side, not by reading code: every spawn in this app already
+    had `windowsHide`. Now `launch` runs `cmd.exe /d /s /c "start "" /b <daemon>"` with `windowsHide` and
+    WITHOUT `detached`: cmd is born with a windowless console, `start /b` puts the daemon in it with our log
+    handles, cmd exits, and the daemon outlives the server because libuv's job lets a child's children go (rule
+    29's other face). Its helpers share that console: three helper starts, no window (verified on Raider18).
+    `launchLine` (lib/daemonRules.ts, pure, scripts/test-daemons.mjs) refuses to write a line holding anything
+    cmd.exe would read as its own, or a batch file; that launch goes the old way. A daemon an older version
+    started is restarted ONCE at server start (`reconsole`, Ollama only: `helpers`): the listener on its port
+    whose parent is gone or a node (`looksOldLaunch`; one started by Ollama's own app or from a terminal keeps
+    its parent and is left alone), not the one data/daemon-console.json says we started the new way, and only
+    when nobody is using it (`quietEnough`: nothing but an embedding model loaded, or the same models and unload
+    times as ten minutes ago). So an update fixes every machine by itself within minutes. A NEW long-lived
+    program this app starts on Windows must go through `launch`, never `detached: true` by itself: the crash
+    monitor (procdump) and OneDrive are fine only because they start no console programs.
 
 ## Dev cycle (production server auto-starts at login)
 

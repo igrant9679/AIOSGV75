@@ -2,6 +2,7 @@ import { spawn } from "child_process";
 import net from "net";
 import fs from "fs";
 import path from "path";
+import { launchLine, looksOldLaunch, quietEnough, type Listener, type LoadedModel } from "./daemonRules";
 
 /**
  * Local service supervisor. Some app features depend on companion daemons that
@@ -31,6 +32,11 @@ export interface Daemon {
    */
   fallbackArgs?: string[];
   fallbackNote?: string;
+  /**
+   * It runs console programs of its own (Ollama's llama-server helpers). One that an older version started
+   * with no console is restarted once, when quiet, so those helpers stop opening windows (rule 89).
+   */
+  helpers?: boolean;
 }
 
 function daemonList(): Daemon[] {
@@ -61,6 +67,7 @@ function daemonList(): Daemon[] {
     bin: process.env.OLLAMA_BIN ?? "ollama",
     args: ["serve"],
     manual: "ollama serve",
+    helpers: true,
   });
   return list;
 }
@@ -109,9 +116,145 @@ function launch(d: Daemon, args = d.args): void {
   } catch {
     /* logging is a nicety — fall back to ignore */
   }
+  // Windows: the daemon gets a console of its own that has NO WINDOW, and everything it starts shares it.
+  // `detached` gave it no console at all, and Windows then opens a new, visible one for every console program
+  // such a process runs: Ollama's llama-server helpers put Windows Terminal windows on screen about once a
+  // minute on every machine (2026-12-06, rule 89). cmd.exe is born with the windowless console (windowsHide),
+  // `start /b` runs the daemon inside it with our log handles, and cmd exits. The daemon still outlives this
+  // server: libuv's kill-on-close job lets a child's own children go (the same thing rule 29 guards against).
+  const line = process.platform === "win32" ? launchLine(d.bin, args) : null;
+  if (line) {
+    const child = spawn("cmd.exe", ["/d", "/s", "/c", line], { stdio, windowsHide: true, windowsVerbatimArguments: true });
+    child.on("error", () => {});
+    child.unref();
+    void markConsole(d);
+    return;
+  }
   const child = spawn(d.bin, args, { detached: true, stdio, windowsHide: true });
   child.on("error", () => {}); // swallow ENOENT etc. — best-effort
   child.unref();
+}
+
+// ─── a console of its own (Windows) ───
+
+const marksFile = () => path.join(process.cwd(), "data", "daemon-console.json");
+type Marks = Record<string, { pid: number; created: string }>;
+function readMarks(): Marks {
+  try {
+    const j = JSON.parse(fs.readFileSync(marksFile(), "utf8")) as Marks;
+    return j && typeof j === "object" ? j : {};
+  } catch {
+    return {};
+  }
+}
+
+function powershell(script: string, timeoutMs = 20_000): Promise<string> {
+  return new Promise((resolve) => {
+    let out = "";
+    let done = false;
+    const end = (v: string) => {
+      if (!done) {
+        done = true;
+        resolve(v);
+      }
+    };
+    try {
+      const c = spawn("powershell", ["-NoProfile", "-NonInteractive", "-Command", script], { windowsHide: true });
+      const t = setTimeout(() => {
+        c.kill();
+        end("");
+      }, timeoutMs);
+      c.stdout.on("data", (b) => (out += b));
+      c.on("error", () => {
+        clearTimeout(t);
+        end("");
+      });
+      c.on("close", () => {
+        clearTimeout(t);
+        end(out.trim());
+      });
+    } catch {
+      end("");
+    }
+  });
+}
+
+/** The process listening on a port here: its id, name, start time and its parent's name ("" when the parent is gone). */
+async function listenerOf(port: number): Promise<Listener | null> {
+  const ps =
+    `$c = Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1; ` +
+    `if ($c) { $p = Get-CimInstance Win32_Process -Filter "ProcessId=$($c.OwningProcess)"; if ($p) { ` +
+    `$pp = Get-CimInstance Win32_Process -Filter "ProcessId=$($p.ParentProcessId)"; $par = ''; ` +
+    `if ($pp -and $pp.CreationDate -le $p.CreationDate) { $par = [string]$pp.Name }; ` +
+    `@{ pid = [int]$p.ProcessId; name = [string]$p.Name; created = $p.CreationDate.ToString('o'); parent = $par } | ConvertTo-Json -Compress } }`;
+  try {
+    const j = JSON.parse(await powershell(ps)) as Listener;
+    return j && typeof j.pid === "number" && j.pid > 0 && typeof j.name === "string" ? { pid: j.pid, name: j.name, created: String(j.created ?? ""), parent: String(j.parent ?? "") } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Remember which process we started the new way, so a later start of this server leaves it alone. */
+async function markConsole(d: Daemon): Promise<void> {
+  try {
+    if (!(await waitForPort(d, 60))) return;
+    const l = await listenerOf(d.port);
+    if (!l) return;
+    const marks = readMarks();
+    marks[d.id] = { pid: l.pid, created: l.created };
+    fs.writeFileSync(marksFile(), JSON.stringify(marks, null, 2));
+  } catch {
+    /* the worst case is one more restart when quiet */
+  }
+}
+
+async function loadedModels(d: Daemon): Promise<LoadedModel[] | null> {
+  try {
+    const r = await fetch(`http://127.0.0.1:${d.port}/api/ps`, { signal: AbortSignal.timeout(3_000) });
+    if (!r.ok) return null;
+    const j = (await r.json()) as { models?: { name?: string; expires_at?: string }[] };
+    return (j.models ?? []).map((m) => ({ name: String(m.name ?? ""), expires: String(m.expires_at ?? "") }));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A daemon an OLDER version of this app started has no console, so its helpers open windows. Restart it once
+ * the new way, but only when nobody is using it: nothing but an embedding model loaded, or the same models
+ * untouched for ten minutes. One started by its own app or from a terminal is left alone, and so is one we
+ * already started the new way. Looks every two minutes for six hours; the next start of this server tries again.
+ */
+async function reconsole(d: Daemon): Promise<void> {
+  if (process.platform !== "win32" || !d.helpers) return;
+  let seen: { sig: string; at: number } | null = null;
+  for (let i = 0; i < 180; i++) {
+    const l = await listenerOf(d.port);
+    if (!l) return; // not running (or can't be read): the next start is the new way anyway
+    const mark = readMarks()[d.id];
+    if (mark && mark.pid === l.pid && mark.created === l.created) return;
+    if (!looksOldLaunch(l, d.bin)) return;
+    const q = quietEnough(await loadedModels(d), seen, Date.now());
+    seen = q.seen;
+    if (q.ok) {
+      await new Promise<void>((resolve) => {
+        const k = spawn("taskkill", ["/PID", String(l.pid), "/T", "/F"], { windowsHide: true });
+        k.on("error", () => resolve());
+        k.on("close", () => resolve());
+      });
+      for (let n = 0; n < 20 && (await checkPort(d.port)); n++) await sleep(500);
+      if (await checkPort(d.port)) return; // something else answered at once: not ours to start
+      launch(d);
+      try {
+        (await import("./serverLog")).serverEvent(`${d.label} restarted in a console of its own, so its helper programs stop opening windows`);
+      } catch {
+        /* the log is a nicety */
+      }
+      return;
+    }
+    await sleep(120_000);
+  }
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -205,7 +348,10 @@ export async function ensureDaemons(): Promise<void> {
   for (const d of daemonList()) {
     try {
       if (!isInstalled(d)) continue;
-      if (await checkPort(d.port)) continue;
+      if (await checkPort(d.port)) {
+        void reconsole(d).catch(() => {});
+        continue;
+      }
       launch(d);
       if (!d.fallbackArgs) continue;
       // Don't hold up boot — verify and repair in the background.
