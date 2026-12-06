@@ -1374,7 +1374,10 @@ pm: it works in Claude Code's
     `finishSetup`, so they travel, need edit access from another machine and are logged like any setup change)
     call lib/ollamaAdmin.ts. A request names only a model from Ollama's own library (`LIBRARY_MODEL_RE`: name or
     name:tag; never a "user/model" community upload, an hf.co or other address, or anything with a path): the
-    target pulls it through its own Ollama API (POST /api/pull, streamed), writes progress to
+    target pulls it through its own Ollama API (POST /api/pull, streamed over node:http with NO silence limit:
+    after downloading, Ollama checks the whole file and sends nothing meanwhile, and fetch's 5-minute body
+    timeout cut Legion7's 36 GB pull off at 99% with "terminated", 2026-12-06; a cut connection is then judged
+    by Ollama's own model list, `hasModel`), writes progress to
     data/model-pull.json (shown in the setup summary as `modelPull`; a "running" file older than 5 minutes is a
     dead pull) and into the job's `progress`, then registers it with scripts/register-local-model.mjs (rule:
     parse and rewrite whole). Its reply says whether the model fits the graphics card (from `readLoad` gpus and

@@ -1,5 +1,6 @@
 import { spawn } from "child_process";
 import fs from "fs";
+import http from "http";
 import path from "path";
 
 /**
@@ -90,27 +91,10 @@ export async function addModel(model: string, label: string, onProgress?: (text:
   let lastWrite = 0;
   let lastSaid = 0;
   try {
-    const r = await fetch(`${OLLAMA}/api/pull`, { method: "POST", body: JSON.stringify({ model, stream: true }) });
-    if (!r.ok || !r.body) throw new Error(`Ollama refused: HTTP ${r.status}`);
-    const reader = r.body.getReader();
-    const dec = new TextDecoder();
-    let buf = "";
     let ok = false;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buf += dec.decode(value, { stream: true });
-      let nl: number;
-      while ((nl = buf.indexOf("\n")) >= 0) {
-        const line = buf.slice(0, nl).trim();
-        buf = buf.slice(nl + 1);
-        if (!line) continue;
-        let j: { status?: string; error?: string; completed?: number; total?: number };
-        try {
-          j = JSON.parse(line);
-        } catch {
-          continue;
-        }
+    // node:http, not fetch: after the download Ollama checks the whole file and sends NOTHING while it does, and
+    // fetch's body timeout (5 minutes) cut Legion7's 36 GB pull off at 99% with "terminated" (2026-12-06)
+    const cut = await pullStream(model, (j) => {
         if (j.error) {
           const need = neededVersion(j.error);
           if (need) throw new Error(`${model} needs Ollama ${need} or newer, and ${label} has ${before ?? "an older one"}. Press "Update Ollama" for ${label} first, then add it again.`);
@@ -130,8 +114,10 @@ export async function addModel(model: string, label: string, onProgress?: (text:
           lastSaid = Date.now();
           onProgress(pullText(prog));
         }
-      }
-    }
+    });
+    // a cut connection after the download may still have finished on Ollama's side: its own list decides
+    if (!ok && (await hasModel(model))) ok = true;
+    if (!ok && cut) throw new Error(`The connection to Ollama was cut (${cut}). Add it again: Ollama carries on from what it already has.`);
     if (!ok) throw new Error("The download stopped before Ollama said it was complete. Add it again: Ollama carries on from what it already has.");
   } catch (e) {
     writeProgress({ ...prog, state: "failed", error: (e as Error).message.slice(0, 300), at: Date.now() });
@@ -149,6 +135,71 @@ export async function addModel(model: string, label: string, onProgress?: (text:
   void import("./machineSetup").then((m) => m.publishSetup(true)).catch(() => {});
   const mins = Math.max(1, Math.round((Date.now() - startedAt) / 60_000));
   return `Added ${model} to Ollama on ${label}${prog.total ? ` (${gb(prog.total)}, ${mins} min)` : ""}.${reg ? ` ${reg.charAt(0).toUpperCase()}${reg.slice(1)}.` : ""} ${await fitNote(prog.total ?? 0, label)}`.trim();
+}
+
+type PullLine = { status?: string; error?: string; completed?: number; total?: number };
+
+/**
+ * POST /api/pull, one parsed line at a time, with no time limit on silence. Resolves with null when Ollama ended
+ * the answer, or the reason the connection broke; rejects with what `onLine` threw (Ollama's own errors).
+ */
+function pullStream(model: string, onLine: (j: PullLine) => void): Promise<string | null> {
+  return new Promise((resolve, reject) => {
+    const u = new URL(`${OLLAMA}/api/pull`);
+    const req = http.request(
+      { host: u.hostname, port: Number(u.port), path: u.pathname, method: "POST", headers: { "content-type": "application/json" } },
+      (res) => {
+        if ((res.statusCode ?? 0) >= 400) {
+          res.resume();
+          return reject(new Error(`Ollama refused: HTTP ${res.statusCode}`));
+        }
+        res.setEncoding("utf8");
+        let buf = "";
+        let failed = false;
+        res.on("data", (chunk: string) => {
+          if (failed) return;
+          buf += chunk;
+          let nl: number;
+          while ((nl = buf.indexOf("\n")) >= 0) {
+            const line = buf.slice(0, nl).trim();
+            buf = buf.slice(nl + 1);
+            if (!line) continue;
+            let j: PullLine;
+            try {
+              j = JSON.parse(line);
+            } catch {
+              continue;
+            }
+            try {
+              onLine(j);
+            } catch (e) {
+              failed = true;
+              req.destroy();
+              return reject(e);
+            }
+          }
+        });
+        res.on("end", () => resolve(null));
+        res.on("aborted", () => resolve("aborted"));
+        res.on("error", (e) => resolve(e.message));
+      },
+    );
+    req.setTimeout(0);
+    req.on("error", (e) => resolve(e.message));
+    req.end(JSON.stringify({ model, stream: true }));
+  });
+}
+
+/** whether Ollama lists the model now (a bare name means its :latest) */
+async function hasModel(model: string): Promise<boolean> {
+  try {
+    const r = await fetch(`${OLLAMA}/api/tags`, { signal: AbortSignal.timeout(10_000) });
+    const names = (((await r.json()) as { models?: { name?: string }[] }).models ?? []).map((m) => m.name ?? "");
+    const want = model.includes(":") ? model : `${model}:latest`;
+    return names.some((n) => n.toLowerCase() === want.toLowerCase());
+  } catch {
+    return false;
+  }
 }
 
 /** Will it run well here? Said in a sentence; never a refusal (the owner may want it anyway). */
