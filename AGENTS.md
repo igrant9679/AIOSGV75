@@ -1256,6 +1256,11 @@ pm: it works in Claude Code's
     (`consoleState`: reads data/daemon-console.json, starts nothing). A NEW long-lived
     program this app starts on Windows must go through `launch`, never `detached: true` by itself: the crash
     monitor (procdump) and OneDrive are fine only because they start no console programs.
+    The onset was this app's own change: meaning search (rule 67, 2026-12-02) makes Ollama load its search model
+    every few minutes, and each load and unload starts helpers. A daemon's log (data/<id>.log) is written
+    through the handle it was started with for as long as it runs, and Ollama's grew 25 MB in four days:
+    `trimDaemonLogs` (hourly) keeps the newest 3 MB as <id>.log.1 once it passes 30 MB and cuts the live file;
+    the handle is append-only, so the daemon carries on at the new end (tested).
 
 ## Dev cycle (production server auto-starts at login)
 

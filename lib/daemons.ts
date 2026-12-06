@@ -348,6 +348,40 @@ export async function startDaemon(
   };
 }
 
+const LOG_MAX = 30 * 1024 * 1024;
+const LOG_KEEP = 3 * 1024 * 1024;
+
+/**
+ * Keep the daemons' logs small. A daemon writes to data/<id>.log through the handle it was started with, for as
+ * long as it runs (weeks), and newer Ollama logs its helpers in full: 25 MB in four days on Raider18
+ * (2026-12-06). Past 30 MB the newest 3 MB go to <id>.log.1 and the live file is cut to nothing. The handle is
+ * append-only, so the daemon simply carries on at the new end (tested: no gap, nothing lost after the cut).
+ * Returns the ids it trimmed.
+ */
+export function trimDaemonLogs(): string[] {
+  const out: string[] = [];
+  for (const d of daemonList()) {
+    const log = path.join(process.cwd(), "data", `${d.id}.log`);
+    try {
+      const size = fs.statSync(log).size;
+      if (size <= LOG_MAX) continue;
+      const buf = Buffer.alloc(LOG_KEEP);
+      const fd = fs.openSync(log, "r");
+      try {
+        fs.readSync(fd, buf, 0, LOG_KEEP, size - LOG_KEEP);
+      } finally {
+        fs.closeSync(fd);
+      }
+      fs.writeFileSync(`${log}.1`, buf);
+      fs.truncateSync(log, 0);
+      out.push(d.id);
+    } catch {
+      /* no log, or it is busy: the next hour tries again */
+    }
+  }
+  return out;
+}
+
 /** Redacted status list for the UI. */
 export async function daemonStatus() {
   return Promise.all(
