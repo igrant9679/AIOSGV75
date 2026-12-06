@@ -1,4 +1,5 @@
-import { spawn } from "child_process";
+import { spawn } from "child_process";
+import { launchLine } from "./daemonRules";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -307,17 +308,20 @@ export function launchUpdate(jobId: string, by: string): void {
   if (!fs.existsSync(script)) throw new Error(`${path.basename(script)} is missing from this install.`);
   // Windows: through cmd.exe. powershell.exe started DETACHED by itself (no console) exits at once
   // with code 0 and runs nothing - found by testing; so does conhost --headless under a detached
-  // cmd. A detached cmd that starts powershell works and outlives this server. jobId matches
-  // ID_RE and safeBy is letters, digits, spaces, dots and dashes, so nothing here means anything to cmd.
-  const child = win
-    ? spawn("cmd.exe", ["/d", "/c", "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script, "-JobId", jobId, "-By", safeBy], {
-        cwd: REPO,
-        detached: true,
-        stdio: "ignore",
-        windowsHide: true,
-        env: cleanEnv(),
-      })
-    : spawn("bash", [script, jobId, safeBy], { cwd: REPO, detached: true, stdio: "ignore", env: cleanEnv() });
+  // cmd. A detached cmd that starts powershell works and outlives this server, but that PowerShell
+  // has to make a console of its own, and where Windows Terminal is the default terminal an empty
+  // Terminal window then sat on screen for the whole update, "-WindowStyle Hidden" or not (measured
+  // 2026-12-06, rule 89). So: cmd with a console that has no window, `start /b` puts PowerShell in it,
+  // cmd exits; the script still outlives this server (libuv's job lets a child's children go; tested
+  // by a real update of this machine). jobId matches ID_RE and safeBy is letters, digits, spaces, dots
+  // and dashes; a script path cmd.exe could misread makes `launchLine` refuse, and the old way is used.
+  const psArgs = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script, "-JobId", jobId, "-By", safeBy];
+  const line = win ? launchLine("powershell.exe", psArgs) : null;
+  const child = !win
+    ? spawn("bash", [script, jobId, safeBy], { cwd: REPO, detached: true, stdio: "ignore", env: cleanEnv() })
+    : line
+      ? spawn("cmd.exe", ["/d", "/s", "/c", line], { cwd: REPO, stdio: "ignore", windowsHide: true, windowsVerbatimArguments: true, env: cleanEnv() })
+      : spawn("cmd.exe", ["/d", "/c", "powershell.exe", ...psArgs], { cwd: REPO, detached: true, stdio: "ignore", windowsHide: true, env: cleanEnv() });
   child.on("error", () => {});
   child.unref();
 }

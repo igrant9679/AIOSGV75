@@ -19,6 +19,12 @@ assert.equal(launchLine("", ["serve"]), null);
 // a batch file would leave a second cmd.exe behind it
 assert.equal(launchLine("C:\\tools\\hermes.cmd", ["dashboard"]), null);
 assert.equal(launchLine("C:\\tools\\hermes.BAT", ["dashboard"]), null);
+// the update script goes the same way (lib/selfUpdate.ts): a name with a space stays one word
+assert.equal(
+  launchLine("powershell.exe", ["-NoProfile", "-File", "C:\\Users\\x\\Documents\\mission-control\\scripts\\self-update.ps1", "-JobId", "j-1a2b", "-By", "Mission Control"]),
+  '"start "" /b "powershell.exe" "-NoProfile" "-File" "C:\\Users\\x\\Documents\\mission-control\\scripts\\self-update.ps1" "-JobId" "j-1a2b" "-By" "Mission Control""',
+);
+assert.equal(launchLine("powershell.exe", ["-File", "C:\\R&D\\mission-control\\scripts\\self-update.ps1"]), null, "a folder cmd.exe would misread: the old launch is used");
 console.log("ok - the launch line, and what it refuses to write");
 
 // which running daemon is one an older version started

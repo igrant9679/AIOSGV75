@@ -1261,6 +1261,12 @@ pm: it works in Claude Code's
     through the handle it was started with for as long as it runs, and Ollama's grew 25 MB in four days:
     `trimDaemonLogs` (hourly) keeps the newest 3 MB as <id>.log.1 once it passes 30 MB and cuts the live file;
     the handle is append-only, so the daemon carries on at the new end (tested).
+    The update script had the same flaw from the other side: a detached cmd starting PowerShell makes PowerShell
+    open a console, and with Windows Terminal as the default terminal an empty Terminal window stayed on screen
+    for the WHOLE update on every machine, `-WindowStyle Hidden` or not (measured). `launchUpdate` now uses
+    `launchLine` too. Proved by a real update of Raider18 from one commit back, not only a stand-in script:
+    whoever changes how the update is launched must do the same, because a launcher that fails strands every
+    machine on a version that cannot update itself (update.cmd by hand on each).
 
 ## Dev cycle (production server auto-starts at login)
 
