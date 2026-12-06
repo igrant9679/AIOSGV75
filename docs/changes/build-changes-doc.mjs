@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "5 December 2026",
-  version: "3.85",
+  version: "3.86",
 };
 
 const SUMMARY = [
@@ -51,6 +51,7 @@ const SECTIONS = [
     title: "Coding from the browser, for you and your assistants (5 Dec)",
     intro: "You asked for Daedalus to be the place you and your assistants build and change apps, with nobody opening the Claude app or a terminal on any machine. All nine pieces are built; the newest are first. All six LSI machines and all six CommunityForce machines run them.",
     items: [
+      { name: "A quick reply after a session finished is no longer lost", date: "5 Dec", what: "Found while testing the item below. A reply sent within about 40 seconds of an unattended session finishing its turn (from the Workbench, Projects, the Inbox or a Team hand-off) was reported as \"Sent into the open session\" and then never delivered: the run that had just ended looked, for those seconds, like an open Claude window. Fixed in two ways. A session Daedalus itself is running, or has just run, no longer counts as an open window. And any message that an open window doesn't take within a minute is now run the ordinary way, so a reply can't silently disappear whatever the cause. Older lost messages can't be listed: unclaimed ones were cleared after a day." },
       { name: "A failed check after a session's change now reaches you", date: "5 Dec", what: "Checks (tests, lint, build) run by themselves after a session changes files. When one failed, it showed only on the Board as an ordinary job named \"check: test\", with no project name, and not on your phone at all, so broken code could sit unnoticed. Now the session is marked as waiting on you, **Its check failed**, with the line that says what broke. It is in the **Inbox** and on the **Board** on every machine (and a phone notification, once you switch those on), with **Ask it to fix this**, which hands the failure back to that session, and a link that opens the project in the Workbench. It clears when the session works again or the check passes." },
       { name: "Proved: checks run by themselves after a turn", date: "5 Dec", what: "Not verified until now. On Raider18, in a throwaway project: a turn that changed files ran the check once and it passed; a turn that changed nothing started no check; a turn that deliberately broke the code produced a failed check with the failing assertion; restoring the undo point from before that turn made it pass again. The project was then removed and deleted." },
       { name: "A machine that can't be reached says why", date: "5 Dec", what: "Opening Area51 in the Workbench said \"can't be reached right now (Off-LAN or no LAN address known)\". It now says which it is: the machine is off; or it is on but away from your home network and not connected to the web front (Area51's case: it gets that connection by itself the next time it is on the home network); or it is on and simply not answering." },
@@ -309,6 +310,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "5 Dec 2026", change: "3.86: an unattended run is not an open window (drivenUnattended, lib/sessionInbox.ts): a reply sent within 40 s of its turn ending was handed to a window that didn't exist and lost; a message no window takes within a minute is re-run the ordinary way (takeUnclaimed, rerunUnclaimed)." },
   { date: "5 Dec 2026", change: "3.85: a check that ran by itself and failed marks its session as waiting on the owner (recordCheckResult, ask \"check\", Board action \"Ask it to fix this\"); checks after a turn verified end to end; an unreachable machine says whether it is off, away without the web front, or not answering (lib/reachRules.ts)." },
   { date: "5 Dec 2026", change: "3.84: an update for a machine that is off waits for it (lib/updateWaits.ts, rule 88; POST /api/hub/updates update-when-back | cancel-wait); Versions treats document-only commits as up to date and names locally changed files (lib/versionRules.ts, scripts/test-versions.mjs)." },
   { date: "5 Dec 2026", change: "3.83: a job sent through the vault also asks its machine directly for the result (rule 87); project lists refresh at once after a change elsewhere (/api/projects?fresh=1, summaryChanged); /api/projects names local folders that are gone." },

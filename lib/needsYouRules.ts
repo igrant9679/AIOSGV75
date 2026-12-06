@@ -37,7 +37,16 @@ export function checkFailureText(name: string, error: string | undefined, tail: 
     .split(/\r?\n/)
     .map((l) => l.replace(/\s+/g, " ").trim())
     .filter((l) => l && !/^(npm (ERR!|error)|node:internal|at .+\(.+\)$|at .+:\d+:\d+$|\^+$|[{}]$|Node\.js v)/i.test(l));
-  const telling = [...lines].reverse().find((l) => /error|fail|assert|expected|cannot|not found|undefined|exception|panic/i.test(l)) ?? lines[lines.length - 1] ?? "";
+  // the last line that NAMES a failure ("AssertionError: …", "error TS2322", "FAIL sum.test.js"); a property dump
+  // further down ("expected: 5,") says less. A line that ends with a colon carries on in the next one ("-1 !== 5").
+  const named = (l: string) => /\w*(Error|Exception)\b[^,]*:|\berror TS\d+|\bFAIL\b|\bfailed\b|\bpanic\b|✖|✗|✕|Found \d+ errors?/.test(l);
+  const weak = (l: string) => /error|fail|assert|expected|cannot|not found|undefined/i.test(l) && !/^[\w$]+: .*,$/.test(l);
+  let at = -1;
+  for (let i = lines.length - 1; i >= 0 && at < 0; i--) if (named(lines[i])) at = i;
+  for (let i = lines.length - 1; i >= 0 && at < 0; i--) if (weak(lines[i])) at = i;
+  if (at < 0) at = lines.length - 1;
+  let telling = lines[at] ?? "";
+  if (telling.endsWith(":") && lines[at + 1] && lines[at + 1].length < 80) telling += ` ${lines[at + 1]}`;
   const why = (error ?? "").replace(/\s+/g, " ").trim();
   const said = telling && !why.includes(telling) ? ` ${telling.slice(0, 220)}` : "";
   return `The "${name}" check failed after this session's last turn${why ? `: ${why}` : "."}${said}`.slice(0, 400);

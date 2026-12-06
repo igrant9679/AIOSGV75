@@ -125,6 +125,8 @@ t("a check that failed after a turn says what broke (2026-12-05: it showed only 
     "    at node:internal/main/run_main_module:36:49 {",
     "  generatedMessage: true,",
     "  code: 'ERR_ASSERTION',",
+    "  actual: -1,",
+    "  expected: 5,",
     "  operator: 'strictEqual'",
     "}",
     "",
@@ -133,11 +135,14 @@ t("a check that failed after a turn says what broke (2026-12-05: it showed only 
   const m = checkFailureText("test", '"npm test" exited with code 1.', nodeTail);
   assert.match(m, /^The "test" check failed after this session's last turn: "npm test" exited with code 1\./);
   assert.match(m, /ERR_ASSERTION|AssertionError/, "the line that names the failure, not the stack or the version line");
+  assert.ok(m.includes("Expected values to be strictly equal: -1 !== 5"), "a line ending in a colon carries on: " + m);
+  assert.equal(m.includes("expected: 5,"), false, "not a line of the property dump");
   assert.equal(/Node\.js v|run_main_module/.test(m), false);
   assert.ok(m.length <= 400);
   // a compiler: the last error line
   const tsc = checkFailureText("types", '"npx tsc --noEmit" exited with code 2.', "src/a.ts(3,7): error TS2322: Type 'string' is not assignable to type 'number'.\n\nFound 1 error in src/a.ts:3\n");
   assert.match(tsc, /Found 1 error|TS2322/);
+  assert.match(checkFailureText("test", "x", " FAIL  src/sum.test.ts > adds" + String.fromCharCode(10) + "AssertionError: expected -1 to be 5" + String.fromCharCode(10) + " Test Files  1 failed (1)"), /1 failed|AssertionError: expected -1 to be 5/);
   // nothing printed: the reason alone; no reason: still a sentence
   assert.equal(checkFailureText("lint", '"npm run lint" exited with code 1.', ""), 'The "lint" check failed after this session\'s last turn: "npm run lint" exited with code 1.');
   assert.equal(checkFailureText("lint", undefined, ""), 'The "lint" check failed after this session\'s last turn.');

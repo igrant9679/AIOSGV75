@@ -631,6 +631,15 @@ pm: it works in Claude Code's
     not the job's access. No panel in that session (older Claude, panel not installed, session closed) =
     the old behaviour. One file per message and a rename to claim it, because two module instances touch
     the inbox (rule 1). Never through the web front.
+    The panel also loads inside Daedalus's OWN unattended `claude -p` runs and asks for that session's inbox while
+    the turn lasts, so every unattended session looked "open and listening" for 40 s after its turn ended, and a
+    reply sent in that time was "sent into the open session": a window that doesn't exist. Never delivered, and
+    nothing said so (2026-12-05, found by the first test of "Ask it to fix this"). `drivenUnattended`
+    (lib/sessionInbox.ts, pure, scripts/test-session-inbox.mjs): a session a non-live new / reply job on this
+    machine is running, or finished under 50 s ago, is not listening, and its asking gets no mark and no messages.
+    And a safety net for every other way a window can vanish: a message no window took within a minute
+    (`takeUnclaimed`) puts its job back in line with `noWindow`, and it continues the session the ordinary way
+    (`rerunUnclaimed` in the jobs tick). A reply handed to a window is never the last thing that happens to it.
 60. **Project outputs go to ONE folder in the synced SharePoint library, written by whichever machine did the
     work.** The owner wants every result in one place across the fleet. Every machine already syncs the library
     that holds the vault, so lib/outputs.ts writes into the machine's OWN copy and the sync carries it (no LAN

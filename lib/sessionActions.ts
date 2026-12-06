@@ -100,6 +100,8 @@ export interface SessionJob {
   forkAsked?: boolean;
   /** handed to the open session's own window (lib/sessionInbox.ts) instead of being run here */
   live?: boolean;
+  /** no window took it within a minute: run it here like any reply, and don't offer it to a window again */
+  noWindow?: boolean;
   status: JobStatus;
   createdAt: number;
   startedAt?: number;
@@ -1380,7 +1382,7 @@ async function runToolInner(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Pa
   // answers there, in the one conversation, instead of a second Claude continuing its history unseen.
   // Only an explicit "as a new branch" makes a copy; a fork forced because the session is busy is not needed,
   // because the window takes the message when its current reply ends.
-  if (job.mode === "reply" && job.tool === "claude" && job.sessionId && !job.forkAsked && !job.isolated) {
+  if (job.mode === "reply" && job.tool === "claude" && job.sessionId && !job.forkAsked && !job.isolated && !job.noWindow) {
     const inbox = await import("./sessionInbox");
     if (await inbox.listening(job.sessionId)) {
       await inbox.enqueue(job.sessionId, job.prompt, job.id);
@@ -1885,6 +1887,27 @@ async function updateJobsTick(): Promise<void> {
 
 // ─── the background tick (every machine) ───
 
+/**
+ * A reply that was handed to a session's open window and that no window took within a minute (rule 59): the
+ * window closed in that moment, or what looked like one wasn't. The job goes back in line and continues the
+ * session the ordinary way, so a message is never silently lost. Its text is already in the job.
+ */
+async function rerunUnclaimed(): Promise<void> {
+  const inbox = await import("./sessionInbox");
+  const left = await inbox.takeUnclaimed();
+  if (!left.length) return;
+  const requeued: SessionJob[] = [];
+  await mutate((jobs) => {
+    for (const m of left) {
+      const j = m.jobId ? jobs.find((x) => x.id === m.jobId) : undefined;
+      if (!j || j.host !== me() || !j.live || j.status !== "done") continue;
+      Object.assign(j, { status: "queued" as JobStatus, live: undefined, noWindow: true, reply: undefined, resultKey: undefined, finishedAt: undefined, progress: { text: "No open window took it: continuing the session here", steps: [], updatedAt: Date.now() } });
+      requeued.push({ ...j });
+    }
+  });
+  for (const j of requeued) if (j.requestedBy && j.via === "vault") await writeVaultResult(j).catch(() => {});
+}
+
 let ticking = false;
 export async function sessionJobsTick(minAgeMs = 10_000): Promise<void> {
   if (ticking) return;
@@ -1907,6 +1930,7 @@ export async function sessionJobsTick(minAgeMs = 10_000): Promise<void> {
     });
     for (const o of orphans) for (const pid of orphanProcesses(o.pid, o.tool, o.startedAt)) killTree(pid);
     if (await groupOn()) await takeVaultRequests();
+    await rerunUnclaimed().catch((e: Error) => console.error(`[mission-control] session inbox: ${e.message}`));
     await collectResults();
     await updateJobsTick().catch((e: Error) => console.error(`[mission-control] update: ${e.message}`));
     // "Update when it's back on" (rule 88): one instance sends, so a machine isn't asked twice (rule 1)
