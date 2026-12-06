@@ -139,6 +139,11 @@ assert.notDeepEqual(encryptPush(text, ua.getPublicKey().toString("base64url"), a
   assert.equal(ids([C("f"), C("p", { status: "error", exitCode: 1, createdAt: 2000 })]), "", "failing again settles nothing");
   assert.equal(ids([{ id: "r", mode: "reply", status: "error", host: "RAIDER", createdAt: 1000 }, { id: "s", mode: "reply", status: "done", host: "RAIDER", createdAt: 2000 }]), "", "a failed reply is never put right by a different one");
   assert.equal(ids([J("a", { createdAt: undefined }), J("c", { createdAt: 3000, status: "done" })]), "", "no time, no judgement");
+  const S = (id, x) => ({ id, mode: "setup", status: "error", host: "LEGION7", setupAction: "model-add", setupTarget: "qwen4", createdAt: 1000, ...x });
+  assert.equal(ids([S("f"), S("ok", { status: "done", createdAt: 2000 })]), "f", "the same setup change working later");
+  assert.equal(ids([S("f"), S("ok", { status: "done", createdAt: 2000, setupTarget: "gpt-oss:20b" })]), "", "another model settles nothing");
+  assert.equal(ids([S("f"), S("ok", { status: "done", createdAt: 2000, setupAction: "ollama-update", setupTarget: "ollama" })]), "", "nor another kind of change");
+  assert.equal(ids([S("f"), S("ok", { status: "done", createdAt: 2000, host: "RAIDER" })]), "", "nor the same change on another machine");
 }
 
 // a wait the owner has answered leaves at once; a failed reply brings it back

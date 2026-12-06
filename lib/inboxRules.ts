@@ -115,6 +115,8 @@ export interface SettledJob {
   check?: string;
   exitCode?: number;
   createdAt?: number;
+  setupAction?: string;
+  setupTarget?: string;
 }
 
 const TRAILING_SEP = /[\\/]+$/;
@@ -124,15 +126,17 @@ const samePlace = (a?: string, b?: string) => !!a && !!b && a.replace(TRAILING_S
  * Failures the owner no longer has to look at, because a LATER job did what they failed to do: an update to a
  * machine that a later update reached, and a check that the same check in the same folder later passed. The
  * later success is on the list itself, so nothing is hidden: three "No answer came back" updates to Idris-2 sat
- * under "didn't finish" for a day after the fourth had worked (2026-12-05). Only updates and checks: a failed
- * reply or new session is never put right by a different one. Returns the ids of the failures.
+ * under "didn't finish" for a day after the fourth had worked (2026-12-05). A setup change (Fleet → Setup) is put
+ * right by the same change to the same thing on the same machine (Legion7's first Qwen 4 download was cut at 99%,
+ * the second finished, 2026-12-06). Updates, checks and setup changes only: a failed reply or new session is never
+ * put right by a different one. Returns the ids of the failures.
  */
 export function supersededFailures(jobs: SettledJob[]): Set<string> {
   const out = new Set<string>();
   const failed = (j: SettledJob) => j.status === "error" || j.status === "expired" || (j.mode === "check" && j.status === "done" && typeof j.exitCode === "number" && j.exitCode !== 0);
   const worked = (j: SettledJob) => j.status === "done" && (j.mode !== "check" || j.exitCode === 0);
   for (const f of jobs) {
-    if ((f.mode !== "update" && f.mode !== "check") || !failed(f) || typeof f.createdAt !== "number") continue;
+    if ((f.mode !== "update" && f.mode !== "check" && f.mode !== "setup") || !failed(f) || typeof f.createdAt !== "number") continue;
     const later = jobs.some(
       (j) =>
         j.id !== f.id &&
@@ -141,7 +145,8 @@ export function supersededFailures(jobs: SettledJob[]): Set<string> {
         worked(j) &&
         typeof j.createdAt === "number" &&
         j.createdAt > f.createdAt! &&
-        (f.mode === "update" || (j.check === f.check && samePlace(j.cwd, f.cwd))),
+        (f.mode === "update" ||
+          (f.mode === "setup" ? !!f.setupAction && j.setupAction === f.setupAction && j.setupTarget === f.setupTarget : j.check === f.check && samePlace(j.cwd, f.cwd))),
     );
     if (later) out.add(f.id);
   }

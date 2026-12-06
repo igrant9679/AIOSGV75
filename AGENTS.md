@@ -1215,7 +1215,8 @@ pm: it works in Claude Code's
     that the same check in the same folder later passed; the Board also drops a failed check whose project folder
     this machine no longer has. Three "No answer came back" updates to Idris-2 had sat there for a day after the
     fourth worked (2026-12-05). Only updates and checks: a failed reply is never put right by a different one.
-    The job itself is untouched (Flow and the job list still show it failed).
+    The job itself is untouched (Flow and the job list still show it failed). Setup changes too (2026-12-06):
+    the same `setupAction` + `setupTarget` on the same machine working later settles the earlier failure.
 
 87. **A result that travels through OneDrive may never arrive: ask the machine that has it.** A job sent through the
     vault (the LAN didn't answer at that moment) gets its progress and result as files OneDrive carries back. Idris-2's

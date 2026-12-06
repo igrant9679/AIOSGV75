@@ -325,6 +325,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "6 Dec 2026", change: "4.00c: supersededFailures covers setup changes: a later success of the same change on the same machine settles the earlier failure on the Board, Inbox and brief." },
   { date: "6 Dec 2026", change: "4.00b: model downloads use node:http with no silence limit (Ollama's checksum pass on a 36 GB file outlasted fetch's 5-minute body timeout on Legion7); a cut connection checks Ollama's list." },
   { date: "6 Dec 2026", change: "4.00a: Ollama update report waits for a slow first start and reads the installed file's version; quotes winget when nothing changed." },
   { date: "6 Dec 2026", change: "4.00: lib/ollamaAdmin.ts + setup actions model-add / ollama-update (rule 93); Fleet → Setup → Local AI: + Add a model, download progress, Ollama version, Ollama chip updates Ollama." },
