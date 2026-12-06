@@ -141,6 +141,7 @@ export default function WindowWatchPanel() {
             <span className="font-mono text-[10px] text-ink-faint">
               {label} · finished {ago(view.finishedAt ?? 0)} ago · {r.programs} programs started meanwhile{view.by && view.by !== "here" ? ` · asked from ${view.by}` : ""}
             </span>
+            {v.lead && <p className="text-[12px]">{v.lead}</p>}
             {v.causes.length > 0 && (
               <ul className="flex list-disc flex-col gap-1 pl-5 text-[12px] text-ink">
                 {v.causes.map((c, i) => (

@@ -46,6 +46,10 @@ const v = verdict(r);
 assert.equal(v.level, "found");
 assert.equal(v.headline, "2 terminal windows in 3 minutes.");
 assert.deepEqual(v.causes, ["llama-server.exe, started by ollama.exe (6 windows)"], "programs that start with every console program are never the cause");
+assert.equal(v.lead, undefined, "one program named: nothing to explain");
+const two = verdict(cleanReport({ ...raw, blamed: [...raw.blamed, { chain: "git.exe <- bash.exe", count: 1 }] }));
+assert.equal(two.causes.length, 2);
+assert.match(two.lead, /^Programs that started at those moments/, "several programs: say the list is not a list of culprits");
 console.log("ok - terminal windows are blamed on what started then, not on the terminal");
 
 // nothing to see

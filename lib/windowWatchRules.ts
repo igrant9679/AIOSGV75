@@ -107,6 +107,8 @@ export interface Verdict {
   headline: string;
   /** one line per likely cause, most often first: "llama-server.exe, started by ollama.exe (4 windows)" */
   causes: string[];
+  /** said above the causes when several programs started at those moments, so the list isn't read as "all of these did it" */
+  lead?: string;
 }
 
 const minutes = (s: number) => (s < 90 ? `${s} seconds` : `${Math.round(s / 60)} minutes`);
@@ -120,10 +122,12 @@ export function verdict(r: WatchReport): Verdict {
   const terminals = r.noted.filter((w) => w.kind === "terminal").length || r.terminals;
   const boxes = r.noted.filter((w) => w.kind === "box");
   const causes: string[] = [];
+  let programs = 0;
   for (const b of r.blamed) {
     const [prog, parent] = head(b.chain);
     if (!prog || HOSTS.test(prog)) continue;
     causes.push(`${prog}${parent ? `, started by ${parent}` : ", whose starter is no longer running"} (${many(b.count, "window")})`);
+    programs++;
     if (causes.length >= 5) break;
   }
   for (const b of boxes.slice(0, 5)) causes.push(`A message box${b.title ? ` titled "${b.title}"` : ""} from ${b.owner || "a program that is gone"}, at ${b.at || "an unknown time"}`);
@@ -136,7 +140,8 @@ export function verdict(r: WatchReport): Verdict {
     return { level: "quiet", headline: `No terminal window or message box opened in ${minutes(r.seconds)}${apps ? ` (${many(apps, "ordinary app window")} did, which is normal)` : ""}.`, causes: [] };
   }
   const parts = [terminals ? many(terminals, "terminal window") : "", boxes.length ? many(boxes.length, "message box", "message boxes") : "", r.waiting.length ? many(r.waiting.length, "stuck launcher") : ""].filter(Boolean);
-  return { level: "found", headline: `${parts.join(", ")} in ${minutes(r.seconds)}.`, causes };
+  const lead = programs > 1 ? "Programs that started at those moments, the one seen most often first. The first is the likely cause; the others may just have started at the same time." : undefined;
+  return { level: "found", headline: `${parts.join(", ")} in ${minutes(r.seconds)}.`, causes, ...(lead ? { lead } : {}) };
 }
 
 export interface WatchState {
