@@ -4,6 +4,7 @@ import { productName } from "@/lib/netSettings";
 import { listJobs, startJob, type SessionJob } from "@/lib/sessionActions";
 import { readRemoteSessions, readShareSettings, shareNow, writeShareSettings } from "@/lib/sessionShare";
 import { buildInfo, compareToOrigin, diskBuild, originInfo, readUpdateStatus, updateBlockers, type BuildInfo } from "@/lib/selfUpdate";
+import { addUpdateWait, cancelUpdateWait, listUpdateWaits } from "@/lib/updateWaits";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -21,12 +22,13 @@ const slimJob = (j?: SessionJob) =>
   };
 
 async function view(fetch = false) {
-  const [st, files, settings, jobs, origin] = await Promise.all([
+  const [st, files, settings, jobs, origin, waits] = await Promise.all([
     clusterStatus().catch(() => null),
     readRemoteSessions().catch(() => []),
     readShareSettings(),
     listJobs(),
     originInfo(fetch).catch(() => null),
+    listUpdateWaits().catch(() => []),
   ]);
   const me = os.hostname();
   const updates = jobs.filter((j) => j.mode === "update").sort((a, b) => b.createdAt - a.createdAt);
@@ -45,8 +47,11 @@ async function view(fetch = false) {
     selfUpdate?: number;
     updatesAllowed?: boolean;
     acceptsReplies?: string;
+    /** when it was last heard from (an offline machine says how long ago) */
+    lastSeen?: number;
   }[] = [{ host: me, label: st?.config.enabled ? st.config.label || me : me, self: true, online: true, build: self ?? undefined, selfUpdate: 1, updatesAllowed: settings.remoteUpdates }];
   const online = new Map((st?.nodes ?? []).map((n) => [n.host.toLowerCase(), n.online]));
+  const seen = new Map((st?.nodes ?? []).map((n) => [n.host.toLowerCase(), n.ts]));
   for (const f of files) {
     rows.push({
       host: f.host,
@@ -59,11 +64,12 @@ async function view(fetch = false) {
       selfUpdate: f.selfUpdate,
       updatesAllowed: f.updatesAllowed,
       acceptsReplies: f.acceptsReplies ?? "off",
+      lastSeen: Math.max(seen.get(f.host.toLowerCase()) ?? 0, f.publishedAt ?? 0) || undefined,
     });
   }
   // machines in the group that don't publish sessions at all (sharing off, or very old code)
   for (const n of st?.nodes ?? []) {
-    if (!n.self && !rows.some((r) => r.host.toLowerCase() === n.host.toLowerCase())) rows.push({ host: n.host, label: n.label, self: false, online: n.online });
+    if (!n.self && !rows.some((r) => r.host.toLowerCase() === n.host.toLowerCase())) rows.push({ host: n.host, label: n.label, self: false, online: n.online, lastSeen: n.ts || undefined });
   }
 
   const machines = await Promise.all(
@@ -71,6 +77,11 @@ async function view(fetch = false) {
       ...r,
       compare: await compareToOrigin(r.build?.commit, origin).catch(() => null),
       job: slimJob(updates.find((j) => j.host === r.host && (r.self || !j.requestedBy))),
+      // "Update when it's back on" (lib/updateWaits.ts)
+      waiting: (() => {
+        const w = waits.find((x) => x.host === r.host);
+        return w ? { at: w.at, byLabel: w.byLabel, sent: Boolean(w.jobId), lastError: w.lastError } : undefined;
+      })(),
     })),
   );
   return {
@@ -100,6 +111,10 @@ export async function GET(req: Request) {
 
 /**
  * { action: "update", host }      update that machine (this one included) once nothing runs there
+ * { action: "update-when-back", host }  a machine that is OFF: update it by itself when it is on again (it is
+ *                                 sent an ordinary update then; waits up to 30 days; a machine that is on is
+ *                                 simply updated now)
+ * { action: "cancel-wait", host } stop waiting for that machine
  * { action: "allow", value }      this machine's "Updates from my other machines"
  * { action: "fetch" }             look at GitHub now
  */
@@ -115,6 +130,26 @@ export async function POST(req: Request) {
       if (!b.host || !/^[\w.-]{1,80}$/.test(b.host)) return Response.json({ error: "bad host" }, { status: 400 });
       const job = await startJob({ mode: "update", host: b.host });
       return Response.json({ job: slimJob(job), ...(await view()) });
+    }
+    if (b.action === "update-when-back") {
+      if (!b.host || !/^[\w.-]{1,80}$/.test(b.host)) return Response.json({ error: "bad host" }, { status: 400 });
+      const v = await view();
+      const m = v.machines.find((x) => x.host === b.host);
+      if (!m) return Response.json({ error: "No machine of that name is in this network." }, { status: 400 });
+      if (m.self || m.online) {
+        // it is on: no reason to wait
+        const job = await startJob({ mode: "update", host: m.host });
+        return Response.json({ job: slimJob(job), ...(await view()) });
+      }
+      if (!m.selfUpdate) return Response.json({ error: `${m.label} runs an older ${productName()} that can't be updated from another machine. Run update.cmd there once.` }, { status: 400 });
+      const me = v.machines.find((x) => x.self);
+      await addUpdateWait(m.host, m.label, me?.label ?? os.hostname());
+      return Response.json(await view());
+    }
+    if (b.action === "cancel-wait") {
+      if (!b.host || !/^[\w.-]{1,80}$/.test(b.host)) return Response.json({ error: "bad host" }, { status: 400 });
+      await cancelUpdateWait(b.host);
+      return Response.json(await view());
     }
     if (b.action === "allow" && typeof b.value === "boolean") {
       await writeShareSettings({ remoteUpdates: b.value });

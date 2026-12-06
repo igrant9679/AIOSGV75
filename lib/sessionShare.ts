@@ -13,7 +13,8 @@ import { mirrorToolMemory } from "./toolMemory";
 import { peerFetch } from "./peer";
 import type { LiveSession } from "./sessionLive";
 import type { SessionEvent } from "./sessionEvents";
-import { buildInfo, COMMIT_RE, SELF_UPDATE, type BuildInfo } from "./selfUpdate";
+import { buildInfo, SELF_UPDATE, type BuildInfo } from "./selfUpdate";
+import { cleanBuild } from "./versionRules";
 import { acpAgentInfos } from "./acpAgents";
 import { cleanBots, hermesBots, type HermesBot } from "./hermesBots";
 import type { AcpAgentInfo } from "./acpPresets";
@@ -145,7 +146,7 @@ const PUBLISH_EVERY_MS = 5 * 60_000;
 const versionFields = (settings: ShareSettings) => {
   const b = buildInfo();
   return {
-    build: b ? { commit: b.commit, short: b.short, subject: b.subject, at: b.at, branch: b.branch, dirty: b.dirty, builtAt: b.builtAt } : undefined,
+    build: b ? cleanBuild(b) : undefined,
     selfUpdate: SELF_UPDATE,
     updatesAllowed: settings.remoteUpdates,
   };
@@ -432,7 +433,7 @@ export async function mergeRemoteSessions(local: SessionSummary[]): Promise<Merg
       subscriptions: f.subscriptions ?? [],
       acceptsReplies: f.acceptsReplies ?? "off",
       runWorker: typeof f.runWorker === "number" ? f.runWorker : undefined,
-      build: f.build && typeof f.build.commit === "string" && COMMIT_RE.test(f.build.commit) ? f.build : undefined,
+      build: cleanBuild(f.build),
       selfUpdate: typeof f.selfUpdate === "number" ? f.selfUpdate : undefined,
       updatesAllowed: typeof f.updatesAllowed === "boolean" ? f.updatesAllowed : undefined,
       queue: typeof f.queue === "number" ? f.queue : undefined,

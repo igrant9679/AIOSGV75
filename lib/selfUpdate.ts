@@ -3,6 +3,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { cleanEnv } from "./runners";
+import { docsOnly } from "./versionRules";
 
 /**
  * Updating Mission Control on any machine from Fleet → Versions.
@@ -33,6 +34,9 @@ export interface BuildInfo {
   at: number;
   branch: string;
   dirty?: boolean;
+  /** the tracked files that differed from the commit when it was built (names only, the first 8) */
+  dirtyFiles?: string[];
+  dirtyCount?: number;
   builtAt: number;
 }
 
@@ -176,13 +180,35 @@ export function originInfo(force = false): Promise<OriginInfo | null> {
  * commit isn't known here (a machine with its own local commits, or this clone not fetched yet).
  * The commit comes from another machine's summary, so it is checked before it reaches git.
  */
-export async function compareToOrigin(commit: string | undefined, origin: OriginInfo | null): Promise<{ behind: number; ahead: number } | null> {
+export async function compareToOrigin(commit: string | undefined, origin: OriginInfo | null): Promise<Compared | null> {
   if (!commit || !COMMIT_RE.test(commit) || !origin?.commit) return null;
   if (commit === origin.commit) return { behind: 0, ahead: 0 };
+  const key = `${commit}:${origin.commit}`;
+  const known = compared.get(key);
+  if (known) return known;
   const r = await run("git", ["rev-list", "--left-right", "--count", `${commit}...origin/${origin.branch}`], 15_000);
   const m = r.code === 0 ? r.out.match(/^(\d+)\s+(\d+)$/) : null;
-  return m ? { ahead: Number(m[1]), behind: Number(m[2]) } : null;
+  if (!m) return null;
+  const out: Compared = { ahead: Number(m[1]), behind: Number(m[2]) };
+  // Behind, but only by the owner's documents (the changes write-up is committed by itself): nothing to install.
+  // 2026-12-05: a document-only commit made every machine read "1 commit behind" minutes after an update.
+  if (out.behind > 0 && out.ahead === 0) {
+    const d = await run("git", ["diff", "--name-only", commit, `origin/${origin.branch}`], 15_000);
+    const files = d.code === 0 ? d.out.split(/\r?\n/).filter(Boolean) : [];
+    if (docsOnly(files)) out.docsOnly = true;
+  }
+  if (compared.size > 200) compared.clear();
+  compared.set(key, out);
+  return out;
 }
+export interface Compared {
+  behind: number;
+  ahead: number;
+  /** behind only by files that change nothing a machine runs */
+  docsOnly?: boolean;
+}
+/** two commits never change, so neither does the answer (asked for every machine on every look at Versions) */
+const compared = new Map<string, Compared>();
 
 // ─── is anything running that a restart would kill? ───
 

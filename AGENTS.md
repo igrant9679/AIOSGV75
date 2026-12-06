@@ -55,6 +55,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   lessons + the worker record, given to the next planner), `runGit.ts` (a
   branch per run, one commit per accepted edit task, the diff for reviewers),
   `nousModels.ts` (cheapest Nous model for a Hermes run),
+  `updateWaits.ts` + `versionRules.ts` (an update for a machine that is off waits for it; rule 88),
   `selfUpdate.ts` (Fleet -> Versions: build stamp, how far each machine is behind
   GitHub, wait-until-idle, the detached `scripts/self-update.ps1` / `.sh`),
   `machineLoad.ts` (CPU / memory / commit / GPU / biggest processes each minute,
@@ -1170,6 +1171,20 @@ pm: it works in Claude Code's
     (lib/sessionActions.ts) now also asks the machine itself (GET /peer/job: LAN, else the web front) while the vault
     has no final answer, and takes the direct answer when it is final or newer. A machine that doesn't know the job
     yet (the request is still syncing) answers 404 and the vault's answer stands.
+
+88. **An update for a machine that is off is a note that it is owed one, not a request left lying.** A request lives
+    30 minutes, so a machine that is off can't be sent an update: the owner updated CommunityForce with WIN-04 off, it
+    was skipped, and nothing would have reminded anyone (2026-12-05). lib/updateWaits.ts keeps one small file per
+    machine (vault Cluster/update-waits, or data/update-waits with no group): who is owed an update, asked when and
+    where. No code, no command. `updateWaitsTick` (scheduler instance, each minute) has ONE machine send an ordinary
+    update request once the target is on again: the master, or the machine that was asked when there is no master or
+    the master is the one being waited for (`looksAfter`). The target checks it like any update (rule 30). The wait
+    ends when that update is done, when the machine is already on GitHub's commit, on Cancel, or after 30 days; a
+    failed or unanswered update keeps it and retries after 10 minutes. POST /api/hub/updates update-when-back |
+    cancel-wait; "Update all" includes machines that are off. Two more things Versions now says: a machine behind
+    only by files under docs/ (`docsOnly`; the changes write-up is committed by itself) reads "up to date" and is
+    not offered an update, and a build made with local changes names the files (the stamp's `dirtyFiles`, names only,
+    cleaned on arrival by `cleanBuild`). Pure parts: lib/versionRules.ts, scripts/test-versions.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

@@ -13,6 +13,8 @@ interface Build {
   at: number;
   branch: string;
   dirty?: boolean;
+  dirtyFiles?: string[];
+  dirtyCount?: number;
   builtAt: number;
 }
 
@@ -37,8 +39,11 @@ interface Machine {
   selfUpdate?: number;
   updatesAllowed?: boolean;
   acceptsReplies?: string;
-  compare: { behind: number; ahead: number } | null;
+  compare: { behind: number; ahead: number; docsOnly?: boolean } | null;
   job?: UpdateJob;
+  /** "Update when it's back on": asked for while it was off */
+  waiting?: { at: number; byLabel: string; sent: boolean; lastError?: string };
+  lastSeen?: number;
 }
 
 interface VersionsView {
@@ -61,8 +66,22 @@ function standing(m: Machine, product: string): { text: string; accent: Accent; 
   if (!m.build) return { text: "version unknown (built before versions were recorded)", accent: "amber", canUpdate: true };
   if (!m.compare) return { text: `${m.build.short} — not on GitHub's ${m.build.branch || "branch"} (local commits?)`, accent: "violet", canUpdate: true };
   if (m.compare.behind === 0 && m.compare.ahead === 0) return { text: "up to date", accent: "lime", canUpdate: true };
+  // behind only by the owner's documents: nothing a machine runs changed, so there is nothing to install
+  if (m.compare.docsOnly) return { text: `up to date (${m.compare.behind} newer document-only change${m.compare.behind === 1 ? "" : "s"} on GitHub)`, accent: "lime", canUpdate: true };
   if (m.compare.ahead > 0) return { text: `${m.compare.ahead} local commit${m.compare.ahead === 1 ? "" : "s"} not on GitHub${m.compare.behind ? `, ${m.compare.behind} behind` : ""}`, accent: "violet", canUpdate: false, why: "It has commits of its own; update it by hand so nothing is lost." };
   return { text: `${m.compare.behind} commit${m.compare.behind === 1 ? "" : "s"} behind`, accent: "amber", canUpdate: true };
+}
+
+/** Has something to install (document-only changes don't count). */
+const isBehind = (m: Machine) => Boolean(m.compare && m.compare.behind > 0 && !m.compare.docsOnly);
+
+/** The tracked files that differed from the commit when that machine built: "a, b and 2 more". */
+function localChanges(b?: Build): string | null {
+  if (!b?.dirty) return null;
+  const files = b.dirtyFiles ?? [];
+  if (!files.length) return "built with local changes";
+  const more = (b.dirtyCount ?? files.length) - Math.min(files.length, 3);
+  return `local changes: ${files.slice(0, 3).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
 }
 
 /**
@@ -105,10 +124,13 @@ export default function VersionsPanel() {
   const product = view.product;
   const behind = view.machines.filter((m) => {
     const s = standing(m, product);
-    return s.canUpdate && m.online && m.compare && m.compare.behind > 0 && !(m.job && ACTIVE.includes(m.job.status));
+    return s.canUpdate && m.online && isBehind(m) && !(m.job && ACTIVE.includes(m.job.status));
   });
+  // behind and switched off: they get the update by themselves when they are back on
+  const behindOff = view.machines.filter((m) => !m.self && !m.online && !m.waiting && isBehind(m) && standing(m, product).canUpdate);
   const updateAll = async () => {
     for (const m of behind) await post(`all:${m.host}`, { action: "update", host: m.host });
+    for (const m of behindOff) await post(`all:${m.host}`, { action: "update-when-back", host: m.host });
   };
 
   return (
@@ -126,9 +148,16 @@ export default function VersionsPanel() {
           <button type="button" onClick={() => post("fetch", { action: "fetch" })} disabled={busy !== null} className="cursor-pointer rounded-md border border-line px-2 py-0.5 hover:bg-white/[0.06] disabled:opacity-50">
             {busy === "fetch" ? "Checking…" : "Check GitHub"}
           </button>
-          {behind.length > 1 && (
-            <button type="button" onClick={updateAll} disabled={busy !== null} className="cursor-pointer rounded-md border px-2 py-0.5 hover:bg-white/[0.06] disabled:opacity-50" style={{ borderColor: ACCENTS.amber.border, color: ACCENTS.amber.base }}>
-              Update all {behind.length} behind
+          {behind.length + behindOff.length > 1 && (
+            <button
+              type="button"
+              onClick={updateAll}
+              disabled={busy !== null}
+              title={behindOff.length ? `${behindOff.map((m) => m.label).join(", ")} ${behindOff.length === 1 ? "is" : "are"} off: ${behindOff.length === 1 ? "it gets" : "they get"} the update when back on` : undefined}
+              className="cursor-pointer rounded-md border px-2 py-0.5 hover:bg-white/[0.06] disabled:opacity-50"
+              style={{ borderColor: ACCENTS.amber.border, color: ACCENTS.amber.base }}
+            >
+              Update all {behind.length + behindOff.length} behind{behindOff.length ? ` (${behindOff.length} when back on)` : ""}
             </button>
           )}
         </span>
@@ -141,13 +170,21 @@ export default function VersionsPanel() {
           const job = m.job;
           const live = job && ACTIVE.includes(job.status);
           const recent = job && !live && job.finishedAt && Date.now() - job.finishedAt < 24 * 60 * 60_000;
+          const changes = localChanges(m.build);
+          const off = !m.online && !m.self;
+          // off and behind: the button asks for the update to be sent when it is back on
+          const canWait = off && s.canUpdate && !m.waiting && isBehind(m);
           return (
             <div key={m.host} className="flex flex-col gap-1.5 rounded-xl border border-line px-3 py-2">
               <div className="flex flex-wrap items-center gap-2">
                 <StatusOrb accent={!m.online ? "rose" : live ? "cyan" : s.accent} size={7} pulsing={Boolean(live)} />
                 <span className="text-xs font-semibold text-ink">{m.label}</span>
                 {m.self && <span className="font-mono text-[10px] text-ink-faint">this machine</span>}
-                {!m.online && <span className="font-mono text-[10px]" style={{ color: ACCENTS.rose.base }}>offline</span>}
+                {!m.online && (
+                  <span className="font-mono text-[10px]" style={{ color: ACCENTS.rose.base }}>
+                    offline{m.lastSeen ? ` · last heard ${ago(m.lastSeen)} ago` : ""}
+                  </span>
+                )}
                 <span className="min-w-0 flex-1 font-mono text-[10px] text-ink-faint">
                   {m.build ? (
                     <span title={`${m.build.subject}\nbuilt ${new Date(m.build.builtAt).toLocaleString()}${m.build.dirty ? "\nbuilt with uncommitted changes" : ""}`}>
@@ -156,19 +193,48 @@ export default function VersionsPanel() {
                     </span>
                   ) : null}
                   <span style={{ color: ACCENTS[s.accent].base }}>{s.text}</span>
+                  {changes && (
+                    <span style={{ color: ACCENTS.violet.base }} title={(m.build?.dirtyFiles ?? []).join("\n") || undefined}>
+                      {" "}
+                      · {changes}
+                    </span>
+                  )}
                   {m.self && view.self.pendingRestart && <span style={{ color: ACCENTS.amber.base }}> · a newer build is waiting for a restart</span>}
                 </span>
                 <button
                   type="button"
-                  disabled={busy !== null || !s.canUpdate || Boolean(live) || (!m.online && !m.self)}
-                  title={s.why ?? (m.compare && m.compare.behind === 0 ? "Already up to date - runs anyway (rebuilds if the build is stale)" : "Pull, build and restart once nothing is running there")}
-                  onClick={() => post(m.host, { action: "update", host: m.host })}
+                  disabled={busy !== null || !s.canUpdate || Boolean(live) || (off && !canWait)}
+                  title={
+                    s.why ??
+                    (canWait
+                      ? "It is off. It will be updated by itself when it is back on (waits up to 30 days)."
+                      : off
+                        ? m.waiting
+                          ? "It will be updated when it is back on"
+                          : "It is off, and has nothing to install"
+                        : !isBehind(m)
+                          ? "Already up to date - runs anyway (rebuilds if the build is stale)"
+                          : "Pull, build and restart once nothing is running there")
+                  }
+                  onClick={() => post(m.host, { action: canWait ? "update-when-back" : "update", host: m.host })}
                   className="cursor-pointer rounded-md border px-2 py-0.5 font-mono text-[10px] transition-colors hover:bg-white/[0.06] disabled:cursor-default disabled:opacity-40"
-                  style={s.canUpdate && m.compare && m.compare.behind > 0 ? { borderColor: ACCENTS.amber.border, color: ACCENTS.amber.base } : { borderColor: "var(--color-line)", color: "var(--color-ink-dim)" }}
+                  style={s.canUpdate && isBehind(m) ? { borderColor: ACCENTS.amber.border, color: ACCENTS.amber.base } : { borderColor: "var(--color-line)", color: "var(--color-ink-dim)" }}
                 >
-                  {busy === m.host ? "Asking…" : live ? "Updating…" : "Update"}
+                  {busy === m.host ? "Asking…" : live ? "Updating…" : canWait ? "Update when it's back on" : "Update"}
                 </button>
               </div>
+              {m.waiting && !live && (
+                <div className="flex flex-wrap items-center gap-x-2 pl-4 font-mono text-[10px] leading-4">
+                  <span style={{ color: ACCENTS.cyan.base }}>{m.online ? "It is back on: the update is being sent" : "Will be updated by itself when it is back on"}</span>
+                  <span className="text-ink-faint">
+                    · asked {ago(m.waiting.at)} ago{m.waiting.byLabel ? ` on ${m.waiting.byLabel}` : ""}
+                  </span>
+                  {m.waiting.lastError && <span style={{ color: ACCENTS.amber.base }}>· last try: {m.waiting.lastError}</span>}
+                  <button type="button" disabled={busy !== null} onClick={() => post(`wait:${m.host}`, { action: "cancel-wait", host: m.host })} className="cursor-pointer underline decoration-dotted hover:text-ink disabled:opacity-50">
+                    Cancel
+                  </button>
+                </div>
+              )}
               {(live || recent) && job && (
                 <div className="pl-4 font-mono text-[10px] leading-4">
                   <span style={{ color: job.status === "done" ? ACCENTS.lime.base : job.status === "error" || job.status === "expired" ? ACCENTS.rose.base : ACCENTS.cyan.base }}>
