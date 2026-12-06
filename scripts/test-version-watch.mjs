@@ -32,6 +32,11 @@ const built = { ...first, disk: { commit: "bbbbbbb", builtAt: newBuild.builtAt }
 assert.equal(versionSay(first, built, 0, T).kind, "pending");
 // the same commit built again is still a different build on disk
 assert.equal(versionSay(first, { ...first, disk: { commit: "aaaaaaa", builtAt: T - 5 } }, 0, T).kind, "pending");
+// a build at work has removed the stamp on disk (measured during a real update: disk null)
+const p2 = versionSay(first, { ...first, disk: null }, 0, T);
+assert.equal(p2.kind, "pending");
+assert.match(p2.text, /being built/);
+assert.equal(versionSay(first, { running: oldBuild }, 0, T).kind, "none", "an answer without the field says nothing about the disk");
 console.log("ok - a build waiting for its restart is said");
 
 // the new version is up
@@ -50,7 +55,12 @@ console.log("ok - reload only for a new process serving a different build");
 assert.equal(versionSay(first, null, 1, T).kind, "none", "one missed answer is a blip");
 assert.equal(versionSay(first, null, 2, T).kind, "down");
 assert.equal(versionSay(null, null, 5, T).kind, "down");
-console.log("ok - a machine that stops answering is said after two misses");
+// in the middle of an update the first missed answer is the restart: keep saying so (and keep asking quickly)
+assert.equal(versionSay(first, null, 1, T, "updating").kind, "restarting");
+assert.equal(versionSay(first, null, 1, T, "pending").kind, "restarting");
+assert.equal(versionSay(first, null, 9, T, "restarting").kind, "restarting");
+assert.equal(versionSay(first, up, 0, T, "restarting").kind, "reload");
+console.log("ok - a machine that stops answering is said after two misses, at once during an update");
 
 // reloading by itself
 const quiet = { lastInputAt: 0, inField: false, reloadedFor: null, nowMs: T };

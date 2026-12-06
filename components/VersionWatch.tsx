@@ -26,6 +26,7 @@ export default function VersionWatch() {
   const first = useRef<BuildPoint | null>(null);
   const misses = useRef(0);
   const lastInput = useRef(0);
+  const was = useRef<VersionSay["kind"]>("none");
 
   useEffect(() => {
     let stop = false;
@@ -50,7 +51,7 @@ export default function VersionWatch() {
           misses.current = 0;
           if (!first.current) first.current = now;
         } else misses.current++;
-        s = versionSay(first.current, now, misses.current, Date.now());
+        s = versionSay(first.current, now, misses.current, Date.now(), was.current);
         let reloadedFor: string | null = null;
         try {
           reloadedFor = sessionStorage.getItem(RELOADED_FOR);
@@ -67,6 +68,7 @@ export default function VersionWatch() {
           return;
         }
       }
+      was.current = s.kind;
       setSay(s);
       timer = window.setTimeout(() => void tick(), s.kind === "none" ? 20_000 : 4_000);
     };

@@ -17,8 +17,8 @@ export interface BuildPoint {
 
 export type VersionSay =
   | { kind: "none" }
-  /** updating: the update script is at work; pending: built, not restarted; down: no answer */
-  | { kind: "updating" | "pending" | "down"; text: string }
+  /** updating: the update script is at work; pending: built, not restarted; restarting: no answer right after either; down: no answer */
+  | { kind: "updating" | "pending" | "restarting" | "down"; text: string }
   /** a different build is being served than the one this page came from; key names it, so a page reloads once for it */
   | { kind: "reload"; text: string; key: string };
 
@@ -30,10 +30,14 @@ export const MISSES_BEFORE_DOWN = 2;
 const buildKey = (p: BuildPoint | null): string => `${p?.running?.commit ?? ""}:${p?.running?.builtAt ?? 0}`;
 
 /**
- * first: what this page saw when it loaded; now: the newest answer (null = no answer); misses: answers missed in a row.
+ * first: what this page saw when it loaded; now: the newest answer (null = no answer); misses: answers missed in a row;
+ * was: what was being said a moment ago.
  */
-export function versionSay(first: BuildPoint | null, now: BuildPoint | null, misses: number, nowMs: number): VersionSay {
+export function versionSay(first: BuildPoint | null, now: BuildPoint | null, misses: number, nowMs: number, was: VersionSay["kind"] = "none"): VersionSay {
   if (!now) {
+    // In the middle of an update the first missed answer IS the restart. Without this the notice vanished at
+    // that moment and the page went back to asking slowly, so it reloaded up to 20 s late (the first real test).
+    if (was === "updating" || was === "pending" || was === "restarting") return { kind: "restarting", text: "Daedalus is restarting on this machine. This page reloads by itself when it is back." };
     if (misses < MISSES_BEFORE_DOWN) return { kind: "none" };
     return { kind: "down", text: "Daedalus isn't answering on this machine. If it is restarting or updating, this page reloads by itself when it is back." };
   }
@@ -50,6 +54,11 @@ export function versionSay(first: BuildPoint | null, now: BuildPoint | null, mis
   }
   if (now.disk?.builtAt && b?.builtAt && now.disk.builtAt !== b.builtAt) {
     return { kind: "pending", text: "A newer build is waiting on this machine and starts when Daedalus next restarts. Until then some pages may not open; this page reloads by itself afterwards." };
+  }
+  // A build removes the stamp on disk first and writes it again last: no stamp under a running server = a build
+  // is at work (one started by hand has no update report), or one failed.
+  if (now.disk === null && b?.builtAt) {
+    return { kind: "pending", text: "Daedalus is being built on this machine. Until it restarts some pages may not open; this page reloads by itself afterwards." };
   }
   return { kind: "none" };
 }

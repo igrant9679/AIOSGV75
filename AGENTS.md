@@ -1304,7 +1304,8 @@ pm: it works in Claude Code's
     front, whose pages are its own build) asks GET /api/build every 20 s (three small files: the running build
     with its start time, the build on disk, the update script's report) and lib/versionWatchRules.ts (pure,
     scripts/test-version-watch.mjs) decides: "updating" while the script is at work (a report older than 30
-    minutes is a dead script), "pending" when the build on disk isn't the one being served, "down" after two
+    minutes is a dead script), "pending" when the build on disk isn't the one being served, "restarting" for a
+    missed answer right after either (the first real test lost the notice there), "down" after two
     missed answers, and "reload" when a NEW PROCESS serves a DIFFERENT build. The page then reloads by itself,
     once per build (sessionStorage), never while someone is typing in a field (they get a Reload button), and
     never judged from a build without a start time: that is the stamp on disk standing in, and it changes
