@@ -116,6 +116,13 @@ function readMirror(): Mirror | null {
   }
 }
 
+/** For Health: what a backup holds ready (rule 95). */
+export function mirrorSummary(): { from: string; count: number; enabled: number; ageMin: number; adoptedAt?: number } | null {
+  const m = readMirror();
+  if (!m) return null;
+  return { from: m.from, count: m.schedules.length, enabled: m.schedules.filter((s) => s.enabled === true).length, ageMin: Math.round((Date.now() - m.at) / 60_000), adoptedAt: m.adoptedAt };
+}
+
 /**
  * Scheduler instance. A backup that isn't master copies the master's list every 5 minutes; called with
  * `isMaster: true` from the master tick, a backup that just took over puts the copy in place (once).

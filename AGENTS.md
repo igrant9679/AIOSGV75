@@ -1431,7 +1431,8 @@ pm: it works in Claude Code's
     that is on by computer name (`isAnnouncer`), sends a phone notification (sendPush, tag "no-master") and a
     Telegram message from its own settings, and says so again once a master is back. Health "Machine group" names
     since when, who had it and which backup should be taking over (and, while all is well, which machine is the
-    backup or that none is); the Board shows a "Fleet" item. A backup that isn't master copies the master's list
+    backup or that none is; on the backup itself, how many schedules its copy holds, how old it is (warn past 30 min
+    or none) and whether it has a Telegram bot of its own, `mirrorSummary`); the Board shows a "Fleet" item. A backup that isn't master copies the master's list
     every 5 minutes (data/schedules-mirror.json, via /peer/talos-get of /api/schedules?local=1, cleaned by
     `cleanRemoteSchedules(raw, {full: true})`: the full prompt, synthesizerId, createdAt); the tick that finds it
     master puts the copy in place as data/schedules.json once per takeover (`mirrorPlan`; its own list is kept

@@ -594,17 +594,26 @@ async function checkCluster(): Promise<HealthCheck | null> {
     const t = gapText(gap);
     return { ...base, level: "warn", detail: `${t.title}${gap.minutes ? ` (${gap.minutes} min)` : ""}. ${t.body}`, fix: "Switch the master back on (Fleet → Wake & power cuts), or set a machine that stays on to role Backup in Settings → Machine Group & Roles." };
   }
+  // rule 95: a backup says what it holds ready to take over
+  let ready = "";
+  if (c.config.role === "backup" && !c.masterIsSelf) {
+    const m = await import("./masterWatch").then((x) => x.mirrorSummary()).catch(() => null);
+    const tg = (await import("./telegram")).telegramTransport() === "bot" ? "it can send Telegram itself" : "it has no Telegram bot of its own (only OpenClaw, if set up)";
+    if (!m || m.ageMin > 30)
+      return { ...base, level: "warn", detail: `This machine is the backup but ${m ? `its copy of the master's schedules is ${m.ageMin} min old` : "has no copy of the master's schedules yet (it makes one within 5 minutes)"}.`, fix: "Check that the master answers on the LAN (Fleet → Machines)." };
+    ready = ` This machine is the backup: ready with ${m.enabled} of ${m.count} schedules from ${m.from} (copied ${m.ageMin} min ago); ${tg}.`;
+  }
   if (offline.length) {
     return {
       ...base,
       level: "warn",
-      detail: `${offline.length} of ${others.length} other machine(s) offline: ${offline.map((n) => `${n.host} (last seen ${fmtAgo(n.ts)})`).join(", ")}.`,
+      detail: `${offline.length} of ${others.length} other machine(s) offline: ${offline.map((n) => `${n.host} (last seen ${fmtAgo(n.ts)})`).join(", ")}.${ready}`,
       fix: `Wake or start ${productName()} on them — or remove a retired machine in Settings → Machines.`,
     };
   }
   const backups = c.nodes.filter((n) => n.role === "backup" && n.host !== c.master);
   const cover = backups.length ? ` Backup: ${backups.map((n) => n.label || n.host).join(", ")}.` : " No backup is set, so nothing takes over if it goes off.";
-  return { ...base, level: "ok", detail: `${others.length + 1} machines online; master is ${c.master}.${cover}` };
+  return { ...base, level: "ok", detail: `${others.length + 1} machines online; master is ${c.master}.${ready || cover}` };
 }
 
 async function checkSharing(): Promise<HealthCheck | null> {
