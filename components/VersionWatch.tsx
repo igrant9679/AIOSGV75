@@ -55,6 +55,9 @@ export default function VersionWatch() {
       busy = true;
       let now: BuildPoint | null = null;
       let signedOut = false;
+      // FrontFlag has usually found out by now which of the two serves this page
+      const told = document.documentElement.dataset.where;
+      if (!where.current && (told === "front" || told === "machine")) where.current = told;
       try {
         if (where.current !== "machine") {
           // only the web front answers under /_front: a machine has no such page

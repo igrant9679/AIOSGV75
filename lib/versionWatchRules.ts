@@ -86,6 +86,18 @@ export function versionSay(first: BuildPoint | null, now: BuildPoint | null, mis
   return { kind: "none" };
 }
 
+/**
+ * What a request fails with while this machine builds an update in place: code that wasn't loaded yet can't be,
+ * because its file was replaced ("Failed to load chunk server/chunks/…", "…client reference manifest… does not
+ * exist"). Another machine that asked gets that sentence verbatim, which says nothing to the owner. Null when the
+ * message is about something else.
+ */
+export function midUpdateError(message: unknown): string | null {
+  const m = typeof message === "string" ? message : "";
+  if (!/Failed to load chunk|client reference manifest|Cannot find module '[^']*[\\/]\.next[\\/]/i.test(m)) return null;
+  return "That machine is in the middle of updating Daedalus and can't answer this for a few minutes. Try again shortly.";
+}
+
 /** Reload by itself? Not while the person is typing, and only once for a build. */
 export function mayReload(say: VersionSay, o: { lastInputAt: number; inField: boolean; reloadedFor: string | null; nowMs: number }): boolean {
   if (say.kind !== "reload") return false;

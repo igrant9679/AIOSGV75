@@ -59,6 +59,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `daemons.ts` + `daemonRules.ts` (Ollama and the Hermes dashboard started in a console with no window; rule 89),
   `windowWatch.ts` + `windowWatchRules.ts` (Fleet -> Windows popping up?: scripts/window-watch.ps1 run on a machine; rule 89),
   `versionWatchRules.ts` (what an open page says while its machine updates, and when it reloads; rule 90),
+  `scheduleHome.ts` + `scheduleRules.ts` (schedules run on the master: every other machine shows and changes the master's list; rule 91),
   `selfUpdate.ts` (Fleet -> Versions: build stamp, how far each machine is behind
   GitHub, wait-until-idle, the detached `scripts/self-update.ps1` / `.sh`),
   `machineLoad.ts` (CPU / memory / commit / GPU / biggest processes each minute,
@@ -1312,13 +1313,39 @@ pm: it works in Claude Code's
     On the WEB FRONT the pages are the front's own build, replaced on every push, so a page there asks the
     front, never a machine: GET /_front/api/build (front/server.mjs, signed-in only, the same shape, from the
     stamp of its own build and its own start time; a host that builds without git leaves the commit empty,
-    so the build time is what tells two deploys apart). The watcher finds out which it is by asking: only
-    the front answers under /_front (a machine says 404), and a 401 there is a sign-in that ran out, not a
-    front that is down. `versionSay(..., "front")` then knows two things only: "reload" after a redeploy
+    so the build time is what tells two deploys apart). The watcher must know which it is before it asks: FrontFlag
+    says so (`data-where` on <html>: only the front answers under /_front, a machine says 404, and any other
+    failure proves nothing), and the watcher asks /_front itself if that never arrived. Judging a front
+    page by a machine's build would reload it every time a machine updates. A 401 from the front is a
+    sign-in that ran out, not a front that is down. `versionSay(..., "front")` then knows two things only: "reload" after a redeploy
     and "isn't answering" (worded as a connection problem: a phone loses its network all the time, and the
     watcher asks nothing while the browser says it is offline). Never show a machine's update report on
     the front: the machine that answers there is not where the page came from. Timers stop while a phone
-    has the page in the background, so the watcher also asks when the page is shown again.
+    has the page in the background, so the watcher also asks when the page is shown again. A request from
+    another machine that fails because the build replaced the handler's code is answered in words
+    (`midUpdateError`, 503 `updating: true`, in both peer listeners), not with "Failed to load chunk…".
+91. **Schedules run on the master, so every other machine shows the master's list, never its own.**
+    data/schedules.json is per machine and only the master fires its own (checkDueSchedules is behind
+    clusterTick). When the master moved from Raider18 to Legion7 in November, Raider18 kept four enabled
+    schedules that never ran again: /schedule showed them with countdown rings to runs a month in the past,
+    Needs attention carried four "last run failed" items that could never clear, and a schedule created
+    there would silently never have fired (found 2026-12-06; Health had already learned this, the pages
+    had not). lib/scheduleHome.ts: `scheduleHome()` says whether this machine runs them and which machine
+    does; `schedulesThere()` reads the master's list (GET /peer/talos-get of /api/schedules?local=1, cleaned
+    field by field by `cleanRemoteSchedules`, kept 30 s; a failure 12 s); `changeScheduleThere()` sends a
+    change the way a confirmed Talos card travels (POST /peer/talos-call: the master applies its own
+    "changes from my other machines" setting, both ends log it), and only to the machine that is the master
+    at that moment: if it moved since the page loaded, nothing is sent. GET /api/schedules answers
+    { schedules, home, there }; POST / PATCH take `host`, DELETE `?host=`; `?local=1` is a machine's own
+    list and nothing else. Pages never read `.schedules` directly: `shownSchedules()` (lib/scheduleRules.ts,
+    pure, scripts/test-schedule-home.mjs) picks the list, the machine a change goes to and the sentence
+    to show. When the master can't be read the list is EMPTY with the reason, never the local leftovers
+    standing in. The leftovers are kept (the machine may be the master again), counted in the note and
+    shown on request. `scheduleFailures()` raises the master's failures on every machine, named, and never
+    a non-master's own; reports and the fleet snapshot use `runningSchedules()`. Anything new that reads
+    schedules for a person must use one of those, not `listSchedules()`; code that RUNS them (the
+    scheduler, the bridge's status note, the ops digest) runs on the master and reads its own list.
+    Watchers are per machine in the same way and still shown as the local list.
 
 ## Dev cycle (production server auto-starts at login)
 

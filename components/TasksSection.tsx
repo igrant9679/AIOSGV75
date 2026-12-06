@@ -11,6 +11,7 @@ import { celebrate } from "./ui/Celebration";
 import OrchestratorPanel from "./OrchestratorPanel";
 import { IconPlus, IconTrash } from "./icons";
 import { useMission } from "./store";
+import { shownSchedules, type SchedulesAnswer } from "@/lib/scheduleRules";
 
 /** Scope the panel accent (top edge, title tick, hover glow) to one color. */
 const accentVar = (a: Accent): CSSProperties => ({ "--page-accent": ACCENTS[a].base }) as CSSProperties;
@@ -62,7 +63,8 @@ export default function TasksSection() {
     const clock = setInterval(() => setNow(Date.now()), 30_000);
     fetch("/api/schedules")
       .then((r) => r.json())
-      .then((j: { schedules: ScheduleLite[] }) => setSchedules(j.schedules ?? []))
+      // the schedules that run: the master's when this machine isn't it (rule 91)
+      .then((j: SchedulesAnswer<ScheduleLite>) => setSchedules(shownSchedules(j).list))
       .catch(() => {});
     return () => {
       clearInterval(t);

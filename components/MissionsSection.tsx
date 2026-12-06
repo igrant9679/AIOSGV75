@@ -17,6 +17,7 @@ import MicButton, { type MicState } from "./MicButton";
 import WatchersPanel from "./WatchersPanel";
 import { useMission } from "./store";
 import { IconRocket } from "./icons";
+import { shownSchedules, type SchedulesAnswer } from "@/lib/scheduleRules";
 
 interface Candidate {
   id: string;
@@ -59,11 +60,19 @@ export default function MissionsSection() {
   const [weekday, setWeekday] = useState(1);
   const [deliver, setDeliver] = useState<Delivery>("telegram");
   const [schedules, setSchedules] = useState<Schedule[]>([]);
+  // schedules run on the master: on any other machine this is the master's list, and changes go there (rule 91)
+  const [schedOn, setSchedOn] = useState<{ host: string; label: string } | null>(null);
+  const [schedNote, setSchedNote] = useState<string | null>(null);
 
   const pollSchedules = useCallback(async () => {
     try {
       const res = await fetch("/api/schedules");
-      if (res.ok) setSchedules(((await res.json()) as { schedules: Schedule[] }).schedules ?? []);
+      if (res.ok) {
+        const v = shownSchedules((await res.json()) as SchedulesAnswer<Schedule>);
+        setSchedules(v.list);
+        setSchedOn(v.on);
+        setSchedNote(v.note);
+      }
     } catch {
       /* server restarting */
     }
@@ -140,12 +149,12 @@ export default function MissionsSection() {
         const res = await fetch("/api/schedules", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...payload, freq, time, weekday: freq === "weekly" ? weekday : undefined, deliver }),
+          body: JSON.stringify({ ...payload, freq, time, weekday: freq === "weekly" ? weekday : undefined, deliver, ...(schedOn ? { host: schedOn.host } : {}) }),
         });
         const json = (await res.json()) as { ok?: boolean; error?: string };
         if (!res.ok || !json.ok) setErr(json.error ?? "schedule failed");
         else {
-          addEvent("MISSIONS", `Schedule created — ${freq} ${freq === "hourly" ? "" : time}`, "lime");
+          addEvent("MISSIONS", `Schedule created${schedOn ? ` on ${schedOn.label}` : ""} — ${freq} ${freq === "hourly" ? "" : time}`, "lime");
           setPrompt("");
           pollSchedules();
         }
@@ -173,13 +182,27 @@ export default function MissionsSection() {
   };
 
   const patchSchedule = async (body: Record<string, unknown>) => {
-    await fetch("/api/schedules", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
+    try {
+      const res = await fetch("/api/schedules", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...body, ...(schedOn ? { host: schedOn.host } : {}) }),
+      });
+      setErr(res.ok ? "" : (((await res.json().catch(() => ({}))) as { error?: string }).error ?? "That didn't work."));
+    } catch (e) {
+      setErr((e as Error).message);
+    }
     pollSchedules();
     poll();
+  };
+  const deleteSchedule = async (id: string) => {
+    try {
+      const res = await fetch(`/api/schedules?id=${encodeURIComponent(id)}${schedOn ? `&host=${encodeURIComponent(schedOn.host)}` : ""}`, { method: "DELETE" });
+      setErr(res.ok ? "" : (((await res.json().catch(() => ({}))) as { error?: string }).error ?? "That didn't work."));
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+    pollSchedules();
   };
 
   const canLaunch =
@@ -519,6 +542,7 @@ export default function MissionsSection() {
 
         <Panel title="Schedules" delay={0.08}>
           <div className="flex flex-col gap-2 p-3">
+            {schedNote && <p className="rounded-lg border border-dashed border-line px-3 py-2 text-[11px] leading-relaxed text-ink-dim">{schedNote}</p>}
             {schedules.length === 0 && (
               <EmptyState
                 compact
@@ -542,9 +566,7 @@ export default function MissionsSection() {
                     {s.enabled ? "ON" : "OFF"}
                   </button>
                   <button
-                    onClick={() => {
-                      fetch(`/api/schedules?id=${s.id}`, { method: "DELETE" }).then(pollSchedules);
-                    }}
+                    onClick={() => void deleteSchedule(s.id)}
                     aria-label={`Delete schedule ${s.title}`}
                     className="cursor-pointer rounded p-1 text-ink-faint transition-colors hover:text-neon-rose"
                   >

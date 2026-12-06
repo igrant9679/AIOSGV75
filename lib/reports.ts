@@ -5,7 +5,7 @@ import type { Accent } from "./accents";
 import { readUsage, type UsageEntry } from "./usage";
 import { conversationAnalytics } from "./conversations";
 import { listMissions } from "./missions";
-import { listSchedules } from "./schedules";
+import { runningSchedules } from "./scheduleHome"; // the list that runs: the master's (rule 91)
 import { listWatchers } from "./watchers";
 import { listStandings } from "./arena";
 import { getEvalData } from "./evals";
@@ -302,7 +302,7 @@ const buildReliability: Builder = async (def) => {
   const r = skeleton(def);
   const entries = await readUsage(30).catch(() => [] as UsageEntry[]);
   const fails = entries.filter((e) => !e.ok);
-  const schedules = await listSchedules().catch(() => []);
+  const schedules = await runningSchedules().catch(() => []);
   const failedSch = schedules.filter((s) => s.lastStatus && s.lastStatus !== "ok");
   const daily = dailySeries(entries, 14, (e) => (e.ok ? 0 : 1));
   const cleanDays = daily.filter((d) => d.value === 0).length;
@@ -361,7 +361,7 @@ const buildModelMix: Builder = async (def) => {
 
 const buildAutomations: Builder = async (def) => {
   const r = skeleton(def);
-  const schedules = await listSchedules().catch(() => []);
+  const schedules = await runningSchedules().catch(() => []);
   const watchers = await listWatchers().catch(() => []);
   const enabled = schedules.filter((s) => s.enabled);
   const next = enabled.filter((s) => s.nextRun > 0).sort((a, b) => a.nextRun - b.nextRun)[0];
@@ -753,7 +753,7 @@ const buildExecutiveBrief: Builder = async (def) => {
     readUsage(7).catch(() => [] as UsageEntry[]),
     conversationAnalytics().catch(() => null),
     listMissions().catch(() => []),
-    listSchedules().catch(() => []),
+    runningSchedules().catch(() => []),
     listStandings().catch(() => []),
     listPipelineItems().catch(() => []),
     listContent().catch(() => []),

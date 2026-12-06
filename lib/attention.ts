@@ -4,6 +4,7 @@ import { listApprovals } from "./approvals";
 import { listMissions } from "./missions";
 import { listSchedules } from "./schedules";
 import { sendTelegram } from "./telegram";
+import { scheduleFailures, type RunState } from "./scheduleRules";
 
 /**
  * "Needs Attention" aggregator: everything currently blocked on the owner or
@@ -62,18 +63,13 @@ export async function collectAttention(): Promise<AttentionItem[]> {
     }
   }
 
+  // Schedules run on the master only (rule 91): this machine's own failures count when it runs them, the
+  // master's when it doesn't. Its own list while it isn't the master is history that can never clear.
   const schedules = await listSchedules().catch(() => []);
-  for (const s of schedules) {
-    if (s.enabled && s.lastStatus && /error|fail/i.test(s.lastStatus)) {
-      items.push({
-        kind: "schedule_failed",
-        id: s.id,
-        label: `Schedule last run failed · ${s.title.slice(0, 50)}`,
-        detail: s.lastStatus.slice(0, 120),
-        ts: s.lastRun ?? s.nextRun,
-      });
-    }
-  }
+  const { scheduleHome, schedulesThere } = await import("./scheduleHome");
+  const home = await scheduleHome().catch(() => ({ runsHere: true, master: null }));
+  const there = !home.runsHere && home.master ? await schedulesThere(home.master.host).catch(() => null) : null;
+  for (const f of scheduleFailures(schedules, home, there && "schedules" in there ? (there.schedules as unknown as RunState[]) : null)) items.push({ kind: "schedule_failed", ...f });
 
   return items.sort((a, b) => b.ts - a.ts);
 }

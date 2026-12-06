@@ -1,0 +1,123 @@
+/**
+ * Where schedules run, and what to show on a machine that doesn't run them (rule 91). Schedules are kept per
+ * machine (data/schedules.json) and only the master fires its own list, so on every other machine the local
+ * list is a leftover: it shows countdowns that never fire, and a failure in it can never clear.
+ * Pure and client-safe: scripts/test-schedule-home.mjs.
+ */
+
+export interface ScheduleHome {
+  /** this machine is the master now: its own list is the one that runs */
+  runsHere: boolean;
+  /** the machine that runs schedules when it isn't this one; null = no master is known right now */
+  master: { host: string; label: string } | null;
+}
+
+/** what GET /api/schedules answers with */
+export interface SchedulesAnswer<T> {
+  schedules?: T[];
+  home?: ScheduleHome;
+  /** the master's list, read from it; or why it couldn't be read */
+  there?: { schedules?: T[]; error?: string };
+}
+
+export interface ShownSchedules<T> {
+  /** the schedules that actually run */
+  list: T[];
+  /** the machine they are kept on when it isn't this one (changes are sent there); null = this machine */
+  on: { host: string; label: string } | null;
+  /** schedules stored on this machine that do not run while it isn't the master */
+  stored: T[];
+  /** one sentence for the top of the page; null when this machine runs its own */
+  note: string | null;
+  /** the master's list could not be read */
+  error?: string;
+}
+
+const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
+
+/** Which list a page shows, where a change goes, and what to say about it. */
+export function shownSchedules<T>(a: SchedulesAnswer<T> | null | undefined): ShownSchedules<T> {
+  const local = Array.isArray(a?.schedules) ? a.schedules : [];
+  const home = a?.home;
+  // an answer without `home` is a machine on an older version, or this machine running its own: the local list
+  if (!home || home.runsHere) return { list: local, on: null, stored: [], note: null };
+  const kept = local.length ? ` This machine also keeps ${many(local.length, "schedule")} of its own, which ${local.length === 1 ? "does" : "do"} not run while it isn't the master.` : "";
+  if (!home.master) {
+    return { list: [], on: null, stored: local, note: `No machine is the master right now, so no schedule runs anywhere until one takes over (Settings → Machine Group & Roles).${kept}` };
+  }
+  const there = a?.there;
+  if (!there || !Array.isArray(there.schedules)) {
+    const why = there?.error ? ` ${there.error}` : "";
+    return { list: [], on: home.master, stored: local, note: `Schedules run on ${home.master.label}, the master, and its list can't be read from here right now.${why}${kept}`, error: there?.error || "no answer" };
+  }
+  return { list: there.schedules, on: home.master, stored: local, note: `Schedules run on ${home.master.label}, the master. This is its list; what you change here is changed there.${kept}` };
+}
+
+export interface RunState {
+  id: string;
+  title: string;
+  enabled: boolean;
+  lastRun?: number;
+  lastStatus?: string;
+  nextRun?: number;
+}
+
+export const lastRunFailed = (s: Pick<RunState, "enabled" | "lastStatus">): boolean => !!s.enabled && !!s.lastStatus && /error|fail/i.test(s.lastStatus);
+
+export interface ScheduleFailure {
+  id: string;
+  label: string;
+  detail: string;
+  ts: number;
+}
+
+/**
+ * The failures worth the owner's attention on THIS machine: its own when it runs them, the master's when it
+ * doesn't. Never this machine's own while it isn't the master: it can't run them again, so they would stay for ever
+ * (four of them sat on Raider18 for a month after it stopped being the master).
+ */
+export function scheduleFailures(local: RunState[], home: ScheduleHome, there?: RunState[] | null): ScheduleFailure[] {
+  const from = home.runsHere ? local : (there ?? []);
+  const where = home.runsHere || !home.master ? "" : ` on ${home.master.label}`;
+  return from.filter(lastRunFailed).map((s) => ({
+    id: s.id,
+    label: `Schedule last run failed${where} · ${String(s.title).slice(0, 50)}`,
+    detail: String(s.lastStatus).slice(0, 120),
+    ts: s.lastRun ?? s.nextRun ?? 0,
+  }));
+}
+
+/** "delivered to Telegram · 6d ago" under a schedule; empty before its first run. */
+export function lastRunText(s: Pick<RunState, "lastRun" | "lastStatus">, now: number): string {
+  if (!s.lastRun) return "";
+  const d = Math.max(0, now - s.lastRun);
+  const ago = d < 3_600_000 ? `${Math.max(1, Math.round(d / 60_000))}m ago` : d < 86_400_000 ? `${Math.round(d / 3_600_000)}h ago` : `${Math.round(d / 86_400_000)}d ago`;
+  return `${s.lastStatus ? `${String(s.lastStatus).slice(0, 60)} · ` : ""}${ago}`;
+}
+
+/** The fields of a schedule another machine may be shown or sent; anything else in an answer is dropped. */
+export function cleanRemoteSchedules(raw: unknown): Record<string, unknown>[] | null {
+  const list = raw && typeof raw === "object" && Array.isArray((raw as { schedules?: unknown }).schedules) ? (raw as { schedules: unknown[] }).schedules : null;
+  if (!list) return null;
+  const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+  return list
+    .filter((s): s is Record<string, unknown> => !!s && typeof s === "object")
+    .slice(0, 200)
+    .map((s) => ({
+      id: str(s.id, 60),
+      title: str(s.title, 160),
+      prompt: str(s.prompt, 4_000),
+      strategy: str(s.strategy, 20),
+      agentIds: Array.isArray(s.agentIds) ? s.agentIds.filter((x) => typeof x === "string").slice(0, 6).map((x) => String(x).slice(0, 80)) : [],
+      freq: ["hourly", "daily", "weekdays", "weekly"].includes(String(s.freq)) ? String(s.freq) : "daily",
+      time: /^\d\d:\d\d$/.test(String(s.time)) ? String(s.time) : "00:00",
+      ...(num(s.weekday) !== undefined ? { weekday: Math.min(6, Math.max(0, Math.round(num(s.weekday)!))) } : {}),
+      deliver: s.deliver === "telegram" ? "telegram" : "vault",
+      enabled: s.enabled === true,
+      nextRun: num(s.nextRun) ?? 0,
+      ...(num(s.lastRun) !== undefined ? { lastRun: num(s.lastRun) } : {}),
+      ...(typeof s.lastStatus === "string" ? { lastStatus: s.lastStatus.slice(0, 200) } : {}),
+    }))
+    .filter((s) => s.id);
+}

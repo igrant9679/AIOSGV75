@@ -11,6 +11,7 @@ import {
 import type { MissionStrategy } from "@/lib/missions";
 import { readRegistry } from "@/lib/registry";
 import { AGENT_DEFS } from "@/lib/agents-config";
+import { changeScheduleThere, nameThere, scheduleHome, schedulesThere } from "@/lib/scheduleHome";
 
 export const dynamic = "force-dynamic";
 
@@ -19,12 +20,36 @@ const FREQS = new Set<Frequency>(["hourly", "daily", "weekdays", "weekly"]);
 const DELIVERIES = new Set<Delivery>(["vault", "telegram"]);
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
+/**
+ * GET → { schedules, home, there? }: this machine's own list; whether it is the one that runs (home.runsHere), and if
+ *       not, which machine is (home.master) and that machine's list (there.schedules, or there.error). Pages show
+ *       the list that runs: shownSchedules() in lib/scheduleRules.ts (rule 91).
+ * GET ?local=1 → { schedules }: this machine's own list and nothing else (what one machine asks another).
+ * POST / PATCH with `host`, DELETE ?host= → carried out on that machine, which must be the master.
+ */
 export async function GET(request: Request) {
-  if (new URL(request.url).searchParams.get("digest") === "1") {
+  const sp = new URL(request.url).searchParams;
+  if (sp.get("digest") === "1") {
     const { opsDigest } = await import("@/lib/ops");
     return Response.json({ digest: await opsDigest() });
   }
-  return Response.json({ schedules: await listSchedules() });
+  const schedules = await listSchedules();
+  if (sp.get("local") === "1") return Response.json({ schedules });
+  const home = await scheduleHome().catch(() => ({ runsHere: true, master: null }));
+  if (home.runsHere || !home.master) return Response.json({ schedules, home });
+  return Response.json({ schedules, home, there: await schedulesThere(home.master.host) });
+}
+
+/** A change the page made to the master's list: sent there, answered with what the master said. */
+async function there(host: unknown, method: "POST" | "PATCH" | "DELETE", apiPath: string, body: unknown, summary: string): Promise<Response | null> {
+  if (typeof host !== "string" || !host) return null;
+  try {
+    return Response.json(await changeScheduleThere(host, method, apiPath, body, summary));
+  } catch (e) {
+    const status = (e as { status?: number }).status;
+    // the master's own refusal arrives as "403: why": pass the why on
+    return Response.json({ error: (e as Error).message.replace(/^\d{3}: /, "") }, { status: status && status >= 400 ? status : 502 });
+  }
 }
 
 export async function POST(request: Request) {
@@ -38,7 +63,13 @@ export async function POST(request: Request) {
     time?: string;
     weekday?: number;
     deliver?: Delivery;
+    host?: string;
   };
+  {
+    const { host, ...rest } = body;
+    const sent = await there(host, "POST", "/api/schedules", rest, `new schedule "${String(body.title || body.prompt || "").slice(0, 60)}" (${body.freq ?? ""} ${body.time ?? ""})`);
+    if (sent) return sent;
+  }
 
   const prompt = (body.prompt ?? "").toString().trim();
   if (!prompt) return Response.json({ error: "prompt is required" }, { status: 400 });
@@ -83,8 +114,14 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const body = (await request.json()) as { id?: string; enabled?: boolean; runNow?: boolean; title?: string };
+  const body = (await request.json()) as { id?: string; enabled?: boolean; runNow?: boolean; title?: string; host?: string };
   if (!body.id) return Response.json({ error: "id required" }, { status: 400 });
+  {
+    const { host, ...rest } = body;
+    const did = body.runNow ? "run now" : typeof body.title === "string" ? `rename to "${body.title.slice(0, 60)}"` : typeof body.enabled === "boolean" ? (body.enabled ? "switch on" : "switch off") : "change";
+    const sent = await there(host, "PATCH", "/api/schedules", rest, `${did}: ${nameThere(String(host ?? ""), body.id)}`);
+    if (sent) return sent;
+  }
   if (body.runNow) {
     const ok = await runScheduleNow(body.id);
     return Response.json(ok ? { ok: true } : { error: "not found or already running" }, { status: ok ? 200 : 400 });
@@ -101,8 +138,12 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const id = new URL(request.url).searchParams.get("id");
+  const sp = new URL(request.url).searchParams;
+  const id = sp.get("id");
   if (!id) return Response.json({ error: "id required" }, { status: 400 });
+  if (!/^[A-Za-z0-9_-]{1,60}$/.test(id) && sp.get("host")) return Response.json({ error: "bad id" }, { status: 400 });
+  const sent = await there(sp.get("host"), "DELETE", `/api/schedules?id=${id}`, undefined, `delete: ${nameThere(sp.get("host") ?? "", id)}`);
+  if (sent) return sent;
   await deleteSchedule(id);
   return Response.json({ ok: true });
 }

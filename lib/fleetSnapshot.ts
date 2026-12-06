@@ -175,7 +175,23 @@ export async function buildSnapshot(opts: { peers?: boolean } = {}): Promise<Any
   snap.permissionPrompts = (perms?.items ?? []).map((p: Any) => ({ id: p.id, machine: p.hostLabel ?? p.host, host: p.host, tool: p.tool, what: String(p.summary ?? p.toolName ?? "").slice(0, 160), project: p.project }));
   // asked by one of the app's own runs, nobody answered in time: can still be approved (rule 86)
   snap.missedPermissions = (perms?.missed ?? []).map((p: Any) => ({ id: p.id, machine: p.hostLabel ?? p.host, host: p.host, what: String(p.summary ?? p.toolName ?? "").slice(0, 160), folder: String(p.cwd ?? "").split(/[\\/]/).pop() || undefined, key: p.key, at: p.createdAt }));
-  const schedules: Any[] = (await safe(async () => (await import("./schedules")).listSchedules(), "schedules", errors)) ?? [];
+  // the list that RUNS: this machine's when it is the master, else the master's, read from it (rule 91)
+  const schedules: Any[] =
+    (await safe(
+      async () => {
+        const own = await (await import("./schedules")).listSchedules();
+        const { scheduleHome, schedulesThere } = await import("./scheduleHome");
+        const home = await scheduleHome();
+        if (home.runsHere) return own;
+        snap.schedulesNote = home.master ? `Schedules run on ${home.master.label} (the master); this is its list.` : "No machine is the master right now, so no schedule runs.";
+        if (!home.master) return [];
+        const there = await schedulesThere(home.master.host);
+        if ("error" in there) throw new Error(`${home.master.label}'s schedules can't be read: ${there.error}`);
+        return there.schedules;
+      },
+      "schedules",
+      errors,
+    )) ?? [];
   snap.schedules = schedules.map((s) => ({ id: s.id, title: s.title, enabled: s.enabled, freq: s.freq, time: s.time, weekday: s.weekday, lastRun: s.lastRun ? new Date(s.lastRun).toISOString() : null, lastStatus: s.lastStatus ?? null, nextRun: s.nextRun ? new Date(s.nextRun).toISOString() : null }));
 
   // the machines' own local parts (Work, GitHub report, LevelUp link)

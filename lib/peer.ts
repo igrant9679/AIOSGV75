@@ -6,6 +6,7 @@ import path from "path";
 import { clusterStatus, readConfig } from "./cluster";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { PEER_PORT } from "./netAddrs";
+import { midUpdateError } from "./versionWatchRules";
 import { handlePhone } from "./phoneAccess";
 
 /**
@@ -492,6 +493,8 @@ export async function handlePeerOverFront(method: string, rawPath: string, body:
   try {
     return { status: 200, body: await h(url.searchParams, method.toUpperCase() === "POST" ? (body ?? {}) : undefined, from.slice(0, 80)) };
   } catch (e) {
+    const busy = midUpdateError((e as Error).message);
+    if (busy) return { status: 503, body: { error: busy, updating: true } };
     return { status: (e as { status?: number }).status ?? 400, body: { error: (e as Error).message } };
   }
 }
@@ -546,6 +549,9 @@ export function startPeerServer(): void {
       }
       send(200, await h(url.searchParams, body, String(req.headers["x-mc-peer-from"] ?? "")));
     } catch (e) {
+      // mid-update the handler's code may be gone from disk (rule 90): say that, not the loader's sentence
+      const busy = midUpdateError((e as Error).message);
+      if (busy) return send(503, { error: busy, updating: true });
       send((e as { status?: number }).status ?? 400, { error: (e as Error).message });
     }
   });

@@ -6,6 +6,7 @@ import Panel from "./ui/Panel";
 import NumberTicker from "./ui/NumberTicker";
 import StatusOrb from "./ui/StatusOrb";
 import RingGauge from "./ui/RingGauge";
+import { lastRunFailed, lastRunText, shownSchedules, type SchedulesAnswer, type ShownSchedules } from "@/lib/scheduleRules";
 
 const accentVar = (a: Accent): CSSProperties => ({ "--page-accent": ACCENTS[a].base }) as CSSProperties;
 
@@ -17,7 +18,10 @@ const FREQ_MS: Record<"hourly" | "daily" | "weekdays" | "weekly", number> = {
   weekly: 604_800_000,
 };
 
-/** Visual cron calendar over schedules + watchers (create/edit lives on /missions). */
+/**
+ * Visual cron calendar over schedules + watchers (create/edit lives on /missions). Shows the schedules that RUN:
+ * this machine's when it is the master, otherwise the master's, read from it, and changes go there (rule 91).
+ */
 
 interface Schedule {
   id: string;
@@ -55,14 +59,20 @@ function rel(ts: number, now: number): string {
 }
 
 export default function ScheduleSection() {
-  const [schedules, setSchedules] = useState<Schedule[]>([]);
+  const [view, setView] = useState<ShownSchedules<Schedule>>({ list: [], on: null, stored: [], note: null });
+  /** looking at the schedules stored on this machine, which don't run while it isn't the master */
+  const [storedView, setStoredView] = useState(false);
+  const [err, setErr] = useState("");
   const [watchers, setWatchers] = useState<Watcher[]>([]);
   const [now, setNow] = useState(() => Date.now());
+  const here = storedView && view.stored.length > 0;
+  const schedules = here ? view.stored : view.list;
+  const sendTo = here ? undefined : view.on?.host;
 
   const load = useCallback(async () => {
     try {
       const [s, w] = await Promise.all([fetch("/api/schedules"), fetch("/api/watchers")]);
-      if (s.ok) setSchedules(((await s.json()) as { schedules: Schedule[] }).schedules ?? []);
+      if (s.ok) setView(shownSchedules((await s.json()) as SchedulesAnswer<Schedule>));
       if (w.ok) setWatchers(((await w.json()) as { watchers: Watcher[] }).watchers ?? []);
     } catch {
       /* ignore */
@@ -80,11 +90,16 @@ export default function ScheduleSection() {
   }, [load]);
 
   const patch = async (id: string, body: Record<string, unknown>) => {
-    await fetch("/api/schedules", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, ...body }),
-    });
+    try {
+      const r = await fetch("/api/schedules", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, ...body, ...(sendTo ? { host: sendTo } : {}) }),
+      });
+      setErr(r.ok ? "" : (((await r.json().catch(() => ({}))) as { error?: string }).error ?? "That didn't work."));
+    } catch (e) {
+      setErr((e as Error).message);
+    }
     load();
   };
 
@@ -123,6 +138,29 @@ export default function ScheduleSection() {
 
   return (
     <div className="flex flex-col gap-4">
+      {(view.note || err) && (
+        <div role="status" className="flex flex-wrap items-start gap-3 rounded-xl border border-line px-4 py-3 text-[12px] leading-relaxed text-ink-dim">
+          <span className="mt-1 shrink-0">
+            <StatusOrb accent={err || view.error ? "rose" : here ? "amber" : "cyan"} pulsing={false} size={7} />
+          </span>
+          <span className="min-w-0 flex-1">
+            {here ? (
+              <>
+                These {view.stored.length === 1 ? "is the schedule" : `are the ${view.stored.length} schedules`} stored on this machine. {view.stored.length === 1 ? "It does" : "They do"} not run while this machine isn&apos;t the master
+                {view.on ? ` (${view.on.label} is)` : ""}; <span className="font-mono">▶ run</span> starts one here, once.
+              </>
+            ) : (
+              view.note
+            )}
+            {err && <span className="block pt-1 text-neon-rose">{err}</span>}
+          </span>
+          {view.stored.length > 0 && (
+            <button type="button" onClick={() => setStoredView((v) => !v)} className="shrink-0 cursor-pointer rounded-md border border-line px-2 py-0.5 font-mono text-[11px] text-ink hover:border-line-bright">
+              {here ? (view.on ? `Back to ${view.on.label}'s list` : "Back") : "Show the ones stored here"}
+            </button>
+          )}
+        </div>
+      )}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div style={accentVar("cyan")}>
           <Panel title="Total Jobs">
@@ -256,9 +294,12 @@ export default function ScheduleSection() {
                       </p>
                     )}
                     <p className="line-clamp-2 pt-0.5 text-[11px] leading-4 text-ink-faint">{s.prompt}</p>
+                    {s.lastRun ? (
+                      <p className={`pt-1 font-mono text-[10px] ${lastRunFailed(s) ? "text-neon-rose" : "text-ink-faint"}`}>last run: {lastRunText(s, now)}</p>
+                    ) : null}
                     <div className="flex items-center justify-between pt-2">
                       <span className="font-mono text-[10px] text-ink-faint">
-                        {s.deliver === "telegram" ? "→ telegram" : "→ vault"} · {s.enabled ? rel(s.nextRun, now) : "off"}
+                        {s.deliver === "telegram" ? "→ telegram" : "→ vault"} · {!s.enabled ? "off" : here ? "not running here" : rel(s.nextRun, now)}
                       </span>
                       <span className="flex gap-1">
                         <button

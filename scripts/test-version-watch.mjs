@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 // Tests lib/versionWatchRules.ts: what an open page says while its machine updates, and when it reloads (rule 90).
 // Run: node --experimental-strip-types scripts/test-version-watch.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { versionSay, mayReload, UPDATE_FRESH_MS } = await import(pathToFileURL(path.join(here, "..", "lib", "versionWatchRules.ts")).href);
+const { versionSay, mayReload, midUpdateError, UPDATE_FRESH_MS } = await import(pathToFileURL(path.join(here, "..", "lib", "versionWatchRules.ts")).href);
 
 const T = 1_800_000_000_000;
 const oldBuild = { commit: "aaaaaaa", builtAt: T - 9_000_000, startedAt: T - 8_000_000 };
@@ -86,6 +86,15 @@ assert.equal(versionSay(frontOld, null, 1, T, "updating", "front").kind, "none",
 // a machine's report must not leak in: even if one came, the front says nothing about updates
 assert.equal(versionSay(frontOld, { ...frontOld, update: { state: "running", step: "Building", at: T } }, 0, T, "none", "front").kind, "none");
 console.log("ok - on the web front: reload after a redeploy, no talk of updates");
+
+// a request that fails because the build replaced the code under the running server is said in plain words
+assert.match(midUpdateError("Failed to load chunk server/chunks/[root-of-the-server]__0206wns._.js from module 379992"), /updating Daedalus/);
+assert.match(midUpdateError("Invariant: The client reference manifest for route \"/fleet\" does not exist. This is a bug in Next.js."), /updating Daedalus/);
+assert.match(midUpdateError("Cannot find module 'C:\\Users\\x\\mission-control\\.next\\server\\app\\api\\x\\route.js'"), /updating Daedalus/);
+assert.equal(midUpdateError("Off-LAN or no LAN address known"), null);
+assert.equal(midUpdateError("Cannot find module 'sharp'"), null, "a missing package is a real fault, not an update");
+assert.equal(midUpdateError(undefined), null);
+console.log("ok - a request that fails mid-update says so");
 
 // reloading by itself
 const quiet = { lastInputAt: 0, inField: false, reloadedFor: null, nowMs: T };
