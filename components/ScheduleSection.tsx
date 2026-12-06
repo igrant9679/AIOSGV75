@@ -113,9 +113,10 @@ export default function ScheduleSection() {
 
   const enabled = schedules.filter((s) => s.enabled);
   const next = useMemo(() => {
+    if (here) return null; // stored here, not running: there is no next run
     const due = enabled.filter((s) => s.nextRun > 0);
     return due.length ? due.reduce((a, b) => (a.nextRun < b.nextRun ? a : b)) : null;
-  }, [enabled]);
+  }, [enabled, here]);
 
   const groups: { key: Schedule["freq"]; label: string; sub: string }[] = [
     { key: "hourly", label: "Hourly", sub: "every hour on the tick" },
@@ -146,8 +147,9 @@ export default function ScheduleSection() {
           <span className="min-w-0 flex-1">
             {here ? (
               <>
-                These {view.stored.length === 1 ? "is the schedule" : `are the ${view.stored.length} schedules`} stored on this machine. {view.stored.length === 1 ? "It does" : "They do"} not run while this machine isn&apos;t the master
-                {view.on ? ` (${view.on.label} is)` : ""}; <span className="font-mono">▶ run</span> starts one here, once.
+                {`${view.stored.length === 1 ? "This is the schedule" : `These are the ${view.stored.length} schedules`} stored on this machine. ${view.stored.length === 1 ? "It does" : "They do"} not run while this machine isn't the master${view.on ? ` (${view.on.label} is)` : ""}; `}
+                <span className="font-mono">▶ run</span>
+                {" starts one here, once."}
               </>
             ) : (
               view.note
@@ -214,7 +216,7 @@ export default function ScheduleSection() {
                   {next ? rel(next.nextRun, now) : "—"}
                 </p>
                 <p className="truncate pt-1 font-mono text-[10px] tracking-[0.14em] text-ink-faint">
-                  {next ? next.title.toUpperCase() : "NOTHING SCHEDULED"}
+                  {here ? "NOT RUNNING ON THIS MACHINE" : next ? next.title.toUpperCase() : "NOTHING SCHEDULED"}
                 </p>
               </div>
             </div>
@@ -255,7 +257,7 @@ export default function ScheduleSection() {
                         {s.freq === "hourly" ? "*:00" : s.freq === "weekly" ? `${WEEKDAYS[s.weekday ?? 0]} ${s.time}` : s.freq === "weekdays" ? `M–F ${s.time}` : s.time}
                       </span>
                       <span className="flex items-center gap-2">
-                        {s.enabled && (
+                        {s.enabled && !here && (
                           <RingGauge value={elapsed} total={FREQ_MS[s.freq]} color={c.base} size={22} label="" />
                         )}
                         <StatusOrb accent={s.enabled ? "lime" : "rose"} pulsing={false} size={7} />
