@@ -898,6 +898,10 @@ pm: it works in Claude Code's
     the event is made AND where the buttons are made, because events also arrive from other machines and through
     the vault: plain one-line text, 60 characters at most (a longer choice is left out, never shortened: what the
     button says is what is sent), no duplicates, none that reads like one of Daedalus's own buttons, six at most.
+    The other side of that: a wait that came from Claude's Notification is in the MIDDLE of a turn (`windowOnly`
+    on the event and the Board item). The Inbox used to offer its reply box for those too, and a typed answer sat
+    in line until someone answered the card in the window, then arrived as a stray message. Now it shows no box
+    and no choice buttons, and says the question is answered in the session's own window on that machine.
 
 69. **A question about one task must be able to find it, finished or not.** Asked on the Hub "Where can I see the last
     task's output? The one titled Daedalus Enhancements?" (2026-12-03), Daedalus couldn't answer: Auto sent it to Chat

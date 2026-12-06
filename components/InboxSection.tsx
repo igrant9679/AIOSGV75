@@ -77,7 +77,7 @@ function Waiting({ item, canAct, onDone }: { item: BoardItem; canAct: boolean; o
     setReply("");
     onDone({ text: "Sent. The session carries on with your answer." });
   };
-  const question = item.kind === "session" && Boolean(item.sessionKey);
+  const question = item.kind === "session" && Boolean(item.sessionKey) && !item.windowOnly;
   return (
     <Card tone="amber">
       <div className="flex items-center gap-2 text-[11px]">
@@ -91,6 +91,11 @@ function Waiting({ item, canAct, onDone }: { item: BoardItem; canAct: boolean; o
       </div>
       <p className="mt-2 break-words text-[15px] font-medium leading-snug text-ink">{item.title}</p>
       {item.detail && <p className="mt-1 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-ink-dim">{item.detail}</p>}
+      {item.windowOnly && (
+        <p className="mt-2 rounded-lg border border-line px-3 py-2 text-[12px] leading-relaxed text-ink-dim">
+          It stopped in the middle of its turn, so this one is answered in the session&apos;s own window{item.machine ? ` on ${item.machine}` : ""}. A message sent from here would only arrive afterwards.
+        </p>
+      )}
       {question && canAct && (
         <div className="mt-3 flex flex-col gap-2">
           <textarea value={reply} onChange={(e) => setReply(e.target.value)} rows={2} placeholder="Answer it here…" className="w-full resize-y rounded-xl border border-line bg-transparent px-3 py-2 text-[16px] text-ink outline-none focus:border-[var(--page-accent)]" />

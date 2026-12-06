@@ -56,6 +56,12 @@ export interface SessionEvent {
    * waiting for its own result): a message can't answer that one.
    */
   options?: string[];
+  /**
+   * waiting in the MIDDLE of a turn (Claude's Notification: a permission prompt in its terminal, the Claude app's
+   * branch / folder / plan card). A message can't answer that: it would only be delivered after someone answered
+   * in the session's own window. So the Inbox offers no reply box for it and says where to answer.
+   */
+  windowOnly?: boolean;
 }
 
 export interface AlertSettings {
@@ -249,6 +255,7 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
   let ask: AskReason | undefined;
   let suggest: NextStep | null = null;
   let options: string[] = [];
+  let windowOnly = false;
   const cwd = String(p.cwd ?? "");
 
   if (tool === "claude") {
@@ -259,6 +266,7 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
       // "waiting for your input" after an idle minute just repeats the Stop event - only real asks count
       if (p.notification_type === "idle_prompt" || /waiting for your input/i.test(message)) return null;
       kind = "waiting";
+      windowOnly = true;
       // "Claude needs your permission to use Propose Branch": the Claude app's own question cards arrive worded as a
       // permission request. Read the pending call, so it says what is asked (and isn't taken for an Allow/Deny prompt).
       const perm = /permission to use (.+?)\.?$/i.exec(message);
@@ -321,6 +329,7 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
     ...(ask ? { ask } : {}),
     ...(suggest ? { suggest } : {}),
     ...(options.length ? { options } : {}),
+    ...(windowOnly ? { windowOnly } : {}),
   };
   ev.long = kind === "finished" && (ev.turnMs ?? 0) >= settings.longMinutes * 60_000;
   await mutate((st) => {
