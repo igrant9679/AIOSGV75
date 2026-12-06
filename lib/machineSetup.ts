@@ -62,6 +62,10 @@ export interface MachineSetup {
   skillHashes?: Record<string, string>;
   /** models in this machine's Ollama (names and sizes only); missing = Ollama isn't running here */
   ollamaModels?: { name: string; gb: number }[];
+  /** Ollama's own version (its API), when it is running */
+  ollamaVersion?: string;
+  /** a model being added here, or added / failed in the last day (lib/ollamaAdmin.ts) */
+  modelPull?: { model: string; state: "running" | "done" | "failed"; completed?: number; total?: number; error?: string; at: number };
   plugins: SetupPlugin[];
   /** Claude Code hooks: event → how many */
   hooks: Record<string, number>;
@@ -235,6 +239,7 @@ export async function collectSetup(forceClis = false): Promise<MachineSetup> {
     skills,
     skillHashes: skillHashes(skills),
     ollamaModels: await ollamaModels(),
+    ...(await ollamaState()),
     plugins,
     hooks: Object.fromEntries(Object.entries(settings?.hooks ?? {}).map(([k, v]) => [k, Array.isArray(v) ? v.length : 0])),
     claudeMd: fingerprint(path.join(CLAUDE_DIR, "CLAUDE.md")),
@@ -257,6 +262,16 @@ function skillHashes(skills: string[]): Record<string, string> {
   }
   hashCache = { at: Date.now(), v };
   return v;
+}
+
+/** Ollama's version here, and a model download in progress or just finished (Fleet → Setup → Local AI, rule 93). */
+async function ollamaState(): Promise<Pick<MachineSetup, "ollamaVersion" | "modelPull">> {
+  const a = await import("./ollamaAdmin");
+  const v = await a.ollamaVersion();
+  const p = a.readPullProgress();
+  // a finished or failed download is worth showing for a day, then it is history
+  const show = p && (p.state === "running" || Date.now() - p.at < 24 * 3600_000);
+  return { ...(v ? { ollamaVersion: v } : {}), ...(show ? { modelPull: { model: p.model, state: p.state, completed: p.completed, total: p.total, error: p.error, at: p.at } } : {}) };
 }
 
 /** The models this machine's Ollama has (its own API on localhost; nothing leaves the machine). */
@@ -317,10 +332,10 @@ export async function allSetups(): Promise<MachineSetup[]> {
 // ─── changes (this machine only; another machine's request arrives as a job, lib/sessionActions.ts) ───
 
 /** "skill-install" carries a packed skill with it (lib/skillCopy.ts); the others name what to switch. */
-export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "project-new" | "project-remove" | "project-restore" | "project-purge";
-export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge"];
+export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "project-new" | "project-remove" | "project-restore" | "project-purge" | "ollama-update" | "model-add";
+export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add"];
 /** Setup changes that can take minutes (they wait for a CLI, or for someone to answer Windows' prompt there). */
-export const SLOW_SETUP_ACTIONS: SetupAction[] = ["hermes-update", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge"];
+export const SLOW_SETUP_ACTIONS: SetupAction[] = ["hermes-update", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add"];
 /** The project actions: done by their job in lib/sessionActions.ts with lib/projectFolders.ts, never by applySetupAction. */
 export const PROJECT_ACTIONS: SetupAction[] = ["project-new", "project-remove", "project-restore", "project-purge"];
 
@@ -344,6 +359,17 @@ export async function applySetupAction(action: SetupAction, target: string): Pro
     const reply = await ws.runWinSecChange(action === "winsec-allow" ? "allow" : "sac-off", label);
     void publishSetup(true).catch(() => {});
     return reply;
+  }
+  if (action === "ollama-update" || action === "model-add") {
+    // rule 93: Ollama's own installer (winget) / Ollama's own API; the request names "ollama" or a library model
+    const a = await import("./ollamaAdmin");
+    const label = (await readConfig().catch(() => null))?.label || os.hostname();
+    if (action === "ollama-update") {
+      if (target !== "ollama") throw new Error("bad setup change");
+      return a.updateOllama(label);
+    }
+    if (!a.LIBRARY_MODEL_RE.test(target)) throw new Error("That isn't a model name from Ollama's library.");
+    return a.addModel(target, label);
   }
   if (action === "hermes-update") {
     // Hermes updates itself (rule 33: a tool's own CLI): `hermes update --yes` pulls its code, reinstalls its

@@ -1,0 +1,247 @@
+import { spawn } from "child_process";
+import fs from "fs";
+import path from "path";
+
+/**
+ * Fleet → Setup → Local AI: add a model to a machine's Ollama, and update Ollama when a model needs a newer one
+ * (rule 93). Asked for 2026-12-06 to put Qwen 4 on Legion7 and Raider18, which took a terminal on each machine.
+ * Both run as setup jobs on the machine itself (lib/sessionActions.ts), from this machine or another one that
+ * allows changes; a request names a model or "ollama" and nothing else.
+ *
+ * Everything goes through Ollama's own API on localhost (rule 33: a tool's own interface) and Windows' package
+ * manager for Ollama's own installer. Models come from Ollama's library by name only: no namespaced community
+ * uploads, no addresses.
+ */
+
+const OLLAMA = "http://127.0.0.1:11434";
+const PROGRESS = path.join(process.cwd(), "data", "model-pull.json");
+
+/** an Ollama library model: "qwen4", "qwen4:35b-a3b", "gpt-oss:20b". No "/" (community uploads), no URLs. */
+export const LIBRARY_MODEL_RE = /^[a-z0-9][a-z0-9._-]{0,60}(:[a-z0-9][a-z0-9._-]{0,60})?$/i;
+
+export interface PullProgress {
+  model: string;
+  state: "running" | "done" | "failed";
+  /** bytes so far and in all, for the largest layer being fetched (Ollama reports per layer) */
+  completed?: number;
+  total?: number;
+  status?: string;
+  error?: string;
+  at: number;
+  startedAt: number;
+}
+
+export function readPullProgress(): PullProgress | null {
+  try {
+    const p = JSON.parse(fs.readFileSync(PROGRESS, "utf8")) as PullProgress;
+    // a "running" left behind by a restart is not running: the pull ended with the server
+    if (p.state === "running" && Date.now() - p.at > 5 * 60_000) return { ...p, state: "failed", error: "It stopped (Daedalus restarted). Add it again: Ollama carries on from what it already has." };
+    return p;
+  } catch {
+    return null;
+  }
+}
+function writeProgress(p: PullProgress): void {
+  try {
+    fs.mkdirSync(path.dirname(PROGRESS), { recursive: true });
+    fs.writeFileSync(PROGRESS, JSON.stringify(p));
+  } catch {
+    /* progress is a courtesy */
+  }
+}
+
+export async function ollamaVersion(): Promise<string | null> {
+  try {
+    const r = await fetch(`${OLLAMA}/api/version`, { signal: AbortSignal.timeout(3_000) });
+    return r.ok ? (((await r.json()) as { version?: string }).version ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** "model requires ollama version v0.40.21 or newer (current version is v0.40.19)" → "0.40.21" */
+export function neededVersion(message: string): string | null {
+  return /requires ollama version v?(\d+\.\d+\.\d+)/i.exec(message)?.[1] ?? null;
+}
+
+/** "Downloading qwen4: 15.2 of 37 GB (41%)" */
+export function pullText(p: Pick<PullProgress, "model" | "completed" | "total" | "status">): string {
+  if (p.total) return `Downloading ${p.model}: ${gb(p.completed ?? 0) || "0 GB"} of ${gb(p.total)} (${Math.floor(((p.completed ?? 0) / p.total) * 100)}%)`;
+  return `${p.model}: ${p.status || "starting"}`;
+}
+
+const gb = (n?: number) => (n ? `${Math.round((n / 1e9) * 10) / 10} GB` : "");
+
+/**
+ * Download a model into this machine's Ollama, then add it to Daedalus as an agent (scripts/register-local-model.mjs
+ * --add: never repoints another entry, never touches a keyed one). Ollama resumes a pull that was cut off.
+ */
+export async function addModel(model: string, label: string, onProgress?: (text: string) => void): Promise<string> {
+  if (!LIBRARY_MODEL_RE.test(model)) throw new Error("That isn't a model name from Ollama's library (for example qwen4 or gpt-oss:20b).");
+  const before = await ollamaVersion();
+  if (!before) {
+    const d = await import("./daemons");
+    const s = await d.startDaemon("ollama").catch((e: Error) => ({ ok: false, error: e.message }));
+    if (!s.ok) throw new Error(`Ollama isn't running on ${label} and didn't start: ${s.error ?? "no answer"}. Install it from ollama.com first.`);
+  }
+  const startedAt = Date.now();
+  const prog: PullProgress = { model, state: "running", at: startedAt, startedAt };
+  writeProgress(prog);
+  let lastWrite = 0;
+  let lastSaid = 0;
+  try {
+    const r = await fetch(`${OLLAMA}/api/pull`, { method: "POST", body: JSON.stringify({ model, stream: true }) });
+    if (!r.ok || !r.body) throw new Error(`Ollama refused: HTTP ${r.status}`);
+    const reader = r.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    let ok = false;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let nl: number;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (!line) continue;
+        let j: { status?: string; error?: string; completed?: number; total?: number };
+        try {
+          j = JSON.parse(line);
+        } catch {
+          continue;
+        }
+        if (j.error) {
+          const need = neededVersion(j.error);
+          if (need) throw new Error(`${model} needs Ollama ${need} or newer, and ${label} has ${before ?? "an older one"}. Press "Update Ollama" for ${label} first, then add it again.`);
+          if (/file does not exist|not found|manifest unknown/i.test(j.error)) throw new Error(`Ollama's library has no model called ${model}. Check the name on ollama.com/library.`);
+          throw new Error(`Ollama: ${j.error.slice(0, 300)}`);
+        }
+        if (j.status === "success") ok = true;
+        // keep the biggest layer's numbers: the model file itself, not the small parts around it
+        if (j.total && (!prog.total || j.total >= prog.total)) Object.assign(prog, { total: j.total, completed: j.completed ?? 0 });
+        prog.status = String(j.status ?? "").slice(0, 80);
+        prog.at = Date.now();
+        if (Date.now() - lastWrite > 3_000) {
+          writeProgress(prog);
+          lastWrite = Date.now();
+        }
+        if (onProgress && Date.now() - lastSaid > 10_000) {
+          lastSaid = Date.now();
+          onProgress(pullText(prog));
+        }
+      }
+    }
+    if (!ok) throw new Error("The download stopped before Ollama said it was complete. Add it again: Ollama carries on from what it already has.");
+  } catch (e) {
+    writeProgress({ ...prog, state: "failed", error: (e as Error).message.slice(0, 300), at: Date.now() });
+    throw e;
+  }
+  writeProgress({ ...prog, state: "done", at: Date.now() });
+  // an agent for it, the way the installer adds the local model
+  const reg = await new Promise<string>((resolve) => {
+    const c = spawn(process.execPath, [path.join(process.cwd(), "scripts", "register-local-model.mjs"), model, "--add"], { windowsHide: true });
+    let out = "";
+    c.stdout.on("data", (d) => (out += d));
+    c.on("close", () => resolve(out.trim()));
+    c.on("error", () => resolve(""));
+  });
+  void import("./machineSetup").then((m) => m.publishSetup(true)).catch(() => {});
+  const mins = Math.max(1, Math.round((Date.now() - startedAt) / 60_000));
+  return `Added ${model} to Ollama on ${label}${prog.total ? ` (${gb(prog.total)}, ${mins} min)` : ""}.${reg ? ` ${reg.charAt(0).toUpperCase()}${reg.slice(1)}.` : ""} ${await fitNote(prog.total ?? 0, label)}`.trim();
+}
+
+/** Will it run well here? Said in a sentence; never a refusal (the owner may want it anyway). */
+async function fitNote(bytes: number, label: string): Promise<string> {
+  if (!bytes) return "";
+  try {
+    const { readLoad } = await import("./machineLoad");
+    const load = readLoad();
+    const vram = (load?.gpus ?? []).reduce((n: number, g: { memTotalMb?: number }) => n + (g.memTotalMb ?? 0), 0) / 1024;
+    const ram = load?.memTotalGb ?? 0;
+    const size = bytes / 1e9;
+    if (vram && size <= vram * 0.9) return `It fits in ${label}'s graphics card, so it runs at full speed.`;
+    if (ram && size > ram * 0.8 + vram) return `It is bigger than ${label}'s memory (${Math.round(ram)} GB), so it will be very slow or fail to load.`;
+    return `It is bigger than ${label}'s graphics card (${Math.round(vram)} GB), so part of it runs on the processor: it works, more slowly.`;
+  } catch {
+    return "";
+  }
+}
+
+function run(cmd: string, args: string[], timeoutMs: number): Promise<{ code: number; out: string }> {
+  return new Promise((resolve) => {
+    let out = "";
+    let c;
+    try {
+      c = spawn(cmd, args, { windowsHide: true });
+    } catch (e) {
+      return resolve({ code: -1, out: (e as Error).message });
+    }
+    const t = setTimeout(() => c.kill(), timeoutMs);
+    c.stdout?.on("data", (d) => (out += d));
+    c.stderr?.on("data", (d) => (out += d));
+    c.on("close", (code) => {
+      clearTimeout(t);
+      resolve({ code: code ?? -1, out });
+    });
+    c.on("error", (e) => {
+      clearTimeout(t);
+      resolve({ code: -1, out: e.message });
+    });
+  });
+}
+
+const psList = async (name: string): Promise<number[]> => {
+  const r = await run("tasklist", ["/FI", `IMAGENAME eq ${name}`, "/FO", "CSV", "/NH"], 15_000);
+  return [...r.out.matchAll(/^"[^"]+","(\d+)"/gm)].map((m) => Number(m[1]));
+};
+
+/**
+ * Update Ollama with its own installer through Windows' package manager (winget, Ollama.Ollama). Ollama is installed
+ * for the user, so nothing asks for an administrator. Daedalus runs Ollama itself (lib/daemons.ts, a console with no
+ * window: rule 89); it is stopped for the update and started again the same way. Ollama's tray app is only left
+ * running if it was running before.
+ */
+/** Ollama's version once it has changed from `before`, or what it says after half a minute. */
+async function settledVersion(before: string | null): Promise<string | null> {
+  let v: string | null = null;
+  for (let i = 0; i < 10; i++) {
+    v = await ollamaVersion();
+    if (v && v !== before) return v;
+    await new Promise((r) => setTimeout(r, 3_000));
+  }
+  return v;
+}
+
+export async function updateOllama(label: string): Promise<string> {
+  if (process.platform !== "win32") throw new Error("Updating Ollama from here is for Windows machines; on this one use its own installer.");
+  const before = await ollamaVersion();
+  const w = await run("winget", ["--version"], 30_000);
+  if (w.code !== 0) throw new Error(`Windows' package manager (winget) isn't available on ${label}. Update Ollama from ollama.com there.`);
+  const trayBefore = (await psList("ollama app.exe")).length > 0;
+  const pulling = readPullProgress();
+  if (pulling?.state === "running") throw new Error(`${label} is still downloading ${pulling.model}. Wait for it to finish, then update.`);
+  // stop Ollama (the server and its helpers) so the installer can replace the files
+  for (const pid of await psList("ollama.exe")) await run("taskkill", ["/PID", String(pid), "/T", "/F"], 20_000);
+  const up = await run("winget", ["upgrade", "--id", "Ollama.Ollama", "-e", "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"], 15 * 60_000);
+  const text = up.out.replace(/\r/g, "\n").replace(/[▀-▟─-╿]+/g, "").split("\n").map((l) => l.trim()).filter((l) => l && !/^[-\\|/]$/.test(l));
+  // the installer may start Ollama's tray app, which starts a server of its own: put things back as they were
+  if (!trayBefore) for (const pid of await psList("ollama app.exe")) await run("taskkill", ["/PID", String(pid), "/T", "/F"], 20_000);
+  if (!trayBefore) for (const pid of await psList("ollama.exe")) await run("taskkill", ["/PID", String(pid), "/T", "/F"], 20_000);
+  const d = await import("./daemons");
+  let started = await d.startDaemon("ollama").catch((e: Error) => ({ ok: false, error: e.message }));
+  // the installer can still be finishing, or an old server still shutting down: the first answer may be the old
+  // version (seen on Raider18, 2026-12-06: the report said 0.40.19 while 0.40.21 was installed)
+  let after = await settledVersion(before);
+  if (after && after === before && up.code === 0 && !/no (available )?upgrade|no newer|already installed/i.test(up.out)) {
+    for (const pid of await psList("ollama.exe")) await run("taskkill", ["/PID", String(pid), "/T", "/F"], 20_000);
+    started = await d.startDaemon("ollama").catch((e: Error) => ({ ok: false, error: e.message }));
+    after = await settledVersion(before);
+  }
+  void import("./machineSetup").then((m) => m.publishSetup(true)).catch(() => {});
+  const back = started.ok || after ? "" : ` Ollama hasn't started again yet: ${started.error ?? "no answer"}.`;
+  if (after && before && after !== before) return `Updated Ollama on ${label}: ${before} → ${after}. Its models are kept.${back}`;
+  if (/no (available )?upgrade|no newer|already installed/i.test(up.out)) return `Ollama on ${label} is already the newest version winget has (${after ?? before}).${back}`;
+  if (up.code !== 0) throw new Error(`winget couldn't update Ollama on ${label}: ${text.slice(-4).join(" · ").slice(0, 400)}${back}`);
+  return `Ollama on ${label} is ${after ?? before ?? "installed"}.${back}`;
+}

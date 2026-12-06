@@ -860,6 +860,12 @@ async function finishSetup(job: SessionJob, pkg?: SkillPackage): Promise<Session
         .catch(() => {});
       return { status: "done", reply: r.reply, cwd: r.folder, ...(job.setupAction === "project-restore" ? { madeFolder: r.folder } : {}) };
     }
+    if (job.setupAction === "model-add") {
+      // a model is gigabytes: say how far it has got, so the machine that asked can follow it (and doesn't give up)
+      const { addModel } = await import("./ollamaAdmin");
+      const say = (text: string) => void patchJob(job.id, { reply: text, progress: { text, steps: [], updatedAt: Date.now() } }).catch(() => {});
+      return { status: "done", reply: await addModel(job.setupTarget!, (await readConfig().catch(() => null))?.label || me(), say) };
+    }
     return { status: "done", reply: await applySetup(job, pkg) };
   });
   return running;
@@ -1922,7 +1928,9 @@ export async function sessionJobsTick(minAgeMs = 10_000): Promise<void> {
         // more, but the CLI it started keeps going (once, a run's worker, allowed to edit files, ran on
         // for fifteen minutes after a crash). Stop it now instead of waiting out the 20-minute limit.
         const orphan = j.serverPid !== undefined && j.serverPid !== process.pid;
-        if (orphan || Date.now() - (j.startedAt ?? j.createdAt) > runTimeoutMs() + 5 * 60_000) {
+        // a model download (rule 93) takes as long as the line takes; it says how far it has got
+        const limit = j.mode === "setup" && (j.setupAction === "model-add" || j.setupAction === "ollama-update") ? 8 * 60 * 60_000 : runTimeoutMs() + 5 * 60_000;
+        if (orphan || Date.now() - (j.startedAt ?? j.createdAt) > limit) {
           if (orphan && j.pid && j.mode !== "check") orphans.push({ pid: j.pid, tool: j.tool, startedAt: j.startedAt ?? j.createdAt });
           Object.assign(j, { status: "error", error: `Interrupted (${productName()} restarted while it ran${orphan ? "; its process was stopped" : ""}).`, finishedAt: Date.now(), pid: undefined });
         }

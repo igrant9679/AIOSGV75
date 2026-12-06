@@ -60,6 +60,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `windowWatch.ts` + `windowWatchRules.ts` (Fleet -> Windows popping up?: scripts/window-watch.ps1 run on a machine; rule 89),
   `versionWatchRules.ts` (what an open page says while its machine updates, and when it reloads; rule 90),
   `scheduleHome.ts` + `scheduleRules.ts` (schedules run on the master: every other machine shows and changes the master's list; rule 91),
+  `ollamaAdmin.ts` (Fleet -> Setup -> Local AI: add a model from Ollama's library, update Ollama through winget; rule 93),
   `selfUpdate.ts` (Fleet -> Versions: build stamp, how far each machine is behind
   GitHub, wait-until-idle, the detached `scripts/self-update.ps1` / `.sh`),
   `machineLoad.ts` (CPU / memory / commit / GPU / biggest processes each minute,
@@ -1367,6 +1368,27 @@ pm: it works in Claude Code's
     deliberately NOT part of `npm run build`: a build runs on every machine during an update, and a typo
     must not be able to stop the fleet updating. When writing such a sentence, prefer one template string
     in an expression, or `{" "}`.
+93. **A model is added by its library NAME, and Ollama is updated by its own installer, as setup jobs.** The owner
+    asked (2026-12-06) to run Qwen 4 on Legion7 and Raider18 and to be able to add models from Daedalus. Setup
+    actions "model-add" and "ollama-update" (lib/machineSetup.ts, both SLOW: run in the background by
+    `finishSetup`, so they travel, need edit access from another machine and are logged like any setup change)
+    call lib/ollamaAdmin.ts. A request names only a model from Ollama's own library (`LIBRARY_MODEL_RE`: name or
+    name:tag; never a "user/model" community upload, an hf.co or other address, or anything with a path): the
+    target pulls it through its own Ollama API (POST /api/pull, streamed), writes progress to
+    data/model-pull.json (shown in the setup summary as `modelPull`; a "running" file older than 5 minutes is a
+    dead pull) and into the job's `progress`, then registers it with scripts/register-local-model.mjs (rule:
+    parse and rewrite whole). Its reply says whether the model fits the graphics card (from `readLoad` gpus and
+    memory) because Ollama runs what doesn't fit on the processor; loading is still gated by `localModelFits`
+    (rule 42). Qwen 4 (`qwen4` = 35b-a3b, ~36 GB) needs Ollama 0.40.21+, and an older Ollama answers the pull
+    with "requires ollama version…": `neededVersion` turns that into "update Ollama first". "ollama-update"
+    runs `winget upgrade --id Ollama.Ollama` silently (per-user install, no administrator prompt), refuses while
+    a pull is running, stops Ollama first (the installer can't replace a running exe), stops the tray app the
+    installer leaves running when none ran before (so Ollama stays out of sight, rule 89) and starts Ollama again
+    through `startDaemon`. The new exe reports its version a few seconds after it starts, so `settledVersion`
+    waits for it, and restarts once more if the old version still answers. Those two jobs may run 8 hours
+    (orphan / timeout limit) because a 36 GB download takes that long on a slow line. Restarting the server
+    mid-pull orphans the job; adding the same model again resumes the download (Ollama keeps the parts).
+    Tests: scripts/test-ollama-admin.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

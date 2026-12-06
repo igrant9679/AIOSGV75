@@ -32,6 +32,8 @@ interface Machine {
   skills: string[];
   skillHashes?: Record<string, string>;
   ollamaModels?: { name: string; gb: number }[];
+  ollamaVersion?: string;
+  modelPull?: { model: string; state: "running" | "done" | "failed"; completed?: number; total?: number; error?: string; at: number };
   plugins: SetupPlugin[];
   hooks: Record<string, number>;
   claudeMd?: { bytes: number; hash: string };
@@ -57,7 +59,7 @@ interface SetupView {
 }
 
 type Pending =
-  | { kind: "change"; host: string; label: string; change: "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off"; target: string; what: string }
+  | { kind: "change"; host: string; label: string; change: "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "ollama-update" | "model-add"; target: string; what: string }
   | { kind: "copy"; from: string; fromLabel: string; to: string; label: string; name: string; replace: boolean; what: string };
 
 const short = (id: string) => id.split("@")[0];
@@ -100,6 +102,8 @@ export default function SetupPanel() {
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  /** the machine whose "Add a model" box is open, and what is typed in it */
+  const [adding, setAdding] = useState<{ host: string; name: string } | null>(null);
 
   const load = useCallback(async (init?: RequestInit) => {
     try {
@@ -162,6 +166,12 @@ export default function SetupPanel() {
       }
     >
       <div className="flex flex-col gap-2 p-4">
+        <datalist id="mc-model-ideas">
+          <option value="qwen4">Qwen 4 (35B, 3B active; about 37 GB)</option>
+          <option value="gpt-oss:20b">gpt-oss 20B (about 14 GB)</option>
+          <option value="inkling-2-mini">Inkling 2 Mini (about 18 GB)</option>
+          <option value="nomic-embed-text">nomic-embed-text (for search by meaning)</option>
+        </datalist>
         {err && (
           <p className="text-[11px]" style={{ color: ACCENTS.rose.base }}>
             {err}
@@ -173,7 +183,11 @@ export default function SetupPanel() {
               {pending.what} {pending.kind === "copy" ? "to" : "on"} <b>{pending.label}</b>?{" "}
               {pending.kind === "change" && pending.change.startsWith("winsec-")
                 ? `Windows asks for administrator approval on ${pending.label}'s own screen: someone there has to press Yes within 5 minutes, or nothing changes.`
-                : "New Claude sessions there get the change; sessions already open keep what they started with."}
+                : pending.kind === "change" && pending.change === "model-add"
+                  ? "It downloads from Ollama's library while the machine carries on as usual; Fleet → Setup shows how far it has got, and when it's done it is an agent you can pick."
+                  : pending.kind === "change" && pending.change === "ollama-update"
+                    ? "Ollama stops for a minute or two while its own installer runs (through Windows' package manager); its models are kept."
+                    : "New Claude sessions there get the change; sessions already open keep what they started with."}
               {pending.kind === "change" && pending.change === "winsec-sac-off" && (
                 <b style={{ color: ACCENTS.rose.base }}> Windows only lets you switch Smart App Control back on by resetting that PC. Defender and SmartScreen keep protecting it.</b>
               )}
@@ -250,9 +264,14 @@ export default function SetupPanel() {
                 {m.clis.map((c) => {
                   const behind = c.version && fleet.newest.get(c.name) && newer(fleet.newest.get(c.name)!, c.version);
                   // Hermes updates itself through its own CLI (`hermes update --yes`), from here or another machine
-                  const hermesUp = c.name === "Hermes" && c.version && canChange && !busy ? () => ask(m, "hermes-update", "hermes", `Update Hermes on ${m.label} (hermes update; profiles, memory and sign-ins are kept)`) : undefined;
+                  const hermesUp =
+                    c.name === "Hermes" && c.version && canChange && !busy
+                      ? () => ask(m, "hermes-update", "hermes", `Update Hermes on ${m.label} (hermes update; profiles, memory and sign-ins are kept)`)
+                      : c.name === "Ollama" && c.version && canChange && !busy
+                        ? () => ask(m, "ollama-update", "ollama", `Update Ollama`)
+                        : undefined;
                   return (
-                    <Chip key={c.name} accent={behind ? "amber" : undefined} dim={!c.version} onClick={hermesUp} title={`${behind ? `Newest in the fleet: ${fleet.newest.get(c.name)}` : ""}${hermesUp ? `${behind ? "\n" : ""}Click to update Hermes here (hermes update)` : ""}` || undefined}>
+                    <Chip key={c.name} accent={behind ? "amber" : undefined} dim={!c.version} onClick={hermesUp} title={`${behind ? `Newest in the fleet: ${fleet.newest.get(c.name)}` : ""}${hermesUp ? `${behind ? "\n" : ""}${c.name === "Ollama" ? "Click to update Ollama here (its own installer, through winget; models are kept)" : "Click to update Hermes here (hermes update)"}` : ""}` || undefined}>
                       {c.name} {c.version ?? "—"}
                       {hermesUp ? " ↻" : ""}
                     </Chip>
@@ -342,6 +361,52 @@ export default function SetupPanel() {
                     </Chip>
                   ))
                 )}
+                {m.modelPull && (
+                  <Chip
+                    accent={m.modelPull.state === "failed" ? "rose" : m.modelPull.state === "running" ? "amber" : "lime"}
+                    title={m.modelPull.error ?? (m.self ? "" : "As of this machine's last report; it reports every few minutes while downloading.")}
+                  >
+                    {m.modelPull.state === "running"
+                      ? `${m.modelPull.model} downloading${m.modelPull.total ? ` ${Math.floor(((m.modelPull.completed ?? 0) / m.modelPull.total) * 100)}% of ${Math.round(m.modelPull.total / 1e9)} GB` : "…"}`
+                      : m.modelPull.state === "failed"
+                        ? `${m.modelPull.model} didn't finish`
+                        : `${m.modelPull.model} added`}
+                  </Chip>
+                )}
+                {canChange && m.ollamaModels !== undefined && m.modelPull?.state !== "running" && (
+                  adding?.host === m.host ? (
+                    <form
+                      className="flex items-center gap-1"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const name = adding.name.trim().toLowerCase();
+                        if (!/^[a-z0-9][a-z0-9._-]{0,60}(:[a-z0-9][a-z0-9._-]{0,60})?$/.test(name)) return setErr("Type a model name from Ollama's library, for example qwen4 or gpt-oss:20b.");
+                        setErr(null);
+                        setAdding(null);
+                        ask(m, "model-add", name, `Add ${name} to Ollama`);
+                      }}
+                    >
+                      <input
+                        autoFocus
+                        value={adding.name}
+                        onChange={(e) => setAdding({ host: m.host, name: e.target.value })}
+                        onKeyDown={(e) => e.key === "Escape" && setAdding(null)}
+                        placeholder="qwen4"
+                        aria-label={`Model to add on ${m.label}`}
+                        list="mc-model-ideas"
+                        className="w-32 rounded-md border border-line bg-transparent px-1.5 py-0.5 font-mono text-[10px] text-ink outline-none focus:border-ink-faint"
+                      />
+                      <button type="submit" className="cursor-pointer rounded-md border border-line px-1.5 py-0.5 font-mono text-[10px] text-ink-dim hover:bg-white/[0.06]">
+                        Add
+                      </button>
+                    </form>
+                  ) : (
+                    <Chip title="Download a model from Ollama's library (ollama.com/library) into this machine's Ollama and add it as an agent" onClick={() => setAdding({ host: m.host, name: "" })}>
+                      + Add a model
+                    </Chip>
+                  )
+                )}
+                {m.ollamaVersion && <span className="font-mono text-ink-faint">· Ollama {m.ollamaVersion}</span>}
               </div>
               <div className="flex flex-wrap items-center gap-1 text-[10px] leading-4">
                 <span className="w-16 shrink-0 text-ink-faint" title="Windows Security as it affects Claude and Daedalus (scripts/windows-security-allow.ps1)">
