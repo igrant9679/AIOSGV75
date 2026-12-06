@@ -138,7 +138,8 @@ function launch(d: Daemon, args = d.args): void {
 // ─── a console of its own (Windows) ───
 
 const marksFile = () => path.join(process.cwd(), "data", "daemon-console.json");
-type Marks = Record<string, { pid: number; created: string }>;
+/** Per daemon: the process we started the new way, or the old one we are waiting to restart (and since when). */
+type Marks = Record<string, { pid: number; created: string; waiting?: { since: number; why: string } }>;
 function readMarks(): Marks {
   try {
     const j = JSON.parse(fs.readFileSync(marksFile(), "utf8")) as Marks;
@@ -147,6 +148,24 @@ function readMarks(): Marks {
     return {};
   }
 }
+function writeMark(id: string, mark: Marks[string] | null): void {
+  try {
+    const marks = readMarks();
+    if (mark) marks[id] = mark;
+    else delete marks[id];
+    fs.writeFileSync(marksFile(), JSON.stringify(marks, null, 2));
+  } catch {
+    /* the worst case is one more restart when quiet */
+  }
+}
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 function powershell(script: string, timeoutMs = 20_000): Promise<string> {
   return new Promise((resolve) => {
@@ -201,9 +220,7 @@ async function markConsole(d: Daemon): Promise<void> {
     if (!(await waitForPort(d, 60))) return;
     const l = await listenerOf(d.port);
     if (!l) return;
-    const marks = readMarks();
-    marks[d.id] = { pid: l.pid, created: l.created };
-    fs.writeFileSync(marksFile(), JSON.stringify(marks, null, 2));
+    writeMark(d.id, { pid: l.pid, created: l.created });
   } catch {
     /* the worst case is one more restart when quiet */
   }
@@ -233,10 +250,18 @@ async function reconsole(d: Daemon): Promise<void> {
     const l = await listenerOf(d.port);
     if (!l) return; // not running (or can't be read): the next start is the new way anyway
     const mark = readMarks()[d.id];
-    if (mark && mark.pid === l.pid && mark.created === l.created) return;
-    if (!looksOldLaunch(l, d.bin)) return;
-    const q = quietEnough(await loadedModels(d), seen, Date.now());
+    if (mark && !mark.waiting && mark.pid === l.pid && mark.created === l.created) return;
+    if (!looksOldLaunch(l, d.bin)) {
+      if (mark) writeMark(d.id, null); // started by its own app or from a terminal since: nothing to wait for
+      return;
+    }
+    const models = await loadedModels(d);
+    const q = quietEnough(models, seen, Date.now());
     seen = q.seen;
+    if (!q.ok) {
+      const since = mark?.waiting && mark.pid === l.pid ? mark.waiting.since : Date.now();
+      writeMark(d.id, { pid: l.pid, created: l.created, waiting: { since, why: models ? "a local model is in use" : "it didn't say which models it holds" } });
+    }
     if (q.ok) {
       await new Promise<void>((resolve) => {
         const k = spawn("taskkill", ["/PID", String(l.pid), "/T", "/F"], { windowsHide: true });
@@ -244,6 +269,7 @@ async function reconsole(d: Daemon): Promise<void> {
         k.on("close", () => resolve());
       });
       for (let n = 0; n < 20 && (await checkPort(d.port)); n++) await sleep(500);
+      writeMark(d.id, null);
       if (await checkPort(d.port)) return; // something else answered at once: not ours to start
       launch(d);
       try {
@@ -333,8 +359,21 @@ export async function daemonStatus() {
       manual: d.manual,
       installed: isInstalled(d),
       running: await checkPort(d.port),
+      ...consoleState(d),
     })),
   );
+}
+
+/**
+ * Windows, a daemon that runs helpers: "own" when the process we started in a console of its own still runs,
+ * "waiting" (since when, and why) while one an older version started waits to be restarted. Nothing when it
+ * was started some other way: its own app or a terminal gave it a console. Reads a file; starts nothing.
+ */
+function consoleState(d: Daemon): { console?: "own" | "waiting"; waitingSince?: number; waitingWhy?: string } {
+  if (process.platform !== "win32" || !d.helpers) return {};
+  const mark = readMarks()[d.id];
+  if (!mark || !alive(mark.pid)) return {};
+  return mark.waiting ? { console: "waiting", waitingSince: mark.waiting.since, waitingWhy: mark.waiting.why } : { console: "own" };
 }
 
 /**

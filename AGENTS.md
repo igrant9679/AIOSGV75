@@ -1251,7 +1251,9 @@ pm: it works in Claude Code's
     whose parent is gone or a node (`looksOldLaunch`; one started by Ollama's own app or from a terminal keeps
     its parent and is left alone), not the one data/daemon-console.json says we started the new way, and only
     when nobody is using it (`quietEnough`: nothing but an embedding model loaded, or the same models and unload
-    times as ten minutes ago). So an update fixes every machine by itself within minutes. A NEW long-lived
+    times as ten minutes ago). So an update fixes every machine by itself within minutes; while one waits,
+    Health's Ollama line says so (level info, never an alert) and since when, and "out of sight" once done
+    (`consoleState`: reads data/daemon-console.json, starts nothing). A NEW long-lived
     program this app starts on Windows must go through `launch`, never `detached: true` by itself: the crash
     monitor (procdump) and OneDrive are fine only because they start no console programs.
 

@@ -403,8 +403,17 @@ async function checkDaemons(): Promise<HealthCheck[]> {
   return list
     .filter((d) => d.installed)
     .map((d) =>
-      d.running
-        ? { id: `daemon-${d.id}`, label: d.label, level: "ok" as const, detail: `Running on port ${d.port}.` }
+      d.running && d.console === "waiting"
+        ? {
+            // an older version started it with no console, so its helper programs open windows (rule 89)
+            id: `daemon-${d.id}`,
+            label: d.label,
+            level: "info" as const,
+            detail: `Running on port ${d.port}, but started by an older version: blank windows may flash up on this PC about once a minute. It restarts by itself as soon as nothing is using it (waiting since ${new Date(d.waitingSince ?? Date.now()).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}: ${d.waitingWhy ?? "in use"}).`,
+            fix: "Nothing to do: within ten minutes of the last local-model use it restarts out of sight.",
+          }
+        : d.running
+        ? { id: `daemon-${d.id}`, label: d.label, level: "ok" as const, detail: d.console === "own" ? `Running on port ${d.port}, out of sight (its helper programs open no windows).` : `Running on port ${d.port}.` }
         : {
             id: `daemon-${d.id}`,
             label: d.label,
