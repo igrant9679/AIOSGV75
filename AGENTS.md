@@ -1324,6 +1324,17 @@ pm: it works in Claude Code's
     has the page in the background, so the watcher also asks when the page is shown again. A request from
     another machine that fails because the build replaced the handler's code is answered in words
     (`midUpdateError`, 503 `updating: true`, in both peer listeners), not with "Failed to load chunk…".
+    A page that CRASHED is beyond the watcher: the framework's own "This page couldn't load" replaced the
+    whole app, Shell and watcher included, and waited for a click (the owner found a window like that after
+    a morning of updates, 2026-12-06). app/error.tsx (inside the Shell) and app/global-error.tsx (replaces
+    it: own <html>, plain CSS, imports nothing that may be what broke) use components/CrashRecover.tsx,
+    which asks the same question (lib/buildAsk.ts, shared with the watcher) and `crashSay` decides: a
+    different build or a restarted server since the page loaded, or a "chunk/module failed to load" error,
+    → reload at once; an update still at work, or no answer → say so and keep asking every 3 s, then reload
+    when the wait ends; otherwise it is the page's own fault and is shown, with Try again. The watcher
+    leaves what it learned at load in `window.__mcBuild` for the error screens, because the Shell is gone
+    by then. Never a loop: one automatic reload per build per minute (sessionStorage `mc-crash-reload`).
+    The error screens' title is the fixed app name typed out, because lib/netSettings.ts imports `fs`.
 91. **Schedules run on the master, so every other machine shows the master's list, never its own.**
     data/schedules.json is per machine and only the master fires its own (checkDueSchedules is behind
     clusterTick). When the master moved from Raider18 to Legion7 in November, Raider18 kept four enabled

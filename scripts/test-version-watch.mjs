@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 // Tests lib/versionWatchRules.ts: what an open page says while its machine updates, and when it reloads (rule 90).
 // Run: node --experimental-strip-types scripts/test-version-watch.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { versionSay, mayReload, midUpdateError, UPDATE_FRESH_MS } = await import(pathToFileURL(path.join(here, "..", "lib", "versionWatchRules.ts")).href);
+const { versionSay, mayReload, midUpdateError, crashSay, staleFileError, UPDATE_FRESH_MS } = await import(pathToFileURL(path.join(here, "..", "lib", "versionWatchRules.ts")).href);
 
 const T = 1_800_000_000_000;
 const oldBuild = { commit: "aaaaaaa", builtAt: T - 9_000_000, startedAt: T - 8_000_000 };
@@ -95,6 +95,47 @@ assert.equal(midUpdateError("Off-LAN or no LAN address known"), null);
 assert.equal(midUpdateError("Cannot find module 'sharp'"), null, "a missing package is a real fault, not an update");
 assert.equal(midUpdateError(undefined), null);
 console.log("ok - a request that fails mid-update says so");
+
+// a page that crashed into its error screen
+const crash = (o) => crashSay({ message: "x is not a function", first, now: first, misses: 0, nowMs: T, last: null, where: "machine", ...o });
+assert.equal(staleFileError("ChunkLoadError: Loading chunk 4821 failed."), true);
+assert.equal(staleFileError("Failed to load chunk /_next/static/chunks/0abc.js from module 12"), true);
+assert.equal(staleFileError("Failed to fetch dynamically imported module: http://127.0.0.1:3000/_next/x.js"), true);
+assert.equal(staleFileError("Cannot read properties of undefined (reading 'map')"), false);
+// nothing changed under it: a fault of the page's own, shown as one
+assert.equal(crash({}).kind, "stay");
+// a new version is running: that is why, so load it
+const cr = crash({ now: up });
+assert.equal(cr.kind, "reload");
+assert.equal(cr.key, `bbbbbbb:${newBuild.builtAt}`);
+// the same build started again counts too: the page's connection to the old process is gone
+assert.equal(crash({ now: { ...first, running: { ...oldBuild, startedAt: T - 5_000 } } }).kind, "reload");
+// a file that is gone says so by itself, even before the watcher had learned the build (a crash in the first seconds)
+assert.equal(crash({ message: "ChunkLoadError: Loading chunk 77 failed.", first: null }).kind, "reload");
+assert.equal(crash({ first: null }).kind, "stay", "nothing known and an ordinary error: no reload on a guess");
+// mid-update a reload would fail the same way: wait, and say why
+const cw = crash({ now: { ...first, update: { state: "running", step: "Building bbbbbbb", at: T - 60_000 } } });
+assert.equal(cw.kind, "wait");
+assert.match(cw.text, /being updated/);
+assert.equal(crash({ now: { ...first, disk: { commit: "bbbbbbb", builtAt: T - 1000 } } }).kind, "wait", "built, not restarted yet");
+assert.equal(crash({ now: { ...first, disk: null } }).kind, "wait", "a build by hand");
+assert.equal(crash({ now: { ...first, update: { state: "running", step: "x", at: T - UPDATE_FRESH_MS - 1 } } }).kind, "stay", "a dead update script is not an update");
+// no answer: the first miss is said at once here, the page is already broken
+assert.equal(crash({ now: null, misses: 0 }).kind, "stay");
+assert.equal(crash({ now: null, misses: 1 }).kind, "wait");
+// it was waiting and the wait is over: load the page, even when nothing else is known about why it broke
+assert.equal(crash({ first: null, waited: true }).kind, "reload");
+assert.equal(crash({ first: null, waited: true, now: null, misses: 3 }).kind, "wait");
+// never a loop: one automatic reload per build per minute
+assert.equal(crash({ first: null, waited: true, last: { key: `aaaaaaa:${oldBuild.builtAt}`, at: T - 5_000 } }).kind, "stay");
+assert.equal(crash({ now: up, last: { key: cr.key, at: T - 5_000 } }).kind, "stay");
+assert.equal(crash({ now: up, last: { key: cr.key, at: T - 61_000 } }).kind, "reload", "a later crash on the same build may reload again");
+assert.equal(crash({ now: up, last: { key: "aaaaaaa:1", at: T - 5_000 } }).kind, "reload", "a different build is a different reason");
+// the web front: no update talk, the same reload
+assert.equal(crash({ where: "front", first: frontOld, now: frontNew }).kind, "reload");
+assert.equal(crash({ where: "front", first: frontOld, now: { ...frontOld, update: { state: "running", step: "x", at: T } } }).kind, "stay");
+assert.match(crash({ where: "front", now: null, misses: 2 }).text, /web front/);
+console.log("ok - a crashed page reloads when Daedalus changed under it, waits mid-update, and never loops");
 
 // reloading by itself
 const quiet = { lastInputAt: 0, inField: false, reloadedFor: null, nowMs: T };

@@ -98,6 +98,52 @@ export function midUpdateError(message: unknown): string | null {
   return "That machine is in the middle of updating Daedalus and can't answer this for a few minutes. Try again shortly.";
 }
 
+/** What a browser says when a page asks for a file that an update or a redeploy has replaced. */
+const STALE_FILE = /ChunkLoadError|Loading (CSS )?chunk [\w-]+ failed|Failed to load chunk|dynamically imported module|Importing a module script failed|client reference manifest|Failed to find Server Action/i;
+export const staleFileError = (message: unknown): boolean => typeof message === "string" && STALE_FILE.test(message);
+
+export type CrashSay =
+  /** the page broke because Daedalus changed under it, or may have: load it again, now */
+  | { kind: "reload"; text: string; key: string }
+  /** loading it again now would fail the same way: say why, keep asking, reload when it changes */
+  | { kind: "wait"; text: string }
+  /** nothing changed under the page: a fault of its own. Show it, with Try again and Reload. */
+  | { kind: "stay" };
+
+/** a second automatic reload for the same build within this long would be a loop, not a recovery */
+export const CRASH_RELOAD_GAP_MS = 60_000;
+
+/**
+ * A page has crashed into its error screen (app/error.tsx, app/global-error.tsx). Without this it sat there
+ * until someone pressed Reload: the owner found a window on "This page couldn't load" after a morning of
+ * updates (2026-12-06), because the watcher that would have reloaded it is part of what crashed.
+ * first: the build the page came from, when the watcher had learned it; now: the newest answer; last: the
+ * automatic reload this tab last made after a crash.
+ */
+export function crashSay(o: { message: unknown; first: BuildPoint | null; now: BuildPoint | null; misses: number; nowMs: number; last: { key: string; at: number } | null; where: Where; /** this error screen was just saying "wait" */ waited?: boolean }): CrashSay {
+  const what = o.where === "front" ? "The web front" : "Daedalus on this machine";
+  if (!o.now) {
+    // one missed answer straight after a crash is already telling: the server is restarting more often than not
+    if (o.misses < 1) return { kind: "stay" };
+    return { kind: "wait", text: `${what} isn't answering. If it is restarting or updating, this page reloads by itself when it is back.` };
+  }
+  if (o.where === "machine") {
+    const u = o.now.update;
+    const b = o.now.running;
+    const building = (u?.state === "running" && o.nowMs - (u.at ?? 0) < UPDATE_FRESH_MS) || (!!b?.builtAt && (o.now.disk === null || (!!o.now.disk?.builtAt && o.now.disk.builtAt !== b.builtAt)));
+    if (building) return { kind: "wait", text: "Daedalus is being updated on this machine, which is why this page couldn't load. It reloads by itself when the new version is up." };
+  }
+  const key = buildKey(o.now);
+  const looping = !!o.last && o.last.key === key && o.nowMs - o.last.at < CRASH_RELOAD_GAP_MS;
+  const a = o.first?.running;
+  const b = o.now.running;
+  // a different build, or the same one started again, since this page loaded
+  const changed = !!a && !!b && (buildKey(o.first) !== key || (!!a.startedAt && !!b.startedAt && a.startedAt !== b.startedAt));
+  // after a wait, whatever it was waiting for is over: that is the moment to load the page again
+  if ((changed || o.waited || staleFileError(o.message)) && !looping) return { kind: "reload", text: "Daedalus was updated while this page was open. Loading the new versionâ€¦", key };
+  return { kind: "stay" };
+}
+
 /** Reload by itself? Not while the person is typing, and only once for a build. */
 export function mayReload(say: VersionSay, o: { lastInputAt: number; inField: boolean; reloadedFor: string | null; nowMs: number }): boolean {
   if (say.kind !== "reload") return false;

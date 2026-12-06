@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import StatusOrb from "./ui/StatusOrb";
 import { mayReload, versionSay, type BuildPoint, type VersionSay, type Where } from "@/lib/versionWatchRules";
+import { askBuild, rememberPageBuild } from "@/lib/buildAsk";
 
 /**
  * Says so when Daedalus is updating or restarting where this page came from, and reloads the page once the new
@@ -21,8 +22,6 @@ function inField(): boolean {
   if (el.tagName === "INPUT") return !!(el as HTMLInputElement).value && !["checkbox", "radio", "button", "submit", "range"].includes((el as HTMLInputElement).type);
   return false;
 }
-
-const isPoint = (j: unknown): j is BuildPoint => !!j && typeof j === "object" && "running" in (j as object);
 
 export default function VersionWatch() {
   const [say, setSay] = useState<VersionSay>({ kind: "none" });
@@ -53,42 +52,20 @@ export default function VersionWatch() {
       // the browser itself says there is no network: nothing to learn by asking, and nothing to blame
       if (navigator.onLine === false) return again({ kind: "none" });
       busy = true;
-      let now: BuildPoint | null = null;
-      let signedOut = false;
-      // FrontFlag has usually found out by now which of the two serves this page
-      const told = document.documentElement.dataset.where;
-      if (!where.current && (told === "front" || told === "machine")) where.current = told;
-      try {
-        if (where.current !== "machine") {
-          // only the web front answers under /_front: a machine has no such page
-          const r = await fetch("/_front/api/build", { cache: "no-store" });
-          if (r.status === 401) {
-            where.current = "front";
-            signedOut = true; // the sign-in ran out: the next thing the page asks for sends it to the sign-in
-          } else if (r.ok) {
-            const j: unknown = await r.json();
-            if (isPoint(j)) {
-              where.current = "front";
-              now = j;
-            }
-          } else if (r.status === 404 && !where.current) where.current = "machine";
-        }
-        if (where.current === "machine") {
-          const r = await fetch("/api/build", { cache: "no-store" });
-          if (r.ok) {
-            const j: unknown = await r.json();
-            if (isPoint(j)) now = j;
-          }
-        }
-      } catch {
-        /* no answer: counted below */
-      }
+      const ans = await askBuild(where.current);
+      if (ans.where) where.current = ans.where;
+      const now: BuildPoint | null = ans.now;
+      const signedOut = ans.signedOut;
       busy = false;
       if (stop) return;
       if (signedOut) return again({ kind: "none" });
       if (now) {
         misses.current = 0;
-        if (!first.current) first.current = now;
+        if (!first.current) {
+          first.current = now;
+          // kept where the error screens can read it if the page later crashes, Shell and all
+          rememberPageBuild({ where: where.current ?? "machine", first: now });
+        }
       } else misses.current++;
       // nobody has answered yet: word it for where the page says it is (FrontFlag)
       const asked: Where = where.current ?? (document.documentElement.dataset.front ? "front" : "machine");
