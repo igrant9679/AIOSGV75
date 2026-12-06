@@ -28,6 +28,13 @@ const cases = [
   ["Continue my work on the Velocity deck", "fleet"],
   ["Start a Claude session on Legion7 in the levelup repo", "fleet"],
   ["What did Shakespeare write about love?", "chat"],
+  // windows that appear by themselves: the window recorder (rule 89)
+  ["What is opening these windows?", "fleet"],
+  ["Why do blank windows keep popping up?", "fleet"],
+  ["I keep seeing popups every minute", "fleet"],
+  ["Something opens empty windows by itself", "fleet"],
+  ["How do I open a window in Excel?", "chat"],
+  ["What are the best windows for a cold climate?", "chat"],
   // the content of chats and sessions
   ["What did I say about the Publisher trial cap?", "fleet"],
   ["Did we ever discuss pricing for Velocity?", "fleet"],

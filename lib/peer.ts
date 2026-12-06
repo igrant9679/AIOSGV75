@@ -331,6 +331,24 @@ async function routes(): Promise<Record<string, Handler>> {
       await logRemote({ ...entry, outcome: "accepted" });
       return { started: true };
     },
+    // The window recorder (rule 89): another of the owner's machines asks what this one's last recording found,
+    // or asks it to record now. The request names a number of seconds and nothing else: this machine runs its
+    // own script, which reads and changes nothing, so answering the fleet at all is enough. Logged like any
+    // request that starts something here.
+    "GET /peer/window-watch": async () => {
+      await gate();
+      return (await import("./windowWatch")).watchView();
+    },
+    "POST /peer/window-watch": async (_q, body, from) => {
+      await gate();
+      const { cleanSeconds } = await import("./windowWatchRules");
+      const seconds = cleanSeconds((body as { seconds?: unknown })?.seconds);
+      const entry = { id: `winwatch-${Date.now().toString(36)}`, dir: "in" as const, host: os.hostname(), hostLabel: cfg.label || os.hostname(), from: from || "unknown", kind: "check" as const, via: "lan" as const, what: `Record which windows appear for ${seconds} seconds` };
+      const r = (await import("./windowWatch")).startWatch(seconds, from || "another machine");
+      await logRemote({ ...entry, outcome: r.ok ? "accepted" : "refused", ...(r.ok ? {} : { reason: r.error }) });
+      if (!r.ok) throw Object.assign(new Error(`${cfg.label || os.hostname()}: ${r.error}`), { status: 409 });
+      return r.view;
+    },
     // meaning search for a machine without its own index (rule 67): passages of the shared vault, so nothing new leaves
     "GET /peer/semantic": async (q) => {
       await gate();

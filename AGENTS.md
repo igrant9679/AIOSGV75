@@ -57,6 +57,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `nousModels.ts` (cheapest Nous model for a Hermes run),
   `updateWaits.ts` + `versionRules.ts` (an update for a machine that is off waits for it; rule 88),
   `daemons.ts` + `daemonRules.ts` (Ollama and the Hermes dashboard started in a console with no window; rule 89),
+  `windowWatch.ts` + `windowWatchRules.ts` (Fleet -> Windows popping up?: scripts/window-watch.ps1 run on a machine; rule 89),
   `selfUpdate.ts` (Fleet -> Versions: build stamp, how far each machine is behind
   GitHub, wait-until-idle, the detached `scripts/self-update.ps1` / `.sh`),
   `machineLoad.ts` (CPU / memory / commit / GPU / biggest processes each minute,
@@ -1258,7 +1259,18 @@ pm: it works in Claude Code's
     nothing that runs is ended. scripts/window-watch.ps1 records new windows and program starts side by side
     and names such launchers: run it before reading code the next time something flashes on screen. Whether a
     screenshot shows THIS machine matters: the owner works on Raider18 with remote-desktop windows of other
-    machines open, and the box that started this was most likely Idris-2's. A daemon an older version
+    machines open, and the box that started this was most likely Idris-2's. The recorder is also in the app:
+    Fleet -> "Windows popping up?" (lib/windowWatch.ts, /api/window-watch, GET/POST /peer/window-watch) runs it
+    on this machine or asks another to run its own copy, so nobody needs a Claude session on a machine to
+    find out what opens windows there (that is how Idris-2 and Sabine-1 were checked the first night). A
+    request names a number of seconds and nothing else; the script reads and changes nothing, so a machine
+    that answers the fleet at all will run it, and logs it (kind "check"). The report (program names, the
+    first 110 characters of command lines, key-like strings blanked) stays in data/ on the machine that
+    made it, never the vault, and is the owner's alone: the route refuses a member or viewer even for a
+    read, because `roleAllows` lets every GET through. Nothing in a report is trusted on arrival
+    (`cleanReport`), and `verdict` never blames the programs that start with every console program
+    (conhost, backgroundTaskHost...): scripts/test-window-watch.mjs. The script is a direct child of the
+    server, so a restart ends it; `watchPhase` then says "didn't finish", never "running". A daemon an older version
     started is restarted ONCE at server start (`reconsole`, Ollama only: `helpers`): the listener on its port
     whose parent is gone or a node (`looksOldLaunch`; one started by Ollama's own app or from a terminal keeps
     its parent and is left alone), not the one data/daemon-console.json says we started the new way, and only

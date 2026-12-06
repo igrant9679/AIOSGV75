@@ -82,6 +82,7 @@ const OWNER_ONLY = [
   "/api/machine-backup",
   "/api/outputs",
   "/api/health",
+  "/api/window-watch",
   "/api/daemons",
   "/api/services",
   "/api/billing",

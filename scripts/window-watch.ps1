@@ -10,8 +10,11 @@
 # Windows Terminal windows for console programs that a background program with no console had started. Reading
 # code had not found them; recording windows and program starts side by side did, in five minutes.
 # Command lines are cut to 110 characters and anything that looks like a key is blanked.
+#
+# -Json <file> also writes what it found as JSON: Daedalus runs it that way for Fleet -> "Windows popping up?"
+# (lib/windowWatch.ts), on this machine or, asked by another of the owner's machines, on that one.
 # ---------------------------------------------------------------------------
-param([int]$Seconds = 300, [switch]$All)
+param([int]$Seconds = 300, [switch]$All, [string]$Json = "")
 
 Add-Type @"
 using System;
@@ -69,6 +72,7 @@ function Chain([int]$id) {
 $watcher = New-Object System.Management.ManagementEventWatcher("SELECT * FROM __InstanceCreationEvent WITHIN 0.1 WHERE TargetInstance ISA 'Win32_Process'")
 Register-ObjectEvent -InputObject $watcher -EventName EventArrived -SourceIdentifier DaedalusProcStart | Out-Null
 $watcher.Start()
+$began = Get-Date
 
 $seen = @{}
 foreach ($w in [DaedalusWinWatch]::Visible()) { $seen[($w -split "`t")[0]] = 1 }
@@ -142,4 +146,20 @@ if ($stuck.Count -gt 0) {
   Write-Output ""
   Write-Output "Launchers waiting behind a message box (the box may be hidden):"
   foreach ($s in $stuck) { Write-Output ("  since {0}: {1} | {2}" -f $s.CreationDate.ToString('HH:mm:ss'), (Chain ([int]$s.ProcessId)), (Short ([string]$s.CommandLine) 110)) }
+}
+
+if ($Json) {
+  $nearOf = { param($w) @($starts | Where-Object { $hosts -notcontains $_.name -and $_.t -ge $w.t.AddSeconds(-2.5) -and $_.t -le $w.t.AddSeconds(0.7) } | Select-Object -First 8 | ForEach-Object { @{ chain = (Chain $_.id); cmd = $_.cmd } }) }
+  $noted = @($windows | Where-Object { $terminal -contains $_.class -or $boxes -contains $_.class } | Select-Object -First 60 | ForEach-Object {
+      @{ at = $_.t.ToString('HH:mm:ss'); kind = $(if ($boxes -contains $_.class) { 'box' } else { 'terminal' }); title = $_.title; size = $_.size
+        owner = $(if ($names.ContainsKey($_.id)) { $names[$_.id][0] } else { '(gone)' }); started = @(& $nearOf $_) }
+    })
+  $others = @($windows | Where-Object { $terminal -notcontains $_.class -and $boxes -notcontains $_.class } | Group-Object { if ($names.ContainsKey($_.id)) { $names[$_.id][0] } else { '(gone)' } } | Sort-Object Count -Descending | Select-Object -First 20 | ForEach-Object { @{ name = $_.Name; count = $_.Count } })
+  $tally = @{}
+  foreach ($w in $consoleWindows) { foreach ($s in @(& $nearOf $w)) { $tally[$s.chain] = 1 + [int]$tally[$s.chain] } }
+  $blamed = @($tally.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 12 | ForEach-Object { @{ chain = $_.Key; count = $_.Value } })
+  $waiting = @($stuck | Select-Object -First 10 | ForEach-Object { @{ since = $_.CreationDate.ToString('HH:mm:ss'); chain = (Chain ([int]$_.ProcessId)); cmd = (Short ([string]$_.CommandLine) 110) } })
+  $result = @{ host = $env:COMPUTERNAME; began = $began.ToString('o'); seconds = $Seconds; windows = $windows.Count; programs = $starts.Count
+    terminals = $consoleWindows.Count; boxes = $boxWindows.Count; noted = $noted; others = $others; blamed = $blamed; waiting = $waiting }
+  [IO.File]::WriteAllText($Json, (ConvertTo-Json -InputObject $result -Depth 6), (New-Object Text.UTF8Encoding $false))
 }

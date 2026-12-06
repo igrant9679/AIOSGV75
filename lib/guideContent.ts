@@ -338,6 +338,8 @@ Every API LLM automatically gets: shared memory + vault RAG context, **native fu
 
 Daedalus starts Ollama by itself when it isn't running, out of sight. If blank windows flash up and vanish on a machine about once a minute, that machine's Ollama was started by an older version of Daedalus: updating it (Fleet → Versions) restarts Ollama the right way within a few minutes, as soon as no local model is in use. Health's Ollama line says which it is: "out of sight", or waiting for the local model to be free.
 
+**Windows popping up?** (Fleet) finds out what opens windows on any machine. Pick the machine and a length (one to ten minutes) and press **Record**. For that time Daedalus notes every window that appears there and, for terminal windows and message boxes, the programs that started at that moment and what started them; then it says it in a sentence ("2 terminal windows in 3 minutes: llama-server.exe, started by ollama.exe") with the detail underneath. Use the machine as usual meanwhile: a window has to appear to be seen. The recorder only looks. Nothing on the machine is changed, the result is kept on that machine, and only you (the owner) can run or read it. You can also ask the Hub or Talos "what is opening windows on Sabine-1?".
+
 Notes: local speed/quality depends on your hardware — 7–8B models run comfortably on 24 GB RAM. **LM Studio** works the same way (Custom, \`http://localhost:1234/v1\`, no key).
 
 **Codex — OpenAI's coding agent**
