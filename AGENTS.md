@@ -58,6 +58,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `updateWaits.ts` + `versionRules.ts` (an update for a machine that is off waits for it; rule 88),
   `daemons.ts` + `daemonRules.ts` (Ollama and the Hermes dashboard started in a console with no window; rule 89),
   `windowWatch.ts` + `windowWatchRules.ts` (Fleet -> Windows popping up?: scripts/window-watch.ps1 run on a machine; rule 89),
+  `versionWatchRules.ts` (what an open page says while its machine updates, and when it reloads; rule 90),
   `selfUpdate.ts` (Fleet -> Versions: build stamp, how far each machine is behind
   GitHub, wait-until-idle, the detached `scripts/self-update.ps1` / `.sh`),
   `machineLoad.ts` (CPU / memory / commit / GPU / biggest processes each minute,
@@ -1262,7 +1263,8 @@ pm: it works in Claude Code's
     machines open, and the box that started this was most likely Idris-2's. The recorder is also in the app:
     Fleet -> "Windows popping up?" (lib/windowWatch.ts, /api/window-watch, GET/POST /peer/window-watch) runs it
     on this machine or asks another to run its own copy, so nobody needs a Claude session on a machine to
-    find out what opens windows there (that is how Idris-2 and Sabine-1 were checked the first night). A
+    find out what opens windows there (that is how Idris-2 and Sabine-1 were checked the first night);
+    "Every machine that is on" (?all=1, all:true) asks them all at once, each answering for itself. A
     request names a number of seconds and nothing else; the script reads and changes nothing, so a machine
     that answers the fleet at all will run it, and logs it (kind "check"). The report (program names, the
     first 110 characters of command lines, key-like strings blanked) stays in data/ on the machine that
@@ -1291,6 +1293,22 @@ pm: it works in Claude Code's
     `launchLine` too. Proved by a real update of Raider18 from one commit back, not only a stand-in script:
     whoever changes how the update is launched must do the same, because a launcher that fails strands every
     machine on a version that cannot update itself (update.cmd by hand on each).
+90. **An open page outlives the build it came from, so it asks which build is running.** An update builds in
+    place while the server runs: for a few minutes the files the running server and its open pages still need
+    are replaced under them (server.log: "Failed to load chunk…", "client reference manifest… does not exist";
+    background duties whose code wasn't loaded yet fail the same way until the restart). Building into a side
+    folder and swapping it in does NOT work: Next writes the build folder's name into every route's server
+    code (`distDir:".next-new"` in 167 files, measured 2026-12-06), and a custom distDir makes each build
+    rewrite tsconfig.json and next-env.d.ts, which would leave every machine with local changes. So the page
+    copes instead: components/VersionWatch.tsx (in Shell, at a machine only: `.machine-only`, never on the web
+    front, whose pages are its own build) asks GET /api/build every 20 s (three small files: the running build
+    with its start time, the build on disk, the update script's report) and lib/versionWatchRules.ts (pure,
+    scripts/test-version-watch.mjs) decides: "updating" while the script is at work (a report older than 30
+    minutes is a dead script), "pending" when the build on disk isn't the one being served, "down" after two
+    missed answers, and "reload" when a NEW PROCESS serves a DIFFERENT build. The page then reloads by itself,
+    once per build (sessionStorage), never while someone is typing in a field (they get a Reload button), and
+    never judged from a build without a start time: that is the stamp on disk standing in, and it changes
+    before the restart. A new page that must survive an update needs nothing: the watcher is in the Shell.
 
 ## Dev cycle (production server auto-starts at login)
 

@@ -14,7 +14,10 @@ import type { Verdict, WatchReport } from "@/lib/windowWatchRules";
 
 type Machine = { host: string; label: string; online: boolean; self: boolean; windows: boolean };
 type View = { host: string; supported: boolean; phase: "idle" | "running" | "lost" | "done" | "failed"; startedAt?: number; seconds?: number; by?: string; finishedAt?: number; report?: WatchReport; error?: string; verdict?: Verdict };
-type Data = { machines?: Machine[]; view?: View; error?: string };
+type Data = { machines?: Machine[]; view?: View; views?: Record<string, View & { error?: string }>; error?: string };
+
+/** the Machine choice that means every Windows machine that is on */
+const ALL = "*";
 
 const field = "rounded-md border border-line bg-transparent px-2 py-1 font-mono text-[11px] text-ink outline-none";
 const LENGTHS = [
@@ -30,27 +33,30 @@ export default function WindowWatchPanel() {
   const [host, setHost] = useState("");
   const [seconds, setSeconds] = useState(180);
   const [view, setView] = useState<View | null>(null);
+  const [views, setViews] = useState<Record<string, View & { error?: string }>>({});
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
   const [, tick] = useState(0);
 
   const self = machines.find((m) => m.self);
+  const all = host === ALL;
   const target = host || self?.host || "";
-  const other = !!target && !!self && target !== self.host;
+  const other = !all && !!target && !!self && target !== self.host;
 
   const load = useCallback(async () => {
     try {
-      const j = (await (await fetch(`/api/window-watch${other ? `?host=${encodeURIComponent(target)}` : ""}`)).json()) as Data;
+      const j = (await (await fetch(`/api/window-watch${all ? "?all=1" : other ? `?host=${encodeURIComponent(target)}` : ""}`)).json()) as Data;
       if (j.machines) setMachines(j.machines);
-      setView(j.view ?? null);
-      setMsg(j.view ? null : (j.error ?? null));
+      if (all) setViews(j.views ?? {});
+      setView(all ? null : (j.view ?? null));
+      setMsg(j.view || j.views ? null : (j.error ?? null));
     } catch (e) {
       setMsg((e as Error).message);
     }
-  }, [other, target]);
+  }, [all, other, target]);
 
-  const running = view?.phase === "running";
+  const running = all ? Object.values(views).some((v) => v.phase === "running") : view?.phase === "running";
   useEffect(() => {
     void load();
     const t = setInterval(() => void load(), running ? 5_000 : 30_000);
@@ -67,8 +73,9 @@ export default function WindowWatchPanel() {
     setBusy(true);
     setMsg(null);
     try {
-      const j = (await (await fetch("/api/window-watch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "run", seconds, host: other ? target : undefined }) })).json()) as Data;
+      const j = (await (await fetch("/api/window-watch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "run", seconds, host: other ? target : undefined, all: all || undefined }) })).json()) as Data;
       if (j.view) setView(j.view);
+      if (j.views) setViews(j.views);
       if (j.error) setMsg(j.error);
     } catch (e) {
       setMsg((e as Error).message);
@@ -77,7 +84,10 @@ export default function WindowWatchPanel() {
   };
 
   const label = machines.find((m) => m.host === target)?.label ?? "this machine";
-  const left = running && view?.startedAt ? Math.max(0, Math.ceil((view.startedAt + (view.seconds ?? 180) * 1000 - Date.now()) / 1000)) : 0;
+  /** who asked: a machine is named by its computer name on arrival, shown by its label */
+  const asker = (b?: string) => (b && b !== "here" ? (machines.find((m) => m.host === b)?.label ?? b) : "");
+  const leftOf = (w?: View | null) => (w?.phase === "running" && w.startedAt ? Math.max(0, Math.ceil((w.startedAt + (w.seconds ?? 180) * 1000 - Date.now()) / 1000)) : 0);
+  const left = leftOf(view);
   const done = running && view?.startedAt ? Math.min(100, Math.round(((Date.now() - view.startedAt) / ((view.seconds ?? 180) * 1000)) * 100)) : 0;
   const v = view?.verdict;
   const r = view?.report;
@@ -92,6 +102,7 @@ export default function WindowWatchPanel() {
           <label className="flex flex-col gap-1 font-mono text-[10px]">
             Machine
             <select className={field} value={target} disabled={busy} onChange={(e) => (setView(null), setHost(e.target.value))}>
+              {machines.filter((m) => m.online && m.windows).length > 1 && <option value={ALL}>Every machine that is on</option>}
               {machines.map((m) => (
                 <option key={m.host} value={m.host} disabled={!m.online || !m.windows}>
                   {m.label}
@@ -119,10 +130,38 @@ export default function WindowWatchPanel() {
         {msg && <p className="rounded-lg border border-line px-3 py-2 text-[12px] text-ink">{msg}</p>}
         {view?.supported === false && <p className="font-mono text-[11px]">The recorder is a Windows script; {label} isn&apos;t Windows.</p>}
 
-        {running && (
+        {all && (
+          <ul className="flex flex-col divide-y divide-line rounded-xl border border-line">
+            {machines.map((m) => {
+              const w = views[m.host];
+              const state = !m.online ? "off" : !m.windows ? "not Windows" : !w ? "…" : w.error ? w.error : w.phase === "running" ? `Recording: ${clock(leftOf(w))} left` : w.phase === "done" && w.verdict ? w.verdict.headline : w.phase === "failed" ? `Failed: ${w.error ?? ""}` : w.phase === "lost" ? "Didn't finish: Daedalus was restarted there. Record again." : "Nothing recorded yet.";
+              const found = w?.phase === "done" && w.verdict?.level === "found";
+              const quiet = w?.phase === "done" && w.verdict?.level === "quiet";
+              return (
+                <li key={m.host} className="flex flex-wrap items-start gap-x-3 gap-y-1 px-3 py-2">
+                  <span className="flex min-w-[9rem] items-center gap-2 font-mono text-[11px] text-ink">
+                    {found || quiet || w?.phase === "running" ? <StatusOrb accent={found ? "amber" : quiet ? "lime" : "cyan"} pulsing={w?.phase === "running"} size={7} /> : <span className="inline-block h-[7px] w-[7px] rounded-full" style={{ background: "var(--color-line)" }} />} {m.label}
+                  </span>
+                  <span className="min-w-0 flex-1 basis-56 text-[12px] text-ink">
+                    {state}
+                    {found && w?.verdict?.causes[0] && <span className="block break-words text-ink-dim">{w.verdict.causes[0]}</span>}
+                    {w?.phase === "done" && <span className="block font-mono text-[10px] text-ink-faint">finished {ago(w.finishedAt ?? 0)} ago</span>}
+                  </span>
+                  {w?.phase === "done" && (
+                    <button type="button" onClick={() => (setView(null), setHost(m.host))} className="cursor-pointer font-mono text-[10px] text-ink-faint hover:text-ink">
+                      Detail
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {!all && running && (
           <div className="flex flex-col gap-1.5">
             <span className="flex items-center gap-2 font-mono text-[11px] text-ink">
-              <StatusOrb accent="cyan" pulsing size={7} /> Recording on {label}: {clock(left)} left{view?.by && view.by !== "here" ? ` (asked from ${view.by})` : ""}
+              <StatusOrb accent="cyan" pulsing size={7} /> Recording on {label}: {clock(left)} left{asker(view?.by) ? ` (asked from ${asker(view?.by)})` : ""}
             </span>
             <div className="h-1 w-full max-w-md overflow-hidden rounded-full" style={{ background: "var(--color-line)" }}>
               <div className="h-full rounded-full" style={{ width: `${done}%`, background: "var(--page-accent)" }} />
@@ -139,7 +178,7 @@ export default function WindowWatchPanel() {
               <StatusOrb accent={v.level === "quiet" ? "lime" : "amber"} size={7} /> {v.headline}
             </span>
             <span className="font-mono text-[10px] text-ink-faint">
-              {label} · finished {ago(view.finishedAt ?? 0)} ago · {r.programs} programs started meanwhile{view.by && view.by !== "here" ? ` · asked from ${view.by}` : ""}
+              {label} · finished {ago(view.finishedAt ?? 0)} ago · {r.programs} programs started meanwhile{asker(view.by) ? ` · asked from ${asker(view.by)}` : ""}
             </span>
             {v.lead && <p className="text-[12px]">{v.lead}</p>}
             {v.causes.length > 0 && (

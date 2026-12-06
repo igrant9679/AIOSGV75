@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+// Tests lib/versionWatchRules.ts: what an open page says while its machine updates, and when it reloads (rule 90).
+// Run: node --experimental-strip-types scripts/test-version-watch.mjs
+const here = path.dirname(fileURLToPath(import.meta.url));
+const { versionSay, mayReload, UPDATE_FRESH_MS } = await import(pathToFileURL(path.join(here, "..", "lib", "versionWatchRules.ts")).href);
+
+const T = 1_800_000_000_000;
+const oldBuild = { commit: "aaaaaaa", builtAt: T - 9_000_000, startedAt: T - 8_000_000 };
+const newBuild = { commit: "bbbbbbb", builtAt: T - 60_000, startedAt: T - 20_000 };
+const first = { running: oldBuild, disk: { commit: "aaaaaaa", builtAt: oldBuild.builtAt }, update: { state: "done", step: "Back up on aaaaaaa", at: T - 8_000_000 } };
+
+// an ordinary moment: nothing to say
+assert.deepEqual(versionSay(first, first, 0, T), { kind: "none" });
+assert.deepEqual(versionSay(null, first, 0, T), { kind: "none" }, "the first answer is only remembered");
+console.log("ok - nothing is said when nothing is happening");
+
+// the update script is at work
+const building = { ...first, update: { state: "running", step: "Building bbbbbbb", at: T - 30_000 } };
+const u = versionSay(first, building, 0, T);
+assert.equal(u.kind, "updating");
+assert.match(u.text, /^This machine is updating Daedalus \(Building bbbbbbb\)\./);
+assert.match(u.text, /reloads by itself/);
+// a report that says "running" from long ago is a script that died
+assert.equal(versionSay(first, { ...first, update: { state: "running", step: "Building", at: T - UPDATE_FRESH_MS - 1 } }, 0, T).kind, "none");
+console.log("ok - an update at work is said, a dead one is not");
+
+// built, not restarted yet (also: a build by hand)
+const built = { ...first, disk: { commit: "bbbbbbb", builtAt: newBuild.builtAt } };
+assert.equal(versionSay(first, built, 0, T).kind, "pending");
+// the same commit built again is still a different build on disk
+assert.equal(versionSay(first, { ...first, disk: { commit: "aaaaaaa", builtAt: T - 5 } }, 0, T).kind, "pending");
+console.log("ok - a build waiting for its restart is said");
+
+// the new version is up
+const up = { running: newBuild, disk: { commit: "bbbbbbb", builtAt: newBuild.builtAt }, update: { state: "done", step: "Back up on bbbbbbb", at: T - 10_000 } };
+const r = versionSay(first, up, 0, T);
+assert.equal(r.kind, "reload");
+assert.equal(r.key, `bbbbbbb:${newBuild.builtAt}`);
+// a restart on the SAME build needs no reload: the pages are the same
+assert.equal(versionSay(first, { ...first, running: { ...oldBuild, startedAt: T - 5_000 } }, 0, T).kind, "none");
+// no start time = the stamp on disk standing in for the running build: it changes before the restart, so it proves nothing
+assert.notEqual(versionSay({ running: { commit: "aaaaaaa", builtAt: 1 } }, { running: { commit: "bbbbbbb", builtAt: 2 } }, 0, T).kind, "reload");
+assert.notEqual(versionSay(first, { running: { commit: "bbbbbbb", builtAt: 2 } }, 0, T).kind, "reload");
+console.log("ok - reload only for a new process serving a different build");
+
+// no answer
+assert.equal(versionSay(first, null, 1, T).kind, "none", "one missed answer is a blip");
+assert.equal(versionSay(first, null, 2, T).kind, "down");
+assert.equal(versionSay(null, null, 5, T).kind, "down");
+console.log("ok - a machine that stops answering is said after two misses");
+
+// reloading by itself
+const quiet = { lastInputAt: 0, inField: false, reloadedFor: null, nowMs: T };
+assert.equal(mayReload(r, quiet), true);
+assert.equal(mayReload(r, { ...quiet, inField: true, lastInputAt: T - 60_000 }), false, "never under someone who is typing");
+assert.equal(mayReload(r, { ...quiet, inField: true, lastInputAt: T - 11 * 60_000 }), true, "a field left with text in it long ago does not hold the page for ever");
+assert.equal(mayReload(r, { ...quiet, reloadedFor: r.key }), false, "once for a build: never a loop");
+assert.equal(mayReload(r, { ...quiet, reloadedFor: "aaaaaaa:1" }), true);
+assert.equal(mayReload(u, quiet), false);
+console.log("ok - a page reloads once, and not while someone types");
+console.log("all passed");

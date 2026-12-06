@@ -21,6 +21,7 @@ import PermissionPrompts from "./hub/PermissionPrompts";
 import { FleetPauseBar } from "./hub/FleetPause";
 import FleetLookSync from "./FleetLookSync";
 import FrontFlag from "./FrontFlag";
+import VersionWatch from "./VersionWatch";
 import { ModuleGate } from "./useModules";
 import { PersonGate } from "./hub/PeoplePanel";
 
@@ -102,6 +103,7 @@ export default function Shell({ children }: { children: ReactNode }) {
         <PermissionPrompts />
         <FleetLookSync />
         <FrontFlag />
+        <VersionWatch />
       </MissionProvider>
     </MotionConfig>
   );

@@ -1,0 +1,63 @@
+/**
+ * A page open in a browser outlives the build it was loaded from (rule 90). While a machine builds an update
+ * in place, the files its running server and its open pages still need are replaced under them: a page that
+ * hasn't been opened yet may not open, and after the restart an old page asks for files that are gone.
+ * Each page therefore asks its machine which build is running (GET /api/build) and this file decides what to
+ * say and when to reload. Pure and client-safe: scripts/test-version-watch.mjs.
+ */
+
+export interface BuildPoint {
+  /** the build this machine's server process is serving; startedAt is when that process started */
+  running?: { commit?: string; builtAt?: number; startedAt?: number } | null;
+  /** the build on disk: differs from running between a build and the restart that follows it */
+  disk?: { commit?: string; builtAt?: number } | null;
+  /** the update script's own report (data/update-status.json) */
+  update?: { state?: string; step?: string; at?: number } | null;
+}
+
+export type VersionSay =
+  | { kind: "none" }
+  /** updating: the update script is at work; pending: built, not restarted; down: no answer */
+  | { kind: "updating" | "pending" | "down"; text: string }
+  /** a different build is being served than the one this page came from; key names it, so a page reloads once for it */
+  | { kind: "reload"; text: string; key: string };
+
+/** an update report older than this is a script that died, not an update */
+export const UPDATE_FRESH_MS = 30 * 60_000;
+/** one missed answer is a blip; this many in a row is said */
+export const MISSES_BEFORE_DOWN = 2;
+
+const buildKey = (p: BuildPoint | null): string => `${p?.running?.commit ?? ""}:${p?.running?.builtAt ?? 0}`;
+
+/**
+ * first: what this page saw when it loaded; now: the newest answer (null = no answer); misses: answers missed in a row.
+ */
+export function versionSay(first: BuildPoint | null, now: BuildPoint | null, misses: number, nowMs: number): VersionSay {
+  if (!now) {
+    if (misses < MISSES_BEFORE_DOWN) return { kind: "none" };
+    return { kind: "down", text: "Daedalus isn't answering on this machine. If it is restarting or updating, this page reloads by itself when it is back." };
+  }
+  // A new process serving a different build. Never judged from a build without a start time: that is the
+  // stamp on disk standing in for the running build, and it changes BEFORE the restart.
+  const a = first?.running;
+  const b = now.running;
+  if (a?.startedAt && b?.startedAt && a.startedAt !== b.startedAt && buildKey(first) !== buildKey(now)) {
+    return { kind: "reload", text: "A new version of Daedalus is running on this machine. Reload to use it.", key: buildKey(now) };
+  }
+  const u = now.update;
+  if (u?.state === "running" && nowMs - (u.at ?? 0) < UPDATE_FRESH_MS) {
+    return { kind: "updating", text: `This machine is updating Daedalus${u.step ? ` (${u.step})` : ""}. Pages you haven't opened yet may not open for a few minutes; this page reloads by itself when the new version is up.` };
+  }
+  if (now.disk?.builtAt && b?.builtAt && now.disk.builtAt !== b.builtAt) {
+    return { kind: "pending", text: "A newer build is waiting on this machine and starts when Daedalus next restarts. Until then some pages may not open; this page reloads by itself afterwards." };
+  }
+  return { kind: "none" };
+}
+
+/** Reload by itself? Not while the person is typing, and only once for a build. */
+export function mayReload(say: VersionSay, o: { lastInputAt: number; inField: boolean; reloadedFor: string | null; nowMs: number }): boolean {
+  if (say.kind !== "reload") return false;
+  if (o.reloadedFor === say.key) return false;
+  if (o.inField && o.nowMs - o.lastInputAt < 10 * 60_000) return false;
+  return true;
+}
