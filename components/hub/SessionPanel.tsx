@@ -721,7 +721,7 @@ function Composer({
                 : "That machine runs an older version that can't hold a message. Update it (Fleet → Versions)."
             }
           >
-            <input type="checkbox" checked={held} disabled={!whenFree.available} onChange={(e) => setHeld(e.target.checked)} /> when it&apos;s free
+            <input type="checkbox" checked={held} disabled={!whenFree.available} onChange={(e) => setHeld(e.target.checked)} />{" "}when it&apos;s free
             {whenFree.busy && !held ? " (it's busy)" : ""}
           </label>
         )}
@@ -790,7 +790,7 @@ function HandoffForm({ s, hub, onSent }: { s: SessionSummary; hub: HubSnapshot |
     <div className="flex flex-col gap-2 rounded-xl border border-line p-3 text-[11px] text-ink-dim">
       <p className="font-semibold text-ink">{m.local ? "Move this session to another machine" : `Bring this session here from ${m.label}`}</p>
       <p className="text-[10px] leading-4 text-ink-faint">
-        Copies the whole conversation into Claude Code on the {m.local ? "other" : "this"} machine, with folder paths changed to where the project lives there, so you
+        Copies the whole conversation into Claude Code on the {m.local ? "other" : "this"}{" "}machine, with folder paths changed to where the project lives there, so you
         can keep going with claude --resume. The project&apos;s files themselves aren&apos;t copied - the folder must already exist there (a clone, or the same
         OneDrive folder).
       </p>

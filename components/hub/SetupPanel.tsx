@@ -313,7 +313,7 @@ export default function SetupPanel() {
                 {differs.length > 0 && (
                   <>
                     <span className="font-mono" style={{ color: ACCENTS.amber.base }}>
-                      · {differs.length} differ from this machine&apos;s:
+                      · {differs.length}{" "}differ from this machine&apos;s:
                     </span>
                     {differs.slice(0, 10).map((s) => (
                       <Chip key={s} title={canChange ? `${m.label}'s ${s} isn't the same as this machine's. Click to replace it with this machine's copy (theirs is kept).` : lockTitle} onClick={canChange && here ? () => askCopy(m, s, true, here) : undefined}>

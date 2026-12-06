@@ -185,7 +185,7 @@ export default function HermesModelPanel() {
           <p className="text-[11px] text-ink-faint">
             Writes <code className="font-mono">{cfg.configPath}</code>, keeping its inline comments (unlike{" "}
             <code className="font-mono">hermes config set</code>). Backed up to{" "}
-            <code className="font-mono">.bak-mc</code> and verified against the CLI — a config Hermes can&apos;t read is
+            <code className="font-mono">.bak-mc</code>{" "}and verified against the CLI — a config Hermes can&apos;t read is
             rolled back automatically. Other machines have their own Hermes and are unaffected.
           </p>
         </div>

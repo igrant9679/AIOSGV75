@@ -1346,6 +1346,16 @@ pm: it works in Claude Code's
     schedules for a person must use one of those, not `listSchedules()`; code that RUNS them (the
     scheduler, the bridge's status note, the ops digest) runs on the master and reads its own list.
     Watchers are per machine in the same way and still shown as the local list.
+92. **A JSX text that runs over several lines and contains an entity loses the space in front of it.** Next
+    16.2's compiler drops the LEADING space of a JSX text when the text spans lines AND has an HTML entity in
+    it (`&apos;`, `&quot;`, `&amp;`…): `{n} request{s} carried out … doesn&apos;t⏎ match` renders
+    "requestscarried out". One line, or no entity, is fine; the trailing space is kept (measured with the
+    compiler itself, 2026-12-06: nine places in the app had run-together words, e.g. "Missionspage launcher"
+    on /schedule). `node scripts/check-jsx-space.mjs` finds every such text and `--fix` moves the space into
+    `{" "}`, which nothing drops. Run it with the tests before a commit that touches a .tsx file. It is
+    deliberately NOT part of `npm run build`: a build runs on every machine during an update, and a typo
+    must not be able to stop the fleet updating. When writing such a sentence, prefer one template string
+    in an expression, or `{" "}`.
 
 ## Dev cycle (production server auto-starts at login)
 

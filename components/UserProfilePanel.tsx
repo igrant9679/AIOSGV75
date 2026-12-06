@@ -94,7 +94,7 @@ export default function UserProfilePanel() {
       <div className="flex flex-col gap-3">
         <p className="text-xs text-ink-dim">
           A maintained &ldquo;who you are working with&rdquo; note, distilled from your chats, goals, tasks and journal.
-          It is injected into <strong>every</strong> agent&apos;s prompt, refreshes weekly on the cluster master, and is
+          It is injected into <strong>every</strong>{" "}agent&apos;s prompt, refreshes weekly on the cluster master, and is
           rewritten (not appended) each time. Edit{" "}
           <code className="font-mono text-[11px]">Agentic OS/User Profile.md</code> by hand to correct it — the next
           refresh merges your edit rather than discarding it.

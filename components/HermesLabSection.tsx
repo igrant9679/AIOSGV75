@@ -278,7 +278,7 @@ export default function HermesLabSection() {
                   <p className="text-sm text-ink-dim">Hermes isn&apos;t installed on this machine.</p>
                   <p className="max-w-lg font-mono text-[11px] leading-5 text-ink-faint">
                     The Control Room runs wherever Hermes is installed. To use it here, install the Nous Hermes Agent on this
-                    machine and set <span className="text-neon-amber">HERMES_BIN</span> in <span className="text-neon-amber">.env.local</span> —
+                    machine and set <span className="text-neon-amber">HERMES_BIN</span> in <span className="text-neon-amber">.env.local</span>{" "}—
                     then it starts here automatically. (This is about what&apos;s installed, not the machine&apos;s group role.)
                   </p>
                 </div>

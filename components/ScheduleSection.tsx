@@ -396,7 +396,7 @@ export default function ScheduleSection() {
             );
           })}
           <p className="pt-2 text-[11px] leading-5 text-ink-faint">
-            Create or edit schedules from the <span className="font-mono">Missions</span> page launcher (&quot;On a schedule&quot;); watchers from the Watchers panel there.
+            Create or edit schedules from the <span className="font-mono">Missions</span>{" "}page launcher (&quot;On a schedule&quot;); watchers from the Watchers panel there.
           </p>
         </div>
       </Panel>

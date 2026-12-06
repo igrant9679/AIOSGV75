@@ -89,7 +89,7 @@ export default function RemoteLogPanel() {
         </p>
         {view && view.unmatched > 0 && (
           <p className="rounded-lg border px-3 py-2 text-[11px] leading-4" style={{ borderColor: ACCENTS.rose.border, color: ACCENTS.rose.base }}>
-            {view.unmatched} request{view.unmatched === 1 ? "" : "s"} carried out here or on another machine came from a machine whose own log doesn&apos;t
+            {view.unmatched} request{view.unmatched === 1 ? "" : "s"}{" "}carried out here or on another machine came from a machine whose own log doesn&apos;t
             show sending {view.unmatched === 1 ? "it" : "them"}. If you didn&apos;t do this, check what can write to the vault&apos;s Cluster/requests folder.
           </p>
         )}
