@@ -147,3 +147,13 @@ export function supersededFailures(jobs: SettledJob[]): Set<string> {
   }
   return out;
 }
+
+/**
+ * Has the owner already answered this wait? A reply to that session sent AFTER it started waiting, and not failed,
+ * is on its way (in line, running, handed to its window) or has been taken: the card leaves at once instead of
+ * staying up until the session's next event, where a second tap would send the answer twice. A reply that failed
+ * brings the card back; a new question from the session is a new event, later than the reply, and shows.
+ */
+export function answeredSince(jobs: { mode: string; status: string; key?: string; createdAt?: number }[], key: string, since: number): boolean {
+  return jobs.some((j) => j.mode === "reply" && j.key === key && typeof j.createdAt === "number" && j.createdAt > since && j.status !== "error" && j.status !== "expired");
+}

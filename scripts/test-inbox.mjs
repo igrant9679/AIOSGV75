@@ -141,4 +141,20 @@ assert.notDeepEqual(encryptPush(text, ua.getPublicKey().toString("base64url"), a
   assert.equal(ids([J("a", { createdAt: undefined }), J("c", { createdAt: 3000, status: "done" })]), "", "no time, no judgement");
 }
 
+// a wait the owner has answered leaves at once; a failed reply brings it back
+{
+  const { answeredSince } = await import("../lib/inboxRules.ts");
+  const K = "claude:edde25fd-d2b3-46d6-9ec0-dd91ab0d1255";
+  const R = (x) => ({ mode: "reply", status: "queued", key: K, createdAt: 2000, ...x });
+  assert.equal(answeredSince([R()], K, 1000), true, "in line");
+  assert.equal(answeredSince([R({ status: "running" })], K, 1000), true);
+  assert.equal(answeredSince([R({ status: "done" })], K, 1000), true, "taken (or handed to its window)");
+  assert.equal(answeredSince([R({ status: "error" })], K, 1000), false, "a reply that failed answered nothing");
+  assert.equal(answeredSince([R({ status: "expired" })], K, 1000), false);
+  assert.equal(answeredSince([R({ createdAt: 500 })], K, 1000), false, "a reply from before it asked");
+  assert.equal(answeredSince([R({ key: "claude:another-session" })], K, 1000), false, "another session's reply");
+  assert.equal(answeredSince([R({ mode: "new" })], K, 1000), false, "only a reply");
+  assert.equal(answeredSince([], K, 1000), false);
+}
+
 console.log("inbox: all tests pass");

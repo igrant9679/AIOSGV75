@@ -902,6 +902,9 @@ pm: it works in Claude Code's
     on the event and the Board item). The Inbox used to offer its reply box for those too, and a typed answer sat
     in line until someone answered the card in the window, then arrived as a stray message. Now it shows no box
     and no choice buttons, and says the question is answered in the session's own window on that machine.
+    And a wait the owner has answered leaves the Board at once (`answeredSince`, lib/inboxRules.ts, tested): a
+    reply to that session, sent after it started waiting and not failed. Before, the card stayed until the
+    session's next event, and a second tap sent the answer twice. A failed reply brings the card back.
 
 69. **A question about one task must be able to find it, finished or not.** Asked on the Hub "Where can I see the last
     task's output? The one titled Daedalus Enhancements?" (2026-12-03), Daedalus couldn't answer: Auto sent it to Chat

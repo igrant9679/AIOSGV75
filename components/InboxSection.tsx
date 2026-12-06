@@ -78,6 +78,11 @@ function Waiting({ item, canAct, onDone }: { item: BoardItem; canAct: boolean; o
     onDone({ text: "Sent. The session carries on with your answer." });
   };
   const question = item.kind === "session" && Boolean(item.sessionKey) && !item.windowOnly;
+  // the choices its question offered: a reply that says exactly what the button says (rule 68). Drawn on their own
+  // rows above the box, two to a row when they are short, so a phone shows each whole.
+  const isChoice = (a: BoardAction) => a.path === "/api/hub/sessions" && a.body?.action === "reply" && a.body?.prompt === a.label;
+  const choices = (item.actions ?? []).filter(isChoice);
+  const others = (item.actions ?? []).filter((a) => !isChoice(a));
   return (
     <Card tone="amber">
       <div className="flex items-center gap-2 text-[11px]">
@@ -96,9 +101,25 @@ function Waiting({ item, canAct, onDone }: { item: BoardItem; canAct: boolean; o
           It stopped in the middle of its turn, so this one is answered in the session&apos;s own window{item.machine ? ` on ${item.machine}` : ""}. A message sent from here would only arrive afterwards.
         </p>
       )}
+      {choices.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {choices.map((a) => (
+            <button
+              key={a.label}
+              type="button"
+              disabled={!canAct || busy !== null}
+              onClick={() => void act(a)}
+              className={`min-h-[44px] cursor-pointer rounded-xl border px-3 py-2 text-left text-[14px] font-medium leading-snug transition-opacity disabled:cursor-default disabled:opacity-40 ${a.label.length > 18 ? "w-full" : "min-w-[45%] flex-1"}`}
+              style={{ borderColor: ACCENTS.lime.border, background: ACCENTS.lime.soft, color: ACCENTS.lime.base }}
+            >
+              {busy === a.label ? "Sending…" : a.label}
+            </button>
+          ))}
+        </div>
+      )}
       {question && canAct && (
         <div className="mt-3 flex flex-col gap-2">
-          <textarea value={reply} onChange={(e) => setReply(e.target.value)} rows={2} placeholder="Answer it here…" className="w-full resize-y rounded-xl border border-line bg-transparent px-3 py-2 text-[16px] text-ink outline-none focus:border-[var(--page-accent)]" />
+          <textarea value={reply} onChange={(e) => setReply(e.target.value)} rows={2} placeholder={choices.length ? "Or answer in your own words…" : "Answer it here…"} className="w-full resize-y rounded-xl border border-line bg-transparent px-3 py-2 text-[16px] text-ink outline-none focus:border-[var(--page-accent)]" />
           <div className="flex items-center gap-2">
             <Btn kind="primary" disabled={busy !== null || !reply.trim()} onClick={() => void send()}>
               {busy === "reply" ? "Sending…" : "Send answer"}
@@ -110,7 +131,7 @@ function Waiting({ item, canAct, onDone }: { item: BoardItem; canAct: boolean; o
         </div>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        {(item.actions ?? []).map((a) => (
+        {others.map((a) => (
           <Btn key={a.label} kind={a.style} small={question && a.label === "Dismiss"} disabled={!canAct || busy !== null} onClick={() => void act(a)}>
             {busy === a.label ? "…" : a.label}
           </Btn>

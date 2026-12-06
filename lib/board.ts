@@ -127,11 +127,15 @@ export async function buildBoard(): Promise<Board> {
     // ("Claude needs your permission to use Propose Branch") never reach the permission hook, and were lost (2026-12-02)
     const permHosts = new Set((snap.permissionPrompts ?? []).map((p: { host?: string }) => String(p.host ?? "").toLowerCase()));
     const ev = await fleetEvents();
+    // a wait the owner has just answered from here leaves at once (a mid-turn card can't be answered by a reply)
+    const { answeredSince } = await import("./inboxRules");
+    const sent: Any[] = await (await import("./sessionActions")).listJobs().catch(() => []);
     // a finished session's offered next step (never a wait): quiet, with the finished work; opens with it in the reply box
     for (const e of ev.suggestions ?? [])
       if (e.suggest)
         items.push({ id: `next:${e.id}`, kind: "session", kindLabel: "Suggested next", title: e.title, detail: e.suggest.prompt, state: "done", machine: e.hostLabel, engine: engineName(e.tool), at: e.ts, href: `/sessions?session=${encodeURIComponent(e.key)}&prompt=${encodeURIComponent(e.suggest.prompt)}`, actions: [{ label: "Dismiss", method: "POST", path: "/api/board", body: { action: "dismiss", ids: [`next:${e.id}`] } }] });
     for (const n of ev.needs) {
+      if (n.windowOnly !== true && answeredSince(sent, n.key, n.ts)) continue;
       if (n.reason !== "waiting" || (!n.ask && /permission/i.test(n.message) && permHosts.has(n.host.toLowerCase()))) continue;
       items.push({ id: `needs:${n.id}`, kind: "session", kindLabel: n.ask ? ASK_LABEL[n.ask] : "Session needs you", title: n.title, detail: n.message || undefined, state: "waiting", machine: n.hostLabel, engine: engineName(n.tool), at: n.ts, sessionKey: n.key, ...(n.windowOnly === true ? { windowOnly: true } : {}), href: n.ask === "check" && n.cwd ? `/workbench?folder=${encodeURIComponent(n.cwd)}&host=${encodeURIComponent(n.host)}&session=${encodeURIComponent(n.key)}` : `/projects?session=${encodeURIComponent(n.key)}`, actions: [...(n.ask === "check" ? [{ label: "Ask it to fix this", style: "primary" as const, method: "POST" as const, path: "/api/hub/sessions", body: { action: "reply", key: n.key, prompt: checkFixPrompt(n.message), access: "edit", fork: false, same: true, whenFree: true } }] : []), ...(n.ask && n.ask !== "check" && n.windowOnly !== true ? answerOptions(n.options) : []).map((o) => ({ label: o, style: "primary" as const, method: "POST" as const, path: "/api/hub/sessions", said: `Sent "${o}". The session carries on with your answer.`, body: { action: "reply", key: n.key, prompt: o, access: "edit", fork: false, same: true, whenFree: true } })), { label: "Dismiss", method: "POST", path: "/api/board", body: { action: "dismiss", ids: [`needs:${n.id}`] } }] });
     }
