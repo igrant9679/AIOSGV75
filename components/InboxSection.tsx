@@ -66,7 +66,7 @@ function Waiting({ item, canAct, onDone }: { item: BoardItem; canAct: boolean; o
     setBusy(a.label);
     const r = await post(a.path, a.body, a.method);
     setBusy(null);
-    onDone(r.error ? { text: `${a.label}: ${r.error}`, bad: true } : { text: r.warning ?? `${a.label}: done.`, bad: Boolean(r.warning) });
+    onDone(r.error ? { text: `${a.label}: ${r.error}`, bad: true } : { text: r.warning ?? a.said ?? `${a.label}: done.`, bad: Boolean(r.warning) });
   };
   const send = async () => {
     if (!item.sessionKey || !reply.trim()) return;

@@ -53,7 +53,7 @@ export async function dismissItems(ids: string[]): Promise<number> {
 }
 
 export type BoardState = "waiting" | "pending" | "running" | "done" | "failed";
-export interface BoardAction { label: string; style?: "primary" | "danger"; method: "POST" | "PATCH"; path: string; body: Record<string, unknown> }
+export interface BoardAction { label: string; style?: "primary" | "danger"; method: "POST" | "PATCH"; path: string; body: Record<string, unknown>; /** what to say once it worked, instead of "<label>: done." */ said?: string }
 export interface BoardItem {
   id: string;
   kind: "work" | "levelup" | "job" | "run" | "mission" | "approval" | "permission" | "card" | "session";
@@ -120,7 +120,7 @@ export async function buildBoard(): Promise<Board> {
   // (rule 68), or a Claude notification that isn't a permission prompt (those are listed above)
   try {
     const { fleetEvents } = await import("./fleetLive");
-    const { ASK_LABEL, checkFixPrompt } = await import("./needsYouRules");
+    const { ASK_LABEL, checkFixPrompt, answerOptions } = await import("./needsYouRules");
     // a permission notice is skipped only when its Allow/Deny prompt is listed above: the Claude app's own cards
     // ("Claude needs your permission to use Propose Branch") never reach the permission hook, and were lost (2026-12-02)
     const permHosts = new Set((snap.permissionPrompts ?? []).map((p: { host?: string }) => String(p.host ?? "").toLowerCase()));
@@ -131,7 +131,7 @@ export async function buildBoard(): Promise<Board> {
         items.push({ id: `next:${e.id}`, kind: "session", kindLabel: "Suggested next", title: e.title, detail: e.suggest.prompt, state: "done", machine: e.hostLabel, engine: engineName(e.tool), at: e.ts, href: `/sessions?session=${encodeURIComponent(e.key)}&prompt=${encodeURIComponent(e.suggest.prompt)}`, actions: [{ label: "Dismiss", method: "POST", path: "/api/board", body: { action: "dismiss", ids: [`next:${e.id}`] } }] });
     for (const n of ev.needs) {
       if (n.reason !== "waiting" || (!n.ask && /permission/i.test(n.message) && permHosts.has(n.host.toLowerCase()))) continue;
-      items.push({ id: `needs:${n.id}`, kind: "session", kindLabel: n.ask ? ASK_LABEL[n.ask] : "Session needs you", title: n.title, detail: n.message || undefined, state: "waiting", machine: n.hostLabel, engine: engineName(n.tool), at: n.ts, sessionKey: n.key, href: n.ask === "check" && n.cwd ? `/workbench?folder=${encodeURIComponent(n.cwd)}&host=${encodeURIComponent(n.host)}&session=${encodeURIComponent(n.key)}` : `/projects?session=${encodeURIComponent(n.key)}`, actions: [...(n.ask === "check" ? [{ label: "Ask it to fix this", style: "primary" as const, method: "POST" as const, path: "/api/hub/sessions", body: { action: "reply", key: n.key, prompt: checkFixPrompt(n.message), access: "edit", fork: false, same: true, whenFree: true } }] : []), { label: "Dismiss", method: "POST", path: "/api/board", body: { action: "dismiss", ids: [`needs:${n.id}`] } }] });
+      items.push({ id: `needs:${n.id}`, kind: "session", kindLabel: n.ask ? ASK_LABEL[n.ask] : "Session needs you", title: n.title, detail: n.message || undefined, state: "waiting", machine: n.hostLabel, engine: engineName(n.tool), at: n.ts, sessionKey: n.key, href: n.ask === "check" && n.cwd ? `/workbench?folder=${encodeURIComponent(n.cwd)}&host=${encodeURIComponent(n.host)}&session=${encodeURIComponent(n.key)}` : `/projects?session=${encodeURIComponent(n.key)}`, actions: [...(n.ask === "check" ? [{ label: "Ask it to fix this", style: "primary" as const, method: "POST" as const, path: "/api/hub/sessions", body: { action: "reply", key: n.key, prompt: checkFixPrompt(n.message), access: "edit", fork: false, same: true, whenFree: true } }] : []), ...(n.ask && n.ask !== "check" ? answerOptions(n.options) : []).map((o) => ({ label: o, style: "primary" as const, method: "POST" as const, path: "/api/hub/sessions", said: `Sent "${o}". The session carries on with your answer.`, body: { action: "reply", key: n.key, prompt: o, access: "edit", fork: false, same: true, whenFree: true } })), { label: "Dismiss", method: "POST", path: "/api/board", body: { action: "dismiss", ids: [`needs:${n.id}`] } }] });
     }
   } catch (e) {
     notes.push(`sessions waiting: ${(e as Error).message}`);
@@ -148,11 +148,18 @@ export async function buildBoard(): Promise<Board> {
     const { listJobs } = await import("./sessionActions");
     const jobs: Any[] = await listJobs();
     const workJobIds = new Set<string>();
+    // a failure a later job put right (the update that did reach the machine, the check that passes again) is not
+    // something that "didn't finish" any more; nor is a check in a project folder this machine no longer has
+    const { supersededFailures } = await import("./inboxRules");
+    const settled = supersededFailures(jobs);
+    const os = await import("os");
+    const folderGone = (j: Any) => j.mode === "check" && j.host === os.hostname() && typeof j.cwd === "string" && j.cwd.length > 3 && !fs.existsSync(j.cwd);
     for (const j of jobs) {
       if (["stop", "thread", "import", "export", "permission"].includes(j.mode)) continue;
       const age = Date.now() - (j.finishedAt ?? j.createdAt ?? 0);
       const state: BoardState | null = ["queued", "sent", "waiting"].includes(j.status) ? "pending" : j.status === "running" ? "running" : j.status === "done" ? (age < DAY ? "done" : null) : j.status === "error" || j.status === "expired" ? (age < DAY && !/^stopped\b/i.test(String(j.error ?? "")) ? "failed" : null) : null;
       if (!state || workJobIds.has(j.id)) continue;
+      if (state === "failed" && (settled.has(j.id) || folderGone(j))) continue;
       // a check that failed after a session's own turn is listed once, as that session waiting on you (rule 83)
       if (j.mode === "check" && state === "failed" && j.follows && items.some((i) => i.kind === "session" && i.sessionKey === j.follows && i.state === "waiting")) continue;
       const title = String(j.dispatch ? `${j.dispatch}: ` : "") + String(j.title ?? j.prompt ?? j.mode).replace(/\s+/g, " ").slice(0, 140) + (j.mode === "check" && j.project ? ` · ${j.project}` : "");

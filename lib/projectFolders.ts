@@ -3,6 +3,7 @@ import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
+import { dropChecks } from "./projectChecks";
 import { cleanEnv } from "./runners";
 
 /**
@@ -195,7 +196,11 @@ export async function purgeProject(nameIn: string, label: string): Promise<{ fol
   if (fs.existsSync(kept)) throw new Error(`Something on ${label} is still using ${kept}. Close it and try again.`);
   const s = read();
   await write({ ...s, removed: (s.removed ?? []).filter((f) => f.keptAt !== rec.keptAt) });
-  return { folder: rec.path, reply: `Deleted ${name} for good from ${label} (${kept}).` };
+  // its checks go with it, unless something else has that name now (then they are that project's, not ours to drop)
+  // or an older removed copy could still be put back there
+  const older = (s.removed ?? []).some((f) => f.keptAt !== rec.keptAt && samePath(f.path, rec.path));
+  const dropped = !older && !fs.existsSync(rec.path) ? await dropChecks(rec.path) : 0;
+  return { folder: rec.path, reply: `Deleted ${name} for good from ${label} (${kept}).${dropped ? ` Its ${dropped === 1 ? "check was" : `${dropped} checks were`} forgotten too.` : ""}` };
 }
 
 /** Put the newest removed project of that name back where it was. Refused when something else has that name now. */
@@ -255,6 +260,9 @@ export async function createProject(input: { name: string; repo?: string }, labe
   if (!inside(root, folder) || samePath(root, folder)) throw new Error("bad project name");
   if (fs.existsSync(folder)) throw new Error(`${label} already has ${folder}. Pick another name, or start a session in that project.`);
   await fsp.mkdir(root, { recursive: true });
+  // nothing is at that path, so checks recorded for it belong to an earlier project of the same name: a new one
+  // (above all a copy of someone's repository) starts with none, and the owner accepts its own (rule 21)
+  await dropChecks(folder);
 
   let how: string;
   if (repo) {

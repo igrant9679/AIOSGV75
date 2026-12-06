@@ -122,4 +122,23 @@ assert.throws(() => encryptPush("x", "AAAA", auth.toString("base64url")));
 // two messages never share a key
 assert.notDeepEqual(encryptPush(text, ua.getPublicKey().toString("base64url"), auth.toString("base64url")), body);
 
+// failures a later job put right leave the "didn't finish" list (2026-12-05: three old failed updates to one machine)
+{
+  const { supersededFailures } = await import("../lib/inboxRules.ts");
+  const J = (id, x) => ({ id, mode: "update", status: "error", host: "IDRIS2", createdAt: 1000, ...x });
+  const ids = (jobs) => [...supersededFailures(jobs)].sort().join(",");
+  assert.equal(ids([J("a"), J("b", { createdAt: 2000 }), J("c", { createdAt: 3000, status: "done" })]), "a,b", "a later update that worked settles the earlier failures");
+  assert.equal(ids([J("a", { createdAt: 5000 }), J("c", { createdAt: 3000, status: "done" })]), "", "a failure AFTER the last success still stands");
+  assert.equal(ids([J("a"), J("c", { createdAt: 3000, status: "done", host: "SABINE" })]), "", "another machine's update settles nothing here");
+  assert.equal(ids([J("a"), J("c", { createdAt: 3000, status: "running" })]), "", "an update still running hasn't worked yet");
+  assert.equal(ids([J("a", { status: "expired" }), J("c", { createdAt: 3000, status: "done" })]), "a", "an unanswered one counts as a failure too");
+  const C = (id, x) => ({ id, mode: "check", status: "error", exitCode: 1, host: "RAIDER", cwd: "C:" + String.fromCharCode(92) + "Projects" + String.fromCharCode(92) + "App", check: "test", createdAt: 1000, ...x });
+  assert.equal(ids([C("f"), C("p", { status: "done", exitCode: 0, createdAt: 2000, cwd: "c:/projects/app".split("/").join(String.fromCharCode(92)) + String.fromCharCode(92) })]), "f", "the same check passing later in the same folder, however the path is spelled");
+  assert.equal(ids([C("f"), C("p", { status: "done", exitCode: 0, createdAt: 2000, check: "lint" })]), "", "a different check passing settles nothing");
+  assert.equal(ids([C("f"), C("p", { status: "done", exitCode: 0, createdAt: 2000, cwd: "C:" + String.fromCharCode(92) + "Projects" + String.fromCharCode(92) + "Other" })]), "", "nor the same check in another folder");
+  assert.equal(ids([C("f"), C("p", { status: "error", exitCode: 1, createdAt: 2000 })]), "", "failing again settles nothing");
+  assert.equal(ids([{ id: "r", mode: "reply", status: "error", host: "RAIDER", createdAt: 1000 }, { id: "s", mode: "reply", status: "done", host: "RAIDER", createdAt: 2000 }]), "", "a failed reply is never put right by a different one");
+  assert.equal(ids([J("a", { createdAt: undefined }), J("c", { createdAt: 3000, status: "done" })]), "", "no time, no judgement");
+}
+
 console.log("inbox: all tests pass");

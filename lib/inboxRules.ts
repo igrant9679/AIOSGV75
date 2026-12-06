@@ -104,3 +104,46 @@ export function inWindow(hhmm: string, from: string, to: string): boolean {
   if (from === to) return false;
   return from < to ? hhmm >= from && hhmm < to : hhmm >= from || hhmm < to;
 }
+
+/** The few fields of a session job that say whether a later job put an earlier failure right. */
+export interface SettledJob {
+  id: string;
+  mode: string;
+  status: string;
+  host: string;
+  cwd?: string;
+  check?: string;
+  exitCode?: number;
+  createdAt?: number;
+}
+
+const TRAILING_SEP = /[\\/]+$/;
+const samePlace = (a?: string, b?: string) => !!a && !!b && a.replace(TRAILING_SEP, "").toLowerCase() === b.replace(TRAILING_SEP, "").toLowerCase();
+
+/**
+ * Failures the owner no longer has to look at, because a LATER job did what they failed to do: an update to a
+ * machine that a later update reached, and a check that the same check in the same folder later passed. The
+ * later success is on the list itself, so nothing is hidden: three "No answer came back" updates to Idris-2 sat
+ * under "didn't finish" for a day after the fourth had worked (2026-12-05). Only updates and checks: a failed
+ * reply or new session is never put right by a different one. Returns the ids of the failures.
+ */
+export function supersededFailures(jobs: SettledJob[]): Set<string> {
+  const out = new Set<string>();
+  const failed = (j: SettledJob) => j.status === "error" || j.status === "expired" || (j.mode === "check" && j.status === "done" && typeof j.exitCode === "number" && j.exitCode !== 0);
+  const worked = (j: SettledJob) => j.status === "done" && (j.mode !== "check" || j.exitCode === 0);
+  for (const f of jobs) {
+    if ((f.mode !== "update" && f.mode !== "check") || !failed(f) || typeof f.createdAt !== "number") continue;
+    const later = jobs.some(
+      (j) =>
+        j.id !== f.id &&
+        j.mode === f.mode &&
+        j.host === f.host &&
+        worked(j) &&
+        typeof j.createdAt === "number" &&
+        j.createdAt > f.createdAt! &&
+        (f.mode === "update" || (j.check === f.check && samePlace(j.cwd, f.cwd))),
+    );
+    if (later) out.add(f.id);
+  }
+  return out;
+}

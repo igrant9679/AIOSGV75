@@ -890,6 +890,14 @@ pm: it works in Claude Code's
     the thread with the prompt in the reply box (Composer `prefill`; also /sessions?session=<key>&prompt=), and the
     Board lists it as kind "session", state "done", kindLabel "Suggested next", id next:<event id>. Never make a
     suggestion count as waiting: that is what asksOwner decides.
+    A question that offered CHOICES can be answered in one tap (2026-12-05): a waiting event carries `options` when
+    the turn ended on the Claude app's wrap-up card, whose answer is simply the next message. Never for a card asked
+    mid-turn (AskUserQuestion, the branch and plan cards: a tool waiting for its own result, which a message can't
+    answer). The Board turns each into an action that sends exactly its words as a `whenFree` reply, so the Inbox,
+    the Board and the Claude app panel all show them. `answerOptions` (lib/needsYouRules.ts, tested) is run where
+    the event is made AND where the buttons are made, because events also arrive from other machines and through
+    the vault: plain one-line text, 60 characters at most (a longer choice is left out, never shortened: what the
+    button says is what is sent), no duplicates, none that reads like one of Daedalus's own buttons, six at most.
 
 69. **A question about one task must be able to find it, finished or not.** Asked on the Hub "Where can I see the last
     task's output? The one titled Daedalus Enhancements?" (2026-12-03), Daedalus couldn't answer: Auto sent it to Chat
@@ -1077,6 +1085,12 @@ pm: it works in Claude Code's
     folder that machine's own record says it moved into .removed, checked again by path (parent named .removed,
     name starting <name>-, not a link). A project still on the list is never deleted: it must be removed first,
     so deleting takes two deliberate steps and a confirmation that says it cannot be undone.
+    A project's accepted checks are for THAT project's contents. They were kept by path, so a project deleted for
+    good left its commands behind, and a new project given the same name (a copy of someone's repository, say)
+    would have had them run by themselves after a turn without anyone accepting them for it (2026-12-05, found
+    cleaning up a test). `dropChecks` (lib/projectChecks.ts): project-new forgets any checks recorded for the
+    path before making the folder, and project-purge forgets them unless something else has the name now or an
+    older removed copy could still be put back. Remove alone keeps them: Put back returns the same project.
 
 80. **The Workbench is one project on one page; it adds a view, not powers.** The owner wants assistants to build
     apps from a browser with no Claude app and no terminal (2026-12-05). /workbench?folder=&host=&session=
@@ -1184,6 +1198,12 @@ pm: it works in Claude Code's
     (`sameAsk`: a command's own text, any other tool's input minus its description; same session or folder) the
     hook is answered "allow" at once. Not verified here: delivery to a real phone (the built-in browser has
     notifications blocked; the owner switches it on and presses Send a test).
+    "Didn't finish" means still not done: `supersededFailures` (lib/inboxRules.ts, pure, tested) drops from the
+    Board, Inbox and brief a failed UPDATE that a later update to the same machine completed, and a failed CHECK
+    that the same check in the same folder later passed; the Board also drops a failed check whose project folder
+    this machine no longer has. Three "No answer came back" updates to Idris-2 had sat there for a day after the
+    fourth worked (2026-12-05). Only updates and checks: a failed reply is never put right by a different one.
+    The job itself is untouched (Flow and the job list still show it failed).
 
 87. **A result that travels through OneDrive may never arrive: ask the machine that has it.** A job sent through the
     vault (the LAN didn't answer at that moment) gets its progress and result as files OneDrive carries back. Idris-2's

@@ -154,4 +154,18 @@ t("a check that failed after a turn says what broke (2026-12-05: it showed only 
   assert.match(p, /find the cause and fix it/);
   assert.equal(ASK_LABEL.check, "Its check failed");
 });
+const { answerOptions } = await import("../lib/needsYouRules.ts");
+t("a question's choices become one-tap answers, said exactly as sent", () => {
+  assert.deepEqual(answerOptions(["Build Inbox", "Build Settings"]), ["Build Inbox", "Build Settings"]);
+  assert.deepEqual(answerOptions(["  Yes,   acfjvllc.com ", "Not decided yet"]), ["Yes, acfjvllc.com", "Not decided yet"], "tidied, not reworded");
+  assert.deepEqual(answerOptions(["Yes", "yes", "YES", "No"]), ["Yes", "No"], "no duplicates");
+  assert.deepEqual(answerOptions(["Dismiss", "Open", "Ask it to fix this", "Keep going"]), ["Keep going"], "never one that reads like Daedalus's own button");
+  assert.deepEqual(answerOptions(["x".repeat(61), "Short one"]), ["Short one"], "too long to read whole on a button: left out, never shortened");
+  assert.equal(answerOptions(["a", "b", "c", "d", "e", "f", "g", "h"]).length, 6);
+  assert.deepEqual(answerOptions(["ok", 5, null, { label: "x" }, "", "   "]), ["ok"], "only plain text");
+  assert.deepEqual(answerOptions(["two" + String.fromCharCode(10) + "lines"]), ["two lines"], "one line");
+  assert.deepEqual(answerOptions(["bell" + String.fromCharCode(7)]), [], "no control characters");
+  assert.deepEqual(answerOptions("Build Inbox"), []);
+  assert.deepEqual(answerOptions(undefined), []);
+});
 console.log(`${n} passed`);

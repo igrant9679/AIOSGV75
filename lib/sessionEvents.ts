@@ -9,7 +9,7 @@ import { sessionsSnapshot, cleanPromptText, textOf, type SessionSummary, type Se
 import { broadcastPeers } from "./peer";
 import { sendTelegram } from "./telegram";
 import { hookStatus, installHooks, removeHooks } from "./hooks";
-import { answeredByResult, askFromTool, asksOwner, ASK_LABEL, checkFailureText, suggestsNext, type AskReason, type NextStep, type ToolAsk } from "./needsYouRules";
+import { answeredByResult, answerOptions, askFromTool, asksOwner, ASK_LABEL, checkFailureText, suggestsNext, type AskReason, type NextStep, type ToolAsk } from "./needsYouRules";
 
 /**
  * Session events from Claude Code hooks and Codex's notify program
@@ -50,6 +50,12 @@ export interface SessionEvent {
   ask?: AskReason;
   /** finished: the next step the reply offered ("Want me to also update the docs?"), as a prompt to send; never a wait */
   suggest?: NextStep;
+  /**
+   * waiting: the choices the question offered, when the answer is simply the owner's next message (the Claude app's
+   * wrap-up card). Each becomes a one-tap answer on the Inbox and Board. Not set for a card asked MID-turn (a tool
+   * waiting for its own result): a message can't answer that one.
+   */
+  options?: string[];
 }
 
 export interface AlertSettings {
@@ -242,6 +248,7 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
   let stats: TurnStats | undefined;
   let ask: AskReason | undefined;
   let suggest: NextStep | null = null;
+  let options: string[] = [];
   const cwd = String(p.cwd ?? "");
 
   if (tool === "claude") {
@@ -274,9 +281,11 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
       if (asked) {
         kind = "waiting";
         ask = asked.reason;
-        const options = stats?.toolAsk === asked ? stats.toolAsk.options : [];
-        const opts = options.length ? ` (${options.join(" / ")})` : "";
+        const offered = stats?.toolAsk === asked ? stats.toolAsk.options : [];
+        const opts = offered.length ? ` (${offered.join(" / ")})` : "";
         message = asked.text + opts;
+        // the turn is over, so the answer is the next message: the choices can be tapped (rule 68)
+        if (stats?.toolAsk === asked && !answeredByResult(stats.toolAsk.tool)) options = answerOptions(offered);
       } else suggest = suggestsNext(message || (typeof p.last_assistant_message === "string" ? p.last_assistant_message : ""));
     } else if (ev === "SessionEnd") {
       kind = "ended";
@@ -311,6 +320,7 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
     toolCalls: stats?.toolCalls,
     ...(ask ? { ask } : {}),
     ...(suggest ? { suggest } : {}),
+    ...(options.length ? { options } : {}),
   };
   ev.long = kind === "finished" && (ev.turnMs ?? 0) >= settings.longMinutes * 60_000;
   await mutate((st) => {

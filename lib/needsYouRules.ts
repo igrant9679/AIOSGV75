@@ -199,6 +199,33 @@ export function suggestsNext(reply: string | null | undefined): NextStep | null 
 
 // ─── questions asked through a tool, not in the reply's words ───
 
+/** how many answer buttons a question may carry, and how long one may be */
+export const ANSWER_OPTIONS_MAX = 6;
+export const ANSWER_OPTION_CHARS = 60;
+const OWN_BUTTONS = new Set(["dismiss", "open", "ask it to fix this", "send answer"]);
+
+/**
+ * The choices a question offered, as buttons the owner can answer with in one tap (Inbox, Board). What the button
+ * says is EXACTLY what is sent to the session, so each must be short enough to read whole: a longer one is left
+ * out (the reply box is still there), never shortened. Events also arrive from other machines and through the
+ * vault, so this is run again where the buttons are made: only plain one-line strings, no duplicates, none that
+ * reads like one of Daedalus's own buttons, six at most. Pure: tested.
+ */
+export function answerOptions(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const x of raw) {
+    if (typeof x !== "string") continue;
+    const s = x.replace(/\s+/g, " ").trim();
+    if (!s || s.length > ANSWER_OPTION_CHARS || /[\u0000-\u001f\u007f]/.test(s)) continue;
+    const k = s.toLowerCase();
+    if (OWN_BUTTONS.has(k) || out.some((o) => o.toLowerCase() === k)) continue;
+    out.push(s);
+    if (out.length >= ANSWER_OPTIONS_MAX) break;
+  }
+  return out;
+}
+
 /** An ask carried by a tool call, with the answer buttons it offered. */
 export interface ToolAsk extends OwnerAsk {
   options: string[];

@@ -60,6 +60,29 @@ export async function findCheck(folder: string, name: string): Promise<ProjectCh
   return (await readChecks(folder)).find((c) => c.name === name);
 }
 
+/**
+ * Forget a folder's checks: the folder is gone (its project was deleted for good) or a NEW project is being made
+ * under that name. A check is accepted for one project's contents; a different project that later takes the same
+ * path (a clone of someone's repository, say) must not inherit a command that then runs by itself after a turn.
+ * Returns how many were dropped. Never throws: it must not stop the delete or the new project.
+ */
+export async function dropChecks(folder: string): Promise<number> {
+  try {
+    if (!folder || folder === "~") return 0;
+    const store = await load();
+    const key = folderKey(folder);
+    const had = store[key]?.length ?? 0;
+    if (!(key in store)) return 0;
+    delete store[key];
+    const tmp = `${FILE}.${process.pid}.tmp`;
+    await fsp.writeFile(tmp, JSON.stringify(store, null, 2), "utf8");
+    await fsp.rename(tmp, FILE);
+    return had;
+  } catch {
+    return 0;
+  }
+}
+
 /** Replace a folder's checks. Throws with a sentence a person can act on. */
 export async function saveChecks(folder: string, input: unknown): Promise<ProjectCheck[]> {
   if (!folder || folder === "~") throw new Error("Checks belong to a project folder, not the home folder.");
