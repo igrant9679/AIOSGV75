@@ -263,7 +263,7 @@ export default function VersionsPanel() {
             </button>
           </span>
           <span className="text-[10px] leading-4 text-ink-faint">
-            Lets your other machines update {product} on this one. An update only installs what is already on this install&apos;s own GitHub branch, waits until
+            Lets your other machines update {product}{" "}on this one. An update only installs what is already on this install&apos;s own GitHub branch, waits until
             nothing {product} started is running here{view.self.blockers.length ? ` (right now: ${view.self.blockers.join(", ")})` : ""}, and goes back to
             the previous version if the new one doesn&apos;t build. It also needs Replies from my other machines (Sharing, below) to be on.
           </span>
