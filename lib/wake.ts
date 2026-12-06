@@ -212,6 +212,69 @@ export async function wakeMachine(host: string, opts: { relayed?: boolean } = {}
       tried.push(`${n.label || n.host}: ${(e as Error).message.slice(0, 120)}`);
     }
   }
+  // nothing answered directly or through the web front (a machine away from home that isn't on the front, like
+  // Area51): leave the request in the vault, where a machine on its network picks it up (wakeRequestTick)
+  const asked = await askThroughVault(target.host, label).catch(() => false);
+  if (asked)
+    return {
+      ok: true,
+      by: label,
+      message: `No machine on ${target.label}'s network could be reached from ${label}${tried.length ? ` (${tried.join("; ")})` : ""}, so the request was left in the vault: a machine there that is on sends the wake signal once OneDrive has carried it, usually within a few minutes.`,
+    };
   return { ok: false, message: `${target.label} is on another network than ${label}, and no machine on its network answered${tried.length ? ` (${tried.join("; ")})` : " (none of them is on)"}.` };
+}
+
+// ─── a wake asked for through the vault (rule 94): names a machine only, like POST /peer/wake ───
+const REQUEST_TTL_MS = 20 * 60_000;
+async function requestsDir(): Promise<string> {
+  const { vaultInfo } = await import("./vault");
+  return path.join(vaultInfo().base, "Cluster", "wake-requests");
+}
+interface WakeRequest {
+  host: string;
+  by: string;
+  byLabel: string;
+  at: number;
+  sentBy?: string;
+  sentAt?: number;
+  message?: string;
+}
+
+async function askThroughVault(host: string, byLabel: string): Promise<boolean> {
+  const dir = await requestsDir();
+  await fs.promises.mkdir(dir, { recursive: true });
+  const req: WakeRequest = { host, by: os.hostname(), byLabel, at: Date.now() };
+  await fs.promises.writeFile(path.join(dir, `${host.replace(/[^\w.-]/g, "_")}.json`), JSON.stringify(req, null, 2));
+  return true;
+}
+
+/** Every machine, each minute: carry out a wake left in the vault for a machine on this one's network. */
+export async function wakeRequestTick(): Promise<void> {
+  const dir = await requestsDir().catch(() => "");
+  if (!dir) return;
+  const files = await fs.promises.readdir(dir).catch(() => [] as string[]);
+  for (const f of files.filter((x) => x.endsWith(".json"))) {
+    const p = path.join(dir, f);
+    let r: WakeRequest;
+    try {
+      r = JSON.parse(await fs.promises.readFile(p, "utf8"));
+    } catch {
+      continue;
+    }
+    if (Date.now() - (r.at || 0) > 24 * 60 * 60_000) {
+      await fs.promises.unlink(p).catch(() => {});
+      continue;
+    }
+    if (r.sentAt || Date.now() - (r.at || 0) > REQUEST_TTL_MS || typeof r.host !== "string" || !/^[\w.-]{1,64}$/.test(r.host)) continue;
+    const target = await knownMachine(r.host);
+    if (!target || target.online || !target.lanAddrs.length) continue;
+    const { networkOf } = await import("./netAddrs");
+    if (networkOf(target.lanAddrs) === "other") continue; // not this machine's network: one at home does it
+    const res = await wakeMachine(r.host, { relayed: true });
+    const label = (await (await import("./cluster")).readConfig()).label || os.hostname();
+    await fs.promises.writeFile(p, JSON.stringify({ ...r, sentBy: label, sentAt: Date.now(), message: res.message.slice(0, 300) } satisfies WakeRequest, null, 2)).catch(() => {});
+    const { logRemote } = await import("./remoteLog");
+    await logRemote({ id: `wake-${Date.now().toString(36)}`, dir: "in", host: os.hostname(), hostLabel: label, from: String(r.by || "unknown").slice(0, 64), kind: "wake", via: "vault", what: `Wake ${r.host}`, outcome: res.ok ? "accepted" : "refused", ...(res.ok ? {} : { reason: res.message.slice(0, 200) }) }).catch(() => {});
+  }
 }
 

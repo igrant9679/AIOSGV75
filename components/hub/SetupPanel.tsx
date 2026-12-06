@@ -59,7 +59,7 @@ interface SetupView {
 }
 
 type Pending =
-  | { kind: "change"; host: string; label: string; change: "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "ollama-update" | "model-add"; target: string; what: string }
+  | { kind: "change"; host: string; label: string; change: "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "ollama-update" | "model-add" | "model-test"; target: string; what: string }
   | { kind: "copy"; from: string; fromLabel: string; to: string; label: string; name: string; replace: boolean; what: string };
 
 const short = (id: string) => id.split("@")[0];
@@ -115,11 +115,13 @@ export default function SetupPanel() {
       /* keep the last view */
     }
   }, []);
+  // while a change is under way, follow it closely (a model test answers in seconds to minutes)
+  const underWay = !!view?.jobs.some((j) => j.status === "running" || j.status === "queued");
   useEffect(() => {
     load();
-    const t = setInterval(() => load(), 120_000);
+    const t = setInterval(() => load(), underWay ? 10_000 : 120_000);
     return () => clearInterval(t);
-  }, [load]);
+  }, [load, underWay]);
 
   const post = async (body: object) => {
     setBusy(true);
@@ -185,6 +187,8 @@ export default function SetupPanel() {
                 ? `Windows asks for administrator approval on ${pending.label}'s own screen: someone there has to press Yes within 5 minutes, or nothing changes.`
                 : pending.kind === "change" && pending.change === "model-add"
                   ? "It downloads from Ollama's library while the machine carries on as usual; Fleet → Setup shows how far it has got, and when it's done it is an agent you can pick."
+                  : pending.kind === "change" && pending.change === "model-test"
+                    ? "It asks the model one short question there and shows the answer and its speed under Recent changes. A model that isn't loaded can take a few minutes to load, and is unloaded again straight after."
                   : pending.kind === "change" && pending.change === "ollama-update"
                     ? "Ollama stops for a minute or two while its own installer runs (through Windows' package manager); its models are kept."
                     : "New Claude sessions there get the change; sessions already open keep what they started with."}
@@ -210,7 +214,9 @@ export default function SetupPanel() {
                 ? pending.replace
                   ? "Replace"
                   : "Copy"
-                : pending.change === "winsec-sac-off"
+                : pending.change === "model-test"
+                  ? "Test"
+                  : pending.change === "winsec-sac-off"
                   ? "Switch it off for good"
                   : pending.change === "winsec-allow"
                     ? "Allow"
@@ -356,7 +362,11 @@ export default function SetupPanel() {
                   <span className="font-mono text-ink-faint">Ollama running, no models</span>
                 ) : (
                   m.ollamaModels.map((o) => (
-                    <Chip key={o.name} title={`${o.name} · ${o.gb} GB on disk · in this machine's Ollama`}>
+                    <Chip
+                      key={o.name}
+                      title={`${o.name} · ${o.gb} GB on disk · in this machine's Ollama${canChange ? " · click to test it: one short question, timed" : ""}`}
+                      onClick={canChange ? () => ask(m, "model-test", o.name, `Test ${o.name}`) : undefined}
+                    >
                       {o.name} {o.gb ? `${o.gb} GB` : ""}
                     </Chip>
                   ))

@@ -613,7 +613,8 @@ async function checkCluster(): Promise<HealthCheck | null> {
   }
   const backups = c.nodes.filter((n) => n.role === "backup" && n.host !== c.master);
   const cover = backups.length ? ` Backup: ${backups.map((n) => n.label || n.host).join(", ")}.` : " No backup is set, so nothing takes over if it goes off.";
-  return { ...base, level: "ok", detail: `${others.length + 1} machines online; master is ${c.master}.${ready || cover}` };
+  const back = c.masterIsSelf ? await import("./masterWatch").then((x) => x.lastHandBack()).catch(() => null) : null;
+  return { ...base, level: "ok", detail: `${others.length + 1} machines online; master is ${c.master}.${ready || cover}${back ? ` ${back.text}` : ""}` };
 }
 
 async function checkSharing(): Promise<HealthCheck | null> {

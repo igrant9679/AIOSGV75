@@ -99,3 +99,85 @@ export function mirrorPlan(i: { role: string; isMaster: boolean; mirrorAt: numbe
   if (!i.isMaster) return "mirror";
   return i.mirrorAt > 0 && i.mirrorAt > i.adoptedAt ? "adopt" : "none";
 }
+
+// ─── handing schedule changes back to the primary (rule 95) ───
+/** the fields that say what a schedule IS (not when it last ran) */
+const DEFINING = ["id", "title", "prompt", "strategy", "agentIds", "synthesizerId", "freq", "time", "weekday", "deliver", "enabled"] as const;
+
+/** A short fingerprint of what a schedule is (FNV-1a over its defining fields). */
+export function scheduleHash(s: Record<string, unknown>): string {
+  const text = JSON.stringify(DEFINING.map((k) => s[k] ?? null));
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(36);
+}
+
+export function baseHashes(list: Record<string, unknown>[]): Record<string, string> {
+  return Object.fromEntries(list.filter((s) => typeof s.id === "string").map((s) => [String(s.id), scheduleHash(s)]));
+}
+
+export interface HandBack {
+  list: Record<string, unknown>[];
+  added: string[];
+  edited: string[];
+  removed: string[];
+  /** schedules whose timing changed: their next run must be worked out again */
+  retime: string[];
+}
+
+/**
+ * What the primary takes back from a backup that was master: schedules the backup added, changed or deleted since it
+ * took over (against `base`, its fingerprints at takeover). Anything the backup didn't touch stays as the primary has
+ * it; a later run on the backup is kept as the last run. Titles are returned for the owner's note.
+ */
+export function handBack(primary: Record<string, unknown>[], backup: Record<string, unknown>[], base: Record<string, string>): HandBack {
+  const out = primary.map((s) => ({ ...s }));
+  const byId = new Map(out.map((s) => [String(s.id), s]));
+  const r: HandBack = { list: out, added: [], edited: [], removed: [], retime: [] };
+  const seen = new Set<string>();
+  for (const b of backup) {
+    const id = String(b.id ?? "");
+    if (!id) continue;
+    seen.add(id);
+    const mine = byId.get(id);
+    const changed = base[id] === undefined ? true : scheduleHash(b) !== base[id];
+    if (!changed) {
+      // untouched there: only a later run carries over
+      if (mine && typeof b.lastRun === "number" && b.lastRun > ((mine.lastRun as number) ?? 0)) Object.assign(mine, { lastRun: b.lastRun, lastStatus: b.lastStatus });
+      continue;
+    }
+    const defining = Object.fromEntries(DEFINING.filter((k) => b[k] !== undefined).map((k) => [k, b[k]]));
+    if (!mine) {
+      const fresh = { ...b };
+      out.push(fresh);
+      byId.set(id, fresh);
+      r.added.push(String(b.title ?? id));
+      r.retime.push(id);
+      continue;
+    }
+    const timing = ["freq", "time", "weekday"].some((k) => JSON.stringify(mine[k] ?? null) !== JSON.stringify(b[k] ?? null));
+    Object.assign(mine, defining);
+    if (!("synthesizerId" in defining)) delete mine.synthesizerId;
+    if (!("weekday" in defining)) delete mine.weekday;
+    if (typeof b.lastRun === "number" && b.lastRun > ((mine.lastRun as number) ?? 0)) Object.assign(mine, { lastRun: b.lastRun, lastStatus: b.lastStatus });
+    r.edited.push(String(b.title ?? id));
+    if (timing) r.retime.push(id);
+  }
+  // deleted there: it was in the copy the backup took over, and isn't in its list now
+  for (const id of Object.keys(base)) {
+    if (seen.has(id) || !byId.has(id)) continue;
+    const i = out.findIndex((s) => String(s.id) === id);
+    r.removed.push(String(out[i].title ?? id));
+    out.splice(i, 1);
+  }
+  return r;
+}
+
+/** One line for the owner (Health, the log). */
+export function handBackText(r: Pick<HandBack, "added" | "edited" | "removed">, from: string): string {
+  const parts = [r.added.length && `added ${r.added.join(", ")}`, r.edited.length && `changed ${r.edited.join(", ")}`, r.removed.length && `deleted ${r.removed.join(", ")}`].filter(Boolean);
+  return parts.length ? `Took back from ${from} the schedule changes made while it was in charge: ${parts.join("; ")}.` : `Nothing to take back from ${from}: no schedule was changed while it was in charge.`;
+}

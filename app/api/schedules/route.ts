@@ -34,7 +34,11 @@ export async function GET(request: Request) {
     return Response.json({ digest: await opsDigest() });
   }
   const schedules = await listSchedules();
-  if (sp.get("local") === "1") return Response.json({ schedules });
+  if (sp.get("local") === "1") {
+    // rule 95: a backup that was in charge says so, so the primary can take back what changed
+    const takeover = await import("@/lib/masterWatch").then((m) => m.takeoverInfo()).catch(() => null);
+    return Response.json(takeover ? { schedules, takeover } : { schedules });
+  }
   const home = await scheduleHome().catch(() => ({ runsHere: true, master: null }));
   if (home.runsHere || !home.master) return Response.json({ schedules, home });
   return Response.json({ schedules, home, there: await schedulesThere(home.master.host) });

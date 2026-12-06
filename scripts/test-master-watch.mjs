@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 // lib/masterWatchRules.ts (rule 95). Run: node --experimental-strip-types scripts/test-master-watch.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { masterGap, isAnnouncer, gapText, backText, slotFile, mirrorPlan, NO_MASTER_ALERT_MS } = await import(pathToFileURL(path.join(here, "..", "lib", "masterWatchRules.ts")).href);
+const { masterGap, isAnnouncer, gapText, backText, slotFile, mirrorPlan, NO_MASTER_ALERT_MS, scheduleHash, baseHashes, handBack, handBackText } = await import(pathToFileURL(path.join(here, "..", "lib", "masterWatchRules.ts")).href);
 const { cleanRemoteSchedules } = await import(pathToFileURL(path.join(here, "..", "lib", "scheduleRules.ts")).href);
 
 const now = Date.UTC(2026, 11, 6, 20, 0);
@@ -68,3 +68,32 @@ assert.equal(full.synthesizerId, "gpt");
 assert.equal(full.createdAt, 7);
 assert.equal(full.secret, undefined);
 console.log("ok - the backup's copy runs exactly what the master runs");
+
+{
+  const a = { id: "a", title: "Librarian", prompt: "p", strategy: "single", agentIds: ["claude"], freq: "daily", time: "07:00", deliver: "vault", enabled: true, nextRun: 1, lastRun: 10 };
+  const b = { id: "b", title: "Ops", prompt: "q", strategy: "single", agentIds: ["claude"], freq: "daily", time: "08:00", deliver: "telegram", enabled: true, nextRun: 2 };
+  const c = { id: "c", title: "Monday", prompt: "r", strategy: "single", agentIds: ["claude"], freq: "weekly", weekday: 1, time: "09:00", deliver: "telegram", enabled: true, nextRun: 3 };
+  assert.equal(scheduleHash(a), scheduleHash({ ...a, lastRun: 99, nextRun: 5, lastStatus: "x", createdAt: 4 }), "runs don't change what a schedule is");
+  assert.notEqual(scheduleHash(a), scheduleHash({ ...a, enabled: false }));
+  const base = baseHashes([a, b, c]);
+  // on the backup: a ran later, b's time changed, c deleted, d added
+  const theirs = [{ ...a, lastRun: 50, lastStatus: "saved to vault", nextRun: 9 }, { ...b, time: "09:30", nextRun: 9 }, { id: "d", title: "New one", prompt: "s", strategy: "single", agentIds: [], freq: "hourly", time: "00:00", deliver: "vault", enabled: true, nextRun: 9 }];
+  const r = handBack([a, b, c], theirs, base);
+  assert.deepEqual(r.added, ["New one"]);
+  assert.deepEqual(r.edited, ["Ops"]);
+  assert.deepEqual(r.removed, ["Monday"]);
+  assert.deepEqual(r.retime.sort(), ["b", "d"]);
+  const got = Object.fromEntries(r.list.map((s) => [s.id, s]));
+  assert.equal(got.a.lastRun, 50, "a later run there is kept");
+  assert.equal(got.a.nextRun, 1, "untouched: the primary's own next run stays");
+  assert.equal(got.b.time, "09:30");
+  assert.equal(got.c, undefined);
+  assert.equal(handBack([a, b, c], [a, b, c], base).edited.length, 0);
+  // a schedule the primary had deleted itself is not brought back unless the backup changed it
+  assert.equal(handBack([a, b], [a, b, c], base).list.length, 2);
+  // the primary's own extra schedule (made before the takeover copy) is kept
+  assert.equal(handBack([a, b, c, { id: "e", title: "E" }], [a, b, c], base).list.length, 4);
+  assert.match(handBackText(r, "WINAI5"), /^Took back from WINAI5 .*added New one; changed Ops; deleted Monday\.$/);
+  assert.match(handBackText({ added: [], edited: [], removed: [] }, "WINAI5"), /^Nothing to take back/);
+  console.log("ok - the primary takes back what changed while the backup was in charge");
+}

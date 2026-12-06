@@ -1929,7 +1929,7 @@ export async function sessionJobsTick(minAgeMs = 10_000): Promise<void> {
         // for fifteen minutes after a crash). Stop it now instead of waiting out the 20-minute limit.
         const orphan = j.serverPid !== undefined && j.serverPid !== process.pid;
         // a model download (rule 93) takes as long as the line takes; it says how far it has got
-        const limit = j.mode === "setup" && (j.setupAction === "model-add" || j.setupAction === "ollama-update") ? 8 * 60 * 60_000 : runTimeoutMs() + 5 * 60_000;
+        const limit = j.mode === "setup" && (j.setupAction === "model-add" || j.setupAction === "ollama-update") ? 8 * 60 * 60_000 : j.mode === "setup" && j.setupAction === "model-test" ? 30 * 60_000 : runTimeoutMs() + 5 * 60_000;
         if (orphan || Date.now() - (j.startedAt ?? j.createdAt) > limit) {
           if (orphan && j.pid && j.mode !== "check") orphans.push({ pid: j.pid, tool: j.tool, startedAt: j.startedAt ?? j.createdAt });
           Object.assign(j, { status: "error", error: `Interrupted (${productName()} restarted while it ran${orphan ? "; its process was stopped" : ""}).`, finishedAt: Date.now(), pid: undefined });

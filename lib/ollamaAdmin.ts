@@ -327,3 +327,57 @@ export async function updateOllama(label: string): Promise<string> {
   const exes = await ollamaPaths();
   return `Ollama on ${label} still answers as ${after ?? before ?? "unknown"} after winget finished. winget said: ${said || "(nothing)"}. Running: ${exes.join(", ") || "no ollama.exe"}.${back}`;
 }
+
+// ─── Test this model (rule 93): one short question on the machine itself, timed ───
+export const TEST_PROMPT = "In two sentences: what is a lighthouse for, and why do ships still need one?";
+
+/** What the owner reads after a test (pure). Ollama's durations are nanoseconds. */
+export function testText(i: { model: string; label: string; totalMs: number; loadNs?: number; evalCount?: number; evalNs?: number; answer: string; unloaded: boolean; wasLoaded: boolean }): string {
+  const s = (ms: number) => (ms >= 10_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 100) / 10} s`);
+  const tps = i.evalCount && i.evalNs ? Math.round((i.evalCount / (i.evalNs / 1e9)) * 10) / 10 : 0;
+  const load = i.wasLoaded ? "it was already loaded" : i.loadNs ? `loading it took ${s(i.loadNs / 1e6)}` : "";
+  const speed = tps ? `${tps} tokens a second${tps < 5 ? " (slow: most of it runs on the processor)" : tps >= 25 ? " (fast)" : ""}` : "";
+  const answer = i.answer.replace(/<think>[\s\S]*?<\/think>/g, "").replace(/\s+/g, " ").trim();
+  const said = answer ? `It said: "${answer.length > 280 ? `${answer.slice(0, 277)}…` : answer}"` : "It gave an empty answer.";
+  return `${i.model} on ${i.label} answered in ${s(i.totalMs)}${[load, speed].filter(Boolean).length ? ` (${[load, speed].filter(Boolean).join("; ")})` : ""}. ${said}${i.unloaded ? " It was unloaded again to free the memory." : ""}`;
+}
+
+/** Ask the model one short question through Ollama's API here; no time limit (a big model can take minutes to load). */
+export async function testModel(model: string, label: string): Promise<string> {
+  if (!LIBRARY_MODEL_RE.test(model)) throw new Error("That isn't a model name from Ollama's library.");
+  if (!(await hasModel(model))) throw new Error(`${model} isn't in ${label}'s Ollama. Add it first.`);
+  const loadedNow = async () => {
+    try {
+      const r = await fetch(`${OLLAMA}/api/ps`, { signal: AbortSignal.timeout(10_000) });
+      return (((await r.json()) as { models?: { name?: string }[] }).models ?? []).map((m) => (m.name ?? "").toLowerCase());
+    } catch {
+      return [] as string[];
+    }
+  };
+  const want = (model.includes(":") ? model : `${model}:latest`).toLowerCase();
+  const wasLoaded = (await loadedNow()).includes(want);
+  const started = Date.now();
+  // a model nobody had loaded is unloaded straight after (keep_alive 0): a 36 GB model left in memory starves the machine
+  const body = JSON.stringify({ model, prompt: TEST_PROMPT, stream: false, options: { num_predict: 400 }, ...(wasLoaded ? {} : { keep_alive: 0 }) });
+  const j = await new Promise<{ response?: string; load_duration?: number; eval_count?: number; eval_duration?: number; error?: string }>((resolve, reject) => {
+    const u = new URL(`${OLLAMA}/api/generate`);
+    const req = http.request({ host: u.hostname, port: Number(u.port), path: u.pathname, method: "POST", headers: { "content-type": "application/json" } }, (res) => {
+      res.setEncoding("utf8");
+      let buf = "";
+      res.on("data", (c: string) => (buf += c));
+      res.on("end", () => {
+        try {
+          resolve(JSON.parse(buf));
+        } catch {
+          reject(new Error(`Ollama answered HTTP ${res.statusCode}: ${buf.slice(0, 200)}`));
+        }
+      });
+      res.on("error", reject);
+    });
+    req.setTimeout(0);
+    req.on("error", (e) => reject(new Error(`Ollama didn't answer: ${e.message}`)));
+    req.end(body);
+  });
+  if (j.error) throw new Error(`${model} on ${label}: ${j.error}`);
+  return testText({ model, label, totalMs: Date.now() - started, loadNs: j.load_duration, evalCount: j.eval_count, evalNs: j.eval_duration, answer: j.response ?? "", unloaded: !wasLoaded, wasLoaded });
+}

@@ -332,10 +332,10 @@ export async function allSetups(): Promise<MachineSetup[]> {
 // ─── changes (this machine only; another machine's request arrives as a job, lib/sessionActions.ts) ───
 
 /** "skill-install" carries a packed skill with it (lib/skillCopy.ts); the others name what to switch. */
-export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "project-new" | "project-remove" | "project-restore" | "project-purge" | "ollama-update" | "model-add";
-export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add"];
+export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "project-new" | "project-remove" | "project-restore" | "project-purge" | "ollama-update" | "model-add" | "model-test";
+export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test"];
 /** Setup changes that can take minutes (they wait for a CLI, or for someone to answer Windows' prompt there). */
-export const SLOW_SETUP_ACTIONS: SetupAction[] = ["hermes-update", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add"];
+export const SLOW_SETUP_ACTIONS: SetupAction[] = ["hermes-update", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test"];
 /** The project actions: done by their job in lib/sessionActions.ts with lib/projectFolders.ts, never by applySetupAction. */
 export const PROJECT_ACTIONS: SetupAction[] = ["project-new", "project-remove", "project-restore", "project-purge"];
 
@@ -360,7 +360,7 @@ export async function applySetupAction(action: SetupAction, target: string): Pro
     void publishSetup(true).catch(() => {});
     return reply;
   }
-  if (action === "ollama-update" || action === "model-add") {
+  if (action === "ollama-update" || action === "model-add" || action === "model-test") {
     // rule 93: Ollama's own installer (winget) / Ollama's own API; the request names "ollama" or a library model
     const a = await import("./ollamaAdmin");
     const label = (await readConfig().catch(() => null))?.label || os.hostname();
@@ -369,6 +369,7 @@ export async function applySetupAction(action: SetupAction, target: string): Pro
       return a.updateOllama(label);
     }
     if (!a.LIBRARY_MODEL_RE.test(target)) throw new Error("That isn't a model name from Ollama's library.");
+    if (action === "model-test") return a.testModel(target, label);
     return a.addModel(target, label);
   }
   if (action === "hermes-update") {

@@ -2,7 +2,7 @@ import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
-import { backText, gapText, isAnnouncer, masterGap, mirrorPlan, NO_MASTER_ALERT_MS, slotFile, type MasterGap } from "./masterWatchRules";
+import { backText, baseHashes, gapText, handBack, handBackText, isAnnouncer, masterGap, mirrorPlan, NO_MASTER_ALERT_MS, slotFile, type MasterGap } from "./masterWatchRules";
 
 /**
  * Rule 95: say when nothing is master, and let a backup take the master's schedules with it.
@@ -106,6 +106,8 @@ interface Mirror {
   from: string;
   at: number;
   adoptedAt?: number;
+  /** fingerprints of the schedules as taken over: what the primary compares against to take changes back */
+  base?: Record<string, string>;
   schedules: Record<string, unknown>[];
 }
 function readMirror(): Mirror | null {
@@ -131,6 +133,7 @@ export async function scheduleMirrorTick(isMaster: boolean): Promise<void> {
   const c = await import("./cluster");
   const cfg = await c.readConfig();
   if (!cfg.enabled) return;
+  if (isMaster && cfg.role !== "backup") return takeBackTick();
   const m = readMirror();
   const plan = mirrorPlan({ role: cfg.role, isMaster, mirrorAt: m?.at ?? 0, adoptedAt: m?.adoptedAt ?? 0 });
   if (plan === "mirror") {
@@ -158,7 +161,7 @@ export async function scheduleMirrorTick(isMaster: boolean): Promise<void> {
     const now = Date.now();
     const list: Record<string, unknown>[] = m.schedules.map((s) => ({ createdAt: now, ...s }));
     fs.writeFileSync(SCHEDULES(), JSON.stringify(list, null, 2));
-    fs.writeFileSync(MIRROR(), JSON.stringify({ ...m, adoptedAt: now }, null, 2));
+    fs.writeFileSync(MIRROR(), JSON.stringify({ ...m, adoptedAt: now, base: baseHashes(list) }, null, 2));
     console.log(`[mission-control] took over as master: running ${list.filter((s) => s.enabled === true).length} schedule(s) copied from ${m.from}`);
   }
 }
@@ -197,4 +200,70 @@ export async function pruneSlots(): Promise<void> {
     const st = await fsp.stat(p).catch(() => null);
     if (st && Date.now() - st.mtimeMs > 30 * 86_400_000) await fsp.unlink(p).catch(() => {});
   }
+}
+
+/** What a backup that took over says about it, for the primary (GET /api/schedules?local=1 carries it). */
+export function takeoverInfo(): { from: string; adoptedAt: number; base: Record<string, string> } | null {
+  const m = readMirror();
+  return m?.adoptedAt && m.base ? { from: m.from, adoptedAt: m.adoptedAt, base: m.base } : null;
+}
+
+// ─── the primary takes back what changed while a backup was in charge ───
+const HANDBACK = () => path.join(process.cwd(), "data", "schedules-handback.json");
+interface HandBackState {
+  /** per backup: the takeover already taken back */
+  seen: Record<string, number>;
+  last?: { from: string; at: number; text: string };
+}
+function readHandBack(): HandBackState {
+  try {
+    return JSON.parse(fs.readFileSync(HANDBACK(), "utf8")) as HandBackState;
+  } catch {
+    return { seen: {} };
+  }
+}
+let takeBackAt = 0;
+
+/** Master (not a backup), every 2 minutes: ask each backup that is on whether it was in charge, and take its changes. */
+async function takeBackTick(): Promise<void> {
+  if (Date.now() - takeBackAt < 2 * 60_000) return;
+  takeBackAt = Date.now();
+  const c = await import("./cluster");
+  const s = await c.clusterStatus();
+  if (s.master !== os.hostname()) return;
+  const backups = (s.nodes as { host: string; label?: string; online?: boolean; role?: string }[]).filter((n) => n.online && n.role === "backup" && n.host !== os.hostname());
+  if (!backups.length) return;
+  const { peerFetch } = await import("./peer");
+  const { cleanRemoteSchedules } = await import("./scheduleRules");
+  const { computeNextRun } = await import("./schedules");
+  for (const b of backups) {
+    const raw = await peerFetch<{ takeover?: { adoptedAt?: unknown; base?: unknown } }>(b.host, `/peer/talos-get?path=${encodeURIComponent("/api/schedules?local=1")}`, { timeoutMs: 15_000 }).catch(() => null);
+    const t = raw?.takeover;
+    const adoptedAt = typeof t?.adoptedAt === "number" ? t.adoptedAt : 0;
+    const state = readHandBack();
+    if (!adoptedAt || state.seen[b.host] === adoptedAt || !t?.base || typeof t.base !== "object") continue;
+    const base = Object.fromEntries(Object.entries(t.base as Record<string, unknown>).filter(([k, v]) => typeof v === "string" && k.length <= 60)) as Record<string, string>;
+    const theirs = cleanRemoteSchedules(raw, { full: true });
+    if (!theirs) continue;
+    let mine: Record<string, unknown>[] = [];
+    try {
+      mine = JSON.parse(fs.readFileSync(SCHEDULES(), "utf8"));
+    } catch {
+      /* none */
+    }
+    const r = handBack(Array.isArray(mine) ? mine : [], theirs, base);
+    const now = Date.now();
+    for (const x of r.list) if (r.retime.includes(String(x.id))) x.nextRun = computeNextRun(x as never, now);
+    fs.writeFileSync(SCHEDULES(), JSON.stringify(r.list, null, 2)); // also carries the backup's later runs
+    const label = b.label || b.host;
+    const text = handBackText(r, label);
+    fs.writeFileSync(HANDBACK(), JSON.stringify({ seen: { ...state.seen, [b.host]: adoptedAt }, last: { from: label, at: now, text } } satisfies HandBackState, null, 2));
+    console.log(`[mission-control] ${text}`);
+  }
+}
+
+/** For Health: the last hand-back, while it is recent (a day). */
+export function lastHandBack(): { from: string; at: number; text: string } | null {
+  const l = readHandBack().last;
+  return l && Date.now() - l.at < 86_400_000 ? l : null;
 }

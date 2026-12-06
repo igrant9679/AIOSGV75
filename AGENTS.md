@@ -1397,6 +1397,11 @@ pm: it works in Claude Code's
     quotes winget's last lines and names the running ollama.exe paths, so the cause shows from here. Those two jobs may run 8 hours
     (orphan / timeout limit) because a 36 GB download takes that long on a slow line. Restarting the server
     mid-pull orphans the job; adding the same model again resumes the download (Ollama keeps the parts).
+    **Test this model** (click a model chip; setup action "model-test", `testModel`): one short question through
+    Ollama's /api/generate on that machine (node:http, no time limit, job limit 30 min), answered with how long it
+    took, the load time, tokens a second and the answer (`testText`, pure). A model nobody had loaded is asked with
+    keep_alive 0 so it is unloaded straight after (a 36 GB model left loaded took Raider18's commit to 98%); one
+    already loaded is left as it was. While a change is under way, Fleet → Setup polls every 10 s.
     Tests: scripts/test-ollama-admin.mjs.
 94. **A machine that is off is woken by a machine on its network, from the cards it recorded while it was on.**
     A power cut (2026-12-06) left Legion7 (master, Work home, key primary, Telegram), Sabine-1, WINAI5 (the
@@ -1420,6 +1425,12 @@ pm: it works in Claude Code's
     the Watchdog task is a logon trigger); and the BIOS "Restore on AC power loss" line, which Windows can't read.
     Changing BIOS, Windows sign-in or a machine's role is the owner's: Daedalus only says what to change. Not
     verified here: waking a real machine (none had recorded cards yet when it was built).
+    Through the vault: Area51 is on another network and not connected to the web front, so no peer call reaches
+    the machines at home (and the front's key may not travel through the vault). When neither the LAN nor the
+    front reaches a machine on the target's network, wakeMachine leaves vault Cluster/wake-requests/<host>.json
+    {host, by, at} (a machine NAME only) and `wakeRequestTick` (every machine, each minute) carries it out on a
+    machine on the target's network: once (sentBy/sentAt/message written back), within 20 minutes, logged "in"
+    via "vault"; requests older than a day go.
 95. **When nothing is master the owner is told, and a backup takes the master's schedules with it.**
     The same power cut: Legion7 (master) was off about three hours and every machine still on was a
     workstation, so nothing ran schedules, notifications or Talos on Telegram, and nothing said so. lib/masterWatch.ts
@@ -1439,9 +1450,13 @@ pm: it works in Claude Code's
     once as data/schedules-own.json). Every schedule run claims its slot (the time it was due) in vault
     Cluster/schedule-runs/<id>--<slot>.json with flag "wx" (`claimSlot`), so a primary that comes back doesn't run
     a slot its backup ran: that schedule just says "ran on <machine> while this one was off". A vault that can't be
-    written never blocks a run; claims older than 30 days go. Limits: a schedule changed while the backup is
-    master stays on the backup (the primary keeps its own list when it returns); a backup sends Telegram with its
-    own bot settings. Which machine is the backup is the owner's choice (WINAI5 from 6 Dec 2026).
+    written never blocks a run; claims older than 30 days go. Limit: a backup sends Telegram with its own bot settings. Which machine is the backup is the owner's choice (WINAI5 from 6 Dec 2026).
+    Taking back: the takeover stores fingerprints of what it took over (`base`, `scheduleHash` over the defining
+    fields, not run times) and the backup's GET /api/schedules?local=1 carries `takeover` {from, adoptedAt, base}.
+    A master that isn't a backup asks each backup that is on, every 2 minutes (`takeBackTick`), and once per
+    takeover (data/schedules-handback.json `seen`) applies `handBack`: schedules the backup added, changed or
+    deleted since it took over; untouched ones keep the primary's own next run and gain the backup's later last
+    run; a changed time is worked out again. Health on the master says what was taken back for a day.
 
 ## Dev cycle (production server auto-starts at login)
 

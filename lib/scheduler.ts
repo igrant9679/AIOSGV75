@@ -121,6 +121,7 @@ export function startScheduler(): void {
   setInterval(() => void import("./masterWatch").then((m) => m.pruneSlots()).catch(() => {}), 24 * 60 * 60_000);
   setTimeout(() => void import("./wake").then((m) => m.wakeTick()).catch(() => {}), 45_000);
   setInterval(() => void import("./wake").then((m) => m.wakeTick()).catch(() => {}), 5 * 60_000);
+  setInterval(() => void import("./wake").then((m) => m.wakeRequestTick()).catch(() => {}), 60_000);
   // the daemons' logs (Ollama's above all) are cut back once they pass 30 MB (lib/daemons.ts)
   setTimeout(() => void import("./daemons").then((m) => m.trimDaemonLogs()).catch(() => {}), 3 * 60_000);
   setInterval(() => void import("./daemons").then((m) => m.trimDaemonLogs()).catch(() => {}), 60 * 60_000);
