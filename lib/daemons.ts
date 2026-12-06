@@ -1,4 +1,4 @@
-import { spawn } from "child_process";
+import { spawn, spawnSync } from "child_process";
 import net from "net";
 import fs from "fs";
 import path from "path";
@@ -95,10 +95,44 @@ export function checkPort(port: number, timeoutMs = 1200): Promise<boolean> {
   });
 }
 
-/** An absolute-path binary that doesn't exist → treat as not installed. */
+const found = new Map<string, { at: string | null; expires: number }>();
+
+/**
+ * The daemon's program as a file that exists, or null when it isn't installed. On Windows a bare name is looked
+ * up here (PATH, then Ollama's own install folder) and never left for Windows to find: `start` answers a miss
+ * with a "Windows cannot find 'ollama'" box on the owner's screen, where the old launch failed silently
+ * (2026-12-06, on a machine without Ollama, minutes after the launch changed). A yes is kept; a no for a minute.
+ */
+function resolveBin(bin: string): string | null {
+  if (bin.includes("\\") || bin.includes("/")) return fs.existsSync(bin) ? bin : null;
+  if (process.platform !== "win32") return bin; // bare command: assume it's on PATH; a miss is a silent ENOENT
+  const hit = found.get(bin);
+  if (hit && hit.expires > Date.now()) return hit.at;
+  let at: string | null = null;
+  if (/^[\w.-]+$/.test(bin)) {
+    try {
+      const r = spawnSync("where", [bin], { encoding: "utf8", windowsHide: true, timeout: 5_000 });
+      if (r.status === 0)
+        at =
+          String(r.stdout)
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .find((l) => /\.exe$/i.test(l) && fs.existsSync(l)) ?? null;
+    } catch {
+      /* not found */
+    }
+    if (!at && /^ollama(\.exe)?$/i.test(bin)) {
+      const own = path.join(process.env.LOCALAPPDATA ?? "", "Programs", "Ollama", "ollama.exe");
+      if (process.env.LOCALAPPDATA && fs.existsSync(own)) at = own;
+    }
+  }
+  found.set(bin, { at, expires: at ? Infinity : Date.now() + 60_000 });
+  return at;
+}
+
+/** A daemon whose program isn't on this machine is not installed: never started, not listed by Health. */
 function isInstalled(d: Daemon): boolean {
-  const looksLikePath = d.bin.includes("\\") || d.bin.includes("/");
-  return looksLikePath ? fs.existsSync(d.bin) : true; // bare command: assume it's on PATH
+  return resolveBin(d.bin) !== null;
 }
 
 /**
@@ -122,7 +156,9 @@ function launch(d: Daemon, args = d.args): void {
   // minute on every machine (2026-12-06, rule 89). cmd.exe is born with the windowless console (windowsHide),
   // `start /b` runs the daemon inside it with our log handles, and cmd exits. The daemon still outlives this
   // server: libuv's kill-on-close job lets a child's own children go (the same thing rule 29 guards against).
-  const line = process.platform === "win32" ? launchLine(d.bin, args) : null;
+  const bin = resolveBin(d.bin);
+  if (!bin) return; // not installed here: nothing to start, and nothing for Windows to complain about
+  const line = process.platform === "win32" ? launchLine(bin, args) : null;
   if (line) {
     const child = spawn("cmd.exe", ["/d", "/s", "/c", line], { stdio, windowsHide: true, windowsVerbatimArguments: true });
     child.on("error", () => {});
@@ -130,7 +166,7 @@ function launch(d: Daemon, args = d.args): void {
     void markConsole(d);
     return;
   }
-  const child = spawn(d.bin, args, { detached: true, stdio, windowsHide: true });
+  const child = spawn(bin, args, { detached: true, stdio, windowsHide: true });
   child.on("error", () => {}); // swallow ENOENT etc. — best-effort
   child.unref();
 }
@@ -245,6 +281,9 @@ async function loadedModels(d: Daemon): Promise<LoadedModel[] | null> {
  */
 async function reconsole(d: Daemon): Promise<void> {
   if (process.platform !== "win32" || !d.helpers) return;
+  // never stop one we couldn't start again the new way
+  const bin = resolveBin(d.bin);
+  if (!bin || !launchLine(bin, d.args)) return;
   let seen: { sig: string; at: number } | null = null;
   for (let i = 0; i < 180; i++) {
     const l = await listenerOf(d.port);

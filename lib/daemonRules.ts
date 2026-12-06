@@ -8,12 +8,16 @@ const CMD_UNSAFE = /["%^&|<>!\r\n]/;
 
 /**
  * The command line for `cmd.exe /d /s /c`, which starts the daemon inside cmd's own (windowless) console and
- * returns at once. Null when it can't be written safely: an empty or odd word, or a batch file (`start /b`
- * would leave a second cmd.exe behind it for good).
+ * returns at once. Null when it can't be written safely: an empty or odd word, a program that isn't a full
+ * path (the caller must have found the file first), or a batch file (`start /b` would leave a second cmd.exe
+ * behind it for good).
  */
 export function launchLine(bin: string, args: string[]): string | null {
   const words = [bin, ...args];
   if (!bin || words.some((w) => typeof w !== "string" || !w || CMD_UNSAFE.test(w))) return null;
+  // A full path only. Given a bare name, `start` searches for it, and when it finds nothing it puts a
+  // "Windows cannot find 'ollama'" box on the owner's screen (a machine without Ollama, 2026-12-06).
+  if (!/^[A-Za-z]:[\\/]/.test(bin)) return null;
   if (/\.(cmd|bat)$/i.test(bin)) return null;
   // /s strips the outer pair of quotes; the empty "" is start's window title, without which it would take the
   // quoted program for the title.

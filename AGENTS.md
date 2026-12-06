@@ -1246,7 +1246,12 @@ pm: it works in Claude Code's
     handles, cmd exits, and the daemon outlives the server because libuv's job lets a child's children go (rule
     29's other face). Its helpers share that console: three helper starts, no window (verified on Raider18).
     `launchLine` (lib/daemonRules.ts, pure, scripts/test-daemons.mjs) refuses to write a line holding anything
-    cmd.exe would read as its own, or a batch file; that launch goes the old way. A daemon an older version
+    cmd.exe would read as its own, a batch file, or a program that is not a FULL PATH; that launch goes the old
+    way. The full path matters: the first version passed the bare name "ollama", and on a machine without
+    Ollama `start` answered with a "Windows cannot find 'ollama'" box on the owner's screen, minutes after the
+    rollout, where the old launch had failed silently. `resolveBin` finds the file first (`where`, then
+    Ollama's own install folder); a daemon whose program isn't there is not installed: never started, and no
+    longer listed by Health as "installed but not answering". A daemon an older version
     started is restarted ONCE at server start (`reconsole`, Ollama only: `helpers`): the listener on its port
     whose parent is gone or a node (`looksOldLaunch`; one started by Ollama's own app or from a terminal keeps
     its parent and is left alone), not the one data/daemon-console.json says we started the new way, and only

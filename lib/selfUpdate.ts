@@ -316,7 +316,9 @@ export function launchUpdate(jobId: string, by: string): void {
   // by a real update of this machine). jobId matches ID_RE and safeBy is letters, digits, spaces, dots
   // and dashes; a script path cmd.exe could misread makes `launchLine` refuse, and the old way is used.
   const psArgs = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script, "-JobId", jobId, "-By", safeBy];
-  const line = win ? launchLine("powershell.exe", psArgs) : null;
+  // a full path that exists: `start` must never be left to search (it answers a miss with a box on screen)
+  const psExe = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  const line = win && fs.existsSync(psExe) ? launchLine(psExe, psArgs) : null;
   const child = !win
     ? spawn("bash", [script, jobId, safeBy], { cwd: REPO, detached: true, stdio: "ignore", env: cleanEnv() })
     : line

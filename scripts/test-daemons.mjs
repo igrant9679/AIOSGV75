@@ -9,22 +9,28 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const { launchLine, looksOldLaunch, quietEnough } = await import(pathToFileURL(path.join(here, "..", "lib", "daemonRules.ts")).href);
 
 // the command line: start's empty title, every word quoted, one outer pair for /s
-assert.equal(launchLine("ollama", ["serve"]), '"start "" /b "ollama" "serve""');
+const OLLAMA = "C:\\Users\\x\\AppData\\Local\\Programs\\Ollama\\ollama.exe";
+assert.equal(launchLine(OLLAMA, ["serve"]), '"start "" /b "C:\\Users\\x\\AppData\\Local\\Programs\\Ollama\\ollama.exe" "serve""');
+// never a bare name: `start` would search for it and put "Windows cannot find 'ollama'" on screen when it isn't there
+assert.equal(launchLine("ollama", ["serve"]), null);
+assert.equal(launchLine("ollama.exe", ["serve"]), null);
+assert.equal(launchLine("powershell.exe", ["-File", "C:\\x\\y.ps1"]), null);
+assert.equal(launchLine("bin\\ollama.exe", ["serve"]), null, "a relative path is a search too");
 assert.equal(launchLine("C:\\Users\\Some One\\AppData\\Local\\hermes\\bin\\hermes.exe", ["dashboard", "--skip-build", "--no-open"]), '"start "" /b "C:\\Users\\Some One\\AppData\\Local\\hermes\\bin\\hermes.exe" "dashboard" "--skip-build" "--no-open""');
 // anything cmd.exe would read as its own is not escaped: that launch goes the old way
 for (const bad of ['C:\\a"b\\x.exe', "C:\\100%\\x.exe", "C:\\a&b\\x.exe", "C:\\a^b\\x.exe", "x.exe|y", "x.exe>y", "x<y.exe", "x!y.exe", "x\ny.exe"]) assert.equal(launchLine(bad, ["serve"]), null, bad);
-assert.equal(launchLine("ollama", ["serve", "a&b"]), null, "an odd argument too");
-assert.equal(launchLine("ollama", ["serve", ""]), null, "an empty word");
+assert.equal(launchLine(OLLAMA, ["serve", "a&b"]), null, "an odd argument too");
+assert.equal(launchLine(OLLAMA, ["serve", ""]), null, "an empty word");
 assert.equal(launchLine("", ["serve"]), null);
 // a batch file would leave a second cmd.exe behind it
 assert.equal(launchLine("C:\\tools\\hermes.cmd", ["dashboard"]), null);
 assert.equal(launchLine("C:\\tools\\hermes.BAT", ["dashboard"]), null);
 // the update script goes the same way (lib/selfUpdate.ts): a name with a space stays one word
 assert.equal(
-  launchLine("powershell.exe", ["-NoProfile", "-File", "C:\\Users\\x\\Documents\\mission-control\\scripts\\self-update.ps1", "-JobId", "j-1a2b", "-By", "Mission Control"]),
-  '"start "" /b "powershell.exe" "-NoProfile" "-File" "C:\\Users\\x\\Documents\\mission-control\\scripts\\self-update.ps1" "-JobId" "j-1a2b" "-By" "Mission Control""',
+  launchLine("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", ["-NoProfile", "-File", "C:\\Users\\x\\Documents\\mission-control\\scripts\\self-update.ps1", "-JobId", "j-1a2b", "-By", "Mission Control"]),
+  '"start "" /b "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" "-NoProfile" "-File" "C:\\Users\\x\\Documents\\mission-control\\scripts\\self-update.ps1" "-JobId" "j-1a2b" "-By" "Mission Control""',
 );
-assert.equal(launchLine("powershell.exe", ["-File", "C:\\R&D\\mission-control\\scripts\\self-update.ps1"]), null, "a folder cmd.exe would misread: the old launch is used");
+assert.equal(launchLine("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", ["-File", "C:\\R&D\\mission-control\\scripts\\self-update.ps1"]), null, "a folder cmd.exe would misread: the old launch is used");
 console.log("ok - the launch line, and what it refuses to write");
 
 // which running daemon is one an older version started
