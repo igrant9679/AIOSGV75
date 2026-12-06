@@ -336,7 +336,7 @@ export function testText(i: { model: string; label: string; totalMs: number; loa
   const s = (ms: number) => (ms >= 10_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 100) / 10} s`);
   const tps = i.evalCount && i.evalNs ? Math.round((i.evalCount / (i.evalNs / 1e9)) * 10) / 10 : 0;
   const load = i.wasLoaded ? "it was already loaded" : i.loadNs ? `loading it took ${s(i.loadNs / 1e6)}` : "";
-  const speed = tps ? `${tps} tokens a second${tps < 5 ? " (slow: most of it runs on the processor)" : tps >= 25 ? " (fast)" : ""}` : "";
+  const speed = tps ? `${tps} tokens a second${tps < 5 ? ", slow: most of it runs on the processor" : tps >= 25 ? ", fast" : ""}` : "";
   const answer = i.answer.replace(/<think>[\s\S]*?<\/think>/g, "").replace(/\s+/g, " ").trim();
   const said = answer ? `It said: "${answer.length > 280 ? `${answer.slice(0, 277)}…` : answer}"` : "It gave an empty answer.";
   return `${i.model} on ${i.label} answered in ${s(i.totalMs)}${[load, speed].filter(Boolean).length ? ` (${[load, speed].filter(Boolean).join("; ")})` : ""}. ${said}${i.unloaded ? " It was unloaded again to free the memory." : ""}`;
