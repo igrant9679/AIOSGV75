@@ -500,6 +500,8 @@ export async function clusterStatus() {
     master,
     masterIsSelf: master === nodeId(),
     leaseExpiresAt: lease?.expiresAt ?? 0,
+    /** who held the lease last, even when it has run out (rule 95: "nothing is master since …") */
+    leaseHolder: lease?.holder ?? null,
     vaultOk: await vaultAvailable(),
     nodes,
   };

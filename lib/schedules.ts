@@ -232,13 +232,20 @@ export async function checkDueSchedules(): Promise<void> {
   const schedules = await load();
   const now = Date.now();
   let changed = false;
-  const due: Schedule[] = [];
+  const due: { s: Schedule; slot: number }[] = [];
   for (const s of schedules) {
     if (!s.enabled || s.nextRun > now || inFlight.has(s.id)) continue;
+    const slot = s.nextRun;
     s.nextRun = computeNextRun(s, now); // advance first so a slow run can't double-fire
     changed = true;
-    due.push(s);
+    due.push({ s, slot });
   }
   if (changed) await save(schedules);
-  for (const s of due) void executeSchedule(s);
+  // rule 95: a slot a backup already ran while this machine was off isn't run again
+  const { claimSlot } = await import("./masterWatch");
+  for (const { s, slot } of due) {
+    const claim = await claimSlot(s.id, slot, s.title).catch(() => ({ ok: true as boolean, by: undefined as string | undefined }));
+    if (claim.ok) void executeSchedule(s);
+    else await patchSchedule(s.id, { lastRun: Date.now(), lastStatus: `ran on ${claim.by ?? "another machine"} while this one was off` });
+  }
 }

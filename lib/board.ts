@@ -56,7 +56,7 @@ export type BoardState = "waiting" | "pending" | "running" | "done" | "failed";
 export interface BoardAction { label: string; style?: "primary" | "danger"; method: "POST" | "PATCH"; path: string; body: Record<string, unknown>; /** what to say once it worked, instead of "<label>: done." */ said?: string }
 export interface BoardItem {
   id: string;
-  kind: "work" | "levelup" | "job" | "run" | "mission" | "approval" | "permission" | "card" | "session";
+  kind: "work" | "levelup" | "job" | "run" | "mission" | "approval" | "permission" | "card" | "session" | "fleet";
   kindLabel: string;
   title: string;
   detail?: string;
@@ -106,6 +106,14 @@ export async function buildBoard(): Promise<Board> {
       items.push({ id: `work:${t.id}`, kind: t.source === "levelup" ? "levelup" : "work", kindLabel: t.source === "levelup" ? "LevelUp hand-off" : "Work task", title: t.title, detail: `${t.who} finished: review the result${t.source === "levelup" ? " (accept or send back in LevelUp, or here)" : ""}.`, state: "waiting", machine: machineOf(t.who), engine: engineOf(t.who), area: t.area, href: "/work", actions: [{ label: "Accept", style: "primary", method: "POST", path: "/api/work", body: { action: "update", id: t.id, status: "done" } }, workDismiss(t.id)] });
     for (const t of w.doing ?? []) items.push({ id: `work:${t.id}`, kind: t.source === "levelup" ? "levelup" : "work", kindLabel: t.source === "levelup" ? "LevelUp hand-off" : "Work task", title: t.title, detail: t.repo && t.repo !== "levelup" ? t.repo : undefined, state: "running", machine: machineOf(t.who), engine: engineOf(t.who), area: t.area, href: "/work" });
     for (const t of w.fleetReady ?? []) items.push({ id: `work:${t.id}`, kind: "work", kindLabel: "Work task", title: t.title, detail: `${t.repo} · assigned, not started`, state: "pending", machine: machineOf(t.who), engine: engineOf(t.who), area: t.area, href: "/work", actions: [{ label: "Start", style: "primary", method: "POST", path: "/api/work", body: { action: "start", id: t.id } }, workDismiss(t.id)] });
+  }
+
+  // rule 95: nothing is master, so schedules, notifications and Telegram are stopped
+  const gap = await import("./masterWatch").then((m) => m.currentGap()).catch(() => null);
+  if (gap) {
+    const { gapText } = await import("./masterWatchRules");
+    const t = gapText(gap);
+    items.push({ id: `fleet:no-master:${gap.since}`, kind: "fleet", kindLabel: "Fleet", title: t.title, detail: t.body, state: "waiting", href: "/fleet", at: gap.since || undefined });
   }
 
   for (const a of snap.approvals ?? [])

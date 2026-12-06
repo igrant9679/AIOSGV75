@@ -62,6 +62,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `scheduleHome.ts` + `scheduleRules.ts` (schedules run on the master: every other machine shows and changes the master's list; rule 91),
   `ollamaAdmin.ts` (Fleet -> Setup -> Local AI: add a model from Ollama's library, update Ollama through winget; rule 93),
   `wake.ts` + `wakeRules.ts` (Fleet -> Wake & power cuts: each machine's network cards in its heartbeat, the magic packet; rule 94),
+  `masterWatch.ts` + `masterWatchRules.ts` (nothing is master: tell the owner; the backup's copy of the master's schedules; slot claims; rule 95),
   `selfUpdate.ts` (Fleet -> Versions: build stamp, how far each machine is behind
   GitHub, wait-until-idle, the detached `scripts/self-update.ps1` / `.sh`),
   `machineLoad.ts` (CPU / memory / commit / GPU / biggest processes each minute,
@@ -1419,6 +1420,27 @@ pm: it works in Claude Code's
     the Watchdog task is a logon trigger); and the BIOS "Restore on AC power loss" line, which Windows can't read.
     Changing BIOS, Windows sign-in or a machine's role is the owner's: Daedalus only says what to change. Not
     verified here: waking a real machine (none had recorded cards yet when it was built).
+95. **When nothing is master the owner is told, and a backup takes the master's schedules with it.**
+    The same power cut: Legion7 (master) was off about three hours and every machine still on was a
+    workstation, so nothing ran schedules, notifications or Talos on Telegram, and nothing said so. lib/masterWatch.ts
+    (pure rules in lib/masterWatchRules.ts, scripts/test-master-watch.mjs): `masterWatchTick` runs every minute on
+    every machine (scheduler instance). `masterGap` is judged from clusterStatus (which now carries `leaseHolder`,
+    the last holder even after its lease ran out) and never by a machine whose own OneDrive has stopped or while
+    the web front hears a master. Vault Cluster/no-master.json keeps the gap {since, holder, alertedAt, alertedBy,
+    resolvedAt}; after NO_MASTER_ALERT_MS (10 min, longer than a backup takes to step in) ONE machine, the first
+    that is on by computer name (`isAnnouncer`), sends a phone notification (sendPush, tag "no-master") and a
+    Telegram message from its own settings, and says so again once a master is back. Health "Machine group" names
+    since when, who had it and which backup should be taking over (and, while all is well, which machine is the
+    backup or that none is); the Board shows a "Fleet" item. A backup that isn't master copies the master's list
+    every 5 minutes (data/schedules-mirror.json, via /peer/talos-get of /api/schedules?local=1, cleaned by
+    `cleanRemoteSchedules(raw, {full: true})`: the full prompt, synthesizerId, createdAt); the tick that finds it
+    master puts the copy in place as data/schedules.json once per takeover (`mirrorPlan`; its own list is kept
+    once as data/schedules-own.json). Every schedule run claims its slot (the time it was due) in vault
+    Cluster/schedule-runs/<id>--<slot>.json with flag "wx" (`claimSlot`), so a primary that comes back doesn't run
+    a slot its backup ran: that schedule just says "ran on <machine> while this one was off". A vault that can't be
+    written never blocks a run; claims older than 30 days go. Limits: a schedule changed while the backup is
+    master stays on the backup (the primary keeps its own list when it returns); a backup sends Telegram with its
+    own bot settings. Which machine is the backup is the owner's choice (WINAI5 from 6 Dec 2026).
 
 ## Dev cycle (production server auto-starts at login)
 

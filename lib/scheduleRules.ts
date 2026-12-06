@@ -96,7 +96,7 @@ export function lastRunText(s: Pick<RunState, "lastRun" | "lastStatus">, now: nu
 }
 
 /** The fields of a schedule another machine may be shown or sent; anything else in an answer is dropped. */
-export function cleanRemoteSchedules(raw: unknown): Record<string, unknown>[] | null {
+export function cleanRemoteSchedules(raw: unknown, opts: { full?: boolean } = {}): Record<string, unknown>[] | null {
   const list = raw && typeof raw === "object" && Array.isArray((raw as { schedules?: unknown }).schedules) ? (raw as { schedules: unknown[] }).schedules : null;
   if (!list) return null;
   const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
@@ -107,7 +107,10 @@ export function cleanRemoteSchedules(raw: unknown): Record<string, unknown>[] | 
     .map((s) => ({
       id: str(s.id, 60),
       title: str(s.title, 160),
-      prompt: str(s.prompt, 4_000),
+      // a backup's copy (rule 95) must run exactly what the master runs
+      prompt: str(s.prompt, opts.full ? 40_000 : 4_000),
+      ...(opts.full && typeof s.synthesizerId === "string" ? { synthesizerId: s.synthesizerId.slice(0, 80) } : {}),
+      ...(opts.full && num(s.createdAt) !== undefined ? { createdAt: num(s.createdAt) } : {}),
       strategy: str(s.strategy, 20),
       agentIds: Array.isArray(s.agentIds) ? s.agentIds.filter((x) => typeof x === "string").slice(0, 6).map((x) => String(x).slice(0, 80)) : [],
       freq: ["hourly", "daily", "weekdays", "weekly"].includes(String(s.freq)) ? String(s.freq) : "daily",

@@ -116,6 +116,9 @@ export function startScheduler(): void {
   // the OneDrive client that syncs the vault's library: started again if it stopped (lib/machineUpkeep.ts)
   setInterval(() => void import("./machineUpkeep").then((m) => m.oneDriveTick()).catch(() => {}), 60_000);
   // Wake-on-LAN (rule 94): this machine's network cards and wake settings every 6 hours, everyone's remembered
+  // rule 95: tell the owner when nothing has been master for 10 minutes (one machine speaks), and when one is back
+  setInterval(() => void import("./masterWatch").then((m) => m.masterWatchTick()).catch((e: Error) => console.error(`[mission-control] master watch: ${e.message}`)), 60_000);
+  setInterval(() => void import("./masterWatch").then((m) => m.pruneSlots()).catch(() => {}), 24 * 60 * 60_000);
   setTimeout(() => void import("./wake").then((m) => m.wakeTick()).catch(() => {}), 45_000);
   setInterval(() => void import("./wake").then((m) => m.wakeTick()).catch(() => {}), 5 * 60_000);
   // the daemons' logs (Ollama's above all) are cut back once they pass 30 MB (lib/daemons.ts)
@@ -167,6 +170,8 @@ export function startScheduler(): void {
   // off (default) clusterTick() returns true, so a lone machine runs as always.
   setInterval(async () => {
     const isMaster = await clusterTick().catch(() => true);
+    // rule 95: a backup keeps a copy of the master's schedules, and puts it in place when it takes over
+    await import("./masterWatch").then((m) => m.scheduleMirrorTick(isMaster)).catch((e: Error) => console.error(`[mission-control] schedule copy: ${e.message}`));
     if (!isMaster) return;
     nudgeStaleApprovals().catch(() => {});
     // Fleet → Pause (lib/fleetPause.ts): nothing below starts AI work while the fleet is paused

@@ -587,7 +587,12 @@ async function checkCluster(): Promise<HealthCheck | null> {
   const offline = others.filter((n) => !n.online);
   const base = { id: "cluster", label: "Machine group" };
   if (!c.master) {
-    return { ...base, level: "warn", detail: "No machine currently holds the master lease, so schedules and nudges may not be running anywhere.", fix: "Open Settings → Machines and claim master on the machine that should run jobs." };
+    // rule 95: say since when, who had it, and whether a backup should be taking over
+    const gap = await import("./masterWatch").then((m) => m.currentGap()).catch(() => null);
+    if (!gap) return { ...base, level: "info", detail: "The master's lease hasn't reached this machine yet (OneDrive is behind, or the web front hears a master)." };
+    const { gapText } = await import("./masterWatchRules");
+    const t = gapText(gap);
+    return { ...base, level: "warn", detail: `${t.title}${gap.minutes ? ` (${gap.minutes} min)` : ""}. ${t.body}`, fix: "Switch the master back on (Fleet → Wake & power cuts), or set a machine that stays on to role Backup in Settings → Machine Group & Roles." };
   }
   if (offline.length) {
     return {
@@ -597,7 +602,9 @@ async function checkCluster(): Promise<HealthCheck | null> {
       fix: `Wake or start ${productName()} on them — or remove a retired machine in Settings → Machines.`,
     };
   }
-  return { ...base, level: "ok", detail: `${others.length + 1} machines online; master is ${c.master}.` };
+  const backups = c.nodes.filter((n) => n.role === "backup" && n.host !== c.master);
+  const cover = backups.length ? ` Backup: ${backups.map((n) => n.label || n.host).join(", ")}.` : " No backup is set, so nothing takes over if it goes off.";
+  return { ...base, level: "ok", detail: `${others.length + 1} machines online; master is ${c.master}.${cover}` };
 }
 
 async function checkSharing(): Promise<HealthCheck | null> {
