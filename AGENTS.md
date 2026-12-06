@@ -1300,8 +1300,7 @@ pm: it works in Claude Code's
     folder and swapping it in does NOT work: Next writes the build folder's name into every route's server
     code (`distDir:".next-new"` in 167 files, measured 2026-12-06), and a custom distDir makes each build
     rewrite tsconfig.json and next-env.d.ts, which would leave every machine with local changes. So the page
-    copes instead: components/VersionWatch.tsx (in Shell, at a machine only: `.machine-only`, never on the web
-    front, whose pages are its own build) asks GET /api/build every 20 s (three small files: the running build
+    copes instead: components/VersionWatch.tsx (in Shell) asks GET /api/build every 20 s (three small files: the running build
     with its start time, the build on disk, the update script's report) and lib/versionWatchRules.ts (pure,
     scripts/test-version-watch.mjs) decides: "updating" while the script is at work (a report older than 30
     minutes is a dead script), "pending" when the build on disk isn't the one being served, "restarting" for a
@@ -1310,6 +1309,16 @@ pm: it works in Claude Code's
     once per build (sessionStorage), never while someone is typing in a field (they get a Reload button), and
     never judged from a build without a start time: that is the stamp on disk standing in, and it changes
     before the restart. A new page that must survive an update needs nothing: the watcher is in the Shell.
+    On the WEB FRONT the pages are the front's own build, replaced on every push, so a page there asks the
+    front, never a machine: GET /_front/api/build (front/server.mjs, signed-in only, the same shape, from the
+    stamp of its own build and its own start time; a host that builds without git leaves the commit empty,
+    so the build time is what tells two deploys apart). The watcher finds out which it is by asking: only
+    the front answers under /_front (a machine says 404), and a 401 there is a sign-in that ran out, not a
+    front that is down. `versionSay(..., "front")` then knows two things only: "reload" after a redeploy
+    and "isn't answering" (worded as a connection problem: a phone loses its network all the time, and the
+    watcher asks nothing while the browser says it is offline). Never show a machine's update report on
+    the front: the machine that answers there is not where the page came from. Timers stop while a phone
+    has the page in the background, so the watcher also asks when the page is shown again.
 
 ## Dev cycle (production server auto-starts at login)
 

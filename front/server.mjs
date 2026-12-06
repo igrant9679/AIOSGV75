@@ -459,12 +459,35 @@ function askSetup(code) {
   });
 }
 
+const STARTED_AT = Date.now();
+let builtCache; // the stamp scripts/stamp-build.mjs wrote when this deploy was built; read once, it cannot change under a running front
+function frontBuild() {
+  if (builtCache !== undefined) return builtCache;
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(root, ".next", "mc-build.json"), "utf8"));
+    // the host builds from a copy without git, so the stamp may have no commit: the host's own variable names it
+    const commit = String(j.commit || process.env.RAILWAY_GIT_COMMIT_SHA || "").replace(/[^0-9a-f]/gi, "").slice(0, 40);
+    builtCache = { commit, short: commit.slice(0, 7), builtAt: Number(j.builtAt) || 0, startedAt: STARTED_AT };
+  } catch {
+    builtCache = null; // no stamp (a test without the pages): the pages then say nothing
+  }
+  return builtCache;
+}
+
 async function frontApi(req, res, url) {
   const name = url.pathname.replace("/_front/api/", "");
   const body = req.method === "POST" ? JSON.parse((await readBody(req, 200_000)).toString("utf8") || "{}") : {};
   if (req.method === "POST" && req.headers.origin && req.headers.origin !== originOf(req)) return json(res, 403, { error: "bad origin" });
   const rpID = rpIdOf(req), origin = originOf(req);
 
+  // Which build of the pages this front serves, for the pages themselves (rule 90): the front is redeployed on
+  // every push, and an open page reloads when a new process serves a different build. Same shape as a machine's
+  // GET /api/build. Signed-in only: which commit an internet-facing server runs is nobody else's business.
+  if (name === "build") {
+    if (!hasSession(req)) return json(res, 401, { error: "sign in" });
+    const b = frontBuild();
+    return json(res, 200, { running: b, disk: b ? { commit: b.commit, short: b.short, builtAt: b.builtAt } : null, update: null });
+  }
   if (name === "state") return json(res, 200, { signedIn: hasSession(req), machines: homeMachines().length, hasPasskey: allPasskeys().length > 0, name: appName });
   if (name === "status") {
     if (!hasSession(req)) return json(res, 401, { error: "sign in" });

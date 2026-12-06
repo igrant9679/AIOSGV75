@@ -2,8 +2,9 @@
  * A page open in a browser outlives the build it was loaded from (rule 90). While a machine builds an update
  * in place, the files its running server and its open pages still need are replaced under them: a page that
  * hasn't been opened yet may not open, and after the restart an old page asks for files that are gone.
- * Each page therefore asks its machine which build is running (GET /api/build) and this file decides what to
- * say and when to reload. Pure and client-safe: scripts/test-version-watch.mjs.
+ * Each page therefore asks which build is running (a machine: GET /api/build; the web front, which serves its
+ * own build of the pages: GET /_front/api/build) and this file decides what to say and when to reload.
+ * Pure and client-safe: scripts/test-version-watch.mjs.
  */
 
 export interface BuildPoint {
@@ -29,11 +30,33 @@ export const MISSES_BEFORE_DOWN = 2;
 
 const buildKey = (p: BuildPoint | null): string => `${p?.running?.commit ?? ""}:${p?.running?.builtAt ?? 0}`;
 
+/** who the page asked: the machine it is open at, or the hosted web front, whose pages are its own build */
+export type Where = "machine" | "front";
+
+/**
+ * The web front is redeployed on every push, and a page open there is left with the old build's files just the
+ * same. It has no update script and no build on disk to wait for: one process is replaced by another, so the
+ * only things to say are "a new version is running" and "no answer".
+ */
+function frontSay(first: BuildPoint | null, now: BuildPoint | null, misses: number): VersionSay {
+  if (!now) {
+    if (misses < MISSES_BEFORE_DOWN) return { kind: "none" };
+    return { kind: "down", text: "The web front isn't answering. Check your connection; if the front is restarting, this page carries on by itself when it is back." };
+  }
+  const a = first?.running;
+  const b = now.running;
+  if (a?.startedAt && b?.startedAt && a.startedAt !== b.startedAt && buildKey(first) !== buildKey(now)) {
+    return { kind: "reload", text: "A new version of Daedalus is running on the web front. Reload to use it.", key: buildKey(now) };
+  }
+  return { kind: "none" };
+}
+
 /**
  * first: what this page saw when it loaded; now: the newest answer (null = no answer); misses: answers missed in a row;
- * was: what was being said a moment ago.
+ * was: what was being said a moment ago; where: who was asked.
  */
-export function versionSay(first: BuildPoint | null, now: BuildPoint | null, misses: number, nowMs: number, was: VersionSay["kind"] = "none"): VersionSay {
+export function versionSay(first: BuildPoint | null, now: BuildPoint | null, misses: number, nowMs: number, was: VersionSay["kind"] = "none", where: Where = "machine"): VersionSay {
+  if (where === "front") return frontSay(first, now, misses);
   if (!now) {
     // In the middle of an update the first missed answer IS the restart. Without this the notice vanished at
     // that moment and the page went back to asking slowly, so it reloaded up to 20 s late (the first real test).

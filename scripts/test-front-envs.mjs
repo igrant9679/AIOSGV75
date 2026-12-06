@@ -67,6 +67,22 @@ try {
     const st = await (await fetch(`${base}/_front/api/state`)).json();
     assert.deepEqual([st.machines, st.hasPasskey], [1, false]);
   });
+  await t("the front says which build of the pages it serves, to the signed-in only (rule 90)", async () => {
+    assert.equal((await fetch(`${base}/_front/api/build`)).status, 401);
+    const r = await browser("/_front/api/build");
+    assert.equal(r.status, 200);
+    const b = await r.json();
+    assert.equal(b.update, null, "the front has no update script: a deploy replaces the process");
+    assert.ok("running" in b);
+    if (b.running) {
+      // the shape a machine's /api/build has, so one rule reads both (lib/versionWatchRules.ts)
+      assert.ok(Math.abs(Date.now() - b.running.startedAt) < 120_000, "startedAt is when THIS process started");
+      assert.equal(b.disk.builtAt, b.running.builtAt, "never 'a build is waiting': what is on disk is what runs");
+      assert.match(b.running.commit, /^[0-9a-f]{0,40}$/);
+      const again = await (await browser("/_front/api/build")).json();
+      assert.deepEqual(again, b, "the same answer for as long as the process lives");
+    }
+  });
   await t("the owner's requests go to home, or to the environment they picked", async () => {
     assert.equal((await (await browser("/api/system", null)).json()).machine, "Legion7");
     assert.equal((await (await browser("/api/system", "cf")).json()).machine, "CF-1");

@@ -62,6 +62,31 @@ assert.equal(versionSay(first, null, 9, T, "restarting").kind, "restarting");
 assert.equal(versionSay(first, up, 0, T, "restarting").kind, "reload");
 console.log("ok - a machine that stops answering is said after two misses, at once during an update");
 
+// the web front: its own build of the pages, redeployed on every push; no update script, no build waiting on disk
+const frontOld = { running: { ...oldBuild, startedAt: T - 3_600_000 }, disk: { ...oldBuild }, update: null };
+const frontNew = { running: { ...newBuild, startedAt: T - 5_000 }, disk: { ...newBuild }, update: null };
+assert.equal(versionSay(frontOld, frontOld, 0, T, "none", "front").kind, "none");
+const fr = versionSay(frontOld, frontNew, 0, T, "none", "front");
+assert.equal(fr.kind, "reload");
+assert.match(fr.text, /web front/);
+assert.doesNotMatch(fr.text, /this machine/, "the page is not at a machine");
+assert.equal(mayReload(fr, { lastInputAt: 0, inField: false, reloadedFor: null, nowMs: T }), true);
+// the host restarted the same deploy: the pages are the same
+assert.equal(versionSay(frontOld, { ...frontOld, running: { ...oldBuild, startedAt: T - 5_000 } }, 0, T, "none", "front").kind, "none");
+// a front built without git has no commit: the build time alone tells two deploys apart
+const noGitA = { running: { commit: "", builtAt: 1000, startedAt: T - 9_000 } };
+const noGitB = { running: { commit: "", builtAt: 2000, startedAt: T - 1_000 } };
+assert.equal(versionSay(noGitA, noGitB, 0, T, "none", "front").kind, "reload");
+// no answer: a phone loses its connection all the time, so it is said in those words and never as "restarting"
+assert.equal(versionSay(frontOld, null, 1, T, "none", "front").kind, "none");
+const fd = versionSay(frontOld, null, 2, T, "none", "front");
+assert.equal(fd.kind, "down");
+assert.match(fd.text, /connection/);
+assert.equal(versionSay(frontOld, null, 1, T, "updating", "front").kind, "none", "the front never updates in place");
+// a machine's report must not leak in: even if one came, the front says nothing about updates
+assert.equal(versionSay(frontOld, { ...frontOld, update: { state: "running", step: "Building", at: T } }, 0, T, "none", "front").kind, "none");
+console.log("ok - on the web front: reload after a redeploy, no talk of updates");
+
 // reloading by itself
 const quiet = { lastInputAt: 0, inField: false, reloadedFor: null, nowMs: T };
 assert.equal(mayReload(r, quiet), true);
