@@ -1628,6 +1628,14 @@ pm: it works in Claude Code's
     enabled, last run fine 30 min; Hermes signed in 30 min), never in a run someone pressed Re-check for (`freshRun`),
     and drops it on any other answer. A watchdog paused by an update that is running (data/update-status.json state
     not done/failed, under an hour old) is info "Paused by the update that is running", not a warning.
+110. **Builds keep Turbopack's cache between updates, and a small machine's build is told to stay small.** An update
+    builds on every machine (rule 30). Raider18 builds in about a minute; Sabine-1 (6 GB, 85% used before it starts)
+    took 31 to 45 minutes and fell behind every rollout (2026-12-07). next.config.ts: `turbopackFileSystemCacheForBuild`
+    (experimental for builds in Next 16; MC_BUILD_CACHE=0 switches it off on a machine) keeps .next/cache/turbopack
+    (~1.6 GB), so an update rebuilds what changed (Raider18: 59 s plain, 82 s the first time with the cache, 25 s after
+    a one-file change); under 12 GB of memory `turbopackMemoryLimit` is a third of it. scripts/self-update.ps1 deletes
+    that folder before its one retry, so a damaged cache can't fail both attempts and strand a machine. The 31 build
+    warnings ("whole project was traced", from process.cwd() file paths) were there before and are unrelated.
 
 ## Dev cycle (production server auto-starts at login)
 
