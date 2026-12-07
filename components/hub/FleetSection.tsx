@@ -65,6 +65,16 @@ const TOOLS: SubscriptionMeter["tool"][] = ["claude", "codex", "gemini", "abacus
 export default function FleetSection() {
   const product = useProductName(); // this network's product name
   const { hub, error, reload } = useHub();
+  // The first answer after a restart can come before the other machines' shared files have been read (an empty
+  // list). Absence is believed once some machine has been seen sharing, or after three answers.
+  const [hubLoads, setHubLoads] = useState(0);
+  const [sharingSeen, setSharingSeen] = useState(false);
+  useEffect(() => {
+    if (!hub) return;
+    setHubLoads((n) => n + 1);
+    if (hub.machines.length) setSharingSeen(true);
+  }, [hub]);
+  const sharingKnown = sharingSeen || hubLoads >= 3;
   const [reading, setReading] = useState<string | null>(null);
   const [cluster, setCluster] = useState<ClusterView | null>(null);
   const [pick, setPick] = useState<{ host: string; tool: SubscriptionMeter["tool"] } | null>(null);
@@ -106,9 +116,9 @@ export default function FleetSection() {
     return rows.map((r) => {
       const shared = hub?.machines.find((x) => x.host === r.host);
       // until the sharing list has loaded, "not sharing yet" would be a false alarm on every machine
-      return { ...r, shares: r.self || Boolean(shared), publishedAt: shared?.publishedAt, loading: !hub };
+      return { ...r, shares: r.self || Boolean(shared), publishedAt: shared?.publishedAt, loading: !hub || !sharingKnown };
     });
-  }, [hub, cluster]);
+  }, [hub, cluster, sharingKnown]);
 
   const labelOf = useCallback((host: string) => machines.find((m) => m.host === host)?.label ?? host, [machines]);
 
