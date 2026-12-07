@@ -109,7 +109,7 @@ const clock = (ms: number) => {
 const list = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
 export interface QuietFacts {
-  /** answers a ping on this machine's network: true / false; undefined = not on this network, can't tell */
+  /** its network card answers on this machine's network (ping or ARP): true / false; undefined = can't tell */
   answers?: boolean;
   /** its network cards were recorded, so Fleet → Wake can try */
   wakeable?: boolean;
@@ -138,7 +138,7 @@ export function quietText(nodes: QuietNode[], facts: Record<string, QuietFacts>,
     const s: string[] = [`Nothing heard from ${name(n)} since ${clock(n.ts)} (${mins} min).`];
     if (strain.length) s.push(`When last heard from it was struggling (${strain.join(", ")}), so it has probably frozen.`);
     if (f.answers === true) s.push("It still answers on the network, so Windows is up but Daedalus there isn't answering: restart it if it doesn't recover.");
-    else if (f.answers === false) s.push(`It doesn't answer on the network: switched off, asleep, or frozen hard.${f.wakeable ? " Fleet → Wake & power cuts can try to wake it." : ""}`);
+    else if (f.answers === false) s.push(`It doesn't answer on the network: switched off, asleep, or its connection dropped.${f.wakeable ? " Fleet → Wake & power cuts can try to wake it." : ""}`);
     if (why === "master") s.push("It was the master: the backup should take over schedules and Telegram.");
     if (why === "backup") s.push("It is the backup: if the master goes off now, nothing takes over.");
     return s.join(" ");

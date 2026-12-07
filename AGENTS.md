@@ -1514,9 +1514,12 @@ pm: it works in Claude Code's
     primary), backup, or strained in the LAST load it sent (`strainOf`: memory pressure >= MEM_WARN, CPU >= 90%, more
     Claude processes than rule 98's limit). Vault Cluster/quiet.json {host: {since, alertedAt, alertedBy}} keeps it to
     once per silence (claimed before sending), and "back" is said once when it is on again. Before telling, the
-    announcer pings its LAN addresses, only when they are on THIS machine's network (`networkOf`), so the message can
-    say "still answers: Windows is up, Daedalus isn't" or "doesn't answer: off, asleep or frozen hard" (and that Wake
-    can try, when its cards are recorded); off-network, no guess. Several machines silent within TOGETHER_MS (5 min)
+    announcer asks whether its LAN addresses answer, only when they are on THIS machine's network (`networkOf`): a ping,
+    then the neighbour table (Get-NetNeighbor "Reachable" after a ping, three tries), because Windows' firewall blocks
+    pings by default (Sabine-1 and WINAI5 never answer one) while the network card answers ARP whatever the firewall
+    says and even while Windows is frozen. So the message can say "still answers: Windows is up, Daedalus isn't" or
+    "doesn't answer: off, asleep or its connection dropped" (and that Wake can try, when its cards are recorded); a
+    blocked ping alone, or off-network, is no guess. Several machines silent within TOGETHER_MS (5 min)
     are one message: a power cut or the network. Push (tag "machine-quiet") + Telegram; the Board shows a Fleet item
     per quiet machine (`quietNow`). Daedalus restarts nothing: what to do with the machine is the owner's.
 

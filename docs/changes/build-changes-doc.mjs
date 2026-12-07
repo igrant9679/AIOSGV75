@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "6 December 2026",
-  version: "4.08",
+  version: "4.08a",
 };
 
 const SUMMARY = [
@@ -291,7 +291,7 @@ const FINDINGS = [
 const WAITING = [
   { item: "Connect Area51 to the web front", status: "done", why: "Done 6 Dec: after the CommunityForce key was taken off (the front refused it: \"wrong key\", and networks never mix), the LSI key was pasted on Area51. Its Health says connected and the machines at home can read it through the front.", how: "Nothing more. If it ever drops, Health → Web front on Area51 now says the front's reason." },
   { item: "Switch Sabine-1 back on after the 6 Dec power cut", status: "done", why: "Sabine-1 is back on and updated, and its network cards are recorded, so it can be woken from Daedalus.", how: "Optional: Fleet → Wake & power cuts shows, per machine, what it needs to come back by itself after a power cut (BIOS \"Restore on AC power loss\", a cable, automatic sign-in)." },
-  { item: "Look at Idris-2: it went quiet on 6 Dec", status: "to do", why: "Idris-2 stopped checking in around 10:30 PM on 6 Dec after hours at CPU 100% with 12-18 Claude sessions open. It is still on the version before the latest, and the new \"went quiet\" alert (rule 100) will tell you about it the next time.", how: "At Idris-2: if it is frozen, restart it; then close the Claude sessions you are done with (Health → Claude sessions names the idle ones). It updates itself once it is back." },
+  { item: "Look at Idris-2: it went quiet on 6 Dec", status: "to do", why: "Idris-2 keeps dropping out: it runs about 20 Claude processes at CPU 100% and memory 95%, and it is on Wi-Fi that answers on and off (checked 7 Dec), so the other machines can't reach its Daedalus and its update has been stuck since 6 Dec. It has a wired network port that isn't used.", how: "At Idris-2: plug in a network cable if you can; close the Claude sessions you are done with (Health → Claude sessions names the idle ones); restart it if it is frozen. It takes its update once the others can reach it." },
   { item: "Update CommunityForce once more, then WIN-04 looks after itself", status: "to do", why: "WIN-04 was off when you updated CommunityForce on 5 Dec, so it is behind the other five. The new **Update when it's back on** reaches CommunityForce only with one more Update there. After that you never have to catch WIN-04 while it is on. The same update stops the blank windows popping up on CommunityForce's machines (6 Dec).", how: "Fleet → Versions → switch to CommunityForce → **Update all**. It updates the five that are on and marks WIN-04 to be updated when it is back. (If WIN-04 is on at the time, it is simply updated.)" },
   { item: "Update CommunityForce to the assistants' view", status: "done", why: "Done 5 Dec on five of six: WIN-AI3, WIN-06, WIN-AI1, WIN-AI2 and WIN-AI4 run it (each can remove a project; no update left running, nothing waiting for approval). WIN-04 was off, see above.", how: "-" },
   { item: "Update CommunityForce to the coding features", status: "done", why: "Done 5 Dec: all six CommunityForce machines (WIN-AI3, WIN-04, WIN-06, WIN-AI1, WIN-AI2, WIN-AI4) run the version with the Workbench, People, Inbox and notifications; its Inbox and People answered when read from here.", how: "-" },
@@ -338,6 +338,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "7 Dec 2026", change: "4.08a: the quiet alert judges \"still on the network\" from the network card (ARP), not pings alone: Windows blocks pings by default; Idris-2 found on flaky Wi-Fi with a cable port unused." },
   { date: "6 Dec 2026", change: "4.08: machine went quiet alert (lib/quietWatch.ts + lib/quietRules.ts; rule 100); Area51 and Sabine-1 done; Idris-2 to look at." },
   { date: "6 Dec 2026", change: "4.07b: web-front check shows the reason as soon as a try fails (retries reset the clock, so it read \"Connecting…\" while failing)." },
   { date: "6 Dec 2026", change: "4.07a: web-front check also speaks on a machine that hears nobody on the front (Area51 had no address or key saved)." },

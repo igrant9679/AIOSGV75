@@ -58,7 +58,7 @@ assert.match(t.body, /still answers on the network/);
 assert.doesNotMatch(t.body, /wake/i, "it is on: waking is no help");
 
 t = quietText([{ ...legion, online: false, ts: now - 16 * min }], { IdrisLegion7: { answers: false, wakeable: true } }, now);
-assert.match(t.body, /doesn't answer on the network: switched off, asleep, or frozen hard\. Fleet → Wake & power cuts can try to wake it\./);
+assert.match(t.body, /doesn't answer on the network: switched off, asleep, or its connection dropped\. Fleet → Wake & power cuts can try to wake it\./);
 assert.match(t.body, /It was the master: the backup should take over/);
 
 t = quietText([{ ...legion, online: false, role: "backup", ts: now - 16 * min }], {}, now);

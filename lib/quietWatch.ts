@@ -36,11 +36,28 @@ async function readState(file: string): Promise<QuietState | null> {
   }
 }
 
-/** One ping (ICMP) to an IPv4 address; Windows and others. */
+/** One ping (ICMP). Windows' firewall blocks these by default (Sabine-1, WINAI5), so silence proves nothing alone. */
 function ping(ip: string): Promise<boolean> {
   const args = process.platform === "win32" ? ["-n", "1", "-w", "1500", ip] : ["-c", "1", "-W", "2", ip];
   return new Promise((resolve) => {
     execFile("ping", args, { windowsHide: true, timeout: 5000 }, (err, stdout) => resolve(!err && /ttl=/i.test(String(stdout))));
+  });
+}
+
+/**
+ * Is a machine with this address on the network at all? Its network card answers ARP whatever Windows' firewall
+ * says and even while Windows itself is frozen: after a ping (which makes Windows ask), the neighbour table says
+ * Reachable. Asked three times, because a Wi-Fi card that dozes answers on and off (Idris-2, 2026-12-07).
+ */
+function neighbourReachable(ip: string): Promise<boolean | undefined> {
+  if (process.platform !== "win32" || !/^\d+\.\d+\.\d+\.\d+$/.test(ip)) return Promise.resolve(undefined);
+  const ps = `$r=$false; foreach($i in 1..3){ $null = Test-Connection -ComputerName '${ip}' -Count 1 -Quiet -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 800; $n = Get-NetNeighbor -IPAddress '${ip}' -ErrorAction SilentlyContinue | Select-Object -First 1; if($n -and "$($n.State)" -eq 'Reachable'){ $r=$true; break } }; if($r){'yes'}else{'no'}`;
+  return new Promise((resolve) => {
+    execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], { windowsHide: true, timeout: 30_000 }, (err, stdout) => {
+      if (err) return resolve(undefined);
+      const out = String(stdout).trim();
+      resolve(out.endsWith("yes") ? true : out.endsWith("no") ? false : undefined);
+    });
   });
 }
 
@@ -51,10 +68,17 @@ async function factsFor(host: string): Promise<QuietFacts> {
   if (!k) return {};
   const wakeable = (k.wake?.adapters.length ?? 0) > 0;
   const { networkOf } = await import("./netAddrs");
-  const ips = k.lanAddrs.filter((a) => /^\d+\.\d+\.\d+\.\d+$/.test(a));
+  const ips = k.lanAddrs.filter((a) => /^\d+\.\d+\.\d+\.\d+$/.test(a)).slice(0, 3);
   if (!ips.length || networkOf(ips) !== "same") return { wakeable };
-  for (const ip of ips.slice(0, 3)) if (await ping(ip)) return { answers: true, wakeable };
-  return { answers: false, wakeable };
+  for (const ip of ips) if (await ping(ip)) return { answers: true, wakeable };
+  let unknown = false;
+  for (const ip of ips) {
+    const r = await neighbourReachable(ip);
+    if (r === true) return { answers: true, wakeable };
+    if (r === undefined) unknown = true;
+  }
+  // a blocked ping alone proves nothing: only a card that doesn't answer either counts as "not there"
+  return unknown ? { wakeable } : { answers: false, wakeable };
 }
 
 async function tell(note: { title: string; body: string }): Promise<string[]> {
