@@ -290,7 +290,13 @@ function FleetRow({
         <span className="min-w-0">
           <span className="block truncate text-xs font-semibold text-ink">
             {m.label}
-            {m.self ? " (this PC)" : ""}
+            {m.self ? (
+              <>
+                {/* on the web front "this PC" is the machine answering it, not the phone in your hand */}
+                <span className="machine-only"> (this PC)</span>
+                <span className="front-only"> (answering the web front)</span>
+              </>
+            ) : null}
           </span>
           <span className="block truncate font-mono text-[10px] text-ink-faint">
             {[m.role, m.master ? "master" : "", m.noSync ? "on, but OneDrive isn't syncing there" : "", !m.self && m.seen ? `${m.noSync ? "last synced" : "seen"} ${ago(m.seen)} ago` : "", !m.self && m.publishedAt ? `shared ${ago(m.publishedAt)} ago` : ""]

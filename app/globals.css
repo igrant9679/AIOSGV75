@@ -989,3 +989,5 @@ body {
 .front-note { display: none; }
 :root[data-front] .front-note { display: block; }
 :root[data-front] .machine-only { display: none !important; }
+.front-only { display: none; }
+:root[data-front] .front-only { display: inline; }
