@@ -1584,6 +1584,15 @@ pm: it works in Claude Code's
     holder, or `isMaster`), a backup, a primary, then by name. The no-master alert passes no master (the backup speaks);
     "a master again" and the quiet alert pass the current one. scripts/test-master-watch.mjs.
 
+106. **An answer that can take minutes starts at once and keeps the line open.** The web front gives a machine 150
+    seconds to START answering (front/server.mjs relay; once the headers arrive it waits as long as chunks keep coming).
+    A Hub question about past sessions (Talos recall + a model) took longer, so on the owner's phone it always ended
+    "Legion7 took too long to answer" (2026-12-07) while it worked at the machine. lib/slowJson.ts `slowJson(work)`
+    sends the headers and a space at once, a space every 15 s, then the JSON (whitespace before a value is valid JSON,
+    so `res.json()` is unchanged; an error is `{ error }` with status 200, as every caller reads it). Used by
+    /api/talos ops ask and command and POST /api/auto. Measured on Raider18: headers 49 ms, answer 70 s, parsed fine.
+    Use it for any new endpoint that can run past a minute.
+
 ## Dev cycle (production server auto-starts at login)
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"
