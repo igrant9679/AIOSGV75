@@ -90,6 +90,12 @@ export async function masterWatchTick(): Promise<void> {
     console.log(`[mission-control] no master since ${new Date(state.since).toISOString()}: told ${said.join(", ") || "nobody (no phone or Telegram set up)"}`);
     return;
   }
+  // a gap that ended before anyone was told is closed quietly, so a later gap without a lease time (since 0) can't
+  // inherit its start and alert at once (2026-12-07: an unclosed record from the day before was still there)
+  if (state && !state.alertedAt && !state.resolvedAt && s.master && isAnnouncer(nodes, me, s.master)) {
+    await writeGapState(dir, { ...state, resolvedAt: Date.now() }).catch(() => {});
+    return;
+  }
   // a master again: say so once if the owner was told it was missing
   if (state && state.alertedAt && !state.resolvedAt && s.master && isAnnouncer(nodes, me, s.master)) {
     await writeGapState(dir, { ...state, resolvedAt: Date.now() }).catch(() => {});

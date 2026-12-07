@@ -1,5 +1,6 @@
 "use client";
 
+import { BypassPermissions } from "./BypassPermissions";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useProductName } from "../useNetSettings";
 import Panel from "../ui/Panel";
@@ -466,6 +467,7 @@ export function AlertsPanel() {
                       : "While a terminal session waits, its prompt isn't shown at the machine - answer here, or wait it out and answer there."}
                 </p>
               </div>
+              <BypassPermissions />
             </>
           )}
         </div>

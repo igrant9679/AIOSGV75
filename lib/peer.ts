@@ -464,6 +464,22 @@ async function routes(): Promise<Record<string, Handler>> {
       await gate();
       return { items: await perms.pendingLocal(), missed: await perms.missedLocal() };
     },
+    // Bypass permissions on this machine (rule 111): a guard coming off, so only where changes from the fleet are allowed
+    "POST /peer/permission-bypass": async (_q, body, from) => {
+      const b = body as { level?: unknown; by?: string };
+      const { cleanLevel } = await import("./permissionBypassRules");
+      const entry = { id: `bypass-${Date.now().toString(36)}`, dir: "in" as const, host: os.hostname(), hostLabel: cfg.label || os.hostname(), from: from || "unknown", fromLabel: b.by, kind: "permission" as const, via: "lan" as const, what: `Bypass permissions: ${cleanLevel(b.level)}` };
+      try {
+        const s = await gate();
+        if (s.remoteReplies !== "edit") throw Object.assign(new Error(`${cfg.label || os.hostname()} doesn't allow changes from your other machines (its "Replies from my other machines" isn't edit), so change Bypass permissions there.`), { status: 403 });
+        const setting = await (await import("./permissionBypass")).writeBypass(b.level, String(b.by ?? from ?? "another machine"));
+        await logRemote({ ...entry, outcome: "accepted" });
+        return { setting };
+      } catch (e) {
+        await logRemote({ ...entry, outcome: "refused", reason: (e as Error).message });
+        throw e;
+      }
+    },
     "POST /peer/permission": async (_q, body, from) => {
       const b = body as { id?: string; behavior?: string; always?: boolean; message?: string; by?: string };
       const entry = { id: `perm-${String(b.id ?? "").slice(0, 60)}`, dir: "in" as const, host: os.hostname(), hostLabel: cfg.label || os.hostname(), from: from || "unknown", fromLabel: b.by, kind: "permission" as const, via: "lan" as const, what: `${b.behavior ?? "?"}${b.always ? " (always)" : ""} a permission request` };

@@ -147,6 +147,29 @@ export async function askPermission(a: HookAsk): Promise<{ id: string; waitMs: n
     return Boolean(g);
   });
   if (granted) return { id: req.id, waitMs };
+  // rule 111: this machine's Bypass permissions setting answers it, except the few commands that always ask
+  const { readBypass } = await import("./permissionBypass");
+  const { bypassApplies, neverBypass } = await import("./permissionBypassRules");
+  const bp = await readBypass();
+  if (bypassApplies(bp.level, headless)) {
+    const held = neverBypass(req.toolName, input);
+    if (!held) {
+      await mutate((all) => {
+        const x = all.find((r) => r.id === req.id);
+        if (x) {
+          x.status = "allowed";
+          x.decidedAt = Date.now();
+          x.decidedBy = "Bypass permissions (this machine's setting)";
+        }
+      });
+      return { id: req.id, waitMs };
+    }
+    req.summary = `${req.summary} (asked even with Bypass permissions on: it ${held})`.slice(0, 600);
+    await mutate((all) => {
+      const x = all.find((r) => r.id === req.id);
+      if (x) x.summary = req.summary;
+    });
+  }
   if (settings.telegram.permissions) {
     const where = path.basename(req.cwd) || req.cwd;
     void sendTelegram(`🔐 Permission needed on ${req.hostLabel} (${where}):\n${req.summary}\n\nAnswer in ${productName()} (Fleet or any page) within ${Math.round(waitMs / 1000)}s.`).catch(() => false);

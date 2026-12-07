@@ -86,6 +86,8 @@ export interface SharedSessionsFile {
   /** its projects folder and the projects made in it from Daedalus (rule 79); missing = an older version that can't make one.
    *  `remove` = it can remove and put back a project; `removed` = the names it keeps in its holding folder */
   projects?: { root: string; folders: string[]; remove?: 1; removed?: string[] };
+  /** its Bypass permissions level (rule 111); missing = an older version without the setting */
+  permBypass?: "off" | "runs" | "all";
 }
 
 /** A machine's local model as others see it: name, size, and whether it can be loaded there now. */
@@ -128,7 +130,7 @@ export interface RemoteMachine {
 }
 
 /** What this machine can do for the others beyond its version: hold messages, and its ACP agents (names only). */
-const capabilityFields = async () => ({ queue: QUEUE, sessionIndex: SESSION_INDEX, semantic: await import("./semanticIndex").then((m) => m.semanticStatus().passages).catch(() => 0), acpAgents: await acpAgentInfos().catch(() => [] as AcpAgentInfo[]), hermesBots: (() => { try { return hermesBots(); } catch { return [] as HermesBot[]; } })(), localModel: await sharedLocalModel().catch(() => undefined), keys: await import("./keyHome").then((m) => m.keyFingerprints()).catch(() => undefined), projects: await import("./projectFolders").then((m) => m.sharedProjects()).catch(() => undefined) });
+const capabilityFields = async () => ({ queue: QUEUE, sessionIndex: SESSION_INDEX, semantic: await import("./semanticIndex").then((m) => m.semanticStatus().passages).catch(() => 0), acpAgents: await acpAgentInfos().catch(() => [] as AcpAgentInfo[]), hermesBots: (() => { try { return hermesBots(); } catch { return [] as HermesBot[]; } })(), localModel: await sharedLocalModel().catch(() => undefined), keys: await import("./keyHome").then((m) => m.keyFingerprints()).catch(() => undefined), projects: await import("./projectFolders").then((m) => m.sharedProjects()).catch(() => undefined), permBypass: await import("./permissionBypass").then((m) => m.readBypass()).then((b) => b.level).catch(() => undefined) });
 
 /** The local model this machine runs for other machines' "local" jobs: its preferred one, if running. */
 async function sharedLocalModel(): Promise<SharedLocalModel | undefined> {

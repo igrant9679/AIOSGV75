@@ -14,11 +14,18 @@ export const dynamic = "force-dynamic";
  *                                      time (GET's `missed`): the session is told to carry on, and the same ask is
  *                                      allowed once in the next hour → { ok, request, job }
  *   POST {action:"forget", host, id}   take a missed request off the list
+ *   GET ?bypass=1                      every machine's Bypass permissions level (rule 111): { machines }
+ *   POST {action:"bypass", host?, level:"off"|"runs"|"all"}   change it here or on another machine (owner only; never
+ *                                      through the web front; another machine must allow changes from the fleet)
  */
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const wait = url.searchParams.get("wait");
   try {
+    if (url.searchParams.get("bypass")) {
+      const { bypassFleet } = await import("@/lib/permissionBypass");
+      return Response.json({ machines: await bypassFleet() });
+    }
     if (wait) {
       const r = await waitForDecision(wait);
       return r ? Response.json(r) : Response.json({ error: "unknown request" }, { status: 404 });
@@ -42,6 +49,13 @@ export async function POST(req: Request) {
       if (!body.id || (body.behavior !== "allow" && body.behavior !== "deny")) return Response.json({ error: "id and behavior required" }, { status: 400 });
       const r = await decideFleet(body.host ?? "", body.id, body.behavior, { always: body.always, message: body.message });
       return Response.json({ ok: true, request: r });
+    }
+    if (body.action === "bypass") {
+      const actor = await actorOf(req);
+      if (actor.role !== "owner") return Response.json({ error: "Only the owner changes Bypass permissions." }, { status: 403 });
+      const { setBypass } = await import("@/lib/permissionBypass");
+      const setting = await setBypass(body.host ?? "", (body as { level?: unknown }).level);
+      return Response.json({ ok: true, setting });
     }
     if (body.action === "revive" || body.action === "forget") {
       if (!body.id) return Response.json({ error: "id required" }, { status: 400 });

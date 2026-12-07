@@ -1636,6 +1636,22 @@ pm: it works in Claude Code's
     a one-file change); under 12 GB of memory `turbopackMemoryLimit` is a third of it. scripts/self-update.ps1 deletes
     that folder before its one retry, so a damaged cache can't fail both attempts and strand a machine. The 31 build
     warnings ("whole project was traced", from process.cwd() file paths) were there before and are unrelated.
+111. **Bypass permissions is a machine's own switch, and a few commands always ask.** The owner asked (2026-12-07) for a
+    setting so permission popups stop for runs they started (a run on Area51 sat 9 minutes on `railway link …`).
+    lib/permissionBypass.ts: data/permission-bypass.json {level: off | runs | all}, per machine, off by default, NOT in
+    the vault (rule 21: a vault file is writable by anything that syncs it, and this removes a guard). `askPermission`
+    (lib/permissions.ts) records the request and allows it at once when `bypassApplies` (runs = headless, Daedalus's own
+    runs; all = terminal sessions sent to the app too), decidedBy "Bypass permissions (this machine's setting)", unless
+    `neverBypass` (lib/permissionBypassRules.ts, pure, scripts/test-permission-bypass.mjs) names it: rm -r / Remove-Item
+    -Recurse / rd /s on a drive root or a home folder, format / diskpart / mkfs / dd to a disk, git push --force / -f /
+    +ref, git reset --hard, git clean -f, shutdown / restart, registry deletes; those wait as before, with the reason in
+    the summary. What a run may do is still the job's (answer-only tools withheld, agents' --disallowedTools), so the
+    hook never sees those. Changed at the machine (Fleet → Session alerts → Bypass permissions, owner only) or from
+    another machine (POST /api/hub/permissions {action:"bypass", host, level} → POST /peer/permission-bypass) only where
+    that machine allows changes from the fleet (remoteReplies "edit"), logged on both ends (kind "permission"). Never
+    through the web front (NO_ACTIONS); shown there read-only. Summaries carry `permBypass`; a machine without it is an
+    older version and is refused before sending (rule 25). Also here: a no-master record whose gap ended before anyone
+    was told is now closed quietly (lib/masterWatch.ts), so a later gap without a lease time can't inherit its start.
 
 ## Dev cycle (production server auto-starts at login)
 

@@ -249,6 +249,7 @@ Settings are stored in this browser (\`localStorage\`: \`mc-appearance\`, theme 
 - *Mission Control's own runs* (default) - replies and new sessions started from the app wait up to 10 minutes for your answer. Terminal sessions answer in the terminal as usual.
 - *All sessions, terminals too* - a terminal session waits the chosen time (15 s - 10 min) for your answer from the app, then shows its normal prompt. While it waits, the prompt isn't shown at the machine.
 - Answering a session on another machine needs that machine's *Replies from my other machines* on (Fleet → Sharing). Optional Telegram ping when a prompt is waiting.
+- **Bypass permissions** (same panel, per machine, off by default): *Daedalus's own runs answer themselves* allows the app's runs' requests at once; *Every session answers itself* does it for terminal sessions sent to the app too. What a run may do is still what it was started with (answer only stays answer only). Deleting a drive or home folder, formatting, force-pushing, hard resets, deleting registry keys and shutting down always ask. Another machine can be switched from here only when it allows changes from your other machines (logged on both); never from the web front.
 - How: Claude Code's PermissionRequest hook (installed with the alert hook, \`~/.claude/settings.json\`). If Mission Control isn't running, the hook steps aside at once.
 
 **Phone access** (Settings → Phone access, per machine, off by default)
