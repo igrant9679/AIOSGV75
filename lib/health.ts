@@ -526,10 +526,11 @@ async function checkLan(): Promise<HealthCheck | null> {
   const c = await clusterStatus().catch(() => null);
   if (!c || !c.config.enabled) return null;
   const base = { id: "lan", label: "LAN link", impact: "Machines fall back to OneDrive (1-2 minutes) instead of talking directly in seconds." };
-  const { peerListening, probePeer, readNetwork, modeOf } = await import("./peer");
+  const { peerListening, peerListenError, probePeer, readNetwork, modeOf } = await import("./peer");
   const { PEER_PORT } = await import("./netAddrs");
   if (!(await peerListening())) {
-    return { ...base, level: "warn", detail: `This machine's LAN listener isn't running on port ${PEER_PORT}.`, fix: `Restart ${productName()} (stop.cmd, then it restarts within 5 minutes). If another program uses the port, set MC_PEER_PORT=3102 in .env.local.` };
+    const why = peerListenError();
+    return { ...base, level: "warn", detail: `This machine's LAN listener isn't running on port ${PEER_PORT}${why ? ` (${why}); it tries again every minute` : ""}.`, fix: `Restart ${productName()} (stop.cmd, then it restarts within 5 minutes). If another program uses the port, set MC_PEER_PORT=3102 in .env.local.` };
   }
   if (process.platform === "win32") {
     const r = await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "if (Get-NetFirewallRule -DisplayName 'Mission Control LAN link' -ErrorAction SilentlyContinue) { 'yes' } else { 'no' }"], 15_000, false);

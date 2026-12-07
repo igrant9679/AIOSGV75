@@ -130,18 +130,31 @@ function cpuPercent(): number | undefined {
 // A process's display name: python/node show the script they run, so the eight "python.exe"
 // lines say what they are. Only the script's FILE NAME leaves this function, never the command line.
 const RUNNERS = /^(python|pythonw|python3|node|bun|deno|java|ruby|perl)(\.exe)?$/i;
-function labelOf(name: string, cmd: string): string {
+// Next.js runs as "node ...\next\dist\bin\next start": no script extension, so it showed as a bare "node". Idris-2's
+// 3.9 GB "node" (2026-12-07) could have been this app, a build, or anything else. Now it says which.
+const NEXT_CMD = /[\\/]next[\\/]dist[\\/]bin[\\/]next"?\s+(start|build|dev)\b/i;
+function nextLabel(cmd: string, appName: string): string | null {
+  const m = cmd.match(NEXT_CMD);
+  if (!m) return null;
+  const ours = cmd.toLowerCase().includes(process.cwd().toLowerCase());
+  const verb = m[1].toLowerCase();
+  return ours ? (verb === "start" ? `${appName} server` : `${appName} ${verb}`) : `next ${verb}`;
+}
+
+function labelOf(name: string, cmd: string, appName = "Daedalus"): string {
   const base = name.replace(/\.exe$/i, "");
   if (!RUNNERS.test(name) || !cmd) return base;
+  const next = nextLabel(cmd, appName);
+  if (next) return next;
   const m = cmd.match(/[\\/]?([\w.-]+\.(?:py|pyw|js|mjs|cjs|ts|jar|rb|pl))\b/i);
   return m ? m[1] : base;
 }
 
-function group(rows: { name: string; cmd: string; bytes: number }[]): LoadProcess[] {
+function group(rows: { name: string; cmd: string; bytes: number }[], appName?: string): LoadProcess[] {
   const by = new Map<string, LoadProcess>();
   for (const r of rows) {
     if (!r.bytes) continue;
-    const name = labelOf(r.name, r.cmd);
+    const name = labelOf(r.name, r.cmd, appName);
     const g = by.get(name) ?? { name, count: 0, gb: 0 };
     g.count++;
     g.gb += r.bytes / 1024 ** 3;
@@ -255,7 +268,8 @@ export async function sampleLoad(): Promise<MachineLoad> {
         load.commitUsed = Math.round((100 * j.used) / j.limit);
         load.commitLimitGb = Math.round(j.limit / 1024 ** 3);
       }
-      load.top = group((j.procs ?? []).map((p) => ({ name: p.n, cmd: p.c ?? "", bytes: p.b })));
+      const appName = await import("./netSettings").then((m) => m.productName()).catch(() => "Daedalus");
+      load.top = group((j.procs ?? []).map((p) => ({ name: p.n, cmd: p.c ?? "", bytes: p.b })), appName);
     } catch {
       /* keep the basics */
     }

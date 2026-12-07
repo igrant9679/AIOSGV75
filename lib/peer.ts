@@ -488,6 +488,7 @@ async function routes(): Promise<Record<string, Handler>> {
 }
 
 let server: http.Server | null = null;
+let peerRetry: ReturnType<typeof setTimeout> | null = null;
 let routeTable: Promise<Record<string, Handler>> | null = null;
 
 /**
@@ -515,10 +516,21 @@ export function peerServerRunning(): boolean {
   return Boolean(server?.listening);
 }
 
-/** Is the LAN listener up on this machine? (Asks the port itself, so it works from any part of the app.) */
+// The listener's state, shared by every module instance in this process (Next.js loads lib/ more than once).
+const peerState = globalThis as { __mcPeerListening?: { listening: boolean; error?: string; at: number } };
+/** Why the listener isn't up, when it failed (Health). */
+export const peerListenError = () => (peerState.__mcPeerListening?.listening === false ? peerState.__mcPeerListening.error : undefined);
+
+/**
+ * Is the LAN listener up on this machine? The process's own record first: a 1.5-second ping to itself said "isn't
+ * running" on Idris-2 while it was only too busy to answer in time (2026-12-07, its Health took 16 minutes). The
+ * port is asked only when nothing is recorded.
+ */
 export async function peerListening(): Promise<boolean> {
+  const st = peerState.__mcPeerListening;
+  if (st) return st.listening;
   try {
-    await fetch(`http://127.0.0.1:${PEER_PORT}/peer/ping`, { signal: AbortSignal.timeout(1_500) });
+    await fetch(`http://127.0.0.1:${PEER_PORT}/peer/ping`, { signal: AbortSignal.timeout(5_000) });
     return true; // any answer (a 401 without the key) means it's listening
   } catch {
     return false;
@@ -566,9 +578,29 @@ export function startPeerServer(): void {
       send((e as { status?: number }).status ?? 400, { error: (e as Error).message });
     }
   });
+  const retry = () => {
+    // it starts again by itself: before, a listener that failed once (the port still held by a server being
+    // replaced) stayed down until the next restart, and every machine fell back to OneDrive for this one
+    if (peerRetry) return;
+    peerRetry = setTimeout(() => {
+      peerRetry = null;
+      startPeerServer();
+    }, 60_000);
+    peerRetry.unref?.();
+  };
   server.on("error", (e) => {
-    console.error(`[mission-control] LAN peer listener on :${PEER_PORT} failed: ${(e as Error).message}`);
+    console.error(`[mission-control] LAN peer listener on :${PEER_PORT} failed: ${(e as Error).message}; trying again in a minute`);
+    peerState.__mcPeerListening = { listening: false, error: (e as Error).message, at: Date.now() };
     server = null;
+    retry();
   });
-  server.listen(PEER_PORT, "0.0.0.0", () => console.log(`[mission-control] LAN peer listener on 0.0.0.0:${PEER_PORT}`));
+  server.on("close", () => {
+    if (peerState.__mcPeerListening?.listening) peerState.__mcPeerListening = { listening: false, error: "it closed", at: Date.now() };
+    server = null;
+    retry();
+  });
+  server.listen(PEER_PORT, "0.0.0.0", () => {
+    peerState.__mcPeerListening = { listening: true, at: Date.now() };
+    console.log(`[mission-control] LAN peer listener on 0.0.0.0:${PEER_PORT}`);
+  });
 }

@@ -1555,6 +1555,16 @@ pm: it works in Claude Code's
     last own try is 20 min back (SELF_PULL_EVERY_MS); already on GitHub's commit = it removes the note. Nothing new
     is trusted: the note carries no code or command and only the owner's Update creates one.
 
+103. **A machine too busy to answer is not a machine whose listener stopped, and the app's own processes have names.**
+    Idris-2, 2026-12-07: Health said "LAN listener isn't running" because a 1.5-second ping to itself timed out (the
+    whole check took 16 minutes), and its load list showed a 3.9 GB bare "node" that could have been Daedalus, a build
+    or anything else. lib/peer.ts keeps the listener's state on globalThis (shared by Next's module instances):
+    `peerListening` trusts it and pings the port (5 s) only when nothing is recorded; a listener that fails or closes
+    starts again after a minute (before, it stayed down until the next restart) and Health names the error
+    (`peerListenError`). lib/machineLoad.ts `nextLabel`: "node ...\next\dist\bin\next start|build|dev" is
+    "<product> server|build|dev" when its command line holds this install's folder, else "next start" etc. Still only
+    labels leave the machine, never command lines.
+
 ## Dev cycle (production server auto-starts at login)
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"
