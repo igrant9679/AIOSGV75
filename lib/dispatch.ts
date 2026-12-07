@@ -1,5 +1,5 @@
 import os from "os";
-import { readConfig } from "./cluster";
+import { clusterStatus, readConfig } from "./cluster";
 import { sessionsSnapshot, type SessionTool, type SubscriptionMeter } from "./sessions";
 import { mergeRemoteSessions } from "./sessionShare";
 import { listJobs } from "./sessionActions";
@@ -39,7 +39,12 @@ export interface Candidate {
 
 export async function rankMachines(input: { project?: string; tool: SessionTool; agent?: string; /** only machines signed in to this account (its fingerprint) */ account?: string; /** tool hermes: only machines that have this Bot (profile) */ bot?: string }): Promise<Candidate[]> {
   const snap = await sessionsSnapshot();
-  const [{ sessions, remote }, cfg, jobs, net, memoryOf] = await Promise.all([mergeRemoteSessions(snap.sessions), readConfig().catch(() => null), listJobs(), readNetwork(), memoryByHost()]);
+  const [{ sessions, remote }, cfg, jobs, net, memoryOf, group] = await Promise.all([mergeRemoteSessions(snap.sessions), readConfig().catch(() => null), listJobs(), readNetwork(), memoryByHost(), clusterStatus().catch(() => null)]);
+  // processor load from the heartbeats (each machine's last minute): a machine at 90%+ answers slowly
+  const cpuOf = (host: string): number | undefined => {
+    const n = group?.nodes.find((x) => x.host === host) as { load?: { cpu?: number; at?: number } } | undefined;
+    return typeof n?.load?.cpu === "number" ? n.load.cpu : undefined;
+  };
   const toolName = input.tool === "codex" ? "ChatGPT / Codex" : toolShort(input.tool);
   // ACP agents: which machines have this one switched on (by id; each machine's own list)
   const agentsOn = new Map<string, { id: string; label: string }[]>([[os.hostname(), input.tool === "acp" ? await acpAgentInfos() : []], ...remote.map((m) => [m.host, m.acpAgents ?? []] as [string, { id: string; label: string }[]])]);
@@ -104,13 +109,19 @@ export async function rankMachines(input: { project?: string; tool: SessionTool;
     else reasons.push("this machine");
 
     // memory: the way a busy machine actually falls over (lib/machineLoad.ts)
+    // a machine updating Daedalus restarts within minutes and builds meanwhile (2026-12-07: a Hub question went to
+    // Idris-2 mid-update at 92% CPU and got no answer in 30 minutes)
+    if (!blocked && jobs.some((j) => j.host === m.host && j.mode === "update" && ["sent", "queued", "running"].includes(j.status) && Date.now() - j.createdAt < 60 * 60_000)) blocked = "updating Daedalus right now";
+    const cpu = cpuOf(m.host);
+    const hot = typeof cpu === "number" && cpu >= 90;
+    if (hot) reasons.push(`processor ${Math.round(cpu)}%`);
     const mem = memoryOf(m.host);
     if (typeof mem === "number") {
       if (mem >= MEM_FULL && !blocked) blocked = `memory nearly full (${mem}%)`;
       else reasons.push(`memory ${mem}%`);
     }
     const tight = Math.max(0, (mem ?? 0) - MEM_WARN) * 0.15;
-    const score = (used / 100) * 2 + busy * 0.6 + (m.local ? -0.2 : 0) + (!m.local && m.via !== "lan" ? 0.5 : 0) + tight;
+    const score = (used / 100) * 2 + busy * 0.6 + (m.local ? -0.2 : 0) + (!m.local && m.via !== "lan" ? 0.5 : 0) + tight + (hot ? 1.5 : 0);
     out.push({ host: m.host, label: m.label, local: m.local, ok: !blocked, score, folder, reasons, blocked, account: meter?.account, plan: meter?.plan, ...(input.tool === "hermes" ? { bots: botsOn.get(m.host)?.map((b) => ({ name: b.name, title: b.title })) } : {}) });
   }
   return out.sort((a, b) => Number(b.ok) - Number(a.ok) || a.score - b.score);

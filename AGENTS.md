@@ -1652,6 +1652,16 @@ pm: it works in Claude Code's
     through the web front (NO_ACTIONS); shown there read-only. Summaries carry `permBypass`; a machine without it is an
     older version and is refused before sending (rule 25). Also here: a no-master record whose gap ended before anyone
     was told is now closed quietly (lib/masterWatch.ts), so a later gap without a lease time can't inherit its start.
+112. **A request that draws on sessions goes to Fleet; Auto never picks a machine that is updating or at 90% CPU.** Asked
+    on the Hub "Please review the latest active sessions (within the last 8 days) that have to do with Levelup, Velocity,
+    Publisher, and Producer Studio. Make a list of all of the API keys, settings and variables (that I still need to add
+    to railway)" (2026-12-07), Daedalus gave no useful answer: "review" + "API" read as work on code (DO + CODE), so it
+    went to Agent on ONE machine, first Idris-2 (92% CPU, mid-update: no answer in 30 minutes), then Area51, which
+    doesn't hold those projects' sessions and said it couldn't build the list. hubRoute's `SESSIONS` (latest / recent /
+    past / active / my … sessions, chats or conversations; sessions from the last …; across my sessions) now sends such
+    requests to Fleet, which reads every machine's session notes and project pages (rule 66), checked before DO + CODE
+    (scripts/test-hub.mjs). rankMachines (lib/dispatch.ts) blocks a machine with an update job sent / queued / running in
+    the last hour ("updating Daedalus right now") and adds 1.5 to the score of one whose heartbeat says CPU >= 90%.
 
 ## Dev cycle (production server auto-starts at login)
 

@@ -12,6 +12,13 @@ export type HubRoute = "fleet" | "agent" | "chat";
 const FLEET = /\b(fleet|machines?|computers?|sessions?|jobs?|runs?|schedules?|approv\w*|pause|resume|updat\w* (all|the|every)? ?(machines?|fleet)|level ?up|hand-?offs?|waiting on (me|you)|limits?|work tasks?|open tasks?|tasks? (on|across|assigned)|tasks?'?s? (outputs?|results?|status)|(outputs?|results?) of (the|that|my|this|a) (task|hand-?off|job)|(the|that|this|my|last|latest) (task|hand-?off|job) (titled|called|named)|tasks? (titled|called|named)|github|talos|jarvis|mission control|online|offline|legion7|raider18|area51|winai5|sabine|what('?s| is) running|status|pop-?ups?|windows? (that )?(keep |keeps )?(pop\w*|flash\w*|appear\w*|open(ing|s)? (up )?by)|(opening|opens|opened) (these |those |the |blank |empty )*windows?)\b/i;
 /** questions about past work and picking it up again: answered from the session notes, or a card that continues a session (rule 66) */
 const PAST = /\b(what (did|have) (we|i|you) (do|done|work(ed)? on|fix(ed)?|change(d)?|decide(d)?|say|said|find|found|recommend(ed)?|agree(d)?)|(did|have) (we|i) (ever )?(talk|discuss|mention|decide|say)|(talked|discussed|mentioned|said|decided|asked) (about|on|that)|where (did|have) (we|i) (talk|discuss|mention)|in (my|our|the) (chats?|sessions?|conversations?)|worked on|left open|still open|unfinished|loose ends|where (did|do) (we|i) leave off|pick (it |this |that )?up (again|where)|carry on (with )?(the|my|that)|continue (the|my|that|our) (session|work|chat|conversation)|(last|this) week'?s? work)\b/i;
+/**
+ * Sessions as the SOURCE of a request ("review the latest active sessions… make a list of the keys I still need",
+ * "from my chats in the last 2 weeks"): only Fleet reads every machine's session notes and project pages. On
+ * 2026-12-07 that request read as work on code (review + API) and went to Agent on one machine: Idris-2, too busy to
+ * answer in 30 minutes, then Area51, which doesn't hold those projects' sessions and said it couldn't build the list.
+ */
+const SESSIONS = /\b(?:(?:latest|recent|last|past|active|previous|open|all(?: of)?(?: the| my)?|my|our)\s+(?:[\w-]+\s+){0,3}(?:sessions|chats|conversations|session notes)|(?:sessions|chats|conversations)\s+(?:from|in|within|over|during|of)\s+(?:the\s+)?(?:last|past|previous|this)\b|(?:across|in|from)\s+(?:all\s+)?(?:my|our|the)\s+(?:sessions|chats|conversations))\b/i;
 const DO =/^(please\s+)?(fix|build|implement|refactor|create|write|add|update|debug|test|review|rename|migrate|install|run|deploy|clean up|investigate|find out why|look into|audit|scaffold|generate)\b/i;
 const CODE = /\b(repo(sitory)?|code(base)?|files?|folders?|bugs?|functions?|components?|pages?|scripts?|projects?|branch(es)?|commits?|tests?|builds?|api|endpoint|database|css|typescript|python|package|dependenc\w+|readme|pull request|pr)\b/i;
 
@@ -33,6 +40,7 @@ export function hubRoute(text: string, ctx: { targets?: Targets | null; namesMac
     return { route: "agent", why: targets.all ? "it asks every machine" : n === 1 ? "it names a machine" : `it names ${n} machines`, targets };
   }
   if (PAST.test(t)) return { route: "fleet", why: "it is about past sessions (their notes)" };
+  if (SESSIONS.test(t)) return { route: "fleet", why: "it draws on your sessions across the fleet (their notes)" };
   if (DO.test(t) && CODE.test(t)) return { route: "agent", why: "it asks for work on code or files" };
   if (FLEET.test(t) || ctx.namesMachine) return { route: "fleet", why: "it is about your fleet or its work" };
   if (DO.test(t) && t.length > 160) return { route: "agent", why: "it is a longer job" };
