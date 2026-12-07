@@ -1,0 +1,124 @@
+import fs from "fs";
+import path from "path";
+import { idleModels, isWarm, parsePs, pickUnload, WARM_BACKOFF_MS, warmPlan } from "./modelMemoryRules";
+
+/**
+ * Rule 96: the memory guard for local models, and the model a machine keeps loaded. `modelMemoryTick` runs every
+ * minute on every machine (scheduler instance, right after the load sample), through Ollama's own API on localhost.
+ */
+
+const OLLAMA = "http://127.0.0.1:11434";
+const STATE = () => path.join(process.cwd(), "data", "model-memory.json");
+
+interface Unload {
+  model: string;
+  gb: number;
+  pressure: number;
+  at: number;
+}
+interface State {
+  /** each loaded model's expiry at the last look */
+  lastExpires: Record<string, number>;
+  unloads: Unload[];
+  /** the model this machine keeps loaded (Fleet → Setup → Local AI) */
+  warm?: string | null;
+  backoffUntil?: number;
+  warmedAt?: number;
+}
+
+function read(): State {
+  try {
+    const s = JSON.parse(fs.readFileSync(STATE(), "utf8")) as State;
+    return { lastExpires: s.lastExpires ?? {}, unloads: Array.isArray(s.unloads) ? s.unloads : [], warm: s.warm ?? null, backoffUntil: s.backoffUntil ?? 0, warmedAt: s.warmedAt };
+  } catch {
+    return { lastExpires: {}, unloads: [], warm: null, backoffUntil: 0 };
+  }
+}
+function write(s: State): void {
+  fs.mkdirSync(path.dirname(STATE()), { recursive: true });
+  fs.writeFileSync(STATE(), JSON.stringify({ ...s, unloads: s.unloads.slice(-20) }, null, 2));
+}
+
+/** Ask Ollama to load a model (keepAlive -1: until told otherwise) or unload it (0). No prompt: nothing is generated. */
+async function keepAlive(model: string, value: number, timeoutMs: number): Promise<void> {
+  const r = await fetch(`${OLLAMA}/api/generate`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model, keep_alive: value }), signal: AbortSignal.timeout(timeoutMs) });
+  if (!r.ok) throw new Error(`Ollama: HTTP ${r.status}`);
+  await r.text();
+}
+
+let warming = false;
+
+export async function modelMemoryTick(pressure: number | undefined): Promise<void> {
+  let raw: unknown;
+  try {
+    const r = await fetch(`${OLLAMA}/api/ps`, { signal: AbortSignal.timeout(3_000) });
+    if (!r.ok) return;
+    raw = await r.json();
+  } catch {
+    return; // Ollama isn't running here: nothing loaded, nothing to keep
+  }
+  const loaded = parsePs(raw);
+  const s = read();
+  const idle = idleModels(loaded, s.lastExpires);
+  const now = Date.now();
+  const victim = pickUnload(pressure, idle);
+  if (victim) {
+    await keepAlive(victim.name, 0, 30_000).catch(() => {});
+    const gb = Math.round((victim.size / 1e9) * 10) / 10;
+    s.unloads.push({ model: victim.name, gb, pressure: pressure!, at: now });
+    if (isWarm(victim.name, s.warm ?? null)) s.backoffUntil = now + WARM_BACKOFF_MS;
+    console.log(`[mission-control] memory ${pressure}%: unloaded ${victim.name} (${gb} GB, idle)`);
+  }
+  s.lastExpires = Object.fromEntries(loaded.filter((m) => m !== victim).map((m) => [m.name, m.expiresAt]));
+  const plan = victim ? "none" : warmPlan({ warm: s.warm ?? null, loaded, pressure, backoffUntil: s.backoffUntil ?? 0, now, busy: warming });
+  write(s);
+  if (plan !== "none" && s.warm) {
+    // loading a big model takes a minute or more: in the background, one at a time
+    warming = true;
+    const model = s.warm;
+    void keepAlive(model, -1, 15 * 60_000)
+      .then(() => {
+        const t = read();
+        t.warmedAt = Date.now();
+        write(t);
+        if (plan === "load") console.log(`[mission-control] loaded ${model} to keep it ready`);
+      })
+      .catch((e: Error) => console.error(`[mission-control] keeping ${model} loaded: ${e.message}`))
+      .finally(() => (warming = false));
+  }
+}
+
+/**
+ * Setup action "model-warm" (rule 96): keep `model` loaded on this machine, or stop ("off"). Stopping lets the
+ * model expire the usual way (5 minutes after its last use) rather than unloading it mid-answer.
+ */
+export async function setWarmModel(target: string, label: string): Promise<string> {
+  const s = read();
+  if (target === "off") {
+    const was = s.warm;
+    s.warm = null;
+    s.backoffUntil = 0;
+    write(s);
+    if (was) await keepAlive(was, 300, 30_000).catch(() => {}); // back to Ollama's usual 5 minutes
+    return was ? `${label} no longer keeps ${was} loaded; it unloads 5 minutes after its last use.` : `${label} wasn't keeping a model loaded.`;
+  }
+  const tags = await fetch(`${OLLAMA}/api/tags`, { signal: AbortSignal.timeout(10_000) })
+    .then((r) => r.json() as Promise<{ models?: { name?: string }[] }>)
+    .catch(() => null);
+  if (!tags) throw new Error(`Ollama isn't running on ${label}.`);
+  const want = (target.includes(":") ? target : `${target}:latest`).toLowerCase();
+  if (!(tags.models ?? []).some((m) => (m.name ?? "").toLowerCase() === want)) throw new Error(`${target} isn't in ${label}'s Ollama. Add it first.`);
+  const prev = s.warm;
+  s.warm = target;
+  s.backoffUntil = 0;
+  write(s);
+  if (prev && prev.toLowerCase() !== target.toLowerCase()) await keepAlive(prev, 300, 30_000).catch(() => {});
+  return `${label} now keeps ${target} loaded, so it answers without the wait for loading. It loads within a minute or two while memory is below 80%, and if memory gets nearly full while it is idle it is unloaded and tried again 2 hours later.`;
+}
+
+/** For Health, Fleet → Setup and the heartbeat. */
+export function modelMemorySummary(): { warm: string | null; unloads: Unload[]; backoffUntil: number } {
+  const s = read();
+  return { warm: s.warm ?? null, unloads: s.unloads.filter((u) => Date.now() - u.at < 24 * 3600_000), backoffUntil: s.backoffUntil ?? 0 };
+}
+

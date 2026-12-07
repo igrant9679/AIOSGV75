@@ -66,6 +66,9 @@ export interface MachineSetup {
   ollamaVersion?: string;
   /** a model being added here, or added / failed in the last day (lib/ollamaAdmin.ts) */
   modelPull?: { model: string; state: "running" | "done" | "failed"; completed?: number; total?: number; error?: string; at: number };
+  /** the model this machine keeps loaded, and what the memory guard unloaded in the last day (rule 96) */
+  warmModel?: string | null;
+  modelUnloads?: { model: string; gb: number; pressure: number; at: number }[];
   plugins: SetupPlugin[];
   /** Claude Code hooks: event → how many */
   hooks: Record<string, number>;
@@ -240,6 +243,10 @@ export async function collectSetup(forceClis = false): Promise<MachineSetup> {
     skillHashes: skillHashes(skills),
     ollamaModels: await ollamaModels(),
     ...(await ollamaState()),
+    ...(await import("./modelMemory").then((m) => {
+      const x = m.modelMemorySummary();
+      return { warmModel: x.warm, modelUnloads: x.unloads.slice(-5) };
+    }).catch(() => ({}))),
     plugins,
     hooks: Object.fromEntries(Object.entries(settings?.hooks ?? {}).map(([k, v]) => [k, Array.isArray(v) ? v.length : 0])),
     claudeMd: fingerprint(path.join(CLAUDE_DIR, "CLAUDE.md")),
@@ -332,8 +339,8 @@ export async function allSetups(): Promise<MachineSetup[]> {
 // ─── changes (this machine only; another machine's request arrives as a job, lib/sessionActions.ts) ───
 
 /** "skill-install" carries a packed skill with it (lib/skillCopy.ts); the others name what to switch. */
-export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "project-new" | "project-remove" | "project-restore" | "project-purge" | "ollama-update" | "model-add" | "model-test";
-export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test"];
+export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "project-new" | "project-remove" | "project-restore" | "project-purge" | "ollama-update" | "model-add" | "model-test" | "model-warm";
+export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "model-warm"];
 /** Setup changes that can take minutes (they wait for a CLI, or for someone to answer Windows' prompt there). */
 export const SLOW_SETUP_ACTIONS: SetupAction[] = ["hermes-update", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test"];
 /** The project actions: done by their job in lib/sessionActions.ts with lib/projectFolders.ts, never by applySetupAction. */
@@ -357,6 +364,15 @@ export async function applySetupAction(action: SetupAction, target: string): Pro
     const ws = await import("./windowsSecurity");
     const label = (await readConfig().catch(() => null))?.label || os.hostname();
     const reply = await ws.runWinSecChange(action === "winsec-allow" ? "allow" : "sac-off", label);
+    void publishSetup(true).catch(() => {});
+    return reply;
+  }
+  if (action === "model-warm") {
+    // rule 96: keep one model loaded here, or stop ("off"); the memory guard still unloads it when memory runs short
+    const a = await import("./ollamaAdmin");
+    if (target !== "off" && !a.LIBRARY_MODEL_RE.test(target)) throw new Error("That isn't a model name from Ollama's library.");
+    const label = (await readConfig().catch(() => null))?.label || os.hostname();
+    const reply = await (await import("./modelMemory")).setWarmModel(target, label);
     void publishSetup(true).catch(() => {});
     return reply;
   }

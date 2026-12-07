@@ -1,0 +1,73 @@
+/**
+ * Local models and memory (rule 96). Pure: scripts/test-model-memory.mjs.
+ *
+ * 2026-12-06: Qwen 4 (about 37 GB) loaded on Raider18 took the Windows commit charge to 98%, the number that
+ * crashed Raider18 on 2026-11-25. A model left loaded by Ollama holds that memory until its keep-alive runs out.
+ * The guard unloads the biggest IDLE model when memory is nearly full; a machine can also keep one chosen model
+ * loaded (it starts in seconds instead of a minute or more), and the guard still wins when memory runs short.
+ */
+
+/** commit (or RAM) % at which an idle model is unloaded */
+export const GUARD_AT = 92;
+/** a kept model is loaded again only below this */
+export const WARM_BELOW = 80;
+/** after the guard unloads the kept model, it isn't loaded again for this long */
+export const WARM_BACKOFF_MS = 2 * 60 * 60_000;
+/** models this small are never worth unloading (the search model) */
+const SMALL_BYTES = 1.5e9;
+
+export interface LoadedModel {
+  name: string;
+  /** bytes in memory */
+  size: number;
+  /** Ollama's expires_at, as ms (it moves forward every time the model is used) */
+  expiresAt: number;
+}
+
+/** From Ollama's /api/ps answer: what is loaded, sizes and expiry. Anything malformed is dropped. */
+export function parsePs(raw: unknown): LoadedModel[] {
+  const list = raw && typeof raw === "object" && Array.isArray((raw as { models?: unknown }).models) ? (raw as { models: unknown[] }).models : [];
+  return list
+    .filter((m): m is Record<string, unknown> => !!m && typeof m === "object" && typeof (m as { name?: unknown }).name === "string")
+    .map((m) => ({ name: String(m.name), size: typeof m.size === "number" ? m.size : 0, expiresAt: typeof m.expires_at === "string" ? Date.parse(m.expires_at) || 0 : 0 }));
+}
+
+/**
+ * Idle = its expiry hasn't moved since the last look (a minute ago): nobody asked it anything in between. A model
+ * seen for the first time isn't idle yet.
+ */
+export function idleModels(loaded: LoadedModel[], lastExpires: Record<string, number>): LoadedModel[] {
+  return loaded.filter((m) => lastExpires[m.name] !== undefined && lastExpires[m.name] === m.expiresAt);
+}
+
+/** The model to unload now, if memory is nearly full: the biggest idle one that is worth it. */
+export function pickUnload(pressure: number | undefined, idle: LoadedModel[]): LoadedModel | null {
+  if (pressure === undefined || pressure < GUARD_AT) return null;
+  return [...idle].filter((m) => m.size >= SMALL_BYTES).sort((a, b) => b.size - a.size)[0] ?? null;
+}
+
+const same = (a: string, b: string) => {
+  const n = (x: string) => (x.includes(":") ? x : `${x}:latest`).toLowerCase();
+  return n(a) === n(b);
+};
+
+/**
+ * What to do about the model this machine keeps loaded: "load" it (not loaded, memory has room, not backing off),
+ * "refresh" it (loaded but due to expire within the hour, e.g. someone else's request set a short keep-alive), or nothing.
+ */
+export function warmPlan(i: { warm: string | null; loaded: LoadedModel[]; pressure: number | undefined; backoffUntil: number; now: number; busy: boolean }): "load" | "refresh" | "none" {
+  if (!i.warm || i.busy || i.now < i.backoffUntil) return "none";
+  const m = i.loaded.find((x) => same(x.name, i.warm!));
+  if (m) return m.expiresAt && m.expiresAt - i.now < 60 * 60_000 ? "refresh" : "none";
+  if (i.pressure === undefined || i.pressure >= WARM_BELOW) return "none";
+  return "load";
+}
+
+export const isWarm = (name: string, warm: string | null) => !!warm && same(name, warm);
+
+/** One line for Health and Fleet → Setup about an unload. */
+export function unloadText(u: { model: string; gb: number; pressure: number; at: number }, now: number): string {
+  const mins = Math.max(1, Math.round((now - u.at) / 60_000));
+  const ago = mins < 90 ? `${mins} min ago` : `${Math.round(mins / 60)} h ago`;
+  return `Unloaded ${u.model} (${u.gb} GB, idle) ${ago} when memory reached ${u.pressure}%.`;
+}

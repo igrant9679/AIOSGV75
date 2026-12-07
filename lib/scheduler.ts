@@ -147,6 +147,8 @@ export function startScheduler(): void {
   let pausedSeen = isPaused();
   const loadTick = async () => {
     const p = memPressure(await sampleLoad().catch(() => null));
+    // rule 96: unload an idle local model when memory is nearly full; keep the chosen one loaded
+    void import("./modelMemory").then((m) => m.modelMemoryTick(p)).catch((e: Error) => console.error(`[mission-control] model memory: ${e.message}`));
     const level = p === undefined ? memLevel : p >= MEM_FULL ? "fail" : p >= MEM_WARN ? "warn" : "ok";
     const paused = isPaused();
     if (level !== memLevel || paused !== pausedSeen) {

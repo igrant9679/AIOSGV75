@@ -62,6 +62,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `scheduleHome.ts` + `scheduleRules.ts` (schedules run on the master: every other machine shows and changes the master's list; rule 91),
   `ollamaAdmin.ts` (Fleet -> Setup -> Local AI: add a model from Ollama's library, update Ollama through winget; rule 93),
   `wake.ts` + `wakeRules.ts` (Fleet -> Wake & power cuts: each machine's network cards in its heartbeat, the magic packet; rule 94),
+  `modelMemory.ts` + `modelMemoryRules.ts` (unload an idle local model when memory is nearly full; the model a machine keeps loaded; rule 96),
   `masterWatch.ts` + `masterWatchRules.ts` (nothing is master: tell the owner; the backup's copy of the master's schedules; slot claims; rule 95),
   `selfUpdate.ts` (Fleet -> Versions: build stamp, how far each machine is behind
   GitHub, wait-until-idle, the detached `scripts/self-update.ps1` / `.sh`),
@@ -1457,6 +1458,22 @@ pm: it works in Claude Code's
     takeover (data/schedules-handback.json `seen`) applies `handBack`: schedules the backup added, changed or
     deleted since it took over; untouched ones keep the primary's own next run and gain the backup's later last
     run; a changed time is worked out again. Health on the master says what was taken back for a day.
+96. **An idle local model is unloaded when memory is nearly full; a machine may keep one model loaded.**
+    Qwen 4 (37 GB) left loaded took Raider18's commit charge to 98% on 2026-12-06 (the number that crashed it on
+    2026-11-25), and on Legion7 every cold start of it costs about 70 seconds of loading. lib/modelMemory.ts
+    (pure rules in lib/modelMemoryRules.ts, scripts/test-model-memory.mjs): `modelMemoryTick` runs every minute on
+    every machine right after the load sample (scheduler instance) through Ollama's own API on localhost (/api/ps).
+    A model is IDLE when its expires_at hasn't moved since the last look (each use moves it); at memPressure >=
+    GUARD_AT (92%) the biggest idle model over 1.5 GB is unloaded (POST /api/generate {model, keep_alive: 0}, no
+    prompt), one per minute, recorded in data/model-memory.json (last 20; Health → Memory and Fleet → Setup show
+    the last day's). A model answering is never idle, so nothing is cut off mid-answer. Keeping one loaded: setup
+    action "model-warm" (target a library model name or "off"; Fleet → Setup → Local AI → click the model → Keep it
+    loaded) stores `warm`; the tick loads it with keep_alive -1 while memory is below WARM_BELOW (80%), and puts
+    keep_alive -1 back when someone's request shortened it (expiring within the hour). The guard still unloads the
+    kept model when it is idle and memory is nearly full, and it isn't loaded again for 2 hours. "off" hands the
+    model back to Ollama's usual 5 minutes rather than unloading it. Setup reports carry `warmModel` and
+    `modelUnloads`. Not verified on a real memory squeeze (pushing Raider18 to 92% on purpose risks the crash it
+    guards against).
 
 ## Dev cycle (production server auto-starts at login)
 

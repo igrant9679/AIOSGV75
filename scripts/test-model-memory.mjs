@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+// lib/modelMemoryRules.ts (rule 96). Run: node --experimental-strip-types scripts/test-model-memory.mjs
+const here = path.dirname(fileURLToPath(import.meta.url));
+const { GUARD_AT, WARM_BELOW, parsePs, idleModels, pickUnload, warmPlan, isWarm, unloadText } = await import(pathToFileURL(path.join(here, "..", "lib", "modelMemoryRules.ts")).href);
+
+const ps = parsePs({
+  models: [
+    { name: "qwen4:latest", size: 37e9, expires_at: "2026-12-06T20:05:00Z" },
+    { name: "nomic-embed-text:latest", size: 0.6e9, expires_at: "2026-12-06T20:01:00Z" },
+    { name: "gpt-oss:20b", size: 14e9, expires_at: "2026-12-06T20:04:00Z" },
+    { nope: 1 },
+    null,
+  ],
+});
+assert.equal(ps.length, 3);
+assert.equal(ps[0].expiresAt, Date.parse("2026-12-06T20:05:00Z"));
+assert.deepEqual(parsePs(null), []);
+assert.deepEqual(parsePs({ models: "x" }), []);
+console.log("ok - what Ollama says is loaded");
+
+const last = { "qwen4:latest": Date.parse("2026-12-06T20:05:00Z"), "nomic-embed-text:latest": Date.parse("2026-12-06T20:01:00Z"), "gpt-oss:20b": Date.parse("2026-12-06T19:59:00Z") };
+const idle = idleModels(ps, last);
+assert.deepEqual(idle.map((m) => m.name), ["qwen4:latest", "nomic-embed-text:latest"], "gpt-oss was used since (its expiry moved)");
+assert.deepEqual(idleModels(ps, {}).length, 0, "first sight: not idle yet");
+console.log("ok - idle means nobody asked it anything since the last look");
+
+assert.equal(pickUnload(GUARD_AT - 1, idle), null);
+assert.equal(pickUnload(undefined, idle), null);
+assert.equal(pickUnload(GUARD_AT, idle).name, "qwen4:latest");
+assert.equal(pickUnload(99, idle.filter((m) => m.name.startsWith("nomic"))), null, "the small search model isn't worth it");
+assert.equal(pickUnload(99, []), null, "a model in use is never unloaded");
+console.log("ok - only the biggest idle model, only when memory is nearly full");
+
+const now = Date.parse("2026-12-06T20:00:00Z");
+const base = { warm: "qwen4", loaded: [], pressure: 60, backoffUntil: 0, now, busy: false };
+assert.equal(warmPlan(base), "load");
+assert.equal(warmPlan({ ...base, warm: null }), "none");
+assert.equal(warmPlan({ ...base, pressure: WARM_BELOW }), "none", "memory too full to load it");
+assert.equal(warmPlan({ ...base, pressure: undefined }), "none");
+assert.equal(warmPlan({ ...base, backoffUntil: now + 1 }), "none", "backing off after the guard unloaded it");
+assert.equal(warmPlan({ ...base, busy: true }), "none", "already loading");
+assert.equal(warmPlan({ ...base, loaded: [{ name: "qwen4:latest", size: 37e9, expiresAt: now + 10 * 365 * 86400e3 }] }), "none", "kept: nothing to do");
+assert.equal(warmPlan({ ...base, pressure: 95, loaded: [{ name: "qwen4:latest", size: 37e9, expiresAt: now + 4 * 60_000 }] }), "refresh", "someone's request set 5 minutes: put it back");
+assert.equal(isWarm("qwen4:latest", "qwen4"), true);
+assert.equal(isWarm("qwen4:35b", "qwen4"), false);
+assert.equal(isWarm("x", null), false);
+console.log("ok - the kept model loads only with room, and stays");
+
+assert.equal(unloadText({ model: "qwen4:latest", gb: 37, pressure: 97, at: now - 5 * 60_000 }, now), "Unloaded qwen4:latest (37 GB, idle) 5 min ago when memory reached 97%.");
+assert.match(unloadText({ model: "m", gb: 1, pressure: 93, at: now - 3 * 3600_000 }, now), /3 h ago/);
+console.log("all passed");

@@ -1,3 +1,4 @@
+import { unloadText } from "./modelMemoryRules";
 import { spawn } from "child_process";
 import fs from "fs";
 import fsp from "fs/promises";
@@ -662,9 +663,19 @@ function checkMemory(): HealthCheck {
   const hint = wgp
     ? ` ${wgp.name}${wgp.count > 1 ? ` ×${wgp.count}` : ""} (${wgp.gb.toFixed(1)} GB) is WanGP's MCP server, started by every Claude session that loads your MCP servers: turn it off in Claude's MCP settings while you're not making video.`
     : "";
-  if (p >= MEM_FULL) return { ...base, level: "fail", detail, fix: `Close something big now.${hint} Runs send no new work here until it drops.` };
-  if (p >= MEM_WARN) return { ...base, level: "warn", detail, fix: `Close what you don't need.${hint}` };
-  return { ...base, level: "ok", detail };
+  // rule 96: what the memory guard did, and the model kept loaded here
+  let mm = "";
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(process.cwd(), "data", "model-memory.json"), "utf8")) as { warm?: string | null; unloads?: { model: string; gb: number; pressure: number; at: number }[] };
+    const last = (raw.unloads ?? []).filter((u) => Date.now() - u.at < 24 * 3600_000).pop();
+    if (last) mm += ` · ${unloadText(last, Date.now())}`;
+    if (raw.warm) mm += ` · keeps ${raw.warm} loaded`;
+  } catch {
+    /* never used */
+  }
+  if (p >= MEM_FULL) return { ...base, level: "fail", detail: detail + mm, fix: `Close something big now.${hint} Runs send no new work here until it drops.` };
+  if (p >= MEM_WARN) return { ...base, level: "warn", detail: detail + mm, fix: `Close what you don't need.${hint}` };
+  return { ...base, level: "ok", detail: detail + mm };
 }
 
 /** Fleet → Pause: worth seeing on every machine while it lasts (a forgotten pause stops the schedules). */
