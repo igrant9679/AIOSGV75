@@ -1485,6 +1485,8 @@ pm: it works in Claude Code's
     attachments. `liveUpdateText` (lib/versionRules.ts, pure, scripts/test-versions.mjs): "Sent through the vault
     N min ago…" (amber past 20 min), "building for N min: a busy machine builds slowly" past 8 min (longer than
     usual past 30), and how long a "Waiting for …" has lasted past 10 min. /api/hub/updates jobs carry via and startedAt.
+    The first handover (startJob → /peer/request) is also sent with force: a background ping that had just failed sent
+    Idris-2's updates by the vault without trying the LAN, which answered.
 
 ## Dev cycle (production server auto-starts at login)
 

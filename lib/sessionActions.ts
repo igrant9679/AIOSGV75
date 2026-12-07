@@ -777,7 +777,9 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
       await mutate((jobs) => void jobs.unshift(job));
       return finishInline(job, () => receiveHandoff(job, pkg));
     }
-    const r = await peerFetch<{ job: SessionJob }>(job.host, "/peer/request", { body: { job: request, content }, timeoutMs: job.mode === "import" ? 60_000 : 10_000 });
+    // force: the owner asked for this now; a background ping that failed a moment ago must not send it the slow way
+    // by the vault without even trying (Idris-2's updates went by the vault all evening on 2026-12-06 while its LAN answered)
+    const r = await peerFetch<{ job: SessionJob }>(job.host, "/peer/request", { body: { job: request, content }, timeoutMs: job.mode === "import" ? 60_000 : 10_000, force: true });
     Object.assign(job, resultOf({ ...job, ...r.job }), { via: "lan", status: r.job.status === "queued" ? "sent" : r.job.status });
     await logOut("sent", "lan");
     if (job.mode === "import" && job.status === "done" && job.handoff?.hideSource) await setHidden([job.key!], true).catch(() => {});

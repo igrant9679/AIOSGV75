@@ -334,6 +334,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "6 Dec 2026", change: "4.05a: startJob hands a request over on the LAN with force (a just-failed background ping no longer sends it by the vault untried)." },
   { date: "6 Dec 2026", change: "4.05: redeliverOverLan for jobs sent by the vault; liveUpdateText in Fleet → Versions; /api/hub/updates jobs carry via and startedAt (rule 97)." },
   { date: "6 Dec 2026", change: "4.04: lib/modelMemory.ts + lib/modelMemoryRules.ts: memory guard (unload the biggest idle model at 92%), setup action model-warm (keep a model loaded with keep_alive -1, 2 h back-off); Health → Memory and Fleet → Setup show both (rule 96)." },
   { date: "6 Dec 2026", change: "4.03a: model test wording (no nested brackets)." },
