@@ -679,6 +679,34 @@ function checkMemory(): HealthCheck {
   return { ...base, level: "ok", detail: detail + mm };
 }
 
+/**
+ * The web front link on this machine (rule 99). Area51 (on another network) was set up on the front on
+ * 2026-12-06, but the front never counted it and nothing on Area51 said why.
+ */
+async function checkWebFront(): Promise<HealthCheck | null> {
+  const wf = await import("./webFront");
+  const [c, st] = await Promise.all([wf.readFront(), wf.readFrontState()]);
+  const base = { id: "web-front", label: "Web front", impact: "Without it, this machine can only be reached over your home network: from another network (or the web front) it can't be asked or changed." };
+  const others = [...(await import("./cluster")).frontHeard().keys()].filter((h) => h !== os.hostname());
+  if (!c.url || !c.key) {
+    if (c.optOut) return { ...base, level: "skip", detail: "Disconnected on purpose." };
+    if (!others.length) return null; // no front in use in this fleet
+    return { ...base, level: "info", detail: `Not connected. ${others.length} other machine${others.length === 1 ? " is" : "s are"} on the web front.`, fix: "Fleet → Web front: paste the web front's address and the same key your other machines use, then connect." };
+  }
+  if (c.mode === "off") return { ...base, level: "skip", detail: "Turned off on this machine (Fleet → Web front)." };
+  const envKey = /^mce_/.test(c.key);
+  const asOther = envKey ? " It uses a network key (mce_…), so it joins as a machine of a network you manage, not as one of yours: paste your own machines' key instead if it belongs to this fleet." : "";
+  if (st.connected) return { ...base, level: envKey ? "warn" : "ok", detail: `Connected to ${c.url.replace(/^https?:\/\//, "")} (${c.mode === "view" ? "view only" : "full"}).${asOther}` };
+  const since = st.at ? ` (last change ${fmtAgo(st.at)})` : "";
+  if (st.at && Date.now() - st.at < 2 * 60_000) return { ...base, level: "info", detail: `Connecting to ${c.url.replace(/^https?:\/\//, "")}…` };
+  return {
+    ...base,
+    level: "warn",
+    detail: `Not connected${since}${st.note ? `: the front said "${st.note.slice(0, 120)}"` : ""}.${asOther}`,
+    fix: /wrong key/i.test(st.note ?? "") ? "Fleet → Web front: paste the key again (the one your other machines use)." : "Check the address in Fleet → Web front, and that this machine can reach the internet. It retries by itself.",
+  };
+}
+
 /** Rule 98: more Claude processes than this machine carries comfortably, naming the sessions left idle. */
 async function checkClaudeLoad(): Promise<HealthCheck | null> {
   const l = readLoad();
@@ -873,6 +901,7 @@ export function runHealthChecks(): Promise<HealthReport> {
       checkHook(),
       checkVaultSync(),
       checkClaudeLoad(),
+      checkWebFront(),
     ]);
     const checks = results.flat().filter((c): c is HealthCheck => Boolean(c));
     checks.push(checkMemory());
