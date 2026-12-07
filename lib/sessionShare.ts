@@ -242,6 +242,8 @@ export interface ShareResult {
   digests: number;
   memoryFiles: number;
   at: number;
+  /** rule 108: shared before every session file had been read (they are left out until read) */
+  partial?: { done: number; total: number };
 }
 
 const STATE_FILE = path.join(process.cwd(), "data", "share-state.json");
@@ -255,6 +257,8 @@ export async function readShareState(): Promise<ShareResult | null> {
 }
 
 let sharing: Promise<ShareResult> | null = null;
+/** how long sharing waits for a complete session index before sharing what it has (rule 108) */
+const PARTIAL_AFTER_MS = 15 * 60_000;
 
 /**
  * One sharing pass for THIS machine: session summaries (skipped when nothing
@@ -267,7 +271,16 @@ export function shareNow(): Promise<ShareResult> {
     const at = Date.now();
     if (!(await sharingOn())) return { on: false, summaries: "skipped", digests: 0, memoryFiles: 0, at };
     const snap = await sessionsSnapshot();
-    if (snap.indexing.done < snap.indexing.total) return { on: true, summaries: "skipped", digests: 0, memoryFiles: 0, at };
+    // rule 108: a session file that can't be read is never indexed, and waiting for a complete index then stopped
+    // sharing for good: Idris-2's shared copy stayed six hours old, so every machine read its version, capabilities
+    // and sessions from 08:24 (2026-12-07). After start-up has had its chance, a pass that has waited long enough
+    // shares what is read (the unread files are left out) and tells the session record it is not the full list.
+    const partial = snap.indexing.done < snap.indexing.total;
+    if (partial) {
+      const last = await readShareState();
+      const waited = !last || Date.now() - last.at > PARTIAL_AFTER_MS;
+      if (process.uptime() * 1000 < PARTIAL_AFTER_MS || !waited) return { on: true, summaries: "skipped", digests: 0, memoryFiles: 0, at };
+    }
     const [cfg, settings] = await Promise.all([readConfig(), readShareSettings()]);
     const label = cfg.label || os.hostname();
     const local = snap.sessions.filter((s) => !s.indexing);
@@ -289,9 +302,9 @@ export function shareNow(): Promise<ShareResult> {
 
     const digests = settings.conversations ? await publishDigests(local, label).catch(() => 0) : 0;
     // the complete record of every session, kept in the vault (rule 66): no cap, and kept after a session is deleted
-    await import("./sessionIndex").then((m) => m.publishIndex(local, label, true)).catch(() => 0);
+    await import("./sessionIndex").then((m) => m.publishIndex(local, label, !partial)).catch(() => 0);
     const memoryFiles = settings.toolMemory ? await mirrorToolMemory(label).catch(() => 0) : 0;
-    const result: ShareResult = { on: true, summaries, digests, memoryFiles, at: Date.now() };
+    const result: ShareResult = { on: true, summaries, digests, memoryFiles, at: Date.now(), ...(partial ? { partial: { done: snap.indexing.done, total: snap.indexing.total } } : {}) };
     await fsp.writeFile(STATE_FILE, JSON.stringify(result), "utf8").catch(() => {});
     return result;
   })()
@@ -365,9 +378,19 @@ async function lanSummary(host: string): Promise<SharedSessionsFile | null> {
     lanCache.set(host, { at: Date.now(), f });
     return f;
   } catch {
-    return c && Date.now() - c.at < 2 * 60_000 ? c.f : null;
+    if (c && Date.now() - c.at < 2 * 60_000) return c.f;
+    // rule 108: older than that it no longer says what is running (live state and events are dropped, and it isn't
+    // "lan", so it doesn't make the machine look reachable), but it may still be newer than the vault's copy:
+    // readRemoteSessions keeps whichever was published later. Without it, a machine whose LAN link comes and goes
+    // flipped between its real version and a six-hour-old one in Fleet → Versions (Idris-2, 2026-12-07).
+    if (c && Date.now() - c.at < LAN_KEEP_MS) {
+      const { live: _live, events: _events, via: _via, ...rest } = c.f;
+      return rest;
+    }
+    return null;
   }
 }
+const LAN_KEEP_MS = 30 * 60_000;
 
 /** Other machines' published files (never this machine's own) - over the LAN when possible, else from the vault. */
 export async function readRemoteSessions(): Promise<SharedSessionsFile[]> {
@@ -398,8 +421,8 @@ export async function readRemoteSessions(): Promise<SharedSessionsFile[]> {
   for (const f of await lanPromise) {
     if (!f || f.host.toLowerCase() === me) continue;
     const i = out.findIndex((x) => x.host.toLowerCase() === f.host.toLowerCase());
-    if (i >= 0) out[i] = f;
-    else out.push(f);
+    if (i < 0) out.push(f);
+    else if (f.via === "lan" || (f.publishedAt ?? 0) > (out[i].publishedAt ?? 0)) out[i] = f;
   }
   return out;
 }

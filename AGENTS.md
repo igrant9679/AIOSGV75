@@ -1606,6 +1606,17 @@ pm: it works in Claude Code's
     never this answer. The watchdog, the update script and update.cmd start the server with UV_THREADPOOL_SIZE=16
     (Health reports `threads`); a server started by double-clicking server.cmd still has 4. server.cmd is not edited
     for it: cmd.exe reads a running batch file live (rule 41), and the update replaces it under the running server.
+108. **Sharing never waits for a perfect session index, and a newer copy beats an older one.** Idris-2's shared copy
+    (Agentic OS/Sessions/<host>.json: sessions, version, capabilities) stopped at 08:24 and was still unchanged at 15:00
+    (2026-12-07), while the machine ran and its heartbeat was current. A sharing pass waited until EVERY session file
+    had been read (`indexing.done < total` skipped it), a file that can't be read never gets a cache entry, and a
+    skipped pass writes no state, so it skipped every minute for good. Every machine then read Idris-2's version,
+    capabilities (rule 25) and sessions from the morning, and Fleet → Versions flipped between its real version (LAN
+    answer) and the old one (vault copy) as its Wi-Fi came and went. Now `shareNow` (lib/sessionShare.ts) shares what
+    is read once the server has run 15 minutes and the last pass is 15 minutes old (unread files left out,
+    `publishIndex(..., complete: false)` so the session record marks nothing gone, ShareResult `partial`, which Health's
+    Session sharing line names). `lanSummary` keeps a machine's last LAN answer up to 30 minutes without its live state,
+    events or "lan" mark, and readRemoteSessions keeps whichever copy was published later.
 
 ## Dev cycle (production server auto-starts at login)
 

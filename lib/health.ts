@@ -635,7 +635,8 @@ async function checkSharing(): Promise<HealthCheck | null> {
   if (Date.now() - last.at > 30 * 60_000) {
     return { ...base, level: "warn", detail: `Last shared ${fmtAgo(last.at)}.${from}`, fix: "Check that the vault is reachable, or press Share now on the Fleet page." };
   }
-  return { ...base, level: "ok", detail: `Shared ${fmtAgo(last.at)}.${from}` };
+  const part = last.partial ? ` ${last.partial.total - last.partial.done} of its ${last.partial.total} session files couldn't be read yet, so they are left out.` : "";
+  return { ...base, level: "ok", detail: `Shared ${fmtAgo(last.at)}.${part}${from}` };
 }
 
 async function checkDisk(): Promise<HealthCheck> {
