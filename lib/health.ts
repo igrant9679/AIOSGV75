@@ -1,4 +1,5 @@
 import { unloadText } from "./modelMemoryRules";
+import { claudeLoad } from "./claudeLoadRules";
 import { spawn } from "child_process";
 import fs from "fs";
 import fsp from "fs/promises";
@@ -678,6 +679,18 @@ function checkMemory(): HealthCheck {
   return { ...base, level: "ok", detail: detail + mm };
 }
 
+/** Rule 98: more Claude processes than this machine carries comfortably, naming the sessions left idle. */
+async function checkClaudeLoad(): Promise<HealthCheck | null> {
+  const l = readLoad();
+  if (!l) return null;
+  const claude = l.top.find((x) => /^claude(\.exe)?$/i.test(x.name));
+  if (!claude) return null;
+  const { liveClaudeProcesses } = await import("./sessions");
+  const live = [...(await liveClaudeProcesses().catch(() => new Map())).values()].map((x) => ({ name: x.name, status: x.status, updatedAt: x.updatedAt, kind: x.kind }));
+  const v = claudeLoad({ processes: claude.count, gb: claude.gb, memTotalGb: l.memTotalGb, cpu: l.cpu, pressure: memPressure(l), memWarn: MEM_WARN, live, now: Date.now() });
+  return { id: "claude-load", label: "Claude sessions", impact: "Every open Claude session keeps a process and its MCP servers running; too many slow the whole machine down.", ...v };
+}
+
 /** Fleet → Pause: worth seeing on every machine while it lasts (a forgotten pause stops the schedules). */
 function checkFleetPause(): HealthCheck {
   const base = { id: "fleet-pause", label: "Fleet pause", impact: "Schedules, watchers, approved missions and project runs are held on every machine until it ends." };
@@ -859,6 +872,7 @@ export function runHealthChecks(): Promise<HealthReport> {
       checkWake(),
       checkHook(),
       checkVaultSync(),
+      checkClaudeLoad(),
     ]);
     const checks = results.flat().filter((c): c is HealthCheck => Boolean(c));
     checks.push(checkMemory());

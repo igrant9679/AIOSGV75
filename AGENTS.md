@@ -1487,6 +1487,14 @@ pm: it works in Claude Code's
     usual past 30), and how long a "Waiting for …" has lasted past 10 min. /api/hub/updates jobs carry via and startedAt.
     The first handover (startJob → /peer/request) is also sent with force: a background ping that had just failed sent
     Idris-2's updates by the vault without trying the LAN, which answered.
+98. **Health says when a machine runs more Claude processes than it carries comfortably, and names the idle sessions.**
+    Idris-2 (16 GB), 2026-12-06: 18 Claude processes at 100% CPU; builds took twice as long and Daedalus there
+    answered slowly. Health check "claude-load" (lib/health.ts `checkClaudeLoad`, verdict `claudeLoad` in
+    lib/claudeLoadRules.ts, pure, scripts/test-claude-load.mjs): the claude process count and memory from the load
+    sample (top processes), the comfortable limit `claudeLimit` (half a process per GB, at least 6); over it is
+    info, over it while CPU >= 90% or memory pressure >= MEM_WARN is a warning. Open sessions with no activity for
+    2 hours (Claude's own live records, lib/sessions.ts liveClaudeProcesses: not busy, not waiting on the owner)
+    are named, oldest first. Daedalus never closes them: which sessions to keep is the owner's.
 
 ## Dev cycle (production server auto-starts at login)
 
