@@ -845,7 +845,13 @@ async function checkCompanions(): Promise<HealthCheck[]> {
     // Installed is not running: ask the gateway itself which chat channels it has connected. Shared with the
     // other machines like every health result, so "is Legion7's gateway talking to Telegram?" can be answered
     // from any of them (before this, nothing could tell; asked on 2026-11-27).
-    const st = await run("openclaw", ["channels", "status"], 45_000);
+    // Asked at most every OPENCLAW_STATUS_TTL_MS (Re-check asks fresh): it took 44 s of every 10-minute run on
+    // Legion7 and was the slowest check on every machine (2026-12-07, rule 104's timings). A slow or empty answer
+    // isn't kept, so the next run asks again.
+    const cache = (globalThis as { __mcOpenclawStatus?: { at: number; st: { out: string; code: number | null } } });
+    const kept = cache.__mcOpenclawStatus;
+    const st = !freshRun && kept && Date.now() - kept.at < OPENCLAW_STATUS_TTL_MS ? kept.st : await run("openclaw", ["channels", "status"], 45_000);
+    if (st !== kept?.st) cache.__mcOpenclawStatus = st.code === 0 && st.out.trim() ? { at: Date.now(), st: { out: st.out, code: st.code } } : undefined;
     const lines = st.out
       .replace(/\x1b\[[0-9;]*[A-Za-z]/g, "")
       .split(/\r?\n/)
@@ -900,11 +906,15 @@ async function checkCompanions(): Promise<HealthCheck[]> {
 // ─── run + alert ───
 
 let running: Promise<HealthReport> | null = null;
+/** a run the owner asked for (Re-check): nothing kept from earlier runs is reused */
+let freshRun = false;
+const OPENCLAW_STATUS_TTL_MS = 30 * 60_000;
 /** how long one check may take before the report goes out without it */
 const CHECK_BUDGET_MS = 90_000;
 
-export function runHealthChecks(): Promise<HealthReport> {
+export function runHealthChecks(opts: { fresh?: boolean } = {}): Promise<HealthReport> {
   if (running) return running;
+  freshRun = Boolean(opts.fresh);
   running = (async () => {
     const started = Date.now();
     const file = await readHealthFile();

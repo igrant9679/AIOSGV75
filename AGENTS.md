@@ -1572,7 +1572,9 @@ pm: it works in Claude Code's
     "id-*"), marked "From the last check: this one didn't finish..." (not stacked run after run; same level, so no
     Telegram alert flips on a timeout); with no earlier result it is "skip, not known yet". A check that throws is a
     warn naming the error instead of sinking the whole report. The report keeps `slowest` (checks over 5 s, top 4),
-    published to the vault with it; the Health panel says "took N s" when a run took over a minute, slowest in the tooltip.
+    published to the vault with it; the Health panel says "took N s" when a run took over a minute, slowest in the tooltip. Those timings showed OpenClaw's
+    `channels status` (44 s on Legion7) as the slowest check everywhere: its answer is kept 30 min on globalThis
+    (OPENCLAW_STATUS_TTL_MS; a slow or empty one isn't kept), and Re-check (`runHealthChecks({ fresh: true })`) asks fresh.
 
 ## Dev cycle (production server auto-starts at login)
 

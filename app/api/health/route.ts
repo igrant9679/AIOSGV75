@@ -26,7 +26,7 @@ export async function POST(req: Request) {
   }
   try {
     if (body.action === "run") {
-      await runHealthChecks();
+      await runHealthChecks({ fresh: true }); // Re-check: ask everything fresh
       return Response.json(await healthSnapshot());
     }
     if (body.action === "settings" && typeof body.telegram === "boolean") {
