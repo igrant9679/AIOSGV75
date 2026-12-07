@@ -1537,7 +1537,9 @@ pm: it works in Claude Code's
     below POOR_SIGNAL (50%) or at DROPS_BAD (6); a cable is always ok; nothing known says nothing alarming. Health
     "Network connection" (`checkNetLink`); Fleet's load line adds the link in amber/rose only when it is a problem
     (always in the tooltip); rule 100's message adds "It was on unsteady Wi-Fi (…), so its connection may simply have
-    dropped" (`wifiHint`, inlined in quietRules.ts for the strip-types test; same 70 and 3).
+    dropped" (`wifiHint`, inlined in quietRules.ts for the strip-types test; same 70 and 3). A reading that fails says why in
+    Health (`linkProblem`: timed out, Windows' first error line, or the exit code and length; never the probe's output,
+    which can name the network): Legion7 gave no reading on the first rollout.
 
 ## Dev cycle (production server auto-starts at login)
 

@@ -179,17 +179,49 @@ const LINK_PS = [
 const LINK_EVERY_MS = 5 * 60_000;
 let lastLink: { at: number; link?: NetLink } | null = null;
 
+let linkWhy: string | undefined;
+/** Why the last connection reading failed (Health shows it; never the probe's output, which can name the network). */
+export const linkProblem = () => linkWhy;
+
+function runPs(script: string, timeoutMs: number): Promise<{ out: string; err: string; code: number | null; timedOut: boolean }> {
+  return new Promise((resolve) => {
+    let out = "";
+    let err = "";
+    let timedOut = false;
+    const child = spawn("powershell", ["-NoProfile", "-NonInteractive", "-Command", script], { windowsHide: true });
+    const t = setTimeout(() => {
+      timedOut = true;
+      child.kill();
+    }, timeoutMs);
+    child.stdout?.on("data", (d) => (out += d));
+    child.stderr?.on("data", (d) => (err += d));
+    child.on("error", (e) => {
+      clearTimeout(t);
+      resolve({ out, err: err || e.message, code: null, timedOut });
+    });
+    child.on("close", (code) => {
+      clearTimeout(t);
+      resolve({ out, err, code, timedOut });
+    });
+  });
+}
+
 async function sampleLink(): Promise<NetLink | undefined> {
   if (process.platform !== "win32") return undefined;
   if (lastLink && Date.now() - lastLink.at < LINK_EVERY_MS) return lastLink.link;
-  const out = await run("powershell", ["-NoProfile", "-NonInteractive", "-Command", LINK_PS], 20_000);
+  const r = await runPs(LINK_PS, 30_000);
   let link: NetLink | undefined;
   try {
-    const j = JSON.parse(out) as { wired?: boolean; wifi?: boolean; free?: boolean; speed?: number; netsh?: string; drops?: number };
+    const line = r.out.trim().split(/\r?\n/).filter((l) => l.trim().startsWith("{")).pop() ?? "";
+    const j = JSON.parse(line) as { wired?: boolean; wifi?: boolean; free?: boolean; speed?: number; netsh?: string; drops?: number };
     if (j.wired) link = { kind: "wired", rateMbps: j.speed ? Math.round(j.speed / 1e6) : undefined };
     else if (j.wifi) link = { kind: "wifi", ...parseNetsh(j.netsh ?? ""), drops24h: typeof j.drops === "number" ? j.drops : undefined, cableFree: !!j.free };
     else link = { kind: "none", cableFree: !!j.free };
+    linkWhy = undefined;
   } catch {
+    // only the error's first line, and only when it doesn't come from netsh's answer
+    const firstErr = r.err.split(/\r?\n/).map((l) => l.trim()).find(Boolean)?.slice(0, 160);
+    linkWhy = r.timedOut ? "Windows took over 30 seconds to answer" : firstErr ? `Windows said: ${firstErr}` : `no answer from Windows (exit ${r.code ?? "?"}, ${r.out.length} characters)`;
     link = lastLink?.link; // keep the last answer rather than flicker to unknown
   }
   lastLink = { at: Date.now(), link };

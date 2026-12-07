@@ -17,7 +17,7 @@ import { readRemoteSessions, readShareState } from "./sessionShare";
 import { API_KEY_VARS, subscriptionOnly } from "./runners";
 import { hermesHome } from "./hermesSessions";
 import { isLocalEndpoint, readRegistry } from "./registry";
-import { MEM_FULL, MEM_WARN, memPressure, readLoad, topLine } from "./machineLoad";
+import { MEM_FULL, MEM_WARN, linkProblem, memPressure, readLoad, topLine } from "./machineLoad";
 import { readPause } from "./fleetPause";
 
 /**
@@ -732,7 +732,11 @@ async function checkClaudeLoad(): Promise<HealthCheck | null> {
 /** Cable or Wi-Fi, and whether the Wi-Fi is steady (rule 101): a machine that drops off can't be reached or updated. */
 function checkNetLink(): HealthCheck | null {
   const v = linkVerdict(readLoad()?.link);
-  if (!v) return null;
+  const base = { id: "net-link", label: "Network connection", impact: "While the connection drops, the other machines can't reach this one: updates and remote requests wait, and it can look switched off." };
+  if (!v) {
+    const why = linkProblem();
+    return why ? { ...base, level: "skip", detail: `Couldn't read how this machine is connected: ${why}.` } : null;
+  }
   return { id: "net-link", label: "Network connection", impact: "While the connection drops, the other machines can't reach this one: updates and remote requests wait, and it can look switched off.", ...v };
 }
 
