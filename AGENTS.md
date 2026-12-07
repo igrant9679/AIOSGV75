@@ -1576,6 +1576,14 @@ pm: it works in Claude Code's
     `channels status` (44 s on Legion7) as the slowest check everywhere: its answer is kept 30 min on globalThis
     (OPENCLAW_STATUS_TTL_MS; a slow or empty one isn't kept), and Re-check (`runHealthChecks({ fresh: true })`) asks fresh.
 
+105. **The fleet's announcer is the master when it is on, then the backup, then the first by name.** Rules 95 and 100
+    let one machine speak (`isAnnouncer`, lib/masterWatchRules.ts): it was the first machine on by name, which put
+    Sabine-1 (6 GB, half-hour builds at 93% memory) in charge and, while it still counted as on, Idris-2 itself. Idris-2
+    went silent at 11:08 on 2026-12-07 and its quiet alert came at 11:58, two minutes after Sabine-1 restarted from an
+    update (15 minutes was meant). Now `isAnnouncer(nodes, self, master)` ranks the online machines: the master (lease
+    holder, or `isMaster`), a backup, a primary, then by name. The no-master alert passes no master (the backup speaks);
+    "a master again" and the quiet alert pass the current one. scripts/test-master-watch.mjs.
+
 ## Dev cycle (production server auto-starts at login)
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

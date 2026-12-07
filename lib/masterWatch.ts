@@ -83,7 +83,7 @@ export async function masterWatchTick(): Promise<void> {
       if (!state || state.since !== gap.since || state.resolvedAt) await writeGapState(dir, { since: gap.since || Date.now(), holder: gap.holder }).catch(() => {});
       return;
     }
-    if (state.alertedAt || Date.now() - state.since < NO_MASTER_ALERT_MS || !isAnnouncer(nodes, me)) return;
+    if (state.alertedAt || Date.now() - state.since < NO_MASTER_ALERT_MS || !isAnnouncer(nodes, me, null)) return; // no master: the backup, then by name
     // claim it first so a second announcer (a moment of disagreement about who is on) sees it was said
     await writeGapState(dir, { ...state, alertedAt: Date.now(), alertedBy: me }).catch(() => {});
     const said = await tell(gapText({ ...gap, since: state.since }), "no-master");
@@ -91,7 +91,7 @@ export async function masterWatchTick(): Promise<void> {
     return;
   }
   // a master again: say so once if the owner was told it was missing
-  if (state && state.alertedAt && !state.resolvedAt && s.master && isAnnouncer(nodes, me)) {
+  if (state && state.alertedAt && !state.resolvedAt && s.master && isAnnouncer(nodes, me, s.master)) {
     await writeGapState(dir, { ...state, resolvedAt: Date.now() }).catch(() => {});
     const label = nodes.find((n) => n.host === s.master)?.label || s.master;
     await tell(backText(label, Math.round((Date.now() - state.since) / 60_000)), "no-master");

@@ -8,7 +8,7 @@ import { backText, quietStep, quietText, type QuietFacts, type QuietNode, type Q
 /**
  * Rule 100: tell the owner when a watched machine goes quiet (the master, the backup, or one that was struggling
  * when last heard from), and when it is back. Every machine runs `quietWatchTick` each minute (scheduler
- * instance); only the announcer (the first machine that is on, by name: rule 95's `isAnnouncer`) speaks, and vault
+ * instance); only the announcer (the master when it is on, then the backup, then by name: `isAnnouncer`, rule 105) speaks, and vault
  * Cluster/quiet.json keeps it to once per silence.
  */
 
@@ -105,7 +105,7 @@ export async function quietWatchTick(): Promise<void> {
   // a machine whose own OneDrive stopped sees everyone as quiet: it can't judge (rule 56)
   if (!g.enabled || g.stalled || g.nodes.length < 2) return;
   const { isAnnouncer } = await import("./masterWatchRules");
-  if (!isAnnouncer(g.nodes, os.hostname())) return;
+  if (!isAnnouncer(g.nodes, os.hostname(), g.master)) return;
   const state = await readState(file);
   if (!state) return;
   const { MEM_WARN } = await import("./runPlacement");

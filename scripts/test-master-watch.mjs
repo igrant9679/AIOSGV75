@@ -28,8 +28,19 @@ assert.equal(masterGap({ ...base, leaseHolder: null, leaseExpiresAt: 0 }).since,
 assert.ok(NO_MASTER_ALERT_MS > 6 * 60_000, "longer than a backup takes to step in");
 console.log("ok - a gap is only judged by a machine that can see it");
 
-assert.equal(isAnnouncer(nodes, "WIN-C2ANEVBHN6Q"), true);
-assert.equal(isAnnouncer(nodes, "WINAI5"), false);
+assert.equal(isAnnouncer(nodes, "WINAI5"), true, "the master is off: the backup speaks");
+assert.equal(isAnnouncer(nodes, "WIN-C2ANEVBHN6Q"), false);
+// rule 105: Idris-2 (DESKTOP-M…) and Sabine-1 (DESKTOP-P…) sort first by name; the master speaks while it is on
+const fleet = [
+  { host: "DESKTOP-M484Q7B", online: true, role: "workstation" },
+  { host: "DESKTOP-P2HRJLJ", online: true, role: "workstation" },
+  { host: "IdrisLegion7", online: true, role: "primary" },
+  { host: "WINAI5", online: true, role: "backup" },
+];
+assert.equal(isAnnouncer(fleet, "IdrisLegion7", "IdrisLegion7"), true);
+assert.equal(isAnnouncer(fleet, "DESKTOP-M484Q7B", "IdrisLegion7"), false, "not the struggling machine that sorts first");
+assert.equal(isAnnouncer(fleet.map((n) => ({ ...n, isMaster: n.host === "WINAI5" })), "WINAI5"), true, "a backup holding the lease is the master");
+assert.equal(isAnnouncer(fleet.filter((n) => n.role === "workstation"), "DESKTOP-M484Q7B"), true, "no master or backup on: by name, as before");
 assert.equal(isAnnouncer(nodes, "IdrisLegion7"), false, "an off machine never speaks");
 assert.equal(isAnnouncer([], "LONE"), true);
 console.log("ok - one machine speaks for the fleet");

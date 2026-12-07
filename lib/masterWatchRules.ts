@@ -13,6 +13,7 @@ export interface GapNode {
   label?: string;
   online?: boolean;
   role?: string;
+  isMaster?: boolean;
 }
 
 export interface MasterGap {
@@ -53,9 +54,16 @@ export function masterGap(i: {
 }
 
 /** One machine speaks for the fleet: the first that is on, by computer name, so they don't all send it. */
-export function isAnnouncer(nodes: GapNode[], self: string): boolean {
-  const on = nodes.filter((n) => n.online).map((n) => n.host).sort((a, b) => a.localeCompare(b));
-  return (on[0] ?? self) === self;
+/**
+ * The one machine that speaks for the fleet (rule 95's no-master alert, rule 100's quiet alert). The master when it
+ * is on, then the backup, then a primary, then the first by name. It used to be the first by name alone: that was
+ * Sabine-1 (6 GB, half-hour builds at 93% memory) and, while still counted on, Idris-2 itself, and Idris-2's quiet
+ * alert on 2026-12-07 came 50 minutes after it went silent instead of 15 (rule 105).
+ */
+export function isAnnouncer(nodes: GapNode[], self: string, master?: string | null): boolean {
+  const rank = (n: GapNode) => (n.isMaster || (master && n.host === master) ? 0 : n.role === "backup" ? 1 : n.role === "primary" ? 2 : 3);
+  const on = nodes.filter((n) => n.online).sort((a, b) => rank(a) - rank(b) || a.host.localeCompare(b.host));
+  return (on[0]?.host ?? self) === self;
 }
 
 const clock = (ms: number) => {
