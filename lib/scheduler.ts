@@ -119,6 +119,8 @@ export function startScheduler(): void {
   // rule 95: tell the owner when nothing has been master for 10 minutes (one machine speaks), and when one is back
   setInterval(() => void import("./masterWatch").then((m) => m.masterWatchTick()).catch((e: Error) => console.error(`[mission-control] master watch: ${e.message}`)), 60_000);
   setInterval(() => void import("./masterWatch").then((m) => m.pruneSlots()).catch(() => {}), 24 * 60 * 60_000);
+  // rule 100: a watched machine (master, backup, or struggling when last heard) silent 15 minutes: tell the owner
+  setInterval(() => void import("./quietWatch").then((m) => m.quietWatchTick()).catch((e: Error) => console.error(`[mission-control] quiet watch: ${e.message}`)), 60_000);
   setTimeout(() => void import("./wake").then((m) => m.wakeTick()).catch(() => {}), 45_000);
   setInterval(() => void import("./wake").then((m) => m.wakeTick()).catch(() => {}), 5 * 60_000);
   setInterval(() => void import("./wake").then((m) => m.wakeRequestTick()).catch(() => {}), 60_000);

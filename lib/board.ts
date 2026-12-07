@@ -116,6 +116,10 @@ export async function buildBoard(): Promise<Board> {
     items.push({ id: `fleet:no-master:${gap.since}`, kind: "fleet", kindLabel: "Fleet", title: t.title, detail: t.body, state: "waiting", href: "/fleet", at: gap.since || undefined });
   }
 
+  // rule 100: a watched machine went quiet and hasn't come back
+  for (const q of await import("./quietWatch").then((m) => m.quietNow()).catch(() => []))
+    items.push({ id: `fleet:quiet:${q.host}:${q.since}`, kind: "fleet", kindLabel: "Fleet", title: q.text.title, detail: q.text.body, state: "waiting", machine: q.label, href: "/fleet", at: q.since });
+
   for (const a of snap.approvals ?? [])
     items.push({ id: `approval:${a.id}`, kind: "approval", kindLabel: "Mission approval", title: a.what || "A mission wants to start", detail: `Asked by ${a.source}, ${a.ageMinutes} min ago`, state: "waiting", href: "/overview", actions: [{ label: "Approve", style: "primary", method: "PATCH", path: "/api/approvals", body: { id: a.id, approve: true } }, { label: "Reject", style: "danger", method: "PATCH", path: "/api/approvals", body: { id: a.id, approve: false } }] });
   for (const p of snap.permissionPrompts ?? [])

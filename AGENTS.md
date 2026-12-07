@@ -64,6 +64,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `wake.ts` + `wakeRules.ts` (Fleet -> Wake & power cuts: each machine's network cards in its heartbeat, the magic packet; rule 94),
   `modelMemory.ts` + `modelMemoryRules.ts` (unload an idle local model when memory is nearly full; the model a machine keeps loaded; rule 96),
   `masterWatch.ts` + `masterWatchRules.ts` (nothing is master: tell the owner; the backup's copy of the master's schedules; slot claims; rule 95),
+  `quietWatch.ts` + `quietRules.ts` (a watched machine went quiet: master, backup, or struggling when last heard; rule 100),
   `selfUpdate.ts` (Fleet -> Versions: build stamp, how far each machine is behind
   GitHub, wait-until-idle, the detached `scripts/self-update.ps1` / `.sh`),
   `machineLoad.ts` (CPU / memory / commit / GPU / biggest processes each minute,
@@ -1503,6 +1504,21 @@ pm: it works in Claude Code's
     managed network's machine, not one of the owner's); not connected for over 2 minutes → warn with the front's
     close reason (data/web-front-state.json `note`). The front's own GET /_front/health says how many home
     machines it holds (no sign-in needed; counts only).
+100. **A machine that goes quiet is news only when it mattered: the master, the backup, or one that was struggling.**
+    Idris-2 (12-18 Claude processes, CPU 100%, memory 91%) stopped checking in on 2026-12-06 and nothing said so for
+    an hour. Machines are switched off all the time (Raider18 often is), so silence alone is no news. lib/quietWatch.ts
+    (pure rules lib/quietRules.ts, scripts/test-quiet.mjs): `quietWatchTick` runs every minute on every machine
+    (scheduler instance); only rule 95's announcer speaks, never a machine whose own OneDrive stopped (it sees everyone
+    as quiet). `quietStep` picks machines silent QUIET_ALERT_MS (15 min; an update's restart takes ~2) but not over
+    QUIET_MAX_MS (6 h: switched off long before anyone looked) whose `watchReason` is master (lease holder or role
+    primary), backup, or strained in the LAST load it sent (`strainOf`: memory pressure >= MEM_WARN, CPU >= 90%, more
+    Claude processes than rule 98's limit). Vault Cluster/quiet.json {host: {since, alertedAt, alertedBy}} keeps it to
+    once per silence (claimed before sending), and "back" is said once when it is on again. Before telling, the
+    announcer pings its LAN addresses, only when they are on THIS machine's network (`networkOf`), so the message can
+    say "still answers: Windows is up, Daedalus isn't" or "doesn't answer: off, asleep or frozen hard" (and that Wake
+    can try, when its cards are recorded); off-network, no guess. Several machines silent within TOGETHER_MS (5 min)
+    are one message: a power cut or the network. Push (tag "machine-quiet") + Telegram; the Board shows a Fleet item
+    per quiet machine (`quietNow`). Daedalus restarts nothing: what to do with the machine is the owner's.
 
 ## Dev cycle (production server auto-starts at login)
 

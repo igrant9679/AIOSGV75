@@ -1,0 +1,122 @@
+import { execFile } from "child_process";
+import fs from "fs";
+import fsp from "fs/promises";
+import os from "os";
+import path from "path";
+import { backText, quietStep, quietText, type QuietFacts, type QuietNode, type QuietState } from "./quietRules";
+
+/**
+ * Rule 100: tell the owner when a watched machine goes quiet (the master, the backup, or one that was struggling
+ * when last heard from), and when it is back. Every machine runs `quietWatchTick` each minute (scheduler
+ * instance); only the announcer (the first machine that is on, by name: rule 95's `isAnnouncer`) speaks, and vault
+ * Cluster/quiet.json keeps it to once per silence.
+ */
+
+async function stateFile(): Promise<string | null> {
+  try {
+    const { vaultInfo } = await import("./vault");
+    const dir = path.join(vaultInfo().base, "Cluster");
+    return fs.existsSync(dir) ? path.join(dir, "quiet.json") : null;
+  } catch {
+    return null;
+  }
+}
+
+async function readState(file: string): Promise<QuietState | null> {
+  try {
+    const raw = JSON.parse(await fsp.readFile(file, "utf8")) as unknown;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+    const out: QuietState = {};
+    for (const [host, v] of Object.entries(raw as Record<string, { since?: unknown; alertedAt?: unknown; alertedBy?: unknown }>))
+      if (typeof v?.since === "number" && typeof v.alertedAt === "number") out[host] = { since: v.since, alertedAt: v.alertedAt, alertedBy: typeof v.alertedBy === "string" ? v.alertedBy : undefined };
+    return out;
+  } catch (e) {
+    // missing: nothing said yet; unreadable (mid-sync): say nothing this minute rather than repeat ourselves
+    return (e as NodeJS.ErrnoException).code === "ENOENT" ? {} : null;
+  }
+}
+
+/** One ping (ICMP) to an IPv4 address; Windows and others. */
+function ping(ip: string): Promise<boolean> {
+  const args = process.platform === "win32" ? ["-n", "1", "-w", "1500", ip] : ["-c", "1", "-W", "2", ip];
+  return new Promise((resolve) => {
+    execFile("ping", args, { windowsHide: true, timeout: 5000 }, (err, stdout) => resolve(!err && /ttl=/i.test(String(stdout))));
+  });
+}
+
+/** Does it still answer on the network? Asked only when its address is on one of THIS machine's networks. */
+async function factsFor(host: string): Promise<QuietFacts> {
+  const { knownMachine } = await import("./wake");
+  const k = await knownMachine(host).catch(() => null);
+  if (!k) return {};
+  const wakeable = (k.wake?.adapters.length ?? 0) > 0;
+  const { networkOf } = await import("./netAddrs");
+  const ips = k.lanAddrs.filter((a) => /^\d+\.\d+\.\d+\.\d+$/.test(a));
+  if (!ips.length || networkOf(ips) !== "same") return { wakeable };
+  for (const ip of ips.slice(0, 3)) if (await ping(ip)) return { answers: true, wakeable };
+  return { answers: false, wakeable };
+}
+
+async function tell(note: { title: string; body: string }): Promise<string[]> {
+  const said: string[] = [];
+  const push = await import("./push").then((m) => m.sendPush({ ...note, tag: "machine-quiet", url: "/fleet" })).catch(() => null);
+  if (push?.sent) said.push(`${push.sent} phone${push.sent === 1 ? "" : "s"}`);
+  const tg = await import("./telegram").then((m) => m.sendTelegram(`${note.title}\n${note.body}`)).catch(() => false);
+  if (tg) said.push("Telegram");
+  return said;
+}
+
+async function groupNodes(): Promise<{ nodes: QuietNode[]; enabled: boolean; stalled: boolean; master: string | null }> {
+  const c = await import("./cluster");
+  const s = await c.clusterStatus();
+  const nodes = (s.nodes as (QuietNode & { host: string })[]).map((n) => ({ host: n.host, label: n.label, online: n.online, self: n.self, role: n.role, isMaster: s.master === n.host, ts: n.ts, load: n.load }));
+  return { nodes, enabled: s.config.enabled, stalled: !!s.selfSyncStalled, master: s.master };
+}
+
+/** Every machine, each minute. */
+export async function quietWatchTick(): Promise<void> {
+  const file = await stateFile();
+  if (!file) return;
+  const g = await groupNodes();
+  // a machine whose own OneDrive stopped sees everyone as quiet: it can't judge (rule 56)
+  if (!g.enabled || g.stalled || g.nodes.length < 2) return;
+  const { isAnnouncer } = await import("./masterWatchRules");
+  if (!isAnnouncer(g.nodes, os.hostname())) return;
+  const state = await readState(file);
+  if (!state) return;
+  const { MEM_WARN } = await import("./runPlacement");
+  const now = Date.now();
+  const step = quietStep(g.nodes, state, now, MEM_WARN);
+  if (!step.quiet.length && !step.back.length && Object.keys(step.state).length === Object.keys(state).length) return;
+  const me = os.hostname();
+  for (const n of step.quiet) step.state[n.host] = { ...step.state[n.host], alertedBy: me };
+  // claim first, so a second announcer (a moment of disagreement about who is on) sees it was said
+  await fsp.writeFile(file, JSON.stringify(step.state, null, 2)).catch(() => {});
+  if (step.quiet.length) {
+    const facts: Record<string, QuietFacts> = {};
+    for (const n of step.quiet) facts[n.host] = await factsFor(n.host).catch(() => ({}));
+    const note = quietText(step.quiet, facts, now, MEM_WARN);
+    const said = await tell(note);
+    console.log(`[mission-control] ${note.title}: told ${said.join(", ") || "nobody (no phone or Telegram set up)"}`);
+  }
+  if (step.back.length) await tell(backText(step.back));
+}
+
+// ─── for the Board ───
+/** Machines that went quiet and haven't come back, for the Board (any machine: read from the vault state). */
+export async function quietNow(): Promise<{ host: string; label: string; since: number; text: { title: string; body: string } }[]> {
+  const file = await stateFile();
+  if (!file) return [];
+  const state = await readState(file);
+  if (!state || !Object.keys(state).length) return [];
+  const g = await groupNodes().catch(() => null);
+  if (!g) return [];
+  const { MEM_WARN } = await import("./runPlacement");
+  const out: { host: string; label: string; since: number; text: { title: string; body: string } }[] = [];
+  for (const [host, e] of Object.entries(state)) {
+    const n = g.nodes.find((x) => x.host === host);
+    if (!n || n.online) continue; // back: the announcer will clear it
+    out.push({ host, label: n.label || host, since: e.since, text: quietText([{ ...n, ts: e.since }], {}, Date.now(), MEM_WARN) });
+  }
+  return out;
+}
