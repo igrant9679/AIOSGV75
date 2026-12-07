@@ -19,6 +19,8 @@ const slimJob = (j?: SessionJob) =>
     finishedAt: j.finishedAt,
     steps: j.progress?.steps ?? [],
     requestedByLabel: j.requestedByLabel,
+    via: j.via,
+    startedAt: j.startedAt,
   };
 
 async function view(fetch = false) {

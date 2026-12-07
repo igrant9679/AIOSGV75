@@ -5,6 +5,7 @@ import Panel from "../ui/Panel";
 import StatusOrb from "../ui/StatusOrb";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import { ago } from "./common";
+import { liveUpdateText } from "@/lib/versionRules";
 
 interface Build {
   commit: string;
@@ -27,6 +28,8 @@ interface UpdateJob {
   finishedAt?: number;
   steps: string[];
   requestedByLabel?: string;
+  via?: "lan" | "vault";
+  startedAt?: number;
 }
 
 interface Machine {
@@ -238,8 +241,9 @@ export default function VersionsPanel() {
               {(live || recent) && job && (
                 <div className="pl-4 font-mono text-[10px] leading-4">
                   <span style={{ color: job.status === "done" ? ACCENTS.lime.base : job.status === "error" || job.status === "expired" ? ACCENTS.rose.base : ACCENTS.cyan.base }}>
-                    {live ? (job.reply ?? (job.status === "sent" ? "Sent — waiting for it to answer" : "Queued")) : job.status === "done" ? job.reply : job.error}
+                    {live ? liveUpdateText(job, Date.now()).text : job.status === "done" ? job.reply : job.error}
                   </span>
+                  {live && liveUpdateText(job, Date.now()).slow && <span style={{ color: ACCENTS.amber.base }}> · {liveUpdateText(job, Date.now()).slow}</span>}
                   {job.requestedByLabel && <span className="text-ink-faint"> · asked by {job.requestedByLabel}</span>}
                   {!live && job.finishedAt && <span className="text-ink-faint"> · {ago(job.finishedAt)} ago</span>}
                   {live && job.steps.length > 1 && <span className="block text-ink-faint">{job.steps.slice(-4).join(" → ")}</span>}

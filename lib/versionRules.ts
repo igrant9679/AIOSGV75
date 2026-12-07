@@ -108,3 +108,33 @@ export function nextStep(
   if (w.lastTry && now - w.lastTry < WAIT_RETRY_MS) return { do: "leave" };
   return { do: "send" };
 }
+
+/**
+ * What Fleet → Versions says about an update that is under way (pure). "Sent" alone hid a 39-minute wait on
+ * Idris-2 (2026-12-06): the request went by the vault and OneDrive took that long to carry it; and a busy 16 GB
+ * machine builds for ten minutes, which looked stuck.
+ */
+export function liveUpdateText(j: { status: string; reply?: string; via?: string; createdAt: number; startedAt?: number; steps: string[] }, now: number): { text: string; slow?: string } {
+  const mins = (ms: number) => Math.max(1, Math.round(ms / 60_000));
+  if (j.status === "sent" || j.status === "queued") {
+    if (j.via === "vault")
+      return {
+        text: `Sent through the vault ${mins(now - j.createdAt)} min ago: it starts when OneDrive delivers it, or as soon as the home network reaches that machine (tried every 2 minutes)`,
+        slow: now - j.createdAt > 20 * 60_000 ? "OneDrive is slow to deliver here; it expires after 30 minutes if nothing arrives" : undefined,
+      };
+    return { text: j.status === "sent" ? "Sent: waiting for it to answer" : "Queued" };
+  }
+  const text = j.reply ?? "Starting";
+  const last = j.steps.at(-1) ?? "";
+  const m = last.match(/^(\d\d):(\d\d):(\d\d) Building/);
+  if (m) {
+    const at = new Date(now);
+    at.setHours(Number(m[1]), Number(m[2]), Number(m[3]), 0);
+    let took = now - at.getTime();
+    if (took < 0) took += 86_400_000;
+    if (took > 30 * 60_000) return { text, slow: `building for ${mins(took)} min: longer than usual; it gives up and keeps the old version after 45 minutes without progress` };
+    if (took > 8 * 60_000) return { text, slow: `building for ${mins(took)} min: a busy machine builds slowly` };
+  }
+  if (/^Waiting for /.test(text) && j.startedAt && now - j.startedAt > 10 * 60_000) return { text, slow: `waiting ${mins(now - j.startedAt)} min so far (it gives up after 6 hours)` };
+  return { text };
+}

@@ -1474,6 +1474,17 @@ pm: it works in Claude Code's
     model back to Ollama's usual 5 minutes rather than unloading it. Setup reports carry `warmModel` and
     `modelUnloads`. Not verified on a real memory squeeze (pushing Raider18 to 92% on purpose risks the crash it
     guards against).
+97. **A request that went by the vault is handed over again on the LAN, and an update under way says why it's slow.**
+    Idris-2, 2026-12-06: updates that couldn't be handed over on the LAN at that moment went by the vault, and
+    OneDrive took 18 to 39 minutes to carry them (three expired unseen earlier that day), while Fleet → Versions
+    only said "Sent". `collectOne` (lib/sessionActions.ts): while a job sent by the vault is still "sent" and the
+    machine hasn't seen it (no result, no /peer/job answer), after a minute `redeliverOverLan` posts the stored
+    request (requests/<host>/<id>.json, still there until the machine takes it) to /peer/request with force, at
+    most every 2 minutes; on success the job continues "via lan". acceptRequest ignores an id it already has, so
+    the vault copy arriving later is harmless. Not for thread/export/import or anything carrying a package or
+    attachments. `liveUpdateText` (lib/versionRules.ts, pure, scripts/test-versions.mjs): "Sent through the vault
+    N min ago…" (amber past 20 min), "building for N min: a busy machine builds slowly" past 8 min (longer than
+    usual past 30), and how long a "Waiting for …" has lasted past 10 min. /api/hub/updates jobs carry via and startedAt.
 
 ## Dev cycle (production server auto-starts at login)
 

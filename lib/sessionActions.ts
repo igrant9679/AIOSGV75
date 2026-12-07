@@ -1993,6 +1993,28 @@ export async function refreshLanJobs(): Promise<void> {
   await Promise.all(mine.map((j) => collectOne(j)));
 }
 
+const lanRetry = new Map<string, number>();
+/** A request that went by the vault, handed over again on the LAN (every 2 minutes at most); null when the LAN still fails. */
+async function redeliverOverLan(j: SessionJob): Promise<(Partial<SessionJob> & { thread?: Thread }) | null> {
+  if (j.mode === "thread" || j.mode === "export" || j.mode === "import" || (lanRetry.get(j.id) ?? 0) > Date.now() - 2 * 60_000) return null;
+  lanRetry.set(j.id, Date.now());
+  if (fs.existsSync(handoffFile(j.id))) return null; // it carries a package: the vault keeps it
+  let stored: { job?: SessionJob } | null = null;
+  try {
+    stored = JSON.parse(await fsp.readFile(path.join(requestsDir(j.host), `${j.id}.json`), "utf8"));
+  } catch {
+    return null; // already taken by the machine (it removes the file), or never written
+  }
+  if (!stored?.job || stored.job.id !== j.id || (stored.job as { attachmentFiles?: unknown[] }).attachmentFiles?.length) return null;
+  try {
+    const r = await peerFetch<{ job: SessionJob }>(j.host, "/peer/request", { body: { job: { ...stored.job, via: "lan" } }, timeoutMs: 10_000, force: true });
+    lanRetry.delete(j.id);
+    return r.job;
+  } catch {
+    return null;
+  }
+}
+
 async function collectOne(j: SessionJob): Promise<void> {
   let res: (Partial<SessionJob> & { thread?: Thread }) | null = null;
   if (j.via === "lan") {
@@ -2017,6 +2039,19 @@ async function collectOne(j: SessionJob): Promise<void> {
         if (direct?.status && (!res?.status || !ACTIVE.includes(direct.status) || (direct.progress?.updatedAt ?? 0) >= (res.progress?.updatedAt ?? 0))) res = direct;
       } catch {
         /* out of reach, or the request hasn't reached it yet: the vault's answer stands */
+      }
+    }
+    // Still waiting in the vault and the machine hasn't seen it: hand it over on the LAN once the LAN answers
+    // again. OneDrive took 18 to 30 minutes to carry updates to Idris-2 (2026-12-06), three expired unseen; over
+    // the LAN they start in seconds. acceptRequest ignores an id it already has, so the vault copy arriving later is harmless.
+    if (!res?.status && j.status === "sent" && Date.now() - j.createdAt > 60_000) {
+      const redelivered = await redeliverOverLan(j).catch(() => null);
+      if (redelivered?.status) {
+        await mutate((jobs) => {
+          const x = jobs.find((y) => y.id === j.id);
+          if (x) x.via = "lan";
+        });
+        res = redelivered;
       }
     }
   }

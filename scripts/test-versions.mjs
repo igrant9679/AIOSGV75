@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 // Tests lib/versionRules.ts: what counts as nothing to install, what is kept of another machine's build stamp,
 // and "Update when it's back on". Run: node --experimental-strip-types scripts/test-versions.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { docsOnly, cleanBuild, cleanWait, looksAfter, nextStep, WAIT_RETRY_MS, WAIT_ORPHAN_MS } = await import(pathToFileURL(path.join(here, "..", "lib", "versionRules.ts")).href);
+const { docsOnly, cleanBuild, cleanWait, looksAfter, nextStep, WAIT_RETRY_MS, WAIT_ORPHAN_MS, liveUpdateText } = await import(pathToFileURL(path.join(here, "..", "lib", "versionRules.ts")).href);
 
 // 1. document-only changes: nothing a machine runs
 assert.equal(docsOnly(["docs/Mission-Control-Changes.docx", "docs/changes/build-changes-doc.mjs"]), true);
@@ -83,4 +83,21 @@ const others = { ...base, jobId: "sj-2", sentBy: "OLDMASTER", lastTry: now - 60_
 assert.equal(nextStep(others, now, seen({ online: true })).do, "leave", "give the other machine's request time");
 assert.equal(nextStep({ ...others, lastTry: now - WAIT_ORPHAN_MS - 1 }, now, seen({ online: true })).do, "retry-later", "then take over");
 console.log("ok - a wait is sent when the machine is back, kept when the update fails, ended when it is up to date");
+
+{
+  const now = new Date(2026, 11, 6, 19, 30, 0).getTime();
+  const v = liveUpdateText({ status: "sent", via: "vault", createdAt: now - 5 * 60_000, steps: [] }, now);
+  assert.match(v.text, /^Sent through the vault 5 min ago/);
+  assert.equal(v.slow, undefined);
+  assert.match(liveUpdateText({ status: "sent", via: "vault", createdAt: now - 25 * 60_000, steps: [] }, now).slow, /OneDrive is slow/);
+  assert.equal(liveUpdateText({ status: "sent", via: "lan", createdAt: now, steps: [] }, now).text, "Sent: waiting for it to answer");
+  assert.equal(liveUpdateText({ status: "running", reply: "Building 3d460cc", createdAt: now, steps: ["19:27:00 Building 3d460cc"] }, now).slow, undefined);
+  assert.match(liveUpdateText({ status: "running", reply: "Building 3d460cc", createdAt: now, steps: ["19:20:00 Building 3d460cc"] }, now).slow, /building for 10 min: a busy machine/);
+  assert.match(liveUpdateText({ status: "running", reply: "Building 3d460cc", createdAt: now, steps: ["18:55:00 Building 3d460cc"] }, now).slow, /35 min: longer than usual/);
+  // a build that began before midnight
+  const late = new Date(2026, 11, 7, 0, 5, 0).getTime();
+  assert.match(liveUpdateText({ status: "running", reply: "Building x", createdAt: late, steps: ["23:55:00 Building x"] }, late).slow, /10 min/);
+  assert.match(liveUpdateText({ status: "running", reply: "Waiting for 3 agent processes to finish. Nothing new starts here meanwhile.", startedAt: now - 15 * 60_000, createdAt: now, steps: [] }, now).slow, /waiting 15 min so far/);
+  console.log("ok - an update under way says where it is and why it's slow");
+}
 console.log("all passed");
