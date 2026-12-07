@@ -3,7 +3,7 @@ import os from "os";
 import path from "path";
 import { clusterStatus, readConfig } from "./cluster";
 import { vaultAvailable, vaultInfo } from "./vault";
-import { cleanWait, looksAfter, nextStep, WAIT_MAX_AGE_MS, type UpdateWait } from "./versionRules";
+import { cleanWait, looksAfter, nextStep, selfPullStep, WAIT_MAX_AGE_MS, type UpdateWait } from "./versionRules";
 
 /**
  * "Update when it's back on" (Fleet → Versions, rule 88 in AGENTS.md).
@@ -83,6 +83,43 @@ export async function addUpdateWait(host: string, label: string, byLabel: string
   return w;
 }
 
+/**
+ * An update the owner asked for had to go by the vault (the machine didn't answer in time on the LAN or the web
+ * front): note that it is owed one too, so it isn't lost when the request expires (rule 102). The note records the
+ * request just sent, so nothing is sent twice; the machine itself starts the update once it sees the note.
+ */
+export async function noteOwedUpdate(host: string, label: string, jobId: string, byLabel: string): Promise<void> {
+  if (!HOST_RE.test(host) || host === me()) return;
+  const dir = await waitsDir();
+  if ((await listUpdateWaits()).some((w) => w.host === host)) return;
+  const w = cleanWait({ v: 1, host, label, at: Date.now(), by: me(), byLabel, jobId, sentBy: me(), lastTry: Date.now() });
+  if (w) await write(dir, w);
+}
+
+let selfTry = 0;
+/** This machine's own note: start the update here once it is seen (rule 102). */
+async function selfPull(waits: UpdateWait[]): Promise<void> {
+  const w = waits.find((x) => x.host === me()) ?? null;
+  if (!w) return;
+  const [{ buildInfo, originInfo }, { listJobs, startJob }, { readShareSettings }] = await Promise.all([import("./selfUpdate"), import("./sessionActions"), import("./sessionShare")]);
+  let origin = await originInfo().catch(() => null);
+  if (origin && origin.fetchedAt < w.at) origin = await originInfo(true).catch(() => origin); // the note is newer than what this clone knows
+  const settings = await readShareSettings().catch(() => null);
+  const updating = (await listJobs().catch(() => [])).some((j) => j.host === me() && j.mode === "update" && ["queued", "sent", "running"].includes(j.status));
+  const step = selfPullStep(w, { now: Date.now(), serving: buildInfo()?.commit, origin: origin?.commit, allowed: settings?.remoteUpdates !== false, updating, lastTry: selfTry || undefined });
+  if (step.do === "done") {
+    await fsp.rm(fileOf(await waitsDir(), w.host), { force: true }).catch(() => {});
+  } else if (step.do === "start") {
+    selfTry = Date.now();
+    try {
+      await startJob({ mode: "update" });
+      console.log(`[mission-control] owed an update (asked on ${w.byLabel}): starting it here`);
+    } catch (e) {
+      console.log(`[mission-control] owed an update, couldn't start it: ${(e as Error).message}`);
+    }
+  }
+}
+
 export async function cancelUpdateWait(host: string): Promise<void> {
   if (!HOST_RE.test(host)) throw new Error("bad host");
   await fsp.rm(fileOf(await waitsDir(), host), { force: true });
@@ -95,6 +132,7 @@ export async function updateWaitsTick(force = false): Promise<void> {
   lastTick = Date.now();
   const waits = await listUpdateWaits();
   if (!waits.length) return;
+  await selfPull(waits).catch(() => {});
   const st = await clusterStatus().catch(() => null);
   const groupOn = Boolean(st?.config.enabled && st.vaultOk);
   const self = me();

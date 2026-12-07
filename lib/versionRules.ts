@@ -109,6 +109,30 @@ export function nextStep(
   return { do: "send" };
 }
 
+/** the owed machine updates itself no sooner than this after the note (the direct request gets its chance first) */
+export const SELF_PULL_AFTER_MS = 2 * 60_000;
+/** and tries again no sooner than this after its own try */
+export const SELF_PULL_EVERY_MS = 20 * 60_000;
+
+/**
+ * The machine that is owed an update, looking at its own note (rule 102). Idris-2, 2026-12-07: too busy to answer
+ * a request in 10 seconds over the LAN or the web front, while OneDrive took 18-30 minutes to carry one, so every
+ * update expired. The note doesn't expire, so the machine starts the update itself once it sees it.
+ */
+export function selfPullStep(
+  w: Pick<UpdateWait, "at"> | null,
+  s: { now: number; serving?: string; origin?: string; allowed: boolean; updating: boolean; lastTry?: number },
+): { do: "leave" | "start" | "done"; why?: string } {
+  if (!w) return { do: "leave" };
+  if (s.serving && s.origin && s.serving === s.origin) return { do: "done", why: "Already on the newest version." };
+  if (!s.allowed) return { do: "leave", why: "This machine doesn't take updates from other machines." };
+  if (s.updating) return { do: "leave", why: "An update is already under way here." };
+  if (!s.origin) return { do: "leave", why: "GitHub's newest version isn't known here yet." };
+  if (s.now - w.at < SELF_PULL_AFTER_MS) return { do: "leave" };
+  if (s.lastTry && s.now - s.lastTry < SELF_PULL_EVERY_MS) return { do: "leave" };
+  return { do: "start" };
+}
+
 /**
  * What Fleet → Versions says about an update that is under way (pure). "Sent" alone hid a 39-minute wait on
  * Idris-2 (2026-12-06): the request went by the vault and OneDrive took that long to carry it; and a busy 16 GB
@@ -120,7 +144,7 @@ export function liveUpdateText(j: { status: string; reply?: string; via?: string
     if (j.via === "vault")
       return {
         text: `Sent through the vault ${mins(now - j.createdAt)} min ago: it starts when OneDrive delivers it, or as soon as the home network reaches that machine (tried every 2 minutes)`,
-        slow: now - j.createdAt > 20 * 60_000 ? "OneDrive is slow to deliver here; it expires after 30 minutes if nothing arrives" : undefined,
+        slow: now - j.createdAt > 20 * 60_000 ? "OneDrive is slow to deliver here. If the request expires, the machine still updates itself once it sees it is owed one" : undefined,
       };
     return { text: j.status === "sent" ? "Sent: waiting for it to answer" : "Queued" };
   }

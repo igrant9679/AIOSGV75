@@ -65,6 +65,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `modelMemory.ts` + `modelMemoryRules.ts` (unload an idle local model when memory is nearly full; the model a machine keeps loaded; rule 96),
   `masterWatch.ts` + `masterWatchRules.ts` (nothing is master: tell the owner; the backup's copy of the master's schedules; slot claims; rule 95),
   `quietWatch.ts` + `quietRules.ts` (a watched machine went quiet: master, backup, or struggling when last heard; rule 100),
+  `updateWaits.ts` `noteOwedUpdate` + `selfPull` (an update sent by the vault is owed; the machine starts it itself; rule 102),
   `netLinkRules.ts` (cable or Wi-Fi, signal, drops a day: Health "Network connection", Fleet, the quiet alert; rule 101),
   `selfUpdate.ts` (Fleet -> Versions: build stamp, how far each machine is behind
   GitHub, wait-until-idle, the detached `scripts/self-update.ps1` / `.sh`),
@@ -1540,6 +1541,19 @@ pm: it works in Claude Code's
     dropped" (`wifiHint`, inlined in quietRules.ts for the strip-types test; same 70 and 3). A reading that fails says why in
     Health (`linkProblem`: timed out, Windows' first error line, or the exit code and length; never the probe's output,
     which can name the network): Legion7 gave no reading on the first rollout.
+
+102. **An update that had to go by the vault becomes a note that the machine is owed one, and the machine starts it itself.**
+    Idris-2, 2026-12-07: too busy (CPU 97%, memory 96%) to answer a request within 10 seconds on the LAN or through
+    the web front, while OneDrive took 18-30 minutes to carry the vault copy, which expires at 30: every update was
+    lost. Now when startJob's update falls back to the vault, `noteOwedUpdate` (lib/updateWaits.ts) writes rule 88's
+    wait for that machine (unless one exists) recording the request just sent (jobId/sentBy/lastTry), so nothing goes
+    twice and `looksAfter`'s machine resends after it expires. And the machine itself reads its own note in
+    `updateWaitsTick` (`selfPull`): pure `selfPullStep` (lib/versionRules.ts, scripts/test-versions.mjs) starts a
+    local update (startJob mode update, checked like any update: rule 30) when it is behind GitHub (`originInfo`,
+    fetched again when the note is newer than the last fetch), its own Fleet → Versions setting allows updates from
+    other machines, none is under way, the note is 2 min old (SELF_PULL_AFTER_MS: the direct request first) and its
+    last own try is 20 min back (SELF_PULL_EVERY_MS); already on GitHub's commit = it removes the note. Nothing new
+    is trusted: the note carries no code or command and only the owner's Update creates one.
 
 ## Dev cycle (production server auto-starts at login)
 

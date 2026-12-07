@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 // Tests lib/versionRules.ts: what counts as nothing to install, what is kept of another machine's build stamp,
 // and "Update when it's back on". Run: node --experimental-strip-types scripts/test-versions.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { docsOnly, cleanBuild, cleanWait, looksAfter, nextStep, WAIT_RETRY_MS, WAIT_ORPHAN_MS, liveUpdateText } = await import(pathToFileURL(path.join(here, "..", "lib", "versionRules.ts")).href);
+const { docsOnly, cleanBuild, cleanWait, looksAfter, nextStep, WAIT_RETRY_MS, WAIT_ORPHAN_MS, liveUpdateText, selfPullStep, SELF_PULL_AFTER_MS, SELF_PULL_EVERY_MS } = await import(pathToFileURL(path.join(here, "..", "lib", "versionRules.ts")).href);
 
 // 1. document-only changes: nothing a machine runs
 assert.equal(docsOnly(["docs/Mission-Control-Changes.docx", "docs/changes/build-changes-doc.mjs"]), true);
@@ -99,5 +99,22 @@ console.log("ok - a wait is sent when the machine is back, kept when the update 
   assert.match(liveUpdateText({ status: "running", reply: "Building x", createdAt: late, steps: ["23:55:00 Building x"] }, late).slow, /10 min/);
   assert.match(liveUpdateText({ status: "running", reply: "Waiting for 3 agent processes to finish. Nothing new starts here meanwhile.", startedAt: now - 15 * 60_000, createdAt: now, steps: [] }, now).slow, /waiting 15 min so far/);
   console.log("ok - an update under way says where it is and why it's slow");
+}
+{
+  // rule 102: the owed machine updates itself from its note
+  const now = Date.UTC(2026, 11, 7, 8, 0);
+  const note = { at: now - 10 * 60_000 };
+  const base = { now, serving: "aaa", origin: "bbb", allowed: true, updating: false };
+  assert.equal(selfPullStep(null, base).do, "leave", "no note: nothing");
+  assert.equal(selfPullStep(note, base).do, "start", "Idris-2: owed one, behind, idle: it starts itself");
+  assert.equal(selfPullStep(note, { ...base, serving: "bbb" }).do, "done", "already on the newest: the note is over");
+  assert.equal(selfPullStep(note, { ...base, allowed: false }).do, "leave", "its own setting says no: never");
+  assert.equal(selfPullStep(note, { ...base, updating: true }).do, "leave", "one under way already");
+  assert.equal(selfPullStep(note, { ...base, origin: undefined }).do, "leave", "GitHub not known: don't guess");
+  assert.equal(selfPullStep({ at: now - SELF_PULL_AFTER_MS + 1000 }, base).do, "leave", "the direct request gets its chance first");
+  assert.equal(selfPullStep(note, { ...base, lastTry: now - SELF_PULL_EVERY_MS + 1000 }).do, "leave", "not again so soon");
+  assert.equal(selfPullStep(note, { ...base, lastTry: now - SELF_PULL_EVERY_MS - 1000 }).do, "start", "tries again after 20 minutes");
+  assert.match(liveUpdateText({ status: "sent", via: "vault", createdAt: now - 25 * 60_000, steps: [] }, now).slow, /updates itself once it sees it is owed one/);
+  console.log("ok - a machine owed an update starts it itself");
 }
 console.log("all passed");

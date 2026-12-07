@@ -801,6 +801,9 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
   await writeJson(path.join(requestsDir(job.host), `${job.id}.json`), { v: 1, job: { ...request, via: "vault" }, sentAt: Date.now() });
   await logOut("sent", "vault");
   await mutate((jobs) => void jobs.unshift(job));
+  // an update can't be lost to the 30-minute expiry: the machine is noted as owed one, and updates itself (rule 102)
+  if (job.mode === "update")
+    await import("./updateWaits").then(async (m) => m.noteOwedUpdate(job.host, job.hostLabel, job.id, (await readConfig().catch(() => null))?.label || me())).catch(() => {});
   return job;
 }
 
