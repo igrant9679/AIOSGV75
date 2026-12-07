@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "7 December 2026",
-  version: "4.16",
+  version: "4.17",
 };
 
 const SUMMARY = [
@@ -347,6 +347,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "7 Dec 2026", change: "4.17: Health reuses a good answer from checks that start another program (firewall rule, watchdog task, Hermes sign-in) between background runs, and a watchdog paused by a running update is no longer a warning (rule 109)." },
   { date: "7 Dec 2026", change: "4.16: sharing no longer waits for every session file to be read, and Fleet keeps the newest copy of a machine's summary (rule 108)." },
   { date: "7 Dec 2026", change: "4.15: the fleet list is read once and shared, its reads run together, and the server gets 16 file threads, so an overloaded machine answers again (rule 107)." },
   { date: "7 Dec 2026", change: "4.14: Hub questions and agent chats start their reply at once and keep the line open, so the web front no longer gives up after 150 s (rule 106)." },

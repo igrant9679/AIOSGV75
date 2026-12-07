@@ -431,6 +431,16 @@ async function checkDaemons(): Promise<HealthCheck[]> {
     );
 }
 
+/** a registered, enabled watchdog task whose last run worked (rule 109: only that answer is reused) */
+function watchdogGood(out: string): boolean {
+  try {
+    const j = JSON.parse(out.trim().split(String.fromCharCode(10)).pop() ?? "") as { registered?: boolean; state?: string; lastResult?: number };
+    return Boolean(j.registered) && !/disabled/i.test(j.state ?? "") && [0, 267009, 267011].includes(j.lastResult ?? 0);
+  } catch {
+    return false;
+  }
+}
+
 async function checkWatchdog(): Promise<HealthCheck> {
   const base = { id: "watchdog", label: "Watchdog (auto-restart)", impact: "If the server stops, nothing brings it back until you log in again." };
   if (process.platform === "darwin") {
@@ -444,6 +454,11 @@ async function checkWatchdog(): Promise<HealthCheck> {
   try {
     const pause = await fsp.stat(path.join(process.cwd(), "data", "watchdog.pause")).catch(() => null);
     if (pause && Date.now() - pause.mtimeMs < 2 * 3_600_000) {
+      // the update script pauses the watchdog while it builds and removes the file when done (rule 109)
+      const upd = JSON.parse(await fsp.readFile(path.join(process.cwd(), "data", "update-status.json"), "utf8").catch(() => "{}")) as { state?: string; step?: string; at?: number };
+      if (upd.state && !/^(done|failed)$/.test(upd.state) && Date.now() - (upd.at ?? 0) < 60 * 60_000) {
+        return { ...base, level: "info", detail: `Paused by the update that is running (${(upd.step ?? upd.state).slice(0, 80)}); it resumes when the update ends.` };
+      }
       return { ...base, level: "warn", detail: `Paused ${fmtAgo(pause.mtimeMs)} (data\\watchdog.pause) — it resumes on its own after 2 hours.`, fix: "Delete data\\watchdog.pause to resume now." };
     }
   } catch {
@@ -453,7 +468,7 @@ async function checkWatchdog(): Promise<HealthCheck> {
     "$t = Get-ScheduledTask -TaskName 'Mission Control Watchdog' -ErrorAction SilentlyContinue; " +
     "if (-not $t) { '{\"registered\":false}' } else { $i = $t | Get-ScheduledTaskInfo; " +
     "@{ registered = $true; state = \"$($t.State)\"; lastResult = $i.LastTaskResult; lastRun = $i.LastRunTime.ToString('o') } | ConvertTo-Json -Compress }";
-  const r = await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], 20_000, false);
+  const r = await keepGood("watchdog-task", 30 * 60_000, (x) => watchdogGood(x.out), () => run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], 20_000, false));
   try {
     const j = JSON.parse(r.out.trim().split(/\r?\n/).pop() ?? "") as { registered: boolean; state?: string; lastResult?: number; lastRun?: string };
     if (!j.registered) return { ...base, level: "warn", detail: "The 5-minute watchdog task isn't registered.", fix: `Run install-watchdog.cmd in the ${productName()} folder.` };
@@ -537,7 +552,7 @@ async function checkLan(): Promise<HealthCheck | null> {
     return { ...base, level: "warn", detail: `This machine's LAN listener isn't running on port ${PEER_PORT}${why ? ` (${why}); it tries again every minute` : ""}.`, fix: `Restart ${productName()} (stop.cmd, then it restarts within 5 minutes). If another program uses the port, set MC_PEER_PORT=3102 in .env.local.` };
   }
   if (process.platform === "win32") {
-    const r = await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "if (Get-NetFirewallRule -DisplayName 'Mission Control LAN link' -ErrorAction SilentlyContinue) { 'yes' } else { 'no' }"], 15_000, false);
+    const r = await keepGood("firewall-rule", 6 * 3_600_000, (x) => x.out.trim().endsWith("yes"), () => run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "if (Get-NetFirewallRule -DisplayName 'Mission Control LAN link' -ErrorAction SilentlyContinue) { 'yes' } else { 'no' }"], 15_000, false));
     if (r.out.trim().endsWith("no")) {
       return {
         ...base,
@@ -794,13 +809,29 @@ const OPENCLAW_LINKS = [
  * looks healthy right up to the moment a run fails. Asks Hermes itself
  * (`hermes auth status <provider>`); its auth file is never opened.
  */
+/**
+ * Reuse a GOOD answer from a slow check for a while in background runs (rule 109). The firewall rule, the watchdog
+ * task and Hermes's sign-in each start a program on every run, ~20 s each on Legion7 (2026-12-07), and change
+ * rarely. A run someone pressed Re-check for (`freshRun`) always asks again; a warning or failure is never reused.
+ */
+const keptG = globalThis as { __mcHealthKept?: Map<string, { at: number; v: unknown }> };
+const kept = (keptG.__mcHealthKept ??= new Map());
+async function keepGood<T>(key: string, ttlMs: number, good: (v: T) => boolean, work: () => Promise<T>): Promise<T> {
+  const k = kept.get(key);
+  if (!freshRun && k && Date.now() - k.at < ttlMs) return k.v as T;
+  const v = await work();
+  if (good(v)) kept.set(key, { at: Date.now(), v });
+  else kept.delete(key);
+  return v;
+}
+
 async function checkHermesLogin(bin: string): Promise<HealthCheck> {
   const base = { id: "hermes-login", label: "Hermes sign-in", impact: "Hermes chats, missions that use Hermes, goal mode and Hermes sessions started from here all fail on this machine." };
   // model.provider is the first `provider:` in config.yaml (the `model:` block comes first)
   const cfgFile = path.join(hermesHome(), "config.yaml");
   const provider = (await fsp.readFile(cfgFile, "utf8").catch(() => "")).match(/^\s+provider:\s*["']?([\w.-]+)/m)?.[1];
   if (!provider) return { ...base, level: "info", detail: "Hermes has no provider chosen yet.", fix: "Open a terminal and run `hermes model`." };
-  const r = await run(bin, ["auth", "status", provider]);
+  const r = await keepGood(`hermes-auth:${provider}`, 30 * 60_000, (x) => /logged in|authenticated|configured|ready/i.test(x.out) && !/logged out|not logged in|expired/i.test(x.out), () => run(bin, ["auth", "status", provider]));
   const line = r.out.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").split(/\r?\n/).map((l) => l.trim()).find((l) => l.toLowerCase().startsWith(provider.toLowerCase())) ?? "";
   if (/logged out|not logged in|no access token|expired/i.test(line)) {
     return {

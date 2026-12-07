@@ -1621,6 +1621,13 @@ pm: it works in Claude Code's
     Session sharing line names); a pass running over 10 minutes is replaced by a fresh one (`PASS_STUCK_MS`; the old
     one, ending late, doesn't clear the new). `lanSummary` keeps a machine's last LAN answer up to 30 minutes without its live state,
     events or "lan" mark, and readRemoteSessions keeps whichever copy was published later.
+109. **A slow Health check that answered well may be reused; a warning is always asked again.** After rule 107 four
+    machines ran Health in ~4 s, but Legion7 still took 23 s and Sabine-1 21 s: the firewall rule, the watchdog task
+    and Hermes's sign-in each start a program (PowerShell, Python) on every run, ~20 s each on Legion7 (2026-12-07).
+    `keepGood` (lib/health.ts, globalThis) reuses an answer only when it was GOOD (rule present 6 h; watchdog registered,
+    enabled, last run fine 30 min; Hermes signed in 30 min), never in a run someone pressed Re-check for (`freshRun`),
+    and drops it on any other answer. A watchdog paused by an update that is running (data/update-status.json state
+    not done/failed, under an hour old) is info "Paused by the update that is running", not a warning.
 
 ## Dev cycle (production server auto-starts at login)
 
