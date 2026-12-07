@@ -705,11 +705,13 @@ async function checkWebFront(): Promise<HealthCheck | null> {
   const asOther = envKey ? " It uses a network key (mce_…), so it joins as a machine of a network you manage, not as one of yours: paste your own machines' key instead if it belongs to this fleet." : "";
   if (st.connected) return { ...base, level: envKey ? "warn" : "ok", detail: `Connected to ${c.url.replace(/^https?:\/\//, "")} (${c.mode === "view" ? "view only" : "full"}).${asOther}` };
   const since = st.at ? ` (last change ${fmtAgo(st.at)})` : "";
-  if (st.at && Date.now() - st.at < 2 * 60_000) return { ...base, level: "info", detail: `Connecting to ${c.url.replace(/^https?:\/\//, "")}…` };
+  // a failed try writes "disconnected: <reason>" and retries within a minute: only a try still under way is "connecting"
+  const failed = /^disconnected/.test(st.note ?? "");
+  if (!failed && st.at && Date.now() - st.at < 2 * 60_000) return { ...base, level: "info", detail: `Connecting to ${c.url.replace(/^https?:\/\//, "")}…` };
   return {
     ...base,
     level: "warn",
-    detail: `Not connected${since}${st.note ? `: the front said "${st.note.slice(0, 120)}"` : ""}.${asOther}`,
+    detail: `Not connected${since}${st.note ? `: "${st.note.replace(/^disconnected:?\s*/, "").slice(0, 140) || "the connection closed"}"` : ""}. It retries by itself about once a minute.${asOther}`,
     fix: /wrong key/i.test(st.note ?? "") ? "Fleet → Web front: paste the key again (the one your other machines use)." : "Check the address in Fleet → Web front, and that this machine can reach the internet. It retries by itself.",
   };
 }

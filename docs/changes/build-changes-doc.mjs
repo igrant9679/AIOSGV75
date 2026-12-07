@@ -336,6 +336,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "6 Dec 2026", change: "4.07b: web-front check shows the reason as soon as a try fails (retries reset the clock, so it read \"Connecting…\" while failing)." },
   { date: "6 Dec 2026", change: "4.07a: web-front check also speaks on a machine that hears nobody on the front (Area51 had no address or key saved)." },
   { date: "6 Dec 2026", change: "4.07: Health check web-front (rule 99)." },
   { date: "6 Dec 2026", change: "4.06: Health check claude-load (lib/claudeLoadRules.ts; rule 98)." },
