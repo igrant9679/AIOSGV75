@@ -225,6 +225,8 @@ function Invoke-Check {
 
   Write-Log "port $Port not listening - relaunching server.cmd"
   Write-StopClues
+  # rule 107: 16 file-reading threads, not Node's 4, so reads stuck behind OneDrive on a busy machine don't hold up every other read
+  $env:UV_THREADPOOL_SIZE = '16'
   Start-Process -FilePath $ServerCmd -ArgumentList '--log' -WorkingDirectory $Repo -WindowStyle Hidden
 
   # confirm, rather than launch blind (a silent-start bug once hid behind that)

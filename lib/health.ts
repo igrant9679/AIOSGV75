@@ -60,6 +60,8 @@ export interface HealthReport {
   checks: HealthCheck[];
   /** checks that took over 5 seconds, slowest first (a run that took 16 minutes on Idris-2 said nothing about why) */
   slowest?: { id: string; ms: number }[];
+  /** Node's file-reading threads in this server (rule 107: 16 when started by the watchdog or an update, else 4) */
+  threads?: number;
 }
 
 interface HealthFile {
@@ -974,7 +976,7 @@ export function runHealthChecks(opts: { fresh?: boolean } = {}): Promise<HealthR
     checks.push(checkAlertsTransport(settings.telegram));
     const worst = checks.reduce<HealthLevel>((w, c) => (RANK[c.level] > RANK[w] ? c.level : w), "ok");
     const slowest = times.filter((t) => t.ms > 5_000).sort((a, b) => b.ms - a.ms).slice(0, 4);
-    const report: HealthReport = { host: os.hostname(), checkedAt: Date.now(), ms: Date.now() - started, worst, checks, ...(slowest.length ? { slowest } : {}) };
+    const report: HealthReport = { host: os.hostname(), checkedAt: Date.now(), ms: Date.now() - started, worst, checks, ...(slowest.length ? { slowest } : {}), threads: Number(process.env.UV_THREADPOOL_SIZE) || 4 };
     await alertTransitions(report);
     await publishToVault(report).catch(() => {});
     return report;

@@ -133,6 +133,7 @@ export async function readConfig(): Promise<ClusterConfig> {
 }
 
 export async function writeConfig(patch: Partial<ClusterConfig>): Promise<ClusterConfig> {
+  statusChanged();
   const cur = await readConfig();
   const next: ClusterConfig = {
     enabled: typeof patch.enabled === "boolean" ? patch.enabled : cur.enabled,
@@ -153,6 +154,7 @@ async function readLease(): Promise<Lease | null> {
   }
 }
 async function writeLease(l: Lease): Promise<void> {
+  statusChanged();
   await fs.mkdir(clusterDir(), { recursive: true });
   await fs.writeFile(leaseFile(), JSON.stringify(l, null, 2), "utf8");
 }
@@ -193,20 +195,24 @@ export async function retireNode(host: string, label?: string): Promise<void> {
 }
 
 async function readNodes(): Promise<NodeInfo[]> {
-  const files = await fs.readdir(nodesDir()).catch(() => [] as string[]);
-  const retired = await readRetired();
-  const nodes: NodeInfo[] = [];
-  for (const f of files) {
-    if (!f.endsWith(".json")) continue;
-    try {
-      const n = JSON.parse(await fs.readFile(path.join(nodesDir(), f), "utf8")) as NodeInfo;
-      // a OneDrive conflict copy ("<host>-<PC>.json") is not another machine (46 of them once filled a Fleet)
-      if (!n?.host || path.basename(nodeFile(n.host)).toLowerCase() !== f.toLowerCase()) continue;
-      if (!isRetired(retired, n.host)) nodes.push(n);
-    } catch {
-      /* skip corrupt */
-    }
-  }
+  // rule 107: the directory, the retired list and every heartbeat are asked for AT ONCE. One after another, each read
+  // waited its turn behind OneDrive on a busy machine (Idris-2: ~13 s a read, 156 s for this lookup, 2026-12-07)
+  const [files, retired] = await Promise.all([fs.readdir(nodesDir()).catch(() => [] as string[]), readRetired()]);
+  const read = await Promise.all(
+    files
+      .filter((f) => f.endsWith(".json"))
+      .map(async (f) => {
+        try {
+          const n = JSON.parse(await fs.readFile(path.join(nodesDir(), f), "utf8")) as NodeInfo;
+          // a OneDrive conflict copy ("<host>-<PC>.json") is not another machine (46 of them once filled a Fleet)
+          if (!n?.host || path.basename(nodeFile(n.host)).toLowerCase() !== f.toLowerCase()) return null;
+          return isRetired(retired, n.host) ? null : n;
+        } catch {
+          return null; /* skip corrupt */
+        }
+      }),
+  );
+  const nodes = read.filter((n): n is NodeInfo => n !== null);
   // a PC that was renamed leaves its old name's heartbeat behind (same install id, much older): not a machine.
   // Judged on the writers' own stamps, before freshTs, so the order heartbeats are first seen here can't matter.
   const former = new Set(renamedHosts(nodes).filter((h) => h !== nodeId()));
@@ -402,6 +408,7 @@ async function writeHeartbeat(cfg: ClusterConfig, isMaster: boolean): Promise<vo
   const info = heartbeatOf(cfg, isMaster, mine);
   await fs.mkdir(nodesDir(), { recursive: true });
   await fs.writeFile(nodeFile(nodeId()), JSON.stringify(info, null, 2), "utf8");
+  statusChanged();
 }
 
 /** Decide whether this node holds/gets the master lease, renewing as needed. */
@@ -480,12 +487,68 @@ export interface NodeView extends NodeInfo {
   syncStalled?: boolean;
 }
 
-export async function clusterStatus() {
-  const cfg = await readConfig();
+/**
+ * One answer to "who is in the group" shared by everyone in this process (rule 107). Over 50 places ask it, Health
+ * alone six times at once, and each used to read the vault itself: on Idris-2 (16 GB, overloaded, OneDrive behind)
+ * those reads queued behind each other and every caller waited 156 s, so the machine answered nobody (2026-12-07).
+ * - an answer under FRESH_MS old is given as it is; callers asking at the same moment share one reading;
+ * - a reading slower than SLOW_MS hands back the last answer (`stale: true`, `asOf`) if it is under STALE_MAX_MS old,
+ *   and the reading carries on for the next caller;
+ * - every write here (lease, config, heartbeat, a machine forgotten) drops the answer, so a change is seen at once.
+ * globalThis, not module state: route handlers and the scheduler are separate module instances in one process
+ * (rule 1). Nothing is kept on disk; data/cluster.json is still read fresh at least every FRESH_MS.
+ */
+type ClusterStatus = Awaited<ReturnType<typeof readClusterStatus>> & { stale?: boolean; asOf?: number };
+const STATUS_FRESH_MS = 5_000;
+const STATUS_SLOW_MS = 8_000;
+const STATUS_STALE_MAX_MS = 10 * 60_000;
+const statusG = globalThis as { __mcClusterStatus?: { at: number; value: ClusterStatus | null; pending: Promise<ClusterStatus> | null; gen: number } };
+const statusCache = (statusG.__mcClusterStatus ??= { at: 0, value: null, pending: null, gen: 0 });
+
+function statusChanged(): void {
+  statusCache.at = 0;
+  statusCache.gen++;
+}
+
+function copyStatus(v: ClusterStatus, stale?: boolean): ClusterStatus {
+  return { ...v, nodes: v.nodes.map((n) => ({ ...n })), ...(stale ? { stale: true, asOf: statusCache.at } : {}) };
+}
+
+export async function clusterStatus(): Promise<ClusterStatus> {
+  const c = statusCache;
+  if (c.value && Date.now() - c.at < STATUS_FRESH_MS) return copyStatus(c.value);
+  if (!c.pending) {
+    const gen = c.gen;
+    const started = Date.now();
+    c.pending = readClusterStatus()
+      .then((v) => {
+        // a write while reading made this answer old already: hand it to the callers waiting, keep nothing
+        if (gen === c.gen) {
+          c.value = v;
+          c.at = started;
+        }
+        return v;
+      })
+      .finally(() => {
+        c.pending = null;
+      });
+  }
+  const pending = c.pending;
+  const last = c.value && Date.now() - c.at < STATUS_STALE_MAX_MS ? c.value : null;
+  if (!last) return copyStatus(await pending);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const slow = new Promise<null>((r) => (timer = setTimeout(() => r(null), STATUS_SLOW_MS)));
+  const got = await Promise.race([pending, slow]).finally(() => clearTimeout(timer));
+  return got ? copyStatus(got) : copyStatus(last, true);
+}
+
+async function readClusterStatus() {
   const now = Date.now();
-  const lease = cfg.enabled ? await readLease() : null;
+  // asked together (rule 107); the lease and heartbeats are read even with clustering off, and ignored then
+  const [cfg, leaseRead, nodesRead, vaultOk] = await Promise.all([readConfig(), readLease(), readNodes(), vaultAvailable()]);
+  const lease = cfg.enabled ? leaseRead : null;
   const master = lease && lease.expiresAt > now ? lease.holder : null;
-  const raw = (cfg.enabled ? await readNodes() : []).map((n) => ({ ...n, self: n.host === nodeId() }));
+  const raw = (cfg.enabled ? nodesRead : []).map((n) => ({ ...n, self: n.host === nodeId() }));
   // "offline" by the vault's account may be a machine that is on with OneDrive stopped: the LAN knows
   // the OneDrive check judges the heartbeat FILES (vaultTs); a machine heard on the front is known to be on
   const sync = await import("./vaultSync").then((m) => m.syncPicture(raw.map((n) => ({ host: n.host, self: n.self, ts: n.self ? n.ts : n.vaultTs ?? n.ts, frontUp: n.viaFront })))).catch(() => ({ selfStalled: false, stalled: new Set<string>() }));
@@ -502,7 +565,7 @@ export async function clusterStatus() {
     leaseExpiresAt: lease?.expiresAt ?? 0,
     /** who held the lease last, even when it has run out (rule 95: "nothing is master since …") */
     leaseHolder: lease?.holder ?? null,
-    vaultOk: await vaultAvailable(),
+    vaultOk,
     nodes,
   };
 }
@@ -556,4 +619,5 @@ export async function releaseMaster(): Promise<void> {
 /** Forget a node's heartbeat (e.g. a machine that's gone for good). */
 export async function forgetNode(host: string): Promise<void> {
   await fs.unlink(nodeFile(host)).catch(() => {});
+  statusChanged();
 }

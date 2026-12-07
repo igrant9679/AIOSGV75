@@ -140,6 +140,8 @@ function Restart-Server {
   while ((Get-Date) -lt $deadline -and -not (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)) { Start-Sleep -Seconds 2 }
   if (-not (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)) {
     # no watchdog task, or it was busy: start it directly (server.cmd refuses to double-start)
+    # rule 107: 16 file-reading threads, not Node's 4, so reads stuck behind OneDrive on a busy machine don't hold up every other read
+    $env:UV_THREADPOOL_SIZE = '16'
     Start-Process -FilePath (Join-Path $Repo 'server.cmd') -ArgumentList '--log' -WorkingDirectory $Repo -WindowStyle Hidden
     Log "started server.cmd directly"
   }

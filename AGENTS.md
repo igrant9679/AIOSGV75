@@ -67,6 +67,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `quietWatch.ts` + `quietRules.ts` (a watched machine went quiet: master, backup, or struggling when last heard; rule 100),
   `updateWaits.ts` `noteOwedUpdate` + `selfPull` (an update sent by the vault is owed; the machine starts it itself; rule 102),
   `netLinkRules.ts` (cable or Wi-Fi, signal, drops a day: Health "Network connection", Fleet, the quiet alert; rule 101),
+  `cluster.ts` `clusterStatus` (one shared answer to who is in the group, its reads together; rule 107),
   `selfUpdate.ts` (Fleet -> Versions: build stamp, how far each machine is behind
   GitHub, wait-until-idle, the detached `scripts/self-update.ps1` / `.sh`),
   `machineLoad.ts` (CPU / memory / commit / GPU / biggest processes each minute,
@@ -1592,6 +1593,19 @@ pm: it works in Claude Code's
     so `res.json()` is unchanged; an error is `{ error }` with status 200, as every caller reads it). Used by
     /api/talos ops ask and command and POST /api/auto. Measured on Raider18: headers 49 ms, answer 70 s, parsed fine.
     Use it for any new endpoint that can run past a minute.
+107. **"Who is in the group" is read once per moment and shared, and the server gets 16 file threads.** Idris-2 (16 GB,
+    overloaded, OneDrive behind) answered nobody: its Health run spent 156 s in each of the four checks that call
+    `clusterStatus()` while the others took seconds (2026-12-07). That lookup made about a dozen vault reads ONE AFTER
+    ANOTHER, every one of its 50+ callers made its own (Health alone six at once), and Node has 4 file-reading threads, so
+    on a busy machine each read waited its turn behind OneDrive (~13 s a read). Now (lib/cluster.ts): the reads are asked
+    for together (readNodes reads every heartbeat at once; config, lease, heartbeats and the vault check in parallel);
+    one answer is shared process-wide on globalThis (route handlers and the scheduler instance, rule 1) for 5 s, callers
+    asking at the same moment share one reading, a reading slower than 8 s hands back the last answer up to 10 min old
+    (`stale: true`, `asOf`) while it carries on, and every write in cluster.ts (lease, config, heartbeat, forget) drops
+    the answer so a change shows at once. Anything that DECIDES the lease reads the files itself (clusterTick / elect),
+    never this answer. The watchdog, the update script and update.cmd start the server with UV_THREADPOOL_SIZE=16
+    (Health reports `threads`); a server started by double-clicking server.cmd still has 4. server.cmd is not edited
+    for it: cmd.exe reads a running batch file live (rule 41), and the update replaces it under the running server.
 
 ## Dev cycle (production server auto-starts at login)
 

@@ -42,6 +42,8 @@ rem CONTAINING the hextet 3000 matched, and token 5 of that line is a STRANGER'S
 rem pid — which then got `taskkill /f`ed. Ask Windows for the port's real owner
 rem instead (same approach stop.cmd uses).
 powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }"
+rem rule 107: more file-reading threads for the server (Node's default is 4)
+set UV_THREADPOOL_SIZE=16
 start "" /min server.cmd
 
 echo.
