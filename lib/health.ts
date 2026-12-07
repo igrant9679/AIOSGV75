@@ -58,6 +58,8 @@ export interface HealthReport {
   ms: number;
   worst: HealthLevel;
   checks: HealthCheck[];
+  /** checks that took over 5 seconds, slowest first (a run that took 16 minutes on Idris-2 said nothing about why) */
+  slowest?: { id: string; ms: number }[];
 }
 
 interface HealthFile {
@@ -898,32 +900,61 @@ async function checkCompanions(): Promise<HealthCheck[]> {
 // ─── run + alert ───
 
 let running: Promise<HealthReport> | null = null;
+/** how long one check may take before the report goes out without it */
+const CHECK_BUDGET_MS = 90_000;
 
 export function runHealthChecks(): Promise<HealthReport> {
   if (running) return running;
   running = (async () => {
     const started = Date.now();
-    const settings = (await readHealthFile()).settings;
+    const file = await readHealthFile();
+    const settings = file.settings;
+    const prev = file.report?.checks ?? [];
+    const times: { id: string; ms: number }[] = [];
+    // Each check gets CHECK_BUDGET_MS. Idris-2 (2026-12-07, CPU 100%, memory 96%) took 16 minutes for one run, so
+    // the page showed nothing new for that long while the checks added to the load. A check that runs over keeps
+    // the last run's answer, marked as such (no alert flips on a timeout); one that throws says so instead of
+    // sinking the whole report.
+    const timed = async (id: string, label: string, run: () => Promise<HealthCheck | HealthCheck[] | null>): Promise<HealthCheck | HealthCheck[] | null> => {
+      const t0 = Date.now();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const r = await Promise.race([
+        run().then(
+          (v) => ({ v }),
+          (e: unknown) => ({ v: { id: id.split("|")[0], label, level: "warn" as HealthLevel, detail: `The check itself failed: ${(e as Error)?.message ?? e}` } }),
+        ),
+        new Promise<null>((res) => (timer = setTimeout(() => res(null), CHECK_BUDGET_MS))),
+      ]);
+      clearTimeout(timer);
+      times.push({ id: id.split("|")[0], ms: Date.now() - t0 });
+      if (r) return r.v;
+      const late = `didn't finish within ${CHECK_BUDGET_MS / 1000} seconds this time (the machine is busy)`;
+      const ids = id.split("|"); // a check that reports under several ids (companions: hermes, openclaw)
+      const old = prev.filter((c) => ids.some((x) => c.id === x || c.id.startsWith(`${x}-`)));
+      const fresh = (d: string) => (d.includes(" (From the last check:") ? d.slice(0, d.indexOf(" (From the last check:")) : d); // not stacked run after run
+      if (old.length) return old.map((c) => ({ ...c, detail: `${fresh(c.detail)} (From the last check: this one ${late}.)` }));
+      return { id: ids[0], label, level: "skip", detail: `Not known yet: the check ${late}.` };
+    };
     const results = await Promise.all([
-      checkClaude(),
-      checkClaudeHeadless(),
-      checkCodex(),
-      checkBilling(),
-      checkSchedules(),
-      checkVault(),
-      checkDaemons(),
-      checkWatchdog(),
-      checkCluster(),
-      checkSharing(),
-      checkDisk(),
-      checkCompanions(),
-      checkLan(),
-      checkClock(),
-      checkWake(),
-      checkHook(),
-      checkVaultSync(),
-      checkClaudeLoad(),
-      checkWebFront(),
+      timed("claude-login", "Claude Code CLI login", checkClaude),
+      timed("claude-headless", "Claude Code, unattended", checkClaudeHeadless),
+      timed("codex-login", "Codex CLI login", checkCodex),
+      timed("billing", "Subscriptions, not API tokens", checkBilling),
+      timed("schedules", "Scheduled jobs", checkSchedules),
+      timed("vault", "Obsidian vault (shared brain)", checkVault),
+      timed("daemon", "Background services", checkDaemons),
+      timed("watchdog", "Watchdog (auto-restart)", checkWatchdog),
+      timed("cluster", "Machine group", checkCluster),
+      timed("sharing", "Session sharing", checkSharing),
+      timed("disk", "Free disk space", checkDisk),
+      timed("hermes|openclaw", "Companions", checkCompanions),
+      timed("lan", "LAN link", checkLan),
+      timed("clock", "Clock", checkClock),
+      timed("wake", "Wake from Daedalus, power cuts", checkWake),
+      timed("hook", "Session alerts hook", checkHook),
+      timed("vault-sync", "OneDrive sync (the shared brain)", checkVaultSync),
+      timed("claude-load", "Claude sessions", checkClaudeLoad),
+      timed("web-front", "Web front", checkWebFront),
     ]);
     const checks = results.flat().filter((c): c is HealthCheck => Boolean(c));
     checks.push(checkMemory());
@@ -932,7 +963,8 @@ export function runHealthChecks(): Promise<HealthReport> {
     checks.push(checkFleetPause());
     checks.push(checkAlertsTransport(settings.telegram));
     const worst = checks.reduce<HealthLevel>((w, c) => (RANK[c.level] > RANK[w] ? c.level : w), "ok");
-    const report: HealthReport = { host: os.hostname(), checkedAt: Date.now(), ms: Date.now() - started, worst, checks };
+    const slowest = times.filter((t) => t.ms > 5_000).sort((a, b) => b.ms - a.ms).slice(0, 4);
+    const report: HealthReport = { host: os.hostname(), checkedAt: Date.now(), ms: Date.now() - started, worst, checks, ...(slowest.length ? { slowest } : {}) };
     await alertTransitions(report);
     await publishToVault(report).catch(() => {});
     return report;

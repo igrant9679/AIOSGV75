@@ -152,7 +152,9 @@ export default function HealthPanel() {
 
   const actions = (
     <span className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-ink-faint">
-      <span title={new Date(report.checkedAt).toLocaleString()}>checked {ago(report.checkedAt)} ago</span>
+      <span title={[new Date(report.checkedAt).toLocaleString(), `took ${Math.round(report.ms / 1000)} s`, ...(report.slowest ?? []).map((t) => `${t.id}: ${Math.round(t.ms / 1000)} s`)].join("\n")}>
+        checked {ago(report.checkedAt)} ago{report.ms > 60_000 ? ` · took ${Math.round(report.ms / 1000)} s` : ""}
+      </span>
       <button
         type="button"
         onClick={() => post({ action: "settings", telegram: !settings.telegram })}

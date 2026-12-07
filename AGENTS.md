@@ -1565,6 +1565,15 @@ pm: it works in Claude Code's
     "<product> server|build|dev" when its command line holds this install's folder, else "next start" etc. Still only
     labels leave the machine, never command lines.
 
+104. **Each Health check has 90 seconds; the report goes out without the ones that run over.** Idris-2, 2026-12-07:
+    one run took 16 minutes (CPU 100%, memory 96%), so Health showed nothing new for that long while its checks added
+    to the load. lib/health.ts runHealthChecks wraps every check in `timed(id, label, fn)` (CHECK_BUDGET_MS): a check
+    that runs over keeps the last run's result for its id(s) ("id|id2" for one check that reports several, and any
+    "id-*"), marked "From the last check: this one didn't finish..." (not stacked run after run; same level, so no
+    Telegram alert flips on a timeout); with no earlier result it is "skip, not known yet". A check that throws is a
+    warn naming the error instead of sinking the whole report. The report keeps `slowest` (checks over 5 s, top 4),
+    published to the vault with it; the Health panel says "took N s" when a run took over a minute, slowest in the tooltip.
+
 ## Dev cycle (production server auto-starts at login)
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"
