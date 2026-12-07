@@ -257,6 +257,9 @@ export async function readShareState(): Promise<ShareResult | null> {
 }
 
 let sharing: Promise<ShareResult> | null = null;
+let sharingSince = 0;
+/** a pass still running after this is treated as stuck: the next call starts a fresh one (rule 108) */
+const PASS_STUCK_MS = 10 * 60_000;
 /** how long sharing waits for a complete session index before sharing what it has (rule 108) */
 const PARTIAL_AFTER_MS = 15 * 60_000;
 
@@ -266,8 +269,11 @@ const PARTIAL_AFTER_MS = 15 * 60_000;
  * if enabled. Waits until the local session index is complete.
  */
 export function shareNow(): Promise<ShareResult> {
-  if (sharing) return sharing;
-  sharing = (async (): Promise<ShareResult> => {
+  if (sharing && Date.now() - sharingSince < PASS_STUCK_MS) return sharing;
+  if (sharing) console.warn(`[sharing] a pass has run ${Math.round((Date.now() - sharingSince) / 60_000)} min: starting a fresh one`);
+  sharingSince = Date.now();
+  const mine: { p?: Promise<ShareResult> } = {};
+  sharing = mine.p = (async (): Promise<ShareResult> => {
     const at = Date.now();
     if (!(await sharingOn())) return { on: false, summaries: "skipped", digests: 0, memoryFiles: 0, at };
     const snap = await sessionsSnapshot();
@@ -310,7 +316,8 @@ export function shareNow(): Promise<ShareResult> {
   })()
     .catch((): ShareResult => ({ on: true, summaries: "skipped", digests: 0, memoryFiles: 0, at: Date.now() }))
     .finally(() => {
-      sharing = null;
+      // a stuck pass that ends late must not clear the fresh one that replaced it
+      if (sharing === mine.p) sharing = null;
     });
   return sharing;
 }

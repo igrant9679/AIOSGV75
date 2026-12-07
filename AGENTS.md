@@ -1608,14 +1608,18 @@ pm: it works in Claude Code's
     for it: cmd.exe reads a running batch file live (rule 41), and the update replaces it under the running server.
 108. **Sharing never waits for a perfect session index, and a newer copy beats an older one.** Idris-2's shared copy
     (Agentic OS/Sessions/<host>.json: sessions, version, capabilities) stopped at 08:24 and was still unchanged at 15:00
-    (2026-12-07), while the machine ran and its heartbeat was current. A sharing pass waited until EVERY session file
-    had been read (`indexing.done < total` skipped it), a file that can't be read never gets a cache entry, and a
-    skipped pass writes no state, so it skipped every minute for good. Every machine then read Idris-2's version,
+    (2026-12-07), while the machine ran and its heartbeat was current, through a restart at 14:29; it shared again
+    within a minute of running rule 107's build (15:10), so the cause was the starved file reads, and which step they
+    held up was not caught. Two ways it could stop for good are closed: a pass waited until EVERY session file had
+    been read (`indexing.done < total` skipped it; a file that can't be read never gets a cache entry, and a skipped
+    pass writes no state), and a pass that never settles kept `sharing` set, so every later call returned it.
+    Every machine meanwhile read Idris-2's version,
     capabilities (rule 25) and sessions from the morning, and Fleet → Versions flipped between its real version (LAN
     answer) and the old one (vault copy) as its Wi-Fi came and went. Now `shareNow` (lib/sessionShare.ts) shares what
     is read once the server has run 15 minutes and the last pass is 15 minutes old (unread files left out,
     `publishIndex(..., complete: false)` so the session record marks nothing gone, ShareResult `partial`, which Health's
-    Session sharing line names). `lanSummary` keeps a machine's last LAN answer up to 30 minutes without its live state,
+    Session sharing line names); a pass running over 10 minutes is replaced by a fresh one (`PASS_STUCK_MS`; the old
+    one, ending late, doesn't clear the new). `lanSummary` keeps a machine's last LAN answer up to 30 minutes without its live state,
     events or "lan" mark, and readRemoteSessions keeps whichever copy was published later.
 
 ## Dev cycle (production server auto-starts at login)
