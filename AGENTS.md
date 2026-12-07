@@ -65,6 +65,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `modelMemory.ts` + `modelMemoryRules.ts` (unload an idle local model when memory is nearly full; the model a machine keeps loaded; rule 96),
   `masterWatch.ts` + `masterWatchRules.ts` (nothing is master: tell the owner; the backup's copy of the master's schedules; slot claims; rule 95),
   `quietWatch.ts` + `quietRules.ts` (a watched machine went quiet: master, backup, or struggling when last heard; rule 100),
+  `netLinkRules.ts` (cable or Wi-Fi, signal, drops a day: Health "Network connection", Fleet, the quiet alert; rule 101),
   `selfUpdate.ts` (Fleet -> Versions: build stamp, how far each machine is behind
   GitHub, wait-until-idle, the detached `scripts/self-update.ps1` / `.sh`),
   `machineLoad.ts` (CPU / memory / commit / GPU / biggest processes each minute,
@@ -1522,6 +1523,21 @@ pm: it works in Claude Code's
     blocked ping alone, or off-network, is no guess. Several machines silent within TOGETHER_MS (5 min)
     are one message: a power cut or the network. Push (tag "machine-quiet") + Telegram; the Board shows a Fleet item
     per quiet machine (`quietNow`). Daedalus restarts nothing: what to do with the machine is the owner's.
+
+101. **Every machine says how it is connected: a cable, or Wi-Fi with its signal and how often it dropped.** Idris-2,
+    2026-12-07: it kept going quiet and its updates never arrived; only a hand investigation found Wi-Fi whose card
+    answered on and off, with its cable port unused (Raider18 turned out to be on Wi-Fi too, 86%). lib/machineLoad.ts
+    `sampleLink` (every 5 min, inside the 1-minute load sample, so it travels in the heartbeat as `load.link`): physical
+    adapters only (Get-NetAdapter -Physical; a VPN or virtual switch is not how it is connected); a wired adapter Up =
+    "wired" with its speed; else Wi-Fi Up = "wifi" with signal/band/receive rate from `netsh wlan show interfaces`
+    (parsed by `parseNetsh` and dropped: the network's name and addresses never leave the machine; English labels only,
+    other languages or a build that wants location access give "unknown", never 0%) and drops = WLAN-AutoConfig event
+    8003 in the last 24 h; `cableFree` = a wired port with no cable. Pure rules lib/netLinkRules.ts
+    (scripts/test-net-link.mjs): `linkVerdict` is info below WEAK_SIGNAL (70%) or at DROPS_SOME (3) drops a day, warn
+    below POOR_SIGNAL (50%) or at DROPS_BAD (6); a cable is always ok; nothing known says nothing alarming. Health
+    "Network connection" (`checkNetLink`); Fleet's load line adds the link in amber/rose only when it is a problem
+    (always in the tooltip); rule 100's message adds "It was on unsteady Wi-Fi (…), so its connection may simply have
+    dropped" (`wifiHint`, inlined in quietRules.ts for the strip-types test; same 70 and 3).
 
 ## Dev cycle (production server auto-starts at login)
 

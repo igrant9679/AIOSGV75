@@ -2,6 +2,7 @@ import { spawn } from "child_process";
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { parseNetsh, type NetLink } from "./netLinkRules";
 
 /**
  * How loaded this machine is: CPU, memory, the Windows commit charge, GPU, and the processes
@@ -39,6 +40,8 @@ export interface MachineLoad {
   commitLimitGb?: number;
   gpus?: { util: number; memUsedMb: number; memTotalMb: number }[];
   top: LoadProcess[];
+  /** cable or Wi-Fi, signal, drops (rule 101); sampled every 5 minutes */
+  link?: NetLink;
 }
 
 /**
@@ -160,6 +163,39 @@ async function gpus(): Promise<MachineLoad["gpus"]> {
   return list.length ? list : undefined;
 }
 
+// Cable or Wi-Fi (rule 101). Physical adapters only: a VPN or virtual switch is not how the machine is connected.
+// netsh's output names the network and its addresses: it is parsed here and dropped, only the numbers are kept.
+const LINK_PS = [
+  "$ad = @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue)",
+  "$wired = @($ad | Where-Object { ([string]$_.PhysicalMediaType) -eq '802.3' })",
+  "$wifi = @($ad | Where-Object { ([string]$_.PhysicalMediaType) -match '802.11' })",
+  "$wu = @($wired | Where-Object { ([string]$_.Status) -eq 'Up' }) | Select-Object -First 1",
+  "$fu = @($wifi | Where-Object { ([string]$_.Status) -eq 'Up' }) | Select-Object -First 1",
+  "$o = @{ wired = [bool]$wu; wifi = [bool]$fu; free = (@($wired | Where-Object { ([string]$_.Status) -eq 'Disconnected' }).Count -gt 0) }",
+  "if ($wu) { $o.speed = [double]$wu.Speed }",
+  "if ($fu -and -not $wu) { $o.netsh = (netsh wlan show interfaces | Out-String); $o.drops = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-WLAN-AutoConfig/Operational'; Id = 8003; StartTime = (Get-Date).AddDays(-1) } -ErrorAction SilentlyContinue).Count }",
+  "$o | ConvertTo-Json -Compress",
+].join("; ");
+const LINK_EVERY_MS = 5 * 60_000;
+let lastLink: { at: number; link?: NetLink } | null = null;
+
+async function sampleLink(): Promise<NetLink | undefined> {
+  if (process.platform !== "win32") return undefined;
+  if (lastLink && Date.now() - lastLink.at < LINK_EVERY_MS) return lastLink.link;
+  const out = await run("powershell", ["-NoProfile", "-NonInteractive", "-Command", LINK_PS], 20_000);
+  let link: NetLink | undefined;
+  try {
+    const j = JSON.parse(out) as { wired?: boolean; wifi?: boolean; free?: boolean; speed?: number; netsh?: string; drops?: number };
+    if (j.wired) link = { kind: "wired", rateMbps: j.speed ? Math.round(j.speed / 1e6) : undefined };
+    else if (j.wifi) link = { kind: "wifi", ...parseNetsh(j.netsh ?? ""), drops24h: typeof j.drops === "number" ? j.drops : undefined, cableFree: !!j.free };
+    else link = { kind: "none", cableFree: !!j.free };
+  } catch {
+    link = lastLink?.link; // keep the last answer rather than flicker to unknown
+  }
+  lastLink = { at: Date.now(), link };
+  return link;
+}
+
 /** Take a sample now and save it (the scheduler calls this every minute). */
 export async function sampleLoad(): Promise<MachineLoad> {
   const total = os.totalmem();
@@ -178,7 +214,8 @@ export async function sampleLoad(): Promise<MachineLoad> {
       "$m = Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory; " +
       "$p = Get-CimInstance Win32_Process | Sort-Object PrivatePageCount -Descending | Select-Object -First 60 | ForEach-Object { @{ n = [string]$_.Name; c = [string]$_.CommandLine; b = [double]$_.PrivatePageCount } }; " +
       "@{ limit = [double]$m.CommitLimit; used = [double]$m.CommittedBytes; procs = @($p) } | ConvertTo-Json -Depth 4 -Compress";
-    const [out, g] = await Promise.all([run("powershell", ["-NoProfile", "-NonInteractive", "-Command", ps], 30_000), gpus()]);
+    const [out, g, link] = await Promise.all([run("powershell", ["-NoProfile", "-NonInteractive", "-Command", ps], 30_000), gpus(), sampleLink()]);
+    load.link = link;
     try {
       const j = JSON.parse(out) as { limit: number; used: number; procs: { n: string; c: string; b: number }[] };
       // both must be real: a missing value is "unknown", never "full"

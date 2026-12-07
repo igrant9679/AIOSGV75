@@ -1,5 +1,6 @@
 import { unloadText } from "./modelMemoryRules";
 import { claudeLoad } from "./claudeLoadRules";
+import { linkVerdict } from "./netLinkRules";
 import { spawn } from "child_process";
 import fs from "fs";
 import fsp from "fs/promises";
@@ -728,6 +729,13 @@ async function checkClaudeLoad(): Promise<HealthCheck | null> {
   return { id: "claude-load", label: "Claude sessions", impact: "Every open Claude session keeps a process and its MCP servers running; too many slow the whole machine down.", ...v };
 }
 
+/** Cable or Wi-Fi, and whether the Wi-Fi is steady (rule 101): a machine that drops off can't be reached or updated. */
+function checkNetLink(): HealthCheck | null {
+  const v = linkVerdict(readLoad()?.link);
+  if (!v) return null;
+  return { id: "net-link", label: "Network connection", impact: "While the connection drops, the other machines can't reach this one: updates and remote requests wait, and it can look switched off.", ...v };
+}
+
 /** Fleet → Pause: worth seeing on every machine while it lasts (a forgotten pause stops the schedules). */
 function checkFleetPause(): HealthCheck {
   const base = { id: "fleet-pause", label: "Fleet pause", impact: "Schedules, watchers, approved missions and project runs are held on every machine until it ends." };
@@ -914,6 +922,8 @@ export function runHealthChecks(): Promise<HealthReport> {
     ]);
     const checks = results.flat().filter((c): c is HealthCheck => Boolean(c));
     checks.push(checkMemory());
+    const link = checkNetLink();
+    if (link) checks.push(link);
     checks.push(checkFleetPause());
     checks.push(checkAlertsTransport(settings.telegram));
     const worst = checks.reduce<HealthLevel>((w, c) => (RANK[c.level] > RANK[w] ? c.level : w), "ok");

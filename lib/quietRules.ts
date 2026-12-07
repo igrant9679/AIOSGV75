@@ -7,6 +7,8 @@
  * master or the backup, or when it was struggling the last time it was heard from: that is a machine that froze.
  */
 
+import type { NetLink } from "./netLinkRules";
+
 // the same comfortable limit as rule 98 (lib/claudeLoadRules.ts claudeLimit), inlined: this file is run by the test alone
 const claudeLimit = (gb: number | undefined) => Math.max(6, Math.round((gb ?? 16) * 0.5));
 
@@ -23,6 +25,7 @@ export interface QuietLoad {
   memTotalGb: number;
   commitUsed?: number;
   top?: { name: string; count: number; gb: number }[];
+  link?: NetLink;
 }
 
 export interface QuietNode {
@@ -99,6 +102,16 @@ export function quietStep(nodes: QuietNode[], state: QuietState, now: number, me
   return { state: next, quiet, back };
 }
 
+/** rule 101 linkHint, inlined (this file is run by the test alone): unsteady Wi-Fi when last heard from */
+function wifiHint(l: NetLink | undefined): string {
+  if (!l || l.kind !== "wifi") return l?.kind === "none" ? "When last heard from it had no network connection." : "";
+  const weak = typeof l.signal === "number" && l.signal < 70;
+  const drops = (l.drops24h ?? 0) >= 3;
+  if (!weak && !drops) return "";
+  const bits = [weak ? `${l.signal}% signal` : "", l.drops24h ? `${l.drops24h} drops in the day before` : ""].filter(Boolean);
+  return `It was on unsteady Wi-Fi (${bits.join(", ")})${l.cableFree ? ", with its cable port free" : ""}, so its connection may simply have dropped.`;
+}
+
 const clock = (ms: number) => {
   const d = new Date(ms);
   let h = d.getHours();
@@ -137,6 +150,8 @@ export function quietText(nodes: QuietNode[], facts: Record<string, QuietFacts>,
     const why = watchReason(n, memWarn);
     const s: string[] = [`Nothing heard from ${name(n)} since ${clock(n.ts)} (${mins} min).`];
     if (strain.length) s.push(`When last heard from it was struggling (${strain.join(", ")}), so it has probably frozen.`);
+    const wifi = wifiHint(n.load?.link);
+    if (wifi) s.push(wifi);
     if (f.answers === true) s.push("It still answers on the network, so Windows is up but Daedalus there isn't answering: restart it if it doesn't recover.");
     else if (f.answers === false) s.push(`It doesn't answer on the network: switched off, asleep, or its connection dropped.${f.wakeable ? " Fleet → Wake & power cuts can try to wake it." : ""}`);
     if (why === "master") s.push("It was the master: the backup should take over schedules and Telegram.");

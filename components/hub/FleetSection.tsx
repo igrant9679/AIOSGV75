@@ -9,6 +9,7 @@ import { ACCENTS, type Accent } from "@/lib/accents";
 import type { SessionSummary, SubscriptionMeter } from "@/lib/sessions";
 import type { MachineLoad } from "@/lib/machineLoad";
 import { MEM_FULL, MEM_WARN } from "@/lib/runPlacement";
+import { linkLine, linkVerdict } from "@/lib/netLinkRules";
 import { useSort } from "./SortControl";
 import { SESSION_SORTS } from "./sorts";
 import SharingPanel from "./SharingPanel";
@@ -234,10 +235,12 @@ function LoadLine({ load }: { load?: MachineLoad }) {
   const mem = typeof load.commitUsed === "number" ? load.commitUsed : load.memUsed;
   const accent: Accent | null = mem >= MEM_FULL ? "rose" : mem >= MEM_WARN ? "amber" : null;
   const gpu = load.gpus?.[0];
+  const link = linkVerdict(load.link);
   const title = [
     `RAM ${load.memUsed}% of ${load.memTotalGb} GB`,
     typeof load.commitUsed === "number" ? `Commit ${load.commitUsed}% of ${load.commitLimitGb} GB (RAM + page file; Windows refuses memory at 100%)` : "",
     ...(load.gpus ?? []).map((g, i) => `GPU${load.gpus!.length > 1 ? ` ${i + 1}` : ""} ${g.util}% · ${(g.memUsedMb / 1024).toFixed(1)} of ${(g.memTotalMb / 1024).toFixed(0)} GB`),
+    load.link ? `Network: ${linkLine(load.link)}${load.link.cableFree && load.link.kind === "wifi" ? " (cable port free)" : ""}` : "",
     load.top.length ? `Biggest: ${load.top.map((p) => `${p.name}${p.count > 1 ? ` ×${p.count}` : ""} ${p.gb.toFixed(1)} GB`).join(", ")}` : "",
     `sampled ${ago(load.at)} ago`,
   ]
@@ -250,6 +253,9 @@ function LoadLine({ load }: { load?: MachineLoad }) {
         {typeof load.commitUsed === "number" ? `mem ${load.commitUsed}%` : `RAM ${load.memUsed}%`}
       </span>
       {gpu ? ` · GPU ${gpu.util}%` : ""}
+      {link && link.level !== "ok" ? (
+        <span style={{ color: ACCENTS[link.level === "warn" ? "rose" : "amber"].base }}>{` · ${linkLine(load.link)}`}</span>
+      ) : null}
     </span>
   );
 }
