@@ -105,7 +105,8 @@ export default function FleetSection() {
     }
     return rows.map((r) => {
       const shared = hub?.machines.find((x) => x.host === r.host);
-      return { ...r, shares: r.self || Boolean(shared), publishedAt: shared?.publishedAt };
+      // until the sharing list has loaded, "not sharing yet" would be a false alarm on every machine
+      return { ...r, shares: r.self || Boolean(shared), publishedAt: shared?.publishedAt, loading: !hub };
     });
   }, [hub, cluster]);
 
@@ -266,7 +267,7 @@ function FleetRow({
   selected,
   onPick,
 }: {
-  m: { host: string; label: string; online: boolean; noSync?: boolean; self: boolean; role?: string; seen?: number; master?: boolean; shares: boolean; publishedAt?: number; load?: MachineLoad };
+  m: { host: string; label: string; online: boolean; noSync?: boolean; self: boolean; role?: string; seen?: number; master?: boolean; shares: boolean; publishedAt?: number; loading?: boolean; load?: MachineLoad };
   cell: (host: string, tool: SubscriptionMeter["tool"]) => { meter?: SubscriptionMeter; sessions: unknown[]; open: unknown[] };
   selected: { host: string; tool: SubscriptionMeter["tool"] } | null;
   onPick: (p: { host: string; tool: SubscriptionMeter["tool"] }) => void;
@@ -294,7 +295,7 @@ function FleetRow({
         if (!m.shares) {
           return (
             <div key={t} className="rounded-xl border border-dashed border-line px-3 py-2 text-center font-mono text-[10px] text-ink-faint">
-              {m.online ? `not sharing yet — update ${product} there` : "offline"}
+              {!m.online ? "offline" : m.loading ? "loading…" : `not sharing yet — update ${product} there`}
             </div>
           );
         }

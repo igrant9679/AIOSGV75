@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "6 December 2026",
-  version: "4.13",
+  version: "4.13a",
 };
 
 const SUMMARY = [
@@ -344,6 +344,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "7 Dec 2026", change: "4.13a: Fleet shows \"loading\" instead of \"not sharing yet\" on every machine while its list loads." },
   { date: "7 Dec 2026", change: "4.13: the fleet's announcer (no-master and went-quiet alerts) is the master, then the backup, then by name (rule 105)." },
   { date: "7 Dec 2026", change: "4.12a: OpenClaw's Telegram status is kept 30 minutes between Health runs (44 s a run on Legion7); Re-check asks fresh." },
   { date: "7 Dec 2026", change: "4.12: each Health check has 90 seconds; the report records the slowest (rule 104)." },
