@@ -1,3 +1,4 @@
+import { slowJson } from "@/lib/slowJson";
 import { TALOS_GUIDE, askFleet, buildManual, cardText, commandFleet, confirmCard, makeCard, recentCards, talosGet } from "@/lib/talos";
 import { buildSnapshot } from "@/lib/fleetSnapshot";
 import { readTalosSettings, saveTalosSettings } from "@/lib/talosNotify";
@@ -38,10 +39,11 @@ export async function POST(req: Request) {
   }
   try {
     switch (b.op) {
+      // these can take minutes (a question about past sessions): answer at once and keep the line open (rule 106)
       case "ask":
-        return Response.json(await askFleet(String(b.question ?? "")));
+        return slowJson(() => askFleet(String(b.question ?? "")));
       case "command":
-        return Response.json(await commandFleet(String(b.text ?? ""), Array.isArray(b.history) ? (b.history as { who: string; text: string }[]) : [], undefined, b.screen === true));
+        return slowJson(() => commandFleet(String(b.text ?? ""), Array.isArray(b.history) ? (b.history as { who: string; text: string }[]) : [], undefined, b.screen === true));
       case "get":
         return Response.json({ data: await talosGet(b.path, b.host) });
       case "act": {

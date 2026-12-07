@@ -1,3 +1,4 @@
+import { slowJson } from "@/lib/slowJson";
 import { runAgentText } from "@/lib/runners";
 import { routablePool } from "@/lib/router";
 
@@ -48,12 +49,15 @@ export async function POST(request: Request) {
       ? `Previous conversation:\n${history.map((t) => `${t.role === "user" ? "User" : "Assistant"}: ${t.content.slice(0, 1500)}`).join("\n")}\n\nUser's new message: ${prompt}\n\nReply to the new message as the assistant.`
       : prompt;
 
-  const r = await runAgentText(agent, transcript);
-  return Response.json({
-    text: r.text,
-    ms: r.ms,
-    error: r.error,
-    routedTo: r.routedTo ?? (agent !== "auto" ? agent : undefined),
-    reason: r.routeReason,
+  // an agent can take minutes: answer at once and keep the line open, or the web front gives up (rule 106)
+  return slowJson(async () => {
+    const r = await runAgentText(agent, transcript);
+    return {
+      text: r.text,
+      ms: r.ms,
+      error: r.error,
+      routedTo: r.routedTo ?? (agent !== "auto" ? agent : undefined),
+      reason: r.routeReason,
+    };
   });
 }
