@@ -1497,7 +1497,8 @@ pm: it works in Claude Code's
     are named, oldest first. Daedalus never closes them: which sessions to keep is the owner's.
 99. **Health says whether this machine is on the web front, and why not.** Area51 (another network) was set up on
     the front on 2026-12-06, the front counted 5 home machines without it, and nothing on Area51 said why.
-    `checkWebFront` (lib/health.ts): not set up while other machines are heard on the front → info; turned off or
+    `checkWebFront` (lib/health.ts): not set up in a group of more than one machine → info (a machine off the front hears
+    nobody there, so the group decides; signing in to the front in a browser doesn't connect the machine); turned off or
     disconnected on purpose → skip; connected → ok (warn when the key is a network key mce_…, which joins as a
     managed network's machine, not one of the owner's); not connected for over 2 minutes → warn with the front's
     close reason (data/web-front-state.json `note`). The front's own GET /_front/health says how many home

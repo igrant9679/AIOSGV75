@@ -690,8 +690,15 @@ async function checkWebFront(): Promise<HealthCheck | null> {
   const others = [...(await import("./cluster")).frontHeard().keys()].filter((h) => h !== os.hostname());
   if (!c.url || !c.key) {
     if (c.optOut) return { ...base, level: "skip", detail: "Disconnected on purpose." };
-    if (!others.length) return null; // no front in use in this fleet
-    return { ...base, level: "info", detail: `Not connected. ${others.length} other machine${others.length === 1 ? " is" : "s are"} on the web front.`, fix: "Fleet → Web front: paste the web front's address and the same key your other machines use, then connect." };
+    // a machine that isn't on the front hears nobody there: judge by the group instead (a lone machine needs no front)
+    const group = (await clusterStatus().catch(() => null))?.nodes.length ?? 0;
+    if (!others.length && group <= 1) return null;
+    return {
+      ...base,
+      level: "info",
+      detail: `This machine's ${productName()} isn't connected to the web front${others.length ? ` (${others.length} other machine${others.length === 1 ? " is" : "s are"})` : ""}. Signing in to the web front in a browser here doesn't connect it: the machine itself needs the address and key.`,
+      fix: "Fleet → Web front on this machine: paste the web front's address and the same key your other machines use, then Connect.",
+    };
   }
   if (c.mode === "off") return { ...base, level: "skip", detail: "Turned off on this machine (Fleet → Web front)." };
   const envKey = /^mce_/.test(c.key);
