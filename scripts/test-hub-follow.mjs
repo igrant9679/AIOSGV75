@@ -1,6 +1,6 @@
 // node --experimental-strip-types scripts/test-hub-follow.mjs
 import assert from "node:assert/strict";
-import { MAX_TRIES, MOVE_GRACE_MS, STALL_MS, pickNext, stallStep, stallWhy, stuckForOwner } from "../lib/hubFollowRules.ts";
+import { MAX_TRIES, MOVE_GRACE_MS, STALL_MS, pickNext, stallStep, stallWhy, stuckForOwner, cleanStuck } from "../lib/hubFollowRules.ts";
 
 let n = 0;
 const t = (name, fn) => {
@@ -56,6 +56,23 @@ t("rule 116: a request nothing will start is the owner's", () => {
   assert.equal(stuckForOwner({ ...base, autoMove: { tried: ["A"] } }, now), false);
   assert.equal(stuckForOwner({ ...base, autoMove: { tried: ["A"] }, createdAt: now - STALL_MS - MOVE_GRACE_MS - 1 }, now), true, "the mover found nowhere to send it");
   assert.equal(stuckForOwner({ ...base, autoMove: { tried: ["A", "B", "C"] } }, now), true);
+});
+
+t("rule 117: another machine's list is trusted for showing only", () => {
+  const raw = [
+    { id: "sj-mxf5v5qt-0dv1k", from: "SOMEONE-ELSE", fromLabel: "Raider18", hostLabel: "Idris-2", mode: "new", title: "  Summarise\n the   week ", why: "x", createdAt: 5 },
+    { id: "../etc", mode: "new" },
+    { id: "sj-abc-1", mode: "update" },
+    { id: "sj-abc-2", mode: "reply", title: "y".repeat(500) },
+    null,
+  ];
+  const out = cleanStuck(raw, "WIN-C2ANEVBHN6Q");
+  assert.equal(out.length, 2);
+  assert.equal(out[0].from, "WIN-C2ANEVBHN6Q", "the machine that answered, never what it claims");
+  assert.equal(out[0].title, "Summarise the week");
+  assert.equal(out[1].title.length, 140);
+  assert.deepEqual(cleanStuck("nope", "A"), []);
+  assert.equal(cleanStuck(Array.from({ length: 50 }, (_, i) => ({ id: `sj-x-${i}`, mode: "new" })), "A").length, 20);
 });
 
 console.log(`${n} tests passed`);

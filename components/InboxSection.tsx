@@ -29,7 +29,7 @@ interface View {
 const post = async (path: string, body: object, method = "POST") => {
   try {
     const r = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    return (await r.json()) as { ok?: boolean; error?: string; warning?: string; message?: string; publicKey?: string };
+    return (await r.json()) as { ok?: boolean; error?: string; warning?: string; message?: string; publicKey?: string; said?: string };
   } catch (e) {
     return { error: (e as Error).message };
   }
@@ -67,7 +67,7 @@ function Waiting({ item, canAct, onDone }: { item: BoardItem; canAct: boolean; o
     setBusy(a.label);
     const r = await post(a.path, a.body, a.method);
     setBusy(null);
-    onDone(r.error ? { text: `${a.label}: ${r.error}`, bad: true } : { text: r.warning ?? a.said ?? `${a.label}: done.`, bad: Boolean(r.warning) });
+    onDone(r.error ? { text: `${a.label}: ${r.error}`, bad: true } : { text: r.warning ?? (typeof r.said === "string" ? r.said : undefined) ?? a.said ?? `${a.label}: done.`, bad: Boolean(r.warning) });
   };
   const send = async () => {
     if (!item.sessionKey || !reply.trim()) return;

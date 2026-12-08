@@ -69,6 +69,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `netLinkRules.ts` (cable or Wi-Fi, signal, drops a day: Health "Network connection", Fleet, the quiet alert; rule 101),
   `cluster.ts` `clusterStatus` (one shared answer to who is in the group, its reads together; rule 107),
   `notifyLog.ts` + `notifyLogRules.ts` (every phone notification and Telegram message, and whether it got through; rule 113),
+  `autoMove.ts` + `hubFollowRules.ts` + `stuckRequests.ts` (a request a machine hasn't started: moved on, or waiting on the owner fleet-wide; rules 115-117),
   `selfUpdate.ts` (Fleet -> Versions: build stamp, how far each machine is behind
   GitHub, wait-until-idle, the detached `scripts/self-update.ps1` / `.sh`),
   `machineLoad.ts` (CPU / memory / commit / GPU / biggest processes each minute,
@@ -1725,6 +1726,17 @@ pm: it works in Claude Code's
     (rule 102), and it sat under "didn't finish". `supersededFailures(jobs, builtAt)` also settles a failed UPDATE when that
     machine's shared build (summary `build.builtAt`) was made after the request; the Board reads the summaries only when a
     failed update from the last day is on the list (cached 15 s per machine).
+117. **A stuck request is listed on every machine's Board, so the master's phone notification covers all of them.** Rule 116's
+    items came only from the Board's OWN jobs, and the phone is told by the MASTER's Board, so a request sent from Raider18 that
+    stuck never reached the phone. lib/stuckRequests.ts, the same shape as permissions' `pendingFleet`: each machine answers for
+    the requests it sent (GET /peer/stuck → `stuckLocal`, gate: replies not off); `stuckFleet` gathers them (LAN or web front,
+    2 s timeout, an older machine's 404 ignored, cached 10 s); `cleanStuck` (lib/hubFollowRules.ts, tested) keeps a well-formed id
+    and short texts and sets `from` to the machine that ANSWERED. Items keep the id `stuck:<job id>` (so a push goes out once)
+    and say "Sent from X" when elsewhere. Both buttons are POST /api/hub/sessions {action:"relocate", jobId, host: <sender>, stop?}
+    → `actOnStuck`: this machine runs `actLocal` (only its own, unstarted request; moveJob or a stop), another machine gets POST
+    /peer/stuck {id, action, by}, which runs the same `actLocal` there; logged on both ends (kind "new" / "stop"). The move
+    re-sends the request the owner made on that machine, so it needs no more than replies being on there; the machine it moves
+    TO applies its own access rules as for any request. The answer's `said` is shown by the Board and Inbox buttons.
 
 ## Dev cycle (production server auto-starts at login)
 

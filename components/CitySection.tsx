@@ -58,7 +58,7 @@ export default function CitySection() {
     setMsg(null);
     try {
       const r = await (await fetch(a.path, { method: a.method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(a.body) })).json();
-      setMsg(r.error ? { text: `${a.label}: ${r.error}`, bad: true } : { text: r.warning ?? a.said ?? `${a.label}: done.`, bad: Boolean(r.warning) });
+      setMsg(r.error ? { text: `${a.label}: ${r.error}`, bad: true } : { text: r.warning ?? (typeof r.said === "string" ? r.said : undefined) ?? a.said ?? `${a.label}: done.`, bad: Boolean(r.warning) });
     } catch (e) {
       setMsg({ text: (e as Error).message, bad: true });
     }

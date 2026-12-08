@@ -8,10 +8,11 @@
  */
 
 import fs from "fs";
+import os from "os";
 import fsp from "fs/promises";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
-import { stallWhy, stuckForOwner } from "./hubFollowRules";
+import { stuckForOwner } from "./hubFollowRules";
 
 type Any = any;
 
@@ -180,7 +181,6 @@ export async function buildBoard(): Promise<Board> {
       }
     }
     const settled = supersededFailures(jobs, builtAt);
-    const os = await import("os");
     const folderGone = (j: Any) => j.mode === "check" && j.host === os.hostname() && typeof j.cwd === "string" && j.cwd.length > 3 && !fs.existsSync(j.cwd);
     for (const j of jobs) {
       if (["stop", "thread", "import", "export", "permission"].includes(j.mode)) continue;
@@ -191,18 +191,24 @@ export async function buildBoard(): Promise<Board> {
       if (state === "failed" && (settled.has(j.id) || folderGone(j))) continue;
       // a check that failed after a session's own turn is listed once, as that session waiting on you (rule 83)
       if (j.mode === "check" && state === "failed" && j.follows && items.some((i) => i.kind === "session" && i.sessionKey === j.follows && i.state === "waiting")) continue;
-      // rule 116: a request nothing is going to start is the owner's to decide: why, and where else it can go
-      if (stuckForOwner(j, Date.now())) {
-        const mins = Math.round((Date.now() - (j.createdAt ?? Date.now())) / 60_000);
-        const what = String(j.title ?? j.prompt ?? "").replace(/\s+/g, " ").slice(0, 140) || "A request";
-        items.push({ id: `stuck:${j.id}`, kind: "job", kindLabel: "Not started", title: what, detail: `${stallWhy(j.hostLabel || j.host, j, mins)}${j.mode === "reply" ? " A reply has to run where its session is: stop it, or wait." : " Send it to another machine, or stop it."}`, state: "waiting", machine: j.hostLabel, engine: j.agentLabel ?? engineName(j.tool), at: j.createdAt, asked: j.prompt ? String(j.prompt).replace(/\s+/g, " ").slice(0, 300) : undefined, href: `/flow?track=${encodeURIComponent(`job:${j.id}`)}`, actions: [...(j.mode === "new" ? [{ label: "Send to another machine", style: "primary" as const, method: "POST" as const, path: "/api/hub/sessions", said: "Sent to the next machine that can take it. Flow follows it there.", body: { action: "relocate", jobId: j.id } }] : []), { label: "Stop", style: "danger", method: "POST", path: "/api/hub/sessions", body: { action: "stop", jobId: j.id } }] });
-        continue;
-      }
+      // rule 116: a request nothing is going to start is listed from every machine's answer below (rule 117)
+      if (stuckForOwner(j, Date.now())) continue;
       const title = String(j.dispatch ? `${j.dispatch}: ` : "") + String(j.title ?? j.prompt ?? j.mode).replace(/\s+/g, " ").slice(0, 140) + (j.mode === "check" && j.project ? ` · ${j.project}` : "");
       items.push({ id: `job:${j.id}`, kind: "job", kindLabel: j.mode === "update" ? "Update" : j.mode === "new" ? "New session" : j.mode === "reply" ? "Reply" : j.mode === "local" ? "Local model task" : j.mode === "check" ? "Check" : j.mode === "setup" ? "Setup change" : "Job", title, detail: state === "failed" ? String(j.error ?? "").slice(0, 200) : j.waitReason || (state === "done" ? String(j.reply ?? "").replace(/\s+/g, " ").slice(0, 200) : undefined), state, machine: j.hostLabel, engine: j.agentLabel ?? engineName(j.tool), at: j.finishedAt ?? j.createdAt, asked: (j.mode === "reply" || j.mode === "new") && j.prompt ? String(j.prompt).replace(/\s+/g, " ").slice(0, 300) : undefined, answer: state === "done" && j.reply ? String(j.reply).replace(/\s+/g, " ").slice(0, 700) : undefined, href: j.mode === "check" && j.cwd ? `/workbench?folder=${encodeURIComponent(j.cwd)}&host=${encodeURIComponent(j.host)}` : j.resultKey ? `/projects?session=${encodeURIComponent(j.resultKey)}` : "/projects", actions: state === "running" || state === "pending" ? [{ label: "Stop", style: "danger", method: "POST", path: "/api/hub/sessions", body: { action: "stop", jobId: j.id } }] : undefined });
     }
   } catch (e) {
     notes.push(`jobs: ${(e as Error).message}`);
+  }
+  // rules 116-117: a request nothing is going to start, from EVERY machine (each answers for its own), so the master's
+  // Board (and the phone it tells) sees one sent from any machine; the buttons act on the machine that sent it
+  try {
+    const { stuckFleet } = await import("./stuckRequests");
+    for (const r of await stuckFleet()) {
+      const elsewhere = r.from !== os.hostname();
+      items.push({ id: `stuck:${r.id}`, kind: "job", kindLabel: "Not started", title: r.title, detail: `${r.why}${r.mode === "reply" ? " A reply has to run where its session is: stop it, or wait." : " Send it to another machine, or stop it."}${elsewhere ? ` (Sent from ${r.fromLabel}.)` : ""}`, state: "waiting", machine: r.hostLabel, engine: r.agentLabel ?? engineName(r.tool), at: r.createdAt, asked: r.prompt, href: elsewhere ? "/flow" : `/flow?track=${encodeURIComponent(`job:${r.id}`)}`, actions: [...(r.mode === "new" ? [{ label: "Send to another machine", style: "primary" as const, method: "POST" as const, path: "/api/hub/sessions", body: { action: "relocate", jobId: r.id, host: r.from } }] : []), { label: "Stop", style: "danger", method: "POST", path: "/api/hub/sessions", body: { action: "relocate", jobId: r.id, host: r.from, stop: true } }] });
+    }
+  } catch (e) {
+    notes.push(`stuck requests: ${(e as Error).message}`);
   }
   try {
     const { recentCards } = await import("./talos");

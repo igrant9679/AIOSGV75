@@ -66,3 +66,48 @@ export function stuckForOwner(
   }
   return true;
 }
+
+// ─── rule 117: every machine's stuck requests, as another machine reports them ───
+
+export interface StuckRequest {
+  /** the job's id, on the machine that sent it */
+  id: string;
+  /** the machine that sent it (where the buttons act) */
+  from: string;
+  fromLabel: string;
+  /** the machine it waits on */
+  hostLabel: string;
+  mode: "new" | "reply";
+  title: string;
+  why: string;
+  prompt?: string;
+  createdAt: number;
+  tool?: string;
+  agentLabel?: string;
+}
+
+const text = (v: unknown, n: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : "");
+
+/** What another machine says: trusted for nothing but showing (and naming the job back to it). */
+export function cleanStuck(raw: unknown, from: string): StuckRequest[] {
+  if (!Array.isArray(raw)) return [];
+  const out: StuckRequest[] = [];
+  for (const r of raw.slice(0, 20) as Record<string, unknown>[]) {
+    if (!r || typeof r.id !== "string" || !/^sj-[\w-]{3,60}$/.test(r.id)) continue;
+    if (r.mode !== "new" && r.mode !== "reply") continue;
+    out.push({
+      id: r.id,
+      from, // the machine that answered, never what it claims
+      fromLabel: text(r.fromLabel, 60) || from,
+      hostLabel: text(r.hostLabel, 60) || "a machine",
+      mode: r.mode,
+      title: text(r.title, 140) || "A request",
+      why: text(r.why, 300),
+      prompt: text(r.prompt, 300) || undefined,
+      createdAt: typeof r.createdAt === "number" ? r.createdAt : Date.now(),
+      tool: text(r.tool, 30) || undefined,
+      agentLabel: text(r.agentLabel, 60) || undefined,
+    });
+  }
+  return out;
+}

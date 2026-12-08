@@ -459,6 +459,26 @@ async function routes(): Promise<Record<string, Handler>> {
         throw e;
       }
     },
+    // rule 117: requests this machine sent that nothing is starting, and acting on one (lib/stuckRequests.ts)
+    "GET /peer/stuck": async () => {
+      await gate();
+      return { items: await (await import("./stuckRequests")).stuckLocal() };
+    },
+    "POST /peer/stuck": async (_q, body, from) => {
+      const b = body as { id?: string; action?: string; by?: string };
+      const what = b.action === "stop" ? "stop" : "relocate";
+      const entry = { id: `stuck-${String(b.id ?? "").slice(0, 60)}`, dir: "in" as const, host: os.hostname(), hostLabel: cfg.label || os.hostname(), from: from || "unknown", fromLabel: b.by, kind: (what === "stop" ? "stop" : "new") as "stop" | "new", via: "lan" as const, what: `${what === "stop" ? "stop" : "send elsewhere"} a request that hadn't started` };
+      try {
+        await gate();
+        if (typeof b.id !== "string" || (b.action !== "stop" && b.action !== "relocate")) throw Object.assign(new Error("id and action (relocate/stop) required"), { status: 400 });
+        const r = await (await import("./stuckRequests")).actLocal(b.id, what);
+        await logRemote({ ...entry, outcome: "accepted" });
+        return r;
+      } catch (e) {
+        await logRemote({ ...entry, outcome: "refused", reason: (e as Error).message });
+        throw e;
+      }
+    },
     // permission prompts waiting on this machine, and answering one (lib/permissions.ts)
     "GET /peer/permissions": async () => {
       await gate();
