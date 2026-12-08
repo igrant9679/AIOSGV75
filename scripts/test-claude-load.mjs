@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 // lib/claudeLoadRules.ts (rule 98). Run: node --experimental-strip-types scripts/test-claude-load.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { claudeLimit, claudeLoad } = await import(pathToFileURL(path.join(here, "..", "lib", "claudeLoadRules.ts")).href);
+const { claudeLimit, claudeLoad, idleOf, cleanIdle, isIdleSession, overloadItem } = await import(pathToFileURL(path.join(here, "..", "lib", "claudeLoadRules.ts")).href);
 
 assert.equal(claudeLimit(16), 8);
 assert.equal(claudeLimit(64), 32);
@@ -37,4 +37,24 @@ assert.doesNotMatch(calm.detail, /idle/);
 assert.match(claudeLoad({ processes: 12, memTotalGb: 16, cpu: 20, pressure: 90, memWarn: 85, live: [], now }).detail, /memory 90%/);
 const many = claudeLoad({ processes: 30, memTotalGb: 16, cpu: 95, memWarn: 85, live: Array.from({ length: 9 }, (_, i) => ({ status: "idle", updatedAt: now - (3 + i) * h })), now });
 assert.match(many.detail, /9 open sessions .*an unnamed session .*, …\.$/);
+
+// rule 118: idle sessions named by id, cleaned on arrival, and the Board item only when it helps
+const withIds = live.map((s, i) => ({ ...s, id: `0000000${i}-aaaa-bbbb` }));
+const idle = idleOf(withIds, now);
+assert.deepEqual(idle.map((s) => s.name), ["Velocity audit", "LevelUp seed"], "oldest first, busy / waiting / recent left out");
+assert.equal(idle[0].id, "00000000-aaaa-bbbb");
+assert.equal(idleOf([{ name: "no id", status: "idle", updatedAt: 0 }], now).length, 0, "nothing to name it by");
+assert.equal(isIdleSession({ status: "blocked", updatedAt: 0 }, now), false);
+assert.equal(cleanIdle("x"), undefined);
+assert.deepEqual(cleanIdle([{ id: "../../etc", since: 1 }, { id: "abcdefgh-1", since: 5, name: "  A" + String.fromCharCode(10) + " b " }, { id: "abcdefgh-2" }, null]), [{ id: "abcdefgh-1", name: "A b", since: 5 }]);
+assert.equal(cleanIdle(Array.from({ length: 40 }, (_, i) => ({ id: `abcdefgh-${i}`, since: i }))).length, 12);
+const o = overloadItem({ label: "Idris-2", processes: 16, gb: 4, memTotalGb: 16, cpu: 100, pressure: 70, memWarn: 85, idle, now });
+assert.equal(o.title, "Idris-2 is slowed down by 16 Claude sessions");
+assert.equal(o.button, "Close the 2 idle sessions");
+assert.deepEqual(o.ids, idle.map((s) => s.id));
+assert.match(o.detail, /conversations are kept/);
+assert.equal(overloadItem({ label: "A", processes: 16, memTotalGb: 16, cpu: 30, pressure: 40, memWarn: 85, idle, now }), null, "over the limit but not strained: Health says so, the Board doesn't");
+assert.equal(overloadItem({ label: "A", processes: 16, memTotalGb: 16, cpu: 100, memWarn: 85, idle: [], now }), null, "nothing idle to close");
+assert.equal(overloadItem({ label: "A", processes: 5, memTotalGb: 16, cpu: 100, memWarn: 85, idle, now }), null, "within the limit");
+assert.equal(overloadItem({ label: "A", processes: 16, memTotalGb: 16, cpu: 100, memWarn: 85, idle: [idle[0]], now }).button, "Close the idle session");
 console.log("all passed");

@@ -70,6 +70,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `cluster.ts` `clusterStatus` (one shared answer to who is in the group, its reads together; rule 107),
   `notifyLog.ts` + `notifyLogRules.ts` (every phone notification and Telegram message, and whether it got through; rule 113),
   `autoMove.ts` + `hubFollowRules.ts` + `stuckRequests.ts` (a request a machine hasn't started: moved on, or waiting on the owner fleet-wide; rules 115-117),
+  `closeIdle.ts` + `claudeLoadRules.ts` (a machine slowed by Claude sessions: the Board's "Close the idle sessions", the owner's tap; rules 98, 118),
   `selfUpdate.ts` (Fleet -> Versions: build stamp, how far each machine is behind
   GitHub, wait-until-idle, the detached `scripts/self-update.ps1` / `.sh`),
   `machineLoad.ts` (CPU / memory / commit / GPU / biggest processes each minute,
@@ -1500,7 +1501,7 @@ pm: it works in Claude Code's
     sample (top processes), the comfortable limit `claudeLimit` (half a process per GB, at least 6); over it is
     info, over it while CPU >= 90% or memory pressure >= MEM_WARN is a warning. Open sessions with no activity for
     2 hours (Claude's own live records, lib/sessions.ts liveClaudeProcesses: not busy, not waiting on the owner)
-    are named, oldest first. Daedalus never closes them: which sessions to keep is the owner's.
+    are named, oldest first. Daedalus never closes them by itself: which sessions to keep is the owner's (rule 118: their button).
 99. **Health says whether this machine is on the web front, and why not.** Area51 (another network) was set up on
     the front on 2026-12-06, the front counted 5 home machines without it, and nothing on Area51 said why.
     `checkWebFront` (lib/health.ts): not set up in a group of more than one machine → info (a machine off the front hears
@@ -1740,6 +1741,20 @@ pm: it works in Claude Code's
     Stop takes the request BACK first (`withdrawJob`: a vault request still in its folder is removed), because the machine it
     waits on is often the one not answering, and only then sends a stop; the first version sent a stop to that machine, which
     failed for exactly the requests the button is for. Verified: a vault request file removed, the job "Stopped by you before it started."
+118. **A machine slowed down by Claude sessions offers to close the idle ones, and only the owner's tap closes them.** Idris-2
+    (16 GB), 2026-12-08: 16 Claude processes at 100% CPU all afternoon; its update and every question to it timed out, and
+    Health (rule 98) named the idle sessions, but closing them meant finding each by hand on that machine. Each load sample
+    now carries `idleClaude` (session id, name, last activity; 12 at most, oldest first: `idleOf`, lib/claudeLoadRules.ts),
+    so the heartbeat takes it to every machine (vault and web front). The Board on every machine (`overloadItem`, pure,
+    scripts/test-claude-load.mjs, `cleanIdle` on arrival) shows one item per machine, id `fleet:claude-load:<host>`, state
+    waiting (so the master's phone notification covers it, once per episode), only when Health's verdict is the WARNING
+    (over its limit AND strained) and something is idle. Its button is POST /api/hub/sessions {action:"close-idle", host, ids}
+    (owner only: a member or viewer gets 403) → lib/closeIdle.ts: this machine runs `closeIdleLocal`, another gets POST
+    /peer/close-idle {ids, by} (gate: replies not off; 60 s, a strained machine answers slowly), logged on both ends (kind
+    "stop"). The machine that has the sessions judges each id again (still open per Claude's own records, `isIdleSession`:
+    not busy or waiting and idle 2 h+, no running or queued job in it) and stops only that session's process (`killTree`,
+    as Sessions → Stop does); the transcript stays, so the conversation can be opened again. The answer says what was
+    closed and what was left open and why. Never by a timer or a rule: Daedalus does not decide which sessions to keep.
 
 ## Dev cycle (production server auto-starts at login)
 

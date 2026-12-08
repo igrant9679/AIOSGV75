@@ -122,6 +122,24 @@ export async function buildBoard(): Promise<Board> {
   for (const q of await import("./quietWatch").then((m) => m.quietNow()).catch(() => []))
     items.push({ id: `fleet:quiet:${q.host}:${q.since}`, kind: "fleet", kindLabel: "Fleet", title: q.text.title, detail: q.text.body, state: "waiting", machine: q.label, href: "/fleet", at: q.since });
 
+  // rule 118: a machine strained by Claude sessions, with idle ones the owner can close in one tap
+  try {
+    const now = Date.now();
+    const [{ clusterStatus }, { overloadItem, cleanIdle }, { MEM_WARN }] = await Promise.all([import("./cluster"), import("./claudeLoadRules"), import("./runPlacement")]);
+    for (const n of (await clusterStatus()).nodes) {
+      const l = n.load;
+      if (!n.online || !l || !l.at || now - l.at > 5 * 60_000) continue;
+      const claude = (l.top ?? []).find((x) => /^claude(\.exe)?$/i.test(x?.name ?? ""));
+      const idle = cleanIdle(l.idleClaude) ?? [];
+      if (!claude || !idle.length) continue;
+      const label = n.label || n.host;
+      const o = overloadItem({ label, processes: claude.count, gb: claude.gb, memTotalGb: l.memTotalGb, cpu: l.cpu, pressure: typeof l.commitUsed === "number" ? l.commitUsed : l.memUsed, memWarn: MEM_WARN, idle, now });
+      if (o) items.push({ id: `fleet:claude-load:${n.host}`, kind: "fleet", kindLabel: "Too many sessions", title: o.title, detail: o.detail, state: "waiting", machine: label, href: "/command", at: idle[0]?.since, actions: [{ label: o.button, style: "primary", method: "POST", path: "/api/hub/sessions", body: { action: "close-idle", host: n.host, ids: o.ids } }] });
+    }
+  } catch (e) {
+    notes.push(`claude load: ${(e as Error).message}`);
+  }
+
   for (const a of snap.approvals ?? [])
     items.push({ id: `approval:${a.id}`, kind: "approval", kindLabel: "Mission approval", title: a.what || "A mission wants to start", detail: `Asked by ${a.source}, ${a.ageMinutes} min ago`, state: "waiting", href: "/overview", actions: [{ label: "Approve", style: "primary", method: "PATCH", path: "/api/approvals", body: { id: a.id, approve: true } }, { label: "Reject", style: "danger", method: "PATCH", path: "/api/approvals", body: { id: a.id, approve: false } }] });
   for (const p of snap.permissionPrompts ?? [])

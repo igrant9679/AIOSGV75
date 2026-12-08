@@ -66,6 +66,7 @@ export async function GET(req: Request) {
  * { action: "new", host, folder, tool, agent?, bot?, project?, prompt, access?, autoMove? }   autoMove {tried?, account?}: the machine was picked automatically, so if it hasn't started the request in 4 minutes it is moved to the next-best machine (rule 115; the job then has movedTo)   agent: an ACP agent's id (tool "acp"); bot: a Hermes Bot (profile) name on that machine (tool "hermes")
  * { action: "fanout", hosts? | all?, tool, bot?, prompt, access?, model? }   ONE request run on several machines (or every machine that can take it): one new session on each, in its home folder, under its own access setting; returns { group, started, skipped } and Flow shows them together
  * { action: "withdraw", jobId, why? }            take back a reply / new session that hasn't started (sent or queued), to send it elsewhere; never one that is running → { withdrawn, reason? }
+ * { action: "close-idle", host?, ids }   close those open Claude sessions on that machine (this one when left out), each only if it is still open, idle 2 h+ and no request runs in it: judged there; the conversation is kept (rule 118; the Board's and Inbox's "Close the idle sessions"; the owner only) → { ok, said, closed, skipped }, or { error }
  * { action: "relocate", jobId, host?, stop? }    send a new session that machine (host: the one that SENT it; this one when left out) sent, that hasn't started (sent or queued), to the best machine not yet tried: taken back first, never a running one (rules 116-117; the Board's and Inbox's "Send to another machine"; stop: true stops it instead) → { ok, said }, or 409 { error }
  * { action: "thread", key }                     (a session on another machine)
  * { action: "open", what: terminal|folder|editor, key? | folder?, tool? }
@@ -170,6 +171,20 @@ export async function POST(req: Request) {
         try {
           const r = await actOnStuck(from, b.jobId, what, (await actorOf(req).catch(() => null))?.name);
           return Response.json(r);
+        } catch (e) {
+          return Response.json({ error: (e as Error).message }, { status: (e as { status?: number }).status ?? 409 });
+        }
+      }
+      case "close-idle": {
+        // rule 118: the owner closes a strained machine's idle Claude sessions (the Board's "Close the idle sessions");
+        // the machine that has them judges each again. Never a member's or viewer's to do: which sessions to keep is the owner's
+        const ids = Array.isArray((b as { ids?: unknown }).ids) ? ((b as { ids: unknown[] }).ids).filter((x): x is string => typeof x === "string") : [];
+        const host = typeof (b as { host?: unknown }).host === "string" ? String((b as { host: string }).host) : "";
+        const { actorOf } = await import("@/lib/people");
+        const actor = await actorOf(req).catch(() => null);
+        if (actor && actor.role !== "owner") return Response.json({ error: "Closing sessions is the owner's to do." }, { status: 403 });
+        try {
+          return Response.json(await (await import("@/lib/closeIdle")).closeIdle(host, ids, actor?.name));
         } catch (e) {
           return Response.json({ error: (e as Error).message }, { status: (e as { status?: number }).status ?? 409 });
         }

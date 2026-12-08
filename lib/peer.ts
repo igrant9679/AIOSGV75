@@ -460,6 +460,21 @@ async function routes(): Promise<Record<string, Handler>> {
       }
     },
     // rule 117: requests this machine sent that nothing is starting, and acting on one (lib/stuckRequests.ts)
+    // rule 118: close idle Claude sessions the owner picked on another machine's Board; judged again here
+    "POST /peer/close-idle": async (_q, body, from) => {
+      const b = body as { ids?: unknown; by?: string };
+      const ids = Array.isArray(b.ids) ? b.ids.filter((x): x is string => typeof x === "string") : [];
+      const entry = { id: `close-idle-${Date.now().toString(36)}`, dir: "in" as const, host: os.hostname(), hostLabel: cfg.label || os.hostname(), from: from || "unknown", fromLabel: typeof b.by === "string" ? b.by.slice(0, 60) : undefined, kind: "stop" as const, via: "lan" as const, what: `close ${ids.length} idle Claude session${ids.length === 1 ? "" : "s"}` };
+      try {
+        await gate();
+        const r = await (await import("./closeIdle")).closeIdleLocal(ids);
+        await logRemote({ ...entry, outcome: "accepted" });
+        return r;
+      } catch (e) {
+        await logRemote({ ...entry, outcome: "refused", reason: (e as Error).message });
+        throw e;
+      }
+    },
     "GET /peer/stuck": async () => {
       await gate();
       return { items: await (await import("./stuckRequests")).stuckLocal() };

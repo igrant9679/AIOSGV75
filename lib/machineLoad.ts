@@ -3,6 +3,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { parseNetsh, type NetLink } from "./netLinkRules";
+import { idleOf, type IdleClaude } from "./claudeLoadRules";
 
 /**
  * How loaded this machine is: CPU, memory, the Windows commit charge, GPU, and the processes
@@ -42,6 +43,8 @@ export interface MachineLoad {
   top: LoadProcess[];
   /** cable or Wi-Fi, signal, drops (rule 101); sampled every 5 minutes */
   link?: NetLink;
+  /** open Claude sessions idle 2 h+, oldest first (rule 118): the Board offers to close them when the machine is strained */
+  idleClaude?: IdleClaude[];
 }
 
 /**
@@ -284,6 +287,11 @@ export async function sampleLoad(): Promise<MachineLoad> {
         .map((m) => ({ name: path.basename(m[2]), cmd: m[3], bytes: Number(m[1]) * 1024 })),
     );
     load.gpus = g;
+  }
+  if (load.top.some((x) => /^claude(\.exe)?$/i.test(x.name))) {
+    // rule 118: named by session id, so the owner can close them from any machine (checked again here first)
+    const live = await import("./sessions").then((m) => m.liveClaudeProcesses()).catch(() => null);
+    if (live) load.idleClaude = idleOf([...live.entries()].map(([id, x]) => ({ id, name: x.name, status: x.status, updatedAt: x.updatedAt })), load.at);
   }
   try {
     fs.mkdirSync(path.dirname(FILE), { recursive: true });

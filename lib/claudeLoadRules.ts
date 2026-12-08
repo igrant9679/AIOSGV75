@@ -14,6 +14,8 @@ export function claudeLimit(memTotalGb: number | undefined): number {
 }
 
 export interface LiveSessionLite {
+  /** the session id (rule 118: what a close names) */
+  id?: string;
   name?: string;
   status: string;
   updatedAt: number;
@@ -24,6 +26,45 @@ export interface ClaudeLoad {
   level: "ok" | "info" | "warn";
   detail: string;
   fix?: string;
+  /** the idle sessions, oldest first (rule 118: what "Close the idle sessions" closes) */
+  idle?: IdleClaude[];
+}
+
+/** An open Claude session nobody has used for IDLE_MS, as a machine reports it in its heartbeat (rule 118). */
+export interface IdleClaude {
+  id: string;
+  name: string;
+  /** last activity */
+  since: number;
+}
+
+const BUSY_RE = /busy|running|working|wait|permission|input|approval|blocked/i;
+
+/** Idle: not working, not waiting on the owner, and no activity for IDLE_MS. Judged again on the machine before a close. */
+export function isIdleSession(s: { status: string; updatedAt: number }, now: number): boolean {
+  return !BUSY_RE.test(s.status) && now - (s.updatedAt || 0) > IDLE_MS;
+}
+
+/** The idle ones, oldest first, as the heartbeat carries them (12 at most). */
+export function idleOf(live: LiveSessionLite[], now: number): IdleClaude[] {
+  return live
+    .filter((s) => s.id && isIdleSession(s, now))
+    .sort((a, b) => a.updatedAt - b.updatedAt)
+    .slice(0, 12)
+    .map((s) => ({ id: String(s.id), name: (s.name || "an unnamed session").replace(/\s+/g, " ").trim().slice(0, 60), since: s.updatedAt }));
+}
+
+export const SESSION_ID_RE = /^[\w-]{8,80}$/;
+
+/** What another machine says about its idle sessions: trusted for showing, and for naming them back to it. */
+export function cleanIdle(raw: unknown): IdleClaude[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: IdleClaude[] = [];
+  for (const r of raw.slice(0, 12) as Record<string, unknown>[]) {
+    if (!r || typeof r.id !== "string" || !SESSION_ID_RE.test(r.id) || typeof r.since !== "number") continue;
+    out.push({ id: r.id, name: typeof r.name === "string" ? r.name.replace(/\s+/g, " ").trim().slice(0, 60) || "an unnamed session" : "an unnamed session", since: r.since });
+  }
+  return out;
 }
 
 /**
@@ -33,7 +74,7 @@ export interface ClaudeLoad {
  */
 export function claudeLoad(i: { processes: number; gb?: number; memTotalGb?: number; cpu?: number; pressure?: number; memWarn: number; live: LiveSessionLite[]; now: number }): ClaudeLoad {
   const limit = claudeLimit(i.memTotalGb);
-  const idle = i.live.filter((s) => !/busy|running|working|wait|permission|input|approval/i.test(s.status) && i.now - (s.updatedAt || 0) > IDLE_MS).sort((a, b) => a.updatedAt - b.updatedAt);
+  const idle = i.live.filter((s) => isIdleSession(s, i.now)).sort((a, b) => a.updatedAt - b.updatedAt);
   const ram = i.memTotalGb ? ` on ${Math.round(i.memTotalGb)} GB` : "";
   const held = i.gb ? ` holding ${Math.round(i.gb * 10) / 10} GB` : "";
   const base = `${i.processes} Claude process${i.processes === 1 ? "" : "es"}${held}${ram} (comfortable: up to ${limit})`;
@@ -46,6 +87,24 @@ export function claudeLoad(i: { processes: number; gb?: number; memTotalGb?: num
   return {
     level: strained ? "warn" : "info",
     detail: `${base}.${strain}${idleText}`,
-    fix: idle.length ? "Close the sessions you're done with (in the Claude app, or Command → Sessions → Stop). Each one keeps a process and its MCP servers running." : "Close Claude sessions you're done with: each keeps a process and its MCP servers running.",
+    fix: idle.length ? "Close the sessions you're done with: the Board and Inbox offer \"Close the idle sessions\" (their conversations are kept), or the Claude app, or Command → Sessions → Stop. Each one keeps a process and its MCP servers running." : "Close Claude sessions you're done with: each keeps a process and its MCP servers running.",
+    ...(idle.length ? { idle: idleOf(idle, i.now) } : {}),
+  };
+}
+
+/**
+ * Rule 118: the Board's item for a machine strained by Claude sessions, or null. Only when it is over its limit, strained
+ * (the warning level) and has idle sessions to close: a busy machine with nothing idle has nothing to offer.
+ */
+export function overloadItem(i: { label: string; processes: number; gb?: number; memTotalGb?: number; cpu?: number; pressure?: number; memWarn: number; idle: IdleClaude[]; now: number }): { title: string; detail: string; ids: string[]; button: string } | null {
+  if (!i.idle.length) return null;
+  const v = claudeLoad({ ...i, live: i.idle.map((s) => ({ id: s.id, name: s.name, status: "idle", updatedAt: s.since })) });
+  if (v.level !== "warn" || !v.idle?.length) return null;
+  const n = v.idle.length;
+  return {
+    title: `${i.label} is slowed down by ${i.processes} Claude sessions`,
+    detail: `${v.detail} Closing the idle one${n === 1 ? "" : "s"} stops ${n === 1 ? "its process" : "their processes"} and MCP servers; the conversation${n === 1 ? " is" : "s are"} kept and can be opened again. ${i.label} checks each one first and leaves it open if it is in use again.`,
+    ids: v.idle.map((s) => s.id),
+    button: `Close the ${n === 1 ? "idle session" : `${n} idle sessions`}`,
   };
 }
