@@ -1696,9 +1696,14 @@ pm: it works in Claude Code's
     its folder is removed (never seen); otherwise it ASKS the machine first (GET /peer/job) because this machine's copy of a LAN
     job reads "sent" while the machine is already running it (the first version's stop ended a running job in testing), and
     then sends a stop with `onlyQueued` (carried by acceptRequest; stopLocal refuses a running run with "It has started.") and
-    waits up to 15 s for its answer. Not confirmed = left where it is. The Hub asks once per request. It follows only while the
-    page is open (a server-side move is not built). Verified on Legion7: started = refused, the job finished; the queued and
-    vault paths are not exercised live (no machine that accepts requests was holding work at the time).
+    waits up to 15 s for its answer. Not confirmed = left where it is (`markNoMove`: never asked again for that job).
+    The MOVE is the server's, so it happens with the page closed (the owner's phone): the Hub sends `autoMove` {tried, account}
+    on a "new" job when Auto picked the machine; `autoMoveTick` (lib/autoMove.ts, scheduler instance, every 30 s, on the machine
+    that SENT it) picks the next machine FIRST (`rankMachines` + `pickNext`, so nothing is taken back with nowhere to go), then
+    withdraws and starts the same prompt / tool / access / model there with `movedFrom`; the old job gets `movedTo` (`noteMoved`).
+    The Hub follows `movedTo` and only speaks if 90 s more pass with no move. Verified on Legion7: started = refused, the job
+    finished. Testing trap: POST /api/hub/sessions wants the COMPUTER name as host (DESKTOP-M484Q7B), not the label; a label
+    reads as "doesn't accept requests from other machines".
 
 ## Dev cycle (production server auto-starts at login)
 

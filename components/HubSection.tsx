@@ -133,30 +133,26 @@ export default function HubSection() {
   const again = useRef<(q: string, tried: string[]) => Promise<void>>(async () => {});
   const followJob = useCallback(async (id: string, retry?: { q: string; tried: string[]; label: string }, label?: string) => {
     let told = false;
-    let moveTried = false;
     for (let i = 0; i < 400; i++) {
       await new Promise((r) => setTimeout(r, 4000));
       try {
         const j = await (await fetch("/api/hub/sessions")).json();
         const job = (j.jobs ?? []).find((x: { id: string }) => x.id === id);
         if (!job) continue;
-        // rule 115: a machine that hasn't started it in 4 minutes. Auto moves it on; a chosen machine keeps it, and we say why
-        const step = stallStep(job, Date.now(), { auto: Boolean(retry) && !moveTried, tried: retry?.tried.length ?? 1, told });
-        if (step !== "wait") {
-          const why = stallWhy(retry?.label ?? label ?? "That machine", job, Math.round((Date.now() - job.createdAt) / 60_000));
-          let say = true;
-          if (step === "move" && retry) {
-            moveTried = true; // asked once: never again for this request
-            const w = await post("/api/hub/sessions", { action: "withdraw", jobId: id, why: `${why} Moved to another machine.` });
-            if (w.withdrawn) {
-              setTurns((x) => x.map((t) => (t.job?.id === id ? { ...t, text: `${why} Moving it to the next machine.`, job: { ...t.job!, status: "error" } } : t)));
-              void again.current(retry.q, retry.tried);
-              return;
-            }
-            say = !/started/i.test(String(w.reason ?? "")); // it has started after all: nothing to say, keep following
-          }
+        // rule 115: the machine that sent it moved it on (it hadn't started there): follow it to the new machine
+        if (job.movedTo) {
+          const to = String(job.movedToLabel ?? "another machine");
+          setTurns((x) => x.map((t) => (t.job?.id === id ? { ...t, text: `${String(job.error ?? "It hadn't started there.")}`, job: { ...t.job!, id: job.movedTo, machine: to, status: "sent" } } : t)));
+          void followJob(job.movedTo, retry ? { ...retry, label: to } : undefined, to);
+          return;
+        }
+        // a request still not started: say once why it waits. On Auto the server tries to move it first (every 30 s),
+        // so the Hub speaks only if that didn't happen within another 90 s (nowhere better, or it couldn't be taken back)
+        const step = stallStep({ ...job, createdAt: (job.createdAt ?? 0) + (job.autoMove ? 90_000 : 0) }, Date.now(), { auto: false, tried: 1, told });
+        if (step === "tell") {
           told = true;
-          if (say) setTurns((x) => x.map((t) => (t.job?.id === id ? { ...t, text: `${why} Still waiting for it; Flow shows where it is.` } : t)));
+          const why = stallWhy(retry?.label ?? label ?? "That machine", job, Math.round((Date.now() - job.createdAt) / 60_000));
+          setTurns((x) => x.map((t) => (t.job?.id === id ? { ...t, text: `${why} Still waiting for it; Flow shows where it is.` } : t)));
         }
         if (job.status === "error" && retry && retry.tried.length < 3 && isSignInFailure(String(job.error ?? ""))) {
           setTurns((x) => x.map((t) => (t.job?.id === id ? { ...t, text: `${retry.label} isn't signed in to that tool (${String(job.error ?? "").slice(0, 80)}). Trying the next machine.`, job: { ...t.job!, status: "error" } } : t)));
@@ -185,7 +181,7 @@ export default function HubSection() {
       push({ who: "mc", text: tried.length ? "No other machine can take it right now. Sign that tool in on one of them (Connections shows which)." : account ? "No machine signed in to that account can take it right now." : "No machine can take it right now (see Fleet)." });
       return;
     }
-    const r = await post("/api/hub/sessions", { action: "new", collect: true, host: pick.host, folder: pick.folder ?? "~", tool, bot: tool === "hermes" && bot !== "default" ? bot : undefined, prompt: q, access, model: (tool === "claude" || tool === "glm") && tier !== "auto" ? TIER_MODEL[tier] : undefined });
+    const r = await post("/api/hub/sessions", { action: "new", collect: true, host: pick.host, folder: pick.folder ?? "~", tool, bot: tool === "hermes" && bot !== "default" ? bot : undefined, prompt: q, access, model: (tool === "claude" || tool === "glm") && tier !== "auto" ? TIER_MODEL[tier] : undefined, autoMove: chosen ? undefined : { tried: [...tried, pick.host], account: account || undefined } });
     const job = r.job ?? r;
     if (r.error || job?.status === "error") {
       const why = String(r.error ?? job?.error ?? "It couldn't be started.");

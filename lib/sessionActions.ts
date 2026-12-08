@@ -138,6 +138,12 @@ export interface SessionJob {
   denyTools?: string[];
   /** copy its answer and the files it wrote to the owner's outputs folder when it finishes (rule 60) */
   collect?: boolean;
+  /** rule 115: the Hub's Auto picked the machine, so the machine that sent it may move it on if it isn't started (machines tried so far) */
+  autoMove?: { tried: string[]; account?: string };
+  /** rule 115: taken back and sent to another machine as this job / sent here in place of that job */
+  movedTo?: string;
+  movedToLabel?: string;
+  movedFrom?: string;
   /** files it wrote (Claude: from its tool calls), for that copy */
   written?: string[];
   /** where its outputs were copied (or why not) */
@@ -425,6 +431,9 @@ export interface StartInput {
   denyTools?: string[];
   /** copy its answer and the files it wrote to the owner's outputs folder when it finishes (rule 60) */
   collect?: boolean;
+  /** new: rule 115, the machine may be changed if it doesn't start it */
+  autoMove?: { tried?: string[]; account?: string };
+  movedFrom?: string;
   outputsGroup?: string;
   /** the name its outputs folder gets (the task's own title), when not the first line of the prompt */
   outputsTitle?: string;
@@ -513,6 +522,8 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
     web: typeof input.web === "boolean" ? input.web : undefined,
     denyTools: cleanDenyTools(input.denyTools),
     collect: input.collect === true ? true : undefined,
+    ...(input.mode === "new" && input.autoMove ? { autoMove: { tried: (input.autoMove.tried ?? []).filter((h) => typeof h === "string").slice(0, 5), ...(typeof input.autoMove.account === "string" ? { account: input.autoMove.account.slice(0, 40) } : {}) } } : {}),
+    ...(typeof input.movedFrom === "string" && ID_RE.test(input.movedFrom) ? { movedFrom: input.movedFrom } : {}),
     outputsGroup: typeof input.outputsGroup === "string" ? input.outputsGroup.slice(0, 80) : undefined,
     outputsTitle: typeof input.outputsTitle === "string" ? input.outputsTitle.slice(0, 160) : undefined,
     maxTurns: turnCap(input.maxTurns),
@@ -1784,6 +1795,16 @@ export async function withdrawJob(id: string, why: string): Promise<{ withdrawn:
   }
   await patchJob(j.id, { status: "error", error: why.slice(0, 300), finishedAt: Date.now(), waitReason: undefined });
   return { withdrawn: true };
+}
+
+/** rule 115: it couldn't be taken back (it started, or that wasn't confirmed): never try again for it. */
+export async function markNoMove(id: string): Promise<void> {
+  await patchJob(id, { autoMove: undefined });
+}
+
+/** rule 115: the job that was taken back records where it went (the Hub and Flow follow it there). */
+export async function noteMoved(id: string, to: SessionJob): Promise<void> {
+  await patchJob(id, { movedTo: to.id, movedToLabel: to.hostLabel, error: `Moved to ${to.hostLabel}: it hadn't started here.` });
 }
 
 async function stopLocal(job: SessionJob): Promise<Partial<SessionJob>> {

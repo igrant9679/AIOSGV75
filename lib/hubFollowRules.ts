@@ -35,3 +35,9 @@ export function stallWhy(label: string, j: { status: string; waitReason?: string
       : ": it accepted it but hasn't started (busy, updating, or at its limit of sessions)";
   return `${label} hasn't started it in ${minutes} min${reason}.`;
 }
+
+/** The next machine for a request taken back: the best-ranked one that can take it and wasn't tried. */
+export function pickNext<T extends { host: string; ok: boolean }>(cands: T[], tried: string[]): T | undefined {
+  const done = new Set(tried.map((h) => h.toLowerCase()));
+  return cands.find((c) => c.ok && !done.has(c.host.toLowerCase()));
+}

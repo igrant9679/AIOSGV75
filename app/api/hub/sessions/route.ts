@@ -63,7 +63,7 @@ export async function GET(req: Request) {
  * { action: "reply", key, prompt, access?, fork?, same?, whenFree?, permit?, model?, attachments? }   whenFree: wait until the session is free; same: continue an open (idle) session itself instead of a branch
  *      permit: "plan" = read and propose a plan, change nothing; "auto" (with access "edit") = also run commands by itself, each judged by the tool's own safety check
  *      model: e.g. "opus" | "sonnet" | "haiku" for Claude; attachments: ids from POST /api/hub/attach (pictures and files for the message)
- * { action: "new", host, folder, tool, agent?, bot?, project?, prompt, access? }   agent: an ACP agent's id (tool "acp"); bot: a Hermes Bot (profile) name on that machine (tool "hermes")
+ * { action: "new", host, folder, tool, agent?, bot?, project?, prompt, access?, autoMove? }   autoMove {tried?, account?}: the machine was picked automatically, so if it hasn't started the request in 4 minutes it is moved to the next-best machine (rule 115; the job then has movedTo)   agent: an ACP agent's id (tool "acp"); bot: a Hermes Bot (profile) name on that machine (tool "hermes")
  * { action: "fanout", hosts? | all?, tool, bot?, prompt, access?, model? }   ONE request run on several machines (or every machine that can take it): one new session on each, in its home folder, under its own access setting; returns { group, started, skipped } and Flow shows them together
  * { action: "withdraw", jobId, why? }            take back a reply / new session that hasn't started (sent or queued), to send it elsewhere; never one that is running → { withdrawn, reason? }
  * { action: "thread", key }                     (a session on another machine)
@@ -128,6 +128,7 @@ export async function POST(req: Request) {
           fork: b.fork === true,
           same: (b as { same?: boolean }).same === true,
           collect: (b as { collect?: boolean }).collect === true,
+          autoMove: b.action === "new" && (b as { autoMove?: unknown }).autoMove && typeof (b as { autoMove?: unknown }).autoMove === "object" ? ((b as { autoMove: { tried?: string[]; account?: string } }).autoMove) : undefined,
           host: b.host,
           folder: b.folder,
           tool: asSessionTool(b.tool),

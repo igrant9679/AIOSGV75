@@ -1,6 +1,6 @@
 // node --experimental-strip-types scripts/test-hub-follow.mjs
 import assert from "node:assert/strict";
-import { MAX_TRIES, STALL_MS, stallStep, stallWhy } from "../lib/hubFollowRules.ts";
+import { MAX_TRIES, STALL_MS, pickNext, stallStep, stallWhy } from "../lib/hubFollowRules.ts";
 
 let n = 0;
 const t = (name, fn) => {
@@ -29,6 +29,17 @@ t("why, in words", () => {
   assert.equal(stallWhy("Idris-2", { status: "sent", via: "vault" }, 4), "Idris-2 hasn't started it in 4 min: it hasn't picked it up from the vault (it may be off, or OneDrive slow).");
   assert.match(stallWhy("Idris-2", { status: "queued" }, 5), /accepted it but hasn't started/);
   assert.equal(stallWhy("Legion7", { status: "queued", waitReason: "Waiting for the update to finish." }, 6), "Legion7 hasn't started it in 6 min: Waiting for the update to finish.");
+});
+
+t("the next machine: best-ranked, able to take it, not tried", () => {
+  const c = [
+    { host: "Idris-2-16gb", ok: true },
+    { host: "Sabine-1", ok: false },
+    { host: "IdrisLegion7", ok: true },
+  ];
+  assert.equal(pickNext(c, ["idris-2-16gb"]).host, "IdrisLegion7");
+  assert.equal(pickNext(c, []).host, "Idris-2-16gb");
+  assert.equal(pickNext(c, ["Idris-2-16gb", "IdrisLegion7"]), undefined);
 });
 
 console.log(`${n} tests passed`);
