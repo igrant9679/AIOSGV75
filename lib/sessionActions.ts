@@ -85,6 +85,8 @@ export interface SessionJob {
   sessionId?: string;
   /** stop: a Mission Control run to stop */
   stopJobId?: string;
+  /** stop: cancel it only if it hasn't started (rule 115: the Hub taking a request back); a running one is left alone */
+  onlyQueued?: boolean;
   /** machine that runs it */
   host: string;
   hostLabel: string;
@@ -410,6 +412,8 @@ export interface StartInput {
   same?: boolean;
   /** stop: a Mission Control run */
   jobId?: string;
+  /** stop: only if it hasn't started (rule 115) */
+  onlyQueued?: boolean;
   openTerminal?: boolean;
   hideSource?: boolean;
   dispatch?: string;
@@ -625,7 +629,7 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
       if (input.jobId) {
         const j = (await listJobs()).find((x) => x.id === input.jobId);
         if (!j) throw new Error("That run isn't in the list.");
-        job = { ...base, mode: "stop", tool: j.tool, stopJobId: j.id, key: j.key, host: j.host, hostLabel: j.hostLabel, cwd: j.cwd, title: j.title };
+        job = { ...base, mode: "stop", tool: j.tool, stopJobId: j.id, key: j.key, host: j.host, hostLabel: j.hostLabel, cwd: j.cwd, title: j.title, ...(input.onlyQueued ? { onlyQueued: true } : {}) };
         if (j.host !== me()) job.stopJobId = j.id; // the target knows the run by the same id
       } else {
         if (!s) throw new Error("That session isn't in the list any more.");
@@ -1025,7 +1029,7 @@ async function acceptRequestInner(r: SessionJob, via: "lan" | "vault", content?:
       if (r.stopJobId) {
         const target = (await listJobs()).find((j) => j.id === r.stopJobId);
         if (!target) throw new Error("That run isn't on this machine.");
-        Object.assign(job, { stopJobId: target.id, key: target.key, cwd: target.cwd });
+        Object.assign(job, { stopJobId: target.id, key: target.key, cwd: target.cwd, ...(r.onlyQueued === true ? { onlyQueued: true } : {}) });
       } else {
         const s = known(r.key);
         if (!s) throw new Error("That session isn't on this machine.");
@@ -1740,12 +1744,55 @@ function processesMatching(needle: string): number[] {
     .filter((n) => n > 0 && n !== process.pid);
 }
 
+/**
+ * Rule 115: take back a request that hasn't started, so the Hub can send it elsewhere. Never one that is running.
+ * A vault request still in its folder is removed, so the machine never sees it; one the machine already took is
+ * cancelled there by a stop request (a machine cancels only a job that is still queued, stopLocal).
+ */
+export async function withdrawJob(id: string, why: string): Promise<{ withdrawn: boolean; reason?: string }> {
+  const j = (await listJobs()).find((x) => x.id === id);
+  if (!j) return { withdrawn: false, reason: "It isn't in the list." };
+  if (j.status !== "sent" && j.status !== "queued") return { withdrawn: false, reason: j.status === "running" ? "It has started." : `It is ${j.status}.` };
+  if (j.mode !== "new" && j.mode !== "reply") return { withdrawn: false, reason: "Only a reply or a new session can be moved." };
+  if (j.host !== me()) {
+    let removed = false;
+    if (j.via !== "lan") {
+      const file = path.join(requestsDir(j.host), `${j.id}.json`);
+      removed = await fsp.rm(file).then(() => true, () => false);
+    }
+    if (!removed) {
+      // it reached the machine (or the vault copy was already taken). This machine's copy can say "sent" while the
+      // machine is already running it (found testing: a stop then ended a running job), so ask it first, and cancel
+      // only what is still queued there. Not confirmed = left where it is.
+      let there: { status?: string } | null = null;
+      try {
+        there = await peerFetch<{ status?: string }>(j.host, `/peer/job?id=${encodeURIComponent(j.id)}`, { timeoutMs: 6_000 });
+      } catch {
+        /* not answering, or it doesn't know the job yet */
+      }
+      if (!there?.status) return { withdrawn: false, reason: "Couldn't ask that machine whether it has started." };
+      if (there.status !== "queued" && there.status !== "sent") return { withdrawn: false, reason: there.status === "running" ? "It has started." : `It is ${there.status} there.` };
+      let stop: Pick<SessionJob, "id" | "status" | "error"> = await startJob({ mode: "stop", jobId: j.id, access: "answer", onlyQueued: true } as StartInput).catch((e: Error) => ({ id: "", status: "error" as JobStatus, error: e.message }));
+      // the machine answers the stop a moment later: wait for it (15 s), so nothing is moved that may still run there
+      for (let i = 0; i < 10 && stop.id && (stop.status === "sent" || stop.status === "queued"); i++) {
+        await new Promise((r) => setTimeout(r, 1_500));
+        const r = await peerFetch<{ status?: JobStatus; error?: string }>(j.host, `/peer/job?id=${encodeURIComponent(stop.id)}`, { timeoutMs: 4_000 }).catch(() => null);
+        if (r?.status) stop = { ...stop, status: r.status, error: r.error };
+      }
+      if (stop.status !== "done") return { withdrawn: false, reason: /started/i.test(String(stop.error)) ? "It has started." : `It couldn't be cancelled there${stop.error ? `: ${stop.error}` : ""}.` };
+    }
+  }
+  await patchJob(j.id, { status: "error", error: why.slice(0, 300), finishedAt: Date.now(), waitReason: undefined });
+  return { withdrawn: true };
+}
+
 async function stopLocal(job: SessionJob): Promise<Partial<SessionJob>> {
   const jobs = await listJobs();
   // a Mission Control run: by id, or the run currently replying to this session
   const run = jobs.find(
     (x) => x.host === me() && x.status === "running" && x.id !== job.id && ((job.stopJobId && x.id === job.stopJobId) || (!job.stopJobId && job.key && (x.key === job.key || x.resultKey === job.key))),
   );
+  if (run && job.onlyQueued) throw new Error("It has started.");
   if (run) {
     // record the stop first: the run notices its process died and must keep this outcome
     await patchJob(run.id, { status: "error", error: `Stopped${job.requestedByLabel ? ` from ${job.requestedByLabel}` : ""}.`, finishedAt: Date.now(), pid: undefined });

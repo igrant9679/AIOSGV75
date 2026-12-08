@@ -65,6 +65,7 @@ export async function GET(req: Request) {
  *      model: e.g. "opus" | "sonnet" | "haiku" for Claude; attachments: ids from POST /api/hub/attach (pictures and files for the message)
  * { action: "new", host, folder, tool, agent?, bot?, project?, prompt, access? }   agent: an ACP agent's id (tool "acp"); bot: a Hermes Bot (profile) name on that machine (tool "hermes")
  * { action: "fanout", hosts? | all?, tool, bot?, prompt, access?, model? }   ONE request run on several machines (or every machine that can take it): one new session on each, in its home folder, under its own access setting; returns { group, started, skipped } and Flow shows them together
+ * { action: "withdraw", jobId, why? }            take back a reply / new session that hasn't started (sent or queued), to send it elsewhere; never one that is running → { withdrawn, reason? }
  * { action: "thread", key }                     (a session on another machine)
  * { action: "open", what: terminal|folder|editor, key? | folder?, tool? }
  * { action: "hide", keys, hidden }
@@ -148,6 +149,13 @@ export async function POST(req: Request) {
         });
         if ((b.action === "stop" || b.action === "export") && job.status === "error") return Response.json({ error: job.error, job }, { status: 400 });
         return Response.json({ job });
+      }
+      case "withdraw": {
+        // rule 115: the Hub takes back a request a machine hasn't started, to send it to the next one
+        if (typeof b.jobId !== "string") return Response.json({ error: "jobId required" }, { status: 400 });
+        const { withdrawJob } = await import("@/lib/sessionActions");
+        const why = typeof (b as { why?: unknown }).why === "string" ? String((b as { why: string }).why) : "Taken back before it started.";
+        return Response.json(await withdrawJob(b.jobId, why));
       }
       case "fanout": {
         const hosts = Array.isArray(b.hosts) ? (b.hosts as unknown[]).filter((h): h is string => typeof h === "string" && /^[\w.-]{1,64}$/.test(h)) : [];

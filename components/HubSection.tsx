@@ -10,6 +10,7 @@ import Emblem from "./Emblem";
 import { hubRoute, type HubRoute } from "@/lib/hubRoute";
 import { mentionsMachine, parseTargets, targetsText, type Targets } from "@/lib/machineTargets";
 import { isSignInFailure } from "@/lib/fleetAgentRules";
+import { stallStep, stallWhy } from "@/lib/hubFollowRules";
 import type { Board } from "@/lib/board";
 
 /**
@@ -130,13 +131,33 @@ export default function HubSection() {
   // Agent mode on Auto: a machine that turns out not to be signed in is skipped and the next one tried
   // (up to three), as the Agents page already does. `retry` is what to send again and where it has been.
   const again = useRef<(q: string, tried: string[]) => Promise<void>>(async () => {});
-  const followJob = useCallback(async (id: string, retry?: { q: string; tried: string[]; label: string }) => {
+  const followJob = useCallback(async (id: string, retry?: { q: string; tried: string[]; label: string }, label?: string) => {
+    let told = false;
+    let moveTried = false;
     for (let i = 0; i < 400; i++) {
       await new Promise((r) => setTimeout(r, 4000));
       try {
         const j = await (await fetch("/api/hub/sessions")).json();
         const job = (j.jobs ?? []).find((x: { id: string }) => x.id === id);
         if (!job) continue;
+        // rule 115: a machine that hasn't started it in 4 minutes. Auto moves it on; a chosen machine keeps it, and we say why
+        const step = stallStep(job, Date.now(), { auto: Boolean(retry) && !moveTried, tried: retry?.tried.length ?? 1, told });
+        if (step !== "wait") {
+          const why = stallWhy(retry?.label ?? label ?? "That machine", job, Math.round((Date.now() - job.createdAt) / 60_000));
+          let say = true;
+          if (step === "move" && retry) {
+            moveTried = true; // asked once: never again for this request
+            const w = await post("/api/hub/sessions", { action: "withdraw", jobId: id, why: `${why} Moved to another machine.` });
+            if (w.withdrawn) {
+              setTurns((x) => x.map((t) => (t.job?.id === id ? { ...t, text: `${why} Moving it to the next machine.`, job: { ...t.job!, status: "error" } } : t)));
+              void again.current(retry.q, retry.tried);
+              return;
+            }
+            say = !/started/i.test(String(w.reason ?? "")); // it has started after all: nothing to say, keep following
+          }
+          told = true;
+          if (say) setTurns((x) => x.map((t) => (t.job?.id === id ? { ...t, text: `${why} Still waiting for it; Flow shows where it is.` } : t)));
+        }
         if (job.status === "error" && retry && retry.tried.length < 3 && isSignInFailure(String(job.error ?? ""))) {
           setTurns((x) => x.map((t) => (t.job?.id === id ? { ...t, text: `${retry.label} isn't signed in to that tool (${String(job.error ?? "").slice(0, 80)}). Trying the next machine.`, job: { ...t.job!, status: "error" } } : t)));
           void again.current(retry.q, retry.tried);
@@ -173,7 +194,7 @@ export default function HubSection() {
       return;
     }
     push({ who: "mc", text: `Started on ${pick.label}${!chosen ? ` (${pick.reasons.slice(0, 2).join(", ")})` : ""}.`, via: `${toolName()} · ${access === "edit" ? "may change files" : "answer only"}`, job: { id: job.id, machine: pick.label, status: job.status } });
-    void followJob(job.id, !chosen ? { q, tried: [...tried, pick.host], label: pick.label } : undefined);
+    void followJob(job.id, !chosen ? { q, tried: [...tried, pick.host], label: pick.label } : undefined, pick.label);
   };
   again.current = startAgent;
   const toolName = () => (tool === "claude" ? "Claude Code" : tool === "glm" ? "GLM (Claude Code)" : tool === "abacus" ? "Abacus AI" : tool === "hermes" ? (bot !== "default" ? `Hermes · ${allBots.find((b) => b.name === bot)?.title || bot}` : "Hermes") : tool === "codex" ? "Codex" : tool);

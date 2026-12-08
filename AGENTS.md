@@ -1687,6 +1687,19 @@ pm: it works in Claude Code's
     Telegram failure the latest put right = info. Test sends are not judged. Never "fail": a failing check is what makes Health
     send a Telegram message, and this check is often about Telegram itself.
 
+115. **A Hub request a machine hasn't started in 4 minutes is moved on (Auto) or explained (a chosen machine).** The owner's
+    sessions question sat "sent" on Idris-2 for 30 minutes with nothing said (2026-12-07). The Hub's followJob
+    (components/HubSection.tsx) applies `stallStep` (lib/hubFollowRules.ts, pure, scripts/test-hub-follow.mjs): a reply / new
+    still sent or queued after STALL_MS (4 min) on Auto is taken back (POST /api/hub/sessions {action:"withdraw", jobId, why})
+    and sent to the next machine (MAX_TRIES 3, the tried ones left out); a machine the owner chose keeps it and the Hub says once
+    why it waits (`stallWhy`). `withdrawJob` (lib/sessionActions.ts) never takes back a running job: a vault request still in
+    its folder is removed (never seen); otherwise it ASKS the machine first (GET /peer/job) because this machine's copy of a LAN
+    job reads "sent" while the machine is already running it (the first version's stop ended a running job in testing), and
+    then sends a stop with `onlyQueued` (carried by acceptRequest; stopLocal refuses a running run with "It has started.") and
+    waits up to 15 s for its answer. Not confirmed = left where it is. The Hub asks once per request. It follows only while the
+    page is open (a server-side move is not built). Verified on Legion7: started = refused, the job finished; the queued and
+    vault paths are not exercised live (no machine that accepts requests was holding work at the time).
+
 ## Dev cycle (production server auto-starts at login)
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"
