@@ -87,9 +87,15 @@ export async function actLocal(id: string, what: StuckAction): Promise<{ ok: tru
   if (j.requestedBy) throw Object.assign(new Error("Another machine sent that request: act on it there."), { status: 409 });
   if (j.status !== "sent" && j.status !== "queued") throw Object.assign(new Error(j.status === "running" ? "It has started." : `It is ${j.status}.`), { status: 409 });
   if (what === "stop") {
+    // the machine it waits on is often the one not answering: take it back first (a vault request still in its folder
+    // is simply removed, rule 115); only when that can't be done is a stop sent, as for any running job
+    const { withdrawJob } = await import("./sessionActions");
+    const w = await withdrawJob(j.id, "Stopped by you before it started.");
+    if (w.withdrawn) return { ok: true, said: "Stopped before it started." };
+    if (/started/i.test(w.reason ?? "")) throw Object.assign(new Error("It has started: stop it from the Board's running list."), { status: 409 });
     const s = await startJob({ mode: "stop", jobId: j.id, access: "answer" } as Parameters<typeof startJob>[0]);
-    if (s.status === "error") throw Object.assign(new Error(s.error || "It couldn't be stopped."), { status: 409 });
-    return { ok: true, said: "Stopped." };
+    if (s.status === "error") throw Object.assign(new Error(`${w.reason ?? ""} ${s.error || "It couldn't be stopped."}`.trim()), { status: 409 });
+    return { ok: true, said: "Asked it to stop." };
   }
   const { moveJob } = await import("./autoMove");
   const r = await moveJob(j, { manual: true });

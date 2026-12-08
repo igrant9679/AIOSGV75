@@ -1737,6 +1737,9 @@ pm: it works in Claude Code's
     /peer/stuck {id, action, by}, which runs the same `actLocal` there; logged on both ends (kind "new" / "stop"). The move
     re-sends the request the owner made on that machine, so it needs no more than replies being on there; the machine it moves
     TO applies its own access rules as for any request. The answer's `said` is shown by the Board and Inbox buttons.
+    Stop takes the request BACK first (`withdrawJob`: a vault request still in its folder is removed), because the machine it
+    waits on is often the one not answering, and only then sends a stop; the first version sent a stop to that machine, which
+    failed for exactly the requests the button is for. Verified: a vault request file removed, the job "Stopped by you before it started."
 
 ## Dev cycle (production server auto-starts at login)
 
