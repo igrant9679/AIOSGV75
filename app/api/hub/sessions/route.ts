@@ -66,6 +66,7 @@ export async function GET(req: Request) {
  * { action: "new", host, folder, tool, agent?, bot?, project?, prompt, access?, autoMove? }   autoMove {tried?, account?}: the machine was picked automatically, so if it hasn't started the request in 4 minutes it is moved to the next-best machine (rule 115; the job then has movedTo)   agent: an ACP agent's id (tool "acp"); bot: a Hermes Bot (profile) name on that machine (tool "hermes")
  * { action: "fanout", hosts? | all?, tool, bot?, prompt, access?, model? }   ONE request run on several machines (or every machine that can take it): one new session on each, in its home folder, under its own access setting; returns { group, started, skipped } and Flow shows them together
  * { action: "withdraw", jobId, why? }            take back a reply / new session that hasn't started (sent or queued), to send it elsewhere; never one that is running → { withdrawn, reason? }
+ * { action: "relocate", jobId }                  send a new session this machine sent, that hasn't started (sent or queued), to the best machine not yet tried: taken back first, never a running one (rule 116; the Board's and Inbox's "Send to another machine") → { moved: {id, host, hostLabel} }, or 409 { error }
  * { action: "thread", key }                     (a session on another machine)
  * { action: "open", what: terminal|folder|editor, key? | folder?, tool? }
  * { action: "hide", keys, hidden }
@@ -157,6 +158,16 @@ export async function POST(req: Request) {
         const { withdrawJob } = await import("@/lib/sessionActions");
         const why = typeof (b as { why?: unknown }).why === "string" ? String((b as { why: string }).why) : "Taken back before it started.";
         return Response.json(await withdrawJob(b.jobId, why));
+      }
+      case "relocate": {
+        // rule 116: the owner sends a request nothing is starting to another machine
+        if (typeof b.jobId !== "string") return Response.json({ error: "jobId required" }, { status: 400 });
+        const { listJobs } = await import("@/lib/sessionActions");
+        const j = (await listJobs()).find((x) => x.id === b.jobId);
+        if (!j) return Response.json({ error: "It isn't in the list." }, { status: 404 });
+        const { moveJob } = await import("@/lib/autoMove");
+        const r = await moveJob(j, { manual: true });
+        return r.moved ? Response.json(r) : Response.json({ error: r.reason, reason: r.reason }, { status: 409 });
       }
       case "fanout": {
         const hosts = Array.isArray(b.hosts) ? (b.hosts as unknown[]).filter((h): h is string => typeof h === "string" && /^[\w.-]{1,64}$/.test(h)) : [];

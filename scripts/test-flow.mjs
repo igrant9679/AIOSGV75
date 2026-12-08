@@ -129,4 +129,13 @@ assert.equal(grp.members.find((r) => r.jobId === "f3").stage, "failed"); // the 
 assert.equal(grp.members.find((r) => r.jobId === "f3").engine, "Hermes · researcher");
 assert.ok(gv.lanes.find((l) => l.label === "IdrisLegion7").recent.some((r) => r.jobId === "f1"));
 assert.equal(v.groups.length, 0);
+// rule 115/116: a request moved to another machine is gone from Flow on both copies; its new copy carries it
+{
+  const mv = dedupeJobs([
+    { id: "m1", mode: "new", host: "SABINE", status: "error", movedTo: "m2", createdAt: 1, from: "RAIDER" },
+    { id: "m1", mode: "new", host: "SABINE", status: "error", createdAt: 1, from: "SABINE" },
+    { id: "m2", mode: "new", host: "RAIDER", status: "running", createdAt: 2, from: "RAIDER" },
+  ]);
+  assert.deepEqual(mv.map((j) => j.id), ["m2"]);
+}
 console.log("flow: all passed");

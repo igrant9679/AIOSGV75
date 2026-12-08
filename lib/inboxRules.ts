@@ -130,13 +130,21 @@ const samePlace = (a?: string, b?: string) => !!a && !!b && a.replace(TRAILING_S
  * right by the same change to the same thing on the same machine (Legion7's first Qwen 4 download was cut at 99%,
  * the second finished, 2026-12-06). Updates, checks and setup changes only: a failed reply or new session is never
  * put right by a different one. Returns the ids of the failures.
+ * `builtAt` (host → when the build that machine now serves was made, from its shared summary): an update whose answer
+ * never came back is also settled when the machine has built newer code since it was asked, however that happened (its
+ * own catch-up, rule 102: Idris-2 updated itself while the request's answer expired in the vault, 2026-12-08).
  */
-export function supersededFailures(jobs: SettledJob[]): Set<string> {
+export function supersededFailures(jobs: SettledJob[], builtAt: Record<string, number> = {}): Set<string> {
   const out = new Set<string>();
   const failed = (j: SettledJob) => j.status === "error" || j.status === "expired" || (j.mode === "check" && j.status === "done" && typeof j.exitCode === "number" && j.exitCode !== 0);
   const worked = (j: SettledJob) => j.status === "done" && (j.mode !== "check" || j.exitCode === 0);
   for (const f of jobs) {
     if ((f.mode !== "update" && f.mode !== "check" && f.mode !== "setup") || !failed(f) || typeof f.createdAt !== "number") continue;
+    const built = builtAt[f.host.toLowerCase()];
+    if (f.mode === "update" && typeof built === "number" && built > f.createdAt) {
+      out.add(f.id);
+      continue;
+    }
     const later = jobs.some(
       (j) =>
         j.id !== f.id &&

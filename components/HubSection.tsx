@@ -152,7 +152,7 @@ export default function HubSection() {
         if (step === "tell") {
           told = true;
           const why = stallWhy(retry?.label ?? label ?? "That machine", job, Math.round((Date.now() - job.createdAt) / 60_000));
-          setTurns((x) => x.map((t) => (t.job?.id === id ? { ...t, text: `${why} Still waiting for it; Flow shows where it is.` } : t)));
+          setTurns((x) => x.map((t) => (t.job?.id === id ? { ...t, text: `${why} Still waiting for it. The Inbox can send it to another machine or stop it; Flow shows where it is.` } : t)));
         }
         if (job.status === "error" && retry && retry.tried.length < 3 && isSignInFailure(String(job.error ?? ""))) {
           setTurns((x) => x.map((t) => (t.job?.id === id ? { ...t, text: `${retry.label} isn't signed in to that tool (${String(job.error ?? "").slice(0, 80)}). Trying the next machine.`, job: { ...t.job!, status: "error" } } : t)));

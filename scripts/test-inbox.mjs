@@ -144,6 +144,12 @@ assert.notDeepEqual(encryptPush(text, ua.getPublicKey().toString("base64url"), a
   assert.equal(ids([S("f"), S("ok", { status: "done", createdAt: 2000, setupTarget: "gpt-oss:20b" })]), "", "another model settles nothing");
   assert.equal(ids([S("f"), S("ok", { status: "done", createdAt: 2000, setupAction: "ollama-update", setupTarget: "ollama" })]), "", "nor another kind of change");
   assert.equal(ids([S("f"), S("ok", { status: "done", createdAt: 2000, host: "RAIDER" })]), "", "nor the same change on another machine");
+  // the answer was lost but the machine built newer code since: it updated (2026-12-08, Idris-2 caught up by itself)
+  const built = (jobs, b) => [...supersededFailures(jobs, b)].sort().join(",");
+  assert.equal(built([J("a", { status: "expired" })], { idris2: 1500 }), "a", "built after it was asked");
+  assert.equal(built([J("a", { status: "expired" })], { idris2: 900 }), "", "built before it was asked");
+  assert.equal(built([J("a", { status: "expired" })], { sabine: 1500 }), "", "another machine's build");
+  assert.equal(built([S("f")], { legion7: 5000 }), "", "a build settles updates only");
 }
 
 // a wait the owner has answered leaves at once; a failed reply brings it back

@@ -1705,6 +1705,26 @@ pm: it works in Claude Code's
     finished; and on Sabine-1 mid-update (2026-12-08): held "sent" 4.5 min, moved to Raider18, answered there, and Sabine-1's
     stop said "Cancelled before it started" (ran once). Testing trap: POST /api/hub/sessions wants the COMPUTER name as host (DESKTOP-M484Q7B), not the label; a label
     reads as "doesn't accept requests from other machines".
+116. **A request nothing is going to start is the owner's: it waits on them, with "Send to another machine".** After rule 115 a
+    request sent to a machine the owner CHOSE (or an Auto one out of tries, or one the mover found nowhere to send) still sat
+    "pending" on the Board with only Stop, and only an open Hub page said anything (2026-12-08). `stuckForOwner`
+    (lib/hubFollowRules.ts, tested): a new session or reply THIS machine sent (not a `requestedBy` copy), still sent / queued
+    after STALL_MS, not `whenFree` (that waits for its session on purpose), not moved; an Auto one with tries left gets
+    MOVE_GRACE_MS (2 min) more for the mover first. lib/board.ts then lists it as `stuck:<job id>`, kind "job", kindLabel
+    "Not started", state WAITING, the reason from `stallWhy`, buttons **Send to another machine** (new sessions only: a reply
+    belongs to its session's machine) and Stop. Waiting means it is in the Inbox and, on the master, the phone notification
+    (`inboxPushTick`). Limit: push is the MASTER's Board, so a request sent from another machine shows on that machine's
+    Board and Inbox only. The button is POST /api/hub/sessions {action:"relocate", jobId} (not "move": that renames sessions'
+    project) → `moveJob` (lib/autoMove.ts, the mover's own code, `manual`: no try limit, never `markNoMove`): next machine
+    first, then withdraw (rule 115's checks: never a running one), then start; 409 {error} says why not.
+    A moved request is not a failure: the Board skips jobs with `movedTo`, Flow drops the id on every copy (the target's copy
+    only says "Cancelled", `dedupeJobs`), and a withdrawn copy reads "Cancelled: taken back by X to send to another machine".
+    The Board leaves out errors starting "Cancelled" as well as "Stopped": a stop the owner asked for is not something that
+    didn't finish. Before, each move put a "failed" line in the Board and the morning brief for a day.
+    Same day: an update to Idris-2 "expired" (its answer never came back through the vault) while Idris-2 had updated itself
+    (rule 102), and it sat under "didn't finish". `supersededFailures(jobs, builtAt)` also settles a failed UPDATE when that
+    machine's shared build (summary `build.builtAt`) was made after the request; the Board reads the summaries only when a
+    failed update from the last day is on the list (cached 15 s per machine).
 
 ## Dev cycle (production server auto-starts at login)
 

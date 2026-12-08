@@ -41,3 +41,28 @@ export function pickNext<T extends { host: string; ok: boolean }>(cands: T[], tr
   const done = new Set(tried.map((h) => h.toLowerCase()));
   return cands.find((c) => c.ok && !done.has(c.host.toLowerCase()));
 }
+
+/** an Auto request the mover still has tries for gets this long past STALL_MS to be moved before it is the owner's */
+export const MOVE_GRACE_MS = 2 * 60_000;
+
+/**
+ * Rule 116: a request no machine is going to start is the owner's to decide. True for a new session or reply this
+ * machine sent (not a copy it was sent), still "sent" or "queued" after STALL_MS, unless the mover can still move it
+ * (Auto, tries left, inside MOVE_GRACE_MS). A "when it's free" reply waits for its session on purpose, and a moved
+ * request is represented by its copy, so neither counts.
+ */
+export function stuckForOwner(
+  j: { mode: string; status: string; createdAt?: number; whenFree?: boolean; requestedBy?: string; movedTo?: string; autoMove?: { tried?: string[] }; host?: string },
+  now: number,
+): boolean {
+  if (j.mode !== "new" && j.mode !== "reply") return false;
+  if (j.status !== "sent" && j.status !== "queued") return false;
+  if (j.whenFree || j.requestedBy || j.movedTo || !j.createdAt) return false;
+  const age = now - j.createdAt;
+  if (age < STALL_MS) return false;
+  if (j.autoMove) {
+    const tried = new Set([...(j.autoMove.tried ?? []), j.host ?? ""].filter(Boolean).map((h) => h.toLowerCase())).size;
+    if (tried < MAX_TRIES && age < STALL_MS + MOVE_GRACE_MS) return false;
+  }
+  return true;
+}

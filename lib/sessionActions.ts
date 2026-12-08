@@ -1823,7 +1823,7 @@ async function stopLocal(job: SessionJob): Promise<Partial<SessionJob>> {
   if (job.stopJobId) {
     const j = jobs.find((x) => x.id === job.stopJobId);
     if (j && j.status === "queued") {
-      await patchJob(j.id, { status: "error", error: "Cancelled.", finishedAt: Date.now() });
+      await patchJob(j.id, { status: "error", error: job.onlyQueued ? `Cancelled: taken back${job.requestedByLabel ? ` by ${job.requestedByLabel}` : ""} to send to another machine.` : "Cancelled.", finishedAt: Date.now() });
       return { status: "done", reply: "Cancelled before it started." };
     }
     throw new Error("That run isn't running any more.");

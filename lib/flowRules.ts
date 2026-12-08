@@ -11,6 +11,8 @@
 
 export interface FlowJob {
   id: string;
+  /** rule 115: taken back and sent to another machine; the copy there is the request now */
+  movedTo?: string;
   mode: string;
   tool?: string;
   host: string;
@@ -330,8 +332,10 @@ export function toRequest(j: FlowJob | undefined, t: FlowTask | undefined, live:
 /** Every machine's copy of the jobs → one per id: the copy from the machine that runs it, else the furthest along. */
 export function dedupeJobs(jobs: FlowJob[]): FlowJob[] {
   const by = new Map<string, FlowJob>();
+  // moved (rule 115): the sender's copy says so; the target's copy only says it was cancelled, so drop the id everywhere
+  const moved = new Set(jobs.filter((j) => j?.movedTo).map((j) => j.id));
   for (const j of jobs) {
-    if (!j?.id || HIDDEN_MODES.has(j.mode)) continue;
+    if (!j?.id || HIDDEN_MODES.has(j.mode) || moved.has(j.id)) continue;
     const had = by.get(j.id);
     if (!had) by.set(j.id, j);
     else {

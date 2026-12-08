@@ -33,6 +33,7 @@ export async function localFlowJobs(): Promise<FlowJob[]> {
       waitReason: j.waitReason,
       whenFree: j.whenFree,
       dispatch: j.dispatch?.slice(0, 200),
+      movedTo: j.movedTo,
       origin: j.origin,
       requestedByLabel: j.requestedByLabel,
       bot: j.bot,

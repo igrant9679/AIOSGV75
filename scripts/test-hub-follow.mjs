@@ -1,6 +1,6 @@
 // node --experimental-strip-types scripts/test-hub-follow.mjs
 import assert from "node:assert/strict";
-import { MAX_TRIES, STALL_MS, pickNext, stallStep, stallWhy } from "../lib/hubFollowRules.ts";
+import { MAX_TRIES, MOVE_GRACE_MS, STALL_MS, pickNext, stallStep, stallWhy, stuckForOwner } from "../lib/hubFollowRules.ts";
 
 let n = 0;
 const t = (name, fn) => {
@@ -40,6 +40,22 @@ t("the next machine: best-ranked, able to take it, not tried", () => {
   assert.equal(pickNext(c, ["idris-2-16gb"]).host, "IdrisLegion7");
   assert.equal(pickNext(c, []).host, "Idris-2-16gb");
   assert.equal(pickNext(c, ["Idris-2-16gb", "IdrisLegion7"]), undefined);
+});
+
+t("rule 116: a request nothing will start is the owner's", () => {
+  const base = { mode: "new", status: "sent", createdAt: old, host: "A" };
+  assert.equal(stuckForOwner(base, now), true, "a chosen machine, past the wait");
+  assert.equal(stuckForOwner({ ...base, createdAt: now - 1000 }, now), false, "inside the wait");
+  assert.equal(stuckForOwner({ ...base, status: "running" }, now), false);
+  assert.equal(stuckForOwner({ ...base, mode: "update" }, now), false);
+  assert.equal(stuckForOwner({ ...base, whenFree: true, mode: "reply" }, now), false, "a when-free reply waits on purpose");
+  assert.equal(stuckForOwner({ ...base, requestedBy: "B" }, now), false, "a copy someone else sent");
+  assert.equal(stuckForOwner({ ...base, movedTo: "x" }, now), false, "its copy stands for it");
+  assert.equal(stuckForOwner({ ...base, mode: "reply", status: "queued" }, now), true);
+  // Auto with tries left: the mover gets a grace first; out of tries: the owner's at once
+  assert.equal(stuckForOwner({ ...base, autoMove: { tried: ["A"] } }, now), false);
+  assert.equal(stuckForOwner({ ...base, autoMove: { tried: ["A"] }, createdAt: now - STALL_MS - MOVE_GRACE_MS - 1 }, now), true, "the mover found nowhere to send it");
+  assert.equal(stuckForOwner({ ...base, autoMove: { tried: ["A", "B", "C"] } }, now), true);
 });
 
 console.log(`${n} tests passed`);
