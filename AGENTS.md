@@ -1702,7 +1702,8 @@ pm: it works in Claude Code's
     that SENT it) picks the next machine FIRST (`rankMachines` + `pickNext`, so nothing is taken back with nowhere to go), then
     withdraws and starts the same prompt / tool / access / model there with `movedFrom`; the old job gets `movedTo` (`noteMoved`).
     The Hub follows `movedTo` and only speaks if 90 s more pass with no move. Verified on Legion7: started = refused, the job
-    finished. Testing trap: POST /api/hub/sessions wants the COMPUTER name as host (DESKTOP-M484Q7B), not the label; a label
+    finished; and on Sabine-1 mid-update (2026-12-08): held "sent" 4.5 min, moved to Raider18, answered there, and Sabine-1's
+    stop said "Cancelled before it started" (ran once). Testing trap: POST /api/hub/sessions wants the COMPUTER name as host (DESKTOP-M484Q7B), not the label; a label
     reads as "doesn't accept requests from other machines".
 
 ## Dev cycle (production server auto-starts at login)
