@@ -68,6 +68,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `updateWaits.ts` `noteOwedUpdate` + `selfPull` (an update sent by the vault is owed; the machine starts it itself; rule 102),
   `netLinkRules.ts` (cable or Wi-Fi, signal, drops a day: Health "Network connection", Fleet, the quiet alert; rule 101),
   `cluster.ts` `clusterStatus` (one shared answer to who is in the group, its reads together; rule 107),
+  `notifyLog.ts` + `notifyLogRules.ts` (every phone notification and Telegram message, and whether it got through; rule 113),
   `selfUpdate.ts` (Fleet -> Versions: build stamp, how far each machine is behind
   GitHub, wait-until-idle, the detached `scripts/self-update.ps1` / `.sh`),
   `machineLoad.ts` (CPU / memory / commit / GPU / biggest processes each minute,
@@ -1662,6 +1663,20 @@ pm: it works in Claude Code's
     requests to Fleet, which reads every machine's session notes and project pages (rule 66), checked before DO + CODE
     (scripts/test-hub.mjs). rankMachines (lib/dispatch.ts) blocks a machine with an update job sent / queued / running in
     the last hour ("updating Daedalus right now") and adds 1.5 to the score of one whose heartbeat says CPU >= 90%.
+
+113. **Every notification is recorded where it is sent, with whether it got through.** The owner couldn't be told whether the
+    11:58 "Idris-2 went quiet" alert (2026-12-07) reached the phone or Telegram: the alert's vault record (Cluster/quiet.json) is
+    cleared once the machine is back, and nothing else kept it. lib/notifyLog.ts: `sendPush` (lib/push.ts) and `sendTelegram`
+    (lib/telegram.ts) record every send, so every sender is covered, including one that reached nobody ("nobody has phone
+    notifications switched on", `phoneDetail`) and Telegram's own error (lastError is cleared per send; an OpenClaw timeout now
+    sets it). Append-only JSON lines (data/notify-log.jsonl, rule 1: both instances send), text clipped to 160 characters and
+    dropped when `secretIn` flags it; the scheduler instance shares the newest 200 in vault Cluster/notify-log/<host>.json within
+    2 minutes of a send (Cluster: never in the GitHub backup). GET /api/notify-log (owner only; span, channel, failed, q, local)
+    merges this machine live with the others' copies (`mergeNotify`, lib/notifyLogRules.ts, pure, scripts/test-notify-log.mjs:
+    a copy from another machine is checked field by field, `cleanShared`). Inbox → What you were told shows it; hubRoute's
+    `NOTIFIED` ("did the alert reach my phone", "was I sent a Telegram", "why didn't I get a notification") goes to Fleet,
+    and commandFleet is told to read the log. A new way of telling the owner must go through sendPush or sendTelegram, or log
+    itself with `logNotify`.
 
 ## Dev cycle (production server auto-starts at login)
 

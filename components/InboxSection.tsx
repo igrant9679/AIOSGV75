@@ -6,6 +6,7 @@ import { ACCENTS } from "@/lib/accents";
 import type { BoardAction, BoardItem } from "@/lib/board";
 import type { Brief } from "@/lib/inboxRules";
 import { ago } from "./hub/common";
+import { NotifySent } from "./hub/NotifySent";
 
 /**
  * The Inbox (rule 86): what waits on you, made for a phone held in one hand. One column, big buttons, the
@@ -430,6 +431,7 @@ export default function InboxSection() {
       <div className="mt-2">
         <Notifications view={view} reload={() => void load()} />
       </div>
+      {view.me.role === "owner" && <NotifySent />}
       {view.notes.length > 0 && <p className="text-[11px] text-ink-faint">{view.notes.join(" · ")}</p>}
       <p className="pb-6 text-center text-[11px] text-ink-faint">
         Everything, in every state, is on the <Link href="/city" className="underline">Board</Link>.

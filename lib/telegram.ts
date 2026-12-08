@@ -102,6 +102,7 @@ function sendViaOpenClaw(text: string): Promise<boolean> {
     );
     const timer = setTimeout(() => {
       child.kill();
+      lastError = "openclaw send timed out after 120 s";
       console.error("[telegram] openclaw send timed out after 120s");
       resolve(false);
     }, 120_000);
@@ -124,14 +125,18 @@ function sendViaOpenClaw(text: string): Promise<boolean> {
   });
 }
 
-export function sendTelegram(text: string): Promise<boolean> {
+export async function sendTelegram(text: string): Promise<boolean> {
   const { botToken, chatId } = effectiveNetSettings();
+  let ok = false;
+  lastError = "";
   if (!chatId) {
     lastError = "no chat ID set";
     console.error("[telegram] no chat ID set - Settings -> This network -> Telegram");
-    return Promise.resolve(false);
-  }
-  return botToken ? sendViaBotApi(botToken, text) : sendViaOpenClaw(text);
+  } else ok = await (botToken ? sendViaBotApi(botToken, text) : sendViaOpenClaw(text));
+  // rule 113: every message is recorded with whether Telegram took it
+  const how = botToken ? "Bot API" : "OpenClaw";
+  void import("./notifyLog").then((m) => m.logNotify({ channel: "telegram", what: text, ok, detail: ok ? `accepted by Telegram (${how})` : lastError || "not sent" }));
+  return ok;
 }
 
 /** How this machine would send right now (for Health and the settings page). */

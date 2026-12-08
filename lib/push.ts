@@ -140,7 +140,18 @@ async function sendOne(sub: Sub, keys: VapidKeys, sub2: string, note: PushNote):
 export async function sendPush(note: PushNote, only?: string): Promise<{ sent: number; failed: number; gone: number }> {
   const s = await readStore();
   const to = s.subs.filter((x) => !only || idOf(x.endpoint) === only || x.endpoint === only);
-  if (!s.keys || !to.length) return { sent: 0, failed: 0, gone: 0 };
+  const r = await sendTo(s, to, note);
+  // rule 113: every send is recorded, including one that reached nobody
+  const labels = [...new Set(to.filter((x) => r.okEndpoints.includes(x.endpoint)).map((x) => x.label || "a browser"))];
+  const { phoneDetail } = await import("./notifyLogRules");
+  void import("./notifyLog").then((m) =>
+    m.logNotify({ channel: "phone", what: `${note.title}: ${note.body}`, tag: note.tag, ok: r.sent > 0, detail: only && !to.length ? "that device no longer gets notifications" : phoneDetail({ ...r, total: s.keys ? to.length : 0, labels }) }),
+  );
+  return { sent: r.sent, failed: r.failed, gone: r.gone };
+}
+
+async function sendTo(s: Store, to: Sub[], note: PushNote): Promise<{ sent: number; failed: number; gone: number; okEndpoints: string[] }> {
+  if (!s.keys || !to.length) return { sent: 0, failed: 0, gone: 0, okEndpoints: [] };
   const sub2 = await subject();
   const res = await Promise.all(to.map(async (x) => ({ x, status: await sendOne(x, s.keys!, sub2, note) })));
   const gone = res.filter((r) => r.status === 404 || r.status === 410).map((r) => r.x.endpoint);
@@ -155,7 +166,7 @@ export async function sendPush(note: PushNote, only?: string): Promise<{ sent: n
       // told it is gone, or refused twenty times in a row
       cur.subs = cur.subs.filter((x) => !gone.includes(x.endpoint) && (x.failed ?? 0) < 20);
     }).catch(() => {});
-  return { sent: ok.length, failed: bad.length, gone: gone.length };
+  return { sent: ok.length, failed: bad.length, gone: gone.length, okEndpoints: ok };
 }
 
 // ─── the tick: the master tells phones what started waiting, and sends the morning brief ───

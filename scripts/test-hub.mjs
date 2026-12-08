@@ -6,6 +6,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const { hubRoute } = await import(pathToFileURL(path.join(here, "..", "lib", "hubRoute.ts")).href);
 const cases = [
+  ["Did the alert about Idris-2 reach my phone?", "fleet"],
+  ["Was I sent a Telegram message last night?", "fleet"],
+  ["Why didn't I get a notification when Legion7 went off?", "fleet"],
+  ["Show me the notifications log", "fleet"],
+  ["How do push notifications work in a web app?", "chat"],
+  ["Add push notifications to the settings page of my app", "agent"],
   ["Where can I seet the last tasks output?  The one that titled Daedalus Enhancements?", "fleet"],
   ["What was the result of the hand-off called Daedalus Enhancements?", "fleet"],
   ["Did the task named Daedalus Enhancements run?", "fleet"],

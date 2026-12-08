@@ -83,6 +83,8 @@ export function startScheduler(): void {
   // The remote-action log (what other machines asked of this one, and what it asked of them) →
   // the vault for Fleet → Remote actions (when it changed, at most every 10 minutes inside).
   setInterval(() => void readConfig().then((c) => maybePublishLog(c.label || os.hostname())).catch(() => {}), 60_000);
+  // Rule 113: the phone notifications and Telegram messages this machine sent → the vault (within 2 minutes)
+  setInterval(() => void readConfig().then((c) => import("./notifyLog").then((m) => m.maybePublishNotify(c.label || os.hostname()))).catch(() => {}), 60_000);
   // Projects page: replies / new sessions / threads asked for by your other
   // machines (through the vault), and results of the ones this machine sent.
   setInterval(() => void sessionJobsTick().catch(() => {}), 15_000);
