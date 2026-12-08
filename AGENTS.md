@@ -1678,6 +1678,15 @@ pm: it works in Claude Code's
     and commandFleet is told to read the log. A new way of telling the owner must go through sendPush or sendTelegram, or log
     itself with `logNotify`.
 
+114. **Health says when alerts can't reach the owner.** Rule 113's first test showed the only device signed up for phone
+    notifications was a Windows browser: every phone alert of the day before had reached no phone, and nothing said so.
+    `checkNotifyReach` (lib/health.ts, the MASTER only, so the fleet has one answer; others return nothing) judges with
+    `notifyHealth` (lib/notifyLogRules.ts, pure, scripts/test-notify-log.mjs) from the signed-up devices (labels: iPhone /
+    iPad / Android count as phones) and the last day of every machine's sends: the latest Telegram message failed, or the latest
+    real phone notification was refused by every device = warn; no device, no phone, no Telegram chat for the network, or an older
+    Telegram failure the latest put right = info. Test sends are not judged. Never "fail": a failing check is what makes Health
+    send a Telegram message, and this check is often about Telegram itself.
+
 ## Dev cycle (production server auto-starts at login)
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

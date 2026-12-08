@@ -771,6 +771,17 @@ function checkFleetPause(): HealthCheck {
   return { ...base, level: "warn", detail: `Paused by ${p.by ?? "?"} since ${since}, ${ends}.${p.reason ? ` Reason: ${p.reason}` : ""}`, fix: "Resume from the banner at the top of any page, or Command → Fleet pause." };
 }
 
+/** Rule 114: can alerts reach the owner? The master judges for the fleet (devices + every machine's last day of sends). */
+async function checkNotifyReach(): Promise<HealthCheck | null> {
+  if (!(await isMasterNow().catch(() => false))) return null;
+  const base = { id: "notify-reach", label: "Notifications reach you", impact: "Alerts (a machine went quiet, nothing is master, something waits on you) and the morning brief may not reach you." };
+  const [{ pushView }, { notifyView }, { notifyHealth }] = await Promise.all([import("./push"), import("./notifyLog"), import("./notifyLogRules")]);
+  const devices = (await pushView().catch(() => ({ devices: [] as { label: string }[] }))).devices;
+  const day = await notifyView(24 * 3_600_000);
+  const v = notifyHealth(devices, day.entries, Boolean(effectiveNetSettings().chatId));
+  return { ...base, level: v.level, detail: v.detail, ...(v.fix ? { fix: v.fix } : {}) };
+}
+
 function checkAlertsTransport(enabled: boolean): HealthCheck {
   const net = effectiveNetSettings();
   const viaBot = Boolean(net.botToken);
@@ -999,6 +1010,7 @@ export function runHealthChecks(opts: { fresh?: boolean } = {}): Promise<HealthR
       timed("vault-sync", "OneDrive sync (the shared brain)", checkVaultSync),
       timed("claude-load", "Claude sessions", checkClaudeLoad),
       timed("web-front", "Web front", checkWebFront),
+      timed("notify-reach", "Notifications reach you", checkNotifyReach),
     ]);
     const checks = results.flat().filter((c): c is HealthCheck => Boolean(c));
     checks.push(checkMemory());

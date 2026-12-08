@@ -1,6 +1,6 @@
 // node --experimental-strip-types scripts/test-notify-log.mjs
 import assert from "node:assert/strict";
-import { cleanEntry, cleanShared, cleanSpan, mergeNotify, phoneDetail } from "../lib/notifyLogRules.ts";
+import { cleanEntry, cleanShared, cleanSpan, mergeNotify, notifyHealth, phoneDetail } from "../lib/notifyLogRules.ts";
 
 let n = 0;
 const t = (name, fn) => {
@@ -56,6 +56,36 @@ t("phone outcome in words", () => {
   assert.equal(phoneDetail({ sent: 0, failed: 0, gone: 0, total: 0, labels: [] }), "nobody has phone notifications switched on");
   assert.equal(phoneDetail({ sent: 2, failed: 0, gone: 0, total: 2, labels: ["iPhone", "Windows"] }), "to 2 of 2 devices (iPhone, Windows)");
   assert.equal(phoneDetail({ sent: 0, failed: 1, gone: 1, total: 2, labels: [] }), "to 0 of 2 devices; 1 refused by the push service, 1 no longer valid (removed)");
+});
+
+t("can alerts reach the owner", () => {
+  const tg = (ok, at, detail = ok ? "accepted" : "Bot API 400: chat not found") => ({ at, channel: "telegram", what: "x", ok, detail, label: "Legion7" });
+  const ph = (ok, at, detail, tag = "machine-quiet") => ({ at, channel: "phone", what: "x", ok, detail, tag, label: "Legion7" });
+  // the case found on 2026-12-08: only a Windows browser signed up
+  let v = notifyHealth([{ label: "Windows (Edge)" }], [tg(true, 5)], true);
+  assert.equal(v.level, "info");
+  assert.match(v.detail, /Only Windows \(Edge\) gets phone notifications: no phone/);
+  assert.match(v.fix, /phone/);
+  v = notifyHealth([], [], true);
+  assert.equal(v.level, "info");
+  assert.match(v.detail, /No device gets phone notifications/);
+  // all well
+  v = notifyHealth([{ label: "iPhone (Safari)" }], [tg(true, 5), ph(true, 4, "to 1 of 1 devices")], true);
+  assert.equal(v.level, "ok");
+  assert.match(v.detail, /1 phone notification and 1 Telegram message got through.*iPhone \(Safari\)/);
+  // the latest Telegram failed: warn; an older failure the latest put right: info
+  v = notifyHealth([{ label: "Android (Chrome)" }], [tg(false, 9), tg(true, 5)], true);
+  assert.equal(v.level, "warn");
+  assert.match(v.detail, /last Telegram message \(from Legion7\) didn't get through: Bot API 400/);
+  v = notifyHealth([{ label: "Android (Chrome)" }], [tg(true, 9), tg(false, 5)], true);
+  assert.equal(v.level, "info");
+  // a phone refused by its push service is a warning; a test send is not judged
+  v = notifyHealth([{ label: "iPhone (Safari)" }], [ph(false, 9, "to 0 of 1 device; 1 refused by the push service")], true);
+  assert.equal(v.level, "warn");
+  v = notifyHealth([{ label: "iPhone (Safari)" }], [ph(false, 9, "to 0 of 1 device; 1 refused by the push service", "test")], true);
+  assert.equal(v.level, "ok");
+  // no Telegram chat for the network
+  assert.equal(notifyHealth([{ label: "iPhone (Safari)" }], [], false).level, "info");
 });
 
 console.log(`${n} tests passed`);

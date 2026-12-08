@@ -114,3 +114,63 @@ export function phoneDetail(r: { sent: number; failed: number; gone: number; tot
   const extra = [r.failed && `${r.failed} refused by the push service`, r.gone && `${r.gone} no longer valid (removed)`].filter(Boolean).join(", ");
   return `to ${r.sent} of ${r.total} device${r.total === 1 ? "" : "s"}${names}${extra ? `; ${extra}` : ""}`;
 }
+
+const PHONE_RE = /\b(?:iPhone|iPad|Android)\b/i;
+
+export interface NotifyHealth {
+  level: "ok" | "info" | "warn";
+  detail: string;
+  fix?: string;
+}
+
+/**
+ * Health's "Notifications reach you" (rule 114), judged by the master from the devices signed up for phone
+ * notifications and the last day of the notifications log (every machine's). Never "fail": a fail is what makes
+ * Health send a Telegram message, and this check is often about Telegram itself.
+ */
+export function notifyHealth(devices: { label: string }[], entries: NotifyEntry[], telegramSetUp: boolean): NotifyHealth {
+  const phones = devices.filter((d) => PHONE_RE.test(d.label));
+  const tg = entries.filter((e) => e.channel === "telegram").sort((a, b) => b.at - a.at);
+  const ph = entries.filter((e) => e.channel === "phone" && e.tag !== "test").sort((a, b) => b.at - a.at);
+  const who = (e: NotifyEntry) => e.label || e.host || "a machine";
+  const problems: string[] = [];
+  let level: NotifyHealth["level"] = "ok";
+  let fix: string | undefined;
+  const raise = (l: "info" | "warn") => {
+    if (l === "warn" || level === "ok") level = l;
+  };
+
+  if (tg[0] && !tg[0].ok) {
+    raise("warn");
+    problems.push(`The last Telegram message (from ${who(tg[0])}) didn't get through: ${tg[0].detail}.`);
+    fix = "Check the bot token and chat ID in Settings → This network → Telegram on the machine that sent it.";
+  } else if (tg.some((e) => !e.ok)) {
+    raise("info");
+    problems.push(`${tg.filter((e) => !e.ok).length} of ${tg.length} Telegram messages in the last day didn't get through (the latest did).`);
+  }
+  if (!telegramSetUp) {
+    raise("info");
+    problems.push("This network has no Telegram chat set, so alerts go to phones only.");
+  }
+  // reaching nobody because nobody signed up is said below; this is devices that were there and refused it
+  if (ph[0] && !ph[0].ok && !/^nobody|no longer gets/.test(ph[0].detail)) {
+    raise("warn");
+    problems.push(`The last phone notification (from ${who(ph[0])}) reached no device: ${ph[0].detail}.`);
+    fix ??= "Open Daedalus on the phone, Inbox → Notifications on this device: switch off and on again, then Send a test.";
+  }
+  if (!devices.length) {
+    raise("info");
+    problems.push("No device gets phone notifications.");
+    fix ??= "On your phone: Inbox → Notifications on this device → Switch on (on an iPhone, add Daedalus to the home screen first).";
+  } else if (!phones.length) {
+    raise("info");
+    problems.push(`Only ${[...new Set(devices.map((d) => d.label))].join(", ")} get${devices.length === 1 ? "s" : ""} phone notifications: no phone is signed up.`);
+    fix ??= "On your phone: Inbox → Notifications on this device → Switch on (on an iPhone, add Daedalus to the home screen first).";
+  }
+  const sent = `In the last day: ${ph.filter((e) => e.ok).length} phone notification${ph.filter((e) => e.ok).length === 1 ? "" : "s"} and ${tg.filter((e) => e.ok).length} Telegram message${tg.filter((e) => e.ok).length === 1 ? "" : "s"} got through.`;
+  if (level === "ok") {
+    const on = phones.map((d) => d.label);
+    return { level, detail: `${sent} Phones signed up: ${[...new Set(on)].join(", ")}.` };
+  }
+  return { level, detail: `${problems.join(" ")} ${sent}`, fix };
+}
