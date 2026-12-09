@@ -128,8 +128,23 @@ function Test-Up {
   try { return ((Invoke-WebRequest -Uri "http://127.0.0.1:$Port/api/system" -UseBasicParsing -TimeoutSec 10).StatusCode -eq 200) } catch { return $false }
 }
 
+# Rule 120: the install and the build run below normal priority, so the machine's own work comes first. A 16 GB
+# machine (Idris-2) sat at 100% CPU for the 20+ minutes of every build: its heartbeat stopped, it read as off, and
+# requests to it timed out. Windows gives a child the BelowNormal class of the process that starts it, so npm, node
+# and the build's workers inherit it. Normal again before anything is restarted: the server never runs slowed down.
+# MC_BUILD_NORMAL=1 in the server's environment keeps builds at normal priority.
+function Set-Quiet([bool]$on) {
+  if ($env:MC_BUILD_NORMAL -eq '1') { return }
+  try {
+    $me = Get-Process -Id $PID
+    $me.PriorityClass = $(if ($on) { 'BelowNormal' } else { 'Normal' })
+    Log ("priority {0}" -f $me.PriorityClass)
+  } catch { Log ("couldn't change priority: {0}" -f $_.Exception.Message) }
+}
+
 function Restart-Server {
-  $pids = @(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique)
+  Set-Quiet $false
+  $pids =@(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique)
   foreach ($p in $pids) { Stop-Process -Id $p -Force -ErrorAction SilentlyContinue }
   Log "stopped the server (pid $($pids -join ', '))"
   $wait = (Get-Date).AddSeconds(20)
@@ -180,6 +195,7 @@ if ($new -eq $old -and $built -eq $new) {
 
 # ---- 2. packages, 3. build ----
 New-Item -ItemType File -Path $PauseFile -Force | Out-Null   # the watchdog leaves the port alone meanwhile
+Set-Quiet $true   # rule 120
 $buildFailed = $false
 if (DepsChanged $old $new) {
   Step 'install' 'Installing packages'
