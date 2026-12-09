@@ -83,7 +83,27 @@ export function startServerLog(): void {
   // a memory reading every 10 minutes shows a leak building up before an out-of-memory crash
   setInterval(() => serverEvent(`alive ${uptime()} - ${mem()}`), 10 * 60_000).unref();
 
+  normalPriority();
   startCrashMonitor();
+}
+
+/**
+ * Rule 121: the server runs at normal priority. The watchdog is a scheduled task, and Task Scheduler starts a task at
+ * priority 7 (below normal) unless told otherwise, so every machine's server had been running BELOW NORMAL since it was
+ * installed: on a busy machine (Idris-2, 13 Claude processes at 100% CPU) the owner's own programs, all at normal, came
+ * first, and Daedalus answered slowly or not at all. Found 2026-12-08 when an update's restart came back below normal.
+ * A process may raise itself back to normal without an administrator. What it starts from now on (jobs, Ollama) gets
+ * normal too, as it would from a terminal.
+ */
+function normalPriority(): void {
+  try {
+    const was = os.getPriority(0);
+    if (was <= os.constants.priority.PRIORITY_NORMAL) return;
+    os.setPriority(0, os.constants.priority.PRIORITY_NORMAL);
+    serverEvent(`priority raised to normal (was ${was === os.constants.priority.PRIORITY_BELOW_NORMAL ? "below normal: the scheduled task starts programs that way" : was})`);
+  } catch (e) {
+    serverEvent(`couldn't set normal priority: ${(e as Error).message}`);
+  }
 }
 
 /**

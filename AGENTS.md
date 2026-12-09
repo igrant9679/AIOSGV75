@@ -1777,12 +1777,20 @@ pm: it works in Claude Code's
     its heartbeat stopped and it read as off, Health and questions to it timed out, its sessions crawled.
     scripts/self-update.ps1 `Set-Quiet`: the script lowers its OWN priority class to BelowNormal before the install and
     the build, and Windows gives each process it starts that class (verified two levels down, as npm then node), so the
-    build only takes what the machine's own work leaves. `Restart-Server` sets Normal first, so neither the scheduled
-    task nor a server.cmd started directly runs slowed down (the rollback's rebuild stays quiet too, its restart is
+    build only takes what the machine's own work leaves. `Restart-Server` sets Normal first, and the server raises
+    itself to normal at start (rule 121: the scheduled task starts it below normal) (the rollback's rebuild stays quiet too, its restart is
     Normal). MC_BUILD_NORMAL=1 in the server's environment opts a machine out. A detached update runs the script that
     was on disk when it STARTED, so a change here takes effect from the update after the one that delivers it; it was
     proved by a real update of Raider18 from a commit that has it. self-update.sh (Mac) is unchanged: update.sh
     restarts the server itself, which would inherit a nice level.
+121. **The server runs at normal priority, whatever started it.** Task Scheduler starts a task at priority 7 (below normal)
+    unless told otherwise, and the watchdog is a scheduled task, so EVERY machine's server had run below normal since it
+    was installed (found 2026-12-08: rule 120's test restart came back BelowNormal; Settings.Priority of "Mission Control
+    Watchdog" is 7). On a busy machine the owner's programs, all at normal, came first: Idris-2 with 13 Claude processes at
+    100% CPU answered slowly or timed out. `normalPriority` (lib/serverLog.ts, at start) raises the process to normal
+    (no administrator needed; logged to data/server-events.log). The task itself is left as it is (rule 63: no admin
+    step for this). What the server starts from then on (jobs, Ollama through `launch`) gets normal too, as from a
+    terminal; only an update's install and build run below normal (rule 120).
 
 ## Dev cycle (production server auto-starts at login)
 
