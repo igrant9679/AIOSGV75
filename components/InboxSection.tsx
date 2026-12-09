@@ -7,6 +7,7 @@ import type { BoardAction, BoardItem } from "@/lib/board";
 import type { Brief } from "@/lib/inboxRules";
 import { ago } from "./hub/common";
 import { NotifySent } from "./hub/NotifySent";
+import { qrPath } from "@/lib/qr";
 
 /**
  * The Inbox (rule 86): what waits on you, made for a phone held in one hand. One column, big buttons, the
@@ -157,6 +158,63 @@ function deviceLabel(): string {
   return br ? `${dev} (${br})` : dev;
 }
 
+/** A device that is a phone or tablet, by the label it signed up with (deviceLabel). */
+const isPhone = (label: string) => /^(iPhone|iPad|Android)/.test(label);
+
+/**
+ * Rule 119: no phone gets notifications yet (the only one signed up was a Windows browser), and a phone needs the web
+ * front, a passkey of its own and this page. One scan does all three: a one-time setup code (15 minutes, the same as
+ * Fleet → Web front's) in the link's fragment, which the front's sign-in page fills in and then brings the phone here.
+ * Shown on a machine only: the setup code is made there, and the web front refuses /api/web-front.
+ */
+function AddPhone() {
+  const [link, setLink] = useState<{ url: string; until: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!link) return;
+    const t = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(t);
+  }, [link]);
+  const make = async () => {
+    setBusy(true);
+    setErr(null);
+    const r = (await post("/api/web-front", { action: "setup-code" })) as { code?: string; url?: string | null; error?: string };
+    setBusy(false);
+    if (!r.code || !r.url) return setErr(r.error ?? "This machine isn't connected to the web front (Fleet → Web front).");
+    setLink({ url: `${String(r.url).replace(/\/+$/, "")}/_front/login#setup=${encodeURIComponent(r.code)}&next=/inbox`, until: Date.now() + 15 * 60_000 });
+    setNow(Date.now());
+  };
+  const expired = link && now > link.until;
+  const qr = link && !expired ? qrPath(link.url) : null;
+  return (
+    <div className="machine-only mt-3 border-t border-line pt-3">
+      <p className="text-[12px] font-medium text-ink">Add your phone</p>
+      <p className="mt-1 text-[12px] leading-relaxed text-ink-dim">
+        {qr
+          ? "Point your phone's camera at this code and open the link. It signs the phone in to the web front with a passkey of its own (the code works once, for 15 minutes) and opens this Inbox there: then choose Switch on. On an iPhone, first tap Share → Add to Home Screen, open Daedalus from the home screen, sign in with the passkey and switch on there."
+          : "No phone gets your notifications yet. Show a code here and scan it with your phone: it signs the phone in to the web front and brings it to this Inbox, where you switch notifications on."}
+      </p>
+      {qr && (
+        <div className="mt-3 inline-block rounded-lg bg-white p-2">
+          <svg viewBox={`0 0 ${qr.size} ${qr.size}`} width={220} height={220} role="img" aria-label="Code to scan with your phone" shapeRendering="crispEdges">
+            <rect width={qr.size} height={qr.size} fill="#fff" />
+            <path d={qr.d} fill="#000" />
+          </svg>
+        </div>
+      )}
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <Btn small disabled={busy} onClick={() => void make()}>
+          {busy ? "Making a code…" : qr ? "New code" : expired ? "The code ran out: show a new one" : "Show a code for my phone"}
+        </Btn>
+        {qr && link && <span className="text-[11px] text-ink-faint">Works for {Math.max(1, Math.round((link.until - now) / 60_000))} more min, once.</span>}
+      </div>
+      {err && <p className="mt-2 text-[12px]" style={{ color: ACCENTS.rose.base }}>{err}</p>}
+    </div>
+  );
+}
+
 function Notifications({ view, reload }: { view: View; reload: () => void }) {
   const [state, setState] = useState<"checking" | "unsupported" | "ios-install" | "off" | "on" | "blocked">("checking");
   const [endpoint, setEndpoint] = useState<string | null>(null);
@@ -261,6 +319,7 @@ function Notifications({ view, reload }: { view: View; reload: () => void }) {
         )}
       </div>
       {msg && <p className="mt-2 text-[12px]" style={{ color: msg.bad ? ACCENTS.rose.base : ACCENTS.lime.base }}>{msg.text}</p>}
+      {owner && !view.push.devices.some((d) => isPhone(d.label)) && <AddPhone />}
       {view.push.devices.length > 0 && (
         <div className="mt-3 border-t border-line pt-2">
           <p className="text-[11px] text-ink-faint">{owner ? "Devices that get notifications" : "Your devices"}</p>

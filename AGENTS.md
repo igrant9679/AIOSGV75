@@ -106,7 +106,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `toolsLibrary.ts` + `toolRules.ts` (/tools), `modules.ts` + `moduleList.ts` (/modules, /levelup); rules 49–53,
   `codeOps.ts` + `codeApi.ts` + `codeChecks.ts` + `sessionLimits.ts` (the Workbench: diff, files, git, undo points, checks,
   limits; rules 80-83), `people.ts` (assistants: names and roles; rule 84), `terminal.ts` (rule 85),
-  `inboxRules.ts` + `push.ts` + `pushCrypto.ts` (the Inbox, brief and phone notifications; rule 86),
+  `inboxRules.ts` + `push.ts` + `pushCrypto.ts` (the Inbox, brief and phone notifications; rule 86), `qr.ts` (the Inbox's Add your phone code; rule 119),
   `talos.ts` + `fleetSnapshot.ts` + `talosNotify.ts` + `telegramFailover.ts` (Talos on Telegram controls
   the whole fleet: snapshot, ask, get, confirm cards for any change, notifications, digest, failover; rule 47),
   `team.ts` + `teamParse.ts` (Command -> Team: named teammates in their own sessions, @mentions and
@@ -1755,6 +1755,19 @@ pm: it works in Claude Code's
     not busy or waiting and idle 2 h+, no running or queued job in it) and stops only that session's process (`killTree`,
     as Sessions → Stop does); the transcript stays, so the conversation can be opened again. The answer says what was
     closed and what was left open and why. Never by a timer or a rule: Daedalus does not decide which sessions to keep.
+119. **A phone is added by scanning one code on a machine's Inbox.** Rule 113's log showed the only device signed up for
+    notifications is a Windows browser, so every alert of rules 113-118 reached no phone; a phone needs three things (the
+    web front, a passkey of its own, then Switch on in the Inbox), and the setup code had to be typed on it. The Inbox's
+    Notifications card (owner, `.machine-only`, only while no device whose label is iPhone / iPad / Android is signed up)
+    has **Add your phone**: POST /api/web-front {action:"setup-code"} (the ordinary one-time code, 15 minutes, one slot:
+    a new code replaces a pending one; refused through the web front) and a QR code of
+    `<front>/_front/login#setup=<code>&next=/inbox`. The code rides in the FRAGMENT, which never reaches the front's server
+    or its logs, and front/login.html takes it off the address bar at once (history.replaceState), fills it in, names the
+    device, and after registering or signing in goes to `next` (only a path on the front itself: one leading "/", then letters, digits, "_", "-" and "/", 60 at most; else "/").
+    lib/qr.ts is our own encoder (byte mode, level M, versions 1-15; no package, rule 86's reasoning).
+    scripts/test-qr.mjs checks its structure, and with a scratch install of jsQR passed as its argument decodes every version
+    (the project doesn't depend on it). Verified: the code drawn on the Inbox decodes to the front's sign-in link. Not
+    verified here: a real phone scanning it (the owner's step).
 
 ## Dev cycle (production server auto-starts at login)
 

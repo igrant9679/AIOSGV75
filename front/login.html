@@ -56,14 +56,30 @@
   function busy(on) { ["go", "first", "reg", "back"].forEach(function (i) { $(i).disabled = on; }); }
   function show(setup) { $("setup").hidden = !setup; $("signin").hidden = setup; $("lead").hidden = setup; say(""); if (setup) $("code").focus(); }
 
+  // rule 119: the Inbox's "Add your phone" code opens /_front/login#setup=<code>&next=/inbox. The fragment never reaches
+  // the server, and it is taken off the address bar at once, so the code doesn't stay in history.
+  var given = {};
+  (location.hash || "").replace(/^#/, "").split("&").forEach(function (kv) { var i = kv.indexOf("="); if (i > 0) { try { given[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); } catch (e) {} } });
+  if (location.hash) history.replaceState(null, "", location.pathname);
+  var next = /^\/(?!\/)[\w\-\/]{0,60}$/.test(given.next || "") ? given.next : "/";
+  function home() { location.replace(next); }
+  function offerCode() {
+    if (!given.setup) return;
+    show(true);
+    $("code").value = String(given.setup).slice(0, 9);
+    if (!$("name").value) $("name").value = /iPhone/.test(navigator.userAgent) ? "iPhone" : /iPad/.test(navigator.userAgent) ? "iPad" : /Android/.test(navigator.userAgent) ? "Android phone" : "";
+    say("Your setup code is filled in: choose Create passkey. (Already have a passkey on this device? Choose Back, then Sign in.)", true);
+  }
+
   if (!W || !W.browserSupportsWebAuthn()) say("This browser can't use passkeys. Try a current Chrome, Edge, Safari or Firefox.");
 
   fetch("/_front/api/state", { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (s) {
     if (s.name) { document.title = s.name; $("app").textContent = s.name; Array.prototype.forEach.call(document.querySelectorAll(".appn"), function (e) { e.textContent = s.name; }); }
-    if (s.signedIn) { location.replace("/"); return; }
+    if (s.signedIn) { home(); return; }
     if (!s.machines) say("None of your machines is connected right now, so sign-in will have to wait.", true);
     else if (!s.hasPasskey) show(true);
-  }).catch(function () {});
+    offerCode();
+  }).catch(function () { offerCode(); });
 
   $("first").onclick = function () { show(true); };
   $("back").onclick = function () { show(false); };
@@ -71,7 +87,7 @@
     busy(true); say("Waiting for your passkey…", true);
     post("login-options").then(function (o) { return W.startAuthentication({ optionsJSON: o }); })
       .then(function (a) { return post("login-verify", a); })
-      .then(function () { location.replace("/"); })
+      .then(function () { home(); })
       .catch(function (e) { say(e && e.name === "NotAllowedError" ? "Cancelled." : (e.message || "Sign-in failed.")); busy(false); });
   };
   $("reg").onclick = function () {
@@ -81,7 +97,7 @@
     post("register-options", { code: code, name: $("name").value.trim() })
       .then(function (o) { say("Follow your device's prompt to create the passkey…", true); return W.startRegistration({ optionsJSON: o }); })
       .then(function (a) { return post("register-verify", a); })
-      .then(function () { location.replace("/"); })
+      .then(function () { home(); })
       .catch(function (e) { say(e && e.name === "NotAllowedError" ? "Cancelled. You'll need a new setup code." : (e.message || "Couldn't create the passkey.")); busy(false); });
   };
 })();
