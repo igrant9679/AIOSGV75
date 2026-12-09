@@ -31,4 +31,14 @@ const long = unreachableWords(f({ onFront: false, reason: "a\nb " + "x".repeat(5
 assert.equal(long.includes("\n"), false);
 assert.ok(long.length < 330);
 console.log("ok - off, away without the web front, this machine not on it, and a plain failure each say what to do");
+
+// rule 132: an error answer about a job is its end only when it really is
+const { jobAnswerFinal, LOST_JOB_GRACE_MS } = await import(pathToFileURL(path.join(here, "..", "lib", "reachRules.ts")).href);
+assert.equal(jobAnswerFinal(404, false, 4 * 60_000), false, "Legion7, 2026-12-09: the request had joined its own update");
+assert.equal(jobAnswerFinal(404, false, LOST_JOB_GRACE_MS + 1), true, "unknown for 15 minutes: lost");
+assert.equal(jobAnswerFinal(503, false, 3 * 60 * 60_000), false, "ask again, however old");
+assert.equal(jobAnswerFinal(400, true, 0), false, "its build is being replaced");
+assert.equal(jobAnswerFinal(400, false, 0), true, "a real refusal");
+assert.equal(jobAnswerFinal(undefined, false, 0), true);
+console.log("ok - unknown job and ask-again are not a job's end (rule 132)");
 console.log("all passed");

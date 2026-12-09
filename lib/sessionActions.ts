@@ -12,6 +12,7 @@ import { readConfig } from "./cluster";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { readThread, type Thread } from "./sessionThread";
 import { PeerUnavailable, peerFetch } from "./peer";
+import { jobAnswerFinal } from "./reachRules";
 import { describeJob, logRemote } from "./remoteLog";
 import { exportSession, importSession, type HandoffPackage } from "./handoff";
 import { setHidden } from "./sessionNaming";
@@ -79,6 +80,8 @@ export type JobStatus = "queued" | "sent" | "running" | "done" | "error" | "expi
 
 export interface SessionJob {
   id: string;
+  /** update requests from other machines that joined this one (one update at a time): they are answered by this job (rule 132) */
+  joined?: string[];
   mode: JobMode;
   tool: SessionTool;
   /** session replied to / stopped / moved / whose thread was asked for */
@@ -285,10 +288,29 @@ async function sweepJobTemps(): Promise<void> {
     if (st && Date.now() - st.mtimeMs > 10 * 60_000) await fsp.unlink(f).catch(() => {});
   }
 }
+/**
+ * The job list for a WRITE (rule 132): a read that fails (Windows refuses a file another program has open for a
+ * moment; a half-written file) is tried again, and if it still fails nothing is written. listJobs answers [] on a
+ * failed read, and mutate used it, so one bad read would have written the list back holding only the one change.
+ */
+async function listJobsSure(): Promise<SessionJob[]> {
+  for (let i = 0; ; i++) {
+    try {
+      const j = JSON.parse(await fsp.readFile(JOBS_FILE, "utf8")) as SessionJob[];
+      return Array.isArray(j) ? j : [];
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
+      if (i >= 4) throw Object.assign(new Error("couldn't read this machine's job list just now; ask again"), { status: 503 });
+      await new Promise((r) => setTimeout(r, 250 * (i + 1)));
+    }
+  }
+}
+const isJob = (j: SessionJob, id: string) => j.id === id || (j.joined?.includes(id) ?? false);
+
 function mutate<T>(fn: (jobs: SessionJob[]) => T): Promise<T> {
   void sweepJobTemps();
   const run = (G.__mcJobsChain ?? Promise.resolve()).then(async () => {
-    const jobs = await listJobs();
+    const jobs = await listJobsSure();
     const out = fn(jobs);
     await fsp.mkdir(path.dirname(JOBS_FILE), { recursive: true });
     await replaceFile(JOBS_FILE, JSON.stringify(jobs.slice(0, MAX_KEPT), null, 2));
@@ -304,7 +326,7 @@ async function patchJob(id: string, patch: Partial<SessionJob>): Promise<Session
     if (j) Object.assign(j, patch);
     return j ? { ...j } : undefined;
   });
-  if (job?.requestedBy && job.via === "vault") await writeVaultResult(job).catch(() => {});
+  if ((job?.requestedBy && job.via === "vault") || job?.joined?.length) await writeVaultResult(job).catch(() => {});
   return job;
 }
 
@@ -379,16 +401,17 @@ const resultOf = (job: SessionJob) => ({
 });
 
 async function writeVaultResult(job: SessionJob): Promise<void> {
-  if (!job.requestedBy) return;
+  const ids = [...(job.requestedBy ? [job.id] : []), ...(job.joined ?? [])];
+  if (!ids.length) return;
   const res: ReturnType<typeof resultOf> & { thread?: Thread } = resultOf(job);
   if (job.mode === "thread" && job.status === "done") res.thread = await readThreadFile(job.id);
-  await writeJson(path.join(requestsDir(me()), "results", `${job.id}.json`), res);
+  for (const id of ids) await writeJson(path.join(requestsDir(me()), "results", `${id}.json`), res);
 }
 
 /** /peer/job - a job's progress for the machine that asked for it over the LAN. */
 export async function jobForPeer(id: string): Promise<ReturnType<typeof resultOf> & { thread?: Thread }> {
   if (!ID_RE.test(id)) throw new Error("bad id");
-  const j = (await listJobs()).find((x) => x.id === id);
+  const j = (await listJobsSure()).find((x) => isJob(x, id));
   if (!j) throw Object.assign(new Error("unknown job"), { status: 404 });
   return { ...resultOf(j), thread: j.mode === "thread" && j.status === "done" ? await readThreadFile(j.id) : undefined };
 }
@@ -925,7 +948,7 @@ async function receiveHandoff(job: SessionJob, pkg: HandoffPackage): Promise<Par
  */
 export async function acceptRequest(r: SessionJob, via: "lan" | "vault", content?: HandoffPackage): Promise<SessionJob> {
   if (!r?.id || !r.requestedBy || !ID_RE.test(r.id)) throw new Error("bad request");
-  const existing = (await listJobs()).find((j) => j.id === r.id);
+  const existing = (await listJobs()).find((j) => isJob(j, r.id));
   if (existing) return existing;
   const cfg = await readConfig().catch(() => null);
   const entry = {
@@ -1082,7 +1105,19 @@ async function acceptRequestInner(r: SessionJob, via: "lan" | "vault", content?:
       if (settings.remoteUpdates === false) throw Object.assign(new Error(`${myLabel} doesn't take updates from other machines (Fleet → Versions there).`), { status: 403 });
       // one at a time: a second request joins the one already waiting
       const pending = (await listJobs()).find((j) => j.host === me() && j.mode === "update" && isActive(j));
-      if (pending) return pending;
+      if (pending) {
+        // Rule 132: the asking machine knows the request by ITS id. Legion7 had started the update itself (an owed
+        // note, rule 102) when the same request arrived on the LAN; it joined it under the local job's id, the asker
+        // was told "unknown job", and the rollout was held although the update worked (2026-12-09).
+        return (
+          (await mutate((jobs) => {
+            const p = jobs.find((x) => x.id === pending.id);
+            if (!p) return undefined;
+            if (!isJob(p, r.id)) p.joined = [...(p.joined ?? []), r.id].slice(-10);
+            return { ...p };
+          })) ?? pending
+        );
+      }
       job.title = `Update ${productName()}`;
       break;
     }
@@ -2106,7 +2141,9 @@ async function collectOne(j: SessionJob): Promise<void> {
     try {
       res = await peerFetch(j.host, `/peer/job?id=${encodeURIComponent(j.id)}`, { timeoutMs: 4_000 });
     } catch (e) {
-      if (!(e instanceof PeerUnavailable)) res = { status: "error", error: (e as Error).message };
+      // rule 132: "unknown job" or "ask again" is not the end of a job that may still be arriving or under way there
+      const x = e as { peerStatus?: number; updating?: boolean };
+      if (!(e instanceof PeerUnavailable) && jobAnswerFinal(x.peerStatus, x.updating === true, Date.now() - j.createdAt)) res = { status: "error", error: (e as Error).message };
     }
   } else {
     const file = path.join(requestsDir(j.host), "results", `${j.id}.json`);

@@ -209,7 +209,7 @@ export function frontPeerFetch<T>(host: string, p: string, init: { method?: "GET
       reject,
       resolve: (r) => {
         if (r.status >= 200 && r.status < 300) return resolve(r.body as T);
-        reject(Object.assign(new Error(String((r.body as { error?: string })?.error ?? `HTTP ${r.status}`)), { peerAnswered: r.status !== 503 }));
+        reject(Object.assign(new Error(String((r.body as { error?: string })?.error ?? `HTTP ${r.status}`)), { peerAnswered: r.status !== 503, peerStatus: r.status }));
       },
     });
     l.send({ t: "preq", id, to: host, method: init.method ?? (init.body === undefined ? "GET" : "POST"), path: p, body: init.body === undefined ? null : init.body });

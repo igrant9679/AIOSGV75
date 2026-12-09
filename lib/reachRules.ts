@@ -30,3 +30,17 @@ export function unreachableWords(f: ReachFacts): string {
   }
   return `${f.label} can't be reached right now (${reason || "no answer"}). It is on, so try again in a minute.`;
 }
+
+/** How long "unknown job" from the machine that runs it is not taken as the end (rule 132). */
+export const LOST_JOB_GRACE_MS = 15 * 60_000;
+
+/**
+ * The machine running a job answered "how is it going?" with an error: is that the job's end (rule 132)? A 503 is
+ * "ask again" (its build is being replaced, or its job list couldn't be read that moment). A 404 "unknown job" in
+ * the first minutes is a request still arriving or one that joined another; only a job unknown for 15 minutes failed.
+ */
+export function jobAnswerFinal(status: number | undefined, updating: boolean, ageMs: number): boolean {
+  if (updating || status === 503) return false;
+  if (status === 404) return ageMs > LOST_JOB_GRACE_MS;
+  return true;
+}

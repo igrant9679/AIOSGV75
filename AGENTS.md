@@ -1939,6 +1939,17 @@ pm: it works in Claude Code's
     5 minutes (`backSeenAt` in vault Cluster/quiet.json; the save check compares contents, or that wait never ends).
     Health "Restarts and sleep" (warn on a crash or a stop without shutting down in 7 days). The Hub snapshot's machines
     carry `lastDown` and `runningSince`. Windows Update is named from its programs (TrustedInstaller, MoUsoCoreWorker…).
+132. **A request that joins another keeps its own id, and "unknown job" is not a failure at once.** The rollout of rule 131
+    (2026-12-09) was held because Legion7 "couldn't update: unknown job" while it was updating fine: Raider18's request
+    went by the vault (which also leaves the owed-update note, rule 102), Legion7 started the update itself from the note,
+    then the same request arrived on the LAN (rule 97) and the "update" case of acceptRequest returned the local job, under
+    ITS id. The asker asked for its own id and got a 404, and collectOne took ANY error answer over the LAN as the job's
+    end. Now: a joining request's id goes in the job's `joined` (acceptRequest, /peer/job and vault results answer to it,
+    `isJob`); `jobAnswerFinal` (lib/reachRules.ts, pure, scripts/test-reach.mjs) keeps waiting on a 503 or `updating`
+    answer, and on a 404 for LOST_JOB_GRACE_MS (15 min); peerFetch errors carry `peerStatus`. And the job file is never
+    written from a failed read: `mutate` reads with `listJobsSure` (retries, then refuses; listJobs answers [] on a
+    failed read, so one bad read would have saved a list holding only that change). Any other place that merges two
+    requests into one job must record the merged id the same way.
 
 ## Dev cycle (production server auto-starts at login)
 

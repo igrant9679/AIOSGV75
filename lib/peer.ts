@@ -165,7 +165,7 @@ export async function peerFetch<T>(host: string, p: string, init: { method?: "GE
       const data = (await res.json().catch(() => ({}))) as T & { error?: string };
       good.set(host, a.replace(/:\d+$/, ""));
       bad.delete(host);
-      if (!res.ok) throw Object.assign(new Error(data?.error ?? `HTTP ${res.status}`), { peerAnswered: true });
+      if (!res.ok) throw Object.assign(new Error(data?.error ?? `HTTP ${res.status}`), { peerAnswered: true, peerStatus: res.status, updating: (data as { updating?: boolean })?.updating === true });
       return data;
     } catch (e) {
       if ((e as { peerAnswered?: boolean }).peerAnswered) throw e; // it answered: a real error, not a network one
