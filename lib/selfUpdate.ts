@@ -287,7 +287,21 @@ export interface UpdateStatus {
   upToDate?: boolean;
   rolledBack?: boolean;
   startedAt?: number;
+  /** the update script's own process id (scripts from 9 Dec 2026 on): whether it still runs, rule 127 */
+  pid?: number;
   at: number;
+}
+
+/** Does the script that wrote this report still run? undefined when the report names no process (older script). */
+export function scriptAlive(s: { pid?: unknown } | null | undefined): boolean | undefined {
+  const pid = s?.pid;
+  if (typeof pid !== "number" || !Number.isInteger(pid) || pid <= 0) return undefined;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "EPERM"; // exists, owned by someone else
+  }
 }
 
 export function readUpdateStatus(): UpdateStatus | null {

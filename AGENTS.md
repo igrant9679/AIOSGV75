@@ -1871,6 +1871,13 @@ pm: it works in Claude Code's
     build a dynamic import may be the very thing that fails) to midUpdateError, which then says the build was left
     incomplete. The update script repairs it whatever its age: with no stamp, `BuiltCommit` is empty, so even the
     same commit is rebuilt.
+    "At work" means the SCRIPT IS ALIVE, not "reported lately": Sabine-1's repair build ran past 45 minutes printing
+    nothing, its job was marked "stopped reporting" while it still built, and on this code rule 127 would then have
+    started a second update on top of it. The script writes its own `pid` into data/update-status.json and saves a
+    sign of life at most once a minute while a step prints; `scriptAlive` (process.kill(pid, 0)) feeds
+    `updateAtWork(status, now, alive)`: alive = at work up to UPDATE_MAX_MS (6 h, against a reused id), gone = dead at
+    once ("ended without finishing"), no pid (an older script) = the 45-minute age rule. updateJobsTick never launches a
+    script while one for an EARLIER job is still at work (that job may have been given up on): the new job waits.
 128. **Update all is a staged rollout: one machine first, the rest once it serves the new commit.** Version c4581d0
     went to every machine at once (2026-12-09) and its build and rollback failed on Area51, WINAI5 and Legion7
     together (rule 126). POST /api/hub/updates {action: "update-all"} (lib/rollout.ts, pure lib/rolloutRules.ts,

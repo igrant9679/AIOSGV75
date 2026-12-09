@@ -608,7 +608,17 @@ export async function handlePeerOverFront(method: string, rawPath: string, body:
 async function updateRunning(): Promise<boolean> {
   try {
     const raw = await fsp.readFile(path.join(process.cwd(), "data", "update-status.json"), "utf8");
-    return updateAtWork(JSON.parse(raw.replace(/^\uFEFF/, "")), Date.now());
+    const st = JSON.parse(raw.replace(/^\uFEFF/, "")) as { state?: string; at?: number; startedAt?: number; pid?: unknown };
+    let alive: boolean | undefined;
+    if (typeof st.pid === "number" && st.pid > 0) {
+      try {
+        process.kill(st.pid, 0);
+        alive = true;
+      } catch (e) {
+        alive = (e as NodeJS.ErrnoException).code === "EPERM";
+      }
+    }
+    return updateAtWork(st, Date.now(), alive);
   } catch {
     return true; // unknown: keep the old wording
   }

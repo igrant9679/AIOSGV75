@@ -50,13 +50,14 @@ let note = "";
 export async function buildRepairTick(): Promise<void> {
   if (Date.now() - lastTick < 60_000) return;
   lastTick = Date.now();
-  const [{ buildInfo, diskBuild, readUpdateStatus, originInfo }, { listJobs, startJob }, { readShareSettings }] = await Promise.all([
+  const [{ buildInfo, diskBuild, readUpdateStatus, originInfo, scriptAlive }, { listJobs, startJob }, { readShareSettings }] = await Promise.all([
     import("./selfUpdate"),
     import("./sessionActions"),
     import("./sessionShare"),
   ]);
   const now = Date.now();
-  const damaged = buildDamaged({ serving: buildInfo()?.commit, disk: diskBuild()?.commit ?? null, status: readUpdateStatus(), now });
+  const status = readUpdateStatus();
+  const damaged = buildDamaged({ serving: buildInfo()?.commit, disk: diskBuild()?.commit ?? null, status, now, alive: scriptAlive(status) });
   let r = readRepair();
   if (!damaged) {
     if (r) {

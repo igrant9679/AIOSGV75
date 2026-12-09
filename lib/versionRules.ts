@@ -178,14 +178,26 @@ export const DAMAGE_REPAIR_AFTER_MS = 10 * 60_000;
 export const REPAIR_TRIES_PER_COMMIT = 2;
 export const REPAIR_RETRY_MS = 6 * 60 * 60_000;
 
-/** Is an update script at work here (its report says running and is fresh)? */
-export const updateAtWork = (status: { state?: string; at?: number } | null | undefined, now: number): boolean =>
-  status?.state === "running" && typeof status.at === "number" && now - status.at < UPDATE_DEAD_MS;
+/** The longest an update may run with its script alive: past it, a reused process id must not keep it "at work". */
+export const UPDATE_MAX_MS = 6 * 60 * 60_000;
+
+/**
+ * Is an update script at work here? `alive`: whether the process id in its report still runs (undefined when the
+ * report has none: scripts before 9 Dec 2026). A build on a 6 GB machine runs past 45 minutes printing nothing, so
+ * the report's age alone called Sabine-1's live build dead (2026-12-09), and rule 127 would have started a second
+ * update on top of it. Alive = at work (up to UPDATE_MAX_MS); gone = dead at once; unknown = the report's age.
+ */
+export function updateAtWork(status: { state?: string; at?: number; startedAt?: number } | null | undefined, now: number, alive?: boolean): boolean {
+  if (status?.state !== "running" || typeof status.at !== "number") return false;
+  if (alive === false) return false;
+  if (alive === true) return now - (status.startedAt ?? status.at) < UPDATE_MAX_MS;
+  return now - status.at < UPDATE_DEAD_MS;
+}
 
 /** Is the build this server runs over damaged? */
-export function buildDamaged(s: { serving?: string; disk?: string | null; status?: { state?: string; at?: number } | null; now: number }): boolean {
+export function buildDamaged(s: { serving?: string; disk?: string | null; status?: { state?: string; at?: number; startedAt?: number } | null; now: number; alive?: boolean }): boolean {
   if (!s.serving || s.disk) return false;
-  return !updateAtWork(s.status, s.now);
+  return !updateAtWork(s.status, s.now, s.alive);
 }
 
 export interface BuildRepair {

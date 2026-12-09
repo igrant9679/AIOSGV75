@@ -46,6 +46,8 @@ $status = [ordered]@{
   jobId = $JobId; by = $By; state = 'running'; step = 'starting'; steps = @()
   oldHead = ''; newHead = ''; note = ''; upToDate = $false; rolledBack = $false
   startedAt = (NowMs); at = (NowMs)
+  # rule 127: the server asks whether this process still runs; a 6 GB build is silent for 45+ minutes
+  pid = $PID
 }
 
 function Save {
@@ -98,7 +100,8 @@ function Finish([string]$state, [string]$note) {
 function Run([string]$exe, [string[]]$argv) {
   Log ("> {0} {1}" -f $exe, ($argv -join ' '))
   # through the pipeline, not *>>: in PowerShell 5.1 that redirect writes UTF-16 into a UTF-8 log
-  & $exe @argv 2>&1 | ForEach-Object { [string]$_ } | Add-Content -Path $LogFile -Encoding UTF8
+  # a sign of life at most once a minute while a long step prints (rule 127)
+  & $exe @argv 2>&1 | ForEach-Object { if ((NowMs) - $status.at -gt 60000) { Save }; [string]$_ } | Add-Content -Path $LogFile -Encoding UTF8
   return $LASTEXITCODE
 }
 

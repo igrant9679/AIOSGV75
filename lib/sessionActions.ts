@@ -18,7 +18,8 @@ import { setHidden } from "./sessionNaming";
 import { SESSION_KEY_RE, SESSION_TOOLS, asSessionTool, hermesToolsets, resumeCommand as resumeTool, toolLabel, toolOfKey } from "./sessionTools";
 import { isModelId } from "./nousModels";
 import { findCheck } from "./projectChecks";
-import { buildInfo, isSchedulerInstance, launchUpdate, readUpdateStatus, updateBlockers } from "./selfUpdate";
+import { buildInfo, isSchedulerInstance, launchUpdate, readUpdateStatus, scriptAlive, updateBlockers } from "./selfUpdate";
+import { updateAtWork } from "./versionRules";
 import { isPaused } from "./fleetPause";
 import { applySetupAction, publishSetup, SETUP_ACTIONS, SETUP_NAME_RE, SLOW_SETUP_ACTIONS, type SetupAction } from "./machineSetup";
 import { createProject, isProjectFolder, purgeProject, removeProject, restoreProject, samePath, GITHUB_REPO_RE, PROJECT_NAME_RE } from "./projectFolders";
@@ -1876,7 +1877,6 @@ function orphanProcesses(pid: number, tool: string, startedAt: number): number[]
 
 const UPDATE_WAIT_MS = 6 * 60 * 60_000;
 // Sabine-1 (16 GB, busy) took 23 minutes to build on 2026-12-03
-const UPDATE_STALL_MS = 45 * 60_000;
 const UPDATE_RESTART_MS = 12 * 60_000;
 const short = (c?: string) => (c ?? "").slice(0, 7);
 
@@ -1934,8 +1934,12 @@ async function updateJobsTick(): Promise<void> {
       await patchJob(job.id, { status: "done", reply, progress: progress(reply), finishedAt: now });
       return;
     }
-    if (now - mine.at > UPDATE_STALL_MS) {
-      await patchJob(job.id, { status: "error", error: `The update stopped reporting at "${mine.step}". Its log is data/update.log on that machine.`, finishedAt: now });
+    // rule 127: a live script is at work however long its build is silent (Sabine-1's ran past 45 minutes);
+    // one that is gone is dead at once; with no process id (an older script), the report's age decides
+    const alive = scriptAlive(mine);
+    if (!updateAtWork(mine, now, alive)) {
+      const why = alive === false ? `The update ended without finishing (it was at "${mine.step}").` : `The update stopped reporting at "${mine.step}".`;
+      await patchJob(job.id, { status: "error", error: `${why} Its log is data/update.log on that machine.`, finishedAt: now });
       return;
     }
     const text = mine.steps.at(-1)?.replace(/^\d\d:\d\d:\d\d /, "") ?? "Starting the update";
@@ -1945,6 +1949,12 @@ async function updateJobsTick(): Promise<void> {
   }
   if (now - job.createdAt > UPDATE_WAIT_MS) {
     await patchJob(job.id, { status: "error", error: "Still busy after 6 hours, so nothing was changed. Ask again when it's quieter.", finishedAt: now });
+    return;
+  }
+  // never a second script beside one still at work for an earlier job (that job may have been given up on)
+  if (st && st.jobId !== job.id && updateAtWork(st, now, scriptAlive(st))) {
+    const text = "An earlier update is still at work here; this one starts when it ends.";
+    if (job.reply !== text || now - (job.progress?.updatedAt ?? 0) > 5 * 60_000) await patchJob(job.id, { status: "running", startedAt: job.startedAt ?? now, reply: text, progress: progress(text) });
     return;
   }
   const blockers = await updateBlockers(job.id);
