@@ -1772,6 +1772,17 @@ pm: it works in Claude Code's
     scripts/test-qr.mjs checks its structure, and with a scratch install of jsQR passed as its argument decodes every version
     (the project doesn't depend on it). Verified: the code drawn on the Inbox decodes to the front's sign-in link. Not
     verified here: a real phone scanning it (the owner's step).
+120. **An update builds below normal priority, so the machine it runs on stays responsive.** Idris-2 (16 GB) sat at 100%
+    CPU for the 20+ minutes of every build (2026-12-08: three pushes in an hour kept it building most of the evening):
+    its heartbeat stopped and it read as off, Health and questions to it timed out, its sessions crawled.
+    scripts/self-update.ps1 `Set-Quiet`: the script lowers its OWN priority class to BelowNormal before the install and
+    the build, and Windows gives each process it starts that class (verified two levels down, as npm then node), so the
+    build only takes what the machine's own work leaves. `Restart-Server` sets Normal first, so neither the scheduled
+    task nor a server.cmd started directly runs slowed down (the rollback's rebuild stays quiet too, its restart is
+    Normal). MC_BUILD_NORMAL=1 in the server's environment opts a machine out. A detached update runs the script that
+    was on disk when it STARTED, so a change here takes effect from the update after the one that delivers it; it was
+    proved by a real update of Raider18 from a commit that has it. self-update.sh (Mac) is unchanged: update.sh
+    restarts the server itself, which would inherit a nice level.
 
 ## Dev cycle (production server auto-starts at login)
 
