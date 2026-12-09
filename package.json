@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build && node scripts/stamp-build.mjs",
+    "build": "node scripts/trim-build-cache.mjs && next build && node scripts/stamp-build.mjs",
     "start": "next start"
   },
   "dependencies": {

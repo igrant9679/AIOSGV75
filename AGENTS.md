@@ -1835,6 +1835,13 @@ pm: it works in Claude Code's
     goes and the new parts move in, the stamp removed first and placed last, so a cut-off swap never reads as the new
     build. Anything else: ok:false and the script builds here as before (and still rolls back on a failed build). The
     first update that brings this still builds (old script, old server); the one after takes.
+125. **The build cache is cleared when it passes 6 GB.** Rule 110's Turbopack cache only grows: on Raider18 it reached
+    24 GB (410 files) in a day and a half of updates (2026-12-07/08), and by then it made builds slower than none at all,
+    measured on the same commit: compile 2.3 min with the 24 GB cache, 70 s from nothing, 5 s on the fresh 1.8 GB cache it
+    left (and 5.5 s after a one-line change, +0.1 GB). scripts/trim-build-cache.mjs runs first in `npm run build`
+    (package.json), so every build is covered, by hand or by an update: over MC_BUILD_CACHE_MAX_GB (default 6) it deletes
+    .next/cache/turbopack and says so in the build output; that one build starts fresh. It never fails a build. Machines
+    that take their builds (rule 124) don't grow one.
 
 ## Dev cycle (production server auto-starts at login)
 
