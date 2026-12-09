@@ -377,9 +377,7 @@ export async function applySetupAction(action: SetupAction, target: string): Pro
     const on = action === "light-on";
     l.setLightMode(on);
     void publishSetup(true).catch(() => {});
-    return on
-      ? `Light mode is on here: ${l.LIGHT_OFF.join(", ")} are off, and ${l.LIGHT_SLOWER.join(", ")}. Updates, replies, jobs, Health and backups carry on as before.`
-      : "Light mode is off here: session notes, the transcript index, web-chat import and meaning search are back on, and load is checked every minute again.";
+    return on ? l.LIGHT_ON_TEXT : l.LIGHT_OFF_TEXT;
   }
   if (action === "model-warm") {
     // rule 96: keep one model loaded here, or stop ("off"); the memory guard still unloads it when memory runs short

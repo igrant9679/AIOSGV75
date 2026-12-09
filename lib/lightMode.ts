@@ -41,6 +41,8 @@ export function setLightMode(on: boolean, by?: string): void {
   fs.renameSync(tmp, FILE());
 }
 
-/** What light mode turns off or slows, in words (Setup's confirm, the job's reply, Help). */
-export const LIGHT_OFF = ["session notes", "the transcript index", "web-chat import", "building the meaning-search index"];
-export const LIGHT_SLOWER = ["load checks every 2 minutes instead of 1", "session sharing every 10 minutes instead of 5"];
+/** The setup job's reply, in words. */
+export const LIGHT_ON_TEXT =
+  "Light mode is on here: session notes, the transcript index, web-chat import and building the meaning-search index are off (searches ask another machine), load is checked every 2 minutes instead of every minute, and sessions are shared every 10 minutes instead of 5. Updates, replies, jobs, Health and backups carry on as before.";
+export const LIGHT_OFF_TEXT =
+  "Light mode is off here: session notes, the transcript index, web-chat import and meaning search are back on, load is checked every minute and sessions are shared every 5 minutes again.";
