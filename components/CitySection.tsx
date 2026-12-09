@@ -30,8 +30,8 @@ export default function CitySection() {
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
 
-  const load = useCallback(() => {
-    fetch("/api/board").then((r) => r.json()).then((b) => (b.items ? setBoard(b) : setMsg({ text: b.error ?? "Couldn't load the board", bad: true }))).catch((e: Error) => setMsg({ text: e.message, bad: true }));
+  const load = useCallback((fresh?: boolean) => {
+    fetch(fresh === true ? "/api/board?fresh=1" : "/api/board").then((r) => r.json()).then((b) => (b.items ? setBoard(b) : setMsg({ text: b.error ?? "Couldn't load the board", bad: true }))).catch((e: Error) => setMsg({ text: e.message, bad: true }));
   }, []);
   useEffect(() => {
     try {
@@ -63,7 +63,7 @@ export default function CitySection() {
       setMsg({ text: (e as Error).message, bad: true });
     }
     setBusy(null);
-    setTimeout(load, 600);
+    setTimeout(() => load(true), 600);
   };
 
   // "Dismiss all" for a column: only what the list shows now (search and machine filter apply), after a second click
@@ -89,7 +89,7 @@ export default function CitySection() {
       setMsg({ text: (e as Error).message, bad: true });
     }
     setBusy(null);
-    setTimeout(load, 600);
+    setTimeout(() => load(true), 600);
   };
 
   const items = useMemo(() => (board?.items ?? []).filter((i) => (!machine || i.machine === machine) && (!q || `${i.title} ${i.kindLabel} ${i.machine ?? ""} ${i.engine ?? ""} ${i.area ?? ""}`.toLowerCase().includes(q.toLowerCase()))), [board, q, machine]);

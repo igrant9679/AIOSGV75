@@ -1901,6 +1901,14 @@ pm: it works in Claude Code's
     A machine whose heartbeat shows "Daedalus build" among its busiest programs counts as updating and is left out:
     an older version marked Sabine-1's live 50-minute build failed, and the first rollout of e69462c listed it for a
     second update beside the running one (taken out by hand, 2026-12-09).
+129. **The Board is built once at a time and shared; a small machine's CPU is mostly ours to save.** Asked (2026-12-09)
+    what in Daedalus can be turned off to spare Idris-2 (16 GB) and Sabine-1 (6 GB). Measured: building the board takes
+    ~9 s (it asks every machine; ~10 s on Idris-2), app/api/board cached it for 4 s, and calls during a build each
+    started their own, while the Claude app panel in EVERY open session (claude-mods/daedalus, rule 58) asks for it
+    every 15 s. Now one build is in flight at most and every caller shares it: under 4 s served as is, up to 60 s
+    served at once and rebuilt once in the background when 15 s old, older ones wait for the build. GET ?fresh=1
+    (the Board page, 0.6 s after an action) waits for a build started after the call, so a button's effect shows.
+    The biggest single load, the update build, is now taken from a big machine (rule 124, confirmed 9 Dec).
 
 ## Dev cycle (production server auto-starts at login)
 
