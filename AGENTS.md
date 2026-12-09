@@ -1805,6 +1805,15 @@ pm: it works in Claude Code's
     so a busy machine no longer reports an empty list. Health "Processor" (`cpuVerdict`): ok / info with what is using
     it; warn at 90%+ for 10 minutes, naming it, with a fix that fits (Claude sessions, a build). Windows only; both
     travel in the heartbeat's load.
+123. **An offline machine says what its last report showed.** Idris-2 went offline at 10:24 PM (2026-12-08) and the
+    Fleet said only "offline", which reads as switched off; its last heartbeat showed the processor at 100%, so it was on
+    and too busy to report, and waking it does nothing. `quietReason` / `quietLine` (lib/cpuRules.ts, pure,
+    scripts/test-cpu.mjs) read the last shared load: processor at 90%+ (with how long, from `busySince` to the sample, and
+    `cpuTop` names), memory (commit, else RAM) at 90%+, 3+ Claude sessions idle 2 h. Strained: "still on but too busy
+    to report: close what it doesn't need at the machine, or restart it"; normal: "switched off, asleep or lost its
+    network". Shown in the Fleet row (QuietLine, only when strained), Health "Machine group" offline detail, the snapshot's
+    `whyOffline` (the Hub and Talos) and Talos's offline notification. Older versions share no `busySince`/`cpuTop`: the
+    line then says only the percentage.
 
 ## Dev cycle (production server auto-starts at login)
 

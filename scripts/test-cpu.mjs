@@ -1,6 +1,6 @@
 // node --experimental-strip-types scripts/test-cpu.mjs — lib/cpuRules.ts (rule 122)
 import assert from "node:assert/strict";
-import { BUSY_AT, busySince, cpuShares, cpuText, cpuVerdict } from "../lib/cpuRules.ts";
+import { BUSY_AT, busySince, cpuShares, cpuText, cpuVerdict, quietLine, quietReason } from "../lib/cpuRules.ts";
 
 // 60 s between readings on 4 cores = 240 processor-seconds available
 const prev = [
@@ -47,4 +47,18 @@ assert.equal(cpuVerdict({ cpu: 97, cpuTop: top, busySince: now - 5 * 60_000 }, n
 assert.deepEqual(cpuVerdict({ cpu: 12 }, now), { level: "ok", detail: "12%." });
 assert.equal(cpuVerdict({}, now), null, "no reading: no check");
 console.log("ok - the Health verdict");
+
+const at = 500 * 60_000;
+const hot = quietReason({ at, cpu: 100, busySince: at - 130 * 60_000, cpuTop: top, memUsed: 87 });
+assert.equal(hot.said, "processor at 100% for 2 h 10 min (claude ×9 61%, Daedalus build 30%)");
+assert.match(hot.hint, /still on but too busy/);
+assert.equal(quietReason({ at, cpu: 100, memUsed: 87 }).said, "processor at 100%", "an older version: no duration, no names");
+assert.equal(quietReason({ at, cpu: 30, memUsed: 70, commitUsed: 96, idleClaude: [1, 2, 3] }).said, "memory 96% used; 3 Claude sessions idle 2 h or more", "commit beats RAM");
+const calm = quietReason({ at, cpu: 12, memUsed: 50 });
+assert.equal(calm.said, null);
+assert.match(calm.hint, /switched off/);
+assert.match(quietReason(undefined).hint, /Wake it/);
+assert.match(quietLine({ at, cpu: 99, memUsed: 40 }), /^Last report: processor at 99%\. It is probably still on/);
+assert.match(quietLine({ at, cpu: 5, memUsed: 40 }), /^Its last report looked normal/);
+console.log("ok - why a machine went quiet");
 console.log("all passed");

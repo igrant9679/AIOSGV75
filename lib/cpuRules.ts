@@ -73,3 +73,32 @@ export function cpuVerdict(l: { cpu?: number; cpuTop?: CpuShare[]; busySince?: n
   if (l.cpu >= BUSY_AT) return { level: "info", detail: `Busy right now (${l.cpu}%)${using}.` };
   return { level: "ok", detail: `${l.cpu}%${using}.` };
 }
+
+const dur = (mins: number) => (mins >= 60 ? `${Math.floor(mins / 60)} h${mins % 60 ? ` ${mins % 60} min` : ""}` : `${mins} min`);
+
+/**
+ * Rule 123: why a machine went quiet, from the last report it shared. 2026-12-08: Idris-2 went "offline" at 10:24 PM
+ * and the Fleet only said so; its last heartbeat showed the processor at 100%, which means "still on, too busy to
+ * report" (go to it, close things or restart) rather than "switched off" (wake it). `said` names only what was strained;
+ * null when the last report looked normal.
+ */
+export function quietReason(l: { at?: number; cpu?: number; cpuTop?: CpuShare[]; busySince?: number; memUsed?: number; commitUsed?: number; idleClaude?: unknown[] } | null | undefined): { said: string | null; hint: string } {
+  const parts: string[] = [];
+  if (l && typeof l.cpu === "number" && l.cpu >= BUSY_AT) {
+    const mins = l.busySince && l.at ? Math.round((l.at - l.busySince) / 60_000) : 0;
+    const what = cpuText(l.cpuTop, 3);
+    parts.push(`processor at ${l.cpu}%${mins >= 10 ? ` for ${dur(mins)}` : ""}${what ? ` (${what})` : ""}`);
+  }
+  const mem = typeof l?.commitUsed === "number" ? l.commitUsed : l?.memUsed;
+  if (typeof mem === "number" && mem >= 90) parts.push(`memory ${mem}% used`);
+  const idle = l?.idleClaude?.length ?? 0;
+  if (idle >= 3) parts.push(`${idle} Claude sessions idle 2 h or more`);
+  if (parts.length) return { said: parts.join("; "), hint: "It is probably still on but too busy to report: close what it doesn't need at the machine, or restart it." };
+  return { said: null, hint: l ? "Its last report looked normal, so it was probably switched off, went to sleep or lost its network." : "Wake it or check it is switched on." };
+}
+
+/** One line for the Fleet, Health and notifications: "last report: …" or nothing. */
+export const quietLine = (l: Parameters<typeof quietReason>[0]) => {
+  const r = quietReason(l);
+  return r.said ? `Last report: ${r.said}. ${r.hint}` : r.hint;
+};

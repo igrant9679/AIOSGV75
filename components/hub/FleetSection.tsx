@@ -10,6 +10,7 @@ import type { SessionSummary, SubscriptionMeter } from "@/lib/sessions";
 import type { MachineLoad } from "@/lib/machineLoad";
 import { MEM_FULL, MEM_WARN } from "@/lib/runPlacement";
 import { linkLine, linkVerdict } from "@/lib/netLinkRules";
+import { quietLine, quietReason } from "@/lib/cpuRules";
 import { useSort } from "./SortControl";
 import { SESSION_SORTS } from "./sorts";
 import SharingPanel from "./SharingPanel";
@@ -271,6 +272,17 @@ function LoadLine({ load }: { load?: MachineLoad }) {
   );
 }
 
+/** Rule 123: an offline machine's last report, when it was strained: "still on, too busy" is a different fix from "switched off". */
+function QuietLine({ load }: { load?: MachineLoad }) {
+  const r = quietReason(load);
+  if (!r.said) return null;
+  return (
+    <span className="block truncate font-mono text-[10px]" style={{ color: ACCENTS.rose.base }} title={`${quietLine(load)}${load ? ` (reported ${ago(load.at)} ago)` : ""}`}>
+      last report: {r.said}
+    </span>
+  );
+}
+
 function FleetRow({
   m,
   cell,
@@ -304,6 +316,7 @@ function FleetRow({
               .join(" · ") || "standalone"}
           </span>
           <LoadLine load={m.online ? m.load : undefined} />
+          {!m.online && !m.self && !m.noSync ? <QuietLine load={m.load} /> : null}
         </span>
       </span>
       {TOOLS.map((t) => {

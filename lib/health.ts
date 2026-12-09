@@ -1,6 +1,6 @@
 import { unloadText } from "./modelMemoryRules";
 import { claudeLoad } from "./claudeLoadRules";
-import { cpuVerdict } from "./cpuRules";
+import { cpuVerdict, quietLine } from "./cpuRules";
 import { linkVerdict } from "./netLinkRules";
 import { spawn } from "child_process";
 import fs from "fs";
@@ -631,7 +631,7 @@ async function checkCluster(): Promise<HealthCheck | null> {
     return {
       ...base,
       level: "warn",
-      detail: `${offline.length} of ${others.length} other machine(s) offline: ${offline.map((n) => `${n.host} (last seen ${fmtAgo(n.ts)})`).join(", ")}.${ready}`,
+      detail: `${offline.length} of ${others.length} other machine(s) offline: ${offline.map((n) => `${n.host} (last seen ${fmtAgo(n.ts)}; ${quietLine(n.load)})`).join(" ")}${ready}`,
       fix: `Wake or start ${productName()} on them — or remove a retired machine in Settings → Machines.`,
     };
   }

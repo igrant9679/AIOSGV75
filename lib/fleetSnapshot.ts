@@ -1,6 +1,7 @@
 import os from "os";
 import fs from "fs";
 import path from "path";
+import { quietLine } from "./cpuRules";
 
 /**
  * One picture of the whole fleet for Talos (lib/talos.ts) and the digest (lib/talosNotify.ts): machines,
@@ -132,6 +133,8 @@ export async function buildSnapshot(opts: { peers?: boolean } = {}): Promise<Any
       online: !!n.online,
       oneDriveNotSyncing: n.syncStalled === true || undefined,
       lastSeenMinutesAgo: n.ts ? Math.round((Date.now() - n.ts) / 60000) : null,
+      // rule 123: why it went quiet, from its last shared report
+      whyOffline: n.online ? undefined : quietLine(n.load),
       lan: n.lanAddrs?.length ? "yes" : "no",
       load: n.load ? { cpu: n.load.cpu, memUsed: n.load.memUsed, commitUsed: n.load.commitUsed, memTotalGb: n.load.memTotalGb } : null,
       version: s?.build?.short ?? null,
