@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 // lib/claudeLoadRules.ts (rule 98). Run: node --experimental-strip-types scripts/test-claude-load.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { claudeLimit, claudeLoad, idleOf, cleanIdle, isIdleSession, overloadItem } = await import(pathToFileURL(path.join(here, "..", "lib", "claudeLoadRules.ts")).href);
+const { claudeLimit, claudeLoad, idleOf, cleanIdle, isIdleSession, overloadItem, isClaudeDesktop } = await import(pathToFileURL(path.join(here, "..", "lib", "claudeLoadRules.ts")).href);
 
 assert.equal(claudeLimit(16), 8);
 assert.equal(claudeLimit(64), 32);
@@ -57,4 +57,19 @@ assert.equal(overloadItem({ label: "A", processes: 16, memTotalGb: 16, cpu: 30, 
 assert.equal(overloadItem({ label: "A", processes: 16, memTotalGb: 16, cpu: 100, memWarn: 85, idle: [], now }), null, "nothing idle to close");
 assert.equal(overloadItem({ label: "A", processes: 5, memTotalGb: 16, cpu: 100, memWarn: 85, idle, now }), null, "within the limit");
 assert.equal(overloadItem({ label: "A", processes: 16, memTotalGb: 16, cpu: 100, memWarn: 85, idle: [idle[0]], now }).button, "Close the idle session");
+
+// the desktop app's own processes are not Claude Code sessions (the command lines Raider18 showed, 2026-12-08)
+const BS = String.fromCharCode(92);
+const store = ["C:", "Program Files", "WindowsApps", "Claude_18.35363.2.0_x64__pzs8sxrjxfjjc", "app", "Claude.exe"].join(BS);
+assert.equal(isClaudeDesktop("Claude.exe", `"${store}" `), true, "the app itself");
+assert.equal(isClaudeDesktop("Claude.exe", `"${store}" --type=renderer --user-data-dir=x`), true, "a renderer");
+assert.equal(isClaudeDesktop("Claude.exe", ["C:", "Users", "me", "AppData", "Local", "AnthropicClaude", "app-1.2.3", "Claude.exe"].join(BS)), true, "the AnthropicClaude install");
+const cli = ["C:", "Users", "me", "AppData", "Local", "Claude-Data", "claude_x", "claude-code", "2.1.335", "b4d8", "claude.exe"].join(BS);
+assert.equal(isClaudeDesktop("claude.exe", `${cli} --output-format stream-json --verbose`), false, "the app starts Claude Code: that one is a session");
+assert.equal(isClaudeDesktop("claude.exe", ["C:", "Users", "me", ".local", "bin", "claude.exe"].join(BS)), false, "a terminal session");
+assert.equal(isClaudeDesktop("claude", "/Applications/Claude.app/Contents/MacOS/Claude"), true, "Mac");
+assert.equal(isClaudeDesktop("claude", "/usr/local/bin/claude --resume x"), false);
+assert.equal(isClaudeDesktop("Claude.exe", ""), true, "no command line: the file name's case");
+assert.equal(isClaudeDesktop("claude.exe", ""), false);
+assert.equal(isClaudeDesktop("node.exe", "x --type=y"), false, "not Claude at all");
 console.log("all passed");

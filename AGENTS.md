@@ -1502,6 +1502,10 @@ pm: it works in Claude Code's
     info, over it while CPU >= 90% or memory pressure >= MEM_WARN is a warning. Open sessions with no activity for
     2 hours (Claude's own live records, lib/sessions.ts liveClaudeProcesses: not busy, not waiting on the owner)
     are named, oldest first. Daedalus never closes them by itself: which sessions to keep is the owner's (rule 118: their button).
+    Count Claude CODE only: the Claude desktop app's own processes are named Claude.exe too (window, GPU, network,
+    renderers: 16 on Raider18, 2026-12-08), and Idris-2's "15 Claude processes" with no idle session was mostly the app.
+    `isClaudeDesktop` (lib/claudeLoadRules.ts, tested: a --type= child, or the WindowsApps\Claude_* / AnthropicClaude /
+    Claude.app executable; with no command line the file name's case) makes the load sample label them "Claude app".
 99. **Health says whether this machine is on the web front, and why not.** Area51 (another network) was set up on
     the front on 2026-12-06, the front counted 5 home machines without it, and nothing on Area51 said why.
     `checkWebFront` (lib/health.ts): not set up in a group of more than one machine → info (a machine off the front hears

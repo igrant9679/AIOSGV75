@@ -3,7 +3,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { parseNetsh, type NetLink } from "./netLinkRules";
-import { idleOf, type IdleClaude } from "./claudeLoadRules";
+import { idleOf, isClaudeDesktop, type IdleClaude } from "./claudeLoadRules";
 
 /**
  * How loaded this machine is: CPU, memory, the Windows commit charge, GPU, and the processes
@@ -145,6 +145,9 @@ function nextLabel(cmd: string, appName: string): string | null {
 }
 
 function labelOf(name: string, cmd: string, appName = "Daedalus"): string {
+  // the desktop app's own processes are named Claude.exe too: they are not Claude Code sessions (rule 98)
+  if (isClaudeDesktop(name, cmd)) return "Claude app";
+  if (/^claude(\.exe)?$/i.test(name)) return "claude";
   const base = name.replace(/\.exe$/i, "");
   if (!RUNNERS.test(name) || !cmd) return base;
   const next = nextLabel(cmd, appName);

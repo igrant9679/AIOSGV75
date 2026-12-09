@@ -108,3 +108,17 @@ export function overloadItem(i: { label: string; processes: number; gb?: number;
     button: `Close the ${n === 1 ? "idle session" : `${n} idle sessions`}`,
   };
 }
+
+/**
+ * The Claude desktop app's own processes are named Claude.exe too (its window, GPU, network, renderers: 16 of them on
+ * Raider18, 2026-12-08), and rule 98 counted them as Claude Code sessions, so a machine read as overloaded with "15 Claude
+ * processes" and no idle sessions. The app's: a Chromium child (--type=), or the app's own executable (the Microsoft Store
+ * package WindowsApps\Claude_*, the AnthropicClaude install, Claude.app on a Mac). Without a command line, the app's file is
+ * "Claude.exe" and Claude Code's is "claude.exe".
+ */
+export function isClaudeDesktop(name: string, cmd: string): boolean {
+  if (!/^claude(\.exe)?$/i.test(name)) return false;
+  if (!cmd) return name === "Claude.exe";
+  if (/\s--type=/.test(cmd)) return true;
+  return /[\\/](WindowsApps[\\/]Claude_[^\\/]*|AnthropicClaude)[\\/]/i.test(cmd) || /Claude\.app[\\/]Contents[\\/]MacOS[\\/]Claude\b/.test(cmd);
+}
