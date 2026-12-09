@@ -72,6 +72,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `autoMove.ts` + `hubFollowRules.ts` + `stuckRequests.ts` (a request a machine hasn't started: moved on, or waiting on the owner fleet-wide; rules 115-117),
   `closeIdle.ts` + `claudeLoadRules.ts` (a machine slowed by Claude sessions: the Board's "Close the idle sessions", the owner's tap; rules 98, 118),
   `buildShare.ts` + `buildShareRules.ts` (rule 124: small machines take the finished build from a big one),
+  `rollout.ts` + `rolloutRules.ts` (rule 128: Update all as a staged rollout, the biggest machine first),
   `buildRepair.ts` (rule 127: a build left incomplete by an update that died is noticed, said, and repaired by the machine itself),
   `selfUpdate.ts` (Fleet -> Versions: build stamp, how far each machine is behind
   GitHub, wait-until-idle, the detached `scripts/self-update.ps1` / `.sh`),
@@ -1870,6 +1871,19 @@ pm: it works in Claude Code's
     build a dynamic import may be the very thing that fails) to midUpdateError, which then says the build was left
     incomplete. The update script repairs it whatever its age: with no stamp, `BuiltCommit` is empty, so even the
     same commit is rebuilt.
+128. **Update all is a staged rollout: one machine first, the rest once it serves the new commit.** Version c4581d0
+    went to every machine at once (2026-12-09) and its build and rollback failed on Area51, WINAI5 and Legion7
+    together (rule 126). POST /api/hub/updates {action: "update-all"} (lib/rollout.ts, pure lib/rolloutRules.ts,
+    scripts/test-rollout.mjs): `planRollout` takes every machine that can be sent an update (`updatable`: the panel's
+    own rules) and is behind; one alone, or only machines that are off, are simply sent. Otherwise the TEST machine is
+    the biggest that is on (memory from the heartbeat; a tie goes to another machine than this one), so it builds in a
+    minute and small machines can take its build (rule 124); the rest follow on first, this machine last (updating it
+    restarts the server that runs the rollout), machines that are off as "update when back on". data/rollout.json on
+    the machine where it was pressed; its scheduler instance's `rolloutTick` (each minute, rule 1) follows the test
+    job: settled done or serving GitHub's commit → the rest are sent; error / expired / lost → HELD, the rest keep
+    their version and Versions says why, with rollout-continue (send anyway) and rollout-cancel. Every update is an
+    ordinary update job, so every update rule still applies. A single row's Update is unchanged. The commit a rollout
+    is "of" is GitHub's when it began; one started while another is testing or sending is refused.
 
 ## Dev cycle (production server auto-starts at login)
 

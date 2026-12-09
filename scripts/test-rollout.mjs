@@ -1,0 +1,56 @@
+import assert from "node:assert/strict";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+// Tests lib/rolloutRules.ts (rule 128): Update all as a staged rollout.
+// Run: node --experimental-strip-types scripts/test-rollout.mjs
+const here = path.dirname(fileURLToPath(import.meta.url));
+const { updatable, behind, planRollout, rolloutStep, rolloutText } = await import(pathToFileURL(path.join(here, "..", "lib", "rolloutRules.ts")).href);
+
+const m = (host, memGb, extra = {}) => ({ host, label: host, self: false, online: true, selfUpdate: 1, acceptsReplies: "edit", updatesAllowed: true, compare: { behind: 2, ahead: 0 }, memGb, ...extra });
+const C = "c".repeat(40);
+
+// 1. who can be sent an update
+assert.equal(updatable(m("a", 8)), true);
+assert.equal(updatable(m("a", 8, { selfUpdate: undefined })), false, "older version: update.cmd by hand");
+assert.equal(updatable(m("a", 8, { selfUpdate: undefined, self: true })), true, "this machine always");
+assert.equal(updatable(m("a", 8, { acceptsReplies: "off" })), false);
+assert.equal(updatable(m("a", 8, { updatesAllowed: false })), false);
+assert.equal(updatable(m("a", 8, { compare: { behind: 1, ahead: 2 } })), false, "local commits: by hand");
+assert.equal(behind(m("a", 8, { compare: { behind: 3, ahead: 0, docsOnly: true } })), false);
+assert.equal(behind(m("a", 8, { compare: null })), true, "unknown version: an update tells");
+console.log("ok - who a rollout can include");
+
+// 2. the plan: biggest first, this machine last, machines that are off at the end
+{
+  const p = planRollout([m("Raider18", 63, { self: true }), m("Sabine-1", 6), m("Area51", 63), m("Idris-2", 16), m("WINAI5", 46, { online: false })]);
+  assert.equal(p.test.host, "Area51", "the biggest; a tie goes to another machine than this one");
+  assert.deepEqual(p.rest.map((x) => x.host), ["Idris-2", "Sabine-1", "Raider18", "WINAI5"]);
+}
+assert.deepEqual(planRollout([m("a", 8), m("b", 8, { compare: { behind: 0, ahead: 0 } })]).all.map((x) => x.host), ["a"], "one machine: just send it");
+assert.equal(planRollout([m("a", 8, { compare: { behind: 0, ahead: 0 } })]), null);
+assert.deepEqual(planRollout([m("a", 8, { online: false }), m("b", 8, { online: false })]).all.length, 2, "only machines that are off: each waits for itself");
+assert.equal(planRollout([m("a", 63, { updating: true }), m("b", 8), m("c", 6)]).test.host, "b", "one already updating is left out");
+console.log("ok - the test machine is the biggest that is behind; this machine goes last");
+
+// 3. following it
+const r = { id: "ro-1", commit: C, by: "x", startedAt: 0, state: "testing", test: { host: "Area51", label: "Area51", jobId: "sj-1" }, rest: [{ host: "b", label: "b", jobId: undefined }], at: 0 };
+assert.equal(rolloutStep(r, { testJob: { status: "running" }, restJobs: [], now: 60_000 }).do, "wait");
+assert.equal(rolloutStep(r, { testJob: { status: "done" }, restJobs: [], now: 60_000 }).do, "send-rest");
+assert.equal(rolloutStep(r, { testJob: { status: "running" }, testServes: C, restJobs: [], now: 60_000 }).do, "send-rest", "serving it is enough");
+const held = rolloutStep(r, { testJob: { status: "error", error: "Cannot find module '@tailwindcss/postcss'" }, restJobs: [], now: 60_000 });
+assert.equal(held.do, "hold");
+assert.match(held.why, /Area51 couldn't update to ccccccc: Cannot find module/);
+assert.equal(rolloutStep(r, { testJob: { status: "expired" }, restJobs: [], now: 60_000 }).do, "hold");
+assert.equal(rolloutStep(r, { testJob: null, restJobs: [], now: 11 * 60_000 }).do, "hold", "a lost job");
+const rest = { ...r, state: "rest" };
+assert.equal(rolloutStep(rest, { restJobs: [{ status: "running" }, null], now: 0 }).do, "wait");
+assert.equal(rolloutStep(rest, { restJobs: [{ status: "done" }, { status: "error" }, null], now: 0 }).do, "done");
+console.log("ok - the rest go only once the test machine updated; a failure holds them");
+
+// 4. what Versions says
+assert.match(rolloutText(r), /Updating Area51 to ccccccc first; the other 1 follow/);
+assert.match(rolloutText({ ...r, state: "held", note: "Area51 couldn't update." }), /^Held: Area51 couldn't update\. The other 1 keep/);
+assert.match(rolloutText({ ...r, state: "done" }, ["Sabine-1"]), /didn't update: Sabine-1/);
+assert.equal(rolloutText({ ...r, state: "cancelled" }), null);
+console.log("ok - Versions says where the rollout is");

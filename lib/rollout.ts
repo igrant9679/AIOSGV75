@@ -1,0 +1,128 @@
+/**
+ * Rule 128: the staged rollout behind Fleet → Versions → Update all (pure rules: lib/rolloutRules.ts).
+ *
+ * The rollout lives on the machine where Update all was pressed (data/rollout.json; on the web front, the machine
+ * that answered). Its scheduler instance (rule 1) follows it every minute: the test machine's update job settled
+ * "done" sends the others (`startJob` update for machines that are on, "update when back on" for the rest); a failed
+ * one holds the rollout until the owner sends it on anyway or cancels it. Every update is an ordinary update job, so
+ * every update rule (wait until idle, rollback, rule 124's build hand-over) still applies.
+ */
+import fs from "node:fs";
+import fsp from "node:fs/promises";
+import path from "node:path";
+import { planRollout, rolloutStep, type Rollout, type RolloutMachine } from "./rolloutRules";
+
+const FILE = path.join(process.cwd(), "data", "rollout.json");
+
+export function readRollout(): Rollout | null {
+  try {
+    const r = JSON.parse(fs.readFileSync(FILE, "utf8")) as Rollout;
+    return r?.id && r.commit ? r : null;
+  } catch {
+    return null;
+  }
+}
+
+async function save(r: Rollout): Promise<void> {
+  r.at = Date.now();
+  await fsp.mkdir(path.dirname(FILE), { recursive: true });
+  const tmp = `${FILE}.${process.pid}.tmp`;
+  await fsp.writeFile(tmp, JSON.stringify(r, null, 2), "utf8");
+  await fsp.rename(tmp, FILE);
+}
+
+async function send(m: { host: string; label: string; off?: boolean }, byLabel: string): Promise<string | undefined> {
+  const [{ startJob }, { addUpdateWait }] = await Promise.all([import("./sessionActions"), import("./updateWaits")]);
+  if (m.off) {
+    await addUpdateWait(m.host, m.label, byLabel);
+    return undefined;
+  }
+  return (await startJob({ mode: "update", host: m.host })).id;
+}
+
+/** Update all: start a rollout (or, with one machine or only machines that are off, just send it). */
+export async function startRollout(machines: RolloutMachine[], commit: string, byLabel: string): Promise<{ rollout?: Rollout; sent: number }> {
+  const live = readRollout();
+  if (live && (live.state === "testing" || live.state === "rest")) throw new Error(`A rollout of ${live.commit.slice(0, 7)} is under way already.`);
+  const plan = planRollout(machines);
+  if (!plan) return { sent: 0 };
+  if ("all" in plan) {
+    for (const m of plan.all) await send({ host: m.host, label: m.label, off: !m.online }, byLabel);
+    return { sent: plan.all.length };
+  }
+  const r: Rollout = {
+    id: `ro-${Date.now().toString(36)}`,
+    commit,
+    by: byLabel,
+    startedAt: Date.now(),
+    state: "testing",
+    test: { host: plan.test.host, label: plan.test.label },
+    rest: plan.rest.map((m) => ({ host: m.host, label: m.label, ...(m.online ? {} : { off: true }) })),
+    at: Date.now(),
+  };
+  r.test!.jobId = await send(r.test!, byLabel);
+  await save(r);
+  console.log(`[mission-control] rollout of ${commit.slice(0, 7)}: ${r.test!.label} first, then ${r.rest.map((m) => m.label).join(", ")}`);
+  return { rollout: r, sent: 1 };
+}
+
+async function sendRest(r: Rollout): Promise<void> {
+  r.state = "rest";
+  for (const m of r.rest) {
+    try {
+      m.jobId = await send(m, r.by);
+    } catch (e) {
+      console.log(`[mission-control] rollout: couldn't send ${m.label} its update: ${(e as Error).message}`);
+    }
+  }
+  await save(r);
+}
+
+/** The owner's buttons on a held rollout. */
+export async function continueRollout(): Promise<Rollout> {
+  const r = readRollout();
+  if (!r || r.state !== "held") throw new Error("No rollout is held.");
+  await sendRest(r);
+  return r;
+}
+export async function cancelRollout(): Promise<void> {
+  const r = readRollout();
+  if (!r || r.state === "done" || r.state === "cancelled") return;
+  r.state = "cancelled";
+  await save(r);
+}
+
+/** The rest's jobs that ended badly, by label (for the finished line). */
+export async function rolloutFailures(r: Rollout): Promise<string[]> {
+  const { listJobs } = await import("./sessionActions");
+  const jobs = await listJobs().catch(() => []);
+  return r.rest.filter((m) => m.jobId && ["error", "expired"].includes(jobs.find((j) => j.id === m.jobId)?.status ?? "")).map((m) => m.label);
+}
+
+let lastTick = 0;
+/** Every minute, scheduler instance only. */
+export async function rolloutTick(): Promise<void> {
+  if (Date.now() - lastTick < 60_000) return;
+  lastTick = Date.now();
+  const r = readRollout();
+  if (!r || (r.state !== "testing" && r.state !== "rest")) return;
+  const { listJobs } = await import("./sessionActions");
+  const jobs = await listJobs().catch(() => []);
+  const seen = (id?: string) => {
+    const j = id ? jobs.find((x) => x.id === id) : undefined;
+    return j ? { status: j.status, error: j.error } : null;
+  };
+  const step = rolloutStep(r, { testJob: seen(r.test?.jobId), restJobs: r.rest.map((m) => (m.off ? null : seen(m.jobId))), now: Date.now() });
+  if (step.do === "send-rest") {
+    console.log(`[mission-control] rollout of ${r.commit.slice(0, 7)}: ${r.test?.label} updated, sending the other ${r.rest.length}`);
+    await sendRest(r);
+  } else if (step.do === "hold") {
+    r.state = "held";
+    r.note = step.why;
+    await save(r);
+    console.log(`[mission-control] rollout of ${r.commit.slice(0, 7)} held: ${step.why}`);
+  } else if (step.do === "done") {
+    r.state = "done";
+    await save(r);
+  }
+}

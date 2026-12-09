@@ -55,6 +55,8 @@ interface VersionsView {
   product: string;
   origin: { branch: string; commit: string; short: string; subject: string; at: number; fetchedAt: number; error?: string } | null;
   machines: Machine[];
+  /** rule 128: the staged rollout started on this machine */
+  rollout?: { state: "testing" | "rest" | "held" | "done"; commit: string; text: string | null; test?: string; rest: string[] } | null;
   self: { host: string; remoteUpdates: boolean; remoteReplies: string; pendingRestart: boolean; blockers: string[] };
   error?: string;
 }
@@ -140,10 +142,10 @@ export default function VersionsPanel() {
   });
   // behind and switched off: they get the update by themselves when they are back on
   const behindOff = view.machines.filter((m) => !m.self && !m.online && !m.waiting && isBehind(m) && standing(m, product).canUpdate);
-  const updateAll = async () => {
-    for (const m of behind) await post(`all:${m.host}`, { action: "update", host: m.host });
-    for (const m of behindOff) await post(`all:${m.host}`, { action: "update-when-back", host: m.host });
-  };
+  // rule 128: one staged rollout, run by the server: the biggest machine first, the rest once it runs the new version
+  const updateAll = () => post("all", { action: "update-all" });
+  const ro = view.rollout;
+  const rolling = ro?.state === "testing" || ro?.state === "rest";
 
   return (
     <Panel
@@ -164,7 +166,7 @@ export default function VersionsPanel() {
             <button
               type="button"
               onClick={updateAll}
-              disabled={busy !== null}
+              disabled={busy !== null || rolling}
               title={behindOff.length ? `${behindOff.map((m) => m.label).join(", ")} ${behindOff.length === 1 ? "is" : "are"} off: ${behindOff.length === 1 ? "it gets" : "they get"} the update when back on` : undefined}
               className="cursor-pointer rounded-md border px-2 py-0.5 hover:bg-white/[0.06] disabled:opacity-50"
               style={{ borderColor: ACCENTS.amber.border, color: ACCENTS.amber.base }}
@@ -177,6 +179,26 @@ export default function VersionsPanel() {
     >
       <div className="flex flex-col gap-2 p-4">
         {(err || view.origin?.error) && <p className="text-[11px]" style={{ color: ACCENTS.rose.base }}>{err ?? view.origin?.error}</p>}
+        {ro?.text && (
+          <div className="flex flex-wrap items-center gap-2 text-[11px]" style={{ color: ACCENTS[ro.state === "held" ? "rose" : ro.state === "done" ? "lime" : "amber"].base }}>
+            <span className="min-w-0 flex-1">{ro.text}</span>
+            {ro.state === "held" && (
+              <>
+                <button type="button" disabled={busy !== null} onClick={() => post("ro-go", { action: "rollout-continue" })} className="cursor-pointer rounded-md border border-line px-2 py-0.5 hover:bg-white/[0.06] disabled:opacity-50">
+                  Send to the rest anyway
+                </button>
+                <button type="button" disabled={busy !== null} onClick={() => post("ro-stop", { action: "rollout-cancel" })} className="cursor-pointer rounded-md border border-line px-2 py-0.5 hover:bg-white/[0.06] disabled:opacity-50">
+                  Cancel
+                </button>
+              </>
+            )}
+            {rolling && (
+              <button type="button" disabled={busy !== null} onClick={() => post("ro-stop", { action: "rollout-cancel" })} className="cursor-pointer rounded-md border border-line px-2 py-0.5 hover:bg-white/[0.06] disabled:opacity-50" title="Updates already sent carry on; nothing more is sent.">
+                Stop the rollout
+              </button>
+            )}
+          </div>
+        )}
         {view.machines.map((m) => {
           const s = standing(m, product);
           const job = m.job;

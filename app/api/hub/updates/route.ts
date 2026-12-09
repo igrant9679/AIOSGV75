@@ -6,6 +6,8 @@ import { readRemoteSessions, readShareSettings, shareNow, writeShareSettings } f
 import { buildInfo, compareToOrigin, diskBuild, originInfo, readUpdateStatus, updateBlockers, type BuildInfo } from "@/lib/selfUpdate";
 import { damageForSummary } from "@/lib/buildRepair";
 import { addUpdateWait, cancelUpdateWait, listUpdateWaits } from "@/lib/updateWaits";
+import { cancelRollout, continueRollout, readRollout, rolloutFailures, startRollout } from "@/lib/rollout";
+import { rolloutText } from "@/lib/rolloutRules";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -90,10 +92,15 @@ async function view(fetch = false) {
       })(),
     })),
   );
+  // rule 128: the staged rollout started here (a finished one is shown for a day)
+  const ro = readRollout();
+  const roShown = ro && ro.state !== "cancelled" && (ro.state !== "done" || now - ro.at < 86_400_000) ? ro : null;
+  const memOf = new Map((st?.nodes ?? []).map((n) => [n.host.toLowerCase(), n.load?.memTotalGb]));
   return {
     product: productName(),
     origin,
-    machines,
+    machines: machines.map((m) => ({ ...m, memGb: memOf.get(m.host.toLowerCase()) ?? undefined })),
+    rollout: roShown ? { state: roShown.state, commit: roShown.commit, text: rolloutText(roShown, roShown.state === "done" ? await rolloutFailures(roShown) : []), test: roShown.test?.host, rest: roShown.rest.map((m) => m.host) } : null,
     self: {
       host: me,
       remoteUpdates: settings.remoteUpdates,
@@ -121,6 +128,10 @@ export async function GET(req: Request) {
  *                                 sent an ordinary update then; waits up to 30 days; a machine that is on is
  *                                 simply updated now)
  * { action: "cancel-wait", host } stop waiting for that machine
+ * { action: "update-all" }       rule 128: a staged rollout: the biggest machine that is behind first, the rest once it
+ *                                 serves GitHub's commit; held when it fails
+ * { action: "rollout-continue" }  a held rollout: send it to the rest anyway
+ * { action: "rollout-cancel" }    stop the rollout (updates already sent carry on)
  * { action: "allow", value }      this machine's "Updates from my other machines"
  * { action: "fetch" }             look at GitHub now
  */
@@ -160,6 +171,22 @@ export async function POST(req: Request) {
     if (b.action === "allow" && typeof b.value === "boolean") {
       await writeShareSettings({ remoteUpdates: b.value });
       void shareNow().catch(() => {}); // the others learn it from this machine's summary
+      return Response.json(await view());
+    }
+    if (b.action === "update-all") {
+      const v = await view(true);
+      if (!v.origin?.commit) return Response.json({ error: "GitHub's newest version isn't known here yet: press Check GitHub." }, { status: 400 });
+      const me = v.machines.find((x) => x.self);
+      const machines = v.machines.map((m) => ({ ...m, commit: m.build?.commit, updating: Boolean(m.job && ["queued", "sent", "running"].includes(m.job.status)) || Boolean(m.waiting) }));
+      const r = await startRollout(machines, v.origin.commit, me?.label ?? os.hostname());
+      return Response.json({ sent: r.sent, ...(await view()) });
+    }
+    if (b.action === "rollout-continue") {
+      await continueRollout();
+      return Response.json(await view());
+    }
+    if (b.action === "rollout-cancel") {
+      await cancelRollout();
       return Response.json(await view());
     }
     if (b.action === "fetch") return Response.json(await view(true));
