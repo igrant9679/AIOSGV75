@@ -14,7 +14,8 @@ import { peerFetch } from "./peer";
 import type { LiveSession } from "./sessionLive";
 import type { SessionEvent } from "./sessionEvents";
 import { buildInfo, SELF_UPDATE, type BuildInfo } from "./selfUpdate";
-import { cleanBuild } from "./versionRules";
+import { cleanBuild, cleanDamage } from "./versionRules";
+import { damageForSummary } from "./buildRepair";
 import { acpAgentInfos } from "./acpAgents";
 import { cleanBots, hermesBots, type HermesBot } from "./hermesBots";
 import type { AcpAgentInfo } from "./acpPresets";
@@ -61,6 +62,8 @@ export interface SharedSessionsFile {
   runWorker?: number;
   /** the build it serves (lib/selfUpdate.ts); missing = built before builds were stamped */
   build?: BuildInfo;
+  /** rule 127: its build on disk was left incomplete by an update that didn't finish */
+  buildDamaged?: { since: number; note?: string };
   /** it can be updated from another machine (SELF_UPDATE); missing = it needs update.cmd once */
   selfUpdate?: number;
   /** its "Updates from my other machines" setting */
@@ -119,6 +122,7 @@ export interface RemoteMachine {
   acceptsReplies: RemoteReplies;
   runWorker?: number;
   build?: BuildInfo;
+  buildDamaged?: { since: number; note?: string };
   selfUpdate?: number;
   updatesAllowed?: boolean;
   queue?: number;
@@ -149,6 +153,7 @@ const versionFields = (settings: ShareSettings) => {
   const b = buildInfo();
   return {
     build: b ? cleanBuild(b) : undefined,
+    buildDamaged: damageForSummary(),
     selfUpdate: SELF_UPDATE,
     updatesAllowed: settings.remoteUpdates,
   };
@@ -466,6 +471,7 @@ export async function mergeRemoteSessions(local: SessionSummary[]): Promise<Merg
       acceptsReplies: f.acceptsReplies ?? "off",
       runWorker: typeof f.runWorker === "number" ? f.runWorker : undefined,
       build: cleanBuild(f.build),
+      buildDamaged: cleanDamage(f.buildDamaged),
       selfUpdate: typeof f.selfUpdate === "number" ? f.selfUpdate : undefined,
       updatesAllowed: typeof f.updatesAllowed === "boolean" ? f.updatesAllowed : undefined,
       queue: typeof f.queue === "number" ? f.queue : undefined,

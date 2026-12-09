@@ -118,3 +118,43 @@ console.log("ok - a wait is sent when the machine is back, kept when the update 
   console.log("ok - a machine owed an update starts it itself");
 }
 console.log("all passed");
+
+// rule 127: a build left incomplete by an update that didn't finish
+{
+  const { updateAtWork, buildDamaged, repairStep, cleanDamage, UPDATE_DEAD_MS, DAMAGE_REPAIR_AFTER_MS, REPAIR_RETRY_MS } = await import(pathToFileURL(path.join(here, "..", "lib", "versionRules.ts")).href);
+  const now = 1_800_000_000_000;
+  const A = "a".repeat(40), B = "b".repeat(40);
+  assert.equal(updateAtWork({ state: "running", at: now - 60_000 }, now), true);
+  assert.equal(updateAtWork({ state: "running", at: now - UPDATE_DEAD_MS - 1 }, now), false, "a script silent for 45 minutes is dead");
+  assert.equal(updateAtWork({ state: "failed", at: now }, now), false);
+  assert.equal(updateAtWork(null, now), false);
+  assert.equal(buildDamaged({ serving: A, disk: A, status: null, now }), false, "a whole stamp on disk");
+  assert.equal(buildDamaged({ serving: A, disk: B, status: null, now }), false, "a newer whole build waiting for a restart is not damage");
+  assert.equal(buildDamaged({ serving: A, disk: null, status: { state: "running", at: now - 5 * 60_000 }, now }), false, "a build at work");
+  assert.equal(buildDamaged({ serving: A, disk: null, status: { state: "running", at: now - 8 * 3_600_000 }, now }), true, "Sabine-1, 2026-12-09");
+  assert.equal(buildDamaged({ serving: A, disk: null, status: { state: "failed", at: now }, now }), true, "build and rollback both failed");
+  assert.equal(buildDamaged({ serving: undefined, disk: null, status: null, now }), false, "an unstamped server says nothing");
+  const base = { now, origin: B, allowed: true, updating: false };
+  assert.equal(repairStep(null, base).do, "leave");
+  assert.equal(repairStep({ since: now - 60_000 }, base).do, "leave", "a hand build takes minutes");
+  assert.equal(repairStep({ since: now - DAMAGE_REPAIR_AFTER_MS }, base).do, "start");
+  assert.equal(repairStep({ since: 0 }, { ...base, updating: true }).do, "leave");
+  assert.match(repairStep({ since: 0 }, { ...base, allowed: false }).why, /press Update/);
+  assert.equal(repairStep({ since: 0 }, { ...base, origin: undefined }).do, "leave");
+  assert.equal(repairStep({ since: 0, commit: B, tries: 1, lastAt: now - 60_000 }, base).do, "leave", "not again at once on the same commit");
+  assert.equal(repairStep({ since: 0, commit: B, tries: 1, lastAt: now - REPAIR_RETRY_MS }, base).do, "start", "a second try six hours on");
+  assert.match(repairStep({ since: 0, commit: B, tries: 2, lastAt: 0 }, base).why, /newer version/);
+  assert.equal(repairStep({ since: 0, commit: A, tries: 2, lastAt: now }, base).do, "start", "a newer commit on GitHub is tried at once");
+  assert.deepEqual(cleanDamage({ since: 5, note: "x<y>\n", extra: 1 }), { since: 5, note: "x y" });
+  assert.equal(cleanDamage({ since: "5" }), undefined);
+  assert.equal(cleanDamage(null), undefined);
+  console.log("ok - rule 127: an incomplete build is told from one at work, and repaired once per commit (twice, 6 h apart)");
+}
+{
+  const { midUpdateError } = await import(pathToFileURL(path.join(here, "..", "lib", "versionWatchRules.ts")).href);
+  const chunk = "Failed to load chunk server/chunks/abc.js";
+  assert.match(midUpdateError(chunk), /middle of updating/);
+  assert.match(midUpdateError(chunk, false), /left incomplete/);
+  assert.equal(midUpdateError("other", false), null);
+  console.log("ok - rule 127: a damaged build isn't reported as an update in progress");
+}

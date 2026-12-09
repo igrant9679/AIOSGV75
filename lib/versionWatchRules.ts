@@ -92,9 +92,12 @@ export function versionSay(first: BuildPoint | null, now: BuildPoint | null, mis
  * exist"). Another machine that asked gets that sentence verbatim, which says nothing to the owner. Null when the
  * message is about something else.
  */
-export function midUpdateError(message: unknown): string | null {
+export function midUpdateError(message: unknown, atWork = true): string | null {
   const m = typeof message === "string" ? message : "";
   if (!/Failed to load chunk|client reference manifest|Cannot find module '[^']*[\\/]\.next[\\/]/i.test(m)) return null;
+  // rule 127: with no update at work, the build was left half-replaced by one that died ("a few minutes" lasted 8 hours)
+  if (!atWork)
+    return "That machine's Daedalus build was left incomplete by an update that didn't finish, so it can't answer this. It repairs itself with an update within minutes (or press Update in Fleet → Versions).";
   return "That machine is in the middle of updating Daedalus and can't answer this for a few minutes. Try again shortly.";
 }
 

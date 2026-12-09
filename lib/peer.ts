@@ -7,6 +7,7 @@ import { clusterStatus, readConfig } from "./cluster";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { PEER_PORT } from "./netAddrs";
 import { midUpdateError } from "./versionWatchRules";
+import { updateAtWork } from "./versionRules";
 import { handlePhone } from "./phoneAccess";
 
 /**
@@ -594,9 +595,22 @@ export async function handlePeerOverFront(method: string, rawPath: string, body:
   try {
     return { status: 200, body: await h(url.searchParams, method.toUpperCase() === "POST" ? (body ?? {}) : undefined, from.slice(0, 80)) };
   } catch (e) {
-    const busy = midUpdateError((e as Error).message);
+    const busy = midUpdateError((e as Error).message, await updateRunning());
     if (busy) return { status: 503, body: { error: busy, updating: true } };
     return { status: (e as { status?: number }).status ?? 400, body: { error: (e as Error).message } };
+  }
+}
+
+/**
+ * Is an update script at work here? Read straight from its report file: in a damaged build (rule 127) a dynamic
+ * import may be the very thing that fails, so this needs nothing that isn't loaded already.
+ */
+async function updateRunning(): Promise<boolean> {
+  try {
+    const raw = await fsp.readFile(path.join(process.cwd(), "data", "update-status.json"), "utf8");
+    return updateAtWork(JSON.parse(raw.replace(/^\uFEFF/, "")), Date.now());
+  } catch {
+    return true; // unknown: keep the old wording
   }
 }
 
@@ -664,7 +678,7 @@ export function startPeerServer(): void {
       send(200, await h(url.searchParams, body, String(req.headers["x-mc-peer-from"] ?? "")));
     } catch (e) {
       // mid-update the handler's code may be gone from disk (rule 90): say that, not the loader's sentence
-      const busy = midUpdateError((e as Error).message);
+      const busy = midUpdateError((e as Error).message, await updateRunning());
       if (busy) return send(503, { error: busy, updating: true });
       send((e as { status?: number }).status ?? 400, { error: (e as Error).message });
     }

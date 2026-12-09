@@ -72,6 +72,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `autoMove.ts` + `hubFollowRules.ts` + `stuckRequests.ts` (a request a machine hasn't started: moved on, or waiting on the owner fleet-wide; rules 115-117),
   `closeIdle.ts` + `claudeLoadRules.ts` (a machine slowed by Claude sessions: the Board's "Close the idle sessions", the owner's tap; rules 98, 118),
   `buildShare.ts` + `buildShareRules.ts` (rule 124: small machines take the finished build from a big one),
+  `buildRepair.ts` (rule 127: a build left incomplete by an update that died is noticed, said, and repaired by the machine itself),
   `selfUpdate.ts` (Fleet -> Versions: build stamp, how far each machine is behind
   GitHub, wait-until-idle, the detached `scripts/self-update.ps1` / `.sh`),
   `machineLoad.ts` + `cpuRules.ts` (CPU and what uses it (rule 122) / memory / commit / GPU / biggest processes each minute,
@@ -1851,6 +1852,24 @@ pm: it works in Claude Code's
     installs them. So package.json has no devDependencies (moved into dependencies; the lock has nothing marked dev),
     which also lets a machine still running an OLD update script repair itself on its next update, and
     scripts/self-update.ps1 removes NODE_ENV first and installs with --include=dev. Never add a devDependencies section.
+127. **A build left incomplete by an update that died is noticed, said, and repaired by the machine itself.** An update
+    builds in place (rule 90). When the script dies mid-build (Sabine-1, 6 GB, 2026-12-09 00:18) or the build and the
+    rollback both fail, the old server keeps running over a half-replaced .next: it beats, answers what it had loaded,
+    and every request needing code it hadn't loaded fails. midUpdateError told every such request "in the middle of
+    updating… a few minutes" for EIGHT hours, the requester's job said "stopped reporting at build", and the fix was
+    already on GitHub. `buildDamaged` (lib/versionRules.ts, pure, scripts/test-versions.mjs): a stamped build running,
+    no stamp on disk (a build removes it first, writes it last), and no update at work (`updateAtWork`: report
+    "running" and under 45 min old, the requester's own stall limit). A newer WHOLE stamp on disk is a pending restart,
+    not damage. lib/buildRepair.ts (`buildRepairTick`, scheduler instance, each minute, data/build-repair.json):
+    after 10 minutes it starts an ordinary update of itself (`startJob({mode: "update"})`, so every update rule
+    applies), at most twice per GitHub commit six hours apart (`repairStep`), then waits for a newer commit: a build
+    that fails on a commit fails again, and a 6 GB machine must not rebuild all day. Not with updates from other
+    machines switched off (it reports and waits for the owner). The summary carries `buildDamaged` {since, note}
+    (`cleanDamage` on arrival): Fleet → Versions shows it in rose with Update, the Talos snapshot as
+    `buildDamagedSince`. Both peer listeners pass `updateRunning()` (the status file read with fs: in a damaged
+    build a dynamic import may be the very thing that fails) to midUpdateError, which then says the build was left
+    incomplete. The update script repairs it whatever its age: with no stamp, `BuiltCommit` is empty, so even the
+    same commit is rebuilt.
 
 ## Dev cycle (production server auto-starts at login)
 

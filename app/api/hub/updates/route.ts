@@ -4,6 +4,7 @@ import { productName } from "@/lib/netSettings";
 import { listJobs, startJob, type SessionJob } from "@/lib/sessionActions";
 import { readRemoteSessions, readShareSettings, shareNow, writeShareSettings } from "@/lib/sessionShare";
 import { buildInfo, compareToOrigin, diskBuild, originInfo, readUpdateStatus, updateBlockers, type BuildInfo } from "@/lib/selfUpdate";
+import { damageForSummary } from "@/lib/buildRepair";
 import { addUpdateWait, cancelUpdateWait, listUpdateWaits } from "@/lib/updateWaits";
 
 export const dynamic = "force-dynamic";
@@ -46,12 +47,14 @@ async function view(fetch = false) {
     via?: "lan" | "vault";
     publishedAt?: number;
     build?: BuildInfo;
+    /** rule 127 */
+    buildDamaged?: { since: number; note?: string };
     selfUpdate?: number;
     updatesAllowed?: boolean;
     acceptsReplies?: string;
     /** when it was last heard from (an offline machine says how long ago) */
     lastSeen?: number;
-  }[] = [{ host: me, label: st?.config.enabled ? st.config.label || me : me, self: true, online: true, build: self ?? undefined, selfUpdate: 1, updatesAllowed: settings.remoteUpdates }];
+  }[] = [{ host: me, label: st?.config.enabled ? st.config.label || me : me, self: true, online: true, build: self ?? undefined, buildDamaged: damageForSummary(), selfUpdate: 1, updatesAllowed: settings.remoteUpdates }];
   const online = new Map((st?.nodes ?? []).map((n) => [n.host.toLowerCase(), n.online]));
   const seen = new Map((st?.nodes ?? []).map((n) => [n.host.toLowerCase(), n.ts]));
   for (const f of files) {
@@ -63,6 +66,7 @@ async function view(fetch = false) {
       via: f.via === "lan" ? "lan" : "vault",
       publishedAt: f.publishedAt,
       build: f.build,
+      buildDamaged: f.buildDamaged,
       selfUpdate: f.selfUpdate,
       updatesAllowed: f.updatesAllowed,
       acceptsReplies: f.acceptsReplies ?? "off",

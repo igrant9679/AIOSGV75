@@ -162,3 +162,62 @@ export function liveUpdateText(j: { status: string; reply?: string; via?: string
   if (/^Waiting for /.test(text) && j.startedAt && now - j.startedAt > 10 * 60_000) return { text, slow: `waiting ${mins(now - j.startedAt)} min so far (it gives up after 6 hours)` };
   return { text };
 }
+
+/**
+ * Rule 127: a build left damaged by an update that didn't finish. A build removes its stamp first and writes it last
+ * (rule 90), so a server that serves a stamped build while no stamp is on disk and no update is at work is running
+ * over a half-replaced build folder: every request that needs code it hadn't loaded fails. Sabine-1 sat like that for
+ * eight hours (2026-12-09): its update died in the build, every request answered "in the middle of updating", and the
+ * fix was already on GitHub. Pure: scripts/test-versions.mjs.
+ */
+/** An update that hasn't reported for this long is dead (the same limit the requester uses, UPDATE_STALL_MS). */
+export const UPDATE_DEAD_MS = 45 * 60_000;
+/** How long the damage must last before the machine repairs itself (a build by hand takes a few minutes). */
+export const DAMAGE_REPAIR_AFTER_MS = 10 * 60_000;
+/** Repair tries per GitHub commit, and the wait between them: a build that fails on a commit fails again. */
+export const REPAIR_TRIES_PER_COMMIT = 2;
+export const REPAIR_RETRY_MS = 6 * 60 * 60_000;
+
+/** Is an update script at work here (its report says running and is fresh)? */
+export const updateAtWork = (status: { state?: string; at?: number } | null | undefined, now: number): boolean =>
+  status?.state === "running" && typeof status.at === "number" && now - status.at < UPDATE_DEAD_MS;
+
+/** Is the build this server runs over damaged? */
+export function buildDamaged(s: { serving?: string; disk?: string | null; status?: { state?: string; at?: number } | null; now: number }): boolean {
+  if (!s.serving || s.disk) return false;
+  return !updateAtWork(s.status, s.now);
+}
+
+export interface BuildRepair {
+  /** first seen damaged */
+  since: number;
+  /** the GitHub commit the last repair tried, how many times, and when */
+  commit?: string;
+  tries?: number;
+  lastAt?: number;
+}
+
+/** Start a repair update now, or why not. */
+export function repairStep(
+  r: BuildRepair | null,
+  s: { now: number; origin?: string; allowed: boolean; updating: boolean },
+): { do: "leave" | "start"; why: string } {
+  if (!r) return { do: "leave", why: "" };
+  if (s.updating) return { do: "leave", why: "An update is under way." };
+  if (!s.allowed) return { do: "leave", why: "Updates from other machines are off here, so it doesn't repair itself: press Update." };
+  if (!s.origin) return { do: "leave", why: "GitHub's newest version isn't known here yet." };
+  if (s.now - r.since < DAMAGE_REPAIR_AFTER_MS) return { do: "leave", why: "It repairs itself if this lasts 10 minutes." };
+  if (r.commit === s.origin) {
+    if ((r.tries ?? 0) >= REPAIR_TRIES_PER_COMMIT) return { do: "leave", why: `Repairing on ${s.origin.slice(0, 7)} failed ${r.tries} times: it tries again when GitHub has a newer version.` };
+    if (r.lastAt && s.now - r.lastAt < REPAIR_RETRY_MS) return { do: "leave", why: `The repair on ${s.origin.slice(0, 7)} didn't work: it tries once more ${Math.round((REPAIR_RETRY_MS - (s.now - r.lastAt)) / 3_600_000) || 1} h from the last try, or sooner if GitHub has a newer version.` };
+  }
+  return { do: "start", why: "" };
+}
+
+/** The damage another machine reports in its summary: only what fits is kept. */
+export function cleanDamage(d: unknown): { since: number; note?: string } | undefined {
+  const x = d as { since?: unknown; note?: unknown } | null;
+  if (!x || typeof x.since !== "number" || !Number.isFinite(x.since)) return undefined;
+  const note = text(x.note, 200);
+  return { since: x.since, ...(note ? { note } : {}) };
+}

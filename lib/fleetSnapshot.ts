@@ -138,6 +138,8 @@ export async function buildSnapshot(opts: { peers?: boolean } = {}): Promise<Any
       lan: n.lanAddrs?.length ? "yes" : "no",
       load: n.load ? { cpu: n.load.cpu, memUsed: n.load.memUsed, commitUsed: n.load.commitUsed, memTotalGb: n.load.memTotalGb } : null,
       version: s?.build?.short ?? null,
+      // rule 127: its build was left incomplete by an update that didn't finish (it repairs itself)
+      buildDamagedSince: s?.buildDamaged ? new Date(s.buildDamaged.since).toISOString() : undefined,
       allowsFromOtherMachines: s?.acceptsReplies ?? null,
       health: health[n.host] ?? [],
       subscriptions: (s?.subscriptions ?? []).map((m: Any) => ({ tool: m.tool, plan: m.plan, account: m.account, accountLabel: m.accountLabel, status: m.status, usedPercent: m.usedPercent, resetsAt: m.resetsAt ? new Date(m.resetsAt).toISOString() : undefined, note: m.note })),

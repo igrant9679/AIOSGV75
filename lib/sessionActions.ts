@@ -2016,6 +2016,7 @@ export async function sessionJobsTick(minAgeMs = 10_000): Promise<void> {
     await updateJobsTick().catch((e: Error) => console.error(`[mission-control] update: ${e.message}`));
     // "Update when it's back on" (rule 88): one instance sends, so a machine isn't asked twice (rule 1)
     if (isSchedulerInstance()) await import("./updateWaits").then((m) => m.updateWaitsTick()).catch((e: Error) => console.error(`[mission-control] update waits: ${e.message}`));
+    if (isSchedulerInstance()) await import("./buildRepair").then((m) => m.buildRepairTick()).catch((e: Error) => console.error(`[mission-control] build repair: ${e.message}`));
     await pump(minAgeMs);
   } finally {
     ticking = false;

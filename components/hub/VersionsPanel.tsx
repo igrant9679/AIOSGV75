@@ -39,6 +39,8 @@ interface Machine {
   online: boolean;
   via?: "lan" | "vault";
   build?: Build;
+  /** rule 127: its build was left incomplete by an update that didn't finish */
+  buildDamaged?: { since: number; note?: string };
   selfUpdate?: number;
   updatesAllowed?: boolean;
   acceptsReplies?: string;
@@ -66,6 +68,13 @@ function standing(m: Machine, product: string): { text: string; accent: Accent; 
   }
   if (!m.self && m.acceptsReplies === "off") return { text: "takes no requests from other machines", accent: "amber", canUpdate: false, why: "Its Replies from my other machines setting is Off." };
   if (!m.self && m.updatesAllowed === false) return { text: "updates from other machines are off there", accent: "amber", canUpdate: false, why: "Its Updates from my other machines setting is off." };
+  if (m.buildDamaged)
+    return {
+      text: `build left incomplete ${ago(m.buildDamaged.since)} ago by an update that didn't finish: it repairs itself${m.buildDamaged.note ? ` (${m.buildDamaged.note})` : ""}, or press Update`,
+      accent: "rose",
+      canUpdate: true,
+      why: "Pages and requests that need code it hadn't loaded fail there until it is rebuilt. An update rebuilds it.",
+    };
   if (!m.build) return { text: "version unknown (built before versions were recorded)", accent: "amber", canUpdate: true };
   if (!m.compare) return { text: `${m.build.short} — not on GitHub's ${m.build.branch || "branch"} (local commits?)`, accent: "violet", canUpdate: true };
   if (m.compare.behind === 0 && m.compare.ahead === 0) return { text: "up to date", accent: "lime", canUpdate: true };
