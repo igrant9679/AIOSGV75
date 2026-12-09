@@ -96,10 +96,12 @@ async function view(fetch = false) {
   const ro = readRollout();
   const roShown = ro && ro.state !== "cancelled" && (ro.state !== "done" || now - ro.at < 86_400_000) ? ro : null;
   const memOf = new Map((st?.nodes ?? []).map((n) => [n.host.toLowerCase(), n.load?.memTotalGb]));
+  // a build it is visibly running (its heartbeat's busiest programs): an older version can mark a live build failed
+  const buildingOf = new Set((st?.nodes ?? []).filter((n) => (n.load?.cpuTop ?? []).some((p) => p.name === "Daedalus build")).map((n) => n.host.toLowerCase()));
   return {
     product: productName(),
     origin,
-    machines: machines.map((m) => ({ ...m, memGb: memOf.get(m.host.toLowerCase()) ?? undefined })),
+    machines: machines.map((m) => ({ ...m, memGb: memOf.get(m.host.toLowerCase()) ?? undefined, building: buildingOf.has(m.host.toLowerCase()) || undefined })),
     rollout: roShown ? { state: roShown.state, commit: roShown.commit, text: rolloutText(roShown, roShown.state === "done" ? await rolloutFailures(roShown) : []), test: roShown.test?.host, rest: roShown.rest.map((m) => m.host) } : null,
     self: {
       host: me,
@@ -177,7 +179,7 @@ export async function POST(req: Request) {
       const v = await view(true);
       if (!v.origin?.commit) return Response.json({ error: "GitHub's newest version isn't known here yet: press Check GitHub." }, { status: 400 });
       const me = v.machines.find((x) => x.self);
-      const machines = v.machines.map((m) => ({ ...m, commit: m.build?.commit, updating: Boolean(m.job && ["queued", "sent", "running"].includes(m.job.status)) || Boolean(m.waiting) }));
+      const machines = v.machines.map((m) => ({ ...m, commit: m.build?.commit, updating: Boolean(m.job && ["queued", "sent", "running"].includes(m.job.status)) || Boolean(m.waiting) || Boolean(m.building) }));
       const r = await startRollout(machines, v.origin.commit, me?.label ?? os.hostname());
       return Response.json({ sent: r.sent, ...(await view()) });
     }

@@ -1891,6 +1891,9 @@ pm: it works in Claude Code's
     their version and Versions says why, with rollout-continue (send anyway) and rollout-cancel. Every update is an
     ordinary update job, so every update rule still applies. A single row's Update is unchanged. The commit a rollout
     is "of" is GitHub's when it began; one started while another is testing or sending is refused.
+    A machine whose heartbeat shows "Daedalus build" among its busiest programs counts as updating and is left out:
+    an older version marked Sabine-1's live 50-minute build failed, and the first rollout of e69462c listed it for a
+    second update beside the running one (taken out by hand, 2026-12-09).
 
 ## Dev cycle (production server auto-starts at login)
 
