@@ -1837,6 +1837,13 @@ pm: it works in Claude Code's
     goes and the new parts move in, the stamp removed first and placed last, so a cut-off swap never reads as the new
     build. Anything else: ok:false and the script builds here as before (and still rolls back on a failed build). The
     first update that brings this still builds (old script, old server); the one after takes.
+    Its first real chance failed silently (Idris-2, 2026-12-09 09:18, a3c23bb served by Raider18, Legion7 and Area51):
+    no "take" step, a 25-minute local build. Take-Build probed the server through /api/system with a 10-second limit
+    (12 s measured on Idris-2 at 99% CPU) and every way out wrote only to data/update.log. Now it asks /api/build-take
+    itself, three times with 60 s each, and every reason it builds here after all goes into the steps (`Note`), so
+    Fleet -> Versions shows it. And GET /api/build?log=1 returns the last 150 lines of data/update.log (colour codes off,
+    `redactSecrets`), so a machine's update log is readable from any other: POST /api/talos {op:"get",
+    path:"/api/build?log=1", host}. Every "its log is data/update.log on that machine" can now be followed up.
 125. **The build cache is cleared when it passes 6 GB.** Rule 110's Turbopack cache only grows: on Raider18 it reached
     24 GB (410 files) in a day and a half of updates (2026-12-07/08), and by then it made builds slower than none at all,
     measured on the same commit: compile 2.3 min with the 24 GB cache, 70 s from nothing, 5 s on the fresh 1.8 GB cache it

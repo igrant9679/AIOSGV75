@@ -156,22 +156,37 @@ function Set-Quiet([bool]$on) {
 # the new commit (the running server fetches, checks and puts it in place: POST /api/build-take) and builds only when
 # none can give it. Anything but ok with a matching stamp afterwards means: build here as before. MC_PEER_BUILD=0 in
 # the server's environment turns it off; MC_PEER_BUILD=1 turns it on for a big machine.
+# A line in the update's steps (shown in Fleet -> Versions) without changing the step: why it does what it does.
+function Note([string]$text) {
+  $status.steps = @($status.steps) + ("{0} {1}" -f (Get-Date -Format 'HH:mm:ss'), $text)
+  Save
+  Log $text
+}
+
 function Take-Build([string]$commit) {
   if ($env:MC_PEER_BUILD -eq '0') { return $false }
-  if (-not (Test-Up)) { Log "the server isn't answering, so the build can't be taken from another machine"; return $false }
   $uri = "http://127.0.0.1:$Port/api/build-take"
-  try {
-    $c = Invoke-RestMethod -Method Post -Uri $uri -ContentType 'application/json' -TimeoutSec 30 -Body (@{ commit = $commit; jobId = $JobId; check = $true } | ConvertTo-Json -Compress)
-  } catch { Log ("this server can't take builds yet: {0}" -f $_.Exception.Message); return $false }
+  # Ask the server itself, three times, a minute each. It used to be probed first through /api/system with a
+  # 10-second limit, which took 12 s on Idris-2 at 99% CPU, so it built for itself for 25 minutes with a build
+  # ready on the LAN, and why was written only to this log (2026-12-09).
+  $c = $null; $err = ''
+  for ($i = 1; $i -le 3 -and -not $c; $i++) {
+    try {
+      $c = Invoke-RestMethod -Method Post -Uri $uri -ContentType 'application/json' -TimeoutSec 60 -Body (@{ commit = $commit; jobId = $JobId; check = $true } | ConvertTo-Json -Compress)
+    } catch {
+      $err = $_.Exception.Message
+      if ($i -lt 3) { Start-Sleep -Seconds 10 }
+    }
+  }
+  if (-not $c) { Note ("Building here: the server didn't answer the build hand-over check ({0})" -f $err); return $false }
   if (-not $c.take) { Log ("take: {0}" -f $c.said); return $false }
   Step 'take' ("Looking for a machine that has built {0} ({1})" -f $commit.Substring(0, 7), $c.said)
   try {
     $r = Invoke-RestMethod -Method Post -Uri $uri -ContentType 'application/json' -TimeoutSec 1800 -Body (@{ commit = $commit; jobId = $JobId } | ConvertTo-Json -Compress)
-  } catch { Log ("taking the build failed: {0}" -f $_.Exception.Message); return $false }
+  } catch { Note ("Building here: taking the build failed ({0})" -f $_.Exception.Message); return $false }
   Log ("take: {0}" -f $r.said)
   if ($r.ok -and (BuiltCommit) -eq $commit) { Step 'took' $r.said; return $true }
-  $status.steps = @($status.steps) + ("{0} {1}" -f (Get-Date -Format 'HH:mm:ss'), $r.said)
-  Save
+  Note $r.said
   return $false
 }
 
