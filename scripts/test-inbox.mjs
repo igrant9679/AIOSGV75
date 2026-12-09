@@ -130,7 +130,10 @@ assert.notDeepEqual(encryptPush(text, ua.getPublicKey().toString("base64url"), a
   assert.equal(ids([J("a"), J("b", { createdAt: 2000 }), J("c", { createdAt: 3000, status: "done" })]), "a,b", "a later update that worked settles the earlier failures");
   assert.equal(ids([J("a", { createdAt: 5000 }), J("c", { createdAt: 3000, status: "done" })]), "", "a failure AFTER the last success still stands");
   assert.equal(ids([J("a"), J("c", { createdAt: 3000, status: "done", host: "SABINE" })]), "", "another machine's update settles nothing here");
-  assert.equal(ids([J("a"), J("c", { createdAt: 3000, status: "running" })]), "", "an update still running hasn't worked yet");
+  assert.equal(ids([J("a"), J("c", { createdAt: 3000, status: "running" })]), "a", "a newer update on its way stands for the failed one (if it fails, it shows itself)");
+  assert.equal(ids([J("a"), J("c", { createdAt: 3000, status: "sent" })]), "a", "sent counts as on its way");
+  assert.equal(ids([J("a", { createdAt: 5000 }), J("c", { createdAt: 3000, status: "running" })]), "", "an OLDER one still running doesn't");
+  assert.equal(ids([J("a"), J("c", { createdAt: 3000, status: "queued", host: "SABINE" })]), "", "nor one for another machine");
   assert.equal(ids([J("a", { status: "expired" }), J("c", { createdAt: 3000, status: "done" })]), "a", "an unanswered one counts as a failure too");
   const C = (id, x) => ({ id, mode: "check", status: "error", exitCode: 1, host: "RAIDER", cwd: "C:" + String.fromCharCode(92) + "Projects" + String.fromCharCode(92) + "App", check: "test", createdAt: 1000, ...x });
   assert.equal(ids([C("f"), C("p", { status: "done", exitCode: 0, createdAt: 2000, cwd: "c:/projects/app".split("/").join(String.fromCharCode(92)) + String.fromCharCode(92) })]), "f", "the same check passing later in the same folder, however the path is spelled");

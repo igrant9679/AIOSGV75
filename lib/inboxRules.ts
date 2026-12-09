@@ -156,7 +156,10 @@ export function supersededFailures(jobs: SettledJob[], builtAt: Record<string, n
         (f.mode === "update" ||
           (f.mode === "setup" ? !!f.setupAction && j.setupAction === f.setupAction && j.setupTarget === f.setupTarget : j.check === f.check && samePlace(j.cwd, f.cwd))),
     );
-    if (later) out.add(f.id);
+    // a newer update to the same machine already on its way stands for this one: if it fails too, it shows itself
+    // (2026-12-08: Idris-2's "No answer came back; a new update was sent." sat under Didn't finish while the new one waited)
+    const inFlight = f.mode === "update" && jobs.some((j) => j.id !== f.id && j.mode === "update" && j.host === f.host && (j.status === "sent" || j.status === "queued" || j.status === "running") && typeof j.createdAt === "number" && j.createdAt > f.createdAt!);
+    if (later || inFlight) out.add(f.id);
   }
   return out;
 }
