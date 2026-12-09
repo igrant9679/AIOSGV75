@@ -64,6 +64,8 @@ export interface QuietEntry {
   since: number;
   alertedAt: number;
   alertedBy?: string;
+  /** rule 131: seen back at, while its "is back" waits (5 min at most) for its own account of why it was gone */
+  backSeenAt?: number;
 }
 export type QuietState = Record<string, QuietEntry>;
 
@@ -161,8 +163,12 @@ export function quietText(nodes: QuietNode[], facts: Record<string, QuietFacts>,
   return { title: sorted.length === 1 ? `${name(sorted[0])} went quiet` : `${sorted.length} machines went quiet`, body: parts.join("\n") };
 }
 
-export function backText(items: QuietStep["back"]): { title: string; body: string } {
+/** rule 131: `why` (host → a sentence from its own System log, lib/restartRules.ts explainGap) says why it was gone. */
+export function backText(items: QuietStep["back"], why: Record<string, string> = {}): { title: string; body: string } {
   const name = (n: QuietNode) => n.label || n.host;
-  if (items.length === 1) return { title: `${name(items[0].node)} is back`, body: `Checking in again after ${items[0].minutes} min quiet.` };
-  return { title: `${items.length} machines are back`, body: items.map((b) => `${name(b.node)} (quiet ${b.minutes} min)`).join(", ") + "." };
+  if (items.length === 1) {
+    const w = why[items[0].node.host];
+    return { title: `${name(items[0].node)} is back`, body: `Checking in again after ${items[0].minutes} min quiet.${w ? ` ${w}` : ""}` };
+  }
+  return { title: `${items.length} machines are back`, body: items.map((b) => `${name(b.node)} (quiet ${b.minutes} min)${why[b.node.host] ? `: ${why[b.node.host].replace(/^It /, "it ").replace(/.$/, "")}` : ""}`).join("; ") + "." };
 }

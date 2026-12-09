@@ -506,6 +506,29 @@ async function checkWake(): Promise<HealthCheck | null> {
 }
 
 /**
+ * Restarts, shutdowns, crashes and sleep in the last week, from this machine's own System log (rule 131). Warns on a
+ * crash or a stop without shutting down (a power cut, a freeze); planned restarts and sleep are only reported.
+ */
+async function checkRestarts(): Promise<HealthCheck | null> {
+  if (process.platform !== "win32") return null;
+  const { readPowerInfo, refreshPowerInfo } = await import("./restarts");
+  const p = readPowerInfo() ?? (await refreshPowerInfo());
+  const { powerSummary } = await import("./restartRules");
+  const s = powerSummary(p);
+  if (!s) return null;
+  return {
+    id: "restarts",
+    label: "Restarts and sleep",
+    impact: "While it is restarting, asleep or stopped, this machine's work waits and the others see it as off.",
+    level: s.level,
+    detail: s.text,
+    ...(s.level === "warn"
+      ? { fix: "A stop without shutting down is a power cut, a freeze that needed the power button, or a crash. Several in a week: check the power supply or UPS, Windows Update's history and Reliability Monitor (perfmon /rel) on this machine." }
+      : {}),
+  };
+}
+
+/**
  * This PC's clock against the internet's. Heartbeats carry the writer's time, so a clock a few minutes off makes
  * a running machine look off to the others, and the machine itself only sees the OTHERS as wrong (CommunityForce's
  * WIN-06, 2026-11-30). References: the Date header of Windows' own connectivity check and Google's.
@@ -1015,6 +1038,7 @@ export function runHealthChecks(opts: { fresh?: boolean } = {}): Promise<HealthR
       timed("lan", "LAN link", checkLan),
       timed("clock", "Clock", checkClock),
       timed("wake", "Wake from Daedalus, power cuts", checkWake),
+      timed("restarts", "Restarts and sleep", checkRestarts),
       timed("hook", "Session alerts hook", checkHook),
       timed("vault-sync", "OneDrive sync (the shared brain)", checkVaultSync),
       timed("claude-load", "Claude sessions", checkClaudeLoad),

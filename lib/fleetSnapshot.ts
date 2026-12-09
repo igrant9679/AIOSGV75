@@ -2,6 +2,7 @@ import os from "os";
 import fs from "fs";
 import path from "path";
 import { quietLine } from "./cpuRules";
+import { cleanPower, downText } from "./restartRules";
 
 /**
  * One picture of the whole fleet for Talos (lib/talos.ts) and the digest (lib/talosNotify.ts): machines,
@@ -135,6 +136,12 @@ export async function buildSnapshot(opts: { peers?: boolean } = {}): Promise<Any
       lastSeenMinutesAgo: n.ts ? Math.round((Date.now() - n.ts) / 60000) : null,
       // rule 123: why it went quiet, from its last shared report
       whyOffline: n.online ? undefined : quietLine(n.load),
+      // rule 131: its last restart / shutdown / crash / sleep, from its own System log ("why did X go quiet?")
+      ...(() => {
+        const p = cleanPower(n.power);
+        const last = p?.downs[p.downs.length - 1];
+        return p ? { runningSince: p.bootAt ? new Date(p.bootAt).toISOString() : undefined, lastDown: last ? `${downText(last)}.` : "none in two weeks", powerReadMinutesAgo: Math.round((Date.now() - p.readAt) / 60000) } : {};
+      })(),
       lan: n.lanAddrs?.length ? "yes" : "no",
       load: n.load ? { cpu: n.load.cpu, memUsed: n.load.memUsed, commitUsed: n.load.commitUsed, memTotalGb: n.load.memTotalGb } : null,
       version: s?.build?.short ?? null,

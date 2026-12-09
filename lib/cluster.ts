@@ -7,6 +7,8 @@ import { vaultInfo, vaultAvailable } from "./vault";
 import { lanAddresses, PEER_PORT } from "./netAddrs";
 import { readWakeInfo } from "./wake";
 import type { WakeInfo } from "./wakeRules";
+import { readPowerInfo } from "./restarts";
+import type { PowerInfo } from "./restartRules";
 import { sweepConflictCopies } from "./conflictCopies";
 import { readLoad, type MachineLoad } from "./machineLoad";
 import { renamedHosts, RENAMED_GAP_MS } from "./vaultSyncRules";
@@ -69,6 +71,8 @@ interface NodeInfo {
   viaFront?: boolean;
   /** its network cards and the settings that decide whether it can be woken (lib/wake.ts, rule 94); cleaned on use */
   wake?: WakeInfo;
+  /** rule 131: its restarts, shutdowns, crashes and sleep from its own System log (lib/restarts.ts); cleaned on use */
+  power?: PowerInfo;
 }
 
 /**
@@ -392,6 +396,8 @@ function heartbeatOf(cfg: ClusterConfig, isMaster: boolean, mine = instanceId())
     load: readLoad() ?? undefined,
     // its network cards and wake settings, so the others can wake it once it is off (rule 94)
     wake: readWakeInfo() ?? undefined,
+    // why it was gone, when it comes back (rule 131)
+    power: readPowerInfo(),
   };
 }
 

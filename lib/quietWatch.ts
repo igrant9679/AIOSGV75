@@ -4,6 +4,9 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { backText, quietStep, quietText, type QuietFacts, type QuietNode, type QuietState } from "./quietRules";
+import { cleanPower, explainGap, type PowerInfo } from "./restartRules";
+
+const BACK_WAIT_MS = 5 * 60_000;
 
 /**
  * Rule 100: tell the owner when a watched machine goes quiet (the master, the backup, or one that was struggling
@@ -27,8 +30,9 @@ async function readState(file: string): Promise<QuietState | null> {
     const raw = JSON.parse(await fsp.readFile(file, "utf8")) as unknown;
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
     const out: QuietState = {};
-    for (const [host, v] of Object.entries(raw as Record<string, { since?: unknown; alertedAt?: unknown; alertedBy?: unknown }>))
-      if (typeof v?.since === "number" && typeof v.alertedAt === "number") out[host] = { since: v.since, alertedAt: v.alertedAt, alertedBy: typeof v.alertedBy === "string" ? v.alertedBy : undefined };
+    for (const [host, v] of Object.entries(raw as Record<string, { since?: unknown; alertedAt?: unknown; alertedBy?: unknown; backSeenAt?: unknown }>))
+      if (typeof v?.since === "number" && typeof v.alertedAt === "number")
+        out[host] = { since: v.since, alertedAt: v.alertedAt, alertedBy: typeof v.alertedBy === "string" ? v.alertedBy : undefined, ...(typeof v.backSeenAt === "number" ? { backSeenAt: v.backSeenAt } : {}) };
     return out;
   } catch (e) {
     // missing: nothing said yet; unreadable (mid-sync): say nothing this minute rather than repeat ourselves
@@ -90,10 +94,10 @@ async function tell(note: { title: string; body: string }): Promise<string[]> {
   return said;
 }
 
-async function groupNodes(): Promise<{ nodes: QuietNode[]; enabled: boolean; stalled: boolean; master: string | null }> {
+async function groupNodes(): Promise<{ nodes: (QuietNode & { power?: PowerInfo })[]; enabled: boolean; stalled: boolean; master: string | null }> {
   const c = await import("./cluster");
   const s = await c.clusterStatus();
-  const nodes = (s.nodes as (QuietNode & { host: string })[]).map((n) => ({ host: n.host, label: n.label, online: n.online, self: n.self, role: n.role, isMaster: s.master === n.host, ts: n.ts, load: n.load }));
+  const nodes = (s.nodes as (QuietNode & { host: string; power?: unknown })[]).map((n) => ({ host: n.host, label: n.label, online: n.online, self: n.self, role: n.role, isMaster: s.master === n.host, ts: n.ts, load: n.load, power: cleanPower(n.power) }));
   return { nodes, enabled: s.config.enabled, stalled: !!s.selfSyncStalled, master: s.master };
 }
 
@@ -111,7 +115,25 @@ export async function quietWatchTick(): Promise<void> {
   const { MEM_WARN } = await import("./runPlacement");
   const now = Date.now();
   const step = quietStep(g.nodes, state, now, MEM_WARN);
-  if (!step.quiet.length && !step.back.length && Object.keys(step.state).length === Object.keys(state).length) return;
+  // rule 131: say why it was gone. Its heartbeat carries its own System log's account; a machine that just came back
+  // may not have read it yet (it reads at start and after a sleep), so its "is back" waits up to BACK_WAIT_MS for it.
+  const why: Record<string, string> = {};
+  step.back = step.back.filter((b) => {
+    const was = state[b.node.host];
+    if (!was) return true;
+    const power = g.nodes.find((n) => n.host === b.node.host)?.power;
+    const gap = explainGap(power, was.since, now, now);
+    if (gap) {
+      why[b.node.host] = gap.text;
+      return true;
+    }
+    const seen = was.backSeenAt ?? now;
+    if (now - seen >= BACK_WAIT_MS) return true; // said without it
+    step.state[b.node.host] = { ...was, backSeenAt: seen };
+    return false;
+  });
+  // contents, not counts: a deferred "is back" (backSeenAt) must be saved, or its wait never ends
+  if (!step.quiet.length && !step.back.length && JSON.stringify(step.state) === JSON.stringify(state)) return;
   const me = os.hostname();
   for (const n of step.quiet) step.state[n.host] = { ...step.state[n.host], alertedBy: me };
   // claim first, so a second announcer (a moment of disagreement about who is on) sees it was said
@@ -123,7 +145,7 @@ export async function quietWatchTick(): Promise<void> {
     const said = await tell(note);
     console.log(`[mission-control] ${note.title}: told ${said.join(", ") || "nobody (no phone or Telegram set up)"}`);
   }
-  if (step.back.length) await tell(backText(step.back));
+  if (step.back.length) await tell(backText(step.back, why));
 }
 
 // ─── for the Board ───

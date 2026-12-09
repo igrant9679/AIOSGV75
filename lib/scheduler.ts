@@ -125,6 +125,9 @@ export function startScheduler(): void {
   setInterval(() => void import("./masterWatch").then((m) => m.pruneSlots()).catch(() => {}), 24 * 60 * 60_000);
   // rule 100: a watched machine (master, backup, or struggling when last heard) silent 15 minutes: tell the owner
   setInterval(() => void import("./quietWatch").then((m) => m.quietWatchTick()).catch((e: Error) => console.error(`[mission-control] quiet watch: ${e.message}`)), 60_000);
+  // rule 131: this machine's restarts, shutdowns, crashes and sleep from its System log, carried by the heartbeat
+  setTimeout(() => void import("./restarts").then((m) => m.powerTick()).catch(() => {}), 3_000);
+  setInterval(() => void import("./restarts").then((m) => m.powerTick()).catch(() => {}), 60_000);
   setTimeout(() => void import("./wake").then((m) => m.wakeTick()).catch(() => {}), 45_000);
   setInterval(() => void import("./wake").then((m) => m.wakeTick()).catch(() => {}), 5 * 60_000);
   setInterval(() => void import("./wake").then((m) => m.wakeRequestTick()).catch(() => {}), 60_000);

@@ -73,6 +73,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `closeIdle.ts` + `claudeLoadRules.ts` (a machine slowed by Claude sessions: the Board's "Close the idle sessions", the owner's tap; rules 98, 118),
   `buildShare.ts` + `buildShareRules.ts` (rule 124: small machines take the finished build from a big one),
   `rollout.ts` + `rolloutRules.ts` (rule 128: Update all as a staged rollout, the biggest machine first),
+  `restarts.ts` + `restartRules.ts` (rule 131: why a machine was gone: restarts, crashes, sleep from its System log),
   `lightMode.ts` (rule 130: a small machine's optional background work off),
   `buildRepair.ts` (rule 127: a build left incomplete by an update that died is noticed, said, and repaired by the machine itself),
   `selfUpdate.ts` (Fleet -> Versions: build stamp, how far each machine is behind
@@ -1922,6 +1923,22 @@ pm: it works in Claude Code's
     still written by sharing, so notes catch up after). NOT gated: heartbeats, jobs, updates, Health, backups, the master's
     duties, model memory guard. The setup summary's `light` (boolean) is the capability (rule 25): Fleet → Setup shows the
     switch only for a machine that sends it. A new optional background duty should check `lightMode()` too.
+131. **A machine that comes back says why it was gone, from its own System log.** Idris-2 and Sabine-1 both went silent at
+    09:58 on 2026-12-09; Idris-2 had restarted, found only by asking its uptime by hand, and nothing said why.
+    lib/restarts.ts reads THIS machine's System log (no administrator; each source filtered by its own provider name,
+    because event id 1 alone is a dozen sources; ~1.3 s): User32 1074 (a planned restart / power off: the program, the
+    reason, the user, by field position, never the localized message), Kernel-General 12 / 13 (start / clean stop),
+    Kernel-Power 41 (at the next start after a stop without shutting down: field 0 the stop code, field 6 the power
+    button), WER 1001 (a crash's stop code), Kernel-Power 42 + Power-Troubleshooter 1 (sleep / wake), plus
+    LastBootUpTime. `downsFrom` (lib/restartRules.ts, pure, scripts/test-restarts.mjs) turns them into downs: restart,
+    shutdown, unexpected (no 13 before a 12), crash, sleep. Written to data/power-info.json at start, every 10 minutes (30
+    in light mode) and at once after a late minute tick (the machine slept); the heartbeat carries it as `power`
+    (`cleanPower` on use). Uses: the quiet watch's "is back" (rule 100) adds `explainGap`: the down inside the silence,
+    or, when the machine's own read came after the silence began and found none, "Windows kept running" (its network
+    or Daedalus stopped answering); a machine that just came back may not have read yet, so its "is back" waits up to
+    5 minutes (`backSeenAt` in vault Cluster/quiet.json; the save check compares contents, or that wait never ends).
+    Health "Restarts and sleep" (warn on a crash or a stop without shutting down in 7 days). The Hub snapshot's machines
+    carry `lastDown` and `runningSince`. Windows Update is named from its programs (TrustedInstaller, MoUsoCoreWorker…).
 
 ## Dev cycle (production server auto-starts at login)
 

@@ -78,4 +78,9 @@ console.log("ok - what the owner is told");
 
 assert.deepEqual(backText([{ node: idris2, minutes: 55 }]), { title: "Idris-2-16gb is back", body: "Checking in again after 55 min quiet." });
 assert.equal(backText([{ node: idris2, minutes: 5 }, { node: legion, minutes: 9 }]).title, "2 machines are back");
+// rule 131: why it was gone, from its own System log
+const why = { [idris2.host]: "It restarted at 9:58 AM (Windows Update)." };
+assert.equal(backText([{ node: idris2, minutes: 15 }], why).body, "Checking in again after 15 min quiet. It restarted at 9:58 AM (Windows Update).");
+assert.equal(backText([{ node: idris2, minutes: 15 }, { node: legion, minutes: 9 }], why).body, "Idris-2-16gb (quiet 15 min): it restarted at 9:58 AM (Windows Update); " + (legion.label || legion.host) + " (quiet 9 min).");
+console.log("ok - why it was gone, when it is back");
 console.log("all passed");
