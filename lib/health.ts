@@ -1,5 +1,6 @@
 import { unloadText } from "./modelMemoryRules";
 import { claudeLoad } from "./claudeLoadRules";
+import { cpuVerdict } from "./cpuRules";
 import { linkVerdict } from "./netLinkRules";
 import { spawn } from "child_process";
 import fs from "fs";
@@ -750,6 +751,14 @@ async function checkClaudeLoad(): Promise<HealthCheck | null> {
   return { id: "claude-load", label: "Claude sessions", impact: "Every open Claude session keeps a process and its MCP servers running; too many slow the whole machine down.", ...v };
 }
 
+/** Rule 122: what is using the processor, and a warning after 10 minutes at 90% or more. */
+function checkCpu(): HealthCheck | null {
+  const l = readLoad();
+  const v = l ? cpuVerdict(l, Date.now()) : null;
+  if (!v) return null;
+  return { id: "cpu", label: "Processor", impact: "While the processor is full, updates take far longer, Health and questions to this machine time out, and it can look switched off to the others.", ...v };
+}
+
 /** Cable or Wi-Fi, and whether the Wi-Fi is steady (rule 101): a machine that drops off can't be reached or updated. */
 function checkNetLink(): HealthCheck | null {
   const v = linkVerdict(readLoad()?.link);
@@ -1014,6 +1023,8 @@ export function runHealthChecks(opts: { fresh?: boolean } = {}): Promise<HealthR
     ]);
     const checks = results.flat().filter((c): c is HealthCheck => Boolean(c));
     checks.push(checkMemory());
+    const cpu = checkCpu();
+    if (cpu) checks.push(cpu);
     const link = checkNetLink();
     if (link) checks.push(link);
     checks.push(checkFleetPause());

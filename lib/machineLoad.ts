@@ -4,6 +4,7 @@ import os from "os";
 import path from "path";
 import { parseNetsh, type NetLink } from "./netLinkRules";
 import { idleOf, isClaudeDesktop, type IdleClaude } from "./claudeLoadRules";
+import { busySince, cpuShares, type CpuShare, type ProcCpu } from "./cpuRules";
 
 /**
  * How loaded this machine is: CPU, memory, the Windows commit charge, GPU, and the processes
@@ -45,6 +46,21 @@ export interface MachineLoad {
   link?: NetLink;
   /** open Claude sessions idle 2 h+, oldest first (rule 118): the Board offers to close them when the machine is strained */
   idleClaude?: IdleClaude[];
+  /** what used the processor since the previous sample, % of the machine (rule 122, Windows) */
+  cpuTop?: CpuShare[];
+  /** since when the processor has been at 90% or more (rule 122) */
+  busySince?: number;
+}
+
+// rule 122: Get-Process is quick where WMI is slow; processor seconds and private bytes per process
+const PS_QUICK = "Get-Process | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.Id, $_.ProcessName, [double]$_.CPU, [double]$_.PrivateMemorySize64 }";
+
+function parseQuick(out: string): (ProcCpu & { bytes: number })[] {
+  return out
+    .split(/\r?\n/)
+    .map((l) => l.trim().split("|"))
+    .filter((x) => x.length === 4 && /^\d+$/.test(x[0]))
+    .map((x) => ({ pid: Number(x[0]), name: x[1], cpu: Number(x[2]) || 0, bytes: Number(x[3]) || 0 }));
 }
 
 /**
@@ -263,22 +279,35 @@ export async function sampleLoad(): Promise<MachineLoad> {
       // Win32_OperatingSystem.FreeVirtualMemorySize came back EMPTY on Raider18 (read as 0 = "100%
       // full" while the real figure was 80%); the perf class is the counter itself, not localized.
       "$m = Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory; " +
-      "$p = Get-CimInstance Win32_Process | Sort-Object PrivatePageCount -Descending | Select-Object -First 60 | ForEach-Object { @{ n = [string]$_.Name; c = [string]$_.CommandLine; b = [double]$_.PrivatePageCount } }; " +
+      "$p = Get-CimInstance Win32_Process | Sort-Object PrivatePageCount -Descending | Select-Object -First 60 | ForEach-Object { @{ i = [int]$_.ProcessId; n = [string]$_.Name; c = [string]$_.CommandLine; b = [double]$_.PrivatePageCount } }; " +
       "@{ limit = [double]$m.CommitLimit; used = [double]$m.CommittedBytes; procs = @($p) } | ConvertTo-Json -Depth 4 -Compress";
-    const [out, g, link] = await Promise.all([run("powershell", ["-NoProfile", "-NonInteractive", "-Command", ps], 30_000), gpus(), sampleLink()]);
+    // rule 122: every process's processor time, cheaply (no WMI), so a busy machine can still say what is busy
+    const [out, g, link, quick] = await Promise.all([run("powershell", ["-NoProfile", "-NonInteractive", "-Command", ps], 30_000), gpus(), sampleLink(), run("powershell", ["-NoProfile", "-NonInteractive", "-Command", PS_QUICK], 20_000)]);
     load.link = link;
+    const procs = parseQuick(quick);
+    const cmdOf = new Map<number, string>();
+    const appName = await import("./netSettings").then((m) => m.productName()).catch(() => "Daedalus");
     try {
-      const j = JSON.parse(out) as { limit: number; used: number; procs: { n: string; c: string; b: number }[] };
+      const j = JSON.parse(out) as { limit: number; used: number; procs: { i?: number; n: string; c: string; b: number }[] };
+      for (const p of j.procs ?? []) if (p.i) cmdOf.set(p.i, p.c ?? "");
       // both must be real: a missing value is "unknown", never "full"
       if (j.limit > 0 && j.used > 0 && j.used <= j.limit * 1.05) {
         load.commitUsed = Math.round((100 * j.used) / j.limit);
         load.commitLimitGb = Math.round(j.limit / 1024 ** 3);
       }
-      const appName = await import("./netSettings").then((m) => m.productName()).catch(() => "Daedalus");
       load.top = group((j.procs ?? []).map((p) => ({ name: p.n, cmd: p.c ?? "", bytes: p.b })), appName);
     } catch {
       /* keep the basics */
     }
+    // the WMI query timed out (a busy machine): the biggest processes from the quick read instead
+    if (!load.top.length && procs.length) load.top = group(procs.map((p) => ({ name: `${p.name}.exe`, cmd: "", bytes: p.bytes })), appName);
+    if (procs.length) {
+      const G = globalThis as unknown as { __mcCpuPrev?: { at: number; procs: ProcCpu[] } };
+      const prev = G.__mcCpuPrev;
+      load.cpuTop = cpuShares(prev && load.at - prev.at < 10 * 60_000 ? prev.procs : null, procs, prev ? load.at - prev.at : 0, os.cpus().length || 1, (p) => labelOf(`${p.name}.exe`, cmdOf.get(p.pid) ?? "", appName));
+      G.__mcCpuPrev = { at: load.at, procs: procs.map(({ pid, name, cpu }) => ({ pid, name, cpu })) };
+    }
+    load.busySince = busySince(readLoad(10 * 60_000)?.busySince, load.cpu, load.at);
     load.gpus = g;
   } else {
     const [out, g] = await Promise.all([run("ps", ["-axo", "rss=,comm=,args="], 10_000), gpus()]);

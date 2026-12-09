@@ -73,7 +73,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `closeIdle.ts` + `claudeLoadRules.ts` (a machine slowed by Claude sessions: the Board's "Close the idle sessions", the owner's tap; rules 98, 118),
   `selfUpdate.ts` (Fleet -> Versions: build stamp, how far each machine is behind
   GitHub, wait-until-idle, the detached `scripts/self-update.ps1` / `.sh`),
-  `machineLoad.ts` (CPU / memory / commit / GPU / biggest processes each minute,
+  `machineLoad.ts` + `cpuRules.ts` (CPU and what uses it (rule 122) / memory / commit / GPU / biggest processes each minute,
   carried by the heartbeat; feeds Health, run placement and Run somewhere),
   `fleetPause.ts` (one vault flag that holds every machine's autonomous work),
   `machineSetup.ts` (Fleet -> Setup: each machine's MCP servers, plugins, skills, CLI
@@ -1791,6 +1791,18 @@ pm: it works in Claude Code's
     (no administrator needed; logged to data/server-events.log). The task itself is left as it is (rule 63: no admin
     step for this). What the server starts from then on (jobs, Ollama through `launch`) gets normal too, as from a
     terminal; only an update's install and build run below normal (rule 120).
+122. **Each machine says what is using its processor, and Health warns after 10 minutes at 90%.** Idris-2 sat at 99-100%
+    CPU for hours (2026-12-08): updates to it expired, questions timed out, and nothing could say why, because the load
+    sample listed the biggest processes by MEMORY only, through one slow WMI query (Win32_Process with command lines)
+    that timed out on the busy machine and left the list empty. lib/machineLoad.ts now also runs a quick Get-Process
+    (`PS_QUICK`: pid, name, processor seconds, private bytes; 20 s) beside it. `cpuShares` (lib/cpuRules.ts, pure,
+    scripts/test-cpu.mjs) compares it with the previous reading (kept on globalThis by the scheduler instance; pid AND
+    name, a new process counts its total capped at the interval) and gives `cpuTop`: % of the whole machine per
+    program, labelled like `top` (command lines from the WMI read when it answered: "Daedalus build", "Claude app").
+    `busySince` carries when the processor reached 90%. When WMI times out, `top` is built from the quick read instead,
+    so a busy machine no longer reports an empty list. Health "Processor" (`cpuVerdict`): ok / info with what is using
+    it; warn at 90%+ for 10 minutes, naming it, with a fix that fits (Claude sessions, a build). Windows only; both
+    travel in the heartbeat's load.
 
 ## Dev cycle (production server auto-starts at login)
 
