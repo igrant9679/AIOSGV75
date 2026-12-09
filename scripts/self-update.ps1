@@ -23,6 +23,11 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
+# Rule 126: the server runs with NODE_ENV=production and this script inherits it, and npm install under it leaves out
+# devDependencies. The build needs some of them (@tailwindcss/postcss, typescript), so the first update that changed
+# package.json removed them and both the build and the rollback failed on Area51, WINAI5 and Legion7 (2026-12-09).
+# The build packages are ordinary dependencies now, and installs here also ask for dev packages explicitly.
+Remove-Item Env:NODE_ENV -ErrorAction SilentlyContinue
 # npm and git print UTF-8; read it as such, or the log shows mojibake for every check mark
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 $Repo = Split-Path -Parent $PSScriptRoot
@@ -224,7 +229,7 @@ Set-Quiet $true   # rule 120
 $buildFailed = $false
 if (DepsChanged $old $new) {
   Step 'install' 'Installing packages'
-  if ((Run 'npm.cmd' @('install', '--no-audit', '--no-fund')) -ne 0) { Log "npm install failed" ; $buildFailed = $true }
+  if ((Run 'npm.cmd' @('install', '--include=dev', '--no-audit', '--no-fund')) -ne 0) { Log "npm install failed" ; $buildFailed = $true }
 }
 if (-not $buildFailed -and -not (Take-Build $new)) {
   Step 'build' ("Building {0}" -f $new.Substring(0, 7))
@@ -237,7 +242,7 @@ if ($buildFailed) {
     Step 'rollback' ("Build failed - going back to {0}" -f $old.Substring(0, 7))
     $r = Run 'git.exe' @('reset', '--keep', $old)
     if ($r -eq 0) {
-      if (DepsChanged $new $old) { Run 'npm.cmd' @('install', '--no-audit', '--no-fund') | Out-Null }
+      if (DepsChanged $new $old) { Run 'npm.cmd' @('install', '--include=dev', '--no-audit', '--no-fund') | Out-Null }
       if ((Build) -eq 0) {
         $status.rolledBack = $true
         $status.newHead = $old

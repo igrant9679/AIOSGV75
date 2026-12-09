@@ -1842,6 +1842,15 @@ pm: it works in Claude Code's
     (package.json), so every build is covered, by hand or by an update: over MC_BUILD_CACHE_MAX_GB (default 6) it deletes
     .next/cache/turbopack and says so in the build output; that one build starts fresh. It never fails a build. Machines
     that take their builds (rule 124) don't grow one.
+126. **No devDependencies: every machine builds, so everything the build needs is a dependency.** The update script
+    inherits the server's NODE_ENV=production (`next start` sets it; cleanEnv keeps it), and `npm install` under it
+    leaves out devDependencies. Rule 125's package.json change was the first to make updates run npm install since that
+    mattered: it removed @tailwindcss/postcss and typescript on Area51, WINAI5 and Legion7, and the build AND the rollback
+    failed there ("Cannot find module '@tailwindcss/postcss'"; 2026-12-09, servers left running the old build). Verified
+    in a scratch folder: NODE_ENV=production npm install with the old package.json leaves both out, with the new one
+    installs them. So package.json has no devDependencies (moved into dependencies; the lock has nothing marked dev),
+    which also lets a machine still running an OLD update script repair itself on its next update, and
+    scripts/self-update.ps1 removes NODE_ENV first and installs with --include=dev. Never add a devDependencies section.
 
 ## Dev cycle (production server auto-starts at login)
 
