@@ -179,7 +179,7 @@ export async function POST(req: Request) {
       const v = await view(true);
       if (!v.origin?.commit) return Response.json({ error: "GitHub's newest version isn't known here yet: press Check GitHub." }, { status: 400 });
       const me = v.machines.find((x) => x.self);
-      const machines = v.machines.map((m) => ({ ...m, commit: m.build?.commit, updating: Boolean(m.job && ["queued", "sent", "running"].includes(m.job.status)) || Boolean(m.waiting) || Boolean(m.building) }));
+      const machines = v.machines.map((m) => ({ ...m, commit: m.build?.commit, updating: Boolean(m.job && ["queued", "sent", "running"].includes(m.job.status)) || Boolean(m.waiting && !m.online) || Boolean(m.building) }));
       const r = await startRollout(machines, v.origin.commit, me?.label ?? os.hostname());
       return Response.json({ sent: r.sent, ...(await view()) });
     }
