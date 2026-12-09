@@ -86,6 +86,8 @@ export interface SharedSessionsFile {
   sessionIndex?: number;
   /** passages in its meaning-search index (lib/semanticIndex.ts): machines without one ask it (rule 67) */
   semantic?: number;
+  /** rule 130: this machine is in light mode (its optional background work is off) */
+  light?: boolean;
   /** its projects folder and the projects made in it from Daedalus (rule 79); missing = an older version that can't make one.
    *  `remove` = it can remove and put back a project; `removed` = the names it keeps in its holding folder */
   projects?: { root: string; folders: string[]; remove?: 1; removed?: string[] };
@@ -134,7 +136,7 @@ export interface RemoteMachine {
 }
 
 /** What this machine can do for the others beyond its version: hold messages, and its ACP agents (names only). */
-const capabilityFields = async () => ({ queue: QUEUE, sessionIndex: SESSION_INDEX, semantic: await import("./semanticIndex").then((m) => m.semanticStatus().passages).catch(() => 0), acpAgents: await acpAgentInfos().catch(() => [] as AcpAgentInfo[]), hermesBots: (() => { try { return hermesBots(); } catch { return [] as HermesBot[]; } })(), localModel: await sharedLocalModel().catch(() => undefined), keys: await import("./keyHome").then((m) => m.keyFingerprints()).catch(() => undefined), projects: await import("./projectFolders").then((m) => m.sharedProjects()).catch(() => undefined), permBypass: await import("./permissionBypass").then((m) => m.readBypass()).then((b) => b.level).catch(() => undefined) });
+const capabilityFields = async () => ({ queue: QUEUE, sessionIndex: SESSION_INDEX, semantic: await import("./lightMode").then((l) => (l.lightMode() ? 0 : import("./semanticIndex").then((m) => m.semanticStatus().passages))).catch(() => 0), light: await import("./lightMode").then((l) => l.lightMode() || undefined).catch(() => undefined), acpAgents: await acpAgentInfos().catch(() => [] as AcpAgentInfo[]), hermesBots: (() => { try { return hermesBots(); } catch { return [] as HermesBot[]; } })(), localModel: await sharedLocalModel().catch(() => undefined), keys: await import("./keyHome").then((m) => m.keyFingerprints()).catch(() => undefined), projects: await import("./projectFolders").then((m) => m.sharedProjects()).catch(() => undefined), permBypass: await import("./permissionBypass").then((m) => m.readBypass()).then((b) => b.level).catch(() => undefined) });
 
 /** The local model this machine runs for other machines' "local" jobs: its preferred one, if running. */
 async function sharedLocalModel(): Promise<SharedLocalModel | undefined> {
@@ -332,7 +334,9 @@ export function shareNow(): Promise<ShareResult> {
 /** Background tick: share every 5 minutes. */
 export async function maybeShare(): Promise<void> {
   const last = await readShareState();
-  if (last && last.summaries !== "skipped" && Date.now() - last.at < PUBLISH_EVERY_MS) return;
+  // rule 130: a machine in light mode shares every 10 minutes instead of 5
+  const every = (await import("./lightMode").then((m) => m.lightMode()).catch(() => false)) ? 2 * PUBLISH_EVERY_MS : PUBLISH_EVERY_MS;
+  if (last && last.summaries !== "skipped" && Date.now() - last.at < every) return;
   if (last && last.summaries === "skipped" && Date.now() - last.at < 60_000) return; // index still filling: retry each minute
   await shareNow();
 }

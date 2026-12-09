@@ -98,6 +98,7 @@ export function transcriptIndexStatus(): { sessions: number; updatedAt: number }
 /** Index the sessions that are new or changed (newest first), within a time budget; drop the ones gone. Every minute. */
 export async function transcriptIndexTick(): Promise<void> {
   if (G.__mcTxBusy || Date.now() - (G.__mcTxAt ?? 0) < 55_000) return;
+  if ((await import("./lightMode")).lightMode()) return; // rule 130: unindexed sessions are still scanned when searched
   G.__mcTxAt = Date.now();
   G.__mcTxBusy = true;
   try {

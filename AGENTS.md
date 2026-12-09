@@ -73,6 +73,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `closeIdle.ts` + `claudeLoadRules.ts` (a machine slowed by Claude sessions: the Board's "Close the idle sessions", the owner's tap; rules 98, 118),
   `buildShare.ts` + `buildShareRules.ts` (rule 124: small machines take the finished build from a big one),
   `rollout.ts` + `rolloutRules.ts` (rule 128: Update all as a staged rollout, the biggest machine first),
+  `lightMode.ts` (rule 130: a small machine's optional background work off),
   `buildRepair.ts` (rule 127: a build left incomplete by an update that died is noticed, said, and repaired by the machine itself),
   `selfUpdate.ts` (Fleet -> Versions: build stamp, how far each machine is behind
   GitHub, wait-until-idle, the detached `scripts/self-update.ps1` / `.sh`),
@@ -1909,6 +1910,18 @@ pm: it works in Claude Code's
     served at once and rebuilt once in the background when 15 s old, older ones wait for the build. GET ?fresh=1
     (the Board page, 0.6 s after an action) waits for a build started after the call, so a button's effect shows.
     The biggest single load, the update build, is now taken from a big machine (rule 124, confirmed 9 Dec).
+130. **Light mode switches off a small machine's optional background work; it never touches what someone asked for.**
+    The owner's follow-up to rule 129 (2026-12-09, Idris-2 and Sabine-1). lib/lightMode.ts: data/light-mode.json, read
+    fresh on every call (rule 1), set only by setup actions "light-on" / "light-off" (target "daedalus"; a setup job, so
+    another machine needs edit access and it is logged; refused through the web front like every setup change). While on:
+    `notesTick` (rule 66, incl. the master's notes of off machines), `transcriptIndexTick`, `autoImportTick` and
+    `semanticTick` return at once; `localSemanticHits` returns nothing, so neither the index nor the embedding model is
+    loaded and `semanticHits` asks another machine; the summary's `semantic` count is 0 so nobody asks it, and it carries
+    `light: true`; `loadTick` samples every other minute (each sample is two or three PowerShells; a load is "unknown"
+    only past 5 minutes, so placement is unaffected); `maybeShare` waits 10 minutes instead of 5 (the session record is
+    still written by sharing, so notes catch up after). NOT gated: heartbeats, jobs, updates, Health, backups, the master's
+    duties, model memory guard. The setup summary's `light` (boolean) is the capability (rule 25): Fleet → Setup shows the
+    switch only for a machine that sends it. A new optional background duty should check `lightMode()` too.
 
 ## Dev cycle (production server auto-starts at login)
 

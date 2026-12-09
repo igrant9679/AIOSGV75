@@ -383,6 +383,7 @@ const OFF_FOR_MS = 6 * 60 * 60_000;
 /** One note at most per call, every two minutes: this machine's own sessions first, then (the master) an off machine's from its backup. */
 export async function notesTick(): Promise<void> {
   if (tickG.__mcNotesBusy || Date.now() - (tickG.__mcNotesTickAt ?? 0) < TICK_MS) return;
+  if ((await import("./lightMode")).lightMode()) return; // rule 130: the record is still written by sharing; only notes wait
   tickG.__mcNotesTickAt = Date.now();
   tickG.__mcNotesBusy = true;
   try {

@@ -148,6 +148,7 @@ async function save(meta: Meta, vecs: Float32Array): Promise<void> {
 /** Bring the index in line with the word index: drop passages that left it, embed up to PER_TICK new ones. Every minute. */
 export async function semanticTick(): Promise<void> {
   if (G.__mcSemBusy || Date.now() - (G.__mcSemTickAt ?? 0) < 55_000) return;
+  if ((await import("./lightMode")).lightMode()) return; // rule 130: no building here; searches ask a machine that has an index
   G.__mcSemTickAt = Date.now();
   G.__mcSemBusy = true;
   try {
@@ -212,6 +213,8 @@ export interface SemanticHit {
 
 /** The passages closest in meaning to the query, on this machine's index. Empty when there is none (yet). */
 export async function localSemanticHits(query: string, k = 40): Promise<SemanticHit[]> {
+  // rule 130: a machine in light mode neither loads its index nor its embedding model; it asks another machine
+  if ((await import("./lightMode")).lightMode()) return [];
   const idx = G.__mcSem ?? load();
   if (!idx || !idx.meta.entries.length) return [];
   const e = await embedder();

@@ -847,6 +847,7 @@ export function looksLikeChatExport(name: string): boolean {
 
 export async function autoImportTick(): Promise<void> {
   if (Date.now() - (autoG.__mcAutoImportAt ?? 0) < 30 * 60_000) return;
+  if ((await import("./lightMode")).lightMode()) return; // rule 130
   autoG.__mcAutoImportAt = Date.now();
   if (!(await vaultAvailable())) return;
   const { isPaused } = await import("./fleetPause");

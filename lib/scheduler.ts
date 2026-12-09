@@ -151,7 +151,10 @@ export function startScheduler(): void {
   // The same for the fleet pause, set on any machine: Health shows it within a minute.
   let memLevel = "ok";
   let pausedSeen = isPaused();
+  let loadTicks = 0;
   const loadTick = async () => {
+    // rule 130: a machine in light mode samples every other minute (each sample starts two or three PowerShells)
+    if (loadTicks++ % 2 === 1 && (await import("./lightMode").then((m) => m.lightMode()).catch(() => false))) return;
     const p = memPressure(await sampleLoad().catch(() => null));
     // rule 96: unload an idle local model when memory is nearly full; keep the chosen one loaded
     void import("./modelMemory").then((m) => m.modelMemoryTick(p)).catch((e: Error) => console.error(`[mission-control] model memory: ${e.message}`));

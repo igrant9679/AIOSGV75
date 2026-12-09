@@ -69,6 +69,8 @@ export interface MachineSetup {
   /** the model this machine keeps loaded, and what the memory guard unloaded in the last day (rule 96) */
   warmModel?: string | null;
   modelUnloads?: { model: string; gb: number; pressure: number; at: number }[];
+  /** rule 130: light mode is on here (lib/lightMode.ts) */
+  light?: boolean;
   plugins: SetupPlugin[];
   /** Claude Code hooks: event → how many */
   hooks: Record<string, number>;
@@ -247,6 +249,7 @@ export async function collectSetup(forceClis = false): Promise<MachineSetup> {
       const x = m.modelMemorySummary();
       return { warmModel: x.warm, modelUnloads: x.unloads.slice(-5) };
     }).catch(() => ({}))),
+    light: await import("./lightMode").then((m) => m.lightMode()).catch(() => false),
     plugins,
     hooks: Object.fromEntries(Object.entries(settings?.hooks ?? {}).map(([k, v]) => [k, Array.isArray(v) ? v.length : 0])),
     claudeMd: fingerprint(path.join(CLAUDE_DIR, "CLAUDE.md")),
@@ -339,8 +342,8 @@ export async function allSetups(): Promise<MachineSetup[]> {
 // ─── changes (this machine only; another machine's request arrives as a job, lib/sessionActions.ts) ───
 
 /** "skill-install" carries a packed skill with it (lib/skillCopy.ts); the others name what to switch. */
-export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "project-new" | "project-remove" | "project-restore" | "project-purge" | "ollama-update" | "model-add" | "model-test" | "model-warm";
-export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "model-warm"];
+export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "project-new" | "project-remove" | "project-restore" | "project-purge" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off";
+export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "model-warm", "light-on", "light-off"];
 /** Setup changes that can take minutes (they wait for a CLI, or for someone to answer Windows' prompt there). */
 export const SLOW_SETUP_ACTIONS: SetupAction[] = ["hermes-update", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test"];
 /** The project actions: done by their job in lib/sessionActions.ts with lib/projectFolders.ts, never by applySetupAction. */
@@ -366,6 +369,17 @@ export async function applySetupAction(action: SetupAction, target: string): Pro
     const reply = await ws.runWinSecChange(action === "winsec-allow" ? "allow" : "sac-off", label);
     void publishSetup(true).catch(() => {});
     return reply;
+  }
+  if (action === "light-on" || action === "light-off") {
+    // rule 130: this machine's optional background work off (or back on); nothing else changes
+    if (target !== "daedalus") throw new Error("bad setup change");
+    const l = await import("./lightMode");
+    const on = action === "light-on";
+    l.setLightMode(on);
+    void publishSetup(true).catch(() => {});
+    return on
+      ? `Light mode is on here: ${l.LIGHT_OFF.join(", ")} are off, and ${l.LIGHT_SLOWER.join(", ")}. Updates, replies, jobs, Health and backups carry on as before.`
+      : "Light mode is off here: session notes, the transcript index, web-chat import and meaning search are back on, and load is checked every minute again.";
   }
   if (action === "model-warm") {
     // rule 96: keep one model loaded here, or stop ("off"); the memory guard still unloads it when memory runs short

@@ -36,6 +36,8 @@ interface Machine {
   modelPull?: { model: string; state: "running" | "done" | "failed"; completed?: number; total?: number; error?: string; at: number };
   warmModel?: string | null;
   modelUnloads?: { model: string; gb: number; pressure: number; at: number }[];
+  /** rule 130: light mode; missing = an older version that doesn't have it */
+  light?: boolean;
   plugins: SetupPlugin[];
   hooks: Record<string, number>;
   claudeMd?: { bytes: number; hash: string };
@@ -61,7 +63,7 @@ interface SetupView {
 }
 
 type Pending =
-  | { kind: "change"; host: string; label: string; change: "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "ollama-update" | "model-add" | "model-test" | "model-warm"; target: string; what: string; warm?: string | null }
+  | { kind: "change"; host: string; label: string; change: "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off"; target: string; what: string; warm?: string | null }
   | { kind: "copy"; from: string; fromLabel: string; to: string; label: string; name: string; replace: boolean; what: string };
 
 const short = (id: string) => id.split("@")[0];
@@ -192,6 +194,10 @@ export default function SetupPanel() {
                   ? "It downloads from Ollama's library while the machine carries on as usual; Fleet → Setup shows how far it has got, and when it's done it is an agent you can pick."
                   : pending.kind === "change" && pending.change === "model-test"
                     ? `It asks the model one short question there and shows the answer and its speed under Recent changes. A model that isn't loaded can take a few minutes to load, and is unloaded again straight after. Or keep it loaded on ${pending.label}, so it answers without that wait (it is unloaded if memory gets nearly full while it is idle).`
+                  : pending.kind === "change" && pending.change === "light-on"
+                    ? "Session notes, the transcript index, web-chat import and building the meaning-search index stop on that machine, load is checked every 2 minutes instead of every minute, and its sessions are shared every 10 minutes instead of 5. Updates, replies, jobs, Health and backups carry on as before. Its sessions get no new notes until it is switched off again; searches there use another machine's meaning index."
+                  : pending.kind === "change" && pending.change === "light-off"
+                    ? "Session notes, the transcript index, web-chat import and meaning search start again there; notes catch up on the sessions they missed, a few at a time."
                   : pending.kind === "change" && pending.change === "ollama-update"
                     ? "Ollama stops for a minute or two while its own installer runs (through Windows' package manager); its models are kept."
                     : "New Claude sessions there get the change; sessions already open keep what they started with."}
@@ -276,6 +282,19 @@ export default function SetupPanel() {
                     </button>
                   );
                 })()}
+                {typeof m.light === "boolean" && (
+                  // rule 130: a small machine's optional background work off; shown only where that version has it
+                  <button
+                    type="button"
+                    disabled={!canChange || busy}
+                    title={canChange ? (m.light ? "Light mode is on: session notes, the transcript index, web-chat import and meaning-search building are off here, and load is checked every 2 minutes. Click to switch it off." : "For a small or busy PC: switch off Daedalus's optional background work here (session notes, transcript index, web-chat import, meaning-search building) and check load every 2 minutes instead of 1.") : lockTitle}
+                    onClick={() => ask(m, m.light ? "light-off" : "light-on", "daedalus", m.light ? "Switch light mode off" : "Switch light mode on")}
+                    className="rounded-md border px-1.5 py-0.5 font-mono text-[10px] disabled:opacity-40"
+                    style={m.light ? { borderColor: ACCENTS.amber.border, color: ACCENTS.amber.base } : undefined}
+                  >
+                    {m.light ? "Light mode: on (switch off)" : "Light mode: off"}
+                  </button>
+                )}
                 {!canChange && (
                   <span className="font-mono text-[10px] text-ink-faint" title={lockTitle}>
                     · view only (answers-only machine)
