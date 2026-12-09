@@ -71,6 +71,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `notifyLog.ts` + `notifyLogRules.ts` (every phone notification and Telegram message, and whether it got through; rule 113),
   `autoMove.ts` + `hubFollowRules.ts` + `stuckRequests.ts` (a request a machine hasn't started: moved on, or waiting on the owner fleet-wide; rules 115-117),
   `closeIdle.ts` + `claudeLoadRules.ts` (a machine slowed by Claude sessions: the Board's "Close the idle sessions", the owner's tap; rules 98, 118),
+  `buildShare.ts` + `buildShareRules.ts` (rule 124: small machines take the finished build from a big one),
   `selfUpdate.ts` (Fleet -> Versions: build stamp, how far each machine is behind
   GitHub, wait-until-idle, the detached `scripts/self-update.ps1` / `.sh`),
   `machineLoad.ts` + `cpuRules.ts` (CPU and what uses it (rule 122) / memory / commit / GPU / biggest processes each minute,
@@ -1814,6 +1815,26 @@ pm: it works in Claude Code's
     network". Shown in the Fleet row (QuietLine, only when strained), Health "Machine group" offline detail, the snapshot's
     `whyOffline` (the Hub and Talos) and Talos's offline notification. Older versions share no `busySince`/`cpuTop`: the
     line then says only the percentage.
+124. **A small machine takes the finished build from a big one instead of building it.** Every update built the app
+    on every machine: Raider18 (63 GB) in about a minute, Sabine-1 (6 GB) in 30-45 minutes at 92% commit even after rule
+    110, Idris-2 (16 GB) at 100% CPU for 20+ minutes, unreachable meanwhile (2026-12-08). The output is the same
+    everywhere (same commit + package-lock) and holds no machine's name or folder: Raider18's .next copied into another
+    folder started in 96 ms and served every page, in a browser with no console errors (only required-server-files.json
+    names the build folder, and `next start` doesn't use it). lib/buildShareRules.ts (pure, scripts/test-build-share.mjs):
+    under `TAKE_BELOW_GB` (24) a machine takes; MC_PEER_BUILD=0 never, =1 always. lib/buildShare.ts: the GIVER packs only
+    the build it serves and never mid-update (`giveProblem`), once per commit, with Windows' tar at below-normal priority
+    into data/build-share/<commit>.tgz (excluding `PACK_EXCLUDE`: the 20 GB cache, dev, traces, types; 116 MB, 12 s on
+    Raider18), and streams it with its SHA-256 from the peer listener's one non-JSON endpoint, GET /peer/build-pack
+    (after the key check; logged "in", kind update). GET /peer/build-has says what a machine serves. The TAKER:
+    scripts/self-update.ps1 `Take-Build` (after packages, before the build) asks the still-running old server
+    POST /api/build-take {commit, jobId} (only the update running there, by its job id; on the web front's NEVER list);
+    `check: true` first, so big machines show no "looking" step. `takeBuild` asks every online machine, takes from the
+    biggest that serves the commit (`peerOrder`; small machines never give), or waits up to 12 min while a big one is
+    still updating; `peerDownload` is LAN only (never the web front), checks size and hash; unpacked into .next-incoming,
+    `packProblem` checks stamp, BUILD_ID, server/app, static; then everything in .next but `KEEP_ON_SWAP` (cache, dev)
+    goes and the new parts move in, the stamp removed first and placed last, so a cut-off swap never reads as the new
+    build. Anything else: ok:false and the script builds here as before (and still rolls back on a failed build). The
+    first update that brings this still builds (old script, old server); the one after takes.
 
 ## Dev cycle (production server auto-starts at login)
 

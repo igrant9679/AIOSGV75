@@ -129,8 +129,8 @@ export class PeerUnavailable extends Error {}
 const NOT_VIA_FRONT = new Set(["/peer/summary", "/peer/event", "/peer/web-front", "/peer/glm-key", "/peer/model-key"]);
 
 /** The same call through the web front, when the target is connected to it; else the LAN's reason stands. */
-async function viaFront<T>(host: string, p: string, init: { method?: "GET" | "POST"; body?: unknown; timeoutMs?: number }, why: string): Promise<T> {
-  if (NOT_VIA_FRONT.has(p.split("?")[0])) throw new PeerUnavailable(why);
+async function viaFront<T>(host: string, p: string, init: { method?: "GET" | "POST"; body?: unknown; timeoutMs?: number; lanOnly?: boolean }, why: string): Promise<T> {
+  if (init.lanOnly || NOT_VIA_FRONT.has(p.split("?")[0])) throw new PeerUnavailable(why);
   const wf = await import("./webFront");
   const heard = [...(await import("./cluster")).frontHeard().keys()].some((h) => h.toLowerCase() === host.toLowerCase());
   if (!wf.frontLinked() || !heard) throw new PeerUnavailable(why);
@@ -142,7 +142,7 @@ async function viaFront<T>(host: string, p: string, init: { method?: "GET" | "PO
   }
 }
 
-export async function peerFetch<T>(host: string, p: string, init: { method?: "GET" | "POST"; body?: unknown; timeoutMs?: number; /** something the owner is waiting on: try even if a quick background check just failed */ force?: boolean } = {}): Promise<T> {
+export async function peerFetch<T>(host: string, p: string, init: { method?: "GET" | "POST"; body?: unknown; timeoutMs?: number; /** something the owner is waiting on: try even if a quick background check just failed */ force?: boolean; /** never through the web front */ lanOnly?: boolean } = {}): Promise<T> {
   if (host === os.hostname()) throw new PeerUnavailable("that's this machine");
   // A background ping that timed out must not block what the owner just clicked: a machine that is busy for
   // two seconds (just restarted, building) is not off. Found 2026-11-28: choosing an area in Work did nothing
@@ -174,6 +174,42 @@ export async function peerFetch<T>(host: string, p: string, init: { method?: "GE
   bad.set(host, Date.now() + BACKOFF_MS);
   good.delete(host);
   return viaFront<T>(host, p, init, lastErr || "unreachable");
+}
+
+/**
+ * Rule 124: download a file another machine streams (its build), over the LAN only: 116 MB never goes through the web
+ * front. Written to `dest`; returns its size and the SHA-256 the other machine announced (the caller checks it).
+ */
+export async function peerDownload(host: string, p: string, dest: string, timeoutMs: number): Promise<{ bytes: number; sha: string }> {
+  if (host === os.hostname()) throw new PeerUnavailable("that's this machine");
+  const key = await peerKey();
+  if (!key) throw new PeerUnavailable("vault unavailable (no shared key)");
+  const addrs = await addressesFor(host);
+  if (!addrs.length) throw new PeerUnavailable("Off-LAN or no LAN address known");
+  const { Readable } = await import("stream");
+  const { pipeline } = await import("stream/promises");
+  const fs = await import("fs");
+  let lastErr = "";
+  for (const a of addrs) {
+    let res: Response;
+    try {
+      res = await fetch(`http://${a}${p}`, { headers: { "x-mc-peer-key": key, "x-mc-peer-from": os.hostname() }, signal: AbortSignal.timeout(timeoutMs) });
+    } catch (e) {
+      lastErr = (e as Error).message;
+      continue;
+    }
+    if (!res.ok || !res.body) {
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(data.error ?? `HTTP ${res.status}`);
+    }
+    const sha = res.headers.get("x-mc-sha256") ?? "";
+    const want = Number(res.headers.get("content-length") ?? 0);
+    await pipeline(Readable.fromWeb(res.body as never), fs.createWriteStream(dest));
+    const bytes = (await fsp.stat(dest)).size;
+    if (!sha || !want || bytes !== want) throw new Error(`the download was cut off (${bytes} of ${want} bytes)`);
+    return { bytes, sha };
+  }
+  throw new PeerUnavailable(lastErr || "unreachable");
 }
 
 /** Why that machine could not be reached, in words the owner can act on (lib/reachRules.ts). */
@@ -229,6 +265,8 @@ async function routes(): Promise<Record<string, Handler>> {
   };
   return {
     "GET /peer/ping": async () => ({ host: os.hostname(), label: cfg.label || os.hostname(), at: Date.now() }),
+    // rule 124: what this machine serves, so a small machine knows whom to take its build from
+    "GET /peer/build-has": async () => (await import("./buildShare")).buildHas(),
     "GET /peer/summary": async () => share.localSummary(),
     "POST /peer/request": async (_q, body) => {
       const b = body as { job: never; content?: never };
@@ -607,6 +645,8 @@ export function startPeerServer(): void {
       const given = String(req.headers["x-mc-peer-key"] ?? "");
       if (!key || !given || !safeEq(given, key)) return send(401, { error: "not a Mission Control peer" });
       const url = new URL(req.url ?? "/", "http://peer");
+      // rule 124: the one endpoint that streams a file instead of answering JSON
+      if (req.method === "GET" && url.pathname === "/peer/build-pack") return void (await (await import("./buildShare")).servePack(url.searchParams, res, String(req.headers["x-mc-peer-from"] ?? "")));
       routeTable ??= routes();
       const h = (await routeTable)[`${req.method} ${url.pathname}`];
       if (!h) return send(404, { error: "unknown peer endpoint" });

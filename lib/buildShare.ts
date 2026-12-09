@@ -1,0 +1,237 @@
+import { spawn } from "child_process";
+import crypto from "crypto";
+import fs from "fs";
+import fsp from "fs/promises";
+import type http from "http";
+import os from "os";
+import path from "path";
+import { FULL_COMMIT_RE, KEEP_ON_SWAP, PACK_EXCLUDE, WAIT_FOR_PEER_MS, giveProblem, packProblem, peerOrder, takesBuilds, tookText, type BuildPeer } from "./buildShareRules";
+import { buildInfo, diskBuild, readUpdateStatus } from "./selfUpdate";
+
+/**
+ * Rule 124: give and take finished builds over the LAN (the rules and the why: lib/buildShareRules.ts).
+ *
+ * Giving (a big machine, peer endpoint GET /peer/build-pack?commit=): only the build this machine serves, never while it
+ * is updating; packed once per commit with Windows' own tar into data/build-share/<commit>.tgz (12 s, 116 MB on
+ * Raider18), below normal priority, and streamed with its SHA-256 and size.
+ * Taking (a small machine, mid-update, asked by scripts/self-update.ps1 through POST /api/build-take): find a bigger
+ * machine that serves the new commit (or wait for one that is updating), download over the LAN only (never through the
+ * web front), check the hash, unpack beside .next, check the stamp, then put it in place keeping .next/cache. Anything
+ * that goes wrong returns ok:false and the update builds here as before.
+ */
+
+const REPO = process.cwd();
+const NEXT = path.join(REPO, ".next");
+const SHARE = path.join(REPO, "data", "build-share");
+const INCOMING = path.join(REPO, ".next-incoming");
+const TAR = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe");
+const me = () => os.hostname();
+const memGb = () => os.totalmem() / 1024 ** 3;
+
+function updatingHere(): boolean {
+  const u = readUpdateStatus();
+  return u?.state === "running" && Date.now() - (u.at ?? 0) < 2 * 3600e3;
+}
+
+/** What /peer/build-has answers: what this machine serves and whether it could give it. */
+export function buildHas(): { host: string; serving?: string; disk?: string; updating: boolean; memGb: number } {
+  return { host: me(), serving: buildInfo()?.commit, disk: diskBuild()?.commit, updating: updatingHere(), memGb: Math.round(memGb()) };
+}
+
+function run(exe: string, args: string[], cwd: string, low = true): Promise<number> {
+  return new Promise((resolve) => {
+    const c = spawn(exe, args, { cwd, windowsHide: true, stdio: "ignore" });
+    if (low && c.pid) {
+      try {
+        os.setPriority(c.pid, os.constants.priority.PRIORITY_BELOW_NORMAL);
+      } catch {
+        /* it still runs */
+      }
+    }
+    c.on("error", () => resolve(-1));
+    c.on("close", (code) => resolve(code ?? -1));
+  });
+}
+
+async function sha256(file: string): Promise<string> {
+  const h = crypto.createHash("sha256");
+  for await (const c of fs.createReadStream(file)) h.update(c as Buffer);
+  return h.digest("hex");
+}
+
+interface Pack {
+  file: string;
+  size: number;
+  sha: string;
+}
+const packing = globalThis as { __mcPacking?: Map<string, Promise<Pack>> };
+
+/** The pack of this machine's build of `commit`, made once. */
+export function packBuild(commit: string): Promise<Pack> {
+  if (!FULL_COMMIT_RE.test(commit)) return Promise.reject(Object.assign(new Error("bad commit"), { status: 400 }));
+  const why = giveProblem({ running: buildInfo()?.commit, disk: diskBuild()?.commit, updating: updatingHere() }, commit);
+  if (why) return Promise.reject(Object.assign(new Error(`This machine can't give that build: ${why}.`), { status: 409 }));
+  const m = (packing.__mcPacking ??= new Map());
+  const had = m.get(commit);
+  if (had) return had;
+  const p = (async () => {
+    const file = path.join(SHARE, `${commit}.tgz`);
+    const meta = `${file}.json`;
+    try {
+      const j = JSON.parse(await fsp.readFile(meta, "utf8")) as Pack;
+      const st = await fsp.stat(file);
+      if (st.size === j.size) return { file, size: j.size, sha: j.sha };
+    } catch {
+      /* make it */
+    }
+    await fsp.mkdir(SHARE, { recursive: true });
+    // one pack at a time on disk: the previous commit's goes
+    for (const f of await fsp.readdir(SHARE)) if (!f.startsWith(commit)) await fsp.rm(path.join(SHARE, f), { force: true }).catch(() => {});
+    const tmp = `${file}.${process.pid}.tmp`;
+    const code = await run(TAR, ["-czf", tmp, "-C", NEXT, ...PACK_EXCLUDE.flatMap((x) => ["--exclude", `./${x}`]), "."], REPO);
+    if (code !== 0) {
+      await fsp.rm(tmp, { force: true }).catch(() => {});
+      throw new Error(`packing the build failed (tar exit ${code})`);
+    }
+    // the build must not have changed under the packer
+    if (diskBuild()?.commit !== commit) {
+      await fsp.rm(tmp, { force: true }).catch(() => {});
+      throw Object.assign(new Error("the build changed while it was packed"), { status: 409 });
+    }
+    await fsp.rename(tmp, file);
+    const pack = { file, size: (await fsp.stat(file)).size, sha: await sha256(file) };
+    await fsp.writeFile(meta, JSON.stringify({ size: pack.size, sha: pack.sha, commit, at: Date.now() }), "utf8");
+    return pack;
+  })();
+  m.set(commit, p);
+  p.catch(() => {}).finally(() => m.delete(commit));
+  return p;
+}
+
+/** Peer endpoint GET /peer/build-pack?commit= : the pack, streamed (called after the peer key was checked). */
+export async function servePack(q: URLSearchParams, res: http.ServerResponse, from: string): Promise<void> {
+  const commit = q.get("commit") ?? "";
+  const { logRemote } = await import("./remoteLog");
+  const entry = { id: `build-${commit.slice(0, 7)}-${Date.now().toString(36)}`, dir: "in" as const, host: me(), from, kind: "update" as const, via: "lan" as const, what: `give the build of ${commit.slice(0, 7)}` };
+  let pack: Pack;
+  try {
+    pack = await packBuild(commit);
+  } catch (e) {
+    await logRemote({ ...entry, outcome: "refused", reason: (e as Error).message });
+    res.writeHead((e as { status?: number }).status ?? 500, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ error: (e as Error).message }));
+    return;
+  }
+  res.writeHead(200, { "Content-Type": "application/gzip", "Content-Length": String(pack.size), "x-mc-sha256": pack.sha, "x-mc-commit": commit });
+  const s = fs.createReadStream(pack.file);
+  s.pipe(res);
+  await new Promise<void>((r) => {
+    res.on("close", () => r());
+    s.on("error", () => {
+      res.destroy();
+      r();
+    });
+  });
+  await logRemote({ ...entry, outcome: res.writableFinished ? "accepted" : "refused", reason: res.writableFinished ? undefined : "the download was cut off" });
+}
+
+export interface TakeResult {
+  ok: boolean;
+  /** a line for the update's steps */
+  said: string;
+  from?: string;
+  bytes?: number;
+  ms?: number;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Ask every other online machine what it serves (LAN only, a few seconds each). */
+async function askPeers(): Promise<BuildPeer[]> {
+  const { clusterStatus } = await import("./cluster");
+  const { peerFetch } = await import("./peer");
+  const st = await clusterStatus().catch(() => null);
+  const others = (st?.nodes ?? []).filter((n) => !n.self && n.online);
+  return Promise.all(
+    others.map(async (n): Promise<BuildPeer> => {
+      const base: BuildPeer = { host: n.host, label: n.label || n.host, online: true, memGb: n.load?.memTotalGb };
+      try {
+        const r = await peerFetch<ReturnType<typeof buildHas>>(n.host, "/peer/build-has", { timeoutMs: 6_000, force: true, lanOnly: true });
+        return { ...base, reached: true, serving: r.serving, updating: !!r.updating, memGb: r.memGb ?? base.memGb };
+      } catch {
+        return { ...base, reached: false };
+      }
+    }),
+  );
+}
+
+async function exists(p: string) {
+  return fsp.stat(p).then(() => true, () => false);
+}
+
+/** Download, check, unpack and put in place. Throws with the reason. */
+async function takeFrom(peer: BuildPeer, commit: string): Promise<{ bytes: number }> {
+  const { peerDownload } = await import("./peer");
+  await fsp.mkdir(SHARE, { recursive: true });
+  const file = path.join(SHARE, `taken-${commit}.tgz`);
+  try {
+    const { bytes, sha } = await peerDownload(peer.host, `/peer/build-pack?commit=${commit}`, file, 15 * 60_000);
+    if ((await sha256(file)) !== sha) throw new Error("the download doesn't match its checksum");
+    await fsp.rm(INCOMING, { recursive: true, force: true });
+    await fsp.mkdir(INCOMING, { recursive: true });
+    const code = await run(TAR, ["-xzf", file, "-C", INCOMING], REPO);
+    if (code !== 0) throw new Error(`unpacking failed (tar exit ${code})`);
+    const stamp = JSON.parse(await fsp.readFile(path.join(INCOMING, "mc-build.json"), "utf8").catch(() => "null")) as { commit?: string } | null;
+    const bad = packProblem(stamp, commit, {
+      buildId: await exists(path.join(INCOMING, "BUILD_ID")),
+      server: await exists(path.join(INCOMING, "server", "app")),
+      static: await exists(path.join(INCOMING, "static")),
+    });
+    if (bad) throw new Error(`the build that came is wrong: ${bad}`);
+    // in place: everything but the build cache and the dev server's files goes, then the new parts move in.
+    // The stamp goes first and comes last, so a cut-off swap never reads as the new build (the update then builds here).
+    await fsp.rm(path.join(NEXT, "mc-build.json"), { force: true });
+    await fsp.mkdir(NEXT, { recursive: true });
+    for (const f of await fsp.readdir(NEXT)) if (!KEEP_ON_SWAP.includes(f)) await fsp.rm(path.join(NEXT, f), { recursive: true, force: true });
+    for (const f of await fsp.readdir(INCOMING)) if (f !== "mc-build.json") await fsp.rename(path.join(INCOMING, f), path.join(NEXT, f));
+    await fsp.rename(path.join(INCOMING, "mc-build.json"), path.join(NEXT, "mc-build.json"));
+    return { bytes };
+  } finally {
+    await fsp.rm(INCOMING, { recursive: true, force: true }).catch(() => {});
+    await fsp.rm(file, { force: true }).catch(() => {});
+  }
+}
+
+/**
+ * Mid-update on this machine: take the build of `commit` from a bigger machine. ok:false (with why) means "build it
+ * here". Only the update that is running here may ask (its job id), so nothing else can swap the build under the server.
+ */
+export async function takeBuild(commit: string, jobId: string, check = false): Promise<TakeResult & { take?: boolean }> {
+  if (!FULL_COMMIT_RE.test(commit)) return { ok: false, said: "bad commit" };
+  const u = readUpdateStatus();
+  if (!jobId || u?.state !== "running" || u.jobId !== jobId) return { ok: false, said: "only the update running on this machine can ask for a build" };
+  const t = takesBuilds(memGb(), process.env.MC_PEER_BUILD);
+  // check: only say whether this machine takes builds, so the update shows "looking" only where it looks
+  if (check || !t.take) return { ok: false, take: t.take, said: t.take ? t.why : `Building here (${t.why})` };
+  const started = Date.now();
+  const tried = new Set<string>();
+  const why: string[] = [];
+  while (Date.now() - started < WAIT_FOR_PEER_MS) {
+    const { ready, coming } = peerOrder(await askPeers(), commit);
+    const next = ready.find((p) => !tried.has(p.host));
+    if (next) {
+      tried.add(next.host);
+      const t0 = Date.now();
+      try {
+        const { bytes } = await takeFrom(next, commit);
+        return { ok: true, said: tookText(next.label, bytes, Date.now() - t0), from: next.host, bytes, ms: Date.now() - t0 };
+      } catch (e) {
+        why.push(`${next.label}: ${(e as Error).message}`);
+        continue;
+      }
+    }
+    if (!coming.length) break; // nobody has it and nobody is on the way
+    await sleep(30_000);
+  }
+  return { ok: false, said: `No other machine could give the build${why.length ? ` (${why.join("; ")})` : " (none serves it yet)"}, so it is built here` };
+}

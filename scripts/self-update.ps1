@@ -7,6 +7,8 @@
 #      self-healing pull update.cmd uses: install.ps1 -RepairOnly)
 #   2. npm install, only when package.json / package-lock.json changed
 #   3. npm run build  (the build stamps the commit, scripts/stamp-build.mjs)
+#      - a machine with little memory first tries to take the finished build from a
+#        bigger machine on the LAN (rule 124), and builds only when none can give it
 #      - a failed build goes back to the commit it came from and rebuilds that,
 #        so the machine keeps working on the version it had
 #   4. restart: stop the server on port 3000 and let the watchdog task start it
@@ -142,6 +144,29 @@ function Set-Quiet([bool]$on) {
   } catch { Log ("couldn't change priority: {0}" -f $_.Exception.Message) }
 }
 
+# Rule 124: a machine with little memory takes the finished build from a bigger machine on the LAN that already serves
+# the new commit (the running server fetches, checks and puts it in place: POST /api/build-take) and builds only when
+# none can give it. Anything but ok with a matching stamp afterwards means: build here as before. MC_PEER_BUILD=0 in
+# the server's environment turns it off; MC_PEER_BUILD=1 turns it on for a big machine.
+function Take-Build([string]$commit) {
+  if ($env:MC_PEER_BUILD -eq '0') { return $false }
+  if (-not (Test-Up)) { Log "the server isn't answering, so the build can't be taken from another machine"; return $false }
+  $uri = "http://127.0.0.1:$Port/api/build-take"
+  try {
+    $c = Invoke-RestMethod -Method Post -Uri $uri -ContentType 'application/json' -TimeoutSec 30 -Body (@{ commit = $commit; jobId = $JobId; check = $true } | ConvertTo-Json -Compress)
+  } catch { Log ("this server can't take builds yet: {0}" -f $_.Exception.Message); return $false }
+  if (-not $c.take) { Log ("take: {0}" -f $c.said); return $false }
+  Step 'take' ("Looking for a machine that has built {0} ({1})" -f $commit.Substring(0, 7), $c.said)
+  try {
+    $r = Invoke-RestMethod -Method Post -Uri $uri -ContentType 'application/json' -TimeoutSec 1800 -Body (@{ commit = $commit; jobId = $JobId } | ConvertTo-Json -Compress)
+  } catch { Log ("taking the build failed: {0}" -f $_.Exception.Message); return $false }
+  Log ("take: {0}" -f $r.said)
+  if ($r.ok -and (BuiltCommit) -eq $commit) { Step 'took' $r.said; return $true }
+  $status.steps = @($status.steps) + ("{0} {1}" -f (Get-Date -Format 'HH:mm:ss'), $r.said)
+  Save
+  return $false
+}
+
 function Restart-Server {
   Set-Quiet $false
   $pids =@(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique)
@@ -201,7 +226,7 @@ if (DepsChanged $old $new) {
   Step 'install' 'Installing packages'
   if ((Run 'npm.cmd' @('install', '--no-audit', '--no-fund')) -ne 0) { Log "npm install failed" ; $buildFailed = $true }
 }
-if (-not $buildFailed) {
+if (-not $buildFailed -and -not (Take-Build $new)) {
   Step 'build' ("Building {0}" -f $new.Substring(0, 7))
   $buildFailed = ((Build) -ne 0)
 }
