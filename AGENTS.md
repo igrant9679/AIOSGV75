@@ -2164,6 +2164,17 @@ pm: it works in Claude Code's
     long on it. They are the owner's (mail subjects, client text): `boardFor` removes them from /api/board and /api/inbox for
     a member or viewer, and /api/agent-waiting is owner-only. Each agent already notifies the owner, so items carry `told`
     and the Inbox push (`freshWaiting`) skips them.
+148. **The built-in agents are agents on the Agents page, not menu pages.** The owner (2026-12-10, after rules 143-146 each got
+    a menu entry): "I wanted these as agents, not necessarily sub pages." /agents now opens with **Your standing agents**
+    (components/hub/BuiltinAgents.tsx over /api/builtin-agents, lib/builtinAgents.ts on the agents' home via `agentRoute`):
+    email, website watcher, site health, meeting prep, spend, client pulse, each with its job, a status line, what it needs
+    to start, how many items wait on the owner (rule 147), on/off (its module, POST /api/modules: vault-shared, any machine),
+    a Run now where running makes sense (read mail, check all sites, read calendars, draft all; the watcher and spend run by
+    themselves), **Ask** (a question answered from that agent's own records only: Claude Sonnet with no tools, records fenced,
+    cut at 60,000 characters and the cut said to be Daedalus's, rule 18; it can't change anything and says which button does)
+    and **Open**: the agent's own page, kept for settings and detail with a "← All agents" link. The four new agents' menu
+    entries were removed (Email and Watcher keep theirs for now); the pages, the palette entries and the modules stay.
+    The owner's own agents (rule 50) follow under **Agents you made**.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import BuiltinAgents from "./hub/BuiltinAgents";
 import Markdown from "./Markdown";
 import { scheduleText, type FleetAgent, type AgentSchedule, type AgentTool } from "@/lib/fleetAgentRules";
 
@@ -78,6 +79,8 @@ export default function AgentsFleetSection() {
         <Link href="/city" className="studio-chip" style={{ display: "inline-flex" }}>See them at work</Link>
         <button type="button" className={primary} style={{ background: "var(--ac-violet)" }} onClick={() => setDraft({ ...EMPTY })}>+ New agent</button>
       </div>
+      <BuiltinAgents />
+      <p className="pt-2 text-[14px] font-semibold text-ink">Agents you made</p>
       {msg && <p className="text-[12px]" style={{ color: msg.bad ? "var(--ac-rose)" : "var(--ac-lime)" }}>{msg.text}</p>}
 
       {draft && (
