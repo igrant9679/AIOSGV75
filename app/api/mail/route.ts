@@ -30,6 +30,7 @@ export async function GET(req: Request) {
     if (!q.get("local") && !home.isThis) {
       const { peerFetch } = await import("@/lib/peer");
       const r = (await peerFetch(home.host, `/peer/talos-get?path=${encodeURIComponent("/api/mail?local=1")}`, { timeoutMs: 20_000, force: true, lanOnly: true })) as Record<string, unknown>;
+      if (typeof r?.error === "string") return Response.json({ error: said(new Error(r.error), home), home }, { status: 502 });
       return Response.json({ ...r, home });
     }
     return Response.json({ home, ...(await mailView()) });

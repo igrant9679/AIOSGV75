@@ -24,6 +24,7 @@ export async function GET(req: Request) {
   try {
     if (!q.get("local") && home && !home.isThis) {
       const r = (await homeGet(home, q.get("text") ? `&text=${encodeURIComponent(q.get("text")!)}` : "")) as Record<string, unknown>;
+      if (typeof r?.error === "string") return Response.json({ error: said(new Error(r.error), home), home }, { status: 502 });
       return Response.json({ ...r, home });
     }
     if (q.get("text")) return Response.json({ text: await lastText(q.get("text")!) });
