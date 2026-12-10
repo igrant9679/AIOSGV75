@@ -3,6 +3,12 @@ import { checkWatch, decideDraft, homeCall, homeGet, lastText, listWatches, remo
 
 export const dynamic = "force-dynamic";
 
+/** The home on older code answers 404 with a whole HTML page: say what it means instead. */
+const said = (e: unknown, home: { label: string } | null) => {
+  const m = (e as Error).message ?? String(e);
+  return /^404/.test(m) ? `${home?.label ?? "The agents' home"} doesn't have the website watcher yet (it runs an older version of Daedalus): update it in Fleet → Versions.` : m.slice(0, 400);
+};
+
 /**
  * Website watcher (rule 140). Watches live on the agents' home (the Work home, else the master); another machine's
  * request is answered there.
@@ -23,7 +29,7 @@ export async function GET(req: Request) {
     if (q.get("text")) return Response.json({ text: await lastText(q.get("text")!) });
     return Response.json({ home, ...(await watchView()) });
   } catch (e) {
-    return Response.json({ error: (e as Error).message, home }, { status: 502 });
+    return Response.json({ error: said(e, home), home }, { status: 502 });
   }
 }
 
@@ -55,6 +61,6 @@ export async function POST(req: Request) {
         return Response.json({ error: "Unknown action." }, { status: 400 });
     }
   } catch (e) {
-    return Response.json({ error: (e as Error).message }, { status: (e as { status?: number }).status ?? 500 });
+    return Response.json({ error: said(e, home) }, { status: (e as { status?: number }).status ?? 500 });
   }
 }
