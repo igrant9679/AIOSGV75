@@ -1,4 +1,4 @@
-import { buildBoard } from "@/lib/board";
+import { boardFor, buildBoard } from "@/lib/board";
 import { briefFrom } from "@/lib/inboxRules";
 import { actorOf } from "@/lib/people";
 import { pushPublicKey, pushView, sendPush, subscribePush, unsubscribePush } from "@/lib/push";
@@ -19,10 +19,10 @@ const DAY = 24 * 3600e3;
 export async function GET(req: Request) {
   try {
     if (!cache || Date.now() - cache.at > 4000) cache = { at: Date.now(), board: await buildBoard() };
-    const b = cache.board;
     const now = Date.now();
     const since = Number(new URL(req.url).searchParams.get("since")) || undefined;
     const me = await actorOf(req);
+    const b = boardFor(cache.board, me.role);
     const push = await pushView().catch(() => ({ publicKey: null, devices: [] }));
     return Response.json({
       at: b.at,

@@ -2152,6 +2152,18 @@ pm: it works in Claude Code's
     repository text: data/client-pulse.json on that machine only (12 per client), never the vault (rule 44). Edit, Copy,
     or Email it (`sendAsOwner`, Markdown bold stripped) to the client's saved recipients: always the owner's press. Held
     by the fleet pause. Module "clientpulse", page /pulse.
+147. **What the agents wait on the owner for is on the Board, the owner's eyes only, and never notified twice.** After
+    rules 140-146 a follow-up draft, a client update or a mail OK waited only on its own page (2026-12-10). lib/agentWaiting.ts
+    gathers each agent's own data on the agents' home (modules that are on only) and lib/agentWaitingRules.ts (pure,
+    scripts/test-agent-waiting.mjs) turns it into Board items of kind "agent": emails waiting for an OK (one item; Yes / No
+    only when there is one), the newest five "asked of you", watcher drafts (Send only for an email), meeting follow-ups
+    (no Send while a [placeholder] remains or no recipient), spend warnings, a site with serious problems (Check again),
+    client drafts not sent (Email it only with a saved recipient). Every button is the agent's own API, passed to the home
+    by `agentRoute`; other dismissals use the Board's shared ones. Another machine reads them from the home
+    (GET /api/agent-waiting?local=1 over the LAN, 8 s, kept 60 s / 20 s on failure, process-wide) so the Board never waits
+    long on it. They are the owner's (mail subjects, client text): `boardFor` removes them from /api/board and /api/inbox for
+    a member or viewer, and /api/agent-waiting is owner-only. Each agent already notifies the owner, so items carry `told`
+    and the Inbox push (`freshWaiting`) skips them.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

@@ -11,6 +11,8 @@ export interface InboxItem {
   state: "waiting" | "pending" | "running" | "done" | "failed";
   machine?: string;
   at?: number;
+  /** its own agent already told the owner (rule 147): no second notification */
+  told?: boolean;
 }
 export interface BriefLine {
   title: string;
@@ -92,7 +94,7 @@ export function freshWaiting(items: InboxItem[], seen: Record<string, number>, n
   const out: InboxItem[] = [];
   for (const i of items) {
     if (i.state !== "waiting") continue;
-    if (!seen[i.id]) out.push(i);
+    if (!seen[i.id] && !i.told) out.push(i);
     seen[i.id] = now;
   }
   for (const [id, t] of Object.entries(seen)) if (now - t > 14 * 24 * 3600e3) delete seen[id];

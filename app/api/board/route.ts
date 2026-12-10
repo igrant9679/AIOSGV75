@@ -1,4 +1,5 @@
-import { buildBoard, dismissItems } from "@/lib/board";
+import { boardFor, buildBoard, dismissItems } from "@/lib/board";
+import { actorOf } from "@/lib/people";
 
 export const dynamic = "force-dynamic";
 
@@ -53,7 +54,7 @@ export async function GET(req: Request) {
       if (building) await building.catch(() => {});
       if (!cache || Date.now() - cache.at > 1_000) await rebuild();
     }
-    const b = await currentBoard();
+    const b = boardFor(await currentBoard(), (await actorOf(req)).role);
     if (new URL(req.url).searchParams.get("count") === "1") return Response.json({ waiting: b.counts.waiting, running: b.counts.running });
     return Response.json(b);
   } catch (e) {

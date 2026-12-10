@@ -58,7 +58,7 @@ export type BoardState = "waiting" | "pending" | "running" | "done" | "failed";
 export interface BoardAction { label: string; style?: "primary" | "danger"; method: "POST" | "PATCH"; path: string; body: Record<string, unknown>; /** what to say once it worked, instead of "<label>: done." */ said?: string }
 export interface BoardItem {
   id: string;
-  kind: "work" | "levelup" | "job" | "run" | "mission" | "approval" | "permission" | "card" | "session" | "fleet";
+  kind: "work" | "levelup" | "job" | "run" | "mission" | "approval" | "permission" | "card" | "session" | "fleet" | "agent";
   kindLabel: string;
   title: string;
   detail?: string;
@@ -77,6 +77,8 @@ export interface BoardItem {
   /** a reply or new session: what was asked, and (when done) the start of the answer */
   asked?: string;
   answer?: string;
+  /** rule 147: its own agent already notified the owner (the Inbox's push skips it) */
+  told?: boolean;
 }
 export interface Board {
   at: number;
@@ -234,6 +236,13 @@ export async function buildBoard(): Promise<Board> {
   } catch {
     /* none */
   }
+  // rule 147: what the owner's agents (email, watcher, meetings, spend, site health, client pulse) wait on them for
+  try {
+    const { agentWaitingItems } = await import("./agentWaiting");
+    const a = await agentWaitingItems();
+    items.push(...a.items);
+    if (a.note) notes.push(a.note);
+  } catch {}
   if (snap.notReachedOverLan?.length) notes.push(`Couldn't reach: ${snap.notReachedOverLan.join(", ")}`);
 
   // one entry per id (a Work task's job also shows as a job: keep the Work entry)
@@ -241,7 +250,7 @@ export async function buildBoard(): Promise<Board> {
   const dismissed = readDismissed();
   const unique = items
     .filter((i) => (seen.has(i.id) ? false : (seen.add(i.id), true)))
-    .filter((i) => !((i.state === "failed" || i.kind === "session") && dismissed[i.id]))
+    .filter((i) => !((i.state === "failed" || i.kind === "session" || i.kind === "agent") && dismissed[i.id]))
     .map((i) => (i.state === "failed" ? { ...i, actions: [...(i.actions ?? []), { label: "Dismiss", method: "POST" as const, path: "/api/board", body: { action: "dismiss", ids: [i.id] } }] } : i));
   const counts: Record<BoardState, number> = { waiting: 0, pending: 0, running: 0, done: 0, failed: 0 };
   for (const i of unique) counts[i.state]++;
@@ -253,4 +262,13 @@ export async function buildBoard(): Promise<Board> {
     yours,
     notes,
   };
+}
+
+/** Rule 147: the agents' items are the owner's (mail subjects, client drafts): a member or viewer gets the board without them. */
+export function boardFor(b: Board, role: string): Board {
+  if (role === "owner") return b;
+  const items = b.items.filter((i) => i.kind !== "agent");
+  const counts: Record<BoardState, number> = { waiting: 0, pending: 0, running: 0, done: 0, failed: 0 };
+  for (const i of items) counts[i.state]++;
+  return { ...b, items, counts };
 }
