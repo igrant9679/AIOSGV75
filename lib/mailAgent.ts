@@ -21,6 +21,7 @@ import {
   type MailPolicy,
   type MailVerdict,
   type PlannedAction,
+  canPutBack,
 } from "./mailRules";
 
 /**
@@ -52,6 +53,8 @@ export interface MailAccount {
   lastError?: string;
   /** newest message time already read */
   seenUntil?: number;
+  /** rule 151: a new mailbox only proposes (every action waits for the owner's OK) until the owner trusts it */
+  trial?: boolean;
 }
 
 export interface MailSettings {
@@ -78,6 +81,11 @@ export interface Activity {
   folder?: string;
   detail?: string;
   how: "auto" | "owner";
+  /** rule 151: where the message went, so Put back can find it (a UID or Microsoft's new id) */
+  where?: { folder?: string; uid?: number; graphId?: string };
+  messageId?: string;
+  /** when it was put back */
+  undone?: number;
 }
 
 export interface Pending {
@@ -89,6 +97,9 @@ export interface Pending {
   subject: string;
   action: PlannedAction;
   unsub?: ReturnType<typeof parseUnsub>;
+  messageId?: string;
+  /** asked only because the mailbox is on trial (rule 151) */
+  trial?: boolean;
 }
 
 export interface FollowUp {
@@ -133,6 +144,8 @@ interface State {
   followups: FollowUp[];
   /** refs already classified (account:id) */
   seen: string[];
+  /** rule 151: Message-IDs the owner put back: never moved again */
+  keep?: string[];
   lastReport?: number;
   reports: { at: number; text: string }[];
   /** a Microsoft sign-in waiting for the owner on Microsoft's page */
@@ -183,7 +196,7 @@ const saveState = (s: State) =>
   writeJson(STATE, { ...s, payments: (s.payments ?? []).filter((p) => p.at > Date.now() - 730 * 86_400_000).slice(0, 6000), domains: pruneDomains(s.domains ?? {}), ledgerSeen: (s.ledgerSeen ?? []).slice(-20000), activity: s.activity.slice(0, 3000), pending: s.pending.slice(0, 500), followups: s.followups.slice(0, 1000), seen: s.seen.slice(-8000), reports: s.reports.slice(0, 30) });
 
 /** Accounts as the page may see them: never a secret or a token. */
-export const publicAccount = (a: MailAccount) => ({ id: a.id, label: a.label, provider: a.provider, address: a.address, enabled: a.enabled, addedAt: a.addedAt, lastRun: a.lastRun, lastError: a.lastError, signedIn: a.provider === "microsoft" ? !!a.refresh : !!a.secret });
+export const publicAccount = (a: MailAccount) => ({ id: a.id, label: a.label, provider: a.provider, address: a.address, enabled: a.enabled, addedAt: a.addedAt, lastRun: a.lastRun, lastError: a.lastError, signedIn: a.provider === "microsoft" ? !!a.refresh : !!a.secret, trial: a.trial === true });
 
 export async function mailHome(): Promise<{ host: string; label: string; isThis: boolean }> {
   const k = await (await import("./keyHome")).keyHome().catch(() => null);
@@ -202,7 +215,7 @@ export async function addAppPasswordAccount(o: { provider: "gmail" | "icloud"; l
   await c.connect();
   await c.close();
   const list = await readAccounts();
-  const acc: MailAccount = { id: `m-${crypto.randomBytes(4).toString("hex")}`, label: String(o.label ?? "").trim().slice(0, 60) || address, provider: o.provider, address, secret, addedAt: Date.now(), enabled: true, seenUntil: Date.now() - 2 * 86_400_000 };
+  const acc: MailAccount = { id: `m-${crypto.randomBytes(4).toString("hex")}`, label: String(o.label ?? "").trim().slice(0, 60) || address, provider: o.provider, address, secret, addedAt: Date.now(), enabled: true, seenUntil: Date.now() - 2 * 86_400_000, trial: true };
   await saveAccounts([...list.filter((a) => a.address !== address), acc]);
   return publicAccount(acc);
 }
@@ -233,7 +246,7 @@ export async function finishMicrosoft(): Promise<{ done: boolean; account?: Retu
   const who = await graphMe(t.access);
   const list = await readAccounts();
   const address = who.mail.toLowerCase();
-  const acc: MailAccount = { id: `m-${crypto.randomBytes(4).toString("hex")}`, label: p.label || address, provider: "microsoft", address, refresh: t.refresh, access: { token: t.access, expiresAt: t.expiresAt }, addedAt: Date.now(), enabled: true, seenUntil: Date.now() - 2 * 86_400_000 };
+  const acc: MailAccount = { id: `m-${crypto.randomBytes(4).toString("hex")}`, label: p.label || address, provider: "microsoft", address, refresh: t.refresh, access: { token: t.access, expiresAt: t.expiresAt }, addedAt: Date.now(), enabled: true, seenUntil: Date.now() - 2 * 86_400_000, trial: true };
   await saveAccounts([...list.filter((a) => a.address !== address), acc]);
   st.signIn = undefined;
   await saveState(st);
@@ -261,6 +274,7 @@ interface Msg {
   date: number;
   snippet: string;
   unsub: ReturnType<typeof parseUnsub>;
+  messageId?: string;
 }
 
 /** Rule 144: meeting prep reads Microsoft mailboxes' calendars with the same sign-in. */
@@ -291,7 +305,7 @@ async function readNew(a: MailAccount, since: number, max: number): Promise<{ ms
     const list: GraphMessage[] = await inboxSince(token, since, max);
     const msgs = list.map((m): Msg => {
       const h = (n: string) => m.internetMessageHeaders?.find((x) => x.name.toLowerCase() === n)?.value;
-      return { ref: `${a.id}:${m.id}`, id: m.id, from: `${m.from?.emailAddress?.name ?? ""} <${m.from?.emailAddress?.address ?? ""}>`, to: (m.toRecipients ?? []).map((r) => r.emailAddress?.address).join(", "), subject: m.subject ?? "", date: Date.parse(m.receivedDateTime) || Date.now(), snippet: m.bodyPreview ?? "", unsub: parseUnsub(h("list-unsubscribe"), h("list-unsubscribe-post")) };
+      return { ref: `${a.id}:${m.id}`, id: m.id, from: `${m.from?.emailAddress?.name ?? ""} <${m.from?.emailAddress?.address ?? ""}>`, to: (m.toRecipients ?? []).map((r) => r.emailAddress?.address).join(", "), subject: m.subject ?? "", date: Date.parse(m.receivedDateTime) || Date.now(), snippet: m.bodyPreview ?? "", unsub: parseUnsub(h("list-unsubscribe"), h("list-unsubscribe-post")), messageId: m.internetMessageId };
     });
     return { msgs: msgs.reverse(), close: async () => {} };
   }
@@ -301,25 +315,26 @@ async function readNew(a: MailAccount, since: number, max: number): Promise<{ ms
   await c.select("INBOX");
   const uids = (await c.searchSince(since)).slice(-max);
   const got = await c.fetch("INBOX", uids);
-  const msgs = got.filter((m) => m.date >= since - 86_400_000).map((m): Msg => ({ ref: `${a.id}:${m.uid}`, id: String(m.uid), from: m.from, to: m.to, subject: m.subject, date: m.date, snippet: m.snippet, unsub: parseUnsub(m.listUnsubscribe, m.listUnsubscribePost) }));
+  const msgs = got.filter((m) => m.date >= since - 86_400_000).map((m): Msg => ({ ref: `${a.id}:${m.uid}`, id: String(m.uid), from: m.from, to: m.to, subject: m.subject, date: m.date, snippet: m.snippet, unsub: parseUnsub(m.listUnsubscribe, m.listUnsubscribePost), messageId: m.messageId }));
   return { msgs, close: () => c.close(), imap: c };
 }
 
-async function doAction(a: MailAccount, imap: Imap | undefined, m: { id: string; from: string; subject: string; unsub?: ReturnType<typeof parseUnsub> }, act: PlannedAction): Promise<{ kind: Activity["kind"]; detail?: string; folder?: string }> {
+async function doAction(a: MailAccount, imap: Imap | undefined, m: { id: string; from: string; subject: string; unsub?: ReturnType<typeof parseUnsub> }, act: PlannedAction): Promise<{ kind: Activity["kind"]; detail?: string; folder?: string; where?: Activity["where"] }> {
+  // rule 151: a move remembers where the message went (its new id / UID), so Put back can find it again
   if (act.kind === "file" && act.folder) {
     if (a.provider === "microsoft") {
       const token = await graphToken(a);
-      await moveTo(token, m.id, await folderId(token, a.id, act.folder));
-    } else {
-      await imap!.create(act.folder);
-      await imap!.move([Number(m.id)], act.folder);
+      const graphId = await moveTo(token, m.id, await folderId(token, a.id, act.folder));
+      return { kind: "filed", folder: act.folder, where: { folder: act.folder, graphId } };
     }
-    return { kind: "filed", folder: act.folder };
+    await imap!.create(act.folder);
+    const [uid] = await imap!.move([Number(m.id)], act.folder);
+    return { kind: "filed", folder: act.folder, where: { folder: act.folder, uid } };
   }
   if (act.kind === "trash") {
-    if (a.provider === "microsoft") await graphTrash(await graphToken(a), m.id);
-    else await imap!.move([Number(m.id)], IMAP_SERVERS[a.provider].trash);
-    return { kind: "trashed", folder: "Trash" };
+    if (a.provider === "microsoft") return { kind: "trashed", folder: "Trash", where: { folder: "Deleted Items", graphId: await graphTrash(await graphToken(a), m.id) } };
+    const [uid] = await imap!.move([Number(m.id)], IMAP_SERVERS[a.provider].trash);
+    return { kind: "trashed", folder: "Trash", where: { folder: IMAP_SERVERS[a.provider].trash, uid } };
   }
   // unsubscribe: only through the List-Unsubscribe header (never a link in the body)
   const u = m.unsub;
@@ -398,6 +413,11 @@ export async function runMail(o: { force?: boolean; backlogDays?: number; ledger
       let conn: Awaited<ReturnType<typeof readNew>> | null = null;
       try {
         conn = await readNew(a, since, o.ledgerOnly ? 2000 : o.backlogDays ? 400 : 120);
+        const keep = new Set(st.keep ?? []);
+        for (const m of conn.msgs) if (m.messageId && keep.has(m.messageId) && !seen.has(m.ref)) {
+          seen.add(m.ref);
+          st.seen.push(m.ref); // put back by the owner (rule 151): never classified or moved again
+        }
         const fresh = conn.msgs.filter((m) => !seen.has(m.ref) && (!o.ledgerOnly || MONEY_RE.test(`${m.subject} ${m.from}`)));
         out.read += fresh.length;
         for (let i = 0; i < fresh.length; i += 20) {
@@ -417,14 +437,14 @@ export async function runMail(o: { force?: boolean; backlogDays?: number; ledger
             st.seen.push(m.ref);
             noteFollowUp(st, a, m, v);
             for (const act of planFor(v, s.policy, { protectedSender: isProtected(m.from, s.protectedSenders), hasUnsub: !!m.unsub })) {
-              if (act.mode === "ask") {
-                st.pending.unshift({ id: `p-${crypto.randomBytes(4).toString("hex")}`, at: Date.now(), account: a.id, ref: m.ref, from: m.from, subject: m.subject, action: act, unsub: m.unsub });
+              if (act.mode === "ask" || a.trial) {
+                st.pending.unshift({ id: `p-${crypto.randomBytes(4).toString("hex")}`, at: Date.now(), account: a.id, ref: m.ref, from: m.from, subject: m.subject, action: act, unsub: m.unsub, messageId: m.messageId, ...(act.mode !== "ask" ? { trial: true } : {}) });
                 out.asked++;
                 continue;
               }
               try {
                 const done = await doAction(a, conn.imap, m, act);
-                st.activity.unshift({ id: crypto.randomBytes(5).toString("hex"), at: Date.now(), account: a.id, ref: m.ref, from: m.from, subject: m.subject, kind: done.kind, folder: done.folder, detail: done.detail, how: "auto" });
+                st.activity.unshift({ id: crypto.randomBytes(5).toString("hex"), at: Date.now(), account: a.id, ref: m.ref, from: m.from, subject: m.subject, kind: done.kind, folder: done.folder, detail: done.detail, how: "auto", where: done.where, messageId: m.messageId });
                 out.acted++;
                 if (act.kind === "trash" || act.kind === "file") break; // the message has left the inbox
               } catch (e) {
@@ -485,7 +505,7 @@ export async function decidePending(id: string, yes: boolean): Promise<string> {
     }
     const id2 = p.ref.slice(p.ref.indexOf(":") + 1);
     const done = await doAction(a, imap, { id: id2, from: p.from, subject: p.subject, unsub: p.unsub }, p.action);
-    st.activity.unshift({ id: crypto.randomBytes(5).toString("hex"), at: Date.now(), account: a.id, ref: p.ref, from: p.from, subject: p.subject, kind: done.kind, folder: done.folder, detail: done.detail, how: "owner" });
+    st.activity.unshift({ id: crypto.randomBytes(5).toString("hex"), at: Date.now(), account: a.id, ref: p.ref, from: p.from, subject: p.subject, kind: done.kind, folder: done.folder, detail: done.detail, how: "owner", where: done.where, messageId: p.messageId });
     await saveState(st);
     return done.kind === "unsubscribe-link" ? `This sender only unsubscribes on its own page: ${done.detail}` : "Done.";
   } catch (e) {
@@ -495,6 +515,56 @@ export async function decidePending(id: string, yes: boolean): Promise<string> {
   } finally {
     await imap?.close().catch(() => {});
   }
+}
+
+// ─── rule 151: Put back and the trial ───
+
+/** Moves a filed / trashed message back to the inbox and makes sure the agent never moves it again. */
+export async function putBack(id: string, keepSender = false): Promise<string> {
+  const st = await readState();
+  const act = st.activity.find((x) => x.id === id);
+  if (!act || !canPutBack(act)) throw Object.assign(new Error("That can't be put back: it is already back, more than 30 days old, or was moved before Daedalus kept track of where."), { status: 400 });
+  const a = (await readAccounts()).find((x) => x.id === act.account);
+  if (!a) throw new Error("That mailbox was removed.");
+  let newRef: string | undefined;
+  if (a.provider === "microsoft") {
+    const nid = await moveTo(await graphToken(a), act.where!.graphId!, "inbox");
+    if (nid) newRef = `${a.id}:${nid}`;
+  } else {
+    const imap = new Imap({ host: IMAP_SERVERS[a.provider].imap, user: a.address, pass: a.secret ?? "" });
+    await imap.connect();
+    try {
+      await imap.select(act.where!.folder!);
+      let uids = act.messageId ? await imap.searchMessageId(act.messageId) : [];
+      if (!uids.length && act.where?.uid) uids = [act.where.uid];
+      if (!uids.length) throw new Error(`It isn't in ${act.where!.folder} any more (moved or deleted since).`);
+      const [uid] = await imap.move(uids.slice(0, 1), "INBOX");
+      if (uid) newRef = `${a.id}:${uid}`;
+    } finally {
+      await imap.close().catch(() => {});
+    }
+  }
+  act.undone = Date.now();
+  if (act.messageId) st.keep = [...(st.keep ?? []).filter((k) => k !== act.messageId), act.messageId].slice(-2000);
+  if (newRef) st.seen.push(newRef);
+  st.activity.unshift({ id: crypto.randomBytes(5).toString("hex"), at: Date.now(), account: a.id, ref: newRef ?? act.ref, from: act.from, subject: act.subject, kind: "restored", folder: "Inbox", detail: keepSender ? "its sender is now never moved" : undefined, how: "owner" });
+  await saveState(st);
+  if (keepSender) {
+    const who = addressOf(act.from);
+    const s = await readSettings();
+    if (who && !s.protectedSenders.includes(who)) await saveSettings({ protectedSenders: [...s.protectedSenders, who] });
+  }
+  return `Back in ${a.label}'s inbox; it won't be moved again${keepSender ? `, and nothing from ${addressOf(act.from)} will be` : ""}.`;
+}
+
+/** Ends a mailbox's trial: from now on it acts by the owner's policy (new mailboxes start on trial). */
+export async function trustAccount(id: string): Promise<string> {
+  const list = await readAccounts();
+  const a = list.find((x) => x.id === id);
+  if (!a) throw Object.assign(new Error("No such mailbox."), { status: 404 });
+  a.trial = false;
+  await saveAccounts(list);
+  return `${a.label} now acts on its own by your settings. Everything it does is under What it did, each with Put back.`;
 }
 
 export async function setFollowUp(id: string, status: FollowUp["status"]): Promise<void> {
@@ -573,7 +643,7 @@ export async function mailView() {
     accounts: accounts.map(publicAccount),
     pending: st.pending.slice(0, 200),
     followups: st.followups.filter((f) => f.status === "open").slice(0, 200),
-    activity: st.activity.slice(0, 300),
+    activity: st.activity.slice(0, 300).map((x) => ({ ...x, canPutBack: canPutBack(x) })),
     reports: st.reports.slice(0, 7),
     signIn: st.signIn ? { label: st.signIn.label, userCode: st.signIn.userCode, url: st.signIn.url, expiresAt: st.signIn.expiresAt } : null,
     running,

@@ -76,3 +76,23 @@ t("folder names are checked: no paths out, no odd characters", () => {
   assert.equal(R.cleanFolder("Daedalus/Bills & Due/"), "Daedalus/Bills & Due");
   for (const bad of ["../x", "/root", "a\b", "x<y>", "a".repeat(81)]) assert.equal(R.cleanFolder(bad), "", bad);
 });
+
+// rule 151: Put back
+t("COPYUID: untagged (MOVE) and tagged (COPY) answers, sets expanded; none = []", () => {
+  assert.deepEqual(R.copyUids(["* OK [COPYUID 1700000000 412 9031] Moved", "A7 OK Done"]), [9031]);
+  assert.deepEqual(R.copyUids(["A8 OK [COPYUID 38505 3,5:7 101:104] Done"]), [101, 102, 103, 104]);
+  assert.deepEqual(R.copyUids(["A9 OK Done"]), []);
+  assert.equal(R.copyUids(["* OK [COPYUID 1 1:9999 1:100000]"]).length, 500, "capped");
+});
+t("canPutBack: moved, tracked, not undone, within 30 days", () => {
+  const now = Date.UTC(2026, 11, 10);
+  const base = { kind: "filed", at: now - 3600e3, where: { folder: "Daedalus/Receipts", uid: 5 } };
+  assert.equal(R.canPutBack(base, now), true);
+  assert.equal(R.canPutBack({ ...base, kind: "trashed", where: { graphId: "AAMk" } }, now), true);
+  assert.equal(R.canPutBack({ ...base, where: { folder: "X" }, messageId: "<a@b>" }, now), true, "found again by Message-ID");
+  assert.equal(R.canPutBack({ ...base, where: { folder: "X" } }, now), false, "no uid and no Message-ID");
+  assert.equal(R.canPutBack({ ...base, where: undefined }, now), false, "moved before tracking");
+  assert.equal(R.canPutBack({ ...base, undone: now }, now), false);
+  assert.equal(R.canPutBack({ ...base, at: now - 31 * 86_400_000 }, now), false);
+  assert.equal(R.canPutBack({ ...base, kind: "unsubscribed" }, now), false);
+});

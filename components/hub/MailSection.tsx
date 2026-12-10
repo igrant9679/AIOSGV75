@@ -4,9 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import { SmallButton } from "./SessionPanel";
 
 type Policy = "auto" | "ask" | "off";
-type Account = { id: string; label: string; provider: "gmail" | "icloud" | "microsoft"; address: string; enabled: boolean; lastRun?: number; lastError?: string; signedIn: boolean };
-type Activity = { id: string; at: number; account: string; from: string; subject: string; kind: string; folder?: string; detail?: string; how: string };
-type Pending = { id: string; at: number; account: string; from: string; subject: string; action: { kind: string; folder?: string; why: string } };
+type Account = { id: string; label: string; provider: "gmail" | "icloud" | "microsoft"; address: string; enabled: boolean; lastRun?: number; lastError?: string; signedIn: boolean; trial?: boolean };
+type Activity = { id: string; at: number; account: string; from: string; subject: string; kind: string; folder?: string; detail?: string; how: string; canPutBack?: boolean };
+type Pending = { id: string; at: number; account: string; from: string; subject: string; action: { kind: string; folder?: string; why: string }; trial?: boolean };
 type FollowUp = { id: string; at: number; account: string; kind: "paid" | "due" | "asked"; from: string; subject: string; text: string; amount?: string; by?: string };
 type View = {
   error?: string;
@@ -130,6 +130,16 @@ export default function MailSection() {
 
       {tab === "today" && (
         <>
+          {(v?.accounts ?? []).filter((a) => a.trial).map((a) => (
+            <div key={a.id} className="panel flex flex-wrap items-center gap-2 p-4" style={{ borderColor: "var(--ac-amber)" }}>
+              <p className="min-w-0 flex-1 text-[13px] text-ink-dim">
+                <b className="text-ink">{a.label} is on trial.</b> Everything it would do by itself (filing, junk to Trash) waits below for your Yes or No first. When its choices look right, let it act on its own: you can still put back anything it moves.
+              </p>
+              <SmallButton disabled={busy === `trust-${a.id}`} onClick={() => void run(`trust-${a.id}`, { action: "trust", id: a.id }, (j) => String(j.said ?? "Done."))}>
+                Let it act on its own
+              </SmallButton>
+            </div>
+          ))}
           <div className="panel flex flex-col p-0">
             <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">Waiting for your OK</p>
             {!v?.pending?.length ? (
@@ -148,7 +158,7 @@ export default function MailSection() {
                         <b>{p.action.kind === "unsubscribe" ? "Unsubscribe" : p.action.kind === "trash" ? "Move to Trash" : `File in ${p.action.folder}`}</b> · {p.subject || "(no subject)"}
                       </p>
                       <p className="truncate font-mono text-[11px] text-ink-faint">
-                        {addr(p.from)} · {name(p.account)} · {p.action.why}
+                        {addr(p.from)} · {name(p.account)} · {p.action.why}{p.trial ? " · trial: it would have done this by itself" : ""}
                       </p>
                     </div>
                     <SmallButton disabled={busy === p.id} onClick={() => void run(p.id, { action: "decide", id: p.id, yes: true }, (j) => String(j.said ?? "Done."))}>
@@ -213,6 +223,16 @@ export default function MailSection() {
                   {when(a.at)} · {addr(a.from)} · {name(a.account)} · {a.how === "auto" ? "by itself" : "you said yes"}
                   {a.detail ? ` · ${a.detail}` : ""}
                 </p>
+                {a.canPutBack && (
+                  <div className="mt-1 flex flex-wrap gap-2">
+                    <SmallButton disabled={busy === `pb-${a.id}`} onClick={() => void run(`pb-${a.id}`, { action: "put-back", id: a.id }, (j) => String(j.said ?? "Put back."))}>
+                      Put back
+                    </SmallButton>
+                    <SmallButton disabled={busy === `pbk-${a.id}`} onClick={() => void run(`pbk-${a.id}`, { action: "put-back", id: a.id, keepSender: true }, (j) => String(j.said ?? "Put back."))}>
+                      Put back, never move {addr(a.from)}
+                    </SmallButton>
+                  </div>
+                )}
               </div>
             ))
           )}

@@ -78,6 +78,7 @@ export async function me(token: string): Promise<{ mail: string; name: string }>
 
 export interface GraphMessage {
   id: string;
+  internetMessageId?: string;
   receivedDateTime: string;
   subject?: string;
   from?: { emailAddress?: { name?: string; address?: string } };
@@ -90,7 +91,7 @@ export interface GraphMessage {
 
 /** Inbox messages received since a time, newest first, with the List-Unsubscribe headers. */
 export async function inboxSince(token: string, since: number, max = 100): Promise<GraphMessage[]> {
-  const sel = "id,receivedDateTime,subject,from,toRecipients,bodyPreview,isRead,internetMessageHeaders,parentFolderId";
+  const sel = "id,internetMessageId,receivedDateTime,subject,from,toRecipients,bodyPreview,isRead,internetMessageHeaders,parentFolderId";
   let url: string | undefined = `/me/mailFolders/inbox/messages?$select=${sel}&$filter=receivedDateTime ge ${new Date(since).toISOString()}&$orderby=receivedDateTime desc&$top=50`;
   const out: GraphMessage[] = [];
   while (url && out.length < max) {
@@ -123,8 +124,10 @@ export async function folderId(token: string, account: string, pathName: string)
   return parent;
 }
 
-export async function moveTo(token: string, id: string, destinationId: string): Promise<void> {
-  await g(token, `/me/messages/${encodeURIComponent(id)}/move`, { method: "POST", body: JSON.stringify({ destinationId }) });
+/** Moves a message; answers its NEW id (Microsoft gives a moved message a new one). */
+export async function moveTo(token: string, id: string, destinationId: string): Promise<string | undefined> {
+  const r = await g<{ id?: string } | undefined>(token, `/me/messages/${encodeURIComponent(id)}/move`, { method: "POST", body: JSON.stringify({ destinationId }) });
+  return typeof r?.id === "string" ? r.id : undefined;
 }
 
 /** "deleteditems" is the mailbox's own Deleted Items: recoverable, never a permanent delete. */

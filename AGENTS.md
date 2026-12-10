@@ -2193,6 +2193,18 @@ pm: it works in Claude Code's
     It goes into the Telegram digest (`digestText(snap, agents)`, "Today from your agents:"), the phone's morning brief
     (`briefNote` adds "Today: …") and the Inbox's brief card (owner only: `brief.agents` is null for anyone else).
     Times are the agents' home's clock.
+151. **Anything the email agent moves can be put back, and a new mailbox starts on trial.** Before the owner connects a real
+    mailbox (2026-12-10): every move records WHERE the message went (`where` on the activity: the IMAP UID from the
+    server's COPYUID answer, `copyUids` in lib/mailRules.ts; Microsoft's new message id, which `moveTo` now returns) and
+    its Message-ID (IMAP header; Graph `internetMessageId`). **Put back** (POST /api/mail put-back {id, keepSender?},
+    `putBack`) finds it again (Message-ID search in that folder first, the UID second), moves it to the inbox, marks the
+    row `undone`, logs a "restored" row, and adds the Message-ID to `keep`: runMail skips kept messages entirely (a moved
+    message has a new UID / id, so it would otherwise be classified and moved again). `keepSender` also adds the sender
+    to protectedSenders. Offered within PUT_BACK_DAYS (30, the Trash's own life) when `canPutBack` (pure, tested in
+    scripts/test-mail.mjs). TRIAL: new mailboxes are saved with `trial: true`; while on trial every action the policy
+    would take by itself becomes a pending question marked `trial` (Yes / No on the Mail page, the Board and Inbox: rule
+    147); **Let it act on its own** (POST /api/mail trust {id}) ends it. Rows from before this rule carry no `where` and
+    can't be put back (the Trash still can).
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

@@ -47,7 +47,7 @@ async function statusOf(id: BuiltinId): Promise<{ status: string; setup?: string
       const last = Math.max(0, ...v.accounts.map((a) => a.lastRun ?? 0));
       const open = v.followups.length;
       return {
-        status: v.accounts.length ? `${v.accounts.length} mailbox${v.accounts.length === 1 ? "" : "es"} · last read ${ago(last)} · ${open} open item${open === 1 ? "" : "s"}` : "No mailbox yet",
+        status: v.accounts.length ? `${v.accounts.length} mailbox${v.accounts.length === 1 ? "" : "es"} · last read ${ago(last)} · ${open} open item${open === 1 ? "" : "s"}${v.accounts.some((a) => a.trial) ? " · on trial: asks before acting" : ""}` : "No mailbox yet",
         setup: v.accounts.length ? undefined : "Connect a mailbox (Open → Mailboxes & settings).",
         data: { mailboxes: v.accounts.map((a) => ({ label: a.label, provider: a.provider, lastRun: a.lastRun, lastError: a.lastError })), waitingForOk: v.pending.slice(0, 40), openItems: v.followups.slice(0, 80), recentActions: v.activity.slice(0, 120).map((a) => ({ at: a.at, from: a.from, subject: a.subject, kind: a.kind, folder: a.folder })), lastReports: v.reports.slice(0, 3) },
       };

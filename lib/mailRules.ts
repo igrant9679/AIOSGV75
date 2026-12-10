@@ -320,3 +320,34 @@ export function cleanFolder(s: unknown): string {
   if (t.includes("..") || /^[\\/]/.test(t) || !/^[\p{L}\p{N} &'()_.,+\-/]{1,80}$/u.test(t)) return "";
   return t.replace(/\/+/g, "/").replace(/\/$/, "");
 }
+
+/**
+ * Rule 151: Put back. The UIDs a MOVE / COPY gave the messages in the folder they went to, from the server's
+ * COPYUID answer (UIDPLUS: "OK [COPYUID <validity> <from set> <to set>]", untagged for MOVE, tagged for COPY).
+ * Sets like "5:7,9" are expanded (at most 500). No COPYUID: [] (Put back then searches by Message-ID).
+ */
+export function copyUids(lines: string[]): number[] {
+  for (const l of lines) {
+    const m = /\[COPYUID \d+ \S+ ([\d:,]+)\]/i.exec(l);
+    if (!m) continue;
+    const out: number[] = [];
+    for (const part of m[1].split(",")) {
+      const [a, b] = part.split(":").map(Number);
+      if (!Number.isFinite(a)) continue;
+      const hi = Number.isFinite(b) ? b : a;
+      for (let n = Math.min(a, hi); n <= Math.max(a, hi) && out.length < 500; n++) out.push(n);
+    }
+    return out;
+  }
+  return [];
+}
+
+/** How long after a move Put back is offered (the mailbox's own Trash empties itself after about 30 days). */
+export const PUT_BACK_DAYS = 30;
+
+/** Whether an activity row can be put back: it moved a message (filed / trashed), knows where to, isn't undone, isn't too old. */
+export function canPutBack(a: { kind: string; at: number; where?: { folder?: string; uid?: number; graphId?: string }; messageId?: string; undone?: number }, now = Date.now()): boolean {
+  if (a.kind !== "filed" && a.kind !== "trashed") return false;
+  if (a.undone || now - a.at > PUT_BACK_DAYS * 86_400_000) return false;
+  return Boolean(a.where?.graphId || (a.where?.folder && (a.where.uid || a.messageId)));
+}

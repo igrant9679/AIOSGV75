@@ -1,5 +1,5 @@
 import tls from "tls";
-import { decodeWords, mailText } from "./mailRules";
+import { copyUids, decodeWords, mailText } from "./mailRules";
 
 /**
  * Rule 141: a small IMAP client (RFC 3501 + MOVE, UIDPLUS) for the owner's Gmail and Apple accounts, which accept an
@@ -213,15 +213,22 @@ export class Imap {
   }
 
   /** Move to another folder: MOVE where the server has it, else copy + delete flag + expunge of those messages only. */
-  async move(uids: number[], to: string): Promise<void> {
-    if (!uids.length) return;
-    if (this.caps.includes("MOVE")) {
-      await this.cmd(`UID MOVE ${uids.join(",")} ${q(to)}`);
-      return;
-    }
-    await this.cmd(`UID COPY ${uids.join(",")} ${q(to)}`);
-    await this.cmd(`UID STORE ${uids.join(",")} +FLAGS.SILENT (\\Deleted)`);
+  async move(uids: number[], to: string): Promise<number[]> {
+    if (!uids.length) return [];
+    if (this.caps.includes("MOVE")) return copyUids((await this.cmd(`UID MOVE ${uids.join(",")} ${q(to)}`)).lines);
+    const moved = copyUids((await this.cmd(`UID COPY ${uids.join(",")} ${q(to)}`)).lines);
+    await this.cmd(`UID STORE ${uids.join(",")} +FLAGS.SILENT (\Deleted)`);
     if (this.caps.includes("UIDPLUS")) await this.cmd(`UID EXPUNGE ${uids.join(",")}`);
+    return moved;
+  }
+
+  /** Rule 151: the message with this Message-ID in the selected folder (how Put back finds it again). */
+  async searchMessageId(messageId: string): Promise<number[]> {
+    const id = messageId.replace(/["\\r\n]/g, "").slice(0, 400);
+    if (!id) return [];
+    const r = await this.cmd(`UID SEARCH HEADER Message-ID "${id}"`);
+    const l = r.lines.find((x) => x.startsWith("* SEARCH"));
+    return l ? l.slice(8).trim().split(/\s+/).filter(Boolean).map(Number).filter(Number.isFinite) : [];
   }
 
   async close(): Promise<void> {

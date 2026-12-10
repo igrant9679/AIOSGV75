@@ -1,5 +1,5 @@
 import { actorOf } from "@/lib/people";
-import { addAppPasswordAccount, decidePending, finishMicrosoft, mailHome, mailView, removeAccount, runMail, saveSettings, setAccountEnabled, setFollowUp, startMicrosoft } from "@/lib/mailAgent";
+import { addAppPasswordAccount, decidePending, putBack, trustAccount, finishMicrosoft, mailHome, mailView, removeAccount, runMail, saveSettings, setAccountEnabled, setFollowUp, startMicrosoft } from "@/lib/mailAgent";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +18,8 @@ const said = (e: unknown, home: { label: string }) => {
  * POST { action: "settings", clientId?, policy?: { file, trashJunk, unsubscribe: "auto"|"ask"|"off", minSure }, folders?,
  *        protectedSenders?, reportHour?, everyMinutes?, enabled? }
  * POST { action: "decide", id, yes } · { action: "followup", id, status: "done"|"dismissed"|"open" }
+ * POST { action: "put-back", id, keepSender? } a filed / trashed message back to the inbox, never moved again (rule 151)
+ * POST { action: "trust", id }   end a new mailbox's trial: it acts by the policy from now on (rule 151)
  * POST { action: "run", backlogDays? } · { action: "remove-account", id } · { action: "account-on", id, on }
  * Everything is the owner's alone.
  */
@@ -69,6 +71,10 @@ export async function POST(req: Request) {
       }
       case "decide":
         return Response.json({ said: await decidePending(String(b.id ?? ""), b.yes === true) });
+      case "put-back":
+        return Response.json({ said: await putBack(String(b.id ?? ""), b.keepSender === true) });
+      case "trust":
+        return Response.json({ said: await trustAccount(String(b.id ?? "")) });
       case "followup":
         await setFollowUp(String(b.id ?? ""), b.status === "done" ? "done" : b.status === "dismissed" ? "dismissed" : "open");
         return Response.json({ ok: true });

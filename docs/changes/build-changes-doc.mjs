@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "10 December 2026",
-  version: "4.54",
+  version: "4.55",
 };
 
 const SUMMARY = [
@@ -58,6 +58,7 @@ const SECTIONS = [
       { name: "They are agents on the Agents page, not separate pages", date: "10 Dec", what: "You said you wanted these as agents, not as more pages. The **Agents** page now starts with **Your standing agents**: Email, Website watcher, Site health, Meeting prep, Spend and Client pulse. Each card says what the agent does, what it is doing now, what it needs before it can start, and how many things wait on you. It has an on/off switch and **Run now** (read mail, check all sites, read calendars, draft all client updates). **Ask** lets you ask it anything about its own records, for example \"what renews this month?\" or \"which pages are slow?\"; it answers from those records only and can't change anything. **Open** goes to its settings. None of the six has its own menu entry any more (you asked for Email and Watcher to be folded in too); each one's page opens from its card, or from the search box. Your own agents follow below under **Agents you made**." },
       { name: "Ask them from anywhere", date: "10 Dec", what: "You don't have to open the Agents page to ask an agent something. Type the question in the Hub (\"what renews this month?\", \"any problems on lsi-media.com?\", \"when is my next meeting?\", \"what did the email agent do today?\"), send it to Talos on Telegram, say it to JARVIS, or ask Claude through the Daedalus connector. Daedalus picks the right agent, which answers from its own records. Asking never changes anything." },
       { name: "Your agents in the morning brief", date: "10 Dec", what: "The morning brief on Telegram, on your phone and on the Inbox's Brief card now ends with **Today from your agents**: the meetings still ahead today (tomorrow's in the evening), bills and renewals due within a week and any price rises, sites with serious problems, and what is drafted or waiting for your OK. Meetings and money appear once a calendar and a mailbox are connected." },
+      { name: "Email: Put back, and a trial for new mailboxes", date: "10 Dec", what: "Before you connect a mailbox: everything the email agent files or moves to Trash now has **Put back** under *What it did* for 30 days. It returns the email to your inbox and the agent never moves it again; **Put back, never move** also protects that sender for good. A newly connected mailbox starts **on trial**: everything it would do by itself waits for your Yes or No first, so you can see its choices. When they look right, press **Let it act on its own**." },
       { name: "What the agents need from you is on the Board and in the Inbox", date: "10 Dec", what: "Until now, an email waiting for your OK, a question someone asked you by email, a watcher draft, a meeting follow-up, a spend warning, a site with serious problems or a client update to send waited only on its own page. They now also show on the **Board** and in the **Inbox** (so on your phone, in the Claude app's Daedalus panel and in what the Claude connector can see), with buttons such as Yes / No, Done, Send, Email it and Check again. Send isn't offered while a follow-up still has gaps for you to fill. You only see them as the owner: assistants signed in to the web front don't. You aren't notified twice, because each agent already tells you itself." },
     ],
   },
@@ -419,6 +420,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "10 Dec 2026", change: "4.55: the email agent: Put back for anything it moved, and a trial for new mailboxes (rule 151)." },
   { date: "10 Dec 2026", change: "4.54: the morning brief says what your agents see for today (rule 150)." },
   { date: "10 Dec 2026", change: "4.53: ask your standing agents from anywhere: the Hub, Telegram, JARVIS and Claude through the connector (rule 149)." },
   { date: "10 Dec 2026", change: "4.52: the built-in agents on the Agents page as agents (status, on/off, Run now, Ask), not menu pages, Email and Watcher included (rule 148)." },
