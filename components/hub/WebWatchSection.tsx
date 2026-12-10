@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { WatchChange, WatchState, WebWatch } from "@/lib/webWatchRules";
+import { WATCH_SUGGESTIONS } from "@/lib/watchSuggestions";
 import { SmallButton } from "./SessionPanel";
 
 type View = { home?: { host: string; label: string; isThis: boolean } | null; watches: (WebWatch & { state?: WatchState })[]; changes: WatchChange[]; browser: boolean; error?: string };
@@ -170,6 +171,24 @@ export default function WebWatchSection() {
             </SmallButton>
             <SmallButton onClick={() => setForm(null)}>Cancel</SmallButton>
           </div>
+        </div>
+      )}
+
+      {v && WATCH_SUGGESTIONS.some((g) => !v.watches.some((w) => w.url === g.url)) && (
+        <div className="panel flex flex-col p-0">
+          <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">Suggested watches</p>
+          {WATCH_SUGGESTIONS.filter((g) => !v.watches.some((w) => w.url === g.url)).map((g) => (
+            <div key={g.key} className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 last:border-b-0">
+              <div className="min-w-0 flex-1">
+                <p className="text-[13px] text-ink">{g.name}</p>
+                <p className="text-[12px] text-ink-dim">{g.why}</p>
+                <p className="truncate text-[11px] text-ink-faint" title={g.notifyWhen}>Tells you when: {g.notifyWhen}</p>
+              </div>
+              <SmallButton disabled={busy === `s-${g.key}`} onClick={() => void run(`s-${g.key}`, { action: "save", watch: { name: g.name, url: g.url, every: g.every, render: "fast", focus: g.focus, notifyWhen: g.notifyWhen, enabled: true } }, `Watching ${g.name}: first read within a minute.`)}>
+                Add
+              </SmallButton>
+            </div>
+          ))}
         </div>
       )}
 

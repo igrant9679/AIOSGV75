@@ -2221,6 +2221,13 @@ pm: it works in Claude Code's
     reads ?ask (4,000 characters) and ?mode once on load, fills the box, and clears the address, so a reload doesn't fill
     it again. Nothing is sent until Send; the machine, tool and access are the Hub's usual choices. Any page may open the
     Hub this way.
+154. **Suggested watches watch the fleet's own footing.** lib/watchSuggestions.ts (client-safe) lists one-tap watches for the
+    website watcher (rule 140), shown on its page until added (matched by address): the Claude Code changelog (raw
+    CHANGELOG.md, every 6 h) and its headless documentation (focus "Start faster with bare mode"), which is where rule 78's
+    risk would show first; Claude and ChatGPT plan pages; Z.ai's Coding Plan documentation (z.ai's own pricing page is
+    drawn by script: 281 characters to the fast reader); Ollama and Next.js releases. Each has a `notifyWhen` so the judge
+    tells only what matters. Every address was checked to load and to give the fast reader real text (2026-12-10);
+    scripts/test-watch-suggestions.mjs checks each passes `cleanWatch` uncut. Change an address only after the same check.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"
