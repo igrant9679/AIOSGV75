@@ -79,3 +79,21 @@ t("due by hours, headline counts", () => {
   assert.equal(R.headline([]), "All good.");
   assert.equal(R.headline([{ severity: "high" }, { severity: "low" }, { severity: "low" }]), "1 serious, 2 minor");
 });
+
+// rule 152: a free certificate that should have renewed by now
+t("certificates: auto-renewing ones warned at 25 days, others at 30, everyone at 14", () => {
+  const now = Date.now();
+  const at = (d, issuer) => R.issuesFrom({ url: "https://a.com/" }, { ...base, cert: { validTo: now + d * DAY + 3600e3, authorized: true, issuer } }, now).find((i) => i.kind === "certificate");
+  assert.equal(at(45, "Let's Encrypt"), undefined);
+  assert.equal(at(29, "Let's Encrypt").severity, "low", "renewal time: should clear by itself");
+  assert.match(at(29, "Let's Encrypt").text, /renew about now/);
+  assert.equal(at(22, "Let's Encrypt").severity, "medium");
+  assert.match(at(22, "Let's Encrypt").text, /automatic renewal may be failing/);
+  assert.equal(at(22, "DigiCert Inc").severity, "low", "a paid certificate: a reminder, not a warning");
+  assert.equal(at(28, "DigiCert Inc").severity, "low");
+  assert.equal(at(10, "DigiCert Inc").severity, "medium");
+  assert.match(at(10, "Google Trust Services").text, /still hasn't renewed/);
+  assert.equal(at(3, "ZeroSSL").severity, "high");
+  assert.equal(R.autoRenews("cPanel, Inc."), true);
+  assert.equal(R.autoRenews(undefined), false);
+});

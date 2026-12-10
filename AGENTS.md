@@ -2205,6 +2205,15 @@ pm: it works in Claude Code's
     would take by itself becomes a pending question marked `trial` (Yes / No on the Mail page, the Board and Inbox: rule
     147); **Let it act on its own** (POST /api/mail trust {id}) ends it. Rows from before this rule carry no `where` and
     can't be put back (the Trash still can).
+152. **A free certificate that hasn't renewed by 25 days is a warning, not news at 14.** meyousocial.com showed 29 days left
+    (2026-12-10) and nothing flagged it: the old rule warned at 14. Let's Encrypt, ZeroSSL, Google Trust Services,
+    Cloudflare, cPanel AutoSSL and Amazon certificates renew themselves at about 30 days left (`autoRenews` by issuer
+    organisation, lib/siteHealthRules.ts). Now: 26-30 days = low ("should clear by itself within days"; any other issuer:
+    "make sure it is set to renew"), an auto-renewing one at 25 or fewer = medium ("its automatic renewal may be failing:
+    check the host's SSL / AutoSSL"), 14 or fewer = medium for all, 5 or fewer high. Results keep `certIssuer`. A medium or
+    high certificate issue goes to the Board / Inbox (kind label "Certificate", rule 147's `cert` fact) and the morning
+    brief (🔒 line, rule 150) even though medium issues otherwise don't. Tests: scripts/test-site-health.mjs,
+    scripts/test-agent-waiting.mjs.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

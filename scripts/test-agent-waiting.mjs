@@ -103,3 +103,12 @@ t("agent day: healthy sites are one quiet line", () => {
   assert.deepEqual(d.lines, ["🩺 2 sites checked, nothing serious"]);
   assert.equal(d.short, "");
 });
+t("rule 152: a certificate warning is a Board item and a brief line even at medium", () => {
+  const f = { sites: [{ id: "m", name: "meyousocial.com", at: at(7), high: 0, medium: 1, first: "", cert: "The security certificate expires in 22 days and hasn't renewed yet." }] };
+  const it = R.agentItems(f, at(8));
+  assert.equal(it.length, 1);
+  assert.equal(it[0].kindLabel, "Certificate");
+  assert.ok(it[0].title.startsWith("meyousocial.com: The security certificate expires in 22 days"));
+  const d = R.agentDay(f, at(8));
+  assert.ok(d.lines.some((l) => l.startsWith("🔒 meyousocial.com: its certificate expires in 22 days")));
+});

@@ -170,6 +170,11 @@ export const unsureStatus = (s: number) => s === 401 || s === 403 || s === 405 |
 const short = (u: string) => u.replace(/^https?:\/\//, "").slice(0, 120);
 
 /** Everything a check found, as issues. Same input → same keys, so the next check can tell what's new. */
+/** Rule 152: certificate authorities whose certificates renew themselves (by the host or a client) about 30 days before they end. */
+export function autoRenews(issuer?: string): boolean {
+  return /let'?s encrypt|zerossl|google trust|cloudflare|cpanel|amazon/i.test(issuer ?? "");
+}
+
 export function issuesFrom(site: Pick<Site, "url">, r: CheckResult, now = Date.now()): Issue[] {
   const out: Issue[] = [];
   const home = r.pages[0];
@@ -185,10 +190,14 @@ export function issuesFrom(site: Pick<Site, "url">, r: CheckResult, now = Date.n
   }
   if (r.cert) {
     const days = Math.floor((r.cert.validTo - now) / 86_400_000);
+    const plural = `${days} day${days === 1 ? "" : "s"}`;
     if (r.cert.error) out.push({ key: "cert", severity: "high", kind: "certificate", text: `The security certificate can't be checked: ${r.cert.error}` });
     else if (!r.cert.authorized) out.push({ key: "cert", severity: "high", kind: "certificate", text: "Browsers don't trust the security certificate." });
     else if (days < 0) out.push({ key: "cert", severity: "high", kind: "certificate", text: "The security certificate has expired." });
-    else if (days <= 14) out.push({ key: "cert", severity: days <= 5 ? "high" : "medium", kind: "certificate", text: `The security certificate expires in ${days} day${days === 1 ? "" : "s"}.` });
+    else if (days <= 14) out.push({ key: "cert", severity: days <= 5 ? "high" : "medium", kind: "certificate", text: `The security certificate expires in ${plural}${autoRenews(r.cert.issuer) ? ` and still hasn't renewed (${r.cert.issuer} certificates normally renew themselves with about 30 days left): check the host's SSL / AutoSSL settings now` : ""}.` });
+    // rule 152: free certificates renew themselves at about 30 days left; one still under 25 probably isn't renewing
+    else if (days <= 25 && autoRenews(r.cert.issuer)) out.push({ key: "cert", severity: "medium", kind: "certificate", text: `The security certificate expires in ${plural} and hasn't renewed yet: ${r.cert.issuer} certificates normally renew themselves with about 30 days left, so its automatic renewal may be failing. Check the host's SSL / AutoSSL settings.` });
+    else if (days <= 30) out.push({ key: "cert", severity: "low", kind: "certificate", text: `The security certificate expires in ${plural}${autoRenews(r.cert.issuer) ? `; ${r.cert.issuer} certificates usually renew about now, so this should clear by itself within days` : r.cert.issuer ? ` (${r.cert.issuer}): make sure it is set to renew` : ": make sure it is set to renew"}.` });
   }
   for (const m of r.mixed.slice(0, 20)) out.push({ key: `mixed:${m.url}`, severity: "low", kind: "mixed-content", text: `${short(m.on)} loads ${short(m.url)} without https (browsers may block it)`, url: m.url, on: m.on });
   for (const f of r.formActions) if (f.status === 404 || f.status >= 500 || f.status === 0) out.push({ key: `form:${f.action}`, severity: "high", kind: "form", text: `A form on ${short(f.on)} sends to ${short(f.action)}, which ${f.status ? `answers ${f.status}` : "doesn't answer"}`, url: f.action, on: f.on });

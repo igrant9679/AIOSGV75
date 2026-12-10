@@ -30,7 +30,7 @@ const UA = "Mozilla/5.0 (compatible; DaedalusSiteHealth/1.0; +site owner's own c
 
 interface Store {
   sites: Site[];
-  results: Record<string, { at: number; tookMs: number; issues: Issue[]; pages: number; links: number; slowest?: { url: string; ms: number }; homeMs?: number; certDays?: number; wordpress?: CheckResult["wordpress"]; error?: string; fixed?: number; added?: number }>;
+  results: Record<string, { at: number; tookMs: number; issues: Issue[]; pages: number; links: number; slowest?: { url: string; ms: number }; homeMs?: number; certDays?: number; certIssuer?: string; wordpress?: CheckResult["wordpress"]; error?: string; fixed?: number; added?: number }>;
   requested: Record<string, number>;
   history: { id: string; at: number; headline: string; issues: number }[];
 }
@@ -269,7 +269,7 @@ export async function checkSite(id: string): Promise<void> {
     const ok = r.pages.filter((p) => !p.error && p.status < 400);
     const slowest = ok.sort((a, b) => b.ms - a.ms)[0];
     await change((x) => {
-      x.results[id] = { at: r.at, tookMs: r.tookMs, issues, pages: r.pages.length, links: r.links.length, slowest: slowest ? { url: slowest.url, ms: slowest.ms } : undefined, homeMs: r.pages[0]?.ms, certDays: r.cert && !r.cert.error ? Math.floor((r.cert.validTo - Date.now()) / 86_400_000) : undefined, wordpress: r.wordpress, added: added.length, fixed: fixed.length };
+      x.results[id] = { at: r.at, tookMs: r.tookMs, issues, pages: r.pages.length, links: r.links.length, slowest: slowest ? { url: slowest.url, ms: slowest.ms } : undefined, homeMs: r.pages[0]?.ms, certDays: r.cert && !r.cert.error ? Math.floor((r.cert.validTo - Date.now()) / 86_400_000) : undefined, certIssuer: r.cert?.issuer, wordpress: r.wordpress, added: added.length, fixed: fixed.length };
       x.history.unshift({ id, at: r.at, headline: headline(issues), issues: issues.length });
     });
     await setProgress(null);

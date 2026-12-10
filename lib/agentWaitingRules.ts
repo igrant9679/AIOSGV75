@@ -34,7 +34,7 @@ export interface AgentFacts {
   watch?: { id: string; at: number; watchName: string; summary: string; draft: { kind: "email" | "message"; to: string; subject?: string } }[];
   meetings?: { key: string; title: string; end: number; to: string; subject: string; text: string }[];
   spend?: { key: string; kind: string; text: string; at?: number }[];
-  sites?: { id: string; name: string; at: number; high: number; medium: number; first: string }[];
+  sites?: { id: string; name: string; at: number; high: number; medium: number; first: string; cert?: string }[];
   pulse?: { id: string; client: string; at: number; subject: string; to?: string }[];
   /** rule 150: the calendar's coming events (cancelled ones left out), for the morning brief */
   calendar?: { title: string; start: number; end: number; allDay?: boolean; others: number }[];
@@ -108,6 +108,11 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
   }
   // site health: a site with serious problems now
   for (const s of f.sites ?? []) {
+    // rule 152: a certificate running out (and not renewing) is told even when it is only "medium"
+    if (s.cert && !s.high) {
+      const id = `agent:cert:${s.id}:${s.cert.slice(0, 50)}`;
+      push({ id, kindLabel: "Certificate", title: `${s.name}: ${s.cert.slice(0, 160)}`, at: s.at, href: "/sites", actions: [{ label: "Check again", style: "primary", method: "POST", path: "/api/site-health", body: { action: "check", id: s.id }, said: "Queued: results in a minute or two." }, board(id)] });
+    }
     if (!s.high) continue;
     const id = `agent:site:${s.id}:${s.high}:${s.first.slice(0, 40)}`;
     push({ id, kindLabel: "Site health", title: `${s.name}: ${s.high} serious problem${s.high === 1 ? "" : "s"}`, detail: `${s.first.slice(0, 160)}${s.medium ? ` (and ${s.medium} more to fix)` : ""}`, at: s.at, href: "/sites", actions: [{ label: "Check again", style: "primary", method: "POST", path: "/api/site-health", body: { action: "check", id: s.id }, said: "Queued: results in a minute or two." }, board(id)] });
@@ -159,6 +164,7 @@ export function agentDay(f: AgentFacts, now = Date.now()): AgentDay {
     if (due) short.push(many(due, "bill or renewal due", "bills or renewals due"));
   }
   if (f.sites) {
+    for (const s of f.sites) if (s.cert && !s.high) lines.push(`🔒 ${s.name}: ${s.cert.replace(/^The security certificate/, "its certificate").slice(0, 200)}`);
     const bad = f.sites.filter((s) => s.high);
     if (bad.length) {
       lines.push(`🩺 ${bad.map((s) => `${s.name}: ${many(s.high, "serious problem", "serious problems")}${s.first ? ` (${s.first.slice(0, 90)})` : ""}`).join("; ")}`);

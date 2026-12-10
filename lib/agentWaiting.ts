@@ -51,7 +51,7 @@ export async function gatherAgentFacts(): Promise<AgentFacts> {
       f.sites = v.sites.filter((s) => s.enabled).map((s) => {
         const r = v.results[s.id];
         const issues = r?.issues ?? [];
-        return { id: s.id, name: s.name, at: r?.at ?? 0, high: issues.filter((i) => i.severity === "high").length, medium: issues.filter((i) => i.severity === "medium").length, first: issues.find((i) => i.severity === "high")?.text ?? "" };
+        return { id: s.id, name: s.name, at: r?.at ?? 0, high: issues.filter((i) => i.severity === "high").length, medium: issues.filter((i) => i.severity === "medium").length, first: issues.find((i) => i.severity === "high")?.text ?? "", cert: issues.find((i) => i.kind === "certificate" && i.severity !== "low")?.text };
       });
     } catch {}
   }

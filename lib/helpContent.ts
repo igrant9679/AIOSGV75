@@ -591,7 +591,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
       { title: "Sites", items: ["meyousocial.com and lsi-media.com are there to start with. **+ Add a site** for more: the address, how often (hours) and how many pages to read.", "**Check links to other sites too** also checks links that leave the site (slower).", "**Check now** reads one site; **Check all now** queues every site, one at a time."] },
       { title: "Results", items: ["Each site shows its problems by how serious they are; **Details** lists them with the page they were found on.", "A new high or medium problem is a phone notification and a Telegram message, once; *Since last check* counts new and fixed ones."] },
     ],
-    tips: ["Forms are never submitted: only whether the address they send to answers.", "Checks run on one machine (the agents' home), so they keep going when this one is off."],
+    tips: ["Forms are never submitted: only whether the address they send to answers.", "A free certificate (Let's Encrypt, AutoSSL…) still under 25 days is flagged: those renew themselves at about 30, so its renewal may be failing.", "Checks run on one machine (the agents' home), so they keep going when this one is off."],
     guide: ["second-brain"],
   },
   "/meetings": {
