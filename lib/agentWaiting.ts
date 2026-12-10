@@ -33,7 +33,8 @@ export async function gatherAgentFacts(): Promise<AgentFacts> {
     try {
       const { meetingsView } = await import("./meetings");
       const m = await meetingsView();
-      f.calendar = m.upcoming.filter((e) => !e.cancelled).map((e) => ({ title: e.title, start: e.start, end: e.end, allDay: e.allDay, others: e.others.length }));
+      // only with a calendar connected: none would read as "nothing on the calendar"
+      if (m.calendars.some((c) => c.enabled) || m.microsoft.length) f.calendar = m.upcoming.filter((e) => !e.cancelled).map((e) => ({ title: e.title, start: e.start, end: e.end, allDay: e.allDay, others: e.others.length }));
       f.meetings = m.briefs.filter((b) => b.followUp && !b.followUp.sentAt && !b.followUp.error && b.followUp.text).map((b) => ({ key: b.key, title: b.title, end: b.end, to: b.followUp!.to, subject: b.followUp!.subject, text: b.followUp!.text }));
     } catch {}
   }
