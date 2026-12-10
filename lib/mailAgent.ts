@@ -1,0 +1,518 @@
+import crypto from "crypto";
+import fsp from "fs/promises";
+import os from "os";
+import path from "path";
+import { Imap, IMAP_SERVERS } from "./mailImap";
+import { folderId, inboxSince, me as graphMe, moveTo, pollDeviceSignIn, refreshTokens, sendGraphMail, startDeviceSignIn, trash as graphTrash, type GraphMessage } from "./mailGraph";
+import { smtpSend } from "./mailSmtp";
+import {
+  DEFAULT_FOLDERS,
+  KINDS,
+  addressOf,
+  classifyPrompt,
+  cleanFolder,
+  cleanPolicy,
+  domainOf,
+  parseUnsub,
+  parseVerdicts,
+  planFor,
+  type MailInput,
+  type MailKind,
+  type MailPolicy,
+  type MailVerdict,
+  type PlannedAction,
+} from "./mailRules";
+
+/**
+ * Rule 141: the email agent. It runs on the agents' home (`keyHome`: the Work home, Legion7), which alone holds the
+ * mailbox sign-ins (data/mail-accounts.json: app passwords and Microsoft refresh tokens, never shared, logged, put in
+ * the vault or sent through the web front). Every 15 minutes it reads each inbox's new mail, has Claude (every tool
+ * off, the mail fenced as data) classify it, and acts by the owner's policy; once a day it reports everything it did.
+ */
+
+const DATA = path.join(process.cwd(), "data");
+const ACCOUNTS = path.join(DATA, "mail-accounts.json");
+const SETTINGS = path.join(DATA, "mail-agent.json");
+const STATE = path.join(DATA, "mail-agent-state.json");
+
+export type Provider = "gmail" | "icloud" | "microsoft";
+export interface MailAccount {
+  id: string;
+  label: string;
+  provider: Provider;
+  address: string;
+  /** gmail / icloud: the app password (a credential) */
+  secret?: string;
+  /** microsoft: the refresh token (a credential) */
+  refresh?: string;
+  access?: { token: string; expiresAt: number };
+  addedAt: number;
+  enabled: boolean;
+  lastRun?: number;
+  lastError?: string;
+  /** newest message time already read */
+  seenUntil?: number;
+}
+
+export interface MailSettings {
+  enabled: boolean;
+  /** the owner's Microsoft Entra app (public client) */
+  clientId?: string;
+  policy: MailPolicy;
+  folders: Record<MailKind, string>;
+  /** senders (addresses or @domains) that are never moved, trashed or unsubscribed */
+  protectedSenders: string[];
+  /** the daily report's hour, local time */
+  reportHour: number;
+  everyMinutes: number;
+}
+
+export interface Activity {
+  id: string;
+  at: number;
+  account: string;
+  ref: string;
+  from: string;
+  subject: string;
+  kind: "filed" | "trashed" | "unsubscribed" | "unsubscribe-link" | "failed" | "restored";
+  folder?: string;
+  detail?: string;
+  how: "auto" | "owner";
+}
+
+export interface Pending {
+  id: string;
+  at: number;
+  account: string;
+  ref: string;
+  from: string;
+  subject: string;
+  action: PlannedAction;
+  unsub?: ReturnType<typeof parseUnsub>;
+}
+
+export interface FollowUp {
+  id: string;
+  at: number;
+  account: string;
+  kind: "paid" | "due" | "asked";
+  from: string;
+  subject: string;
+  text: string;
+  amount?: string;
+  by?: string;
+  status: "open" | "done" | "dismissed";
+  /** set once it went to LevelUp as a task */
+  levelup?: string;
+}
+
+interface State {
+  activity: Activity[];
+  pending: Pending[];
+  followups: FollowUp[];
+  /** refs already classified (account:id) */
+  seen: string[];
+  lastReport?: number;
+  reports: { at: number; text: string }[];
+  /** a Microsoft sign-in waiting for the owner on Microsoft's page */
+  signIn?: { label: string; deviceCode: string; userCode: string; url: string; expiresAt: number; interval: number };
+}
+
+const DEFAULTS: MailSettings = { enabled: true, policy: cleanPolicy({}), folders: { ...DEFAULT_FOLDERS }, protectedSenders: [], reportHour: 7, everyMinutes: 15 };
+
+async function readJson<T>(file: string, fallback: T): Promise<T> {
+  try {
+    return JSON.parse(await fsp.readFile(file, "utf8")) as T;
+  } catch {
+    return fallback;
+  }
+}
+async function writeJson(file: string, v: unknown): Promise<void> {
+  await fsp.mkdir(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 6)}.tmp`;
+  await fsp.writeFile(tmp, JSON.stringify(v, null, 1));
+  await fsp.rename(tmp, file);
+}
+
+export async function readSettings(): Promise<MailSettings> {
+  const s = await readJson<Partial<MailSettings>>(SETTINGS, {});
+  const folders = { ...DEFAULT_FOLDERS };
+  for (const k of KINDS) if (s.folders && typeof s.folders[k] === "string") folders[k] = cleanFolder(s.folders[k]);
+  return {
+    enabled: s.enabled !== false,
+    clientId: typeof s.clientId === "string" && /^[0-9a-f-]{36}$/i.test(s.clientId) ? s.clientId : undefined,
+    policy: cleanPolicy(s.policy),
+    folders,
+    protectedSenders: Array.isArray(s.protectedSenders) ? s.protectedSenders.filter((x): x is string => typeof x === "string").map((x) => x.trim().toLowerCase()).filter(Boolean).slice(0, 200) : [],
+    reportHour: typeof s.reportHour === "number" && s.reportHour >= 0 && s.reportHour <= 23 ? Math.round(s.reportHour) : DEFAULTS.reportHour,
+    everyMinutes: typeof s.everyMinutes === "number" ? Math.max(5, Math.min(240, Math.round(s.everyMinutes))) : DEFAULTS.everyMinutes,
+  };
+}
+export async function saveSettings(patch: Partial<MailSettings>): Promise<MailSettings> {
+  const cur = await readSettings();
+  const next = { ...cur, ...patch, policy: cleanPolicy({ ...cur.policy, ...(patch.policy ?? {}) }), folders: { ...cur.folders, ...(patch.folders ?? {}) } };
+  await writeJson(SETTINGS, next);
+  return readSettings();
+}
+
+const readAccounts = () => readJson<MailAccount[]>(ACCOUNTS, []);
+const saveAccounts = (a: MailAccount[]) => writeJson(ACCOUNTS, a);
+const readState = async (): Promise<State> => ({ activity: [], pending: [], followups: [], seen: [], reports: [], ...(await readJson<Partial<State>>(STATE, {})) });
+const saveState = (s: State) =>
+  writeJson(STATE, { ...s, activity: s.activity.slice(0, 3000), pending: s.pending.slice(0, 500), followups: s.followups.slice(0, 1000), seen: s.seen.slice(-8000), reports: s.reports.slice(0, 30) });
+
+/** Accounts as the page may see them: never a secret or a token. */
+export const publicAccount = (a: MailAccount) => ({ id: a.id, label: a.label, provider: a.provider, address: a.address, enabled: a.enabled, addedAt: a.addedAt, lastRun: a.lastRun, lastError: a.lastError, signedIn: a.provider === "microsoft" ? !!a.refresh : !!a.secret });
+
+export async function mailHome(): Promise<{ host: string; label: string; isThis: boolean }> {
+  const k = await (await import("./keyHome")).keyHome().catch(() => null);
+  return k ? { host: k.host, label: k.label, isThis: k.isThis } : { host: os.hostname(), label: os.hostname(), isThis: true };
+}
+
+// ─── adding accounts ───
+
+export async function addAppPasswordAccount(o: { provider: "gmail" | "icloud"; label?: string; address: string; secret: string }): Promise<ReturnType<typeof publicAccount>> {
+  const address = String(o.address ?? "").trim().toLowerCase();
+  const secret = String(o.secret ?? "").replace(/\s+/g, "");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw Object.assign(new Error("That isn't an email address."), { status: 400 });
+  if (secret.length < 8) throw Object.assign(new Error("Paste the app password (16 letters for Gmail and Apple)."), { status: 400 });
+  const srv = IMAP_SERVERS[o.provider];
+  const c = new Imap({ host: srv.imap, user: address, pass: secret });
+  await c.connect();
+  await c.close();
+  const list = await readAccounts();
+  const acc: MailAccount = { id: `m-${crypto.randomBytes(4).toString("hex")}`, label: String(o.label ?? "").trim().slice(0, 60) || address, provider: o.provider, address, secret, addedAt: Date.now(), enabled: true, seenUntil: Date.now() - 2 * 86_400_000 };
+  await saveAccounts([...list.filter((a) => a.address !== address), acc]);
+  return publicAccount(acc);
+}
+
+export async function startMicrosoft(label: string): Promise<{ userCode: string; url: string; expiresAt: number }> {
+  const s = await readSettings();
+  if (!s.clientId) throw Object.assign(new Error("Paste the Application (client) ID of your Microsoft app first (Settings on this page)."), { status: 400 });
+  const d = await startDeviceSignIn(s.clientId);
+  const st = await readState();
+  st.signIn = { label: String(label ?? "").trim().slice(0, 60), deviceCode: d.device_code, userCode: d.user_code, url: d.verification_uri, expiresAt: Date.now() + d.expires_in * 1000, interval: d.interval };
+  await saveState(st);
+  return { userCode: d.user_code, url: d.verification_uri, expiresAt: st.signIn.expiresAt };
+}
+
+/** Polled by the page while the owner signs in on Microsoft's page. */
+export async function finishMicrosoft(): Promise<{ done: boolean; account?: ReturnType<typeof publicAccount>; error?: string }> {
+  const s = await readSettings();
+  const st = await readState();
+  const p = st.signIn;
+  if (!p || !s.clientId) return { done: false, error: "No sign-in is waiting." };
+  if (Date.now() > p.expiresAt) {
+    st.signIn = undefined;
+    await saveState(st);
+    return { done: false, error: "The code expired: start again." };
+  }
+  const t = await pollDeviceSignIn(s.clientId, p.deviceCode);
+  if (!t) return { done: false };
+  const who = await graphMe(t.access);
+  const list = await readAccounts();
+  const address = who.mail.toLowerCase();
+  const acc: MailAccount = { id: `m-${crypto.randomBytes(4).toString("hex")}`, label: p.label || address, provider: "microsoft", address, refresh: t.refresh, access: { token: t.access, expiresAt: t.expiresAt }, addedAt: Date.now(), enabled: true, seenUntil: Date.now() - 2 * 86_400_000 };
+  await saveAccounts([...list.filter((a) => a.address !== address), acc]);
+  st.signIn = undefined;
+  await saveState(st);
+  return { done: true, account: publicAccount(acc) };
+}
+
+export async function removeAccount(id: string): Promise<void> {
+  await saveAccounts((await readAccounts()).filter((a) => a.id !== id));
+}
+export async function setAccountEnabled(id: string, on: boolean): Promise<void> {
+  const list = await readAccounts();
+  const a = list.find((x) => x.id === id);
+  if (a) a.enabled = on;
+  await saveAccounts(list);
+}
+
+// ─── one mailbox ───
+
+interface Msg {
+  ref: string;
+  id: string;
+  from: string;
+  to: string;
+  subject: string;
+  date: number;
+  snippet: string;
+  unsub: ReturnType<typeof parseUnsub>;
+}
+
+async function graphToken(a: MailAccount): Promise<string> {
+  if (a.access && a.access.expiresAt > Date.now() + 60_000) return a.access.token;
+  const s = await readSettings();
+  if (!s.clientId || !a.refresh) throw new Error("This mailbox isn't signed in.");
+  const t = await refreshTokens(s.clientId, a.refresh);
+  const list = await readAccounts();
+  const x = list.find((y) => y.id === a.id);
+  if (x) {
+    x.refresh = t.refresh;
+    x.access = { token: t.access, expiresAt: t.expiresAt };
+    await saveAccounts(list);
+  }
+  a.refresh = t.refresh;
+  a.access = { token: t.access, expiresAt: t.expiresAt };
+  return t.access;
+}
+
+/** The mailbox's new inbox mail (at most `max`), oldest first. */
+async function readNew(a: MailAccount, since: number, max: number): Promise<{ msgs: Msg[]; close: () => Promise<void>; imap?: Imap }> {
+  if (a.provider === "microsoft") {
+    const token = await graphToken(a);
+    const list: GraphMessage[] = await inboxSince(token, since, max);
+    const msgs = list.map((m): Msg => {
+      const h = (n: string) => m.internetMessageHeaders?.find((x) => x.name.toLowerCase() === n)?.value;
+      return { ref: `${a.id}:${m.id}`, id: m.id, from: `${m.from?.emailAddress?.name ?? ""} <${m.from?.emailAddress?.address ?? ""}>`, to: (m.toRecipients ?? []).map((r) => r.emailAddress?.address).join(", "), subject: m.subject ?? "", date: Date.parse(m.receivedDateTime) || Date.now(), snippet: m.bodyPreview ?? "", unsub: parseUnsub(h("list-unsubscribe"), h("list-unsubscribe-post")) };
+    });
+    return { msgs: msgs.reverse(), close: async () => {} };
+  }
+  const srv = IMAP_SERVERS[a.provider];
+  const c = new Imap({ host: srv.imap, user: a.address, pass: a.secret ?? "" });
+  await c.connect();
+  await c.select("INBOX");
+  const uids = (await c.searchSince(since)).slice(-max);
+  const got = await c.fetch("INBOX", uids);
+  const msgs = got.filter((m) => m.date >= since - 86_400_000).map((m): Msg => ({ ref: `${a.id}:${m.uid}`, id: String(m.uid), from: m.from, to: m.to, subject: m.subject, date: m.date, snippet: m.snippet, unsub: parseUnsub(m.listUnsubscribe, m.listUnsubscribePost) }));
+  return { msgs, close: () => c.close(), imap: c };
+}
+
+async function doAction(a: MailAccount, imap: Imap | undefined, m: { id: string; from: string; subject: string; unsub?: ReturnType<typeof parseUnsub> }, act: PlannedAction): Promise<{ kind: Activity["kind"]; detail?: string; folder?: string }> {
+  if (act.kind === "file" && act.folder) {
+    if (a.provider === "microsoft") {
+      const token = await graphToken(a);
+      await moveTo(token, m.id, await folderId(token, a.id, act.folder));
+    } else {
+      await imap!.create(act.folder);
+      await imap!.move([Number(m.id)], act.folder);
+    }
+    return { kind: "filed", folder: act.folder };
+  }
+  if (act.kind === "trash") {
+    if (a.provider === "microsoft") await graphTrash(await graphToken(a), m.id);
+    else await imap!.move([Number(m.id)], IMAP_SERVERS[a.provider].trash);
+    return { kind: "trashed", folder: "Trash" };
+  }
+  // unsubscribe: only through the List-Unsubscribe header (never a link in the body)
+  const u = m.unsub;
+  if (!u) throw new Error("no unsubscribe header");
+  if (u.oneClick) {
+    const host = new URL(u.oneClick).hostname;
+    const { privateHost } = await import("./webWatchRules");
+    if (privateHost(host)) throw new Error("the unsubscribe address is private; not called");
+    const r = await fetch(u.oneClick, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "List-Unsubscribe=One-Click", redirect: "manual", signal: AbortSignal.timeout(20_000) });
+    if (r.status >= 400) throw new Error(`the sender's unsubscribe page answered ${r.status}`);
+    return { kind: "unsubscribed", detail: `one-click (${host})` };
+  }
+  if (u.mailto) {
+    await sendFrom(a, { to: u.mailto.to, subject: u.mailto.subject || "unsubscribe", text: "Please unsubscribe this address from this list." });
+    return { kind: "unsubscribed", detail: `by email to ${u.mailto.to}` };
+  }
+  return { kind: "unsubscribe-link", detail: u.link };
+}
+
+async function sendFrom(a: MailAccount, m: { to: string; subject: string; text: string }): Promise<void> {
+  if (a.provider === "microsoft") return sendGraphMail(await graphToken(a), m);
+  const srv = IMAP_SERVERS[a.provider];
+  return smtpSend({ host: srv.smtp, port: srv.smtpPort, user: a.address, pass: a.secret ?? "", from: a.address, to: m.to, subject: m.subject, text: m.text });
+}
+
+/** Send an email from one of the owner's accounts (the website watcher's drafts, the owner's own sends). */
+export async function sendAsOwner(m: { to: string; subject: string; text: string; account?: string }): Promise<{ from: string }> {
+  const list = (await readAccounts()).filter((a) => a.enabled && (a.secret || a.refresh));
+  const a = (m.account && list.find((x) => x.id === m.account || x.address === m.account)) || list[0];
+  if (!a) throw new Error("No mail account is connected yet (the email agent connects them). Copy the draft for now.");
+  await sendFrom(a, m);
+  return { from: a.address };
+}
+
+const isProtected = (from: string, list: string[]) => {
+  const addr = addressOf(from);
+  return list.some((p) => (p.startsWith("@") ? addr.endsWith(p) : addr === p));
+};
+
+let running = false;
+
+/** One pass over every mailbox. */
+export async function runMail(o: { force?: boolean; backlogDays?: number } = {}): Promise<{ read: number; acted: number; asked: number; errors: string[] }> {
+  if (running) return { read: 0, acted: 0, asked: 0, errors: ["a pass is already running"] };
+  running = true;
+  const out = { read: 0, acted: 0, asked: 0, errors: [] as string[] };
+  try {
+    const s = await readSettings();
+    const accounts = (await readAccounts()).filter((a) => a.enabled && (a.secret || a.refresh));
+    const st = await readState();
+    const seen = new Set(st.seen);
+    const { claudeNoTools, extractJson } = await import("./githubReport");
+    for (const a of accounts) {
+      if (!o.force && a.lastRun && Date.now() - a.lastRun < s.everyMinutes * 60_000) continue;
+      const since = o.backlogDays ? Date.now() - o.backlogDays * 86_400_000 : (a.seenUntil ?? Date.now() - 2 * 86_400_000);
+      let conn: Awaited<ReturnType<typeof readNew>> | null = null;
+      try {
+        conn = await readNew(a, since, o.backlogDays ? 400 : 120);
+        const fresh = conn.msgs.filter((m) => !seen.has(m.ref));
+        out.read += fresh.length;
+        for (let i = 0; i < fresh.length; i += 20) {
+          const batch = fresh.slice(i, i + 20);
+          const items: MailInput[] = batch.map((m) => ({ ref: m.ref, from: m.from, to: m.to, subject: m.subject, date: m.date, snippet: m.snippet, hasUnsub: !!m.unsub }));
+          const r = await claudeNoTools(classifyPrompt(items, s.folders), "haiku");
+          if (r.error && !r.text) throw new Error(`classifying: ${r.error}`);
+          const verdicts = parseVerdicts(extractJson(r.text), batch.map((m) => m.ref), s.folders);
+          for (const v of verdicts) {
+            const m = batch.find((x) => x.ref === v.ref)!;
+            seen.add(m.ref);
+            st.seen.push(m.ref);
+            noteFollowUp(st, a, m, v);
+            for (const act of planFor(v, s.policy, { protectedSender: isProtected(m.from, s.protectedSenders), hasUnsub: !!m.unsub })) {
+              if (act.mode === "ask") {
+                st.pending.unshift({ id: `p-${crypto.randomBytes(4).toString("hex")}`, at: Date.now(), account: a.id, ref: m.ref, from: m.from, subject: m.subject, action: act, unsub: m.unsub });
+                out.asked++;
+                continue;
+              }
+              try {
+                const done = await doAction(a, conn.imap, m, act);
+                st.activity.unshift({ id: crypto.randomBytes(5).toString("hex"), at: Date.now(), account: a.id, ref: m.ref, from: m.from, subject: m.subject, kind: done.kind, folder: done.folder, detail: done.detail, how: "auto" });
+                out.acted++;
+                if (act.kind === "trash" || act.kind === "file") break; // the message has left the inbox
+              } catch (e) {
+                st.activity.unshift({ id: crypto.randomBytes(5).toString("hex"), at: Date.now(), account: a.id, ref: m.ref, from: m.from, subject: m.subject, kind: "failed", detail: `${act.kind}: ${(e as Error).message}`.slice(0, 300), how: "auto" });
+              }
+            }
+          }
+        }
+        const newest = Math.max(since, ...conn.msgs.map((m) => m.date));
+        await patchAccount(a.id, { lastRun: Date.now(), lastError: undefined, seenUntil: o.backlogDays ? a.seenUntil ?? newest : newest });
+      } catch (e) {
+        out.errors.push(`${a.label}: ${(e as Error).message}`);
+        await patchAccount(a.id, { lastRun: Date.now(), lastError: (e as Error).message.slice(0, 300) });
+      } finally {
+        await conn?.close().catch(() => {});
+      }
+    }
+    await saveState(st);
+  } finally {
+    running = false;
+  }
+  return out;
+}
+
+async function patchAccount(id: string, p: Partial<MailAccount>): Promise<void> {
+  const list = await readAccounts();
+  const a = list.find((x) => x.id === id);
+  if (a) Object.assign(a, p);
+  await saveAccounts(list);
+}
+
+function noteFollowUp(st: State, a: MailAccount, m: Msg, v: MailVerdict): void {
+  const base = { id: `f-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, from: m.from, subject: m.subject, status: "open" as const };
+  if (v.paid) st.followups.unshift({ ...base, kind: "paid", text: `${v.paid.to ?? domainOf(addressOf(m.from))}${v.paid.when ? ` (${v.paid.when})` : ""}`, amount: v.paid.amount });
+  if (v.due) st.followups.unshift({ ...base, kind: "due", text: v.due.what, amount: v.due.amount, by: v.due.by });
+  if (v.asked) st.followups.unshift({ ...base, kind: "asked", text: `${v.asked.who}: ${v.asked.what}`, by: v.asked.by });
+}
+
+// ─── the owner's taps ───
+
+export async function decidePending(id: string, yes: boolean): Promise<string> {
+  const st = await readState();
+  const p = st.pending.find((x) => x.id === id);
+  if (!p) throw Object.assign(new Error("That is no longer waiting."), { status: 404 });
+  st.pending = st.pending.filter((x) => x.id !== id);
+  if (!yes) {
+    await saveState(st);
+    return "Left as it is.";
+  }
+  const a = (await readAccounts()).find((x) => x.id === p.account);
+  if (!a) throw new Error("That mailbox was removed.");
+  let imap: Imap | undefined;
+  try {
+    if (a.provider !== "microsoft") {
+      imap = new Imap({ host: IMAP_SERVERS[a.provider].imap, user: a.address, pass: a.secret ?? "" });
+      await imap.connect();
+      await imap.select("INBOX");
+    }
+    const id2 = p.ref.slice(p.ref.indexOf(":") + 1);
+    const done = await doAction(a, imap, { id: id2, from: p.from, subject: p.subject, unsub: p.unsub }, p.action);
+    st.activity.unshift({ id: crypto.randomBytes(5).toString("hex"), at: Date.now(), account: a.id, ref: p.ref, from: p.from, subject: p.subject, kind: done.kind, folder: done.folder, detail: done.detail, how: "owner" });
+    await saveState(st);
+    return done.kind === "unsubscribe-link" ? `This sender only unsubscribes on its own page: ${done.detail}` : "Done.";
+  } catch (e) {
+    st.activity.unshift({ id: crypto.randomBytes(5).toString("hex"), at: Date.now(), account: a.id, ref: p.ref, from: p.from, subject: p.subject, kind: "failed", detail: `${p.action.kind}: ${(e as Error).message}`.slice(0, 300), how: "owner" });
+    await saveState(st);
+    throw e;
+  } finally {
+    await imap?.close().catch(() => {});
+  }
+}
+
+export async function setFollowUp(id: string, status: FollowUp["status"]): Promise<void> {
+  const st = await readState();
+  const f = st.followups.find((x) => x.id === id);
+  if (f) f.status = status;
+  await saveState(st);
+}
+
+// ─── the daily report ───
+
+export function reportText(st: Pick<State, "activity" | "pending" | "followups">, accounts: { id: string; label: string }[], since: number): string {
+  const name = (id: string) => accounts.find((a) => a.id === id)?.label ?? "a removed mailbox";
+  const recent = st.activity.filter((x) => x.at >= since);
+  const count = (k: Activity["kind"]) => recent.filter((x) => x.kind === k);
+  const trashed = count("trashed");
+  const filed = count("filed");
+  const unsub = count("unsubscribed");
+  const failed = count("failed");
+  const open = st.followups.filter((f) => f.status === "open");
+  const newPaid = st.followups.filter((f) => f.kind === "paid" && f.at >= since);
+  const lines: string[] = [`Email, the last ${Math.round((Date.now() - since) / 3_600_000)} hours: ${filed.length} filed, ${trashed.length} moved to Trash, ${unsub.length} unsubscribed, ${st.pending.length} waiting for you.`];
+  if (trashed.length) lines.push("", "Moved to Trash (recoverable for about 30 days):", ...trashed.slice(0, 40).map((x) => `- ${name(x.account)}: ${addressOf(x.from)}: "${x.subject.slice(0, 80)}"`), ...(trashed.length > 40 ? [`- and ${trashed.length - 40} more`] : []));
+  if (unsub.length) lines.push("", "Unsubscribed:", ...unsub.map((x) => `- ${addressOf(x.from)} (${x.detail ?? ""})`));
+  if (newPaid.length) lines.push("", "Paid:", ...newPaid.map((f) => `- ${f.text}${f.amount ? `: ${f.amount}` : ""}`));
+  const due = open.filter((f) => f.kind === "due");
+  if (due.length) lines.push("", "Due:", ...due.slice(0, 20).map((f) => `- ${f.text}${f.amount ? `: ${f.amount}` : ""}${f.by ? ` by ${f.by}` : ""}`));
+  const asked = open.filter((f) => f.kind === "asked");
+  if (asked.length) lines.push("", "Asked of you:", ...asked.slice(0, 20).map((f) => `- ${f.text}${f.by ? ` (by ${f.by})` : ""}`));
+  if (st.pending.length) lines.push("", `Waiting for your OK: ${st.pending.length} (unsubscribes and anything it wasn't sure of). Open Email in Daedalus.`);
+  if (failed.length) lines.push("", `Couldn't do ${failed.length}: ${failed.slice(0, 3).map((x) => x.detail).join("; ")}`);
+  return lines.join("\n");
+}
+
+export async function mailTick(): Promise<void> {
+  const home = await mailHome();
+  if (!home.isThis) return;
+  const { moduleOn } = await import("./modules");
+  if (!moduleOn("mail")) return;
+  const s = await readSettings();
+  if (!s.enabled) return;
+  const paused = await import("./fleetPause").then((m) => m.isPaused()).catch(() => false);
+  if (!paused) await runMail().catch((e: Error) => console.error(`[mission-control] mail: ${e.message}`));
+  // the daily report, once, after the hour
+  const st = await readState();
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), s.reportHour).getTime();
+  if (now.getTime() >= today && (st.lastReport ?? 0) < today && (await readAccounts()).length) {
+    const text = reportText(st, await readAccounts(), Math.max(st.lastReport ?? 0, today - 86_400_000));
+    st.lastReport = Date.now();
+    st.reports.unshift({ at: Date.now(), text });
+    await saveState(st);
+    const first = text.split("\n")[0];
+    await import("./push").then((m) => m.sendPush({ title: "Your email report", body: first.slice(0, 280), tag: "mail-report", url: "/mail" })).catch(() => {});
+    await import("./telegram").then((m) => m.sendTelegram(`📬 ${text.slice(0, 3500)}`)).catch(() => {});
+  }
+}
+
+export async function mailView() {
+  const [s, accounts, st] = await Promise.all([readSettings(), readAccounts(), readState()]);
+  return {
+    settings: s,
+    accounts: accounts.map(publicAccount),
+    pending: st.pending.slice(0, 200),
+    followups: st.followups.filter((f) => f.status === "open").slice(0, 200),
+    activity: st.activity.slice(0, 300),
+    reports: st.reports.slice(0, 7),
+    signIn: st.signIn ? { label: st.signIn.label, userCode: st.signIn.userCode, url: st.signIn.url, expiresAt: st.signIn.expiresAt } : null,
+    running,
+  };
+}

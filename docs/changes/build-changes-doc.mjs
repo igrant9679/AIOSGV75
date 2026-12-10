@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "10 December 2026",
-  version: "4.47",
+  version: "4.48",
 };
 
 const SUMMARY = [
@@ -47,6 +47,14 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "New agents: email and website watcher (10 Dec)",
+    intro: "You asked for an email agent over all your mailboxes, a watcher for pages such as auction and bidding sites, and an agent for MeYouSocial. The first two are built. The MeYouSocial agent waits for the MCP you said you would make. All of them start the way you chose, and you can change that later.",
+    items: [
+      { name: "Email agent (Email in the menu)", date: "10 Dec", what: "Connect Gmail and Apple mailboxes with an app password, typed at one of your own machines, and Microsoft ones (Outlook, Hotmail, Office 365) by signing in on Microsoft's own page. Every 15 minutes new mail is sorted by Claude with no tools, the mail treated only as data. It is filed into folders inside that mailbox (Daedalus/Receipts & Paid, Bills & Due, Orders & Deliveries, Travel, Newsletters, Promotions, Social, Notices; you can rename them). Obvious junk goes to the mailbox's own Trash, never deleted for good. Bulk mail is unsubscribed through its official unsubscribe header, never through links in the mail. Today lists what was paid, what is due and what you were asked, with Done and Dismiss. You start mixed: filing and junk happen by themselves, unsubscribing asks you, and anything it is less than 80% sure of always asks. Each can be By itself, Ask me or Never. Security mail (codes, sign-in alerts) is never moved. At 7:00 a phone notification and a Telegram message report everything it did, including every message moved to Trash. It runs on Legion7, which keeps the sign-ins: they never go to the vault, the backup or the web front." },
+      { name: "Website watcher (Watcher in the menu)", date: "10 Dec", what: "Name a page and say in your own words what you want to know (\"a new lot under $500\", \"the closing date moves\"). It is read every 5 minutes to once a day on Legion7 and compared with the last read. A change that matters is a phone notification and a Telegram message. For pages built by scripts there is a \"read it as a browser shows it\" option. A watch can draft an email or a site message for that moment. You start with notify + one tap: an email waits for your Send, or goes by itself if you set that watch to. Site messages are always yours to send (Copy). A site that shows a robot check pauses the watch and says so; Daedalus never works around one, and bids and payments are never made for you." },
+    ],
+  },
   {
     title: "Ideas borrowed from Paseo, and memory for new sessions (10 Dec)",
     intro: "You asked whether Paseo was worth adding. It isn't (it would be a second control centre beside Daedalus), but you wanted its four best capabilities, so Daedalus now has them, built its own way and under its own rules.",
@@ -335,6 +343,10 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Email: make Gmail and Apple app passwords", status: "to do", why: "Google and Apple don't let apps sign in with your normal password.", how: "Gmail: myaccount.google.com → Security → 2-Step Verification on → App passwords → make one called Daedalus. Apple: account.apple.com → Sign-In and Security → App-Specific Passwords. Then Email → Mailboxes & settings → + Gmail / + Apple, at one of your machines (not through the web front)." },
+  { item: "Email: register the free Microsoft app (once)", status: "to do", why: "Microsoft refuses passwords from apps, so your Outlook, Hotmail and Office 365 mailboxes sign in through your own free app registration.", how: "entra.microsoft.com → App registrations → New registration: name Daedalus Mail, supported accounts \"Accounts in any organizational directory and personal Microsoft accounts\", no redirect URI. Then Authentication → Allow public client flows: Yes → Save. Copy the Application (client) ID into Email → + Microsoft, then Sign in to each mailbox. A work Office 365 tenant may need its administrator to allow the app." },
+  { item: "LevelUp MCP for email tasks", status: "to do", why: "You said you'd make a LevelUp MCP. Once it exists, Due and Asked items become LevelUp tasks and are tracked there.", how: "Tell me when it's ready." },
+  { item: "MeYouSocial MCP", status: "to do", why: "The MeYouSocial agent (community requests, moderating questions, approved enhancements, new product plans, forum bug queue) is built on it.", how: "Tell me when it's ready." },
   { item: "Set up voice on one machine", status: "to do", why: "The microphone buttons turn speech into text on your own machines once one of them has Whisper. Setting it up downloads about 0.5 GB, so it is yours to start.", how: "Fleet → Setup → Raider18 or Legion7 → Set up voice. The chip then reads \"Voice: ready\"." },
   { item: "Optional: allow the terminal from your phone", status: "optional", why: "It is off until you switch it on at a machine. Even then it is only for you and needs a passkey confirmation in the last 10 minutes.", how: "At the machine: Workbench → a project → Terminal → Allow from my phone (web front)." },
   { item: "Connect Area51 to the web front", status: "done", why: "Done 6 Dec: after the CommunityForce key was taken off (the front refused it: \"wrong key\", and networks never mix), the LSI key was pasted on Area51. Its Health says connected and the machines at home can read it through the front.", how: "Nothing more. If it ever drops, Health → Web front on Area51 now says the front's reason." },
@@ -387,6 +399,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "10 Dec 2026", change: "4.48: the email agent (rule 141) and the website watcher (rule 140)." },
   { date: "10 Dec 2026", change: "4.47: new Claude Code sessions are told what earlier sessions on every machine did in their project (rule 139), so claude-mem isn't needed; a project with task copies can't be removed; bottom cards sit above the phone tab bar." },
   { date: "10 Dec 2026", change: "4.46: task copies (rule 134), voice turned into text on your own machines (135), the terminal and session pictures on the phone (136), Daedalus as an app on the phone (137); the 23 Remote actions warnings explained and fixed (138)." },
   { date: "10 Dec 2026", change: "4.45: the Hub fits an iPhone held sideways (its picture stacks by its own width, a sideways-phone layout, the Engine row scrolls); search models are not chat engines (rule 133)." },

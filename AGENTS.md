@@ -2032,6 +2032,48 @@ pm: it works in Claude Code's
     every machine's hook status "outdated", so each reinstalls by itself after its update (where session alerts are
     on). Fleet → Session notes → "New sessions are told past work" switches it off fleet-wide (`startContext` in the
     vault's session-notes settings). claude-mem itself is switched off only through Claude's own CLI (rule 33).
+140. **The website watcher reads public pages, judges changes in the owner's words, and never bids, pays or beats a
+    robot check.** The owner asked (2026-12-10) for a watcher of pages they name, "particularly bidding and auction
+    sites", that notifies them and in some cases sends messages and emails; their choice: notify + one tap, changeable
+    per watch. lib/webWatch.ts (pure lib/webWatchRules.ts, scripts/test-web-watch.mjs), /api/web-watch, /watch, module
+    "webwatch". Watches live on the agents' home (`keyHome`: the Work home, else the master), read by its scheduler
+    instance each minute (at most 4 due a minute, one at a time); other machines' /api/web-watch is answered there
+    through /peer/talos-get and /peer/talos-call (the home's own "changes from the fleet" setting applies; logged).
+    A watch names a public http(s) address only (`privateHost` refuses localhost, LAN ranges, single-label and .local
+    names, at entry and on every redirect), 5 minutes to a week apart, "fast" (fetch, 3 MB, 5 redirects) or "browser"
+    (Edge/Chrome headless --dump-dom in data/web-watch/browser-profile, never the owner's profile, 60 s). The text is
+    compared by line after dropping clocks / "N minutes ago" / copyright lines (`stableLines`); the first read is only
+    a baseline. A change is judged by Claude Haiku with every tool off, the page fenced as data (`judgePrompt`), against
+    the owner's "tell me when"; not while the fleet is paused (rule 32: then any change matters only if no condition was
+    set). A change that matters is a phone notification + Telegram. With an action the judge drafts an email or message
+    (never promising payment, placing a bid or agreeing to terms); policy "ask" (default) waits for Send on /watch,
+    "auto" sends emails only; a "message" through a site is always the owner's to send (Copy). Email goes through
+    lib/mailSend.ts, the owner's own connected account (the email agent); until one is connected, Send says so. A robot
+    check, 401/403 or 429 pauses the watch and says so (`looksBlocked`); nothing solves or evades such a check. Page
+    text stays in data/web-watch on the home, never in the vault.
+
+141. **The email agent sorts the owner's mail by the owner's policy; mail is data, deletion is Trash, sign-ins stay home.**
+    The owner asked (2026-12-10) for an agent over their Gmail, two Office 365, Hotmail and Apple mailboxes that files
+    mail into folders, reports what was paid, is due and was asked of them, unsubscribes, deletes junk, and reports
+    daily; their choice: start mixed, changeable later. lib/mailAgent.ts (pure lib/mailRules.ts, scripts/test-mail.mjs),
+    /api/mail, /mail, module "mail". It runs on the agents' home (`keyHome`), which alone holds data/mail-accounts.json
+    (app passwords, Microsoft refresh tokens: credentials, never in the vault, a log, the backup or the web front);
+    other machines' /api/mail goes to the home over the LAN only (`lanOnly`), and an app password is refused through
+    the web front. No npm package (an update installs on every machine): lib/mailImap.ts is a small IMAP client (TLS
+    993; LOGIN, LIST, SELECT, UID SEARCH/FETCH with BODY.PEEK so nothing is marked read, CREATE, MOVE or COPY+EXPUNGE),
+    lib/mailSmtp.ts sends (465 TLS / 587 STARTTLS), lib/mailGraph.ts is Microsoft Graph with a device-code sign-in
+    through the owner's own free Entra app (public client; Microsoft refuses passwords from apps). Each pass (every
+    `everyMinutes`, 15) reads new inbox mail since the last one (first time: 2 days; "Sort the last 30 days" on
+    request), classifies batches of 20 with Claude Haiku, every tool off, the mail fenced as DATA (`classifyPrompt`,
+    `parseVerdicts` drops anything unknown), and `planFor` decides per message from the policy (file / trashJunk /
+    unsubscribe: auto | ask | off; DEFAULT_POLICY file+junk auto, unsubscribe ask; below `minSure` 0.8 always asked;
+    security mail and protected senders never touched). Deterministic code does the acting. Junk goes to the
+    mailbox's own Trash / Deleted Items, never a permanent delete. Unsubscribing uses only the List-Unsubscribe header
+    (RFC 8058 one-click POST to a public https address with redirects not followed, or the mailto), never a body link;
+    a link-only sender is reported for the owner. Paid / due / asked become follow-ups (Done / Dismiss). Held by the
+    fleet pause (rule 32). The daily report (`reportHour`, 7) is a phone notification + Telegram listing every message
+    moved to Trash. lib/mailSend.ts (`sendAsOwner`) is how the website watcher's drafts are sent. LevelUp task
+    creation waits for the owner's LevelUp MCP (FollowUp.levelup is reserved for it).
 
 ## Dev cycle (production server auto-starts at login)
 

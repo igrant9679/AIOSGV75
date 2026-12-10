@@ -45,6 +45,8 @@ const BRAIN_NAV: NavItem[] = [
   { href: "/sessions", label: "Sessions", sub: "Every machine · by recency", accent: "violet", icon: IconPulse },
   { href: "/flow", label: "Flow", sub: "Every request · line · result", accent: "violet", icon: IconGraph },
   { href: "/agents", label: "Agents", sub: "Your standing agents", accent: "violet", icon: IconWing },
+  { href: "/mail", label: "Email", sub: "Filed · paid · due · asked", accent: "cyan", icon: IconSend },
+  { href: "/watch", label: "Watcher", sub: "Pages you watch · changes", accent: "violet", icon: IconSearch },
   { href: "/tools", label: "Tools", sub: "Skills as short forms", accent: "violet", icon: IconWrench },
   { href: "/levelup", label: "LevelUp", sub: "Hand-offs from your planner", accent: "violet", icon: IconTarget },
   { href: "/command", label: "Command", sub: "What needs you", accent: "cyan", icon: IconGrid },

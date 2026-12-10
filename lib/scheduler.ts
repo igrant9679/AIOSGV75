@@ -106,6 +106,9 @@ export function startScheduler(): void {
   setTimeout(winsec, 2 * 60_000);
   setInterval(winsec, 6 * 60 * 60_000);
   // fleet agents (rule 50): the master starts scheduled ones; every machine settles the runs it started
+  // rule 140: the website watcher, on the agents' home
+  setInterval(() => void import("./mailAgent").then((m) => m.mailTick()).catch((e: Error) => console.error(`[mission-control] mail: ${e.message}`)), 60_000);
+  setInterval(() => void import("./webWatch").then((m) => m.webWatchTick()).catch((e: Error) => console.error(`[mission-control] web watch: ${e.message}`)), 60_000);
   setInterval(() => void fleetAgentsTick().catch((e: Error) => console.error(`[mission-control] agents: ${e.message}`)), 60_000);
   // the Work home keeps a fresh GitHub report even without its own GitHub sign-in (rule 48)
   setInterval(() => void borrowGithubReport().catch((e: Error) => console.error(`[mission-control] work home report: ${e.message}`)), 5 * 60_000);

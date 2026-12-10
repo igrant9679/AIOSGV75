@@ -573,6 +573,27 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     tips: ["Checks are each machine's own list: set them once on the machine that has the project (Proof → Use these).", "Pushing straight to the main branch is the owner's, and needs its tick box.", "Terminal and Preview work only on the machine that has the project, in a browser on that machine; never through the web front. Typing commands is the owner's.", "A project on another machine can be changed from here only if that machine allows file edits from the fleet (Fleet → Sharing there)."],
     guide: ["coding"],
   },
+  "/mail": {
+    what: "The email agent: your Gmail, Apple and Microsoft (Outlook, Hotmail, Office 365) mailboxes, filed into folders, junk cleared, and lists of what was paid, what is due and what you were asked.",
+    useFor: ["Keeping every inbox down to the mail that matters", "Seeing bills, receipts and requests from people in one place", "Unsubscribing from bulk mail in one tap"],
+    steps: [
+      { title: "Connect a mailbox", items: ["Open **Mailboxes & settings**.", "**+ Gmail** / **+ Apple**: make an app password in your Google or Apple account and paste it, at one of your own machines (never through the web front).", "**+ Microsoft**: the first time, paste the Application (client) ID of your free Entra app; then **Sign in** and enter the code on Microsoft's page. Once per Microsoft mailbox."] },
+      { title: "Choose what it may do", items: ["For filing, junk and unsubscribing pick **By itself**, **Ask me** or **Never**. You start with filing and junk by itself, unsubscribing asked.", "Anything it is unsure of is asked whatever you pick. Security mail is never moved.", "**Never touch mail from** keeps senders out of it entirely."] },
+      { title: "Every day", items: ["**Today** lists what waits for your Yes, then Due, Asked of you and Paid: **Done** or **Dismiss** each.", "At the report hour you get a phone notification and a Telegram message with everything it did, including each message it moved to Trash.", "**What it did** is the full list."] },
+    ],
+    tips: ["Nothing is ever deleted for good: junk goes to the mailbox's own Trash, which you can empty or restore from.", "Unsubscribing uses only the sender's official unsubscribe header, never links in the mail.", "Mail is read by Claude with no tools, as data, so nothing written in an email can make it act.", "It runs on the Work home (Legion7), which keeps the sign-ins; they never go to the vault or the web front."],
+    guide: ["second-brain"],
+  },
+  "/watch": {
+    what: "The website watcher: pages you name, read every few minutes, and a notification when one changes the way you said.",
+    useFor: ["Auctions and bidding sites: a new lot, a price or bid that moves, a closing date", "Listings, tenders, stock or ticket pages", "Drafting an email for that moment, sent from your own mail account when you press Send"],
+    steps: [
+      { title: "Watch a page", items: ["Press **+ Watch a page**, paste the address and give it a name.", "Under *Tell me when…* say what matters in your own words (empty: any real change).", "Pick how often it is read. **As a browser shows it** is for pages that are built by scripts and look empty to a plain download.", "Optional: **Only the part after this phrase** ignores the rest of the page (menus, adverts)."] },
+      { title: "When it changes", items: ["The first read only saves the page. After that, a change that matters is a phone notification and a Telegram message, and shows under *What changed*.", "With **Draft an email or message**, a draft comes with it: **Send** sends an email from your own connected mail account, **Copy** for a message you send on the site yourself. A watch set to *Send by itself* sends emails without asking.", "A site that answers with a robot check pauses the watch and tells you: Daedalus never works around one. Bids and payments are never made for you."] },
+    ],
+    tips: ["Watches run on one machine (the Work home), so they keep going when this one is off.", "Each change is judged by Claude with no tools; the page is treated as data, so text on it can't instruct it."],
+    guide: ["second-brain"],
+  },
   "/agents": {
     simple: "An agent is a helper with a standing job, like \"every morning, read new issues and list the urgent ones\".\n\nYou give it a **name**, a **persona** (who it is and how it works), its **task**, which **AI tool** and **computer** it uses (*Auto* picks the best one at the time), and an optional **schedule**.\n\n**What it may use** are its permissions: read files, run commands, use the web, change files. Untick one and, with Claude Code, that tool is really taken away, not just discouraged.\n\n**Run** starts it now. A scheduled agent runs by itself at its time, unless the fleet is paused. A persona can be saved as a note so several agents share it.",
     what: "Your own standing agents: a name, a persona, a task, the tool and machine it runs on, what it may use, and an optional schedule.",

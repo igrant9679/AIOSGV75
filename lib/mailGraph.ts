@@ -1,0 +1,134 @@
+/**
+ * Rule 141: Hotmail / Outlook.com and Office 365 mailboxes through Microsoft Graph. Microsoft refuses passwords from
+ * apps, so the owner registers one free app in Microsoft Entra (public client, "personal and work accounts") and signs
+ * in to each mailbox once on Microsoft's own page with a device code. Daedalus keeps the refresh token in data/ on the
+ * agents' home only (never shared, logged or put in the vault) and never sees a password.
+ */
+
+const LOGIN = "https://login.microsoftonline.com/common/oauth2/v2.0";
+const GRAPH = "https://graph.microsoft.com/v1.0";
+export const GRAPH_SCOPES = "offline_access openid email User.Read Mail.ReadWrite Mail.Send";
+
+export interface DeviceStart {
+  device_code: string;
+  user_code: string;
+  verification_uri: string;
+  expires_in: number;
+  interval: number;
+  message: string;
+}
+
+export async function startDeviceSignIn(clientId: string): Promise<DeviceStart> {
+  const r = await fetch(`${LOGIN}/devicecode`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: clientId, scope: GRAPH_SCOPES }), signal: AbortSignal.timeout(20_000) });
+  const j = (await r.json()) as DeviceStart & { error?: string; error_description?: string };
+  if (!r.ok || j.error) throw new Error(explainMsError(j.error, j.error_description));
+  return j;
+}
+
+export interface Tokens {
+  access: string;
+  refresh: string;
+  expiresAt: number;
+}
+
+/** One poll: null while the owner hasn't finished on Microsoft's page. */
+export async function pollDeviceSignIn(clientId: string, deviceCode: string): Promise<Tokens | null> {
+  const r = await fetch(`${LOGIN}/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: clientId, grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: deviceCode }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  const j = (await r.json()) as { access_token?: string; refresh_token?: string; expires_in?: number; error?: string; error_description?: string };
+  if (j.error === "authorization_pending" || j.error === "slow_down") return null;
+  if (!r.ok || j.error || !j.access_token || !j.refresh_token) throw new Error(explainMsError(j.error, j.error_description));
+  return { access: j.access_token, refresh: j.refresh_token, expiresAt: Date.now() + (j.expires_in ?? 3600) * 1000 - 60_000 };
+}
+
+export async function refreshTokens(clientId: string, refresh: string): Promise<Tokens> {
+  const r = await fetch(`${LOGIN}/token`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: clientId, grant_type: "refresh_token", refresh_token: refresh, scope: GRAPH_SCOPES }), signal: AbortSignal.timeout(20_000) });
+  const j = (await r.json()) as { access_token?: string; refresh_token?: string; expires_in?: number; error?: string; error_description?: string };
+  if (!r.ok || j.error || !j.access_token) throw new Error(explainMsError(j.error, j.error_description));
+  return { access: j.access_token, refresh: j.refresh_token || refresh, expiresAt: Date.now() + (j.expires_in ?? 3600) * 1000 - 60_000 };
+}
+
+export function explainMsError(code?: string, desc?: string): string {
+  const d = (desc ?? "").split("\r\n")[0].slice(0, 240);
+  if (code === "invalid_client" || /AADSTS700016|AADSTS7000218/.test(d)) return `Microsoft doesn't know that app, or it doesn't allow this kind of sign-in: check the Application (client) ID and that "Allow public client flows" is on. (${d})`;
+  if (code === "invalid_grant") return `The sign-in for this mailbox has expired or was withdrawn: sign in to it again. (${d})`;
+  if (code === "expired_token") return "The sign-in code expired before it was used: start again.";
+  if (code === "authorization_declined") return "The sign-in was declined on Microsoft's page.";
+  if (/AADSTS65001|consent/i.test(d)) return `The mailbox's organisation must allow this app first (an administrator's consent). (${d})`;
+  return d || code || "Microsoft refused the sign-in.";
+}
+
+async function g<T>(token: string, path: string, init: RequestInit = {}): Promise<T> {
+  const r = await fetch(path.startsWith("http") ? path : `${GRAPH}${path}`, { ...init, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(init.headers ?? {}) }, signal: AbortSignal.timeout(45_000) });
+  if (r.status === 204 || r.status === 202) return undefined as T;
+  const j = (await r.json().catch(() => ({}))) as T & { error?: { code?: string; message?: string } };
+  if (!r.ok) throw new Error(`Microsoft Graph ${r.status}: ${j.error?.message?.slice(0, 200) ?? j.error?.code ?? "error"}`);
+  return j;
+}
+
+export async function me(token: string): Promise<{ mail: string; name: string }> {
+  const j = await g<{ mail?: string; userPrincipalName?: string; displayName?: string }>(token, "/me?$select=mail,userPrincipalName,displayName");
+  return { mail: j.mail || j.userPrincipalName || "", name: j.displayName || "" };
+}
+
+export interface GraphMessage {
+  id: string;
+  receivedDateTime: string;
+  subject?: string;
+  from?: { emailAddress?: { name?: string; address?: string } };
+  toRecipients?: { emailAddress?: { address?: string } }[];
+  bodyPreview?: string;
+  isRead?: boolean;
+  internetMessageHeaders?: { name: string; value: string }[];
+  parentFolderId?: string;
+}
+
+/** Inbox messages received since a time, newest first, with the List-Unsubscribe headers. */
+export async function inboxSince(token: string, since: number, max = 100): Promise<GraphMessage[]> {
+  const sel = "id,receivedDateTime,subject,from,toRecipients,bodyPreview,isRead,internetMessageHeaders,parentFolderId";
+  let url: string | undefined = `/me/mailFolders/inbox/messages?$select=${sel}&$filter=receivedDateTime ge ${new Date(since).toISOString()}&$orderby=receivedDateTime desc&$top=50`;
+  const out: GraphMessage[] = [];
+  while (url && out.length < max) {
+    const j: { value?: GraphMessage[]; "@odata.nextLink"?: string } = await g(token, url);
+    out.push(...(j.value ?? []));
+    url = j["@odata.nextLink"];
+  }
+  return out.slice(0, max);
+}
+
+const folderCache = new Map<string, string>();
+
+/** The id of a folder by path ("Daedalus/Receipts & Paid"), made where missing. */
+export async function folderId(token: string, account: string, pathName: string): Promise<string> {
+  const key = `${account}|${pathName.toLowerCase()}`;
+  const hit = folderCache.get(key);
+  if (hit) return hit;
+  let parent: string | null = null;
+  for (const part of pathName.split("/").filter(Boolean)) {
+    const list: { value?: { id: string; displayName: string }[] } = await g(token, parent ? `/me/mailFolders/${parent}/childFolders?$top=200&$select=id,displayName` : `/me/mailFolders?$top=200&$select=id,displayName`);
+    const found: { id: string } | undefined = (list.value ?? []).find((f) => f.displayName.toLowerCase() === part.toLowerCase());
+    if (found) parent = found.id;
+    else {
+      const made: { id: string } = await g(token, parent ? `/me/mailFolders/${parent}/childFolders` : "/me/mailFolders", { method: "POST", body: JSON.stringify({ displayName: part }) });
+      parent = made.id;
+    }
+  }
+  if (!parent) throw new Error("bad folder");
+  folderCache.set(key, parent);
+  return parent;
+}
+
+export async function moveTo(token: string, id: string, destinationId: string): Promise<void> {
+  await g(token, `/me/messages/${encodeURIComponent(id)}/move`, { method: "POST", body: JSON.stringify({ destinationId }) });
+}
+
+/** "deleteditems" is the mailbox's own Deleted Items: recoverable, never a permanent delete. */
+export const trash = (token: string, id: string) => moveTo(token, id, "deleteditems");
+
+export async function sendGraphMail(token: string, m: { to: string; subject: string; text: string }): Promise<void> {
+  await g(token, "/me/sendMail", { method: "POST", body: JSON.stringify({ message: { subject: m.subject, body: { contentType: "Text", content: m.text }, toRecipients: [{ emailAddress: { address: m.to } }] }, saveToSentItems: true }) });
+}
