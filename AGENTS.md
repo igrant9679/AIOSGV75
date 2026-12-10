@@ -2017,6 +2017,21 @@ pm: it works in Claude Code's
     the body now). A new endpoint that logs on both ends must carry the sender's id. Records from before
     `IDS_FIXED_AT` are matched by kind, machine and time within 2 minutes, and old build hand-offs aren't judged
     (`legacyMatch`, lib/remoteCheck.ts, scripts/test-remote-log.mjs).
+139. **A new Claude Code session is told what earlier sessions did in its project; claude-mem is not needed.** The
+    owner asked (2026-12-10) whether the claude-mem plugin (Idris-2, Sabine-1 only) is still needed. claude-mem
+    remembers one machine's sessions in a local database and puts them into each new session; Daedalus already kept
+    the fleet's record and notes (rule 66) and project pages (rule 67) but only answered when asked. Now Daedalus's
+    own hook set (lib/hooks.ts) includes SessionStart: scripts/mc-hook.mjs "context" asks GET /api/hub/session-context
+    (lib/sessionContext.ts; pure lib/sessionContextRules.ts, scripts/test-session-context.mjs) and prints
+    `hookSpecificOutput.additionalContext`: the project page's Where it stands / Open / Decisions and the five newest
+    noted sessions of that project from EVERY machine (same folder, or the project those sessions name, or a known
+    project with the folder's own name), 6,000 characters at most, labelled background-not-instructions. No model, no
+    writes, a 4 s limit (the hook never blocks a session). Nothing for MC_HEADLESS runs (Daedalus's own), for
+    resumed or compacted sessions (source must be startup or clear), for background rows without `viaJob`, or for a
+    folder too general to be one project (drive root, home, Documents, Desktop, Downloads). Adding the event makes
+    every machine's hook status "outdated", so each reinstalls by itself after its update (where session alerts are
+    on). Fleet → Session notes → "New sessions are told past work" switches it off fleet-wide (`startContext` in the
+    vault's session-notes settings). claude-mem itself is switched off only through Claude's own CLI (rule 33).
 
 ## Dev cycle (production server auto-starts at login)
 

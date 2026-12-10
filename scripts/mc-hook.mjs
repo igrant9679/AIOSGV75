@@ -13,13 +13,17 @@
 // isn't running, or nobody answers in time - it prints nothing and Claude Code
 // carries on as usual (a terminal shows its prompt; a headless run is denied).
 //
+// "context" mode is Claude Code's SessionStart hook (rule 139): a session that starts fresh in a project folder
+// is told what earlier sessions on the owner's machines did there (Mission Control's session notes and the
+// project page). Mission Control's own headless runs get nothing; resumed sessions already have their history.
+//
 // It must never break a session: it always exits 0. Alert events return quickly.
 // Installed and removed by Mission Control (Fleet -> Session alerts).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const mode = process.argv[2] === "codex" ? "codex" : process.argv[2] === "permission" ? "permission" : "claude";
+const mode = process.argv[2] === "codex" ? "codex" : process.argv[2] === "permission" ? "permission" : process.argv[2] === "context" ? "context" : "claude";
 const source = mode === "codex" ? "codex" : "claude";
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const APP = "http://127.0.0.1:3000";
@@ -94,6 +98,27 @@ async function alert() {
   fs.appendFileSync(path.join(repo, "data", "hook-spool.jsonl"), body + "\n");
 }
 
-(mode === "permission" ? permission() : alert())
+async function context() {
+  if (process.env.MC_HEADLESS === "1") return;
+  const raw = await readStdin();
+  if (!raw || !raw.trim().startsWith("{")) return;
+  const p = JSON.parse(raw);
+  if (p.source && p.source !== "startup" && p.source !== "clear") return;
+  const cwd = typeof p.cwd === "string" ? p.cwd : process.cwd();
+  let j;
+  try {
+    const q = new URLSearchParams({ cwd, session: typeof p.session_id === "string" ? p.session_id : "" });
+    const r = await fetch(`${APP}/api/hub/session-context?${q}`, { signal: AbortSignal.timeout(4000) });
+    if (!r.ok) return;
+    j = await r.json();
+  } catch {
+    return; // Mission Control isn't running: the session starts as usual
+  }
+  if (!j || typeof j.text !== "string" || !j.text.trim()) return;
+  const out = { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: j.text } };
+  await new Promise((res) => process.stdout.write(JSON.stringify(out), res));
+}
+
+(mode === "permission" ? permission() : mode === "context" ? context() : alert())
   .catch(() => {})
   .finally(() => process.exit(0));

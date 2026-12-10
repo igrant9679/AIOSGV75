@@ -7,7 +7,7 @@ import { ago } from "./common";
 
 /** Session record and notes (rule 66): every machine's complete session list, and a short note of each session. */
 
-type Settings = { enabled: boolean; perDay: number; idleMinutes: number; model: "haiku" | "sonnet" };
+type Settings = { enabled: boolean; perDay: number; idleMinutes: number; model: "haiku" | "sonnet"; startContext?: boolean };
 type Machine = { host: string; label: string; updatedAt: number; sessions: number; gone: number; noted: number; waiting: number; open: number };
 type View = {
   settings: Settings;
@@ -47,6 +47,13 @@ export default function SessionNotesPanel() {
         <div className="flex flex-wrap items-center gap-2">
           <SmallButton disabled={busy} onClick={() => void save({ enabled: !s.enabled })}>
             {s.enabled ? "Notes on: switch off" : "Notes off: switch on"}
+          </SmallButton>
+          <SmallButton
+            disabled={busy}
+            onClick={() => void save({ startContext: s.startContext === false })}
+            title="When a Claude Code session starts in a project folder on any of your machines, it is told what earlier sessions did in that project (their notes and the project page), as claude-mem did on one machine."
+          >
+            {s.startContext === false ? "New sessions aren't told: switch on" : "New sessions are told past work: switch off"}
           </SmallButton>
           <label className="flex items-center gap-1.5">
             <span className="text-ink-faint">a day per machine</span>

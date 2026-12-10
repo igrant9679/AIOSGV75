@@ -81,9 +81,11 @@ export interface NotesSettings {
   /** a session is noted once it has been quiet this long */
   idleMinutes: number;
   model: "haiku" | "sonnet";
+  /** a new Claude Code session is told what earlier sessions did in its project (rule 139) */
+  startContext: boolean;
 }
 
-export const DEFAULT_NOTES: NotesSettings = { enabled: true, perDay: 40, idleMinutes: 45, model: "haiku" };
+export const DEFAULT_NOTES: NotesSettings = { enabled: true, perDay: 40, idleMinutes: 45, model: "haiku", startContext: true };
 
 export function cleanNotesSettings(v: unknown): NotesSettings {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
@@ -93,6 +95,7 @@ export function cleanNotesSettings(v: unknown): NotesSettings {
     perDay: num(o.perDay, 0, 500, DEFAULT_NOTES.perDay),
     idleMinutes: num(o.idleMinutes, 10, 24 * 60, DEFAULT_NOTES.idleMinutes),
     model: o.model === "sonnet" ? "sonnet" : "haiku",
+    startContext: typeof o.startContext === "boolean" ? o.startContext : DEFAULT_NOTES.startContext,
   };
 }
 

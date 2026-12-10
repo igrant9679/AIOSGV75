@@ -5,7 +5,7 @@ import path from "path";
 /**
  * Installs / removes Mission Control's session-alert hook (scripts/mc-hook.mjs):
  *
- *  - Claude Code: ~/.claude/settings.json → hooks.Notification / Stop / SessionEnd, and
+ *  - Claude Code: ~/.claude/settings.json → hooks.Notification / Stop / SessionEnd, SessionStart (rule 139), and
  *    PermissionRequest (answer permission prompts from the app - lib/permissions.ts)
  *  - Codex:       ~/.codex/config.toml    → notify = ["node", ".../mc-hook.mjs", "codex"]
  *
@@ -15,7 +15,7 @@ import path from "path";
  */
 
 const MARK = "mc-hook.mjs";
-const EVENTS = ["Notification", "Stop", "SessionEnd", "PermissionRequest"] as const;
+const EVENTS = ["Notification", "Stop", "SessionEnd", "PermissionRequest", "SessionStart"] as const;
 /** PermissionRequest may wait for your answer in the app (lib/permissions.ts) - up to 15 min */
 const PERMISSION_TIMEOUT_S = 900;
 const CLAUDE_SETTINGS = path.join(os.homedir(), ".claude", "settings.json");
@@ -24,7 +24,9 @@ const CODEX_CONFIG = path.join(os.homedir(), ".codex", "config.toml");
 const scriptPath = () => path.join(process.cwd(), "scripts", "mc-hook.mjs").replace(/\\/g, "/");
 const claudeCommand = () => `node "${scriptPath()}" claude`;
 const permissionCommand = () => `node "${scriptPath()}" permission`;
-const commandFor = (ev: (typeof EVENTS)[number]) => (ev === "PermissionRequest" ? permissionCommand() : claudeCommand());
+/** rule 139: SessionStart tells a new session what earlier sessions did in its project */
+const contextCommand = () => `node "${scriptPath()}" context`;
+const commandFor = (ev: (typeof EVENTS)[number]) => (ev === "PermissionRequest" ? permissionCommand() : ev === "SessionStart" ? contextCommand() : claudeCommand());
 
 export interface HookStatus {
   claude: "installed" | "missing" | "outdated" | "no-claude";
@@ -121,7 +123,7 @@ export async function installHooks(): Promise<HookStatus> {
       stripOurs(s);
       s.hooks ??= {};
       for (const ev of EVENTS) {
-        (s.hooks[ev] ??= []).push({ hooks: [{ type: "command", command: commandFor(ev), timeout: ev === "PermissionRequest" ? PERMISSION_TIMEOUT_S : 5 }] });
+        (s.hooks[ev] ??= []).push({ hooks: [{ type: "command", command: commandFor(ev), timeout: ev === "PermissionRequest" ? PERMISSION_TIMEOUT_S : ev === "SessionStart" ? 8 : 5 }] });
       }
       await writeAtomic(CLAUDE_SETTINGS, JSON.stringify(s, null, 2) + "\n");
     }

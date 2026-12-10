@@ -58,6 +58,7 @@ export async function POST(req: Request) {
         perDay: typeof b.perDay === "number" ? b.perDay : cur.perDay,
         idleMinutes: typeof b.idleMinutes === "number" ? b.idleMinutes : cur.idleMinutes,
         model: b.model === "sonnet" || b.model === "haiku" ? b.model : cur.model,
+        startContext: typeof b.startContext === "boolean" ? b.startContext : cur.startContext,
       });
       return Response.json({ settings: next });
     }
