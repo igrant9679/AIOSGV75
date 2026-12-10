@@ -222,3 +222,27 @@ export function headline(issues: Issue[]): string {
   const c = (s: Severity) => issues.filter((i) => i.severity === s).length;
   return [c("high") && `${c("high")} serious`, c("medium") && `${c("medium")} to fix`, c("low") && `${c("low")} minor`].filter(Boolean).join(", ");
 }
+
+/**
+ * Rule 153: "Fix with Claude" on a site problem opens the Hub (Agent mode) with this request typed in. Nothing runs until
+ * the owner presses Send there, choosing the machine and what the session may do. Plain text, one paragraph per idea.
+ */
+export function fixPrompt(site: { name: string; url: string }, i: { kind: string; text: string; url?: string; on?: string }): string {
+  const where = [i.url && `Address: ${i.url}`, i.on && i.on !== i.url && `Found on: ${i.on}`].filter(Boolean).join("\n");
+  const how =
+    i.kind === "certificate"
+      ? "Find out why the certificate hasn't renewed (the host's SSL / AutoSSL or Let's Encrypt settings, DNS, a failed validation) and renew it, or tell me exactly what to do in the hosting panel."
+      : i.kind === "mixed-content"
+        ? "Change the address to https wherever the site sets it (page builder settings, theme options, the media library or the database), check the page still loads it, and tell me what you changed."
+        : i.kind === "plugin" || i.kind === "wordpress"
+          ? "Check the changelog for anything that could break the site, then update it, or tell me how to update it safely (a backup first)."
+          : "Find the cause and fix it, or tell me exactly how to fix it if you can't reach the site from here.";
+  return [
+    `Site health found a problem on ${site.name} (${site.url}): ${i.text}`,
+    where,
+    how,
+    "Ask me before publishing anything on the live site. When you are done, say what you changed and how to check it.",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}

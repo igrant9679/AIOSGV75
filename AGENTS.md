@@ -2214,6 +2214,13 @@ pm: it works in Claude Code's
     high certificate issue goes to the Board / Inbox (kind label "Certificate", rule 147's `cert` fact) and the morning
     brief (🔒 line, rule 150) even though medium issues otherwise don't. Tests: scripts/test-site-health.mjs,
     scripts/test-agent-waiting.mjs.
+153. **"Fix with Claude" writes the request; the owner sends it.** Each site health problem (not other sites' links) has a
+    Fix with Claude link: /?mode=agent&ask=<`fixPrompt`> (lib/siteHealthRules.ts, pure, tested): the site, the problem,
+    its address and page, what to do for that kind (certificate: why it hasn't renewed; http content: change it to https
+    where the site sets it; updates: changelog first), and "ask me before publishing anything on the live site". The Hub
+    reads ?ask (4,000 characters) and ?mode once on load, fills the box, and clears the address, so a reload doesn't fill
+    it again. Nothing is sent until Send; the machine, tool and access are the Hub's usual choices. Any page may open the
+    Hub this way.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

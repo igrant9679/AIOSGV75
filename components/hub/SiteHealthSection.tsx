@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { fixPrompt } from "@/lib/siteHealthRules";
 import { SmallButton } from "./SessionPanel";
 import { agentInput, ago, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
 
@@ -105,7 +107,14 @@ export default function SiteHealthSection() {
                 {!r.issues.length && <p className="px-4 py-3 text-[13px] text-ink-faint">Nothing found.</p>}
                 {(["high", "medium", "low"] as const).flatMap((k) => r.issues.filter((i) => i.severity === k)).slice(0, 200).map((i) => (
                   <div key={i.key} className="flex flex-col gap-0.5 border-b border-line px-4 py-2 text-[13px] last:border-b-0">
-                    <p className="text-ink"><span className="mr-2 text-[11px] uppercase" style={SEV[i.severity]}>{i.severity}</span>{i.text}</p>
+                    <div className="flex items-start gap-2">
+                      <p className="min-w-0 flex-1 text-ink"><span className="mr-2 text-[11px] uppercase" style={SEV[i.severity]}>{i.severity}</span>{i.text}</p>
+                      {i.kind !== "external-link" && (
+                        <Link href={`/?mode=agent&ask=${encodeURIComponent(fixPrompt(s, i))}`} className="shrink-0 rounded-md border border-line px-2 py-0.5 text-[11px] text-ink-dim hover:bg-white/[0.06]" title="Opens the Hub with this written as a request for a Claude session. You choose the machine and what it may do, then press Send.">
+                          Fix with Claude
+                        </Link>
+                      )}
+                    </div>
                     {(i.url || i.on) && (
                       <p className="truncate text-[12px] text-ink-faint">
                         {i.url && <a className="underline" href={i.url} target="_blank" rel="noreferrer noopener">{i.url}</a>}

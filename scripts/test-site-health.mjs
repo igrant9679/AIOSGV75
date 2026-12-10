@@ -97,3 +97,13 @@ t("certificates: auto-renewing ones warned at 25 days, others at 30, everyone at
   assert.equal(R.autoRenews("cPanel, Inc."), true);
   assert.equal(R.autoRenews(undefined), false);
 });
+t("rule 153: Fix with Claude's request names the site, the problem and where; asks before publishing", () => {
+  const p = R.fixPrompt({ name: "LSI Media", url: "https://lsi-media.com" }, { kind: "mixed-content", text: "https://lsi-media.com/ loads http://lsi-media.com/v.mp4 without https", url: "http://lsi-media.com/v.mp4", on: "https://lsi-media.com/" });
+  assert.ok(p.startsWith("Site health found a problem on LSI Media (https://lsi-media.com): "));
+  assert.match(p, /Address: http:\/\/lsi-media\.com\/v\.mp4\nFound on: https:\/\/lsi-media\.com\//);
+  assert.match(p, /Change the address to https/);
+  assert.match(p, /Ask me before publishing anything on the live site/);
+  const c = R.fixPrompt({ name: "M", url: "https://m.com" }, { kind: "certificate", text: "expires in 20 days" });
+  assert.ok(!c.includes("Address:"), "no address line when there is none");
+  assert.match(c, /AutoSSL/);
+});

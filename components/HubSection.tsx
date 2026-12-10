@@ -68,6 +68,17 @@ export default function HubSection() {
   const [cands, setCands] = useState<Candidate[]>([]);
   const feed = useRef<HTMLDivElement>(null);
 
+  // rule 153: another page can open the Hub with a request typed in (?ask=…&mode=agent); nothing is sent until Send
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const ask = q.get("ask");
+    if (!ask) return;
+    setText(ask.slice(0, 4000));
+    const m = q.get("mode");
+    if (m === "agent" || m === "fleet" || m === "chat") setMode(m);
+    window.history.replaceState(null, "", window.location.pathname);
+  }, []);
+
   useEffect(() => {
     let live = true;
     const load = () => fetch("/api/board").then((r) => r.json()).then((b) => live && b.items && setBoard(b)).catch(() => {});
