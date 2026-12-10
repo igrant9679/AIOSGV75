@@ -31,7 +31,7 @@ export async function GET(req: Request) {
       failed: b.items.filter((i) => i.state === "failed").slice(0, 20),
       finished: b.items.filter((i) => i.state === "done" && (i.at ?? 0) > now - DAY).sort((x, y) => (y.at ?? 0) - (x.at ?? 0)).slice(0, 12),
       running: b.counts.running,
-      brief: briefFrom(b, now, since),
+      brief: { ...briefFrom(b, now, since), agents: me.role === "owner" ? await import("@/lib/agentWaiting").then((m) => m.agentDayView()).catch(() => null) : null },
       push: { publicKey: push.publicKey, devices: me.role === "owner" ? push.devices : push.devices.filter((d) => d.person === me.name) },
       notes: b.notes,
     });

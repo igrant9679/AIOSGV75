@@ -217,7 +217,9 @@ export async function inboxPushTick(): Promise<void> {
     // the morning brief, once a day, within three hours of its time (a machine switched on at five isn't "this morning")
     if (settings.digest && !quiet && st.lastBrief !== today && sinceBrief >= 0 && sinceBrief < 180) {
       st.lastBrief = today;
-      await sendPush(briefNote(briefFrom(board, now.getTime())));
+      const brief = briefFrom(board, now.getTime());
+      brief.agents = await import("./agentWaiting").then((m) => m.agentDayView()).catch(() => null);
+      await sendPush(briefNote(brief));
     }
     if (JSON.stringify(st) !== before) {
       await fsp.mkdir(path.dirname(STATE), { recursive: true });

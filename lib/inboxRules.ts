@@ -20,6 +20,8 @@ export interface BriefLine {
   machine?: string;
 }
 export interface Brief {
+  /** rule 150: today from the owner's standing agents (owner only; added by the route) */
+  agents?: { lines: string[]; short: string } | null;
   /** what "since" means for this brief */
   since: number;
   /** one sentence: the whole brief */
@@ -86,7 +88,7 @@ export function waitingNote(fresh: InboxItem[]): PushNote | null {
 }
 
 export function briefNote(b: Brief): PushNote {
-  return { title: "Morning brief", body: clip(b.line, 180), tag: "brief", url: "/inbox#brief" };
+  return { title: "Morning brief", body: clip(b.agents?.short ? `${b.line} Today: ${b.agents.short}.` : b.line, 240), tag: "brief", url: "/inbox#brief" };
 }
 
 /** Which waiting items are new since the ids already told about. `seen` gains them. Items that left are forgotten after two weeks. */

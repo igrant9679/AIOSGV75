@@ -61,3 +61,45 @@ t("spend, site health and client pulse", () => {
   assert.equal(it[3].actions[0].label, "Dismiss", "no recipient: no Email it");
   assert.ok(it.every((i) => i.kind === "agent" && i.state === "waiting" && i.told === true));
 });
+
+// rule 150: today from your agents (the morning brief). Local time: build "now" from local parts so any zone works.
+const at = (h, m = 0, dayOffset = 0) => new Date(2026, 11, 10 + dayOffset, h, m).getTime();
+t("agent day: nothing connected says nothing", () => assert.deepEqual(R.agentDay({}, at(8)), { lines: [], short: "" }));
+t("agent day: today's meetings still to come, sorted, with others", () => {
+  const d = R.agentDay({ calendar: [
+    { title: "Late call", start: at(16), end: at(17), others: 1 },
+    { title: "Standup", start: at(9), end: at(9, 15), others: 3 },
+    { title: "Over already", start: at(6), end: at(7), others: 0 },
+    { title: "Tomorrow thing", start: at(10, 0, 1), end: at(11, 0, 1), others: 0 },
+  ] }, at(8));
+  assert.equal(d.lines.length, 1);
+  assert.ok(d.lines[0].startsWith("📅 Today:"));
+  assert.ok(d.lines[0].indexOf("Standup") < d.lines[0].indexOf("Late call"));
+  assert.ok(d.lines[0].includes("(with 3 others)") && d.lines[0].includes("(with 1 other)"));
+  assert.ok(!d.lines[0].includes("Over already") && !d.lines[0].includes("Tomorrow thing"));
+  assert.equal(d.short, "2 meetings today");
+});
+t("agent day: evening with today done shows tomorrow; morning with none says so", () => {
+  const cal = [{ title: "Tomorrow thing", start: at(10, 0, 1), end: at(11, 0, 1), others: 0 }];
+  assert.ok(R.agentDay({ calendar: cal }, at(18)).lines[0].startsWith("📅 Tomorrow: "));
+  assert.equal(R.agentDay({ calendar: cal }, at(12)).lines[0], "📅 No more meetings today.");
+  assert.equal(R.agentDay({ calendar: [] }, at(19)).lines[0], "📅 Nothing left on the calendar today or tomorrow.");
+});
+t("agent day: money, sites, and what waits", () => {
+  const d = R.agentDay({
+    spend: [{ key: "a", kind: "renews-soon", text: "Netflix renews about Fri Dec 12 2026 (GBP 10.99)." }, { key: "b", kind: "price-up", text: "Adobe went up from 50.00 to 55.00 GBP." }, { key: "c", kind: "only-receipts", text: "Old thing: still using it?" }],
+    sites: [{ id: "s1", name: "lsi-media.com", at: at(7), high: 2, medium: 1, first: "Home page is down" }, { id: "s2", name: "meyousocial.com", at: at(7), high: 0, medium: 0, first: "" }],
+    mail: { pending: [{ id: "p", at: at(7), from: "x", subject: "y", why: "z" }], asked: [] },
+    pulse: [{ id: "q", client: "LSI Media", at: at(7), subject: "s" }],
+  }, at(8));
+  assert.equal(d.lines.length, 3);
+  assert.ok(d.lines[0].startsWith("💳 Netflix renews") && d.lines[0].includes("Adobe went up") && !d.lines[0].includes("Old thing"));
+  assert.ok(d.lines[1].startsWith("🩺 lsi-media.com: 2 serious problems (Home page is down)") && !d.lines[1].includes("meyousocial"));
+  assert.equal(d.lines[2], "✉️ 1 email waits for your OK; client update drafted for LSI Media");
+  assert.equal(d.short, "1 bill or renewal due · 1 site with problems · 2 agent items for you");
+});
+t("agent day: healthy sites are one quiet line", () => {
+  const d = R.agentDay({ sites: [{ id: "s", name: "a", at: at(7), high: 0, medium: 3, first: "" }, { id: "t", name: "b", at: at(7), high: 0, medium: 0, first: "" }] }, at(8));
+  assert.deepEqual(d.lines, ["🩺 2 sites checked, nothing serious"]);
+  assert.equal(d.short, "");
+});

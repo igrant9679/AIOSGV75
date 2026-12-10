@@ -107,7 +107,7 @@ export function eventsFrom(snap: Any, s: TalosSettings, now = Date.now()): Talos
 }
 
 /** The morning digest (plain text, no AI). */
-export function digestText(snap: Any): string {
+export function digestText(snap: Any, agents: string[] = []): string {
   const ms = snap.machines ?? [];
   const up = ms.filter((m: Any) => m.online).length;
   const down = ms.filter((m: Any) => !m.online).map((m: Any) => m.label);
@@ -129,6 +129,8 @@ export function digestText(snap: Any): string {
   if (limited.length) lines.push(`At their limit: ${limited.join(", ")}`);
   if (snap.github?.waiting) lines.push(`GitHub waiting on you: ${snap.github.waiting}`);
   if (snap.notReachedOverLan?.length) lines.push(`Couldn't reach over the LAN: ${snap.notReachedOverLan.join(", ")}`);
+  // rule 150: today from the owner's standing agents (meetings, money, sites, what waits)
+  if (agents.length) lines.push("", "Today from your agents:", ...agents);
   lines.push(`Ask me anything about it, or tell me what to do.`);
   return lines.join("\n");
 }
@@ -183,7 +185,8 @@ export async function talosNotifyTick(): Promise<void> {
     const today = now.toISOString().slice(0, 10);
     if (settings.digest && state.lastDigest !== today && now.getHours() * 60 + now.getMinutes() >= mins(settings.digestAt) && !quiet) {
       const held = state.held.length ? `\n\nWhile it was quiet:\n${state.held.slice(-10).join("\n")}${state.held.length > 10 ? `\n…and ${state.held.length - 10} more` : ""}` : "";
-      if (await sendTelegram(digestText(snap) + held)) {
+      const agents = (await import("./agentWaiting").then((m) => m.agentDayView()).catch(() => null))?.lines ?? [];
+      if (await sendTelegram(digestText(snap, agents) + held)) {
         state.lastDigest = today;
         state.held = [];
       }

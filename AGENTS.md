@@ -2184,6 +2184,15 @@ pm: it works in Claude Code's
     "when is my next meeting?", "what did the email agent do today?"), after code work ("fix the broken links in the levelup
     repo" stays Agent). A forwarded ask waits 100 s for the agents' home (`homeGet` timeout), not the usual 30: it is a model
     call. Owner-only like every agent read (`agentRoute`); nothing an agent answers is acted on.
+150. **The morning brief says what the agents see for today.** `agentDay` (lib/agentWaitingRules.ts, pure, no model,
+    scripts/test-agent-waiting.mjs) turns the agents' facts (rule 147's, plus the calendar's coming events) into a few lines:
+    today's meetings still to come (tomorrow's after 17:00 once today's are over), bills / renewals due and price rises
+    (spend's own flags), sites with serious problems (else one quiet "checked, nothing serious"), and what is drafted or
+    waiting for an OK; `short` is one phrase for a notification. `agentDayView` (lib/agentWaiting.ts) computes it on the
+    agents' home or asks it (GET /api/agent-waiting?local=1&day=1, kept 5 minutes, 10 s limit; an older home = no section).
+    It goes into the Telegram digest (`digestText(snap, agents)`, "Today from your agents:"), the phone's morning brief
+    (`briefNote` adds "Today: …") and the Inbox's brief card (owner only: `brief.agents` is null for anyone else).
+    Times are the agents' home's clock.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

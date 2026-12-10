@@ -36,6 +36,8 @@ export interface AgentFacts {
   spend?: { key: string; kind: string; text: string; at?: number }[];
   sites?: { id: string; name: string; at: number; high: number; medium: number; first: string }[];
   pulse?: { id: string; client: string; at: number; subject: string; to?: string }[];
+  /** rule 150: the calendar's coming events (cancelled ones left out), for the morning brief */
+  calendar?: { title: string; start: number; end: number; allDay?: boolean; others: number }[];
 }
 
 const DAY = 86_400_000;
@@ -117,4 +119,69 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
     push({ id, kindLabel: "Client update", title: `${p.client}: this week's update is drafted`, detail: p.to ? `${p.subject} · to ${p.to}` : `${p.subject} · no recipient saved yet: edit and email it from the Client pulse page.`, at: p.at, href: "/pulse", actions: [...(p.to ? [{ label: "Email it", style: "primary" as const, method: "POST" as const, path: "/api/client-pulse", body: { action: "send", id: p.id }, said: `Sent to ${p.to}.` }] : []), board(id)] });
   }
   return out;
+}
+
+/**
+ * Rule 150: "Today from your agents", for the morning brief (Telegram digest, the Inbox's brief, the phone's brief).
+ * Plain lines, no model: today's meetings still to come (tomorrow's after 17:00 when today's are over), bills and
+ * renewals due within a week, price rises, sites with serious problems, and what is drafted or waiting for an OK.
+ * `short` is one phrase for a notification. Times are written in the machine's own time zone (`clock`).
+ */
+export interface AgentDay {
+  lines: string[];
+  short: string;
+}
+const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
+
+export function agentDay(f: AgentFacts, now = Date.now()): AgentDay {
+  const lines: string[] = [];
+  const short: string[] = [];
+  const endOfDay = new Date(now);
+  endOfDay.setHours(24, 0, 0, 0);
+  const eod = endOfDay.getTime();
+  const meet = (e: { title: string; start: number; allDay?: boolean; others: number }) => `${e.allDay ? "all day" : clock(e.start)} ${e.title.slice(0, 70)}${e.others ? ` (with ${many(e.others, "other", "others")})` : ""}`;
+  if (f.calendar) {
+    const cal = [...f.calendar].sort((a, b) => a.start - b.start);
+    const today = cal.filter((e) => e.end > now && e.start < eod);
+    if (today.length) {
+      lines.push(`📅 Today: ${today.slice(0, 6).map(meet).join("; ")}${today.length > 6 ? `; and ${today.length - 6} more` : ""}`);
+      short.push(many(today.length, "meeting today", "meetings today"));
+    } else if (new Date(now).getHours() >= 17) {
+      const tomorrow = cal.filter((e) => e.start >= eod && e.start < eod + DAY);
+      lines.push(tomorrow.length ? `📅 Tomorrow: ${tomorrow.slice(0, 4).map(meet).join("; ")}${tomorrow.length > 4 ? `; and ${tomorrow.length - 4} more` : ""}` : "📅 Nothing left on the calendar today or tomorrow.");
+    } else lines.push("📅 No more meetings today.");
+  }
+  const money = (f.spend ?? []).filter((s) => s.kind === "due" || s.kind === "renews-soon" || s.kind === "price-up");
+  if (money.length) {
+    lines.push(`💳 ${money.slice(0, 5).map((s) => s.text.replace(/\.$/, "")).join("; ")}${money.length > 5 ? `; and ${money.length - 5} more on the Spend page` : ""}`);
+    const due = money.filter((s) => s.kind !== "price-up").length;
+    if (due) short.push(many(due, "bill or renewal due", "bills or renewals due"));
+  }
+  if (f.sites) {
+    const bad = f.sites.filter((s) => s.high);
+    if (bad.length) {
+      lines.push(`🩺 ${bad.map((s) => `${s.name}: ${many(s.high, "serious problem", "serious problems")}${s.first ? ` (${s.first.slice(0, 90)})` : ""}`).join("; ")}`);
+      short.push(many(bad.length, "site with problems", "sites with problems"));
+    } else if (f.sites.length) {
+      const checked = f.sites.filter((s) => s.at && now - s.at < 2 * DAY).length;
+      lines.push(`🩺 ${checked === f.sites.length ? `${many(f.sites.length, "site", "sites")} checked, nothing serious` : `${checked} of ${f.sites.length} sites checked in the last two days, nothing serious`}`);
+    }
+  }
+  const asks: string[] = [];
+  const pend = f.mail?.pending.length ?? 0;
+  if (pend) asks.push(`${many(pend, "email waits", "emails wait")} for your OK`);
+  const asked = f.mail?.asked.length ?? 0;
+  if (asked) asks.push(`${many(asked, "email asks", "emails ask")} something of you`);
+  const watch = (f.watch ?? []).filter((c) => now - c.at <= 7 * DAY).length;
+  if (watch) asks.push(`${many(watch, "watcher draft", "watcher drafts")} to send`);
+  const follow = (f.meetings ?? []).filter((m) => now - m.end <= 3 * DAY).length;
+  if (follow) asks.push(`${many(follow, "meeting follow-up", "meeting follow-ups")} to send`);
+  const pulse = (f.pulse ?? []).filter((p) => now - p.at <= 6 * DAY);
+  if (pulse.length) asks.push(`client update${pulse.length === 1 ? "" : "s"} drafted for ${pulse.map((p) => p.client).join(", ")}`);
+  if (asks.length) {
+    lines.push(`✉️ ${asks.join("; ")}`);
+    short.push(many(pend + asked + watch + follow + pulse.length, "agent item for you", "agent items for you"));
+  }
+  return { lines, short: short.join(" · ") };
 }

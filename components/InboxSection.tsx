@@ -408,6 +408,14 @@ export default function InboxSection() {
             <span className="text-[11px] text-ink-faint">{openBrief ? "hide" : "show"}</span>
           </button>
           <p className="mt-1 text-[14px] leading-relaxed text-ink-dim">{b.line}</p>
+          {b.agents && b.agents.lines.length > 0 && (
+            <div className="mt-2 flex flex-col gap-1 border-t border-line pt-2 text-[13px] leading-relaxed text-ink-dim">
+              <p className="text-[11px] text-ink-faint">Today from your agents</p>
+              {b.agents.lines.map((l, i) => (
+                <p key={i}>{l}</p>
+              ))}
+            </div>
+          )}
           {openBrief && (
             <div className="mt-2 flex flex-col gap-2 text-[13px]">
               {b.finished.length > 0 && (

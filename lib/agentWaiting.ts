@@ -1,4 +1,4 @@
-import { agentItems, type AgentFacts, type AgentItem } from "./agentWaitingRules";
+import { agentDay, agentItems, type AgentDay, type AgentFacts, type AgentItem } from "./agentWaitingRules";
 
 /**
  * Rule 147: the agents' waiting items. `gatherAgentFacts` runs on the agents' home (it reads each agent's own data
@@ -33,6 +33,7 @@ export async function gatherAgentFacts(): Promise<AgentFacts> {
     try {
       const { meetingsView } = await import("./meetings");
       const m = await meetingsView();
+      f.calendar = m.upcoming.filter((e) => !e.cancelled).map((e) => ({ title: e.title, start: e.start, end: e.end, allDay: e.allDay, others: e.others.length }));
       f.meetings = m.briefs.filter((b) => b.followUp && !b.followUp.sentAt && !b.followUp.error && b.followUp.text).map((b) => ({ key: b.key, title: b.title, end: b.end, to: b.followUp!.to, subject: b.followUp!.subject, text: b.followUp!.text }));
     } catch {}
   }
@@ -85,4 +86,29 @@ export async function agentWaitingItems(): Promise<{ items: AgentItem[]; note?: 
     g.__mcAgentWaiting = { at: Date.now(), ok: false, items: c?.host === home.host ? c.items : [], host: home.host };
     return { items: g.__mcAgentWaiting.items, note: `Couldn't read the agents on ${home.label}` };
   }
+}
+
+/** Rule 150: "Today from your agents" for the morning brief, here on the home, else asked of the home (kept 5 minutes). */
+export async function localAgentDay(): Promise<AgentDay> {
+  return agentDay(await gatherAgentFacts());
+}
+
+const gd = globalThis as unknown as { __mcAgentDay?: { at: number; host: string; day: AgentDay | null } };
+
+export async function agentDayView(): Promise<AgentDay | null> {
+  const { agentHome, homeGet } = await import("./agentHome");
+  const home = await agentHome();
+  if (home.isThis) return localAgentDay();
+  const c = gd.__mcAgentDay;
+  if (c && c.host === home.host && Date.now() - c.at < 5 * 60_000) return c.day;
+  let day: AgentDay | null = null;
+  try {
+    const r = await Promise.race([homeGet(home, "/api/agent-waiting?local=1&day=1"), new Promise<never>((_, no) => setTimeout(() => no(new Error("timeout")), 10_000))]);
+    const d = r?.day as AgentDay | undefined;
+    if (d && Array.isArray(d.lines)) day = { lines: d.lines.filter((l) => typeof l === "string").slice(0, 8).map((l) => l.slice(0, 600)), short: typeof d.short === "string" ? d.short.slice(0, 200) : "" };
+  } catch {
+    // an older home has no such answer: the brief goes without it
+  }
+  gd.__mcAgentDay = { at: Date.now(), host: home.host, day };
+  return day;
 }
