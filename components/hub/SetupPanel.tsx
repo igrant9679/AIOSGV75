@@ -38,6 +38,7 @@ interface Machine {
   modelUnloads?: { model: string; gb: number; pressure: number; at: number }[];
   /** rule 130: light mode; missing = an older version that doesn't have it */
   light?: boolean;
+  voice?: { ok: boolean; model?: string; why?: string };
   plugins: SetupPlugin[];
   hooks: Record<string, number>;
   claudeMd?: { bytes: number; hash: string };
@@ -63,7 +64,7 @@ interface SetupView {
 }
 
 type Pending =
-  | { kind: "change"; host: string; label: string; change: "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off"; target: string; what: string; warm?: string | null }
+  | { kind: "change"; host: string; label: string; change: "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "voice-setup"; target: string; what: string; warm?: string | null }
   | { kind: "copy"; from: string; fromLabel: string; to: string; label: string; name: string; replace: boolean; what: string };
 
 const short = (id: string) => id.split("@")[0];
@@ -198,6 +199,8 @@ export default function SetupPanel() {
                     ? "Session notes, the transcript index, web-chat import and building the meaning-search index stop on that machine, load is checked every 2 minutes instead of every minute, and its sessions are shared every 10 minutes instead of 5. Updates, replies, jobs, Health and backups carry on as before. Its sessions get no new notes until it is switched off again; searches there use another machine's meaning index."
                   : pending.kind === "change" && pending.change === "light-off"
                     ? "Session notes, the transcript index, web-chat import and meaning search start again there; notes catch up on the sessions they missed, a few at a time."
+                  : pending.kind === "change" && pending.change === "voice-setup"
+                    ? "Python's own installer adds faster-whisper there, then the small English speech model (about 0.5 GB) is downloaded once. Afterwards the microphone on any page turns speech into text on that machine, never through a speech service; your other machines send it their recordings."
                   : pending.kind === "change" && pending.change === "ollama-update"
                     ? "Ollama stops for a minute or two while its own installer runs (through Windows' package manager); its models are kept."
                     : "New Claude sessions there get the change; sessions already open keep what they started with."}
@@ -293,6 +296,19 @@ export default function SetupPanel() {
                     style={m.light ? { borderColor: ACCENTS.amber.border, color: ACCENTS.amber.base } : undefined}
                   >
                     {m.light ? "Light mode: on (switch off)" : "Light mode: off"}
+                  </button>
+                )}
+                {m.voice && (
+                  // rule 135: speech to text on this machine
+                  <button
+                    type="button"
+                    disabled={m.voice.ok || !canChange || busy}
+                    title={m.voice.ok ? `Voice input works here: the microphone's recordings are turned into text on this machine (faster-whisper, ${m.voice.model}).` : canChange ? `Voice input isn't set up here (${m.voice.why ?? "no speech model"}). Click to install faster-whisper and its small English model on this machine.` : lockTitle}
+                    onClick={() => ask(m, "voice-setup", "voice", "Set up voice input")}
+                    className="rounded-md border px-1.5 py-0.5 font-mono text-[10px] disabled:opacity-60"
+                    style={m.voice.ok ? { borderColor: ACCENTS.lime.border, color: ACCENTS.lime.base } : undefined}
+                  >
+                    {m.voice.ok ? `Voice: ready (${m.voice.model})` : "Set up voice"}
                   </button>
                 )}
                 {!canChange && (

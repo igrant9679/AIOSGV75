@@ -442,7 +442,7 @@ async function relay(c: FrontConfig, m: Frame, send: (f: Frame) => void, live: M
   try {
     const target = new URL(rawPath, `http://127.0.0.1:${process.env.PORT || 3000}`);
     if (target.hostname !== "127.0.0.1") return refuse(400, "bad address");
-    const r = await fetch(target, { method, headers: { ...(ctype ? { "content-type": ctype } : {}), accept: typeof m.accept === "string" ? m.accept : "*/*", "x-mc-web-front": "1", ...(who ? { "x-mc-person": who.id } : {}) }, body: changing ? body : undefined, signal: ctl.signal });
+    const r = await fetch(target, { method, headers: { ...(ctype ? { "content-type": ctype } : {}), accept: typeof m.accept === "string" ? m.accept : "*/*", "x-mc-web-front": "1", ...(who ? { "x-mc-person": who.id } : {}), ...(typeof m.authAt === "number" && !who && !envIdOfKey(c.key) ? { "x-mc-front-auth-at": String(Math.floor(m.authAt)) } : {}) }, body: changing ? body : undefined, signal: ctl.signal });
     const headers: Record<string, string> = {};
     for (const h of ["content-type", "cache-control", "content-disposition"]) {
       const v = r.headers.get(h);

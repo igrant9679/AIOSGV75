@@ -1,7 +1,20 @@
-// Daedalus's notification worker (rule 86): shows what the machine sent, and opens the Inbox when tapped.
-// It caches nothing and touches no page: the app works the same with or without it.
-self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
+// Daedalus's service worker (rules 86, 137): shows what the machine sent, opens the Inbox when tapped, and, when a
+// page can't load at all (offline, or no machine answering), shows offline.html instead of the browser's error.
+// It caches only that page and its icon: everything else always comes from the machine, so nothing is ever stale.
+const OFFLINE = "mc-offline-v1";
+self.addEventListener("install", (e) => {
+  e.waitUntil(caches.open(OFFLINE).then((c) => c.addAll(["/offline.html", "/icons/icon-192.png"])).catch(() => {}).then(() => self.skipWaiting()));
+});
+self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith("mc-offline-") && k !== OFFLINE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
+self.addEventListener("fetch", (e) => {
+  const r = e.request;
+  if (r.method !== "GET") return;
+  if (r.mode === "navigate") {
+    e.respondWith(fetch(r).catch(() => caches.match("/offline.html").then((m) => m || Response.error())));
+    return;
+  }
+  if (new URL(r.url).pathname === "/icons/icon-192.png") e.respondWith(fetch(r).catch(() => caches.match(r).then((m) => m || Response.error())));
+});
 self.addEventListener("push", (e) => {
   let n = {};
   try {

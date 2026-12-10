@@ -462,6 +462,15 @@ async function routes(): Promise<Record<string, Handler>> {
         throw Object.assign(e as Error, { status: 400 });
       }
     },
+    // voice input (rule 135): a recording from a machine that can't transcribe; turned into text here, never stored
+    "POST /peer/voice": async (_q, body) => {
+      await gate();
+      const [{ audioFrom, cleanMime }, { transcribeHere }] = await Promise.all([import("./voiceRules"), import("./voice")]);
+      const b = (body ?? {}) as { audio?: unknown; mime?: unknown };
+      const audio = audioFrom(b.audio);
+      if (!audio) throw Object.assign(new Error("no recording"), { status: 400 });
+      return transcribeHere(audio, cleanMime(b.mime));
+    },
     "GET /peer/image": async (q) => {
       // one picture of a session's thread (rule 77): read where the session lives, sent as it is stored
       await gate();
@@ -501,9 +510,11 @@ async function routes(): Promise<Record<string, Handler>> {
     // rule 117: requests this machine sent that nothing is starting, and acting on one (lib/stuckRequests.ts)
     // rule 118: close idle Claude sessions the owner picked on another machine's Board; judged again here
     "POST /peer/close-idle": async (_q, body, from) => {
-      const b = body as { ids?: unknown; by?: string };
+      const b = body as { ids?: unknown; by?: string; id?: unknown };
       const ids = Array.isArray(b.ids) ? b.ids.filter((x): x is string => typeof x === "string") : [];
-      const entry = { id: `close-idle-${Date.now().toString(36)}`, dir: "in" as const, host: os.hostname(), hostLabel: cfg.label || os.hostname(), from: from || "unknown", fromLabel: typeof b.by === "string" ? b.by.slice(0, 60) : undefined, kind: "stop" as const, via: "lan" as const, what: `close ${ids.length} idle Claude session${ids.length === 1 ? "" : "s"}` };
+      // the sender's own id, so both ends' records match (rule 138)
+      const sentId = typeof b.id === "string" && /^close-idle-[a-z0-9]{6,12}$/.test(b.id) ? b.id : null;
+      const entry = { id: sentId ?? `close-idle-${Date.now().toString(36)}`, dir: "in" as const, host: os.hostname(), hostLabel: cfg.label || os.hostname(), from: from || "unknown", fromLabel: typeof b.by === "string" ? b.by.slice(0, 60) : undefined, kind: "stop" as const, via: "lan" as const, what: `close ${ids.length} idle Claude session${ids.length === 1 ? "" : "s"}` };
       try {
         await gate();
         const r = await (await import("./closeIdle")).closeIdleLocal(ids);

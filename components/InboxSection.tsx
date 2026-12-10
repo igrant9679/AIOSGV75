@@ -8,6 +8,8 @@ import type { Brief } from "@/lib/inboxRules";
 import { ago } from "./hub/common";
 import { NotifySent } from "./hub/NotifySent";
 import { qrPath } from "@/lib/qr";
+import MicButton from "./MicButton";
+import { appendSpoken } from "@/lib/voiceRules";
 
 /**
  * The Inbox (rule 86): what waits on you, made for a phone held in one hand. One column, big buttons, the
@@ -123,6 +125,7 @@ function Waiting({ item, canAct, onDone }: { item: BoardItem; canAct: boolean; o
         <div className="mt-3 flex flex-col gap-2">
           <textarea value={reply} onChange={(e) => setReply(e.target.value)} rows={2} placeholder={choices.length ? "Or answer in your own words…" : "Answer it here…"} className="w-full resize-y rounded-xl border border-line bg-transparent px-3 py-2 text-[16px] text-ink outline-none focus:border-[var(--page-accent)]" />
           <div className="flex items-center gap-2">
+            <MicButton size={9} onFinal={(t) => setReply((x) => appendSpoken(x, t))} />
             <Btn kind="primary" disabled={busy !== null || !reply.trim()} onClick={() => void send()}>
               {busy === "reply" ? "Sending…" : "Send answer"}
             </Btn>

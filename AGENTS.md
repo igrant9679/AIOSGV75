@@ -1075,8 +1075,8 @@ pm: it works in Claude Code's
     /api/hub/session-image?key=&ref=[&host=] reads one (`readThreadImage`: streams to that line, base64 image blocks
     only, 12 MB cap, png/jpeg/webp/gif) from this machine, or from the machine that owns the session over the LAN
     (GET /peer/image, the same gate as a thread). Nothing is copied, cached or put in the vault; a thread fetched
-    through the vault says how many pictures it has instead. The endpoint is in the web front's NEVER list
-    (megabytes a picture through the relay). UI: components/hub/ThreadImages.tsx (thumbnails under the tool row
+    through the vault says how many pictures it has instead. The endpoint was in the web front's NEVER list
+    (megabytes a picture through the relay) until rule 136: now up to 6 MB a picture. UI: components/hub/ThreadImages.tsx (thumbnails under the tool row
     even when it is closed, click to enlarge, and "What it is looking at": the newest picture of a session that is
     working, above its thread). It shows what Claude SAW, not the machine's screen.
 78. **Prove once per Claude Code version that an unattended call still uses the sign-in.** Everything Daedalus runs
@@ -1196,7 +1196,7 @@ pm: it works in Claude Code's
 85. **The terminal runs the owner's commands on the machine in front of them, and nowhere else.** lib/terminal.ts,
     /api/terminal, the Workbench's Terminal and Preview tabs. It is the most direct power in the app, so: this
     machine only (no peer endpoint; the tabs say so for a project elsewhere), never through the web front
-    (NEVER in lib/webFrontRules.ts, refused again in the route, hidden with .machine-only), only Daedalus's own
+    (since rule 136: only when the owner switches it on at the machine, with a fresh passkey; the preview never), only Daedalus's own
     page (an Origin that isn't this server's host is refused, and POSTs must be JSON, so neither another site
     open in the browser nor the previewed app's own page can call it), typed commands are the owner's, one line,
     in a project folder (`resolveFolder`), every one logged to data/terminal-log.jsonl, four running at most,
@@ -1962,6 +1962,61 @@ pm: it works in Claude Code's
     servedLocalModel (lib/localModel.ts, so routine work never picks it), Hermes's model list, and addModel (no agent
     for a search model); register-local-model.mjs carries the same pattern inline and refuses. An existing entry is
     hidden, not deleted: the owner can delete it in Settings. Any new list of chat models filters with it.
+134. **A task gets its own copy of the project; merging and removing it never lose work.** Several sessions in one
+    repository used to edit the same files (2026-12-10, the owner asked for Paseo's worktree-per-agent). lib/worktrees.ts
+    (pure parts lib/worktreeRules.ts, scripts/test-worktrees.mjs, which also runs real git): a copy is a git worktree at
+    <parent>/.daedalus-copies/<project>/<task> on the branch task/<task>, made from the main folder's branch's last
+    commit (its uncommitted changes stay there), listed in data/task-copies.json (`isCopyFolder`: resolveFolder and a
+    new session accept it; the shared summary's `projects.copies` lets other machines start one there, and a path
+    shaped like a copy of a known project is let through to the target, which checks its own list). /api/code ops
+    `copies` (read) and `copy-new` / `copy-merge` / `copy-sync` / `copy-remove` (write, edit access like rule 82).
+    Merge: both the copy and the main folder must have nothing uncommitted, the main folder gets an undo point, then
+    `git merge --no-ff`; a conflict is `git merge --abort`ed and named (both left as they were). "Bring in <main>" is
+    the same the other way. Remove: nothing uncommitted and nothing working there, `git worktree remove` (never
+    --force), the branch is always kept. A copy's undo points are its own: refs/worktree/daedalus-checkpoints/ (git
+    keeps refs/worktree/ per working copy), the main folder keeps refs/daedalus/checkpoints/ (`cpPrefix`).
+    UI: Workbench → Task copies (components/workbench/CopiesPanel.tsx); a copy is a place of its own in the list.
+    Removing a PROJECT (rule 79) is refused while it has task copies: a copy points at the project's .git by path,
+    and moving the project into .removed stranded one in the first test (2026-12-10). Merge or remove them first.
+135. **Voice input is turned into text on the owner's own machines, never by a speech service.** The microphone button
+    (components/MicButton.tsx, on every page that had it plus the Hub's Ask box, session replies and Inbox answers)
+    records in the browser (lib/useLocalVoice.ts; webm/opus, or mp4 on an iPhone; 2 minutes at most) and POSTs it
+    base64 to /api/voice (lib/voice.ts, pure parts lib/voiceRules.ts, scripts/test-voice.mjs). A machine transcribes
+    when its Python has faster_whisper and a faster-whisper model is ALREADY in its Hugging Face cache (nothing is
+    downloaded by a recording); it says `voice: 1` in its shared summary, and a machine that can't sends the recording
+    to one that can (POST /peer/voice). One Python process holds the model (CPU, int8), stopped after 10 minutes
+    unused; Light mode (rule 130) never transcribes. Only when no machine can does the button fall back to the
+    browser's own speech recognition. Fleet → Setup → "Set up voice" (setup action voice-setup, at the owner's press)
+    runs `pip install --user faster-whisper` with the SERVER's Python and fetches small.en once. MSIX trap again: a
+    package pip-installed from a shell inside the Claude app goes to the app's private AppData and the server can't
+    import it (Raider18, 2026-12-10).
+136. **The terminal and session pictures reach the phone, on the owner's terms.** Rule 85 kept the terminal at the
+    machine; the owner asked for it on the phone (2026-12-10). /api/terminal and /api/hub/session-image left the
+    web front's NEVER list; the terminal route decides (`frontTerminalDenied`, lib/terminalFront.ts, tested in
+    scripts/test-terminal-front.mjs): off unless switched on AT THAT MACHINE (Workbench → Terminal → "Allow from my
+    phone", POST /api/terminal op front-setting, refused through the front; data/terminal-front.json), the owner's
+    own sign-in only (never a person's, never a network managed from another one: the relay sends
+    `x-mc-front-auth-at` only then), a passkey used in the last 10 minutes (the front's sign-in cookie now carries
+    `a`, when the passkey was last used, and sends it with each request; an older cookie has none and is asked
+    again: "Confirm with passkey" opens /_front/login#again=1&next=<page>), never the preview, and every command from
+    the front is logged as "the owner, from the web front" and sent to the owner's phones and Telegram. Pictures go
+    through up to 6 MB each.
+137. **Daedalus is an app on the phone's home screen.** app/manifest.ts: 192/512 PNG icons and maskable ones (made by
+    scripts/make-app-icons.mjs from app/icon.svg; Android won't offer to install without them), shortcuts (Inbox,
+    Hub, Workbench, Sessions), standalone. The service worker (public/inbox-sw.js, the same one notifications use,
+    now registered on every page by components/AppChrome.tsx) shows public/offline.html when a page can't load and
+    caches nothing else. A phone gets a tab bar along the bottom (Hub, Inbox, Workbench, Sessions, Menu, which opens
+    the menu drawer; a person sees only their pages) and "Install app" where the browser offers it. The web front
+    serves the icons and the offline page without a sign-in (nothing private in them). A store app (App Store, Play)
+    needs the owner's developer accounts and, for an iPhone, a Mac: not done.
+138. **One cross-machine request has ONE id on both ends.** Fleet -> Remote actions flagged 23 of the owner's own
+    requests as "not sent" (2026-12-10): an update that joined one already waiting there came back under the
+    target's id and the sender took it (`resultOf` carries `id`; the LAN path now keeps `id: job.id`, and the
+    target answers it through `joined`, rule 132); a build hand-off was logged only by the giver (the taker now
+    logs "out" and sends `rid`, which the giver uses); close-idle made an id on each end (the sender's travels in
+    the body now). A new endpoint that logs on both ends must carry the sender's id. Records from before
+    `IDS_FIXED_AT` are matched by kind, machine and time within 2 minutes, and old build hand-offs aren't judged
+    (`legacyMatch`, lib/remoteCheck.ts, scripts/test-remote-log.mjs).
 
 ## Dev cycle (production server auto-starts at login)
 

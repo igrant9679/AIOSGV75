@@ -16,8 +16,18 @@ export const dynamic = "force-dynamic";
  *                                              `command` is the owner's own; anyone else gets the project's own start script
  * POST { op: "preview-stop", id }
  */
+const viaFront = (req: Request) => req.headers.get("x-mc-web-front") === "1";
+
+/** rule 136: through the web front only when switched on here, for the owner, with a fresh passkey */
+async function frontGate(req: Request, op?: string): Promise<Response | null> {
+  if (!viaFront(req)) return null;
+  const [{ frontTerminalDenied, terminalFrontOn }, actor] = await Promise.all([import("@/lib/terminalFront"), actorOf(req)]);
+  const d = frontTerminalDenied(terminalFrontOn(), actor.role, Number(req.headers.get("x-mc-front-auth-at")), Date.now(), op);
+  return d ? Response.json({ error: d.error, ...(d.reauth ? { reauth: true } : {}), front: true }, { status: d.status }) : null;
+}
+
 function notHere(req: Request): Response | null {
-  if (req.headers.get("x-mc-web-front") === "1") return Response.json({ error: "The terminal and the preview work on the machine itself, not through the web front." }, { status: 403 });
+  // the web front is checked by frontGate (rule 136); the rest is the same for both
   // only Daedalus's own page may ask: another site open in this browser, or the previewed project's page, may not
   const origin = req.headers.get("origin");
   if (origin) {
@@ -37,6 +47,13 @@ export async function GET(req: Request) {
   const no = notHere(req);
   if (no) return no;
   const u = new URL(req.url);
+  // this machine's own screen is told whether the phone may use it (the switch); the front is gated
+  if (u.searchParams.get("front") === "1") {
+    const { terminalFrontOn } = await import("@/lib/terminalFront");
+    return Response.json({ on: terminalFrontOn(), viaFront: viaFront(req) });
+  }
+  const gated = await frontGate(req);
+  if (gated) return gated;
   try {
     const id = u.searchParams.get("id");
     if (id) return Response.json(termRead(id, Math.max(0, Number(u.searchParams.get("from")) || 0)));
@@ -55,6 +72,17 @@ export async function POST(req: Request) {
   } catch {
     return Response.json({ error: "invalid JSON" }, { status: 400 });
   }
+  // the switch for the web front: at the machine only (rule 136)
+  if (b.op === "front-setting") {
+    if (viaFront(req)) return Response.json({ error: "This is switched at the machine itself." }, { status: 403 });
+    const a = await actorOf(req);
+    if (a.role !== "owner") return Response.json({ error: "That's the owner's switch." }, { status: 403 });
+    const on = (b as { on?: unknown }).on === true;
+    await (await import("@/lib/terminalFront")).setTerminalFront(on);
+    return Response.json({ on });
+  }
+  const gated = await frontGate(req, b.op);
+  if (gated) return gated;
   const actor = await actorOf(req);
   const owner = actor.role === "owner";
   const by = owner ? undefined : actor.name;
@@ -67,7 +95,11 @@ export async function POST(req: Request) {
       return Response.json({ proc: termStop(b.id) });
     }
     if (!owner) return Response.json({ error: `Typing commands on a machine is the owner's (${actor.name} is a member). You can start the preview, or ask the session to run it.` }, { status: 403 });
-    if (b.op === "run") return Response.json({ proc: await termRun(b.folder, b.command, by) });
+    if (b.op === "run") {
+      const proc = await termRun(b.folder, b.command, viaFront(req) ? "the owner, from the web front" : by);
+      if (viaFront(req)) void import("@/lib/terminalFront").then((m) => m.tellFrontCommand(String(b.folder ?? ""), String(b.command ?? ""))).catch(() => {});
+      return Response.json({ proc });
+    }
     if (b.op === "input") return Response.json({ proc: termInput(b.id, b.text) });
     if (b.op === "stop") return Response.json({ proc: termStop(b.id) });
     return Response.json({ error: "unknown action" }, { status: 400 });

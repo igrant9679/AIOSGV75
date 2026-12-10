@@ -23,6 +23,7 @@ import { buildInfo, isSchedulerInstance, launchUpdate, readUpdateStatus, scriptA
 import { updateAtWork } from "./versionRules";
 import { isPaused } from "./fleetPause";
 import { applySetupAction, publishSetup, SETUP_ACTIONS, SETUP_NAME_RE, SLOW_SETUP_ACTIONS, type SetupAction } from "./machineSetup";
+import { isCopyPathOf } from "./worktreeRules";
 import { createProject, isProjectFolder, purgeProject, removeProject, restoreProject, samePath, GITHUB_REPO_RE, PROJECT_NAME_RE } from "./projectFolders";
 
 /** What a project's removal, return or deletion is called in a job's title. */
@@ -612,7 +613,13 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
       const folder = input.folder ?? "";
       // only folders that sessions on that machine actually used (or its home folder) - never an arbitrary path
       // ...or a project made from Daedalus on that machine (lib/projectFolders.ts, rule 79)
-      const made = host === me() ? isProjectFolder(folder) : Boolean(remote.find((r) => r.host === host)?.projects?.folders.includes(folder));
+      // ...or a task copy (rule 134): one made here, one in that machine's summary, or one just made beside a project
+      // it has (its summary may not carry it yet; that machine checks again with its own list when the request arrives)
+      const rp = remote.find((r) => r.host === host)?.projects;
+      const made =
+        host === me()
+          ? isProjectFolder(folder) || (await import("./worktrees")).isCopyFolder(folder)
+          : Boolean(rp?.folders.includes(folder) || rp?.copies?.includes(folder) || [...(rp?.folders ?? []), ...sessions.filter((x) => x.host === host).map((x) => x.cwd)].some((m) => m && isCopyPathOf(folder, m)));
       const known = folder === "~" || made || sessions.some((x) => x.host === host && (x.folder === folder || x.cwd === folder));
       if (!folder || !known) throw new Error("Pick a project that has a folder first.");
       job = { ...base, mode: "new", tool, host, hostLabel: labelOf(host), cwd: folder, project: input.project };
@@ -819,7 +826,9 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
     // force: the owner asked for this now; a background ping that failed a moment ago must not send it the slow way
     // by the vault without even trying (Idris-2's updates went by the vault all evening on 2026-12-06 while its LAN answered)
     const r = await peerFetch<{ job: SessionJob }>(job.host, "/peer/request", { body: { job: request, content }, timeoutMs: job.mode === "import" ? 60_000 : 10_000, force: true });
-    Object.assign(job, resultOf({ ...job, ...r.job }), { via: "lan", status: r.job.status === "queued" ? "sent" : r.job.status });
+    // keep OUR id: a request that joined one already waiting there comes back under the target's id, and taking it
+    // made this machine's "out" record disagree with the target's "in" (rule 138; the target answers ours via joined)
+    Object.assign(job, resultOf({ ...job, ...r.job }), { id: job.id, via: "lan", status: r.job.status === "queued" ? "sent" : r.job.status });
     await logOut("sent", "lan");
     if (job.mode === "import" && job.status === "done" && job.handoff?.hideSource) await setHidden([job.key!], true).catch(() => {});
     await mutate((jobs) => void jobs.unshift(job));

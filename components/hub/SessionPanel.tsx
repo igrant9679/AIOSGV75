@@ -17,6 +17,8 @@ import type { SessionJob } from "@/lib/sessionActions";
 import type { Thread, ThreadEntry } from "@/lib/sessionThread";
 import type { HubSnapshot } from "@/lib/activity";
 import { ACCENTS } from "@/lib/accents";
+import MicButton from "../MicButton";
+import { appendSpoken } from "@/lib/voiceRules";
 import { ago, stamp } from "./common";
 import { ConversationView } from "./Conversation";
 import { answeredByResult, askFromTool, ASK_LABEL, turnAsk } from "@/lib/needsYouRules";
@@ -676,6 +678,7 @@ function Composer({
       <AttachChips items={files.items} busy={files.busy} onRemove={files.remove} />
       {files.error && <p className="text-[10.5px]" style={{ color: ACCENTS.amber.base }}>{files.error}</p>}
       <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-ink-dim">
+        {!disabledReason && <MicButton size={8} onFinal={(t) => setText((x) => appendSpoken(x, t))} />}
         {extra}
         <select
           value={level}

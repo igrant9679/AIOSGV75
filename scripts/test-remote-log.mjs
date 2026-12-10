@@ -61,6 +61,24 @@ t("no flag when the sender's log doesn't reach back that far", () => {
   const r = crossCheck([{ ...raider, coversFrom: NOW - 45 * M }, legion], NOW);
   assert.equal(r.find((x) => x.id === "b").unmatched, undefined);
 });
+t("before the id fix: an update that joined one waiting matches an 'out' of the same kind and machine within 2 min", () => {
+  const T = Date.UTC(2026, 11, 9, 14, 32);
+  const tgt = { v: 1, host: "legion", label: "Legion7", publishedAt: T + 60 * M, coversFrom: T - 600 * M, entries: [e({ id: "sj-new", dir: "in", kind: "update", host: "legion", from: "winai5", at: T })] };
+  const snd = { v: 1, host: "winai5", label: "WINAI5", publishedAt: T + 60 * M, coversFrom: T - 600 * M, entries: [e({ id: "sj-old", dir: "out", kind: "update", host: "legion", from: "winai5", at: T + 50, outcome: "sent" })] };
+  assert.equal(crossCheck([tgt, snd], T + 61 * M).find((x) => x.id === "sj-new").unmatched, undefined);
+  const far = { ...snd, entries: [{ ...snd.entries[0], at: T + 10 * M }] };
+  assert.match(crossCheck([tgt, far], T + 61 * M).find((x) => x.id === "sj-new").unmatched, /WINAI5/);
+});
+t("before the id fix: a build hand-off isn't judged (its taker kept no record); after it, ids must match", () => {
+  const T = Date.UTC(2026, 11, 9, 21, 44);
+  const mk = (at) => [
+    { v: 1, host: "legion", label: "Legion7", publishedAt: at + 60 * M, coversFrom: at - 600 * M, entries: [e({ id: "build-c0729f1-x1", dir: "in", kind: "update", host: "legion", from: "idris2", at })] },
+    { v: 1, host: "idris2", label: "Idris-2", publishedAt: at + 60 * M, coversFrom: at - 600 * M, entries: [] },
+  ];
+  assert.equal(crossCheck(mk(T), T + 61 * M)[0].unmatched, undefined);
+  const L = Date.UTC(2026, 11, 11, 9, 0);
+  assert.match(crossCheck(mk(L), L + 61 * M)[0].unmatched, /Idris-2/);
+});
 t("newest first", () => assert.ok(rows.every((r, i) => i === 0 || rows[i - 1].at >= r.at)));
 
 console.log(`\n${n} passed`);

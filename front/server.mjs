@@ -54,9 +54,11 @@ const ipOf = (req) => String(req.headers["x-forwarded-for"] || req.socket.remote
 // A session without `p` is the owner's.
 const PERSON_RE = /^[a-z0-9][a-z0-9-]{1,30}$/;
 const personOk = (p) => (typeof p === "string" && PERSON_RE.test(p) && p !== "owner" ? p : undefined);
-function makeSession(person) {
+// `a`: when the passkey was last used for this sign-in. A machine asks for it to be recent before the terminal works
+// through here (rule 136); a cookie from before has none, so it counts as not recent.
+function makeSession(person, authAt) {
   const p = personOk(person);
-  const body = b64u(JSON.stringify({ exp: Date.now() + SESSION_DAYS * 86400e3, ...(p ? { p } : {}) }));
+  const body = b64u(JSON.stringify({ exp: Date.now() + SESSION_DAYS * 86400e3, ...(p ? { p } : {}), ...(authAt ? { a: authAt } : {}) }));
   return `${body}.${sign(body)}`;
 }
 /** the signed-in session: { person? } or null */
@@ -67,7 +69,7 @@ function sessionOf(req) {
   if (!body || !mac || !safeEq(mac, sign(body))) return null;
   try {
     const j = JSON.parse(Buffer.from(body, "base64url").toString());
-    return j.exp > Date.now() ? { person: personOk(j.p) } : null;
+    return j.exp > Date.now() ? { person: personOk(j.p), authAt: typeof j.a === "number" ? j.a : undefined } : null;
   } catch {
     return null;
   }
@@ -410,8 +412,9 @@ async function relay(req, res, url) {
       if (m.ws.readyState === 1) m.ws.send(JSON.stringify({ t: "abort", id }));
     }
   });
-  const person = sessionOf(req)?.person;
-  m.ws.send(JSON.stringify({ t: "req", id, method: req.method, path: url.pathname + url.search, ctype: req.headers["content-type"] || "", accept: req.headers.accept || "", body: body && body.length ? body.toString("base64") : "", ...(person ? { person } : {}) }));
+  const sess = sessionOf(req);
+  const person = sess?.person;
+  m.ws.send(JSON.stringify({ t: "req", id, method: req.method, path: url.pathname + url.search, ctype: req.headers["content-type"] || "", accept: req.headers.accept || "", body: body && body.length ? body.toString("base64") : "", ...(person ? { person } : {}), ...(sess?.authAt ? { authAt: sess.authAt } : {}) }));
 }
 
 // ─── sign-in (passkeys) ───
@@ -529,7 +532,7 @@ async function frontApi(req, res, url) {
     }
     if (!v.verified) return json(res, 400, { error: "Sign-in failed." });
     if (v.authenticationInfo.newCounter > (key.counter || 0)) tellPasskeys([{ ...key, counter: v.authenticationInfo.newCounter }]);
-    return json(res, 200, { ok: true }, { "set-cookie": cookieLine(req, "mcf", makeSession(key.person), SESSION_DAYS * 86400) });
+    return json(res, 200, { ok: true }, { "set-cookie": cookieLine(req, "mcf", makeSession(key.person, Date.now()), SESSION_DAYS * 86400) });
   }
   if (name === "register-options") {
     // a new passkey needs a setup code from one of the machines, or an existing sign-in. A code made for a
@@ -560,7 +563,7 @@ async function frontApi(req, res, url) {
     const pk = { id: cred.id, publicKey: b64u(cred.publicKey), counter: cred.counter || 0, transports: body?.response?.transports, name: c.name || "Passkey", addedAt: Date.now(), ...(who ? { person: who } : {}) };
     for (const m of homeMachines()) m.passkeys = [...(m.passkeys || []).filter((p) => p.id !== pk.id), pk];
     tellPasskeys([pk]);
-    return json(res, 200, { ok: true }, { "set-cookie": cookieLine(req, "mcf", makeSession(who), SESSION_DAYS * 86400) });
+    return json(res, 200, { ok: true }, { "set-cookie": cookieLine(req, "mcf", makeSession(who, Date.now()), SESSION_DAYS * 86400) });
   }
   return json(res, 404, { error: "not found" });
 }
@@ -628,7 +631,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (p.startsWith("/_front/")) return json(res, 404, { error: "not found" });
     // the build's static files carry nothing private (the code is public); everything else needs the sign-in
-    const open = p.startsWith("/_next/static/") || /^\/(favicon\.ico|icon\.svg|apple-icon\.png|manifest\.webmanifest)$/.test(p);
+    const open = p.startsWith("/_next/static/") || /^\/(favicon\.ico|icon\.svg|apple-icon\.png|manifest\.webmanifest|offline\.html|icons\/(?:icon|maskable)-(?:192|512)\.png)$/.test(p);
     if (!open && !hasSession(req)) {
       if (p.startsWith("/api/")) return json(res, 401, { error: "Sign in to the web front again.", signIn: "/_front/login" });
       res.writeHead(302, { location: "/_front/login", "cache-control": "no-store" });

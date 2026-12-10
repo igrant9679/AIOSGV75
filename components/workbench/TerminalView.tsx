@@ -21,9 +21,56 @@ interface ListView {
 
 async function api<T>(init: { get?: string; post?: object }): Promise<T> {
   const r = init.post ? await fetch("/api/terminal", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(init.post) }) : await fetch(`/api/terminal?${init.get}`);
-  const b = (await r.json()) as T & { error?: string };
-  if (!r.ok) throw new Error(b.error ?? `HTTP ${r.status}`);
+  const b = (await r.json()) as T & { error?: string; reauth?: boolean; front?: boolean };
+  // rule 136: through the web front the machine may ask for the passkey again, or say the switch is off
+  if (!r.ok) throw Object.assign(new Error(b.error ?? `HTTP ${r.status}`), { reauth: b.reauth === true, front: b.front === true });
   return b;
+}
+
+/** The web front's passkey prompt, then back to this page (rule 136). */
+const reauthHref = () => `/_front/login#again=1&next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+
+/** At the machine: may the owner's phone use this terminal through the web front? (rule 136) */
+function FrontSwitch({ owner }: { owner: boolean }) {
+  const [s, setS] = useState<{ on: boolean; viaFront: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void api<{ on: boolean; viaFront: boolean }>({ get: "front=1" }).then(setS).catch(() => {});
+  }, []);
+  if (!s || s.viaFront) return null;
+  return (
+    <label className="flex items-center gap-1.5 text-[11px] text-ink-dim" title="Lets your own sign-in on the web front (your phone) type commands here, after confirming your passkey; never an assistant's. Every command from there is logged and sent to your phone and Telegram. Changed here only.">
+      <input
+        type="checkbox"
+        checked={s.on}
+        disabled={!owner || busy}
+        onChange={async (e) => {
+          setBusy(true);
+          try {
+            setS({ ...s, ...(await api<{ on: boolean }>({ post: { op: "front-setting", on: e.target.checked } })) });
+          } catch {
+            /* stays as it was */
+          }
+          setBusy(false);
+        }}
+      />
+      Allow from my phone (web front)
+    </label>
+  );
+}
+
+function ErrorLine({ err }: { err: { text: string; reauth?: boolean } | null }) {
+  if (!err) return null;
+  return (
+    <p className="flex flex-wrap items-center gap-2 text-[11px]" style={{ color: err.reauth ? ACCENTS.amber.base : ACCENTS.rose.base }}>
+      {err.text}
+      {err.reauth && (
+        <a href={reauthHref()} className="rounded-md px-2 py-0.5 font-semibold text-white" style={{ background: "var(--ac-violet)" }}>
+          Confirm with passkey
+        </a>
+      )}
+    </p>
+  );
 }
 
 /** Follow one command's output while it runs. */
@@ -86,7 +133,7 @@ export function TerminalView({ place, owner }: { place: Place; owner: boolean })
   const [list, setList] = useState<ListView | null>(null);
   const [id, setId] = useState<string | null>(null);
   const [cmd, setCmd] = useState("");
-  const [err, setErr] = useState<string | null>(null);
+  const [err, setErr] = useState<{ text: string; reauth?: boolean } | null>(null);
   const [history, setHistory] = useState<string[]>([]);
   const [hi, setHi] = useState(-1);
   const { out, proc } = useOutput(id);
@@ -97,7 +144,7 @@ export function TerminalView({ place, owner }: { place: Place; owner: boolean })
       setList(v);
       setId((cur) => cur ?? v.procs.find((p) => p.kind === "run")?.id ?? null);
     } catch (e) {
-      setErr((e as Error).message);
+      setErr({ text: (e as Error).message, reauth: (e as { reauth?: boolean }).reauth });
     }
   }, [place.folder]);
   useEffect(() => {
@@ -122,13 +169,14 @@ export function TerminalView({ place, owner }: { place: Place; owner: boolean })
       setCmd("");
       setHi(-1);
     } catch (e) {
-      setErr((e as Error).message);
+      setErr({ text: (e as Error).message, reauth: (e as { reauth?: boolean }).reauth });
     }
   };
   const running = Boolean(proc?.running);
   const runs = list?.procs.filter((p) => p.kind === "run") ?? [];
   return (
     <div className="flex flex-col gap-2">
+      <FrontSwitch owner={owner} />
       {!owner && <p className="text-[11px]" style={{ color: ACCENTS.amber.base }}>Typing commands on a machine is the owner&apos;s. You can read what ran here, and use the Preview tab.</p>}
       {runs.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
@@ -151,7 +199,7 @@ export function TerminalView({ place, owner }: { place: Place; owner: boolean })
           {proc.command} · {proc.running ? "running" : proc.code === 0 ? "finished" : `ended with code ${proc.code ?? "?"}`}
         </p>
       )}
-      {err && <p className="text-[11px]" style={{ color: ACCENTS.rose.base }}>{err}</p>}
+      <ErrorLine err={err} />
       <div className="flex items-center gap-2">
         <span className="font-mono text-[12px] text-ink-faint">{running ? "›" : "$"}</span>
         <input
@@ -178,7 +226,7 @@ export function TerminalView({ place, owner }: { place: Place; owner: boolean })
           className={input}
         />
         {running ? (
-          <SmallButton disabled={!owner} onClick={() => void api({ post: { op: "stop", id } }).catch((e: Error) => setErr(e.message))}>
+          <SmallButton disabled={!owner} onClick={() => void api({ post: { op: "stop", id } }).catch((e: Error) => setErr({ text: e.message }))}>
             Stop
           </SmallButton>
         ) : (

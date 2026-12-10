@@ -67,7 +67,7 @@ export async function closeIdle(host: string, ids: string[], by?: string): Promi
   const entry = { id: `close-idle-${Date.now().toString(36)}`, dir: "out" as const, host, from: me(), fromLabel: by, kind: "stop" as const, via: "lan" as const, what: `close ${ids.length} idle Claude session${ids.length === 1 ? "" : "s"}` };
   try {
     // a strained machine answers slowly: give it time
-    const r = await peerFetch<CloseResult>(host, "/peer/close-idle", { body: { ids, by }, timeoutMs: 60_000 });
+    const r = await peerFetch<CloseResult>(host, "/peer/close-idle", { body: { ids, by, id: entry.id }, timeoutMs: 60_000 });
     await logRemote({ ...entry, outcome: "accepted" });
     return { ok: true, said: typeof r.said === "string" ? r.said.slice(0, 600) : "Done.", closed: Array.isArray(r.closed) ? r.closed.slice(0, 30).map(String) : [], skipped: [] };
   } catch (e) {

@@ -61,7 +61,8 @@
   var given = {};
   (location.hash || "").replace(/^#/, "").split("&").forEach(function (kv) { var i = kv.indexOf("="); if (i > 0) { try { given[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); } catch (e) {} } });
   if (location.hash) history.replaceState(null, "", location.pathname);
-  var next = /^\/(?!\/)[\w\-\/]{0,60}$/.test(given.next || "") ? given.next : "/";
+  // a path on this site only; rule 136 sends people back to the page they were on (with its ?query) after confirming
+  var next = /^\/(?!\/)[\w\-\/?=&%.~]{0,400}$/.test(given.next || "") ? given.next : "/";
   function home() { location.replace(next); }
   function offerCode() {
     if (!given.setup) return;
@@ -75,7 +76,9 @@
 
   fetch("/_front/api/state", { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (s) {
     if (s.name) { document.title = s.name; $("app").textContent = s.name; Array.prototype.forEach.call(document.querySelectorAll(".appn"), function (e) { e.textContent = s.name; }); }
-    if (s.signedIn) { home(); return; }
+    // rule 136: #again=1 asks for the passkey again even when signed in (the terminal needs a recent one)
+    if (s.signedIn && !given.again) { home(); return; }
+    if (s.signedIn && given.again) say("Confirm it's you with your passkey: choose Sign in.", true);
     if (!s.machines) say("None of your machines is connected right now, so sign-in will have to wait.", true);
     else if (!s.hasPasskey) show(true);
     offerCode();

@@ -26,6 +26,14 @@ import { inside, isProjectFolder, samePath } from "./projectFolders";
 
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 const CP_PREFIX = "refs/daedalus/checkpoints/";
+/** a task copy's own undo points (rule 134): refs/worktree/ is kept per working copy by git, so a copy never lists, or restores, the main folder's */
+const CP_PREFIX_COPY = "refs/worktree/daedalus-checkpoints/";
+/** Which undo-point refs this folder uses: its own when it is a linked working copy (a task copy), else the shared ones. */
+async function cpPrefix(folder: string): Promise<string> {
+  const r = await git(folder, ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"]);
+  const [dir, common] = r.out.trim().split(/\r?\n/);
+  return r.code === 0 && dir && common && !samePath(dir, common) ? CP_PREFIX_COPY : CP_PREFIX;
+}
 const CP_KEEP = 40;
 const MAX_PATCH = 1_500_000;
 const MAX_FILE = 400_000;
@@ -71,9 +79,9 @@ function run(cmd: string, args: string[], cwd: string, opts: { timeoutMs?: numbe
   });
 }
 
-const git = (cwd: string, args: string[], opts?: Parameters<typeof run>[3]) => run("git", ["-c", "core.quotePath=false", ...args], cwd, opts);
-const said = (r: Out) => (r.err || r.out).trim().split(/\r?\n/).filter(Boolean).slice(-3).join(" · ").slice(0, 400);
-const one = (s: string) => s.trim().split(/\r?\n/)[0] ?? "";
+export const git = (cwd: string, args: string[], opts?: Parameters<typeof run>[3]) => run("git", ["-c", "core.quotePath=false", ...args], cwd, opts);
+export const said = (r: Out) => (r.err || r.out).trim().split(/\r?\n/).filter(Boolean).slice(-3).join(" · ").slice(0, 400);
+export const one = (s: string) => s.trim().split(/\r?\n/)[0] ?? "";
 
 /** The folder, checked: one this machine's sessions use, or a project made here. Throws otherwise. */
 export async function resolveFolder(folder: unknown): Promise<string> {
@@ -82,6 +90,8 @@ export async function resolveFolder(folder: unknown): Promise<string> {
   const abs = path.resolve(f);
   if (samePath(abs, os.homedir()) || path.parse(abs).root === abs) throw new Error("The Workbench works in a project folder, not a home folder or a whole drive.");
   let known = isProjectFolder(abs);
+  // a task copy made here (rule 134)
+  if (!known) known = (await import("./worktrees")).isCopyFolder(abs);
   if (!known) {
     const { sessionsSnapshot } = await import("./sessions");
     const snap = await sessionsSnapshot();
@@ -107,7 +117,7 @@ async function insidePath(folder: string, rel: unknown): Promise<string> {
 
 // ─── the current files as a tree ───
 
-async function isRepo(folder: string): Promise<boolean> {
+export async function isRepo(folder: string): Promise<boolean> {
   const r = await git(folder, ["rev-parse", "--is-inside-work-tree"], { timeoutMs: 15_000 });
   return r.code === 0 && one(r.out) === "true";
 }
@@ -131,7 +141,7 @@ async function snapshotTree(folder: string): Promise<string> {
   }
 }
 
-async function headCommit(folder: string): Promise<string | null> {
+export async function headCommit(folder: string): Promise<string | null> {
   const r = await git(folder, ["rev-parse", "--verify", "-q", "HEAD"]);
   return r.code === 0 ? one(r.out) : null;
 }
@@ -238,6 +248,7 @@ async function changedFiles(folder: string, base: string, tree: string, only?: s
 }
 
 async function listCheckpoints(folder: string): Promise<Checkpoint[]> {
+  const CP_PREFIX = await cpPrefix(folder);
   const r = await git(folder, ["for-each-ref", "--sort=-creatordate", `--format=%(refname)%09%(creatordate:unix)%09%(subject)`, CP_PREFIX]);
   if (r.code !== 0) return [];
   return r.out
@@ -358,6 +369,7 @@ function parsePatch(patch: string, files: CodeFile[]): DiffFile[] {
  */
 export async function codeDiff(folderIn: unknown, opts: { base?: string; path?: string } = {}): Promise<CodeDiff> {
   const folder = await resolveFolder(folderIn);
+  const CP_PREFIX = await cpPrefix(folder);
   if (!(await isRepo(folder))) return { against: "nothing: this folder has no git history", files: [] };
   const only = opts.path ? path.relative(folder, await insidePath(folder, opts.path)).replace(/\\/g, "/") : undefined;
   const head = await headCommit(folder);
@@ -436,7 +448,7 @@ export async function codeFile(folderIn: unknown, rel: unknown): Promise<{ path:
 
 // ─── checkpoints (undo) ───
 
-const WHO = { GIT_AUTHOR_NAME: "Daedalus", GIT_AUTHOR_EMAIL: "daedalus@localhost", GIT_COMMITTER_NAME: "Daedalus", GIT_COMMITTER_EMAIL: "daedalus@localhost" };
+export const WHO = { GIT_AUTHOR_NAME: "Daedalus", GIT_AUTHOR_EMAIL: "daedalus@localhost", GIT_COMMITTER_NAME: "Daedalus", GIT_COMMITTER_EMAIL: "daedalus@localhost" };
 
 /**
  * Remember the project's files as they are now. Returns the checkpoint, or the newest one when nothing changed
@@ -444,6 +456,7 @@ const WHO = { GIT_AUTHOR_NAME: "Daedalus", GIT_AUTHOR_EMAIL: "daedalus@localhost
  */
 export async function codeCheckpoint(folderIn: unknown, label: string): Promise<Checkpoint | null> {
   const folder = await resolveFolder(folderIn);
+  const CP_PREFIX = await cpPrefix(folder);
   if (!(await isRepo(folder))) return null;
   const tree = await snapshotTree(folder);
   const existing = await listCheckpoints(folder);
@@ -466,6 +479,7 @@ export async function codeCheckpoint(folderIn: unknown, label: string): Promise<
 /** Do the project's files differ from what a checkpoint holds? True when the checkpoint is gone (can't tell = assume so). */
 export async function changedSince(folderIn: unknown, id: unknown): Promise<boolean> {
   const folder = await resolveFolder(folderIn);
+  const CP_PREFIX = await cpPrefix(folder);
   if (typeof id !== "string" || !/^[a-z0-9]{6,14}$/.test(id) || !(await isRepo(folder))) return true;
   const t = await git(folder, ["rev-parse", "--verify", "-q", `${CP_PREFIX}${id}^{tree}`]);
   if (t.code !== 0) return true;
@@ -478,6 +492,7 @@ export async function changedSince(folderIn: unknown, id: unknown): Promise<bool
  */
 export async function codeRestore(folderIn: unknown, id: unknown): Promise<{ reply: string; undo?: Checkpoint | null }> {
   const folder = await resolveFolder(folderIn);
+  const CP_PREFIX = await cpPrefix(folder);
   if (typeof id !== "string" || !CP_ID_RE.test(id)) throw new Error("bad checkpoint");
   const ref = `${CP_PREFIX}${id}`;
   const c = await git(folder, ["rev-parse", "--verify", "-q", `${ref}^{commit}`]);

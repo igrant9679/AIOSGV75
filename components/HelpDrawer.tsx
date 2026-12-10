@@ -113,7 +113,7 @@ export default function HelpDrawer() {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
-            className="fixed right-4 bottom-4 z-[70] max-w-[340px]"
+            className="above-phone-tabs fixed right-4 bottom-4 z-[70] max-w-[340px]"
             role="status"
           >
             {/* .panel sets position: relative, so the positioning lives on this wrapper */}

@@ -112,7 +112,10 @@ export function packBuild(commit: string): Promise<Pack> {
 export async function servePack(q: URLSearchParams, res: http.ServerResponse, from: string): Promise<void> {
   const commit = q.get("commit") ?? "";
   const { logRemote } = await import("./remoteLog");
-  const entry = { id: `build-${commit.slice(0, 7)}-${Date.now().toString(36)}`, dir: "in" as const, host: me(), from, kind: "update" as const, via: "lan" as const, what: `give the build of ${commit.slice(0, 7)}` };
+  // the taker's id when it sent one (rule 138: both ends' records match), else our own
+  const rid = q.get("rid") ?? "";
+  const id = BUILD_RID_RE.test(rid) && rid.startsWith(`build-${commit.slice(0, 7)}-`) ? rid : `build-${commit.slice(0, 7)}-${Date.now().toString(36)}`;
+  const entry = { id, dir: "in" as const, host: me(), from, kind: "update" as const, via: "lan" as const, what: `give the build of ${commit.slice(0, 7)}` };
   let pack: Pack;
   try {
     pack = await packBuild(commit);
@@ -169,13 +172,24 @@ async function exists(p: string) {
   return fsp.stat(p).then(() => true, () => false);
 }
 
+const BUILD_RID_RE = /^build-[0-9a-f]{7}-[a-z0-9]{6,12}$/;
+
 /** Download, check, unpack and put in place. Throws with the reason. */
 async function takeFrom(peer: BuildPeer, commit: string): Promise<{ bytes: number }> {
   const { peerDownload } = await import("./peer");
+  const { logRemote } = await import("./remoteLog");
   await fsp.mkdir(SHARE, { recursive: true });
   const file = path.join(SHARE, `taken-${commit}.tgz`);
+  // the taking side's record of asking (rule 138): the giver logs the same id as "in"
+  const rid = `build-${commit.slice(0, 7)}-${Date.now().toString(36)}`;
+  const out = { id: rid, dir: "out" as const, host: peer.host, hostLabel: peer.label, from: me(), kind: "update" as const, via: "lan" as const, what: `give the build of ${commit.slice(0, 7)}` };
   try {
-    const { bytes, sha } = await peerDownload(peer.host, `/peer/build-pack?commit=${commit}`, file, 15 * 60_000);
+    const got = await peerDownload(peer.host, `/peer/build-pack?commit=${commit}&rid=${rid}`, file, 15 * 60_000).catch(async (e) => {
+      await logRemote({ ...out, outcome: "refused", reason: (e as Error).message }).catch(() => {});
+      throw e;
+    });
+    await logRemote({ ...out, outcome: "accepted" }).catch(() => {});
+    const { bytes, sha } = got;
     if ((await sha256(file)) !== sha) throw new Error("the download doesn't match its checksum");
     await fsp.rm(INCOMING, { recursive: true, force: true });
     await fsp.mkdir(INCOMING, { recursive: true });

@@ -105,7 +105,7 @@ export default function VersionWatch() {
 
   if (say.kind === "none") return null;
   return (
-    <div role="status" className="pointer-events-none fixed inset-x-0 bottom-4 z-[70] flex justify-center px-4">
+    <div role="status" className="above-phone-tabs pointer-events-none fixed inset-x-0 bottom-4 z-[70] flex justify-center px-4">
       <div className="pointer-events-auto flex max-w-xl items-start gap-3 rounded-xl border border-line px-4 py-3 text-[12px] leading-relaxed text-ink shadow-lg" style={{ background: "var(--color-panel)" }}>
         <span className="mt-1 shrink-0">
           <StatusOrb accent="amber" pulsing={say.kind !== "reload"} size={7} />

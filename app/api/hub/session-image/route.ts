@@ -5,10 +5,14 @@ import { SESSION_KEY_RE } from "@/lib/sessionTools";
 
 export const dynamic = "force-dynamic";
 
+/** 6 MB of picture, in base64 */
+const FRONT_MAX_B64 = Math.ceil((6 * 1024 * 1024 * 4) / 3);
+
 /**
  * GET ?key=<session>&ref=<line.block[.part]>[&host=<machine>]  → one picture from a session's thread (rule 77):
  * a screenshot a tool returned, an image Claude read, or one the owner pasted. Read from the session file on the
- * machine that owns it (another machine: over the LAN only). Never through the web front (webFrontRules NEVER).
+ * machine that owns it (another machine: over the LAN only). Through the web front too since rule 136, up to 6 MB a
+ * picture (the relay carries it in pieces; a bigger one says so instead).
  */
 export async function GET(req: Request) {
   const q = new URL(req.url).searchParams;
@@ -22,6 +26,7 @@ export async function GET(req: Request) {
         ? ((await peerFetch(host, `/peer/image?key=${encodeURIComponent(key)}&ref=${encodeURIComponent(ref)}`, { timeoutMs: 15_000 })) as { mediaType: string; data: string })
         : await readThreadImage(key, ref);
     if (!img?.data) return Response.json({ error: "That picture isn't in the session any more." }, { status: 404 });
+    if (req.headers.get("x-mc-web-front") === "1" && img.data.length > FRONT_MAX_B64) return Response.json({ error: "That picture is too big to send through the web front. Open it on the machine." }, { status: 413 });
     const mediaType = /^image\/(png|jpeg|webp|gif)$/.test(img.mediaType) ? img.mediaType : "image/png";
     // a reference never changes what it points at (the session file only grows), so the browser may keep it
     return new Response(Buffer.from(img.data, "base64"), { headers: { "Content-Type": mediaType, "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff" } });

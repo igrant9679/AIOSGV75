@@ -24,6 +24,7 @@ import FrontFlag from "./FrontFlag";
 import VersionWatch from "./VersionWatch";
 import { ModuleGate } from "./useModules";
 import { PersonGate } from "./hub/PeoplePanel";
+import AppChrome from "./AppChrome";
 
 /** Agent chat routes get a FULL theme takeover — the whole sky in their color. */
 const TAKEOVER_ROUTES = new Set(["/auto", "/claude", "/openclaw", "/hermes"]);
@@ -73,7 +74,7 @@ function DeckFrame({ children }: { children: ReactNode }) {
         <FleetPauseBar />
         <div className="deck-row flex flex-1 flex-col gap-4 md:flex-row">
           <Sidebar />
-          <main className="min-w-0 flex-1">
+          <main className="min-w-0 flex-1 phone-tabs-room">
             <TopBar />
             <PageHero />
             <PersonGate>
@@ -103,6 +104,7 @@ export default function Shell({ children }: { children: ReactNode }) {
         <PermissionPrompts />
         <FleetLookSync />
         <FrontFlag />
+        <AppChrome />
         <VersionWatch />
       </MissionProvider>
     </MotionConfig>

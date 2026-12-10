@@ -13,6 +13,8 @@ import { isSignInFailure } from "@/lib/fleetAgentRules";
 import { stallStep, stallWhy } from "@/lib/hubFollowRules";
 import type { Board } from "@/lib/board";
 import { isEmbeddingModel } from "@/lib/modelKind";
+import MicButton from "./MicButton";
+import { appendSpoken } from "@/lib/voiceRules";
 
 /**
  * The Hub (rule 49): one box for everything. Auto decides where a request goes and says so:
@@ -417,6 +419,7 @@ export default function HubSection() {
               </span>
             )}
             <span className="flex-1" />
+            <MicButton size={8} onFinal={(t) => setText((x) => appendSpoken(x, t))} />
             <button type="button" onClick={() => void send()} disabled={busy || !text.trim()} className="cursor-pointer rounded-lg px-3.5 py-1.5 text-[13px] font-semibold text-white disabled:opacity-40" style={{ background: "var(--ac-violet)" }}>
               Send ↵
             </button>

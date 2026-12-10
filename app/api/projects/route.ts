@@ -43,6 +43,8 @@ export async function GET(req: Request) {
       label: cfg?.label || os.hostname(),
       root: projectsRoot(),
       folders: listProjectFolders(),
+      // task copies made here (rule 134): the Workbench lists them as places of their own
+      copies: await import("@/lib/worktrees").then((m) => m.listCopies().map((c) => ({ path: c.path, of: c.of, branch: c.branch }))).catch(() => []),
       removed: listRemovedProjects().map((f) => ({ name: f.name, removedAt: f.removedAt })),
       // folders this machine's sessions ran in that are no longer there: the Workbench leaves them out of its list
       gone: [...new Set(snap.sessions.map((s) => s.cwd).filter((p): p is string => Boolean(p) && p !== "~"))]
@@ -54,7 +56,7 @@ export async function GET(req: Request) {
           }
         })
         .slice(0, 500),
-      machines: merged.remote.filter((m) => m.projects && !m.stale).map((m) => ({ host: m.host, label: m.label, root: m.projects!.root, folders: m.projects!.folders, level: m.acceptsReplies, canRemove: m.projects!.remove === 1, removed: m.projects!.removed ?? [] })),
+      machines: merged.remote.filter((m) => m.projects && !m.stale).map((m) => ({ host: m.host, label: m.label, root: m.projects!.root, folders: m.projects!.folders, copies: m.projects!.copies ?? [], level: m.acceptsReplies, canRemove: m.projects!.remove === 1, removed: m.projects!.removed ?? [] })),
       templates: PROJECT_TEMPLATES.map(({ id, label, what }) => ({ id, label, what })),
     });
   } catch (e) {

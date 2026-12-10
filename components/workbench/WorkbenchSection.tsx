@@ -11,6 +11,7 @@ import { useMe } from "../hub/PeoplePanel";
 import { FilesView } from "./FilesView";
 import { GitPanel } from "./GitPanel";
 import { ChecksPanel } from "./ChecksPanel";
+import { CopiesPanel } from "./CopiesPanel";
 import type { ChecksView } from "@/lib/codeChecks";
 import { baseName, codeGet, codePost, notesPrompt, placeKey, type CodeDiff, type CodeStatus, type LineNote, type Place } from "./api";
 
@@ -25,9 +26,11 @@ interface ProjectsInfo {
   label: string;
   root: string;
   folders: { path: string; name: string }[];
+  /** task copies made here (rule 134) */
+  copies?: { path: string; of: string; branch: string }[];
   /** folders this machine's sessions ran in that no longer exist */
   gone?: string[];
-  machines: { host: string; label: string; root: string; folders: string[]; level: string; canRemove?: boolean }[];
+  machines: { host: string; label: string; root: string; folders: string[]; copies?: string[]; level: string; canRemove?: boolean }[];
 }
 
 const PLACE_KEY = "mc-workbench-place";
@@ -102,6 +105,9 @@ export default function WorkbenchSection() {
     for (const s of hub.sessions) if (!s.indexing && !s.hidden) add(s.host, s.cwd, s.updatedAt, true);
     for (const f of projects?.folders ?? []) add(hub.host, f.path, 0, false);
     for (const m of projects?.machines ?? []) for (const f of m.folders) add(m.host, f, 0, false);
+    // task copies are places of their own (rule 134)
+    for (const c of projects?.copies ?? []) add(hub.host, c.path, 0, false);
+    for (const m of projects?.machines ?? []) for (const f of m.copies ?? []) add(m.host, f, 0, false);
     const goneHere = new Set((projects?.gone ?? []).map(norm));
     return [...map.values()].filter((p) => !gone.has(`${p.host}|${norm(p.folder)}`) && !(p.local && goneHere.has(norm(p.folder)))).sort((a, b) => b.at - a.at);
   }, [hub, projects, gone]);
@@ -524,8 +530,8 @@ export default function WorkbenchSection() {
                     <button type="button" aria-pressed={tab === "files"} onClick={() => setTab("files")}>
                       Files
                     </button>
-                    {/* the machine's own: hidden on the web front, and only for a project on this machine (rule 85) */}
-                    <button type="button" className="machine-only" aria-pressed={tab === "terminal"} onClick={() => setTab("terminal")}>
+                    {/* the terminal: on the web front too when the machine allows it (rule 136; the machine decides); the preview is the machine's own (rule 85) */}
+                    <button type="button" aria-pressed={tab === "terminal"} onClick={() => setTab("terminal")}>
                       Terminal
                     </button>
                     <button type="button" className="machine-only" aria-pressed={tab === "preview"} onClick={() => setTab("preview")}>
@@ -620,7 +626,7 @@ export default function WorkbenchSection() {
                 {tab === "files" && <FilesView place={place} changed={changedSet} refreshKey={sig} />}
                 {(tab === "terminal" || tab === "preview") &&
                   (place.local ? (
-                    <div className="machine-only">{tab === "terminal" ? <TerminalView place={place} owner={isOwner} /> : <PreviewView place={place} owner={isOwner} />}</div>
+                    tab === "terminal" ? <TerminalView place={place} owner={isOwner} /> : <div className="machine-only"><PreviewView place={place} owner={isOwner} /></div>
                   ) : (
                     <p className="rounded-xl border border-dashed border-line px-3 py-6 text-center text-xs text-ink-dim">
                       The terminal and the preview work on the machine that has the project, in a browser on that machine. This project is on {place.label}: open Daedalus there, or ask the session to run the command and show you the result.
@@ -632,6 +638,10 @@ export default function WorkbenchSection() {
 
           {/* save and share */}
           <div className={`${col("save")} min-w-0`}>
+            <Panel title="Task copies">
+              <CopiesPanel place={place} canChange={canChange} whyNot={whyNot} refreshKey={sig} onOpen={(folder) => { pick(place.host, folder); loadProjects(true); }} />
+            </Panel>
+            <div className="h-3" />
             <Panel title="Save & share">
               <GitPanel
                 place={place}

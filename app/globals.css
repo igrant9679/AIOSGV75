@@ -1023,3 +1023,16 @@ body {
 :root[data-front] .machine-only { display: none !important; }
 .front-only { display: none; }
 :root[data-front] .front-only { display: inline; }
+
+/* The home-screen app (rule 137): a tab bar along the bottom on a phone, above the home indicator, and room for it */
+.phone-tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; display: flex; justify-content: space-around; padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px)); background: color-mix(in srgb, var(--surface-panel, #11131a) 94%, transparent); backdrop-filter: blur(10px); border-top: 1px solid var(--tone-line, rgba(255,255,255,0.08)); }
+.phone-tab { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 0 3px; border-radius: 10px; color: var(--color-ink-faint); font-size: 10.5px; font-weight: 500; background: none; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.phone-tab[aria-current="page"] { color: var(--ac-violet); }
+.phone-tab:active { background: rgba(127, 127, 127, 0.12); }
+@media (max-width: 767px) { .phone-tabs-room { padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px)) !important; } }
+@media (min-width: 768px) { .phone-tabs { display: none; } }
+/* a card or notice pinned to the bottom sits above the phone tab bar, not over it */
+@media (max-width: 767px) { .above-phone-tabs { bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px)) !important; } }
+.app-install { position: fixed; right: 14px; bottom: calc(5rem + env(safe-area-inset-bottom, 0px)); z-index: 51; border-radius: 999px; padding: 8px 14px; background: var(--ac-violet); color: #fff; font-size: 12px; font-weight: 600; box-shadow: 0 6px 18px rgba(0,0,0,0.25); }
+@media (min-width: 768px) { .app-install { bottom: 18px; } }
+@media (display-mode: standalone) { .app-install { display: none; } }

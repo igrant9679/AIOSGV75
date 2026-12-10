@@ -116,6 +116,12 @@ export default function Sidebar() {
   // phones: the menu is a drawer behind a button, closed again after picking a page
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [pathname]);
+  // the phone tab bar's Menu button (rule 137)
+  useEffect(() => {
+    const o = () => setOpen(true);
+    window.addEventListener("mc-open-menu", o);
+    return () => window.removeEventListener("mc-open-menu", o);
+  }, []);
 
   const dynamicNav: NavItem[] = [
     ...registry.llms.map((l) => ({

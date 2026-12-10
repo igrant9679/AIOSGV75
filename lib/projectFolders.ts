@@ -124,8 +124,10 @@ export function listRemovedProjects(): RemovedProject[] {
  * What the shared summary carries: the projects folder and the paths made in it. `remove: 1` says this version
  * can remove and put back a project (an older one would answer "bad setup change"); `removed` is names only.
  */
-export function sharedProjects(): { root: string; folders: string[]; remove: 1; removed: string[] } {
-  return { root: projectsRoot(), folders: listProjectFolders().map((f) => f.path).slice(0, MAX_FOLDERS), remove: 1, removed: [...new Set(listRemovedProjects().map((f) => f.name))].slice(0, MAX_REMOVED) };
+export async function sharedProjects(): Promise<{ root: string; folders: string[]; remove: 1; removed: string[]; copies: string[] }> {
+  // task copies (rule 134): other machines may start a session in one, and the Workbench lists them
+  const copies = await import("./worktrees").then((m) => m.sharedCopies()).catch(() => [] as string[]);
+  return { root: projectsRoot(), folders: listProjectFolders().map((f) => f.path).slice(0, MAX_FOLDERS), remove: 1, removed: [...new Set(listRemovedProjects().map((f) => f.name))].slice(0, MAX_REMOVED), copies };
 }
 
 /** A rename that waits out a file being held for a moment (an indexer, a sync client), then says what is wrong. */
@@ -167,6 +169,12 @@ export async function removeProject(nameIn: string, label: string): Promise<{ fo
     await write({ ...s, folders: rest });
     return { folder: entry.path, reply: `${name} was already gone from ${label}; it is off the list now.` };
   }
+  // a task copy (rule 134) points at the project's own .git by path: moving the project would strand it
+  const { listCopies } = await import("./worktrees");
+  const norm = (p: string) => path.resolve(p).toLowerCase();
+  const copies = listCopies().filter((c) => norm(c.of) === norm(entry.path));
+  if (copies.length)
+    throw new Error(`${name} on ${label} still has ${copies.length} task cop${copies.length === 1 ? "y" : "ies"} (${copies.map((c) => c.branch).join(", ")}). Merge or remove ${copies.length === 1 ? "it" : "them"} in the Workbench first, so no work is stranded.`);
   const holding = path.join(path.dirname(entry.path), HOLDING);
   await fsp.mkdir(holding, { recursive: true });
   const d = new Date();

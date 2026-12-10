@@ -6,8 +6,8 @@ import * as ops from "./codeOps";
  * it. `codeRead` / `codeWrite` run on THIS machine; `codeCall` sends a request to the machine named, over the
  * LAN link (GET /peer/code for reads, POST /peer/code for changes: edit access there, logged on both ends).
  */
-export const READ_OPS = ["status", "diff", "tree", "file", "pr-status", "checks"] as const;
-export const WRITE_OPS = ["branch", "commit", "push", "pull", "pr", "checkpoint", "restore", "discard", "check-run"] as const;
+export const READ_OPS = ["status", "diff", "tree", "file", "pr-status", "checks", "copies"] as const;
+export const WRITE_OPS = ["branch", "commit", "push", "pull", "pr", "checkpoint", "restore", "discard", "check-run", "copy-new", "copy-merge", "copy-sync", "copy-remove"] as const;
 export type ReadOp = (typeof READ_OPS)[number];
 export type WriteOp = (typeof WRITE_OPS)[number];
 export const isReadOp = (o: unknown): o is ReadOp => READ_OPS.includes(o as ReadOp);
@@ -34,6 +34,8 @@ export async function codeRead(op: ReadOp, q: CodeQuery, remote = false): Promis
       return ops.codeFile(q.folder, q.path);
     case "pr-status":
       return ops.codePrStatus(q.folder);
+    case "copies":
+      return (await import("./worktrees")).copiesView(q.folder);
   }
 }
 
@@ -76,13 +78,22 @@ export async function codeWrite(op: WriteOp, b: CodeBody): Promise<unknown> {
     case "check-run":
       // by name only: the command is whatever this machine's own list says
       return (await import("./codeChecks")).runChecks(b.folder, b.name);
+    // task copies (rule 134): a git worktree per task, merged back or removed without losing work
+    case "copy-new":
+      return (await import("./worktrees")).copyNew(b.folder, b.name);
+    case "copy-merge":
+      return (await import("./worktrees")).copyMerge(b.folder, by);
+    case "copy-sync":
+      return (await import("./worktrees")).copySync(b.folder);
+    case "copy-remove":
+      return (await import("./worktrees")).copyRemove(b.folder);
   }
 }
 
 /** What a change was, in a few words, for the remote-actions log. */
 export function describeCode(op: string, b: CodeBody): string {
   const folder = typeof b.folder === "string" ? b.folder.split(/[\\/]/).filter(Boolean).pop() : "?";
-  const extra = op === "commit" ? `: ${String(b.message ?? "").split("\n")[0].slice(0, 60)}` : op === "branch" || op === "check-run" ? ` ${String(b.name ?? (op === "check-run" ? "(all)" : "")).slice(0, 60)}` : op === "discard" ? ` ${String(b.path ?? "").slice(0, 80)}` : "";
+  const extra = op === "commit" ? `: ${String(b.message ?? "").split("\n")[0].slice(0, 60)}` : op === "branch" || op === "check-run" || op === "copy-new" ? ` ${String(b.name ?? (op === "check-run" ? "(all)" : "")).slice(0, 60)}` : op === "discard" ? ` ${String(b.path ?? "").slice(0, 80)}` : "";
   return `code ${op} in ${folder}${extra}`;
 }
 

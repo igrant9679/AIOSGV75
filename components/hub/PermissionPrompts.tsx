@@ -67,7 +67,7 @@ export default function PermissionPrompts() {
 
   if (!items.length) return null;
   return (
-    <div className="fixed inset-x-3 bottom-3 z-50 flex flex-col gap-2 sm:inset-x-auto sm:right-4 sm:w-[26rem]" role="region" aria-label="Permission prompts">
+    <div className="above-phone-tabs fixed inset-x-3 bottom-3 z-[60] flex flex-col gap-2 sm:inset-x-auto sm:right-4 sm:w-[26rem]" role="region" aria-label="Permission prompts">
       {items.slice(0, 4).map((p) => {
         const left = Math.max(0, Math.round((p.expiresAt - Date.now()) / 1000));
         const where = p.cwd.split(/[\\/]/).filter(Boolean).pop() ?? p.cwd;

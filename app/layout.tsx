@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import Shell from "@/components/Shell";
 import { appearanceBootScript } from "@/lib/appearance";
@@ -46,8 +46,11 @@ const FONT_VARS = [jakarta, spaceGrotesk, jetbrains, inter, plexSans, plexMono, 
 
 // The app's name is fixed on every machine and network (rule 71), web front included.
 export function generateMetadata(): Metadata {
-  return { title: APP_TITLE, description: "Your own fleet of AI machines, run from one place" };
+  // rule 137: opened from the home screen it is an app of its own (its own window, name and icon)
+  return { title: APP_TITLE, description: "Your own fleet of AI machines, run from one place", applicationName: "Daedalus", appleWebApp: { capable: true, title: "Daedalus", statusBarStyle: "default" }, formatDetection: { telephone: false } };
 }
+
+export const viewport: Viewport = { themeColor: "#0b0d12", width: "device-width", initialScale: 1 };
 
 export default function RootLayout({
   children,

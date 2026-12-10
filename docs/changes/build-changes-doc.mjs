@@ -36,8 +36,8 @@ const META = {
   title: "Mission Control: what changed this week",
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
-  updated: "9 December 2026",
-  version: "4.45",
+  updated: "10 December 2026",
+  version: "4.46",
 };
 
 const SUMMARY = [
@@ -47,6 +47,17 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Ideas borrowed from Paseo: task copies, voice, the terminal on your phone, and an app (10 Dec)",
+    intro: "You asked whether Paseo was worth adding. It isn't (it would be a second control centre beside Daedalus), but you wanted its four best capabilities, so Daedalus now has them, built its own way and under its own rules.",
+    items: [
+      { name: "Task copies: each task in its own copy of the project", date: "10 Dec", what: "In the **Workbench**, a project now has **Task copies**. **New copy** gives a task its own copy of the project on its own branch (task/<name>), so two sessions can work on the same project at once without getting in each other's way. **Merge into main** brings a finished copy back. It refuses while either side has unsaved changes, saves an undo point first, and if the two changed the same lines it stops and names the files without leaving anything half done. **Bring in main** updates a copy with what changed on main. **Remove** takes the copy away but keeps its branch, so nothing is lost. Copies sit beside the project in a .daedalus-copies folder, and they work on other machines like any project folder. Tested on a throwaway project: making a copy, refusing a merge with unsaved work, a clean merge, a conflicting merge that was undone, and removing the copy." },
+      { name: "Speak instead of typing, turned into text on your own machines", date: "10 Dec", what: "A microphone button is now on the Hub's box, in a session's reply box and on the Inbox's replies. With voice set up, what you say is recorded in the browser and turned into text by Whisper running on one of **your own machines**. Nothing goes to a speech service, and none of your plan is used. A machine without it asks one that has it. Until then the button uses the browser's own speech typing, as before. Tested on Raider18 outside the app: a spoken sentence came back word for word in about five seconds. **Needs you once:** press **Fleet → Setup → Set up voice** on Raider18 or Legion7. It installs Whisper and downloads its small English model (about 0.5 GB)." },
+      { name: "The terminal and session pictures on your phone", date: "10 Dec", what: "Session pictures (the screenshots and images Claude saw) now show through the web front too, up to 6 MB each. The Workbench's **Terminal** also works from your phone, but only if you switch it on at the machine itself (**Workbench → Terminal → Allow from my phone**), only for you (never an assistant), and only after you have confirmed with your passkey in the last 10 minutes. Otherwise it shows **Confirm with passkey**. Every command typed from the phone is logged, and you get a notification and a Telegram message naming it. The live preview of an app still shows only on the machine." },
+      { name: "Daedalus as an app on your phone", date: "10 Dec", what: "On the web front, the browser now offers **Install app** (on an iPhone: Share → Add to Home Screen). Daedalus then opens full screen from its own icon, with a tab bar along the bottom (Hub, Inbox, Workbench, Sessions, Menu), shortcuts on its icon, and a plain \"you're offline\" page when there is no connection. An App Store or Play Store app would need your developer accounts and, for an iPhone, a Mac, so that has not been done." },
+      { name: "Remote actions: the 23 \"not sent\" warnings were Daedalus's own requests", date: "10 Dec", what: "Fleet → Remote actions said 23 requests came from a machine whose own log didn't show sending them. None were forged. The two machines had recorded the same request under different labels in three cases. **Updates:** when an update joined one already waiting on the target, the sending machine had taken the target's label. **Build hand-offs:** the machine that took a finished build from a bigger one kept no record of asking. **Closing idle sessions:** each end made up its own label. All three now use one label on both ends. Records from before the fix are matched by kind, machine and time instead, so the old warnings go away while a real unexplained request would still be flagged (rule 138)." },
+    ],
+  },
   {
     title: "Coding from the browser, for you and your assistants (5 Dec)",
     intro: "You asked for Daedalus to be the place you and your assistants build and change apps, with nobody opening the Claude app or a terminal on any machine. All nine pieces are built; the newest are first. All six LSI machines and all six CommunityForce machines run them.",
@@ -323,6 +334,8 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Set up voice on one machine", status: "to do", why: "The microphone buttons turn speech into text on your own machines once one of them has Whisper. Setting it up downloads about 0.5 GB, so it is yours to start.", how: "Fleet → Setup → Raider18 or Legion7 → Set up voice. The chip then reads \"Voice: ready\"." },
+  { item: "Optional: allow the terminal from your phone", status: "optional", why: "It is off until you switch it on at a machine. Even then it is only for you and needs a passkey confirmation in the last 10 minutes.", how: "At the machine: Workbench → a project → Terminal → Allow from my phone (web front)." },
   { item: "Connect Area51 to the web front", status: "done", why: "Done 6 Dec: after the CommunityForce key was taken off (the front refused it: \"wrong key\", and networks never mix), the LSI key was pasted on Area51. Its Health says connected and the machines at home can read it through the front.", how: "Nothing more. If it ever drops, Health → Web front on Area51 now says the front's reason." },
   { item: "Switch Sabine-1 back on after the 6 Dec power cut", status: "done", why: "Sabine-1 is back on and updated, and its network cards are recorded, so it can be woken from Daedalus.", how: "Optional: Fleet → Wake & power cuts shows, per machine, what it needs to come back by itself after a power cut (BIOS \"Restore on AC power loss\", a cable, automatic sign-in)." },
   { item: "Consider a network cable for Legion7 and WINAI5", status: "optional", why: "The new connection reading (7 Dec) shows the master (Legion7) and the backup (WINAI5) both on Wi-Fi, strong (89%) with 0 to 2 drops a day, and both with a free cable port. Raider18 is the same (86%, 2 drops). Area51 is the only machine on a cable. A drop on the master is when schedules and Telegram move to the backup.", how: "Nothing urgent: Health → Network connection on each machine warns if its Wi-Fi gets weak or unsteady. A cable to the router makes the master and backup the steadiest machines." },
@@ -373,6 +386,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "10 Dec 2026", change: "4.46: task copies (rule 134), voice turned into text on your own machines (135), the terminal and session pictures on the phone (136), Daedalus as an app on the phone (137); the 23 Remote actions warnings explained and fixed (138)." },
   { date: "10 Dec 2026", change: "4.45: the Hub fits an iPhone held sideways (its picture stacks by its own width, a sideways-phone layout, the Engine row scrolls); search models are not chat engines (rule 133)." },
   { date: "9 Dec 2026", change: "4.44: an update that worked is no longer reported as failed (\"unknown job\") when the machine had already started it by itself; the job list is never saved from a failed read; Sabine-1 retired (rule 132)." },
   { date: "9 Dec 2026", change: "4.43: a machine that comes back says why it was gone (restart and by what, sleep, crash, power cut), from its own Windows log; Health → Restarts and sleep (rule 131)." },
