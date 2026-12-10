@@ -39,11 +39,16 @@ async function read(): Promise<Store> {
   try {
     const j = JSON.parse(await fsp.readFile(FILE, "utf8")) as Partial<Store>;
     return { sites: j.sites ?? [], results: j.results ?? {}, requested: j.requested ?? {}, history: j.history ?? [] };
-  } catch {
-    // the first time: the owner's own sites (named when this agent was asked for, 2026-12-10)
+  } catch (e) {
+    // a file that exists but won't parse (mid-write): fail this read, never replace it with the seed or an empty list
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw new Error("The site list is being written; try again in a moment.");
+    // the first time: the owner's own sites (named when this agent was asked for, 2026-12-10), SAVED at once: made up
+    // fresh on every read, their ids changed between the scheduler picking one and checking it, so nothing ran
     const at = Date.now();
     const seed = ["https://www.meyousocial.com/", "https://lsi-media.com/"].map((url, i) => ({ id: `s-${(at + i).toString(36)}`, createdAt: at, ...(cleanSite({ url }) as { site: Omit<Site, "id" | "createdAt"> }).site }));
-    return { sites: seed, results: {}, requested: {}, history: [] };
+    const st: Store = { sites: seed, results: {}, requested: {}, history: [] };
+    await write(st).catch(() => {});
+    return st;
   }
 }
 async function write(s: Store): Promise<void> {

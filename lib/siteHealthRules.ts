@@ -79,7 +79,7 @@ export function cleanSite(v: unknown): { site: Omit<Site, "id" | "createdAt"> } 
       everyHours: n(o.everyHours, 24, MIN_HOURS, 24 * 7),
       maxPages: n(o.maxPages, 40, 1, MAX_PAGES),
       enabled: o.enabled !== false,
-      external: o.external !== false,
+      external: o.external === true,
     },
   };
 }
