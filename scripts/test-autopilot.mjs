@@ -14,6 +14,7 @@ const done = (reply, ago = 60_000) => ({ status: "done", reply, finishedAt: now 
 t("first turn sends the goal with the rules", () => {
   const d = A.decide({ ...base, turns: 0 }, null, noChecks, now);
   assert.equal(d.action, "nudge");
+  assert.match(d.prompt, /^Add CSV export/);
   assert.match(d.prompt, /Goal: Add CSV export/);
   assert.match(d.prompt, /TESTS:/);
   assert.match(d.prompt, /AUTOPILOT: DONE/);

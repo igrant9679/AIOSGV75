@@ -94,7 +94,7 @@ export function rulesFooter(f: Pick<RunFacts, "goal" | "done" | "turns" | "maxTu
 }
 
 export function firstPrompt(f: Pick<RunFacts, "goal" | "done" | "maxTurns">): string {
-  return `Here is a goal to work towards over several turns. Plan briefly, then start on the most important part.\n\n${rulesFooter({ ...f, turns: 0 })}`;
+  return `${clean(f.goal, 1500)}\n\nWork towards this over several turns: plan briefly, then start on the most important part.\n\n${rulesFooter({ ...f, turns: 0 })}`;
 }
 
 /** The goal is met: the reply says so on a line of its own (not just quoting the instruction). */
