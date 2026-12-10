@@ -29,6 +29,7 @@ const DEFS = [
   { id: "sites", module: "sitehealth", name: "Site health", icon: "🩺", href: "/sites", role: "Checks your websites every day: pages down or slow, broken links, the certificate, WordPress and plugin updates, forms that don't answer.", runLabel: "Check all sites" },
   { id: "meetings", module: "meetings", name: "Meeting prep", icon: "📅", href: "/meetings", role: "Briefs you before each meeting with someone else, from your email, past sessions and Work; drafts the follow-up after it for you to send.", runLabel: "Read calendars now" },
   { id: "spend", module: "spend", name: "Spend", icon: "💳", href: "/spend", role: "Keeps your subscriptions and monthly spending from the receipts in your mail; warns before renewals, price rises, bills due and unused subscriptions." },
+  { id: "community", module: "community", name: "Community", icon: "💬", href: "/feedback", role: "Reads the MeYouSocial queue and forums every 10 minutes: triages new problems and bugs, watches the first-reply and decision clocks, and builds what a steward decided, with Autopilot.", runLabel: "Read now" },
   { id: "pulse", module: "clientpulse", name: "Client pulse", icon: "📰", href: "/pulse", role: "Drafts a weekly status update for each client from GitHub, Work and session notes, for you to edit and send.", runLabel: "Draft all now" },
 ] as const;
 export type BuiltinId = (typeof DEFS)[number]["id"];
@@ -90,6 +91,16 @@ async function statusOf(id: BuiltinId): Promise<{ status: string; setup?: string
         data: { subscriptions: v.subscriptions.map((s) => ({ name: s.name, cadence: s.cadence, amount: s.amount, monthly: s.monthly, count: s.count, first: s.first, last: s.last, next: s.next, priceUp: s.priceUp, mark: s.mark })), warnings: v.flags, months: v.months, recentPayments: v.recent.slice(0, 80).map((p) => ({ at: p.at, merchant: p.merchant, amount: p.amount, subject: p.subject })), aiPlans: v.aiPlans },
       };
     }
+    case "community": {
+      const v = await (await import("./community")).communityView();
+      const open = v.threads.filter((t) => !["shipped", "declined", "fixed", "not_a_bug"].includes(t.status));
+      const building = v.threads.filter((t) => t.task?.status === "doing").length;
+      return {
+        status: `${v.lastRead ? `read ${ago(v.lastRead)}` : "not read yet"} · ${open.length} open in the queue${building ? ` · ${building} being built` : ""}${v.lastError ? " · a feed failed" : ""}`,
+        setup: v.feedMissing ? "Update the Community Queue plugin on meyousocial.com to 0.8.0 (it adds the public queue feed). The forums are read already." : undefined,
+        data: { site: v.settings.site, repos: v.settings.repos, lastError: v.lastError, queue: v.threads.slice(0, 60).map((t) => ({ id: t.id, type: t.type, product: t.product_name, title: t.title, status: t.status_label, raisedBy: t.raised_by, created: t.created_at, due: t.due_at, signals: t.signal_count, testing: t.testing, triage: t.triage ? { summary: t.triage.summary, kind: t.triage.kind, severity: t.triage.severity } : null, building: t.task })), forum: v.forum.slice(0, 40).map((p) => ({ forum: p.forum, title: p.title, author: p.author, at: p.at, triage: p.triage ? { summary: p.triage.summary, kind: p.triage.kind, toQueue: p.triage.toQueue } : null })), waiting: v.items.map((i) => ({ title: i.title, kind: i.kindLabel, detail: i.detail })) },
+      };
+    }
     case "pulse": {
       const v = await (await import("./clientPulse")).clientPulseView();
       const unsent = v.drafts.filter((d) => d.text && !d.sentAt && Date.now() - d.at < 7 * 86_400_000).length;
@@ -107,7 +118,7 @@ export async function builtinAgentsView(): Promise<{ agents: BuiltinAgent[] }> {
   const { gatherAgentFacts } = await import("./agentWaiting");
   const items = agentItems(await gatherAgentFacts().catch(() => ({})));
   const count = (prefix: string) => items.filter((i) => i.id.startsWith(prefix)).length;
-  const waitingOf: Record<BuiltinId, number> = { mail: count("agent:mail:"), watch: count("agent:watch:"), sites: count("agent:site:"), meetings: count("agent:meeting:"), spend: count("agent:spend:"), pulse: count("agent:pulse:") };
+  const waitingOf: Record<BuiltinId, number> = { mail: count("agent:mail:"), watch: count("agent:watch:"), sites: count("agent:site:"), meetings: count("agent:meeting:"), spend: count("agent:spend:"), pulse: count("agent:pulse:"), community: count("agent:community:") };
   const agents: BuiltinAgent[] = [];
   for (const d of DEFS) {
     const on = moduleOn(d.module) && (d.id !== "spend" || moduleOn("mail"));
@@ -142,6 +153,8 @@ export async function builtinAgentsPost(b: Record<string, unknown>): Promise<unk
       case "meetings":
         await (await import("./meetings")).meetingsPost({ action: "refresh" });
         return { said: "Reading the calendars again within a minute." };
+      case "community":
+        return (await import("./community")).communityPost({ action: "read" });
       case "pulse":
         await (await import("./clientPulse")).clientPulsePost({ action: "draft", client: "all" });
         return { said: "Drafting every client's update: about a minute each." };

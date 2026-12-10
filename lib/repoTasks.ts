@@ -51,7 +51,7 @@ export interface RepoTask {
   id: string;
   repo: string;
   title: string;
-  source: { kind: "doc" | "github" | "issue" | "levelup"; label: string; url?: string; path?: string; section?: string; number?: number };
+  source: { kind: "doc" | "github" | "issue" | "levelup" | "community"; label: string; url?: string; path?: string; section?: string; number?: number };
   /** the source addressed it to the owner */
   owner: boolean;
   priority: 1 | 2 | 3;
@@ -69,7 +69,7 @@ export interface RepoTask {
   /** no longer in its document (it may have been done or removed there) */
   goneFromSource?: boolean;
   /** a hand-off from LevelUp (lib/levelup.ts): never started before the owner approves */
-  origin?: { kind: "levelup"; id: number };
+  origin?: { kind: "levelup"; id: number } | { kind: "community"; id: number };
   /** client or personal area (LevelUp hand-offs; repository tasks get theirs from data/areas.json) */
   area?: string | null;
   /** LevelUp: don't start before this day (YYYY-MM-DD) */
@@ -588,6 +588,7 @@ export async function updateMany(ids: string[], status: TaskStatus): Promise<{ c
 // ─── starting work ───
 
 function taskPrompt(t: RepoTask, stale?: string): string {
+  if (t.origin?.kind === "community" && t.brief) return t.brief;
   if (t.origin?.kind === "levelup" && t.brief) return [t.brief, stale && t.repo !== "levelup" ? `Note: this folder may not have the latest code (${stale}). Say if that limits your answer.` : ""].filter(Boolean).join("\n\n");
   return [
     `A task from the ${t.repo} repository, tracked in Mission Control's Work page.`,

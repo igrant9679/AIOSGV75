@@ -2245,6 +2245,21 @@ pm: it works in Claude Code's
     or Stop; a fleet pause holds it. Stopping writes a session event via `recordSessionNote` (needs-you / stopped =
     "waiting", so it reaches the Board, Inbox, Telegram and phone; done = "finished"). It starts an `autopilot/<words>`
     branch when the folder is on its main line. Never let it push, merge or answer for the owner.
+156. **Community intake reads MeYouSocial's queue and forums; it never posts, decides or ships.** lib/communityRules.ts
+    (pure, scripts/test-community.mjs) and lib/community.ts run on the agents' home (module `community`, agent card
+    "Community", page /feedback, GET/POST /api/community through `agentRoute`). Every 10 minutes it reads the Community
+    Queue plugin's public JSON feed (GET /wp-json/mysq/v1/feed, added in plugin 0.8.0: only what a visitor sees, and
+    only when the queue's "Who sees it" is Everyone; a 404 means the plugin is older, shown as setup) and the five
+    product forums' RSS (/forums/forum/<slug>/feed/, 10 newest posts each). No account, no key. New queue threads and
+    forum posts newer than the agent's start are triaged by Claude with no tools (claudeNoTools), the member's words
+    fenced in <member_post> as DATA. Board items (agentWaiting `community`): first reply due (no steward reply yet, one
+    business day), decision due within two days, testers found a problem, forum posts that belong in the queue, and
+    "Build it" / "Fix it" for a Planned problem or Confirmed bug. Build it is the owner's tap (the steward's status
+    alone never starts work): it starts Autopilot (rule 155) via codeCall on a machine whose folder has the product's
+    repository (fleetPlaces; Settings map product → repo: levelup → igrant9679/levelup-second-brain, velocity →
+    igrant9679/usip, publisher → sgrant5724/spark, producer-studio → igrant9679/producer-studio) and records a Work task
+    (origin `community`, brief = buildBrief) that moves to Review when the run ends (followBuilds). The suggested first
+    reply is shown for the owner to post on the site; Daedalus never writes to the site.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

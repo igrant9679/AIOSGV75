@@ -13,6 +13,7 @@ export const MODULES: ModuleDef[] = [
   { id: "meetings", name: "Meeting prep", blurb: "A brief before each meeting from your email, past sessions and Work, and a follow-up email drafted afterwards for you to send.", hrefs: ["/meetings"], duty: "Briefs and drafts stop while it is off; calendars and settings are kept." },
   { id: "spend", name: "Subscriptions & spend", blurb: "Monthly totals and repeating charges from the receipts in your mail; a warning before renewals, price rises and unused subscriptions.", hrefs: ["/spend"], duty: "Warnings stop while it is off; nothing is deleted." },
   { id: "clientpulse", name: "Client pulse", blurb: "A weekly status update drafted per client from GitHub, Work and session notes, for you to edit and send.", hrefs: ["/pulse"], duty: "Weekly drafts stop while it is off; drafts are kept." },
+  { id: "community", name: "Community intake", blurb: "MeYouSocial's queue and forums read every 10 minutes: new problems and bugs triaged, first replies and decisions that are due, and Build it for what a steward decided.", hrefs: ["/feedback"], duty: "Reading stops while it is off; what was read is kept." },
   { id: "jarvis", name: "JARVIS", blurb: "The voice command center.", hrefs: ["/jarvis"] },
   { id: "hermes", name: "Hermes Lab", blurb: "Goal mode and the Control Room for Hermes.", hrefs: ["/hermes-lab"] },
   { id: "knowledge", name: "Graph, journal and goals", blurb: "The knowledge map, the daily journal and checkbox goals.", hrefs: ["/graph", "/journal", "/goals"] },

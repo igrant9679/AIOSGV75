@@ -62,6 +62,11 @@ export async function gatherAgentFacts(): Promise<AgentFacts> {
       f.pulse = v.drafts.filter((d) => d.text && !d.sentAt).map((d) => ({ id: d.id, client: d.client, at: d.at, subject: d.subject ?? "", to: v.settings.recipients[d.client] }));
     } catch {}
   }
+  if (moduleOn("community")) {
+    try {
+      f.community = await (await import("./community")).communityBoard();
+    } catch {}
+  }
   return f;
 }
 

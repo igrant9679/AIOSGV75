@@ -36,6 +36,8 @@ export interface AgentFacts {
   spend?: { key: string; kind: string; text: string; at?: number }[];
   sites?: { id: string; name: string; at: number; high: number; medium: number; first: string; cert?: string }[];
   pulse?: { id: string; client: string; at: number; subject: string; to?: string }[];
+  /** rule 156: MeYouSocial items, already shaped by lib/communityRules.ts */
+  community?: { id: string; kindLabel: string; title: string; detail?: string; at?: number; href: string; actions: AgentAction[] }[];
   /** rule 150: the calendar's coming events (cancelled ones left out), for the morning brief */
   calendar?: { title: string; start: number; end: number; allDay?: boolean; others: number }[];
 }
@@ -123,6 +125,8 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
     const id = `agent:pulse:${p.id}`;
     push({ id, kindLabel: "Client update", title: `${p.client}: this week's update is drafted`, detail: p.to ? `${p.subject} · to ${p.to}` : `${p.subject} · no recipient saved yet: edit and email it from the Client pulse page.`, at: p.at, href: "/pulse", actions: [...(p.to ? [{ label: "Email it", style: "primary" as const, method: "POST" as const, path: "/api/client-pulse", body: { action: "send", id: p.id }, said: `Sent to ${p.to}.` }] : []), board(id)] });
   }
+  // rule 156: MeYouSocial (shaped by communityRules; its own Dismiss keeps them off until something new happens)
+  for (const c of (f.community ?? []).slice(0, 25)) push(c);
   return out;
 }
 
