@@ -1,6 +1,7 @@
 import { readRegistry, isLocalEndpoint } from "./registry";
 import { readLoad } from "./machineLoad";
 import { MEM_FULL } from "./runPlacement";
+import { isEmbeddingModel } from "./modelKind";
 
 /**
  * This machine's local model that is actually running right now, if any: a keyless local endpoint
@@ -21,7 +22,7 @@ export interface LocalModel {
 const bare = (s: string) => s.toLowerCase().replace(/:latest$/, "");
 
 export async function servedLocalModel(pref?: string): Promise<LocalModel | null> {
-  const all = (await readRegistry()).llms.filter((l) => isLocalEndpoint(l.baseUrl) && !l.apiKey && l.model);
+  const all = (await readRegistry()).llms.filter((l) => isLocalEndpoint(l.baseUrl) && !l.apiKey && l.model && !isEmbeddingModel(l.model));
   const candidates = pref ? all.filter((l) => [l.id, l.name, l.model].some((v) => v && bare(v) === bare(pref))) : all;
   const served = new Map<string, string[] | null>(); // one /models call per endpoint
   for (const llm of candidates) {

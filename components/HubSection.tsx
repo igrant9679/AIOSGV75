@@ -12,6 +12,7 @@ import { mentionsMachine, parseTargets, targetsText, type Targets } from "@/lib/
 import { isSignInFailure } from "@/lib/fleetAgentRules";
 import { stallStep, stallWhy } from "@/lib/hubFollowRules";
 import type { Board } from "@/lib/board";
+import { isEmbeddingModel } from "@/lib/modelKind";
 
 /**
  * The Hub (rule 49): one box for everything. Auto decides where a request goes and says so:
@@ -121,7 +122,8 @@ export default function HubSection() {
       { v: "auto", l: "Auto" },
       { v: "claude", l: "Claude", off: !system?.claudeVersion },
       ...agents.filter((a) => a.id !== "claude").map((a) => ({ v: a.id, l: a.name, off: !a.available })),
-      ...registry.llms.map((l) => ({ v: l.id, l: l.name, off: !l.hasKey })),
+      // a search (embedding) model can't chat (rule 133)
+      ...registry.llms.filter((l) => !isEmbeddingModel(l.model)).map((l) => ({ v: l.id, l: l.name, off: !l.hasKey })),
     ],
     [system, agents, registry],
   );
@@ -511,7 +513,7 @@ function Wiring({ board, engines }: { board: Board | null; engines: { v: string;
   const c = board?.counts;
   const running = (m: string) => board?.items.filter((i) => i.machine === m && i.state === "running").length ?? 0;
   return (
-    <div className="panel p-4">
+    <div className="hub-wire-box panel p-4">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pb-3">
         <p className="text-[15px] font-semibold text-ink">Your engines and machines, wired in</p>
         <span className="text-[12px] text-ink-faint">

@@ -942,6 +942,11 @@ body {
 @media (min-width: 1280px) { .studio-bar .studio-engines { display: inline-flex; } }
 .studio-kbd { margin-left: auto; flex-shrink: 0; font-family: var(--font-mono); font-size: 10px; padding: 1px 5px; border: 1px solid var(--tone-line); border-radius: 5px; }
 .studio-seg { display: inline-flex; padding: 2px; border: 1px solid var(--tone-line); border-radius: 10px; background: var(--surface-panel); }
+/* a labelled row of choices (the Hub's Engine row lists every engine: 11 of them ran ~970px wide, past a 1024px window
+   and far past a phone held sideways) keeps to its line's width and scrolls inside itself (rule 57) */
+.seg-row { max-width: 100%; min-width: 0; }
+.seg-row .studio-seg { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: thin; }
+.seg-row .studio-seg button { flex-shrink: 0; white-space: nowrap; }
 .studio-seg button { display: inline-flex; align-items: center; gap: 0.35rem; height: 1.7rem; padding: 0 0.6rem; border-radius: 8px; font-size: 12px; color: var(--color-ink-dim); cursor: pointer; }
 .studio-seg button[aria-pressed="true"] { background: var(--surface-panel-2); color: var(--color-ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--tone-line); }
 .studio-chip { display: inline-flex; align-items: center; gap: 0.4rem; height: 2.1rem; padding: 0 0.7rem; border: 1px solid var(--tone-line); border-radius: 10px; background: var(--surface-panel); font-size: 12px; color: var(--color-ink-dim); white-space: nowrap; }
@@ -973,11 +978,38 @@ body {
   .office-svg { min-width: 860px; max-height: none !important; }
   .studio-seg button { white-space: nowrap; flex-shrink: 0; }
   .seg-row { max-width: 100%; min-width: 0; }
+  :root[data-shell="studio"] main h2.text-2xl { font-size: 1.3rem; }
+  /* a grid cell is as wide as its widest word unless told otherwise: that is what pushed Tools and Overview off the screen */
+  main .grid > * { min-width: 0; }
+  main .panel { max-width: 100%; }
+  :root[data-shell="studio"] main table { display: block; max-width: 100%; overflow-x: auto; }
+  :root[data-shell="studio"] main pre { max-width: 100%; overflow-x: auto; }
+  :root[data-shell="studio"] main input, :root[data-shell="studio"] main select, :root[data-shell="studio"] main textarea { max-width: 100%; font-size: 16px; }
+}
+
+/* The Hub's wiring diagram needs about 680px of its own (five columns with minimums): it stacks by the room its
+   panel actually has, not by the screen's width. A phone held sideways is ~850px wide but the menu takes 240px of
+   it, which left the machines column running off the right edge (rule 57). */
+.hub-wire-box { container: hubwire / inline-size; }
+@container hubwire (max-width: 680px) {
   .hub-wire { grid-template-columns: 1fr !important; gap: 0.75rem !important; }
   .hub-wire-lines { display: none; }
   .hub-wire-col { height: auto !important; display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  :root[data-shell="studio"] main h2.text-2xl { font-size: 1.3rem; }
-  /* a grid cell is as wide as its widest word unless told otherwise: that is what pushed Tools and Overview off the screen */
+}
+/* A phone held sideways (short and not very wide): wider than the phone rules' 700px, so it gets the menu, but
+   the page beside it is phone-sized. The menu narrows, the page's padding shrinks, and the same overflow
+   guards as a phone apply. */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 1023px) {
+  :root[data-shell="studio"]:not([data-sidebar-side="top"]):not([data-sidebar="icons"]) .mc-sidebar { width: 13rem; }
+  :root[data-shell="studio"] main { padding: 0 1rem 2.5rem; }
+  .studio-bar { gap: 0.5rem; }
+  .studio-bar-title, .studio-kbd, .studio-seg-text { display: none; }
+  .studio-bar .studio-engines { display: none !important; }
+  .studio-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; flex-shrink: 1; min-width: 0; }
+  .studio-seg::-webkit-scrollbar { display: none; }
+  .studio-seg button { white-space: nowrap; flex-shrink: 0; }
+  .office-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .office-svg { min-width: 860px; max-height: none !important; }
   main .grid > * { min-width: 0; }
   main .panel { max-width: 100%; }
   :root[data-shell="studio"] main table { display: block; max-width: 100%; overflow-x: auto; }

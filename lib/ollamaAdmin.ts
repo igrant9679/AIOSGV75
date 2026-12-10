@@ -124,8 +124,9 @@ export async function addModel(model: string, label: string, onProgress?: (text:
     throw e;
   }
   writeProgress({ ...prog, state: "done", at: Date.now() });
-  // an agent for it, the way the installer adds the local model
-  const reg = await new Promise<string>((resolve) => {
+  // an agent for it, the way the installer adds the local model; not for a search (embedding) model, which can't chat (rule 133)
+  const { isEmbeddingModel } = await import("./modelKind");
+  const reg = isEmbeddingModel(model) ? "it is a search model, so it isn't added as an agent: vault search finds it by itself" : await new Promise<string>((resolve) => {
     const c = spawn(process.execPath, [path.join(process.cwd(), "scripts", "register-local-model.mjs"), model, "--add"], { windowsHide: true });
     let out = "";
     c.stdout.on("data", (d) => (out += d));

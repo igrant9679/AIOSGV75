@@ -46,6 +46,12 @@ if (!/^[\w.:/-]{1,100}$/.test(model)) {
   process.exit(2);
 }
 
+// a search (embedding) model can't chat: never an agent (rule 133; the same test as lib/modelKind.ts)
+if (/embed|bge-|(^|[/:-])e5-|gte-|minilm|mpnet|paraphrase|relace-search|^voyageai\//i.test(model)) {
+  console.log(`left alone - ${model} is a search model, not a chat model`);
+  process.exit(0);
+}
+
 let reg = { llms: [], commandAgents: [], workspaces: ["Default"] };
 if (fs.existsSync(file)) {
   let raw;

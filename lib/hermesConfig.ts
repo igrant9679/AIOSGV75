@@ -2,6 +2,7 @@ import fs from "fs/promises";
 import path from "path";
 import os from "os";
 import { execFile } from "child_process";
+import { isEmbeddingModel } from "./modelKind";
 
 /**
  * Read/write Hermes's model + fallback chain from Mission Control.
@@ -194,7 +195,7 @@ export async function listNousModels(): Promise<NousModel[]> {
       // /v1/models includes ~25 embedding/retrieval models. They can't answer a
       // chat turn, so offering them in a chat-model picker is just a way to break
       // Hermes — and they sort to the top because completion pricing is 0.
-      .filter((m) => !/embed|bge-|e5-|gte-|minilm|mpnet|paraphrase|relace-search|^voyageai\//i.test(m.id))
+      .filter((m) => !isEmbeddingModel(m.id))
       .map((m) => {
         const inPerM = parseFloat(m.pricing?.prompt ?? "0") * 1e6;
         const outPerM = parseFloat(m.pricing?.completion ?? "0") * 1e6;

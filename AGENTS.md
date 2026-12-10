@@ -619,7 +619,12 @@ pm: it works in Claude Code's
     the end of app/globals.css (max-width 700px): the top bar's controls become icons, a row of choices
     (.studio-seg) scrolls inside itself, grid cells get min-width 0, tables and the office drawing scroll in
     their own box, and inputs are 16px so iOS doesn't zoom on focus. A new page: check it at 440px wide and
-    that the document isn't wider than the screen (scrollWidth == clientWidth).
+    that the document isn't wider than the screen (scrollWidth == clientWidth). A phone held sideways
+    (~850x390) is wider than 700px, so it gets the menu and the page beside it is phone-sized (2026-12-10: the
+    Hub's machines ran off the right edge): a landscape block (orientation landscape, max-height 500px,
+    max-width 1023px) narrows the menu to 13rem and applies the same guards, and the Hub's wiring diagram
+    stacks by a container query on its own panel (.hub-wire-box, 680px), not by the screen. Check 852x393 too.
+    Something that needs a set width of its own should do the same: stack by its container, not the screen.
 58. **The Claude app panel ships with the app and is installed by Claude's own installer, per machine.**
     claude-mods/ is a plugin marketplace folder (claude-mods/.claude-plugin/marketplace.json, one plugin:
     claude-mods/daedalus, a hooks module for the Claude app: a pane fed every 15 s from this machine's
@@ -1950,6 +1955,13 @@ pm: it works in Claude Code's
     written from a failed read: `mutate` reads with `listJobsSure` (retries, then refuses; listJobs answers [] on a
     failed read, so one bad read would have saved a list holding only that change). Any other place that merges two
     requests into one job must record the merged id the same way.
+133. **A search (embedding) model is never a chat engine.** Fleet → Setup's "Add a model" (rule 93) ran
+    register-local-model.mjs for every pull, so nomic-embed-text (pulled for meaning search, rule 67) became
+    "Local (nomic-embed-text)" in Raider18's registry and the Hub offered it as an engine (2026-12-10). One test,
+    `isEmbeddingModel` (lib/modelKind.ts, pure; scripts/test-ollama-admin.mjs), is used by the Hub's engine list,
+    servedLocalModel (lib/localModel.ts, so routine work never picks it), Hermes's model list, and addModel (no agent
+    for a search model); register-local-model.mjs carries the same pattern inline and refuses. An existing entry is
+    hidden, not deleted: the owner can delete it in Settings. Any new list of chat models filters with it.
 
 ## Dev cycle (production server auto-starts at login)
 
