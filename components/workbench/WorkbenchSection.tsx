@@ -11,6 +11,7 @@ import { useMe } from "../hub/PeoplePanel";
 import { FilesView } from "./FilesView";
 import { GitPanel } from "./GitPanel";
 import { ChecksPanel } from "./ChecksPanel";
+import { AutopilotPanel } from "./AutopilotPanel";
 import { CopiesPanel } from "./CopiesPanel";
 import type { ChecksView } from "@/lib/codeChecks";
 import { baseName, codeGet, codePost, notesPrompt, placeKey, type CodeDiff, type CodeStatus, type LineNote, type Place } from "./api";
@@ -638,6 +639,10 @@ export default function WorkbenchSection() {
 
           {/* save and share */}
           <div className={`${col("save")} min-w-0`}>
+            <Panel title="Autopilot">
+              <AutopilotPanel place={place} sessionKey={session?.key} sessionTitle={session?.title} canChange={canChange && isOwner} whyNot={!isOwner ? "Autopilot is started by the owner." : whyNot} refreshKey={sig} />
+            </Panel>
+            <div className="h-3" />
             <Panel title="Task copies">
               <CopiesPanel place={place} canChange={canChange} whyNot={whyNot} refreshKey={sig} onOpen={(folder) => { pick(place.host, folder); loadProjects(true); }} />
             </Panel>

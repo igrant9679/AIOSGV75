@@ -6,8 +6,8 @@ import * as ops from "./codeOps";
  * it. `codeRead` / `codeWrite` run on THIS machine; `codeCall` sends a request to the machine named, over the
  * LAN link (GET /peer/code for reads, POST /peer/code for changes: edit access there, logged on both ends).
  */
-export const READ_OPS = ["status", "diff", "tree", "file", "pr-status", "checks", "copies"] as const;
-export const WRITE_OPS = ["branch", "commit", "push", "pull", "pr", "checkpoint", "restore", "discard", "check-run", "copy-new", "copy-merge", "copy-sync", "copy-remove"] as const;
+export const READ_OPS = ["status", "diff", "tree", "file", "pr-status", "checks", "copies", "autopilot"] as const;
+export const WRITE_OPS = ["branch", "commit", "push", "pull", "pr", "checkpoint", "restore", "discard", "check-run", "copy-new", "copy-merge", "copy-sync", "copy-remove", "autopilot-start", "autopilot-stop", "autopilot-test"] as const;
 export type ReadOp = (typeof READ_OPS)[number];
 export type WriteOp = (typeof WRITE_OPS)[number];
 export const isReadOp = (o: unknown): o is ReadOp => READ_OPS.includes(o as ReadOp);
@@ -36,6 +36,8 @@ export async function codeRead(op: ReadOp, q: CodeQuery, remote = false): Promis
       return ops.codePrStatus(q.folder);
     case "copies":
       return (await import("./worktrees")).copiesView(q.folder);
+    case "autopilot":
+      return (await import("./autopilot")).autopilotView(q.folder);
   }
 }
 
@@ -50,6 +52,19 @@ export interface CodeBody extends CodeQuery {
   id?: unknown;
   label?: unknown;
   allowBase?: unknown;
+  /** Autopilot (rule 155) */
+  key?: unknown;
+  tool?: unknown;
+  goal?: unknown;
+  done?: unknown;
+  maxTurns?: unknown;
+  maxHours?: unknown;
+  permitAuto?: unknown;
+  branch?: unknown;
+  status?: unknown;
+  note?: unknown;
+  text?: unknown;
+  now?: unknown;
   /** who asked, when it wasn't the owner (a person's name: rule 84); goes into the commit as a trailer */
   by?: unknown;
 }
@@ -87,13 +102,20 @@ export async function codeWrite(op: WriteOp, b: CodeBody): Promise<unknown> {
       return (await import("./worktrees")).copySync(b.folder);
     case "copy-remove":
       return (await import("./worktrees")).copyRemove(b.folder);
+    // Autopilot (rule 155): runs here, on the machine that has the project
+    case "autopilot-start":
+      return (await import("./autopilot")).autopilotStart(b);
+    case "autopilot-stop":
+      return (await import("./autopilot")).autopilotStop(b.folder, { now: b.now === true });
+    case "autopilot-test":
+      return (await import("./autopilot")).autopilotTest(b.folder, { id: b.id, status: b.status, note: b.note, text: b.text, by: by?.name ?? "owner" });
   }
 }
 
 /** What a change was, in a few words, for the remote-actions log. */
 export function describeCode(op: string, b: CodeBody): string {
   const folder = typeof b.folder === "string" ? b.folder.split(/[\\/]/).filter(Boolean).pop() : "?";
-  const extra = op === "commit" ? `: ${String(b.message ?? "").split("\n")[0].slice(0, 60)}` : op === "branch" || op === "check-run" || op === "copy-new" ? ` ${String(b.name ?? (op === "check-run" ? "(all)" : "")).slice(0, 60)}` : op === "discard" ? ` ${String(b.path ?? "").slice(0, 80)}` : "";
+  const extra = op === "commit" ? `: ${String(b.message ?? "").split("\n")[0].slice(0, 60)}` : op === "autopilot-start" ? `: ${String(b.goal ?? "").replace(/s+/g, " ").slice(0, 60)}` : op === "branch" || op === "check-run" || op === "copy-new" ? ` ${String(b.name ?? (op === "check-run" ? "(all)" : "")).slice(0, 60)}` : op === "discard" ? ` ${String(b.path ?? "").slice(0, 80)}` : "";
   return `code ${op} in ${folder}${extra}`;
 }
 

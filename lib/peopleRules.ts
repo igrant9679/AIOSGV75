@@ -140,6 +140,7 @@ export function roleAllows(actor: Actor, method: string, rawPath: string, body?:
 export function mayChangeCode(actor: Actor, op: string, body: { allowBase?: unknown }): string | null {
   if (actor.role === "owner") return null;
   if (actor.role === "viewer") return `${actor.name} can look but not change anything here (viewer).`;
+  if (op === "autopilot-start" || op === "autopilot-stop") return "Autopilot is started and stopped by the owner (rule 155).";
   if (op === "push" && body.allowBase === true) return "Pushing the main line directly is the owner's call. Push a branch and open a pull request.";
   return null;
 }

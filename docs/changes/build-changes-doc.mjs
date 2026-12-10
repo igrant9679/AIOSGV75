@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "10 December 2026",
-  version: "4.58",
+  version: "4.59",
 };
 
 const SUMMARY = [
@@ -61,6 +61,7 @@ const SECTIONS = [
       { name: "Email: Put back, and a trial for new mailboxes", date: "10 Dec", what: "Before you connect a mailbox: everything the email agent files or moves to Trash now has **Put back** under *What it did* for 30 days. It returns the email to your inbox and the agent never moves it again; **Put back, never move** also protects that sender for good. A newly connected mailbox starts **on trial**: everything it would do by itself waits for your Yes or No first, so you can see its choices. When they look right, press **Let it act on its own**." },
       { name: "Certificates that should have renewed", date: "10 Dec", what: "meyousocial.com had 29 days left on its certificate and nothing said so, because Site health only warned at 14 days. Free certificates (Let's Encrypt, cPanel AutoSSL, Cloudflare, Google, ZeroSSL) renew themselves with about 30 days left. Now one still under 25 days is flagged as a renewal that may be failing, on the Board and Inbox and in the morning brief, with what to check (the host's SSL / AutoSSL settings). Between 26 and 30 days it is a quiet note that it should renew within days." },
       { name: "Fix with Claude", date: "10 Dec", what: "Each problem Site health finds has a **Fix with Claude** button. It opens the Hub with the request already written: the site, the problem, the exact address and page, how to approach that kind of fix, and to ask you before publishing anything on the live site. You pick the machine and what the session may do, then press Send. Nothing runs before that." },
+      { name: "Autopilot (Workbench)", date: "10 Dec", what: "You asked for a way to keep a coding session going without you, to the end, while it keeps a list of what needs testing. In the Workbench, **Autopilot** takes a goal (and optionally what \"done\" means) and carries on by itself. After each turn it sends what you would: \"What's next?\", \"How could this be improved?\", \"Make it better\", \"Keep going\", or the next step the session offered. When the checks fail, it asks for a fix first. It works on its own branch and never pushes, deploys or merges. Every turn ends with things to test, collected under **To test**, where you mark each passed or failed; a failure goes back to the session to fix. It stops when the goal is met, when it needs you, when checks fail three turns running, at a plan limit, or at 30 turns / 4 hours (you can change both), and tells you on the Board, your phone and Telegram. Next: the tester agent that works through that list, and bug reports from the MeYouSocial forums." },
       { name: "Suggested watches", date: "10 Dec", what: "The website watcher's page now suggests seven watches you can add with one tap: the Claude Code changelog and its unattended-mode documentation, your Claude, ChatGPT and Z.ai plans, and Ollama and Next.js releases. Each one already says what to tell you about. The Claude Code pair matters most: Claude Code's documentation says unattended runs will one day stop using your subscription sign-in by default, which would stop every agent and schedule. These two would tell you the day it is announced." },
       { name: "What the agents need from you is on the Board and in the Inbox", date: "10 Dec", what: "Until now, an email waiting for your OK, a question someone asked you by email, a watcher draft, a meeting follow-up, a spend warning, a site with serious problems or a client update to send waited only on its own page. They now also show on the **Board** and in the **Inbox** (so on your phone, in the Claude app's Daedalus panel and in what the Claude connector can see), with buttons such as Yes / No, Done, Send, Email it and Check again. Send isn't offered while a follow-up still has gaps for you to fill. You only see them as the owner: assistants signed in to the web front don't. You aren't notified twice, because each agent already tells you itself." },
     ],
@@ -423,6 +424,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "10 Dec 2026", change: "4.59: Autopilot in the Workbench: a session keeps going by itself to its goal and lists what to test (rule 155)." },
   { date: "10 Dec 2026", change: "4.58: suggested watches for the website watcher, the Claude Code changelog first (rule 154)." },
   { date: "10 Dec 2026", change: "4.57: Fix with Claude on each site health problem (rule 153)." },
   { date: "10 Dec 2026", change: "4.56: Site health warns when a free certificate should have renewed and hasn't (rule 152)." },

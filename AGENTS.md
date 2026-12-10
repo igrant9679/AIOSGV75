@@ -2228,6 +2228,23 @@ pm: it works in Claude Code's
     drawn by script: 281 characters to the fast reader); Ollama and Next.js releases. Each has a `notifyWhen` so the judge
     tells only what matters. Every address was checked to load and to give the fast reader real text (2026-12-10);
     scripts/test-watch-suggestions.mjs checks each passes `cleanWatch` uncut. Change an address only after the same check.
+155. **Autopilot keeps a session going until its goal is met, on the project's own machine.** lib/autopilotRules.ts
+    (pure, scripts/test-autopilot.mjs) decides each step; lib/autopilot.ts keeps runs in data/autopilot.json on the machine
+    that has the folder and moves them on every 20 s (scheduler). Workbench → Autopilot starts one (goal, optional "done
+    means", at most 30 turns / 4 hours by default, caps 90 / 24) through the /api/code ops `autopilot` (read),
+    `autopilot-start`, `autopilot-stop`, `autopilot-test`, so another machine's project works over /peer/code like every
+    Workbench op. Start / stop are the owner's (peopleRules). Each turn is that machine's own reply job, `same` +
+    `whenFree` with edit access (and `permit: "auto"` only when ticked and the machine allows commands), so it never talks
+    over a session the owner has open: it waits instead (the panel shows why). After a turn it waits for the checks that
+    run by themselves (rule 83): a failure (or a test the owner/tester marked failed, sent once via `sentAt`) becomes a
+    fix turn; three failing turns in a row stop it. Otherwise it sends the session's own offer (suggestsNext) or the next
+    of the owner's usual nudges ("What's next?", "How could this be improved?", "Make it better", "Keep going", a review).
+    Every message ends with the standing footer: goal, work alone, commit to the current branch, never push/deploy/
+    merge, end with `TESTS:` and, when finished, `AUTOPILOT: DONE` on its own line (quoting it doesn't count). It stops
+    on DONE, on asksOwner (a question / sign-in / approval: needs-you), a plan limit at once, two errored turns, a cap,
+    or Stop; a fleet pause holds it. Stopping writes a session event via `recordSessionNote` (needs-you / stopped =
+    "waiting", so it reaches the Board, Inbox, Telegram and phone; done = "finished"). It starts an `autopilot/<words>`
+    branch when the folder is on its main line. Never let it push, merge or answer for the owner.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

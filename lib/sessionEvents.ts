@@ -388,6 +388,43 @@ export async function recordCheckResult(r: { key?: string; cwd: string; name: st
   }
 }
 
+/**
+ * A note about a session from Daedalus itself (rule 155, Autopilot): `needsYou` makes it a "waiting" event that
+ * reaches the Board, the Inbox, Telegram and the phone like a session's own question; otherwise a "finished" event
+ * (which also closes an open one). Never throws.
+ */
+export async function recordSessionNote(r: { key: string; cwd: string; message: string; needsYou: boolean; ask?: AskReason }): Promise<SessionEvent | null> {
+  try {
+    const m = /^([a-z]+):([\w-]{6,80})$/.exec(r.key);
+    if (!m) return null;
+    const now = Date.now();
+    const [snap, cfg] = await Promise.all([sessionsSnapshot().catch(() => null), readConfig().catch(() => null)]);
+    const s = snap?.sessions.find((x) => x.key === r.key);
+    const ev: SessionEvent = {
+      id: `ev-${now.toString(36)}-${m[2].slice(0, 8)}-a`,
+      host: me(),
+      hostLabel: cfg?.label || me(),
+      kind: r.needsYou ? "waiting" : "finished",
+      tool: m[1] as SessionTool,
+      key: r.key,
+      title: s?.title ?? path.basename(r.cwd),
+      project: s?.project ?? path.basename(r.cwd),
+      cwd: r.cwd,
+      message: clip(r.message.replace(/\s+/g, " ").trim(), 400),
+      ts: now,
+      ...(r.needsYou ? { ask: r.ask ?? ("action" as AskReason) } : {}),
+    };
+    await mutate((store) => {
+      if (!store.own.some((e) => e.id === ev.id)) store.own.unshift(ev);
+    });
+    void broadcastPeers("/peer/event", { events: [ev] }).catch(() => {});
+    schedulePublish();
+    return ev;
+  } catch {
+    return null;
+  }
+}
+
 /** Events pushed by another machine over the LAN. */
 export async function ingestRemote(events: SessionEvent[]): Promise<boolean> {
   const good = (events ?? []).filter((e) => e && typeof e.id === "string" && typeof e.host === "string" && e.host !== me() && typeof e.ts === "number").slice(0, 50);
