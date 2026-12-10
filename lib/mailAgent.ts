@@ -106,7 +106,28 @@ export interface FollowUp {
   levelup?: string;
 }
 
+/** Rule 145: every payment the classifier saw (the spend agent's ledger), kept two years. */
+export interface Payment {
+  id: string;
+  /** the mail's date */
+  at: number;
+  account: string;
+  ref: string;
+  merchant: string;
+  domain: string;
+  amount?: string;
+  when?: string;
+  recurring?: boolean;
+  subject: string;
+}
+/** Rule 145: per sender domain, when mail of each kind last came (so a subscription with only receipts can be asked about). */
+export type DomainSeen = Record<string, { paid?: number; other?: number }>;
+
 interface State {
+  payments?: Payment[];
+  domains?: DomainSeen;
+  /** refs a ledger-only look-back already read (kept apart from `seen` so sorting can still act on them) */
+  ledgerSeen?: string[];
   activity: Activity[];
   pending: Pending[];
   followups: FollowUp[];
@@ -159,7 +180,7 @@ const readAccounts = () => readJson<MailAccount[]>(ACCOUNTS, []);
 const saveAccounts = (a: MailAccount[]) => writeJson(ACCOUNTS, a);
 const readState = async (): Promise<State> => ({ activity: [], pending: [], followups: [], seen: [], reports: [], ...(await readJson<Partial<State>>(STATE, {})) });
 const saveState = (s: State) =>
-  writeJson(STATE, { ...s, activity: s.activity.slice(0, 3000), pending: s.pending.slice(0, 500), followups: s.followups.slice(0, 1000), seen: s.seen.slice(-8000), reports: s.reports.slice(0, 30) });
+  writeJson(STATE, { ...s, payments: (s.payments ?? []).filter((p) => p.at > Date.now() - 730 * 86_400_000).slice(0, 6000), domains: pruneDomains(s.domains ?? {}), ledgerSeen: (s.ledgerSeen ?? []).slice(-20000), activity: s.activity.slice(0, 3000), pending: s.pending.slice(0, 500), followups: s.followups.slice(0, 1000), seen: s.seen.slice(-8000), reports: s.reports.slice(0, 30) });
 
 /** Accounts as the page may see them: never a secret or a token. */
 export const publicAccount = (a: MailAccount) => ({ id: a.id, label: a.label, provider: a.provider, address: a.address, enabled: a.enabled, addedAt: a.addedAt, lastRun: a.lastRun, lastError: a.lastError, signedIn: a.provider === "microsoft" ? !!a.refresh : !!a.secret });
@@ -242,7 +263,11 @@ interface Msg {
   unsub: ReturnType<typeof parseUnsub>;
 }
 
-async function graphToken(a: MailAccount): Promise<string> {
+/** Rule 144: meeting prep reads Microsoft mailboxes' calendars with the same sign-in. */
+export async function connectedAccounts(): Promise<MailAccount[]> {
+  return (await readAccounts()).filter((a) => a.enabled && (a.secret || a.refresh));
+}
+export async function graphToken(a: MailAccount): Promise<string> {
   if (a.access && a.access.expiresAt > Date.now() + 60_000) return a.access.token;
   const s = await readSettings();
   if (!s.clientId || !a.refresh) throw new Error("This mailbox isn't signed in.");
@@ -337,7 +362,27 @@ const isProtected = (from: string, list: string[]) => {
 let running = false;
 
 /** One pass over every mailbox. */
-export async function runMail(o: { force?: boolean; backlogDays?: number } = {}): Promise<{ read: number; acted: number; asked: number; errors: string[] }> {
+function pruneDomains(d: DomainSeen): DomainSeen {
+  const keep = Object.entries(d).filter(([, v]) => Math.max(v.paid ?? 0, v.other ?? 0) > Date.now() - 400 * 86_400_000);
+  return Object.fromEntries(keep.sort((a, b) => Math.max(b[1].paid ?? 0, b[1].other ?? 0) - Math.max(a[1].paid ?? 0, a[1].other ?? 0)).slice(0, 4000));
+}
+/** Rule 145: what a verdict adds to the spend ledger and the per-sender record. */
+function noteSpend(st: State, a: MailAccount, m: Msg, v: MailVerdict): void {
+  const domain = domainOf(addressOf(m.from));
+  if (domain) {
+    st.domains ??= {};
+    const d = (st.domains[domain] ??= {});
+    const k = v.kind === "paid" ? "paid" : "other";
+    if (!d[k] || d[k]! < m.date) d[k] = m.date;
+  }
+  if (v.paid && !(st.payments ?? []).some((p) => p.ref === m.ref)) {
+    (st.payments ??= []).unshift({ id: `pay-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, merchant: (v.paid.to ?? domain).slice(0, 100), domain, amount: v.paid.amount, when: v.paid.when, recurring: v.paid.recurring, subject: m.subject.slice(0, 200) });
+  }
+}
+/** Mail that looks like money (receipts, invoices, renewals), for the ledger-only look-back: only these are classified. */
+const MONEY_RE = /receipt|invoice|payment|paid|order|subscription|renew|charged|charge|billing|bill\b|statement|purchase|your plan|membership|trial|refund|thank you for your/i;
+
+export async function runMail(o: { force?: boolean; backlogDays?: number; ledgerOnly?: boolean } = {}): Promise<{ read: number; acted: number; asked: number; errors: string[] }> {
   if (running) return { read: 0, acted: 0, asked: 0, errors: ["a pass is already running"] };
   running = true;
   const out = { read: 0, acted: 0, asked: 0, errors: [] as string[] };
@@ -345,15 +390,15 @@ export async function runMail(o: { force?: boolean; backlogDays?: number } = {})
     const s = await readSettings();
     const accounts = (await readAccounts()).filter((a) => a.enabled && (a.secret || a.refresh));
     const st = await readState();
-    const seen = new Set(st.seen);
+    const seen = new Set(o.ledgerOnly ? [...st.seen, ...(st.ledgerSeen ?? [])] : st.seen);
     const { claudeNoTools, extractJson } = await import("./githubReport");
     for (const a of accounts) {
       if (!o.force && a.lastRun && Date.now() - a.lastRun < s.everyMinutes * 60_000) continue;
       const since = o.backlogDays ? Date.now() - o.backlogDays * 86_400_000 : (a.seenUntil ?? Date.now() - 2 * 86_400_000);
       let conn: Awaited<ReturnType<typeof readNew>> | null = null;
       try {
-        conn = await readNew(a, since, o.backlogDays ? 400 : 120);
-        const fresh = conn.msgs.filter((m) => !seen.has(m.ref));
+        conn = await readNew(a, since, o.ledgerOnly ? 2000 : o.backlogDays ? 400 : 120);
+        const fresh = conn.msgs.filter((m) => !seen.has(m.ref) && (!o.ledgerOnly || MONEY_RE.test(`${m.subject} ${m.from}`)));
         out.read += fresh.length;
         for (let i = 0; i < fresh.length; i += 20) {
           const batch = fresh.slice(i, i + 20);
@@ -364,6 +409,11 @@ export async function runMail(o: { force?: boolean; backlogDays?: number } = {})
           for (const v of verdicts) {
             const m = batch.find((x) => x.ref === v.ref)!;
             seen.add(m.ref);
+            noteSpend(st, a, m, v);
+            if (o.ledgerOnly) {
+              (st.ledgerSeen ??= []).push(m.ref);
+              continue; // a look-back for the ledger: nothing is moved, asked or listed
+            }
             st.seen.push(m.ref);
             noteFollowUp(st, a, m, v);
             for (const act of planFor(v, s.policy, { protectedSender: isProtected(m.from, s.protectedSenders), hasUnsub: !!m.unsub })) {
@@ -384,7 +434,7 @@ export async function runMail(o: { force?: boolean; backlogDays?: number } = {})
           }
         }
         const newest = Math.max(since, ...conn.msgs.map((m) => m.date));
-        await patchAccount(a.id, { lastRun: Date.now(), lastError: undefined, seenUntil: o.backlogDays ? a.seenUntil ?? newest : newest });
+        await patchAccount(a.id, { lastRun: Date.now(), lastError: undefined, seenUntil: o.backlogDays || o.ledgerOnly ? a.seenUntil ?? newest : newest });
       } catch (e) {
         out.errors.push(`${a.label}: ${(e as Error).message}`);
         await patchAccount(a.id, { lastRun: Date.now(), lastError: (e as Error).message.slice(0, 300) });
@@ -501,6 +551,19 @@ export async function mailTick(): Promise<void> {
     await import("./push").then((m) => m.sendPush({ title: "Your email report", body: first.slice(0, 280), tag: "mail-report", url: "/mail" })).catch(() => {});
     await import("./telegram").then((m) => m.sendTelegram(`📬 ${text.slice(0, 3500)}`)).catch(() => {});
   }
+}
+
+/** Rule 145: the spend agent reads these (on this machine). */
+export async function spendData(): Promise<{ payments: Payment[]; domains: DomainSeen; dues: FollowUp[]; accounts: { id: string; label: string }[] }> {
+  const [st, accounts] = await Promise.all([readState(), readAccounts()]);
+  return { payments: st.payments ?? [], domains: st.domains ?? {}, dues: st.followups.filter((f) => f.kind === "due"), accounts: accounts.map((a) => ({ id: a.id, label: a.label })) };
+}
+/** Rule 144: what the email agent knows about these addresses (open follow-ups and recent activity), for a meeting brief. */
+export async function mailAbout(addresses: string[]): Promise<{ followups: FollowUp[]; activity: Activity[] }> {
+  const set = new Set(addresses.map((x) => x.toLowerCase()));
+  const st = await readState();
+  const hit = (from: string) => set.has(addressOf(from));
+  return { followups: st.followups.filter((f) => f.status === "open" && hit(f.from)).slice(0, 15), activity: st.activity.filter((x) => hit(x.from)).slice(0, 15) };
 }
 
 export async function mailView() {

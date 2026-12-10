@@ -321,7 +321,7 @@ const RECALL_FOLDERS = ["Project Pages", "Sessions", "Session Notes", "History",
  * Passages from what was said in chats and sessions that match a request (vault BM25, no model, cheap: the index is
  * cached), each led by its note's path so the answer can name the source. Up to 14 passages, ~12,000 characters.
  */
-async function recallPassages(text: string): Promise<string> {
+export async function recallPassages(text: string): Promise<string> {
   const { searchVault } = await import("./vaultSearch");
   const hits = (await searchVault(text.slice(0, 300), 60, false)).filter((p) => RECALL_FOLDERS.some((f) => p.file.replace(/\\/g, "/").split("/").includes(f)));
   const out: string[] = [];

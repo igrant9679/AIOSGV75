@@ -109,6 +109,10 @@ export function startScheduler(): void {
   // rule 140: the website watcher, on the agents' home
   setInterval(() => void import("./mailAgent").then((m) => m.mailTick()).catch((e: Error) => console.error(`[mission-control] mail: ${e.message}`)), 60_000);
   setInterval(() => void import("./webWatch").then((m) => m.webWatchTick()).catch((e: Error) => console.error(`[mission-control] web watch: ${e.message}`)), 60_000);
+  setInterval(() => void import("./siteHealth").then((m) => m.siteHealthTick()).catch((e: Error) => console.error(`[mission-control] site health: ${e.message}`)), 60_000);
+  setInterval(() => void import("./meetings").then((m) => m.meetingsTick()).catch((e: Error) => console.error(`[mission-control] meetings: ${e.message}`)), 60_000);
+  setInterval(() => void import("./spend").then((m) => m.spendTick()).catch((e: Error) => console.error(`[mission-control] spend: ${e.message}`)), 60_000);
+  setInterval(() => void import("./clientPulse").then((m) => m.clientPulseTick()).catch((e: Error) => console.error(`[mission-control] client pulse: ${e.message}`)), 60_000);
   setInterval(() => void fleetAgentsTick().catch((e: Error) => console.error(`[mission-control] agents: ${e.message}`)), 60_000);
   // the Work home keeps a fresh GitHub report even without its own GitHub sign-in (rule 48)
   setInterval(() => void borrowGithubReport().catch((e: Error) => console.error(`[mission-control] work home report: ${e.message}`)), 5 * 60_000);

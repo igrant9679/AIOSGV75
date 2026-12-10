@@ -1,0 +1,133 @@
+"use client";
+
+import Link from "next/link";
+import { SmallButton } from "./SessionPanel";
+import { ago, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
+
+type Money = { value: number; currency: string };
+type Sub = { key: string; name: string; domain: string; cadence: string; amount?: Money; monthly?: number; count: number; first: number; last: number; next?: number; priceUp?: { from: number; to: number }; mark?: "keep" | "cancel" };
+type Flag = { key: string; kind: string; text: string; sub?: string };
+type View = {
+  error?: string;
+  home?: { label: string; isThis: boolean };
+  subscriptions?: Sub[];
+  flags?: Flag[];
+  months?: { month: string; totals: Record<string, number>; count: number }[];
+  perMonth?: Record<string, number>;
+  recent?: { id: string; at: number; merchant: string; amount?: string; subject: string; account?: string }[];
+  payments?: number;
+  mailboxes?: number;
+  lookBack?: { requestedAt?: number; startedAt?: number; finishedAt?: number; result?: string } | null;
+  aiPlans?: { id: string; name: string; plan?: string; monthly: number; renewDay?: number }[];
+};
+const fmt = (t: Record<string, number>) => Object.entries(t).map(([c, v]) => `${c} ${v.toFixed(2)}`).join(" + ") || "nothing";
+const money = (m?: Money) => (m ? `${m.currency} ${m.value.toFixed(2)}` : "?");
+
+export default function SpendSection() {
+  const { v, msg, busy, run } = useAgentApi<View>("/api/spend", 20_000);
+  const lb = v?.lookBack;
+  const lbRunning = !!lb?.requestedAt && !lb.finishedAt;
+  const months = v?.months ?? [];
+  const top = Math.max(1, ...months.map((m) => Object.values(m.totals).reduce((a, b) => a + b, 0)));
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="panel flex flex-col gap-2 p-4 text-[13px] text-ink-dim">
+        <p className="max-w-3xl leading-relaxed">
+          Built from the receipts, invoices and bills the email agent finds in your mail: what you pay each month, which charges repeat, when the next one is due, prices that went up, and subscriptions that send nothing but receipts. It tells you once, by phone and Telegram, a few days before a renewal (three weeks for yearly ones), and gives last month&apos;s total on the 1st. Nothing is ever paid or cancelled for you. {v?.home && !v.home.isThis ? `It runs on ${v.home.label}.` : ""}
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <SmallButton disabled={!!busy || lbRunning || !v?.mailboxes} onClick={() => void run("lb", { action: "look-back" }, () => "Started: it reads only mail that looks like money and moves nothing.")}>
+            {lbRunning ? (lb?.startedAt ? "Reading 12 months…" : "Starting…") : "Look back 12 months"}
+          </SmallButton>
+          <span className="text-[12px] text-ink-faint">{v?.payments ?? 0} payments seen in {v?.mailboxes ?? 0} mailboxes{lb?.finishedAt ? ` · last look-back ${ago(lb.finishedAt)}: ${lb.result ?? ""}` : ""}</span>
+          {msg && <span className="text-[12px] text-ink">{msg}</span>}
+        </div>
+        {v && !v.error && !v.mailboxes && (
+          <p className="text-[12px]" style={AMBER}>
+            No mailbox is connected yet: connect one in <Link className="underline" href="/mail">Email</Link> first.
+          </p>
+        )}
+        {v?.error && <p className="text-[12px]" style={ROSE}>{v.error}</p>}
+      </div>
+
+      {!!v?.flags?.length && (
+        <div className="panel flex flex-col p-0">
+          <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">Worth a look</p>
+          {v.flags.map((f) => (
+            <p key={f.key} className="border-b border-line px-4 py-2 text-[13px] text-ink last:border-b-0">
+              <span className="mr-2 text-[11px] uppercase" style={f.kind === "due" || f.kind === "price-up" ? ROSE : AMBER}>{f.kind.replace("-", " ")}</span>
+              {f.text}
+            </p>
+          ))}
+        </div>
+      )}
+
+      <div className="panel flex flex-col p-0">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-4 py-2.5">
+          <p className="text-sm font-semibold text-ink">Subscriptions</p>
+          <p className="text-[12px] text-ink-dim">About {fmt(v?.perMonth ?? {})} a month (not counting ones marked to cancel)</p>
+        </div>
+        {!v?.subscriptions?.length && <p className="px-4 py-3 text-[13px] text-ink-faint">None found yet. Repeating charges show here once a merchant has billed you twice, or once with a receipt that says it renews.</p>}
+        {v?.subscriptions?.map((s) => (
+          <div key={s.key} className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2 text-[13px] last:border-b-0">
+            <div className="min-w-0 flex-1">
+              <p className="text-ink">
+                {s.name} <span className="text-[12px] text-ink-faint">{s.cadence} · {money(s.amount)}{s.monthly && s.cadence !== "monthly" && s.amount ? ` (≈${s.amount.currency} ${s.monthly.toFixed(2)}/month)` : ""}</span>
+                {s.priceUp && <span className="ml-2 text-[12px]" style={ROSE}>up from {s.priceUp.from.toFixed(2)}</span>}
+                {s.mark === "cancel" && <span className="ml-2 text-[12px]" style={AMBER}>to cancel</span>}
+                {s.mark === "keep" && <span className="ml-2 text-[12px] text-ink-faint">keeping</span>}
+              </p>
+              <p className="text-[12px] text-ink-faint">{s.count} payments since {new Date(s.first).toLocaleDateString()} · last {new Date(s.last).toLocaleDateString()}{s.next ? ` · next about ${new Date(s.next).toLocaleDateString()}` : ""}{s.domain ? ` · ${s.domain}` : ""}</p>
+            </div>
+            <div className="flex gap-1">
+              <SmallButton disabled={!!busy} accent={s.mark === "keep"} onClick={() => void run(`k${s.key}`, { action: "mark", key: s.key, mark: s.mark === "keep" ? "clear" : "keep" }, () => "Saved.")}>Keep</SmallButton>
+              <SmallButton disabled={!!busy} accent={s.mark === "cancel"} onClick={() => void run(`x${s.key}`, { action: "mark", key: s.key, mark: s.mark === "cancel" ? "clear" : "cancel" }, () => "Saved: cancelling is yours to do with them.")}>To cancel</SmallButton>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="panel flex flex-col gap-2 p-4">
+        <p className="text-sm font-semibold text-ink">By month</p>
+        <div className="flex flex-col gap-1">
+          {months.map((m) => {
+            const sum = Object.values(m.totals).reduce((a, b) => a + b, 0);
+            return (
+              <div key={m.month} className="flex items-center gap-3 text-[12px]">
+                <span className="w-16 shrink-0 text-ink-faint">{m.month}</span>
+                <div className="h-2 min-w-0 flex-1 rounded-full" style={{ background: "var(--line)" }}>
+                  <div className="h-2 rounded-full" style={{ width: `${(sum / top) * 100}%`, background: "var(--page-accent, var(--ac-cyan))" }} />
+                </div>
+                <span className="w-48 shrink-0 text-right text-ink-dim">{m.count ? `${fmt(m.totals)} · ${m.count}` : "—"}</span>
+              </div>
+            );
+          })}
+        </div>
+        <p className="text-[11px] text-ink-faint">Totals add each currency on its own; a receipt and its invoice on the same day count once.</p>
+      </div>
+
+      {!!v?.aiPlans?.length && (
+        <div className="panel flex flex-col p-0">
+          <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">AI plans (your notes in Connections)</p>
+          {v.aiPlans.map((p) => (
+            <p key={p.id} className="border-b border-line px-4 py-1.5 text-[13px] text-ink-dim last:border-b-0">
+              {p.name}{p.plan ? ` · ${p.plan}` : ""} · {p.monthly.toFixed(2)} a month{p.renewDay ? ` · renews on the ${p.renewDay}` : ""}
+            </p>
+          ))}
+        </div>
+      )}
+
+      {!!v?.recent?.length && (
+        <div className="panel flex flex-col p-0">
+          <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">Recent payments</p>
+          {v.recent.slice(0, 40).map((p) => (
+            <p key={p.id} className="border-b border-line px-4 py-1.5 text-[12px] text-ink-dim last:border-b-0">
+              <span className="text-ink-faint">{when(p.at)}</span> · <span className="text-ink">{p.merchant}</span> {p.amount ?? ""} · {p.subject}{p.account ? ` · ${p.account}` : ""}
+            </p>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

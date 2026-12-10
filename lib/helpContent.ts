@@ -584,6 +584,46 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     tips: ["Nothing is ever deleted for good: junk goes to the mailbox's own Trash, which you can empty or restore from.", "Unsubscribing uses only the sender's official unsubscribe header, never links in the mail.", "Mail is read by Claude with no tools, as data, so nothing written in an email can make it act.", "It runs on the Work home (Legion7), which keeps the sign-ins; they never go to the vault or the web front."],
     guide: ["second-brain"],
   },
+  "/sites": {
+    what: "Site health: your websites read on a schedule (daily by default) for problems a visitor would hit.",
+    useFor: ["Pages that are down, slow or redirect in circles", "Broken links and images, insecure (http) content on secure pages", "The security certificate running out, WordPress and plugin updates, a form whose address doesn't answer"],
+    steps: [
+      { title: "Sites", items: ["meyousocial.com and lsi-media.com are there to start with. **+ Add a site** for more: the address, how often (hours) and how many pages to read.", "**Check links to other sites too** also checks links that leave the site (slower).", "**Check now** reads one site; **Check all now** queues every site, one at a time."] },
+      { title: "Results", items: ["Each site shows its problems by how serious they are; **Details** lists them with the page they were found on.", "A new high or medium problem is a phone notification and a Telegram message, once; *Since last check* counts new and fixed ones."] },
+    ],
+    tips: ["Forms are never submitted: only whether the address they send to answers.", "Checks run on one machine (the agents' home), so they keep going when this one is off."],
+    guide: ["second-brain"],
+  },
+  "/meetings": {
+    what: "Meeting prep: a brief before each meeting with someone else, and a follow-up email drafted after it.",
+    useFor: ["Walking into a call knowing who they are, where things stand and what is open", "A follow-up email written from your own notes, sent when you press Send"],
+    steps: [
+      { title: "Calendars", items: ["A Microsoft mailbox connected in **Email** brings its calendar (sign it in again once if it was added before the calendar permission).", "Google, Outlook.com or iCloud: paste the calendar's **secret iCal address** under *Calendars & settings*. It works like a password, so it is added on a machine's own screen, never through the web front, and never shown again."] },
+      { title: "Briefs and follow-ups", items: ["The brief arrives on your phone and Telegram the set number of minutes before (60 by default) and shows here. **Brief now** writes one at once.", "After the meeting, type what was agreed under *Follow-up* and press **Draft again with my notes**. A draft never invents decisions: missing ones are left as [placeholders], and Send refuses while any remain."] },
+    ],
+    tips: ["Briefs use only what Daedalus already knows: the email agent's notes on those addresses, session notes, past chats and Work items for the client.", "Calendar text and emails are read by Claude with no tools, as data."],
+    guide: ["second-brain"],
+  },
+  "/spend": {
+    what: "Subscriptions & spend: what you pay, from the receipts, invoices and bills the email agent finds in your mail.",
+    useFor: ["Seeing every repeating charge and its monthly cost in one place", "A warning before a renewal, a price rise, or a bill that is due", "Spotting subscriptions that send nothing but receipts"],
+    steps: [
+      { title: "Start", items: ["Connect a mailbox in **Email**. New receipts are noted as they arrive.", "**Look back 12 months** reads a year of mail that looks like money (and nothing else), moving nothing, to fill in the history."] },
+      { title: "Your answers", items: ["**Keep** silences the *only receipts* warning for that subscription.", "**To cancel** is your note to cancel it; it is left out of the monthly total. Cancelling is yours to do with them: nothing is ever paid or cancelled for you."] },
+    ],
+    tips: ["Each warning is told once by phone and Telegram; on the 1st you get last month's total.", "Amounts in different currencies are added up separately."],
+    guide: ["second-brain"],
+  },
+  "/pulse": {
+    what: "Client pulse: a weekly status update drafted for each client from the week's real work.",
+    useFor: ["A Friday update to each client without writing it from scratch", "Seeing at a glance what moved for a client this week"],
+    steps: [
+      { title: "Set up", items: ["Under *Clients & settings* pick the day and hour (Friday 16:00 by default), the clients (none ticked = all) and who gets each one's update.", "A repository belongs to a client by Work → Repositories by area, else by its name."] },
+      { title: "Each week", items: ["The drafts come from GitHub work in the client's repositories, Work tasks and LevelUp hand-offs filed under them, and session notes that name them. A quiet week gets a note, not a draft.", "**Edit**, **Copy**, or **Email it** from your own mail account. Nothing is sent by itself."] },
+    ],
+    tips: ["Drafts quote private repositories, so they stay on the Work home and never go to the vault.", "**Draft … now** writes them at once."],
+    guide: ["second-brain"],
+  },
   "/watch": {
     what: "The website watcher: pages you name, read every few minutes, and a notification when one changes the way you said.",
     useFor: ["Auctions and bidding sites: a new lot, a price or bid that moves, a closing date", "Listings, tenders, stock or ticket pages", "Drafting an email for that moment, sent from your own mail account when you press Send"],

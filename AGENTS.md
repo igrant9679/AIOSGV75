@@ -2093,6 +2093,65 @@ pm: it works in Claude Code's
     epoch at issue and die when any machine's **Sign Claude out** raises it (within its 20 s status beat). Managed
     networks never get connector requests. The local stdio MCP server in claude-mods (rule 58) stays for the Claude app
     on the machines themselves.
+143. **Site health reads the owner's websites like a visitor and never submits anything.** The owner asked (2026-12-10)
+    for a daily check of meyousocial.com and lsi-media.com. lib/siteHealth.ts (pure parts lib/siteHealthRules.ts,
+    scripts/test-site-health.mjs) runs on the agents' home (lib/agentHome.ts: `keyHome`, the Work home, else the master;
+    every other machine's /api/site-health is answered there over the LAN only, through /peer/talos-get and
+    /peer/talos-call, so the home's own edit setting applies and both ends log changes). Each site (data/site-health.json,
+    the two seeded on first read; 30 at most) is read every `everyHours` (24) up to `maxPages` (40, ≤200) pages of the
+    same site, breadth first, one site at a time, by the scheduler instance (rule 1: "Check now" only sets `requested`;
+    progress is its own file, data/site-health-progress.json, so it never races the results). Found: a site down, pages
+    over SLOW_MS (3 s), broken links and assets, external links (optional, low), insecure http resources, the TLS
+    certificate's days left, WordPress core and plugin versions (from the page, against wordpress.org's API), and form
+    actions: only whether the address ANSWERS a plain GET (404 / 5xx / no answer = high). Forms are never submitted
+    (that would send the owner mail). Private and local addresses are refused, redirects are followed by hand and
+    checked each hop. Statuses that only mean "robots not welcome" (401/403/405/406/429/999) are never called broken.
+    Issue keys are stable, so `diffIssues` tells new and fixed apart; the first check of a site reports only high ones.
+    New high/medium issues: phone + Telegram once. Module "sitehealth", page /sites.
+144. **Meeting prep reads calendars as data and drafts; only the owner sends.** The owner asked (2026-12-10) for a brief
+    before each meeting and a follow-up after. lib/meetings.ts (pure parts lib/meetingRules.ts, scripts/test-meetings.mjs)
+    on the agents' home. Sources: the email agent's Microsoft mailboxes (Graph calendarView, Calendars.Read added to the
+    sign-in: a mailbox signed in before needs signing in again, and says so), and secret iCal addresses (Google's
+    "Secret address in iCal format", Outlook.com's published ICS, iCloud public links). Such an address is a credential:
+    kept only in data/meeting-calendars.json on the home, never returned (the page sees the host), and added only at a
+    machine's own screen (`atMachineOnly` "calendar-add": refused through the web front; it travels to the home over the
+    LAN only). The reader is our own (no package): unfolding, escapes, TZID with IANA names, Mozilla-style paths and
+    Windows names (`WINDOWS_TZ`), UTC and floating times, all-day, DURATION, RRULE (DAILY / WEEKLY BYDAY / MONTHLY BYDAY
+    incl. -1FR and BYMONTHDAY / YEARLY, INTERVAL, COUNT, UNTIL), EXDATE, RECURRENCE-ID overrides, STATUS:CANCELLED.
+    Events for the next 36 hours are read every 10 minutes. A brief is written `leadMinutes` (60) before a timed meeting
+    under 8 hours with someone else in it or a call link (`wantsBrief`, `othersIn` drops the owner's own addresses and
+    resource calendars), one per minute, 20 a day at most, held by the fleet pause. Context: `mailAbout` (the email
+    agent's notes on those addresses), `searchNotes` and `recallPassages` (exported from lib/talos.ts), Work items for the
+    client (`clientInText` over title, names and domains). Claude Sonnet with tools off, everything fenced; the brief
+    names its sources and must not invent. Sent by phone + Telegram. Ten minutes after the meeting ends (within 6 h) a
+    follow-up draft is made from the brief and the OWNER'S NOTES only: undecided points are [placeholders], and Send
+    refuses while any remain. Send is the owner's (`sendAsOwner`, now with several recipients over SMTP and Graph).
+    Module "meetings", page /meetings.
+145. **Spend is read from receipts the email agent already classified; nothing is paid or cancelled.** The owner asked
+    (2026-12-10) for subscriptions and spend from the email agent's data. The classifier's "paid" verdict now carries
+    `recurring` and a currency; lib/mailAgent.ts keeps a payment ledger (`payments`, 730 days / 6,000) and, per sender
+    domain, when non-receipt mail last came (`domains`), so "only receipts" can be judged. lib/spend.ts (pure parts
+    lib/spendRules.ts, scripts/test-spend.mjs) on the agents' home, no model of its own: `parseAmount` (symbols, codes,
+    European decimals), `merchantKey` (a payment processor's name gives way to the sender's domain), `cadenceOf` (the
+    median gap names a rhythm, and two thirds of the gaps must agree, a missed month counting: irregular shopping is not
+    a subscription), `findSubscriptions` (one charge per day per merchant; a single receipt counts only when it says it
+    renews), `monthlyTotals` per currency, `flagsFor` (renews within 4 days, 21 for yearly; a price rise; a bill due within
+    7 days; receipts only for 90+ days unless marked Keep). Each flag is told once (phone + Telegram); last month's total
+    on the 1st after 9:00. **Look back 12 months** is a request (rule 1) that the same instance as the mail tick runs:
+    `runMail({ledgerOnly: true, backlogDays: 365})` reads up to 2,000 messages whose subject looks like money (`MONEY_RE`),
+    records the ledger and acts on nothing. Keep / To cancel are notes (data/spend.json). Module "spend", page /spend.
+146. **Client pulse drafts from facts and stays on the Work home; the owner sends.** The owner asked (2026-12-10) for a
+    weekly status draft per client. lib/clientPulse.ts (pure parts lib/clientPulseRules.ts, scripts/test-client-pulse.mjs)
+    on the agents' home (the Work home, which holds Work and a fresh GitHub report, rule 48). On the owner's day and hour
+    (Friday 16:00; `pulseDue` by ISO week), for each chosen client (none = every area but Personal): the last 7 days of
+    the GitHub report's repositories whose area is that client (`areaOfRepo` + the owner's Repositories by area),
+    Work tasks and LevelUp hand-offs filed under it (done this week, doing, review, to do), and session notes whose title,
+    project or folder name it (`clientInText`). Nothing moved = a "quiet week" note, no model. Otherwise Claude Sonnet with
+    tools off, the facts fenced, writes Summary / Done this week / In progress / Next / Needs from you, client-facing, no
+    repository names, paths or anything private; a draft that contains a key-looking string is refused. Drafts are private
+    repository text: data/client-pulse.json on that machine only (12 per client), never the vault (rule 44). Edit, Copy,
+    or Email it (`sendAsOwner`, Markdown bold stripped) to the client's saved recipients: always the owner's press. Held
+    by the fleet pause. Module "clientpulse", page /pulse.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

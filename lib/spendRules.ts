@@ -1,0 +1,220 @@
+/**
+ * Rule 145: the subscriptions & spend agent's pure half (no imports; scripts/test-spend.mjs). Amounts read from what the
+ * email classifier wrote, payments grouped by merchant, recurring ones found from their dates, months added up, and the
+ * things worth a word: a renewal soon, a price that went up, a subscription that only ever sends receipts.
+ */
+
+export interface PaymentIn {
+  id: string;
+  at: number;
+  merchant: string;
+  domain: string;
+  amount?: string;
+  recurring?: boolean;
+  subject: string;
+}
+export interface DueIn {
+  id: string;
+  at: number;
+  text: string;
+  amount?: string;
+  by?: string;
+  from: string;
+  status: string;
+}
+
+export interface Money {
+  value: number;
+  currency: string;
+}
+
+const SIGNS: Record<string, string> = { $: "USD", "US$": "USD", "£": "GBP", "€": "EUR", "¥": "JPY", "₹": "INR", "C$": "CAD", "CA$": "CAD", "A$": "AUD", "AU$": "AUD", "R$": "BRL", "₦": "NGN", "₩": "KRW" };
+const CODES = /\b(USD|GBP|EUR|CAD|AUD|JPY|INR|NGN|BRL|CHF|SEK|NOK|DKK|NZD|ZAR|MXN|KRW|SGD|HKD)\b/i;
+
+/** "$12.99", "£5", "USD 1,200.00", "12,50 €", "€1.234,56" → { value, currency }; null when there is no number. */
+export function parseAmount(s?: string): Money | null {
+  if (!s) return null;
+  const t = s.replace(/\s+/g, " ").trim();
+  const num = /-?\d[\d.,' ]*\d|\d/.exec(t)?.[0];
+  if (!num) return null;
+  let n = num.replace(/[' ]/g, "");
+  const lastDot = n.lastIndexOf("."), lastComma = n.lastIndexOf(",");
+  if (lastComma > lastDot) {
+    // "1.234,56" or "12,50": the comma is the decimal mark when 1-2 digits follow it
+    n = /,\d{1,2}$/.test(n) ? n.replace(/\./g, "").replace(",", ".") : n.replace(/,/g, "");
+  } else n = n.replace(/,/g, "");
+  const value = Math.abs(Number(n));
+  if (!Number.isFinite(value)) return null;
+  let currency = CODES.exec(t)?.[1]?.toUpperCase();
+  if (!currency) for (const [sign, code] of Object.entries(SIGNS).sort((a, b) => b[0].length - a[0].length)) if (t.includes(sign)) {
+    currency = code;
+    break;
+  }
+  return { value: Math.round(value * 100) / 100, currency: currency ?? "USD" };
+}
+
+/** One name per merchant: "Netflix, Inc." / "netflix.com" / "NETFLIX" → "netflix". */
+export function merchantKey(merchant: string, domain = ""): string {
+  const fromDomain = domain
+    .toLowerCase()
+    .replace(/^(mail|email|e|info|billing|noreply|no-reply|accounts?|payments?|receipts?|news|notify|notifications?)\./, "")
+    .split(".")
+    .slice(-2, -1)[0];
+  const m = merchant
+    .toLowerCase()
+    .replace(/\b(inc|llc|ltd|limited|corp|corporation|co|gmbh|plc|sa|bv|pty)\b\.?/g, "")
+    .replace(/\.(com|net|org|io|co|ai|app)\b/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+  // a payment processor's name says nothing about what was bought: use the sender's domain
+  if (!m || /^(paypal|stripe|square|apple|google|google payments|app store)$/.test(m)) return fromDomain || m || "unknown";
+  return m.split(" ").slice(0, 3).join(" ");
+}
+
+export interface Subscription {
+  key: string;
+  name: string;
+  domain: string;
+  cadence: "weekly" | "monthly" | "quarterly" | "yearly" | "unknown";
+  /** the latest amount */
+  amount?: Money;
+  /** what it costs a month (yearly / 12 …), in its own currency */
+  monthly?: number;
+  count: number;
+  first: number;
+  last: number;
+  /** when the next charge is expected */
+  next?: number;
+  /** the latest amount is higher than the one before */
+  priceUp?: { from: number; to: number };
+  payments: { at: number; amount?: Money; subject: string }[];
+}
+
+const DAY = 86_400_000;
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : 0;
+};
+const CADENCE_DAYS = { weekly: 7, monthly: 30.44, quarterly: 91.3, yearly: 365.25, unknown: 0 };
+export function cadenceOf(gapsDays: number[]): Subscription["cadence"] {
+  if (!gapsDays.length) return "unknown";
+  const g = median(gapsDays);
+  const c: Subscription["cadence"] = g >= 5 && g <= 9 ? "weekly" : g >= 25 && g <= 35 ? "monthly" : g >= 80 && g <= 100 ? "quarterly" : g >= 340 && g <= 390 ? "yearly" : "unknown";
+  if (c === "unknown") return c;
+  // a steady rhythm: at least two thirds of the gaps near it (a missed month counts as two)
+  const step = CADENCE_DAYS[c];
+  const near = gapsDays.filter((x) => {
+    const k = Math.max(1, Math.round(x / step));
+    return k <= 2 && Math.abs(x - k * step) <= step * 0.3;
+  }).length;
+  return near * 3 >= gapsDays.length * 2 ? c : "unknown";
+}
+const PER_MONTH = { weekly: 52 / 12, monthly: 1, quarterly: 1 / 3, yearly: 1 / 12, unknown: 0 };
+
+/**
+ * Recurring payments: a merchant paid at a steady rhythm (2+ times), or once when the classifier said it renews
+ * (then the rhythm is a guess from the wording: "annual" / "year" → yearly, else monthly).
+ */
+export function findSubscriptions(payments: PaymentIn[]): Subscription[] {
+  const groups = new Map<string, PaymentIn[]>();
+  for (const p of payments) {
+    const k = merchantKey(p.merchant, p.domain);
+    groups.set(k, [...(groups.get(k) ?? []), p]);
+  }
+  const out: Subscription[] = [];
+  for (const [key, list0] of groups) {
+    // one payment per day per merchant (a receipt and its invoice are one charge)
+    const list = list0.sort((a, b) => a.at - b.at).filter((p, i, a) => i === 0 || p.at - a[i - 1].at > DAY * 0.9);
+    const gaps = list.slice(1).map((p, i) => (p.at - list[i].at) / DAY);
+    let cadence = cadenceOf(gaps);
+    const said = list.some((p) => p.recurring);
+    if (cadence === "unknown") {
+      if (!said) continue;
+      cadence = list.some((p) => /annual|year|yearly|12[- ]month/i.test(p.subject)) ? "yearly" : list.length === 1 || gaps.every((g) => g > 20) ? "monthly" : "unknown";
+      if (cadence === "unknown") continue;
+    }
+    const amounts = list.map((p) => parseAmount(p.amount));
+    const lastAmt = [...amounts].reverse().find(Boolean) ?? undefined;
+    const prevAmt = amounts.slice(0, -1).reverse().find((a) => a && lastAmt && a.currency === lastAmt.currency);
+    const last = list[list.length - 1];
+    out.push({
+      key,
+      name: last.merchant || key,
+      domain: last.domain,
+      cadence,
+      amount: lastAmt,
+      monthly: lastAmt ? Math.round(lastAmt.value * PER_MONTH[cadence] * 100) / 100 : undefined,
+      count: list.length,
+      first: list[0].at,
+      last: last.at,
+      next: Math.round(last.at + CADENCE_DAYS[cadence] * DAY),
+      priceUp: prevAmt && lastAmt && lastAmt.value > prevAmt.value * 1.02 ? { from: prevAmt.value, to: lastAmt.value } : undefined,
+      payments: list.slice(-24).map((p, i, a) => ({ at: p.at, amount: amounts[amounts.length - a.length + i] ?? undefined, subject: p.subject })),
+    });
+  }
+  return out.sort((a, b) => (b.monthly ?? 0) - (a.monthly ?? 0));
+}
+
+/** Spending per month (YYYY-MM) per currency, newest first, `months` of them. */
+export function monthlyTotals(payments: PaymentIn[], months = 12, now = Date.now()): { month: string; totals: Record<string, number>; count: number }[] {
+  const d = new Date(now);
+  const keys: string[] = [];
+  for (let i = 0; i < months; i++) {
+    const m = new Date(d.getFullYear(), d.getMonth() - i, 1);
+    keys.push(`${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, "0")}`);
+  }
+  const rows = new Map(keys.map((k) => [k, { month: k, totals: {} as Record<string, number>, count: 0 }]));
+  const seen = new Set<string>();
+  for (const p of payments) {
+    const dt = new Date(p.at);
+    const k = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
+    const row = rows.get(k);
+    const a = parseAmount(p.amount);
+    if (!row || !a) continue;
+    // the same charge reported twice (receipt + invoice, same day, same amount)
+    const dup = `${merchantKey(p.merchant, p.domain)}|${dt.toDateString()}|${a.value}`;
+    if (seen.has(dup)) continue;
+    seen.add(dup);
+    row.totals[a.currency] = Math.round(((row.totals[a.currency] ?? 0) + a.value) * 100) / 100;
+    row.count++;
+  }
+  return keys.map((k) => rows.get(k)!);
+}
+
+export interface Flag {
+  key: string;
+  kind: "renews-soon" | "price-up" | "only-receipts" | "due";
+  text: string;
+  sub?: string;
+  at?: number;
+}
+
+/**
+ * What to tell the owner. `marks` are the owner's own answers per subscription ("keep" silences "only receipts",
+ * "cancel" is their note to cancel it). `domains` says when mail other than receipts last came from each sender.
+ */
+export function flagsFor(subs: Subscription[], dues: DueIn[], domains: Record<string, { paid?: number; other?: number }>, marks: Record<string, "keep" | "cancel">, now = Date.now()): Flag[] {
+  const out: Flag[] = [];
+  const money = (s: Subscription) => (s.amount ? `${s.amount.currency} ${s.amount.value.toFixed(2)}` : "");
+  for (const s of subs) {
+    if (s.next && s.next > now - 3 * DAY && s.next - now < (s.cadence === "yearly" ? 21 : 4) * DAY && s.next - now > -3 * DAY)
+      out.push({ key: `renew:${s.key}:${new Date(s.next).toISOString().slice(0, 10)}`, kind: "renews-soon", sub: s.key, at: s.next, text: `${s.name} renews about ${new Date(s.next).toDateString()}${money(s) ? ` (${money(s)})` : ""}${marks[s.key] === "cancel" ? ": you marked it to cancel" : ""}.` });
+    if (s.priceUp) out.push({ key: `price:${s.key}:${s.priceUp.to}`, kind: "price-up", sub: s.key, text: `${s.name} went up from ${s.priceUp.from.toFixed(2)} to ${s.priceUp.to.toFixed(2)}${s.amount ? ` ${s.amount.currency}` : ""}.` });
+    const other = domains[s.domain]?.other ?? 0;
+    if (marks[s.key] !== "keep" && s.count >= 2 && now - s.last < 60 * DAY && now - other > 90 * DAY)
+      out.push({ key: `quiet:${s.key}`, kind: "only-receipts", sub: s.key, text: `${s.name}: only receipts from them for 90+ days. Still using it?` });
+  }
+  for (const d of dues) {
+    if (d.status !== "open" || !d.by) continue;
+    const by = Date.parse(d.by);
+    if (Number.isFinite(by) && by - now < 7 * DAY && by - now > -2 * DAY) out.push({ key: `due:${d.id}`, kind: "due", at: by, text: `${d.text}${d.amount ? ` (${d.amount})` : ""} is due ${new Date(by).toDateString()}.` });
+  }
+  return out;
+}
+
+/** Monthly cost of the subscriptions, per currency. */
+export function subscriptionTotals(subs: Subscription[], marks: Record<string, "keep" | "cancel"> = {}): Record<string, number> {
+  const t: Record<string, number> = {};
+  for (const s of subs) if (s.amount && s.monthly) t[s.amount.currency] = Math.round(((t[s.amount.currency] ?? 0) + (marks[s.key] === "cancel" ? 0 : s.monthly)) * 100) / 100;
+  return t;
+}

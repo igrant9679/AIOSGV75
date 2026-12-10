@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "10 December 2026",
-  version: "4.49",
+  version: "4.50",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Four more agents: site health, meeting prep, spend and client pulse (10 Dec)",
+    intro: "You asked for every agent on my list except the tender and RFP finder. All four are built and run on Legion7 with the email agent and the watcher, so they keep going when this machine is off. Each is a module you can switch off in Modules.",
+    items: [
+      { name: "Site health (Site health in the menu)", date: "10 Dec", what: "meyousocial.com and lsi-media.com are checked every day, and you can add any other site. Daedalus reads up to 40 pages of each, the way a visitor's browser would, and finds pages that are down or slow (over 3 seconds), broken links and pictures, insecure content on secure pages, how many days the security certificate has left, the WordPress and plugin versions against what is newest, and whether each form's address answers. It never submits a form, because a real submission would send you mail. A new serious problem is a phone notification and a Telegram message, once. Each site shows its problems by how serious they are and the page they are on, and what is new or fixed since the last check. **Check now** reads a site straight away." },
+      { name: "Meeting prep (Meetings in the menu)", date: "10 Dec", what: "An hour before a meeting with someone else (you can change the time), a brief arrives on your phone and Telegram. It covers who they are, why the meeting is happening, where things stand, open items, a suggested agenda and questions to ask. It is written from what Daedalus already knows: the email agent's notes on those people, past session notes and chats, and Work items for that client. It names where each fact came from and never makes up history. After the meeting, type what was agreed and a follow-up email is drafted from your notes only. Anything you didn't note is left as a [placeholder], and Send won't go until you fill it in. Only your Send sends it, from your own mailbox. Calendars come from Microsoft mailboxes connected in Email, or from a Google, Outlook.com or iCloud calendar's secret address (see Waiting on you)." },
+      { name: "Subscriptions & spend (Spend in the menu)", date: "10 Dec", what: "Built from the receipts, invoices and bills the email agent finds. It shows every charge that repeats, how often, what it costs a month, and when the next charge should come. It also shows monthly totals for the last year, separate per currency, and recent payments. It tells you once, by phone and Telegram: a few days before a renewal (three weeks for yearly ones), when a price goes up, when a bill is due within a week, and when a subscription has sent nothing but receipts for three months (\"still using it?\"). On the 1st you get last month's total. **Keep** and **To cancel** are your own notes. Nothing is ever paid or cancelled for you. Your AI plans from Connections are listed too. **Look back 12 months** fills in the history from a year of mail. It reads only messages that look like money and moves nothing." },
+      { name: "Client pulse (Client pulse in the menu)", date: "10 Dec", what: "Every Friday at 16:00 (you can change the day and hour), a status update is drafted for each client: LSI Media, CommunityForce, MeYouSocial and any you add. It is written from that week's facts: work in the client's repositories on GitHub, Work tasks and LevelUp hand-offs filed under the client, and notes of the sessions that worked on it. The draft has a summary, what was done, what is in progress, what's next, and anything you need from them. It describes outcomes, not code, and uses only those facts. A week with nothing to report gets a short note instead of a draft. You can edit it, copy it, or email it from your own mail account to the people saved for that client. Nothing is sent by itself. The drafts quote private repositories, so they stay on Legion7 and never go to the vault." },
+    ],
+  },
   {
     title: "New agents: email and website watcher (10 Dec)",
     intro: "You asked for an email agent over all your mailboxes, a watcher for pages such as auction and bidding sites, and an agent for MeYouSocial. The first two are built. The MeYouSocial agent waits for the MCP you said you would make. All of them start the way you chose, and you can change that later.",
@@ -344,6 +354,10 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Meeting prep: add your calendars", status: "to do", why: "Briefs need a calendar. Microsoft mailboxes bring theirs; Google, Outlook.com and iCloud calendars are added by their secret address.", how: "Google Calendar: Settings → your calendar → Integrate calendar → Secret address in iCal format. Outlook.com: Settings → Calendar → Shared calendars → Publish a calendar → the ICS link. iCloud: share the calendar as a Public Calendar and copy its link. Then Meetings → Calendars & settings → paste it, at one of your own machines (not through the web front). The address works like a password and is kept only on Legion7." },
+  { item: "Meeting prep: Microsoft mailboxes need their calendar permission", status: "to do", why: "The Microsoft sign-in now also asks to read the calendar. A mailbox signed in before this needs signing in again once.", how: "Only if a Microsoft mailbox was connected before 10 Dec: Email → Mailboxes & settings → Sign in again on that mailbox. Meetings says so if it is needed." },
+  { item: "Spend: look back 12 months", status: "optional", why: "Spend starts from the receipts the email agent sees from now on. A look-back fills in the past year so subscriptions and totals show at once.", how: "After a mailbox is connected: Spend → Look back 12 months. It reads only mail that looks like money and moves nothing." },
+  { item: "Client pulse: who gets each client's update", status: "optional", why: "Email it needs a recipient. Without one you can still copy the draft.", how: "Client pulse → Clients & settings → type each client's contacts (comma-separated). Untick clients you don't want drafts for." },
   { item: "Add Daedalus as a connector in Claude (for Duet)", status: "to do", why: "So you can talk to Daedalus from Claude and Claude Duet.", how: "Claude → Settings → Connectors → Add custom connector. Name: Daedalus. Address: your web front's address followed by /mcp (Fleet → Web front shows it). Then Connect, sign in with your passkey, and press Allow. Do it once; Duet and Claude's other apps on the same account carry it over." },
   { item: "Email: make Gmail and Apple app passwords", status: "to do", why: "Google and Apple don't let apps sign in with your normal password.", how: "Gmail: myaccount.google.com → Security → 2-Step Verification on → App passwords → make one called Daedalus. Apple: account.apple.com → Sign-In and Security → App-Specific Passwords. Then Email → Mailboxes & settings → + Gmail / + Apple, at one of your machines (not through the web front)." },
   { item: "Email: register the free Microsoft app (once)", status: "to do", why: "Microsoft refuses passwords from apps, so your Outlook, Hotmail and Office 365 mailboxes sign in through your own free app registration.", how: "entra.microsoft.com → App registrations → New registration: name Daedalus Mail, supported accounts \"Accounts in any organizational directory and personal Microsoft accounts\", no redirect URI. Then Authentication → Allow public client flows: Yes → Save. Copy the Application (client) ID into Email → + Microsoft, then Sign in to each mailbox. A work Office 365 tenant may need its administrator to allow the app." },
@@ -401,6 +415,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "10 Dec 2026", change: "4.50: four new agents: site health, meeting prep, subscriptions & spend, and client pulse (rules 143-146)." },
   { date: "10 Dec 2026", change: "4.49: Claude connector on the web front, so Claude and Claude Duet can talk to Daedalus (rule 142)." },
   { date: "10 Dec 2026", change: "4.48: the email agent (rule 141) and the website watcher (rule 140)." },
   { date: "10 Dec 2026", change: "4.47: new Claude Code sessions are told what earlier sessions on every machine did in their project (rule 139), so claude-mem isn't needed; a project with task copies can't be removed; bottom cards sit above the phone tab bar." },

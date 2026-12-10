@@ -7,7 +7,8 @@
 
 const LOGIN = "https://login.microsoftonline.com/common/oauth2/v2.0";
 const GRAPH = "https://graph.microsoft.com/v1.0";
-export const GRAPH_SCOPES = "offline_access openid email User.Read Mail.ReadWrite Mail.Send";
+// Calendars.Read: meeting prep (rule 144) reads the same mailboxes' calendars
+export const GRAPH_SCOPES = "offline_access openid email User.Read Mail.ReadWrite Mail.Send Calendars.Read";
 
 export interface DeviceStart {
   device_code: string;
@@ -129,6 +130,32 @@ export async function moveTo(token: string, id: string, destinationId: string): 
 /** "deleteditems" is the mailbox's own Deleted Items: recoverable, never a permanent delete. */
 export const trash = (token: string, id: string) => moveTo(token, id, "deleteditems");
 
+export interface GraphEvent {
+  id: string;
+  subject?: string;
+  start?: { dateTime: string; timeZone: string };
+  end?: { dateTime: string; timeZone: string };
+  isAllDay?: boolean;
+  isCancelled?: boolean;
+  location?: { displayName?: string };
+  bodyPreview?: string;
+  organizer?: { emailAddress?: { name?: string; address?: string } };
+  attendees?: { emailAddress?: { name?: string; address?: string } }[];
+  onlineMeeting?: { joinUrl?: string } | null;
+}
+/** The calendar's events between two times (recurring ones expanded by Microsoft), times in UTC. */
+export async function calendarView(token: string, from: number, to: number): Promise<GraphEvent[]> {
+  const sel = "id,subject,start,end,isAllDay,isCancelled,location,bodyPreview,organizer,attendees,onlineMeeting";
+  let url: string | undefined = `/me/calendarView?startDateTime=${new Date(from).toISOString()}&endDateTime=${new Date(to).toISOString()}&$select=${sel}&$top=100`;
+  const out: GraphEvent[] = [];
+  while (url && out.length < 300) {
+    const j: { value?: GraphEvent[]; "@odata.nextLink"?: string } = await g(token, url, { headers: { Prefer: 'outlook.timezone="UTC"' } });
+    out.push(...(j.value ?? []));
+    url = j["@odata.nextLink"];
+  }
+  return out;
+}
+
 export async function sendGraphMail(token: string, m: { to: string; subject: string; text: string }): Promise<void> {
-  await g(token, "/me/sendMail", { method: "POST", body: JSON.stringify({ message: { subject: m.subject, body: { contentType: "Text", content: m.text }, toRecipients: [{ emailAddress: { address: m.to } }] }, saveToSentItems: true }) });
+  await g(token, "/me/sendMail", { method: "POST", body: JSON.stringify({ message: { subject: m.subject, body: { contentType: "Text", content: m.text }, toRecipients: m.to.split(",").map((x) => x.trim()).filter(Boolean).map((address) => ({ emailAddress: { address } })) }, saveToSentItems: true }) });
 }

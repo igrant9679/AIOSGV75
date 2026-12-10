@@ -62,7 +62,8 @@ export async function smtpSend(o: { host: string; port: number; user: string; pa
     const plain = Buffer.from(`\0${o.user}\0${o.pass}`).toString("base64");
     await send(`AUTH PLAIN ${plain}`, /^235/, "The mail server refused the sign-in (check the app password)");
     await send(`MAIL FROM:<${o.from}>`, /^250/, "MAIL FROM");
-    await send(`RCPT TO:<${o.to}>`, /^25[01]/, "The recipient was refused");
+    // several recipients: "a@x.com, b@y.com"
+    for (const to of o.to.split(",").map((x) => x.trim()).filter(Boolean)) await send(`RCPT TO:<${to}>`, /^25[01]/, `The recipient ${to} was refused`);
     await send("DATA", /^354/, "DATA");
     const enc = (s: string) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s).toString("base64")}?=`);
     const body = Buffer.from(o.text.replace(/\r?\n/g, "\r\n")).toString("base64").replace(/.{76}/g, "$&\r\n");
