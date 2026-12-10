@@ -21,6 +21,8 @@ const PAST = /\b(what (did|have) (we|i|you) (do|done|work(ed)? on|fix(ed)?|chang
 const SESSIONS = /\b(?:(?:latest|recent|last|past|active|previous|open|all(?: of)?(?: the| my)?|my|our)\s+(?:[\w-]+\s+){0,3}(?:sessions|chats|conversations|session notes)|(?:sessions|chats|conversations)\s+(?:from|in|within|over|during|of)\s+(?:the\s+)?(?:last|past|previous|this)\b|(?:across|in|from)\s+(?:all\s+)?(?:my|our|the)\s+(?:sessions|chats|conversations))\b/i;
 /** whether the owner was told something: answered from the notifications log (rule 113), which only Fleet reads */
 const NOTIFIED = /\b(?:(?:did|have|has|was|were)\s+(?:i|you|we|daedalus|it|they)\s+(?:been\s+|ever\s+)?(?:get|got|receive\w*|send|sent|told|notified|alerted|messaged)\b.*\b(?:alerts?|notifications?|notified|telegram|phone|push)|(?:alerts?|notifications?|telegram messages?)\s+(?:that\s+)?(?:were\s+|was\s+)?(?:sent|went out|reach\w*|arrive\w*|deliver\w*)|notifications?\s+log|why\s+(?:didn'?t|did not|haven'?t|have not)\s+i\s+(?:get|got|receive\w*|been told|been notified)|(?:alert|notification|telegram)\b.*\breach(?:ed)?\s+(?:my|the)\s+(?:phone|telegram))/i;
+/** questions for the owner's standing agents (rule 149): that agent answers from its records, through Fleet */
+const AGENTS = /\b(?:(?:email|mail|watcher|site ?health|meeting(?: prep)?|spend(?:ing)?|subscriptions?|client ?pulse) agent|(?:my|our)\s+(?:new\s+|unread\s+|recent\s+|watched\s+)?(?:emails?|mail|inbox|mailbox(?:es)?|subscriptions?|bills?|receipts?|invoices?|meetings?|calendar|spend(?:ing)?|websites?|sites?|watch(?:es|ed pages)?|pages|client updates?)\b|renew(?:s|al|als|ing)?\b|how much (?:did|have|do) (?:i|we) (?:spend|spent|pay|paid)|broken links?|site health|(?:lsi-media|meyousocial)\.com|next meeting|meeting (?:brief|follow-?up)|client (?:update|pulse)|(?:what'?s|what is|anything) due\b|price (?:went up|increase))/i;
 const DO =/^(please\s+)?(fix|build|implement|refactor|create|write|add|update|debug|test|review|rename|migrate|install|run|deploy|clean up|investigate|find out why|look into|audit|scaffold|generate)\b/i;
 const CODE = /\b(repo(sitory)?|code(base)?|files?|folders?|bugs?|functions?|components?|pages?|scripts?|projects?|branch(es)?|commits?|tests?|builds?|api|endpoint|database|css|typescript|python|package|dependenc\w+|readme|pull request|pr)\b/i;
 
@@ -44,6 +46,7 @@ export function hubRoute(text: string, ctx: { targets?: Targets | null; namesMac
   if (PAST.test(t)) return { route: "fleet", why: "it is about past sessions (their notes)" };
   if (SESSIONS.test(t)) return { route: "fleet", why: "it draws on your sessions across the fleet (their notes)" };
   if (DO.test(t) && CODE.test(t)) return { route: "agent", why: "it asks for work on code or files" };
+  if (AGENTS.test(t)) return { route: "fleet", why: "it is for one of your standing agents (their records)" };
   if (NOTIFIED.test(t)) return { route: "fleet", why: "it asks what you were told (the notifications log)" };
   if (FLEET.test(t) || ctx.namesMachine) return { route: "fleet", why: "it is about your fleet or its work" };
   if (DO.test(t) && t.length > 160) return { route: "agent", why: "it is a longer job" };

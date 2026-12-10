@@ -2175,6 +2175,15 @@ pm: it works in Claude Code's
     and **Open**: the agent's own page, kept for settings and detail with a "← All agents" link. The four new agents' menu
     entries were removed, and Email's and Watcher's too at the owner's word the same evening; the pages, the palette entries and the modules stay.
     The owner's own agents (rule 50) follow under **Agents you made**.
+149. **The standing agents answer from anywhere, through the one door.** Ask is a READ: GET /api/builtin-agents?ask=<mail|watch|
+    sites|meetings|spend|pulse>&q=<question> → { agent, answer } (`askAgent`, lib/builtinAgents.ts: the card's Ask, the same
+    prompt, plus the agent's "not set up yet" line so an empty answer says why). Because it is a GET, commandFleet (rule 47) can
+    use it without a confirm card, so the Hub's Fleet, Talos on Telegram, JARVIS and Claude through the connector (rule 142) all
+    reach it; commandFleet's hint list (lib/talos.ts) says which agent takes which topic. The Hub's Auto sends such questions to
+    Fleet (`AGENTS` in lib/hubRoute.ts, scripts/test-hub.mjs: "what renews this month?", "any problems on lsi-media.com?",
+    "when is my next meeting?", "what did the email agent do today?"), after code work ("fix the broken links in the levelup
+    repo" stays Agent). A forwarded ask waits 100 s for the agents' home (`homeGet` timeout), not the usual 30: it is a model
+    call. Owner-only like every agent read (`agentRoute`); nothing an agent answers is acted on.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

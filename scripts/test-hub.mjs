@@ -52,6 +52,17 @@ const cases = [
   ["Did we ever discuss pricing for Velocity?", "fleet"],
   ["Find where I talked about OmniVoice licensing", "fleet"],
   ["What did Claude recommend for the OneDrive path issue in my chats?", "fleet"],
+  // the standing agents (rule 149)
+  ["What renews this month?", "fleet"],
+  ["How much did I spend on software in November?", "fleet"],
+  ["Any problems on lsi-media.com?", "fleet"],
+  ["What's on my calendar tomorrow?", "fleet"],
+  ["When is my next meeting?", "fleet"],
+  ["What did the email agent do today?", "fleet"],
+  ["Has anything changed on my watched pages?", "fleet"],
+  ["What's due this week?", "fleet"],
+  ["How do I write a good email to a client?", "chat"],
+  ["Fix the broken links in the levelup repo", "agent"],
 ];
 let n = 0;
 for (const [text, want] of cases) {

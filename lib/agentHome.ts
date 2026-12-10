@@ -25,9 +25,9 @@ export function homeError(e: unknown, home: { label: string }, what: string): st
   return /^(HTTP )?404\b/.test(m) || /<!DOCTYPE/i.test(m) ? `${home.label} doesn't have ${what} yet (it runs an older version of Daedalus): update it in Fleet → Versions.` : m.slice(0, 400);
 }
 
-export async function homeGet(home: AgentHome, apiPath: string): Promise<Record<string, unknown>> {
+export async function homeGet(home: AgentHome, apiPath: string, timeoutMs = 30_000): Promise<Record<string, unknown>> {
   const { peerFetch } = await import("./peer");
-  return (await peerFetch(home.host, `/peer/talos-get?path=${encodeURIComponent(apiPath)}`, { timeoutMs: 30_000, force: true, lanOnly: true })) as Record<string, unknown>;
+  return (await peerFetch(home.host, `/peer/talos-get?path=${encodeURIComponent(apiPath)}`, { timeoutMs, force: true, lanOnly: true })) as Record<string, unknown>;
 }
 
 export async function homePost(home: AgentHome, apiPath: string, body: unknown, summary: string): Promise<unknown> {
@@ -58,7 +58,7 @@ export function agentRoute(o: { api: string; what: string; get: (q: URLSearchPar
       try {
         if (!q.get("local") && !home.isThis) {
           q.set("local", "1");
-          const r = await homeGet(home, `${o.api}?${q}`);
+          const r = await homeGet(home, `${o.api}?${q}`, q.get("ask") ? 100_000 : 30_000); // an agent's answer (rule 149) is a model call
           if (typeof r?.error === "string") return fail(new Error(r.error), home);
           return Response.json({ ...r, home });
         }
