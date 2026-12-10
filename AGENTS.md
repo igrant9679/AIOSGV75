@@ -2173,7 +2173,7 @@ pm: it works in Claude Code's
     themselves), **Ask** (a question answered from that agent's own records only: Claude Sonnet with no tools, records fenced,
     cut at 60,000 characters and the cut said to be Daedalus's, rule 18; it can't change anything and says which button does)
     and **Open**: the agent's own page, kept for settings and detail with a "← All agents" link. The four new agents' menu
-    entries were removed (Email and Watcher keep theirs for now); the pages, the palette entries and the modules stay.
+    entries were removed, and Email's and Watcher's too at the owner's word the same evening; the pages, the palette entries and the modules stay.
     The owner's own agents (rule 50) follow under **Agents you made**.
 
 
