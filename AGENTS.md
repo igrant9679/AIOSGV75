@@ -2075,7 +2075,25 @@ pm: it works in Claude Code's
     moved to Trash. lib/mailSend.ts (`sendAsOwner`) is how the website watcher's drafts are sent. LevelUp task
     creation waits for the owner's LevelUp MCP (FollowUp.levelup is reserved for it).
 
-## Dev cycle (production server auto-starts at login)
+142. **Claude talks to Daedalus through a connector on the web front; it can ask and propose, never confirm.** The owner
+    asked (2026-12-10) to speak to Daedalus from Claude Duet. front/connector.mjs (tests: scripts/test-connector.mjs, for
+    real) makes the web front a remote MCP server at <front>/mcp (Streamable HTTP, JSON answers) with OAuth 2.1 for
+    Claude's custom connectors: discovery (/.well-known/oauth-protected-resource, -authorization-server), dynamic client
+    registration, authorization code + PKCE S256, refresh. The front stays STATELESS (rule 55): client ids, codes and
+    tokens are signed with SESSION_SECRET, not stored (only codes already used and sign-ins in progress are kept in memory).
+    Only Claude's own callbacks (https claude.ai / claude.com) and loopback (Claude Code) can register (`redirectOk`). The
+    consent page is the owner's alone (never an assistant's sign-in, rule 84) and needs a passkey used in the last 10
+    minutes (`RECENT_AUTH_MS`; the login page's #again=1). Two tools: `ask_daedalus` (POST /api/talos {op:"command"},
+    the same door as JARVIS and the Hub: an answer, or ONE confirm card that waits for the owner's Yes in the Inbox, Board or
+    phone) and `daedalus_status` (GET /api/inbox). The front sends connector requests (frame `connector: true`) only to a
+    machine whose hello says `connector: 1` (rule 25), and THE MACHINE checks them again (`connectorAllows`,
+    lib/webFrontRules.ts: GET /api/inbox, GET /api/board, POST /api/talos op "command" with no card id; anything else,
+    above all op "confirm", is refused), logs them as from "Claude (connector…)" and refuses them when switched off there
+    (Fleet → Web front, `connectorOff`). Revocation: each machine reports `connectorEpoch`; tokens carry the highest
+    epoch at issue and die when any machine's **Sign Claude out** raises it (within its 20 s status beat). Managed
+    networks never get connector requests. The local stdio MCP server in claude-mods (rule 58) stays for the Claude app
+    on the machines themselves.
+
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"
   Scheduled Task (`conhost --headless` → `watchdog.ps1` → `server.cmd` →

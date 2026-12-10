@@ -2,7 +2,7 @@ import crypto from "crypto";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
-import { describeRequest, frontAllows, SETUP_ALPHABET, type FrontMode } from "./webFrontRules";
+import { connectorAllows, describeRequest, frontAllows, SETUP_ALPHABET, type FrontMode } from "./webFrontRules";
 import { PERSON_ID_RE, roleAllows, type Actor } from "./peopleRules";
 import { readPeople } from "./people";
 import { envIdOfKey } from "./environmentsRules";
@@ -34,13 +34,13 @@ const FILE = path.join(DATA, "web-front.json");
 const STATE = path.join(DATA, "web-front-state.json");
 
 export interface Passkey { id: string; publicKey: string; counter: number; transports?: string[]; name?: string; addedAt: number; /** the person it belongs to (rule 84); unset = the owner's */ person?: string }
-export interface FrontConfig { url?: string; key?: string; mode: FrontMode; passkeys: Passkey[]; setup?: { hash: string; exp: number; /** the person the code is for; unset = the owner */ person?: string }; /** passkeys removed by the owner: told to the front and, through it, to the other machines */ revoked?: string[]; /** disconnected on purpose: the primary machine doesn't reconnect it (rule 75) */ optOut?: boolean }
+export interface FrontConfig { url?: string; key?: string; mode: FrontMode; passkeys: Passkey[]; setup?: { hash: string; exp: number; /** the person the code is for; unset = the owner */ person?: string }; /** passkeys removed by the owner: told to the front and, through it, to the other machines */ revoked?: string[]; /** disconnected on purpose: the primary machine doesn't reconnect it (rule 75) */ optOut?: boolean; /** rule 142: the Claude connector refused on this machine */ connectorOff?: boolean; /** rule 142: "Sign Claude out" count; tokens made before it are void */ connectorEpoch?: number }
 export interface FrontState { connected: boolean; at: number; note?: string; served?: number; lastRequestAt?: number }
 
 export async function readFront(): Promise<FrontConfig> {
   try {
     const j = JSON.parse(await fsp.readFile(FILE, "utf8"));
-    return { url: typeof j.url === "string" ? j.url : undefined, key: typeof j.key === "string" ? j.key : undefined, mode: j.mode === "view" || j.mode === "off" ? j.mode : "full", passkeys: Array.isArray(j.passkeys) ? j.passkeys : [], setup: j.setup, revoked: Array.isArray(j.revoked) ? j.revoked.filter((x: unknown) => typeof x === "string").slice(-50) : [], optOut: j.optOut === true || undefined };
+    return { url: typeof j.url === "string" ? j.url : undefined, key: typeof j.key === "string" ? j.key : undefined, mode: j.mode === "view" || j.mode === "off" ? j.mode : "full", passkeys: Array.isArray(j.passkeys) ? j.passkeys : [], setup: j.setup, revoked: Array.isArray(j.revoked) ? j.revoked.filter((x: unknown) => typeof x === "string").slice(-50) : [], optOut: j.optOut === true || undefined, connectorOff: j.connectorOff === true || undefined, connectorEpoch: Number.isInteger(j.connectorEpoch) && j.connectorEpoch >= 0 ? j.connectorEpoch : undefined };
   } catch {
     return { mode: "full", passkeys: [] };
   }
@@ -83,7 +83,21 @@ export async function connectFront(url: string, key: string): Promise<FrontConfi
 }
 export async function disconnectFront(): Promise<void> {
   const c = await readFront();
-  await writeFront({ mode: c.mode, passkeys: c.passkeys, revoked: c.revoked, optOut: true });
+  await writeFront({ mode: c.mode, passkeys: c.passkeys, revoked: c.revoked, optOut: true, connectorOff: c.connectorOff, connectorEpoch: c.connectorEpoch });
+}
+/** Rule 142: allow or refuse the Claude connector's requests on this machine. */
+export async function setConnector(on: boolean): Promise<FrontConfig> {
+  const c = await readFront();
+  const next = { ...c, connectorOff: on ? undefined : true };
+  await writeFront(next);
+  return next;
+}
+/** Rule 142: every Claude connection made so far stops working (within the 20 s this machine takes to tell the front). */
+export async function signOutConnector(): Promise<FrontConfig> {
+  const c = await readFront();
+  const next = { ...c, connectorEpoch: (c.connectorEpoch ?? 0) + 1 };
+  await writeFront(next);
+  return next;
 }
 export async function setFrontMode(mode: FrontMode): Promise<FrontConfig> {
   const c = await readFront();
@@ -172,7 +186,7 @@ async function hello(c: FrontConfig): Promise<Frame> {
   const managed = envIdOfKey(c.key);
   let envs: unknown = undefined;
   if (!managed) envs = await import("./environments").then((m) => m.envListForFront()).catch(() => []);
-  return { t: "hello", name: managed ? "" : name, network: managed ? "" : network, key: c.key, host: os.hostname(), label: cfg?.label || os.hostname(), master: await isMasterNow().catch(() => false), mode: c.mode, passkeys: managed ? [] : c.passkeys, revoked: managed ? [] : (c.revoked ?? []), envs, v: 2, ...(managed ? {} : { people: 1 }) };
+  return { t: "hello", name: managed ? "" : name, network: managed ? "" : network, key: c.key, host: os.hostname(), label: cfg?.label || os.hostname(), master: await isMasterNow().catch(() => false), mode: c.mode, passkeys: managed ? [] : c.passkeys, revoked: managed ? [] : (c.revoked ?? []), envs, v: 2, ...(managed ? {} : { people: 1, connector: c.connectorOff ? 0 : 1, connectorEpoch: c.connectorEpoch ?? 0 }) };
 }
 
 // ─── asking another environment (reports), over this machine's connection ───
@@ -429,12 +443,16 @@ async function relay(c: FrontConfig, m: Frame, send: (f: Frame) => void, live: M
       personDeny = roleAllows(who, method, rawPath, parsed);
     }
   }
-  const deny = personDeny ?? frontAllows(mode, method, rawPath, parsed);
+  // the Claude connector (rule 142): only asking and reading, whatever the front says, and only while allowed here
+  const viaConnector = m.connector === true;
+  if (viaConnector && named !== undefined) personDeny = "The Claude connector acts for the owner only.";
+  const connectorDeny = viaConnector ? (envIdOfKey(c.key) ? "The Claude connector works on your own network only." : (await readFront()).connectorOff ? "The Claude connector is switched off on this machine (Fleet → Web front)." : connectorAllows(method, rawPath, parsed)) : null;
+  const deny = personDeny ?? connectorDeny ?? frontAllows(mode, method, rawPath, parsed);
   const changing = method !== "GET" && method !== "HEAD";
   if (changing) {
     const { logRemote } = await import("./remoteLog");
     const env = envIdOfKey(c.key);
-    await logRemote({ id: `web-${id}`, dir: "in", host: os.hostname(), from: "web-front", fromLabel: env ? `Web front (network "${env}", managed from another network)` : who ? `Web front (${who.name})` : "Web front", kind: "web", what: describeRequest(method, rawPath, parsed), outcome: deny ? "refused" : "accepted", reason: deny ?? undefined });
+    await logRemote({ id: `web-${id}`, dir: "in", host: os.hostname(), from: "web-front", fromLabel: env ? `Web front (network "${env}", managed from another network)` : viaConnector ? "Claude (connector, through the web front)" : who ? `Web front (${who.name})` : "Web front", kind: "web", what: describeRequest(method, rawPath, parsed), outcome: deny ? "refused" : "accepted", reason: deny ?? undefined });
   }
   if (deny) return refuse(403, deny);
   const ctl = new AbortController();
@@ -442,7 +460,7 @@ async function relay(c: FrontConfig, m: Frame, send: (f: Frame) => void, live: M
   try {
     const target = new URL(rawPath, `http://127.0.0.1:${process.env.PORT || 3000}`);
     if (target.hostname !== "127.0.0.1") return refuse(400, "bad address");
-    const r = await fetch(target, { method, headers: { ...(ctype ? { "content-type": ctype } : {}), accept: typeof m.accept === "string" ? m.accept : "*/*", "x-mc-web-front": "1", ...(who ? { "x-mc-person": who.id } : {}), ...(typeof m.authAt === "number" && !who && !envIdOfKey(c.key) ? { "x-mc-front-auth-at": String(Math.floor(m.authAt)) } : {}) }, body: changing ? body : undefined, signal: ctl.signal });
+    const r = await fetch(target, { method, headers: { ...(ctype ? { "content-type": ctype } : {}), accept: typeof m.accept === "string" ? m.accept : "*/*", "x-mc-web-front": "1", ...(viaConnector ? { "x-mc-connector": "1", "x-mc-origin": "talos" } : {}), ...(who ? { "x-mc-person": who.id } : {}), ...(typeof m.authAt === "number" && !who && !envIdOfKey(c.key) ? { "x-mc-front-auth-at": String(Math.floor(m.authAt)) } : {}) }, body: changing ? body : undefined, signal: ctl.signal });
     const headers: Record<string, string> = {};
     for (const h of ["content-type", "cache-control", "content-disposition"]) {
       const v = r.headers.get(h);
@@ -491,5 +509,5 @@ export async function shareFront(): Promise<{ sent: string[]; failed: string[] }
 /** For the page: settings without the key. */
 export async function frontView() {
   const [c, s] = await Promise.all([readFront(), readFrontState()]);
-  return { url: c.url ?? null, hasKey: Boolean(c.key), environment: envIdOfKey(c.key), mode: c.mode, passkeys: c.passkeys.map((p) => ({ id: p.id, name: p.name ?? "Passkey", addedAt: p.addedAt, person: p.person })), setupPending: Boolean(c.setup && c.setup.exp > Date.now()), state: { ...s, connected: s.connected && Date.now() - s.at < 60_000 } };
+  return { url: c.url ?? null, hasKey: Boolean(c.key), environment: envIdOfKey(c.key), mode: c.mode, connector: { on: !c.connectorOff, epoch: c.connectorEpoch ?? 0 }, passkeys: c.passkeys.map((p) => ({ id: p.id, name: p.name ?? "Passkey", addedAt: p.addedAt, person: p.person })), setupPending: Boolean(c.setup && c.setup.exp > Date.now()), state: { ...s, connected: s.connected && Date.now() - s.at < 60_000 } };
 }

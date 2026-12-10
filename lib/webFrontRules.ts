@@ -62,6 +62,20 @@ export function frontAllows(mode: FrontMode, method: string, rawPath: string, bo
   return null;
 }
 
+/**
+ * Rule 142: what the Claude connector (front/connector.mjs) may ask, checked here whatever the front sends: what waits
+ * on the owner, and a request in plain words, which answers or makes a confirm card for the owner. Never a confirm.
+ */
+export function connectorAllows(method: string, rawPath: string, body?: unknown): string | null {
+  const clean = cleanPath(rawPath);
+  if (!clean) return "Not an address the Claude connector can use.";
+  const path = clean.split("?")[0];
+  const b = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+  if (method === "GET" && (path === "/api/inbox" || path === "/api/board")) return null;
+  if (method === "POST" && path === "/api/talos" && b.op === "command" && b.card === undefined && b.id === undefined) return null;
+  return "The Claude connector can only ask Daedalus and read what is waiting; changes are confirmed by the owner in Daedalus.";
+}
+
 /** One line for the log: what a changing request was. */
 export function describeRequest(method: string, rawPath: string, body?: unknown): string {
   const b = body && typeof body === "object" ? (body as Record<string, unknown>) : {};

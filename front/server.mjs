@@ -20,6 +20,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
+import { makeConnector } from "./connector.mjs";
 import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse } from "@simplewebauthn/server";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -227,7 +228,7 @@ wss.on("connection", (ws) => {
       const old = machines.get(key);
       if (old && old.ws !== ws) old.ws.close(4000, "replaced by a newer connection");
       const home = env === HOME;
-      me = { ws, key, env, hash, host: m.host.slice(0, 80), label: String(m.label || m.host).slice(0, 80), master: m.master === true, mode: m.mode === "view" ? "view" : "full", people: home && m.people === 1, passkeys: home && Array.isArray(m.passkeys) ? m.passkeys : [], envs: home && Array.isArray(m.envs) ? m.envs.slice(0, 50) : undefined, at: Date.now(), since: Date.now() };
+      me = { ws, key, env, hash, host: m.host.slice(0, 80), label: String(m.label || m.host).slice(0, 80), master: m.master === true, mode: m.mode === "view" ? "view" : "full", people: home && m.people === 1, passkeys: home && Array.isArray(m.passkeys) ? m.passkeys : [], envs: home && Array.isArray(m.envs) ? m.envs.slice(0, 50) : undefined, connector: home && m.connector === 1, cEpoch: home ? epochOf(m.connectorEpoch) : 0, at: Date.now(), since: Date.now() };
       machines.set(key, me);
       console.log(`[front] ${me.label} connected${home ? "" : ` (environment ${env})`}${me.master ? " (master)" : ""}`);
       if (!home) return;
@@ -281,6 +282,8 @@ wss.on("connection", (ws) => {
       if (me.env !== HOME) return;
       if (Array.isArray(m.passkeys)) me.passkeys = m.passkeys;
       if (Array.isArray(m.envs)) me.envs = m.envs.slice(0, 50);
+      if ("connectorEpoch" in m) me.cEpoch = epochOf(m.connectorEpoch);
+      if ("connector" in m) me.connector = m.connector === 1;
       noteName(m.name);
       if ("network" in m) noteNet(m.network);
       noteRevoked(m.revoked);
@@ -416,6 +419,42 @@ async function relay(req, res, url) {
   const person = sess?.person;
   m.ws.send(JSON.stringify({ t: "req", id, method: req.method, path: url.pathname + url.search, ctype: req.headers["content-type"] || "", accept: req.headers.accept || "", body: body && body.length ? body.toString("base64") : "", ...(person ? { person } : {}), ...(sess?.authAt ? { authAt: sess.authAt } : {}) }));
 }
+
+// ─── the Claude connector (rule 142, front/connector.mjs) ───
+const epochOf = (v) => (Number.isInteger(v) && v >= 0 && v < 1e9 ? v : 0);
+/** the highest "Sign Claude out" count the owner's connected machines report: tokens from before it are void */
+const connectorEpoch = () => Math.max(0, ...homeMachines().filter((m) => m.ws.readyState === 1).map((m) => m.cEpoch || 0));
+/** One request to the owner's machine for a connector tool, answered in one piece. Only a machine that says it checks
+ *  connector requests itself (`connector` in its hello) is used: an older one would treat it as the owner's own page. */
+function machineCall(method, path, bodyObj) {
+  const up = homeMachines().filter((m) => m.ws.readyState === 1 && m.connector && m.mode !== "off");
+  const m = up.find((x) => x.master) || up.sort((a, b) => a.since - b.since)[0];
+  if (!m) return Promise.reject(new Error(homeMachines().length ? "the machines connected right now run an older version of Daedalus, or have the Claude connector switched off" : "none of your machines is connected to the web front right now"));
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let status = 502;
+    let cap;
+    const res = { headersSent: false, writeHead(st) { status = st; this.headersSent = true; }, write(b) { chunks.push(Buffer.from(b)); }, end(b) { if (b) chunks.push(Buffer.from(b)); clearTimeout(cap); resolve({ status, text: Buffer.concat(chunks).toString("utf8") }); }, setHeader() {}, on() {} };
+    const id = crypto.randomBytes(12).toString("hex");
+    const p = { res, host: m.key, started: false, timer: setTimeout(() => {
+      if (pending.get(id) === p && !p.started) {
+        pending.delete(id);
+        reject(new Error(`${m.label} took too long to answer`));
+      }
+    }, 150_000) };
+    cap = setTimeout(() => {
+      if (pending.get(id) === p) {
+        pending.delete(id);
+        if (m.ws.readyState === 1) m.ws.send(JSON.stringify({ t: "abort", id }));
+        reject(new Error(`${m.label} took too long to answer`));
+      }
+    }, 290_000);
+    pending.set(id, p);
+    const body = bodyObj === undefined ? "" : Buffer.from(JSON.stringify(bodyObj)).toString("base64");
+    m.ws.send(JSON.stringify({ t: "req", id, method, path, ctype: body ? "application/json" : "", accept: "application/json", body, connector: true }));
+  });
+}
+const connector = makeConnector({ secret: SESSION_SECRET, json, readBody, sessionOf, originOf, limited, ipOf, epoch: connectorEpoch, machineCall });
 
 // ─── sign-in (passkeys) ───
 const challenges = new Map(); // temp id → { challenge, exp, register?: true }
@@ -609,6 +648,10 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url || "/", "http://x");
     const p = url.pathname;
     if (p === "/_front/health") return json(res, 200, { ok: true, machines: homeMachines().length, environments: envRegistry().size });
+    if (p === "/mcp" || p.startsWith("/.well-known/") || p.startsWith("/_front/oauth/")) {
+      if (await connector(req, res, url)) return;
+      if (p.startsWith("/.well-known/")) return json(res, 404, { error: "not found" });
+    }
     if (p === "/_front/webauthn.js") {
       res.writeHead(200, { "content-type": "text/javascript", "cache-control": "public, max-age=86400" });
       return res.end(WEBAUTHN_JS);

@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "10 December 2026",
-  version: "4.48",
+  version: "4.49",
 };
 
 const SUMMARY = [
@@ -51,6 +51,7 @@ const SECTIONS = [
     title: "New agents: email and website watcher (10 Dec)",
     intro: "You asked for an email agent over all your mailboxes, a watcher for pages such as auction and bidding sites, and an agent for MeYouSocial. The first two are built. The MeYouSocial agent waits for the MCP you said you would make. All of them start the way you chose, and you can change that later.",
     items: [
+      { name: "Talk to Daedalus from Claude, including Claude Duet", date: "10 Dec", what: "You asked whether Daedalus could be connected to Claude Duet so you can speak to it. Your web front is now also a Claude connector. In Claude, open Settings → Connectors → Add custom connector and give it your web front's address followed by /mcp. Sign in with your passkey and press Allow. Claude, and Duet by voice, can then ask Daedalus anything and ask it to do things. A change comes back as a proposal that waits for your own Yes in the Inbox or on your phone: Claude can never confirm one. Only you can connect it (not an assistant), and only Claude's own apps can. Each machine checks every request itself and allows only asking and reading. Fleet → Web front has Sign Claude out, which ends every connection at once, and a switch per machine." },
       { name: "Email agent (Email in the menu)", date: "10 Dec", what: "Connect Gmail and Apple mailboxes with an app password, typed at one of your own machines, and Microsoft ones (Outlook, Hotmail, Office 365) by signing in on Microsoft's own page. Every 15 minutes new mail is sorted by Claude with no tools, the mail treated only as data. It is filed into folders inside that mailbox (Daedalus/Receipts & Paid, Bills & Due, Orders & Deliveries, Travel, Newsletters, Promotions, Social, Notices; you can rename them). Obvious junk goes to the mailbox's own Trash, never deleted for good. Bulk mail is unsubscribed through its official unsubscribe header, never through links in the mail. Today lists what was paid, what is due and what you were asked, with Done and Dismiss. You start mixed: filing and junk happen by themselves, unsubscribing asks you, and anything it is less than 80% sure of always asks. Each can be By itself, Ask me or Never. Security mail (codes, sign-in alerts) is never moved. At 7:00 a phone notification and a Telegram message report everything it did, including every message moved to Trash. It runs on Legion7, which keeps the sign-ins: they never go to the vault, the backup or the web front." },
       { name: "Website watcher (Watcher in the menu)", date: "10 Dec", what: "Name a page and say in your own words what you want to know (\"a new lot under $500\", \"the closing date moves\"). It is read every 5 minutes to once a day on Legion7 and compared with the last read. A change that matters is a phone notification and a Telegram message. For pages built by scripts there is a \"read it as a browser shows it\" option. A watch can draft an email or a site message for that moment. You start with notify + one tap: an email waits for your Send, or goes by itself if you set that watch to. Site messages are always yours to send (Copy). A site that shows a robot check pauses the watch and says so; Daedalus never works around one, and bids and payments are never made for you." },
     ],
@@ -343,6 +344,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Add Daedalus as a connector in Claude (for Duet)", status: "to do", why: "So you can talk to Daedalus from Claude and Claude Duet.", how: "Claude → Settings → Connectors → Add custom connector. Name: Daedalus. Address: your web front's address followed by /mcp (Fleet → Web front shows it). Then Connect, sign in with your passkey, and press Allow. Do it once; Duet and Claude's other apps on the same account carry it over." },
   { item: "Email: make Gmail and Apple app passwords", status: "to do", why: "Google and Apple don't let apps sign in with your normal password.", how: "Gmail: myaccount.google.com → Security → 2-Step Verification on → App passwords → make one called Daedalus. Apple: account.apple.com → Sign-In and Security → App-Specific Passwords. Then Email → Mailboxes & settings → + Gmail / + Apple, at one of your machines (not through the web front)." },
   { item: "Email: register the free Microsoft app (once)", status: "to do", why: "Microsoft refuses passwords from apps, so your Outlook, Hotmail and Office 365 mailboxes sign in through your own free app registration.", how: "entra.microsoft.com → App registrations → New registration: name Daedalus Mail, supported accounts \"Accounts in any organizational directory and personal Microsoft accounts\", no redirect URI. Then Authentication → Allow public client flows: Yes → Save. Copy the Application (client) ID into Email → + Microsoft, then Sign in to each mailbox. A work Office 365 tenant may need its administrator to allow the app." },
   { item: "LevelUp MCP for email tasks", status: "to do", why: "You said you'd make a LevelUp MCP. Once it exists, Due and Asked items become LevelUp tasks and are tracked there.", how: "Tell me when it's ready." },
@@ -399,6 +401,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "10 Dec 2026", change: "4.49: Claude connector on the web front, so Claude and Claude Duet can talk to Daedalus (rule 142)." },
   { date: "10 Dec 2026", change: "4.48: the email agent (rule 141) and the website watcher (rule 140)." },
   { date: "10 Dec 2026", change: "4.47: new Claude Code sessions are told what earlier sessions on every machine did in their project (rule 139), so claude-mem isn't needed; a project with task copies can't be removed; bottom cards sit above the phone tab bar." },
   { date: "10 Dec 2026", change: "4.46: task copies (rule 134), voice turned into text on your own machines (135), the terminal and session pictures on the phone (136), Daedalus as an app on the phone (137); the 23 Remote actions warnings explained and fixed (138)." },

@@ -1,4 +1,4 @@
-import { connectFront, disconnectFront, frontView, newSetupCode, removePasskey, setFrontMode, shareFront } from "@/lib/webFront";
+import { connectFront, disconnectFront, frontView, newSetupCode, removePasskey, setConnector, setFrontMode, shareFront, signOutConnector } from "@/lib/webFront";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +11,8 @@ export const dynamic = "force-dynamic";
  * POST { action: "mode", mode }          "full" | "view" | "off": what the front may do on this machine
  * POST { action: "setup-code" }          → { code } a one-time code (15 minutes) to register a passkey in a browser
  * POST { action: "remove-passkey", id }
+ * POST { action: "connector", on }      rule 142: allow or refuse the Claude connector on this machine
+ * POST { action: "connector-signout" }  every Claude connection made so far stops working
  * POST { action: "share" }               pass this connection to your other machines over the LAN → { sent[], failed[] }
  */
 function fromFront(req: Request): Response | null {
@@ -22,7 +24,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const no = fromFront(req);
   if (no) return no;
-  let b: { action?: string; url?: string; key?: string; mode?: string; id?: string };
+  let b: { action?: string; url?: string; key?: string; mode?: string; id?: string; on?: boolean };
   try {
     b = await req.json();
   } catch {
@@ -35,6 +37,8 @@ export async function POST(req: Request) {
     else if (b.action === "setup-code") return Response.json({ code: await newSetupCode(), ...(await frontView()) });
     else if (b.action === "share") return Response.json({ ...(await shareFront()), ...(await frontView()) });
     else if (b.action === "remove-passkey" && b.id) await removePasskey(b.id);
+    else if (b.action === "connector") await setConnector(b.on === true);
+    else if (b.action === "connector-signout") await signOutConnector();
     else return Response.json({ error: "unknown action" }, { status: 400 });
     return Response.json(await frontView());
   } catch (e) {

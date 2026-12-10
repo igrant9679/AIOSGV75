@@ -8,7 +8,7 @@ import { ago } from "./common";
 
 /** Fleet → Web front (rule 55): this machine's connection to the hosted web front, its switch, and sign-in passkeys. */
 
-type View = { url: string | null; hasKey: boolean; environment?: string | null; mode: "full" | "view" | "off"; passkeys: { id: string; name: string; addedAt: number }[]; setupPending: boolean; state: { connected: boolean; at: number; note?: string; served?: number }; code?: string; sent?: string[]; failed?: string[]; error?: string };
+type View = { url: string | null; hasKey: boolean; environment?: string | null; mode: "full" | "view" | "off"; connector?: { on: boolean; epoch: number }; passkeys: { id: string; name: string; addedAt: number }[]; setupPending: boolean; state: { connected: boolean; at: number; note?: string; served?: number }; code?: string; sent?: string[]; failed?: string[]; error?: string };
 const field = "rounded-md border border-line bg-transparent px-2 py-1 font-mono text-[11px] text-ink outline-none";
 const MODES: [View["mode"], string, string][] = [
   ["full", "Full", "Everything you can do here, except settings that take keys"],
@@ -141,6 +141,22 @@ export default function WebFrontPanel() {
               )}
             </div>
           </>
+        )}
+        {v && v.url && !v.environment && (
+          <div className="flex flex-col gap-1.5 border-t border-line pt-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-[10px] uppercase tracking-wide">Claude connector</span>
+              <SmallButton disabled={busy} onClick={() => void act({ action: "connector", on: !(v.connector?.on ?? true) }, () => (v.connector?.on ?? true ? "Switched off on this machine." : "Switched on on this machine."))}>
+                {v.connector?.on ?? true ? "Switch off here" : "Switch on here"}
+              </SmallButton>
+              <SmallButton disabled={busy} onClick={() => confirm("Sign Claude out everywhere? Every Claude app connected to Daedalus must connect again.") && void act({ action: "connector-signout" }, () => "Signed out. Old connections stop working within 20 seconds.")}>
+                Sign Claude out
+              </SmallButton>
+            </div>
+            <span className="text-[12px] leading-relaxed">
+              {`Talk to Daedalus from Claude (the apps, Claude Duet, Claude Code): in Claude, Settings → Connectors → Add custom connector, address ${v.url}/mcp, then sign in with your passkey. Claude can ask Daedalus anything and propose changes; every change still waits for your Yes in the Inbox. ${v.connector?.on ?? true ? "Allowed on this machine." : "Switched off on this machine."}`}
+            </span>
+          </div>
         )}
         {msg && <div className={`font-mono text-[11px] ${msg.bad ? "text-red-400" : "text-ink"}`}>{msg.text}</div>}
       </div>
