@@ -1876,6 +1876,13 @@ pm: it works in Claude Code's
     when no machine can give it does it build here, with no limit, as before. Big machines and the rollback build
     are never limited. Tested alone (an exit code comes back; a long command is stopped at the limit with its
     children); not yet seen in a real update.
+    **Stop update** (Fleet → Versions; POST /api/hub/updates {action:"stop-update", host}): a stop job for the running update
+    job; on the target `stopLocal` hands it to `stopUpdateHere` (lib/selfUpdate.ts), because an update's process is the detached
+    script, not the job's pid. Only at step build or take (`stoppableStep`, lib/versionRules.ts, tested): a git stopped
+    mid-pull can leave a lock, and a half npm install is not redone when the commit is the same. It ends the script's tree
+    (rule 127's pid), writes "failed" with why, lifts data/watchdog.pause and leaves the server alone; rule 127 repairs a
+    part-written build. Needs the target's "Updates from my other machines" and update contract 2 (SELF_UPDATE; older
+    machines aren't offered it: their generic stop would only hit the launcher).
     The update log is readable while a step runs: `Run` writes through a FileStream shared ReadWrite (Add-Content
     held it locked, so GET /api/build?log=1 said EBUSY through the whole two-hour build), and RunCapped's cmd >> shares too.
 125. **The build cache is cleared when it passes 6 GB.** Rule 110's Turbopack cache only grows: on Raider18 it reached
