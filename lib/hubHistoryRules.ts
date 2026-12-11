@@ -5,6 +5,10 @@
  */
 
 export type HubWay = "fleet" | "agent" | "chat";
+/** where a question was asked other than the Hub (rule 159): Talos on Telegram, JARVIS, the Claude connector */
+export type HubChannel = "telegram" | "jarvis" | "connector";
+export const CHANNEL_NAME: Record<HubChannel, string> = { telegram: "Telegram", jarvis: "JARVIS", connector: "Claude connector" };
+export const cleanChannel = (v: unknown): HubChannel | undefined => (v === "telegram" || v === "jarvis" || v === "connector" ? v : undefined);
 
 export interface HubCard {
   id: string;
@@ -41,6 +45,8 @@ export interface HubEntry {
   by?: string;
   /** asked through the web front */
   web?: boolean;
+  /** asked outside the Hub (rule 159); absent = the Hub */
+  channel?: HubChannel;
 }
 
 /** What a job looks like for filling in an answer (lib/sessionActions.ts SessionJob). */
@@ -89,7 +95,7 @@ function cleanGroup(raw: unknown): HubEntry["group"] {
 }
 
 /** A new entry from what the page sent; null when there is no question. */
-export function newEntry(raw: unknown, id: string, now: number, who?: { by?: string; web?: boolean }): HubEntry | null {
+export function newEntry(raw: unknown, id: string, now: number, who?: { by?: string; web?: boolean; channel?: HubChannel }): HubEntry | null {
   const r = (raw ?? {}) as Record<string, unknown>;
   const q = s(r.q, Q_MAX).trim();
   if (!q) return null;
@@ -99,7 +105,7 @@ export function newEntry(raw: unknown, id: string, now: number, who?: { by?: str
 }
 
 /** The fields the page may change on its own entry: the answer as it arrives, the card's state, the job's progress. */
-export function applyPatch(e: HubEntry, raw: unknown, now: number, who?: { by?: string; web?: boolean }): HubEntry {
+export function applyPatch(e: HubEntry, raw: unknown, now: number, who?: { by?: string; web?: boolean; channel?: HubChannel }): HubEntry {
   const r = (raw ?? {}) as Record<string, unknown>;
   const out: HubEntry = { ...e, updatedAt: now };
   if (typeof r.answer === "string") out.answer = s(r.answer, ANSWER_MAX);
@@ -109,6 +115,7 @@ export function applyPatch(e: HubEntry, raw: unknown, now: number, who?: { by?: 
   if (r.group !== undefined) out.group = cleanGroup(r.group) ?? out.group;
   if (who?.by && who.by !== "owner") out.by = who.by;
   if (who?.web) out.web = true;
+  if (who?.channel) out.channel = who.channel;
   return out;
 }
 
@@ -164,7 +171,7 @@ export function trim(entries: HubEntry[], now: number): HubEntry[] {
 
 /** Everything an entry says, for searching. */
 export function entryText(e: HubEntry): string {
-  return [e.q, e.answer, e.via ?? "", e.card?.text ?? "", e.job?.machine ?? "", ...(e.group?.items ?? []).map((i) => `${i.machine} ${i.text ?? ""}`)].join("\n").toLowerCase();
+  return [e.q, e.channel ? CHANNEL_NAME[e.channel] : "", e.answer, e.via ?? "", e.card?.text ?? "", e.job?.machine ?? "", ...(e.group?.items ?? []).map((i) => `${i.machine} ${i.text ?? ""}`)].join("\n").toLowerCase();
 }
 
 /** Days ("7d"), hours ("24h") or a bare number of days; null = no limit. */
@@ -180,7 +187,7 @@ export function cleanSince(raw: unknown, now: number): number | null {
  * Search: every word must appear (in the question, the answer or who answered); words in the question rank first.
  * `who` limits it to one person's entries (a team member sees only their own).
  */
-export function searchHistory(entries: HubEntry[], o: { q?: string; route?: string; since?: number | null; who?: string; limit?: number } = {}): HubEntry[] {
+export function searchHistory(entries: HubEntry[], o: { q?: string; route?: string; channel?: string; since?: number | null; who?: string; limit?: number } = {}): HubEntry[] {
   const words = String(o.q ?? "")
     .toLowerCase()
     .split(/\s+/)
@@ -190,6 +197,7 @@ export function searchHistory(entries: HubEntry[], o: { q?: string; route?: stri
   const limit = Math.max(1, Math.min(200, o.limit ?? 50));
   const hits = entries.filter((e) => {
     if (route && e.route !== route) return false;
+    if (o.channel && (o.channel === "hub" ? !!e.channel : e.channel !== o.channel)) return false;
     if (o.since && e.at < o.since) return false;
     if (o.who !== undefined && (e.by ?? "owner") !== o.who) return false;
     if (!words.length) return true;
@@ -199,6 +207,12 @@ export function searchHistory(entries: HubEntry[], o: { q?: string; route?: stri
   if (!words.length) return hits.sort((a, b) => b.at - a.at).slice(0, limit);
   const score = (e: HubEntry) => words.filter((w) => e.q.toLowerCase().includes(w)).length;
   return hits.sort((a, b) => score(b) - score(a) || b.at - a.at).slice(0, limit);
+}
+
+/** A card's state after the owner answered it (lib/talos.ts confirmCard), for every entry that showed it. */
+export function withCardState(entries: HubEntry[], cardId: string, state: string, now: number): HubEntry[] | null {
+  if (!entries.some((e) => e.card?.id === cardId && e.card.state !== state)) return null;
+  return entries.map((e) => (e.card?.id === cardId ? { ...e, card: { ...e.card, state: one(state, 200) }, updatedAt: now } : e));
 }
 
 /** One line for a list: the answer's first words, or where it stands. */

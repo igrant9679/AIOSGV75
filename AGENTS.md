@@ -2305,8 +2305,16 @@ pm: it works in Claude Code's
     data: never shared to the vault or other machines (a question can quote anything). Fleet reads it for "what did I
     ask about X / the answer you gave me" (`ASKED` in lib/hubRoute.ts routes those to Fleet; commandFleet's prompt
     names /api/hub/history). "Continue from here" puts a past question and answer back into the conversation as
-    context; "Ask again" only fills the box. Questions from Telegram, JARVIS and the connector are not Hub questions
-    and are not kept here.
+    context; "Ask again" only fills the box. (Rule 159 added Telegram, JARVIS and the connector.)
+159. **What is asked of Daedalus anywhere goes in the same history, marked by where it was asked.**
+    /api/talos keeps op "ask" and "command" itself (`kept` in app/api/talos/route.ts, after the answer, never in its
+    way; an error is kept as "I couldn't do that"). Where (`askedFrom`): x-mc-connector → connector; from:"jarvis" (the
+    JARVIS page) → jarvis; from:"hub" → not kept there (the Hub keeps its own, rule 158); anything else asking in plain
+    words → telegram (Talos). Entries carry `channel`; GET /api/hub/history &from=hub|telegram|jarvis|connector; the
+    Recent list shows the channel as its chip and has an "Asked from" picker. A confirm card answered anywhere (op
+    confirm) updates every entry that showed it (`withCardState`, noteCardState). Kept on the machine that answered,
+    like rule 158: Talos and JARVIS live on the machine that runs them; the connector's questions on the machine the
+    web front sends them to.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

@@ -254,7 +254,7 @@ export default function JarvisSection() {
         }
         // anything else: Mission Control answers it, or proposes the change as a confirm card
         const history = lines.slice(-6).map((x) => ({ who: x.who === "you" ? "owner" : "jarvis", text: x.text }));
-        const r = await post({ op: "command", text: command, history });
+        const r = await post({ op: "command", text: command, history, from: "jarvis" });
         if (r.error) {
           const reply = `I couldn't do that: ${r.error}`;
           setLines((l) => [...l, { who: "jarvis", text: reply }]);

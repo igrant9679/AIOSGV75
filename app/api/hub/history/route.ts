@@ -8,8 +8,9 @@ export const dynamic = "force-dynamic";
  * The Hub's history (rule 158): every question asked in the Hub on this machine, which way it went (fleet, agent or
  * chat), the answer, and any confirm card or session it started. Use it for "what did I ask about X?", "what did you
  * tell me yesterday about Y?", "find the answer you gave me about Z". Kept on the machine that answered.
- * GET [?q=words] [&route=fleet|agent|chat] [&since=7d|24h] [&limit=50]
- *   → { entries[] {id, at, when (local time), q, route, via, answer, card {text, state}, job {machine, status, key}, group {items[]}}, total }
+ * GET [?q=words] [&route=fleet|agent|chat] [&from=hub|telegram|jarvis|connector] [&since=7d|24h] [&limit=50]
+ *   → { entries[] {id, at, when (local time), q, route, via, answer, card {text, state}, job {machine, status, key}, group {items[]}, channel (telegram|jarvis|connector; absent = the Hub)}, total }
+ *   Since rule 159 it also holds what was asked of Talos on Telegram, JARVIS and the Claude connector.
  *   Every word of q must appear in the question, the answer or who answered; questions that contain the words come first.
  *   An Agent answer that arrived after the Hub page was closed is filled in from the job. A team member sees only their own.
  * POST {action:"add", q, route, answer?, via?, card?, job?, group?} → { entry }   (the Hub page, when a question is sent)
@@ -24,6 +25,7 @@ export async function GET(req: Request) {
     const view = await historyView({
       q: (u.get("q") ?? "").slice(0, 200),
       route: u.get("route") ?? undefined,
+      channel: u.get("from") ?? undefined,
       since: cleanSince(u.get("since"), Date.now()),
       who: me.role === "owner" ? undefined : me.id,
       limit,

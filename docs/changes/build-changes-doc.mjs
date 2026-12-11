@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "11 December 2026",
-  version: "4.62",
+  version: "4.63",
 };
 
 const SUMMARY = [
@@ -55,6 +55,7 @@ const SECTIONS = [
       { name: "Pick up where you were", date: "11 Dec", what: "**Continue from here** puts a past question and its answer back into the conversation, so a follow-up has it as context. **Ask again** puts the question back in the box; nothing is sent until you press Send. **Forget** removes one." },
       { name: "Answers that finish later", date: "11 Dec", what: "An Agent request can take minutes. If you leave the page before it finishes, its answer is filled in by itself from the job, even if it moved to another machine." },
       { name: "Ask about it", date: "11 Dec", what: "You can ask the Hub \"what did I ask about Railway last week?\" or \"find the answer you gave me about the OneDrive path\". It goes to Fleet, which reads the history and quotes the answer with its date." },
+      { name: "Telegram, JARVIS and Claude too", date: "11 Dec", what: "What you ask Talos on Telegram, say to JARVIS, or ask Claude through the Daedalus connector is now kept in the same list, marked **Telegram**, **JARVIS** or **Claude** instead of the way it went. **Asked from** shows one of them only. When you answer a card (yes or no) anywhere, its entry shows whether it ran." },
       { name: "Where it is kept", date: "11 Dec", what: "On the machine that answered (the one you were using, or the one the web front sent you to), the newest 600 questions for up to a year. It is never copied to the vault or other machines, because a question can contain anything. Answers from before this change were never saved and can't be recovered." },
     ],
   },
@@ -446,6 +447,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "11 Dec 2026", change: "4.63: questions to Talos on Telegram, JARVIS and the Claude connector are kept in the Hub's history too (rule 159)." },
   { date: "11 Dec 2026", change: "4.62: the Hub keeps every question and answer, with Recent questions, search, Continue from here and Forget (rule 158)." },
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
   { date: "11 Dec 2026", change: "4.61: the tester checks what Autopilot said to test, in a browser of its own, with saved test accounts it never sees (rule 157)." },

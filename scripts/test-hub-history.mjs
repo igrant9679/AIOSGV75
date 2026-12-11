@@ -83,4 +83,19 @@ t("one line for the list", () => {
   assert.equal(H.entryLine(H.newEntry({ q: "x", job: { id: "j9", machine: "Legion7", status: "running" } }, "a", now)), "Still running on Legion7");
   assert.equal(H.entryLine(H.newEntry({ q: "x", card: { id: "c9", text: "t" } }, "a", now)), "A card waited for your yes");
 });
+t("rule 159: questions from Telegram, JARVIS and the connector carry their channel", () => {
+  assert.equal(H.cleanChannel("telegram"), "telegram");
+  assert.equal(H.cleanChannel("hub"), undefined);
+  const tg = H.newEntry({ q: "Is Legion7 up?", route: "fleet", answer: "Yes." }, "t1", now, { channel: "telegram" });
+  const hub = H.newEntry({ q: "Is Legion7 up?", route: "fleet", answer: "Yes." }, "t2", now - 1);
+  const jv = H.newEntry({ q: "Pause the fleet", route: "fleet", card: { id: "card1", text: "Pause" } }, "t3", now - 2, { channel: "jarvis" });
+  const all = [tg, hub, jv];
+  assert.deepEqual(H.searchHistory(all, { channel: "telegram" }).map((e) => e.id), ["t1"]);
+  assert.deepEqual(H.searchHistory(all, { channel: "hub" }).map((e) => e.id), ["t2"]);
+  assert.deepEqual(H.searchHistory(all, { q: "jarvis" }).map((e) => e.id), ["t3"]);
+  const after = H.withCardState(all, "card1", "done", now + 1);
+  assert.equal(after.find((e) => e.id === "t3").card.state, "done");
+  assert.equal(H.withCardState(after, "card1", "done", now + 2), null);
+  assert.equal(H.withCardState(all, "nope", "done", now), null);
+});
 console.log(`${n} tests passed`);

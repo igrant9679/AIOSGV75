@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Markdown from "../Markdown";
 import { ago } from "./common";
-import { entryLine, type HubEntry } from "@/lib/hubHistoryRules";
+import { CHANNEL_NAME, entryLine, type HubChannel, type HubEntry } from "@/lib/hubHistoryRules";
 
 /**
  * The Hub's Recent list (rule 158): the questions asked here before, searchable, each with its answer. "Continue"
@@ -16,12 +16,15 @@ const WAY: Record<HubEntry["route"], { l: string; c: string }> = {
   chat: { l: "Chat", c: "var(--ac-amber)" },
 };
 const ENDED = ["done", "error", "expired"];
+const CHANNEL_COLOUR: Record<HubChannel, string> = { telegram: "var(--ac-cyan)", jarvis: "var(--ac-magenta)", connector: "var(--ac-lime)" };
+const chip = (e: HubEntry) => (e.channel ? { l: CHANNEL_NAME[e.channel].replace("Claude connector", "Claude"), c: CHANNEL_COLOUR[e.channel] } : WAY[e.route]);
 
 export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: number; onAskAgain: (q: string) => void; onContinue: (e: HubEntry) => void }) {
   const [entries, setEntries] = useState<HubEntry[] | null>(null);
   const [total, setTotal] = useState(0);
   const [q, setQ] = useState("");
   const [way, setWay] = useState<"" | HubEntry["route"]>("");
+  const [from, setFrom] = useState<"" | "hub" | HubChannel>("");
   const [open, setOpen] = useState<string | null>(null);
   const [more, setMore] = useState(false);
   const [err, setErr] = useState("");
@@ -33,6 +36,7 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
         const u = new URLSearchParams({ limit: more ? "200" : "40" });
         if (q.trim()) u.set("q", q.trim());
         if (way) u.set("route", way);
+        if (from) u.set("from", from);
         fetch(`/api/hub/history?${u}`)
           .then((r) => r.json())
           .then((j) => {
@@ -50,7 +54,7 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
       live = false;
       clearTimeout(t);
     };
-  }, [q, way, more, bump]);
+  }, [q, way, from, more, bump]);
 
   // an Agent answer still coming: look again now and then (the server fills it in from the job)
   const waiting = (entries ?? []).some((e) => (e.job && !ENDED.includes(e.job.status)) || e.group?.items.some((i) => !ENDED.includes(i.status)));
@@ -62,7 +66,7 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
   }, [waiting, tick]);
   useEffect(() => {
     if (!tick) return;
-    fetch(`/api/hub/history?limit=${more ? 200 : 40}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}${way ? `&route=${way}` : ""}`)
+    fetch(`/api/hub/history?limit=${more ? 200 : 40}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}${way ? `&route=${way}` : ""}${from ? `&from=${from}` : ""}`)
       .then((r) => r.json())
       .then((j) => j.entries && setEntries(j.entries))
       .catch(() => {});
@@ -76,7 +80,7 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
     setTotal((n) => Math.max(0, n - 1));
   };
 
-  if (entries && !entries.length && !q && !way && !total) return null;
+  if (entries && !entries.length && !q && !way && !from && !total) return null;
   const shown = entries ?? [];
   return (
     <div className="panel flex flex-col gap-3 p-4">
@@ -91,6 +95,13 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
             </button>
           ))}
         </span>
+        <select value={from} onChange={(e) => setFrom(e.target.value as typeof from)} aria-label="Asked from" title="Where it was asked" className="h-8 rounded-lg border border-line bg-transparent px-2 text-[12px] text-ink">
+          {([["", "Asked anywhere"], ["hub", "In the Hub"], ["telegram", "On Telegram"], ["jarvis", "To JARVIS"], ["connector", "Through Claude"]] as const).map(([v, l]) => (
+            <option key={v || "any"} value={v} style={{ background: "var(--color-panel)" }}>
+              {l}
+            </option>
+          ))}
+        </select>
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
@@ -101,7 +112,7 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
       </div>
       {err && <p className="text-[12px]" style={{ color: "var(--ac-rose)" }}>{err}</p>}
       {entries === null && <p className="text-[12px] text-ink-faint">Loading…</p>}
-      {entries && !shown.length && <p className="text-[12px] text-ink-faint">{q || way ? "Nothing matches." : "Nothing asked yet."}</p>}
+      {entries && !shown.length && <p className="text-[12px] text-ink-faint">{q || way || from ? "Nothing matches." : "Nothing asked yet."}</p>}
       <div className="flex flex-col">
         {shown.map((e) => {
           const isOpen = open === e.id;
@@ -111,8 +122,8 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
                 <span className="w-9 shrink-0 pt-0.5 text-right font-mono text-[11px] text-ink-faint" title={new Date(e.at).toLocaleString()}>
                   {ago(e.at)}
                 </span>
-                <span className="shrink-0 rounded-full border px-1.5 text-[10px] font-semibold leading-5" style={{ color: WAY[e.route].c, borderColor: `color-mix(in srgb, ${WAY[e.route].c} 45%, transparent)` }}>
-                  {WAY[e.route].l}
+                <span className="shrink-0 rounded-full border px-1.5 text-[10px] font-semibold leading-5" style={{ color: chip(e).c, borderColor: `color-mix(in srgb, ${chip(e).c} 45%, transparent)` }} title={e.channel ? `Asked through ${CHANNEL_NAME[e.channel]}` : `Asked in the Hub, went to ${WAY[e.route].l}`}>
+                  {chip(e).l}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className={`block text-[13px] font-semibold text-ink ${isOpen ? "whitespace-pre-wrap" : "truncate"}`}>{e.q}</span>
@@ -121,7 +132,7 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
               </button>
               {isOpen && (
                 <div className="flex flex-col gap-2 pb-3 pl-[5.5rem] pr-1">
-                  {e.via && <p className="text-[11px] text-ink-faint">{e.via}{e.web ? " · asked through the web front" : ""}</p>}
+                  {e.via && <p className="text-[11px] text-ink-faint">{e.via}{e.channel ? ` · asked through ${CHANNEL_NAME[e.channel]}` : ""}{e.web ? " · asked through the web front" : ""}</p>}
                   {e.answer && !(e.job && !ENDED.includes(e.job.status)) && (
                     <div className="text-[13px] leading-6 text-ink">
                       <Markdown>{e.answer}</Markdown>
@@ -182,7 +193,7 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
           );
         })}
       </div>
-      {!more && total > shown.length && !q && !way && (
+      {!more && total > shown.length && !q && !way && !from && (
         <button type="button" onClick={() => setMore(true)} className="cursor-pointer self-start text-[12px] text-ink-faint underline">
           Show older ({total - shown.length} more)
         </button>

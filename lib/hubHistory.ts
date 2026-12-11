@@ -6,7 +6,7 @@
 import fsp from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
-import { applyPatch, fillFromJobs, newEntry, searchHistory, trim, type HubEntry, type JobLike } from "./hubHistoryRules";
+import { applyPatch, fillFromJobs, newEntry, searchHistory, trim, withCardState, type HubChannel, type HubEntry, type JobLike } from "./hubHistoryRules";
 
 const FILE = path.join(process.cwd(), "data", "hub-history.json");
 
@@ -49,7 +49,7 @@ function change<T>(fn: (all: HubEntry[]) => { all: HubEntry[]; out: T }): Promis
   return run;
 }
 
-export type Who = { by?: string; web?: boolean };
+export type Who = { by?: string; web?: boolean; channel?: HubChannel };
 
 export function addEntry(raw: unknown, who: Who): Promise<HubEntry | null> {
   const id = `h${Date.now().toString(36)}${crypto.randomBytes(3).toString("hex")}`;
@@ -101,7 +101,21 @@ async function fillIn(): Promise<void> {
   await change((cur) => ({ all: cur.map((e) => changed.get(e.id) ?? e), out: null }));
 }
 
-export async function historyView(o: { q?: string; route?: string; since?: number | null; who?: string; limit?: number }): Promise<{ entries: HubEntry[]; total: number }> {
+/** A confirm card was answered (anywhere): its entry shows that. */
+export function noteCardState(cardId: string, state: string): Promise<void> {
+  return change((all) => ({ all: withCardState(all, cardId, state, Date.now()) ?? all, out: undefined }));
+}
+
+/**
+ * A question asked outside the Hub (rule 159: Telegram, JARVIS, the Claude connector), kept once it is answered.
+ * Never throws: keeping it must not break the answer.
+ */
+export async function keepAsked(q: string, answer: { say?: string; card?: { id: string; text: string } } | { error: string }, who: Who): Promise<void> {
+  const a = "error" in answer ? `I couldn't do that: ${answer.error}` : (answer.say ?? "");
+  await addEntry({ q, route: "fleet", answer: a, via: "Daedalus", ...("card" in answer && answer.card ? { card: answer.card } : {}) }, who).catch(() => {});
+}
+
+export async function historyView(o: { q?: string; route?: string; channel?: string; since?: number | null; who?: string; limit?: number }): Promise<{ entries: HubEntry[]; total: number }> {
   await fillIn().catch(() => {});
   const all = await readAll();
   const visible = o.who === undefined ? all : all.filter((e) => (e.by ?? "owner") === o.who);
