@@ -180,35 +180,68 @@ export async function peerFetch<T>(host: string, p: string, init: { method?: "GE
 /**
  * Rule 124: download a file another machine streams (its build), over the LAN only: 116 MB never goes through the web
  * front. Written to `dest`; returns its size and the SHA-256 the other machine announced (the caller checks it).
+ * `stallMs` is how long it may go with NO progress (no answer yet, or
+ * no bytes arriving) before it is given up; `maxMs` caps the whole download. A slow machine is not a stuck one: Idris-2,
+ * its processor at 100% for an hour, was cut off by a single 15-minute limit while bytes were still arriving
+ * (2026-12-10), and then had to build on that same busy processor.
  */
-export async function peerDownload(host: string, p: string, dest: string, timeoutMs: number): Promise<{ bytes: number; sha: string }> {
+export async function peerDownload(host: string, p: string, dest: string, o: { stallMs: number; maxMs: number }): Promise<{ bytes: number; sha: string }> {
   if (host === os.hostname()) throw new PeerUnavailable("that's this machine");
   const key = await peerKey();
   if (!key) throw new PeerUnavailable("vault unavailable (no shared key)");
   const addrs = await addressesFor(host);
   if (!addrs.length) throw new PeerUnavailable("Off-LAN or no LAN address known");
-  const { Readable } = await import("stream");
+  const { Readable, Transform } = await import("stream");
   const { pipeline } = await import("stream/promises");
   const fs = await import("fs");
   let lastErr = "";
   for (const a of addrs) {
-    let res: Response;
+    const ctl = new AbortController();
+    let why = "";
+    const stop = (w: string) => {
+      why = w;
+      ctl.abort();
+    };
+    const cap = setTimeout(() => stop(`it took longer than ${Math.round(o.maxMs / 60_000)} minutes`), o.maxMs);
+    let stall = setTimeout(() => stop(`no answer for ${Math.round(o.stallMs / 60_000)} minutes`), o.stallMs);
+    const moved = () => {
+      clearTimeout(stall);
+      stall = setTimeout(() => stop(`nothing arrived for ${Math.round(o.stallMs / 60_000)} minutes`), o.stallMs);
+    };
     try {
-      res = await fetch(`http://${a}${p}`, { headers: { "x-mc-peer-key": key, "x-mc-peer-from": os.hostname() }, signal: AbortSignal.timeout(timeoutMs) });
-    } catch (e) {
-      lastErr = (e as Error).message;
-      continue;
+      let res: Response;
+      try {
+        res = await fetch(`http://${a}${p}`, { headers: { "x-mc-peer-key": key, "x-mc-peer-from": os.hostname() }, signal: ctl.signal });
+      } catch (e) {
+        lastErr = why || (e as Error).message;
+        if (why) throw new Error(`the download stopped: ${why}`);
+        continue;
+      }
+      moved();
+      if (!res.ok || !res.body) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(data.error ?? `HTTP ${res.status}`);
+      }
+      const sha = res.headers.get("x-mc-sha256") ?? "";
+      const want = Number(res.headers.get("content-length") ?? 0);
+      const progress = new Transform({
+        transform(chunk, _enc, cb) {
+          moved();
+          cb(null, chunk);
+        },
+      });
+      try {
+        await pipeline(Readable.fromWeb(res.body as never), progress, fs.createWriteStream(dest), { signal: ctl.signal });
+      } catch (e) {
+        throw new Error(why ? `the download stopped: ${why}` : (e as Error).message);
+      }
+      const bytes = (await fsp.stat(dest)).size;
+      if (!sha || !want || bytes !== want) throw new Error(`the download was cut off (${bytes} of ${want} bytes)`);
+      return { bytes, sha };
+    } finally {
+      clearTimeout(cap);
+      clearTimeout(stall);
     }
-    if (!res.ok || !res.body) {
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
-      throw new Error(data.error ?? `HTTP ${res.status}`);
-    }
-    const sha = res.headers.get("x-mc-sha256") ?? "";
-    const want = Number(res.headers.get("content-length") ?? 0);
-    await pipeline(Readable.fromWeb(res.body as never), fs.createWriteStream(dest));
-    const bytes = (await fsp.stat(dest)).size;
-    if (!sha || !want || bytes !== want) throw new Error(`the download was cut off (${bytes} of ${want} bytes)`);
-    return { bytes, sha };
   }
   throw new PeerUnavailable(lastErr || "unreachable");
 }

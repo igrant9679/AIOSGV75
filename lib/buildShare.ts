@@ -184,7 +184,7 @@ async function takeFrom(peer: BuildPeer, commit: string): Promise<{ bytes: numbe
   const rid = `build-${commit.slice(0, 7)}-${Date.now().toString(36)}`;
   const out = { id: rid, dir: "out" as const, host: peer.host, hostLabel: peer.label, from: me(), kind: "update" as const, via: "lan" as const, what: `give the build of ${commit.slice(0, 7)}` };
   try {
-    const got = await peerDownload(peer.host, `/peer/build-pack?commit=${commit}&rid=${rid}`, file, 15 * 60_000).catch(async (e) => {
+    const got = await peerDownload(peer.host, `/peer/build-pack?commit=${commit}&rid=${rid}`, file, { stallMs: 3 * 60_000, maxMs: 60 * 60_000 }).catch(async (e) => {
       await logRemote({ ...out, outcome: "refused", reason: (e as Error).message }).catch(() => {});
       throw e;
     });

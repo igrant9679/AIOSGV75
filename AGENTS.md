@@ -1851,6 +1851,11 @@ pm: it works in Claude Code's
     Fleet -> Versions shows it. And GET /api/build?log=1 returns the last 150 lines of data/update.log (colour codes off,
     `redactSecrets`), so a machine's update log is readable from any other: POST /api/talos {op:"get",
     path:"/api/build?log=1", host}. Every "its log is data/update.log on that machine" can now be followed up.
+    A slow download is not a stuck one (2026-12-10, 48af85c): Idris-2, its processor at 90-100% for an hour (OneDrive,
+    DeskIn, the server), was still receiving Legion7's build when ONE 15-minute limit on the whole fetch cut it off
+    ("The operation was aborted due to timeout"; Legion7 logged "the download was cut off"), so it built on that same busy
+    processor for 40+ minutes. `peerDownload` now takes {stallMs, maxMs}: it gives up only after 3 minutes with no
+    answer or no bytes arriving (each chunk resets it), within a 60-minute cap, and says which.
 125. **The build cache is cleared when it passes 6 GB.** Rule 110's Turbopack cache only grows: on Raider18 it reached
     24 GB (410 files) in a day and a half of updates (2026-12-07/08), and by then it made builds slower than none at all,
     measured on the same commit: compile 2.3 min with the 24 GB cache, 70 s from nothing, 5 s on the fresh 1.8 GB cache it
