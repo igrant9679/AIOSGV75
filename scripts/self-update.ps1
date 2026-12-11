@@ -104,7 +104,20 @@ function Run([string]$exe, [string[]]$argv) {
   Log ("> {0} {1}" -f $exe, ($argv -join ' '))
   # through the pipeline, not *>>: in PowerShell 5.1 that redirect writes UTF-16 into a UTF-8 log
   # a sign of life at most once a minute while a long step prints (rule 127)
-  & $exe @argv 2>&1 | ForEach-Object { if ((NowMs) - $status.at -gt 60000) { Save }; [string]$_ } | Add-Content -Path $LogFile -Encoding UTF8
+  # A stream that lets others read the log meanwhile: Add-Content held it locked for the whole step, so Fleet's
+  # "read its update log" answered EBUSY all through Idris-2's two-hour build (2026-12-10).
+  $w = $null
+  try {
+    $fs = New-Object IO.FileStream($LogFile, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::ReadWrite)
+    $w = New-Object IO.StreamWriter($fs, (New-Object Text.UTF8Encoding($false)))
+    $w.AutoFlush = $true
+  } catch { $w = $null }
+  if ($w) {
+    try { & $exe @argv 2>&1 | ForEach-Object { if ((NowMs) - $status.at -gt 60000) { Save }; $w.WriteLine([string]$_) } }
+    finally { $w.Dispose() }
+  } else {
+    & $exe @argv 2>&1 | ForEach-Object { if ((NowMs) - $status.at -gt 60000) { Save }; [string]$_ } | Add-Content -Path $LogFile -Encoding UTF8
+  }
   return $LASTEXITCODE
 }
 

@@ -1864,6 +1864,8 @@ pm: it works in Claude Code's
     when no machine can give it does it build here, with no limit, as before. Big machines and the rollback build
     are never limited. Tested alone (an exit code comes back; a long command is stopped at the limit with its
     children); not yet seen in a real update.
+    The update log is readable while a step runs: `Run` writes through a FileStream shared ReadWrite (Add-Content
+    held it locked, so GET /api/build?log=1 said EBUSY through the whole two-hour build), and RunCapped's cmd >> shares too.
 125. **The build cache is cleared when it passes 6 GB.** Rule 110's Turbopack cache only grows: on Raider18 it reached
     24 GB (410 files) in a day and a half of updates (2026-12-07/08), and by then it made builds slower than none at all,
     measured on the same commit: compile 2.3 min with the 24 GB cache, 70 s from nothing, 5 s on the fresh 1.8 GB cache it
