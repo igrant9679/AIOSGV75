@@ -1,0 +1,192 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import Markdown from "../Markdown";
+import { ago } from "./common";
+import { entryLine, type HubEntry } from "@/lib/hubHistoryRules";
+
+/**
+ * The Hub's Recent list (rule 158): the questions asked here before, searchable, each with its answer. "Continue"
+ * puts the question and answer back into the conversation, so a follow-up has them as context.
+ */
+const WAY: Record<HubEntry["route"], { l: string; c: string }> = {
+  fleet: { l: "Fleet", c: "var(--ac-violet)" },
+  agent: { l: "Agent", c: "var(--ac-cyan, var(--ac-lime))" },
+  chat: { l: "Chat", c: "var(--ac-amber)" },
+};
+const ENDED = ["done", "error", "expired"];
+
+export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: number; onAskAgain: (q: string) => void; onContinue: (e: HubEntry) => void }) {
+  const [entries, setEntries] = useState<HubEntry[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [q, setQ] = useState("");
+  const [way, setWay] = useState<"" | HubEntry["route"]>("");
+  const [open, setOpen] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
+  const [err, setErr] = useState("");
+
+  useEffect(() => {
+    let live = true;
+    const t = setTimeout(
+      () => {
+        const u = new URLSearchParams({ limit: more ? "200" : "40" });
+        if (q.trim()) u.set("q", q.trim());
+        if (way) u.set("route", way);
+        fetch(`/api/hub/history?${u}`)
+          .then((r) => r.json())
+          .then((j) => {
+            if (!live) return;
+            if (j.error) return setErr(j.error);
+            setErr("");
+            setEntries(j.entries ?? []);
+            setTotal(j.total ?? 0);
+          })
+          .catch((e) => live && setErr((e as Error).message));
+      },
+      q ? 250 : 0,
+    );
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [q, way, more, bump]);
+
+  // an Agent answer still coming: look again now and then (the server fills it in from the job)
+  const waiting = (entries ?? []).some((e) => (e.job && !ENDED.includes(e.job.status)) || e.group?.items.some((i) => !ENDED.includes(i.status)));
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setTimeout(() => setTick((x) => x + 1), 20_000);
+    return () => clearTimeout(t);
+  }, [waiting, tick]);
+  useEffect(() => {
+    if (!tick) return;
+    fetch(`/api/hub/history?limit=${more ? 200 : 40}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}${way ? `&route=${way}` : ""}`)
+      .then((r) => r.json())
+      .then((j) => j.entries && setEntries(j.entries))
+      .catch(() => {});
+  }, [tick]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const forget = async (id: string) => {
+    if (!window.confirm("Forget this question and its answer? It is removed from this machine's Hub history.")) return;
+    const r = await fetch("/api/hub/history", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "forget", id }) }).then((x) => x.json()).catch(() => ({ error: "couldn't reach Daedalus" }));
+    if (r.error) return setErr(r.error);
+    setEntries((x) => (x ?? []).filter((e) => e.id !== id));
+    setTotal((n) => Math.max(0, n - 1));
+  };
+
+  if (entries && !entries.length && !q && !way && !total) return null;
+  const shown = entries ?? [];
+  return (
+    <div className="panel flex flex-col gap-3 p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-[15px] font-semibold text-ink">Recent questions</p>
+        <span className="text-[12px] text-ink-faint">{total ? `${total} kept on this machine` : ""}</span>
+        <span className="flex-1" />
+        <span className="studio-seg" style={{ display: "inline-flex" }} role="group" aria-label="Which way it went">
+          {(["", "fleet", "agent", "chat"] as const).map((w) => (
+            <button key={w || "all"} type="button" aria-pressed={way === w} onClick={() => setWay(w)}>
+              {w ? WAY[w].l : "All"}
+            </button>
+          ))}
+        </span>
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Search questions and answers"
+          aria-label="Search the Hub's history"
+          className="h-8 w-full min-w-0 rounded-lg border border-line bg-transparent px-2.5 text-[12px] text-ink outline-none placeholder:text-ink-faint focus:border-[color:var(--ac-violet)] sm:w-56"
+        />
+      </div>
+      {err && <p className="text-[12px]" style={{ color: "var(--ac-rose)" }}>{err}</p>}
+      {entries === null && <p className="text-[12px] text-ink-faint">Loading…</p>}
+      {entries && !shown.length && <p className="text-[12px] text-ink-faint">{q || way ? "Nothing matches." : "Nothing asked yet."}</p>}
+      <div className="flex flex-col">
+        {shown.map((e) => {
+          const isOpen = open === e.id;
+          return (
+            <div key={e.id} className="border-t border-line first:border-t-0">
+              <button type="button" onClick={() => setOpen(isOpen ? null : e.id)} aria-expanded={isOpen} className="flex w-full cursor-pointer items-start gap-2.5 py-2 text-left hover:bg-white/[0.03]">
+                <span className="w-9 shrink-0 pt-0.5 text-right font-mono text-[11px] text-ink-faint" title={new Date(e.at).toLocaleString()}>
+                  {ago(e.at)}
+                </span>
+                <span className="shrink-0 rounded-full border px-1.5 text-[10px] font-semibold leading-5" style={{ color: WAY[e.route].c, borderColor: `color-mix(in srgb, ${WAY[e.route].c} 45%, transparent)` }}>
+                  {WAY[e.route].l}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className={`block text-[13px] font-semibold text-ink ${isOpen ? "whitespace-pre-wrap" : "truncate"}`}>{e.q}</span>
+                  {!isOpen && <span className="block truncate text-[12px] text-ink-dim">{entryLine(e)}</span>}
+                </span>
+              </button>
+              {isOpen && (
+                <div className="flex flex-col gap-2 pb-3 pl-[5.5rem] pr-1">
+                  {e.via && <p className="text-[11px] text-ink-faint">{e.via}{e.web ? " · asked through the web front" : ""}</p>}
+                  {e.answer && !(e.job && !ENDED.includes(e.job.status)) && (
+                    <div className="text-[13px] leading-6 text-ink">
+                      <Markdown>{e.answer}</Markdown>
+                    </div>
+                  )}
+                  {e.card && (
+                    <div className="rounded-lg border px-3 py-2" style={{ borderColor: "color-mix(in srgb, var(--ac-amber) 45%, transparent)" }}>
+                      <p className="whitespace-pre-wrap text-[12px] text-ink-dim">{e.card.text}</p>
+                      <p className="pt-1 text-[12px] font-semibold" style={{ color: e.card.state === "done" ? "var(--ac-lime)" : "var(--color-ink-faint)" }}>
+                        {e.card.state === "done" ? "Done." : e.card.state ? e.card.state : "Not answered here. Fleet → Remote actions shows what ran."}
+                      </p>
+                    </div>
+                  )}
+                  {e.job && (
+                    <p className="text-[12px] text-ink-faint">
+                      {e.job.status === "done" ? "Finished" : ENDED.includes(e.job.status) ? "Stopped" : `${e.job.status}…`} on {e.job.machine}
+                      {e.job.key && (
+                        <>
+                          {" · "}
+                          <Link href={`/projects?session=${encodeURIComponent(e.job.key)}`} className="underline">
+                            open the session
+                          </Link>
+                        </>
+                      )}
+                    </p>
+                  )}
+                  {e.group && (
+                    <div className="flex flex-col gap-1">
+                      {e.group.items.map((it) => (
+                        <p key={it.jobId} className="text-[12px] leading-5">
+                          <b className="text-ink">{it.machine}</b> <span className="text-ink-dim">{it.text ? it.text.replace(/\s+/g, " ").slice(0, 400) : it.status}</span>
+                          {it.key && (
+                            <>
+                              {" · "}
+                              <Link href={`/sessions?session=${encodeURIComponent(it.key)}`} className="text-[11px] text-ink-faint underline">
+                                thread
+                              </Link>
+                            </>
+                          )}
+                        </p>
+                      ))}
+                    </div>
+                  )}
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <button type="button" onClick={() => onContinue(e)} className="cursor-pointer rounded-lg px-3 py-1 text-[12px] font-semibold text-white" style={{ background: "var(--ac-violet)" }} title="Put this question and answer back into the conversation above, so you can follow up on it">
+                      Continue from here
+                    </button>
+                    <button type="button" onClick={() => onAskAgain(e.q)} className="cursor-pointer rounded-lg border border-line px-3 py-1 text-[12px] text-ink-dim" title="Put the question back in the box; nothing is sent until you press Send">
+                      Ask again
+                    </button>
+                    <button type="button" onClick={() => void forget(e.id)} className="cursor-pointer rounded-lg border border-line px-3 py-1 text-[12px] text-ink-faint">
+                      Forget
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {!more && total > shown.length && !q && !way && (
+        <button type="button" onClick={() => setMore(true)} className="cursor-pointer self-start text-[12px] text-ink-faint underline">
+          Show older ({total - shown.length} more)
+        </button>
+      )}
+    </div>
+  );
+}

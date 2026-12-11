@@ -15,6 +15,8 @@ import type { Board } from "@/lib/board";
 import { isEmbeddingModel } from "@/lib/modelKind";
 import MicButton from "./MicButton";
 import { appendSpoken } from "@/lib/voiceRules";
+import HubHistory from "./hub/HubHistory";
+import type { HubEntry } from "@/lib/hubHistoryRules";
 
 /**
  * The Hub (rule 49): one box for everything. Auto decides where a request goes and says so:
@@ -27,7 +29,7 @@ import { appendSpoken } from "@/lib/voiceRules";
 type Mode = "auto" | HubRoute;
 type Tier = "auto" | "fast" | "balanced" | "best";
 interface GroupItem { jobId: string; machine: string; status: string; text?: string; key?: string }
-interface Turn { who: "you" | "mc"; text: string; via?: string; card?: { id: string; text: string; state?: string }; job?: { id: string; machine: string; status: string; key?: string }; group?: { id: string; items: GroupItem[] } }
+interface Turn { who: "you" | "mc"; text: string; via?: string; card?: { id: string; text: string; state?: string }; job?: { id: string; machine: string; status: string; key?: string }; group?: { id: string; items: GroupItem[] }; hid?: string }
 interface Candidate { host: string; label: string; ok: boolean; folder?: string; reasons: string[]; blocked?: string; account?: string; plan?: string; bots?: { name: string; title?: string }[] }
 
 const TIER_MODEL: Record<Exclude<Tier, "auto">, string> = { fast: "haiku", balanced: "sonnet", best: "opus" };
@@ -67,6 +69,10 @@ export default function HubSection() {
   const [board, setBoard] = useState<Board | null>(null);
   const [cands, setCands] = useState<Candidate[]>([]);
   const feed = useRef<HTMLDivElement>(null);
+  // rule 158: each question is kept in this machine's Hub history; its answer is patched in as it arrives
+  const [histBump, setHistBump] = useState(0);
+  const hidRef = useRef<string | undefined>(undefined);
+  const sentRef = useRef(new Map<string, string>());
 
   // rule 153: another page can open the Hub with a request typed in (?ask=…&mode=agent); nothing is sent until Send
   useEffect(() => {
@@ -140,13 +146,38 @@ export default function HubSection() {
     ],
     [system, agents, registry],
   );
-  const push = (t: Turn) => setTurns((x) => [...x, t]);
+  const pushTurn = (t: Turn, hid?: string) => setTurns((x) => [...x, t.who === "mc" && !t.hid && hid ? { ...t, hid } : t]);
+  const push = pushTurn;
+  useEffect(() => {
+    const latest = new Map<string, Turn>();
+    for (const t of turns) if (t.who === "mc" && t.hid) latest.set(t.hid, t);
+    if (!latest.size) return;
+    const timer = setTimeout(() => {
+      for (const [hid, t] of latest) {
+        // while a job runs only its state is kept, not every progress line
+        const running = !!t.job && !["done", "error", "expired"].includes(t.job.status);
+        const body = { ...(running ? {} : { answer: t.text }), via: t.via, card: t.card, job: t.job, group: t.group };
+        const sig = JSON.stringify(body);
+        if (sentRef.current.get(hid) === sig) continue;
+        const first = !sentRef.current.has(hid);
+        sentRef.current.set(hid, sig);
+        void post("/api/hub/history", { action: "patch", id: hid, ...(first && running ? { answer: t.text } : {}), ...body })
+          .then(() => setHistBump((n) => n + 1))
+          .catch(() => {});
+      }
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [turns]);
+  const continueFrom = (e: HubEntry) => {
+    setTurns((x) => [...x, { who: "you", text: e.q }, { who: "mc", text: e.answer || "(no answer was kept)", via: `${e.via ? `${e.via} · ` : ""}from ${new Date(e.at).toLocaleString()}`, ...(e.job ? { job: e.job } : {}), ...(e.group ? { group: e.group } : {}) }]);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
   const patchLast = (fn: (t: Turn) => Turn) => setTurns((x) => (x.length ? [...x.slice(0, -1), fn(x[x.length - 1])] : x));
 
   // Agent mode on Auto: a machine that turns out not to be signed in is skipped and the next one tried
   // (up to three), as the Agents page already does. `retry` is what to send again and where it has been.
-  const again = useRef<(q: string, tried: string[]) => Promise<void>>(async () => {});
-  const followJob = useCallback(async (id: string, retry?: { q: string; tried: string[]; label: string }, label?: string) => {
+  const again = useRef<(q: string, tried: string[], hid?: string) => Promise<void>>(async () => {});
+  const followJob = useCallback(async (id: string, retry?: { q: string; tried: string[]; label: string; hid?: string }, label?: string) => {
     let told = false;
     for (let i = 0; i < 400; i++) {
       await new Promise((r) => setTimeout(r, 4000));
@@ -171,7 +202,7 @@ export default function HubSection() {
         }
         if (job.status === "error" && retry && retry.tried.length < 3 && isSignInFailure(String(job.error ?? ""))) {
           setTurns((x) => x.map((t) => (t.job?.id === id ? { ...t, text: `${retry.label} isn't signed in to that tool (${String(job.error ?? "").slice(0, 80)}). Trying the next machine.`, job: { ...t.job!, status: "error" } } : t)));
-          void again.current(retry.q, retry.tried);
+          void again.current(retry.q, retry.tried, retry.hid);
           return;
         }
         if (["done", "error", "expired"].includes(job.status)) {
@@ -185,7 +216,9 @@ export default function HubSection() {
     }
   }, []);
 
-  const startAgent = async (q: string, tried: string[], forced?: string) => {
+  const startAgent = async (q: string, tried: string[], forced?: string, hidIn?: string) => {
+    const hid = hidIn ?? hidRef.current;
+    const push = (t: Turn) => pushTurn(t, hid);
     const chosen = forced ?? (machine === "auto" ? undefined : machine);
     const pick = chosen ? cands.find((c) => c.host === chosen) : usable.find((c) => c.ok && !tried.includes(c.host));
     if (forced && pick && !pick.ok) {
@@ -200,14 +233,14 @@ export default function HubSection() {
     const job = r.job ?? r;
     if (r.error || job?.status === "error") {
       const why = String(r.error ?? job?.error ?? "It couldn't be started.");
-      if (!chosen && tried.length < 2 && isSignInFailure(why)) return startAgent(q, [...tried, pick.host]);
+      if (!chosen && tried.length < 2 && isSignInFailure(why)) return startAgent(q, [...tried, pick.host], undefined, hid);
       push({ who: "mc", text: why });
       return;
     }
     push({ who: "mc", text: `Started on ${pick.label}${!chosen ? ` (${pick.reasons.slice(0, 2).join(", ")})` : ""}.`, via: `${toolName()} · ${access === "edit" ? "may change files" : "answer only"}`, job: { id: job.id, machine: pick.label, status: job.status } });
-    void followJob(job.id, !chosen ? { q, tried: [...tried, pick.host], label: pick.label } : undefined, pick.label);
+    void followJob(job.id, !chosen ? { q, tried: [...tried, pick.host], label: pick.label, hid } : undefined, pick.label);
   };
-  again.current = startAgent;
+  again.current = (q, tried, hid) => startAgent(q, tried, undefined, hid);
   const toolName = () => (tool === "claude" ? "Claude Code" : tool === "glm" ? "GLM (Claude Code)" : tool === "abacus" ? "Abacus AI" : tool === "hermes" ? (bot !== "default" ? `Hermes · ${allBots.find((b) => b.name === bot)?.title || bot}` : "Hermes") : tool === "codex" ? "Codex" : tool);
 
   // one request, several machines: a session on each, followed together (rule 73)
@@ -239,6 +272,8 @@ export default function HubSection() {
     }
   }, []);
   const fanOut = async (q: string, t: Targets) => {
+    const hid = hidRef.current;
+    const push = (x: Turn) => pushTurn(x, hid);
     const r = await post("/api/hub/sessions", { action: "fanout", hosts: t.all ? undefined : t.hosts, all: t.all, tool, bot: tool === "hermes" && bot !== "default" ? bot : undefined, prompt: q, access, collect: true, model: (tool === "claude" || tool === "glm") && tier !== "auto" ? TIER_MODEL[tier] : undefined });
     if (r.error) return push({ who: "mc", text: r.error });
     const started = (r.started ?? []) as { host: string; label: string; job: { id: string; status: string } }[];
@@ -260,14 +295,19 @@ export default function HubSection() {
     setText("");
     push({ who: "you", text: q });
     setBusy(true);
+    const hid = await post("/api/hub/history", { action: "add", q, route })
+      .then((r) => (typeof r.entry?.id === "string" ? (r.entry.id as string) : undefined))
+      .catch(() => undefined);
+    hidRef.current = hid;
+    if (hid) setHistBump((n) => n + 1);
     const history = turns.slice(-6).map((t) => ({ who: t.who === "you" ? "owner" : "mission control", text: t.text, role: t.who === "you" ? "user" : "assistant", content: t.text }));
     try {
       if (route === "fleet") {
         const r = await post("/api/talos", { op: "command", text: q, history, screen: true });
-        push({ who: "mc", text: r.error ? `I couldn't do that: ${r.error}` : (r.say ?? ""), via: product, card: r.card });
+        push({ who: "mc", text: r.error ? `I couldn't do that: ${r.error}` : (r.say ?? ""), via: product, card: r.card }, hid);
       } else if (route === "chat") {
         const r = await post("/api/auto", { prompt: q, history: history.map((h) => ({ role: h.role, content: h.content })), agent: engine });
-        push({ who: "mc", text: r.error ? `That didn't work: ${r.error}` : (r.text ?? "No response."), via: r.routedTo ? `answered by ${r.routedTo}${r.reason ? ` (${r.reason})` : ""}` : undefined });
+        push({ who: "mc", text: r.error ? `That didn't work: ${r.error}` : (r.text ?? "No response."), via: r.routedTo ? `answered by ${r.routedTo}${r.reason ? ` (${r.reason})` : ""}` : undefined }, hid);
       } else if (aimed && (aimed.all || aimed.hosts.length > 1)) {
         await fanOut(aimed.prompt, aimed);
       } else if (aimed && aimed.hosts.length === 1) {
@@ -276,7 +316,7 @@ export default function HubSection() {
         await startAgent(q, []);
       }
     } catch (e) {
-      push({ who: "mc", text: (e as Error).message });
+      push({ who: "mc", text: (e as Error).message }, hid);
     } finally {
       setBusy(false);
     }
@@ -511,6 +551,16 @@ export default function HubSection() {
           </div>
         )}
       </div>
+
+      <HubHistory
+        bump={histBump}
+        onAskAgain={(q) => {
+          setText(q);
+          setMode("auto");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }}
+        onContinue={continueFrom}
+      />
 
       <Wiring board={board} engines={chatEngines.filter((e) => e.v !== "auto")} />
     </div>

@@ -2292,6 +2292,21 @@ pm: it works in Claude Code's
     can unlock DPAPI, so it must be a non-admin TEST account, on staging where there is one. Escaping trap found
     building it: this shell turns a doubled backslash before b in a heredoc into a backspace (0x08) inside generated code; write regexes with
     the Edit tool or String.fromCharCode(92), and grep for 0x08 after a scripted edit.
+158. **The Hub keeps what was asked and answered, on the machine that answered.**
+    lib/hubHistoryRules.ts (pure, scripts/test-hub-history.mjs), lib/hubHistory.ts, GET/POST /api/hub/history,
+    components/hub/HubHistory.tsx (the Hub's "Recent questions"). Before, only Agent requests survived (as sessions);
+    Fleet and Chat answers lived in the page's state and were lost on reload. Now the Hub POSTs {action:"add", q, route}
+    when a question is sent and the turn carries that id (`hid`); an effect patches the latest Daedalus turn for each id
+    (answer, via, card + its state, job, group) 0.7 s after it changes, and while a job runs only its state is sent, not
+    every progress line. An Agent answer that arrives after the page closed is filled in from the job list
+    (`fillFromJobs`, following movedTo) when the history is next read. data/hub-history.json: newest 600 entries, a
+    year at most, written whole through a tmp file, one change at a time. A team member's entries carry `by` and
+    they see and change only their own (rule 145); viewers can't add; the owner may Forget any. It is the machine's own
+    data: never shared to the vault or other machines (a question can quote anything). Fleet reads it for "what did I
+    ask about X / the answer you gave me" (`ASKED` in lib/hubRoute.ts routes those to Fleet; commandFleet's prompt
+    names /api/hub/history). "Continue from here" puts a past question and answer back into the conversation as
+    context; "Ask again" only fills the box. Questions from Telegram, JARVIS and the connector are not Hub questions
+    and are not kept here.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

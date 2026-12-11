@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "11 December 2026",
-  version: "4.61",
+  version: "4.62",
 };
 
 const SUMMARY = [
@@ -47,6 +47,17 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Hub history (11 Dec)",
+    intro: "You asked where to see the answers to questions you asked in the Hub before. Only Agent requests were kept (as sessions); Fleet and Chat answers disappeared when the page was reloaded. Now every question is kept.",
+    items: [
+      { name: "Recent questions", date: "11 Dec", what: "Under the Hub's box, **Recent questions** lists everything you asked, newest first: when, which way it went (Fleet, Agent or Chat) and the start of the answer. Search finds words in the questions and the answers, and the filter shows one way only. Open a question to read the whole answer, with any card (and whether it ran) and the session it started." },
+      { name: "Pick up where you were", date: "11 Dec", what: "**Continue from here** puts a past question and its answer back into the conversation, so a follow-up has it as context. **Ask again** puts the question back in the box; nothing is sent until you press Send. **Forget** removes one." },
+      { name: "Answers that finish later", date: "11 Dec", what: "An Agent request can take minutes. If you leave the page before it finishes, its answer is filled in by itself from the job, even if it moved to another machine." },
+      { name: "Ask about it", date: "11 Dec", what: "You can ask the Hub \"what did I ask about Railway last week?\" or \"find the answer you gave me about the OneDrive path\". It goes to Fleet, which reads the history and quotes the answer with its date." },
+      { name: "Where it is kept", date: "11 Dec", what: "On the machine that answered (the one you were using, or the one the web front sent you to), the newest 600 questions for up to a year. It is never copied to the vault or other machines, because a question can contain anything. Answers from before this change were never saved and can't be recovered." },
+    ],
+  },
   {
     title: "The tester (11 Dec)",
     intro: "You asked for a tester agent to work through the things Autopilot says to test. It is built, on every machine, and was tested end to end on Raider18 with a real sign-in.",
@@ -435,6 +446,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "11 Dec 2026", change: "4.62: the Hub keeps every question and answer, with Recent questions, search, Continue from here and Forget (rule 158)." },
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
   { date: "11 Dec 2026", change: "4.61: the tester checks what Autopilot said to test, in a browser of its own, with saved test accounts it never sees (rule 157)." },
   { date: "11 Dec 2026", change: "4.60: the Community agent reads MeYouSocial's queue and forums, triages new posts, watches the clocks and builds what was decided (rule 156)." },

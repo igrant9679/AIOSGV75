@@ -69,6 +69,12 @@ const cases = [
   ["What did the tester find?", "fleet"],
   ["Which tests failed in the tester results?", "fleet"],
   ["Write unit tests for the login form", "agent"],
+  // the Hub's own history (rule 158)
+  ["What did I ask you about Railway yesterday?", "fleet"],
+  ["Show me my recent questions", "fleet"],
+  ["Find the answer you gave me about the OneDrive path", "fleet"],
+  ["Did I ask the Hub about WINAI5 last week?", "fleet"],
+  ["What questions should I ask a new doctor?", "chat"],
 ];
 let n = 0;
 for (const [text, want] of cases) {

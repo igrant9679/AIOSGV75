@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import path from "node:path";
+// Rule 158: the Hub's history. Run: node scripts/test-hub-history.mjs
+const here = path.dirname(fileURLToPath(import.meta.url));
+const H = await import(pathToFileURL(path.join(here, "..", "lib", "hubHistoryRules.ts")).href);
+let n = 0;
+const t = (name, fn) => { fn(); n++; console.log(`ok ${n} - ${name}`); };
+const now = 1_800_000_000_000;
+
+t("a new entry is cleaned; no question, no entry", () => {
+  assert.equal(H.newEntry({ q: "   " }, "h1", now), null);
+  const e = H.newEntry({ q: " What is running? ", route: "fleet", answer: "Nothing.", via: "Daedalus", card: { id: "c1", text: "Pause", state: "done" }, job: { id: "bad id!" } }, "h1", now, { by: "owner", web: true });
+  assert.equal(e.q, "What is running?");
+  assert.equal(e.route, "fleet");
+  assert.equal(e.card.state, "done");
+  assert.equal(e.job, undefined);
+  assert.equal(e.by, undefined);
+  assert.equal(e.web, true);
+  assert.equal(H.newEntry({ q: "x", route: "nonsense" }, "h2", now).route, "chat");
+  assert.equal(H.newEntry({ q: "x".repeat(9000) }, "h3", now).q.length, H.Q_MAX);
+});
+
+t("a patch changes the answer, card and job only", () => {
+  const e = H.newEntry({ q: "Do it", route: "agent", answer: "Started on Legion7." , job: { id: "j1", machine: "Legion7", status: "sent" } }, "h1", now);
+  const p = H.applyPatch(e, { q: "changed?", route: "chat", answer: "Done it.", job: { id: "j1", machine: "Legion7", status: "done", key: "claude:abc" } }, now + 5);
+  assert.equal(p.q, "Do it");
+  assert.equal(p.route, "agent");
+  assert.equal(p.answer, "Done it.");
+  assert.equal(p.job.key, "claude:abc");
+  assert.equal(p.updatedAt, now + 5);
+});
+
+t("an Agent answer is filled in from its job, following a move", () => {
+  const e = H.newEntry({ q: "Check disk", route: "agent", answer: "Started on Idris-2.", job: { id: "j1", machine: "Idris-2", status: "running" } }, "h1", now);
+  assert.equal(H.fillFromJobs(e, [{ id: "j1", status: "running" }], now), null);
+  const f = H.fillFromJobs(e, [{ id: "j1", status: "error", movedTo: "j2", movedToLabel: "Legion7" }, { id: "j2", status: "done", reply: "120 GB free", resultKey: "claude:x" }], now + 9);
+  assert.equal(f.answer, "120 GB free");
+  assert.equal(f.job.machine, "Legion7");
+  assert.equal(f.job.id, "j2");
+  assert.equal(f.job.key, "claude:x");
+  const g = H.fillFromJobs(e, [{ id: "j1", status: "error", error: "not signed in" }], now);
+  assert.match(g.answer, /didn't finish: not signed in/);
+});
+
+t("a group's machines are filled in one by one", () => {
+  const e = H.newEntry({ q: "Free disk on all", route: "agent", answer: "Sent to 2", group: { id: "g1", items: [{ jobId: "ja", machine: "A", status: "sent" }, { jobId: "jb", machine: "B", status: "done", text: "50 GB" }] } }, "h1", now);
+  const f = H.fillFromJobs(e, [{ id: "ja", status: "done", reply: "10 GB" }, { id: "jb", status: "done", reply: "other" }], now);
+  assert.equal(f.group.items[0].text, "10 GB");
+  assert.equal(f.group.items[1].text, "50 GB");
+  assert.equal(H.entryLine(f), "2 of 2 machines answered");
+});
+
+t("search: every word, question matches first, by route, since, and per person", () => {
+  const mk = (id, at, q, answer, route = "chat", by) => ({ ...H.newEntry({ q, answer, route }, id, at), ...(by ? { by } : {}) });
+  const all = [
+    mk("1", now - 1000, "How do I deploy?", "Railway deploys on push", "chat"),
+    mk("2", now - 2000, "Railway variables for Velocity", "List: A, B", "fleet"),
+    mk("3", now - 10 * 86_400_000, "Old railway thing", "x", "fleet"),
+    mk("4", now - 500, "Railway for a member", "y", "chat", "pat"),
+  ];
+  assert.deepEqual(H.searchHistory(all, { q: "railway" }).map((e) => e.id), ["4", "2", "3", "1"]);
+  assert.deepEqual(H.searchHistory(all, { q: "railway velocity" }).map((e) => e.id), ["2"]);
+  assert.deepEqual(H.searchHistory(all, { q: "railway", route: "fleet" }).map((e) => e.id), ["2", "3"]);
+  assert.deepEqual(H.searchHistory(all, { q: "railway", since: H.cleanSince("7d", now) }).map((e) => e.id), ["4", "2", "1"]);
+  assert.deepEqual(H.searchHistory(all, { who: "pat" }).map((e) => e.id), ["4"]);
+  assert.deepEqual(H.searchHistory(all, { who: "owner" }).map((e) => e.id), ["1", "2", "3"]);
+  assert.equal(H.cleanSince("24h", now), now - 86_400_000);
+  assert.equal(H.cleanSince("soon", now), null);
+});
+
+t("trim keeps the newest, within a year", () => {
+  const many = Array.from({ length: H.KEEP + 20 }, (_, i) => H.newEntry({ q: `q${i}` }, `h${i}`, now - i * 1000));
+  many.push(H.newEntry({ q: "ancient" }, "old", now - 400 * 86_400_000));
+  const kept = H.trim(many, now);
+  assert.equal(kept.length, H.KEEP);
+  assert.equal(kept[0].q, "q0");
+  assert.ok(!kept.some((e) => e.id === "old"));
+});
+
+t("one line for the list", () => {
+  assert.equal(H.entryLine(H.newEntry({ q: "x", answer: "**Two** machines\nare up" }, "a", now)), "Two machines are up");
+  assert.equal(H.entryLine(H.newEntry({ q: "x", job: { id: "j9", machine: "Legion7", status: "running" } }, "a", now)), "Still running on Legion7");
+  assert.equal(H.entryLine(H.newEntry({ q: "x", card: { id: "c9", text: "t" } }, "a", now)), "A card waited for your yes");
+});
+console.log(`${n} tests passed`);

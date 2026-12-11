@@ -1,0 +1,215 @@
+/**
+ * The Hub's history (rule 158): every question asked in the Hub, which way it went, the answer and any card, kept on
+ * the machine that answered (data/hub-history.json, lib/hubHistory.ts). Pure, so scripts/test-hub-history.mjs runs it
+ * without a build: cleaning what the page sends, filling in an Agent answer from its job, and searching.
+ */
+
+export type HubWay = "fleet" | "agent" | "chat";
+
+export interface HubCard {
+  id: string;
+  text: string;
+  state?: string;
+}
+export interface HubJob {
+  id: string;
+  machine: string;
+  status: string;
+  key?: string;
+}
+export interface HubGroupItem {
+  jobId: string;
+  machine: string;
+  status: string;
+  text?: string;
+  key?: string;
+}
+
+export interface HubEntry {
+  id: string;
+  at: number;
+  updatedAt: number;
+  q: string;
+  route: HubWay;
+  /** who answered: "answered by Claude", "Claude Code · answer only", "Daedalus" */
+  via?: string;
+  answer: string;
+  card?: HubCard;
+  job?: HubJob;
+  group?: { id: string; items: HubGroupItem[] };
+  /** a team member's id (rule 145); absent = the owner */
+  by?: string;
+  /** asked through the web front */
+  web?: boolean;
+}
+
+/** What a job looks like for filling in an answer (lib/sessionActions.ts SessionJob). */
+export interface JobLike {
+  id: string;
+  status: string;
+  reply?: string;
+  error?: string;
+  resultKey?: string;
+  movedTo?: string;
+  movedToLabel?: string;
+}
+
+export const KEEP = 600;
+export const KEEP_DAYS = 365;
+export const Q_MAX = 4000;
+export const ANSWER_MAX = 40_000;
+const ENDED = ["done", "error", "expired"];
+
+const s = (v: unknown, max: number) => String(v ?? "").slice(0, max);
+const one = (v: unknown, max: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+const isId = (v: unknown, max = 64): v is string => typeof v === "string" && /^[\w:.-]{2,}$/.test(v) && v.length <= max;
+
+function cleanCard(raw: unknown): HubCard | undefined {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  if (!isId(r.id)) return undefined;
+  return { id: r.id, text: s(r.text, 2000), ...(r.state ? { state: one(r.state, 200) } : {}) };
+}
+function cleanJob(raw: unknown): HubJob | undefined {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  if (!isId(r.id)) return undefined;
+  return { id: r.id, machine: one(r.machine, 60), status: one(r.status, 20) || "sent", ...(isId(r.key, 300) ? { key: r.key } : {}) };
+}
+function cleanGroup(raw: unknown): HubEntry["group"] {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  if (!isId(r.id) || !Array.isArray(r.items)) return undefined;
+  const items = r.items
+    .slice(0, 40)
+    .map((x) => {
+      const i = (x ?? {}) as Record<string, unknown>;
+      if (!isId(i.jobId)) return null;
+      return { jobId: i.jobId, machine: one(i.machine, 60), status: one(i.status, 20) || "sent", ...(i.text ? { text: s(i.text, 4000) } : {}), ...(isId(i.key, 300) ? { key: i.key } : {}) };
+    })
+    .filter((x): x is HubGroupItem => !!x);
+  return items.length ? { id: r.id, items } : undefined;
+}
+
+/** A new entry from what the page sent; null when there is no question. */
+export function newEntry(raw: unknown, id: string, now: number, who?: { by?: string; web?: boolean }): HubEntry | null {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  const q = s(r.q, Q_MAX).trim();
+  if (!q) return null;
+  const route: HubWay = r.route === "fleet" || r.route === "agent" ? r.route : "chat";
+  const e: HubEntry = { id, at: now, updatedAt: now, q, route, answer: s(r.answer, ANSWER_MAX) };
+  return applyPatch(e, r, now, who);
+}
+
+/** The fields the page may change on its own entry: the answer as it arrives, the card's state, the job's progress. */
+export function applyPatch(e: HubEntry, raw: unknown, now: number, who?: { by?: string; web?: boolean }): HubEntry {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  const out: HubEntry = { ...e, updatedAt: now };
+  if (typeof r.answer === "string") out.answer = s(r.answer, ANSWER_MAX);
+  if (typeof r.via === "string") out.via = one(r.via, 160);
+  if (r.card !== undefined) out.card = cleanCard(r.card) ?? out.card;
+  if (r.job !== undefined) out.job = cleanJob(r.job) ?? out.job;
+  if (r.group !== undefined) out.group = cleanGroup(r.group) ?? out.group;
+  if (who?.by && who.by !== "owner") out.by = who.by;
+  if (who?.web) out.web = true;
+  return out;
+}
+
+/** Follow a job that moved to another machine (rule 115), at most a few hops. */
+function follow(id: string, jobs: JobLike[]): { job?: JobLike; machine?: string } {
+  let job = jobs.find((j) => j.id === id);
+  let machine: string | undefined;
+  for (let i = 0; job?.movedTo && i < 4; i++) {
+    machine = job.movedToLabel ?? machine;
+    job = jobs.find((j) => j.id === job!.movedTo);
+  }
+  return { job, machine };
+}
+
+/**
+ * An Agent answer that came in after the page was closed: fill it in from the job. Returns the entry changed, or null
+ * when there was nothing new.
+ */
+export function fillFromJobs(e: HubEntry, jobs: JobLike[], now: number): HubEntry | null {
+  let changed = false;
+  const out: HubEntry = { ...e };
+  if (e.job && !ENDED.includes(e.job.status)) {
+    const { job, machine } = follow(e.job.id, jobs);
+    if (job && (ENDED.includes(job.status) || job.status !== e.job.status)) {
+      out.job = { ...e.job, id: job.id, status: job.status, ...(machine ? { machine } : {}), ...(job.resultKey ? { key: job.resultKey } : {}) };
+      if (job.status === "done") out.answer = s(job.reply || "(finished, no text reply)", ANSWER_MAX);
+      else if (ENDED.includes(job.status)) out.answer = `It didn't finish: ${one(job.error ?? job.status, 400)}`;
+      changed = true;
+    }
+  }
+  if (e.group && e.group.items.some((i) => !ENDED.includes(i.status))) {
+    const items = e.group.items.map((it) => {
+      if (ENDED.includes(it.status)) return it;
+      const job = jobs.find((j) => j.id === it.jobId);
+      if (!job || job.status === it.status) return it;
+      changed = true;
+      return { ...it, status: job.status, ...(job.resultKey ? { key: job.resultKey } : {}), text: job.status === "done" ? s(job.reply || "finished", 4000) : ENDED.includes(job.status) ? one(job.error ?? job.status, 400) : it.text };
+    });
+    out.group = { ...e.group, items };
+  }
+  if (!changed) return null;
+  out.updatedAt = now;
+  return out;
+}
+
+/** Newest first, cut to KEEP entries and KEEP_DAYS. */
+export function trim(entries: HubEntry[], now: number): HubEntry[] {
+  return [...entries]
+    .filter((e) => now - e.at <= KEEP_DAYS * 86_400_000)
+    .sort((a, b) => b.at - a.at)
+    .slice(0, KEEP);
+}
+
+/** Everything an entry says, for searching. */
+export function entryText(e: HubEntry): string {
+  return [e.q, e.answer, e.via ?? "", e.card?.text ?? "", e.job?.machine ?? "", ...(e.group?.items ?? []).map((i) => `${i.machine} ${i.text ?? ""}`)].join("\n").toLowerCase();
+}
+
+/** Days ("7d"), hours ("24h") or a bare number of days; null = no limit. */
+export function cleanSince(raw: unknown, now: number): number | null {
+  const m = /^(\d{1,3})\s*([dh]?)$/i.exec(String(raw ?? "").trim());
+  if (!m) return null;
+  const n = Number(m[1]);
+  if (!n) return null;
+  return now - n * (m[2].toLowerCase() === "h" ? 3_600_000 : 86_400_000);
+}
+
+/**
+ * Search: every word must appear (in the question, the answer or who answered); words in the question rank first.
+ * `who` limits it to one person's entries (a team member sees only their own).
+ */
+export function searchHistory(entries: HubEntry[], o: { q?: string; route?: string; since?: number | null; who?: string; limit?: number } = {}): HubEntry[] {
+  const words = String(o.q ?? "")
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""))
+    .filter((w) => w.length > 1);
+  const route = o.route === "fleet" || o.route === "agent" || o.route === "chat" ? o.route : null;
+  const limit = Math.max(1, Math.min(200, o.limit ?? 50));
+  const hits = entries.filter((e) => {
+    if (route && e.route !== route) return false;
+    if (o.since && e.at < o.since) return false;
+    if (o.who !== undefined && (e.by ?? "owner") !== o.who) return false;
+    if (!words.length) return true;
+    const t = entryText(e);
+    return words.every((w) => t.includes(w));
+  });
+  if (!words.length) return hits.sort((a, b) => b.at - a.at).slice(0, limit);
+  const score = (e: HubEntry) => words.filter((w) => e.q.toLowerCase().includes(w)).length;
+  return hits.sort((a, b) => score(b) - score(a) || b.at - a.at).slice(0, limit);
+}
+
+/** One line for a list: the answer's first words, or where it stands. */
+export function entryLine(e: HubEntry): string {
+  if (e.group) {
+    const done = e.group.items.filter((i) => i.status === "done").length;
+    return `${done} of ${e.group.items.length} machines answered`;
+  }
+  if (e.job && !ENDED.includes(e.job.status)) return `Still ${e.job.status} on ${e.job.machine}`;
+  const a = e.answer.replace(/[#*_`>|]/g, "").replace(/\s+/g, " ").trim();
+  if (a) return a.slice(0, 200);
+  if (e.card) return e.card.state ? `Card: ${e.card.state}` : "A card waited for your yes";
+  return "No answer was kept";
+}
