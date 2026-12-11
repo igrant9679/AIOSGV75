@@ -41,8 +41,11 @@ export interface BuildInfo {
   builtAt: number;
 }
 
-/** Version of the update contract. A machine that does not publish it needs update.cmd once, by hand. */
-export const SELF_UPDATE = 1;
+/**
+ * Version of the update contract. A machine that does not publish it needs update.cmd once, by hand.
+ * 2 (2026-12-11): it can be asked to stop an update that is building (`stopUpdateHere`).
+ */
+export const SELF_UPDATE = 2;
 
 const REPO = process.cwd();
 const DATA = path.join(REPO, "data");
@@ -302,6 +305,31 @@ export function scriptAlive(s: { pid?: unknown } | null | undefined): boolean | 
   } catch (e) {
     return (e as NodeJS.ErrnoException).code === "EPERM"; // exists, owned by someone else
   }
+}
+
+/**
+ * Stop this machine's update while it builds (Fleet → Versions → Stop update; `stoppableStep`). The script and its
+ * build are ended (the script's own process id, rule 127, and everything it started), the report says why, and the
+ * watchdog's hold is lifted. The server that runs is untouched: it keeps serving the version it had, and if the
+ * build folder was left part-written, rule 127 repairs it with a new update (a small machine then builds with webpack
+ * or takes the build, rules 110 and 124). `jobId`: the update job being stopped; another job's update isn't touched.
+ */
+export async function stopUpdateHere(jobId: string, byLabel?: string): Promise<string> {
+  const { stoppableStep } = await import("./versionRules");
+  const s = readUpdateStatus();
+  if (!s || s.state !== "running" || s.jobId !== jobId) throw new Error("That update isn't running on this machine.");
+  if (!stoppableStep(s.step)) throw new Error(`It is at "${s.steps.at(-1)?.replace(/^\d\d:\d\d:\d\d /, "") ?? s.step}", which can't be stopped half-way. Only building can.`);
+  const alive = scriptAlive(s);
+  if (alive && typeof s.pid === "number") {
+    const { killTree } = await import("./sessionActions");
+    killTree(s.pid);
+  }
+  const t = new Date();
+  const hhmmss = [t.getHours(), t.getMinutes(), t.getSeconds()].map((x) => String(x).padStart(2, "0")).join(":");
+  const note = `Stopped${byLabel ? ` from ${byLabel.replace(/[\r\n<>]/g, " ").slice(0, 60)}` : ""} while building. This machine keeps running the version it had; if the build folder was left part-written it repairs itself with a new update.`;
+  writeJson(STATUS_FILE, { ...s, state: "failed", step: "finished", note, steps: [...s.steps, `${hhmmss} ${note}`], at: Date.now() } satisfies UpdateStatus);
+  fs.rmSync(path.join(DATA, "watchdog.pause"), { force: true });
+  return note;
 }
 
 export function readUpdateStatus(): UpdateStatus | null {

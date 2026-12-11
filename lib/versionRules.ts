@@ -156,7 +156,7 @@ export function liveUpdateText(j: { status: string; reply?: string; via?: string
     at.setHours(Number(m[1]), Number(m[2]), Number(m[3]), 0);
     let took = now - at.getTime();
     if (took < 0) took += 86_400_000;
-    if (took > 30 * 60_000) return { text, slow: `building for ${mins(took)} min: longer than usual; it gives up and keeps the old version after 45 minutes without progress` };
+    if (took > 30 * 60_000) return { text, slow: `building for ${mins(took)} min: longer than usual. A smaller machine stops its own build at 45 minutes and asks a bigger one for it; Stop update ends it now` };
     if (took > 8 * 60_000) return { text, slow: `building for ${mins(took)} min: a busy machine builds slowly` };
   }
   if (/^Waiting for /.test(text) && j.startedAt && now - j.startedAt > 10 * 60_000) return { text, slow: `waiting ${mins(now - j.startedAt)} min so far (it gives up after 6 hours)` };
@@ -170,6 +170,16 @@ export function liveUpdateText(j: { status: string; reply?: string; via?: string
  * eight hours (2026-12-09): its update died in the build, every request answered "in the middle of updating", and the
  * fix was already on GitHub. Pure: scripts/test-versions.mjs.
  */
+/**
+ * May an update at this step be stopped (Fleet → Versions → Stop update)? Only while it builds or waits for a build from
+ * another machine: that is where the hours go (Idris-2, 2026-12-10: two hours of Turbopack in the page file, nothing
+ * able to end it). Never while it gets the code (a git stopped mid-way can leave a lock), installs packages (a half
+ * install isn't redone when the commit is the same), goes back a version, or restarts the server.
+ */
+export function stoppableStep(step: string | undefined): boolean {
+  return step === "build" || step === "take";
+}
+
 /** An update that hasn't reported for this long is dead (the same limit the requester uses, UPDATE_STALL_MS). */
 export const UPDATE_DEAD_MS = 45 * 60_000;
 /** How long the damage must last before the machine repairs itself (a build by hand takes a few minutes). */

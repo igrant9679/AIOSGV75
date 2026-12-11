@@ -3,7 +3,7 @@ import { clusterStatus } from "@/lib/cluster";
 import { productName } from "@/lib/netSettings";
 import { listJobs, startJob, type SessionJob } from "@/lib/sessionActions";
 import { readRemoteSessions, readShareSettings, shareNow, writeShareSettings } from "@/lib/sessionShare";
-import { buildInfo, compareToOrigin, diskBuild, originInfo, readUpdateStatus, updateBlockers, type BuildInfo } from "@/lib/selfUpdate";
+import { buildInfo, compareToOrigin, diskBuild, originInfo, readUpdateStatus, SELF_UPDATE, updateBlockers, type BuildInfo } from "@/lib/selfUpdate";
 import { damageForSummary } from "@/lib/buildRepair";
 import { addUpdateWait, cancelUpdateWait, listUpdateWaits } from "@/lib/updateWaits";
 import { cancelRollout, continueRollout, readRollout, rolloutFailures, startRollout } from "@/lib/rollout";
@@ -56,7 +56,7 @@ async function view(fetch = false) {
     acceptsReplies?: string;
     /** when it was last heard from (an offline machine says how long ago) */
     lastSeen?: number;
-  }[] = [{ host: me, label: st?.config.enabled ? st.config.label || me : me, self: true, online: true, build: self ?? undefined, buildDamaged: damageForSummary(), selfUpdate: 1, updatesAllowed: settings.remoteUpdates }];
+  }[] = [{ host: me, label: st?.config.enabled ? st.config.label || me : me, self: true, online: true, build: self ?? undefined, buildDamaged: damageForSummary(), selfUpdate: SELF_UPDATE, updatesAllowed: settings.remoteUpdates }];
   const online = new Map((st?.nodes ?? []).map((n) => [n.host.toLowerCase(), n.online]));
   const seen = new Map((st?.nodes ?? []).map((n) => [n.host.toLowerCase(), n.ts]));
   for (const f of files) {
@@ -130,6 +130,8 @@ export async function GET(req: Request) {
  *                                 sent an ordinary update then; waits up to 30 days; a machine that is on is
  *                                 simply updated now)
  * { action: "cancel-wait", host } stop waiting for that machine
+ * { action: "stop-update", host } stop that machine's update while it builds (or waits for a build from another
+ *                                 machine); it keeps the version it runs and repairs a part-written build itself
  * { action: "update-all" }       rule 128: a staged rollout: the biggest machine that is behind first, the rest once it
  *                                 serves GitHub's commit; held when it fails
  * { action: "rollout-continue" }  a held rollout: send it to the rest anyway
@@ -164,6 +166,17 @@ export async function POST(req: Request) {
       const me = v.machines.find((x) => x.self);
       await addUpdateWait(m.host, m.label, me?.label ?? os.hostname());
       return Response.json(await view());
+    }
+    if (b.action === "stop-update") {
+      if (!b.host || !/^[\w.-]{1,80}$/.test(b.host)) return Response.json({ error: "bad host" }, { status: 400 });
+      const v = await view();
+      const m = v.machines.find((x) => x.host === b.host);
+      if (!m) return Response.json({ error: "No machine of that name is in this network." }, { status: 400 });
+      if (!m.self && (m.selfUpdate ?? 0) < 2) return Response.json({ error: `${m.label} runs an older ${productName()} that can't stop an update when asked. It ends by itself.` }, { status: 400 });
+      const live = m.job && m.job.status === "running" ? m.job : null;
+      if (!live) return Response.json({ error: `No update is running on ${m.label}.` }, { status: 400 });
+      const stop = await startJob({ mode: "stop", jobId: live.id });
+      return Response.json({ job: slimJob(stop), ...(await view()) });
     }
     if (b.action === "cancel-wait") {
       if (!b.host || !/^[\w.-]{1,80}$/.test(b.host)) return Response.json({ error: "bad host" }, { status: 400 });

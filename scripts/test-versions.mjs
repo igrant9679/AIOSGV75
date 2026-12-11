@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 // Tests lib/versionRules.ts: what counts as nothing to install, what is kept of another machine's build stamp,
 // and "Update when it's back on". Run: node --experimental-strip-types scripts/test-versions.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { docsOnly, cleanBuild, cleanWait, looksAfter, nextStep, WAIT_RETRY_MS, WAIT_ORPHAN_MS, liveUpdateText, selfPullStep, SELF_PULL_AFTER_MS, SELF_PULL_EVERY_MS } = await import(pathToFileURL(path.join(here, "..", "lib", "versionRules.ts")).href);
+const { docsOnly, cleanBuild, cleanWait, looksAfter, nextStep, WAIT_RETRY_MS, WAIT_ORPHAN_MS, liveUpdateText, stoppableStep, selfPullStep, SELF_PULL_AFTER_MS, SELF_PULL_EVERY_MS } = await import(pathToFileURL(path.join(here, "..", "lib", "versionRules.ts")).href);
 
 // 1. document-only changes: nothing a machine runs
 assert.equal(docsOnly(["docs/Mission-Control-Changes.docx", "docs/changes/build-changes-doc.mjs"]), true);
@@ -98,6 +98,10 @@ console.log("ok - a wait is sent when the machine is back, kept when the update 
   const late = new Date(2026, 11, 7, 0, 5, 0).getTime();
   assert.match(liveUpdateText({ status: "running", reply: "Building x", createdAt: late, steps: ["23:55:00 Building x"] }, late).slow, /10 min/);
   assert.match(liveUpdateText({ status: "running", reply: "Waiting for 3 agent processes to finish. Nothing new starts here meanwhile.", startedAt: now - 15 * 60_000, createdAt: now, steps: [] }, now).slow, /waiting 15 min so far/);
+  assert.match(liveUpdateText({ status: "running", reply: "Building 3d460cc", createdAt: now, steps: ["18:55:00 Building 3d460cc"] }, now).slow, /Stop update ends it now/);
+  // Stop update: only while it builds or waits for a build from another machine
+  for (const step of ["build", "take"]) assert.equal(stoppableStep(step), true, step);
+  for (const step of ["starting", "pull", "install", "rollback", "restart", "finished", "took", undefined]) assert.equal(stoppableStep(step), false, String(step));
   console.log("ok - an update under way says where it is and why it's slow");
 }
 {

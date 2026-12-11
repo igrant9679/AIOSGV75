@@ -1073,6 +1073,7 @@ async function acceptRequestInner(r: SessionJob, via: "lan" | "vault", content?:
       if (r.stopJobId) {
         const target = (await listJobs()).find((j) => j.id === r.stopJobId);
         if (!target) throw new Error("That run isn't on this machine.");
+        if (target.mode === "update" && settings.remoteUpdates === false) throw Object.assign(new Error(`${myLabel} doesn't take updates from other machines (Fleet → Versions there).`), { status: 403 });
         Object.assign(job, { stopJobId: target.id, key: target.key, cwd: target.cwd, ...(r.onlyQueued === true ? { onlyQueued: true } : {}) });
       } else {
         const s = known(r.key);
@@ -1859,6 +1860,13 @@ async function stopLocal(job: SessionJob): Promise<Partial<SessionJob>> {
     (x) => x.host === me() && x.status === "running" && x.id !== job.id && ((job.stopJobId && x.id === job.stopJobId) || (!job.stopJobId && job.key && (x.key === job.key || x.resultKey === job.key))),
   );
   if (run && job.onlyQueued) throw new Error("It has started.");
+  if (run && run.mode === "update") {
+    // its process is the detached script, not run.pid (rule 30): the machine stops its own update, and only mid-build
+    const { stopUpdateHere } = await import("./selfUpdate");
+    const said = await stopUpdateHere(run.id, job.requestedByLabel);
+    await patchJob(run.id, { status: "error", error: said, finishedAt: Date.now() });
+    return { status: "done", reply: said };
+  }
   if (run) {
     // record the stop first: the run notices its process died and must keep this outcome
     await patchJob(run.id, { status: "error", error: `Stopped${job.requestedByLabel ? ` from ${job.requestedByLabel}` : ""}.`, finishedAt: Date.now(), pid: undefined });

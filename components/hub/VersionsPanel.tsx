@@ -278,6 +278,19 @@ export default function VersionsPanel() {
                   {job.requestedByLabel && <span className="text-ink-faint"> · asked by {job.requestedByLabel}</span>}
                   {!live && job.finishedAt && <span className="text-ink-faint"> · {ago(job.finishedAt)} ago</span>}
                   {live && job.steps.length > 1 && <span className="block text-ink-faint">{job.steps.slice(-4).join(" → ")}</span>}
+                  {live && job.status === "running" && (m.self || (m.selfUpdate ?? 0) >= 2) && /^(Building|Looking for a machine)/.test(job.reply ?? "") && (
+                    <button
+                      type="button"
+                      disabled={busy !== null}
+                      onClick={() => {
+                        if (window.confirm(`Stop the update on ${m.label}? It keeps running the version it has, and repairs a part-written build by itself.`)) void post(`stop:${m.host}`, { action: "stop-update", host: m.host });
+                      }}
+                      className="mt-0.5 block cursor-pointer underline decoration-dotted hover:text-ink disabled:opacity-50"
+                      style={{ color: ACCENTS.rose.base }}
+                    >
+                      {busy === `stop:${m.host}` ? "Stopping…" : "Stop update"}
+                    </button>
+                  )}
                 </div>
               )}
             </div>
