@@ -93,6 +93,15 @@ export function rolloutStep(
   return { do: "wait" };
 }
 
+/**
+ * Does a rollout stop a new Update all? Only while its test machine is being tried: in "rest" it waits only for updates
+ * already sent, each of which carries on by itself, and the new plan leaves machines with an update under way out.
+ * (2026-12-10: Idris-2 built 48af85c for two hours, and Update all was refused all that time.)
+ */
+export function blocksNewRollout(r: Rollout | null): boolean {
+  return !!r && r.state === "testing";
+}
+
 /** One line for Fleet → Versions. */
 export function rolloutText(r: Rollout | null, failed: string[] = []): string | null {
   if (!r || r.state === "cancelled") return null;

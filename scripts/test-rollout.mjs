@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 // Tests lib/rolloutRules.ts (rule 128): Update all as a staged rollout.
 // Run: node --experimental-strip-types scripts/test-rollout.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { updatable, behind, planRollout, rolloutStep, rolloutText } = await import(pathToFileURL(path.join(here, "..", "lib", "rolloutRules.ts")).href);
+const { updatable, behind, planRollout, rolloutStep, rolloutText, blocksNewRollout } = await import(pathToFileURL(path.join(here, "..", "lib", "rolloutRules.ts")).href);
 
 const m = (host, memGb, extra = {}) => ({ host, label: host, self: false, online: true, selfUpdate: 1, acceptsReplies: "edit", updatesAllowed: true, compare: { behind: 2, ahead: 0 }, memGb, ...extra });
 const C = "c".repeat(40);
@@ -54,3 +54,15 @@ assert.match(rolloutText({ ...r, state: "held", note: "Area51 couldn't update." 
 assert.match(rolloutText({ ...r, state: "done" }, ["Sabine-1"]), /didn't update: Sabine-1/);
 assert.equal(rolloutText({ ...r, state: "cancelled" }), null);
 console.log("ok - Versions says where the rollout is");
+
+// 5. which rollout stops a new Update all
+assert.equal(blocksNewRollout(null), false);
+assert.equal(blocksNewRollout(r), true, "the test machine is being tried");
+assert.equal(blocksNewRollout({ ...r, state: "rest" }), false, "only waiting on updates already sent");
+assert.equal(blocksNewRollout({ ...r, state: "held" }), false);
+assert.equal(blocksNewRollout({ ...r, state: "done" }), false);
+{
+  const p = planRollout([m("Legion7", 64), m("Idris-2", 16, { updating: true }), m("WINAI5", 46)]);
+  assert.deepEqual([p.test.host, ...p.rest.map((x) => x.host)], ["Legion7", "WINAI5"], "a machine still updating is left out");
+}
+console.log("ok - only a rollout still trying its first machine holds up the next");

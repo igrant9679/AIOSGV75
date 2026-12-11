@@ -10,7 +10,7 @@
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
-import { planRollout, rolloutStep, type Rollout, type RolloutMachine } from "./rolloutRules";
+import { blocksNewRollout, planRollout, rolloutStep, type Rollout, type RolloutMachine } from "./rolloutRules";
 
 const FILE = path.join(process.cwd(), "data", "rollout.json");
 
@@ -43,9 +43,15 @@ async function send(m: { host: string; label: string; off?: boolean }, byLabel: 
 /** Update all: start a rollout (or, with one machine or only machines that are off, just send it). */
 export async function startRollout(machines: RolloutMachine[], commit: string, byLabel: string): Promise<{ rollout?: Rollout; sent: number }> {
   const live = readRollout();
-  if (live && (live.state === "testing" || live.state === "rest")) throw new Error(`A rollout of ${live.commit.slice(0, 7)} is under way already.`);
+  if (blocksNewRollout(live)) throw new Error(`${live!.test?.label ?? "A machine"} is trying ${live!.commit.slice(0, 7)} first; Update all again once it runs it.`);
   const plan = planRollout(machines);
   if (!plan) return { sent: 0 };
+  // one still sending the rest: its updates carry on, and the new plan leaves those machines out (`updating`)
+  if (live && live.state === "rest") {
+    live.state = "done";
+    live.note = `Followed by Update all of ${commit.slice(0, 7)}; the updates it sent carry on.`;
+    await save(live);
+  }
   if ("all" in plan) {
     for (const m of plan.all) await send({ host: m.host, label: m.label, off: !m.online }, byLabel);
     return { sent: plan.all.length };

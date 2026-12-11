@@ -1921,6 +1921,10 @@ pm: it works in Claude Code's
     A machine whose heartbeat shows "Daedalus build" among its busiest programs counts as updating and is left out:
     an older version marked Sabine-1's live 50-minute build failed, and the first rollout of e69462c listed it for a
     second update beside the running one (taken out by hand, 2026-12-09).
+     Only a rollout still TRYING its test machine refuses a new Update all (`blocksNewRollout`): one in "rest" waits
+     only for updates already sent, which carry on by themselves, so a new Update all closes it ("Followed by…") and
+     plans around the machines still updating. Before, Idris-2's two-hour build of 48af85c refused Update all all that
+     time (2026-12-10).
 129. **The Board is built once at a time and shared; a small machine's CPU is mostly ours to save.** Asked (2026-12-09)
     what in Daedalus can be turned off to spare Idris-2 (16 GB) and Sabine-1 (6 GB). Measured: building the board takes
     ~9 s (it asks every machine; ~10 s on Idris-2), app/api/board cached it for 4 s, and calls during a build each
