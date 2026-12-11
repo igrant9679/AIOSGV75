@@ -2314,7 +2314,17 @@ pm: it works in Claude Code's
     Recent list shows the channel as its chip and has an "Asked from" picker. A confirm card answered anywhere (op
     confirm) updates every entry that showed it (`withCardState`, noteCardState). Kept on the machine that answered,
     like rule 158: Talos and JARVIS live on the machine that runs them; the connector's questions on the machine the
-    web front sends them to.
+    web front sends them to. (Rule 160 reads them all together.)
+160. **The Hub's history is read across every machine, over the LAN, and copied nowhere.**
+    GET /api/hub/history now returns every machine's (fleetHistoryView in lib/hubHistory.ts): this machine's, plus each
+    cluster machine that is on, asked through /peer/talos-get with `/api/hub/history?local=1&…` (lanOnly; the other
+    machine's "replies from my other machines" setting applies), merged by mergeHistories (each host|id once, ranked as
+    one search), each entry tagged host + machine, and `machines` (HistoryCoverage) naming any machine that is off,
+    unreachable, set not to answer, or on a version without the history. local=1 = this machine only (what peers ask
+    for, so no loop). Forget with `host` of another machine goes there by homePost (/peer/talos-call, logged in Remote
+    actions), the owner's only. Why read, not sync: a question can quote anything, so it stays on the machine that
+    answered, and the web front (which talks to the master) and Fleet's recall still see all of it. A machine that is
+    off is missing from the list until it is on again; the Recent list says so.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

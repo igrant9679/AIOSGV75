@@ -98,4 +98,19 @@ t("rule 159: questions from Telegram, JARVIS and the connector carry their chann
   assert.equal(H.withCardState(after, "card1", "done", now + 2), null);
   assert.equal(H.withCardState(all, "nope", "done", now), null);
 });
+t("rule 160: several machines' histories merge into one ranked list, each entry once, tagged", () => {
+  const a1 = H.newEntry({ q: "Railway keys for Velocity", answer: "A, B" }, "x1", now - 10);
+  const a2 = H.newEntry({ q: "Lunch?", answer: "No" }, "x2", now - 5);
+  const b1 = H.newEntry({ q: "Deploy notes", answer: "Railway deploys on push" }, "x1", now - 1);
+  const parts = [
+    { host: "RAIDER", machine: "Raider18", entries: [a1, a2] },
+    { host: "LEGION", machine: "Legion7", entries: [b1] },
+    { host: "raider", machine: "Raider18", entries: [a1] },
+  ];
+  const all = H.mergeHistories(parts, {});
+  assert.deepEqual(all.map((e) => `${e.machine}:${e.id}`), ["Legion7:x1", "Raider18:x2", "Raider18:x1"]);
+  const hits = H.mergeHistories(parts, { q: "railway" });
+  assert.deepEqual(hits.map((e) => e.machine), ["Raider18", "Legion7"]);
+  assert.equal(H.mergeHistories(parts, { limit: 1 }).length, 1);
+});
 console.log(`${n} tests passed`);

@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "11 December 2026",
-  version: "4.63",
+  version: "4.64",
 };
 
 const SUMMARY = [
@@ -57,6 +57,7 @@ const SECTIONS = [
       { name: "Ask about it", date: "11 Dec", what: "You can ask the Hub \"what did I ask about Railway last week?\" or \"find the answer you gave me about the OneDrive path\". It goes to Fleet, which reads the history and quotes the answer with its date." },
       { name: "Telegram, JARVIS and Claude too", date: "11 Dec", what: "What you ask Talos on Telegram, say to JARVIS, or ask Claude through the Daedalus connector is now kept in the same list, marked **Telegram**, **JARVIS** or **Claude** instead of the way it went. **Asked from** shows one of them only. When you answer a card (yes or no) anywhere, its entry shows whether it ran." },
       { name: "Where it is kept", date: "11 Dec", what: "On the machine that answered (the one you were using, or the one the web front sent you to), the newest 600 questions for up to a year. It is never copied to the vault or other machines, because a question can contain anything. Answers from before this change were never saved and can't be recovered." },
+      { name: "One list across your machines", date: "11 Dec", what: "You asked whether the web app shows the questions you asked at your desk. It didn't: the web app talks to Legion7, and each machine kept its own. Now **Recent questions** reads every machine that is on, over your local network, and shows them as one list, with the machine each is kept on. Nothing is copied: each question stays on the machine that answered it. A machine that is off is missing until it is back, and the list names it. **Forget** removes a question from whichever machine keeps it." },
     ],
   },
   {
@@ -447,6 +448,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "11 Dec 2026", change: "4.64: Recent questions reads every machine's Hub history over the LAN, so the web app sees your desk's questions (rule 160)." },
   { date: "11 Dec 2026", change: "4.63: questions to Talos on Telegram, JARVIS and the Claude connector are kept in the Hub's history too (rule 159)." },
   { date: "11 Dec 2026", change: "4.62: the Hub keeps every question and answer, with Recent questions, search, Continue from here and Forget (rule 158)." },
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },

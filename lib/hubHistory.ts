@@ -6,7 +6,8 @@
 import fsp from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
-import { applyPatch, fillFromJobs, newEntry, searchHistory, trim, withCardState, type HubChannel, type HubEntry, type JobLike } from "./hubHistoryRules";
+import os from "node:os";
+import { applyPatch, fillFromJobs, mergeHistories, newEntry, searchHistory, trim, withCardState, type HistoryCoverage, type HubChannel, type HubEntry, type JobLike } from "./hubHistoryRules";
 
 const FILE = path.join(process.cwd(), "data", "hub-history.json");
 
@@ -120,4 +121,49 @@ export async function historyView(o: { q?: string; route?: string; channel?: str
   const all = await readAll();
   const visible = o.who === undefined ? all : all.filter((e) => (e.by ?? "owner") === o.who);
   return { entries: searchHistory(all, o), total: visible.length };
+}
+
+type Query = { q?: string; route?: string; channel?: string; since?: number | null; who?: string; limit?: number };
+
+/** The machine's own clock and time zone, so whoever reads it (Fleet's model too) needn't work it out. */
+export const whenOf = (t: number) => new Date(t).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+/**
+ * Rule 160: the history of every machine in one list. This machine's, plus each other machine that is on, asked over
+ * the LAN only (peer link, its own "replies from my other machines" setting applies). A machine that can't be asked,
+ * or is on a version without the history, is named in `machines` with why. Nothing is copied or kept elsewhere.
+ */
+export async function fleetHistoryView(o: Query, params: URLSearchParams): Promise<{ entries: HubEntry[]; total: number; machines: HistoryCoverage[] }> {
+  const me = os.hostname();
+  const [{ clusterStatus }, { peerFetch }] = await Promise.all([import("./cluster"), import("./peer")]);
+  const st = await clusterStatus().catch(() => null);
+  const nodes = (st?.nodes ?? []) as { host: string; label?: string; online?: boolean; self?: boolean }[];
+  const myLabel = nodes.find((n) => n.self)?.label || me;
+  const limit = Math.max(1, Math.min(200, o.limit ?? 50));
+  const local = await historyView({ ...o, limit });
+  const parts: { host: string; machine: string; entries: HubEntry[] }[] = [{ host: me, machine: myLabel, entries: local.entries.map((e) => ({ ...e, when: whenOf(e.at) })) }];
+  const machines: HistoryCoverage[] = [{ machine: myLabel, host: me, ok: true, total: local.total }];
+  const q = new URLSearchParams(params);
+  q.set("local", "1");
+  q.set("limit", String(limit));
+  q.delete("host");
+  const path = `/api/hub/history?${q}`;
+  const others = nodes.filter((n) => !n.self && n.host.toLowerCase() !== me.toLowerCase());
+  await Promise.all(
+    others.map(async (n) => {
+      const machine = n.label || n.host;
+      if (n.online === false) return void machines.push({ machine, host: n.host, ok: false, why: "off" });
+      try {
+        const r = (await peerFetch(n.host, `/peer/talos-get?path=${encodeURIComponent(path)}`, { timeoutMs: 12_000, lanOnly: true })) as { entries?: HubEntry[]; total?: number };
+        if (!Array.isArray(r?.entries)) return void machines.push({ machine, host: n.host, ok: false, why: "on a version without the Hub history" });
+        parts.push({ host: n.host, machine, entries: r.entries });
+        machines.push({ machine, host: n.host, ok: true, total: Number(r.total) || r.entries.length });
+      } catch (e) {
+        const m = (e as Error).message || "";
+        machines.push({ machine, host: n.host, ok: false, why: /doesn't answer your other machines|403/i.test(m) ? "set not to answer your other machines (Projects → Replies from my other machines)" : /404|not found|unknown/i.test(m) ? "on a version without the Hub history" : "couldn't be reached on the local network" });
+      }
+    }),
+  );
+  const entries = mergeHistories(parts, { ...o, limit });
+  return { entries, total: machines.reduce((s, m) => s + (m.total ?? 0), 0), machines };
 }

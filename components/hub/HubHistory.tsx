@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Markdown from "../Markdown";
 import { ago } from "./common";
-import { CHANNEL_NAME, entryLine, type HubChannel, type HubEntry } from "@/lib/hubHistoryRules";
+import { CHANNEL_NAME, entryLine, type HistoryCoverage, type HubChannel, type HubEntry } from "@/lib/hubHistoryRules";
 
 /**
  * The Hub's Recent list (rule 158): the questions asked here before, searchable, each with its answer. "Continue"
@@ -22,6 +22,8 @@ const chip = (e: HubEntry) => (e.channel ? { l: CHANNEL_NAME[e.channel].replace(
 export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: number; onAskAgain: (q: string) => void; onContinue: (e: HubEntry) => void }) {
   const [entries, setEntries] = useState<HubEntry[] | null>(null);
   const [total, setTotal] = useState(0);
+  const [machines, setMachines] = useState<HistoryCoverage[]>([]);
+  const key = (e: HubEntry) => `${e.host ?? ""}|${e.id}`;
   const [q, setQ] = useState("");
   const [way, setWay] = useState<"" | HubEntry["route"]>("");
   const [from, setFrom] = useState<"" | "hub" | HubChannel>("");
@@ -45,6 +47,7 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
             setErr("");
             setEntries(j.entries ?? []);
             setTotal(j.total ?? 0);
+            setMachines(j.machines ?? []);
           })
           .catch((e) => live && setErr((e as Error).message));
       },
@@ -72,11 +75,12 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
       .catch(() => {});
   }, [tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const forget = async (id: string) => {
-    if (!window.confirm("Forget this question and its answer? It is removed from this machine's Hub history.")) return;
-    const r = await fetch("/api/hub/history", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "forget", id }) }).then((x) => x.json()).catch(() => ({ error: "couldn't reach Daedalus" }));
+  const forget = async (e: HubEntry) => {
+    const id = e.id;
+    if (!window.confirm(`Forget this question and its answer? It is removed from the Hub history of ${e.machine ?? "this machine"}.`)) return;
+    const r = await fetch("/api/hub/history", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "forget", id, host: e.host }) }).then((x) => x.json()).catch(() => ({ error: "couldn't reach Daedalus" }));
     if (r.error) return setErr(r.error);
-    setEntries((x) => (x ?? []).filter((e) => e.id !== id));
+    setEntries((x) => (x ?? []).filter((y) => key(y) !== key(e)));
     setTotal((n) => Math.max(0, n - 1));
   };
 
@@ -86,7 +90,7 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
     <div className="panel flex flex-col gap-3 p-4">
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-[15px] font-semibold text-ink">Recent questions</p>
-        <span className="text-[12px] text-ink-faint">{total ? `${total} kept on this machine` : ""}</span>
+        <span className="text-[12px] text-ink-faint">{total ? `${total} kept on ${machines.filter((m) => m.ok).length > 1 ? `${machines.filter((m) => m.ok).length} machines` : "this machine"}` : ""}</span>
         <span className="flex-1" />
         <span className="studio-seg" style={{ display: "inline-flex" }} role="group" aria-label="Which way it went">
           {(["", "fleet", "agent", "chat"] as const).map((w) => (
@@ -110,15 +114,21 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
           className="h-8 w-full min-w-0 rounded-lg border border-line bg-transparent px-2.5 text-[12px] text-ink outline-none placeholder:text-ink-faint focus:border-[color:var(--ac-violet)] sm:w-56"
         />
       </div>
+      {machines.some((m) => !m.ok) && (
+        <p className="text-[11px] text-ink-faint" title="Each machine keeps the questions asked on it; they are read over your local network when you look">
+          Not included: {machines.filter((m) => !m.ok).map((m) => `${m.machine} (${m.why ?? "no answer"})`).join(", ")}
+        </p>
+      )}
       {err && <p className="text-[12px]" style={{ color: "var(--ac-rose)" }}>{err}</p>}
       {entries === null && <p className="text-[12px] text-ink-faint">Loading…</p>}
       {entries && !shown.length && <p className="text-[12px] text-ink-faint">{q || way || from ? "Nothing matches." : "Nothing asked yet."}</p>}
       <div className="flex flex-col">
         {shown.map((e) => {
-          const isOpen = open === e.id;
+          const isOpen = open === key(e);
+          const elsewhere = machines.filter((m) => m.ok).length > 1 && e.machine ? e.machine : "";
           return (
-            <div key={e.id} className="border-t border-line first:border-t-0">
-              <button type="button" onClick={() => setOpen(isOpen ? null : e.id)} aria-expanded={isOpen} className="flex w-full cursor-pointer items-start gap-2.5 py-2 text-left hover:bg-white/[0.03]">
+            <div key={key(e)} className="border-t border-line first:border-t-0">
+              <button type="button" onClick={() => setOpen(isOpen ? null : key(e))} aria-expanded={isOpen} className="flex w-full cursor-pointer items-start gap-2.5 py-2 text-left hover:bg-white/[0.03]">
                 <span className="w-9 shrink-0 pt-0.5 text-right font-mono text-[11px] text-ink-faint" title={new Date(e.at).toLocaleString()}>
                   {ago(e.at)}
                 </span>
@@ -127,12 +137,17 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className={`block text-[13px] font-semibold text-ink ${isOpen ? "whitespace-pre-wrap" : "truncate"}`}>{e.q}</span>
-                  {!isOpen && <span className="block truncate text-[12px] text-ink-dim">{entryLine(e)}</span>}
+                  {!isOpen && (
+                    <span className="block truncate text-[12px] text-ink-dim">
+                      {elsewhere && <span className="text-ink-faint">{elsewhere} · </span>}
+                      {entryLine(e)}
+                    </span>
+                  )}
                 </span>
               </button>
               {isOpen && (
                 <div className="flex flex-col gap-2 pb-3 pl-[5.5rem] pr-1">
-                  {e.via && <p className="text-[11px] text-ink-faint">{e.via}{e.channel ? ` · asked through ${CHANNEL_NAME[e.channel]}` : ""}{e.web ? " · asked through the web front" : ""}</p>}
+                  {(e.via || elsewhere) && <p className="text-[11px] text-ink-faint">{elsewhere ? `Kept on ${elsewhere} · ` : ""}{e.via}{e.channel ? ` · asked through ${CHANNEL_NAME[e.channel]}` : ""}{e.web ? " · asked through the web front" : ""}</p>}
                   {e.answer && !(e.job && !ENDED.includes(e.job.status)) && (
                     <div className="text-[13px] leading-6 text-ink">
                       <Markdown>{e.answer}</Markdown>
@@ -183,7 +198,7 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
                     <button type="button" onClick={() => onAskAgain(e.q)} className="cursor-pointer rounded-lg border border-line px-3 py-1 text-[12px] text-ink-dim" title="Put the question back in the box; nothing is sent until you press Send">
                       Ask again
                     </button>
-                    <button type="button" onClick={() => void forget(e.id)} className="cursor-pointer rounded-lg border border-line px-3 py-1 text-[12px] text-ink-faint">
+                    <button type="button" onClick={() => void forget(e)} className="cursor-pointer rounded-lg border border-line px-3 py-1 text-[12px] text-ink-faint">
                       Forget
                     </button>
                   </div>

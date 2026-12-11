@@ -47,6 +47,37 @@ export interface HubEntry {
   web?: boolean;
   /** asked outside the Hub (rule 159); absent = the Hub */
   channel?: HubChannel;
+  /** the machine that keeps it: added when the history is read across machines (rule 160), never stored */
+  host?: string;
+  machine?: string;
+  /** the machine's local time of `at`, added when read */
+  when?: string;
+}
+
+/** How each machine answered a read across machines (rule 160). */
+export interface HistoryCoverage {
+  machine: string;
+  host: string;
+  ok: boolean;
+  total?: number;
+  why?: string;
+}
+
+/**
+ * Entries from several machines into one list: tagged with their machine, ranked as one search, and the same entry
+ * never twice (a machine answering for itself through another is counted once).
+ */
+export function mergeHistories(parts: { host: string; machine: string; entries: HubEntry[] }[], o: { q?: string; route?: string; channel?: string; since?: number | null; who?: string; limit?: number }): HubEntry[] {
+  const seen = new Set<string>();
+  const all: HubEntry[] = [];
+  for (const p of parts)
+    for (const e of p.entries) {
+      const k = `${p.host.toLowerCase()}|${e.id}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      all.push({ ...e, host: p.host, machine: p.machine });
+    }
+  return searchHistory(all, o);
 }
 
 /** What a job looks like for filling in an answer (lib/sessionActions.ts SessionJob). */

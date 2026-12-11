@@ -1,4 +1,5 @@
-import { addEntry, forgetEntry, historyView, patchEntry } from "@/lib/hubHistory";
+import os from "node:os";
+import { addEntry, fleetHistoryView, forgetEntry, historyView, patchEntry, whenOf } from "@/lib/hubHistory";
 import { cleanSince } from "@/lib/hubHistoryRules";
 import { actorOf } from "@/lib/people";
 
@@ -8,6 +9,8 @@ export const dynamic = "force-dynamic";
  * The Hub's history (rule 158): every question asked in the Hub on this machine, which way it went (fleet, agent or
  * chat), the answer, and any confirm card or session it started. Use it for "what did I ask about X?", "what did you
  * tell me yesterday about Y?", "find the answer you gave me about Z". Kept on the machine that answered.
+ * Rule 160: GET reads EVERY machine's history (this one's plus each machine that is on, over the LAN), each entry with
+ *   host + machine; `machines` says which answered and why one didn't. local=1 reads only this machine's.
  * GET [?q=words] [&route=fleet|agent|chat] [&from=hub|telegram|jarvis|connector] [&since=7d|24h] [&limit=50]
  *   → { entries[] {id, at, when (local time), q, route, via, answer, card {text, state}, job {machine, status, key}, group {items[]}, channel (telegram|jarvis|connector; absent = the Hub)}, total }
  *   Since rule 159 it also holds what was asked of Talos on Telegram, JARVIS and the Claude connector.
@@ -15,24 +18,24 @@ export const dynamic = "force-dynamic";
  *   An Agent answer that arrived after the Hub page was closed is filled in from the job. A team member sees only their own.
  * POST {action:"add", q, route, answer?, via?, card?, job?, group?} → { entry }   (the Hub page, when a question is sent)
  * POST {action:"patch", id, answer?, via?, card?, job?, group?}       → { entry }   (as the answer arrives)
- * POST {action:"forget", id}                                         → { ok }      (removes one entry)
+ * POST {action:"forget", id, host?}                                         → { ok }      (removes one entry)
  */
 export async function GET(req: Request) {
   try {
     const me = await actorOf(req);
     const u = new URL(req.url).searchParams;
-    const limit = Number(u.get("limit")) || 50;
-    const view = await historyView({
+    const o = {
       q: (u.get("q") ?? "").slice(0, 200),
       route: u.get("route") ?? undefined,
       channel: u.get("from") ?? undefined,
       since: cleanSince(u.get("since"), Date.now()),
       who: me.role === "owner" ? undefined : me.id,
-      limit,
-    });
-    // the machine's own clock and time zone, so whoever reads it (Fleet's model too) needn't work it out
-    const when = (t: number) => new Date(t).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-    return Response.json({ ...view, entries: view.entries.map((e) => ({ ...e, when: when(e.at) })) });
+      limit: Number(u.get("limit")) || 50,
+    };
+    // rule 160: every machine's, unless only this one's is asked for (local=1: what the other machines ask for)
+    if (u.get("local") !== "1") return Response.json(await fleetHistoryView(o, u));
+    const view = await historyView(o);
+    return Response.json({ ...view, entries: view.entries.map((e) => ({ ...e, when: whenOf(e.at) })) });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });
   }
@@ -52,6 +55,14 @@ export async function POST(req: Request) {
     if (body.action === "patch") {
       const entry = await patchEntry(id, body, who);
       return entry ? Response.json({ entry }) : Response.json({ error: "unknown entry" }, { status: 404 });
+    }
+    // an entry another machine keeps (rule 160): forgotten there, over the LAN; the owner's only
+    const host = typeof body.host === "string" ? body.host.slice(0, 80) : "";
+    if (body.action === "forget" && host && host.toLowerCase() !== os.hostname().toLowerCase()) {
+      if (me.role !== "owner") return Response.json({ error: "Only the owner can forget a question kept on another machine." }, { status: 403 });
+      const { homePost } = await import("@/lib/agentHome");
+      const r = (await homePost({ host, label: host, isThis: false }, "/api/hub/history", { action: "forget", id }, "Hub history: forget one question")) as { ok?: boolean; error?: string };
+      return r?.ok ? Response.json({ ok: true }) : Response.json({ error: r?.error ?? "That machine didn't forget it." }, { status: 502 });
     }
     if (body.action === "forget") {
       const ok = await forgetEntry(id, who, me.role === "owner");
