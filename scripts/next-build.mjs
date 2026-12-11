@@ -10,10 +10,11 @@
 import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
-import { pickBundler } from "./lib/bundler.mjs";
+import { buildArgs, buildEnv, pickBundler } from "./lib/bundler.mjs";
 
 const bundler = pickBundler(os.totalmem(), process.env.MC_BUILD_BUNDLER);
 console.log(`[mission-control] building with ${bundler.name} (${bundler.why})`);
 const next = path.join(process.cwd(), "node_modules", "next", "dist", "bin", "next");
-const r = spawnSync(process.execPath, [next, "build", ...(bundler.name === "webpack" ? ["--webpack"] : [])], { stdio: "inherit" });
+// buildEnv: the server that started an update has TURBOPACK set, which Next counts as a second bundler choice.
+const r = spawnSync(process.execPath, [next, ...buildArgs(bundler.name)], { stdio: "inherit", env: buildEnv(process.env) });
 process.exit(r.status ?? 1);

@@ -1667,6 +1667,12 @@ pm: it works in Claude Code's
     Raider18 ran on a webpack build: pages, the Hub's routing hint, APIs and the scheduler all worked. The file trace is
     scoped with outputFileTracingExcludes (`next start` never reads it): 24 "whole project" warnings became 1, and a cold
     build went from ~110 s to 75 s. The update script's retry clears both bundlers' caches.
+    The first real updates with it failed six times on Idris-2: "Multiple bundler flags set: TURBOPACK=1, --webpack". The
+    RUNNING server sets TURBOPACK in its own environment (next/dist/server/next.js: `TURBOPACK ??= '1' | 'auto'`), the update
+    script it starts inherits it, and Next counts that as a second bundler choice. A build run from a terminal has no such
+    variable, so the test on Raider18 passed. `buildEnv` (scripts/lib/bundler.mjs, tested) gives `next build` an environment
+    without any of Next's bundler variables and `buildArgs` always names the bundler (--webpack | --turbopack). Test a build
+    step the way an update runs it: with the server's environment, not a clean shell's.
 111. **Bypass permissions is a machine's own switch, and a few commands always ask.** The owner asked (2026-12-07) for a
     setting so permission popups stop for runs they started (a run on Area51 sat 9 minutes on `railway link …`).
     lib/permissionBypass.ts: data/permission-bypass.json {level: off | runs | all}, per machine, off by default, NOT in
