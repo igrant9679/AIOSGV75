@@ -1,0 +1,456 @@
+#!/usr/bin/env node
+// The tester's browser (rule 157): a small MCP server (stdio, no dependencies) that drives a headless Edge or Chrome
+// in a throwaway profile of its own (never the owner's), over the DevTools protocol. Daedalus starts one per test
+// batch for a `claude -p` session and it ends with that session.
+//
+// Saved sign-ins: `login` fills in the ONE test account this batch may use (TESTER_LOGIN) and presses Enter. The
+// password is decrypted here (Windows DPAPI, the owner's own Windows account) only while it is typed into the page,
+// and only when the page is that sign-in's own site (its origin). It is never returned to the model, never in a
+// page reading (password boxes are read as "(hidden)"), and masked before a screenshot even if the site has a
+// "show password" button. There is deliberately no tool that runs JavaScript chosen by the model.
+import { spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createInterface } from "node:readline";
+
+const SHOTS = process.env.TESTER_SHOTS || "";
+const LOGINS = process.env.TESTER_LOGINS || "";
+const LOGIN_ID = process.env.TESTER_LOGIN || "";
+
+const clip = (s, n) => {
+  const t = String(s ?? "").replace(/\s+/g, " ").trim();
+  return t.length > n ? `${t.slice(0, n - 1)}…` : t;
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function findBrowser() {
+  const c = [
+    process.env.TESTER_BROWSER,
+    process.env.CHROME_PATH,
+    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    path.join(os.homedir(), "AppData", "Local", "Google", "Chrome", "Application", "chrome.exe"),
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  ].filter(Boolean);
+  return c.find((p) => fs.existsSync(p)) ?? null;
+}
+
+// ─── the browser ───
+
+let browser = null; // { proc, profile, ws, nextId, pending, listeners }
+
+async function start() {
+  if (browser) return browser;
+  const exe = findBrowser();
+  if (!exe) throw new Error("There is no Edge or Chrome on this machine for the tester to use.");
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "mc-tester-"));
+  const args = ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--password-store=basic", "--mute-audio", "--window-size=1366,900", "about:blank"];
+  const proc = spawn(exe, args, { windowsHide: true, stdio: "ignore" });
+  const portFile = path.join(profile, "DevToolsActivePort");
+  let port = 0;
+  for (let i = 0; i < 100 && !port; i++) {
+    await sleep(150);
+    try {
+      port = Number(fs.readFileSync(portFile, "utf8").split(/\r?\n/)[0]);
+    } catch {
+      /* not yet */
+    }
+  }
+  if (!port) {
+    kill(proc);
+    throw new Error("The browser didn't start within 15 seconds.");
+  }
+  const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+  const page = list.find((t) => t.type === "page");
+  if (!page) throw new Error("The browser has no page to use.");
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((res, rej) => {
+    ws.addEventListener("open", res, { once: true });
+    ws.addEventListener("error", () => rej(new Error("Couldn't connect to the browser.")), { once: true });
+  });
+  browser = { proc, profile, ws, nextId: 1, pending: new Map(), listeners: new Set() };
+  ws.addEventListener("message", (ev) => {
+    let m;
+    try {
+      m = JSON.parse(String(ev.data));
+    } catch {
+      return;
+    }
+    if (m.id && browser.pending.has(m.id)) {
+      const p = browser.pending.get(m.id);
+      browser.pending.delete(m.id);
+      m.error ? p.rej(new Error(m.error.message || "browser error")) : p.res(m.result);
+    } else if (m.method) for (const l of browser.listeners) l(m);
+  });
+  await cdp("Page.enable");
+  await cdp("Runtime.enable");
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
+  return browser;
+}
+
+function cdp(method, params = {}) {
+  return new Promise((res, rej) => {
+    const id = browser.nextId++;
+    browser.pending.set(id, { res, rej });
+    browser.ws.send(JSON.stringify({ id, method, params }));
+    setTimeout(() => {
+      if (browser?.pending.has(id)) {
+        browser.pending.delete(id);
+        rej(new Error(`The browser didn't answer ${method} in 30 seconds.`));
+      }
+    }, 30_000);
+  });
+}
+
+function kill(proc) {
+  if (!proc?.pid) return;
+  try {
+    if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(proc.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+    else proc.kill("SIGTERM");
+  } catch {
+    /* gone */
+  }
+}
+
+function stop() {
+  if (!browser) return;
+  try {
+    browser.ws.close();
+  } catch {
+    /* closed */
+  }
+  kill(browser.proc);
+  const dir = browser.profile;
+  browser = null;
+  for (let i = 0; i < 5; i++) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+      break;
+    } catch {
+      spawnSync(process.execPath, ["-e", "setTimeout(()=>{},400)"]);
+    }
+  }
+}
+
+async function evaluate(expression) {
+  const r = await cdp("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+  if (r.exceptionDetails) throw new Error(clip(r.exceptionDetails.exception?.description || r.exceptionDetails.text || "page script failed", 200));
+  return r.result?.value;
+}
+
+/** Wait for the page to settle after an action: a load if one starts, then a quiet moment. */
+async function settle(ms = 8000) {
+  const t0 = Date.now();
+  await sleep(400);
+  while (Date.now() - t0 < ms) {
+    const state = await evaluate("document.readyState").catch(() => "loading");
+    if (state === "complete") break;
+    await sleep(250);
+  }
+  await sleep(500);
+}
+
+const where = async () => evaluate("location.href").catch(() => "");
+
+// ─── page scripts (fixed: never text from the model) ───
+
+const MASK = `(() => { for (const e of document.querySelectorAll('[data-mc-secret]')) { e.style.setProperty('-webkit-text-security', 'disc', 'important'); if (e.type !== 'password') e.type = 'password'; } return true; })()`;
+
+const READ = `(() => {
+  const vis = (el) => { const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false; const s = getComputedStyle(el); return s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0'; };
+  for (const e of document.querySelectorAll('[data-mc-n]')) e.removeAttribute('data-mc-n');
+  const sel = 'a[href],button,input,select,textarea,[role=button],[role=link],[role=tab],[role=menuitem],[role=checkbox],[role=switch],[contenteditable=true],summary';
+  const items = []; let n = 0;
+  for (const el of document.querySelectorAll(sel)) {
+    if (items.length >= 150) break;
+    if (el.type === 'hidden' || !vis(el)) continue;
+    n++; el.setAttribute('data-mc-n', String(n));
+    const tag = el.tagName.toLowerCase();
+    const type = (el.getAttribute('type') || '').toLowerCase();
+    let label = el.getAttribute('aria-label') || '';
+    if (!label && el.id) { const l = document.querySelector('label[for="' + CSS.escape(el.id) + '"]'); if (l) label = l.innerText; }
+    if (!label) label = el.getAttribute('placeholder') || el.getAttribute('title') || el.getAttribute('name') || '';
+    if (!label && tag !== 'input' && tag !== 'textarea' && tag !== 'select') label = el.innerText || '';
+    label = label.replace(/\\s+/g, ' ').trim().slice(0, 80);
+    let extra = '';
+    const secret = type === 'password' || el.hasAttribute('data-mc-secret');
+    if (tag === 'input' || tag === 'textarea') {
+      if (type === 'checkbox' || type === 'radio') extra = el.checked ? ' (checked)' : ' (not checked)';
+      else extra = secret ? (el.value ? ' value=(hidden)' : ' (empty)') : el.value ? ' value="' + String(el.value).slice(0, 60) + '"' : ' (empty)';
+    } else if (tag === 'select') extra = ' selected="' + (el.options[el.selectedIndex]?.text || '').slice(0, 60) + '"';
+    if (el.disabled) extra += ' (disabled)';
+    const kind = tag === 'a' ? 'link' : tag === 'input' ? 'input ' + (type || 'text') : el.getAttribute('role') || tag;
+    items.push('[' + n + '] ' + kind + ' "' + label + '"' + extra);
+  }
+  const text = (document.body?.innerText || '').replace(/\\n{3,}/g, '\\n\\n').trim();
+  return { url: location.href, title: document.title, text: text.slice(0, 6000), cut: text.length > 6000, items };
+})()`;
+
+const target = (n) => `document.querySelector('[data-mc-n="${Number(n)}"]')`;
+
+async function findByText(text) {
+  const want = JSON.stringify(String(text).toLowerCase().slice(0, 100));
+  const n = await evaluate(`(() => { const want = ${want}; ${READ.slice(READ.indexOf("const vis"), READ.indexOf("for (const e of"))} for (const el of document.querySelectorAll('[data-mc-n]')) { const t = ((el.getAttribute('aria-label') || '') + ' ' + (el.innerText || '') + ' ' + (el.getAttribute('placeholder') || '') + ' ' + (el.value && el.type !== 'password' ? el.value : '')).toLowerCase(); if (t.includes(want) && vis(el)) return el.getAttribute('data-mc-n'); } return null; })()`);
+  return n ? Number(n) : null;
+}
+
+async function center(n) {
+  const r = await evaluate(`(() => { const el = ${target(n)}; if (!el) return null; el.scrollIntoView({ block: 'center', inline: 'center' }); const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, label: (el.getAttribute('aria-label') || el.innerText || el.getAttribute('placeholder') || el.getAttribute('name') || '').replace(/\\s+/g, ' ').trim().slice(0, 60) }; })()`);
+  if (!r) throw new Error(`There is no item [${n}] on the page now. Use read again to get fresh numbers.`);
+  return r;
+}
+
+async function mouseClick(x, y) {
+  await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  await cdp("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+  await cdp("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
+}
+
+const KEYS = {
+  Enter: { code: "Enter", key: "Enter", vk: 13, text: "\r" },
+  Tab: { code: "Tab", key: "Tab", vk: 9 },
+  Escape: { code: "Escape", key: "Escape", vk: 27 },
+  Backspace: { code: "Backspace", key: "Backspace", vk: 8 },
+  ArrowDown: { code: "ArrowDown", key: "ArrowDown", vk: 40 },
+  ArrowUp: { code: "ArrowUp", key: "ArrowUp", vk: 38 },
+  ArrowLeft: { code: "ArrowLeft", key: "ArrowLeft", vk: 37 },
+  ArrowRight: { code: "ArrowRight", key: "ArrowRight", vk: 39 },
+  PageDown: { code: "PageDown", key: "PageDown", vk: 34 },
+  PageUp: { code: "PageUp", key: "PageUp", vk: 33 },
+  Space: { code: "Space", key: " ", vk: 32, text: " " },
+};
+async function key(name) {
+  const k = KEYS[name];
+  if (!k) throw new Error(`Press one of: ${Object.keys(KEYS).join(", ")}.`);
+  await cdp("Input.dispatchKeyEvent", { type: k.text ? "keyDown" : "rawKeyDown", key: k.key, code: k.code, windowsVirtualKeyCode: k.vk, ...(k.text ? { text: k.text } : {}) });
+  await cdp("Input.dispatchKeyEvent", { type: "keyUp", key: k.key, code: k.code, windowsVirtualKeyCode: k.vk });
+}
+
+async function focusAndClear(sel) {
+  const ok = await evaluate(`(() => { const el = ${sel}; if (!el) return false; el.scrollIntoView({ block: 'center' }); el.focus(); if (typeof el.select === 'function') el.select(); else if (el.isContentEditable) document.execCommand('selectAll'); return true; })()`);
+  if (!ok) throw new Error("That box isn't on the page now. Use read again.");
+}
+
+// ─── saved sign-in ───
+
+function decrypt(blob) {
+  const ps = "Add-Type -AssemblyName System.Security; $b=[Convert]::FromBase64String([Console]::In.ReadToEnd().Trim()); $p=[Security.Cryptography.ProtectedData]::Unprotect($b,$null,'CurrentUser'); [Console]::Out.Write([Convert]::ToBase64String($p))";
+  const r = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], { input: blob, encoding: "utf8", windowsHide: true, timeout: 30_000 });
+  if (r.status !== 0 || !r.stdout) throw new Error("The saved sign-in couldn't be unlocked on this machine (it was saved under another Windows account, or on another PC). Save it again on this machine.");
+  return Buffer.from(r.stdout.trim(), "base64").toString("utf8");
+}
+
+const FIELDS = `(() => {
+  const vis = (el) => { const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false; const s = getComputedStyle(el); return s.visibility !== 'hidden' && s.display !== 'none'; };
+  for (const e of document.querySelectorAll('[data-mc-user]')) e.removeAttribute('data-mc-user');
+  const pw = [...document.querySelectorAll('input[type=password]')].find(vis) || [...document.querySelectorAll('input[data-mc-secret]')].find(vis) || [...document.querySelectorAll('input')].find((e) => vis(e) && (/password/i.test(e.getAttribute('autocomplete') || '') || /pass(word|wd)?\\b|^pw$/i.test((e.name || '') + ' ' + (e.id || '')))) || null;
+  if (pw) pw.setAttribute('data-mc-secret', '1');
+  const scope = (pw && pw.form) || document;
+  const texts = [...scope.querySelectorAll('input')].filter((e) => vis(e) && !e.hasAttribute('data-mc-secret') && ['text', 'email', 'tel', ''].includes((e.getAttribute('type') || '').toLowerCase()));
+  let user = texts.find((e) => /username|email/i.test(e.getAttribute('autocomplete') || '')) || texts.find((e) => (e.getAttribute('type') || '') === 'email');
+  if (!user && pw) { const before = texts.filter((e) => e.compareDocumentPosition(pw) & Node.DOCUMENT_POSITION_FOLLOWING); user = before[before.length - 1]; }
+  if (!user && !pw) user = texts.find((e) => /user|email|login/i.test((e.name || '') + ' ' + (e.id || '') + ' ' + (e.placeholder || '')));
+  if (user) user.setAttribute('data-mc-user', '1');
+  return { pw: !!pw, user: !!user, origin: location.origin };
+})()`;
+
+async function login(args) {
+  if (!LOGIN_ID || !LOGINS) throw new Error("No sign-in is saved for this app. Mark tests that need one as needs-you.");
+  if (args?.id && args.id !== LOGIN_ID) throw new Error("That isn't the sign-in this test may use.");
+  let entry;
+  try {
+    entry = (JSON.parse(fs.readFileSync(LOGINS, "utf8")).logins ?? []).find((l) => l.id === LOGIN_ID);
+  } catch {
+    entry = null;
+  }
+  if (!entry) throw new Error("The saved sign-in for this app was removed. Mark tests that need it as needs-you.");
+  let f = await evaluate(FIELDS);
+  if (f.origin !== entry.origin) throw new Error(`This page is on ${f.origin}; the saved sign-in is only ever filled in on ${entry.origin}. Open that site's sign-in page first.`);
+  if (!f.pw && !f.user) throw new Error("There is no sign-in form on this page. Open the sign-in page first.");
+  if (!f.pw && f.user) {
+    // two-step sign-in: the name first, then the password on the next screen
+    await focusAndClear("document.querySelector('[data-mc-user]')");
+    await cdp("Input.insertText", { text: entry.username });
+    await key("Enter");
+    await settle();
+    f = await evaluate(FIELDS);
+    if (f.origin !== entry.origin) throw new Error("The sign-in moved to another site, so the password was not filled in. Mark the test needs-you and say which site it went to.");
+    if (!f.pw) throw new Error("After the account name, no password box appeared. Read the page to see why.");
+  }
+  let secret = decrypt(entry.secret);
+  try {
+    if (f.user) {
+      await focusAndClear("document.querySelector('[data-mc-user]')");
+      await cdp("Input.insertText", { text: entry.username });
+    }
+    await evaluate(MASK);
+    await focusAndClear("document.querySelector('[data-mc-secret]')");
+    await cdp("Input.insertText", { text: secret });
+  } finally {
+    secret = "";
+  }
+  await evaluate(MASK);
+  await key("Enter");
+  await settle();
+  return `Filled in the saved test account for ${entry.label} and pressed Enter. Now at ${await where()}. Use read or screenshot to see whether the sign-in worked.`;
+}
+
+// ─── tools ───
+
+const TOOLS = [
+  { name: "open", description: "Open an address (http or https) in the tester's browser and wait for it to load.", inputSchema: { type: "object", properties: { url: { type: "string" } }, required: ["url"] } },
+  { name: "read", description: "Read the page: its address, title, visible text, and a numbered list of the things you can click or type into. Use the numbers with click and type; read again after the page changes.", inputSchema: { type: "object", properties: {} } },
+  { name: "click", description: "Click an item by its number from read, or by words it shows.", inputSchema: { type: "object", properties: { n: { type: "number" }, text: { type: "string" } } } },
+  { name: "type", description: "Type into a box by its number from read (what was in it is replaced). enter: true presses Enter afterwards.", inputSchema: { type: "object", properties: { n: { type: "number" }, text: { type: "string" }, enter: { type: "boolean" } }, required: ["n", "text"] } },
+  { name: "press", description: `Press a key: ${Object.keys(KEYS).join(", ")}.`, inputSchema: { type: "object", properties: { key: { type: "string" } }, required: ["key"] } },
+  { name: "scroll", description: "Scroll the page down or up by most of a screen.", inputSchema: { type: "object", properties: { direction: { type: "string", enum: ["down", "up"] } } } },
+  { name: "back", description: "Go back to the previous page.", inputSchema: { type: "object", properties: {} } },
+  { name: "wait", description: "Wait a few seconds (at most 10) for something on the page to finish.", inputSchema: { type: "object", properties: { seconds: { type: "number" } } } },
+  { name: "screenshot", description: "See the page as a picture (saved as evidence for the owner). Give it a short name saying what it shows.", inputSchema: { type: "object", properties: { name: { type: "string" } } } },
+  { name: "login", description: "On the app's sign-in page: fill in the saved test account and press Enter. You never see the password. Works only on that app's own site.", inputSchema: { type: "object", properties: {} } },
+];
+
+let shotN = 0;
+
+async function run(name, a) {
+  if (!TOOLS.some((t) => t.name === name)) throw new Error(`No tool called ${name}.`);
+  await start();
+  if (name === "open") {
+    const raw = String(a?.url ?? "").trim();
+    let u;
+    try {
+      u = new URL(raw);
+    } catch {
+      throw new Error("Give a full address starting with https:// or http://.");
+    }
+    if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error("Only http and https addresses can be opened.");
+    const loaded = new Promise((res) => {
+      const l = (m) => {
+        if (m.method === "Page.loadEventFired") {
+          browser?.listeners.delete(l);
+          res(true);
+        }
+      };
+      browser.listeners.add(l);
+      setTimeout(() => {
+        browser?.listeners.delete(l);
+        res(false);
+      }, 25_000);
+    });
+    const r = await cdp("Page.navigate", { url: u.toString() });
+    if (r.errorText) throw new Error(`The page didn't open: ${r.errorText}`);
+    const ok = await loaded;
+    await settle(3000);
+    const t = await evaluate("document.title").catch(() => "");
+    return `${ok ? "Opened" : "Opened (still loading after 25 seconds)"} ${await where()}${t ? ` — "${clip(t, 100)}"` : ""}. Use read to see it.`;
+  }
+  if (name === "read") {
+    await evaluate(MASK);
+    const r = await evaluate(READ);
+    return [`Address: ${r.url}`, `Title: ${r.title}`, "", "Text on the page:", r.text || "(none)", r.cut ? "(the text was cut at 6,000 characters by the tester's browser)" : "", "", "Things you can use:", ...(r.items.length ? r.items : ["(none)"])].join("\n");
+  }
+  if (name === "click") {
+    let n = typeof a?.n === "number" ? a.n : null;
+    if (n === null && a?.text) {
+      await evaluate(READ);
+      n = await findByText(a.text);
+      if (n === null) throw new Error(`Nothing on the page shows "${clip(a.text, 60)}".`);
+    }
+    if (n === null) throw new Error("Say which item: its number from read, or its words.");
+    const c = await center(n);
+    await mouseClick(c.x, c.y);
+    await settle();
+    return `Clicked [${n}]${c.label ? ` "${c.label}"` : ""}. Now at ${await where()}.`;
+  }
+  if (name === "type") {
+    const n = Number(a?.n);
+    const secretBox = await evaluate(`(() => { const el = ${target(n)}; return !!el && el.hasAttribute('data-mc-secret'); })()`);
+    if (secretBox) throw new Error("That box holds the saved password. Leave it to the login tool.");
+    await focusAndClear(target(n));
+    await cdp("Input.insertText", { text: String(a?.text ?? "").slice(0, 4000) });
+    if (a?.enter) {
+      await key("Enter");
+      await settle();
+    }
+    return `Typed into [${n}]${a?.enter ? " and pressed Enter" : ""}. Now at ${await where()}.`;
+  }
+  if (name === "press") {
+    await key(String(a?.key ?? ""));
+    await settle(4000);
+    return `Pressed ${a.key}. Now at ${await where()}.`;
+  }
+  if (name === "scroll") {
+    await evaluate(`window.scrollBy(0, ${a?.direction === "up" ? -1 : 1} * Math.round(innerHeight * 0.8))`);
+    await sleep(400);
+    return `Scrolled ${a?.direction === "up" ? "up" : "down"}.`;
+  }
+  if (name === "back") {
+    await evaluate("history.back()");
+    await settle();
+    return `Went back. Now at ${await where()}.`;
+  }
+  if (name === "wait") {
+    const s = Math.max(0.5, Math.min(10, Number(a?.seconds) || 2));
+    await sleep(s * 1000);
+    return `Waited ${s} seconds.`;
+  }
+  if (name === "screenshot") {
+    await evaluate(MASK);
+    const r = await cdp("Page.captureScreenshot", { format: "png" });
+    let saved = "";
+    if (SHOTS) {
+      fs.mkdirSync(SHOTS, { recursive: true });
+      shotN += 1;
+      const slug = String(a?.name ?? "page").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "page";
+      const file = `${String(shotN).padStart(2, "0")}-${slug}.png`;
+      fs.writeFileSync(path.join(SHOTS, file), Buffer.from(r.data, "base64"));
+      saved = file;
+    }
+    return { image: r.data, text: `Screenshot of ${await where()}${saved ? `, saved as ${saved}` : ""}.` };
+  }
+  if (name === "login") return login(a);
+}
+
+const send = (m) => process.stdout.write(`${JSON.stringify(m)}\n`);
+const rl = createInterface({ input: process.stdin });
+rl.on("line", async (raw) => {
+  let m;
+  try {
+    m = JSON.parse(raw);
+  } catch {
+    return;
+  }
+  if (m.id === undefined) return;
+  try {
+    if (m.method === "initialize") return send({ jsonrpc: "2.0", id: m.id, result: { protocolVersion: m.params?.protocolVersion || "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "tester", version: "1.0.0" } } });
+    if (m.method === "ping") return send({ jsonrpc: "2.0", id: m.id, result: {} });
+    if (m.method === "tools/list") return send({ jsonrpc: "2.0", id: m.id, result: { tools: TOOLS } });
+    if (m.method === "tools/call") {
+      try {
+        const out = await run(m.params?.name, m.params?.arguments ?? {});
+        const content = typeof out === "string" ? [{ type: "text", text: out }] : [{ type: "image", data: out.image, mimeType: "image/png" }, { type: "text", text: out.text }];
+        return send({ jsonrpc: "2.0", id: m.id, result: { content } });
+      } catch (e) {
+        return send({ jsonrpc: "2.0", id: m.id, result: { isError: true, content: [{ type: "text", text: clip(e?.message ?? e, 400) }] } });
+      }
+    }
+    send({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "method not found" } });
+  } catch (e) {
+    send({ jsonrpc: "2.0", id: m.id, error: { code: -32603, message: clip(e?.message ?? e, 300) } });
+  }
+});
+rl.on("close", () => {
+  stop();
+  process.exit(0);
+});
+for (const s of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(s, () => {
+  stop();
+  process.exit(0);
+});
+process.on("exit", () => {
+  if (browser) kill(browser.proc);
+});

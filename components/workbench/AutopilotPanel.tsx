@@ -143,7 +143,8 @@ export function AutopilotPanel({ place, sessionKey, sessionTitle, canChange, why
       {run && (
         <div className="flex flex-col gap-1">
           <p className="text-[11px] font-semibold text-ink">
-            To test <span className="font-normal text-ink-faint">{open.length ? `${open.length} open` : "nothing open"}{closed.length ? ` · ${closed.length} passed` : ""}</span>
+            To test <span className="font-normal text-ink-faint">{open.length ? `${open.length} open` : "nothing open"}{closed.length ? ` · ${closed.length} passed` : ""}</span>{" "}
+            <a href="/tester" className="font-normal text-ink-faint underline">the tester checks these when Autopilot stops</a>
           </p>
           {open.length > 0 && <ul className="flex flex-col">{open.map(testRow)}</ul>}
           {closed.length > 0 && (

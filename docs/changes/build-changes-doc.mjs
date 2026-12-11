@@ -36,8 +36,8 @@ const META = {
   title: "Mission Control: what changed this week",
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
-  updated: "10 December 2026",
-  version: "4.60",
+  updated: "11 December 2026",
+  version: "4.61",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "The tester (11 Dec)",
+    intro: "You asked for a tester agent to work through the things Autopilot says to test. It is built, on every machine, and was tested end to end on Raider18 with a real sign-in.",
+    items: [
+      { name: "It tests when Autopilot stops", date: "11 Dec", what: "When an Autopilot run stops with things left to test, the tester starts by itself on the machine that has the project. You can also press **Test now** on the Tester page. It is one Claude session that may read the project's files and use a browser of its own: a separate, empty profile, never your browser or its sign-ins. It can't change files, run commands or browse the web otherwise. Each item comes back **passed**, **failed** (what it did and what happened instead, with screenshots) or **needs you** (for example a real payment or a second account), and the result goes on the run's **To test** list in the Workbench, marked as the tester's." },
+      { name: "Where it tests", date: "11 Dec", what: "Under **Apps it tests** you name each app, its staging address and the repository it is built from (for example Velocity staging for igrant9679/usip). For a project with no app named, the tester starts the project's own dev server and stops it afterwards. If there is none, it checks what it can by reading the code and marks the rest needs you." },
+      { name: "Test accounts without sharing the password", date: "11 Dec", what: "Under **Test accounts** you save a sign-in for an app on that machine's own screen. The password is encrypted with your Windows account straight away, and only the tester's browser unlocks it, to type it into that one site's sign-in page. No model sees it, and it isn't in backups, the vault, the web front, GitHub or any log. It can't be saved through the web front, Telegram or another machine. Use a non-admin account made for testing, because any program running as you on that PC could unlock it." },
+      { name: "Failures go back to the session", date: "11 Dec", what: "If Autopilot is still running, a failure is sent to its next turn to fix. If it has stopped, the Board, the Inbox and your phone show **The tester found a problem**, with **Ask it to fix this**. When that fix is done, the tester checks those items again by itself." },
+    ],
+  },
   {
     title: "Four more agents: site health, meeting prep, spend and client pulse (10 Dec)",
     intro: "You asked for every agent on my list except the tender and RFP finder. All four are built and run on Legion7 with the email agent and the watcher, so they keep going when this machine is off. Each is a module you can switch off in Modules.",
@@ -364,6 +374,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Tester: a test account for each app", status: "to do", why: "The tester can sign in to an app only with a saved test account. Your real accounts must never be used for this.", how: "For each app (LevelUp, Velocity, Publisher, Producer Studio): make a NON-admin account for testing, on staging where there is one. Then on the machine that builds that app, open Agents → Tester → Test accounts and save it, and under Apps it tests add the app with its address, its repository and that sign-in." },
   { item: "Meeting prep: add your calendars", status: "to do", why: "Briefs need a calendar. Microsoft mailboxes bring theirs; Google, Outlook.com and iCloud calendars are added by their secret address.", how: "Google Calendar: Settings → your calendar → Integrate calendar → Secret address in iCal format. Outlook.com: Settings → Calendar → Shared calendars → Publish a calendar → the ICS link. iCloud: share the calendar as a Public Calendar and copy its link. Then Meetings → Calendars & settings → paste it, at one of your own machines (not through the web front). The address works like a password and is kept only on Legion7." },
   { item: "Meeting prep: Microsoft mailboxes need their calendar permission", status: "to do", why: "The Microsoft sign-in now also asks to read the calendar. A mailbox signed in before this needs signing in again once.", how: "Only if a Microsoft mailbox was connected before 10 Dec: Email → Mailboxes & settings → Sign in again on that mailbox. Meetings says so if it is needed." },
   { item: "Spend: look back 12 months", status: "optional", why: "Spend starts from the receipts the email agent sees from now on. A look-back fills in the past year so subscriptions and totals show at once.", how: "After a mailbox is connected: Spend → Look back 12 months. It reads only mail that looks like money and moves nothing." },
@@ -425,6 +436,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "27 Nov 2026", change: "First version: changes from 24–27 November, findings, and what's waiting on you." },
+  { date: "11 Dec 2026", change: "4.61: the tester checks what Autopilot said to test, in a browser of its own, with saved test accounts it never sees (rule 157)." },
   { date: "11 Dec 2026", change: "4.60: the Community agent reads MeYouSocial's queue and forums, triages new posts, watches the clocks and builds what was decided (rule 156)." },
   { date: "10 Dec 2026", change: "4.59: Autopilot in the Workbench: a session keeps going by itself to its goal and lists what to test (rule 155)." },
   { date: "10 Dec 2026", change: "4.58: suggested watches for the website watcher, the Claude Code changelog first (rule 154)." },

@@ -66,6 +66,9 @@ const cases = [
   ["What's due this week?", "fleet"],
   ["How do I write a good email to a client?", "chat"],
   ["Fix the broken links in the levelup repo", "agent"],
+  ["What did the tester find?", "fleet"],
+  ["Which tests failed in the tester results?", "fleet"],
+  ["Write unit tests for the login form", "agent"],
 ];
 let n = 0;
 for (const [text, want] of cases) {

@@ -30,6 +30,7 @@ const DEFS = [
   { id: "meetings", module: "meetings", name: "Meeting prep", icon: "📅", href: "/meetings", role: "Briefs you before each meeting with someone else, from your email, past sessions and Work; drafts the follow-up after it for you to send.", runLabel: "Read calendars now" },
   { id: "spend", module: "spend", name: "Spend", icon: "💳", href: "/spend", role: "Keeps your subscriptions and monthly spending from the receipts in your mail; warns before renewals, price rises, bills due and unused subscriptions." },
   { id: "community", module: "community", name: "Community", icon: "💬", href: "/feedback", role: "Reads the MeYouSocial queue and forums every 10 minutes: triages new problems and bugs, watches the first-reply and decision clocks, and builds what a steward decided, with Autopilot.", runLabel: "Read now" },
+  { id: "tester", module: "tester", name: "Tester", icon: "🧪", href: "/tester", role: "Checks what each Autopilot run said to test once it stops: reads the project and uses a browser of its own (with a saved test account), and sends failures back to the session to fix. It never changes code." },
   { id: "pulse", module: "clientpulse", name: "Client pulse", icon: "📰", href: "/pulse", role: "Drafts a weekly status update for each client from GitHub, Work and session notes, for you to edit and send.", runLabel: "Draft all now" },
 ] as const;
 export type BuiltinId = (typeof DEFS)[number]["id"];
@@ -101,6 +102,16 @@ async function statusOf(id: BuiltinId): Promise<{ status: string; setup?: string
         data: { site: v.settings.site, repos: v.settings.repos, lastError: v.lastError, queue: v.threads.slice(0, 60).map((t) => ({ id: t.id, type: t.type, product: t.product_name, title: t.title, status: t.status_label, raisedBy: t.raised_by, created: t.created_at, due: t.due_at, signals: t.signal_count, testing: t.testing, triage: t.triage ? { summary: t.triage.summary, kind: t.triage.kind, severity: t.triage.severity } : null, building: t.task })), forum: v.forum.slice(0, 40).map((p) => ({ forum: p.forum, title: p.title, author: p.author, at: p.at, triage: p.triage ? { summary: p.triage.summary, kind: p.triage.kind, toQueue: p.triage.toQueue } : null })), waiting: v.items.map((i) => ({ title: i.title, kind: i.kindLabel, detail: i.detail })) },
       };
     }
+    case "tester": {
+      const v = await (await import("./tester")).testerView();
+      const open = v.runs.reduce((n, r) => n + r.open, 0);
+      const last = v.batches[0];
+      return {
+        status: `${v.running ? "testing now · " : ""}${v.runs.length} Autopilot run${v.runs.length === 1 ? "" : "s"} here with tests · ${open} open${last ? ` · last: ${last.line} (${ago(last.at)})` : ""}${v.settings.auto ? "" : " · tests only when asked"}`,
+        setup: v.browser ? undefined : "Install Edge or Chrome on this machine for the tester's browser.",
+        data: { settings: { auto: v.settings.auto, model: v.settings.model, apps: v.settings.apps.map((a) => ({ name: a.name, url: a.url, match: a.match, signsIn: Boolean(a.loginId) })) }, signIns: v.logins.map((l) => ({ label: l.label, site: l.origin })), runs: v.runs, batches: v.batches.map((b) => ({ project: b.folder.split(/[\\/]/).pop(), at: b.at, state: b.state, line: b.line, summary: b.summary, url: b.url, results: b.results.map((r) => ({ test: b.tests.find((t) => t.id === r.id)?.text, status: r.status, note: r.note })) })) },
+      };
+    }
     case "pulse": {
       const v = await (await import("./clientPulse")).clientPulseView();
       const unsent = v.drafts.filter((d) => d.text && !d.sentAt && Date.now() - d.at < 7 * 86_400_000).length;
@@ -118,7 +129,7 @@ export async function builtinAgentsView(): Promise<{ agents: BuiltinAgent[] }> {
   const { gatherAgentFacts } = await import("./agentWaiting");
   const items = agentItems(await gatherAgentFacts().catch(() => ({})));
   const count = (prefix: string) => items.filter((i) => i.id.startsWith(prefix)).length;
-  const waitingOf: Record<BuiltinId, number> = { mail: count("agent:mail:"), watch: count("agent:watch:"), sites: count("agent:site:"), meetings: count("agent:meeting:"), spend: count("agent:spend:"), pulse: count("agent:pulse:"), community: count("agent:community:") };
+  const waitingOf: Record<BuiltinId, number> = { mail: count("agent:mail:"), watch: count("agent:watch:"), sites: count("agent:site:"), meetings: count("agent:meeting:"), spend: count("agent:spend:"), pulse: count("agent:pulse:"), community: count("agent:community:"), tester: count("agent:tester:") };
   const agents: BuiltinAgent[] = [];
   for (const d of DEFS) {
     const on = moduleOn(d.module) && (d.id !== "spend" || moduleOn("mail"));

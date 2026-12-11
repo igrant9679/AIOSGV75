@@ -624,6 +624,17 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     tips: ["The queue is read through the Community Queue plugin's public feed (0.8.0 and later); the forums through their RSS feeds. No account is used.", "Settings → the repository for each product."],
     guide: ["second-brain"],
   },
+  "/tester": {
+    what: "Tester: checks what an Autopilot run said to test, once it stops, on the machine that has the project.",
+    useFor: ["Knowing whether what Autopilot built actually works before you review it", "Testing a staging app with a test account without handing anyone its password", "Sending what broke straight back to the session that built it"],
+    steps: [
+      { title: "How it tests", items: ["One Claude session per batch, in the project's folder: it may read the files and use a headless browser of its own (a separate profile, never yours). It can't edit files, run commands or use the web otherwise.", "It opens the app you named for that repository (**Apps it tests**), else the project's own dev server, else it reads the code. Each item comes back passed, failed (what it did and saw) or needs you, with screenshots."] },
+      { title: "Test accounts", items: ["Make a NON-admin account for testing, on staging where there is one, and save it under **Test accounts** on this machine's own screen. It is encrypted with your Windows account; only the tester's browser unlocks it, to type it into that one site. No model sees it.", "Pick the sign-in for the app it belongs to."] },
+      { title: "What happens next", items: ["A failure goes back to a running Autopilot by itself. For a stopped run the session waits on you with **Ask it to fix this** (Board, Inbox, phone).", "You can mark any item yourself in the Workbench's Autopilot list."] },
+    ],
+    tips: ["It tests by itself when a run stops (Settings), at most 12 batches a day, one at a time, held while the fleet is paused.", "Saved sign-ins aren't copied anywhere: add them on each machine that builds."],
+    guide: ["second-brain"],
+  },
   "/pulse": {
     what: "Client pulse: a weekly status update drafted for each client from the week's real work.",
     useFor: ["A Friday update to each client without writing it from scratch", "Seeing at a glance what moved for a client this week"],

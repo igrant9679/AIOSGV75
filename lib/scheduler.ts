@@ -115,6 +115,7 @@ export function startScheduler(): void {
   setInterval(() => void import("./meetings").then((m) => m.meetingsTick()).catch((e: Error) => console.error(`[mission-control] meetings: ${e.message}`)), 60_000);
   setInterval(() => void import("./spend").then((m) => m.spendTick()).catch((e: Error) => console.error(`[mission-control] spend: ${e.message}`)), 60_000);
   setInterval(() => void import("./community").then((m) => m.communityTick()).catch((e: Error) => console.error(`[mission-control] community: ${e.message}`)), 60_000);
+  setInterval(() => void import("./tester").then((m) => m.testerTick()).catch((e: Error) => console.error(`[mission-control] tester: ${e.message}`)), 60_000);
   setInterval(() => void import("./clientPulse").then((m) => m.clientPulseTick()).catch((e: Error) => console.error(`[mission-control] client pulse: ${e.message}`)), 60_000);
   setInterval(() => void fleetAgentsTick().catch((e: Error) => console.error(`[mission-control] agents: ${e.message}`)), 60_000);
   // the Work home keeps a fresh GitHub report even without its own GitHub sign-in (rule 48)

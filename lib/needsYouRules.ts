@@ -54,6 +54,7 @@ export function checkFailureText(name: string, error: string | undefined, tail: 
 
 /** What "Ask it to fix this" sends to the session (the Inbox and the Board; the Workbench sends the full output). */
 export function checkFixPrompt(message: string): string {
+  if (/^The tester found/.test(message)) return `${message}\n\nPlease find the cause and fix it, commit the fix, then tell me briefly what was wrong and how to check it again.`;
   return `${message.replace(/after this session's last turn/, "after your last turn")}\n\nPlease find the cause and fix it, then tell me briefly what was wrong. The check will run again by itself when you are done.`;
 }
 

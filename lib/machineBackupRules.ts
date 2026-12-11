@@ -79,7 +79,7 @@ export function skipName(name: string, dir: boolean): boolean {
 }
 
 /** Daedalus's own data files that hold keys or are only caches: never backed up (others are scanned too). */
-export const MC_DATA_SKIP = new Set(["registry.json", "web-front.json", "levelup.json", "phone-access.json", "embeddings-cache.json", "abacus-account.json", "vault-backup.json"]);
+export const MC_DATA_SKIP = new Set(["registry.json", "web-front.json", "levelup.json", "phone-access.json", "embeddings-cache.json", "abacus-account.json", "vault-backup.json", "tester-logins.json"]);
 
 const SECRET_KEY = /key|token|secret|password|passwd|auth|credential|bearer|cookie|session[_-]?id/i;
 const REDACTED = "<redacted by the machine backup>";

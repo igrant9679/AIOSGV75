@@ -2260,6 +2260,38 @@ pm: it works in Claude Code's
     igrant9679/usip, publisher → sgrant5724/spark, producer-studio → igrant9679/producer-studio) and records a Work task
     (origin `community`, brief = buildBrief) that moves to Review when the run ends (followBuilds). The suggested first
     reply is shown for the owner to post on the site; Daedalus never writes to the site.
+157. **The tester checks what Autopilot said to test; it reads and clicks, never edits, and never sees a password.**
+    lib/testerRules.ts (pure, scripts/test-tester.mjs), lib/tester.ts, lib/testerLogins.ts, scripts/tester-browser.mjs;
+    module `tester`, agent card "Tester", page /tester (machine picker), GET/POST /api/tester (`host` = another machine
+    through /peer/talos-get|talos-call). PER MACHINE, because Autopilot runs (data/autopilot.json) and folders are. The
+    scheduler's `testerTick` (every minute, module on, not paused, settings.auto, one batch at a time, `perDay` 12) tests
+    a run that stopped within 3 days with open tests and no batch since it stopped (`dueRuns`), and re-tests a run's
+    tester-failed items once a reply to its session finished after the last batch (the owner's "Ask it to fix this").
+    A batch is ONE `claude -p` (Sonnet by default) in the project folder with `--strict-mcp-config` and only our MCP
+    server, `--allowedTools mcp__tester`, and Bash/PowerShell/Edit/Write/MultiEdit/NotebookEdit/WebFetch/WebSearch/Task
+    disallowed (no command, no edit, no permission wait: rule 22). Where it tests (`appFor`): an app the owner named
+    whose `match` is the folder's repository (owner/name) or folder name, else the project's dev server through the
+    Workbench preview (started for it and stopped after; setting `preview`), else reading the code. The prompt fences
+    pages and files as data and asks for `TESTER-RESULTS` + JSON; `parseResults` keeps only the ids it was given; the
+    verdicts go on the run's list via autopilotTest (by "tester"). A failure on a stopped run is a waiting session event
+    (ask "check", message "The tester found…"), so the Board shows "The tester found a problem" with Ask it to fix this
+    (its own fix prompt in checkFixPrompt). Screenshots stay in data/tester/shots/<batch>/ (GET ?shot=, local only).
+    THE BROWSER (scripts/tester-browser.mjs, stdio MCP, no dependencies): headless Edge/Chrome over CDP in a fresh temp
+    profile (never the owner's), Node's global WebSocket; tools open (http/https only), read (text + numbered items),
+    click, type, press, scroll, back, wait, screenshot, login. There is deliberately NO tool that runs model-chosen
+    JavaScript. SIGN-INS (lib/testerLogins.ts): typed by the owner on THAT machine's own screen (`fromOwnScreen`: no
+    x-mc-web-front / x-mc-origin / x-mc-connector / x-mc-person header; also NO_ACTIONS on the web front; a POST naming
+    another host is refused), encrypted at once with Windows DPAPI (CurrentUser) through PowerShell, the plain text on
+    stdin as base64 (never argv; base64 out, because PowerShell 5.1's console codepage mangles non-ASCII), stored in
+    data/tester-logins.json (MC_DATA_SKIP: never backed up; never in a summary, the vault, a log or a reply). Only the
+    browser script decrypts, inside `login`, for the ONE sign-in the batch's app names (TESTER_LOGIN), and only when the
+    page's origin equals the sign-in's origin (two-step forms re-checked after the first step). Password boxes are read
+    as "(hidden)", `type` refuses the filled box, and every read / screenshot first masks the filled box (type
+    password + -webkit-text-security) so a "show password" button can't reveal it. Verified with a local app: the
+    password is in no transcript, log or data file. Limit, said on the page: any program running as the owner on that PC
+    can unlock DPAPI, so it must be a non-admin TEST account, on staging where there is one. Escaping trap found
+    building it: this shell turns a doubled backslash before b in a heredoc into a backspace (0x08) inside generated code; write regexes with
+    the Edit tool or String.fromCharCode(92), and grep for 0x08 after a scripted edit.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

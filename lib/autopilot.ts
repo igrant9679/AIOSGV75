@@ -60,6 +60,8 @@ async function readRuns(): Promise<AutopilotRun[]> {
     return [];
   }
 }
+/** Every run on this machine, newest first (the tester reads their test lists: rule 157). */
+export const autopilotRuns = (): Promise<AutopilotRun[]> => readRuns();
 let chain: Promise<unknown> = Promise.resolve();
 function mutate<T>(fn: (runs: AutopilotRun[]) => T | Promise<T>): Promise<T> {
   const run = chain.then(async () => {

@@ -32,6 +32,8 @@ const NO_ACTIONS: [string, string, string, string][] = [
   ["/api/health", "action", "admin-fix", "Windows asks for approval on the machine itself"],
   ["/api/hub/permissions", "action", "bypass", "it switches off a machine's permission prompts: change it at a machine"],
   ["/api/machine-backup", "action", "restore", "it adds skills and sessions to the machine itself"],
+  ["/api/tester", "action", "login-save", "a test account's password is typed on the machine itself"],
+  ["/api/tester", "action", "login-remove", "test accounts are managed on the machine itself"],
 ];
 
 const under = (p: string, base: string) => p === base || p.startsWith(`${base}/`);
