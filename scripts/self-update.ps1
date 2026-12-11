@@ -166,9 +166,9 @@ function BuiltCommit {
 # Google fonts and failed about one time in three; the fonts are in app/fonts now.)
 function Build([int]$capMin = 0) {
   if ($capMin -gt 0) { $c = RunCapped $capMin } else { $c = Run 'npm.cmd' @('run', 'build') }
-  if ($c -eq $Overrun) { Remove-Item (Join-Path $Repo ".next/cache/turbopack") -Recurse -Force -ErrorAction SilentlyContinue; return $c }
+  if ($c -eq $Overrun) { Remove-Item @((Join-Path $Repo ".next/cache/turbopack"), (Join-Path $Repo ".next/cache/webpack")) -Recurse -Force -ErrorAction SilentlyContinue; return $c }
   # rule 110: the build cache is experimental, so a failed build never retries on top of it
-  if ($c -ne 0) { Remove-Item (Join-Path $Repo ".next/cache/turbopack") -Recurse -Force -ErrorAction SilentlyContinue }
+  if ($c -ne 0) { Remove-Item @((Join-Path $Repo ".next/cache/turbopack"), (Join-Path $Repo ".next/cache/webpack")) -Recurse -Force -ErrorAction SilentlyContinue }
   if ($c -ne 0) { Log "first build attempt ended with exit code $c; trying once more without the build cache"; Start-Sleep -Seconds 30; $c = Run 'npm.cmd' @('run', 'build') }
   return $c
 }

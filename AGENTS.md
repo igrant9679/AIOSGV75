@@ -1655,6 +1655,16 @@ pm: it works in Claude Code's
     a one-file change); under 12 GB of memory `turbopackMemoryLimit` is a third of it. scripts/self-update.ps1 deletes
     that folder before its one retry, so a damaged cache can't fail both attempts and strand a machine. The 31 build
     warnings ("whole project was traced", from process.cwd() file paths) were there before and are unrelated.
+    A machine with under 24 GB builds with WEBPACK (2026-12-11, scripts/next-build.mjs + scripts/lib/bundler.mjs, tested by
+    scripts/test-bundler.mjs; MC_BUILD_BUNDLER=webpack|turbopack decides by hand). Measured on Raider18, cold: Turbopack's
+    `next build` process peaks at 19.4-20.3 GB whatever it is told: turbopackMemoryLimit 6 GB or unset, cache on or off,
+    TOKIO_WORKER_THREADS=4, the trace scoped (so the old under-12-GB limit is gone); the TypeScript step is not it (memory
+    peaks while compiling). Webpack builds the same app in 2.6 GB, 92 s against 80 s. Idris-2 (16 GB) had spent 100+
+    minutes in its page file on one Turbopack build. Either output runs the same under `next start` and passes
+    buildRepair and the hand-over's pack check, so a small machine may still take a big one's Turbopack build (rule 124).
+    Raider18 ran on a webpack build: pages, the Hub's routing hint, APIs and the scheduler all worked. The file trace is
+    scoped with outputFileTracingExcludes (`next start` never reads it): 24 "whole project" warnings became 1, and a cold
+    build went from ~110 s to 75 s. The update script's retry clears both bundlers' caches.
 111. **Bypass permissions is a machine's own switch, and a few commands always ask.** The owner asked (2026-12-07) for a
     setting so permission popups stop for runs they started (a run on Area51 sat 9 minutes on `railway link …`).
     lib/permissionBypass.ts: data/permission-bypass.json {level: off | runs | all}, per machine, off by default, NOT in
