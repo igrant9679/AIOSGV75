@@ -1883,6 +1883,10 @@ pm: it works in Claude Code's
     (rule 127's pid), writes "failed" with why, lifts data/watchdog.pause and leaves the server alone; rule 127 repairs a
     part-written build. Needs the target's "Updates from my other machines" and update contract 2 (SELF_UPDATE; older
     machines aren't offered it: their generic stop would only hit the launcher).
+    The Board's Stop on a running update goes the same way and is offered only for machines with contract 2. Verified
+    live on Raider18 (2026-12-11): an update of 475d12a stopped 12 s into its build; both build processes and the script
+    ended, the report read "Stopped while building", the server kept serving 0d402e8 and the watchdog hold was gone;
+    rule 127 then saw the part-written build, waited its 10 minutes and repaired it with an update to 475d12a (try 1).
     The update log is readable while a step runs: `Run` writes through a FileStream shared ReadWrite (Add-Content
     held it locked, so GET /api/build?log=1 said EBUSY through the whole two-hour build), and RunCapped's cmd >> shares too.
 125. **The build cache is cleared when it passes 6 GB.** Rule 110's Turbopack cache only grows: on Raider18 it reached
