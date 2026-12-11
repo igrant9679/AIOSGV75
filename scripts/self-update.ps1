@@ -9,6 +9,9 @@
 #   3. npm run build  (the build stamps the commit, scripts/stamp-build.mjs)
 #      - a machine with little memory first tries to take the finished build from a
 #        bigger machine on the LAN (rule 124), and builds only when none can give it
+#      - on such a machine a build of its own is stopped after MC_BUILD_CAP_MIN minutes
+#        (45; 0 = no limit) and the build is asked for again: a 16 GB machine short of
+#        memory once built for 100+ minutes and held up the whole rollout
 #      - a failed build goes back to the commit it came from and rebuilds that,
 #        so the machine keeps working on the version it had
 #   4. restart: stop the server on port 3000 and let the watchdog task start it
@@ -105,6 +108,35 @@ function Run([string]$exe, [string[]]$argv) {
   return $LASTEXITCODE
 }
 
+# The build with a time limit, for a machine that takes builds (rule 124). Idris-2 (16 GB) built 48af85c for
+# 100+ minutes at 86% commit and 100% CPU (2026-12-10), the rollout waited on it, and the build was ready on
+# Legion7 all along. Its output goes to the log through cmd's >> (bytes as npm prints them). Returns the exit
+# code, or $Overrun when it was stopped at the limit: the whole tree (npm, next, its workers), nothing else.
+$Overrun = -999
+function RunCapped([int]$capMin) {
+  Log ("> npm.cmd run build (stopped after {0} minutes)" -f $capMin)
+  $line = '/d /s /c ""npm.cmd" run build >> "{0}" 2>&1"' -f $LogFile
+  $p = Start-Process -FilePath 'cmd.exe' -ArgumentList $line -WorkingDirectory $Repo -NoNewWindow -PassThru
+  $null = $p.Handle   # without it, ExitCode stays empty after the process ends
+  $until = (Get-Date).AddMinutes($capMin)
+  while (-not $p.WaitForExit(15000)) {
+    if ((NowMs) - $status.at -gt 60000) { Save }   # sign of life (rule 127)
+    if ((Get-Date) -gt $until) {
+      & taskkill.exe /T /F /PID $p.Id 2>&1 | Out-Null
+      $null = $p.WaitForExit(30000)
+      Log ("build stopped at the {0}-minute limit" -f $capMin)
+      return $Overrun
+    }
+  }
+  return $p.ExitCode
+}
+
+function BuildCapMin {
+  $v = 45
+  if ($env:MC_BUILD_CAP_MIN -match '^\d+$') { $v = [int]$env:MC_BUILD_CAP_MIN }
+  return $v
+}
+
 # Named GitOut, and git.exe spelled out everywhere: PowerShell looks up functions before
 # programs and ignores case, so inside a function called "Git", "git" was the function itself.
 function GitOut([string[]]$argv) {
@@ -119,8 +151,9 @@ function BuiltCommit {
 
 # One retry before rolling back: a fluke is no reason to go back a version. (Builds used to fetch
 # Google fonts and failed about one time in three; the fonts are in app/fonts now.)
-function Build {
-  $c = Run 'npm.cmd' @('run', 'build')
+function Build([int]$capMin = 0) {
+  if ($capMin -gt 0) { $c = RunCapped $capMin } else { $c = Run 'npm.cmd' @('run', 'build') }
+  if ($c -eq $Overrun) { Remove-Item (Join-Path $Repo ".next/cache/turbopack") -Recurse -Force -ErrorAction SilentlyContinue; return $c }
   # rule 110: the build cache is experimental, so a failed build never retries on top of it
   if ($c -ne 0) { Remove-Item (Join-Path $Repo ".next/cache/turbopack") -Recurse -Force -ErrorAction SilentlyContinue }
   if ($c -ne 0) { Log "first build attempt ended with exit code $c; trying once more without the build cache"; Start-Sleep -Seconds 30; $c = Run 'npm.cmd' @('run', 'build') }
@@ -179,6 +212,7 @@ function Take-Build([string]$commit) {
     }
   }
   if (-not $c) { Note ("Building here: the server didn't answer the build hand-over check ({0})" -f $err); return $false }
+  $script:TakesBuilds = [bool]$c.take
   if (-not $c.take) { Log ("take: {0}" -f $c.said); return $false }
   Step 'take' ("Looking for a machine that has built {0} ({1})" -f $commit.Substring(0, 7), $c.said)
   try {
@@ -251,7 +285,15 @@ if (DepsChanged $old $new) {
 }
 if (-not $buildFailed -and -not (Take-Build $new)) {
   Step 'build' ("Building {0}" -f $new.Substring(0, 7))
-  $buildFailed = ((Build) -ne 0)
+  $cap = 0
+  if ($script:TakesBuilds) { $cap = BuildCapMin }
+  $r = Build $cap
+  if ($r -eq $Overrun) {
+    Note ("Building here took over {0} minutes (too little memory), so it was stopped; asking a bigger machine for the build again" -f $cap)
+    if (Take-Build $new) { $r = 0 }
+    else { Step 'build' ("Building {0} here after all, with no time limit" -f $new.Substring(0, 7)); $r = Build }
+  }
+  $buildFailed = ($r -ne 0)
 }
 
 if ($buildFailed) {

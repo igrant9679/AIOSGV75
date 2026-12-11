@@ -1856,6 +1856,14 @@ pm: it works in Claude Code's
     ("The operation was aborted due to timeout"; Legion7 logged "the download was cut off"), so it built on that same busy
     processor for 40+ minutes. `peerDownload` now takes {stallMs, maxMs}: it gives up only after 3 minutes with no
     answer or no bytes arriving (each chunk resets it), within a 60-minute cap, and says which.
+    A build of its own has a time limit too (2026-12-11): the same machine then built 48af85c for 100+ minutes at 86%
+    commit and 100% CPU (the build alone 16.7 GB), and the staged rollout waited on it. On a machine that takes builds
+    (the server's check said `take`), scripts/self-update.ps1 runs `npm run build` through `RunCapped`: after
+    MC_BUILD_CAP_MIN minutes (45; 0 = no limit) the whole build tree is stopped (taskkill /T on the cmd it started,
+    nothing else), the Turbopack cache is dropped (rule 110), a note says why, and the build is asked for again; only
+    when no machine can give it does it build here, with no limit, as before. Big machines and the rollback build
+    are never limited. Tested alone (an exit code comes back; a long command is stopped at the limit with its
+    children); not yet seen in a real update.
 125. **The build cache is cleared when it passes 6 GB.** Rule 110's Turbopack cache only grows: on Raider18 it reached
     24 GB (410 files) in a day and a half of updates (2026-12-07/08), and by then it made builds slower than none at all,
     measured on the same commit: compile 2.3 min with the 24 GB cache, 70 s from nothing, 5 s on the fresh 1.8 GB cache it
