@@ -206,6 +206,13 @@ export async function buildBoard(): Promise<Board> {
       for (const w of await listUpdateWaits().catch(() => [])) if (w.host) owed.add(String(w.host).toLowerCase());
     }
     const settled = supersededFailures(jobs, builtAt, owed);
+    // Stop on an update works only where the machine can stop its own update (update contract 2, lib/selfUpdate.ts):
+    // on an older one the stop would hit the launcher and mark the job stopped while the script carried on
+    const stopsUpdates = new Set<string>([os.hostname()]);
+    if (jobs.some((j) => j.mode === "update" && j.status === "running" && j.host !== os.hostname())) {
+      const { readRemoteSessions } = await import("./sessionShare");
+      for (const r of await readRemoteSessions().catch(() => [])) if (r.host && ((r as { selfUpdate?: number }).selfUpdate ?? 0) >= 2) stopsUpdates.add(String(r.host));
+    }
     const folderGone = (j: Any) => j.mode === "check" && j.host === os.hostname() && typeof j.cwd === "string" && j.cwd.length > 3 && !fs.existsSync(j.cwd);
     for (const j of jobs) {
       if (["stop", "thread", "import", "export", "permission"].includes(j.mode)) continue;
@@ -219,7 +226,7 @@ export async function buildBoard(): Promise<Board> {
       // rule 116: a request nothing is going to start is listed from every machine's answer below (rule 117)
       if (stuckForOwner(j, Date.now())) continue;
       const title = String(j.dispatch ? `${j.dispatch}: ` : "") + String(j.title ?? j.prompt ?? j.mode).replace(/\s+/g, " ").slice(0, 140) + (j.mode === "check" && j.project ? ` · ${j.project}` : "");
-      items.push({ id: `job:${j.id}`, kind: "job", kindLabel: j.mode === "update" ? "Update" : j.mode === "new" ? "New session" : j.mode === "reply" ? "Reply" : j.mode === "local" ? "Local model task" : j.mode === "check" ? "Check" : j.mode === "setup" ? "Setup change" : "Job", title, detail: state === "failed" ? String(j.error ?? "").slice(0, 200) : j.waitReason || (state === "done" ? String(j.reply ?? "").replace(/\s+/g, " ").slice(0, 200) : undefined), state, machine: j.hostLabel, engine: j.agentLabel ?? engineName(j.tool), at: j.finishedAt ?? j.createdAt, asked: (j.mode === "reply" || j.mode === "new") && j.prompt ? String(j.prompt).replace(/\s+/g, " ").slice(0, 300) : undefined, answer: state === "done" && j.reply ? String(j.reply).replace(/\s+/g, " ").slice(0, 700) : undefined, href: j.mode === "check" && j.cwd ? `/workbench?folder=${encodeURIComponent(j.cwd)}&host=${encodeURIComponent(j.host)}` : j.resultKey ? `/projects?session=${encodeURIComponent(j.resultKey)}` : "/projects", actions: state === "running" || state === "pending" ? [{ label: "Stop", style: "danger", method: "POST", path: "/api/hub/sessions", body: { action: "stop", jobId: j.id } }] : undefined });
+      items.push({ id: `job:${j.id}`, kind: "job", kindLabel: j.mode === "update" ? "Update" : j.mode === "new" ? "New session" : j.mode === "reply" ? "Reply" : j.mode === "local" ? "Local model task" : j.mode === "check" ? "Check" : j.mode === "setup" ? "Setup change" : "Job", title, detail: state === "failed" ? String(j.error ?? "").slice(0, 200) : j.waitReason || (state === "done" ? String(j.reply ?? "").replace(/\s+/g, " ").slice(0, 200) : undefined), state, machine: j.hostLabel, engine: j.agentLabel ?? engineName(j.tool), at: j.finishedAt ?? j.createdAt, asked: (j.mode === "reply" || j.mode === "new") && j.prompt ? String(j.prompt).replace(/\s+/g, " ").slice(0, 300) : undefined, answer: state === "done" && j.reply ? String(j.reply).replace(/\s+/g, " ").slice(0, 700) : undefined, href: j.mode === "check" && j.cwd ? `/workbench?folder=${encodeURIComponent(j.cwd)}&host=${encodeURIComponent(j.host)}` : j.resultKey ? `/projects?session=${encodeURIComponent(j.resultKey)}` : "/projects", actions: (state === "running" || state === "pending") && !(j.mode === "update" && state === "running" && !stopsUpdates.has(j.host)) ? [{ label: j.mode === "update" && state === "running" ? "Stop update" : "Stop", style: "danger", method: "POST", path: "/api/hub/sessions", body: { action: "stop", jobId: j.id } }] : undefined });
     }
   } catch (e) {
     notes.push(`jobs: ${(e as Error).message}`);
