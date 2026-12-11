@@ -84,7 +84,7 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
     setTotal((n) => Math.max(0, n - 1));
   };
 
-  if (entries && !entries.length && !q && !way && !from && !total) return null;
+  // always shown, empty or not: hiding it when there was nothing yet made it flash and vanish, which looked broken
   const shown = entries ?? [];
   return (
     <div className="panel flex flex-col gap-3 p-4">
@@ -121,7 +121,7 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
       )}
       {err && <p className="text-[12px]" style={{ color: "var(--ac-rose)" }}>{err}</p>}
       {entries === null && <p className="text-[12px] text-ink-faint">Loading…</p>}
-      {entries && !shown.length && <p className="text-[12px] text-ink-faint">{q || way || from ? "Nothing matches." : "Nothing asked yet."}</p>}
+      {entries && !shown.length && <p className="text-[12px] text-ink-faint">{q || way || from ? "Nothing matches." : "Nothing asked yet. From now on, every question you ask here, on Telegram, to JARVIS or through Claude is kept, on whichever machine answered it, and listed here from all your machines. Questions from before 10 Dec weren't saved."}</p>}
       <div className="flex flex-col">
         {shown.map((e) => {
           const isOpen = open === key(e);
