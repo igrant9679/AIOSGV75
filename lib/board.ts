@@ -200,7 +200,12 @@ export async function buildBoard(): Promise<Board> {
         if (r.host && typeof at === "number" && at > 0) builtAt[String(r.host).toLowerCase()] = at;
       }
     }
-    const settled = supersededFailures(jobs, builtAt);
+    const owed = new Set<string>();
+    if (jobs.some((j) => j.mode === "update" && (j.status === "error" || j.status === "expired"))) {
+      const { listUpdateWaits } = await import("./updateWaits");
+      for (const w of await listUpdateWaits().catch(() => [])) if (w.host) owed.add(String(w.host).toLowerCase());
+    }
+    const settled = supersededFailures(jobs, builtAt, owed);
     const folderGone = (j: Any) => j.mode === "check" && j.host === os.hostname() && typeof j.cwd === "string" && j.cwd.length > 3 && !fs.existsSync(j.cwd);
     for (const j of jobs) {
       if (["stop", "thread", "import", "export", "permission"].includes(j.mode)) continue;

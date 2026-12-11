@@ -153,6 +153,11 @@ assert.notDeepEqual(encryptPush(text, ua.getPublicKey().toString("base64url"), a
   assert.equal(built([J("a", { status: "expired" })], { idris2: 900 }), "", "built before it was asked");
   assert.equal(built([J("a", { status: "expired" })], { sabine: 1500 }), "", "another machine's build");
   assert.equal(built([S("f")], { legion7: 5000 }), "", "a build settles updates only");
+  // an update owed to a machine that is off stands for the unanswered one (rule 88)
+  const owed = (jobs, hosts) => [...supersededFailures(jobs, {}, new Set(hosts))].sort().join(",");
+  assert.equal(owed([J("a", { status: "expired" })], ["idris2"]), "a", "owed: it goes when the machine is back");
+  assert.equal(owed([J("a", { status: "expired" })], ["sabine"]), "", "owed to another machine");
+  assert.equal(owed([S("f")], ["legion7"]), "", "an owed update settles updates only");
 }
 
 // a wait the owner has answered leaves at once; a failed reply brings it back

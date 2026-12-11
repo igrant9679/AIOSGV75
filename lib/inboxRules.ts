@@ -138,7 +138,7 @@ const samePlace = (a?: string, b?: string) => !!a && !!b && a.replace(TRAILING_S
  * never came back is also settled when the machine has built newer code since it was asked, however that happened (its
  * own catch-up, rule 102: Idris-2 updated itself while the request's answer expired in the vault, 2026-12-08).
  */
-export function supersededFailures(jobs: SettledJob[], builtAt: Record<string, number> = {}): Set<string> {
+export function supersededFailures(jobs: SettledJob[], builtAt: Record<string, number> = {}, owed: Set<string> = new Set()): Set<string> {
   const out = new Set<string>();
   const failed = (j: SettledJob) => j.status === "error" || j.status === "expired" || (j.mode === "check" && j.status === "done" && typeof j.exitCode === "number" && j.exitCode !== 0);
   const worked = (j: SettledJob) => j.status === "done" && (j.mode !== "check" || j.exitCode === 0);
@@ -163,7 +163,10 @@ export function supersededFailures(jobs: SettledJob[], builtAt: Record<string, n
     // a newer update to the same machine already on its way stands for this one: if it fails too, it shows itself
     // (2026-12-08: Idris-2's "No answer came back; a new update was sent." sat under Didn't finish while the new one waited)
     const inFlight = f.mode === "update" && jobs.some((j) => j.id !== f.id && j.mode === "update" && j.host === f.host && (j.status === "sent" || j.status === "queued" || j.status === "running") && typeof j.createdAt === "number" && j.createdAt > f.createdAt!);
-    if (later || inFlight) out.add(f.id);
+    // an update owed to a machine that is off (rule 88: lower-case host) stands for it the same way: it is sent when the
+    // machine is back, and Versions says so (2026-12-11: Area51's unanswered update sat under Didn't finish for hours)
+    const owedNow = f.mode === "update" && owed.has(f.host.toLowerCase());
+    if (later || inFlight || owedNow) out.add(f.id);
   }
   return out;
 }

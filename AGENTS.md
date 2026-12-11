@@ -1239,6 +1239,8 @@ pm: it works in Claude Code's
     the same `setupAction` + `setupTarget` on the same machine working later settles the earlier failure.
     And a failed update is not listed while a NEWER update to that machine is still on its way (sent, queued or running):
     the newer one stands for it and shows itself if it fails too (2026-12-08: "No answer came back; a new update was sent.").
+    So does an update OWED to a machine that is off (rule 88's wait for that host): it is sent when the machine is back,
+    and Versions says so (2026-12-11: Area51's unanswered update sat under Didn't finish for hours while its wait stood).
 
 87. **A result that travels through OneDrive may never arrive: ask the machine that has it.** A job sent through the
     vault (the LAN didn't answer at that moment) gets its progress and result as files OneDrive carries back. Idris-2's
