@@ -75,6 +75,11 @@ const cases = [
   ["Find the answer you gave me about the OneDrive path", "fleet"],
   ["Did I ask the Hub about WINAI5 last week?", "fleet"],
   ["What questions should I ask a new doctor?", "chat"],
+  ["Do you have access to past questions that I've typed here?", "fleet"],
+  ["Can you remember my questions from yesterday?", "fleet"],
+  ["Show me my previous requests", "fleet"],
+  ["What are good questions to ask in an interview?", "chat"],
+  ["Can you see the questions on this exam paper and explain them?", "chat"],
 ];
 let n = 0;
 for (const [text, want] of cases) {
