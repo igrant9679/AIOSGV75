@@ -3,7 +3,7 @@ import { commandRun, createRun, listRuns, readRun, type RunCommand } from "@/lib
 import { resolveApproval } from "@/lib/approvals";
 import { vaultAvailable } from "@/lib/vault";
 import { workerRecord } from "@/lib/runLessons";
-import { readWorkerModelSettings, saveRunPicker } from "@/lib/nousModels";
+import { readRunPicker, saveRunPicker } from "@/lib/nousModels";
 import { hermesBots } from "@/lib/hermesBots";
 import { signInUsable } from "@/lib/hermesSignInRules";
 import { sessionsSnapshot } from "@/lib/sessions";
@@ -27,19 +27,19 @@ export const dynamic = "force-dynamic";
 
 /**
  * GET → every project run in the vault, newest first, which machine this is, and each worker's record over them;
- * `picker`: this machine's default Bot that picks workers for new runs (unset = the usual rules), `pickerBots`: the Bots that could.
+ * `picker`: the network's default Bot that picks workers for new runs (unset = the usual rules), `pickerBots`: the Bots that could.
  */
 export async function GET() {
   if (!(await vaultAvailable())) return Response.json({ error: "vault not reachable" }, { status: 503 });
   const runs = await listRuns();
-  const [picker, bots] = await Promise.all([readWorkerModelSettings().then((s) => s.picker ?? null), pickerBots().catch(() => [] as string[])]);
+  const [picker, bots] = await Promise.all([readRunPicker().then((b) => b ?? null), pickerBots().catch(() => [] as string[])]);
   return Response.json({ host: os.hostname(), runs, record: workerRecord(runs), picker, pickerBots: bots });
 }
 
 /**
  * POST { action: "create", brief, title?, host?, folder?, project?, planner?, picker?, allowEdit?, spread?, branch? }
- *        picker: a Hermes Bot that picks each task's worker and model ("" / null = the usual rules; left out = this machine's default)
- *      { action: "set-picker", bot }              this machine's default picker for new runs (null or "" = none)
+ *        picker: a Hermes Bot that picks each task's worker and model ("" / null = the usual rules; left out = the network's default)
+ *      { action: "set-picker", bot }              the network's default picker for new runs, kept in the vault (null or "" = none)
  *      { action: "approve" | "reject", id }      answers the plan's approval (any machine)
  *      { action: "pause" | "resume" | "stop", id }  asks the run's driver to do it
  *
@@ -73,7 +73,7 @@ export async function POST(request: Request) {
       }
       case "set-picker": {
         const bot = typeof b.bot === "string" && b.bot ? b.bot : null;
-        return Response.json({ ok: true, picker: (await saveRunPicker(bot)) ?? null });
+        return Response.json({ ok: true, picker: (await saveRunPicker(bot, os.hostname())) ?? null });
       }
       case "approve":
       case "reject": {

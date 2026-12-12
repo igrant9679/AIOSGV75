@@ -1,5 +1,6 @@
 import fsp from "fs/promises";
 import path from "path";
+import { vaultAvailable, vaultInfo } from "./vault";
 
 /**
  * Which Nous Portal model a Hermes run should use — cheapest first.
@@ -153,9 +154,34 @@ export async function readWorkerModelSettings(): Promise<WorkerModelSettings> {
   }
 }
 
-/** Set (or clear, with null) the Bot that picks project-run workers on this machine; the file's other settings are kept. */
-export async function saveRunPicker(bot: string | null): Promise<string | undefined> {
-  if (bot !== null && !(/^[a-z0-9][a-z0-9_-]{0,63}$/.test(bot) && bot !== "default")) throw new Error("A Bot's name is lowercase letters, digits, - and _.");
+const BOT_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+/** The network's default picker for new runs lives in the vault, so every machine (and the web front) agrees. */
+const pickerFile = () => path.join(vaultInfo().base, "Cluster", "run-picker.json");
+
+/**
+ * The Bot that picks project-run workers by default (rule 161): the network's choice in vault Cluster/run-picker.json
+ * ({ bot: null } = the usual rules), else this machine's own `picker` in data/worker-models.json (set before it moved).
+ */
+export async function readRunPicker(): Promise<string | undefined> {
+  try {
+    const j = JSON.parse(await fsp.readFile(pickerFile(), "utf8")) as { bot?: unknown };
+    return typeof j.bot === "string" && BOT_RE.test(j.bot) && j.bot !== "default" ? j.bot : undefined;
+  } catch {
+    return (await readWorkerModelSettings()).picker;
+  }
+}
+
+/** Set (or clear, with null) the network's default picker for new runs. Without the vault, this machine's own setting. */
+export async function saveRunPicker(bot: string | null, by?: string): Promise<string | undefined> {
+  if (bot !== null && !(BOT_RE.test(bot) && bot !== "default")) throw new Error("A Bot's name is lowercase letters, digits, - and _.");
+  if (await vaultAvailable()) {
+    const f = pickerFile();
+    await fsp.mkdir(path.dirname(f), { recursive: true });
+    const tmp = `${f}.${process.pid}.tmp`;
+    await fsp.writeFile(tmp, JSON.stringify({ bot, by, at: Date.now() }, null, 2));
+    await fsp.rename(tmp, f);
+    return bot ?? undefined;
+  }
   let cur: Record<string, unknown> = {};
   try {
     cur = JSON.parse(await fsp.readFile(SETTINGS, "utf8"));

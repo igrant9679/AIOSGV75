@@ -10,7 +10,7 @@ import { runAgentText } from "./runners";
 import { createApproval, listApprovals } from "./approvals";
 import { sendTelegram } from "./telegram";
 import { readTasks, writeTasks, newTaskId } from "./tasks";
-import { pickHermesModel, readWorkerModelSettings } from "./nousModels";
+import { pickHermesModel, readRunPicker, readWorkerModelSettings } from "./nousModels";
 import { cliAvailable } from "./cliAvailable";
 import { toolLabel, workerLabel, type SessionTool, type WorkerTool } from "./sessionTools";
 import { localModelFits, servedLocalModel } from "./localModel";
@@ -431,7 +431,7 @@ export interface CreateInput {
   branch?: boolean;
   /** tool → account fingerprint: keep that tool on one login */
   accounts?: Record<string, string>;
-  /** a Hermes Bot that picks workers and models: unset = this machine's default (data/worker-models.json picker), "" or null = none */
+  /** a Hermes Bot that picks workers and models: unset = the network's default (vault Cluster/run-picker.json), "" or null = none */
   picker?: string | null;
 }
 
@@ -476,7 +476,7 @@ export async function createRun(input: CreateInput): Promise<Run> {
   const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 44) || "run";
   const id = `${todayStamp()} ${slug} ${Math.random().toString(36).slice(2, 6).padEnd(4, "0")}`;
   const planner = (["auto", "claude", "hermes", "codex"] as const).find((p) => p === input.planner) ?? "auto";
-  const pickerName = input.picker === undefined ? (await readWorkerModelSettings()).picker : input.picker || undefined;
+  const pickerName = input.picker === undefined ? await readRunPicker() : input.picker || undefined;
   if (pickerName && !(/^[a-z0-9][a-z0-9_-]{0,63}$/.test(pickerName) && pickerName !== "default")) throw new Error("A picker is a Hermes Bot's name.");
   const run: Run = {
     v: 1,

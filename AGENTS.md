@@ -2419,8 +2419,9 @@ pm: it works in Claude Code's
     time; data/work-smart-last.json, GET /api/work `smartLast`): its first live run took about four minutes for 60 tasks,
     longer than the relay from another machine waits (115 s), so the button had reported the home "can't be reached".
     PROJECT RUNS too (2026-12-12, "let Hermes pick models for project runs too"): a run may carry `picker` {bot} (Runs →
-    "Models picked by"; this machine's default is `picker` in data/worker-models.json, `saveRunPicker`, POST /api/runs
-    set-picker; create takes `picker`, null = none). After planning, `pickWorkers` (lib/runs.ts) asks the Bot through
+    "Models picked by"; the NETWORK's default is vault Cluster/run-picker.json {bot|null}, `readRunPicker` / `saveRunPicker`,
+    POST /api/runs set-picker, falling back to a machine's old `picker` in data/worker-models.json; runs from the web front
+    land on the master, so a per-machine default missed them; create takes `picker`, null = none). After planning, `pickWorkers` (lib/runs.ts) asks the Bot through
     `askPicker` (lib/hermesPicker.ts: `-t todo` here, else an answer-only, no-web, three-turn job on a machine that has
     the Bot) to choose from `pickOptions` (lib/runPickRules.ts, pure, scripts/test-run-picks.mjs: Claude opus/sonnet/
     haiku, Codex, free Hermes, every usable Bot × its models); `readRunPicks` keeps only offered options a task can use

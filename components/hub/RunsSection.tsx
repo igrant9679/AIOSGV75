@@ -388,7 +388,7 @@ export default function RunsSection() {
   const [host, setHost] = useState("");
   const [record, setRecord] = useState<RecordRow[]>([]);
   const [error, setError] = useState<string | null>(null);
-  // who picks each task's worker and model (rule 161): "" = the usual rules, else a Hermes Bot. Saved as this machine's default.
+  // who picks each task's worker and model (rule 161): "" = the usual rules, else a Hermes Bot. Saved as the network's default.
   const [picker, setPicker] = useState<string | undefined>(undefined);
   const [pickerBots, setPickerBots] = useState<string[]>([]);
   const choosePicker = async (bot: string) => {
@@ -506,7 +506,7 @@ export default function RunsSection() {
             </Chip>
             <label
               className="flex items-center gap-1.5 pl-2 font-mono text-[10px] text-ink-faint"
-              title="After planning, a Hermes Bot can choose each task's worker and model (Claude Opus / Sonnet / Haiku, Codex, free Hermes, or a Bot on one of its plan's models). You see its picks in the plan before approving. It is used for each task's first attempt; after a failure the usual rules take over. Your choice is kept for the next run on this machine."
+              title="After planning, a Hermes Bot can choose each task's worker and model (Claude Opus / Sonnet / Haiku, Codex, free Hermes, or a Bot on one of its plan's models). You see its picks in the plan before approving. It is used for each task's first attempt; after a failure the usual rules take over. Your choice is the default for new runs on every machine."
             >
               Models picked by
               <select value={picker ?? ""} onChange={(e) => void choosePicker(e.target.value)} className="rounded-md border border-line bg-transparent px-1.5 py-1 text-[11px] text-ink">
