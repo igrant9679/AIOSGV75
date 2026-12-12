@@ -2415,7 +2415,9 @@ pm: it works in Claude Code's
     explicit -t replaces the configured list, rule 17), shown each task's OWN places and each place's models; its
     answer is checked (`checkPick`: a place not offered or a model not on that place is dropped). The owner's rules still
     win over its place (its model is kept only when the rule names none and the place offers it). If the Bot can't
-    answer (not on the Work home, sign-in ran out, allowance used up), Claude picks and the task's note says so.
+    answer (not on the Work home, sign-in ran out, allowance used up), Claude picks and the task's note says so. With a Hermes picker Smart assign runs in the BACKGROUND on the Work home (`startSmartAssign`, one at a
+    time; data/work-smart-last.json, GET /api/work `smartLast`): its first live run took about four minutes for 60 tasks,
+    longer than the relay from another machine waits (115 s), so the button had reported the home "can't be reached".
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

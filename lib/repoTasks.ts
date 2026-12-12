@@ -625,6 +625,33 @@ export async function smartAssign(): Promise<{ changed: number; asked: number; e
   });
 }
 
+const SMART_LAST = path.join(DATA, "work-smart-last.json");
+let smartRunning: Promise<unknown> | null = null;
+
+/** How the last background Smart assign went (with a Hermes picker), for the Work page. */
+export function readSmartLast(): { at: number; done?: number; picker?: string; changed?: number; asked?: number; error?: string } | null {
+  try {
+    return JSON.parse(fs.readFileSync(SMART_LAST, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+/** Start Smart assign in the background (one at a time); the page reads the result from readSmartLast. */
+export async function startSmartAssign(): Promise<{ started: boolean; picker?: string; error?: string }> {
+  const { picker } = await readWorkSettings();
+  const who = picker ? `Hermes · ${picker.bot}` : "Claude";
+  if (smartRunning) return { started: false, picker: who, error: "Smart assign is already running: its result shows here when it's done." };
+  const at = Date.now();
+  fs.mkdirSync(DATA, { recursive: true });
+  fs.writeFileSync(SMART_LAST, JSON.stringify({ at, picker: who }));
+  smartRunning = smartAssign()
+    .then((r) => fs.writeFileSync(SMART_LAST, JSON.stringify({ at, done: Date.now(), ...r })))
+    .catch((e: Error) => fs.writeFileSync(SMART_LAST, JSON.stringify({ at, done: Date.now(), picker: who, error: e.message.slice(0, 300) })))
+    .finally(() => (smartRunning = null));
+  return { started: true, picker: who };
+}
+
 /** One answer from a Hermes Bot on this machine with Hermes's to-do tool only (no web, files or commands; rule 17). */
 async function askHermesPicker(bot: string, prompt: string): Promise<{ text: string; error?: string }> {
   const { findHermesBot } = await import("./hermesBots");

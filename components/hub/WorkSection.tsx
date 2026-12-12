@@ -19,6 +19,8 @@ interface View {
   places: Record<string, Place[]>;
   /** Hermes Bots on the machines Work can use (for "Coding jobs go to") */
   bots?: FleetBot[];
+  /** the last background Smart assign (a Hermes picker): started at, done at, what it changed */
+  smartLast?: { at: number; done?: number; picker?: string; changed?: number; asked?: number; error?: string } | null;
   teammates: { id: string; name: string; host: string; folder: string }[];
   levelup?: {
     connected: boolean;
@@ -159,13 +161,22 @@ export default function WorkSection() {
             <SmallButton onClick={() => void act("auto", { action: "auto-assign" }, (r) => `Assigned ${r.me} to you and ${r.ai} to the fleet${r.nobody ? `; ${r.nobody} have nowhere to go (no machine has that repository)` : ""}.`)} disabled={!!busy} title="Mission Control assigns every unassigned task by rules">
               {busy === "auto" ? "Assigning…" : "Assign for me"}
             </SmallButton>
-            <SmallButton onClick={() => void act("smart", { action: "smart-assign" }, (r) => (r.error ? `Claude couldn't help: ${r.error}` : `Claude looked at ${r.asked} tasks and changed ${r.changed} assignments.`))} disabled={!!busy} title="Ask Claude (no tools) who should do the unclear ones, how hard they are and whether files must change">
-              {busy === "smart" ? "Asking Claude…" : "Smart assign"}
+            <SmallButton onClick={() => void act("smart", { action: "smart-assign" }, (r) => (r.error ? `${(r.picker as string) || "Claude"} couldn't help: ${r.error}` : r.started ? `${r.picker} is looking at the tasks (it can take a few minutes); its picks appear on each task, and the result shows here.` : `${(r.picker as string) || "Claude"} looked at ${r.asked} tasks and changed ${r.changed} assignments.`))} disabled={!!busy} title="Ask Claude (no tools) who should do the unclear ones, how hard they are and whether files must change">
+              {busy === "smart" ? `Asking ${view?.settings.picker ? `Hermes · ${view.settings.picker.bot}` : "Claude"}…` : "Smart assign"}
             </SmallButton>
             <SmallButton accent onClick={() => void act("all", { action: "start-all" }, (r) => `Started ${r.started}.${(r.failed as string[])?.length ? ` Couldn't start: ${(r.failed as string[]).join("; ")}` : ""}`)} disabled={!!busy} title="Start every task assigned to a machine or teammate that isn't started yet">
               {busy === "all" ? "Starting…" : "Start all assigned"}
             </SmallButton>
           </div>
+          {view?.smartLast && Date.now() - view.smartLast.at < 24 * 3_600_000 && (
+            <div className="text-[10px] text-ink-faint">
+              {view.smartLast.done
+                ? view.smartLast.error
+                  ? `Last Smart assign (${view.smartLast.picker ?? "Claude"}, ${new Date(view.smartLast.done).toLocaleTimeString()}): couldn't finish: ${view.smartLast.error}`
+                  : `Last Smart assign (${view.smartLast.picker ?? "Claude"}, ${new Date(view.smartLast.done).toLocaleTimeString()}): looked at ${view.smartLast.asked ?? 0} tasks, changed ${view.smartLast.changed ?? 0}.`
+                : `Smart assign is running (${view.smartLast.picker ?? "Claude"}, since ${new Date(view.smartLast.at).toLocaleTimeString()})…`}
+            </div>
+          )}
           {view && (
             <div className="flex flex-wrap items-center gap-3 font-mono text-[10px] text-ink-dim">
               <label className="flex cursor-pointer items-center gap-1">

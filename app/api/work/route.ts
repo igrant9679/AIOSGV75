@@ -1,4 +1,4 @@
-import { autoAssign, fleetBots, placesForPage, readTasks, readWorkSettings, saveWorkSettings, smartAssign, startAllAssigned, startTask, syncTasksFromReport, updateTask, updateMany, archiveTasks, restoreTasks, deleteTasks, readArchive, type Assignee, type TaskStatus } from "@/lib/repoTasks";
+import { autoAssign, startSmartAssign, readSmartLast, fleetBots, placesForPage, readTasks, readWorkSettings, saveWorkSettings, smartAssign, startAllAssigned, startTask, syncTasksFromReport, updateTask, updateMany, archiveTasks, restoreTasks, deleteTasks, readArchive, type Assignee, type TaskStatus } from "@/lib/repoTasks";
 import { MODEL_NAME_RE } from "@/lib/repoTaskRules";
 import { readTeam } from "@/lib/team";
 import { approveLevelupTask, connectLevelup, disconnectLevelup, levelupForPage, levelupTick, saveAreas } from "@/lib/levelup";
@@ -34,7 +34,7 @@ export const maxDuration = 120;
  * GET                                         → { tasks, settings, places: { repo: Place[] }, teammates }
  * POST { action: "sync" }                     bring in the latest GitHub report's tasks
  * POST { action: "auto-assign" }              assign open tasks by rules
- * POST { action: "smart-assign" }             ask Claude (no tools) about the unclear ones
+ * POST { action: "smart-assign" }             ask the picker (Claude, or the Hermes Bot set as picker; no tools) who does each task, where and on which model. With a Hermes picker it runs in the background: → { started, picker } and GET's smartLast says how it went
  * POST { action: "update", id, assignee?, status?, access?, notes? }
  * POST { action: "update-many", ids, status }   e.g. dismiss many tasks at once (the Board's Dismiss all)
  * GET  ?archived=1                              → { archived[] } the tasks put away
@@ -58,7 +58,7 @@ export async function GET(req: Request) {
     const [tasks, settings, places, team, levelup] = await Promise.all([readTasks(), readWorkSettings(), placesForPage(), readTeam(), levelupForPage()]);
     const bots = await fleetBots().catch(() => []);
     // the prompt (brief) stays out of the page: it is the owner's own LevelUp text and only the worker needs it
-    return Response.json({ tasks: tasks.map(({ brief: _b, ...t }) => t), settings, places, teammates: team.members.map((m) => ({ id: m.id, name: m.name, host: m.hostLabel, folder: m.folder })), levelup, bots, home: wh ? { host: wh.host, label: wh.label, here: wh.host === os.hostname() } : null });
+    return Response.json({ tasks: tasks.map(({ brief: _b, ...t }) => t), settings, places, teammates: team.members.map((m) => ({ id: m.id, name: m.name, host: m.hostLabel, folder: m.folder })), levelup, bots, smartLast: readSmartLast(), home: wh ? { host: wh.host, label: wh.label, here: wh.host === os.hostname() } : null });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });
   }
@@ -100,8 +100,15 @@ export async function POST(req: Request) {
         return Response.json(await syncTasksFromReport());
       case "auto-assign":
         return Response.json(await autoAssign());
-      case "smart-assign":
+      case "smart-assign": {
+        // a Hermes picker can take minutes over 60 tasks, longer than a page (or the relay from another machine)
+        // waits: it runs in the background and its result is kept for the page (`smartLast` on GET)
+        if ((await readWorkSettings()).picker) {
+          const r = await startSmartAssign();
+          return Response.json(r);
+        }
         return Response.json(await smartAssign());
+      }
       case "update": {
         if (!b.id) throw new Error("Which task?");
         let assignee = b.assignee && ["none", "me", "teammate", "machine"].includes(b.assignee.kind) ? b.assignee : undefined;
