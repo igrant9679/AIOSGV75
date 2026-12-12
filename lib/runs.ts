@@ -22,6 +22,9 @@ import { memoryByHost } from "./machineLoad";
 import { isPaused } from "./fleetPause";
 import { noteAttempt, readLessons, recordText, saveLessons, workerRecord, type AttemptNote, type Outcome } from "./runLessons";
 import { commitAll, finishBranch, startBranch, workingDiff, type RunGit } from "./runGit";
+import { orderWithPick, pickApplies, pickLabel, pickOptions, readRunPicks, runPickPrompt, type RunPick } from "./runPickRules";
+import { hermesBots } from "./hermesBots";
+import { signInUsable } from "./hermesSignInRules";
 
 /**
  * Project runs — hand over a brief; it is planned into tasks, each task is done
@@ -126,6 +129,10 @@ export interface RunTask {
   attemptsAtTier: number;
   tool?: WorkerTool;
   model?: string;
+  /** tool "hermes": the Hermes Bot (profile) that works it, when one was picked (rule 161) */
+  bot?: string;
+  /** the run's picker's choice for this task's first attempt (rule 161); the usual ladder after a failure */
+  pick?: RunPick;
   /** why this worker was chosen */
   why?: string;
   /** tool "local": the id of this machine's local model in data/registry.json */
@@ -187,6 +194,8 @@ export interface Run {
   folder: string;
   project?: string;
   planner: "auto" | "claude" | "hermes" | "codex";
+  /** a Hermes Bot picks each task's worker and model after planning (rule 161). Unset = the usual ladder */
+  picker?: { bot: string };
   /** tasks may edit files in the folder; off = every task is answer-only */
   allowEdit: boolean;
   /** answer-only tasks may run on other machines in the group (phase 3). Unset on older runs = all on `host` */
@@ -422,6 +431,8 @@ export interface CreateInput {
   branch?: boolean;
   /** tool → account fingerprint: keep that tool on one login */
   accounts?: Record<string, string>;
+  /** a Hermes Bot that picks workers and models: unset = this machine's default (data/worker-models.json picker), "" or null = none */
+  picker?: string | null;
 }
 
 export async function createRun(input: CreateInput): Promise<Run> {
@@ -465,6 +476,8 @@ export async function createRun(input: CreateInput): Promise<Run> {
   const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 44) || "run";
   const id = `${todayStamp()} ${slug} ${Math.random().toString(36).slice(2, 6).padEnd(4, "0")}`;
   const planner = (["auto", "claude", "hermes", "codex"] as const).find((p) => p === input.planner) ?? "auto";
+  const pickerName = input.picker === undefined ? (await readWorkerModelSettings()).picker : input.picker || undefined;
+  if (pickerName && !(/^[a-z0-9][a-z0-9_-]{0,63}$/.test(pickerName) && pickerName !== "default")) throw new Error("A picker is a Hermes Bot's name.");
   const run: Run = {
     v: 1,
     id,
@@ -477,6 +490,7 @@ export async function createRun(input: CreateInput): Promise<Run> {
     folder,
     project: input.project?.slice(0, 80),
     planner,
+    picker: pickerName ? { bot: pickerName } : undefined,
     allowEdit,
     spread: input.spread === true,
     accounts: Object.keys(accounts).length ? accounts : undefined,
@@ -701,6 +715,8 @@ function raise(tier: Tier): Tier | null {
 interface Worker {
   tool: WorkerTool;
   model?: string;
+  /** tool "hermes": a Hermes Bot the run's picker chose */
+  bot?: string;
   web?: boolean;
   /** tool "local": which registry entry */
   agent?: string;
@@ -781,13 +797,33 @@ async function chooseWorker(run: Run, t: RunTask, machines: PlacementMachine[], 
   }
   // Hermes answer-only cannot read files (its file toolset also writes), so a task that must read the folder skips it
   const hermesBlind = t.access === "answer" && !!t.readsFolder;
-  const order: SessionTool[] = t.workTier === "routine" ? (hermesBlind ? ["codex", "claude"] : ["hermes", "codex", "claude"]) : t.workTier === "standard" ? ["codex", "claude"] : ["claude", "codex"];
+  const usual: SessionTool[] = t.workTier === "routine" ? (hermesBlind ? ["codex", "claude"] : ["hermes", "codex", "claude"]) : t.workTier === "standard" ? ["codex", "claude"] : ["claude", "codex"];
+  // the run's picker (rule 161): its choice goes first for the task's first attempt at the planned tier
+  const pick = pickApplies(t) && t.pick && !(t.pick.tool === "hermes" && hermesBlind) ? t.pick : undefined;
+  const order = orderWithPick(usual, pick);
   const pinned = !run.spread || t.access === "edit" || (t.checks ?? []).length > 0;
-  const place = placeTask(machines, { tools: order, pinned, avoid: t.avoid, accounts: run.accounts }) ?? { tool: "claude" as SessionTool, host: run.host, label: run.hostLabel, folder: run.folder, home: true, why: "on the run's machine", skipped: order.filter((x) => x !== "claude") };
+  const base = { tools: order, pinned, avoid: t.avoid, accounts: run.accounts };
+  // a picked Bot must be on the machine (and signed in); if no machine has it, the task places as if Hermes weren't picked
+  let place = placeTask(machines, pick?.bot ? { ...base, bot: pick.bot } : base);
+  if (!place && pick?.bot) place = placeTask(machines, { ...base, tools: usual });
+  place ??= { tool: "claude" as SessionTool, host: run.host, label: run.hostLabel, folder: run.folder, home: true, why: "on the run's machine", skipped: order.filter((x) => x !== "claude") };
   const tool = place.tool;
   const where = { host: place.host, hostLabel: place.label, folder: place.folder };
   const note = place.skipped.length ? ` (${place.skipped.map(toolLabel).join(", ")} not available${run.spread ? "" : " there"})` : "";
   const at = run.spread ? `, ${place.why}` : "";
+  if (pick && tool === pick.tool && run.picker) {
+    const said = `${t.workTier} task → ${pickLabel(pick)}, picked by Hermes · ${run.picker.bot}${pick.why ? `: ${pick.why}` : ""}${at}`;
+    if (tool === "hermes" && pick.bot) {
+      // the Bot's own default model needs no -m; another of its plan's models does
+      const def = machines.find((m) => m.host === place!.host)?.botModels?.[pick.bot];
+      return { tool, bot: pick.bot, model: pick.model && pick.model !== def ? pick.model : undefined, web: t.needsWeb, ...where, why: said };
+    }
+    if (tool === "hermes") {
+      const hp = await pickHermesModel({ needsWeb: t.needsWeb });
+      return { tool, model: hp.model, web: t.needsWeb, ...where, why: `${said} (${hp.model})` };
+    }
+    return { tool, model: tool === "claude" ? pick.model : undefined, ...where, why: said };
+  }
 
   if (tool === "hermes") {
     const pick = await pickHermesModel({ needsWeb: t.needsWeb });
@@ -804,7 +840,20 @@ async function chooseWorker(run: Run, t: RunTask, machines: PlacementMachine[], 
 }
 
 type SessionLite = { host: string; status: string; project?: string; folder?: string; cwd: string; updatedAt: number };
-type RemoteLite = { host: string; label: string; stale: boolean; via: "lan" | "vault"; acceptsReplies: "off" | "answer" | "edit"; runWorker?: number; subscriptions: SubscriptionMeter[]; localModel?: { model: string; fits?: boolean } };
+type RemoteLite = { host: string; label: string; stale: boolean; via: "lan" | "vault"; acceptsReplies: "off" | "answer" | "edit"; runWorker?: number; subscriptions: SubscriptionMeter[]; localModel?: { model: string; fits?: boolean }; hermesBots?: { name: string; model?: string; signIn?: Parameters<typeof signInUsable>[0] }[] };
+
+/** The Hermes Bots a machine can work with now (a run out Google sign-in can't), and each one's default model. */
+function usableBots(list: { name: string; model?: string; signIn?: Parameters<typeof signInUsable>[0] }[] | undefined): { bots: string[]; botModels: Record<string, string> } {
+  const ok = (list ?? []).filter((b) => b.name && b.name !== "default" && signInUsable(b.signIn));
+  return { bots: ok.map((b) => b.name), botModels: Object.fromEntries(ok.filter((b) => b.model).map((b) => [b.name, b.model!])) };
+}
+function myBots(): ReturnType<typeof hermesBots> {
+  try {
+    return hermesBots();
+  } catch {
+    return [];
+  }
+}
 
 /**
  * The facts placement needs about every machine, from data the step has already read.
@@ -826,7 +875,7 @@ function placementMachines(run: Run, mySubs: SubscriptionMeter[], sessions: Sess
   };
   // account-wide limits: a login limited on one machine is limited on every machine using it
   return withAccountLimits([
-    { host: me(), label: run.driverLabel, home: run.host === me(), online: true, via: "self", accepts: "edit", runWorker: true, subs: mySubs, busy: busyOn(me()), folder: folderOn(me()), memory: memoryOf(me()) },
+    { host: me(), label: run.driverLabel, home: run.host === me(), online: true, via: "self", accepts: "edit", runWorker: true, subs: mySubs, busy: busyOn(me()), folder: folderOn(me()), memory: memoryOf(me()), ...usableBots(myBots()) },
     ...remote.map(
       (m): PlacementMachine => ({
         host: m.host,
@@ -843,6 +892,7 @@ function placementMachines(run: Run, mySubs: SubscriptionMeter[], sessions: Sess
         localModel: m.localModel?.model,
         localFits: m.localModel?.fits,
         localBusy: jobs.filter((j) => j.host === m.host && j.mode === "local" && (j.status === "queued" || j.status === "sent" || j.status === "running")).length,
+        ...usableBots(m.hermesBots),
       }),
     ),
   ]);
@@ -969,12 +1019,18 @@ async function plan(id: string): Promise<void> {
     return;
   }
 
-  const summary = tasks.map((t) => `${t.id} ${t.title} [${t.tier}${t.needsWeb ? ", web" : ""}${t.access === "edit" ? ", edits files" : ""}${t.checks?.length ? `, must pass ${t.checks.join("+")}` : ""}]`).join("; ");
+  // the run's picker (rule 161): a Hermes Bot chooses each task's worker and model; the owner sees it in the plan they approve
+  if (run.picker) {
+    const said = await pickWorkers(run, tasks);
+    note = `${note ? `${note} ` : ""}${said}`;
+  }
+  const picked = (t: RunTask) => (t.pick ? ` → ${pickLabel(t.pick)}` : "");
+  const summary = tasks.map((t) => `${t.id} ${t.title} [${t.tier}${t.needsWeb ? ", web" : ""}${t.access === "edit" ? ", edits files" : ""}${t.checks?.length ? `, must pass ${t.checks.join("+")}` : ""}]${picked(t)}`).join("; ");
   const approval = await createApproval({
     payload: `Project run "${run.title}" — ${tasks.length} task${tasks.length === 1 ? "" : "s"} on ${run.hostLabel}: ${summary}`,
     source: "project run",
     handler: "run",
-    notify: `🧭 Plan ready [{id}]\n\n"${run.title}" — ${tasks.length} task${tasks.length === 1 ? "" : "s"} on ${run.hostLabel}${run.allowEdit ? " (may edit files)" : ""}:\n${tasks.map((t) => `• ${t.title} (${t.tier})`).join("\n")}\n\nReply "approve {id}" or "reject {id}", or open Runs.`,
+    notify: `🧭 Plan ready [{id}]\n\n"${run.title}" — ${tasks.length} task${tasks.length === 1 ? "" : "s"} on ${run.hostLabel}${run.allowEdit ? " (may edit files)" : ""}:\n${tasks.map((t) => `• ${t.title} (${t.tier}${t.pick ? `, ${pickLabel(t.pick)}` : ""})`).join("\n")}\n\nReply "approve {id}" or "reject {id}", or open Runs.`,
   }).catch(() => null);
 
   await withRun(id, (x) => {
@@ -985,6 +1041,33 @@ async function plan(id: string): Promise<void> {
     x.status = "awaiting_approval";
   });
   await log(id, `Planned by ${agent}${past.lessons ? ", with lessons from earlier runs on this project" : ""}: ${summary}`);
+}
+
+/**
+ * Ask the run's picker Bot to choose each task's worker and model (rule 161). It is offered only what the fleet
+ * can run now: Claude's models, Codex, free Hermes, and each Bot that is on a machine and signed in. Its answer
+ * is data: checked against that list, set as `pick` on the tasks, and used only for each one's first attempt.
+ * Returns the sentence for the plan's note. Never throws: without a pick the usual ladder places the task.
+ */
+async function pickWorkers(run: Run, tasks: RunTask[]): Promise<string> {
+  const bot = run.picker!.bot;
+  try {
+    const { remote } = await mergeRemoteSessions((await sessionsSnapshot()).sessions);
+    const bots = [...myBots(), ...remote.filter((m) => !m.stale && (m.runWorker ?? 0) >= 1).flatMap((m) => m.hermesBots ?? [])].filter((b) => signInUsable(b.signIn));
+    const options = pickOptions(bots);
+    const { askPicker } = await import("./hermesPicker");
+    const a = await askPicker(bot, runPickPrompt(run, tasks, options), `run ${run.title.slice(0, 60)} · picker`);
+    if (a.error) return `Hermes · ${bot} couldn't pick workers (${a.error.slice(0, 140)}), so the usual rules place them.`;
+    const picks = readRunPicks(extractJson(a.text), tasks, options);
+    for (const t of tasks) {
+      const p = picks.get(t.id);
+      if (p) t.pick = p;
+    }
+    if (!picks.size) return `Hermes · ${bot} gave no usable picks, so the usual rules place the tasks.`;
+    return `Hermes · ${bot} picked workers for ${picks.size} of ${tasks.length} task${tasks.length === 1 ? "" : "s"}${a.where && a.where !== me() ? ` (asked on ${a.where})` : ""}: ${tasks.filter((t) => t.pick).map((t) => `${t.id} ${pickLabel(t.pick!)}`).join(", ")}.`;
+  } catch (e) {
+    return `Hermes · ${bot} couldn't pick workers (${(e as Error).message.slice(0, 140)}), so the usual rules place them.`;
+  }
 }
 
 async function checkApproval(id: string): Promise<void> {
@@ -1420,6 +1503,7 @@ async function step(id: string): Promise<void> {
         if (!w) continue; // became ready during this pass; next tick picks its worker
         t.tool = w.tool;
         t.model = w.model;
+        t.bot = w.tool === "hermes" ? w.bot : undefined;
         t.why = w.why;
         t.agent = w.agent;
         t.host = w.host;
@@ -1499,7 +1583,7 @@ async function step(id: string): Promise<void> {
           ? { mode: "local", id: t.job.id, host: t.host ?? state.host, prompt: s.prompt, project: state.project, isolated: true, origin: "run", dispatch: `run ${state.title.slice(0, 60)} · ${t.id}` }
           : s.mode === "reply"
           ? { mode: "reply", id: t.job.id, key: t.sessionKey, host: t.host ?? state.host, folder: t.folder ?? state.folder, prompt: s.prompt, access: t.access, model: t.tool === "hermes" ? t.model : undefined, web: t.tool === "hermes" ? t.needsWeb : undefined, maxTurns: t.tool === "hermes" ? HERMES_TURNS[t.workTier] : undefined, isolated: true, origin: "run" }
-          : { mode: "new", id: t.job.id, host: t.host ?? state.host, folder: t.folder ?? state.folder, tool: t.tool === "local" ? undefined : t.tool, project: state.project, prompt: s.prompt, access: t.access, model: t.model, web: t.tool === "hermes" ? t.needsWeb : undefined, maxTurns: t.tool === "hermes" ? HERMES_TURNS[t.workTier] : undefined, isolated: true, origin: "run", dispatch: `run ${state.title.slice(0, 60)} · ${t.id}` },
+          : { mode: "new", id: t.job.id, host: t.host ?? state.host, folder: t.folder ?? state.folder, tool: t.tool === "local" ? undefined : t.tool, ...(t.tool === "hermes" && t.bot ? { bot: t.bot } : {}), project: state.project, prompt: s.prompt, access: t.access, model: t.model, web: t.tool === "hermes" ? t.needsWeb : undefined, maxTurns: t.tool === "hermes" ? HERMES_TURNS[t.workTier] : undefined, isolated: true, origin: "run", dispatch: `run ${state.title.slice(0, 60)} · ${t.id}` },
       );
       // a refusal comes back as an error job, picked up on the next pass like any other failure
       void job;

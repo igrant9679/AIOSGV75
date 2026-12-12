@@ -3,25 +3,50 @@ import { commandRun, createRun, listRuns, readRun, type RunCommand } from "@/lib
 import { resolveApproval } from "@/lib/approvals";
 import { vaultAvailable } from "@/lib/vault";
 import { workerRecord } from "@/lib/runLessons";
+import { readWorkerModelSettings, saveRunPicker } from "@/lib/nousModels";
+import { hermesBots } from "@/lib/hermesBots";
+import { signInUsable } from "@/lib/hermesSignInRules";
+import { sessionsSnapshot } from "@/lib/sessions";
+import { mergeRemoteSessions } from "@/lib/sessionShare";
+
+/** The Hermes Bots that could pick workers: this machine's and every machine's that is on, signed in (rule 161). Names only. */
+async function pickerBots(): Promise<string[]> {
+  const mine = (() => {
+    try {
+      return hermesBots();
+    } catch {
+      return [];
+    }
+  })();
+  const { remote } = await mergeRemoteSessions((await sessionsSnapshot()).sessions).catch(() => ({ remote: [] as { stale: boolean; hermesBots?: typeof mine }[] }));
+  const all = [...mine, ...remote.filter((m) => !m.stale).flatMap((m) => m.hermesBots ?? [])].filter((b) => b.name !== "default" && signInUsable(b.signIn));
+  return [...new Set(all.map((b) => b.name))].sort();
+}
 
 export const dynamic = "force-dynamic";
 
-/** GET → every project run in the vault, newest first, which machine this is, and each worker's record over them. */
+/**
+ * GET → every project run in the vault, newest first, which machine this is, and each worker's record over them;
+ * `picker`: this machine's default Bot that picks workers for new runs (unset = the usual rules), `pickerBots`: the Bots that could.
+ */
 export async function GET() {
   if (!(await vaultAvailable())) return Response.json({ error: "vault not reachable" }, { status: 503 });
   const runs = await listRuns();
-  return Response.json({ host: os.hostname(), runs, record: workerRecord(runs) });
+  const [picker, bots] = await Promise.all([readWorkerModelSettings().then((s) => s.picker ?? null), pickerBots().catch(() => [] as string[])]);
+  return Response.json({ host: os.hostname(), runs, record: workerRecord(runs), picker, pickerBots: bots });
 }
 
 /**
- * POST { action: "create", brief, title?, host?, folder?, project?, planner?, allowEdit?, spread?, branch? }
+ * POST { action: "create", brief, title?, host?, folder?, project?, planner?, picker?, allowEdit?, spread?, branch? }
+ *        picker: a Hermes Bot that picks each task's worker and model ("" / null = the usual rules; left out = this machine's default)
+ *      { action: "set-picker", bot }              this machine's default picker for new runs (null or "" = none)
  *      { action: "approve" | "reject", id }      answers the plan's approval (any machine)
  *      { action: "pause" | "resume" | "stop", id }  asks the run's driver to do it
  *
  * Nothing here advances a run: that is the driver machine's tick (lib/runs.ts).
  */
 export async function POST(request: Request) {
-  let b: { accounts?: Record<string, string>; action?: string; id?: string; brief?: string; title?: string; host?: string; folder?: string; project?: string; planner?: string; allowEdit?: boolean; spread?: boolean; branch?: boolean };
+  let b: { accounts?: Record<string, string>; action?: string; id?: string; brief?: string; title?: string; host?: string; folder?: string; project?: string; planner?: string; picker?: string | null; bot?: string | null; allowEdit?: boolean; spread?: boolean; branch?: boolean };
   try {
     b = await request.json();
   } catch {
@@ -38,12 +63,17 @@ export async function POST(request: Request) {
           folder: typeof b.folder === "string" && b.folder ? b.folder : undefined,
           project: typeof b.project === "string" ? b.project : undefined,
           planner: typeof b.planner === "string" ? b.planner : undefined,
+          picker: b.picker === null ? null : typeof b.picker === "string" ? b.picker : undefined,
           allowEdit: b.allowEdit === true,
           spread: b.spread === true,
           branch: b.branch !== false,
           accounts: b.accounts && typeof b.accounts === "object" ? (b.accounts as Record<string, string>) : undefined,
         });
         return Response.json({ ok: true, run });
+      }
+      case "set-picker": {
+        const bot = typeof b.bot === "string" && b.bot ? b.bot : null;
+        return Response.json({ ok: true, picker: (await saveRunPicker(bot)) ?? null });
       }
       case "approve":
       case "reject": {

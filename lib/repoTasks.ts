@@ -570,7 +570,7 @@ export async function smartAssign(): Promise<{ changed: number; asked: number; e
   let who = "Claude";
   if (picker) {
     who = `Hermes · ${picker.bot}`;
-    r = await askHermesPicker(picker.bot, prompt);
+    r = await import("./hermesPicker").then((m) => m.askPicker(picker.bot, prompt, "Work · Smart assign"));
     if (r.error) {
       // the picker Bot couldn't answer (signed out, its allowance used up, not on this machine): Claude picks instead, and says so
       const fallback = await claudeNoTools(prompt, "haiku");
@@ -652,35 +652,6 @@ export async function startSmartAssign(): Promise<{ started: boolean; picker?: s
   return { started: true, picker: who };
 }
 
-/** One answer from a Hermes Bot on this machine with Hermes's to-do tool only (no web, files or commands; rule 17). */
-async function askHermesPicker(bot: string, prompt: string): Promise<{ text: string; error?: string }> {
-  const { findHermesBot } = await import("./hermesBots");
-  const b = findHermesBot(bot);
-  if (!b) return { text: "", error: `it isn't on this machine (${me()}), where Work runs` };
-  const { signInUsable } = await import("./hermesSignInRules");
-  if (!signInUsable(b.signIn)) return { text: "", error: "its Google AI Ultra sign-in has run out here" };
-  const { spawn } = await import("child_process");
-  const { cleanEnv } = await import("./runners");
-  return new Promise((resolve) => {
-    let out = "";
-    let err = "";
-    // shell:false: the prompt is an argument, and through cmd.exe a newline would end the command (rule 17)
-    const child = spawn(process.env.HERMES_BIN || "hermes", ["-p", bot, "chat", "-q", prompt, "-Q", "-t", "todo"], { cwd: os.tmpdir(), shell: false, env: cleanEnv(), windowsHide: true });
-    const timer = setTimeout(() => child.kill(), 5 * 60_000);
-    child.stdout.on("data", (c: Buffer) => (out += c.toString("utf8")));
-    child.stderr.on("data", (c: Buffer) => (err = (err + c.toString("utf8")).slice(-1500)));
-    child.on("error", (e) => {
-      clearTimeout(timer);
-      resolve({ text: "", error: e.message });
-    });
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      const text = out.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").trim();
-      if (code !== 0 && !/[{]/.test(text)) resolve({ text: "", error: (err.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").trim() || text || `hermes exited with code ${code}`).slice(-300) });
-      else resolve({ text });
-    });
-  });
-}
 
 export function assigneeLabel(a: Assignee): string {
   return a.kind === "me" ? "you" : a.kind === "teammate" ? a.name : a.kind === "machine" ? `${a.hostLabel} · ${a.agentLabel ?? toolName(a.tool)}${a.model ? ` (${a.model})` : ""}` : "nobody";

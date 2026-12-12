@@ -2418,6 +2418,18 @@ pm: it works in Claude Code's
     answer (not on the Work home, sign-in ran out, allowance used up), Claude picks and the task's note says so. With a Hermes picker Smart assign runs in the BACKGROUND on the Work home (`startSmartAssign`, one at a
     time; data/work-smart-last.json, GET /api/work `smartLast`): its first live run took about four minutes for 60 tasks,
     longer than the relay from another machine waits (115 s), so the button had reported the home "can't be reached".
+    PROJECT RUNS too (2026-12-12, "let Hermes pick models for project runs too"): a run may carry `picker` {bot} (Runs →
+    "Models picked by"; this machine's default is `picker` in data/worker-models.json, `saveRunPicker`, POST /api/runs
+    set-picker; create takes `picker`, null = none). After planning, `pickWorkers` (lib/runs.ts) asks the Bot through
+    `askPicker` (lib/hermesPicker.ts: `-t todo` here, else an answer-only, no-web, three-turn job on a machine that has
+    the Bot) to choose from `pickOptions` (lib/runPickRules.ts, pure, scripts/test-run-picks.mjs: Claude opus/sonnet/
+    haiku, Codex, free Hermes, every usable Bot × its models); `readRunPicks` keeps only offered options a task can use
+    (`pickFits`: answer-only + readsFolder can't be Hermes). Picks go into the plan's summary, the Telegram message and the
+    note BEFORE approval. `chooseWorker` uses a pick only while `pickApplies` (first attempt at the planned tier): the
+    pick's tool goes first (`orderWithPick`), a Bot pick needs a machine whose `bots` lists it (`blockedReason`,
+    lib/runPlacement.ts, signed-in Bots only), else the usual order places the task. The job carries `bot`; a model
+    other than the Bot's default goes as `-m`, plus `--provider google-ai-ultra` when the Bot's config names no provider.
+    The picker failing never stops a run: the note says so and the usual rules place everything.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

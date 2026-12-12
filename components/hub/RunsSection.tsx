@@ -62,6 +62,12 @@ async function post(body: object): Promise<{ ok?: boolean; error?: string; run?:
   }
 }
 
+/** "Hermes · neon (gemini-4-carbon)" / "Claude (opus)" / "Codex" (as lib/runPickRules.ts pickLabel says it) */
+function pickText(p: NonNullable<RunTask["pick"]>): string {
+  const name = p.tool === "hermes" ? (p.bot ? `Hermes · ${p.bot}` : "Hermes") : p.tool === "claude" ? "Claude" : "Codex";
+  return `${name}${p.model ? ` (${p.model})` : ""}`;
+}
+
 function TaskRow({ t, runHost }: { t: RunTask; runHost: string }) {
   const [open, setOpen] = useState(false);
   const s = TASK_STATE[t.status];
@@ -86,9 +92,15 @@ function TaskRow({ t, runHost }: { t: RunTask; runHost: string }) {
             must pass {(t.checks ?? []).join(", ")}
           </Pill>
         )}
+        {!t.tool && t.pick && (
+          <Pill accent="violet" title={`Picked by the run's Hermes Bot for the first attempt${t.pick.why ? `: ${t.pick.why}` : ""}`}>
+            {pickText(t.pick)}
+          </Pill>
+        )}
         {t.tool && (
           <span className="font-mono text-[10px] text-ink-dim" title={t.why}>
             {workerLabel(t.tool)}
+            {t.tool === "hermes" && t.bot ? ` · ${t.bot}` : ""}
             {t.model ? ` · ${t.model}` : ""}
             {t.host && t.host !== runHost ? ` · on ${t.hostLabel ?? t.host}` : ""}
           </span>
@@ -103,6 +115,7 @@ function TaskRow({ t, runHost }: { t: RunTask; runHost: string }) {
             {t.accept}
           </p>
           {t.dependsOn.length > 0 && <p className="text-ink-faint">Starts after {t.dependsOn.join(", ")}.</p>}
+          {t.pick && !t.tool && <p className="text-ink-faint">{`Picked: ${pickText(t.pick)}${t.pick.why ? `, ${t.pick.why}` : ""}. Used for its first attempt; after a failure the usual rules take over.`}</p>}
           {t.why && <p className="text-ink-faint">Worker: {t.why}.</p>}
           {(t.history ?? []).length > 1 && (
             <ol className="list-decimal pl-5 text-[11px] text-ink-faint">
@@ -375,12 +388,22 @@ export default function RunsSection() {
   const [host, setHost] = useState("");
   const [record, setRecord] = useState<RecordRow[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // who picks each task's worker and model (rule 161): "" = the usual rules, else a Hermes Bot. Saved as this machine's default.
+  const [picker, setPicker] = useState<string | undefined>(undefined);
+  const [pickerBots, setPickerBots] = useState<string[]>([]);
+  const choosePicker = async (bot: string) => {
+    setPicker(bot);
+    const r = await post({ action: "set-picker", bot: bot || null });
+    if (r.error) setMsg({ text: r.error, ok: false });
+  };
 
   const load = useCallback(async () => {
     try {
       const res = await fetch("/api/runs");
-      const body = (await res.json()) as { runs?: Run[]; host?: string; record?: RecordRow[]; error?: string };
+      const body = (await res.json()) as { runs?: Run[]; host?: string; record?: RecordRow[]; picker?: string | null; pickerBots?: string[]; error?: string };
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+      setPickerBots(body.pickerBots ?? []);
+      setPicker((cur) => (cur === undefined ? (body.picker ?? "") : cur));
       setRuns(body.runs ?? []);
       setRecord(body.record ?? []);
       setHost(body.host ?? "");
@@ -428,7 +451,7 @@ export default function RunsSection() {
     }
     setBusy(true);
     setMsg(null);
-    const r = await post({ action: "create", brief, host: chosen?.host, folder: chosen?.folder, project: chosen?.project, planner, allowEdit, spread, branch, accounts });
+    const r = await post({ action: "create", brief, host: chosen?.host, folder: chosen?.folder, project: chosen?.project, planner, picker: picker || null, allowEdit, spread, branch, accounts });
     setBusy(false);
     if (r.error) setMsg({ text: r.error, ok: false });
     else {
@@ -481,6 +504,22 @@ export default function RunsSection() {
             <Chip active={planner === "codex"} onClick={() => setPlanner("codex")}>
               Codex
             </Chip>
+            <label
+              className="flex items-center gap-1.5 pl-2 font-mono text-[10px] text-ink-faint"
+              title="After planning, a Hermes Bot can choose each task's worker and model (Claude Opus / Sonnet / Haiku, Codex, free Hermes, or a Bot on one of its plan's models). You see its picks in the plan before approving. It is used for each task's first attempt; after a failure the usual rules take over. Your choice is kept for the next run on this machine."
+            >
+              Models picked by
+              <select value={picker ?? ""} onChange={(e) => void choosePicker(e.target.value)} className="rounded-md border border-line bg-transparent px-1.5 py-1 text-[11px] text-ink">
+                <option value="" style={{ background: "var(--color-panel)" }}>
+                  the usual rules
+                </option>
+                {[...new Set([...pickerBots, ...(picker ? [picker] : [])])].map((b) => (
+                  <option key={b} value={b} style={{ background: "var(--color-panel)" }}>
+                    {`Hermes · ${b}${pickerBots.includes(b) ? "" : " (not on or signed out)"}`}
+                  </option>
+                ))}
+              </select>
+            </label>
             <label className="flex cursor-pointer items-center gap-1.5 pl-2 font-mono text-[10px] text-ink-dim" title="Off: every task answers in text and changes nothing. On: tasks the plan marks 'edits files' may create and change files in that folder">
               <input type="checkbox" checked={allowEdit} onChange={(e) => setAllowEdit(e.target.checked)} />
               Tasks may edit files there

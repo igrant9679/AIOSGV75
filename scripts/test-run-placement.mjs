@@ -93,4 +93,17 @@ assert.equal(blockedReason(M({ ...home, subs: all }), pinA, "claude"), "not sign
 assert.equal(blockedReason(M({ ...home, subs: acc("bbbbbbbbbbbb") }), pinA, "codex"), null, "a tool without a pin is not affected");
 p = placeTask([M({ ...home, subs: acc("bbbbbbbbbbbb") }), M({ ...legion, subs: acc("cccccccccccc") })], { ...pinA, tools: ["claude"] });
 assert.equal(p, null, "nobody on that login: not placed anywhere rather than on the wrong account");
+// a Hermes Bot the picker chose (rule 161): only a machine that has it, signed in; the Hermes meter doesn't matter
+const noHermes = [sub("claude", "ok", 40), sub("codex", "ok", 40)];
+const withNeon = M({ ...legion, bots: ["neon"], subs: noHermes });
+const botTask = { tools: ["hermes", "claude"], pinned: false, bot: "neon" };
+p = placeTask([M({ ...home }), withNeon], botTask);
+assert.equal(p.host, "legion", "the Bot's machine, though the run's own machine has (free) Hermes");
+assert.equal(p.tool, "hermes");
+assert.equal(blockedReason(M({ ...home }), botTask, "hermes"), "Hermes · neon is not there (or its sign-in ran out)");
+assert.equal(blockedReason(withNeon, botTask, "claude"), null, "the Bot only limits Hermes, not the fallback tools");
+p = placeTask([M({ ...home }), M({ ...legion })], botTask);
+assert.equal(p.tool, "claude", "nobody has the Bot: the next tool in the order");
+p = placeTask([M({ ...home, bots: ["neon"] }), withNeon], { ...botTask, pinned: true });
+assert.equal(p.host, "raider", "an edit task stays home, and the home has the Bot");
 console.log("all placement tests passed");

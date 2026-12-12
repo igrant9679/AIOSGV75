@@ -46,6 +46,8 @@ interface CacheFile {
 }
 
 export interface WorkerModelSettings {
+  /** project runs: a Hermes Bot picks each task's worker and model (rule 161); unset = the usual ladder */
+  picker?: string;
   routine?: string;
   web?: string;
   avoid?: string[];
@@ -139,6 +141,7 @@ export async function readWorkerModelSettings(): Promise<WorkerModelSettings> {
   try {
     const j = JSON.parse(await fsp.readFile(SETTINGS, "utf8")) as WorkerModelSettings;
     return {
+      picker: typeof j.picker === "string" && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(j.picker) && j.picker !== "default" ? j.picker : undefined,
       routine: isModelId(j.routine) ? j.routine : undefined,
       web: isModelId(j.web) ? j.web : undefined,
       avoid: Array.isArray(j.avoid) ? j.avoid.filter(isModelId) : [],
@@ -148,6 +151,23 @@ export async function readWorkerModelSettings(): Promise<WorkerModelSettings> {
   } catch {
     return { avoid: [] };
   }
+}
+
+/** Set (or clear, with null) the Bot that picks project-run workers on this machine; the file's other settings are kept. */
+export async function saveRunPicker(bot: string | null): Promise<string | undefined> {
+  if (bot !== null && !(/^[a-z0-9][a-z0-9_-]{0,63}$/.test(bot) && bot !== "default")) throw new Error("A Bot's name is lowercase letters, digits, - and _.");
+  let cur: Record<string, unknown> = {};
+  try {
+    cur = JSON.parse(await fsp.readFile(SETTINGS, "utf8"));
+  } catch (e) {
+    // a file that exists but won't parse is the owner's: never overwrite it
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw new Error("data/worker-models.json doesn't parse; fix it first.");
+  }
+  if (bot) cur.picker = bot;
+  else delete cur.picker;
+  await fsp.mkdir(path.dirname(SETTINGS), { recursive: true });
+  await fsp.writeFile(SETTINGS, JSON.stringify(cur, null, 2));
+  return bot ?? undefined;
 }
 
 /** A blended price for ordering: output tokens dominate real cost, so they weigh three times as much. */

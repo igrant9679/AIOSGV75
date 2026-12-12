@@ -55,6 +55,10 @@ export interface PlacementMachine {
   localBusy?: number;
   /** false = it said it hasn't the free memory to load its local model now */
   localFits?: boolean;
+  /** its Hermes Bots with a usable sign-in (names); a machine on older code has none, so it never gets a Bot's task (rule 25) */
+  bots?: string[];
+  /** each of those Bots' default model (a picked model equal to it needs no -m) */
+  botModels?: Record<string, string>;
 }
 
 export interface PlacementTask {
@@ -66,6 +70,8 @@ export interface PlacementTask {
   avoid?: string[];
   /** tool → account fingerprint: with one set, that tool runs only on machines signed in to it (rule 51) */
   accounts?: Record<string, string>;
+  /** a Hermes Bot the picker chose (rule 161): tool "hermes" then runs only on a machine that has it */
+  bot?: string;
 }
 
 export interface Placement {
@@ -98,7 +104,10 @@ export function toolUsable(m: PlacementMachine, tool: SessionTool): boolean {
 export function blockedReason(m: PlacementMachine, task: PlacementTask, tool: SessionTool): string | null {
   if (task.pinned && !m.home) return "the task stays on the run's machine";
   if (!m.online) return "offline";
-  if (!toolUsable(m, tool)) return `${tool} is not available there`;
+  if (tool === "hermes" && task.bot) {
+    // a Bot is its own sign-in (Google AI Ultra, say), not the Hermes meter: having it, signed in, is what counts
+    if (!(m.bots ?? []).includes(task.bot)) return `Hermes · ${task.bot} is not there (or its sign-in ran out)`;
+  } else if (!toolUsable(m, tool)) return `${tool} is not available there`;
   // a pin to one login holds on every machine, the run's own included
   const want = task.accounts?.[tool];
   if (want) {

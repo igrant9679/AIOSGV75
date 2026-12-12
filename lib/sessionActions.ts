@@ -33,6 +33,7 @@ import { attachmentNote, isPicture, packUploads, receiveFiles, uploadPaths } fro
 import { installSkill, type SkillPackage } from "./skillCopy";
 import { findAcpAgent } from "./acpAgents";
 import { findHermesBot } from "./hermesBots";
+import { ULTRA_PROVIDER, usesUltra } from "./hermesSignInRules";
 import { runAcpTurn } from "./acpClient";
 import { readAcpSession, writeAcpSession, forgetAcpListing, type AcpSessionRecord } from "./acpStore";
 import { splitAcpId } from "./sessionTools";
@@ -1554,10 +1555,13 @@ async function runToolInner(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Pa
     // cleaner but ignores --resume.) Neither mode can stop and ask, so what the run may do is
     // set by the toolsets it is given: an explicit -t list REPLACES the configured one.
     // a Bot is a profile: `-p <name>` FIRST, so nothing in the prompt can be read as a profile flag
-    const bot = job.bot && job.bot !== "default" ? findHermesBot(job.bot)?.name : undefined;
+    const botInfo = job.bot && job.bot !== "default" ? findHermesBot(job.bot) : undefined;
+    const bot = botInfo?.name;
     if (job.bot && job.bot !== "default" && !bot) return done({ status: "error", error: `There is no Hermes Bot "${job.bot}" on this machine any more.` });
     const args = [...(bot ? ["-p", bot] : []), "chat", "-q", job.prompt, "-Q", "-t", hermesToolsets(job.access, job.web, job.isolated)];
     if (job.model) args.push("-m", job.model);
+    // another of a Google AI Ultra Bot's models (a run's picker, rule 161): name the plan's provider with it, so the model isn't looked for elsewhere
+    if (job.model && botInfo && /^gemini/i.test(job.model) && usesUltra(botInfo) && botInfo.provider !== ULTRA_PROVIDER) args.push("--provider", ULTRA_PROVIDER);
     // A small model does not always know when it has read enough: one research task made 66
     // web calls in nine minutes. The cap ends the run with whatever it has by then.
     if (job.maxTurns) args.push("--max-turns", String(job.maxTurns));
