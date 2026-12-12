@@ -58,7 +58,7 @@ function DraftCard({ d, to0, busy, run }: { d: Draft; to0: string; busy: string 
 }
 
 export default function ClientPulseSection() {
-  const { v, msg, busy, run } = useAgentApi<View>("/api/client-pulse", 15_000);
+  const { v, msg, busy, run } = useAgentApi<View>("/api/client-pulse", 15_000, "the client pulse agent");
   const [tab, setTab] = useState<"drafts" | "settings">("drafts");
   const [client, setClient] = useState<string>("all");
   const s = v?.settings;

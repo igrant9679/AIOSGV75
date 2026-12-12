@@ -31,7 +31,7 @@ const VERDICT: Record<string, { label: string; color: string }> = { passed: { la
 export default function TesterSection() {
   const [host, setHost] = useState<string>("");
   const api = `/api/tester${host ? `?host=${encodeURIComponent(host)}` : ""}`;
-  const { v, msg, busy, run } = useAgentApi<View>(api, 10_000);
+  const { v, msg, busy, run } = useAgentApi<View>(api, 10_000, "the tester");
   const [app, setApp] = useState<{ name: string; url: string; match: string; loginId: string }>({ name: "", url: "", match: "", loginId: "" });
   const [login, setLogin] = useState<{ label: string; site: string; username: string; password: string }>({ label: "", site: "", username: "", password: "" });
   const [open, setOpen] = useState<string | null>(null);

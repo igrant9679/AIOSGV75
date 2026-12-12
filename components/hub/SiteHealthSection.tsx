@@ -22,7 +22,7 @@ const SEV = { high: ROSE, medium: AMBER, low: { color: "var(--ink-faint)" } };
 const blank = { id: "", name: "", url: "", everyHours: 24, maxPages: 40, external: false, enabled: true };
 
 export default function SiteHealthSection() {
-  const { v, msg, busy, run } = useAgentApi<View>("/api/site-health", 10_000);
+  const { v, msg, busy, run } = useAgentApi<View>("/api/site-health", 10_000, "the site health agent");
   const [edit, setEdit] = useState<typeof blank | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const sites = v?.sites ?? [];

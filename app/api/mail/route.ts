@@ -1,13 +1,11 @@
 import { actorOf } from "@/lib/people";
+import { homeError } from "@/lib/agentHome";
 import { addAppPasswordAccount, decidePending, putBack, trustAccount, finishMicrosoft, mailHome, mailView, removeAccount, runMail, saveSettings, setAccountEnabled, setFollowUp, startMicrosoft } from "@/lib/mailAgent";
 
 export const dynamic = "force-dynamic";
 
-/** The home on older code answers 404 with a whole HTML page: say what it means instead. */
-const said = (e: unknown, home: { label: string }) => {
-  const m = (e as Error).message ?? String(e);
-  return /^404/.test(m) ? `${home.label} doesn't have the email agent yet (it runs an older version of Daedalus): update it in Fleet → Versions.` : m.slice(0, 400);
-};
+/** The home on older code answers 404 with a whole HTML page: say what it means instead (homeError). */
+const said = (e: unknown, home: { label: string } | null) => homeError(e, home ?? { label: "The agents' home" }, "the email agent");
 
 /**
  * The email agent (rule 141). It runs on the agents' home (the Work home), which alone holds the mailbox sign-ins.

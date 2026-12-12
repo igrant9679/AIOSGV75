@@ -1,18 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { readAnswer } from "@/lib/apiAnswer";
 
 /** Rules 143-146: the agents' pages share this: read every `every` ms, post actions, one busy key, one message. */
-export function useAgentApi<V extends { error?: string }>(api: string, every = 15_000) {
+export function useAgentApi<V extends { error?: string }>(api: string, every = 15_000, what = "this agent") {
   const [v, setV] = useState<V | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const load = useCallback(() => {
-    fetch(api)
-      .then((r) => r.json())
-      .then((j: V) => setV(j))
-      .catch((e) => setV({ error: String(e) } as V));
-  }, [api]);
+    void readAnswer(fetch(api), what).then((j) => setV(j as V));
+  }, [api, what]);
   useEffect(() => {
     load();
     const t = setInterval(load, every);
@@ -23,9 +21,8 @@ export function useAgentApi<V extends { error?: string }>(api: string, every = 1
       setBusy(key);
       setMsg(null);
       try {
-        const r = await fetch(api, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok || j.error) throw new Error(j.error || `failed (${r.status})`);
+        const j = await readAnswer(fetch(api, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }), what);
+        if (typeof j.error === "string") throw new Error(j.error);
         setMsg(done ? done(j) : "Done.");
         load();
         return j;
@@ -36,7 +33,7 @@ export function useAgentApi<V extends { error?: string }>(api: string, every = 1
         setBusy(null);
       }
     },
-    [api, load],
+    [api, load, what],
   );
   return { v, msg, setMsg, busy, run, load };
 }

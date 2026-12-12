@@ -48,7 +48,7 @@ function TriageNote({ t }: { t: Triage | null }) {
 }
 
 export default function CommunitySection() {
-  const { v, msg, busy, run } = useAgentApi<View>("/api/community", 30_000);
+  const { v, msg, busy, run } = useAgentApi<View>("/api/community", 30_000, "the community agent");
   const [showClosed, setShowClosed] = useState(false);
   const [repos, setRepos] = useState<string | null>(null);
   const threads = (v?.threads ?? []).filter((t) => showClosed || !CLOSED.includes(t.status));

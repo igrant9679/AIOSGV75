@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { readAnswer } from "@/lib/apiAnswer";
 import type { WatchChange, WatchState, WebWatch } from "@/lib/webWatchRules";
 import { WATCH_SUGGESTIONS } from "@/lib/watchSuggestions";
 import { SmallButton } from "./SessionPanel";
@@ -17,10 +18,9 @@ const ago = (t?: number) => {
 const input = "w-full rounded-md border border-line bg-transparent px-2 py-1.5 text-[13px] text-ink";
 
 async function post(body: unknown) {
-  const r = await fetch("/api/web-watch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.error) throw new Error(j.error || `failed (${r.status})`);
-  return j;
+  const j = await readAnswer(fetch("/api/web-watch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }), "the website watcher");
+  if (typeof j.error === "string") throw new Error(j.error);
+  return j as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 
 export default function WebWatchSection() {
@@ -30,10 +30,7 @@ export default function WebWatchSection() {
   const [msg, setMsg] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    fetch("/api/web-watch")
-      .then((r) => r.json())
-      .then((j: View) => setV(j))
-      .catch((e) => setV({ watches: [], changes: [], browser: false, error: String(e) }));
+    void readAnswer(fetch("/api/web-watch"), "the website watcher").then((j) => setV({ watches: [], changes: [], browser: false, ...(j as object) } as View));
   }, []);
   useEffect(() => {
     load();

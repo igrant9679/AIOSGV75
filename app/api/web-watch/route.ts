@@ -1,13 +1,11 @@
 import { actorOf } from "@/lib/people";
+import { homeError } from "@/lib/agentHome";
 import { checkWatch, decideDraft, homeCall, homeGet, lastText, listWatches, removeWatch, saveWatch, watchHome, watchView } from "@/lib/webWatch";
 
 export const dynamic = "force-dynamic";
 
-/** The home on older code answers 404 with a whole HTML page: say what it means instead. */
-const said = (e: unknown, home: { label: string } | null) => {
-  const m = (e as Error).message ?? String(e);
-  return /^404/.test(m) ? `${home?.label ?? "The agents' home"} doesn't have the website watcher yet (it runs an older version of Daedalus): update it in Fleet → Versions.` : m.slice(0, 400);
-};
+/** The home on older code answers 404 with a whole HTML page: say what it means instead (homeError). */
+const said = (e: unknown, home: { label: string } | null) => homeError(e, home ?? { label: "The agents' home" }, "the website watcher");
 
 /**
  * Website watcher (rule 140). Watches live on the agents' home (the Work home, else the master); another machine's

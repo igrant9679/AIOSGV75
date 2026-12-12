@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "11 December 2026",
-  version: "4.73",
+  version: "4.74",
 };
 
 const SUMMARY = [
@@ -131,6 +131,7 @@ const SECTIONS = [
       { name: "Stop update", date: "11 Dec", what: "An update that is building can now be stopped from Fleet → Versions. Idris-2 built for over two hours and nothing could end it. The machine stops its own update straight away, keeps running the version it had, and repairs a part-written build by itself. It shows only while building: getting the code, installing packages and restarting can't be stopped half-way. It needs the machine to run this version first." },
       { name: "An update waiting for a machine that is off is not shown as failed", date: "11 Dec", what: "Area51 was off when an update was sent to it. Daedalus already keeps such an update and sends it when the machine is back, but the Board still listed the first attempt under Didn't finish for hours. It no longer does while the update is waiting; Fleet → Versions shows the machine as waiting." },
       { name: "Smaller machines build Daedalus in a fraction of the memory", date: "11 Dec", what: "Measured on Raider18: the usual build tool (Turbopack) takes about 20 GB of memory to build Daedalus, whatever it is told, which is why Idris-2 (16 GB) spent hours building. The other build tool Next.js offers (webpack) builds the same app in 2.6 GB, in about the same time. Machines with under 24 GB now build with webpack; the big machines keep Turbopack. Raider18 ran on a webpack build to prove it works. Builds also skip a slow scan of the whole project folder, so a fresh build is about a third faster." },
+      { name: "Agent pages say \"update it\" instead of showing a code error", date: "11 Dec", what: "While Legion7 was behind on updates, the Email and Watcher pages showed an error starting \"Unexpected token '<'\" instead of saying the machine needed an update. The earlier fix only worked when a machine on the new version asked an older one. Here it was the other way round: the machine answering the page (on the web front that is the master, Legion7) was the older one and didn't have those pages' data at all, so it sent back a \"page not found\" web page and the page couldn't read it. Now every agent page (Email, Watcher, Site health, Meeting prep, Spend, Client pulse, Community, the Tester and the agent cards) reads the answer first. A missing page becomes \"The machine answering this page runs an older version of Daedalus without the email agent: update it in Fleet → Versions, then reload\", and any other web page that comes back instead of data is reported in plain words too." },
       { name: "The smaller-machine build failed inside an update", date: "11 Dec", what: "Idris-2's first six updates with the new build stopped at once with \"Multiple bundler flags set\". The running Daedalus server marks its own environment with the build tool it uses, and the update it starts inherits that mark, so asking for webpack looked like asking for two tools. A test from a terminal doesn't have the mark, which is why it passed. The build now starts without it, and the tool is always named on the command line. Reproduced on Raider18 (the old command fails the same way; the new one builds). Idris-2 got the latest version meanwhile by taking Legion7's build, as planned." },
       { name: "A machine's update log can be read while it updates", date: "11 Dec", what: "Asking for Idris-2's update log during its long build only said the file was busy, because the update held the log locked while each step ran. It now writes the log so it can be read at any time, so you can see what a slow or stuck update is doing while it is still going." },
       { name: "Update all is no longer refused because one slow machine is still updating", date: "11 Dec", what: "Update all used to say a rollout was under way until every machine it had sent the update to finished, so one slow machine (Idris-2, two hours) blocked it. Now only the first step, while the first machine tries the new version, blocks it. After that, Update all starts a new rollout and leaves out the machines that are still updating." },
@@ -457,6 +458,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "11 Dec 2026", change: "4.74: Agent pages (Email, Watcher and the rest) say a machine needs an update instead of showing a code error." },
   { date: "11 Dec 2026", change: "4.73: Smaller machines' build no longer fails inside an update (an inherited bundler setting)." },
   { date: "11 Dec 2026", change: "4.72: Stop update in Fleet → Versions, for an update that is building." },
   { date: "11 Dec 2026", change: "4.71: An update waiting for a machine that is off no longer shows as failed on the Board." },

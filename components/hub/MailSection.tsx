@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { readAnswer } from "@/lib/apiAnswer";
 import { SmallButton } from "./SessionPanel";
 
 type Policy = "auto" | "ask" | "off";
@@ -28,10 +29,9 @@ const PROVIDER = { gmail: "Gmail", icloud: "Apple (iCloud)", microsoft: "Microso
 const KIND_LABEL: Record<string, string> = { filed: "Filed", trashed: "Moved to Trash", unsubscribed: "Unsubscribed", "unsubscribe-link": "Unsubscribe needs you", failed: "Couldn't", restored: "Put back" };
 
 async function post(body: unknown) {
-  const r = await fetch("/api/mail", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.error) throw new Error(j.error || `failed (${r.status})`);
-  return j;
+  const j = await readAnswer(fetch("/api/mail", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }), "the email agent");
+  if (typeof j.error === "string") throw new Error(j.error);
+  return j as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 
 export default function MailSection() {
@@ -43,10 +43,7 @@ export default function MailSection() {
   const [tab, setTab] = useState<"today" | "activity" | "settings">("today");
 
   const load = useCallback(() => {
-    fetch("/api/mail")
-      .then((r) => r.json())
-      .then((j: View) => setV(j))
-      .catch((e) => setV({ error: String(e) }));
+    void readAnswer(fetch("/api/mail"), "the email agent").then((j) => setV(j as View));
   }, []);
   useEffect(() => {
     load();

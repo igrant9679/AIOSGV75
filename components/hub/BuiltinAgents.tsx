@@ -86,7 +86,7 @@ function Card({ a, busy, run, reload }: { a: Agent; busy: string | null; run: Re
 }
 
 export default function BuiltinAgents() {
-  const { v, msg, busy, run, load } = useAgentApi<View>("/api/builtin-agents", 20_000);
+  const { v, msg, busy, run, load } = useAgentApi<View>("/api/builtin-agents", 20_000, "the agents page");
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-baseline gap-2">

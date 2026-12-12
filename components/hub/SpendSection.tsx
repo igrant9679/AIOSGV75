@@ -24,7 +24,7 @@ const fmt = (t: Record<string, number>) => Object.entries(t).map(([c, v]) => `${
 const money = (m?: Money) => (m ? `${m.currency} ${m.value.toFixed(2)}` : "?");
 
 export default function SpendSection() {
-  const { v, msg, busy, run } = useAgentApi<View>("/api/spend", 20_000);
+  const { v, msg, busy, run } = useAgentApi<View>("/api/spend", 20_000, "the spend agent");
   const lb = v?.lookBack;
   const lbRunning = !!lb?.requestedAt && !lb.finishedAt;
   const months = v?.months ?? [];

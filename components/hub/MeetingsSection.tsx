@@ -65,7 +65,7 @@ function FollowUp({ b, busy, run, redrafting }: { b: Brief; busy: string | null;
 }
 
 export default function MeetingsSection() {
-  const { v, msg, busy, run } = useAgentApi<View>("/api/meetings", 15_000);
+  const { v, msg, busy, run } = useAgentApi<View>("/api/meetings", 15_000, "meeting prep");
   const [tab, setTab] = useState<"briefs" | "calendars">("briefs");
   const [cal, setCal] = useState({ url: "", name: "" });
   const [open, setOpen] = useState<string | null>(null);

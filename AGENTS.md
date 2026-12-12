@@ -2223,6 +2223,10 @@ pm: it works in Claude Code's
     and **Open**: the agent's own page, kept for settings and detail with a "← All agents" link. The four new agents' menu
     entries were removed, and Email's and Watcher's too at the owner's word the same evening; the pages, the palette entries and the modules stay.
     The owner's own agents (rule 50) follow under **Agents you made**.
+    An older machine can be on EITHER side. `homeError` (lib/agentHome.ts) covers a new machine asking an older home; the
+    pages cover the other side, where the machine answering the PAGE is older (on the web front, the master) and has no such
+    route, so Next sends its whole 404 page and `r.json()` showed "Unexpected token '<'" (Email and Watcher, 2026-12-11).
+    Agent pages read answers with `readAnswer` (lib/apiAnswer.ts, pure, scripts/test-api-answer.mjs), never `r.json()`.
 149. **The standing agents answer from anywhere, through the one door.** Ask is a READ: GET /api/builtin-agents?ask=<mail|watch|
     sites|meetings|spend|pulse>&q=<question> → { agent, answer } (`askAgent`, lib/builtinAgents.ts: the card's Ask, the same
     prompt, plus the agent's "not set up yet" line so an empty answer says why). Because it is a GET, commandFleet (rule 47) can
