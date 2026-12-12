@@ -71,6 +71,7 @@ export async function GET() {
  * { action: "change", host, change: "panel-on" | "panel-off", target: "daedalus" }   the panel for the Claude app, from that machine's own copy
  * { action: "change", host, change: "winsec-allow" | "winsec-sac-off", target: "windows" }   rule 76: Windows asks for approval on THAT machine's screen
  * { action: "change", host, change: "hermes-bot-new", target: <bot name> }   a new, empty Hermes Bot there (hermes profile create); its model and sign-in are chosen at that machine
+ * { action: "change", host, change: "hermes-bot-model", target: "<bot>@<model>" }   that Bot's default model there (hermes -p <bot> config set model.default <model>); same provider and sign-in
  * { action: "panel-all" }   install the panel on every machine that allows changes → { started[], skipped[] }
  * { action: "copy-skill", from, to, name, replace? }   copy one of your own skills between machines
  * { action: "refresh" }   re-read this machine now (CLI versions too) and share it

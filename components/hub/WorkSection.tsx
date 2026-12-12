@@ -8,7 +8,8 @@ import { FrontNote } from "../FrontFlag";
 import Panel from "../ui/Panel";
 import Markdown from "../Markdown";
 import { ACCENTS, type Accent } from "@/lib/accents";
-import type { Assignee, Place, RepoTask, TaskStatus, WorkSettings } from "@/lib/repoTasks";
+import type { Assignee, FleetBot, Place, RepoTask, TaskStatus, WorkSettings } from "@/lib/repoTasks";
+import { WorkRouting } from "./WorkRouting";
 import { Chip, ago } from "./common";
 import { SmallButton } from "./SessionPanel";
 
@@ -17,7 +18,7 @@ interface View {
   settings: WorkSettings;
   places: Record<string, Place[]>;
   /** Hermes Bots on the machines Work can use (for "Coding jobs go to") */
-  bots?: { name: string; title?: string; model?: string; machines: string[]; signIns?: { machine: string; state: string; left: string }[] }[];
+  bots?: FleetBot[];
   teammates: { id: string; name: string; host: string; folder: string }[];
   levelup?: {
     connected: boolean;
@@ -208,6 +209,7 @@ export default function WorkSection() {
                   </span>
                 );
               })()}
+              <WorkRouting settings={view.settings} bots={view.bots ?? []} places={view.places} areas={[...new Set([...(view.levelup?.areas.names ?? []), ...areas])].sort()} act={act} busy={busy} />
               <AccountPin label="Keep Work on" value={view.settings.accounts} onChange={(accounts) => void act("set", { action: "settings", accounts }, () => "Saved. Automatic assigning now uses only machines on that account, and a task assigned to another one won't start.")} />
             </div>
           )}

@@ -1,4 +1,5 @@
 import { autoAssign, fleetBots, placesForPage, readTasks, readWorkSettings, saveWorkSettings, smartAssign, startAllAssigned, startTask, syncTasksFromReport, updateTask, updateMany, archiveTasks, restoreTasks, deleteTasks, readArchive, type Assignee, type TaskStatus } from "@/lib/repoTasks";
+import { MODEL_NAME_RE } from "@/lib/repoTaskRules";
 import { readTeam } from "@/lib/team";
 import { approveLevelupTask, connectLevelup, disconnectLevelup, levelupForPage, levelupTick, saveAreas } from "@/lib/levelup";
 import os from "os";
@@ -42,7 +43,7 @@ export const maxDuration = 120;
  * POST { action: "restore", ids }   archived tasks back into Work
  * POST { action: "delete", ids }    dismissed, done or archived tasks deleted for good (a sync never brings them back)
  * POST { action: "start", id } | { action: "start-all" }
- * POST { action: "settings", autoAssign?, autoStart?, accounts?, coder? }   accounts: { tool: fingerprint } keeps a tool on one login ({} = any); coder: { tool: "hermes", bot } sends coding jobs to that Hermes Bot (null = the usual rules)
+ * POST { action: "settings", autoAssign?, autoStart?, accounts?, coder?, routes?, picker? }   routes: the owner's job rules [{ id?, on, name?, repos?, area?, words?, to: { tool?, bot?, model?, host? } }] tried in order before the coding Bot; picker: { tool: "hermes", bot } makes Smart assign ask that Hermes Bot (tools off) for place and model (null = Claude)   accounts: { tool: fingerprint } keeps a tool on one login ({} = any); coder: { tool: "hermes", bot } sends coding jobs to that Hermes Bot (null = the usual rules)
  * LevelUp (lib/levelup.ts, rule 46):
  * POST { action: "levelup-connect", url, key } | { action: "levelup-disconnect" } | { action: "levelup-sync" }
  * POST { action: "approve", id }               a LevelUp hand-off: approve it here
@@ -66,7 +67,7 @@ export async function GET(req: Request) {
 const STATUSES: TaskStatus[] = ["inbox", "todo", "doing", "review", "done", "dismissed"];
 
 export async function POST(req: Request) {
-  let b: { action?: string; id?: string; ids?: unknown[]; assignee?: Assignee; status?: string; access?: string; notes?: string; autoAssign?: boolean; autoStart?: boolean; accounts?: Record<string, string>; coder?: unknown; url?: string; key?: string; repo?: string; area?: string | null; place?: { host: string; hostLabel: string; folder: string; tool: string; agent?: string; agentLabel?: string } | null; clients?: string[] };
+  let b: { action?: string; id?: string; ids?: unknown[]; assignee?: Assignee; status?: string; access?: string; notes?: string; autoAssign?: boolean; autoStart?: boolean; accounts?: Record<string, string>; coder?: unknown; routes?: unknown; picker?: unknown; url?: string; key?: string; repo?: string; area?: string | null; place?: { host: string; hostLabel: string; folder: string; tool: string; agent?: string; agentLabel?: string } | null; clients?: string[] };
   try {
     b = await req.json();
   } catch {
@@ -103,7 +104,9 @@ export async function POST(req: Request) {
         return Response.json(await smartAssign());
       case "update": {
         if (!b.id) throw new Error("Which task?");
-        const assignee = b.assignee && ["none", "me", "teammate", "machine"].includes(b.assignee.kind) ? b.assignee : undefined;
+        let assignee = b.assignee && ["none", "me", "teammate", "machine"].includes(b.assignee.kind) ? b.assignee : undefined;
+        // a model is a name only (lib/repoTaskRules.ts MODEL_NAME_RE); anything else is dropped, never passed to a CLI
+        if (assignee?.kind === "machine" && assignee.model !== undefined && !(typeof assignee.model === "string" && MODEL_NAME_RE.test(assignee.model))) assignee = { ...assignee, model: undefined };
         const status = STATUSES.includes(b.status as TaskStatus) ? (b.status as TaskStatus) : undefined;
         const access = b.access === "edit" || b.access === "answer" ? b.access : undefined;
         return Response.json({ task: await updateTask(b.id, { assignee, status, access, notes: typeof b.notes === "string" ? b.notes : undefined }) });
@@ -128,7 +131,7 @@ export async function POST(req: Request) {
       case "start-all":
         return Response.json(await startAllAssigned());
       case "settings":
-        return Response.json({ settings: await saveWorkSettings({ autoAssign: b.autoAssign, autoStart: b.autoStart, accounts: b.accounts, ...(b.coder !== undefined ? { coder: (b.coder ?? null) as never } : {}) }) });
+        return Response.json({ settings: await saveWorkSettings({ autoAssign: b.autoAssign, autoStart: b.autoStart, accounts: b.accounts, ...(b.coder !== undefined ? { coder: (b.coder ?? null) as never } : {}), ...(b.routes !== undefined ? { routes: (b.routes ?? []) as never } : {}), ...(b.picker !== undefined ? { picker: (b.picker ?? null) as never } : {}) }) });
       case "levelup-connect":
         if (!b.url || !b.key) throw new Error("Paste LevelUp's address and the key from LevelUp's Fleet panel.");
         return Response.json(await connectLevelup(b.url, b.key));

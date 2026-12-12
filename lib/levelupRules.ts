@@ -60,7 +60,7 @@ export function repoMentioned(text: string, repos: string[]): string | null {
   return hits.length === 1 ? hits[0] : null;
 }
 
-export interface PlanPlace { key: string; label: string; host: string; hostLabel: string; folder: string; tool?: string; agent?: string; agentLabel?: string; bot?: string; kind: "teammate" | "machine"; teammateId?: string; edit: boolean; local: boolean; lan: boolean }
+export interface PlanPlace { key: string; label: string; host: string; hostLabel: string; folder: string; tool?: string; agent?: string; agentLabel?: string; bot?: string; /** a job rule's model */ model?: string; kind: "teammate" | "machine"; teammateId?: string; edit: boolean; local: boolean; lan: boolean }
 export interface Plan {
   place: PlanPlace | null;
   /** null = this machine's home folder (no folder chosen) */
@@ -75,7 +75,7 @@ export interface Plan {
  * folder the owner set for the area, else this machine's home folder, ANSWER ONLY (with no folder chosen
  * it must not change files anywhere).
  */
-export function planFor(item: LuItem, o: { repos: string[]; places: Record<string, PlanPlace[]>; areaPlaces: Record<string, PlanPlace>; pick: (ps: PlanPlace[]) => PlanPlace | null; myLabel: string; /** the owner's own repository → area choices (data/areas.json) */ repoAreas?: Record<string, string> }): Plan {
+export function planFor(item: LuItem, o: { repos: string[]; places: Record<string, PlanPlace[]>; areaPlaces: Record<string, PlanPlace>; pick: (ps: PlanPlace[], repo?: string) => PlanPlace | null; myLabel: string; /** the owner's own repository → area choices (data/areas.json) */ repoAreas?: Record<string, string> }): Plan {
   const text = [item.title, item.data.instructions ?? "", item.data.snapshot?.notes ?? "", item.data.snapshot?.projectName ?? ""].join("\n");
   const wantEdit = item.data.access !== "answer";
   const areaName = item.data.area?.name ?? "";
@@ -89,7 +89,7 @@ export function planFor(item: LuItem, o: { repos: string[]; places: Record<strin
   const kind = item.data.kind === "project" ? "the project" : "it";
   const aside = otherArea ? ` (it mentions ${named}, but that belongs to ${namedArea}, not ${areaName})` : "";
   if (repo) {
-    const best = o.pick(o.places[repo.toLowerCase()] ?? o.places[repo] ?? []);
+    const best = o.pick(o.places[repo.toLowerCase()] ?? o.places[repo] ?? [], repo);
     if (best) {
       const access = wantEdit && best.edit ? "edit" : "answer";
       return { place: best, repo, access, why: `it names ${repo}`, summary: `${best.label} works on ${kind} in ${repo} (${best.folder})${access === "edit" ? ", and may change files there" : ", answer only"}${wantEdit && !best.edit ? ` (that machine doesn't allow file changes)` : ""}.` };

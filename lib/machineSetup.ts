@@ -345,10 +345,10 @@ export async function allSetups(): Promise<MachineSetup[]> {
 // ─── changes (this machine only; another machine's request arrives as a job, lib/sessionActions.ts) ───
 
 /** "skill-install" carries a packed skill with it (lib/skillCopy.ts); the others name what to switch. */
-export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update" | "hermes-bot-new" | "winsec-allow" | "winsec-sac-off" | "project-new" | "project-remove" | "project-restore" | "project-purge" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "voice-setup";
-export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update", "hermes-bot-new", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "model-warm", "light-on", "light-off", "voice-setup"];
+export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update" | "hermes-bot-new" | "hermes-bot-model" | "winsec-allow" | "winsec-sac-off" | "project-new" | "project-remove" | "project-restore" | "project-purge" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "voice-setup";
+export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update", "hermes-bot-new", "hermes-bot-model", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "model-warm", "light-on", "light-off", "voice-setup"];
 /** Setup changes that can take minutes (they wait for a CLI, or for someone to answer Windows' prompt there). */
-export const SLOW_SETUP_ACTIONS: SetupAction[] = ["hermes-update", "hermes-bot-new", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "voice-setup"];
+export const SLOW_SETUP_ACTIONS: SetupAction[] = ["hermes-update", "hermes-bot-new", "hermes-bot-model", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "voice-setup"];
 /** The project actions: done by their job in lib/sessionActions.ts with lib/projectFolders.ts, never by applySetupAction. */
 export const PROJECT_ACTIONS: SetupAction[] = ["project-new", "project-remove", "project-restore", "project-purge"];
 
@@ -426,6 +426,28 @@ export async function applySetupAction(action: SetupAction, target: string): Pro
       throw new Error(`hermes profile create didn't finish: ${lines.slice(-5).join(" · ")}`.slice(0, 700));
     }
     return `Made the Hermes Bot "${target}". Pick its model and sign in at this machine: hermes -p ${target} model`;
+  }
+  if (action === "hermes-bot-model") {
+    // A Bot's default model, by Hermes's own CLI (rule 33): `hermes -p <bot> config set model.default <model>`. The
+    // request names the Bot and a model NAME ("<bot>@<model>"); the provider and its sign-in stay as they are, so only
+    // a model that provider offers works (Hermes says so if not). Never the default profile: that is the owner's Hermes.
+    const [bot, model, extra] = target.split("@");
+    const { MODEL_NAME_RE } = await import("./repoTaskRules");
+    if (extra !== undefined || !bot || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(bot) || bot === "default" || !model || !MODEL_NAME_RE.test(model)) throw new Error("Name a Bot and a model: lowercase names only.");
+    const { findHermesBot, forgetBots } = await import("./hermesBots");
+    const before = findHermesBot(bot);
+    if (!before) throw new Error(`There is no Hermes Bot named "${bot}" here.`);
+    if (before.model === model) return `Hermes · ${bot} already runs ${model} here.`;
+    const hb = process.env.HERMES_BIN || "hermes";
+    const r = await run(hb, ["-p", bot, "config", "set", "model.default", model], 2 * 60_000);
+    forgetBots();
+    const after = findHermesBot(bot);
+    void import("./sessionShare").then((m) => m.shareNow()).catch(() => {});
+    if (after?.model !== model) {
+      const lines = r.out.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      throw new Error(`Hermes didn't change it (still ${after?.model ?? "unknown"}): ${lines.slice(-4).join(" · ")}`.slice(0, 600));
+    }
+    return `Hermes · ${bot} now runs ${model} here (was ${before.model ?? "unset"}).`;
   }
   if (action === "hermes-update") {
     // Hermes updates itself (rule 33: a tool's own CLI): `hermes update --yes` pulls its code, reinstalls its

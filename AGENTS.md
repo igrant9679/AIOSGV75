@@ -2396,6 +2396,26 @@ pm: it works in Claude Code's
     actions), the owner's only. Why read, not sync: a question can quote anything, so it stays on the machine that
     answered, and the web front (which talks to the master) and Fleet's recall still see all of it. A machine that is
     off is missing from the list until it is on again; the Recent list says so.
+161. **Work's coding jobs follow the owner's rules first, and a Hermes Bot may pick, with its tools off.** The owner asked
+    (2026-12-12) to change the coding Bots, send certain jobs to certain models and/or machines, and let Hermes help pick.
+    Work → "Coding jobs: Bots, who picks, and your rules" (components/hub/WorkRouting.tsx). RULES (`routes` in
+    repo-tasks-settings.json, `cleanRoutes` / `routeMatches` / `applyRoutes` in lib/repoTaskRules.ts, tested by
+    scripts/test-repo-tasks.mjs): each matches by repository, area and any one word (every part it has must hold; none =
+    matches nothing) and sends to a tool / Hermes Bot / model / machine; tried in order BEFORE the coding Bot; a rule
+    whose target has no place for that repository is skipped. Auto assign, Smart assign and LevelUp's planner (`pickFor`,
+    the item's title, area and instructions; `pick(ps, repo)`) all apply them. Every Bot a rule names becomes a place
+    (`routeBots`; a lapsed Ultra sign-in still excludes it). MODELS: an assignee carries `model` (a NAME, MODEL_NAME_RE,
+    checked again on POST /api/work update), startTask passes it to the job (Claude --model, Codex/Hermes -m);
+    `modelMenu` offers Claude opus/sonnet/haiku, a Bot on the Ultra plan its five Gemini models (ULTRA_MODELS from
+    Hermes's Google guide), any other Bot its own model, other tools their default. A Bot's DEFAULT model is changed on
+    every machine that has it by setup action "hermes-bot-model" (target "<bot>@<model>": setup targets can't hold
+    spaces), `hermes -p <bot> config set model.default <model>` (rule 33), same provider and sign-in, never the default
+    profile; it checks the change took. THE PICKER (`picker` {tool "hermes", bot}): Smart assign asks that Bot on the
+    Work home with `-t todo` only (no web, files or commands: the task texts are untrusted, rule 44's reasoning; an
+    explicit -t replaces the configured list, rule 17), shown each task's OWN places and each place's models; its
+    answer is checked (`checkPick`: a place not offered or a model not on that place is dropped). The owner's rules still
+    win over its place (its model is kept only when the rule names none and the place offers it). If the Bot can't
+    answer (not on the Work home, sign-in ran out, allowance used up), Claude picks and the task's note says so.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

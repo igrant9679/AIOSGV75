@@ -5,7 +5,7 @@ import path from "path";
 import { readConfig } from "./cluster";
 import { readTasks, mutateTasks, noteTask, startTask, fleetPlaces, readWorkSettings, assigneeLabel, type RepoTask, type Assignee, type Place } from "./repoTasks";
 import { readGithubReport } from "./githubReport";
-import { pickPlace, preferCoder } from "./repoTaskRules";
+import { pickPlace, preferCoder, applyRoutes, MODEL_NAME_RE } from "./repoTaskRules";
 import { isPaused } from "./fleetPause";
 import { startJob, listJobs } from "./sessionActions";
 import { planFor, luPrompt, sentBackNotes, nextStep, outboxFrom, areaOfRepo, progressNote, overviewFrom, workCounts, DEFAULT_CLIENTS, type LuItem, type PlanPlace } from "./levelupRules";
@@ -163,7 +163,7 @@ function toPlanPlace(p: Place): PlanPlace {
 function assigneeOf(p: PlanPlace | null, myLabel: string): Assignee {
   if (!p) return { kind: "machine", host: me(), hostLabel: myLabel, tool: "claude", folder: "~" };
   if (p.kind === "teammate") return { kind: "teammate", id: p.teammateId!, name: p.label.replace(/ \(teammate\)$/, "") };
-  return { kind: "machine", host: p.host, hostLabel: p.hostLabel, tool: (p.tool ?? "claude") as any, agent: p.agent, agentLabel: p.agentLabel, ...(p.tool === "hermes" && p.bot ? { bot: p.bot } : {}), folder: p.folder };
+  return { kind: "machine", host: p.host, hostLabel: p.hostLabel, tool: (p.tool ?? "claude") as any, agent: p.agent, agentLabel: p.agentLabel, ...(p.tool === "hermes" && p.bot ? { bot: p.bot } : {}), folder: p.folder, ...(p.model && MODEL_NAME_RE.test(p.model) ? { model: p.model } : {}) };
 }
 
 /** One pass (the scheduler's instance only, every minute; rule 1). */
@@ -188,8 +188,13 @@ export async function levelupTick(): Promise<void> {
     }
     const areas = readAreas();
     const areaPlaces: Record<string, PlanPlace> = Object.fromEntries(Object.entries(areas.folders).map(([n, f]) => [n, { key: `${f.host}|${f.tool}|${f.folder}`, label: `${f.hostLabel} · ${f.agentLabel ?? (f.tool === "codex" ? "Codex" : "Claude Code")}`, host: f.host, hostLabel: f.hostLabel, folder: f.folder, tool: f.tool, agent: f.agent, agentLabel: f.agentLabel, kind: "machine" as const, edit: true, local: f.host === me(), lan: true }]));
-    const coder = (await readWorkSettings()).coder; // the owner's coding Bot first, where it has the folder
-    const pick = (ps: PlanPlace[]) => pickPlace(preferCoder(ps, coder) as any) as PlanPlace | null;
+    // the owner's job rules first (Work → Coding jobs), then the coding Bot where it has the folder, then the usual rules
+    const { coder, routes } = await readWorkSettings();
+    const pickFor = (item: LuItem) => (ps: PlanPlace[], repo?: string): PlanPlace | null => {
+      const ruled = applyRoutes(ps, { repo: repo ?? null, title: item.title, area: item.data.area?.name ?? null, text: item.data.instructions ?? "" }, routes);
+      const best = pickPlace((ruled.route ? ruled.places : preferCoder(ps, coder)) as any) as PlanPlace | null;
+      return best && ruled.model ? { ...best, model: ruled.model } : best;
+    };
 
     for (const item of items) {
       const tid = taskIdOf(item.id);
@@ -198,7 +203,7 @@ export async function levelupTick(): Promise<void> {
       try {
         if (step === "propose" || (item.status === "proposed" && item.data.claimedBy === myLabel && task && task.assignedBy === "you" && task.luProposed !== assigneeLabel(task.assignee))) {
           // a new hand-off, or the owner changed who does it here before approving: (re)propose
-          let plan = planFor(item, { repos, places, areaPlaces, pick, myLabel, repoAreas: areas.repos });
+          let plan = planFor(item, { repos, places, areaPlaces, pick: pickFor(item), myLabel, repoAreas: areas.repos });
           let assignee = assigneeOf(plan.place, myLabel);
           if (task && task.assignedBy === "you" && item.status === "proposed") {
             assignee = task.assignee;
