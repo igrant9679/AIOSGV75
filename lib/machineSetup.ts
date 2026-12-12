@@ -345,10 +345,10 @@ export async function allSetups(): Promise<MachineSetup[]> {
 // ─── changes (this machine only; another machine's request arrives as a job, lib/sessionActions.ts) ───
 
 /** "skill-install" carries a packed skill with it (lib/skillCopy.ts); the others name what to switch. */
-export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "project-new" | "project-remove" | "project-restore" | "project-purge" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "voice-setup";
-export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "model-warm", "light-on", "light-off", "voice-setup"];
+export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update" | "hermes-bot-new" | "winsec-allow" | "winsec-sac-off" | "project-new" | "project-remove" | "project-restore" | "project-purge" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "voice-setup";
+export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update", "hermes-bot-new", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "model-warm", "light-on", "light-off", "voice-setup"];
 /** Setup changes that can take minutes (they wait for a CLI, or for someone to answer Windows' prompt there). */
-export const SLOW_SETUP_ACTIONS: SetupAction[] = ["hermes-update", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "voice-setup"];
+export const SLOW_SETUP_ACTIONS: SetupAction[] = ["hermes-update", "hermes-bot-new", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "voice-setup"];
 /** The project actions: done by their job in lib/sessionActions.ts with lib/projectFolders.ts, never by applySetupAction. */
 export const PROJECT_ACTIONS: SetupAction[] = ["project-new", "project-remove", "project-restore", "project-purge"];
 
@@ -410,6 +410,22 @@ export async function applySetupAction(action: SetupAction, target: string): Pro
     if (!a.LIBRARY_MODEL_RE.test(target)) throw new Error("That isn't a model name from Ollama's library.");
     if (action === "model-test") return a.testModel(target, label);
     return a.addModel(target, label);
+  }
+  if (action === "hermes-bot-new") {
+    // A new, empty Hermes Bot (profile) by Hermes's own CLI (rule 33): `hermes profile create <name> --no-alias`. The
+    // request names only the Bot (rule 72's name pattern); its model and sign-in are chosen at the machine
+    // (`hermes -p <name> model`), because a provider sign-in is the owner's and is tied to that machine.
+    if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(target) || target === "default") throw new Error("A Bot's name is lowercase letters, digits, - and _.");
+    const { findHermesBot } = await import("./hermesBots");
+    if (findHermesBot(target)) return `Hermes already has a Bot named "${target}" here.`;
+    const hb = process.env.HERMES_BIN || "hermes";
+    const made = await run(hb, ["profile", "create", target, "--no-alias"], 5 * 60_000);
+    void cliVersions(true).then(() => publishSetup(true)).catch(() => {});
+    if (made.code !== 0 && !findHermesBot(target)) {
+      const lines = made.out.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      throw new Error(`hermes profile create didn't finish: ${lines.slice(-5).join(" · ")}`.slice(0, 700));
+    }
+    return `Made the Hermes Bot "${target}". Pick its model and sign in at this machine: hermes -p ${target} model`;
   }
   if (action === "hermes-update") {
     // Hermes updates itself (rule 33: a tool's own CLI): `hermes update --yes` pulls its code, reinstalls its
