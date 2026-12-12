@@ -98,6 +98,9 @@ export function startScheduler(): void {
   setInterval(() => void levelupTick().catch((e: Error) => console.error(`[mission-control] levelup: ${e.message}`)), 60_000);
   // shared keys (rule 75): the primary hands them to machines that lack them; the others give it a GLM key it lacks
   setInterval(() => void import("./keyHome").then((m) => m.keySharingTick()).catch((e: Error) => console.error(`[mission-control] key sharing: ${e.message}`)), 10 * 60_000);
+  // rule 72: how long each Google AI Ultra Bot's sign-in has left here (Hermes's own CLI; every 3 h, hourly near the end)
+  setTimeout(() => void import("./hermesSignIn").then((m) => m.hermesSignInTick()).catch(() => {}), 2 * 60_000);
+  setInterval(() => void import("./hermesSignIn").then((m) => m.hermesSignInTick()).catch((e: Error) => console.error(`[mission-control] hermes sign-in: ${e.message}`)), 10 * 60_000);
   // Windows Security (rule 76): read Smart App Control / Controlled folder access and the week's blocks (no admin,
   // changes nothing) for Fleet → Setup: 2 minutes after start, then every 6 hours
   const winsec = () =>

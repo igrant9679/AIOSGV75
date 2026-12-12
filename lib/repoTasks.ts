@@ -379,12 +379,15 @@ function localRemote(folder: string, cache: Record<string, { repo: string | null
 }
 
 /** Hermes Bots on the machines Work can use, by name, for Work → "Coding jobs go to" (names and machine labels only). */
-export async function fleetBots(): Promise<{ name: string; title?: string; model?: string; machines: string[] }[]> {
-  const out = new Map<string, { name: string; title?: string; model?: string; machines: string[] }>();
-  const add = (b: { name: string; title?: string; model?: string }, label: string) => {
+export async function fleetBots(): Promise<{ name: string; title?: string; model?: string; machines: string[]; signIns?: { machine: string; state: string; left: string }[] }[]> {
+  const out = new Map<string, { name: string; title?: string; model?: string; machines: string[]; signIns?: { machine: string; state: string; left: string }[] }>();
+  const { currentState, leftText, usesUltra } = await import("./hermesSignInRules");
+  const add = (b: { name: string; title?: string; model?: string; provider?: string; signIn?: Parameters<typeof currentState>[0] }, label: string) => {
     if (b.name === "default") return;
     const x = out.get(b.name) ?? { name: b.name, title: b.title, model: b.model, machines: [] };
     if (!x.machines.includes(label)) x.machines.push(label);
+    // Google AI Ultra Bots: how long each machine's sign-in has left (state and words only)
+    if (usesUltra(b)) (x.signIns ??= []).push({ machine: label, state: currentState(b.signIn, Date.now()), left: leftText(b.signIn, Date.now()) });
     out.set(b.name, x);
   };
   const cfg = await readConfig().catch(() => null);
@@ -418,7 +421,9 @@ export async function fleetPlaces(): Promise<Map<string, Place[]>> {
   if (cliAvailable("codex") && snap.subscriptions.some((m) => m.tool === "codex" && m.status !== "not_set_up")) localTools.push({ tool: "codex" });
   for (const a of await acpAgentInfos().catch(() => [])) localTools.push({ tool: "acp", agent: a.id, agentLabel: a.label });
   const coder = (await readWorkSettings()).coder;
-  if (coder && (await import("./hermesBots").then((h) => h.hermesBots()).catch(() => [])).some((b) => b.name === coder.bot)) localTools.push({ tool: "hermes", bot: coder.bot, agentLabel: `Hermes · ${coder.bot}` });
+  // a Bot whose Google AI Ultra sign-in has run out (or never was) would fail every job: not a place until signed in again
+  const { signInUsable } = await import("./hermesSignInRules");
+  if (coder && (await import("./hermesBots").then((h) => h.hermesBots()).catch(() => [])).some((b) => b.name === coder.bot && signInUsable(b.signIn))) localTools.push({ tool: "hermes", bot: coder.bot, agentLabel: `Hermes · ${coder.bot}` });
   const localFolders = new Set(sessions.filter((s) => s.host === me()).map((s) => s.folder || s.cwd).filter((f): f is string => !!f && f !== "~"));
   const folderRepo = new Map<string, string>(); // host|folder → repo
   for (const f of localFolders) {
@@ -439,7 +444,7 @@ export async function fleetPlaces(): Promise<Map<string, Place[]>> {
     const tools: { tool: SessionTool; agent?: string; agentLabel?: string; bot?: string }[] = [{ tool: "claude" }];
     if (m.subscriptions.some((x) => x.tool === "codex" && x.status !== "not_set_up")) tools.push({ tool: "codex" });
     for (const a of m.acpAgents ?? []) tools.push({ tool: "acp", agent: a.id, agentLabel: a.label });
-    if (coder && (m.hermesBots ?? []).some((b) => b.name === coder.bot)) tools.push({ tool: "hermes", bot: coder.bot, agentLabel: `Hermes · ${coder.bot}` });
+    if (coder && (m.hermesBots ?? []).some((b) => b.name === coder.bot && signInUsable(b.signIn))) tools.push({ tool: "hermes", bot: coder.bot, agentLabel: `Hermes · ${coder.bot}` });
     const folders = new Map<string, string>(); // folder → its basename / project, lowercase
     for (const s of sessions) if (s.host === m.host && (s.folder || s.cwd) && (s.folder || s.cwd) !== "~") folders.set(s.folder || s.cwd, `${path.basename((s.folder || s.cwd).replace(/\\/g, "/"))}|${s.project}`.toLowerCase());
     for (const [folder, names] of folders) {

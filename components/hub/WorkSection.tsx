@@ -17,7 +17,7 @@ interface View {
   settings: WorkSettings;
   places: Record<string, Place[]>;
   /** Hermes Bots on the machines Work can use (for "Coding jobs go to") */
-  bots?: { name: string; title?: string; model?: string; machines: string[] }[];
+  bots?: { name: string; title?: string; model?: string; machines: string[]; signIns?: { machine: string; state: string; left: string }[] }[];
   teammates: { id: string; name: string; host: string; folder: string }[];
   levelup?: {
     connected: boolean;
@@ -193,6 +193,21 @@ export default function WorkSection() {
                   {view.settings.coder && !(view.bots ?? []).some((b) => b.name === view.settings.coder!.bot) && <option value={view.settings.coder.bot}>{`Hermes · ${view.settings.coder.bot} (on no machine right now)`}</option>}
                 </select>
               </label>
+              {(() => {
+                // rule 72: the chosen Bot's Google AI Ultra sign-in on each machine (7 days, renewed at the machine)
+                const ins = view.bots?.find((b) => b.name === view.settings.coder?.bot)?.signIns;
+                if (!ins?.length) return null;
+                const word = (x: { state: string; left: string }) => (x.state === "expired" ? "sign-in ran out: sign in again there" : x.state === "out" ? "not signed in" : x.state === "soon" ? `sign in again soon (${x.left || "under 2 days"} left)` : x.state === "unknown" ? "not checked yet" : `signed in${x.left ? `, ${x.left} left` : ""}`);
+                return (
+                  <span className="text-[10px] text-ink-faint" title="Google's sign-in lasts 7 days and isn't renewed by itself. Renew it at that machine: hermes -p <bot> model → Google → Sign in with Google (AI Ultra). A machine whose sign-in ran out gets no coding jobs until then.">
+                    {ins.map((x, i) => (
+                      <span key={x.machine} className={x.state === "expired" || x.state === "out" ? "text-red-400" : x.state === "soon" ? "text-amber-400" : undefined}>
+                        {`${i ? " · " : "Google sign-in: "}${x.machine} ${word(x)}`}
+                      </span>
+                    ))}
+                  </span>
+                );
+              })()}
               <AccountPin label="Keep Work on" value={view.settings.accounts} onChange={(accounts) => void act("set", { action: "settings", accounts }, () => "Saved. Automatic assigning now uses only machines on that account, and a task assigned to another one won't start.")} />
             </div>
           )}

@@ -124,6 +124,26 @@ export async function buildBoard(): Promise<Board> {
   for (const q of await import("./quietWatch").then((m) => m.quietNow()).catch(() => []))
     items.push({ id: `fleet:quiet:${q.host}:${q.since}`, kind: "fleet", kindLabel: "Fleet", title: q.text.title, detail: q.text.body, state: "waiting", machine: q.label, href: "/fleet", at: q.since });
 
+  // rule 72: a Hermes Bot's Google AI Ultra sign-in ends soon or has run out, on any machine (7 days, never renewed by itself)
+  try {
+    const now = Date.now();
+    const [{ hermesBots }, { signInText, usesUltra }, { mergeRemoteSessions }, { readConfig }] = await Promise.all([import("./hermesBots"), import("./hermesSignInRules"), import("./sessionShare"), import("./cluster")]);
+    const mine = (await readConfig().catch(() => null))?.label || os.hostname();
+    const { remote } = await mergeRemoteSessions([]);
+    const places: { host: string; label: string; bots: { name: string; provider?: string; model?: string; signIn?: Parameters<typeof signInText>[2] }[] }[] = [
+      { host: os.hostname(), label: mine, bots: hermesBots() },
+      ...remote.filter((m) => !m.stale).map((m) => ({ host: m.host, label: m.label, bots: m.hermesBots ?? [] })),
+    ];
+    for (const p of places)
+      for (const b of p.bots) {
+        if (b.name === "default" || !usesUltra(b)) continue;
+        const t = signInText(b.name, p.label, b.signIn, now);
+        if (t) items.push({ id: `fleet:ultra:${p.host}:${b.name}:${b.signIn?.state}:${b.signIn?.since ?? 0}`, kind: "fleet", kindLabel: "Sign in again", title: t.title, detail: t.body, state: "waiting", machine: p.label, href: "/work", at: b.signIn?.since ?? b.signIn?.at });
+      }
+  } catch (e) {
+    notes.push(`hermes sign-in: ${(e as Error).message}`);
+  }
+
   // rule 118: a machine strained by Claude sessions, with idle ones the owner can close in one tap
   try {
     const now = Date.now();

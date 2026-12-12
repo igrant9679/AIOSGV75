@@ -260,6 +260,15 @@ async function checkClaudeHeadless(): Promise<HealthCheck | null> {
   return { ...base, level: "info", detail: `Checking that Claude Code ${version} still runs unattended with your sign-in (one small call, once per version). The answer shows at the next health check.` };
 }
 
+/** rule 72: the Google AI Ultra sign-in of each Hermes Bot here (7 days, never renewed by itself). */
+async function checkHermesSignIn(): Promise<HealthCheck | null> {
+  const { signInHealth } = await import("./hermesSignIn");
+  const label = (await readConfig().catch(() => null))?.label || os.hostname();
+  const h = signInHealth(label);
+  if (!h) return null;
+  return { id: "hermes-signin", label: "Hermes Bots: Google AI Ultra sign-in", impact: "Jobs for a Bot on the Ultra plan, including Work's coding jobs, fail on this machine once its sign-in runs out.", ...h };
+}
+
 async function checkCodex(): Promise<HealthCheck> {
   const base = { id: "codex-login", label: "Codex CLI login", impact: "Codex workers and the ChatGPT usage meter stop updating." };
   const r = await run("codex", ["login", "status"]);
@@ -1026,6 +1035,7 @@ export function runHealthChecks(opts: { fresh?: boolean } = {}): Promise<HealthR
       timed("claude-login", "Claude Code CLI login", checkClaude),
       timed("claude-headless", "Claude Code, unattended", checkClaudeHeadless),
       timed("codex-login", "Codex CLI login", checkCodex),
+      timed("hermes-signin", "Hermes Bots: Google AI Ultra sign-in", checkHermesSignIn),
       timed("billing", "Subscriptions, not API tokens", checkBilling),
       timed("schedules", "Scheduled jobs", checkSchedules),
       timed("vault", "Obsidian vault (shared brain)", checkVault),

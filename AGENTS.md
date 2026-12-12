@@ -994,6 +994,17 @@ pm: it works in Claude Code's
     Ultra sign-in is Hermes's own (`hermes -p neon model` → Google → Sign in with Google (AI Ultra)), done AT each machine
     (device-bound, Windows Credential Manager), and lasts 7 days with no silent renewal; Hermes before December 2026 has no
     such provider. Plan requests fall under Google's UNPAID Gemini API terms (prompts and code may be logged and reviewed).
+    The 7-day end is watched (2026-12-12, lib/hermesSignIn.ts + the pure lib/hermesSignInRules.ts,
+    scripts/test-hermes-signin.mjs): each machine asks Hermes's own CLI, `hermes -p <bot> auth status google-ai-ultra`, for
+    every Bot whose config.yaml model.provider is google-ai-ultra (no provider named: a gemini-4 model), every 3 hours and
+    hourly within 3 days of the end (`hermesSignInTick`, scheduler instance), and keeps ONLY the state and the hours left
+    (data/hermes-signin.json): the report also names the Google account, which is never kept, logged or shared. "~6d" is a
+    lower bound (whole days), counted down between checks by `currentState`; only Hermes's own words make it "expired".
+    Unreadable output is "unknown" and keeps the last answer. The Bot list carries `provider` and `signIn` in the shared
+    summary (cleaned on arrival), so: Health "Hermes Bots: Google AI Ultra sign-in" (warn under 2 days, fail when run out or
+    signed out, so Telegram alerts), a Board / Inbox card "Sign in again" for any machine (so the phone is told), Work's
+    line under "coding jobs go to", and `fleetPlaces` drops a Bot whose sign-in ran out (`signInUsable`) so its coding
+    jobs go elsewhere until the owner signs in again at that machine.
 73. **A request can name its machines, and one request can run on several at once.** lib/machineTargets.ts (pure,
     scripts/test-machine-targets.mjs) reads "@legion7 …", a leading "on Legion7 and WINAI5: …" / "on all machines: …",
     or a trailing "… on Area51"; aliases come from each machine's label and computer name (Idris/Desktop/LSI/WIN
