@@ -986,6 +986,14 @@ pm: it works in Claude Code's
     built for; the old hermes-agent\venv\Scripts\hermes.exe still answers but on the old Python (a warning line,
     older packages). `preferHermesLauncher` (lib/hermesBin.ts) switches HERMES_BIN / HERMES_CMD to it at server
     start and after "hermes-update", only from the venv path or an unset one; install.ps1's Find-Hermes prefers it.
+    Work's coding jobs can go to ONE Hermes Bot (2026-12-12: "neon", Gemini 4 Neon on the owner's Google AI Ultra plan,
+    on Legion7 and WINAI5). Work → "coding jobs go to" saves `coder` {tool "hermes", bot} in repo-tasks-settings.json
+    (`cleanCoder`); `fleetPlaces` then offers that Bot as a place on every machine that lists it (shared `hermesBots`),
+    and automatic / smart assigning and LevelUp's planner pick from those places when one has the repository's folder
+    (`preferCoder`, lib/repoTaskRules.ts, scripts/test-repo-tasks.mjs), else the usual rules. The job carries `bot`. The
+    Ultra sign-in is Hermes's own (`hermes -p neon model` → Google → Sign in with Google (AI Ultra)), done AT each machine
+    (device-bound, Windows Credential Manager), and lasts 7 days with no silent renewal; Hermes before December 2026 has no
+    such provider. Plan requests fall under Google's UNPAID Gemini API terms (prompts and code may be logged and reviewed).
 73. **A request can name its machines, and one request can run on several at once.** lib/machineTargets.ts (pure,
     scripts/test-machine-targets.mjs) reads "@legion7 …", a leading "on Legion7 and WINAI5: …" / "on all machines: …",
     or a trailing "… on Area51"; aliases come from each machine's label and computer name (Idris/Desktop/LSI/WIN

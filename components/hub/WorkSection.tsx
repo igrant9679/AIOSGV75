@@ -16,6 +16,8 @@ interface View {
   tasks: RepoTask[];
   settings: WorkSettings;
   places: Record<string, Place[]>;
+  /** Hermes Bots on the machines Work can use (for "Coding jobs go to") */
+  bots?: { name: string; title?: string; model?: string; machines: string[] }[];
   teammates: { id: string; name: string; host: string; folder: string }[];
   levelup?: {
     connected: boolean;
@@ -170,6 +172,26 @@ export default function WorkSection() {
               </label>
               <label className="flex cursor-pointer items-center gap-1" title="Starts one assigned task at a time (two at most running), never while the fleet is paused. Answer-only unless a task is set to allow edits.">
                 <input type="checkbox" checked={view.settings.autoStart} onChange={(e) => void act("set", { action: "settings", autoStart: e.target.checked }, () => "Saved.")} /> start assigned tasks automatically
+              </label>
+              <label className="flex items-center gap-1" title="Work's coding jobs (GitHub tasks and LevelUp hand-offs with a repository) go to this Hermes Bot on any machine that has it and the project's folder. Where none has the folder, the usual rules pick Claude Code or Codex.">
+                coding jobs go to
+                <select
+                  className="rounded border border-line bg-transparent px-1 py-0.5 text-[10px] text-ink"
+                  value={view.settings.coder?.bot ?? ""}
+                  onChange={(e) => {
+                    const bot = e.target.value;
+                    const b = view.bots?.find((x) => x.name === bot);
+                    void act("set", { action: "settings", coder: bot ? { tool: "hermes", bot } : null }, () => (bot ? `Saved. Coding jobs now go to Hermes · ${bot}${b ? ` (on ${b.machines.join(", ")})` : ""} where that machine has the project's folder. Press Auto assign to move tasks already assigned by Daedalus.` : "Saved. Coding jobs are assigned by the usual rules again."));
+                  }}
+                >
+                  <option value="">Claude Code / Codex (usual rules)</option>
+                  {(view.bots ?? []).map((b) => (
+                    <option key={b.name} value={b.name}>
+                      {`Hermes · ${b.name}${b.model ? ` (${b.model})` : ""} on ${b.machines.join(", ")}`}
+                    </option>
+                  ))}
+                  {view.settings.coder && !(view.bots ?? []).some((b) => b.name === view.settings.coder!.bot) && <option value={view.settings.coder.bot}>{`Hermes · ${view.settings.coder.bot} (on no machine right now)`}</option>}
+                </select>
               </label>
               <AccountPin label="Keep Work on" value={view.settings.accounts} onChange={(accounts) => void act("set", { action: "settings", accounts }, () => "Saved. Automatic assigning now uses only machines on that account, and a task assigned to another one won't start.")} />
             </div>
@@ -383,7 +405,7 @@ function TaskCard({ t, places, act, busy, showStatus, area }: { t: RepoTask; pla
     else if (v.startsWith("place:")) {
       const p = places.find((x) => x.key === v.slice(6));
       if (!p) return;
-      a = p.kind === "teammate" ? { kind: "teammate", id: p.teammateId!, name: p.label.replace(/ \(teammate\)$/, "") } : { kind: "machine", host: p.host, hostLabel: p.hostLabel, tool: p.tool!, agent: p.agent, agentLabel: p.agentLabel, folder: p.folder };
+      a = p.kind === "teammate" ? { kind: "teammate", id: p.teammateId!, name: p.label.replace(/ \(teammate\)$/, "") } : { kind: "machine", host: p.host, hostLabel: p.hostLabel, tool: p.tool!, agent: p.agent, agentLabel: p.agentLabel, ...(p.bot ? { bot: p.bot } : {}), folder: p.folder };
     }
     void act(`a-${t.id}`, { action: "update", id: t.id, assignee: a }, () => `Assigned to ${assigneeText(a)}.`);
   };

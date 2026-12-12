@@ -60,7 +60,7 @@ export function repoMentioned(text: string, repos: string[]): string | null {
   return hits.length === 1 ? hits[0] : null;
 }
 
-export interface PlanPlace { key: string; label: string; host: string; hostLabel: string; folder: string; tool?: string; agent?: string; agentLabel?: string; kind: "teammate" | "machine"; teammateId?: string; edit: boolean; local: boolean; lan: boolean }
+export interface PlanPlace { key: string; label: string; host: string; hostLabel: string; folder: string; tool?: string; agent?: string; agentLabel?: string; bot?: string; kind: "teammate" | "machine"; teammateId?: string; edit: boolean; local: boolean; lan: boolean }
 export interface Plan {
   place: PlanPlace | null;
   /** null = this machine's home folder (no folder chosen) */

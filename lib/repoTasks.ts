@@ -4,7 +4,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { readGithubReport, claudeNoTools, extractJson, type GithubReport } from "./githubReport";
-import { taskId, repoOfRemote, suggestAssignee, pickPlace } from "./repoTaskRules";
+import { taskId, repoOfRemote, suggestAssignee, pickPlace, preferCoder, cleanCoder, type Coder } from "./repoTaskRules";
 import { sessionsSnapshot } from "./sessions";
 import { mergeRemoteSessions } from "./sessionShare";
 import { readConfig } from "./cluster";
@@ -45,7 +45,7 @@ export type Assignee =
   | { kind: "none" }
   | { kind: "me" }
   | { kind: "teammate"; id: string; name: string }
-  | { kind: "machine"; host: string; hostLabel: string; tool: SessionTool; agent?: string; agentLabel?: string; folder: string };
+  | { kind: "machine"; host: string; hostLabel: string; tool: SessionTool; agent?: string; agentLabel?: string; bot?: string; folder: string };
 
 export interface RepoTask {
   id: string;
@@ -87,6 +87,8 @@ export interface WorkSettings {
   autoStart: boolean;
   /** tool → account fingerprint (rule 51): Work uses that tool only on machines signed in to this login */
   accounts?: Record<string, string>;
+  /** coding jobs go to this Hermes Bot where a machine that has it has the folder (Work → "Coding jobs go to") */
+  coder?: Coder;
 }
 const cleanAccounts = (v: unknown): Record<string, string> | undefined => {
   const out: Record<string, string> = {};
@@ -110,6 +112,8 @@ export interface Place {
   tool?: SessionTool;
   agent?: string;
   agentLabel?: string;
+  /** a Hermes Bot (tool "hermes"): only the owner's chosen coder is offered as a place */
+  bot?: string;
   folder: string;
   teammateId?: string;
   edit: boolean;
@@ -260,7 +264,7 @@ const note = (t: RepoTask, what: string) => {
 export async function readWorkSettings(): Promise<WorkSettings> {
   try {
     const s = JSON.parse(await fsp.readFile(SETTINGS, "utf8"));
-    return { autoAssign: s.autoAssign !== false, autoStart: s.autoStart === true, accounts: cleanAccounts(s.accounts) };
+    return { autoAssign: s.autoAssign !== false, autoStart: s.autoStart === true, accounts: cleanAccounts(s.accounts), coder: cleanCoder(s.coder) };
   } catch {
     return { autoAssign: true, autoStart: false };
   }
@@ -268,7 +272,7 @@ export async function readWorkSettings(): Promise<WorkSettings> {
 
 export async function saveWorkSettings(v: Partial<WorkSettings>): Promise<WorkSettings> {
   const cur = await readWorkSettings();
-  const next: WorkSettings = { autoAssign: typeof v.autoAssign === "boolean" ? v.autoAssign : cur.autoAssign, autoStart: typeof v.autoStart === "boolean" ? v.autoStart : cur.autoStart, accounts: v.accounts !== undefined ? cleanAccounts(v.accounts) : cur.accounts };
+  const next: WorkSettings = { autoAssign: typeof v.autoAssign === "boolean" ? v.autoAssign : cur.autoAssign, autoStart: typeof v.autoStart === "boolean" ? v.autoStart : cur.autoStart, accounts: v.accounts !== undefined ? cleanAccounts(v.accounts) : cur.accounts, coder: v.coder !== undefined ? cleanCoder(v.coder) : cur.coder };
   await fsp.mkdir(DATA, { recursive: true });
   await fsp.writeFile(SETTINGS, JSON.stringify(next, null, 2), "utf8");
   return next;
@@ -374,6 +378,22 @@ function localRemote(folder: string, cache: Record<string, { repo: string | null
   return repo;
 }
 
+/** Hermes Bots on the machines Work can use, by name, for Work → "Coding jobs go to" (names and machine labels only). */
+export async function fleetBots(): Promise<{ name: string; title?: string; model?: string; machines: string[] }[]> {
+  const out = new Map<string, { name: string; title?: string; model?: string; machines: string[] }>();
+  const add = (b: { name: string; title?: string; model?: string }, label: string) => {
+    if (b.name === "default") return;
+    const x = out.get(b.name) ?? { name: b.name, title: b.title, model: b.model, machines: [] };
+    if (!x.machines.includes(label)) x.machines.push(label);
+    out.set(b.name, x);
+  };
+  const cfg = await readConfig().catch(() => null);
+  for (const b of await import("./hermesBots").then((h) => h.hermesBots()).catch(() => [])) add(b, cfg?.label || me());
+  const { remote } = await mergeRemoteSessions([]);
+  for (const m of remote) if (!m.stale && m.acceptsReplies !== "off") for (const b of m.hermesBots ?? []) add(b, m.label);
+  return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
 /** Every place in the fleet that can work on each repository (lowercase owner/name → places). */
 export async function fleetPlaces(): Promise<Map<string, Place[]>> {
   await loadRepoNames();
@@ -394,16 +414,18 @@ export async function fleetPlaces(): Promise<Map<string, Place[]>> {
     out.set(repo, list);
   };
   // this machine: each project folder's git remote says which repository it is
-  const localTools: { tool: SessionTool; agent?: string; agentLabel?: string }[] = [{ tool: "claude" }];
+  const localTools: { tool: SessionTool; agent?: string; agentLabel?: string; bot?: string }[] = [{ tool: "claude" }];
   if (cliAvailable("codex") && snap.subscriptions.some((m) => m.tool === "codex" && m.status !== "not_set_up")) localTools.push({ tool: "codex" });
   for (const a of await acpAgentInfos().catch(() => [])) localTools.push({ tool: "acp", agent: a.id, agentLabel: a.label });
+  const coder = (await readWorkSettings()).coder;
+  if (coder && (await import("./hermesBots").then((h) => h.hermesBots()).catch(() => [])).some((b) => b.name === coder.bot)) localTools.push({ tool: "hermes", bot: coder.bot, agentLabel: `Hermes · ${coder.bot}` });
   const localFolders = new Set(sessions.filter((s) => s.host === me()).map((s) => s.folder || s.cwd).filter((f): f is string => !!f && f !== "~"));
   const folderRepo = new Map<string, string>(); // host|folder → repo
   for (const f of localFolders) {
     const repo = localRemote(f, cache);
     if (!repo) continue;
     folderRepo.set(`${me()}|${f}`, repo);
-    for (const t of localTools) add(repo, { kind: "machine", key: `${me()}|${t.tool}${t.agent ? `:${t.agent}` : ""}|${f}`, label: `${myLabel} · ${t.agentLabel ?? toolName(t.tool)}`, host: me(), hostLabel: myLabel, local: true, lan: true, tool: t.tool, agent: t.agent, agentLabel: t.agentLabel, folder: f, edit: true, account: snap.subscriptions.find((x) => x.tool === t.tool)?.account });
+    for (const t of localTools) add(repo, { kind: "machine", key: `${me()}|${t.tool}${t.agent ? `:${t.agent}` : t.bot ? `:${t.bot}` : ""}|${f}`, label: `${myLabel} · ${t.agentLabel ?? toolName(t.tool)}`, host: me(), hostLabel: myLabel, local: true, lan: true, tool: t.tool, agent: t.agent, agentLabel: t.agentLabel, bot: t.bot, folder: f, edit: true, account: snap.subscriptions.find((x) => x.tool === t.tool)?.account });
   }
   try {
     fs.mkdirSync(DATA, { recursive: true });
@@ -414,9 +436,10 @@ export async function fleetPlaces(): Promise<Map<string, Place[]>> {
   // the other machines: a folder or project with the repository's name
   for (const m of remote) {
     if (m.stale || m.acceptsReplies === "off") continue;
-    const tools: { tool: SessionTool; agent?: string; agentLabel?: string }[] = [{ tool: "claude" }];
+    const tools: { tool: SessionTool; agent?: string; agentLabel?: string; bot?: string }[] = [{ tool: "claude" }];
     if (m.subscriptions.some((x) => x.tool === "codex" && x.status !== "not_set_up")) tools.push({ tool: "codex" });
     for (const a of m.acpAgents ?? []) tools.push({ tool: "acp", agent: a.id, agentLabel: a.label });
+    if (coder && (m.hermesBots ?? []).some((b) => b.name === coder.bot)) tools.push({ tool: "hermes", bot: coder.bot, agentLabel: `Hermes · ${coder.bot}` });
     const folders = new Map<string, string>(); // folder → its basename / project, lowercase
     for (const s of sessions) if (s.host === m.host && (s.folder || s.cwd) && (s.folder || s.cwd) !== "~") folders.set(s.folder || s.cwd, `${path.basename((s.folder || s.cwd).replace(/\\/g, "/"))}|${s.project}`.toLowerCase());
     for (const [folder, names] of folders) {
@@ -424,7 +447,7 @@ export async function fleetPlaces(): Promise<Map<string, Place[]>> {
         const name = repo.split("/")[1];
         if (!names.split("|").includes(name)) continue;
         folderRepo.set(`${m.host}|${folder}`, repo);
-        for (const t of tools) add(repo, { kind: "machine", key: `${m.host}|${t.tool}${t.agent ? `:${t.agent}` : ""}|${folder}`, label: `${m.label} · ${t.agentLabel ?? toolName(t.tool)}`, host: m.host, hostLabel: m.label, local: false, lan: m.via === "lan", tool: t.tool, agent: t.agent, agentLabel: t.agentLabel, folder, account: m.subscriptions.find((x) => x.tool === t.tool)?.account, edit: m.acceptsReplies === "edit" });
+        for (const t of tools) add(repo, { kind: "machine", key: `${m.host}|${t.tool}${t.agent ? `:${t.agent}` : t.bot ? `:${t.bot}` : ""}|${folder}`, label: `${m.label} · ${t.agentLabel ?? toolName(t.tool)}`, host: m.host, hostLabel: m.label, local: false, lan: m.via === "lan", tool: t.tool, agent: t.agent, agentLabel: t.agentLabel, bot: t.bot, folder, account: m.subscriptions.find((x) => x.tool === t.tool)?.account, edit: m.acceptsReplies === "edit" });
       }
     }
   }
@@ -449,7 +472,7 @@ const toolName = (t: SessionTool) => (t === "claude" ? "Claude Code" : t === "gl
 
 function placeToAssignee(p: Place): Assignee {
   if (p.kind === "teammate") return { kind: "teammate", id: p.teammateId!, name: p.label.replace(/ \(teammate\)$/, "") };
-  return { kind: "machine", host: p.host, hostLabel: p.hostLabel, tool: p.tool!, agent: p.agent, agentLabel: p.agentLabel, folder: p.folder };
+  return { kind: "machine", host: p.host, hostLabel: p.hostLabel, tool: p.tool!, agent: p.agent, agentLabel: p.agentLabel, ...(p.bot ? { bot: p.bot } : {}), folder: p.folder };
 }
 
 // ─── assigning ───
@@ -458,7 +481,7 @@ function placeToAssignee(p: Place): Assignee {
 export async function autoAssign(): Promise<{ me: number; ai: number; nobody: number }> {
   await loadRepoNames();
   const places = await fleetPlaces();
-  const pins = (await readWorkSettings()).accounts;
+  const { accounts: pins, coder } = await readWorkSettings();
   return mutate((tasks) => {
     const counts = { me: 0, ai: 0, nobody: 0 };
     for (const t of tasks) {
@@ -471,7 +494,7 @@ export async function autoAssign(): Promise<{ me: number; ai: number; nobody: nu
         t.assignee = { kind: "me" };
         counts.me++;
       } else if (s.who === "agent") {
-        const best = pickPlace(ps);
+        const best = pickPlace(preferCoder(ps, coder));
         if (!best) continue;
         t.assignee = placeToAssignee(best);
         counts.ai++;
@@ -498,7 +521,7 @@ export async function autoAssign(): Promise<{ me: number; ai: number; nobody: nu
 export async function smartAssign(): Promise<{ changed: number; asked: number; error?: string }> {
   await loadRepoNames();
   const places = await fleetPlaces();
-  const pins = (await readWorkSettings()).accounts;
+  const { accounts: pins, coder } = await readWorkSettings();
   const tasks = (await readTasks()).filter((t) => (t.assignee.kind === "none" || t.assignedBy === "auto") && !["done", "dismissed", "doing", "review"].includes(t.status)).slice(0, 60);
   if (!tasks.length) return { changed: 0, asked: 0 };
   const prompt = [
@@ -524,8 +547,9 @@ export async function smartAssign(): Promise<{ changed: number; asked: number; e
       if (v.who === "owner") next = { kind: "me" };
       else {
         const ps = allowedPlaces(places.get(t.repo.toLowerCase()) ?? [], pins);
-        // hard work to Claude Code, easy/standard may go to Codex when that's where it fits best
-        const prefer = v.level === "hard" ? ps.filter((p) => p.kind === "teammate" || p.tool === "claude") : ps;
+        // the owner's coding Bot when one with the folder exists; else hard work to Claude Code, easy/standard may go to Codex
+        const coded = preferCoder(ps, coder);
+        const prefer = coded !== ps ? coded : v.level === "hard" ? ps.filter((p) => p.kind === "teammate" || p.tool === "claude") : ps;
         const best = pickPlace(prefer.length ? prefer : ps);
         if (best) next = placeToAssignee(best);
       }
@@ -647,7 +671,7 @@ export async function startTask(id: string): Promise<RepoTask> {
       }
     } else if (a.host !== me()) stale = `on ${a.hostLabel}, which Mission Control can't check from here: compare it with GitHub (git fetch) before relying on it`;
     const fromLu = t.origin?.kind === "levelup";
-    const j = await startJob({ mode: "new", host: a.host, folder: a.folder, tool: a.tool, agent: a.agent, prompt: taskPrompt(t, stale), access: t.access, project: fromLu ? (t.area ?? "LevelUp") : t.repo.split("/")[1], dispatch: fromLu ? `LevelUp · ${t.area ?? "Fleet"}` : `Work · ${t.repo}`, collect: true, outputsTitle: t.title, outputsGroup: fromLu ? undefined : await workOutputsGroup(t.repo) });
+    const j = await startJob({ mode: "new", host: a.host, folder: a.folder, tool: a.tool, agent: a.agent, ...(a.tool === "hermes" && a.bot ? { bot: a.bot } : {}), prompt: taskPrompt(t, stale), access: t.access, project: fromLu ? (t.area ?? "LevelUp") : t.repo.split("/")[1], dispatch: fromLu ? `LevelUp · ${t.area ?? "Fleet"}` : `Work · ${t.repo}`, collect: true, outputsTitle: t.title, outputsGroup: fromLu ? undefined : await workOutputsGroup(t.repo) });
     if (j.status === "error") throw new Error(j.error ?? "It couldn't be started.");
     job = { id: j.id, via: "job", startedAt: Date.now() };
   } else throw new Error(t.assignee.kind === "me" ? "This one is yours: mark it done when it is." : "Assign it first.");

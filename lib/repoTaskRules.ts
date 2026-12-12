@@ -71,6 +71,25 @@ export function suggestAssignee(task: { title: string; owner: boolean; sourceKin
  * machine, then a LAN machine, then the rest; within each, Claude Code first (it edits safely and can
  * be told answer-only), then Codex.
  */
+/**
+ * The owner's choice for coding jobs (Work → "Coding jobs go to"): one Hermes Bot, e.g. "neon" (Gemini 4 Neon on the
+ * Google AI Ultra plan, 2026-12-12). Hermes Bot names: ^[a-z0-9][a-z0-9_-]{0,63}$ (rule 72).
+ */
+export interface Coder {
+  tool: "hermes";
+  bot: string;
+}
+export function cleanCoder(v: unknown): Coder | undefined {
+  const o = v as { tool?: unknown; bot?: unknown } | null;
+  return o && typeof o === "object" && o.tool === "hermes" && typeof o.bot === "string" && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(o.bot) && o.bot !== "default" ? { tool: "hermes", bot: o.bot } : undefined;
+}
+/** Places to pick from: only the chosen coder's when some machine with it has the folder, else all of them (the old rules). */
+export function preferCoder<T extends { kind: string; tool?: string; bot?: string }>(places: T[], coder?: Coder): T[] {
+  if (!coder) return places;
+  const mine = places.filter((p) => p.kind === "machine" && p.tool === coder.tool && p.bot === coder.bot);
+  return mine.length ? mine : places;
+}
+
 export function pickPlace<T extends { kind: "teammate" | "machine"; local?: boolean; lan?: boolean; tool?: string }>(places: T[]): T | null {
   const rank = (p: T) => (p.kind === "teammate" ? 0 : p.local ? 1 : p.lan ? 2 : 3) * 10 + (p.tool === "claude" ? 0 : p.tool === "codex" ? 1 : 2);
   return [...places].sort((a, b) => rank(a) - rank(b))[0] ?? null;

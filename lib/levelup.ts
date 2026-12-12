@@ -3,9 +3,9 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { readConfig } from "./cluster";
-import { readTasks, mutateTasks, noteTask, startTask, fleetPlaces, assigneeLabel, type RepoTask, type Assignee, type Place } from "./repoTasks";
+import { readTasks, mutateTasks, noteTask, startTask, fleetPlaces, readWorkSettings, assigneeLabel, type RepoTask, type Assignee, type Place } from "./repoTasks";
 import { readGithubReport } from "./githubReport";
-import { pickPlace } from "./repoTaskRules";
+import { pickPlace, preferCoder } from "./repoTaskRules";
 import { isPaused } from "./fleetPause";
 import { startJob, listJobs } from "./sessionActions";
 import { planFor, luPrompt, sentBackNotes, nextStep, outboxFrom, areaOfRepo, progressNote, overviewFrom, workCounts, DEFAULT_CLIENTS, type LuItem, type PlanPlace } from "./levelupRules";
@@ -158,12 +158,12 @@ let overviewNote: { at?: number; error?: string } = {};
 const OVERVIEW_EVERY = 4 * 3600e3;
 
 function toPlanPlace(p: Place): PlanPlace {
-  return { key: p.key, label: p.label, host: p.host, hostLabel: p.hostLabel, folder: p.folder, tool: p.tool, agent: p.agent, agentLabel: p.agentLabel, kind: p.kind, teammateId: p.teammateId, edit: p.edit, local: p.local, lan: p.lan };
+  return { key: p.key, label: p.label, host: p.host, hostLabel: p.hostLabel, folder: p.folder, tool: p.tool, agent: p.agent, agentLabel: p.agentLabel, ...(p.bot ? { bot: p.bot } : {}), kind: p.kind, teammateId: p.teammateId, edit: p.edit, local: p.local, lan: p.lan };
 }
 function assigneeOf(p: PlanPlace | null, myLabel: string): Assignee {
   if (!p) return { kind: "machine", host: me(), hostLabel: myLabel, tool: "claude", folder: "~" };
   if (p.kind === "teammate") return { kind: "teammate", id: p.teammateId!, name: p.label.replace(/ \(teammate\)$/, "") };
-  return { kind: "machine", host: p.host, hostLabel: p.hostLabel, tool: (p.tool ?? "claude") as any, agent: p.agent, agentLabel: p.agentLabel, folder: p.folder };
+  return { kind: "machine", host: p.host, hostLabel: p.hostLabel, tool: (p.tool ?? "claude") as any, agent: p.agent, agentLabel: p.agentLabel, ...(p.tool === "hermes" && p.bot ? { bot: p.bot } : {}), folder: p.folder };
 }
 
 /** One pass (the scheduler's instance only, every minute; rule 1). */
@@ -188,7 +188,8 @@ export async function levelupTick(): Promise<void> {
     }
     const areas = readAreas();
     const areaPlaces: Record<string, PlanPlace> = Object.fromEntries(Object.entries(areas.folders).map(([n, f]) => [n, { key: `${f.host}|${f.tool}|${f.folder}`, label: `${f.hostLabel} · ${f.agentLabel ?? (f.tool === "codex" ? "Codex" : "Claude Code")}`, host: f.host, hostLabel: f.hostLabel, folder: f.folder, tool: f.tool, agent: f.agent, agentLabel: f.agentLabel, kind: "machine" as const, edit: true, local: f.host === me(), lan: true }]));
-    const pick = (ps: PlanPlace[]) => pickPlace(ps as any) as PlanPlace | null;
+    const coder = (await readWorkSettings()).coder; // the owner's coding Bot first, where it has the folder
+    const pick = (ps: PlanPlace[]) => pickPlace(preferCoder(ps, coder) as any) as PlanPlace | null;
 
     for (const item of items) {
       const tid = taskIdOf(item.id);

@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 // Unit tests for lib/repoTaskRules.ts (Work: task ids, repository of a git remote, who does a task).
 // Run: node scripts/test-repo-tasks.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { taskId, normalizeText, repoOfRemote, suggestAssignee, pickPlace } = await import(pathToFileURL(path.join(here, "..", "lib", "repoTaskRules.ts")).href);
+const { taskId, normalizeText, repoOfRemote, suggestAssignee, pickPlace, preferCoder, cleanCoder } = await import(pathToFileURL(path.join(here, "..", "lib", "repoTaskRules.ts")).href);
 
 let n = 0;
 const t = (name, fn) => {
@@ -64,6 +64,24 @@ t("the best place: teammate, then this machine, then LAN; Claude before Codex", 
   assert.equal(pickPlace([...places, { kind: "teammate", id: "ada" }]).id, "ada");
   assert.equal(pickPlace(places.filter((p) => !p.local)).id, "lan-codex");
   assert.equal(pickPlace([]), null);
+});
+
+t("the owner's coding Bot: cleaned, and preferred only where a machine with it has the folder (2026-12-12)", () => {
+  assert.deepEqual(cleanCoder({ tool: "hermes", bot: "neon" }), { tool: "hermes", bot: "neon" });
+  for (const bad of [null, {}, { tool: "claude", bot: "neon" }, { tool: "hermes", bot: "Neon" }, { tool: "hermes", bot: "../x" }, { tool: "hermes", bot: "default" }, { tool: "hermes", bot: "a b" }]) assert.equal(cleanCoder(bad), undefined);
+  const neon = { tool: "hermes", bot: "neon" };
+  const places = [
+    { kind: "teammate", id: "ada" },
+    { kind: "machine", local: true, tool: "claude", id: "here-claude" },
+    { kind: "machine", local: false, lan: true, tool: "hermes", bot: "neon", id: "legion-neon" },
+    { kind: "machine", local: false, lan: true, tool: "hermes", bot: "other", id: "legion-other" },
+  ];
+  assert.deepEqual(preferCoder(places, neon).map((p) => p.id), ["legion-neon"]);
+  assert.equal(pickPlace(preferCoder(places, neon)).id, "legion-neon"); // over a teammate and this machine's Claude
+  const noNeon = places.filter((p) => p.bot !== "neon");
+  assert.equal(preferCoder(noNeon, neon), noNeon); // none has the folder: the usual rules, same list
+  assert.equal(pickPlace(preferCoder(noNeon, neon)).id, "ada");
+  assert.equal(preferCoder(places, undefined), places); // not set: unchanged
 });
 
 console.log(`\n${n} tests passed`);

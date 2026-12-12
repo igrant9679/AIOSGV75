@@ -1,4 +1,4 @@
-import { autoAssign, placesForPage, readTasks, readWorkSettings, saveWorkSettings, smartAssign, startAllAssigned, startTask, syncTasksFromReport, updateTask, updateMany, archiveTasks, restoreTasks, deleteTasks, readArchive, type Assignee, type TaskStatus } from "@/lib/repoTasks";
+import { autoAssign, fleetBots, placesForPage, readTasks, readWorkSettings, saveWorkSettings, smartAssign, startAllAssigned, startTask, syncTasksFromReport, updateTask, updateMany, archiveTasks, restoreTasks, deleteTasks, readArchive, type Assignee, type TaskStatus } from "@/lib/repoTasks";
 import { readTeam } from "@/lib/team";
 import { approveLevelupTask, connectLevelup, disconnectLevelup, levelupForPage, levelupTick, saveAreas } from "@/lib/levelup";
 import os from "os";
@@ -42,7 +42,7 @@ export const maxDuration = 120;
  * POST { action: "restore", ids }   archived tasks back into Work
  * POST { action: "delete", ids }    dismissed, done or archived tasks deleted for good (a sync never brings them back)
  * POST { action: "start", id } | { action: "start-all" }
- * POST { action: "settings", autoAssign?, autoStart?, accounts? }   accounts: { tool: fingerprint } keeps a tool on one login ({} = any)
+ * POST { action: "settings", autoAssign?, autoStart?, accounts?, coder? }   accounts: { tool: fingerprint } keeps a tool on one login ({} = any); coder: { tool: "hermes", bot } sends coding jobs to that Hermes Bot (null = the usual rules)
  * LevelUp (lib/levelup.ts, rule 46):
  * POST { action: "levelup-connect", url, key } | { action: "levelup-disconnect" } | { action: "levelup-sync" }
  * POST { action: "approve", id }               a LevelUp hand-off: approve it here
@@ -55,8 +55,9 @@ export async function GET(req: Request) {
     if (new URL(req.url).searchParams.get("archived") === "1") return Response.json({ archived: (await readArchive()).map(({ brief: _b, ...t }) => t) });
     const wh = readWorkHome();
     const [tasks, settings, places, team, levelup] = await Promise.all([readTasks(), readWorkSettings(), placesForPage(), readTeam(), levelupForPage()]);
+    const bots = await fleetBots().catch(() => []);
     // the prompt (brief) stays out of the page: it is the owner's own LevelUp text and only the worker needs it
-    return Response.json({ tasks: tasks.map(({ brief: _b, ...t }) => t), settings, places, teammates: team.members.map((m) => ({ id: m.id, name: m.name, host: m.hostLabel, folder: m.folder })), levelup, home: wh ? { host: wh.host, label: wh.label, here: wh.host === os.hostname() } : null });
+    return Response.json({ tasks: tasks.map(({ brief: _b, ...t }) => t), settings, places, teammates: team.members.map((m) => ({ id: m.id, name: m.name, host: m.hostLabel, folder: m.folder })), levelup, bots, home: wh ? { host: wh.host, label: wh.label, here: wh.host === os.hostname() } : null });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });
   }
@@ -65,7 +66,7 @@ export async function GET(req: Request) {
 const STATUSES: TaskStatus[] = ["inbox", "todo", "doing", "review", "done", "dismissed"];
 
 export async function POST(req: Request) {
-  let b: { action?: string; id?: string; ids?: unknown[]; assignee?: Assignee; status?: string; access?: string; notes?: string; autoAssign?: boolean; autoStart?: boolean; accounts?: Record<string, string>; url?: string; key?: string; repo?: string; area?: string | null; place?: { host: string; hostLabel: string; folder: string; tool: string; agent?: string; agentLabel?: string } | null; clients?: string[] };
+  let b: { action?: string; id?: string; ids?: unknown[]; assignee?: Assignee; status?: string; access?: string; notes?: string; autoAssign?: boolean; autoStart?: boolean; accounts?: Record<string, string>; coder?: unknown; url?: string; key?: string; repo?: string; area?: string | null; place?: { host: string; hostLabel: string; folder: string; tool: string; agent?: string; agentLabel?: string } | null; clients?: string[] };
   try {
     b = await req.json();
   } catch {
@@ -127,7 +128,7 @@ export async function POST(req: Request) {
       case "start-all":
         return Response.json(await startAllAssigned());
       case "settings":
-        return Response.json({ settings: await saveWorkSettings({ autoAssign: b.autoAssign, autoStart: b.autoStart, accounts: b.accounts }) });
+        return Response.json({ settings: await saveWorkSettings({ autoAssign: b.autoAssign, autoStart: b.autoStart, accounts: b.accounts, ...(b.coder !== undefined ? { coder: (b.coder ?? null) as never } : {}) }) });
       case "levelup-connect":
         if (!b.url || !b.key) throw new Error("Paste LevelUp's address and the key from LevelUp's Fleet panel.");
         return Response.json(await connectLevelup(b.url, b.key));
