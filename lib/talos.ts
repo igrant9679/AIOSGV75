@@ -267,6 +267,11 @@ export async function peerGet(p: string): Promise<unknown> {
   return callLocal("GET", s);
 }
 
+/** One card with its result (rule 162: the Claude connector follows the change it proposed). */
+export async function findCard(id: string): Promise<TalosCard | null> {
+  return (await readCards()).find((c) => c.id === id) ?? null;
+}
+
 export async function recentCards(n = 30): Promise<TalosCard[]> {
   return (await readCards()).slice(-n).reverse().map((c) => ({ ...c, result: undefined }));
 }

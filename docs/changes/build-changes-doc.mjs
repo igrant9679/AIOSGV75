@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "12 December 2026",
-  version: "4.78",
+  version: "4.79",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Claude can use all of Daedalus (12 Dec)",
+    intro: "You asked for the Claude connector to have full access to every function in Daedalus, on every network and machine, owner-only like the LevelUp connector, with changes still confirmed by you. The connector you add in Claude is the same one, at the same address, with the same passkey sign-in; it now has 31 tools instead of 2.",
+    items: [
+      { name: "Reads everything you can see", date: "12 Dec", what: "Machines, health, the Board, versions and updates, sessions on every machine and their conversations, the notes of past sessions, Work tasks, project runs, Flow, schedules, your standing agents, the vault (search and notes), and a whole-network snapshot. **daedalus_read** reads any other endpoint, on the main machine or a named one, and **daedalus_api** lists every endpoint with what it does." },
+      { name: "Proposes any change; you say yes", date: "12 Dec", what: "Start, reply to or stop a session (any tool or Hermes Bot), act on Work tasks (start, assign, approve, archive, sync…), run or switch a schedule on or off, update one machine or all, pause or resume, and **daedalus_propose** for anything else Daedalus can do. Each one is a proposal marked **Confirm (Claude)** on the Board, in the Inbox and on your phone; it runs only when you press Yes there, within 10 minutes. Claude can see whether it ran, and its result." },
+      { name: "Every network and machine", date: "12 Dec", what: "Each tool takes a network (your own, or a managed one such as CommunityForce) and, where it makes sense, a machine. **daedalus_networks** lists them. A managed network's own machines check every request themselves, and its proposals wait in that network's Inbox (switch network on the web front to answer them). CommunityForce's machines need this update before Claude can reach them." },
+      { name: "What it still can't do", date: "12 Dec", what: "It never sees or sets keys or passwords, changes what a machine allows, does things that need the machine's own screen, or manages people and their sign-in codes; and it can't read the vault's Cluster folder, which holds the network's shared keys. Those stay in Daedalus itself. **Sign Claude out** (Fleet → Web front) still ends every connection at once, and **Switch off here** refuses it on one machine, managed networks' machines included." },
+    ],
+  },
   {
     title: "Hub history (11 Dec)",
     intro: "You asked where to see the answers to questions you asked in the Hub before. Only Agent requests were kept (as sessions); Fleet and Chat answers disappeared when the page was reloaded. Now every question is kept.",
@@ -406,7 +416,7 @@ const WAITING = [
   { item: "Meeting prep: Microsoft mailboxes need their calendar permission", status: "to do", why: "The Microsoft sign-in now also asks to read the calendar. A mailbox signed in before this needs signing in again once.", how: "Only if a Microsoft mailbox was connected before 10 Dec: Email → Mailboxes & settings → Sign in again on that mailbox. Meetings says so if it is needed." },
   { item: "Spend: look back 12 months", status: "optional", why: "Spend starts from the receipts the email agent sees from now on. A look-back fills in the past year so subscriptions and totals show at once.", how: "After a mailbox is connected: Spend → Look back 12 months. It reads only mail that looks like money and moves nothing." },
   { item: "Client pulse: who gets each client's update", status: "optional", why: "Email it needs a recipient. Without one you can still copy the draft.", how: "Client pulse → Clients & settings → type each client's contacts (comma-separated). Untick clients you don't want drafts for." },
-  { item: "Add Daedalus as a connector in Claude (for Duet)", status: "to do", why: "So you can talk to Daedalus from Claude and Claude Duet.", how: "Claude → Settings → Connectors → Add custom connector. Name: Daedalus. Address: your web front's address followed by /mcp (Fleet → Web front shows it). Then Connect, sign in with your passkey, and press Allow. Do it once; Duet and Claude's other apps on the same account carry it over." },
+  { item: "Add Daedalus as a connector in Claude (for Duet)", status: "to do", why: "So you can use all of Daedalus from Claude and Claude Duet (31 tools since 12 Dec). If you already added it, open it in Claude's Connectors settings and reconnect, so Claude loads the new tools.", how: "Claude → Settings → Connectors → Add custom connector. Name: Daedalus. Address: your web front's address followed by /mcp (Fleet → Web front shows it). Then Connect, sign in with your passkey, and press Allow. Do it once; Duet and Claude's other apps on the same account carry it over." },
   { item: "Email: make Gmail and Apple app passwords", status: "to do", why: "Google and Apple don't let apps sign in with your normal password.", how: "Gmail: myaccount.google.com → Security → 2-Step Verification on → App passwords → make one called Daedalus. Apple: account.apple.com → Sign-In and Security → App-Specific Passwords. Then Email → Mailboxes & settings → + Gmail / + Apple, at one of your machines (not through the web front)." },
   { item: "Email: register the free Microsoft app (once)", status: "to do", why: "Microsoft refuses passwords from apps, so your Outlook, Hotmail and Office 365 mailboxes sign in through your own free app registration.", how: "entra.microsoft.com → App registrations → New registration: name Daedalus Mail, supported accounts \"Accounts in any organizational directory and personal Microsoft accounts\", no redirect URI. Then Authentication → Allow public client flows: Yes → Save. Copy the Application (client) ID into Email → + Microsoft, then Sign in to each mailbox. A work Office 365 tenant may need its administrator to allow the app." },
   { item: "Neon Bot: renew the Google AI Ultra sign-in every 7 days on Legion7 and WINAI5", status: "done 12 Dec; renew weekly", why: "Signed in on both on 12 Dec; a test answered from gemini-4-neon on each, and Work → coding jobs go to is set to Hermes · neon. Google's sign-in is tied to each machine and ends after 7 days with no silent renewal.", how: "At each machine, in a terminal: hermes -p neon model (if hermes is the old one, use the launcher in %LOCALAPPDATA%\\hermes\\bin) → Google (Google AI Ultra plan or Gemini API key) → Sign in with Google (AI Ultra) → approve → Gemini 4 Neon. The menu says Google, not Gemini." },
@@ -463,6 +473,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "12 Dec 2026", change: "4.79: the Claude connector reaches all of Daedalus: 31 tools, every network and machine, every change confirmed by you (rule 162)." },
   { date: "12 Dec 2026", change: "4.78: A Hermes Bot can pick each project-run task's worker and model (Runs → Models picked by)." },
   { date: "12 Dec 2026", change: "4.77: Your rules for coding jobs, Bot models changed from Work, and a Hermes Bot as Smart assign's picker." },
   { date: "12 Dec 2026", change: "4.76: A warning before a Bot's Google AI Ultra sign-in runs out (Health, Board, Work)." },

@@ -142,19 +142,21 @@ export default function WebFrontPanel() {
             </div>
           </>
         )}
-        {v && v.url && !v.environment && (
+        {v && v.url && (
           <div className="flex flex-col gap-1.5 border-t border-line pt-3">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-[10px] uppercase tracking-wide">Claude connector</span>
               <SmallButton disabled={busy} onClick={() => void act({ action: "connector", on: !(v.connector?.on ?? true) }, () => (v.connector?.on ?? true ? "Switched off on this machine." : "Switched on on this machine."))}>
                 {v.connector?.on ?? true ? "Switch off here" : "Switch on here"}
               </SmallButton>
-              <SmallButton disabled={busy} onClick={() => confirm("Sign Claude out everywhere? Every Claude app connected to Daedalus must connect again.") && void act({ action: "connector-signout" }, () => "Signed out. Old connections stop working within 20 seconds.")}>
+              {!v.environment && <SmallButton disabled={busy} onClick={() => confirm("Sign Claude out everywhere? Every Claude app connected to Daedalus must connect again.") && void act({ action: "connector-signout" }, () => "Signed out. Old connections stop working within 20 seconds.")}>
                 Sign Claude out
-              </SmallButton>
+              </SmallButton>}
             </div>
             <span className="text-[12px] leading-relaxed">
-              {`Talk to Daedalus from Claude (the apps, Claude Duet, Claude Code): in Claude, Settings → Connectors → Add custom connector, address ${v.url}/mcp, then sign in with your passkey. Claude can ask Daedalus anything and propose changes; every change still waits for your Yes in the Inbox. ${v.connector?.on ?? true ? "Allowed on this machine." : "Switched off on this machine."}`}
+              {v.environment
+                ? `The owner of the managing network can reach this network from Claude through their own connector. Claude reads what Daedalus shows here and proposes changes; every change waits for a Yes in this network's Inbox. ${v.connector?.on ?? true ? "Allowed on this machine." : "Switched off on this machine."}`
+                : `Use Daedalus from Claude (the apps, Claude Duet, Claude Code): in Claude, Settings → Connectors → Add custom connector, address ${v.url}/mcp, then sign in with your passkey. Claude can read everything Daedalus shows you, on every network and machine, ask it anything and propose any change; every change still waits for your Yes in the Inbox, Board or phone. It never sees keys or passwords. ${v.connector?.on ?? true ? "Allowed on this machine." : "Switched off on this machine."}`}
             </span>
           </div>
         )}

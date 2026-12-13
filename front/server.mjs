@@ -228,7 +228,7 @@ wss.on("connection", (ws) => {
       const old = machines.get(key);
       if (old && old.ws !== ws) old.ws.close(4000, "replaced by a newer connection");
       const home = env === HOME;
-      me = { ws, key, env, hash, host: m.host.slice(0, 80), label: String(m.label || m.host).slice(0, 80), master: m.master === true, mode: m.mode === "view" ? "view" : "full", people: home && m.people === 1, passkeys: home && Array.isArray(m.passkeys) ? m.passkeys : [], envs: home && Array.isArray(m.envs) ? m.envs.slice(0, 50) : undefined, connector: home && m.connector === 1, cEpoch: home ? epochOf(m.connectorEpoch) : 0, at: Date.now(), since: Date.now() };
+      me = { ws, key, env, hash, host: m.host.slice(0, 80), label: String(m.label || m.host).slice(0, 80), master: m.master === true, mode: m.mode === "view" ? "view" : "full", people: home && m.people === 1, passkeys: home && Array.isArray(m.passkeys) ? m.passkeys : [], envs: home && Array.isArray(m.envs) ? m.envs.slice(0, 50) : undefined, connector: m.connector === 1, cEpoch: home ? epochOf(m.connectorEpoch) : 0, at: Date.now(), since: Date.now() };
       machines.set(key, me);
       console.log(`[front] ${me.label} connected${home ? "" : ` (environment ${env})`}${me.master ? " (master)" : ""}`);
       if (!home) return;
@@ -279,6 +279,7 @@ wss.on("connection", (ws) => {
     if (m.t === "status") {
       me.master = m.master === true;
       me.mode = m.mode === "view" ? "view" : m.mode === "off" ? "off" : "full";
+      if ("connector" in m) me.connector = m.connector === 1; // managed networks too (rule 162)
       if (me.env !== HOME) return;
       if (Array.isArray(m.passkeys)) me.passkeys = m.passkeys;
       if (Array.isArray(m.envs)) me.envs = m.envs.slice(0, 50);
@@ -424,12 +425,34 @@ async function relay(req, res, url) {
 const epochOf = (v) => (Number.isInteger(v) && v >= 0 && v < 1e9 ? v : 0);
 /** the highest "Sign Claude out" count the owner's connected machines report: tokens from before it are void */
 const connectorEpoch = () => Math.max(0, ...homeMachines().filter((m) => m.ws.readyState === 1).map((m) => m.cEpoch || 0));
+/** The owner's networks for the connector (rule 162): their own, and every managed one a home machine vouches for. */
+function connectorNetworks() {
+  const count = (env) => [...machines.values()].filter((m) => m.env === env && m.ws.readyState === 1);
+  const row = (id, name) => {
+    const up = count(id);
+    const m = activeMachine(id);
+    return { id, name, own: id === HOME, machines: up.map((x) => ({ host: x.host, label: x.label, master: x.master, connector: x.connector === true })), answeredBy: m ? m.label : null };
+  };
+  return [row(HOME, homeName()), ...[...envRegistry()].map(([id, e]) => row(id, e.name))];
+}
+/** "home", an environment id, or its name: the network a connector request is for. Null = not one of the owner's. */
+function connectorNet(net) {
+  const want = String(net ?? "").trim().toLowerCase();
+  if (!want || want === HOME || want === homeName().toLowerCase()) return HOME;
+  for (const [id, e] of envRegistry()) if (id === want || e.name.toLowerCase() === want) return id;
+  return null;
+}
 /** One request to the owner's machine for a connector tool, answered in one piece. Only a machine that says it checks
- *  connector requests itself (`connector` in its hello) is used: an older one would treat it as the owner's own page. */
-function machineCall(method, path, bodyObj) {
-  const up = homeMachines().filter((m) => m.ws.readyState === 1 && m.connector && m.mode !== "off");
+ *  connector requests itself (`connector` in its hello) is used: an older one would treat it as the owner's own page.
+ *  `net` picks the network (rule 162): that network's master, else its longest-connected machine, applies its OWN rules. */
+function machineCall(method, path, bodyObj, net) {
+  const env = connectorNet(net);
+  if (!env) return Promise.reject(new Error(`there is no network called "${String(net).slice(0, 40)}" (daedalus_networks lists them)`));
+  const all = [...machines.values()].filter((m) => m.env === env);
+  const up = all.filter((m) => m.ws.readyState === 1 && m.connector && m.mode !== "off");
   const m = up.find((x) => x.master) || up.sort((a, b) => a.since - b.since)[0];
-  if (!m) return Promise.reject(new Error(homeMachines().length ? "the machines connected right now run an older version of Daedalus, or have the Claude connector switched off" : "none of your machines is connected to the web front right now"));
+  const where = env === HOME ? "your" : `the ${envRegistry().get(env)?.name ?? env} network's`;
+  if (!m) return Promise.reject(new Error(all.length ? `${where} machines connected right now run an older version of Daedalus, or have the Claude connector switched off` : `none of ${where} machines is connected to the web front right now`));
   return new Promise((resolve, reject) => {
     const chunks = [];
     let status = 502;
@@ -454,7 +477,7 @@ function machineCall(method, path, bodyObj) {
     m.ws.send(JSON.stringify({ t: "req", id, method, path, ctype: body ? "application/json" : "", accept: "application/json", body, connector: true }));
   });
 }
-const connector = makeConnector({ secret: SESSION_SECRET, json, readBody, sessionOf, originOf, limited, ipOf, epoch: connectorEpoch, machineCall });
+const connector = makeConnector({ secret: SESSION_SECRET, json, readBody, sessionOf, originOf, limited, ipOf, epoch: connectorEpoch, machineCall, networks: connectorNetworks });
 
 // ─── sign-in (passkeys) ───
 const challenges = new Map(); // temp id → { challenge, exp, register?: true }

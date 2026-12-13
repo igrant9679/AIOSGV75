@@ -186,7 +186,7 @@ async function hello(c: FrontConfig): Promise<Frame> {
   const managed = envIdOfKey(c.key);
   let envs: unknown = undefined;
   if (!managed) envs = await import("./environments").then((m) => m.envListForFront()).catch(() => []);
-  return { t: "hello", name: managed ? "" : name, network: managed ? "" : network, key: c.key, host: os.hostname(), label: cfg?.label || os.hostname(), master: await isMasterNow().catch(() => false), mode: c.mode, passkeys: managed ? [] : c.passkeys, revoked: managed ? [] : (c.revoked ?? []), envs, v: 2, ...(managed ? {} : { people: 1, connector: c.connectorOff ? 0 : 1, connectorEpoch: c.connectorEpoch ?? 0 }) };
+  return { t: "hello", name: managed ? "" : name, network: managed ? "" : network, key: c.key, host: os.hostname(), label: cfg?.label || os.hostname(), master: await isMasterNow().catch(() => false), mode: c.mode, passkeys: managed ? [] : c.passkeys, revoked: managed ? [] : (c.revoked ?? []), envs, v: 2, ...(managed ? { connector: c.connectorOff ? 0 : 1 } : { people: 1, connector: c.connectorOff ? 0 : 1, connectorEpoch: c.connectorEpoch ?? 0 }) };
 }
 
 // ─── asking another environment (reports), over this machine's connection ───
@@ -443,16 +443,16 @@ async function relay(c: FrontConfig, m: Frame, send: (f: Frame) => void, live: M
       personDeny = roleAllows(who, method, rawPath, parsed);
     }
   }
-  // the Claude connector (rule 142): only asking and reading, whatever the front says, and only while allowed here
+  // the Claude connector (rules 142, 162): ask, read and propose (never confirm), whatever the front says, only while allowed here; managed networks too
   const viaConnector = m.connector === true;
   if (viaConnector && named !== undefined) personDeny = "The Claude connector acts for the owner only.";
-  const connectorDeny = viaConnector ? (envIdOfKey(c.key) ? "The Claude connector works on your own network only." : (await readFront()).connectorOff ? "The Claude connector is switched off on this machine (Fleet → Web front)." : connectorAllows(method, rawPath, parsed)) : null;
+  const connectorDeny = viaConnector ? ((await readFront()).connectorOff ? "The Claude connector is switched off on this machine (Fleet → Web front)." : connectorAllows(method, rawPath, parsed)) : null;
   const deny = personDeny ?? connectorDeny ?? frontAllows(mode, method, rawPath, parsed);
   const changing = method !== "GET" && method !== "HEAD";
   if (changing) {
     const { logRemote } = await import("./remoteLog");
     const env = envIdOfKey(c.key);
-    await logRemote({ id: `web-${id}`, dir: "in", host: os.hostname(), from: "web-front", fromLabel: env ? `Web front (network "${env}", managed from another network)` : viaConnector ? "Claude (connector, through the web front)" : who ? `Web front (${who.name})` : "Web front", kind: "web", what: describeRequest(method, rawPath, parsed), outcome: deny ? "refused" : "accepted", reason: deny ?? undefined });
+    await logRemote({ id: `web-${id}`, dir: "in", host: os.hostname(), from: "web-front", fromLabel: viaConnector ? "Claude (connector, through the web front)" : env ? `Web front (network "${env}", managed from another network)` : who ? `Web front (${who.name})` : "Web front", kind: "web", what: describeRequest(method, rawPath, parsed), outcome: deny ? "refused" : "accepted", reason: deny ?? undefined });
   }
   if (deny) return refuse(403, deny);
   const ctl = new AbortController();

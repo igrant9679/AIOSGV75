@@ -2158,7 +2158,7 @@ pm: it works in Claude Code's
     above all op "confirm", is refused), logs them as from "Claude (connector…)" and refuses them when switched off there
     (Fleet → Web front, `connectorOff`). Revocation: each machine reports `connectorEpoch`; tokens carry the highest
     epoch at issue and die when any machine's **Sign Claude out** raises it (within its 20 s status beat). Managed
-    networks never get connector requests. The local stdio MCP server in claude-mods (rule 58) stays for the Claude app
+    networks never get connector requests (until rule 162). The local stdio MCP server in claude-mods (rule 58) stays for the Claude app
     on the machines themselves.
 143. **Site health reads the owner's websites like a visitor and never submits anything.** The owner asked (2026-12-10)
     for a daily check of meyousocial.com and lsi-media.com. lib/siteHealth.ts (pure parts lib/siteHealthRules.ts,
@@ -2431,6 +2431,29 @@ pm: it works in Claude Code's
     lib/runPlacement.ts, signed-in Bots only), else the usual order places the task. The job carries `bot`; a model
     other than the Bot's default goes as `-m`, plus `--provider google-ai-ultra` when the Bot's config names no provider.
     The picker failing never stops a run: the note says so and the usual rules place everything.
+162. **The Claude connector reaches all of Daedalus, every network and machine; it reads, asks and proposes, and only the
+    owner confirms.** The owner asked (2026-12-12) for "full access to and control over ALL functions", owner-only like the
+    LevelUp connector, changes still confirmed, then "all networks and machines also". Same connector, address and sign-in
+    as rule 142 (OAuth, passkey within 10 minutes, owner only, Sign Claude out = epoch). front/connectorTools.mjs holds the
+    31 tools: named reads (networks, machines, overview = Talos snapshot, health, board, versions, sessions = /api/inventory,
+    session thread, session notes, work, find task, runs, flow, schedules, agents, vault search / note), `daedalus_api`
+    (the generated manual, filtered), `daedalus_read` (any GET via POST /api/talos op "get", `host` for one machine, up to
+    60,000 characters for the connector), named changes (start / reply / stop a session, Work task actions, schedule,
+    update, pause) and `daedalus_propose` (any change); every change is op "act", a Talos confirm card whose summary
+    starts "Claude asks:" (Board label "Confirm (Claude)"), 10 minutes, the owner's Yes in Inbox / Board / phone;
+    `daedalus_proposal` reads it back (GET /api/talos?what=card&id=, result included). `planTool` (pure) turns a call into a
+    read, a direct GET or an act; tests in scripts/test-connector.mjs (for real, with a managed network). The MACHINE decides
+    (`connectorAllows`, lib/webFrontRules.ts): GET /api/inbox, /api/board, /api/talos?what=manual|snapshot|cards|guide|card;
+    POST /api/talos op command | ask | get | act, nothing else (never confirm or settings). A read must pass
+    `frontAllows("full", "GET")` (so never /api/web-front, phone, hermes config, the session inbox) and never the vault's
+    Cluster folder through /api/vault/notes (the network key, push keys); a proposal must pass `frontAllows("full", method)`
+    (no keys, no guard rails, no machine-screen actions) and not touch /api/people (a person's sign-in code would come back
+    in the card's result, which the connector reads). NETWORKS: tools take `network` (name or id; default home); the front's
+    `machineCall(…, net)` sends to that network's master, else its longest-connected machine, that says `connector: 1`.
+    Managed machines now say so too and no longer refuse connector requests: they apply their own `connectorAllows`,
+    their own switch (Fleet → Web front shows "Switch off here" there; Sign Claude out stays home-only, the epoch is
+    home's), log it as "Claude (connector…)", and their cards wait in THAT network's Inbox. Rule 47's cards on another
+    machine still need that machine's edit access from the fleet.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

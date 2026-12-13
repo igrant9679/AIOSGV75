@@ -1,5 +1,5 @@
 import { slowJson } from "@/lib/slowJson";
-import { TALOS_GUIDE, askFleet, buildManual, cardText, commandFleet, confirmCard, makeCard, recentCards, talosGet } from "@/lib/talos";
+import { TALOS_GUIDE, askFleet, buildManual, cardText, commandFleet, confirmCard, findCard, makeCard, recentCards, talosGet } from "@/lib/talos";
 import { buildSnapshot } from "@/lib/fleetSnapshot";
 import { readTalosSettings, saveTalosSettings } from "@/lib/talosNotify";
 import { keepAsked, noteCardState } from "@/lib/hubHistory";
@@ -38,7 +38,7 @@ export const maxDuration = 300;
 
 /**
  * Talos (OpenClaw on Telegram) controls Mission Control, rule 47 (lib/talos.ts):
- * GET  ?what=guide | manual | snapshot | cards | settings
+ * GET  ?what=guide | manual | snapshot | cards | settings | card&id=<card id> (one card with its result)
  * POST { op: "ask", question }                                   a plain answer about the fleet
  * Asks and commands are kept in the Hub's history (rule 159), marked Telegram, JARVIS or Claude connector; the Hub sends from:"hub" and keeps its own.
  * POST { op: "command", text, history?, screen?, from? }                any request in plain words (screen: Markdown lists allowed) → { say } or { say, card } (JARVIS)
@@ -54,6 +54,11 @@ export async function GET(req: Request) {
     if (what === "manual") return Response.json({ guide: TALOS_GUIDE, endpoints: buildManual() });
     if (what === "snapshot") return Response.json(await buildSnapshot());
     if (what === "cards") return Response.json({ cards: await recentCards() });
+    if (what === "card") {
+      const c = await findCard(String(new URL(req.url).searchParams.get("id") ?? ""));
+      if (!c) return Response.json({ error: "No such card (cards are kept for 7 days)" }, { status: 404 });
+      return Response.json({ card: { id: c.id, status: c.status, summary: c.summary, method: c.method, path: c.path, host: c.hostLabel, createdAt: c.createdAt, expiresAt: c.expiresAt, decidedAt: c.decidedAt, error: c.error, result: c.result } });
+    }
     if (what === "settings") return Response.json({ settings: await readTalosSettings() });
     return Response.json({ error: "unknown what" }, { status: 400 });
   } catch (e) {
@@ -82,10 +87,16 @@ export async function POST(req: Request) {
         });
       case "command":
         return slowJson(() => kept(req, b, String(b.text ?? ""), () => commandFleet(String(b.text ?? ""), Array.isArray(b.history) ? (b.history as { who: string; text: string }[]) : [], undefined, b.screen === true)));
-      case "get":
-        return Response.json({ data: await talosGet(b.path, b.host) });
+      case "get": {
+        // the Claude connector reads bigger pieces (rule 162); Telegram keeps 20,000
+        const viaConnector = req.headers.get("x-mc-connector") === "1";
+        const max = viaConnector ? Math.max(2_000, Math.min(60_000, Number(b.max) || 40_000)) : 20_000;
+        return Response.json({ data: await talosGet(b.path, b.host, max) });
+      }
       case "act": {
-        const card = await makeCard(b);
+        // a card Claude proposed says so, so the owner knows who asks (rule 162)
+        const fromClaude = req.headers.get("x-mc-connector") === "1";
+        const card = await makeCard(fromClaude ? { ...b, summary: `Claude asks: ${String(b.summary ?? "").trim()}` } : b);
         return Response.json({ card: { id: card.id, expiresAt: card.expiresAt, host: card.hostLabel }, text: cardText(card) });
       }
       case "confirm": {

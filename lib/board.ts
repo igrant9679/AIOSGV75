@@ -264,7 +264,7 @@ export async function buildBoard(): Promise<Board> {
   }
   try {
     const { recentCards } = await import("./talos");
-    for (const c of await recentCards(20)) if (c.status === "waiting" && c.expiresAt > Date.now()) items.push({ id: `card:${c.id}`, kind: "card", kindLabel: "Confirm (Talos / JARVIS)", title: c.summary, detail: `${c.method} ${c.path}`, state: "waiting", machine: c.hostLabel, at: c.createdAt, actions: [{ label: "Yes, run it", style: "primary", method: "POST", path: "/api/talos", body: { op: "confirm", id: c.id, reply: "yes" } }, { label: "Cancel", style: "danger", method: "POST", path: "/api/talos", body: { op: "confirm", id: c.id, reply: "no" } }] });
+    for (const c of await recentCards(20)) if (c.status === "waiting" && c.expiresAt > Date.now()) items.push({ id: `card:${c.id}`, kind: "card", kindLabel: c.summary.startsWith("Claude asks:") ? "Confirm (Claude)" : "Confirm (Talos / JARVIS)", title: c.summary, detail: `${c.method} ${c.path}`, state: "waiting", machine: c.hostLabel, at: c.createdAt, actions: [{ label: "Yes, run it", style: "primary", method: "POST", path: "/api/talos", body: { op: "confirm", id: c.id, reply: "yes" } }, { label: "Cancel", style: "danger", method: "POST", path: "/api/talos", body: { op: "confirm", id: c.id, reply: "no" } }] });
   } catch {
     /* none */
   }

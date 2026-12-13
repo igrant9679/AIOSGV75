@@ -64,18 +64,61 @@ export function frontAllows(mode: FrontMode, method: string, rawPath: string, bo
   return null;
 }
 
+/** Changes the Claude connector may not propose even for the owner's Yes: a person's sign-in code would come back in the
+ *  card's result, which the connector reads (rule 142). Everything the web front refuses is refused here too. */
+const CONNECTOR_NO_CHANGES = ["/api/people"];
+const CONNECTOR_READS = ["/api/inbox", "/api/board"];
+const TALOS_WHAT = ["manual", "snapshot", "cards", "guide", "card"];
+const HOST_RE = /^[\w.-]{1,80}$/;
+/** A vault read inside Agentic OS/Cluster (the shared network key, push keys, coordination files). */
+function clusterNote(p: string): boolean {
+  let rel = "";
+  try {
+    rel = new URLSearchParams(p.split("?")[1] ?? "").get("path") ?? "";
+  } catch {
+    return true;
+  }
+  const n = rel.replace(/\\/g, "/").replace(/\/+/g, "/").replace(/^\.?\//, "").toLowerCase();
+  return n.split("/").includes("..") || /(^|\/)cluster(\/|$)/.test(n);
+}
+
 /**
- * Rule 142: what the Claude connector (front/connector.mjs) may ask, checked here whatever the front sends: what waits
- * on the owner, and a request in plain words, which answers or makes a confirm card for the owner. Never a confirm.
+ * Rule 142 (widened 2026-12-12, rule 162): what the Claude connector (front/connector.mjs) may ask, checked here whatever
+ * the front sends. It may read ANY endpoint the web front may read (through Talos's read door, here or on another
+ * machine of this network), ask in plain words, and PROPOSE any change the web front may make: a confirm card that
+ * waits for the owner's own Yes in Daedalus. It can never confirm a card, change Talos's settings, or propose a change
+ * the web front refuses (keys, a machine's guard rails, the machine's own screen) or one in CONNECTOR_NO_CHANGES.
  */
 export function connectorAllows(method: string, rawPath: string, body?: unknown): string | null {
   const clean = cleanPath(rawPath);
   if (!clean) return "Not an address the Claude connector can use.";
   const path = clean.split("?")[0];
   const b = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
-  if (method === "GET" && (path === "/api/inbox" || path === "/api/board")) return null;
-  if (method === "POST" && path === "/api/talos" && b.op === "command" && b.card === undefined && b.id === undefined) return null;
-  return "The Claude connector can only ask Daedalus and read what is waiting; changes are confirmed by the owner in Daedalus.";
+  if (method === "GET" && CONNECTOR_READS.includes(path)) return null;
+  if (method === "GET" && path === "/api/talos") {
+    const what = new URLSearchParams(clean.split("?")[1] ?? "").get("what") ?? "guide";
+    return TALOS_WHAT.includes(what) ? null : "The Claude connector can't read that part of Talos.";
+  }
+  if (method !== "POST" || path !== "/api/talos") return "The Claude connector goes through Daedalus's own door (ask, read, propose).";
+  if (b.host !== undefined && (typeof b.host !== "string" || !HOST_RE.test(b.host))) return "Not a machine name.";
+  if (b.op === "command" && b.card === undefined && b.id === undefined) return null;
+  if (b.op === "ask") return null;
+  if (b.op === "get") {
+    const p = cleanPath(String(b.path ?? ""));
+    if (!p || /^\/api\/talos(\b|\/|\?)/.test(p)) return "Not an address the Claude connector can read.";
+    if (p.split("?")[0] === "/api/vault/notes" && clusterNote(p)) return "The vault's Cluster folder holds the network's shared keys; the Claude connector can't read it.";
+    return frontAllows("full", "GET", p);
+  }
+  if (b.op === "act") {
+    const m = String(b.method ?? "POST").toUpperCase();
+    if (!["POST", "PUT", "PATCH", "DELETE"].includes(m)) return "A change is POST, PUT, PATCH or DELETE.";
+    const p = cleanPath(String(b.path ?? ""));
+    if (!p || /^\/api\/talos(\b|\/|\?)/.test(p)) return "Not an address the Claude connector can change.";
+    if (CONNECTOR_NO_CHANGES.some((x) => under(p.split("?")[0], x))) return "People and their sign-in codes are managed in Daedalus itself, not through the Claude connector.";
+    if (typeof b.summary !== "string" || !b.summary.trim()) return "Say what the change will do (summary).";
+    return frontAllows("full", m, p, b.body);
+  }
+  return "The Claude connector can ask, read and propose; only the owner confirms, in Daedalus.";
 }
 
 /** One line for the log: what a changing request was. */

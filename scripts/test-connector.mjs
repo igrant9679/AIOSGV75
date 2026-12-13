@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const C = await import(pathToFileURL(path.join(root, "front", "connector.mjs")).href);
+const T = await import(pathToFileURL(path.join(root, "front", "connectorTools.mjs")).href);
 const R = await import(pathToFileURL(path.join(root, "lib", "webFrontRules.ts")).href);
 let n = 0;
 const t = async (name, fn) => {
@@ -45,11 +46,60 @@ await t("tool answers: a proposal says the owner must confirm it in Daedalus", (
   const st = C.statusText({ brief: { line: "Quiet night." }, waiting: [{ kindLabel: "Question", title: "Which domain?", machine: "Legion7" }], running: 2 });
   assert.ok(st.includes("Quiet night.") && st.includes("1 waiting") && st.includes("Which domain? (Legion7)"));
 });
-await t("the machine lets the connector ask and read, never confirm or change", () => {
-  assert.equal(R.connectorAllows("GET", "/api/inbox"), null);
-  assert.equal(R.connectorAllows("GET", "/api/board"), null);
-  assert.equal(R.connectorAllows("POST", "/api/talos", { op: "command", text: "hi" }), null);
-  for (const [m, p, b] of [["POST", "/api/talos", { op: "confirm", id: "c1", reply: "yes" }], ["POST", "/api/talos", { op: "act", method: "POST", path: "/api/x" }], ["POST", "/api/talos", { op: "command", text: "yes", id: "c1" }], ["GET", "/api/mail"], ["POST", "/api/hub/sessions", { action: "new" }], ["GET", "/api/talos?what=cards"], ["POST", "/api/inbox", { action: "test" }], ["GET", "/api/../web-front"]]) assert.ok(R.connectorAllows(m, p, b), `${m} ${p}`);
+await t("the machine lets the connector ask, read anything the front may read, and propose; never confirm (rule 162)", () => {
+  const ok = [
+    ["GET", "/api/inbox"], ["GET", "/api/board"], ["GET", "/api/talos?what=manual"], ["GET", "/api/talos?what=cards"], ["GET", "/api/talos?what=card&id=ab12"], ["GET", "/api/talos?what=snapshot"],
+    ["POST", "/api/talos", { op: "command", text: "hi" }], ["POST", "/api/talos", { op: "ask", question: "hi" }],
+    ["POST", "/api/talos", { op: "get", path: "/api/hub/sessions?limit=5" }], ["POST", "/api/talos", { op: "get", path: "/api/health", host: "IdrisLegion7" }],
+    ["POST", "/api/talos", { op: "get", path: "/api/vault/notes?path=Agentic%20OS/Memory.md" }], ["POST", "/api/talos", { op: "get", path: "/api/registry" }],
+    ["POST", "/api/talos", { op: "act", method: "POST", path: "/api/hub/pause", body: { paused: true }, summary: "Pause" }],
+    ["POST", "/api/talos", { op: "act", method: "DELETE", path: "/api/schedules?id=x1", summary: "Delete a schedule" }],
+    ["POST", "/api/talos", { op: "act", method: "POST", path: "/api/hub/sessions", body: { action: "new", prompt: "hi" }, summary: "Start", host: "WINAI5" }],
+  ];
+  for (const [m, p, b] of ok) assert.equal(R.connectorAllows(m, p, b), null, `${m} ${p} ${JSON.stringify(b ?? "")}`);
+  const bad = [
+    ["POST", "/api/talos", { op: "confirm", id: "c1", reply: "yes" }], ["POST", "/api/talos", { op: "settings", quiet: true }], ["POST", "/api/talos", { op: "command", text: "yes", id: "c1" }],
+    ["GET", "/api/talos?what=settings"], ["GET", "/api/mail"], ["POST", "/api/hub/sessions", { action: "new" }], ["POST", "/api/inbox", { action: "test" }], ["GET", "/api/../web-front"],
+    ["POST", "/api/talos", { op: "get", path: "/api/web-front" }], ["POST", "/api/talos", { op: "get", path: "/api/hermes/config" }], ["POST", "/api/talos", { op: "get", path: "/api/talos?what=settings" }],
+    ["POST", "/api/talos", { op: "get", path: "/api/vault/notes?path=Agentic%20OS/Cluster/peer-key.txt" }], ["POST", "/api/talos", { op: "get", path: "/api/vault/notes?path=Agentic%20OS%5CCLUSTER%5Cpush.json" }],
+    ["POST", "/api/talos", { op: "get", path: "/api/vault/notes?path=x/../Agentic%20OS/Cluster/a" }], ["POST", "/api/talos", { op: "get", path: "https://evil.com/api/x" }],
+    ["POST", "/api/talos", { op: "act", method: "POST", path: "/api/registry", body: {}, summary: "Add a key" }], ["POST", "/api/talos", { op: "act", method: "POST", path: "/api/glm", body: { action: "save" }, summary: "k" }],
+    ["POST", "/api/talos", { op: "act", method: "POST", path: "/api/people", body: {}, summary: "Add someone" }], ["POST", "/api/talos", { op: "act", method: "POST", path: "/api/talos", body: { op: "confirm" }, summary: "x" }],
+    ["POST", "/api/talos", { op: "act", method: "POST", path: "/api/hub/sessions", body: { action: "open" }, summary: "Open a window" }], ["POST", "/api/talos", { op: "act", method: "POST", path: "/api/hub/pause", body: {} }],
+    ["POST", "/api/talos", { op: "act", method: "GET", path: "/api/hub/pause", summary: "x" }], ["POST", "/api/talos", { op: "get", path: "/api/health", host: "bad host/x" }], ["POST", "/api/web-front", { action: "x" }],
+  ];
+  for (const [m, p, b] of bad) assert.ok(R.connectorAllows(m, p, b), `should refuse ${m} ${p} ${JSON.stringify(b ?? "")}`);
+});
+await t("tools become reads, or proposals with a plain summary; bad arguments are refused", () => {
+  assert.deepEqual(T.planTool("daedalus_health", { machine: "WINAI5" }), { read: ["/api/health", "WINAI5"] });
+  assert.equal(T.planTool("daedalus_sessions", { words: "levelup", idle: "30d" }).read[0], "/api/inventory?q=levelup&idle=30d&limit=60&kind=sessions");
+  assert.deepEqual(T.planTool("daedalus_proposal", { id: "ab12cd34" }), { direct: "/api/talos?what=card&id=ab12cd34" });
+  assert.throws(() => T.planTool("daedalus_proposal", { id: "../x" }));
+  assert.throws(() => T.planTool("daedalus_read", { path: "https://evil.com" }));
+  const st = T.planTool("daedalus_start_session", { on_machine: "IdrisLegion7", tool: "hermes", bot: "neon", folder: "C:/x", prompt: "Fix the build", access: "edit" }).act;
+  assert.equal(st.path, "/api/hub/sessions");
+  assert.equal(st.body.action, "new");
+  assert.ok(st.summary.includes("hermes · neon") && st.summary.includes("IdrisLegion7") && st.summary.includes("may change files"));
+  const up = T.planTool("daedalus_update", { machine: "WINAI5" }).act;
+  assert.deepEqual(up.body, { action: "update", host: "WINAI5" });
+  assert.deepEqual(T.planTool("daedalus_update", { all: true }).act.body, { action: "update-all" });
+  assert.equal(T.planTool("daedalus_schedule", { action: "delete", id: "s1" }).act.path, "/api/schedules?id=s1");
+  assert.deepEqual(T.planTool("daedalus_schedule", { action: "off", id: "s1" }).act.body, { id: "s1", enabled: false });
+  assert.throws(() => T.planTool("daedalus_work_task", { action: "start" }));
+  assert.throws(() => T.planTool("daedalus_pause", {}));
+  assert.equal(T.planTool("nope", {}), null);
+  const names = T.TOOL_DEFS.map((x) => x.name);
+  assert.equal(new Set(names).size, names.length);
+  for (const d of T.TOOL_DEFS) if (!["ask_daedalus", "daedalus_status", "daedalus_networks", "daedalus_api"].includes(d.name)) {
+    let r;
+    try {
+      r = T.planTool(d.name, { id: "ab12", key: "claude:x", words: "w", path: "/api/x", prompt: "p", summary: "s", method: "POST", action: "sync", paused: true, all: true });
+    } catch {
+      r = "a known tool that refused these arguments";
+    }
+    assert.notEqual(r, null, d.name);
+  }
+  for (const d of T.TOOL_DEFS) assert.ok(d.annotations?.readOnlyHint === true || /owner's own Yes/.test(d.description) || d.name === "ask_daedalus", `${d.name}: a change must say it waits for the owner`);
 });
 
 // ─── for real ───
@@ -77,7 +127,7 @@ function machine(hello) {
     if (f.t !== "req") return;
     got.push(f);
     const body = f.body ? JSON.parse(Buffer.from(f.body, "base64").toString()) : null;
-    const answer = f.path === "/api/talos" ? (/pause/i.test(body.text) ? { say: "I'll pause the fleet.", card: { id: "c9", text: "Pause every machine" } } : { say: `You asked: ${body.text}` }) : { brief: { line: "All quiet." }, waiting: [], running: 0 };
+    const answer = f.path === "/api/talos" ? (body.op === "get" ? { data: { from: hello.label, path: body.path, host: body.host ?? null } } : body.op === "act" ? { card: { id: "ab12cd34", host: hello.label }, text: `Confirm ab12cd34: ${body.summary}` } : /pause/i.test(body.text) ? { say: "I'll pause the fleet.", card: { id: "c9", text: "Pause every machine" } } : { say: `You asked: ${body.text}` }) : { brief: { line: "All quiet." }, waiting: [], running: 0 };
     ws.send(JSON.stringify({ t: "head", id: f.id, status: 200, headers: { "content-type": "application/json" } }));
     ws.send(JSON.stringify({ t: "chunk", id: f.id, data: Buffer.from(" " + JSON.stringify(answer)).toString("base64") }));
     ws.send(JSON.stringify({ t: "end", id: f.id }));
@@ -158,7 +208,8 @@ try {
     const n202 = await fetch(`${base}/mcp`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${tokens.access_token}` }, body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) });
     assert.equal(n202.status, 202);
     const list = await (await rpc(tokens.access_token, "tools/list", {})).json();
-    assert.deepEqual(list.result.tools.map((x) => x.name), ["ask_daedalus", "daedalus_status"]);
+    assert.deepEqual(list.result.tools.map((x) => x.name), T.TOOL_DEFS.map((x) => x.name));
+    assert.ok(list.result.tools.length >= 30);
   });
   await t("a machine on older code (no connector capability) is never sent a connector request", async () => {
     const r = await (await rpc(tokens.access_token, "tools/call", { name: "daedalus_status", arguments: {} })).json();
@@ -166,7 +217,10 @@ try {
     assert.ok(r.result.content[0].text.includes("older version"));
     assert.equal(old.got.length, 0);
   });
-  const box = machine({ label: "Legion7", connector: 1, connectorEpoch: 0 });
+  const ENV_KEY = `mce_cf_${crypto.randomBytes(24).toString("base64url")}`;
+  const box = machine({ label: "Legion7", connector: 1, connectorEpoch: 0, envs: [{ id: "cf", name: "CommunityForce", hash: crypto.createHash("sha256").update(ENV_KEY).digest("hex") }] });
+  await sleep(300);
+  const cf = machine({ label: "WIN-AI1", key: ENV_KEY, connector: 1 });
   await sleep(300);
   await t("ask_daedalus goes to the machine as a connector request; a change comes back as a proposal", async () => {
     let r = await (await rpc(tokens.access_token, "tools/call", { name: "ask_daedalus", arguments: { request: "how many machines are on?" } })).json();
@@ -180,6 +234,30 @@ try {
     r = await (await rpc(tokens.access_token, "tools/call", { name: "daedalus_status", arguments: {} })).json();
     assert.ok(r.result.content[0].text.includes("All quiet."));
     assert.equal(box.got.at(-1).method, "GET");
+  });
+  await t("a read goes as Talos's read door, with the machine named; a change comes back as a proposal (rule 162)", async () => {
+    let r = await (await rpc(tokens.access_token, "tools/call", { name: "daedalus_health", arguments: { machine: "WINAI5" } })).json();
+    assert.equal(r.result.isError, false);
+    assert.deepEqual(JSON.parse(r.result.content[0].text), { from: "Legion7", path: "/api/health", host: "WINAI5" });
+    r = await (await rpc(tokens.access_token, "tools/call", { name: "daedalus_pause", arguments: { paused: true, hours: 2 } })).json();
+    const sent = JSON.parse(Buffer.from(box.got.at(-1).body, "base64").toString());
+    assert.deepEqual(sent, { op: "act", method: "POST", path: "/api/hub/pause", body: { paused: true, hours: 2 }, summary: "Pause the network's background work for 2 h" });
+    assert.ok(r.result.content[0].text.includes("waits for the owner's own Yes") && r.result.content[0].text.includes("ab12cd34"));
+    r = await (await rpc(tokens.access_token, "tools/call", { name: "daedalus_networks", arguments: {} })).json();
+    assert.ok(r.result.content[0].text.includes("Legion7") && r.result.content[0].text.includes("CommunityForce"));
+  });
+  await t("network picks a managed network's own machine; an unknown network is refused", async () => {
+    let r = await (await rpc(tokens.access_token, "tools/call", { name: "daedalus_machines", arguments: { network: "CommunityForce" } })).json();
+    assert.equal(r.result.isError, false, r.result.content[0].text);
+    assert.equal(JSON.parse(r.result.content[0].text).from, "WIN-AI1");
+    assert.equal(cf.got.at(-1).connector, true);
+    r = await (await rpc(tokens.access_token, "tools/call", { name: "daedalus_machines", arguments: { network: "cf" } })).json();
+    assert.equal(JSON.parse(r.result.content[0].text).from, "WIN-AI1");
+    r = await (await rpc(tokens.access_token, "tools/call", { name: "daedalus_machines", arguments: { network: "Nowhere" } })).json();
+    assert.equal(r.result.isError, true);
+    assert.ok(r.result.content[0].text.includes("no network called"));
+    r = await (await rpc(tokens.access_token, "tools/call", { name: "daedalus_machines", arguments: {} })).json();
+    assert.equal(JSON.parse(r.result.content[0].text).from, "Legion7");
   });
   await t("Sign Claude out (a higher epoch from a machine) ends every token, refresh included", async () => {
     box.ws.send(JSON.stringify({ t: "status", master: true, mode: "full", connectorEpoch: 1 }));
