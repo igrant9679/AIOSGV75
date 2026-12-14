@@ -156,3 +156,19 @@ export function mentionsMachine(text: string, ms: MachineRef[]): boolean {
   }
   return false;
 }
+
+/**
+ * The computer name for a machine named by its computer name OR its label ("LSI-CF1-WINAI5" → "WINAI5"), case ignored.
+ * A label two machines share is not guessed. Unknown names come back unchanged, so the caller can say so.
+ * Tools show labels (daedalus_machines, the Hub), jobs are keyed by computer name: the Claude connector and Hermes's
+ * door passed a label and the request was refused as if the machine had sharing off (first live test, 13 Dec 2026).
+ */
+export function machineHost(name: string, ms: MachineRef[]): string {
+  const n = String(name ?? "").trim();
+  if (!n) return n;
+  const low = n.toLowerCase();
+  const byHost = ms.find((m) => m.host.toLowerCase() === low);
+  if (byHost) return byHost.host;
+  const byLabel = ms.filter((m) => (m.label ?? "").toLowerCase() === low);
+  return byLabel.length === 1 ? byLabel[0].host : n;
+}

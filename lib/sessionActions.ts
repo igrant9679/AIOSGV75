@@ -525,6 +525,11 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
   const cfg = await readConfig().catch(() => null);
   const myLabel = cfg?.label || me();
   const labelOf = (host: string) => (host === me() ? myLabel : (remote.find((r) => r.host === host)?.label ?? host));
+  // a machine may be named by its label as well as its computer name (lib/machineTargets.ts `machineHost`)
+  if (input.host) {
+    const { machineHost } = await import("./machineTargets");
+    input = { ...input, host: machineHost(input.host, [{ host: me(), label: myLabel }, ...remote.map((r) => ({ host: r.host, label: r.label }))]) };
+  }
   const prompt = (input.prompt ?? "").trim();
   // a plan changes nothing, whatever access was picked with it; running commands needs edit access
   const permit = input.permit === "plan" ? "plan" : input.permit === "auto" && input.access === "edit" ? "auto" : undefined;
@@ -791,7 +796,8 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
 
   // ── on another machine ──
   const m = remote.find((r) => r.host === job.host);
-  const level: RemoteReplies = m?.acceptsReplies ?? "off";
+  if (!m) throw new Error(`There is no machine called ${job.host} in this network (or it has never shared its sessions here).`);
+  const level: RemoteReplies = m.acceptsReplies ?? "off";
   if (level === "off") throw new Error(`${job.hostLabel} doesn't accept requests from other machines. Turn it on there: Fleet → Sharing → Replies from my other machines.`);
   if (job.access === "edit" && level !== "edit") throw new Error(`${job.hostLabel} only allows answers (no file edits) from other machines.`);
   // an older version would drop the field and run the message at once, as a new branch (rule 25)

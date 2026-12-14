@@ -38,7 +38,7 @@ export async function startFanout(input: FanoutInput): Promise<FanoutResult> {
   if (!input.all && !input.hosts?.length) throw new Error("Name the machines (or ask all of them).");
   const cands = await rankMachines({ tool: input.tool, bot: input.bot });
   const skipped: FanoutResult["skipped"] = [];
-  let picked = input.all ? cands : (input.hosts ?? []).map((h) => cands.find((c) => c.host === h) ?? { host: h, label: h, ok: false, blocked: "isn't a machine in this fleet", folder: "~" });
+  let picked = input.all ? cands : (input.hosts ?? []).map((h) => cands.find((c) => c.host === h || c.host.toLowerCase() === String(h).toLowerCase() || (c.label ?? "").toLowerCase() === String(h).toLowerCase()) ?? { host: h, label: h, ok: false, blocked: "isn't a machine in this fleet", folder: "~" });
   // keep the order named; drop repeats
   picked = picked.filter((c, i, a) => a.findIndex((x) => x.host === c.host) === i);
   const ok = picked.filter((c) => {

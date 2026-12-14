@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { parseTargets, machineAliases, targetsText, mentionsMachine } = await import(pathToFileURL(path.join(here, "..", "lib", "machineTargets.ts")).href);
+const { parseTargets, machineAliases, targetsText, mentionsMachine, machineHost } = await import(pathToFileURL(path.join(here, "..", "lib", "machineTargets.ts")).href);
 const { hubRoute } = await import(pathToFileURL(path.join(here, "..", "lib", "hubRoute.ts")).href);
 
 // the LSI fleet as it is named (labels and computer names)
@@ -67,5 +67,18 @@ assert.equal(r("Is Idris-2 still behind on updates?").route, "fleet");
 assert.equal(r("Write a short poem about autumn").route, "chat");
 // without the fleet list it behaves as before
 assert.equal(hubRoute("Is Legion7 online?").route, "fleet");
+
+// a machine named by its label is its computer name (the Claude connector and Hermes's door pass labels)
+assert.equal(machineHost("LSI-CF1-WINAI5", ms), "WINAI5");
+assert.equal(machineHost("lsi-cf1-winai5", ms), "WINAI5");
+assert.equal(machineHost("winai5", ms), "WINAI5");
+assert.equal(machineHost("IdrisMSIRaider18", ms), "WIN-C2ANEVBHN6Q");
+assert.equal(machineHost("win-c2anevbhn6q", ms), "WIN-C2ANEVBHN6Q");
+assert.equal(machineHost("Nowhere", ms), "Nowhere");
+assert.equal(machineHost("", ms), "");
+// a label two machines share is not guessed
+assert.equal(machineHost("Twin", [{ host: "A1", label: "Twin" }, { host: "B2", label: "Twin" }]), "Twin");
+// a computer name wins over another machine's label of the same words
+assert.equal(machineHost("A1", [{ host: "A1", label: "Twin" }, { host: "B2", label: "A1" }]), "A1");
 
 console.log("machine targets: all passed");

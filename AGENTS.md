@@ -2497,6 +2497,11 @@ pm: it works in Claude Code's
     all tools? [Y/n]" and saves nothing without an answer; the answer goes in through cmd's `echo Y|`, because
     PowerShell's own pipe made Hermes read it as "no" (measured on 0.23 and 1.0). It never signs in (`hermes model`
     is the owner's) and servers are per profile.
+    The second live test got through the door and was refused by the target as "doesn't accept requests from other
+    machines": Hermes named the machine by its LABEL (what daedalus_machines shows), startJob keys machines by computer
+    name, and an unknown name read as sharing off. `machineHost` (lib/machineTargets.ts, tested) turns a label into
+    the computer name in startJob and fan-out, and an unknown machine is now said to be unknown. The Claude connector
+    had the same flaw since rule 162.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"
