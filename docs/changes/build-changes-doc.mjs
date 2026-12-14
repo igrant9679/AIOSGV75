@@ -49,19 +49,20 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "A daily self-test of the four things you asked for (14 Dec, re-architecture stage 4)",
-    intro: "You said Daedalus should be the place for orchestration, shared memory, context and central reporting, and that it felt unreliable. So now it checks those four things itself, every day, on every machine that is on. Built and tested on the branch; it goes out with the next daily release.",
+    intro: "You said Daedalus should be the place for orchestration, shared memory, context and central reporting, and that it felt unreliable. So now it checks those four things itself, every day, on every machine that is on. Built and tested on the branch, and released on 14 Dec when you asked for tomorrow's release to go out early.",
     items: [
       { name: "Orchestration", date: "14 Dec", what: "A tiny task is sent to every machine that is on, and each one has to answer with the day's word. A machine whose Claude is signed out, or that never answers, fails with the reason." },
       { name: "Shared memory", date: "14 Dec", what: "Legion7 writes a note, and every other machine has to read it back. This is the check that catches a machine whose OneDrive has stopped." },
       { name: "Context", date: "14 Dec", what: "Every machine is asked what a new session in one of your project folders would be told about earlier work there, and has to name a session that really was noted." },
       { name: "Reporting", date: "14 Dec", what: "The fleet report has to hold fresh figures from every machine that is on, and each machine has to be keeping its session record." },
       { name: "You hear about it only when it fails", date: "14 Dec", what: "A pass is silent. A failure sends one message to your phone and Telegram saying which of the four, which machine and why, and stays on the Board until the next run passes. Fleet shows one line; **Details** opens the page with what every machine answered and the last 30 days. **Run it now** re-runs it after you fix something (a run you ask for sends no message, since you are looking at it)." },
+      { name: "An early release when you ask for one", date: "14 Dec", what: "Daedalus releases once a day at most. On 14 Dec you asked for tomorrow's release to go out now, so the release tool gained one more exception beside a repair: a second release the same day when you ask for it in your own words. It is marked as such in the release's record, and nothing else can use it." },
       { name: "It stays out of the way", date: "14 Dec", what: "The test's own small tasks are kept off the Board, out of Flow and out of your session history. It runs at 06:00 on the master by default; you can change the hour or switch it off on its page." },
     ],
   },
   {
     title: "Hermes answers the Hub, and a short menu (14 Dec, re-architecture stage 3)",
-    intro: "The third stage of the re-architecture you asked for: Hermes is what you talk to, Daedalus is the layer under it. Built and tested on the branch, and tried on Legion7 beside the live version; it goes out with the next daily release.",
+    intro: "The third stage of the re-architecture you asked for: Hermes is what you talk to, Daedalus is the layer under it. Built and tested on the branch, tried on Legion7 beside the live version, and released on 14 Dec when you asked for tomorrow's release to go out early.",
     items: [
       { name: "Hermes answers the Hub", date: "14 Dec", what: "On Auto, a question typed into the Hub now goes to your front door: Hermes (the neon Bot) on Legion7, with Daedalus's tools. It can read everything across your machines and do routine work; anything bigger still comes back as a card for your Yes. It works from any machine and from the web front. A follow-up continues the same Hermes conversation." },
       { name: "It says who answered and how long it took", date: "14 Dec", what: "The answer names Hermes, the machine and the seconds. Hermes starts fresh for every message (about 28 seconds before it begins), so a simple answer takes about 40 seconds and a wide question a minute or two. **Fleet** and **Chat** stay one click away for the quicker answers Daedalus gave before." },

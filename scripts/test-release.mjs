@@ -99,6 +99,15 @@ try {
   assert.match(git("log", "-1", "--format=%s"), /\(repair\)/);
   console.log("ok - one release a day; a repair of today's needs --fix");
 
+  // the owner asked for another one today: allowed, and said in the stamp and the commit
+  write("app.txt", "three and a half\n");
+  git("commit", "-q", "-am", "asked for today");
+  r = release("--go", "--owner");
+  assert.equal(r.code, 0, r.out);
+  assert.match(fs.readFileSync(path.join(work, "RELEASE"), "utf8"), / owner\n$/);
+  assert.match(git("log", "-1", "--format=%s"), /asked for by the owner/);
+  console.log("ok - a second release the owner asked for needs --owner and says so");
+
   // someone else moved main: never forced over
   const other = path.join(tmp, "other");
   assert.equal(sh(tmp, "git", "clone", "-q", origin, other).code, 0);

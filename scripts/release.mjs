@@ -3,11 +3,12 @@
 //
 //   node scripts/release.mjs          check only: says whether a release may go out, and runs every test
 //   node scripts/release.mjs --go     the same, then stamps RELEASE, commits it and pushes HEAD to origin/main
-//   --fix                             a repair of today's release (the only reason for a second one in a day)
+//   --fix                             a repair of today's release
+//   --owner                           the owner asked, in their own words, for another release today (said in the commit)
 //   --skip-tests                      never with --go
 //
 // It refuses when: the working tree has changes, origin/main is not an ancestor of HEAD (never a
-// force push), a release already went out today (without --fix), or any check fails.
+// force push), a release already went out today (without --fix or --owner), or any check fails.
 // It updates no machine: Fleet -> Versions -> Update all does that, the biggest machine first (rule 128).
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -18,6 +19,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = new Set(process.argv.slice(2));
 const GO = args.has("--go");
 const FIX = args.has("--fix");
+const OWNER = args.has("--owner") && !FIX;
 const SKIP = args.has("--skip-tests");
 const TARGET = "main";
 const STAMP = "RELEASE";
@@ -73,10 +75,10 @@ function main() {
 
   const last = lastRelease();
   const now = Date.now();
-  if (last && dayOf(last) === dayOf(now) && !FIX) {
-    stop(`today's release already went out at ${new Date(last).toTimeString().slice(0, 5)}. The next one goes tomorrow.\nA repair of today's release is the one exception: add --fix, and say what it repairs in the commit.`);
+  if (last && dayOf(last) === dayOf(now) && !FIX && !OWNER) {
+    stop(`today's release already went out at ${new Date(last).toTimeString().slice(0, 5)}. The next one goes tomorrow.\nA repair of today's release is one exception: add --fix, and say what it repairs in the commit.\nThe other is the owner asking for it today in their own words: --owner.`);
   }
-  console.log(`Branch ${branch || "(detached)"}: ${ahead} commit${ahead === 1 ? "" : "s"} to release. Last release: ${last ? new Date(last).toString().slice(0, 21) : "unknown"}.${FIX ? " (--fix: a repair of today's release)" : ""}\n`);
+  console.log(`Branch ${branch || "(detached)"}: ${ahead} commit${ahead === 1 ? "" : "s"} to release. Last release: ${last ? new Date(last).toString().slice(0, 21) : "unknown"}.${FIX ? " (--fix: a repair of today's release)" : OWNER ? " (--owner: the owner asked for another release today)" : ""}\n`);
 
   if (!SKIP) {
     const failed = checks();
@@ -88,11 +90,11 @@ function main() {
     return;
   }
 
-  fs.writeFileSync(path.join(root, STAMP), `${new Date(now).toISOString()} ${git("rev-parse", "--short", "HEAD").out}${FIX ? " fix" : ""}\n`);
+  fs.writeFileSync(path.join(root, STAMP), `${new Date(now).toISOString()} ${git("rev-parse", "--short", "HEAD").out}${FIX ? " fix" : OWNER ? " owner" : ""}\n`);
   if (git("add", STAMP).code !== 0) stop("couldn't stage the RELEASE stamp.");
   const trailer = (process.env.RELEASE_TRAILER ?? "").trim();
   const msgFile = path.join(root, ".git-release-msg.tmp");
-  fs.writeFileSync(msgFile, `Release ${dayOf(now)}${FIX ? " (repair)" : ""}: ${ahead} commit${ahead === 1 ? "" : "s"}\n${trailer ? `\n${trailer}\n` : ""}`);
+  fs.writeFileSync(msgFile, `Release ${dayOf(now)}${FIX ? " (repair)" : OWNER ? " (asked for by the owner)" : ""}: ${ahead} commit${ahead === 1 ? "" : "s"}\n${trailer ? `\n${trailer}\n` : ""}`);
   const gitDirMsg = git("commit", "-q", "-F", msgFile);
   fs.rmSync(msgFile, { force: true });
   if (gitDirMsg.code !== 0) stop(`couldn't commit the RELEASE stamp: ${gitDirMsg.err || gitDirMsg.out}`);

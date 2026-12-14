@@ -2512,7 +2512,9 @@ pm: it works in Claude Code's
     when any check fails: tsc, check-jsx-space and EVERY scripts/test-*.mjs (two had been failing unnoticed for days:
     test-session-index since rule 139, test-transcript-index since its imports lost their extensions). A release
     stamps the file RELEASE (time + commit) and commits it, so the release time is the push, not when the work was
-    written. `--fix` is the one exception: a repair of that day's release, said as such in the commit. Without
+    written. `--fix` is one exception: a repair of that day's release, said as such in the commit. `--owner` is the other
+    (2026-12-14: "send out tomorrow's release now"): only when the owner asked for another release that day in their
+    own words, never on an agent's judgment; the stamp and the commit say so. Without
     `--go` it only checks. It updates no machine: Update all does that, biggest machine first (rule 128).
     Fleet -> Versions says when the last release was and that the next waits until tomorrow (`releaseNote`,
     lib/versionRules.ts, tested; `releaseAt` on the origin info: the RELEASE stamp, else the newest commit outside
