@@ -136,3 +136,13 @@ export function hasDoor(configYaml: string): boolean {
   }
   return true;
 }
+
+/**
+ * The confirm card Hermes made while it answered, if any: the newest one still waiting that it asked for (its
+ * summaries start "Hermes asks:") since the message was handed over. A caller that relays the owner's yes
+ * (Talos on Telegram) needs the card itself, not only Hermes's words about it.
+ */
+export function doorCard<T extends { id: string; createdAt: number; expiresAt: number; status: string; summary: string }>(cards: T[], since: number, now: number): T | null {
+  const mine = cards.filter((c) => c.status === "waiting" && c.expiresAt > now && c.createdAt >= since && /^Hermes asks:/.test(c.summary));
+  return mine.sort((a, b) => b.createdAt - a.createdAt)[0] ?? null;
+}

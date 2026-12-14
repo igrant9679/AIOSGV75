@@ -44,6 +44,7 @@ export const maxDuration = 300;
  * GET  ?what=guide | manual | snapshot | cards | settings | door | card&id=<card id> (one card with its result)
  * POST { op: "ask", question }                                   a plain answer about the fleet
  * Asks and commands are kept in the Hub's history (rule 159), marked Telegram, JARVIS or Claude connector; the Hub sends from:"hub" and keeps its own.
+ * POST { op: "hermes", text, waitSeconds? }   the same request in plain words, answered by the front door: Hermes with Daedalus's tools (rule 165; GET /api/hub/front-door says which). Routine work it does runs at once; anything else comes back as a confirm card in its answer. → { say, by, seconds, card? } (card: one that Hermes made and the owner still has to answer, confirmed like any other), or when Hermes can't answer within waitSeconds (default 180) the old answer { say, card?, by: "Daedalus", fellBack: why }. Only from a program on this machine.
  * POST { op: "command", text, history?, screen?, from? }                any request in plain words (screen: Markdown lists allowed) → { say } or { say, card } (JARVIS)
  * POST { op: "get", path, host? }                                read any GET endpoint (here or on another machine)
  * POST { op: "act", method, path, body?, host?, summary }        → a confirm card for the owner (nothing runs yet)
@@ -95,6 +96,24 @@ export async function POST(req: Request) {
         });
       case "command":
         return slowJson(() => kept(req, b, String(b.text ?? ""), () => commandFleet(String(b.text ?? ""), Array.isArray(b.history) ? (b.history as { who: string; text: string }[]) : [], undefined, b.screen === true)));
+      case "hermes": {
+        // rule 165: a request in plain words, answered by the front door (Hermes with Daedalus's tools) when it is
+        // ready, else the old way. Hermes there can do routine work without a card, so like "do" this is taken only
+        // from a program on this machine (Talos on Telegram), and never from Hermes itself (it would ask itself).
+        const notLocal = localDoor((h) => req.headers.get(h));
+        if (notLocal) return Response.json({ error: notLocal.replace("Routine changes without a confirmation are", "The front door is") }, { status: 403 });
+        if (b.from === "hermes") return Response.json({ error: "Hermes can't ask the front door: it is the front door." }, { status: 400 });
+        const text = String(b.text ?? "");
+        return slowJson(() =>
+          kept(req, b, text, async () => {
+            const { askFrontDoor } = await import("@/lib/frontDoor");
+            const r = await askFrontDoor(text, { channel: "telegram", waitMs: Math.min(600, Math.max(30, Number(b.waitSeconds) || 180)) * 1000 });
+            if (r.ok) return { say: r.say, by: r.by, seconds: r.secs, ...(r.card ? { card: r.card } : {}) };
+            const old = await commandFleet(text, Array.isArray(b.history) ? (b.history as { who: string; text: string }[]) : [], undefined, b.screen === true);
+            return { ...old, by: "Daedalus", fellBack: r.why };
+          }),
+        );
+      }
       case "get": {
         // the Claude connector reads bigger pieces (rule 162); Telegram keeps 20,000
         const viaConnector = req.headers.get("x-mc-connector") === "1";

@@ -2551,6 +2551,18 @@ pm: it works in Claude Code's
       refused by Hermes and the job says so in plain words. Never resume without `-t` to get round it: that runs
       with the session's own tools, which may be more than the reply's access allows (rule 17). The Hub carries its
       door session on with a NEW door job + `resume`, which names the same list.
+    - TELEGRAM reaches the same Hermes through POST /api/talos { op: "hermes", text } (`askFrontDoor`, lib/frontDoor.ts):
+      a door job started and waited for (180 s by default), one Hermes session per channel for an hour
+      (data/front-door-talk.json, this machine's), the answer as { say, by, seconds }. When Hermes made a confirm card
+      while answering (a change that isn't routine), the card is handed on as `card` (`doorCard`: the newest waiting
+      one whose summary starts "Hermes asks:", made since the message; only when the door is this machine), so the
+      owner's yes on Telegram confirms it the usual way. If the door isn't ready, fails or is too slow, `commandFleet`
+      answers as before and the answer says `fellBack`. It is a NEW op on purpose: `command` is also what the Claude
+      app panel and JARVIS call, and sending those to Hermes would give them routine work without a button (rule 58).
+      Like "do" it is taken only from a program on this machine, and never from Hermes (it would ask itself). Talos
+      uses it once its notes on the Telegram machine say so (~/.openclaw/workspace: rule 47); until then nothing changes.
+    - A confirm card nobody answered reads "expired" once its ten minutes are over (`asItIs`, lib/talos.ts); it used to
+      read "waiting" for a week unless someone tried to confirm it.
     - The agents tool (front/connectorTools.mjs, shared by the Claude connector and Hermes's door) names each built-in
       agent's endpoint: without it Hermes took 28 tool calls and 185 s to find the community queue.
     - THE SHORT MENU (lib/coreMenu.ts, pure, scripts/test-core-menu.mjs; components/useMenuAll.ts): the menu lists

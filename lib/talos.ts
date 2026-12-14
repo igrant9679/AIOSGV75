@@ -329,12 +329,16 @@ export async function peerGet(p: string): Promise<unknown> {
 }
 
 /** One card with its result (rule 162: the Claude connector follows the change it proposed). */
+/** A card nobody answered in time is expired, whether or not anyone tried it since (it used to read "waiting" for a week). */
+const asItIs = (c: TalosCard): TalosCard => (c.status === "waiting" && Date.now() > c.expiresAt ? { ...c, status: "expired" } : c);
+
 export async function findCard(id: string): Promise<TalosCard | null> {
-  return (await readCards()).find((c) => c.id === id) ?? null;
+  const c = (await readCards()).find((x) => x.id === id);
+  return c ? asItIs(c) : null;
 }
 
 export async function recentCards(n = 30): Promise<TalosCard[]> {
-  return (await readCards()).slice(-n).reverse().map((c) => ({ ...c, result: undefined }));
+  return (await readCards()).slice(-n).reverse().map((c) => ({ ...asItIs(c), result: undefined }));
 }
 
 /** A plain answer from the snapshot (Claude with every tool off; the snapshot is data, fenced). */

@@ -11,7 +11,7 @@ export async function resolve(specifier, context, next) {
 }`), import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const lib = (f) => pathToFileURL(path.join(here, "..", "lib", f)).href;
-const { pickFrontDoor, cleanDoorSetting, botUsable, doorPrompt, hasDoor, DOOR_TOOLSET, DOOR_RESUME_RE } = await import(lib("frontDoorRules.ts"));
+const { pickFrontDoor, cleanDoorSetting, botUsable, doorPrompt, doorCard, hasDoor, DOOR_TOOLSET, DOOR_RESUME_RE } = await import(lib("frontDoorRules.ts"));
 const { hermesToolsets } = await import(lib("sessionTools.ts"));
 
 let n = 0;
@@ -103,6 +103,19 @@ test("the door is read from a Hermes profile's own list of MCP servers, by name 
   assert.equal(hasDoor("voice:\n  daedalus:\n    x: 1\n"), false, "only under mcp_servers");
   assert.equal(hasDoor("mcp_servers: {}\nvoice:\n  daedalus:\n"), false);
   assert.equal(hasDoor(""), false);
+});
+
+test("the card Hermes made while answering is handed on, and no other", () => {
+  const t = 1_000_000;
+  const c = (o) => ({ id: "c1", createdAt: t + 5_000, expiresAt: t + 600_000, status: "waiting", summary: "Hermes asks: Update Daedalus on WINAI5", ...o });
+  assert.equal(doorCard([c()], t, t + 60_000)?.id, "c1");
+  assert.equal(doorCard([c({ createdAt: t - 1 })], t, t + 60_000), null, "made before the message");
+  assert.equal(doorCard([c({ summary: "Claude asks: Update Daedalus" })], t, t + 60_000), null, "someone else's card");
+  assert.equal(doorCard([c({ summary: "Update Daedalus (Hermes asks: no)" })], t, t + 60_000), null, "only at the start");
+  assert.equal(doorCard([c({ status: "done" })], t, t + 60_000), null, "already answered");
+  assert.equal(doorCard([c({ expiresAt: t + 30_000 })], t, t + 60_000), null, "run out");
+  assert.equal(doorCard([c(), c({ id: "c2", createdAt: t + 9_000 })], t, t + 60_000)?.id, "c2", "the newest");
+  assert.equal(doorCard([], t, t), null);
 });
 
 console.log(`${n} tests passed`);

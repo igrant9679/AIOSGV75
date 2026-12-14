@@ -66,7 +66,8 @@ t("a real .docx: Mission Control's own changes document", () => {
   const text = docxText(buf);
   assert.match(text, /^# Mission Control: what changed this week/m, "title becomes a heading");
   assert.match(text, /^# Waiting on you$/m);
-  const w = extractWaiting(text);
+  // 60 is what the app reads (lib/githubReport.ts); the default 25 cut the last open rows off once the table had 26
+  const w = extractWaiting(text, 60);
   assert.ok(w.length >= 8, `found ${w.length} waiting items`);
   // a row that is still open (done rows are skipped on purpose; "Update the other five machines" became done in 1.5)
   assert.ok(w.some((x) => /Next build to choose|Gemini CLI|First real Mac install/.test(x.text)), "a known open row of the table is among the items");
