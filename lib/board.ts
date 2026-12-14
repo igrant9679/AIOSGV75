@@ -13,6 +13,7 @@ import fsp from "fs/promises";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { stuckForOwner } from "./hubFollowRules";
+import { isSelfTestJob } from "./selfTestRules";
 
 type Any = any;
 
@@ -118,6 +119,17 @@ export async function buildBoard(): Promise<Board> {
     const { gapText } = await import("./masterWatchRules");
     const t = gapText(gap);
     items.push({ id: `fleet:no-master:${gap.since}`, kind: "fleet", kindLabel: "Fleet", title: t.title, detail: t.body, state: "waiting", href: "/fleet", at: gap.since || undefined });
+  }
+
+  // rule 167: the day's self-test failed (the owner was told once; it stays here until the next run passes or it is dismissed)
+  try {
+    const { readSelfTest } = await import("./selfTest");
+    const { failureNote } = await import("./selfTestRules");
+    const last = readSelfTest().last;
+    const note = last ? failureNote(last) : null;
+    if (last && note) items.push({ id: `fleet:selftest:${last.id}`, kind: "fleet", kindLabel: "Self-test", title: note.title, detail: note.body.replace(/\n/g, " · "), state: "failed", href: "/selftest", at: last.finishedAt ?? last.startedAt });
+  } catch {
+    /* no vault: nothing to say */
   }
 
   // rule 100: a watched machine went quiet and hasn't come back
@@ -236,6 +248,7 @@ export async function buildBoard(): Promise<Board> {
     const folderGone = (j: Any) => j.mode === "check" && j.host === os.hostname() && typeof j.cwd === "string" && j.cwd.length > 3 && !fs.existsSync(j.cwd);
     for (const j of jobs) {
       if (["stop", "thread", "import", "export", "permission"].includes(j.mode)) continue;
+      if (isSelfTestJob(j)) continue; // rule 167: the daily self-test's own small tasks; a failed test is one item of its own
       const age = Date.now() - (j.finishedAt ?? j.createdAt ?? 0);
       const state: BoardState | null = ["queued", "sent", "waiting"].includes(j.status) ? "pending" : j.status === "running" ? "running" : j.status === "done" ? (age < DAY ? "done" : null) : j.status === "error" || j.status === "expired" ? (age < DAY && !/^(stopped|cancelled)\b/i.test(String(j.error ?? "")) ? "failed" : null) : null;
       if (!state || workJobIds.has(j.id)) continue;

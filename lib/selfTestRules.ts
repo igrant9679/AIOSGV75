@@ -1,0 +1,398 @@
+/**
+ * The daily self-test (rule 167): the pure part. Once a day the master proves the four things Daedalus is for:
+ * orchestration, shared memory, context, reporting. This file decides when a run is due and what each part's
+ * evidence means; lib/selfTest.ts gathers the evidence. Client-safe: imports nothing.
+ * Tests: scripts/test-self-test.mjs.
+ */
+
+export type PartId = "orchestration" | "memory" | "context" | "reporting";
+
+export const PARTS: { id: PartId; title: string; what: string }[] = [
+  { id: "orchestration", title: "Orchestration", what: "A small answer-only task goes to every machine that is on, and each one answers." },
+  { id: "memory", title: "Shared memory", what: "A note written on the master today can be read back on every other machine." },
+  { id: "context", title: "Context", what: "An earlier session's notes are found on every machine, as a new session there would be told them." },
+  { id: "reporting", title: "Reporting", what: "The fleet report has fresh figures from every machine that is on, and each keeps its session record." },
+];
+
+/** how long each part may take before a machine that hasn't answered counts as failed */
+export const ORCH_MS = 12 * 60_000;
+export const MEMORY_MS = 20 * 60_000;
+export const CONTEXT_MS = 6 * 60_000;
+/** a run nobody finished (the master changed, the server stopped) is closed after this */
+export const RUN_MAX_MS = 45 * 60_000;
+/** a machine's shared report older than this is not "fresh" */
+export const REPORT_FRESH_MS = 45 * 60_000;
+export const HISTORY_KEEP = 30;
+
+export interface MachineLine {
+  host: string;
+  label: string;
+  /** true passed, false failed, null not judged (and why) */
+  ok: boolean | null;
+  detail: string;
+  secs?: number;
+}
+
+export interface PartResult {
+  id: PartId;
+  state: "running" | "ok" | "failed" | "skipped";
+  detail: string;
+  machines: MachineLine[];
+  finishedAt?: number;
+}
+
+export interface SelfTestRun {
+  id: string;
+  startedAt: number;
+  finishedAt?: number;
+  /** the machine that ran it (the master then) */
+  by: string;
+  byLabel: string;
+  asked: "daily" | "owner";
+  /** the word each machine must answer with and that the marker note holds */
+  nonce: string;
+  /** the machines that were on when it started */
+  expected: { host: string; label: string }[];
+  /** orchestration: the fan-out's group id, and machines it could not be sent to */
+  group?: string;
+  notSent?: { host: string; why: string }[];
+  /** context: the folder asked about and the session titles one of which must come back */
+  probe?: { folder: string; titles: string[]; from: string };
+  parts: PartResult[];
+  /** when the owner was told it failed */
+  toldAt?: number;
+}
+
+export interface SelfTestSettings {
+  on: boolean;
+  /** local hour of the day it runs (0-23) */
+  hour: number;
+}
+
+export interface SelfTestFile {
+  settings: SelfTestSettings;
+  current?: SelfTestRun;
+  last?: SelfTestRun;
+  history: { id: string; at: number; ok: boolean; failed: PartId[] }[];
+  /** the owner pressed Run it now */
+  asked?: { at: number; by: string };
+}
+
+export const DEFAULT_SETTINGS: SelfTestSettings = { on: true, hour: 6 };
+
+export function cleanSettings(v: unknown): SelfTestSettings {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const hour = Number(o.hour);
+  return { on: o.on !== false, hour: Number.isInteger(hour) && hour >= 0 && hour <= 23 ? hour : DEFAULT_SETTINGS.hour };
+}
+
+const HOST_RE = /^[\w.-]{1,64}$/;
+const txt = (v: unknown, max: number) => String(v ?? "").replace(/[\u0000-\u0008\u000b-\u001f]/g, " ").slice(0, max);
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+
+function cleanLine(v: unknown): MachineLine | null {
+  const o = (v ?? {}) as Record<string, unknown>;
+  if (typeof o.host !== "string" || !HOST_RE.test(o.host)) return null;
+  return { host: o.host, label: txt(o.label || o.host, 80), ok: o.ok === true ? true : o.ok === false ? false : null, detail: txt(o.detail, 400), ...(num(o.secs) !== undefined ? { secs: num(o.secs) } : {}) };
+}
+
+function cleanPart(v: unknown): PartResult | null {
+  const o = (v ?? {}) as Record<string, unknown>;
+  const def = PARTS.find((p) => p.id === o.id);
+  if (!def) return null;
+  const state = ["running", "ok", "failed", "skipped"].includes(String(o.state)) ? (o.state as PartResult["state"]) : "running";
+  const machines = (Array.isArray(o.machines) ? o.machines : []).map(cleanLine).filter((m): m is MachineLine => !!m).slice(0, 64);
+  return { id: def.id, state, detail: txt(o.detail, 600), machines, ...(num(o.finishedAt) !== undefined ? { finishedAt: num(o.finishedAt) } : {}) };
+}
+
+function cleanRun(v: unknown): SelfTestRun | undefined {
+  const o = (v ?? {}) as Record<string, unknown>;
+  if (typeof o.id !== "string" || !/^st-[\w-]{4,40}$/.test(o.id) || num(o.startedAt) === undefined) return undefined;
+  const parts = (Array.isArray(o.parts) ? o.parts : []).map(cleanPart).filter((p): p is PartResult => !!p);
+  const expected = (Array.isArray(o.expected) ? o.expected : [])
+    .map((e) => (e && typeof e === "object" && HOST_RE.test(String((e as { host?: unknown }).host ?? "")) ? { host: String((e as { host: string }).host), label: txt((e as { label?: unknown }).label || (e as { host: string }).host, 80) } : null))
+    .filter((e): e is { host: string; label: string } => !!e)
+    .slice(0, 64);
+  const probe = o.probe && typeof o.probe === "object" ? (o.probe as Record<string, unknown>) : null;
+  const notSent = (Array.isArray(o.notSent) ? o.notSent : [])
+    .map((e) => (e && typeof e === "object" && HOST_RE.test(String((e as { host?: unknown }).host ?? "")) ? { host: String((e as { host: string }).host), why: txt((e as { why?: unknown }).why, 300) } : null))
+    .filter((e): e is { host: string; why: string } => !!e);
+  return {
+    id: o.id,
+    startedAt: num(o.startedAt)!,
+    ...(num(o.finishedAt) !== undefined ? { finishedAt: num(o.finishedAt) } : {}),
+    by: HOST_RE.test(String(o.by ?? "")) ? String(o.by) : "unknown",
+    byLabel: txt(o.byLabel || o.by, 80),
+    asked: o.asked === "owner" ? "owner" : "daily",
+    nonce: /^[A-Z0-9-]{6,24}$/.test(String(o.nonce ?? "")) ? String(o.nonce) : "UNKNOWN",
+    expected,
+    ...(typeof o.group === "string" && /^[\w-]{1,40}$/.test(o.group) ? { group: o.group } : {}),
+    ...(notSent.length ? { notSent } : {}),
+    ...(probe && typeof probe.folder === "string" ? { probe: { folder: txt(probe.folder, 300), titles: (Array.isArray(probe.titles) ? probe.titles : []).map((t) => txt(t, 120)).slice(0, 8), from: txt(probe.from, 80) } } : {}),
+    parts,
+    ...(num(o.toldAt) !== undefined ? { toldAt: num(o.toldAt) } : {}),
+  };
+}
+
+/** The vault file is written by one machine and read by all: nothing in it is trusted as it arrives. */
+export function cleanFile(v: unknown): SelfTestFile {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const history = (Array.isArray(o.history) ? o.history : [])
+    .map((h) => {
+      const x = (h ?? {}) as Record<string, unknown>;
+      if (typeof x.id !== "string" || num(x.at) === undefined) return null;
+      return { id: txt(x.id, 44), at: num(x.at)!, ok: x.ok === true, failed: (Array.isArray(x.failed) ? x.failed : []).filter((f): f is PartId => PARTS.some((p) => p.id === f)) };
+    })
+    .filter((h): h is SelfTestFile["history"][number] => !!h)
+    .slice(-HISTORY_KEEP);
+  const a = o.asked && typeof o.asked === "object" ? (o.asked as Record<string, unknown>) : null;
+  return {
+    settings: cleanSettings(o.settings),
+    ...(cleanRun(o.current) ? { current: cleanRun(o.current) } : {}),
+    ...(cleanRun(o.last) ? { last: cleanRun(o.last) } : {}),
+    history,
+    ...(a && num(a.at) !== undefined ? { asked: { at: num(a.at)!, by: txt(a.by, 80) } } : {}),
+  };
+}
+
+const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+
+/**
+ * Is the day's run due? After the set hour and within six hours of it (a master that was off all morning doesn't run
+ * it at dinner time), and only when no run started today. `lastStartedAt` is the newest run's start, finished or not.
+ */
+export function dueDaily(now: Date, s: SelfTestSettings, lastStartedAt: number | undefined): boolean {
+  if (!s.on) return false;
+  const h = now.getHours();
+  if (h < s.hour || h >= s.hour + 6) return false;
+  return !(lastStartedAt && sameDay(new Date(lastStartedAt), now));
+}
+
+/** The owner's Run it now counts for 30 minutes (a master that was off when it was pressed doesn't run it hours later). */
+export function askedNow(asked: SelfTestFile["asked"], now: number, lastStartedAt: number | undefined): boolean {
+  return !!asked && now - asked.at < 30 * 60_000 && !(lastStartedAt && lastStartedAt >= asked.at);
+}
+
+const settle = (id: PartId, machines: MachineLine[], now: number, waiting: boolean, okText: string): PartResult => {
+  const failed = machines.filter((m) => m.ok === false);
+  const passed = machines.filter((m) => m.ok === true);
+  if (waiting) return { id, state: "running", detail: `${passed.length} of ${machines.length} so far.`, machines };
+  if (failed.length) return { id, state: "failed", detail: `${failed.length} of ${machines.length} failed: ${failed.map((m) => m.label).join(", ")}.`, machines, finishedAt: now };
+  if (!passed.length) return { id, state: "skipped", detail: "No machine could be judged this time.", machines, finishedAt: now };
+  const unjudged = machines.length - passed.length;
+  return { id, state: "ok", detail: `${okText}${unjudged ? ` (${unjudged} not judged this time.)` : ""}`, machines, finishedAt: now };
+};
+
+export interface OrchJob {
+  host: string;
+  status: string;
+  reply?: string;
+  error?: string;
+  createdAt?: number;
+  finishedAt?: number;
+}
+
+/** a machine that is on but can't take work right now is not a failure of orchestration */
+const BUSY_RE = /memory|busy|paused|limit|another task/i;
+
+/**
+ * Orchestration: every expected machine got the task and answered with the day's word. A machine the task could not
+ * be sent to fails with the reason, unless the reason is that it is busy or short of memory just now (not judged).
+ */
+export function judgeOrchestration(run: Pick<SelfTestRun, "expected" | "nonce" | "startedAt" | "notSent">, jobs: OrchJob[], now: number): PartResult {
+  const over = now - run.startedAt > ORCH_MS;
+  let waiting = false;
+  const machines = run.expected.map((m): MachineLine => {
+    const j = jobs.find((x) => x.host === m.host);
+    if (!j) {
+      const why = run.notSent?.find((x) => x.host === m.host)?.why;
+      if (why) return { ...m, ok: BUSY_RE.test(why) ? null : false, detail: `Not sent: ${why}` };
+      return { ...m, ok: false, detail: "The task was never sent to it." };
+    }
+    const secs = j.finishedAt && j.createdAt ? Math.round((j.finishedAt - j.createdAt) / 1000) : undefined;
+    if (j.status === "done") {
+      const ok = String(j.reply ?? "").includes(run.nonce);
+      return { ...m, ok, detail: ok ? `Answered${secs !== undefined ? ` in ${secs} s` : ""}.` : `Answered, but not with the day's word: "${txt(j.reply, 120)}"`, secs };
+    }
+    if (j.status === "error" || j.status === "expired") return { ...m, ok: false, detail: `Failed: ${txt(j.error || "no answer came back", 240)}`, secs };
+    if (over) return { ...m, ok: false, detail: `No answer in ${Math.round(ORCH_MS / 60_000)} minutes (it was ${j.status}).` };
+    waiting = true;
+    return { ...m, ok: null, detail: `Waiting (${j.status}).` };
+  });
+  const answered = machines.filter((m) => m.ok).length;
+  return settle("orchestration", machines, now, waiting, answered === 1 ? "The one machine that is on answered." : `All ${answered} answered.`);
+}
+
+export interface MemoryRead {
+  /** the marker note as that machine read it holds today's word */
+  found: boolean;
+  /** why it could not be read */
+  error?: string;
+  /** when it was first read back */
+  at?: number;
+}
+
+/** Shared memory: the note the master wrote is read back on every other machine (carried there by the vault's sync). */
+export function judgeMemory(run: Pick<SelfTestRun, "expected" | "startedAt" | "by">, reads: Record<string, MemoryRead>, wrote: { ok: boolean; error?: string }, now: number): PartResult {
+  if (!wrote.ok) return { id: "memory", state: "failed", detail: `The note could not be written: ${txt(wrote.error, 200)}`, machines: [], finishedAt: now };
+  const over = now - run.startedAt > MEMORY_MS;
+  let waiting = false;
+  const machines = run.expected.map((m): MachineLine => {
+    if (m.host === run.by) return { ...m, ok: true, detail: "Wrote the note." };
+    const r = reads[m.host];
+    if (r?.found) return { ...m, ok: true, detail: `Read it back${r.at ? ` after ${Math.max(1, Math.round((r.at - run.startedAt) / 60_000))} min` : ""}.`, secs: r.at ? Math.round((r.at - run.startedAt) / 1000) : undefined };
+    if (over) return { ...m, ok: false, detail: r?.error ? `Could not be asked: ${txt(r.error, 200)}` : `Today's note had not arrived there after ${Math.round(MEMORY_MS / 60_000)} minutes (its OneDrive may have stopped).` };
+    waiting = true;
+    return { ...m, ok: null, detail: r?.error ? `Not yet (${txt(r.error, 120)}).` : "Not there yet." };
+  });
+  if (machines.length === 1) return { id: "memory", state: "skipped", detail: "Only one machine is on, so there is nowhere else to read it back.", machines, finishedAt: now };
+  return settle("memory", machines, now, waiting, "Read back on every other machine.");
+}
+
+export interface ContextRead {
+  text?: string | null;
+  sessions?: number;
+  why?: string;
+  error?: string;
+}
+
+/** the first words of a title as buildContext prints it (one line), enough to recognise it */
+export const titleKey = (t: string) => t.replace(/\s+/g, " ").trim().slice(0, 40);
+
+/**
+ * Context: asked what a new session in the probe's folder would be told, each machine answers with text that names
+ * one of the sessions the master knows were noted there.
+ */
+export function judgeContext(run: Pick<SelfTestRun, "expected" | "startedAt" | "probe">, reads: Record<string, ContextRead>, now: number, off?: string): PartResult {
+  if (off) return { id: "context", state: "skipped", detail: off, machines: [], finishedAt: now };
+  if (!run.probe) return { id: "context", state: "skipped", detail: "No session with notes in a project folder yet, so there is nothing to look for.", machines: [], finishedAt: now };
+  const keys = run.probe.titles.map(titleKey).filter((k) => k.length >= 6);
+  const over = now - run.startedAt > CONTEXT_MS;
+  let waiting = false;
+  const machines = run.expected.map((m): MachineLine => {
+    const r = reads[m.host];
+    const text = String(r?.text ?? "");
+    if (text && keys.some((k) => text.includes(k))) return { ...m, ok: true, detail: `Found it: ${r?.sessions ?? "?"} earlier session${r?.sessions === 1 ? "" : "s"} offered.` };
+    if (over) {
+      if (r?.error) return { ...m, ok: false, detail: `Could not be asked: ${txt(r.error, 200)}` };
+      if (r?.why) return { ...m, ok: false, detail: `Nothing offered: ${txt(r.why, 200)}` };
+      return { ...m, ok: false, detail: text ? "It offered earlier work, but not the session looked for." : "It offered nothing for that folder." };
+    }
+    waiting = true;
+    return { ...m, ok: null, detail: "Not yet." };
+  });
+  return settle("context", machines, now, waiting, `Every machine found the earlier work in ${run.probe.folder.split(/[\\/]/).pop()}.`);
+}
+
+export interface ReportRead {
+  /** its shared report (summary) was published at, or "lan" when it answered directly just now */
+  publishedAt?: number;
+  direct?: boolean;
+  /** it keeps a session record in the vault */
+  record?: boolean;
+}
+
+/** Reporting: the fleet report has a fresh summary from every machine that is on, and each keeps its session record. */
+export function judgeReporting(run: Pick<SelfTestRun, "expected" | "by">, reads: Record<string, ReportRead>, now: number): PartResult {
+  const machines = run.expected.map((m): MachineLine => {
+    const r = reads[m.host];
+    if (!r) return { ...m, ok: false, detail: "It is on, but the fleet report has nothing from it." };
+    const age = r.publishedAt ? now - r.publishedAt : undefined;
+    const fresh = m.host === run.by || r.direct === true || (age !== undefined && age < REPORT_FRESH_MS);
+    if (!fresh) return { ...m, ok: false, detail: age === undefined ? "Its figures in the fleet report have no time on them." : `Its figures in the fleet report are ${Math.round(age / 60_000)} minutes old.` };
+    if (!r.record) return { ...m, ok: false, detail: "Fresh figures, but it keeps no session record in the vault." };
+    return { ...m, ok: true, detail: "Fresh figures and a session record." };
+  });
+  return settle("reporting", machines, now, false, machines.length === 1 ? "The one machine that is on is in the report." : `All ${machines.length} machines are in the report.`);
+}
+
+export const runDone = (run: SelfTestRun): boolean => run.parts.length === PARTS.length && run.parts.every((p) => p.state !== "running");
+export const failedParts = (run: SelfTestRun): PartId[] => run.parts.filter((p) => p.state === "failed").map((p) => p.id);
+
+/** A run nobody finished: every part still running is closed as failed, saying so. */
+export function closeStale(run: SelfTestRun, now: number, why: string): SelfTestRun {
+  const have = new Map(run.parts.map((p) => [p.id, p]));
+  const parts = PARTS.map((d): PartResult => {
+    const p = have.get(d.id);
+    return p && p.state !== "running" ? p : { id: d.id, state: "failed", detail: why, machines: p?.machines ?? [], finishedAt: now };
+  });
+  return { ...run, parts, finishedAt: now };
+}
+
+/** What the owner is told when a run fails: which of the four, and the first reason for each. */
+export function failureNote(run: SelfTestRun): { title: string; body: string } | null {
+  const bad = run.parts.filter((p) => p.state === "failed");
+  if (!bad.length) return null;
+  const name = (id: PartId) => PARTS.find((p) => p.id === id)?.title ?? id;
+  const lines = bad.map((p) => {
+    const first = p.machines.find((m) => m.ok === false);
+    return `${name(p.id)}: ${first ? `${first.label}: ${first.detail}` : p.detail}${p.machines.filter((m) => m.ok === false).length > 1 ? ` (+${p.machines.filter((m) => m.ok === false).length - 1} more)` : ""}`;
+  });
+  return { title: `Daedalus self-test: ${bad.length} of ${PARTS.length} failed`, body: lines.join("\n").slice(0, 900) };
+}
+
+export function historyAdd(history: SelfTestFile["history"], run: SelfTestRun): SelfTestFile["history"] {
+  const failed = failedParts(run);
+  return [...history.filter((h) => h.id !== run.id), { id: run.id, at: run.startedAt, ok: !failed.length, failed }].slice(-HISTORY_KEEP);
+}
+
+/** One line for Health and the Fleet page. */
+export function summaryLine(f: SelfTestFile, now: number): { level: "ok" | "info" | "warn"; text: string } {
+  if (!f.settings.on) return { level: "info", text: "Switched off." };
+  const r = f.last;
+  if (!r) return { level: "info", text: f.current ? "The first run is under way." : `Not run yet. It runs each day after ${String(f.settings.hour).padStart(2, "0")}:00 on the master.` };
+  const failed = failedParts(r);
+  const when = new Date(r.startedAt).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" });
+  const old = now - r.startedAt > 36 * 3600e3;
+  if (failed.length) return { level: "warn", text: `${failed.length} of ${PARTS.length} failed on ${when}: ${failed.map((id) => PARTS.find((p) => p.id === id)?.title ?? id).join(", ")}.` };
+  if (old) return { level: "warn", text: `It last ran ${Math.round((now - r.startedAt) / 3600e3)} hours ago (${when}) and passed; it should run every day.` };
+  const skipped = r.parts.filter((p) => p.state === "skipped").length;
+  return { level: "ok", text: `All ${PARTS.length - skipped} passed on ${when}${skipped ? ` (${skipped} not judged)` : ""}.` };
+}
+
+/** How the orchestration task's prompt starts: what marks a job or session as the self-test's own on any machine. */
+export const SELFTEST_PREFIX = "Daedalus daily self-test.";
+
+/** The self-test's own small jobs are upkeep: kept off the Board, out of Flow's default view and out of session notes. */
+export const isSelfTestJob = (j: { origin?: string; prompt?: string } | null | undefined): boolean => !!j && (j.origin === "selftest" || String(j.prompt ?? "").startsWith(SELFTEST_PREFIX));
+
+export interface ProbeRow {
+  id: string;
+  title: string;
+  project: string;
+  folder?: string;
+  updatedAt: number;
+  origin?: string;
+  viaJob?: string;
+  /** when its note was written, and the note's summary */
+  noteAt?: number;
+  summary?: string;
+  machine: string;
+}
+
+/** a folder that can travel in a query and stands for one project: plain characters, deeper than a home folder */
+export function probeFolderOk(folder: string | undefined): folder is string {
+  if (!folder || folder.length > 200) return false;
+  if (!/^[A-Za-z]:\\[\w .\\-]+$/.test(folder) && !/^\/[\w .\/-]+$/.test(folder)) return false;
+  if (folder.includes("..")) return false;
+  const parts = folder.split(/[\\/]/).filter(Boolean);
+  const last = (parts[parts.length - 1] ?? "").toLowerCase();
+  if (["documents", "desktop", "downloads", "onedrive", "temp", "tmp"].includes(last)) return false;
+  // C:\Users\<name>\<project…> and /home/<name>/<project…> (or /Users/<name>/…): something below the home folder
+  const drive = /^[A-Za-z]:$/.test(parts[0] ?? "");
+  const rest = drive ? parts.slice(1) : parts;
+  if (/^(users|home)$/i.test(rest[0] ?? "")) return rest.length >= 3;
+  // anywhere else (D:\Work\site): at least one folder below the drive or the root
+  return rest.length >= (drive ? 1 : 2);
+}
+
+/**
+ * The folder the context part asks about: where the most recent session with notes was, among sessions that are the
+ * owner's own (rule 139 leaves background runs out), noted at least two hours ago (so the note has had time to reach
+ * every machine) and active in the last 90 days.
+ */
+export function pickProbeFolder(rows: ProbeRow[], now: number): { folder: string; from: string } | null {
+  const ok = rows.filter((r) => r.summary && r.noteAt && now - r.noteAt > 2 * 3600e3 && now - r.updatedAt < 90 * 24 * 3600e3 && (r.origin !== "background" || !!r.viaJob) && probeFolderOk(r.folder));
+  const best = ok.sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  return best ? { folder: best.folder!, from: best.machine } : null;
+}

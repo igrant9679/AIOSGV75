@@ -136,6 +136,8 @@ export function startScheduler(): void {
   // Wake-on-LAN (rule 94): this machine's network cards and wake settings every 6 hours, everyone's remembered
   // rule 95: tell the owner when nothing has been master for 10 minutes (one machine speaks), and when one is back
   setInterval(() => void import("./masterWatch").then((m) => m.masterWatchTick()).catch((e: Error) => console.error(`[mission-control] master watch: ${e.message}`)), 60_000);
+  // rule 167: the daily self-test of orchestration, shared memory, context and reporting (the master only)
+  setInterval(() => void import("./selfTest").then((m) => m.selfTestTick()).catch((e: Error) => console.error(`[mission-control] self-test: ${e.message}`)), 30_000);
   setInterval(() => void import("./masterWatch").then((m) => m.pruneSlots()).catch(() => {}), 24 * 60 * 60_000);
   // rule 100: a watched machine (master, backup, or struggling when last heard) silent 15 minutes: tell the owner
   setInterval(() => void import("./quietWatch").then((m) => m.quietWatchTick()).catch((e: Error) => console.error(`[mission-control] quiet watch: ${e.message}`)), 60_000);

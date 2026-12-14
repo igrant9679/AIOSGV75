@@ -20,6 +20,7 @@ import BridgePanel from "./BridgePanel";
 import VersionsPanel from "./VersionsPanel";
 import WindowWatchPanel from "./WindowWatchPanel";
 import WakePanel from "./WakePanel";
+import SelfTestPanel from "./SelfTestPanel";
 import SetupPanel from "./SetupPanel";
 import AccountsPanel from "./AccountsPanel";
 import RemoteLogPanel from "./RemoteLogPanel";
@@ -213,6 +214,7 @@ export default function FleetSection() {
         </Panel>
       )}
 
+      <SelfTestPanel />
       <TalosPanel />
       <AccountsPanel hub={hub} labelOf={labelOf} />
       <VersionsPanel />

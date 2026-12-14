@@ -131,7 +131,7 @@ export async function askFrontDoor(text: string, o: { channel: string; waitMs?: 
         return { ok: false, why: String(cur.error ?? "Hermes finished without an answer.") };
       }
     }
-    return { ok: false, why: `${by} hasn't answered in ${Math.round(waitMs / 60_000)} minutes (its run carries on; Flow shows it).` };
+    return { ok: false, why: `${by} hasn't answered in ${waitMs < 120_000 ? `${Math.round(waitMs / 1000)} seconds` : `${Math.round(waitMs / 60_000)} minutes`} (its run carries on; Flow shows it).` };
   } catch (e) {
     return { ok: false, why: (e as Error).message };
   }

@@ -30,6 +30,7 @@ import {
 } from "./sessionIndexRules";
 import type { SessionSummary } from "./sessions";
 import { claudeTranscript } from "./sessionTools";
+import { isSelfTestJob } from "./selfTestRules";
 
 /**
  * The fleet's session record and session notes (rule 66; pure parts in lib/sessionIndexRules.ts).
@@ -206,6 +207,7 @@ export function publishIndex(local: SessionSummary[], label: string, complete: b
       const { listJobs } = await import("./sessionActions");
       for (const j of await listJobs()) {
         if (j.mode !== "new" && j.mode !== "reply") continue;
+        if (isSelfTestJob(j)) continue; // the daily self-test's own run (rule 167): Daedalus's, not the owner's work
         const title = (j.outputsTitle || j.title || j.prompt.split("\n")[0] || "a job").replace(/\s+/g, " ").slice(0, 80);
         for (const k of [j.resultKey, j.liveKey, j.mode === "reply" ? j.key : undefined]) if (k && !viaJob.has(k)) viaJob.set(k, title);
       }

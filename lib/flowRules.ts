@@ -175,6 +175,9 @@ export function dur(ms: number): string {
   return `${h} h${m % 60 ? ` ${m % 60} min` : ""}`;
 }
 
+/** The daily self-test's own tasks (rule 167; the same test as isSelfTestJob in lib/selfTestRules.ts: this file imports nothing). */
+const selfTestJob = (j: FlowJob): boolean => j.origin === "selftest" || String(j.prompt ?? "").startsWith("Daedalus daily self-test.");
+
 /** Where a request was asked. */
 export function sourceOf(j?: FlowJob, t?: FlowTask): string {
   if (t?.source?.kind === "levelup") return "LevelUp hand-off";
@@ -321,7 +324,7 @@ export function toRequest(j: FlowJob | undefined, t: FlowTask | undefined, live:
     why,
     needsYou: needsYou || undefined,
     stopped: stopped || undefined,
-    upkeep: j && (j.mode === "update" || j.mode === "setup" || j.mode === "check") ? true : undefined,
+    upkeep: j && (j.mode === "update" || j.mode === "setup" || j.mode === "check" || selfTestJob(j)) ? true : undefined,
     liveStep,
     steps,
     result: resText || error || sessionKey ? { text: neverRan ? undefined : resText, error, sessionKey } : undefined,

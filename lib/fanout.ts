@@ -21,6 +21,10 @@ export interface FanoutInput {
   model?: string;
   origin?: string;
   collect?: boolean;
+  /** each machine's job starts without the owner's MCP servers and never falls back (the daily self-test, rule 167) */
+  isolated?: boolean;
+  /** what Flow calls the request, when not the prompt's first words */
+  title?: string;
 }
 
 export interface FanoutResult {
@@ -50,7 +54,7 @@ export async function startFanout(input: FanoutInput): Promise<FanoutResult> {
     for (const c of ok.splice(FANOUT_MAX)) skipped.push({ host: c.host, label: c.label, why: `more than ${FANOUT_MAX} machines at once` });
   }
   const group = newGroupId();
-  const title = prompt.replace(/\s+/g, " ").slice(0, 100);
+  const title = (input.title || prompt).replace(/\s+/g, " ").slice(0, 100);
   const started: FanoutResult["started"] = [];
   for (const c of ok) {
     try {
@@ -65,6 +69,7 @@ export async function startFanout(input: FanoutInput): Promise<FanoutResult> {
         model: input.model,
         origin: input.origin,
         collect: input.collect,
+        isolated: input.isolated,
         group,
         groupSize: ok.length,
         groupTitle: title,

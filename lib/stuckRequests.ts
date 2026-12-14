@@ -8,6 +8,7 @@
  */
 import os from "os";
 import { cleanStuck, stallWhy, stuckForOwner, type StuckRequest } from "./hubFollowRules";
+import { isSelfTestJob } from "./selfTestRules";
 
 export type { StuckRequest };
 
@@ -21,7 +22,7 @@ export async function stuckLocal(now = Date.now()): Promise<StuckRequest[]> {
   const cfg = await readConfig().catch(() => null);
   const label = cfg?.label || me();
   return (await listJobs())
-    .filter((j) => stuckForOwner(j, now))
+    .filter((j) => stuckForOwner(j, now) && !isSelfTestJob(j)) // the daily self-test reports its own unanswered tasks (rule 167)
     .slice(0, 20)
     .map((j) => ({
       id: j.id,

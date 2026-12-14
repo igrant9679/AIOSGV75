@@ -2582,6 +2582,39 @@ pm: it works in Claude Code's
     due stays due and runs on the first tick of the new server, a few minutes late. Never longer than
     UPDATE_HOLD_MS (45 min) from the update's start, and not at all once the script's process is gone: a hung
     update must not hold the day's schedules. A new duty that claims a slot before it runs must check it too.
+167. **Once a day Daedalus proves the four things it is for, and says so only when one fails.** Re-architecture stage 4
+    (the owner, 2026-12-13: "I really thought this tool could be used for Orchestration and for Shared Memory,
+    Context and Centralized management and reporting"). The master's `selfTestTick` (lib/selfTest.ts, scheduler
+    instance, every 30 s; pure rules lib/selfTestRules.ts, scripts/test-self-test.mjs) runs one test a day after the
+    set hour (06:00 by default, within six hours of it, not in a server's first five minutes), held by the fleet
+    pause (rule 32) and by this machine's update (rule 166). On every machine that is on:
+    - ORCHESTRATION: an ordinary fan-out (rule 73) of one tiny answer-only Claude task each (`isolated`, so no MCP
+      servers: rule 28; Haiku), which must come back with the day's word. A machine it could not be sent to fails
+      with the reason, unless the reason is that it is busy or short of memory just then (not judged). 12 minutes.
+    - SHARED MEMORY: the master writes the note Agentic OS/Self-test/Marker.md with the day's word, and every other
+      machine's own Daedalus must read it back (GET /api/vault/notes through the peer read door). It waits up to
+      20 minutes because OneDrive carries it; a machine whose OneDrive stopped fails here, which is the point.
+    - CONTEXT: every machine is asked what a new session in a known project folder would be told (rule 139's
+      GET /api/hub/session-context), and its answer must name one of the sessions the master knows were noted
+      there. The folder is the most recent noted session's (`pickProbeFolder`: the owner's own sessions, noted
+      over two hours ago so the note has travelled, a plain path below a home folder). Nothing noted yet, or the
+      owner switched session-start memory off = not judged.
+    - REPORTING: the fleet's shared summaries hold fresh figures (under 45 minutes old, or answered directly) from
+      every machine that is on, and each keeps its session record (rule 66).
+    The state is ONE vault file (Cluster/self-test.json: settings, the run under way, the last run, 30 days of
+    pass/fail), cleaned on every read (`cleanFile`), so every machine and the web front show the same page; only the
+    machine that started a run moves it on, and a run nobody finished in 45 minutes is closed as failed, never left
+    "running". A failed DAILY run tells the owner once (phone + Telegram, `failureNote`: which part, which machine,
+    why); a pass says nothing; a run the owner asked for (POST /api/selftest run, from any machine: the master takes
+    it) messages nobody, because they are looking at the page. Also: Health "Daily self-test" (warn at most: no
+    second alert), one Board item "Self-test" while the last run failed, one line on Fleet, the page /selftest (not
+    in the menu: opened from Fleet or search). The test's own tasks are upkeep (`isSelfTestJob`: origin
+    "selftest" on the sender, the prompt's first words on the machine that runs it, because origin doesn't
+    travel): off the Board, out of Flow's default view, never "not started" items, and their sessions are not
+    marked as the owner's work in the session record. `startFanout` takes `isolated` and `title` for it.
+    Port note found while trying it: 3101 is the LAN link's own port (lib/peer.ts), so a development server
+    goes on 3100, never 3101. And a development server still reads the live one: `callLocal` (lib/talos.ts)
+    and Work's home call 127.0.0.1:3000, so reads there show real data even with a scratch vault.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

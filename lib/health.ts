@@ -498,6 +498,15 @@ async function checkWatchdog(): Promise<HealthCheck> {
  * Can this machine be woken from Daedalus, and does it come back by itself after a power cut (rule 94)? From its own
  * records (lib/wake.ts). Never above "info": a laptop on Wi-Fi is normal, and the BIOS and sign-in are the owner's.
  */
+/** Rule 167: the day's self-test, as the vault file has it (the same answer on every machine). Never above warn: the test tells the owner itself. */
+async function checkSelfTest(): Promise<HealthCheck | null> {
+  const { readSelfTest } = await import("./selfTest");
+  const { summaryLine } = await import("./selfTestRules");
+  const f = readSelfTest();
+  const s = summaryLine(f, Date.now());
+  return { id: "self-test", label: "Daily self-test", level: s.level, detail: s.text, ...(s.level === "warn" ? { fix: "Open Fleet → Daily self-test to see which machine and why.", impact: "One of the four things Daedalus is for (sending work to every machine, shared memory, context, reporting) did not work on at least one machine." } : {}) };
+}
+
 async function checkWake(): Promise<HealthCheck | null> {
   if (process.platform !== "win32") return null;
   const { readWakeInfo, refreshWakeInfo } = await import("./wake");
@@ -1054,6 +1063,7 @@ export function runHealthChecks(opts: { fresh?: boolean } = {}): Promise<HealthR
       timed("claude-load", "Claude sessions", checkClaudeLoad),
       timed("web-front", "Web front", checkWebFront),
       timed("notify-reach", "Notifications reach you", checkNotifyReach),
+      timed("self-test", "Daily self-test", checkSelfTest),
     ]);
     const checks = results.flat().filter((c): c is HealthCheck => Boolean(c));
     checks.push(checkMemory());

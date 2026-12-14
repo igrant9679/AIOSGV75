@@ -614,6 +614,17 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     tips: ["Each warning is told once by phone and Telegram; on the 1st you get last month's total.", "Amounts in different currencies are added up separately."],
     guide: ["second-brain"],
   },
+  "/selftest": {
+    simple: "Once a day Daedalus tests itself, so you don't have to wonder whether it works.\n\nIt checks four things on every computer that is on: **a task reaches it and the answer comes back**, **a note written on one computer can be read on the others**, **a new session would be told about earlier work**, and **the fleet report has fresh numbers from it**.\n\nIf everything passes you hear nothing. If something fails you get one message on your phone and Telegram saying which computer and why.",
+    what: "The daily self-test: the four things Daedalus is for, proved on every machine that is on.",
+    useFor: ["Seeing whether today's test passed, and on which machine it didn't", "Running the test now after fixing something", "Changing the hour it runs, or switching it off"],
+    steps: [
+      { title: "Read it", items: ["The top line says whether the last run passed and when.", "Each of the four parts lists every machine with what it answered: green passed, red failed with the reason, amber not judged (for example a machine too busy to take a task).", "The squares at the bottom are the last 30 runs."] },
+      { title: "After a failure", items: ["Fix what the red line names (a signed-out Claude, a stopped OneDrive, a machine on an old version).", "Press **Run it now**. The master starts within a minute; a run takes 5 to 20 minutes because shared memory waits for OneDrive to carry the note."] },
+    ],
+    tips: ["Only the master runs it. If the master is off at the hour, the backup runs it once it has taken over.", "The test's own small tasks stay off the Board and out of Flow, so a pass is silent everywhere.", "It also shows as one line on Fleet and in Health."],
+    guide: ["fleet-control"],
+  },
   "/feedback": {
     what: "Community: MeYouSocial's queue and forums, read every 10 minutes by the agents' home, with each new post triaged.",
     useFor: ["Keeping the site's promises: a first reply within one business day, a decision within ten", "Building what a steward decided (Planned problems, Confirmed bugs) with one tap", "Spotting forum posts that are really bugs or requests, so you can point them to the queue"],
