@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "14 December 2026",
-  version: "4.84",
+  version: "4.85",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Qwen does the simple work, and Hermes chooses it (14 Dec)",
+    intro: "You asked whether Qwen 4 is used in the new set-up. It wasn't: Hermes answers with Gemini and the self-test uses Claude Haiku. You then said to keep Qwen on for low-complexity tasks and have Hermes select it.",
+    items: [
+      { name: "Hermes can hand a simple task to Qwen", date: "14 Dec", what: "Hermes has a new tool for low-complexity text work: summarise, rewrite, classify, pull fields out of a text, draft something short. It sends the task to the local model, checks what comes back, and tells you the local model did it. It costs nothing and uses none of your plan allowances. Anything that needs judgement, code, files or facts about your machines Hermes still does itself." },
+      { name: "The model a machine keeps loaded is the one that does this work", date: "14 Dec", what: "Legion7 is set to keep Qwen 4 loaded again. Until now Daedalus's small local tasks went to whichever local model was listed first on a machine, which on Legion7 was a different one, so it would have loaded a second model beside Qwen. Now **Keep it loaded** (Fleet → Setup → Local AI) is the one switch that says which model does the simple work on a machine, for Hermes, for project runs and as the last fallback." },
+      { name: "What the local model can't do", date: "14 Dec", what: "It gets only the text Hermes sends it: no tools, no files, no web, nothing about your machines, and it writes nothing to shared memory. One task at a time per machine. If no machine has the memory free to load its model, Hermes is told so and does the task itself." },
+      { name: "The trade you chose", date: "14 Dec", what: "Keeping a 37 GB model loaded on Legion7 means that when Legion7 builds an update, memory gets tight: Daedalus then unloads Qwen for the build and loads it again later. That is what the memory warning you saw was." },
+    ],
+  },
   {
     title: "A daily self-test of the four things you asked for (14 Dec, re-architecture stage 4)",
     intro: "You said Daedalus should be the place for orchestration, shared memory, context and central reporting, and that it felt unreliable. So now it checks those four things itself, every day, on every machine that is on. Built and tested on the branch, and released on 14 Dec when you asked for tomorrow's release to go out early.",
@@ -539,6 +549,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "14 Dec 2026", change: "4.85: Hermes hands low-complexity text tasks to the local model a machine keeps loaded (Qwen 4 on Legion7); Keep it loaded now decides which local model does simple work (rule 168). Stages 3 and 4 and the standby front door released the same day, at your request." },
   { date: "14 Dec 2026", change: "4.84: a daily self-test of orchestration, shared memory, context and reporting on every machine that is on; you are told only when one fails (rule 167; on the branch)." },
   { date: "14 Dec 2026", change: "4.83: Hermes answers the Hub through one front door, with the old answers as the fallback; Telegram can reach the same Hermes; a short menu with Show everything; replies to Hermes 1.0.3 sessions repaired (rule 165; on the branch)." },
   { date: "14 Dec 2026", change: "4.82: stage 2 released (one release a day). Scheduled work now waits while its machine's update builds, after an 08:00 briefing failed mid-update (rule 166; on the branch)." },

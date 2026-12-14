@@ -97,3 +97,20 @@ export async function localLoadRefusal(llm: { id: string; name: string; model: s
   const fit = await localModelFits({ id: llm.id, name: llm.name, model: llm.model, baseUrl: llm.baseUrl.replace(/\/+$/, "") });
   return fit.ok ? null : `${llm.name} wasn't started: ${fit.why}. Loading it could crash this PC; close something or pick another model.`;
 }
+
+/**
+ * Rule 168: which local model this machine uses for work nobody picked a model for (a run's routine task, a
+ * "local" job, the fallback's last step, what it lends to other machines). In order: the owner's pin in
+ * data/worker-models.json ("local": a model, or false = never), then the model this machine KEEPS LOADED
+ * (Fleet → Setup → Local AI, rule 96), then the first registered one. The kept-loaded model comes before the first
+ * registered one because it is the owner's stated choice there and it is already in memory: on Legion7 the first
+ * registered model was gpt-oss while qwen4 was the one kept loaded, so a local task would have loaded a second
+ * model beside it (2026-12-14).
+ */
+export async function localChoice(): Promise<false | string | undefined> {
+  const { readWorkerModelSettings } = await import("./nousModels");
+  const pinned = (await readWorkerModelSettings()).local;
+  if (pinned === false || typeof pinned === "string") return pinned;
+  const { modelMemorySummary } = await import("./modelMemory");
+  return modelMemorySummary().warm || undefined;
+}

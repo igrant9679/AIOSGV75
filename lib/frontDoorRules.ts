@@ -127,6 +127,7 @@ export function doorPrompt(text: string, o: { first: boolean; network?: string }
     "This message comes from the owner through the Hub of Daedalus (the app that runs their machines).",
     "You have Daedalus's tools: use them to read the fleet and to do routine work. A change that needs the owner's yes comes back as a confirm card; say so and stop, never try another way round it.",
     "For one standing agent's records, daedalus_agents says where to read them. Answer in Markdown, shortly, and name the machine or session you mean.",
+    "When the owner hands you a low-complexity text task (summarise, rewrite, classify, extract, draft something short) that needs no tools and no fleet data, give it to the local model with daedalus_local_task, check what comes back, and say the local model did it. Questions about the machines and their work you answer yourself.",
     "",
     q,
   ].join("\n");

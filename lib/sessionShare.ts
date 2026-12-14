@@ -20,8 +20,7 @@ import { acpAgentInfos } from "./acpAgents";
 import { cleanBots, hermesBots, type HermesBot } from "./hermesBots";
 import type { AcpAgentInfo } from "./acpPresets";
 import { ACP_AGENT_RE } from "./sessionTools";
-import { localModelFits, servedLocalModel } from "./localModel";
-import { readWorkerModelSettings } from "./nousModels";
+import { localChoice, localModelFits, servedLocalModel } from "./localModel";
 
 /**
  * Session sharing across the machine group — the same channel as cluster
@@ -142,7 +141,7 @@ const capabilityFields = async () => ({ queue: QUEUE, sessionIndex: SESSION_INDE
 
 /** The local model this machine runs for other machines' "local" jobs: its preferred one, if running. */
 async function sharedLocalModel(): Promise<SharedLocalModel | undefined> {
-  const pref = (await readWorkerModelSettings()).local;
+  const pref = await localChoice();
   if (pref === false) return undefined;
   const lm = await servedLocalModel(typeof pref === "string" ? pref : undefined);
   if (!lm) return undefined;

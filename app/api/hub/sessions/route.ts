@@ -158,6 +158,37 @@ export async function POST(req: Request) {
         if ((b.action === "stop" || b.action === "export") && job.status === "error") return Response.json({ error: job.error, job }, { status: 400 });
         return Response.json({ job });
       }
+      case "local": {
+        // rule 168: a low-complexity, text-only task for a local model (no tools, no files, no memory: rule 23).
+        // The machine is the one named, else chosen here; the MODEL is always that machine's own choice (rule 42).
+        if (typeof b.prompt !== "string" || !b.prompt.trim()) return Response.json({ error: "What should the local model do (prompt)?" }, { status: 400 });
+        const { chooseLocalHost } = await import("@/lib/localTask");
+        const { localTaskAnswer, localWaitMs } = await import("@/lib/localTaskRules");
+        let host = typeof b.host === "string" && /^[\w.-]{1,80}$/.test(b.host) ? b.host : "";
+        if (!host) {
+          const pick = await chooseLocalHost();
+          if ("why" in pick) return Response.json({ error: pick.why }, { status: 409 });
+          host = pick.host;
+        }
+        const job = await startJob({
+          mode: "local",
+          prompt: b.prompt,
+          access: "answer",
+          host,
+          project: typeof b.project === "string" ? b.project.slice(0, 80) : undefined,
+          dispatch: typeof b.dispatch === "string" ? b.dispatch.slice(0, 300) : undefined,
+          origin: /^[a-z-]{2,20}$/.test(req.headers.get("x-mc-origin") ?? "") ? (req.headers.get("x-mc-origin") as string) : "you",
+          by: actor.role === "owner" ? undefined : actor.name,
+        });
+        // wait a while for the answer, so one call gives it back; a longer task is read later by its job
+        const until = Date.now() + ((b as { wait?: unknown }).wait === false ? 0 : localWaitMs((b as { waitSeconds?: unknown }).waitSeconds));
+        let cur = job;
+        while (Date.now() < until && (cur.status === "sent" || cur.status === "queued" || cur.status === "running")) {
+          await new Promise((r) => setTimeout(r, 1500));
+          cur = (await listJobs()).find((j) => j.id === job.id) ?? cur;
+        }
+        return Response.json({ job: cur, ...localTaskAnswer(cur, Date.now()) });
+      }
       case "withdraw": {
         // rule 115: the Hub takes back a request a machine hasn't started, to send it to the next one
         if (typeof b.jobId !== "string") return Response.json({ error: "jobId required" }, { status: 400 });

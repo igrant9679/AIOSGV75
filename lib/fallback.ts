@@ -5,8 +5,7 @@ import path from "path";
 import { cliAvailable } from "./cliAvailable";
 import { hermesInstalled } from "./hermesSessions";
 import { acpInstalled, findAcpAgent, readAcpAgents } from "./acpAgents";
-import { localModelFits, servedLocalModel } from "./localModel";
-import { readWorkerModelSettings } from "./nousModels";
+import { localChoice, localModelFits, servedLocalModel } from "./localModel";
 import { DEFAULT_ORDER, STEP_RE, type FallbackStep } from "./fallbackPlan";
 import type { SubscriptionMeter } from "./sessions";
 
@@ -89,7 +88,7 @@ export async function stepReady(step: FallbackStep, meters: SubscriptionMeter[] 
     return { ok: true };
   }
   if (step === "local") {
-    const pref = (await readWorkerModelSettings()).local;
+    const pref = await localChoice();
     if (pref === false) return { ok: false, why: 'switched off ("local": false)' };
     const lm = await servedLocalModel(pref || undefined);
     if (!lm) return { ok: false, why: "no local model running" };

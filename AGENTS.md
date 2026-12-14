@@ -2628,6 +2628,31 @@ pm: it works in Claude Code's
     Port note found while trying it: 3101 is the LAN link's own port (lib/peer.ts), so a development server
     goes on 3100, never 3101. And a development server still reads the live one: `callLocal` (lib/talos.ts)
     and Work's home call 127.0.0.1:3000, so reads there show real data even with a scratch vault.
+168. **Hermes hands low-complexity text work to the local model the machine keeps loaded.** The owner (2026-12-14, on
+    hearing that nothing in the new configuration used Qwen 4): "keep Qwen on for low complexity tasks and have Hermes
+    select it". Nothing new runs a model: a "local" job (rule 42: one plain completion on the target's OWN local model,
+    answer only, no tools, no files, no memory written: rule 23, loaded only where it fits, one at a time, held by the
+    fleet pause) already existed for project runs. What was missing was a way in and the right model.
+    - THE WAY IN: POST /api/hub/sessions { action: "local", prompt, host?, waitSeconds? } starts one. With no machine
+      named, `chooseLocalHost` (lib/localTask.ts; rules in the pure lib/localTaskRules.ts, scripts/test-local-task.mjs)
+      takes this machine when it has a model it may use and the memory to load it, else another machine that lends its
+      own (free before busy, the LAN before the vault), else says why in plain words (409). The call waits up to 95 s
+      (75 by default: the local door gives a call 110 s) and returns { answer, by, seconds }; a longer task returns
+      { working: true, job } and is read later from its trail. It is a ROUTINE session action (lib/routineRules.ts), so
+      Hermes's local door runs it without a card; the Claude connector on the web front still asks.
+    - THE TOOL: `daedalus_local_task` (front/connectorTools.mjs, so both doors list it). Its description is what makes
+      Hermes choose it: summarise, rewrite, classify, extract, draft something short, from text put in the prompt;
+      never code, judgement, or anything about the machines. `doorPrompt` says the same in one line and tells Hermes
+      to check what comes back and say the local model did it. The request never names a model (rule 42).
+    - THE MODEL: `localChoice` (lib/localModel.ts) is now the one answer to "which local model here": the owner's pin
+      in data/worker-models.json, else the model the machine KEEPS LOADED (Fleet → Setup → Local AI, rule 96), else the
+      first registered one. Runs' local worker, "local" jobs, the fallback's last step and what a machine lends all use
+      it. Before, they took the first registered model: on Legion7 that was gpt-oss while qwen4 was the one kept
+      loaded, so a local task would have loaded a second model beside it. So "Keep it loaded" is the switch that says
+      which model does the simple work on a machine.
+    - A machine keeping a large model loaded reaches the memory guard during its own update's build (Legion7,
+      2026-12-14: build 29 GB + qwen4 36.8 GB = 93% commit); the guard unloads the model and it loads again later.
+      That is the cost of keeping it ready, and the owner chose it.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

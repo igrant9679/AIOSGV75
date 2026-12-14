@@ -13,7 +13,7 @@ import { readTasks, writeTasks, newTaskId } from "./tasks";
 import { pickHermesModel, readRunPicker, readWorkerModelSettings } from "./nousModels";
 import { cliAvailable } from "./cliAvailable";
 import { toolLabel, workerLabel, type SessionTool, type WorkerTool } from "./sessionTools";
-import { localModelFits, servedLocalModel } from "./localModel";
+import { localChoice, localModelFits, servedLocalModel } from "./localModel";
 import { productName } from "./netSettings";
 import { readChecks } from "./projectChecks";
 import { pickLocalMachine, placeTask, type PlacementMachine } from "./runPlacement";
@@ -759,7 +759,7 @@ function fitsLocal(run: Run, t: RunTask): boolean {
 async function localWorker(run: Run): Promise<LocalModel | null> {
   // the local model is THIS machine's; a task it does needs no folder, so a spreading run may use it wherever it works
   if (run.host !== me() && !run.spread) return null;
-  const pref = (await readWorkerModelSettings()).local;
+  const pref = await localChoice();
   if (pref === false) return null;
   const lm = await servedLocalModel(pref || undefined);
   // loading it must not run this machine out of memory (lib/localModel.ts); if not, another machine's may do

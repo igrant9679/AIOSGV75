@@ -8,7 +8,7 @@
  */
 
 /** POST /api/hub/sessions actions that are routine. */
-export const ROUTINE_SESSION_ACTIONS = ["new", "reply", "stop", "fanout", "withdraw", "relocate"] as const;
+export const ROUTINE_SESSION_ACTIONS = ["new", "reply", "stop", "fanout", "withdraw", "relocate", "local"] as const;
 /** POST /api/work actions that are routine. */
 export const ROUTINE_WORK_ACTIONS = ["start", "update", "approve", "start-all", "sync", "auto-assign", "smart-assign", "archive", "restore"] as const;
 

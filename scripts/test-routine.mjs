@@ -94,12 +94,18 @@ t("the connector's own tools: which become routine, which still ask", () => {
   assert.ok(!routine("daedalus_propose", { method: "DELETE", path: "/api/work", summary: "x", body: { action: "start" } }));
   assert.ok(!routine("daedalus_propose", { method: "POST", path: "/api/hub/share", summary: "x", body: { remoteReplies: "edit" } }));
   assert.ok(routine("daedalus_propose", { method: "POST", path: "/api/hub/sessions", summary: "x", body: { action: "fanout", all: true, prompt: "hi" } }));
+  assert.ok(routine("daedalus_local_task", { prompt: "Summarise in one line: the cat sat." }), "a simple task for the local model is routine (rule 168)");
   // every tool that changes something was judged above
   const changing = TOOL_DEFS.filter((d) => d.annotations.readOnlyHint === false).map((d) => d.name).sort();
-  assert.deepEqual(changing, ["ask_daedalus", "daedalus_pause", "daedalus_propose", "daedalus_reply_session", "daedalus_schedule", "daedalus_start_session", "daedalus_stop_session", "daedalus_update", "daedalus_work_task"]);
+  assert.deepEqual(changing, ["ask_daedalus", "daedalus_local_task", "daedalus_pause", "daedalus_propose", "daedalus_reply_session", "daedalus_schedule", "daedalus_start_session", "daedalus_stop_session", "daedalus_update", "daedalus_work_task"]);
 });
 
 const hdr = (h) => (name) => h[name.toLowerCase()];
+t("a simple task for the local model is routine (rule 168)", () => {
+  assert.equal(R.routineAllows("POST", "/api/hub/sessions", { action: "local", prompt: "Summarise: …" }), null);
+  assert.equal(R.routineAllows("POST", "/api/hub/sessions", { action: "local", prompt: "x", host: "IdrisLegion7" }), null);
+});
+
 t("local: a program on this machine, nothing relayed", () => {
   assert.equal(R.localDoor(hdr({ host: "127.0.0.1:3000", "content-type": "application/json" })), null);
   assert.equal(R.localDoor(hdr({ host: "localhost:3000" })), null);

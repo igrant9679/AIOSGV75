@@ -83,6 +83,9 @@ export const TOOL_DEFS = [
   { name: "daedalus_start_session", title: "Start a session", annotations: PROPOSE,
     description: "Start a new coding or chat session on a machine (Claude, Codex, Hermes or a Hermes Bot, GLM…) in a folder that machine already uses or a project folder, with a first message." + PROPOSAL,
     inputSchema: obj({ network: NET, on_machine: ON, folder: str("The folder on that machine (as daedalus_sessions or Projects show it); ~ for the home folder (answer only)."), tool: str("claude (default), codex, hermes, glm, acp…"), bot: str("A Hermes Bot's name, with tool hermes (e.g. neon)."), model: str("A model id, when not the tool's default."), prompt: str("The first message."), access: { type: "string", enum: ["answer", "edit"], description: "answer: reads and answers; edit: may change files (the machine must allow it)." }, permit: { type: "string", enum: ["plan", "auto"], description: "plan: proposes only; auto: may also run commands (with edit)." }, web: bool("Allow web access.") }, ["prompt"]) },
+  { name: "daedalus_local_task", title: "Give a simple task to the local model", annotations: PROPOSE,
+    description: "Hand a LOW-COMPLEXITY, text-only task to the network's local model (the one the owner keeps loaded, e.g. Qwen): summarise, rewrite, shorten, translate, classify, extract fields, tidy a list, draft a short message, answer a simple question from text you include. It costs nothing and uses no plan allowance, so prefer it for such tasks. It has NO tools, files, web, fleet data or memory and sees only your prompt: put everything it needs in the prompt (8,000 characters at most) and say exactly what to return. Not for code, anything that needs judgement or checking, or anything about the machines themselves. The answer usually comes back in this call; if it is still working you get a job id to read later with daedalus_flow." + PROPOSAL,
+    inputSchema: obj({ network: NET, prompt: str("The whole task: the instruction and the text it applies to."), on_machine: str("Leave out: Daedalus picks the machine whose local model is ready. A computer name only when the owner named one.") }, ["prompt"]) },
   { name: "daedalus_reply_session", title: "Reply to a session", annotations: PROPOSE,
     description: "Send a message to an existing session (it continues where it was; into its open window when one is listening)." + PROPOSAL,
     inputSchema: obj({ network: NET, key: str("The session's key."), on_machine: str("The machine that has the session, when it isn't this network's main machine."), prompt: str("The message."), access: { type: "string", enum: ["answer", "edit"] }, when_free: bool("Wait until the session is free instead of branching (default true).") }, ["key", "prompt"]) },
@@ -149,6 +152,13 @@ export function planTool(name, a = {}) {
       const tool = s(a.tool, 20) || "claude";
       const body = { action: "new", host: s(a.on_machine, 80), folder: s(a.folder, 400) || "~", tool, bot: s(a.bot, 64), model: s(a.model, 120), prompt: s(a.prompt, 20000), access: a.access === "edit" ? "edit" : "answer", permit: a.permit === "plan" || a.permit === "auto" ? a.permit : undefined, web: typeof a.web === "boolean" ? a.web : undefined, dispatch: "Claude connector" };
       return { act: { method: "POST", path: "/api/hub/sessions", body, summary: `Start a ${tool}${body.bot ? ` · ${body.bot}` : ""} session${body.host ? ` on ${body.host}` : ""} in ${body.folder} (${body.access === "edit" ? "may change files" : "answer only"}): "${clip(body.prompt)}"` } };
+    }
+    case "daedalus_local_task": {
+      const prompt = typeof a.prompt === "string" ? a.prompt.trim() : "";
+      if (!prompt) throw new Error("What should the local model do (prompt)?");
+      if (prompt.length > 8000) throw new Error("Too long for the local model: 8,000 characters at most. Shorten the text, or do this one yourself.");
+      const body = { action: "local", host: s(a.on_machine, 80), prompt, dispatch: "Claude connector" };
+      return { act: { method: "POST", path: "/api/hub/sessions", body, summary: `Give the local model${body.host ? ` on ${body.host}` : ""} a simple task: "${clip(prompt)}"` } };
     }
     case "daedalus_reply_session": {
       if (!s(a.key) || !s(a.prompt, 20000)) throw new Error("Which session (key), and what message?");

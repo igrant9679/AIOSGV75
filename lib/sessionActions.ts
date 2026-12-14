@@ -40,8 +40,7 @@ import { readAcpSession, writeAcpSession, forgetAcpListing, type AcpSessionRecor
 import { splitAcpId } from "./sessionTools";
 import { handoffPrompt, isLimitError, nextSteps, type CarryEntry } from "./fallbackPlan";
 import { readFallback, stepLabels, stepReady } from "./fallback";
-import { localModelFits, servedLocalModel } from "./localModel";
-import { readWorkerModelSettings } from "./nousModels";
+import { localChoice, localModelFits, servedLocalModel } from "./localModel";
 import { runAgentText } from "./runners";
 import { QUEUE } from "./sessionShare";
 
@@ -1140,7 +1139,7 @@ async function acceptRequestInner(r: SessionJob, via: "lan" | "vault", content?:
       // answer only, whatever was asked; this machine's own local model choice (rule 23: no tools, no memory)
       if (!job.prompt.trim()) throw new Error("Empty message.");
       if (job.prompt.length > LOCAL_JOB_MAX) throw new Error("Too long for a local model.");
-      const pref = (await readWorkerModelSettings()).local;
+      const pref = await localChoice();
       if (pref === false) throw new Error(`${myLabel} doesn't lend its local model ("local": false).`);
       const lm = await servedLocalModel(typeof pref === "string" ? pref : undefined);
       if (!lm) throw new Error(`No local model is running on ${myLabel}.`);
@@ -1426,7 +1425,7 @@ async function fallBack(job: SessionJob, first: Partial<SessionJob>): Promise<Pa
     const fellBack: FellBack = { from, fromLabel, to: step, toLabel, reason, skipped: skipped.length ? [...skipped] : undefined };
     if (step === "local") {
       // text in, text out: no folder, no tools, no shared memory written (rule 23)
-      const pref = (await readWorkerModelSettings()).local;
+      const pref = await localChoice();
       const lm = await servedLocalModel(typeof pref === "string" ? pref : undefined);
       if (!lm) {
         skipped.push(`${toLabel} (stopped running)`);
@@ -1501,7 +1500,7 @@ async function runToolInner(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Pa
   }
   if (job.mode === "local") {
     // One plain completion on this machine's local model: no folder, no tools, no shared memory (rule 23)
-    const pref = (await readWorkerModelSettings()).local;
+    const pref = await localChoice();
     const lm = pref === false ? null : await servedLocalModel(typeof pref === "string" ? pref : undefined);
     if (!lm) return done({ status: "error", error: `No local model is running on ${job.hostLabel} any more.` });
     // checked again at the moment of loading: memory may have filled up since the request was accepted
