@@ -1,5 +1,6 @@
 import { slowJson } from "@/lib/slowJson";
-import { TALOS_GUIDE, askFleet, buildManual, cardText, commandFleet, confirmCard, findCard, makeCard, recentCards, talosGet } from "@/lib/talos";
+import { TALOS_GUIDE, askFleet, buildManual, cardText, commandFleet, confirmCard, doRoutine, findCard, makeCard, readLocalDoor, recentCards, saveLocalDoor, talosGet } from "@/lib/talos";
+import { localDoor, relayed } from "@/lib/routineRules";
 import { buildSnapshot } from "@/lib/fleetSnapshot";
 import { readTalosSettings, saveTalosSettings } from "@/lib/talosNotify";
 import { keepAsked, noteCardState } from "@/lib/hubHistory";
@@ -10,8 +11,10 @@ import { actorOf } from "@/lib/people";
  * from:"jarvis"; the Claude connector comes through the web front with x-mc-connector; anything else asking in plain
  * words is Talos on Telegram.
  */
-function askedFrom(req: Request, b: Record<string, unknown>): "hub" | "telegram" | "jarvis" | "connector" {
+function askedFrom(req: Request, b: Record<string, unknown>): "hub" | "telegram" | "jarvis" | "connector" | "hermes" {
   if (req.headers.get("x-mc-connector") === "1") return "connector";
+  // rule 163: the local door (Hermes on this machine) says so, and is believed only when the request is local
+  if (b.from === "hermes" && !localDoor((h) => req.headers.get(h))) return "hermes";
   if (b.from === "hub") return "hub";
   if (b.from === "jarvis") return "jarvis";
   return "telegram";
@@ -38,7 +41,7 @@ export const maxDuration = 300;
 
 /**
  * Talos (OpenClaw on Telegram) controls Mission Control, rule 47 (lib/talos.ts):
- * GET  ?what=guide | manual | snapshot | cards | settings | card&id=<card id> (one card with its result)
+ * GET  ?what=guide | manual | snapshot | cards | settings | door | card&id=<card id> (one card with its result)
  * POST { op: "ask", question }                                   a plain answer about the fleet
  * Asks and commands are kept in the Hub's history (rule 159), marked Telegram, JARVIS or Claude connector; the Hub sends from:"hub" and keeps its own.
  * POST { op: "command", text, history?, screen?, from? }                any request in plain words (screen: Markdown lists allowed) → { say } or { say, card } (JARVIS)
@@ -46,6 +49,10 @@ export const maxDuration = 300;
  * POST { op: "act", method, path, body?, host?, summary }        → a confirm card for the owner (nothing runs yet)
  * POST { op: "confirm", id, reply }                              the owner's reply: yes runs it once, anything else cancels
  * POST { op: "settings", … }                                     notifications / digest / failover (lib/talosNotify.ts)
+ * POST { op: "do", method, path, body?, host?, summary? }        rule 163, the local door (scripts/daedalus-mcp.mjs, Hermes): a ROUTINE
+ *        change (lib/routineRules.ts) runs at once, no card. Only from a program on this machine (never the web front, the Claude
+ *        connector, another machine or a browser page); 409 { card: true } when it is not routine or this machine's switch is off.
+ * POST { op: "door", routine: true|false }                       that switch, changed on this machine only (the owner)
  */
 export async function GET(req: Request) {
   const what = new URL(req.url).searchParams.get("what") ?? "guide";
@@ -60,6 +67,7 @@ export async function GET(req: Request) {
       return Response.json({ card: { id: c.id, status: c.status, summary: c.summary, method: c.method, path: c.path, host: c.hostLabel, createdAt: c.createdAt, expiresAt: c.expiresAt, decidedAt: c.decidedAt, error: c.error, result: c.result } });
     }
     if (what === "settings") return Response.json({ settings: await readTalosSettings() });
+    if (what === "door") return Response.json({ door: await readLocalDoor() });
     return Response.json({ error: "unknown what" }, { status: 400 });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });
@@ -106,6 +114,26 @@ export async function POST(req: Request) {
       }
       case "settings":
         return Response.json({ settings: await saveTalosSettings(b) });
+      case "do": {
+        // rule 163: routine changes at once, only for a program on this machine
+        const notLocal = localDoor((h) => req.headers.get(h));
+        if (notLocal) return Response.json({ error: notLocal }, { status: 403 });
+        try {
+          const r = await doRoutine(b);
+          return Response.json({ done: { id: r.id, host: r.host }, result: r.result });
+        } catch (e) {
+          const x = e as { message: string; status?: number; card?: boolean };
+          return Response.json({ error: x.message, ...(x.card ? { card: true } : {}) }, { status: x.status ?? 400 });
+        }
+      }
+      case "door": {
+        // a guard rail of this machine: changed at the machine only, by the owner
+        if (relayed((h) => req.headers.get(h))) return Response.json({ error: "This switch is changed on the machine itself." }, { status: 403 });
+        const me = await actorOf(req).catch(() => null);
+        if (me && me.role !== "owner") return Response.json({ error: "This switch is the owner's." }, { status: 403 });
+        if (typeof b.routine !== "boolean") return Response.json({ error: "routine: true or false" }, { status: 400 });
+        return Response.json({ door: await saveLocalDoor(b.routine) });
+      }
       default:
         return Response.json({ error: "unknown op" }, { status: 400 });
     }

@@ -16,7 +16,7 @@ const WAY: Record<HubEntry["route"], { l: string; c: string }> = {
   chat: { l: "Chat", c: "var(--ac-amber)" },
 };
 const ENDED = ["done", "error", "expired"];
-const CHANNEL_COLOUR: Record<HubChannel, string> = { telegram: "var(--ac-cyan)", jarvis: "var(--ac-magenta)", connector: "var(--ac-lime)" };
+const CHANNEL_COLOUR: Record<HubChannel, string> = { telegram: "var(--ac-cyan)", jarvis: "var(--ac-magenta)", connector: "var(--ac-lime)", hermes: "var(--ac-amber)" };
 const chip = (e: HubEntry) => (e.channel ? { l: CHANNEL_NAME[e.channel].replace("Claude connector", "Claude"), c: CHANNEL_COLOUR[e.channel] } : WAY[e.route]);
 
 export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: number; onAskAgain: (q: string) => void; onContinue: (e: HubEntry) => void }) {
@@ -100,7 +100,7 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
           ))}
         </span>
         <select value={from} onChange={(e) => setFrom(e.target.value as typeof from)} aria-label="Asked from" title="Where it was asked" className="h-8 rounded-lg border border-line bg-transparent px-2 text-[12px] text-ink">
-          {([["", "Asked anywhere"], ["hub", "In the Hub"], ["telegram", "On Telegram"], ["jarvis", "To JARVIS"], ["connector", "Through Claude"]] as const).map(([v, l]) => (
+          {([["", "Asked anywhere"], ["hub", "In the Hub"], ["telegram", "On Telegram"], ["jarvis", "To JARVIS"], ["connector", "Through Claude"], ["hermes", "Through Hermes"]] as const).map(([v, l]) => (
             <option key={v || "any"} value={v} style={{ background: "var(--color-panel)" }}>
               {l}
             </option>

@@ -49,13 +49,18 @@ export function routineAllows(method: unknown, rawPath: unknown, body?: unknown)
 /** Headers that mean a request was carried here by something else: the web front, the Claude connector, a person's sign-in, Talos / a card / another machine. */
 const RELAYED = ["x-mc-web-front", "x-mc-connector", "x-mc-person", "x-mc-origin", "x-mc-front-auth-at", "x-mc-peer", "x-mc-peer-key", "x-mc-peer-from", "x-mc-work-proxied", "x-forwarded-for", "x-forwarded-host", "forwarded"];
 
+/** Whether something carried the request here (so it was not made at this machine itself). */
+export function relayed(header: (name: string) => string | null | undefined): boolean {
+  return RELAYED.some((h) => Boolean(header(h)));
+}
+
 /**
  * null = the request was made on this machine by a program (the local door); otherwise why it is refused.
  * Never a relayed request (web front, Claude connector, a peer, a confirm card), and never a browser page: a page
  * always sends Origin or Sec-Fetch-Site, the local door sends neither, so no website open in a browser can use it.
  */
 export function localDoor(header: (name: string) => string | null | undefined): string | null {
-  for (const h of RELAYED) if (header(h)) return "Routine changes without a confirmation are only taken from this machine's own local door, never through the web front, the Claude connector or another machine.";
+  if (relayed(header)) return "Routine changes without a confirmation are only taken from this machine's own local door, never through the web front, the Claude connector or another machine.";
   if (header("origin") || header("sec-fetch-site")) return "Routine changes without a confirmation are not taken from a browser page.";
   const host = String(header("host") ?? "").toLowerCase();
   if (!/^(127\.0\.0\.1|localhost|\[::1\])(:\d{1,5})?$/.test(host)) return "Routine changes without a confirmation are only taken on 127.0.0.1.";

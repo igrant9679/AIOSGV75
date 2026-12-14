@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
  * tell me yesterday about Y?", "find the answer you gave me about Z". Kept on the machine that answered.
  * Rule 160: GET reads EVERY machine's history (this one's plus each machine that is on, over the LAN), each entry with
  *   host + machine; `machines` says which answered and why one didn't. local=1 reads only this machine's.
- * GET [?q=words] [&route=fleet|agent|chat] [&from=hub|telegram|jarvis|connector] [&since=7d|24h] [&limit=50]
+ * GET [?q=words] [&route=fleet|agent|chat] [&from=hub|telegram|jarvis|connector|hermes] [&since=7d|24h] [&limit=50]
  *   → { entries[] {id, at, when (local time), q, route, via, answer, card {text, state}, job {machine, status, key}, group {items[]}, channel (telegram|jarvis|connector; absent = the Hub)}, total }
  *   Since rule 159 it also holds what was asked of Talos on Telegram, JARVIS and the Claude connector.
  *   Every word of q must appear in the question, the answer or who answered; questions that contain the words come first.

@@ -30,14 +30,21 @@ export default function TalosPanel() {
   const [answer, setAnswer] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [door, setDoor] = useState<{ routine: boolean } | null>(null);
   const load = useCallback(() => {
     fetch("/api/talos?what=settings").then((r) => r.json()).then((j) => j.settings && setS(j.settings)).catch(() => {});
+    fetch("/api/talos?what=door").then((r) => r.json()).then((j) => j.door && setDoor(j.door)).catch(() => {});
     fetch("/api/talos?what=cards").then((r) => r.json()).then((j) => setCards(j.cards ?? [])).catch(() => {});
   }, []);
   useEffect(() => load(), [load]);
   const save = async (patch: Partial<Settings> | Record<string, unknown>) => {
     const r = await (await fetch("/api/talos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "settings", ...patch }) })).json();
     if (r.settings) setS(r.settings);
+    setMsg(r.error ?? "Saved.");
+  };
+  const saveDoor = async (routine: boolean) => {
+    const r = await (await fetch("/api/talos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "door", routine }) })).json();
+    if (r.door) setDoor(r.door);
     setMsg(r.error ?? "Saved.");
   };
   const ask = async () => {
@@ -96,6 +103,15 @@ export default function TalosPanel() {
               </label>
               <p style={{ color: ACCENTS.amber.base }}>Prepare this machine first: OpenClaw with the same Telegram channel added, its gateway stopped and its auto-start task off. Otherwise it would poll all the time.</p>
             </div>
+          </div>
+        )}
+        {door && (
+          <div className="flex flex-col gap-1.5 rounded-lg border border-line p-3 font-mono text-[10px] text-ink-dim">
+            <p className="text-[12px] font-semibold text-ink">Hermes on this machine (the local door)</p>
+            <label className="flex cursor-pointer items-center gap-1">
+              <input type="checkbox" checked={door.routine} onChange={(e) => void saveDoor(e.target.checked)} /> routine work runs without asking me
+            </label>
+            <p className="text-ink-faint">{"Routine is: starting, replying to and stopping sessions, running Work tasks, running a schedule now. Deleting, updating machines, pausing and every setting still wait for your yes. Off: everything Hermes asks for waits for your yes. Each use is listed in Fleet → Remote actions as \"Hermes (no confirm)\". Changed on this machine only."}</p>
           </div>
         )}
         {msg && <p className="font-mono text-[10px]" style={{ color: ACCENTS.lime.base }}>{msg}</p>}

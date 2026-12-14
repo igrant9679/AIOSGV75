@@ -6,9 +6,9 @@
 
 export type HubWay = "fleet" | "agent" | "chat";
 /** where a question was asked other than the Hub (rule 159): Talos on Telegram, JARVIS, the Claude connector */
-export type HubChannel = "telegram" | "jarvis" | "connector";
-export const CHANNEL_NAME: Record<HubChannel, string> = { telegram: "Telegram", jarvis: "JARVIS", connector: "Claude connector" };
-export const cleanChannel = (v: unknown): HubChannel | undefined => (v === "telegram" || v === "jarvis" || v === "connector" ? v : undefined);
+export type HubChannel = "telegram" | "jarvis" | "connector" | "hermes";
+export const CHANNEL_NAME: Record<HubChannel, string> = { telegram: "Telegram", jarvis: "JARVIS", connector: "Claude connector", hermes: "Hermes" };
+export const cleanChannel = (v: unknown): HubChannel | undefined => (v === "telegram" || v === "jarvis" || v === "connector" || v === "hermes" ? v : undefined);
 
 export interface HubCard {
   id: string;

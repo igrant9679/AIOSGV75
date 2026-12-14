@@ -182,6 +182,7 @@ export function sourceOf(j?: FlowJob, t?: FlowTask): string {
   if (!j) return "Daedalus";
   const o = (j.origin ?? "").toLowerCase();
   if (o === "talos") return "Hub / Telegram (Talos)";
+  if (o === "hermes") return j.group ? "Hermes (local door), several machines" : "Hermes (local door)";
   if (o === "run") return "Project run";
   if (o === "team") return "Team";
   if (o === "schedule") return "Schedule";

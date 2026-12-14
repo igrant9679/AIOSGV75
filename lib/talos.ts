@@ -239,7 +239,9 @@ export async function runPeerCard(b: Any, from: string): Promise<unknown> {
   const { readShareSettings } = await import("./sessionShare");
   const { logRemote } = await import("./remoteLog");
   const me = await hostInfo();
-  const entry = { id: `talos-${String(b?.id ?? "").slice(0, 16)}`, dir: "in" as const, host: me.host, hostLabel: me.label, from: from || "unknown", kind: "talos" as const, via: "lan" as const, what: `Talos: ${b?.method} ${b?.path} — ${String(b?.summary ?? "").slice(0, 200)}` };
+  // rule 163: a routine change another machine's local door (Hermes) sent says so, in the log and in Flow
+  const hermes = b?.origin === "hermes";
+  const entry = { id: `talos-${String(b?.id ?? "").slice(0, 16)}`, dir: "in" as const, host: me.host, hostLabel: me.label, from: from || "unknown", kind: "talos" as const, via: "lan" as const, what: `${hermes ? "Hermes (no confirm)" : "Talos"}: ${b?.method} ${b?.path} — ${String(b?.summary ?? "").slice(0, 200)}` };
   const s = await readShareSettings();
   if (s.remoteReplies !== "edit") {
     await logRemote({ ...entry, outcome: "refused", reason: "this machine doesn't allow changes from the fleet" }).catch(() => {});
@@ -249,11 +251,70 @@ export async function runPeerCard(b: Any, from: string): Promise<unknown> {
   if (!["POST", "PUT", "PATCH", "DELETE"].includes(method)) throw new Error("bad method");
   const p = cleanPath(b?.path);
   try {
-    const r = await callLocal(method, p, b?.body);
+    const r = await callLocal(method, p, b?.body, hermes ? { "x-mc-origin": "hermes" } : {});
     await logRemote({ ...entry, outcome: "accepted" }).catch(() => {});
     return r;
   } catch (e) {
     await logRemote({ ...entry, outcome: "failed", reason: (e as Error).message.slice(0, 200) }).catch(() => {});
+    throw e;
+  }
+}
+
+// ─── the local door (rule 163): routine changes at once, for Hermes on this machine ───
+
+const DOOR = path.join(DATA, "local-door.json");
+
+/** This machine's switch for routine changes without a confirm card (on unless switched off). Read fresh each time (rule 1). */
+export async function readLocalDoor(): Promise<{ routine: boolean }> {
+  try {
+    const j = JSON.parse(await fsp.readFile(DOOR, "utf8"));
+    return { routine: j?.routine !== false };
+  } catch {
+    return { routine: true };
+  }
+}
+
+export async function saveLocalDoor(routine: boolean): Promise<{ routine: boolean }> {
+  await fsp.mkdir(DATA, { recursive: true });
+  const tmp = `${DOOR}.${process.pid}.${Date.now()}.tmp`;
+  await fsp.writeFile(tmp, JSON.stringify({ routine: routine !== false, at: Date.now() }), "utf8");
+  await fsp.rename(tmp, DOOR);
+  return { routine: routine !== false };
+}
+
+/**
+ * Run a ROUTINE change at once, with no confirm card (rule 163). The caller (the route) has already made sure the
+ * request is local to this machine. Refused, with `card: true`, when the change is not routine or the switch is off:
+ * the local door then asks with a confirm card instead. Logged like a confirmed card (Fleet → Remote actions, on both
+ * machines when another one runs it), marked "Hermes (no confirm)"; jobs it starts carry origin "hermes" (Flow).
+ * On another machine it runs only where that machine allows changes from the fleet (runPeerCard there).
+ */
+export async function doRoutine(input: { method?: unknown; path?: unknown; body?: unknown; host?: unknown; summary?: unknown }): Promise<{ id: string; host: string; result: unknown }> {
+  const { routineAllows } = await import("./routineRules");
+  const method = String(input.method ?? "POST").toUpperCase();
+  const why = routineAllows(method, input.path, input.body);
+  if (why) throw Object.assign(new Error(why), { status: 409, card: true });
+  const p = cleanPath(input.path);
+  if (!(await readLocalDoor()).routine) throw Object.assign(new Error("Routine changes without a confirmation are switched off on this machine."), { status: 409, card: true });
+  if (JSON.stringify(input.body ?? null).length > 200_000) throw new Error("body too large");
+  const h = await hostInfo(typeof input.host === "string" && input.host.trim() ? input.host.trim() : undefined);
+  const me = await hostInfo();
+  const id = `do${randomBytes(4).toString("hex")}`;
+  const summary = String(input.summary ?? "").replace(/s+/g, " ").trim().slice(0, 400) || `${String((input.body as Any)?.action ?? "change")}`;
+  const what = `Hermes (no confirm): ${method} ${p} — ${summary}`.slice(0, 300);
+  const { logRemote } = await import("./remoteLog");
+  await logRemote({ id: `talos-${id}`, dir: "out", host: h.host, hostLabel: h.label, from: me.host, fromLabel: me.label, kind: "talos", via: "lan", what, outcome: "sent" }).catch(() => {});
+  if (h.host !== os.hostname()) {
+    const { peerFetch } = await import("./peer");
+    const result = await peerFetch(h.host, "/peer/talos-call", { body: { id, method, path: p, body: input.body, summary, origin: "hermes" }, timeoutMs: 115_000, force: true });
+    return { id, host: h.label, result: trimResult(result) };
+  }
+  try {
+    const result = await callLocal(method, p, input.body, { "x-mc-origin": "hermes" });
+    await logRemote({ id: `talos-${id}`, dir: "in", host: me.host, hostLabel: me.label, from: me.host, fromLabel: me.label, kind: "talos", what, outcome: "accepted" }).catch(() => {});
+    return { id, host: me.label, result: trimResult(result) };
+  } catch (e) {
+    await logRemote({ id: `talos-${id}`, dir: "in", host: me.host, hostLabel: me.label, from: me.host, fromLabel: me.label, kind: "talos", what, outcome: "failed", reason: (e as Error).message.slice(0, 200) }).catch(() => {});
     throw e;
   }
 }
