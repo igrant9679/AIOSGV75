@@ -189,6 +189,8 @@ export interface OrchJob {
   reply?: string;
   error?: string;
   createdAt?: number;
+  /** when the machine that ran it began, by ITS clock (finishedAt is its clock too) */
+  startedAt?: number;
   finishedAt?: number;
 }
 
@@ -209,7 +211,10 @@ export function judgeOrchestration(run: Pick<SelfTestRun, "expected" | "nonce" |
       if (why) return { ...m, ok: BUSY_RE.test(why) ? null : false, detail: `Not sent: ${why}` };
       return { ...m, ok: false, detail: "The task was never sent to it." };
     }
-    const secs = j.finishedAt && j.createdAt ? Math.round((j.finishedAt - j.createdAt) / 1000) : undefined;
+    // createdAt is the master's clock and finishedAt the machine's: Raider18, a few seconds behind, "answered in -2 s"
+    // on the first live run (2026-12-14). Never below the machine's own start-to-finish time, never below a second.
+    const own = j.finishedAt && j.startedAt && j.finishedAt >= j.startedAt ? (j.finishedAt - j.startedAt) / 1000 : 0;
+    const secs = j.finishedAt && j.createdAt ? Math.max(1, Math.round(Math.max((j.finishedAt - j.createdAt) / 1000, own))) : undefined;
     if (j.status === "done") {
       const ok = String(j.reply ?? "").includes(run.nonce);
       return { ...m, ok, detail: ok ? `Answered${secs !== undefined ? ` in ${secs} s` : ""}.` : `Answered, but not with the day's word: "${txt(j.reply, 120)}"`, secs };

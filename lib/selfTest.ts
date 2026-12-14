@@ -204,7 +204,7 @@ async function advance(f: SelfTestFile): Promise<void> {
 
   if (open("orchestration")) {
     const { listJobs } = await import("./sessionActions");
-    const jobs = (await listJobs()).filter((j) => run.group && j.group === run.group).map((j) => ({ host: j.host ?? me, status: j.status, reply: j.reply, error: j.error, createdAt: j.createdAt, finishedAt: j.finishedAt }));
+    const jobs = (await listJobs()).filter((j) => run.group && j.group === run.group).map((j) => ({ host: j.host ?? me, status: j.status, reply: j.reply, error: j.error, createdAt: j.createdAt, startedAt: j.startedAt, finishedAt: j.finishedAt }));
     next.set("orchestration", judgeOrchestration(run, jobs, now));
   }
 

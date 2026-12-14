@@ -64,6 +64,10 @@ test("orchestration: every machine answers with the day's word", () => {
   const all = judgeOrchestration(run(), [job("A"), job("B"), job("C")], T + 60_000);
   assert.equal(all.state, "ok");
   assert.match(all.machines[0].detail, /31 s/);
+  // a machine whose clock is behind the master's never "answers in -2 s"
+  const skew = judgeOrchestration(run(), [job("A", { createdAt: T + 10_000, startedAt: T + 4_000, finishedAt: T + 8_000 }), job("B"), job("C")], T + 60_000);
+  assert.match(skew.machines[0].detail, /in 4 s/);
+  assert.match(judgeOrchestration(run(), [job("A", { createdAt: T + 10_000, finishedAt: T + 8_000 }), job("B"), job("C")], T + 60_000).machines[0].detail, /in 1 s/);
   // still waiting inside the limit
   const wait = judgeOrchestration(run(), [job("A"), job("B", { status: "running", reply: undefined, finishedAt: undefined })], T + 60_000);
   assert.equal(wait.state, "running", "the part settles when nobody is still waiting");
