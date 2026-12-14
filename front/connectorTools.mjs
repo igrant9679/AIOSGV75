@@ -60,7 +60,7 @@ export const TOOL_DEFS = [
     description: "The network's schedules (they run on its master): prompt, agents, when, last result. Change them with daedalus_schedule or daedalus_propose.",
     inputSchema: obj({ network: NET }) },
   { name: "daedalus_agents", title: "Fleet agents", annotations: READ,
-    description: "The owner's standing agents (watcher, email, site health, meeting prep, spend, client pulse, community, tester and their own): what each does, where and when it runs, its last result.",
+    description: "The owner's standing agents (watcher, email, site health, meeting prep, spend, client pulse, community, tester and their own): what each does, where and when it runs, its last result. For one built-in agent's own records, read its endpoint with daedalus_read: the community queue and forums /api/community, email /api/mail, website watcher /api/web-watch, site health /api/site-health, meeting prep /api/meetings, spend /api/spend, client pulse /api/client-pulse, tester /api/tester; what any of them has waiting on the owner /api/agent-waiting.",
     inputSchema: obj({ network: NET }) },
   { name: "daedalus_vault_search", title: "Search the vault", annotations: READ,
     description: "Search the network's shared brain (the Obsidian vault): memory, goals, journal, chats, mission logs, session notes, project pages, reports. Word and meaning search.",

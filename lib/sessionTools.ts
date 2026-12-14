@@ -178,10 +178,17 @@ export const HERMES_TOOLSETS: Record<"answer" | "edit", string> = {
  * internet shouldn't be able to spend on it, and a free model given no web tool
  * can't wander off searching. Undefined keeps the default (web on).
  */
-export function hermesToolsets(access: "answer" | "edit", web?: boolean, isolated?: boolean): string {
+export function hermesToolsets(access: "answer" | "edit", web?: boolean, isolated?: boolean, door?: boolean): string {
   const sets = HERMES_TOOLSETS[access].split(",");
+  // rule 165: a front-door job (the Hub's message to Hermes) also gets Daedalus's own tools, the MCP server the
+  // owner connected with Hermes's CLI. An explicit -t list replaces the configured one, so without this name the run
+  // has no Daedalus tools at all (checked on Hermes 1.0.3). Never for a project run's worker.
+  if (door && !isolated) sets.push(HERMES_DOOR_TOOLSET);
   return sets.filter((s) => !(web === false && s === "web") && !(isolated && ISOLATED_OUT.includes(s))).join(",");
 }
+
+/** Hermes's toolset name for an MCP server called "daedalus" (lib/frontDoorRules.ts DOOR_TOOLSET is the same word). */
+export const HERMES_DOOR_TOOLSET = "mcp-daedalus";
 
 /**
  * Left out for a project run's worker (`isolated`). With session_search a free model "remembered"

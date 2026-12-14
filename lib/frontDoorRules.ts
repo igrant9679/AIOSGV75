@@ -1,0 +1,138 @@
+/**
+ * The front door (rule 165, re-architecture stage 3): which Hermes answers the Hub. Hermes is what the owner talks
+ * to and Daedalus is the fleet layer under it (rule 163), so the Hub hands a message to ONE Hermes Bot on ONE
+ * machine: the one whose Hermes has Daedalus's local door connected, so it can read the fleet and do routine work.
+ * Pure and client-safe; tested by scripts/test-front-door.mjs.
+ */
+
+export interface DoorBot {
+  name: string;
+  title?: string;
+  /** Hermes has Daedalus's local door connected for this Bot (its config lists the `daedalus` MCP server) */
+  door?: boolean;
+  /** config.yaml model.provider, a NAME */
+  provider?: string;
+  /** the Google AI Ultra sign-in's state, when the Bot uses that plan (rule 72) */
+  signIn?: { state?: string } | null;
+}
+
+export interface DoorMachine {
+  host: string;
+  label: string;
+  online: boolean;
+  /** undefined = that machine runs a version that doesn't list its Bots */
+  bots?: DoorBot[];
+}
+
+export interface DoorSetting {
+  host?: string;
+  bot?: string;
+}
+
+export interface FrontDoor {
+  ready: boolean;
+  host?: string;
+  label?: string;
+  bot?: string;
+  /** how the Bot is shown: "Hermes · neon", or plain "Hermes" for the default profile */
+  name?: string;
+  /** when not ready: why, in plain words */
+  why?: string;
+  /** "chosen" = the owner's setting; "default" = the machine that hands out shared keys, picked by itself */
+  from?: "chosen" | "default";
+}
+
+export const DOOR_HOST_RE = /^[\w.-]{1,64}$/;
+export const DOOR_BOT_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+/** A Hermes session id as Hermes prints it ("local-<hex>"), for continuing the Hub's conversation. */
+export const DOOR_RESUME_RE = /^[\w.-]{1,160}$/;
+/** The toolset name Hermes gives an MCP server called "daedalus" (checked on Hermes 1.0.3: `daedalus` is an alias of it). */
+export const DOOR_TOOLSET = "mcp-daedalus";
+
+export function cleanDoorSetting(v: unknown): DoorSetting {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const out: DoorSetting = {};
+  if (typeof o.host === "string" && DOOR_HOST_RE.test(o.host)) out.host = o.host;
+  if (typeof o.bot === "string" && DOOR_BOT_RE.test(o.bot)) out.bot = o.bot;
+  return out;
+}
+
+/** A Bot whose sign-in is known to have run out can't answer; an unknown or healthy one can be tried. */
+export function botUsable(b: DoorBot): boolean {
+  const s = b.signIn?.state;
+  return s !== "expired" && s !== "out";
+}
+
+const botName = (b: DoorBot): string => (b.name === "default" ? "Hermes" : `Hermes · ${b.title || b.name}`);
+
+/**
+ * Pick the front door.
+ *   setting: the owner's choice (either part may be missing);
+ *   home:    the machine that hands out shared keys (the Work home, else the master): always on, so the default;
+ *   prefer:  a Bot to prefer when the owner named none (Work's coding Bot: the one already on the owner's plan).
+ * Never a machine that is off, a Bot without the door, or one whose sign-in ran out: the Hub then says why and
+ * answers the old way.
+ */
+export function pickFrontDoor(o: { setting?: DoorSetting; home?: string | null; prefer?: string | null; machines: DoorMachine[] }): FrontDoor {
+  const setting = o.setting ?? {};
+  const from: FrontDoor["from"] = setting.host ? "chosen" : "default";
+  const host = setting.host || o.home || "";
+  if (!host) return { ready: false, why: "No machine is set as the front door yet." };
+  const m = o.machines.find((x) => x.host === host);
+  if (!m) return { ready: false, host, from, why: `${host} isn't one of this network's machines.` };
+  const base = { host: m.host, label: m.label, from };
+  if (!m.online) return { ready: false, ...base, why: `${m.label} is off or not answering.` };
+  if (!m.bots) return { ready: false, ...base, why: `${m.label} runs an older version of Daedalus. Update it first (Fleet → Versions).` };
+  if (!m.bots.length) return { ready: false, ...base, why: `Hermes isn't installed on ${m.label}.` };
+  const withDoor = m.bots.filter((b) => b.door);
+  if (!withDoor.length) return { ready: false, ...base, why: `Hermes on ${m.label} isn't connected to Daedalus yet. Run scripts\\connect-hermes.ps1 there once.` };
+  const wanted = setting.bot || "";
+  let bot: DoorBot | undefined;
+  if (wanted) {
+    bot = withDoor.find((b) => b.name === wanted);
+    if (!bot) {
+      const exists = m.bots.some((b) => b.name === wanted);
+      return { ready: false, ...base, bot: wanted, why: exists ? `The Hermes Bot "${wanted}" on ${m.label} isn't connected to Daedalus.` : `${m.label} has no Hermes Bot "${wanted}".` };
+    }
+  } else {
+    const usable = withDoor.filter(botUsable);
+    bot = usable.find((b) => b.name === o.prefer) ?? usable.find((b) => b.name !== "default") ?? usable[0] ?? withDoor.find((b) => b.name === o.prefer) ?? withDoor[0];
+  }
+  if (!botUsable(bot)) return { ready: false, ...base, bot: bot.name, name: botName(bot), why: `${botName(bot)} on ${m.label} is signed out. Sign it in again at that machine.` };
+  return { ready: true, ...base, bot: bot.name, name: botName(bot) };
+}
+
+/**
+ * What the Hub hands Hermes. The owner's words go last and whole; the lines before them say where the message
+ * came from and how to answer, so the reply reads well in the Hub (Markdown) and comes back quickly.
+ */
+export function doorPrompt(text: string, o: { first: boolean; network?: string } = { first: true }): string {
+  const q = text.trim();
+  if (!o.first) return q;
+  return [
+    "This message comes from the owner through the Hub of Daedalus (the app that runs their machines).",
+    "You have Daedalus's tools: use them to read the fleet and to do routine work. A change that needs the owner's yes comes back as a confirm card; say so and stop, never try another way round it.",
+    "For one standing agent's records, daedalus_agents says where to read them. Answer in Markdown, shortly, and name the machine or session you mean.",
+    "",
+    q,
+  ].join("\n");
+}
+
+/**
+ * Is the MCP server "daedalus" (rule 163's local door, added with `hermes mcp add daedalus …`) in this profile's
+ * config.yaml and not switched off? Only the server's NAME is read: never its command, args or env.
+ */
+export function hasDoor(configYaml: string): boolean {
+  const block = configYaml.replace(/\r\n/g, "\n").match(/^mcp_servers:[ \t]*\n((?:(?:[ \t]+.*|[ \t]*)\n?)+)/m)?.[1];
+  if (!block) return false;
+  const lines = block.split("\n");
+  const at = lines.findIndex((l) => /^[ \t]+(['"]?)daedalus\1:[ \t]*$/.test(l));
+  if (at < 0) return false;
+  const indent = lines[at].match(/^[ \t]+/)![0].length;
+  for (const l of lines.slice(at + 1)) {
+    if (!l.trim()) continue;
+    if ((l.match(/^[ \t]*/)![0].length) <= indent) break; // the next server
+    if (/^[ \t]+enabled:[ \t]*(false|no|off)\b/i.test(l)) return false;
+  }
+  return true;
+}

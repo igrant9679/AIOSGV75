@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import { HERMES_PROFILE_RE, hermesInstalled, hermesProfiles } from "./hermesSessions";
 import { cleanSignIn, type BotSignIn } from "./hermesSignInRules";
+import { hasDoor } from "./frontDoorRules";
 
 /**
  * Hermes's Bots, as Daedalus sees them (rule 72). In Hermes's Bot Mode a Bot IS a profile: its own model,
@@ -22,6 +23,8 @@ export interface HermesBot {
   /** the Google AI Ultra sign-in, as Hermes's own CLI last reported it (lib/hermesSignIn.ts): state and hours only */
   signIn?: BotSignIn;
   isDefault?: boolean;
+  /** rule 165: this Bot's Hermes has Daedalus's local door connected (config.yaml lists the MCP server "daedalus") */
+  door?: boolean;
 }
 
 const SIGNIN_FILE = path.join(process.cwd(), "data", "hermes-signin.json");
@@ -66,6 +69,14 @@ function modelOf(home: string): { model?: string; provider?: string } {
   }
 }
 
+function doorOf(home: string): { door?: boolean } {
+  try {
+    return hasDoor(fs.readFileSync(path.join(home, "config.yaml"), "utf8")) ? { door: true } : {};
+  } catch {
+    return {};
+  }
+}
+
 function metaOf(home: string): { title?: string; description?: string } {
   try {
     const t = fs.readFileSync(path.join(home, "profile.yaml"), "utf8");
@@ -87,7 +98,7 @@ export function hermesBots(): HermesBot[] {
     ? []
     : (() => {
         const signIns = readSignIns();
-        return hermesProfiles().map((p) => ({ name: p.name, ...metaOf(p.home), ...modelOf(p.home), ...(signIns[p.name] ? { signIn: signIns[p.name] } : {}), ...(p.isDefault ? { isDefault: true } : {}) }));
+        return hermesProfiles().map((p) => ({ name: p.name, ...metaOf(p.home), ...modelOf(p.home), ...doorOf(p.home), ...(signIns[p.name] ? { signIn: signIns[p.name] } : {}), ...(p.isDefault ? { isDefault: true } : {}) }));
       })();
   memo = { at: Date.now(), bots };
   return bots;
@@ -117,6 +128,7 @@ export function cleanBots(v: unknown): HermesBot[] | undefined {
       ...(typeof b.provider === "string" && /^[a-z0-9][a-z0-9_.-]{0,63}$/i.test(b.provider) ? { provider: b.provider } : {}),
       ...(cleanSignIn(b.signIn) ? { signIn: cleanSignIn(b.signIn) } : {}),
       ...(b.isDefault ? { isDefault: true } : {}),
+      ...(b.door === true ? { door: true } : {}),
     }))
     .slice(0, 40);
 }

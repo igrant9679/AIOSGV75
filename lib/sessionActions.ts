@@ -32,7 +32,8 @@ import { readLimits } from "./sessionLimits";
 import { attachmentNote, isPicture, packUploads, receiveFiles, uploadPaths } from "./attachments";
 import { installSkill, type SkillPackage } from "./skillCopy";
 import { findAcpAgent } from "./acpAgents";
-import { findHermesBot } from "./hermesBots";
+import { findHermesBot, hermesBots } from "./hermesBots";
+import { DOOR_RESUME_RE } from "./frontDoorRules";
 import { ULTRA_PROVIDER, usesUltra } from "./hermesSignInRules";
 import { runAcpTurn } from "./acpClient";
 import { readAcpSession, writeAcpSession, forgetAcpListing, type AcpSessionRecord } from "./acpStore";
@@ -185,6 +186,14 @@ export interface SessionJob {
   agentLabel?: string;
   /** tool "hermes": the Bot (Hermes profile) that runs it, checked against the target's own list (lib/hermesBots.ts) */
   bot?: string;
+  /**
+   * rule 165, tool "hermes": the Hub's message to the front door. The run also gets Daedalus's own tools (the local
+   * door Hermes has connected), so it can read the fleet and do routine work as the owner. Only the owner may ask for
+   * it, and from another machine only where this one lets that machine change things.
+   */
+  door?: boolean;
+  /** with `door`: the Hermes session to carry on (the Hub's conversation), as Hermes named it */
+  resume?: string;
   /** one request sent to several machines (rule 73): the request's id, how many machines, its short title */
   group?: string;
   groupSize?: number;
@@ -489,6 +498,9 @@ export interface StartInput {
   agent?: string;
   /** tool "hermes": a Bot (profile) name on the machine that runs it */
   bot?: string;
+  /** rule 165: the Hub's message to the front door (SessionJob.door), and the Hermes session it carries on */
+  door?: boolean;
+  resume?: string;
   /** one request to several machines (SessionJob.group) */
   group?: string;
   groupSize?: number;
@@ -657,6 +669,16 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
           if (!bots.some((b) => b.name === input.bot)) throw new Error(`${labelOf(host)} has no Hermes Bot "${input.bot}".`);
         }
         job.bot = input.bot;
+      }
+      if (input.door) {
+        // rule 165: only a Bot whose Hermes has the door connected; a machine that doesn't say so runs a version
+        // that would drop the field and answer without Daedalus's tools (rule 25)
+        if (tool !== "hermes") throw new Error("The front door is Hermes: pick Hermes as the tool.");
+        const name = input.bot && input.bot !== "default" ? input.bot : "default";
+        const bots = host === me() ? hermesBots() : remote.find((r) => r.host === host)?.hermesBots;
+        if (!bots?.some((b) => b.name === name && b.door)) throw new Error(`Hermes${name === "default" ? "" : ` (${name})`} on ${labelOf(host)} isn't connected to Daedalus, or that machine runs an older version.`);
+        job.door = true;
+        if (input.resume && DOOR_RESUME_RE.test(input.resume)) job.resume = input.resume;
       }
       break;
     }
@@ -1073,6 +1095,15 @@ async function acceptRequestInner(r: SessionJob, via: "lan" | "vault", content?:
         const b = findHermesBot(r.bot);
         if (!b) throw new Error(`${myLabel} has no Hermes Bot "${String(r.bot)}".`);
         job.bot = b.name;
+      }
+      if (r.door === true) {
+        // rule 165: with the door Hermes can start and stop work as the owner, so a machine that may only ask this
+        // one for answers can't send it; and the Bot's door is judged from this machine's own Hermes
+        if (job.tool !== "hermes") throw new Error("The front door is Hermes: the request must be for Hermes.");
+        if (settings.remoteReplies !== "edit") throw Object.assign(new Error(`${myLabel} only allows answers from other machines, so it can't be the front door for them (Fleet → Sharing there).`), { status: 403 });
+        if (!hermesBots().some((b) => b.name === (job.bot ?? "default") && b.door)) throw new Error(`Hermes on ${myLabel} isn't connected to Daedalus (run scripts\\connect-hermes.ps1 there).`);
+        job.door = true;
+        if (typeof r.resume === "string" && DOOR_RESUME_RE.test(r.resume)) job.resume = r.resume;
       }
       break;
     }
@@ -1564,15 +1595,19 @@ async function runToolInner(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Pa
     const botInfo = job.bot && job.bot !== "default" ? findHermesBot(job.bot) : undefined;
     const bot = botInfo?.name;
     if (job.bot && job.bot !== "default" && !bot) return done({ status: "error", error: `There is no Hermes Bot "${job.bot}" on this machine any more.` });
-    const args = [...(bot ? ["-p", bot] : []), "chat", "-q", job.prompt, "-Q", "-t", hermesToolsets(job.access, job.web, job.isolated)];
+    const args = [...(bot ? ["-p", bot] : []), "chat", "-q", job.prompt, "-Q", "-t", hermesToolsets(job.access, job.web, job.isolated, job.door === true)];
     if (job.model) args.push("-m", job.model);
     // another of a Google AI Ultra Bot's models (a run's picker, rule 161): name the plan's provider with it, so the model isn't looked for elsewhere
     if (job.model && botInfo && /^gemini/i.test(job.model) && usesUltra(botInfo) && botInfo.provider !== ULTRA_PROVIDER) args.push("--provider", ULTRA_PROVIDER);
     // A small model does not always know when it has read enough: one research task made 66
     // web calls in nine minutes. The cap ends the run with whatever it has by then.
     if (job.maxTurns) args.push("--max-turns", String(job.maxTurns));
-    // --no-restore-cwd: we already start in the session's folder; without it Hermes prints a "restored workspace dir" line into the reply
-    if (job.mode === "reply") args.push("--resume", job.sessionId!, "--no-restore-cwd");
+    // No --no-restore-cwd: Hermes 1.0.3 runs `chat` through its gateway and refuses the option outright ("Unsupported
+    // gateway CLI options", exit 2), so every reply to a Hermes session failed there (2026-12-14). We already start in
+    // the session's folder; the "restored workspace dir" line older versions print is taken out of the reply below.
+    if (job.mode === "reply") args.push("--resume", job.sessionId!);
+    // rule 165: the Hub's conversation with the front door carries on in one Hermes session
+    else if (job.door && job.resume && DOOR_RESUME_RE.test(job.resume)) args.push("--resume", job.resume);
     const r = await runCli(process.env.HERMES_BIN || "hermes", args, cwd, "", setPid, undefined, { MC_JOB_ID: job.id }, false);
     const cur = (await listJobs()).find((x) => x.id === job.id);
     if (cur && !isActive(cur)) return {}; // stopped meanwhile - keep that outcome

@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { register } from "node:module";
+
+// Tests lib/frontDoorRules.ts and the Hermes toolsets a door job gets (rule 165). Run: node scripts/test-front-door.mjs
+register("data:text/javascript," + encodeURIComponent(`
+export async function resolve(specifier, context, next) {
+  try { return await next(specifier, context); }
+  catch (e) { if (/^\\.\\.?\\//.test(specifier) && !/\\.[cm]?[jt]sx?$/.test(specifier)) return next(specifier + ".ts", context); throw e; }
+}`), import.meta.url);
+const here = path.dirname(fileURLToPath(import.meta.url));
+const lib = (f) => pathToFileURL(path.join(here, "..", "lib", f)).href;
+const { pickFrontDoor, cleanDoorSetting, botUsable, doorPrompt, hasDoor, DOOR_TOOLSET, DOOR_RESUME_RE } = await import(lib("frontDoorRules.ts"));
+const { hermesToolsets } = await import(lib("sessionTools.ts"));
+
+let n = 0;
+const test = (name, fn) => { fn(); n++; console.log("ok -", name); };
+
+const neon = { name: "neon", title: "Neon", door: true, provider: "google-ai-ultra", signIn: { state: "ok" } };
+const dflt = { name: "default", door: true, provider: "nous" };
+const legion = { host: "IdrisLegion7", label: "IdrisLegion7", online: true, bots: [dflt, neon] };
+const winai5 = { host: "WINAI5", label: "LSI-CF1-WINAI5", online: true, bots: [{ name: "default" }, { name: "neon", signIn: { state: "ok" } }] };
+const raider = { host: "WIN-C2ANEVBHN6Q", label: "IdrisMSIRaider18", online: true, bots: [{ name: "default" }] };
+const machines = [legion, winai5, raider];
+
+test("by itself: the key home's Bot that has the door, the coding Bot first", () => {
+  const d = pickFrontDoor({ home: "IdrisLegion7", prefer: "neon", machines });
+  assert.deepEqual({ ready: d.ready, host: d.host, bot: d.bot, name: d.name, from: d.from }, { ready: true, host: "IdrisLegion7", bot: "neon", name: "Hermes · Neon", from: "default" });
+});
+
+test("no preference: a named Bot before the default profile", () => {
+  assert.equal(pickFrontDoor({ home: "IdrisLegion7", machines }).bot, "neon");
+  assert.equal(pickFrontDoor({ home: "IdrisLegion7", machines: [{ ...legion, bots: [dflt] }] }).name, "Hermes");
+});
+
+test("a Bot whose sign-in ran out is passed over, and said when it is the only one", () => {
+  const out = { ...neon, signIn: { state: "expired" } };
+  assert.equal(pickFrontDoor({ home: "IdrisLegion7", prefer: "neon", machines: [{ ...legion, bots: [dflt, out] }] }).bot, "default");
+  const only = pickFrontDoor({ home: "IdrisLegion7", machines: [{ ...legion, bots: [out] }] });
+  assert.equal(only.ready, false);
+  assert.match(only.why, /signed out/);
+  assert.equal(botUsable({ name: "x", signIn: { state: "out" } }), false);
+  assert.equal(botUsable({ name: "x", signIn: { state: "unknown" } }), true);
+  assert.equal(botUsable({ name: "x" }), true);
+});
+
+test("the owner's choice is kept, and a wrong one is said, never swapped", () => {
+  assert.equal(pickFrontDoor({ setting: { host: "IdrisLegion7", bot: "default" }, home: "WINAI5", prefer: "neon", machines }).bot, "default");
+  const noDoor = pickFrontDoor({ setting: { host: "WINAI5", bot: "neon" }, home: "IdrisLegion7", machines });
+  assert.equal(noDoor.ready, false);
+  assert.match(noDoor.why, /isn't connected to Daedalus/);
+  const none = pickFrontDoor({ setting: { host: "IdrisLegion7", bot: "ghost" }, machines });
+  assert.match(none.why, /no Hermes Bot "ghost"/);
+  assert.equal(none.from, "chosen");
+});
+
+test("not ready, with the reason", () => {
+  assert.match(pickFrontDoor({ machines }).why, /No machine/);
+  assert.match(pickFrontDoor({ home: "Nowhere", machines }).why, /isn't one of this network's machines/);
+  assert.match(pickFrontDoor({ home: "IdrisLegion7", machines: [{ ...legion, online: false }] }).why, /off or not answering/);
+  assert.match(pickFrontDoor({ home: "IdrisLegion7", machines: [{ ...legion, bots: undefined }] }).why, /older version/);
+  assert.match(pickFrontDoor({ home: "IdrisLegion7", machines: [{ ...legion, bots: [] }] }).why, /isn't installed/);
+  assert.match(pickFrontDoor({ home: "WIN-C2ANEVBHN6Q", machines }).why, /connect-hermes\.ps1/);
+});
+
+test("the setting is cleaned", () => {
+  assert.deepEqual(cleanDoorSetting({ host: "IdrisLegion7", bot: "neon", x: 1 }), { host: "IdrisLegion7", bot: "neon" });
+  assert.deepEqual(cleanDoorSetting({ host: "a b", bot: "-p evil" }), {});
+  assert.deepEqual(cleanDoorSetting("nope"), {});
+  assert.deepEqual(cleanDoorSetting({ bot: "Neon" }), {}, "a Bot's name is lower case, as Hermes has it");
+});
+
+test("only a door job gets Daedalus's tools", () => {
+  assert.equal(hermesToolsets("answer"), "web,vision,todo,memory,session_search");
+  assert.equal(hermesToolsets("answer", undefined, undefined, true), `web,vision,todo,memory,session_search,${DOOR_TOOLSET}`);
+  assert.equal(hermesToolsets("answer", false, undefined, true), `vision,todo,memory,session_search,${DOOR_TOOLSET}`);
+  assert.ok(!hermesToolsets("edit").includes("daedalus"));
+  // a project run's worker never has the door, whatever the job says
+  assert.ok(!hermesToolsets("answer", undefined, true, true).includes("daedalus"));
+  // answer level still can't write files or run commands
+  for (const t of ["file", "skills", "terminal", "browser"]) assert.ok(!hermesToolsets("answer", undefined, undefined, true).split(",").includes(t), t);
+});
+
+test("what Hermes is handed", () => {
+  const p = doorPrompt("  is Legion7 online?  ", { first: true });
+  assert.ok(p.endsWith("is Legion7 online?"));
+  assert.match(p, /confirm card/);
+  assert.equal(doorPrompt("and WINAI5?", { first: false }), "and WINAI5?");
+  assert.ok(DOOR_RESUME_RE.test("local-94ad5784d0e9be0e9a5111e51c615fabe4de7fd7a8642172da7757e68d3d81e2"));
+  assert.ok(!DOOR_RESUME_RE.test("x --provider evil"));
+});
+
+test("the door is read from a Hermes profile's own list of MCP servers, by name only", () => {
+  // the layout Hermes 1.0.3 writes (Legion7, 14 Dec 2026): names at two spaces, an enabled key, the next top-level key after
+  const real = "model:\n  default: gemini-4-neon\n  provider: google-ai-ultra\nmcp_servers:\n  daedalus:\n    command: node\n    args:\n      - C:\\x\\daedalus-mcp.mjs\n    enabled: true\nvoice:\n  enabled: false\n";
+  assert.equal(hasDoor(real), true);
+  assert.equal(hasDoor(real.replace(/\n/g, "\r\n")), true, "Windows line endings");
+  assert.equal(hasDoor(real.replace("enabled: true", "enabled: false")), false, "switched off in Hermes");
+  assert.equal(hasDoor(real.replace("  daedalus:", "  other:")), false);
+  assert.equal(hasDoor("mcp_servers:\n  other:\n    command: x\n    enabled: false\n  daedalus:\n    command: node\n"), true, "another server's switch isn't this one's");
+  assert.equal(hasDoor("mcp_servers:\n  daedalus:\n    command: node\n  other:\n    enabled: false\n"), true);
+  assert.equal(hasDoor("voice:\n  daedalus:\n    x: 1\n"), false, "only under mcp_servers");
+  assert.equal(hasDoor("mcp_servers: {}\nvoice:\n  daedalus:\n"), false);
+  assert.equal(hasDoor(""), false);
+});
+
+console.log(`${n} tests passed`);

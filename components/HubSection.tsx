@@ -17,6 +17,8 @@ import MicButton from "./MicButton";
 import { appendSpoken } from "@/lib/voiceRules";
 import HubHistory from "./hub/HubHistory";
 import type { HubEntry } from "@/lib/hubHistoryRules";
+import { doorPrompt, type FrontDoor } from "@/lib/frontDoorRules";
+import { useMe } from "./hub/PeoplePanel";
 
 /**
  * The Hub (rule 49): one box for everything. Auto decides where a request goes and says so:
@@ -26,7 +28,7 @@ import type { HubEntry } from "@/lib/hubHistoryRules";
  * Below it: your engines and machines, wired in, live.
  */
 
-type Mode = "auto" | HubRoute;
+type Mode = "auto" | "hermes" | HubRoute;
 type Tier = "auto" | "fast" | "balanced" | "best";
 interface GroupItem { jobId: string; machine: string; status: string; text?: string; key?: string }
 interface Turn { who: "you" | "mc"; text: string; via?: string; card?: { id: string; text: string; state?: string }; job?: { id: string; machine: string; status: string; key?: string }; group?: { id: string; items: GroupItem[] }; hid?: string }
@@ -81,7 +83,7 @@ export default function HubSection() {
     if (!ask) return;
     setText(ask.slice(0, 4000));
     const m = q.get("mode");
-    if (m === "agent" || m === "fleet" || m === "chat") setMode(m);
+    if (m === "agent" || m === "fleet" || m === "chat" || m === "hermes") setMode(m);
     window.history.replaceState(null, "", window.location.pathname);
   }, []);
 
@@ -134,7 +136,26 @@ export default function HubSection() {
   const fleetMs = useMemo(() => (board?.machines ?? []).map((m) => ({ host: m.host, label: m.label })), [board]);
   const targets: Targets | null = useMemo(() => (fleetMs.length ? parseTargets(text, fleetMs) : null), [text, fleetMs]);
   const guess = useMemo(() => hubRoute(text, { targets, namesMachine: fleetMs.length ? mentionsMachine(text, fleetMs) : false }), [text, targets, fleetMs]);
-  const route: HubRoute = mode === "auto" ? guess.route : mode;
+  const route: HubRoute = mode === "auto" || mode === "hermes" ? guess.route : mode;
+  // rule 165: Hermes is the front door. On Auto a question goes to it whenever it is ready; work that names a machine or
+  // asks for code still starts its own session. Fleet and Chat stay one click away (the answers Daedalus gave before).
+  const me = useMe();
+  const owner = !me || me.role === "owner";
+  const [door, setDoor] = useState<FrontDoor | null>(null);
+  useEffect(() => {
+    let live = true;
+    const load = () => fetch("/api/hub/front-door").then((r) => r.json()).then((j) => live && j.door && setDoor(j.door)).catch(() => {});
+    load();
+    const t = setInterval(load, 60_000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, []);
+  const doorReady = owner && !!door?.ready && !!door.host;
+  const viaHermes = doorReady && (mode === "hermes" || (mode === "auto" && route !== "agent"));
+  // the Hub's conversation with Hermes is one Hermes session: its id comes back with each answer
+  const hermesSid = useRef<string | undefined>(undefined);
   const aimed = route === "agent" ? targets : null;
   const chatEngines = useMemo(
     () => [
@@ -289,6 +310,53 @@ export default function HubSection() {
     void followGroup(r.group);
   };
 
+  // The old answer, used when Hermes can't give one: the fleet's own answer, or a model's.
+  const answerOldWay = async (q: string, hid: string | undefined, history: { who: string; text: string; role: string; content: string }[], lead = "") => {
+    if (route === "chat") {
+      const r = await post("/api/auto", { prompt: q, history: history.map((h) => ({ role: h.role, content: h.content })), agent: engine });
+      pushTurn({ who: "mc", text: lead + (r.error ? `That didn't work: ${r.error}` : (r.text ?? "No response.")), via: r.routedTo ? `answered by ${r.routedTo}${r.reason ? ` (${r.reason})` : ""}` : undefined }, hid);
+    } else {
+      const r = await post("/api/talos", { op: "command", text: q, history, screen: true, from: "hub" });
+      pushTurn({ who: "mc", text: lead + (r.error ? `I couldn't do that: ${r.error}` : (r.say ?? "")), via: product, card: r.card }, hid);
+    }
+  };
+  const askHermes = async (q: string, hid: string | undefined, history: { who: string; text: string; role: string; content: string }[]) => {
+    const d = door!;
+    const who = d.name ?? "Hermes";
+    const fallBack = async (why: string) => {
+      hermesSid.current = undefined;
+      await answerOldWay(q, hid, history, `*${who} on ${d.label} couldn't answer (${why.replace(/\s+/g, " ").slice(0, 200)}), so ${product} answered instead.*\n\n`);
+    };
+    const resume = hermesSid.current;
+    const r = await post("/api/hub/sessions", { action: "new", host: d.host, folder: "~", tool: "hermes", bot: d.bot && d.bot !== "default" ? d.bot : undefined, door: true, resume, access: "answer", prompt: doorPrompt(q, { first: !resume }), dispatch: "The Hub, answered by Hermes (front door)" });
+    const job = r.job ?? r;
+    if (r.error || !job?.id || job.status === "error") return fallBack(String(r.error ?? job?.error ?? "it couldn't be started"));
+    const started = Date.now();
+    pushTurn({ who: "mc", text: `${who} is working on it…`, via: `${who} on ${d.label} · with your fleet's tools`, job: { id: job.id, machine: d.label ?? d.host ?? "", status: job.status } }, hid);
+    for (let i = 0; i < 300; i++) {
+      await new Promise((res) => setTimeout(res, 3000));
+      const secs = Math.round((Date.now() - started) / 1000);
+      try {
+        const j = await (await fetch("/api/hub/sessions")).json();
+        const cur = (j.jobs ?? []).find((x: { id: string }) => x.id === job.id) as { status: string; reply?: string; error?: string; resultKey?: string } | undefined;
+        if (cur && ["done", "error", "expired"].includes(cur.status)) {
+          if (cur.status === "done" && cur.reply) {
+            const sid = String(cur.resultKey ?? "").match(/^hermes:(.+)$/)?.[1];
+            if (sid) hermesSid.current = sid;
+            setTurns((x) => x.map((t) => (t.job?.id === job.id ? { ...t, text: cur.reply!, via: `${who} on ${d.label} · ${secs} s`, job: { ...t.job!, status: "done", key: cur.resultKey } } : t)));
+            return;
+          }
+          // it failed: take its line away and give the old answer in its place
+          setTurns((x) => x.filter((t) => t.job?.id !== job.id));
+          return fallBack(String(cur.error ?? cur.status));
+        }
+        setTurns((x) => x.map((t) => (t.job?.id === job.id ? { ...t, text: `${who} is working on it… ${secs} s${secs >= 40 ? ". It reads your fleet step by step, so a wide question takes a minute or two." : ""}`, job: { ...t.job!, status: cur?.status ?? t.job!.status } } : t)));
+      } catch {
+        /* next round */
+      }
+    }
+  };
+
   const send = async () => {
     const q = text.trim();
     if (!q || busy) return;
@@ -302,12 +370,13 @@ export default function HubSection() {
     if (hid) setHistBump((n) => n + 1);
     const history = turns.slice(-6).map((t) => ({ who: t.who === "you" ? "owner" : "mission control", text: t.text, role: t.who === "you" ? "user" : "assistant", content: t.text }));
     try {
-      if (route === "fleet") {
-        const r = await post("/api/talos", { op: "command", text: q, history, screen: true, from: "hub" });
-        push({ who: "mc", text: r.error ? `I couldn't do that: ${r.error}` : (r.say ?? ""), via: product, card: r.card }, hid);
-      } else if (route === "chat") {
-        const r = await post("/api/auto", { prompt: q, history: history.map((h) => ({ role: h.role, content: h.content })), agent: engine });
-        push({ who: "mc", text: r.error ? `That didn't work: ${r.error}` : (r.text ?? "No response."), via: r.routedTo ? `answered by ${r.routedTo}${r.reason ? ` (${r.reason})` : ""}` : undefined }, hid);
+      if (viaHermes) {
+        await askHermes(q, hid, history);
+      } else if (mode === "hermes" && route !== "agent") {
+        // asked for Hermes, but the front door isn't ready: say why, and answer the old way
+        await answerOldWay(q, hid, history, `*Hermes can't answer right now: ${door?.why ?? "the front door isn't set up"} ${product} answered instead.*\n\n`);
+      } else if (route === "fleet" || route === "chat") {
+        await answerOldWay(q, hid, history);
       } else if (aimed && (aimed.all || aimed.hosts.length > 1)) {
         await fanOut(aimed.prompt, aimed);
       } else if (aimed && aimed.hosts.length === 1) {
@@ -439,7 +508,8 @@ export default function HubSection() {
             <span className="studio-seg" style={{ display: "inline-flex" }} role="group" aria-label="Where it goes">
               {(
                 [
-                  ["auto", "Auto", `${product} picks: Fleet, Agent or Chat`],
+                  ["auto", "Auto", doorReady ? `Hermes answers; work on code or a named machine starts its own session` : `${product} picks: Fleet, Agent or Chat`],
+                  ...(owner && door?.host ? ([["hermes", "Hermes", doorReady ? `${door.name ?? "Hermes"} on ${door.label}, with your fleet's tools. It can read everything and do routine work.` : (door.why ?? "Not ready")]] as const) : []),
                   ["fleet", "Fleet", "Ask about, or control, your machines and their work"],
                   ["agent", "Agent", "A real session on a machine: it can read and (if you allow) change files"],
                   ["chat", "Chat", "An answer from a model"],
@@ -458,12 +528,14 @@ export default function HubSection() {
             )}
             {mode === "auto" && text.trim() && (
               <span className="text-[12px] text-ink-faint">
-                → <b className="text-ink-dim">{route === "fleet" ? "Fleet" : route === "agent" ? "Agent" : "Chat"}</b>
+                → <b className="text-ink-dim">{viaHermes ? (door?.name ?? "Hermes") : route === "fleet" ? "Fleet" : route === "agent" ? "Agent" : "Chat"}</b>
                 {aimed ? (
                   <>
                     {" "}on <b className="text-ink-dim">{targetsText(aimed, fleetMs)}</b>
                     {aimed.all || aimed.hosts.length > 1 ? " (one session on each)" : ""}
                   </>
+                ) : viaHermes ? (
+                  <> on {door?.label}: it has your fleet&apos;s tools</>
                 ) : (
                   <>: {guess.why}</>
                 )}

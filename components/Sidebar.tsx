@@ -13,6 +13,8 @@ import Avatar, { type AvatarKind } from "./Avatar";
 import { useLook } from "./useLook";
 import { useModules } from "./useModules";
 import { useMe } from "./hub/PeoplePanel";
+import { useMenuAll } from "./useMenuAll";
+import { leftOut, menuLists } from "@/lib/coreMenu";
 import { WORK_HOME, WORK_PAGES, pageShown } from "@/lib/peopleRules";
 import Emblem from "./Emblem";
 import { APP_NAME, APP_SUBTITLE } from "./useNetSettings";
@@ -109,6 +111,9 @@ export default function Sidebar() {
   // a member or viewer sees the work pages only (rule 84)
   const me = useMe();
   const guest = Boolean(me && me.role !== "owner");
+  // the short menu: the fleet layer only, until "Show everything" (rule 165). An assistant's menu is already short (rule 84).
+  const [menuAll, setMenuAll] = useMenuAll();
+  const showAll = menuAll || guest;
   const { look } = useLook();
   const menu = look.menu;
   const pathname = usePathname();
@@ -211,6 +216,11 @@ export default function Sidebar() {
   const visibleMenu = menu ? { ...menu, hidden: (menu.hidden ?? []).filter((h) => !NAV_ALWAYS.includes(h)) } : undefined;
   const groupItems: Record<string, NavItem[]> = { brain: BRAIN_NAV, agents: [...AGENT_NAV, ...dynamicNav], workspace: WORKSPACE_NAV, setup: SETUP_NAV };
   const groupLabel: Record<string, string> = { brain: "Second brain", agents: "Agents", workspace: "Workspace", setup: "Settings & help" };
+  // how many pages the short menu leaves out, of those this menu would otherwise list (modules off and the owner's own hidden items don't count)
+  const hiddenCount = leftOut(
+    ["brain", "agents", "workspace", "setup"].flatMap((gid) => arrangeGroup(gid, groupItems[gid], visibleMenu).filter((it) => !moduleHidden.has(it.href)).map((it) => it.href)),
+    pathname,
+  );
   const items = (
     <>
       <Link href={guest ? WORK_HOME : "/"} className="sb-brand items-center gap-2.5 px-2 pb-2 pt-1">
@@ -224,15 +234,16 @@ export default function Sidebar() {
       {!guest && <NetworkSwitcher />}
       {arrangeGroups(["brain", "agents", "workspace", "setup"], menu).map((gid, gi) => {
         // pages of a module that is switched off leave the menu (rule 53)
-        const shownItems = arrangeGroup(gid, groupItems[gid], visibleMenu).filter((it) => !moduleHidden.has(it.href) && pageShown(me?.role, it.href));
+        const allowed = arrangeGroup(gid, groupItems[gid], visibleMenu).filter((it) => !moduleHidden.has(it.href) && pageShown(me?.role, it.href));
+        const shownItems = allowed.filter((it) => menuLists(it.href, showAll, pathname));
         // an assistant's menu reads in the order of the work: Projects, Workbench, Inbox, …
         const list = guest ? [...shownItems].sort((x, y) => WORK_PAGES.indexOf(x.href) - WORK_PAGES.indexOf(y.href)) : shownItems;
-        if (!list.length && (gid !== "agents" || guest)) return null;
+        if (!list.length && (gid !== "agents" || guest || !showAll)) return null;
         return (
           <div key={gid} className="contents">
             <span className={`sb-section panel-title px-2 pb-2 ${gi === 0 ? "pt-1" : "pt-4"}`}>{guest ? (gid === "brain" ? "Your work" : gid === "setup" ? "Help" : groupLabel[gid]) : menu?.groupLabels?.[gid] || groupLabel[gid]}</span>
             {list.map((item) => renderItem(item))}
-            {gid === "agents" && (
+            {gid === "agents" && showAll && (
               <Link
                 href="/settings"
                 title="Add agent"
@@ -245,6 +256,18 @@ export default function Sidebar() {
         );
       })}
 
+      {!guest && (
+        <button
+          type="button"
+          onClick={() => setMenuAll(!menuAll)}
+          aria-pressed={menuAll}
+          title={menuAll ? "Back to the short menu: your fleet, its work and what waits on you" : "Every page is still here. Nothing was removed and everything keeps running."}
+          className="sb-add mt-3 flex min-h-9 items-center gap-2 rounded-xl px-3 py-1.5 text-left text-[11px] font-medium text-ink-faint transition-colors hover:bg-white/[0.04] hover:text-ink"
+        >
+          <IconGrid width={13} height={13} />{" "}
+          <span className="sb-add-label">{menuAll ? "Show less" : hiddenCount ? `Show everything (${hiddenCount} more)` : "Show everything"}</span>
+        </button>
+      )}
       <div className="sb-host mt-auto rounded-xl border border-line bg-white/[0.02] p-3">
         <p className="panel-title pb-1.5">Host</p>
         <p className="font-mono text-[11px] leading-5 text-ink-dim">

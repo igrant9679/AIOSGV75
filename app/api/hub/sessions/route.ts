@@ -63,7 +63,7 @@ export async function GET(req: Request) {
  * { action: "reply", key, prompt, access?, fork?, same?, whenFree?, permit?, model?, attachments? }   whenFree: wait until the session is free; same: continue an open (idle) session itself instead of a branch
  *      permit: "plan" = read and propose a plan, change nothing; "auto" (with access "edit") = also run commands by itself, each judged by the tool's own safety check
  *      model: e.g. "opus" | "sonnet" | "haiku" for Claude; attachments: ids from POST /api/hub/attach (pictures and files for the message)
- * { action: "new", host, folder, tool, agent?, bot?, project?, prompt, access?, autoMove? }   autoMove {tried?, account?}: the machine was picked automatically, so if it hasn't started the request in 4 minutes it is moved to the next-best machine (rule 115; the job then has movedTo)   agent: an ACP agent's id (tool "acp"); bot: a Hermes Bot (profile) name on that machine (tool "hermes")
+ * { action: "new", host, folder, tool, agent?, bot?, project?, prompt, access?, autoMove?, door?, resume? }   door: true (tool "hermes", the owner only): the Hub's message to the front door, so Hermes also gets Daedalus's own tools; resume: the Hermes session id to carry on (GET /api/hub/front-door says which machine and Bot)   autoMove {tried?, account?}: the machine was picked automatically, so if it hasn't started the request in 4 minutes it is moved to the next-best machine (rule 115; the job then has movedTo)   agent: an ACP agent's id (tool "acp"); bot: a Hermes Bot (profile) name on that machine (tool "hermes")
  * { action: "fanout", hosts? | all?, tool, bot?, prompt, access?, model? }   ONE request run on several machines (or every machine that can take it): one new session on each, in its home folder, under its own access setting; returns { group, started, skipped } and Flow shows them together
  * { action: "withdraw", jobId, why? }            take back a reply / new session that hasn't started (sent or queued), to send it elsewhere; never one that is running → { withdrawn, reason? }
  * { action: "close-idle", host?, ids }   close those open Claude sessions on that machine (this one when left out), each only if it is still open, idle 2 h+ and no request runs in it: judged there; the conversation is kept (rule 118; the Board's and Inbox's "Close the idle sessions"; the owner only) → { ok, said, closed, skipped }, or { error }
@@ -122,6 +122,8 @@ export async function POST(req: Request) {
       case "export": {
         const needsKey = b.action !== "new" && !(b.action === "stop" && b.jobId);
         if (needsKey && (!b.key || !KEY_RE.test(b.key))) return Response.json({ error: "bad key" }, { status: 400 });
+        const doorAsked = b.action === "new" && (b as { door?: unknown }).door === true;
+        if (doorAsked && actor.role !== "owner") return Response.json({ error: "Talking to Hermes through the Hub is the owner's." }, { status: 403 });
         const job = await startJob({
           mode: b.action as JobMode,
           key: b.key,
@@ -145,6 +147,9 @@ export async function POST(req: Request) {
           web: typeof b.web === "boolean" ? b.web : undefined,
           agent: typeof b.agent === "string" ? b.agent : undefined,
           bot: typeof b.bot === "string" && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(b.bot) ? b.bot : undefined,
+          // rule 165: the Hub's message to the front door: Hermes with Daedalus's own tools. The owner's alone.
+          door: doorAsked,
+          resume: doorAsked && typeof (b as { resume?: unknown }).resume === "string" ? String((b as { resume: string }).resume) : undefined,
           whenFree: b.whenFree === true,
           permit: (b as { permit?: string }).permit === "plan" ? "plan" : (b as { permit?: string }).permit === "auto" ? "auto" : undefined,
           attachments: Array.isArray((b as { attachments?: unknown }).attachments) ? ((b as { attachments: unknown[] }).attachments.filter((x) => typeof x === "string") as string[]) : undefined,
