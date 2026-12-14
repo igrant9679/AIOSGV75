@@ -2,7 +2,8 @@
  * Rule 163: the local door (scripts/daedalus-mcp.mjs, for Hermes) may make ROUTINE changes at once, with no confirm
  * card. This file says what routine is, and what "local" is. Pure: tested by scripts/test-routine.mjs.
  *
- * Routine (the owner's decision, 13 Dec 2026): start / reply to / stop sessions, run Work tasks, run a schedule.
+ * Routine (the owner's decision, 13 Dec 2026): start / reply to / stop sessions, run Work tasks, run a schedule; and
+ * (14 Dec 2026, rule 169) drafting a MeYouSocial post as the AI team, which the posting policy then sends or holds.
  * Everything else still asks: deleting anything, updating machines, the pause, settings, sharing, permissions, keys,
  * people, vault writes, and whatever is not listed here. A new endpoint is NOT routine until it is added below.
  */
@@ -33,6 +34,11 @@ export function routineAllows(method: unknown, rawPath: unknown, body?: unknown)
   }
   if (m === "POST" && p === "/api/work") {
     if (typeof b.action !== "string" || !(ROUTINE_WORK_ACTIONS as readonly string[]).includes(b.action)) return NOT_ROUTINE;
+    return null;
+  }
+  if (m === "POST" && p === "/api/community") {
+    // rule 169: a post drafted by Hermes goes through the posting policy, which sends it or keeps it for the owner's yes
+    if (b.action !== "draft" || b.by !== "hermes") return NOT_ROUTINE;
     return null;
   }
   if (m === "PATCH" && p === "/api/schedules") {

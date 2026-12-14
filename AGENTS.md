@@ -2330,7 +2330,8 @@ pm: it works in Claude Code's
     repository (fleetPlaces; Settings map product → repo: levelup → igrant9679/levelup-second-brain, velocity →
     igrant9679/usip, publisher → sgrant5724/spark, producer-studio → igrant9679/producer-studio) and records a Work task
     (origin `community`, brief = buildBrief) that moves to Review when the run ends (followBuilds). The suggested first
-    reply is shown for the owner to post on the site; Daedalus never writes to the site.
+    reply is shown for the owner to post on the site; Daedalus never writes to the site. SUPERSEDED 2026-12-14 by rule
+    169: the owner decided Daedalus SHOULD post in the forums and the queue as the site's AI team account.
 157. **The tester checks what Autopilot said to test; it reads and clicks, never edits, and never sees a password.**
     lib/testerRules.ts (pure, scripts/test-tester.mjs), lib/tester.ts, lib/testerLogins.ts, scripts/tester-browser.mjs;
     module `tester`, agent card "Tester", page /tester (machine picker), GET/POST /api/tester (`host` = another machine
@@ -2653,6 +2654,50 @@ pm: it works in Claude Code's
     - A machine keeping a large model loaded reaches the memory guard during its own update's build (Legion7,
       2026-12-14: build 29 GB + qwen4 36.8 GB = 93% commit); the guard unloads the model and it loads again later.
       That is the cost of keeping it ready, and the owner chose it.
+169. **Daedalus posts on MeYouSocial as the AI team account, under a policy; decisions stay human.** The owner
+    (2026-12-14, LevelUp "Daedalus Tasks" #19 and #20): "I do want Daedalus to be able to post to the Forums and interact
+    with the community members about their requests and bugs." This reverses rule 156's "never writes to the site".
+    - THE SITE SIDE: Community Queue 0.9.0 (private repo igrant9679/meyousocial-queue) adds an "AI team account"
+      setting and, only for that WordPress user, POST /mysq/v1/ai/forum-reply (a bbPress reply in the topic of a topic
+      or reply id, the number in a feed item's #post-N), POST /ai/queue-from-forum (a queue thread AUTHORED BY the forum
+      post's author, once per post), GET /ai/whoami, its own daily cap, no approval hold on its queue replies, `by_ai`
+      on each reply in the public feed and an "AI team" badge on its posts. Installing it on the live site is the
+      owner's (or done at their explicit word).
+    - THE ACCOUNT: made by the owner on the site; its WordPress Application Password (Basic auth: no cookie, no
+      nonce) is typed at the AGENTS' HOME'S OWN SCREEN, Community → Posting as the AI team. agentRoute's
+      `atHomeScreenOnly` refuses account-save anywhere else BEFORE forwarding, so the password never crosses the LAN,
+      the web front or a peer. lib/dpapi.ts encrypts it at once (Windows DPAPI, CurrentUser) into
+      data/community-account.json (MC_DATA_SKIP: never backed up) and decrypts it only for the request that posts.
+      Never paste it into a chat; never use any other sign-in of the owner's.
+    - THE POLICY (lib/communityPostRules.ts, pure, scripts/test-community-post.mjs; lib/communityPost.ts): one stop
+      switch (`on`, off by default: nothing is drafted by itself and nothing queued is sent), per-kind switches (ask =
+      first replies + follow-ups, answer, move, status), a daily cap. Every post from any source passes `guardPost`:
+      REFUSED (never posted, whoever asks) when it holds a key, an email address, a file path, a private network
+      address, or a private name (machine names and labels, repositories, GitHub accounts); WAITS for the owner's yes
+      when it reads like a decision or a promise (accepted, declined, planned, "we'll build", a date), links off the
+      site, or was drafted by hand. `decide` then queues it or keeps it ("waiting", with why). The owner's Post on the
+      Board or the page sends a waiting post (past the cap too), re-guarded. Decisions (accept / decline / plan / ship)
+      are never made by Daedalus; it may recommend on the Board.
+    - WHAT IT DRAFTS (postingTick, after triage, on the agents' home, held by the fleet pause, 3 model drafts a tick,
+      Claude Sonnet with no tools, the member's words fenced as data): a FIRST REPLY in a queue thread with no team
+      reply yet (bugs: the missing details to reproduce; problems: who else, how often, what it costs, what they do
+      today, "This costs me too", the decision date); a FOLLOW-UP when the member answers after the team's last reply
+      (or nothing, when nothing is needed); an ANSWER to a forum "how do I" question ONLY from the product's public pages
+      on the site (Settings docs, else <site>/<product>/, read once a day; no repository access, so nothing private can
+      leak through an answer; no answer when the pages don't cover it); a MOVE of a forum bug / request into the queue
+      (credited to the member) plus a note in their topic; STATUS posts in fixed words, no model: "being built" when
+      Build it is pressed (noteBuilding), "ready for the testing cohort" (with the thread's how-to-try) and "shipped",
+      only for a status change after Daedalus first saw the thread. It never answers itself (by_ai replies, its own
+      display name in the forums). Every post is kept in data/community-posts.json and listed on the page; waiting and
+      failed ones are Board items (Post it / Try again / Discard). One post per key, so nothing is posted twice.
+    - NEW PRODUCTS (#20): a forum request the triage marks `newProduct` (no product fits) gets a plan (planPrompt:
+      problem, who, smallest first version, later, stack, milestones, open questions; parsePlan checks the sections),
+      saved in the vault (Agentic OS/Product Plans/) and on the Board. "Approve and start" (the owner's) makes the
+      project (setup job project-new, rule 79) and, once made, its first build session (permit auto, collect), and tells
+      the member in a status post. Nothing is made before the approval.
+    - HERMES: `daedalus_community_post` (front/connectorTools.mjs) drafts through the same guard and policy; POST
+      /api/community { action: "draft", by: "hermes" } is ROUTINE for the local door (lib/routineRules.ts) because the
+      policy is the brake; the Claude connector still asks. The account, settings and Post are never routine.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

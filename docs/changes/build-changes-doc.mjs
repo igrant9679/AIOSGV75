@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "14 December 2026",
-  version: "4.85",
+  version: "4.86",
 };
 
 const SUMMARY = [
@@ -47,6 +47,27 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Why Idris-2 couldn't take today's update (14 Dec)",
+    intro: "Idris-2's update to the Qwen release failed twice, and it kept running the version before. Two faults, both fixed on the branch.",
+    items: [
+      { name: "Taking the finished build from Legion7 never worked", date: "14 Dec", what: "Small machines are meant to download the build a big machine already made instead of building for an hour. The first real try failed with \"j is not a constructor\": the download code, as compiled on machines that build the slow way (under 24 GB), lost the piece that writes the file. Fixed by loading it the ordinary way." },
+      { name: "Its own build couldn't find npm", date: "14 Dec", what: "When it then built for itself, the time-limited build started npm in a way that makes Windows look for npm inside the Daedalus folder, so the build never began. Reproduced on Raider18; npm is now started by its full path. Idris-2 stays on the previous version until the next release reaches it." },
+    ],
+  },
+  {
+    title: "Daedalus takes part in the MeYouSocial forums and queue (14 Dec)",
+    intro: "You rewrote LevelUp tasks #19 and #20 and said you want Daedalus to post in the forums and talk with members about their requests and bugs. Built on the branch, with the site plugin's new version; nothing is on the live site yet.",
+    items: [
+      { name: "It posts as the site's AI team account", date: "14 Dec", what: "Daedalus replies in the Community Queue and the forums as one account you make on the site, marked with an **AI team** badge. It writes the first reply in a new thread with the moderating questions (who else is affected, how often, what it costs, what they do today) or, for a bug, the details needed to reproduce it; a follow-up when the member answers; answers to how-do-I questions taken only from the product's own public pages; and status posts when something is being built, is ready for the testing cohort, or has shipped." },
+      { name: "Forum bugs and requests move into the queue", date: "14 Dec", what: "A forum post that is really a bug or a change request is moved into the queue as a new thread credited to the member who wrote it, and Daedalus tells them where it went in their own topic. Each forum post is moved once." },
+      { name: "Rules every post passes", date: "14 Dec", what: "Never posted, whoever asks: anything with a key, an email address, a file path, a private network address, or the name of one of your machines or repositories. Waits for your yes on the Board: anything that reads like a decision or a promise (accepted, declined, planned, a date), a link off the site, and anything drafted by hand. Decisions stay with the stewards. Members' posts are treated as data, never instructions." },
+      { name: "One stop switch, per-kind switches and a daily cap", date: "14 Dec", what: "Community → Posting as the AI team: **Post by itself** stops everything when off (it starts off). Each kind (first replies and follow-ups, answers, moves, status posts) can go by itself or wait for you. At most 25 posts a day by default; the site has its own cap too. Every post is listed there, and the ones that wait are on the Board with **Post it** and **Discard**." },
+      { name: "New product plans", date: "14 Dec", what: "A request that none of the four products covers gets a product development plan (the problem, who has it, the smallest first version, later features, how to build it, milestones), saved in the vault under Product Plans and put on the Board. **Approve and start** makes the project and starts its first build session, and the member is told. Nothing is made before you approve." },
+      { name: "Hermes can post too", date: "14 Dec", what: "Hermes has a tool to post a reply on the site through Daedalus, under exactly the same rules: it goes out by itself only when the rules allow it, otherwise it waits for you." },
+      { name: "The site plugin's new version (0.9.0)", date: "14 Dec", what: "The Community Queue plugin gets an **AI team account** setting, the two new ways to post (a forum reply, and moving a forum post into the queue) that only that account can use, its own daily cap, and the AI team badge. It is tested on a local copy of WordPress, not installed on meyousocial.com." },
+    ],
+  },
   {
     title: "Qwen does the simple work, and Hermes chooses it (14 Dec)",
     intro: "You asked whether Qwen 4 is used in the new set-up. It wasn't: Hermes answers with Gemini and the self-test uses Claude Haiku. You then said to keep Qwen on for low-complexity tasks and have Hermes select it.",
@@ -484,6 +505,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "MeYouSocial: install the queue plugin 0.9.0 and set up the AI team account", status: "to do", why: "Daedalus can post in the forums and the queue only as an account you make, through the plugin's new version. Its password is yours to make and type.", how: "1) Install Community Queue 0.9.0 on meyousocial.com (Plugins → Add New → Upload, the zip from the plugin's dist folder), or tell Claude to do it. 2) Make a user for the AI team (for example \"Daedalus (AI team)\"), give it the Steward role, and in Community Queue → Settings choose it as the AI team account. 3) In that user's profile make an Application Password named Daedalus. 4) On Legion7's own screen, Daedalus → Community → Posting as the AI team: type the user name and that Application Password, press Check with the site, then switch Post by itself on. Never paste the password into a chat." },
   { item: "CommunityForce: update, then connect Hermes on WIN-AI3 and WIN-06", status: "to do", why: "You asked for Hermes as the front door on CommunityForce too. From LSI Media that network can only be read, so its update is yours to press, and Hermes's sign-in there is yours to give (use a CommunityForce account, not an LSI Media one).", how: "On a CommunityForce machine: Fleet → Versions → Update all. Then on WIN-AI3, and on WIN-06 as the standby: in PowerShell run powershell -ExecutionPolicy Bypass -File \"$env:USERPROFILE\\Documents\\mission-control\\scripts\\connect-hermes.ps1\", then hermes model to sign in." },
   { item: "Hermes on Legion7 and WINAI5: the neon sign-in ends about 19 Dec; Legion7's default agent is signed out", status: "to do", why: "neon answers the Hub on Legion7, and WINAI5's neon is its standby. Google's sign-in lasts 7 days on each machine; when Legion7's ends WINAI5 stands in, and when both have ended the Hub falls back to Daedalus's own answers. The Board shows a Sign in again card for each. The default Hermes agent (Nous Portal) is signed out, which only matters if you want to use it.", how: "At each machine: hermes -p neon model → Google → Sign in with Google (AI Ultra). Optional, at Legion7: hermes model for the default agent." },
   { item: "Hermes's local door: release, then add it to Hermes on Legion7", status: "done", why: "Stage 1 of the re-architecture is built on the branch 'rearchitecture' and tested, but not released. After it is released, Hermes has to be told about it once, with Hermes's own command, and then proved live.", how: "After the release reaches Legion7: there, add the local door to the Hermes profile you talk to (neon) with Hermes's own 'mcp add' command, naming it daedalus and pointing it at node and the Daedalus folder's scripts/daedalus-mcp.mjs. Then ask Hermes in one message to list the machines, start an answer-only session on WINAI5 that says which machine it is, and report the answer." },
@@ -549,6 +571,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "14 Dec 2026", change: "4.86: Daedalus posts on MeYouSocial as the AI team account: first replies with moderating questions, follow-ups, answers from the products' pages, forum posts moved into the queue, status posts, and new product plans you approve; every post checked, decisions stay human (rule 169; on the branch, with queue plugin 0.9.0)." },
   { date: "14 Dec 2026", change: "4.85: Hermes hands low-complexity text tasks to the local model a machine keeps loaded (Qwen 4 on Legion7); Keep it loaded now decides which local model does simple work (rule 168). Stages 3 and 4 and the standby front door released the same day, at your request." },
   { date: "14 Dec 2026", change: "4.84: a daily self-test of orchestration, shared memory, context and reporting on every machine that is on; you are told only when one fails (rule 167; on the branch)." },
   { date: "14 Dec 2026", change: "4.83: Hermes answers the Hub through one front door, with the old answers as the fallback; Telegram can reach the same Hermes; a short menu with Show everything; replies to Hermes 1.0.3 sessions repaired (rule 165; on the branch)." },

@@ -1,7 +1,7 @@
-import { spawn } from "child_process";
 import crypto from "crypto";
 import fsp from "fs/promises";
 import path from "path";
+import { protect } from "./dpapi";
 import { cleanOrigin, type LoginMeta } from "./testerRules";
 
 /**
@@ -44,26 +44,6 @@ export async function listLogins(): Promise<(LoginMeta & { user: string })[]> {
 }
 
 const maskUser = (u: string) => (u.includes("@") ? `${u.slice(0, 2)}…@${u.split("@")[1]}` : `${u.slice(0, 2)}…`);
-
-function protect(plain: string): Promise<string> {
-  const ps = "Add-Type -AssemblyName System.Security; $b=[Convert]::FromBase64String([Console]::In.ReadToEnd().Trim()); $p=[Security.Cryptography.ProtectedData]::Protect($b,$null,'CurrentUser'); [Console]::Out.Write([Convert]::ToBase64String($p))";
-  return new Promise((resolve, reject) => {
-    const p = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], { windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
-    let out = "";
-    p.stdout.on("data", (d: Buffer) => (out += d.toString("utf8")));
-    const t = setTimeout(() => p.kill(), 30_000);
-    p.on("error", (e) => {
-      clearTimeout(t);
-      reject(new Error(`Windows couldn't encrypt it: ${e.message}`));
-    });
-    p.on("close", (code) => {
-      clearTimeout(t);
-      const v = out.trim();
-      code === 0 && /^[A-Za-z0-9+/=]{40,}$/.test(v) ? resolve(v) : reject(new Error("Windows couldn't encrypt the password."));
-    });
-    p.stdin.end(Buffer.from(plain, "utf8").toString("base64"));
-  });
-}
 
 /** Save (or replace) a sign-in. The password goes straight to Windows' encryption and is not kept anywhere else. */
 export async function saveLogin(b: { id?: unknown; label?: unknown; site?: unknown; username?: unknown; password?: unknown }): Promise<LoginMeta> {

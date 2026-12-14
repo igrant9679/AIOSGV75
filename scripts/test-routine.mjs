@@ -95,9 +95,10 @@ t("the connector's own tools: which become routine, which still ask", () => {
   assert.ok(!routine("daedalus_propose", { method: "POST", path: "/api/hub/share", summary: "x", body: { remoteReplies: "edit" } }));
   assert.ok(routine("daedalus_propose", { method: "POST", path: "/api/hub/sessions", summary: "x", body: { action: "fanout", all: true, prompt: "hi" } }));
   assert.ok(routine("daedalus_local_task", { prompt: "Summarise in one line: the cat sat." }), "a simple task for the local model is routine (rule 168)");
+  assert.ok(routine("daedalus_community_post", { thread: 3, body: "Thanks! Which browser?", kind: "follow-up" }), "a post goes through the posting policy (rule 169)");
   // every tool that changes something was judged above
   const changing = TOOL_DEFS.filter((d) => d.annotations.readOnlyHint === false).map((d) => d.name).sort();
-  assert.deepEqual(changing, ["ask_daedalus", "daedalus_local_task", "daedalus_pause", "daedalus_propose", "daedalus_reply_session", "daedalus_schedule", "daedalus_start_session", "daedalus_stop_session", "daedalus_update", "daedalus_work_task"]);
+  assert.deepEqual(changing, ["ask_daedalus", "daedalus_community_post", "daedalus_local_task", "daedalus_pause", "daedalus_propose", "daedalus_reply_session", "daedalus_schedule", "daedalus_start_session", "daedalus_stop_session", "daedalus_update", "daedalus_work_task"]);
 });
 
 const hdr = (h) => (name) => h[name.toLowerCase()];

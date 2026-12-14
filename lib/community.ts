@@ -21,8 +21,9 @@ import {
  * pages only, no account. New posts are triaged by Claude with no tools (the post fenced as data). The Board gets
  * what the site's published clocks need (first replies, decisions) and what a steward decided to build; "Build it"
  * (the owner's tap) starts Autopilot (rule 155) on a machine that has that product's repository, on its own branch,
- * and tracks it as a Work task. Daedalus never posts on the site, never changes a thread's status and never ships:
- * replies and decisions stay the owner's (and the stewards'), as the site says.
+ * and tracks it as a Work task. Since rule 169 (14 Dec 2026, the owner's decision) it also POSTS as the site's AI team
+ * account (lib/communityPost.ts): first replies, follow-ups, answers, moves into the queue and status posts, under a
+ * policy with one stop switch. It never changes a thread's status and never ships: decisions stay the stewards'.
  */
 
 interface Settings {
@@ -196,6 +197,7 @@ export async function communityTick(): Promise<void> {
     }
     await triageSome();
     await followBuilds();
+    await (await import("./communityPost")).postingTick().catch(() => {});
   } finally {
     busy = false;
   }
@@ -204,7 +206,8 @@ export async function communityTick(): Promise<void> {
 /** For the Board, the Inbox and the agent card (lib/agentWaiting.ts). */
 export async function communityBoard() {
   const s = await read();
-  return communityItems({ threads: Object.values(s.threads), triage: s.triage, tasks: Object.fromEntries(Object.entries(s.tasks).map(([k, v]) => [k, { id: v.id, status: v.status }])), forum: s.forum.map((p) => ({ ...p, triage: s.triage[`f:${p.guid}`] })), dismissed: s.dismissed, toldProblems: s.toldProblems });
+  const posting = await (await import("./communityPost")).postingItems().catch(() => []);
+  return [...posting, ...communityItems({ threads: Object.values(s.threads), triage: s.triage, tasks: Object.fromEntries(Object.entries(s.tasks).map(([k, v]) => [k, { id: v.id, status: v.status }])), forum: s.forum.map((p) => ({ ...p, triage: s.triage[`f:${p.guid}`] })), dismissed: s.dismissed, toldProblems: s.toldProblems })];
 }
 
 export async function communityView() {
@@ -219,6 +222,7 @@ export async function communityView() {
     threads: threads.map((t) => ({ ...t, replies: t.replies.slice(-6), triage: s.triage[`q:${t.id}`] ?? null, task: s.tasks[String(t.id)] ?? null, repo: s.settings.repos[t.product] ?? null })),
     forum: s.forum.slice(0, 80).map((p) => ({ ...p, text: p.text.slice(0, 1200), triage: s.triage[`f:${p.guid}`] ?? null })),
     items: await communityBoard(),
+    ...(await (await import("./communityPost")).postingView()),
   };
 }
 
@@ -256,16 +260,27 @@ async function build(id: unknown): Promise<{ said: string }> {
     noteTask(w, `Build it: Autopilot started on ${place.hostLabel}`);
   });
   await change((st) => void (st.tasks[String(t.id)] = { id: taskId, status: "doing", host: place.host, hostLabel: place.hostLabel, folder: place.folder, repo, at: now }));
+  await (await import("./communityPost")).noteBuilding(t).catch(() => {});
   return { said: `Autopilot started on ${place.hostLabel} in ${place.folder.split(/[\\/]/).pop()}, on its own branch. It's tracked in Work; you'll hear when it's done or needs you.` };
 }
 
-export async function communityPost(b: Record<string, unknown>): Promise<unknown> {
+export async function communityPost(b: Record<string, unknown>, atScreen = false): Promise<unknown> {
+  const posted = await (await import("./communityPost")).postingPost(b, atScreen);
+  if (posted !== undefined) return posted;
   switch (b.action) {
     case "read":
       return change((s) => {
         s.requested = Date.now();
         return { said: "Reading the queue and the forums within a minute." };
       });
+    case "run-now": {
+      // one pass now (read, triage, draft and send under the policy), for the page's Run now and for testing a
+      // development copy, which runs no background duties
+      const r = await readCommunity();
+      const triaged = await triageSome();
+      await (await import("./communityPost")).postingTick();
+      return { said: `Read ${r.threads} queue threads and ${r.forum} forum posts, triaged ${triaged}, and ran the posting pass.${r.error ? ` ${r.error}` : ""}` };
+    }
     case "build":
       return build(b.id);
     case "dismiss": {

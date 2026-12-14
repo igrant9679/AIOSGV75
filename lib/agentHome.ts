@@ -42,7 +42,7 @@ export async function homePost(home: AgentHome, apiPath: string, body: unknown, 
  * The whole route pattern: owner only; at the home run it here, elsewhere ask the home. `local(req)` handles a GET or
  * POST on the home itself. `what` names the agent for the "update it" message.
  */
-export function agentRoute(o: { api: string; what: string; get: (q: URLSearchParams) => Promise<unknown>; post: (b: Record<string, unknown>, req: Request) => Promise<unknown>; atMachineOnly?: string[] }) {
+export function agentRoute(o: { api: string; what: string; get: (q: URLSearchParams) => Promise<unknown>; post: (b: Record<string, unknown>, req: Request) => Promise<unknown>; atMachineOnly?: string[]; atHomeScreenOnly?: string[] }) {
   const ownerOnly = async (req: Request) => {
     const { actorOf } = await import("./people");
     const me = await actorOf(req);
@@ -74,6 +74,11 @@ export function agentRoute(o: { api: string; what: string; get: (q: URLSearchPar
       if (o.atMachineOnly?.includes(String(b.action)) && req.headers.get("x-mc-web-front") === "1")
         return Response.json({ error: "For your safety this is added on one of your machines' own screens, not through the web front." }, { status: 403 });
       const home = await agentHome();
+      // a secret typed for the home (rule 169's site account) is never carried there: it is typed AT the home
+      if (o.atHomeScreenOnly?.includes(String(b.action))) {
+        const { fromOwnScreen } = await import("./testerLogins");
+        if (!home.isThis || !fromOwnScreen(req)) return Response.json({ error: `For your safety this is typed at ${home.label}'s own screen (the agents' home), never sent from another machine or the web front.`, home }, { status: 403 });
+      }
       try {
         if (!new URL(req.url).searchParams.get("local") && !home.isThis) return Response.json(await homePost(home, `${o.api}?local=1`, b, `${o.what}: ${String(b.action ?? "?")}`));
         return Response.json((await o.post(b, req)) ?? { ok: true });

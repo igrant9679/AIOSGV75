@@ -3,11 +3,12 @@
 import { useState } from "react";
 import type { QueueThread, ForumPost, Triage, CommunityItem } from "@/lib/communityRules";
 import { agentInput, ago, ROSE, useAgentApi, when } from "./useAgentApi";
+import CommunityPosting, { type Posting } from "./CommunityPosting";
 
 /**
  * Rule 156: the Community agent's page (Agents → Community → Open). What MeYouSocial's queue and forums hold, how
- * each new post was triaged, what is due, and Build it for decided threads. Replies and decisions are made on the
- * site itself (the steward screen), never from here.
+ * each new post was triaged, what is due, and Build it for decided threads. Since rule 169 Daedalus also posts as the
+ * site's AI team account (CommunityPosting); decisions are still made on the site itself (the steward screen).
  */
 type Thread = QueueThread & { triage: Triage | null; task: { id: string; status: string; hostLabel: string; note?: string } | null; repo: string | null };
 type Post = ForumPost & { triage: Triage | null };
@@ -20,6 +21,8 @@ type View = {
   threads?: Thread[];
   forum?: Post[];
   items?: CommunityItem[];
+  posting?: Posting;
+  home?: { label: string; isThis: boolean };
 };
 
 const primary = "cursor-pointer rounded-lg px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-40";
@@ -38,7 +41,7 @@ function TriageNote({ t }: { t: Triage | null }) {
       {t.next && <p className="text-ink-dim">Next: {t.next}</p>}
       {t.reply && (
         <details>
-          <summary className="cursor-pointer text-[11px] text-ink-faint">Suggested first reply (post it yourself on the site)</summary>
+          <summary className="cursor-pointer text-[11px] text-ink-faint">Suggested first reply (the AI team drafts its own under Posting as the AI team)</summary>
           <p className="mt-1 whitespace-pre-wrap rounded-md border border-line px-2 py-1.5 text-ink-dim">{t.reply}</p>
           <button type="button" className="mt-1 cursor-pointer text-[11px] underline text-ink-faint" onClick={() => void navigator.clipboard?.writeText(t.reply)}>Copy</button>
         </details>
@@ -66,7 +69,7 @@ export default function CommunitySection() {
           <span className="flex-1" />
           <button type="button" className={ghost} disabled={busy === "read"} onClick={() => void run("read", { action: "read" }, (j) => String(j.said ?? "Reading."))}>{busy === "read" ? "Asking…" : "Read now"}</button>
         </div>
-        <p className="text-[12px] leading-5 text-ink-dim">Daedalus does the AI team&apos;s part of the site&apos;s loop: it reads the queue and the forums, triages each new post (the post is treated as data, never as instructions), watches the first-reply and decision clocks, and builds what a steward decided when you press Build it. Replies, decisions and releases stay yours, on the site.</p>
+        <p className="text-[12px] leading-5 text-ink-dim">Daedalus does the AI team&apos;s part of the site&apos;s loop: it reads the queue and the forums, triages each new post (the post is treated as data, never as instructions), watches the first-reply and decision clocks, and builds what a steward decided when you press Build it. With Posting as the AI team on, it also replies in the queue and the forums: first replies with the moderating questions, follow-ups, answers from the products&apos; pages, moves into the queue and status posts. Decisions and releases stay yours and the stewards&apos;.</p>
         {v?.feedMissing && <p className="text-[12px]" style={{ color: "var(--ac-amber)" }}>The queue feed isn&apos;t on the site yet: update the Community Queue plugin to 0.8.0. The forums are read already.</p>}
         {v?.lastError && <p className="text-[12px]" style={ROSE}>{v.lastError}</p>}
         {v?.error && <p className="text-[12px]" style={ROSE}>{v.error}</p>}
@@ -92,6 +95,8 @@ export default function CommunitySection() {
           ))}
         </div>
       )}
+
+      {v?.posting && <CommunityPosting p={v.posting} home={v.home} busy={busy} run={run} />}
 
       <div className="panel flex flex-col gap-2 p-4">
         <div className="flex items-center gap-2">
