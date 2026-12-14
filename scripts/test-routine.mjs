@@ -119,4 +119,11 @@ t("not local: a browser page, or any other host name", () => {
   for (const host of ["192.168.1.20:3000", "legion7:3000", "daedalus.example.com", "127.0.0.1.evil.example", "localhost.evil.example:3000", "", undefined]) assert.equal(typeof R.localDoor(hdr({ host })), "string", String(host));
 });
 
+t("the Claude connector can never use the routine door or its switch (it keeps confirm cards)", async () => {});
+{
+  const W = await import(pathToFileURL(path.join(here, "..", "lib", "webFrontRules.ts")).href);
+  for (const op of ["do", "door", "confirm", "settings"]) assert.equal(typeof W.connectorAllows("POST", "/api/talos", { op, method: "POST", path: "/api/hub/sessions", body: { action: "new", prompt: "x" }, summary: "x", routine: true }), "string", op);
+  assert.equal(W.connectorAllows("POST", "/api/talos", { op: "act", method: "POST", path: "/api/hub/sessions", body: { action: "new", prompt: "x" }, summary: "x" }), null);
+}
+
 console.log(`\n${n} tests passed`);

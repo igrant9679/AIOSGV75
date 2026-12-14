@@ -98,7 +98,9 @@ export async function POST(req: Request) {
       case "get": {
         // the Claude connector reads bigger pieces (rule 162); Telegram keeps 20,000
         const viaConnector = req.headers.get("x-mc-connector") === "1";
-        const max = viaConnector ? Math.max(2_000, Math.min(60_000, Number(b.max) || 40_000)) : 20_000;
+        // …and so does the local door (rule 163), believed only when the request is local
+        const viaDoor = b.from === "hermes" && !localDoor((h) => req.headers.get(h));
+        const max = viaConnector || viaDoor ? Math.max(2_000, Math.min(60_000, Number(b.max) || 40_000)) : 20_000;
         return Response.json({ data: await talosGet(b.path, b.host, max) });
       }
       case "act": {

@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
+import { register } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 // Tests the pure parts of Talos control (rule 47): what counts as yes, quiet hours, which events are sent,
 // the morning digest, and the Telegram failover decision. Run: node scripts/test-talos.mjs
+// lib/fleetSnapshot.ts imports its pure helpers without an extension (as the app's compiler wants), which plain Node
+// can't resolve: try the same name with ".ts" (this test only; the app is untouched).
+register("data:text/javascript," + encodeURIComponent('export async function resolve(s, c, next) { try { return await next(s, c); } catch (e) { if (s.startsWith(".") && !/\\.[a-z]+$/.test(s)) return next(s + ".ts", c); throw e; } }'));
 const here = path.dirname(fileURLToPath(import.meta.url));
 const imp = (f) => import(pathToFileURL(path.join(here, "..", "lib", f)).href);
 const T = await imp("talos.ts");
