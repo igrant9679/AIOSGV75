@@ -155,7 +155,8 @@ export default function HubSection() {
   const doorReady = owner && !!door?.ready && !!door.host;
   const viaHermes = doorReady && (mode === "hermes" || (mode === "auto" && route !== "agent"));
   // the Hub's conversation with Hermes is one Hermes session: its id comes back with each answer
-  const hermesSid = useRef<string | undefined>(undefined);
+  // the Hub's Hermes conversation: a session lives on ONE machine's Bot, so a standby starts its own
+  const hermesSid = useRef<{ sid: string; on: string } | undefined>(undefined);
   const aimed = route === "agent" ? targets : null;
   const chatEngines = useMemo(
     () => [
@@ -327,7 +328,8 @@ export default function HubSection() {
       hermesSid.current = undefined;
       await answerOldWay(q, hid, history, `*${who} on ${d.label} couldn't answer (${why.replace(/\s+/g, " ").slice(0, 200)}), so ${product} answered instead.*\n\n`);
     };
-    const resume = hermesSid.current;
+    const on = `${d.host}/${d.bot ?? "default"}`;
+    const resume = hermesSid.current?.on === on ? hermesSid.current.sid : undefined;
     const r = await post("/api/hub/sessions", { action: "new", host: d.host, folder: "~", tool: "hermes", bot: d.bot && d.bot !== "default" ? d.bot : undefined, door: true, resume, access: "answer", prompt: doorPrompt(q, { first: !resume }), dispatch: "The Hub, answered by Hermes (front door)" });
     const job = r.job ?? r;
     if (r.error || !job?.id || job.status === "error") return fallBack(String(r.error ?? job?.error ?? "it couldn't be started"));
@@ -342,7 +344,7 @@ export default function HubSection() {
         if (cur && ["done", "error", "expired"].includes(cur.status)) {
           if (cur.status === "done" && cur.reply) {
             const sid = String(cur.resultKey ?? "").match(/^hermes:(.+)$/)?.[1];
-            if (sid) hermesSid.current = sid;
+            if (sid) hermesSid.current = { sid, on };
             setTurns((x) => x.map((t) => (t.job?.id === job.id ? { ...t, text: cur.reply!, via: `${who} on ${d.label} · ${secs} s`, job: { ...t.job!, status: "done", key: cur.resultKey } } : t)));
             return;
           }
@@ -509,7 +511,7 @@ export default function HubSection() {
               {(
                 [
                   ["auto", "Auto", doorReady ? `Hermes answers; work on code or a named machine starts its own session` : `${product} picks: Fleet, Agent or Chat`],
-                  ...(owner && door?.host ? ([["hermes", "Hermes", doorReady ? `${door.name ?? "Hermes"} on ${door.label}, with your fleet's tools. It can read everything and do routine work.` : (door.why ?? "Not ready")]] as const) : []),
+                  ...(owner && door?.host ? ([["hermes", "Hermes", doorReady ? `${door.name ?? "Hermes"} on ${door.label}, with your fleet's tools. It can read everything and do routine work.${door.from === "standby" ? ` Standing in: ${door.insteadOf ?? "the usual machine can't answer."}` : ""}` : (door.why ?? "Not ready")]] as const) : []),
                   ["fleet", "Fleet", "Ask about, or control, your machines and their work"],
                   ["agent", "Agent", "A real session on a machine: it can read and (if you allow) change files"],
                   ["chat", "Chat", "An answer from a model"],

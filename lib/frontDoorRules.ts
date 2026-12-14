@@ -38,8 +38,10 @@ export interface FrontDoor {
   name?: string;
   /** when not ready: why, in plain words */
   why?: string;
-  /** "chosen" = the owner's setting; "default" = the machine that hands out shared keys, picked by itself */
-  from?: "chosen" | "default";
+  /** "chosen" = the owner's setting; "default" = the machine that hands out shared keys, picked by itself; "standby" = another machine standing in while that one can't answer */
+  from?: "chosen" | "default" | "standby";
+  /** standby: the machine it stands in for, and why that one can't answer */
+  insteadOf?: string;
 }
 
 export const DOOR_HOST_RE = /^[\w.-]{1,64}$/;
@@ -73,10 +75,23 @@ const botName = (b: DoorBot): string => (b.name === "default" ? "Hermes" : `Herm
  * Never a machine that is off, a Bot without the door, or one whose sign-in ran out: the Hub then says why and
  * answers the old way.
  */
-export function pickFrontDoor(o: { setting?: DoorSetting; home?: string | null; prefer?: string | null; machines: DoorMachine[] }): FrontDoor {
+export function pickFrontDoor(o: { setting?: DoorSetting; home?: string | null; prefer?: string | null; machines: DoorMachine[]; /** machines to try first as the standby (the master, the backup) */ standby?: (string | null | undefined)[] }): FrontDoor {
   const setting = o.setting ?? {};
-  const from: FrontDoor["from"] = setting.host ? "chosen" : "default";
-  const host = setting.host || o.home || "";
+  const first = doorOn(o, setting.host || o.home || "", setting.host ? "chosen" : "default", setting.bot || "");
+  // the owner's own choice of machine stands: nothing takes its place by itself
+  // and with no usual machine at all (no Work home, or a name this network doesn't have) the owner picks one
+  if (first.ready || setting.host || !first.label) return first;
+  // Stage 5: the default machine is off, signed out or not connected, so another machine whose Hermes has the door
+  // stands in until it is back: the ones named first (the master, the backup), then the rest by name
+  const order = [...(o.standby ?? []).filter((h): h is string => !!h), ...o.machines.map((x) => x.host).sort()].filter((h, i, a) => h !== first.host && a.indexOf(h) === i);
+  for (const h of order) {
+    const d = doorOn(o, h, "standby", "");
+    if (d.ready) return { ...d, insteadOf: first.why ?? `${first.label ?? first.host ?? "The usual machine"} can't answer.` };
+  }
+  return first;
+}
+
+function doorOn(o: { prefer?: string | null; machines: DoorMachine[] }, host: string, from: NonNullable<FrontDoor["from"]>, wanted: string): FrontDoor {
   if (!host) return { ready: false, why: "No machine is set as the front door yet." };
   const m = o.machines.find((x) => x.host === host);
   if (!m) return { ready: false, host, from, why: `${host} isn't one of this network's machines.` };
@@ -86,7 +101,6 @@ export function pickFrontDoor(o: { setting?: DoorSetting; home?: string | null; 
   if (!m.bots.length) return { ready: false, ...base, why: `Hermes isn't installed on ${m.label}.` };
   const withDoor = m.bots.filter((b) => b.door);
   if (!withDoor.length) return { ready: false, ...base, why: `Hermes on ${m.label} isn't connected to Daedalus yet. Run scripts\\connect-hermes.ps1 there once.` };
-  const wanted = setting.bot || "";
   let bot: DoorBot | undefined;
   if (wanted) {
     bot = withDoor.find((b) => b.name === wanted);

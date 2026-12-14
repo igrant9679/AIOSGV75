@@ -61,7 +61,11 @@ test("not ready, with the reason", () => {
   assert.match(pickFrontDoor({ home: "IdrisLegion7", machines: [{ ...legion, online: false }] }).why, /off or not answering/);
   assert.match(pickFrontDoor({ home: "IdrisLegion7", machines: [{ ...legion, bots: undefined }] }).why, /older version/);
   assert.match(pickFrontDoor({ home: "IdrisLegion7", machines: [{ ...legion, bots: [] }] }).why, /isn't installed/);
-  assert.match(pickFrontDoor({ home: "WIN-C2ANEVBHN6Q", machines }).why, /connect-hermes\.ps1/);
+  assert.match(pickFrontDoor({ home: "WIN-C2ANEVBHN6Q", machines: machines.filter((m) => m.host === "WIN-C2ANEVBHN6Q") }).why, /connect-hermes\.ps1/);
+  // with another machine ready, that reason is why a standby answers
+  const stood = pickFrontDoor({ home: "WIN-C2ANEVBHN6Q", machines });
+  assert.equal(stood.from, "standby");
+  assert.match(stood.insteadOf, /connect-hermes\.ps1/);
 });
 
 test("the setting is cleaned", () => {
@@ -103,6 +107,37 @@ test("the door is read from a Hermes profile's own list of MCP servers, by name 
   assert.equal(hasDoor("voice:\n  daedalus:\n    x: 1\n"), false, "only under mcp_servers");
   assert.equal(hasDoor("mcp_servers: {}\nvoice:\n  daedalus:\n"), false);
   assert.equal(hasDoor(""), false);
+});
+
+test("a standby stands in while the usual machine can't answer, never over the owner's own choice", () => {
+  const bot = (o = {}) => ({ name: "neon", door: true, ...o });
+  const L = (o = {}) => ({ host: "L7", label: "Legion7", online: true, bots: [bot()], ...o });
+  const W = (o = {}) => ({ host: "W5", label: "WINAI5", online: true, bots: [bot()], ...o });
+  const R = (o = {}) => ({ host: "R18", label: "Raider18", online: true, bots: [bot()], ...o });
+  // the usual machine answers: no standby
+  assert.equal(pickFrontDoor({ home: "L7", machines: [L(), W()] }).host, "L7");
+  assert.equal(pickFrontDoor({ home: "L7", machines: [L(), W()] }).from, "default");
+  // it is off: the standby named first, and it says whom it stands in for
+  const off = pickFrontDoor({ home: "L7", machines: [L({ online: false }), R(), W()], standby: [null, "W5"] });
+  assert.equal(off.ready, true);
+  assert.equal(off.host, "W5");
+  assert.equal(off.from, "standby");
+  assert.match(off.insteadOf, /Legion7 is off/);
+  // nobody named: the others by name
+  assert.equal(pickFrontDoor({ home: "L7", machines: [L({ online: false }), W(), R()] }).host, "R18");
+  // signed out on the usual machine: the standby too
+  assert.equal(pickFrontDoor({ home: "L7", machines: [L({ bots: [bot({ signIn: { state: "expired" } })] }), W()] }).host, "W5");
+  // a standby must itself be on, connected and signed in
+  const none = pickFrontDoor({ home: "L7", machines: [L({ online: false }), W({ bots: [bot({ door: false })] }), R({ online: false })] });
+  assert.equal(none.ready, false);
+  assert.equal(none.host, "L7", "the reason shown is the usual machine's");
+  assert.match(none.why, /off or not answering/);
+  // the owner chose a machine: nothing takes its place
+  const chosen = pickFrontDoor({ setting: { host: "L7" }, home: "L7", machines: [L({ online: false }), W()], standby: ["W5"] });
+  assert.equal(chosen.ready, false);
+  assert.equal(chosen.from, "chosen");
+  // a standby takes its own Bot, not a Bot name meant for the usual machine
+  assert.equal(pickFrontDoor({ setting: { bot: "neon" }, home: "L7", machines: [L({ online: false }), W({ bots: [bot({ name: "default" })] })] }).bot, "default");
 });
 
 test("the card Hermes made while answering is handed on, and no other", () => {

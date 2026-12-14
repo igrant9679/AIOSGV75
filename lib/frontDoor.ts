@@ -50,8 +50,10 @@ async function doorMachines(): Promise<DoorMachine[]> {
 
 export async function frontDoor(): Promise<FrontDoor> {
   const { keyHome } = await import("./keyHome");
-  const [home, machines] = await Promise.all([keyHome().catch(() => null), doorMachines()]);
-  return pickFrontDoor({ setting: readDoorSetting(), home: home?.host ?? null, machines });
+  const [home, machines, st] = await Promise.all([keyHome().catch(() => null), doorMachines(), import("./cluster").then((c) => c.clusterStatus()).catch(() => null)]);
+  // the standby, when the usual machine can't answer: the master first, then the backups
+  const standby = [(st as { master?: string | null } | null)?.master, ...(st?.nodes ?? []).filter((n) => (n as { role?: string }).role === "backup").map((n) => n.host)];
+  return pickFrontDoor({ setting: readDoorSetting(), home: home?.host ?? null, machines, standby });
 }
 
 const TALK = path.join(process.cwd(), "data", "front-door-talk.json");

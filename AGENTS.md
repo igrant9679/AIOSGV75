@@ -2571,6 +2571,17 @@ pm: it works in Claude Code's
       (this browser's choice, localStorage `mc-menu-all`). Hidden means left out of the menu: every page still opens by
       address, from the command palette and from links, nothing is gated, and no duty stops (Modules switch duties,
       never the menu). A new page that belongs to the fleet layer goes in CORE_PAGES; anything else needs nothing.
+    - THE STANDBY (stage 5): when the usual machine can't answer (off, an older version, Hermes not installed, not
+      connected, or its sign-in ran out) `pickFrontDoor` tries the others: the ones named in `standby` first (the
+      master, then the backups: `clusterStatus`), then the rest by computer name, and returns the first whose Hermes has
+      the door and a usable sign-in, with `from: "standby"` and `insteadOf` (the usual machine's reason, shown in the
+      Hub). It takes its OWN Bot, never a Bot name set for the usual machine. Never over the owner's own choice of
+      machine (a chosen machine that can't answer says why and Daedalus answers, as before), and never when no usual
+      machine exists at all (no Work home and no master: the owner picks one). A Hermes session lives on one machine's
+      one Bot, so a conversation doesn't follow the door: the Hub keeps its session id WITH the machine and Bot it
+      belongs to (`hermesSid` { sid, on }) and `askFrontDoor` keys its talk by host + Bot, so a standby starts a new
+      session and the usual machine's is picked up again when it is back (within the hour). Each machine's Hermes is
+      connected by the owner's own `scripts\connect-hermes.ps1` and signed in at that machine: nothing is copied.
 166. **Scheduled work waits while its own machine's update builds.** An update builds in place under the running
     server (rule 90), so code a run hasn't loaded yet can be gone from disk. On 2026-12-14 Legion7's update began at
     07:59 and the 08:00 "Chief of Staff" briefing died with "Failed to load chunk…"; a schedule takes its slot BEFORE
