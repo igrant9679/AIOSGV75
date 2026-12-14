@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "14 December 2026",
-  version: "4.86",
+  version: "4.87",
 };
 
 const SUMMARY = [
@@ -53,6 +53,15 @@ const SECTIONS = [
     items: [
       { name: "Taking the finished build from Legion7 never worked", date: "14 Dec", what: "Small machines are meant to download the build a big machine already made instead of building for an hour. The first real try failed with \"j is not a constructor\": the download code, as compiled on machines that build the slow way (under 24 GB), lost the piece that writes the file. Fixed by loading it the ordinary way." },
       { name: "Its own build couldn't find npm", date: "14 Dec", what: "When it then built for itself, the time-limited build started npm in a way that makes Windows look for npm inside the Daedalus folder, so the build never began. Reproduced on Raider18; npm is now started by its full path. Idris-2 stays on the previous version until the next release reaches it." },
+    ],
+  },
+  {
+    title: "Telegram reaches Hermes every time (14 Dec)",
+    intro: "After the release, the last live checks of the re-architecture ran. Talos on Telegram was taught to hand your words to Hermes, and Daedalus now makes sure of it.",
+    items: [
+      { name: "Talos was told to use the front door", date: "14 Dec", what: "A paragraph at the top of Talos's notes on Legion7 says to hand your words to Hermes first (a copy of the old notes was kept). The first version's command broke in Talos's Windows shell, which strips quote marks, so it was replaced with one that passes your words safely. In a fresh conversation Talos then asked Hermes first and answered in 34 seconds." },
+      { name: "Daedalus sends Talos's questions to Hermes itself", date: "14 Dec", what: "In its long-running conversation Talos still sometimes asked Daedalus the old way. Now a question Talos asks the old way is answered by Hermes too, and by Daedalus's own answer only when Hermes can't answer. The Ask box on the Fleet page, the web front and other machines keep the quick answer. On the branch: goes out with the next release (rule 170)." },
+      { name: "Self-test with every machine on the new version", date: "14 Dec", what: "Orchestration, context and reporting passed on all five machines. Shared memory failed on Idris-2 only: it couldn't be asked in time, with its processor at about 95% for over an hour and its OneDrive copy more than 40 minutes behind." },
     ],
   },
   {
@@ -571,6 +580,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "14 Dec 2026", change: "4.87: Talos's questions are answered by Hermes whichever way Talos asks, with Daedalus's own answer as the fallback (rule 170, on the branch); Talos's notes on Legion7 send your words to Hermes first; the second self-test passed everywhere but shared memory on Idris-2." },
   { date: "14 Dec 2026", change: "4.86: Daedalus posts on MeYouSocial as the AI team account: first replies with moderating questions, follow-ups, answers from the products' pages, forum posts moved into the queue, status posts, and new product plans you approve; every post checked, decisions stay human (rule 169; on the branch, with queue plugin 0.9.0)." },
   { date: "14 Dec 2026", change: "4.85: Hermes hands low-complexity text tasks to the local model a machine keeps loaded (Qwen 4 on Legion7); Keep it loaded now decides which local model does simple work (rule 168). Stages 3 and 4 and the standby front door released the same day, at your request." },
   { date: "14 Dec 2026", change: "4.84: a daily self-test of orchestration, shared memory, context and reporting on every machine that is on; you are told only when one fails (rule 167; on the branch)." },

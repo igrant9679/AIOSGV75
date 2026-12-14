@@ -1,6 +1,7 @@
 import { slowJson } from "@/lib/slowJson";
 import { TALOS_GUIDE, askFleet, buildManual, cardText, commandFleet, confirmCard, doRoutine, findCard, makeCard, readLocalDoor, recentCards, saveLocalDoor, talosGet } from "@/lib/talos";
 import { localDoor, relayed } from "@/lib/routineRules";
+import { askGoesToDoor } from "@/lib/frontDoorRules";
 import { buildSnapshot } from "@/lib/fleetSnapshot";
 import { readTalosSettings, saveTalosSettings } from "@/lib/talosNotify";
 import { keepAsked, noteCardState } from "@/lib/hubHistory";
@@ -42,7 +43,9 @@ export const maxDuration = 300;
 /**
  * Talos (OpenClaw on Telegram) controls Mission Control, rule 47 (lib/talos.ts):
  * GET  ?what=guide | manual | snapshot | cards | settings | door | card&id=<card id> (one card with its result)
- * POST { op: "ask", question }                                   a plain answer about the fleet
+ * POST { op: "ask", question, direct?, waitSeconds? }            a plain answer about the fleet. From a program on this machine (Talos) it is answered by the
+ *        front door like op "hermes" (rule 170) → { answer, at, by, seconds, card? }, falling back to the snapshot answer
+ *        { answer, at, by: "Daedalus", fellBack }; direct: true, a browser page, the web front or another machine get the snapshot answer { answer, at }.
  * Asks and commands are kept in the Hub's history (rule 159), marked Telegram, JARVIS or Claude connector; the Hub sends from:"hub" and keeps its own.
  * POST { op: "hermes", text, waitSeconds? }   the same request in plain words, answered by the front door: Hermes with Daedalus's tools (rule 165; GET /api/hub/front-door says which). Routine work it does runs at once; anything else comes back as a confirm card in its answer. → { say, by, seconds, card? } (card: one that Hermes made and the owner still has to answer, confirmed like any other), or when Hermes can't answer within waitSeconds (default 180) the old answer { say, card?, by: "Daedalus", fellBack: why }. Only from a program on this machine.
  * POST { op: "command", text, history?, screen?, from? }                any request in plain words (screen: Markdown lists allowed) → { say } or { say, card } (JARVIS)
@@ -87,10 +90,24 @@ export async function POST(req: Request) {
       // these can take minutes (a question about past sessions): answer at once and keep the line open (rule 106)
       case "ask":
         return slowJson(async () => {
-          let out: Awaited<ReturnType<typeof askFleet>> | undefined;
-          await kept(req, b, String(b.question ?? ""), async () => {
-            out = await askFleet(String(b.question ?? ""));
-            return { say: out.answer };
+          const question = String(b.question ?? "");
+          // rule 170: Talos's plain question goes to the front door (Hermes) when one answers, else the snapshot answer
+          const toDoor = askGoesToDoor({ notLocal: localDoor((h) => req.headers.get(h)), from: b.from, direct: b.direct }) && !!question.trim();
+          let out: (Awaited<ReturnType<typeof askFleet>> & { by?: string; seconds?: number; card?: { id: string; text: string }; fellBack?: string }) | undefined;
+          await kept(req, b, question, async () => {
+            let why: string | undefined;
+            if (toDoor) {
+              const { askFrontDoor } = await import("@/lib/frontDoor");
+              const r = await askFrontDoor(question, { channel: "telegram", waitMs: Math.min(600, Math.max(30, Number(b.waitSeconds) || 180)) * 1000 });
+              if (r.ok) {
+                out = { answer: r.say, at: Date.now(), by: r.by, seconds: r.secs, ...(r.card ? { card: r.card } : {}) };
+                return { say: r.say, ...(r.card ? { card: r.card } : {}) };
+              }
+              why = r.why;
+            }
+            const a = await askFleet(question);
+            out = { ...a, ...(toDoor ? { by: "Daedalus", fellBack: why } : {}) };
+            return { say: a.answer };
           });
           return out;
         });

@@ -2698,6 +2698,21 @@ pm: it works in Claude Code's
     - HERMES: `daedalus_community_post` (front/connectorTools.mjs) drafts through the same guard and policy; POST
       /api/community { action: "draft", by: "hermes" } is ROUTINE for the local door (lib/routineRules.ts) because the
       policy is the brake; the Claude connector still asks. The account, settings and Post are never routine.
+170. **Talos's plain questions reach Hermes because the machine sends them, not because the model chose to.** Rule
+    165's op "hermes" is what Talos was told to use for the owner's words, in a paragraph at the top of "Mission
+    Control: full control" in ~/.openclaw/workspace/TOOLS.md on Legion7 (14 Dec; backup TOOLS.md.bak-20261214). A
+    fresh OpenClaw conversation followed it; the long-running one (its earlier failures in its history) still picked
+    op "ask". Two lessons from that day: the paragraph's first command was a curl with escaped quotes, which Windows
+    PowerShell 5.1 (Talos's shell) strips, so every call was "invalid JSON": TOOLS.md now gives a `node -e fetch(...)`
+    with the owner's words as an argument. And a model's choice of endpoint is not a guarantee. So op "ask" from a
+    program on this machine (`askGoesToDoor`, lib/frontDoorRules.ts: `localDoor` finds no browser, relay or other
+    machine; not from:"hermes"; not `direct: true`) is answered by the front door exactly like op "hermes"
+    (askFrontDoor, channel telegram) → { answer, at, by, seconds, card? }, and falls back to the snapshot answer with
+    by "Daedalus" and `fellBack`. The Fleet page's Ask Talos box (a browser page), the web front, the connector and
+    other machines keep the snapshot answer. TALOS_GUIDE now names op "hermes" first. Tried on a dev server against
+    real headers: curl → the door (fell back: scratch vault), Origin + Sec-Fetch-Site → snapshot, direct → snapshot.
+    Test: scripts/test-front-door.mjs.
+
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

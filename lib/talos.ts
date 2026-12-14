@@ -85,7 +85,7 @@ export function buildManual(): { path: string; methods: string[]; doc: string }[
 
 export const TALOS_GUIDE = `How Talos controls Mission Control (the owner's fleet of AI machines), for the owner, from Telegram:
 
-1. Questions: POST /api/talos {"op":"ask","question":"..."} answers from a fresh picture of the whole fleet. For exact data use {"op":"get","path":"/api/..."} (add "host":"<machine host>" for another machine), or GET /api/talos?what=snapshot.
+1. Requests in plain words: POST /api/talos {"op":"hermes","text":"<the owner's words>"} first: the front door (Hermes with Daedalus's tools) answers, and does routine work at once; it takes 30-90 s. {"op":"ask","question":"..."} is answered the same way when it comes from this machine, falling back to an answer from a fresh picture of the whole fleet. For exact data use {"op":"get","path":"/api/..."} (add "host":"<machine host>" for another machine), or GET /api/talos?what=snapshot.
 2. Changes: anything that changes something (start, stop, assign, approve, update, pause, settings…) goes through a confirm card:
    POST /api/talos {"op":"act","method":"POST","path":"/api/...","body":{...},"host":"<optional>","summary":"<what this will do, in plain words>"}
    Show the owner the card's "text" exactly, and ask them to reply yes. Then POST /api/talos {"op":"confirm","id":"<card id>","reply":"<their reply, word for word>"}.

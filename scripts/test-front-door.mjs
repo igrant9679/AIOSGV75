@@ -11,7 +11,7 @@ export async function resolve(specifier, context, next) {
 }`), import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const lib = (f) => pathToFileURL(path.join(here, "..", "lib", f)).href;
-const { pickFrontDoor, cleanDoorSetting, botUsable, doorPrompt, doorCard, hasDoor, DOOR_TOOLSET, DOOR_RESUME_RE } = await import(lib("frontDoorRules.ts"));
+const { pickFrontDoor, cleanDoorSetting, botUsable, doorPrompt, doorCard, hasDoor, askGoesToDoor, DOOR_TOOLSET, DOOR_RESUME_RE } = await import(lib("frontDoorRules.ts"));
 const { hermesToolsets } = await import(lib("sessionTools.ts"));
 
 let n = 0;
@@ -151,6 +151,15 @@ test("the card Hermes made while answering is handed on, and no other", () => {
   assert.equal(doorCard([c({ expiresAt: t + 30_000 })], t, t + 60_000), null, "run out");
   assert.equal(doorCard([c(), c({ id: "c2", createdAt: t + 9_000 })], t, t + 60_000)?.id, "c2", "the newest");
   assert.equal(doorCard([], t, t), null);
+});
+
+test("Talos's op ask goes to the front door only from a program on this machine (rule 170)", () => {
+  assert.equal(askGoesToDoor({ notLocal: null }), true, "Talos: curl / node on this machine");
+  assert.equal(askGoesToDoor({ notLocal: "not taken from a browser page." }), false, "the Fleet page's own Ask box");
+  assert.equal(askGoesToDoor({ notLocal: "only from this machine's own local door" }), false, "web front, connector, another machine");
+  assert.equal(askGoesToDoor({ notLocal: null, from: "hermes" }), false, "Hermes never asks itself");
+  assert.equal(askGoesToDoor({ notLocal: null, direct: true }), false, "asked for the snapshot answer");
+  assert.equal(askGoesToDoor({ notLocal: null, direct: "true" }), true, "only a real true opts out");
 });
 
 console.log(`${n} tests passed`);

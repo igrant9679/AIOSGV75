@@ -117,6 +117,17 @@ function doorOn(o: { prefer?: string | null; machines: DoorMachine[] }, host: st
 }
 
 /**
+ * Rule 170: does a plain question to Talos's op "ask" go to the front door? Talos on Telegram was told to use
+ * op "hermes", and in a long conversation its model still picked "ask" (14 Dec), so the machine decides instead of
+ * the model: a program on this machine (no browser, relay or other machine: `notLocal` is null) that isn't Hermes
+ * itself and didn't ask for the snapshot answer (`direct`). The Fleet page's own Ask box is a browser page and keeps
+ * the snapshot answer; so does everything that comes through the web front, the connector or another machine.
+ */
+export function askGoesToDoor(o: { notLocal: string | null; from?: unknown; direct?: unknown }): boolean {
+  return !o.notLocal && o.from !== "hermes" && o.direct !== true;
+}
+
+/**
  * What the Hub hands Hermes. The owner's words go last and whole; the lines before them say where the message
  * came from and how to answer, so the reply reads well in the Hub (Markdown) and comes back quickly.
  */
