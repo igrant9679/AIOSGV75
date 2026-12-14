@@ -1,0 +1,107 @@
+#!/usr/bin/env node
+// Rule 164: the one way a change reaches `main`, which is what every machine and the web front run.
+//
+//   node scripts/release.mjs          check only: says whether a release may go out, and runs every test
+//   node scripts/release.mjs --go     the same, then stamps RELEASE, commits it and pushes HEAD to origin/main
+//   --fix                             a repair of today's release (the only reason for a second one in a day)
+//   --skip-tests                      never with --go
+//
+// It refuses when: the working tree has changes, origin/main is not an ancestor of HEAD (never a
+// force push), a release already went out today (without --fix), or any check fails.
+// It updates no machine: Fleet -> Versions -> Update all does that, the biggest machine first (rule 128).
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const args = new Set(process.argv.slice(2));
+const GO = args.has("--go");
+const FIX = args.has("--fix");
+const SKIP = args.has("--skip-tests");
+const TARGET = "main";
+const STAMP = "RELEASE";
+/** Files a machine keeps changed on purpose: they never stop a release and are never committed by it. */
+const IGNORED = new Set([".claude/launch.json"]);
+
+const git = (...a) => {
+  const r = spawnSync("git", a, { cwd: root, encoding: "utf8", windowsHide: true });
+  return { code: r.status ?? -1, out: (r.stdout ?? "").trim(), err: (r.stderr ?? "").trim() };
+};
+const stop = (msg) => {
+  console.error(`\nNOT RELEASED: ${msg}`);
+  process.exit(1);
+};
+const dayOf = (t) => {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+/** When the last release went out: the RELEASE stamp on origin/main, else its newest commit outside docs/. */
+export function lastRelease() {
+  const stamp = git("log", "-1", "--format=%ct", `origin/${TARGET}`, "--", STAMP);
+  if (stamp.code === 0 && /^\d+$/.test(stamp.out)) return Number(stamp.out) * 1000;
+  const code = git("log", "-1", "--format=%ct", `origin/${TARGET}`, "--", ".", ":(exclude)docs");
+  return code.code === 0 && /^\d+$/.test(code.out) ? Number(code.out) * 1000 : 0;
+}
+
+function checks() {
+  const failed = [];
+  const run = (name, file, extra = []) => {
+    const r = spawnSync(process.execPath, [file, ...extra], { cwd: root, encoding: "utf8", windowsHide: true, timeout: 10 * 60_000 });
+    const ok = r.status === 0;
+    console.log(`${ok ? "ok  " : "FAIL"} ${name}`);
+    if (!ok) failed.push(`${name}\n${`${r.stdout ?? ""}\n${r.stderr ?? ""}`.trim().split(/\r?\n/).slice(-12).join("\n")}`);
+  };
+  run("types (tsc --noEmit)", path.join(root, "node_modules", "typescript", "bin", "tsc"), ["--noEmit"]);
+  run("check-jsx-space", path.join(root, "scripts", "check-jsx-space.mjs"));
+  for (const f of fs.readdirSync(path.join(root, "scripts")).filter((n) => /^test-[\w-]+\.mjs$/.test(n)).sort()) run(f, path.join(root, "scripts", f));
+  return failed;
+}
+
+function main() {
+  if (GO && SKIP) stop("--skip-tests can't be used with --go.");
+  const branch = git("branch", "--show-current").out;
+  const fetched = git("fetch", "--quiet", "origin", TARGET);
+  if (fetched.code !== 0) stop(`couldn't reach GitHub (git fetch): ${fetched.err.split(/\r?\n/).pop()}`);
+
+  const dirty = git("status", "--porcelain").out.split(/\r?\n/).filter((l) => l && !IGNORED.has(l.slice(3).trim().replace(/\\/g, "/")));
+  if (dirty.length) stop(`there are changes that aren't committed:\n${dirty.slice(0, 10).join("\n")}`);
+  if (git("merge-base", "--is-ancestor", `origin/${TARGET}`, "HEAD").code !== 0) stop(`origin/${TARGET} has commits this branch doesn't. Bring them in first (git merge origin/${TARGET}); nothing is ever force-pushed.`);
+  const ahead = Number(git("rev-list", "--count", `origin/${TARGET}..HEAD`).out) || 0;
+  if (!ahead) stop(`nothing to release: HEAD is what origin/${TARGET} already has.`);
+
+  const last = lastRelease();
+  const now = Date.now();
+  if (last && dayOf(last) === dayOf(now) && !FIX) {
+    stop(`today's release already went out at ${new Date(last).toTimeString().slice(0, 5)}. The next one goes tomorrow.\nA repair of today's release is the one exception: add --fix, and say what it repairs in the commit.`);
+  }
+  console.log(`Branch ${branch || "(detached)"}: ${ahead} commit${ahead === 1 ? "" : "s"} to release. Last release: ${last ? new Date(last).toString().slice(0, 21) : "unknown"}.${FIX ? " (--fix: a repair of today's release)" : ""}\n`);
+
+  if (!SKIP) {
+    const failed = checks();
+    if (failed.length) stop(`${failed.length} check${failed.length === 1 ? "" : "s"} failed:\n\n${failed.join("\n\n")}`);
+    console.log("\nEvery check passed.");
+  }
+  if (!GO) {
+    console.log("Nothing was pushed. To release: node scripts/release.mjs --go");
+    return;
+  }
+
+  fs.writeFileSync(path.join(root, STAMP), `${new Date(now).toISOString()} ${git("rev-parse", "--short", "HEAD").out}${FIX ? " fix" : ""}\n`);
+  if (git("add", STAMP).code !== 0) stop("couldn't stage the RELEASE stamp.");
+  const trailer = (process.env.RELEASE_TRAILER ?? "").trim();
+  const msgFile = path.join(root, ".git-release-msg.tmp");
+  fs.writeFileSync(msgFile, `Release ${dayOf(now)}${FIX ? " (repair)" : ""}: ${ahead} commit${ahead === 1 ? "" : "s"}\n${trailer ? `\n${trailer}\n` : ""}`);
+  const gitDirMsg = git("commit", "-q", "-F", msgFile);
+  fs.rmSync(msgFile, { force: true });
+  if (gitDirMsg.code !== 0) stop(`couldn't commit the RELEASE stamp: ${gitDirMsg.err || gitDirMsg.out}`);
+  const refs = [`HEAD:refs/heads/${TARGET}`];
+  if (branch && branch !== TARGET) refs.push(`HEAD:refs/heads/${branch}`);
+  const pushed = git("push", "origin", ...refs);
+  if (pushed.code !== 0) stop(`the push was refused (the stamp is committed locally; fix the cause and run git push origin ${refs.join(" ")}):\n${pushed.err}`);
+  console.log(`\nReleased ${git("rev-parse", "--short", "HEAD").out} to origin/${TARGET}.`);
+  console.log("Next: Fleet -> Versions -> Update all. It goes to the biggest machine first and to the rest once that one runs it (rule 128).");
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

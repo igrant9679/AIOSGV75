@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "13 December 2026",
-  version: "4.80",
+  version: "4.81",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "One release a day (13 Dec, re-architecture stage 2)",
+    intro: "You said Daedalus felt buggy and unreliable. One cause: changes went to every machine many times a day (111 in a week), so the fleet spent most of its effort updating itself. From now on changes are built and tested on the side and released once a day at most.",
+    items: [
+      { name: "One release a day", date: "13 Dec", what: "Work happens on a branch. It reaches the version your machines run only through one release command, which refuses a second release on the same day. The one exception is a repair of that day's release, and it has to be marked as one." },
+      { name: "Every test must pass first", date: "13 Dec", what: "The release command runs every test in the project (80 files) and stops if any fails. Two tests had been failing unnoticed for days; both are repaired." },
+      { name: "Versions tells you", date: "13 Dec", what: "Fleet → Versions now has a line such as 'Last release: today at 22:41. One release a day, so the next waits until tomorrow.'" },
+      { name: "Nothing is pushed over", date: "13 Dec", what: "The release command never overwrites the main version if someone else changed it, and it never updates a machine by itself: Update all still does that, one machine first, then the rest." },
+    ],
+  },
   {
     title: "Hermes can use Daedalus (13 Dec, re-architecture stage 1)",
     intro: "You decided that Hermes is what you talk to and Daedalus is the fleet layer under it, and that routine work should run without a confirm. This is the first stage: a local door that lets Hermes on a machine use Daedalus on that machine. It is built and tested on its own branch; it is not released yet (see **Waiting on you**).",
@@ -426,7 +436,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "Hermes's local door: release, then add it to Hermes on Legion7", status: "to do", why: "Stage 1 of the re-architecture is built on the branch 'rearchitecture' and tested, but not released. After it is released, Hermes has to be told about it once, with Hermes's own command, and then proved live.", how: "After the release reaches Legion7: there, add the local door to the Hermes profile you talk to (neon) with Hermes's own 'mcp add' command, naming it daedalus and pointing it at node and the Daedalus folder's scripts/daedalus-mcp.mjs. Then ask Hermes in one message to list the machines, start an answer-only session on WINAI5 that says which machine it is, and report the answer." },
+  { item: "Hermes's local door: release, then add it to Hermes on Legion7", status: "done", why: "Stage 1 of the re-architecture is built on the branch 'rearchitecture' and tested, but not released. After it is released, Hermes has to be told about it once, with Hermes's own command, and then proved live.", how: "After the release reaches Legion7: there, add the local door to the Hermes profile you talk to (neon) with Hermes's own 'mcp add' command, naming it daedalus and pointing it at node and the Daedalus folder's scripts/daedalus-mcp.mjs. Then ask Hermes in one message to list the machines, start an answer-only session on WINAI5 that says which machine it is, and report the answer." },
   { item: "Tester: a test account for each app", status: "to do", why: "The tester can sign in to an app only with a saved test account. Your real accounts must never be used for this.", how: "For each app (LevelUp, Velocity, Publisher, Producer Studio): make a NON-admin account for testing, on staging where there is one. Then on the machine that builds that app, open Agents → Tester → Test accounts and save it, and under Apps it tests add the app with its address, its repository and that sign-in." },
   { item: "Meeting prep: add your calendars", status: "to do", why: "Briefs need a calendar. Microsoft mailboxes bring theirs; Google, Outlook.com and iCloud calendars are added by their secret address.", how: "Google Calendar: Settings → your calendar → Integrate calendar → Secret address in iCal format. Outlook.com: Settings → Calendar → Shared calendars → Publish a calendar → the ICS link. iCloud: share the calendar as a Public Calendar and copy its link. Then Meetings → Calendars & settings → paste it, at one of your own machines (not through the web front). The address works like a password and is kept only on Legion7." },
   { item: "Meeting prep: Microsoft mailboxes need their calendar permission", status: "to do", why: "The Microsoft sign-in now also asks to read the calendar. A mailbox signed in before this needs signing in again once.", how: "Only if a Microsoft mailbox was connected before 10 Dec: Email → Mailboxes & settings → Sign in again on that mailbox. Meetings says so if it is needed." },
@@ -489,6 +499,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "13 Dec 2026", change: "4.81: one release a day through one command that runs every test first; Versions says when the last release was (rule 164). The Hermes door passed its live test on Legion7." },
   { date: "13 Dec 2026", change: "4.80: Hermes can use Daedalus through a local door: routine work runs at once, everything else still asks (rule 163). On the branch 'rearchitecture', not released yet." },
   { date: "12 Dec 2026", change: "4.79: the Claude connector reaches all of Daedalus: 31 tools, every network and machine, every change confirmed by you (rule 162)." },
   { date: "12 Dec 2026", change: "4.78: A Hermes Bot can pick each project-run task's worker and model (Runs → Models picked by)." },

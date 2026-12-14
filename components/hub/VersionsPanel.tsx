@@ -5,7 +5,7 @@ import Panel from "../ui/Panel";
 import StatusOrb from "../ui/StatusOrb";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import { ago } from "./common";
-import { liveUpdateText } from "@/lib/versionRules";
+import { liveUpdateText, releaseNote } from "@/lib/versionRules";
 
 interface Build {
   commit: string;
@@ -53,7 +53,7 @@ interface Machine {
 
 interface VersionsView {
   product: string;
-  origin: { branch: string; commit: string; short: string; subject: string; at: number; fetchedAt: number; error?: string } | null;
+  origin: { branch: string; commit: string; short: string; subject: string; at: number; fetchedAt: number; error?: string; releaseAt?: number } | null;
   machines: Machine[];
   /** rule 128: the staged rollout started on this machine */
   rollout?: { state: "testing" | "rest" | "held" | "done"; commit: string; text: string | null; test?: string; rest: string[] } | null;
@@ -146,6 +146,8 @@ export default function VersionsPanel() {
   const updateAll = () => post("all", { action: "update-all" });
   const ro = view.rollout;
   const rolling = ro?.state === "testing" || ro?.state === "rest";
+  // rule 164: when the last release was, and that the next one waits until tomorrow
+  const release = releaseNote(view.origin?.releaseAt, Date.now());
 
   return (
     <Panel
@@ -179,6 +181,11 @@ export default function VersionsPanel() {
     >
       <div className="flex flex-col gap-2 p-4">
         {(err || view.origin?.error) && <p className="text-[11px]" style={{ color: ACCENTS.rose.base }}>{err ?? view.origin?.error}</p>}
+        {release && (
+          <p className="text-[11px] text-ink-dim" title="Changes are built and tested on a branch and released to every machine at most once a day (a repair of that day's release excepted).">
+            {release.text}
+          </p>
+        )}
         {ro?.text && (
           <div className="flex flex-wrap items-center gap-2 text-[11px]" style={{ color: ACCENTS[ro.state === "held" ? "rose" : ro.state === "done" ? "lime" : "amber"].base }}>
             <span className="min-w-0 flex-1">{ro.text}</span>

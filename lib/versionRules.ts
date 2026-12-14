@@ -243,3 +243,22 @@ export function cleanDamage(d: unknown): { since: number; note?: string } | unde
   const note = text(x.note, 200);
   return { since: x.since, ...(note ? { note } : {}) };
 }
+
+/**
+ * Rule 164: at most one release a day. A release is the newest commit on GitHub that changes
+ * something a machine runs (not only documents). Says when it was and whether the next one waits.
+ * Days are this machine's own calendar days.
+ */
+export function releaseNote(releaseAt: number | undefined, now: number): { text: string; held: boolean } | null {
+  if (!releaseAt || !Number.isFinite(releaseAt) || releaseAt <= 0 || releaseAt > now + 60 * 60_000) return null;
+  const day = (t: number) => {
+    const d = new Date(t);
+    return d.getFullYear() * 10_000 + (d.getMonth() + 1) * 100 + d.getDate();
+  };
+  const at = new Date(releaseAt);
+  const time = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+  if (day(releaseAt) === day(now)) return { text: `Last release: today at ${time}. One release a day, so the next waits until tomorrow.`, held: true };
+  const days = Math.max(1, Math.round((new Date(now).setHours(12, 0, 0, 0) - new Date(releaseAt).setHours(12, 0, 0, 0)) / 86_400_000));
+  const when = days === 1 ? "yesterday" : `${days} days ago`;
+  return { text: `Last release: ${when} at ${time}. Today's hasn't gone out.`, held: false };
+}

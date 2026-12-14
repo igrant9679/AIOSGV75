@@ -166,3 +166,18 @@ console.log("all passed");
   assert.equal(midUpdateError("other", false), null);
   console.log("ok - rule 127: a damaged build isn't reported as an update in progress");
 }
+{
+  const { releaseNote } = await import(pathToFileURL(path.join(here, "..", "lib", "versionRules.ts")).href);
+  const noon = new Date(2026, 11, 13, 12, 0, 0).getTime();
+  assert.equal(releaseNote(undefined, noon), null);
+  assert.equal(releaseNote(0, noon), null);
+  assert.equal(releaseNote(noon + 3 * 60 * 60_000, noon), null, "a time well in the future is not believed");
+  const today = releaseNote(new Date(2026, 11, 13, 9, 5, 0).getTime(), noon);
+  assert.equal(today.held, true);
+  assert.match(today.text, /today at 09:05.*waits until tomorrow/);
+  const late = releaseNote(new Date(2026, 11, 12, 23, 50, 0).getTime(), new Date(2026, 11, 13, 0, 10, 0).getTime());
+  assert.equal(late.held, false, "twenty minutes ago but yesterday: today's release is still free");
+  assert.match(late.text, /yesterday at 23:50/);
+  assert.match(releaseNote(new Date(2026, 11, 10, 8, 0, 0).getTime(), noon).text, /3 days ago at 08:00/);
+  console.log("ok - rule 164: the last release, and whether the next one waits until tomorrow");
+}

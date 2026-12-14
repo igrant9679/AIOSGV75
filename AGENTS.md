@@ -2503,6 +2503,22 @@ pm: it works in Claude Code's
     the computer name in startJob and fan-out, and an unknown machine is now said to be unknown. The Claude connector
     had the same flaw since rule 162.
 
+164. **One release a day, through one script, with every test green.** The owner found Daedalus "buggy, cludgy and
+    unreliable" (2026-12-13): 111 commits in 7 days went straight to `main`, which every machine and the web front run,
+    and 171 of the last 200 cross-machine requests were Daedalus updating itself. Now development happens on a branch
+    (`rearchitecture` while that work lasts) and reaches `main` only through `node scripts/release.mjs --go`
+    (scripts/test-release.mjs runs it on a throwaway repository). It refuses when the tree has uncommitted changes,
+    when origin/main has commits the branch lacks (nothing is force-pushed), when a release already went out today, or
+    when any check fails: tsc, check-jsx-space and EVERY scripts/test-*.mjs (two had been failing unnoticed for days:
+    test-session-index since rule 139, test-transcript-index since its imports lost their extensions). A release
+    stamps the file RELEASE (time + commit) and commits it, so the release time is the push, not when the work was
+    written. `--fix` is the one exception: a repair of that day's release, said as such in the commit. Without
+    `--go` it only checks. It updates no machine: Update all does that, biggest machine first (rule 128).
+    Fleet -> Versions says when the last release was and that the next waits until tomorrow (`releaseNote`,
+    lib/versionRules.ts, tested; `releaseAt` on the origin info: the RELEASE stamp, else the newest commit outside
+    docs/). A stand-in test is not proof for anything that reads request headers or machine names: try it against a
+    real server before release (rule 163 needed three releases in one day for exactly that).
+
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"
   Scheduled Task (`conhost --headless` → `watchdog.ps1` → `server.cmd` →

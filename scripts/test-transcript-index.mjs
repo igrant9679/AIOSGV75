@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { register } from "node:module";
+
+// lib/transcriptIndex.ts imports its neighbours without an extension, which Node alone can't resolve:
+// try the same name with ".ts" (this test only; the app is untouched).
+register("data:text/javascript," + encodeURIComponent('export async function resolve(s, c, next) { try { return await next(s, c); } catch (e) { if (s.startsWith(".") && !/\\.[a-z]+$/.test(s)) return next(s + ".ts", c); throw e; } }'));
 
 // Tests lib/transcriptIndex.ts's word rules (rule 67). Run: node scripts/test-transcript-index.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
