@@ -2518,6 +2518,47 @@ pm: it works in Claude Code's
     lib/versionRules.ts, tested; `releaseAt` on the origin info: the RELEASE stamp, else the newest commit outside
     docs/). A stand-in test is not proof for anything that reads request headers or machine names: try it against a
     real server before release (rule 163 needed three releases in one day for exactly that).
+165. **Hermes answers the Hub, through one front door; the menu shows the fleet layer.** Re-architecture stage 3: the
+    owner talks to Hermes, and Daedalus is the fleet layer under it (rule 163).
+    - THE FRONT DOOR is ONE Hermes Bot on ONE machine per network: the owner's choice (vault Cluster/front-door.json: a
+      computer name and a Bot name, POST /api/hub/front-door, the owner only), else the machine that hands out shared
+      keys (`keyHome`: the Work home, else the master; always on) and its Bot that has the door, a named Bot before the
+      default profile, never one whose sign-in ran out. `pickFrontDoor` (lib/frontDoorRules.ts, pure,
+      scripts/test-front-door.mjs) returns it or the reason it isn't ready; lib/frontDoor.ts gathers the machines.
+    - WHICH BOT HAS THE DOOR is read from the profile's own config.yaml: the MCP server NAMED `daedalus` under
+      `mcp_servers`, not switched off (`hasDoor`; the name only, never its command, args or env: rule 33). It travels
+      as `door` on the Bot in the shared summary, which is also the capability (rule 25): a machine that doesn't send it
+      is never the front door.
+    - THE MESSAGE is an ordinary session job (tool hermes, mode new, answer access) with `door: true`. The runner adds
+      the toolset `mcp-daedalus` to Hermes's explicit `-t` list (rule 17: an explicit list replaces the configured
+      one, so without that name a run has NO Daedalus tools; checked on Hermes 1.0.3, where `daedalus` is an alias).
+      Never for an `isolated` job. `resume` carries the Hermes session id on, so the Hub's conversation is one Hermes
+      session (`--resume`). With the door Hermes can do routine work as the owner (rule 163), so: the route takes
+      `door` from the OWNER only (a member or viewer gets 403), and `acceptRequest` takes it from another machine only
+      where this one lets that machine change things (remoteReplies "edit"), judging the Bot's door from its OWN Hermes.
+    - THE HUB (components/HubSection.tsx): on Auto a question goes to Hermes whenever the door is ready; a request that
+      names a machine or asks for work on code still starts its own session. **Hermes** is also a mode of its own, and
+      **Fleet** / **Chat** stay as the answers Daedalus gave before. The turn shows who answers, on which machine and
+      a running count of seconds. If Hermes can't be started or its job fails, the old answer is given in its place
+      and says so; nothing is lost. Hermes costs about 28 s before the model starts (every `hermes chat` is a new
+      process: measured on Legion7), so a simple answer is ~40 s and a wide one minutes. A long-lived connection
+      (`hermes gateway attach`: a WebSocket and a single-use ticket) is the faster path, not built.
+    - `--no-restore-cwd` is no longer passed on a reply: Hermes 1.0.3 runs `chat` through its gateway and refuses it
+      ("Unsupported gateway CLI options", exit 2), so every reply to a Hermes session failed there. Hermes 1.0+ also
+      keeps the toolsets a session was STARTED with: a resume whose `-t` differs is refused ("Resume retains gateway
+      session policy"). A reply to a session Daedalus started at the same access level passes the same list and
+      works; one to a session started otherwise (in Hermes itself, at another level, or the Hub's door session) is
+      refused by Hermes and the job says so in plain words. Never resume without `-t` to get round it: that runs
+      with the session's own tools, which may be more than the reply's access allows (rule 17). The Hub carries its
+      door session on with a NEW door job + `resume`, which names the same list.
+    - The agents tool (front/connectorTools.mjs, shared by the Claude connector and Hermes's door) names each built-in
+      agent's endpoint: without it Hermes took 28 tool calls and 185 s to find the community queue.
+    - THE SHORT MENU (lib/coreMenu.ts, pure, scripts/test-core-menu.mjs; components/useMenuAll.ts): the menu lists
+      CORE_PAGES only (Hub, Board, Inbox, Sessions, Flow, Projects, Work, Agents, Fleet, Networks, Reports,
+      Connections, Settings, Appearance, Guide) plus the page that is open, until **Show everything** at its foot
+      (this browser's choice, localStorage `mc-menu-all`). Hidden means left out of the menu: every page still opens by
+      address, from the command palette and from links, nothing is gated, and no duty stops (Modules switch duties,
+      never the menu). A new page that belongs to the fleet layer goes in CORE_PAGES; anything else needs nothing.
 166. **Scheduled work waits while its own machine's update builds.** An update builds in place under the running
     server (rule 90), so code a run hasn't loaded yet can be gone from disk. On 2026-12-14 Legion7's update began at
     07:59 and the 08:00 "Chief of Staff" briefing died with "Failed to load chunk…"; a schedule takes its slot BEFORE

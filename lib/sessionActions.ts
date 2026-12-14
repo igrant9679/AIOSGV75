@@ -1618,6 +1618,13 @@ async function runToolInner(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Pa
       .trim();
     if (r.timedOut) return done({ status: "error", error: stoppedMsg(), reply });
     const sid = plain(r.err).match(/session_id:\s*([\w.-]+)/)?.[1];
+    // Hermes 1.0+ keeps the tools a session was STARTED with and refuses a resume that names a different set
+    // ("Resume retains gateway session policy… -t/--toolsets differs from this session's launch"). We never resume
+    // without -t instead: that would run with whatever the session was started with, which may be more than this
+    // reply's access allows (rule 17). Say what happened in plain words.
+    if (r.code !== 0 && /toolsets differs from this session's launch|Resume retains gateway session policy/i.test(plain(r.err) + plain(r.out))) {
+      return done({ status: "error", error: "Hermes keeps the tools a session was started with, and this reply asked for a different set, so Hermes refused it. Start a new Hermes session for this instead, or reply in Hermes itself on that machine." });
+    }
     // Hermes prints a failure (signed out, no credit, bad model) where the reply would go, and exits non-zero
     if (r.code !== 0) return done({ status: "error", error: (plain(r.err).replace(/session_id:[^\n]*/g, "").trim() || reply.replace(/\s+/g, " ") || `hermes exited with code ${r.code}`).slice(-800) });
     if (!reply) return done({ status: "error", error: "Hermes finished without writing a reply." });

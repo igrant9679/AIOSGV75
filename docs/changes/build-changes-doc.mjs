@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "14 December 2026",
-  version: "4.82",
+  version: "4.83",
 };
 
 const SUMMARY = [
@@ -47,6 +47,19 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Hermes answers the Hub, and a short menu (14 Dec, re-architecture stage 3)",
+    intro: "The third stage of the re-architecture you asked for: Hermes is what you talk to, Daedalus is the layer under it. Built and tested on the branch, and tried on Legion7 beside the live version; it goes out with the next daily release.",
+    items: [
+      { name: "Hermes answers the Hub", date: "14 Dec", what: "On Auto, a question typed into the Hub now goes to your front door: Hermes (the neon Bot) on Legion7, with Daedalus's tools. It can read everything across your machines and do routine work; anything bigger still comes back as a card for your Yes. It works from any machine and from the web front. A follow-up continues the same Hermes conversation." },
+      { name: "It says who answered and how long it took", date: "14 Dec", what: "The answer names Hermes, the machine and the seconds. Hermes starts fresh for every message (about 28 seconds before it begins), so a simple answer takes about 40 seconds and a wide question a minute or two. **Fleet** and **Chat** stay one click away for the quicker answers Daedalus gave before." },
+      { name: "If Hermes can't answer, Daedalus does", date: "14 Dec", what: "When Legion7 is off, Hermes is signed out or its run fails, the Hub gives the old answer instead and says so. Nothing you typed is lost." },
+      { name: "Only you", date: "14 Dec", what: "Talking to Hermes through the Hub is the owner's alone: an assistant's sign-in is refused, and another machine can only pass a message to the front door where that machine is already allowed to change things." },
+      { name: "A short menu", date: "14 Dec", what: "The menu lists the fleet pages only: Hub, Board, Inbox, Sessions, Flow, Projects, Work, Agents, Fleet, Networks, Reports and the settings pages. **Show everything** at the foot of the menu brings the other 35 or so back, and **Show less** puts them away. Nothing was removed and nothing stopped running: your standing agents (the MeYouSocial community agent among them) work as before and open from the Agents page." },
+      { name: "Replies to Hermes sessions work again", date: "14 Dec", what: "After Hermes was updated to 1.0.3 on Legion7, every reply Daedalus sent to an existing Hermes session there failed, because the new Hermes refuses one option Daedalus passed. That option is no longer sent. One limit remains, and it is Hermes's own: the new Hermes keeps the tools a session was started with, so Daedalus can reply to Hermes sessions it started itself, but a session you started inside Hermes can't be continued from Daedalus at a narrower level. Daedalus now says so in plain words instead of showing Hermes's error." },
+      { name: "Hermes finds your agents' records faster", date: "14 Dec", what: "Asked what was new on the MeYouSocial forums, Hermes took three minutes because nothing told it where those records are. The tool list it shares with the Claude connector now says where each built-in agent's records are read." },
+    ],
+  },
   {
     title: "Schedules wait for an update (14 Dec)",
     intro: "Found while rolling out the 14 December release: Legion7 began updating at 07:59, and your 08:00 Chief of Staff briefing failed because the update was replacing the program's files under it. It was re-run by hand and reached Telegram at 08:08.",
@@ -444,6 +457,8 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "CommunityForce: update, then connect Hermes on WIN-AI3 and WIN-06", status: "to do", why: "You asked for Hermes as the front door on CommunityForce too. From LSI Media that network can only be read, so its update is yours to press, and Hermes's sign-in there is yours to give (use a CommunityForce account, not an LSI Media one).", how: "On a CommunityForce machine: Fleet → Versions → Update all. Then on WIN-AI3, and on WIN-06 as the standby: in PowerShell run powershell -ExecutionPolicy Bypass -File \"$env:USERPROFILE\\Documents\\mission-control\\scripts\\connect-hermes.ps1\", then hermes model to sign in." },
+  { item: "Hermes on Legion7: the neon sign-in ends about 19 Dec; the default agent is signed out", status: "to do", why: "neon answers the Hub. Google's sign-in lasts 7 days; when it ends, the Hub falls back to Daedalus's own answers and the Board shows a Sign in again card. The default Hermes agent (Nous Portal) is signed out, which only matters if you want to use it.", how: "At Legion7: hermes -p neon model → Google → Sign in with Google (AI Ultra). Optional: hermes model for the default agent." },
   { item: "Hermes's local door: release, then add it to Hermes on Legion7", status: "done", why: "Stage 1 of the re-architecture is built on the branch 'rearchitecture' and tested, but not released. After it is released, Hermes has to be told about it once, with Hermes's own command, and then proved live.", how: "After the release reaches Legion7: there, add the local door to the Hermes profile you talk to (neon) with Hermes's own 'mcp add' command, naming it daedalus and pointing it at node and the Daedalus folder's scripts/daedalus-mcp.mjs. Then ask Hermes in one message to list the machines, start an answer-only session on WINAI5 that says which machine it is, and report the answer." },
   { item: "Tester: a test account for each app", status: "to do", why: "The tester can sign in to an app only with a saved test account. Your real accounts must never be used for this.", how: "For each app (LevelUp, Velocity, Publisher, Producer Studio): make a NON-admin account for testing, on staging where there is one. Then on the machine that builds that app, open Agents → Tester → Test accounts and save it, and under Apps it tests add the app with its address, its repository and that sign-in." },
   { item: "Meeting prep: add your calendars", status: "to do", why: "Briefs need a calendar. Microsoft mailboxes bring theirs; Google, Outlook.com and iCloud calendars are added by their secret address.", how: "Google Calendar: Settings → your calendar → Integrate calendar → Secret address in iCal format. Outlook.com: Settings → Calendar → Shared calendars → Publish a calendar → the ICS link. iCloud: share the calendar as a Public Calendar and copy its link. Then Meetings → Calendars & settings → paste it, at one of your own machines (not through the web front). The address works like a password and is kept only on Legion7." },
@@ -507,6 +522,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "14 Dec 2026", change: "4.83: Hermes answers the Hub through one front door, with the old answers as the fallback; a short menu with Show everything; replies to Hermes 1.0.3 sessions repaired (rule 165; on the branch)." },
   { date: "14 Dec 2026", change: "4.82: stage 2 released (one release a day). Scheduled work now waits while its machine's update builds, after an 08:00 briefing failed mid-update (rule 166; on the branch)." },
   { date: "13 Dec 2026", change: "4.81: one release a day through one command that runs every test first; Versions says when the last release was (rule 164). The Hermes door passed its live test on Legion7." },
   { date: "13 Dec 2026", change: "4.80: Hermes can use Daedalus through a local door: routine work runs at once, everything else still asks (rule 163). On the branch 'rearchitecture', not released yet." },
