@@ -36,8 +36,8 @@ const META = {
   title: "Mission Control: what changed this week",
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
-  updated: "13 December 2026",
-  version: "4.81",
+  updated: "14 December 2026",
+  version: "4.82",
 };
 
 const SUMMARY = [
@@ -47,6 +47,14 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Schedules wait for an update (14 Dec)",
+    intro: "Found while rolling out the 14 December release: Legion7 began updating at 07:59, and your 08:00 Chief of Staff briefing failed because the update was replacing the program's files under it. It was re-run by hand and reached Telegram at 08:08.",
+    items: [
+      { name: "A schedule due during an update waits", date: "14 Dec", what: "While a machine is updating itself, its schedules, watchers and your standing agents' timed runs are not started. They stay due and run as soon as the new version is up, a few minutes late, instead of failing halfway and losing that day's run." },
+      { name: "A stuck update can't hold them back", date: "14 Dec", what: "The wait ends after 45 minutes at most, and at once if the update has stopped. Built and tested on the branch; it goes out with the next daily release." },
+    ],
+  },
   {
     title: "One release a day (13 Dec, re-architecture stage 2)",
     intro: "You said Daedalus felt buggy and unreliable. One cause: changes went to every machine many times a day (111 in a week), so the fleet spent most of its effort updating itself. From now on changes are built and tested on the side and released once a day at most.",
@@ -499,6 +507,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "14 Dec 2026", change: "4.82: stage 2 released (one release a day). Scheduled work now waits while its machine's update builds, after an 08:00 briefing failed mid-update (rule 166; on the branch)." },
   { date: "13 Dec 2026", change: "4.81: one release a day through one command that runs every test first; Versions says when the last release was (rule 164). The Hermes door passed its live test on Legion7." },
   { date: "13 Dec 2026", change: "4.80: Hermes can use Daedalus through a local door: routine work runs at once, everything else still asks (rule 163). On the branch 'rearchitecture', not released yet." },
   { date: "12 Dec 2026", change: "4.79: the Claude connector reaches all of Daedalus: 31 tools, every network and machine, every change confirmed by you (rule 162)." },

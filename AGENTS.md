@@ -2518,6 +2518,17 @@ pm: it works in Claude Code's
     lib/versionRules.ts, tested; `releaseAt` on the origin info: the RELEASE stamp, else the newest commit outside
     docs/). A stand-in test is not proof for anything that reads request headers or machine names: try it against a
     real server before release (rule 163 needed three releases in one day for exactly that).
+166. **Scheduled work waits while its own machine's update builds.** An update builds in place under the running
+    server (rule 90), so code a run hasn't loaded yet can be gone from disk. On 2026-12-14 Legion7's update began at
+    07:59 and the 08:00 "Chief of Staff" briefing died with "Failed to load chunk…"; a schedule takes its slot BEFORE
+    it runs, so the day's briefing was lost until it was run by hand. `updateBlockers` only looks at what is running
+    when the update starts, not at what comes due during the build. Now `holdForUpdate` (lib/versionRules.ts, pure,
+    scripts/test-versions.mjs) says whether this machine's update script is at work, and while it is the scheduler
+    starts no schedules, watchers or bridge work and `fleetAgentsTick` claims no slot (`updateHoldsWork`,
+    lib/selfUpdate.ts: a STATIC import in both, because a dynamic import is exactly what fails mid-build). What was
+    due stays due and runs on the first tick of the new server, a few minutes late. Never longer than
+    UPDATE_HOLD_MS (45 min) from the update's start, and not at all once the script's process is gone: a hung
+    update must not hold the day's schedules. A new duty that claims a slot before it runs must check it too.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

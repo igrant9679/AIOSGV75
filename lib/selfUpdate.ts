@@ -4,7 +4,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { cleanEnv } from "./runners";
-import { docsOnly } from "./versionRules";
+import { docsOnly, holdForUpdate } from "./versionRules";
 
 /**
  * Updating Mission Control on any machine from Fleet → Versions.
@@ -345,6 +345,16 @@ export function readUpdateStatus(): UpdateStatus | null {
   const s = readJson<UpdateStatus>(STATUS_FILE);
   if (s && !Array.isArray(s.steps)) s.steps = s.steps ? [String(s.steps)] : [];
   return s;
+}
+
+/** rule 166: scheduled work on this machine waits while its update builds (pure rule: holdForUpdate). */
+export function updateHoldsWork(): boolean {
+  try {
+    const s = readUpdateStatus();
+    return holdForUpdate(s, Date.now(), scriptAlive(s));
+  } catch {
+    return false; // unreadable report: never a reason to skip the day's schedules
+  }
 }
 
 /**

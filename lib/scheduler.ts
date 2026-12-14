@@ -31,7 +31,7 @@ import { sessionsSnapshot } from "./sessions";
 import { mergeRemoteSessions } from "./sessionShare";
 import { maybeWeeklyRollup } from "./rollup";
 import { runsTick } from "./runs";
-import { markSchedulerInstance, recordRunningBuild } from "./selfUpdate";
+import { markSchedulerInstance, recordRunningBuild, updateHoldsWork } from "./selfUpdate";
 import { MEM_FULL, MEM_WARN, memPressure, sampleLoad } from "./machineLoad";
 import { runHealthChecks } from "./health";
 import { isPaused } from "./fleetPause";
@@ -203,8 +203,9 @@ export function startScheduler(): void {
     await import("./masterWatch").then((m) => m.scheduleMirrorTick(isMaster)).catch((e: Error) => console.error(`[mission-control] schedule copy: ${e.message}`));
     if (!isMaster) return;
     nudgeStaleApprovals().catch(() => {});
-    // Fleet → Pause (lib/fleetPause.ts): nothing below starts AI work while the fleet is paused
-    if (!isPaused()) {
+    // Fleet → Pause (lib/fleetPause.ts): nothing below starts AI work while the fleet is paused.
+    // Rule 166: nor while this machine's own update is building; what is due stays due and runs after the restart.
+    if (!isPaused() && !updateHoldsWork()) {
       checkDueSchedules().catch(() => {});
       checkWatchers().catch(() => {});
       maybeRescan().catch(() => {}); // throttled to every 4h internally
@@ -225,7 +226,7 @@ export function startScheduler(): void {
   setTimeout(async () => {
     const isMaster = await clusterTick().catch(() => true);
     if (!isMaster) return;
-    if (!isPaused()) {
+    if (!isPaused() && !updateHoldsWork()) {
       checkDueSchedules().catch(() => {});
       checkWatchers().catch(() => {});
     }

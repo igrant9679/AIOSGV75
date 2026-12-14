@@ -2,6 +2,7 @@ import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
+import { updateHoldsWork } from "./selfUpdate";
 import { cleanAgent, agentPrompt, deniedTools, dueSlot, isSignInFailure, PERSONA_NAME_RE, type FleetAgent, type AgentRun } from "./fleetAgentRules";
 
 /**
@@ -174,6 +175,8 @@ export async function fleetAgentsTick(): Promise<void> {
     if (st?.config?.enabled && !st.masterIsSelf) return;
     const { isPaused } = await import("./fleetPause");
     if (isPaused()) return;
+    // rule 166: a slot is claimed before its run starts, so it must not be claimed while this machine's update builds
+    if (updateHoldsWork()) return;
     const now = new Date();
     for (const a of readAgents()) {
       if (!a.enabled || !a.schedule) continue;

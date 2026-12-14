@@ -181,3 +181,18 @@ console.log("all passed");
   assert.match(releaseNote(new Date(2026, 11, 10, 8, 0, 0).getTime(), noon).text, /3 days ago at 08:00/);
   console.log("ok - rule 164: the last release, and whether the next one waits until tomorrow");
 }
+{
+  const { holdForUpdate, UPDATE_HOLD_MS, UPDATE_DEAD_MS } = await import(pathToFileURL(path.join(here, "..", "lib", "versionRules.ts")).href);
+  const now = 1_800_000_000_000;
+  const min = 60_000;
+  assert.equal(holdForUpdate(null, now), false, "no update, no hold");
+  assert.equal(holdForUpdate({ state: "done", at: now - min, startedAt: now - 8 * min }, now, true), false, "a finished update holds nothing");
+  assert.equal(holdForUpdate({ state: "failed", at: now - min, startedAt: now - 8 * min }, now), false, "a failed one neither");
+  assert.equal(holdForUpdate({ state: "running", at: now - 20_000, startedAt: now - min }, now, true), true, "a build under way: the 08:00 briefing waits");
+  assert.equal(holdForUpdate({ state: "running", at: now - 20_000, startedAt: now - min }, now), true, "the same with no process id in the report");
+  assert.equal(holdForUpdate({ state: "running", at: now - 20_000, startedAt: now - min }, now, false), false, "the script is gone: nothing to wait for");
+  assert.equal(holdForUpdate({ state: "running", at: now - 20_000, startedAt: now - UPDATE_HOLD_MS - 1 }, now, true), false, "a script that hangs doesn't hold the day's schedules");
+  assert.equal(holdForUpdate({ state: "running", at: now - UPDATE_DEAD_MS - 1, startedAt: now - UPDATE_DEAD_MS - min }, now), false, "a report gone silent is a dead script");
+  assert.ok(UPDATE_HOLD_MS >= 30 * min && UPDATE_HOLD_MS <= 60 * min);
+  console.log("ok - rule 166: scheduled work waits for its machine's update, but not for a stuck one");
+}

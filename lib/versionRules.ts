@@ -204,6 +204,20 @@ export function updateAtWork(status: { state?: string; at?: number; startedAt?: 
   return now - status.at < UPDATE_DEAD_MS;
 }
 
+/** The longest scheduled work waits for an update on its machine: a script that hangs must not hold the day's schedules. */
+export const UPDATE_HOLD_MS = 45 * 60_000;
+
+/**
+ * Should scheduled work wait for this machine's update (rule 166)? An update builds in place under the running
+ * server, so code a run hasn't loaded yet may be gone from disk: on 14 Dec 2026 Legion7's update began at 07:59 and
+ * the 08:00 briefing died with "Failed to load chunk". Its slot had been taken first, so it was lost for the day.
+ * While the script is at work the schedule is left due and runs when the new server is up, a few minutes late.
+ */
+export function holdForUpdate(status: { state?: string; at?: number; startedAt?: number } | null | undefined, now: number, alive?: boolean): boolean {
+  if (!updateAtWork(status, now, alive)) return false;
+  return now - (status!.startedAt ?? status!.at!) < UPDATE_HOLD_MS;
+}
+
 /** Is the build this server runs over damaged? */
 export function buildDamaged(s: { serving?: string; disk?: string | null; status?: { state?: string; at?: number; startedAt?: number } | null; now: number; alive?: boolean }): boolean {
   if (!s.serving || s.disk) return false;
