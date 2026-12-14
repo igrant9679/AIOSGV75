@@ -115,7 +115,7 @@ export async function codeWrite(op: WriteOp, b: CodeBody): Promise<unknown> {
 /** What a change was, in a few words, for the remote-actions log. */
 export function describeCode(op: string, b: CodeBody): string {
   const folder = typeof b.folder === "string" ? b.folder.split(/[\\/]/).filter(Boolean).pop() : "?";
-  const extra = op === "commit" ? `: ${String(b.message ?? "").split("\n")[0].slice(0, 60)}` : op === "autopilot-start" ? `: ${String(b.goal ?? "").replace(/s+/g, " ").slice(0, 60)}` : op === "branch" || op === "check-run" || op === "copy-new" ? ` ${String(b.name ?? (op === "check-run" ? "(all)" : "")).slice(0, 60)}` : op === "discard" ? ` ${String(b.path ?? "").slice(0, 80)}` : "";
+  const extra = op === "commit" ? `: ${String(b.message ?? "").split("\n")[0].slice(0, 60)}` : op === "autopilot-start" ? `: ${String(b.goal ?? "").replace(/\s+/g, " ").slice(0, 60)}` : op === "branch" || op === "check-run" || op === "copy-new" ? ` ${String(b.name ?? (op === "check-run" ? "(all)" : "")).slice(0, 60)}` : op === "discard" ? ` ${String(b.path ?? "").slice(0, 80)}` : "";
   return `code ${op} in ${folder}${extra}`;
 }
 

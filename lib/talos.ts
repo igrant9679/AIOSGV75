@@ -300,7 +300,7 @@ export async function doRoutine(input: { method?: unknown; path?: unknown; body?
   const h = await hostInfo(typeof input.host === "string" && input.host.trim() ? input.host.trim() : undefined);
   const me = await hostInfo();
   const id = `do${randomBytes(4).toString("hex")}`;
-  const summary = String(input.summary ?? "").replace(/s+/g, " ").trim().slice(0, 400) || `${String((input.body as Any)?.action ?? "change")}`;
+  const summary = String(input.summary ?? "").replace(/\s+/g, " ").trim().slice(0, 400) || `${String((input.body as Any)?.action ?? "change")}`;
   const what = `Hermes (no confirm): ${method} ${p} — ${summary}`.slice(0, 300);
   const { logRemote } = await import("./remoteLog");
   await logRemote({ id: `talos-${id}`, dir: "out", host: h.host, hostLabel: h.label, from: me.host, fromLabel: me.label, kind: "talos", via: "lan", what, outcome: "sent" }).catch(() => {});
