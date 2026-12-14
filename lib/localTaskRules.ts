@@ -48,7 +48,7 @@ export function localWaitMs(v: unknown): number {
 /** What the caller is told. `secs` is how long the model took, start to finish. */
 export function localTaskAnswer(j: { id: string; status: string; hostLabel?: string; host?: string; reply?: string; error?: string; dispatch?: string; createdAt?: number; finishedAt?: number }, now: number): Record<string, unknown> {
   const on = j.hostLabel || j.host;
-  if (j.status === "done") return { answer: j.reply ?? "", by: `the local model on ${on}${j.dispatch ? ` (${j.dispatch.split(" · ").pop()})` : ""}`, seconds: j.createdAt ? Math.max(1, Math.round(((j.finishedAt ?? now) - j.createdAt) / 1000)) : undefined, job: j.id };
-  if (j.status === "error" || j.status === "expired") return { error: `The local model on ${on} couldn't do it: ${(j.error || "no answer came back").slice(0, 400)}`, job: j.id };
-  return { working: true, job: j.id, note: `The local model on ${on} is still working. Read the answer later: daedalus_flow with track "job:${j.id}". Do not send the task again.` };
+  if (j.status === "done") return { answer: j.reply ?? "", by: `the local model on ${on}${j.dispatch ? ` (${j.dispatch.split(" · ").pop()})` : ""}`, seconds: j.createdAt ? Math.max(1, Math.round(((j.finishedAt ?? now) - j.createdAt) / 1000)) : undefined, jobId: j.id };
+  if (j.status === "error" || j.status === "expired") return { error: `The local model on ${on} couldn't do it: ${(j.error || "no answer came back").slice(0, 400)}`, jobId: j.id };
+  return { working: true, jobId: j.id, note: `The local model on ${on} is still working. Read the answer later: daedalus_flow with track "job:${j.id}". Do not send the task again.` };
 }

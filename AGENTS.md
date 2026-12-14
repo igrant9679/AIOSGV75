@@ -2637,8 +2637,8 @@ pm: it works in Claude Code's
       named, `chooseLocalHost` (lib/localTask.ts; rules in the pure lib/localTaskRules.ts, scripts/test-local-task.mjs)
       takes this machine when it has a model it may use and the memory to load it, else another machine that lends its
       own (free before busy, the LAN before the vault), else says why in plain words (409). The call waits up to 95 s
-      (75 by default: the local door gives a call 110 s) and returns { answer, by, seconds }; a longer task returns
-      { working: true, job } and is read later from its trail. It is a ROUTINE session action (lib/routineRules.ts), so
+      (75 by default: the local door gives a call 110 s) and returns { answer, by, seconds, jobId } beside the job; a longer task returns
+      { working: true, jobId } and is read later from its trail. It is a ROUTINE session action (lib/routineRules.ts), so
       Hermes's local door runs it without a card; the Claude connector on the web front still asks.
     - THE TOOL: `daedalus_local_task` (front/connectorTools.mjs, so both doors list it). Its description is what makes
       Hermes choose it: summarise, rewrite, classify, extract, draft something short, from text put in the prompt;
