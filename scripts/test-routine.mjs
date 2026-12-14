@@ -106,6 +106,22 @@ t("local: a program on this machine, nothing relayed", () => {
   assert.equal(R.localDoor(hdr({ host: "127.0.0.1" })), null);
 });
 
+t("local: the forwarding headers Next adds to every request by itself don't count", () => {
+  // what a direct call to 127.0.0.1 looks like inside a route (found by the first live test, 13 Dec 2026)
+  for (const from of ["127.0.0.1", "::1", "::ffff:127.0.0.1"]) {
+    const h = hdr({ host: "127.0.0.1:3000", "x-forwarded-for": from, "x-forwarded-host": "127.0.0.1:3000", "x-forwarded-proto": "http", "x-forwarded-port": "3000" });
+    assert.equal(R.localDoor(h), null, from);
+    assert.equal(R.relayed(h), false, from);
+  }
+  assert.equal(R.localDoor(hdr({ host: "localhost:3000", "x-forwarded-for": "::1", "x-forwarded-host": "localhost:3000" })), null);
+  // a real proxy in front names someone else
+  assert.equal(typeof R.localDoor(hdr({ host: "127.0.0.1:3000", "x-forwarded-for": "203.0.113.7" })), "string");
+  assert.equal(typeof R.localDoor(hdr({ host: "127.0.0.1:3000", "x-forwarded-for": "127.0.0.1, 203.0.113.7" })), "string");
+  assert.equal(typeof R.localDoor(hdr({ host: "127.0.0.1:3000", "x-forwarded-for": "192.168.1.20" })), "string");
+  assert.equal(typeof R.localDoor(hdr({ host: "127.0.0.1:3000", "x-forwarded-for": "127.0.0.1", "x-forwarded-host": "daedalus.example.com" })), "string");
+  assert.equal(typeof R.localDoor(hdr({ host: "127.0.0.1:3000", "x-forwarded-host": "127.0.0.1.evil.example" })), "string");
+});
+
 t("not local: the web front, the Claude connector, a person, Talos / a card / a peer, a proxy", () => {
   for (const h of ["x-mc-web-front", "x-mc-connector", "x-mc-person", "x-mc-origin", "x-mc-front-auth-at", "x-mc-peer", "x-mc-peer-key", "x-mc-peer-from", "x-mc-work-proxied", "x-forwarded-for", "x-forwarded-host", "forwarded"]) {
     assert.equal(typeof R.localDoor(hdr({ host: "127.0.0.1:3000", [h]: "1" })), "string", h);

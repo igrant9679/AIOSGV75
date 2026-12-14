@@ -2486,6 +2486,17 @@ pm: it works in Claude Code's
     since rule 123 (lib/fleetSnapshot.ts imports ./cpuRules without an extension, which plain Node can't resolve); the
     test now registers a resolver that tries ".ts". The web front's tests need front's own packages (`npm ci` in
     front/) in a fresh clone.
+    The first live test (Hermes on Legion7, 13 Dec) had every routine change refused: `localDoor` took the PRESENCE
+    of x-forwarded-for / x-forwarded-host as a relay, and Next sets both itself on every request (the socket's
+    address, the Host header), so a direct call to 127.0.0.1 looked relayed. Only a value that is not this machine
+    counts now (`relayed`). The stand-in Daedalus in the tests never added those headers: a check on request headers
+    must be tried against the real server before it is released.
+    scripts/connect-hermes.ps1 is the per-machine installer (run on the machine): finds Daedalus, installs Hermes
+    with Hermes's own installer if missing (asks first), adds the door to every Hermes profile through Hermes's CLI
+    (`mcp add daedalus --command node --args <door>`), tests it; `-Remove` takes it out again. Hermes asks "Enable
+    all tools? [Y/n]" and saves nothing without an answer; the answer goes in through cmd's `echo Y|`, because
+    PowerShell's own pipe made Hermes read it as "no" (measured on 0.23 and 1.0). It never signs in (`hermes model`
+    is the owner's) and servers are per profile.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

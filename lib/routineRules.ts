@@ -47,11 +47,23 @@ export function routineAllows(method: unknown, rawPath: unknown, body?: unknown)
 }
 
 /** Headers that mean a request was carried here by something else: the web front, the Claude connector, a person's sign-in, Talos / a card / another machine. */
-const RELAYED = ["x-mc-web-front", "x-mc-connector", "x-mc-person", "x-mc-origin", "x-mc-front-auth-at", "x-mc-peer", "x-mc-peer-key", "x-mc-peer-from", "x-mc-work-proxied", "x-forwarded-for", "x-forwarded-host", "forwarded"];
+const RELAYED = ["x-mc-web-front", "x-mc-connector", "x-mc-person", "x-mc-origin", "x-mc-front-auth-at", "x-mc-peer", "x-mc-peer-key", "x-mc-peer-from", "x-mc-work-proxied", "forwarded"];
 
-/** Whether something carried the request here (so it was not made at this machine itself). */
+/** This machine itself, as an address or a host (with or without a port). */
+const LOOPBACK = /^(127\.0\.0\.1|localhost|::1|\[::1\]|::ffff:127\.0\.0\.1|\[::ffff:127\.0\.0\.1\])(:\d{1,5})?$/i;
+
+/**
+ * Whether something carried the request here (so it was not made at this machine itself).
+ * x-forwarded-for / x-forwarded-host can't be judged by presence: Next sets both ITSELF on every request, from the
+ * socket's address and the Host header (the first live test, 13 Dec 2026: every routine change was refused on a
+ * direct call to 127.0.0.1). Only a value that is not this machine means a proxy carried the request.
+ */
 export function relayed(header: (name: string) => string | null | undefined): boolean {
-  return RELAYED.some((h) => Boolean(header(h)));
+  if (RELAYED.some((h) => Boolean(header(h)))) return true;
+  const from = String(header("x-forwarded-for") ?? "").split(",").map((a) => a.trim()).filter(Boolean);
+  if (from.some((a) => !LOOPBACK.test(a))) return true;
+  const host = String(header("x-forwarded-host") ?? "").split(",").map((a) => a.trim()).filter(Boolean);
+  return host.some((a) => !LOOPBACK.test(a));
 }
 
 /**
