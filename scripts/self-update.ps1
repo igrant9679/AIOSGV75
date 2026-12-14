@@ -128,7 +128,12 @@ function Run([string]$exe, [string[]]$argv) {
 $Overrun = -999
 function RunCapped([int]$capMin) {
   Log ("> npm.cmd run build (stopped after {0} minutes)" -f $capMin)
-  $line = '/d /s /c ""npm.cmd" run build >> "{0}" 2>&1"' -f $LogFile
+  # npm.cmd by its FULL path: started as a quoted bare "npm.cmd" that cmd finds on PATH, %~dp0 inside it is the
+  # CURRENT folder, so npm looked for itself in the repository (Idris-2, 2026-12-14: "Cannot find module
+  # ...\mission-control\node_modules\npm\bin\npm-prefix.js", and the build never started)
+  $npmCmd = (Get-Command 'npm.cmd' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+  if (-not $npmCmd) { $npmCmd = 'npm.cmd' }
+  $line = '/d /s /c ""{1}" run build >> "{0}" 2>&1"' -f $LogFile, $npmCmd
   $p = Start-Process -FilePath 'cmd.exe' -ArgumentList $line -WorkingDirectory $Repo -NoNewWindow -PassThru
   $null = $p.Handle   # without it, ExitCode stays empty after the process ends
   $until = (Get-Date).AddMinutes($capMin)

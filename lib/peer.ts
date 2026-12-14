@@ -1,4 +1,7 @@
 import crypto from "crypto";
+import fs from "fs";
+import { Readable, Transform } from "stream";
+import { pipeline } from "stream/promises";
 import fsp from "fs/promises";
 import http from "http";
 import os from "os";
@@ -191,9 +194,8 @@ export async function peerDownload(host: string, p: string, dest: string, o: { s
   if (!key) throw new PeerUnavailable("vault unavailable (no shared key)");
   const addrs = await addressesFor(host);
   if (!addrs.length) throw new PeerUnavailable("Off-LAN or no LAN address known");
-  const { Readable, Transform } = await import("stream");
-  const { pipeline } = await import("stream/promises");
-  const fs = await import("fs");
+  // static imports above: on a machine that builds with webpack (under 24 GB), `await import("stream")` gave a
+  // namespace without the classes, and the first live take of a build failed with "j is not a constructor" (2026-12-14)
   let lastErr = "";
   for (const a of addrs) {
     const ctl = new AbortController();
