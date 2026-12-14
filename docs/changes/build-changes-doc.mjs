@@ -36,8 +36,8 @@ const META = {
   title: "Mission Control: what changed this week",
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
-  updated: "12 December 2026",
-  version: "4.79",
+  updated: "13 December 2026",
+  version: "4.80",
 };
 
 const SUMMARY = [
@@ -47,6 +47,18 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Hermes can use Daedalus (13 Dec, re-architecture stage 1)",
+    intro: "You decided that Hermes is what you talk to and Daedalus is the fleet layer under it, and that routine work should run without a confirm. This is the first stage: a local door that lets Hermes on a machine use Daedalus on that machine. It is built and tested on its own branch; it is not released yet (see **Waiting on you**).",
+    items: [
+      { name: "A local door for Hermes", date: "13 Dec", what: "A small program (scripts/daedalus-mcp.mjs) that Hermes starts itself. It gives Hermes the **same tools as the Claude connector** (one shared list, so the two can't drift apart) and talks only to Daedalus on its own machine, never to the internet." },
+      { name: "Routine work runs at once", date: "13 Dec", what: "Starting, replying to and stopping sessions on any machine; Work tasks (start, assign, approve, archive, restore, sync); running a schedule now. No confirm card." },
+      { name: "Everything else still asks you", date: "13 Dec", what: "Deleting anything, updating machines, pausing, every setting, sharing, permissions, keys, people and anything not on the routine list become a **confirm card** as before (Inbox, Board, phone). Hermes is told a confirmation is waiting and has no way to confirm it." },
+      { name: "Only from the machine itself", date: "13 Dec", what: "The no-confirm path is refused for anything that arrives through the web front, the Claude connector, another machine or a page in a browser. **The Claude connector is unchanged**: through it every change still needs your yes." },
+      { name: "A switch, and a record", date: "13 Dec", what: "Fleet → Talos → **Hermes on this machine** → 'routine work runs without asking me' (per machine, on by default, changed at that machine only). Each use is listed in Fleet → Remote actions as 'Hermes (no confirm)'; its sessions show in Flow as 'Hermes (local door)'; its questions are in the Hub's history under 'Through Hermes'." },
+      { name: "Tests", date: "13 Dec", what: "The real program is run against a stand-in Daedalus (handshake, the tool list, reads, routine changes, confirm cards, refusals), plus a table of what is and isn't routine. A test that had been broken since 8 Dec (Talos) was repaired. The Claude connector's own tests pass unchanged." },
+    ],
+  },
   {
     title: "Claude can use all of Daedalus (12 Dec)",
     intro: "You asked for the Claude connector to have full access to every function in Daedalus, on every network and machine, owner-only like the LevelUp connector, with changes still confirmed by you. The connector you add in Claude is the same one, at the same address, with the same passkey sign-in; it now has 31 tools instead of 2.",
@@ -411,6 +423,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Hermes's local door: release, then add it to Hermes on Legion7", status: "to do", why: "Stage 1 of the re-architecture is built on the branch 'rearchitecture' and tested, but not released. After it is released, Hermes has to be told about it once, with Hermes's own command, and then proved live.", how: "After the release reaches Legion7: there, add the local door to the Hermes profile you talk to (neon) with Hermes's own 'mcp add' command, naming it daedalus and pointing it at node and the Daedalus folder's scripts/daedalus-mcp.mjs. Then ask Hermes in one message to list the machines, start an answer-only session on WINAI5 that says which machine it is, and report the answer." },
   { item: "Tester: a test account for each app", status: "to do", why: "The tester can sign in to an app only with a saved test account. Your real accounts must never be used for this.", how: "For each app (LevelUp, Velocity, Publisher, Producer Studio): make a NON-admin account for testing, on staging where there is one. Then on the machine that builds that app, open Agents → Tester → Test accounts and save it, and under Apps it tests add the app with its address, its repository and that sign-in." },
   { item: "Meeting prep: add your calendars", status: "to do", why: "Briefs need a calendar. Microsoft mailboxes bring theirs; Google, Outlook.com and iCloud calendars are added by their secret address.", how: "Google Calendar: Settings → your calendar → Integrate calendar → Secret address in iCal format. Outlook.com: Settings → Calendar → Shared calendars → Publish a calendar → the ICS link. iCloud: share the calendar as a Public Calendar and copy its link. Then Meetings → Calendars & settings → paste it, at one of your own machines (not through the web front). The address works like a password and is kept only on Legion7." },
   { item: "Meeting prep: Microsoft mailboxes need their calendar permission", status: "to do", why: "The Microsoft sign-in now also asks to read the calendar. A mailbox signed in before this needs signing in again once.", how: "Only if a Microsoft mailbox was connected before 10 Dec: Email → Mailboxes & settings → Sign in again on that mailbox. Meetings says so if it is needed." },
@@ -473,6 +486,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "13 Dec 2026", change: "4.80: Hermes can use Daedalus through a local door: routine work runs at once, everything else still asks (rule 163). On the branch 'rearchitecture', not released yet." },
   { date: "12 Dec 2026", change: "4.79: the Claude connector reaches all of Daedalus: 31 tools, every network and machine, every change confirmed by you (rule 162)." },
   { date: "12 Dec 2026", change: "4.78: A Hermes Bot can pick each project-run task's worker and model (Runs → Models picked by)." },
   { date: "12 Dec 2026", change: "4.77: Your rules for coding jobs, Bot models changed from Work, and a Hermes Bot as Smart assign's picker." },

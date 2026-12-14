@@ -2454,6 +2454,38 @@ pm: it works in Claude Code's
     their own switch (Fleet → Web front shows "Switch off here" there; Sign Claude out stays home-only, the epoch is
     home's), log it as "Claude (connector…)", and their cards wait in THAT network's Inbox. Rule 47's cards on another
     machine still need that machine's edit access from the fleet.
+163. **Hermes uses Daedalus through a local door: routine work runs at once, everything else still asks.** The owner
+    decided (2026-12-13, vault note "Daedalus re-architecture", stage 1) that Hermes is what they talk to and Daedalus is
+    the fleet layer under it, and that routine work needs no confirm. scripts/daedalus-mcp.mjs is an MCP server over
+    stdio with no packages, added to Hermes through Hermes's own CLI (rule 33: `hermes mcp add daedalus -- node
+    <folder>/scripts/daedalus-mcp.mjs`). Its tools ARE the Claude connector's: it imports TOOL_DEFS and planTool from
+    front/connectorTools.mjs (and the result texts from front/connector.mjs), so the two doors can't drift. It talks only
+    to 127.0.0.1 (DAEDALUS_PORT for tests) and has no tool that confirms a card. Reads → POST /api/talos {op:"get"};
+    a change → {op:"do"} first, and when the MACHINE answers 409 {card: true} → {op:"act"}: a confirm card ("Hermes
+    asks: …") and the tool result says a confirmation is waiting. The script holds no list of its own: lib/routineRules.ts
+    (pure, scripts/test-routine.mjs) decides. `routineAllows(method, path, body)`: POST /api/hub/sessions action new /
+    reply / stop / fanout / withdraw / relocate (never openTerminal); POST /api/work action start / update / approve /
+    start-all / sync / auto-assign / smart-assign / archive / restore; PATCH /api/schedules with exactly {id, runNow:
+    true[, host]}. The path must be the endpoint itself, no query. Deletes, /api/hub/updates, the pause, settings,
+    sharing, permissions, keys, people, vault writes and everything unlisted are NOT routine: a new endpoint asks until
+    it is added there. `localDoor(headers)`: op "do" is taken only from a program on this machine: none of the headers
+    a relay sets (x-mc-web-front, x-mc-connector, x-mc-person, x-mc-origin: Talos / a card / a peer's call,
+    x-mc-peer-*, x-mc-work-proxied, forwarded-for), no Origin or Sec-Fetch-Site (so no page in a browser can use it),
+    and Host 127.0.0.1 / localhost. `connectorAllows` (rule 162) still refuses op "do" and "door", so the Claude
+    connector keeps confirm cards for every change; scripts/test-connector.mjs is unchanged. `doRoutine`
+    (lib/talos.ts) runs it like a confirmed card: logged in Fleet → Remote actions on this machine, and on both
+    machines when `host` names another (POST /peer/talos-call with origin "hermes", so that machine's own "Replies
+    from my other machines" = edit still decides), as "Hermes (no confirm): …"; the call carries x-mc-origin "hermes",
+    so the jobs it starts show in Flow as "Hermes (local door)". The switch is per machine, on by default:
+    data/local-door.json, read fresh (rule 1), GET /api/talos?what=door, POST {op:"door", routine} from the machine's
+    own screen only, the owner's (Fleet → Talos panel → "Hermes on this machine"). Off = every change becomes a card.
+    Questions asked through the door (ask_daedalus, from:"hermes", believed only when local) are kept in the Hub's
+    history as channel "hermes" (rule 159), and its reads may be as long as the connector's. A failed routine change is
+    reported, never turned into a card. Tests: scripts/test-daedalus-mcp.mjs (the real script over stdio against a fake
+    Daedalus that applies the real rules to the headers and bodies that arrive). scripts/test-talos.mjs had failed
+    since rule 123 (lib/fleetSnapshot.ts imports ./cpuRules without an extension, which plain Node can't resolve); the
+    test now registers a resolver that tries ".ts". The web front's tests need front's own packages (`npm ci` in
+    front/) in a fresh clone.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"
