@@ -2712,6 +2712,19 @@ pm: it works in Claude Code's
     other machines keep the snapshot answer. TALOS_GUIDE now names op "hermes" first. Tried on a dev server against
     real headers: curl → the door (fell back: scratch vault), Origin + Sec-Fetch-Site → snapshot, direct → snapshot.
     Test: scripts/test-front-door.mjs.
+171. **Another product's installer runs in a PowerShell of its own.** install.ps1 ran the official Claude, Hermes and
+    OpenClaw installers with Invoke-Expression in ITS OWN session. Hermes's sets `$ErrorActionPreference = "Stop"`,
+    which stayed in force, so on the next new PC (2026-12-15) `codex login status` (it prints "Logged in using
+    ChatGPT" on stderr, and npm's codex.ps1 shim turns that into an error record) ended the installer before
+    auto-start, the start and the health check. And `(Invoke-WebRequest …).Content` is a byte array when the server
+    says application/octet-stream (openclaw.ai does), which Invoke-Expression refuses; OpenClaw never installed.
+    `Invoke-OfficialInstaller` downloads to a file, saves it as UTF-8 WITH a BOM (5.1 reads a file without one in
+    the ANSI code page) and runs it with Start-Process -NoNewWindow -Wait (not `& powershell`, which would capture
+    its output into the function's result and hide its wizard); it returns the exit code and resets the preference
+    anyway. `Get-NativeText` reads a native tool's output, stderr included, under a local "Continue", and never
+    throws. Use both for anything new: never Invoke-Expression a download inside the installer, never `2>&1` a CLI
+    whose shim is a .ps1 where the preference could be "Stop". Tested in Windows PowerShell 5.1 with a stand-in
+    installer that sets "Stop", prints non-ASCII and calls exit 3.
 
 
 

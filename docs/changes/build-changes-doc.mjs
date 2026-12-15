@@ -36,8 +36,8 @@ const META = {
   title: "Mission Control: what changed this week",
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
-  updated: "14 December 2026",
-  version: "4.87",
+  updated: "15 December 2026",
+  version: "4.88",
 };
 
 const SUMMARY = [
@@ -47,6 +47,14 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "The installer finishes on a new computer (15 Dec)",
+    intro: "On a new computer the installer stopped right after the Claude sign-in, so Daedalus was never set to start at login, never started and never checked, and OpenClaw didn't install.",
+    items: [
+      { name: "Hermes's installer no longer stops ours", date: "15 Dec", what: "Hermes's official installer switches PowerShell to \"stop on any error\". It ran inside our installer, so that stayed on, and the next harmless message (Codex saying it was already signed in) ended the install. Each official installer (Claude, Hermes, OpenClaw) now runs in a PowerShell of its own, and the Codex check can't stop the installer whatever happens." },
+      { name: "OpenClaw installs again", date: "15 Dec", what: "OpenClaw's website sends its installer as a download file, which Windows PowerShell handed back in a form our installer couldn't run (\"Cannot convert System.Byte[]\"). It is now saved to a file and run from there. Checked in Windows PowerShell 5.1 with a stand-in installer." },
+    ],
+  },
   {
     title: "Why Idris-2 couldn't take today's update (14 Dec)",
     intro: "Idris-2's update to the Qwen release failed twice, and it kept running the version before. Two faults, both fixed on the branch.",
@@ -580,6 +588,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "15 Dec 2026", change: "4.88: the installer finishes on a new computer: official installers run in a PowerShell of their own (Hermes's had stopped ours after the sign-ins), and OpenClaw installs again (rule 171)." },
   { date: "14 Dec 2026", change: "4.87: Talos's questions are answered by Hermes whichever way Talos asks, with Daedalus's own answer as the fallback (rule 170, on the branch); Talos's notes on Legion7 send your words to Hermes first; the second self-test passed everywhere but shared memory on Idris-2." },
   { date: "14 Dec 2026", change: "4.86: Daedalus posts on MeYouSocial as the AI team account: first replies with moderating questions, follow-ups, answers from the products' pages, forum posts moved into the queue, status posts, and new product plans you approve; every post checked, decisions stay human (rule 169; on the branch, with queue plugin 0.9.0)." },
   { date: "14 Dec 2026", change: "4.85: Hermes hands low-complexity text tasks to the local model a machine keeps loaded (Qwen 4 on Legion7); Keep it loaded now decides which local model does simple work (rule 168). Stages 3 and 4 and the standby front door released the same day, at your request." },

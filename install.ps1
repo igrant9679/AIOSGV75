@@ -1,6 +1,6 @@
 <#
   Mission Control - Windows installer, updater, modifier and uninstaller.
-  MC-INSTALLER-VERSION: 2026.11.27.1   (bump on every change; setup.exe runs the newer of its bundled copy and GitHub's)
+  MC-INSTALLER-VERSION: 2026.12.15.1   (bump on every change; setup.exe runs the newer of its bundled copy and GitHub's)
 
   Run it any time. On a machine without Mission Control it installs everything;
   on a machine that has it, it asks what you want:
@@ -120,6 +120,38 @@ function Warn($t)  { Write-Host "    !!   $t" -ForegroundColor Yellow }
 function Todo($t)  { Warn $t; $script:todo.Add($t) }
 function Done($t)  { Ok $t; $script:done.Add($t) }
 function Have($cmd) { return [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
+# Another product's official installer runs in a PowerShell of its own, never inside this one:
+# Hermes's sets $ErrorActionPreference = "Stop", and run here through Invoke-Expression that stayed
+# in force, so the next tool that wrote a line to stderr (codex login status: "Logged in using
+# ChatGPT") ended this installer before auto-start, the start and the health check (2026-12-15).
+# An "exit" in one would end this installer too. The script is fetched as bytes and saved as UTF-8
+# with a BOM: openclaw.ai serves its installer as application/octet-stream, which Windows
+# PowerShell 5.1 hands back as a byte array that Invoke-Expression refuses, and 5.1 reads a file
+# without a BOM in the ANSI code page. Returns the installer's exit code, or -1 if it couldn't run.
+function Invoke-OfficialInstaller([string]$url, [string]$name) {
+  $raw = Join-Path $env:TEMP "mc-$name-install.download"
+  $ps1 = Join-Path $env:TEMP "mc-$name-install.ps1"
+  try {
+    Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $raw -ErrorAction Stop
+    $text = [IO.File]::ReadAllText($raw, (New-Object System.Text.UTF8Encoding $false))
+    [IO.File]::WriteAllText($ps1, $text, (New-Object System.Text.UTF8Encoding $true))
+  } catch { Warn "$name installer: couldn't download $url ($($_.Exception.Message))"; return -1 }
+  finally { Remove-Item $raw -Force -ErrorAction SilentlyContinue }
+  # Start-Process on this console, not "& powershell": nothing is captured, so the installer's own
+  # prompts and wizard work as if run by hand, and none of its output becomes this function's result.
+  try { $p = Start-Process -FilePath "powershell.exe" -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$ps1`"") -NoNewWindow -Wait -PassThru; $code = $p.ExitCode }
+  catch { Warn "$name installer error: $($_.Exception.Message)"; $code = -1 }
+  Remove-Item $ps1 -Force -ErrorAction SilentlyContinue
+  $script:ErrorActionPreference = "Continue"
+  return $code
+}
+# A native tool's output as plain text, stderr included, whatever $ErrorActionPreference says:
+# npm's PowerShell shims (codex.ps1) turn each stderr line into an error record, which is fatal
+# under "Stop". Never throws.
+function Get-NativeText([scriptblock]$sb) {
+  $ErrorActionPreference = "Continue"
+  try { return ((& $sb 2>&1 | ForEach-Object { "$_" }) -join "`n") } catch { return "$($_.Exception.Message)" }
+}
 function Update-SessionPath {
   $m = [Environment]::GetEnvironmentVariable('Path', 'Machine')
   $u = [Environment]::GetEnvironmentVariable('Path', 'User')
@@ -792,7 +824,7 @@ if (Have claude) { Ok "claude present" }
 elseif ($DryRun) { Warn "would install Claude Code with the official installer (claude.ai/install.ps1)" }
 else {
   Info "installing Claude Code..."
-  try { Invoke-RestMethod https://claude.ai/install.ps1 | Invoke-Expression } catch { Warn "installer error: $($_.Exception.Message)" }
+  $null = Invoke-OfficialInstaller "https://claude.ai/install.ps1" "claude"
   Update-SessionPath
   if (Have claude) { Done "Claude Code installed" } else { Todo "Claude Code didn't install - see https://claude.com/claude-code, then run this installer again" }
 }
@@ -1088,7 +1120,7 @@ if (-not $hermesExe -and -not $NoCompanions -and -not $NoHermes) {
     if ($DryRun) { Warn "would run: iex (irm https://hermes-agent.nousresearch.com/install.ps1)" }
     else {
       Info "running the official Hermes installer..."
-      try { Invoke-Expression (Invoke-RestMethod https://hermes-agent.nousresearch.com/install.ps1) } catch { Warn "Hermes installer error: $($_.Exception.Message)" }
+      $null = Invoke-OfficialInstaller "https://hermes-agent.nousresearch.com/install.ps1" "hermes"
       Update-SessionPath
       $hermesExe = Find-Hermes
       if (-not $hermesExe) { Todo "Hermes didn't finish installing - see $HermesDocs, then run this installer again (Modify) to wire it up" }
@@ -1118,7 +1150,7 @@ if (Have openclaw) {
     if ($DryRun) { Warn "would run: iwr -useb https://openclaw.ai/install.ps1 | iex   then: openclaw onboard --install-daemon" }
     else {
       Info "running the official OpenClaw installer (follow its wizard)..."
-      try { Invoke-Expression (Invoke-WebRequest -UseBasicParsing https://openclaw.ai/install.ps1).Content } catch { Warn "OpenClaw installer error: $($_.Exception.Message)" }
+      $null = Invoke-OfficialInstaller "https://openclaw.ai/install.ps1" "openclaw"
       Update-SessionPath
       if (Have openclaw) {
         Set-EnvKey "OPENCLAW_CMD" "openclaw agent --agent main --message {input}"
@@ -1149,12 +1181,12 @@ elseif (YesNo "Claude Code is signed out. Sign in now?" $true) {
 } else { Todo "Sign in to Claude Code: run 'claude auth login'" }
 
 if (Have codex) {
-  $cs = & codex login status 2>&1 | Out-String
+  $cs = Get-NativeText { codex login status }
   if ($LASTEXITCODE -eq 0 -and $cs -match 'Logged in') { Ok "Codex: signed in" }
   elseif ($NoLogin -or $Yes -or $DryRun) { Todo "Sign in to Codex: run 'codex login'" }
   elseif (YesNo "Codex is signed out. Sign in now?" $true) {
     & codex login
-    $cs = & codex login status 2>&1 | Out-String
+    $cs = Get-NativeText { codex login status }
     if ($cs -match 'Logged in') { Done "Codex signed in" } else { Todo "Codex still signed out - run 'codex login' later" }
   } else { Todo "Sign in to Codex: run 'codex login'" }
 }
