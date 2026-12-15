@@ -2779,6 +2779,20 @@ pm: it works in Claude Code's
     (rule 79) and its first build session, and the member is told in the thread or topic it came from, a status post that
     goes through the posting policy like any other (it waits while posting is off). Whether stewards may approve too is
     the owner's open decision; until then nobody else can. The Community page shows each plan's text.
+175. **The model picker keeps score: each pick is judged by what its own first attempt did.** Two pickers choose a worker
+    and model (Work's Smart assign, a project run's picker, rule 161) and neither said how its choices turned out, so the
+    go / no-go on the picker (LevelUp #17) had nothing to go on (2026-12-15). Nothing new is stored for runs: a run
+    already keeps every attempt, and an attempt note now carries the Hermes Bot it ran on (`bot`, lib/runLessons.ts).
+    A Work task keeps the pick Smart assign gave it (`pick` {by, choice, at, ruled?} on the task); a pick made by the
+    owner's routing rule is `ruled` and is not the picker's, so it isn't counted. lib/pickTrackRules.ts (pure,
+    client-safe, scripts/test-pick-track.mjs) turns both into records: done (the picked worker's first attempt was
+    accepted, or the Work job finished without an error), escalated (it failed and another attempt finished or is still
+    trying), failed (the task failed), changed (the owner gave the Work task to someone else before it ran), not used
+    (the run placed it elsewhere, or the task was dismissed unrun), waiting / running. The first attempt that is not
+    "continued" or "not picked up" decides. `pickStats` gives each choice's rate = done / (done + escalated + failed)
+    and its average time. GET /api/runs returns `picks`; GET /api/work?picks=1 returns Work's (from the Work home: the
+    peer GET /peer/work now passes ?picks=1 and ?archived=1 on, which also mends Archived on other machines). The runs
+    page shows "How the picks turned out" (components/hub/PickTrack.tsx: 30 / 90 days / all, the table, the latest 12).
 
 
 

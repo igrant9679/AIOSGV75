@@ -33,7 +33,9 @@ export async function GET() {
   if (!(await vaultAvailable())) return Response.json({ error: "vault not reachable" }, { status: 503 });
   const runs = await listRuns();
   const [picker, bots] = await Promise.all([readRunPicker().then((b) => b ?? null), pickerBots().catch(() => [] as string[])]);
-  return Response.json({ host: os.hostname(), runs, record: workerRecord(runs), picker, pickerBots: bots });
+  // rule 175: how each run picker's choices turned out, read from the runs' own attempt notes
+  const { runPickRecords } = await import("@/lib/pickTrackRules");
+  return Response.json({ host: os.hostname(), runs, record: workerRecord(runs), picker, pickerBots: bots, picks: runPickRecords(runs) });
 }
 
 /**

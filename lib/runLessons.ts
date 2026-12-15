@@ -32,6 +32,8 @@ export interface AttemptNote {
   outcome: Outcome;
   tool?: string;
   model?: string;
+  /** tool "hermes": the Bot that worked it (rule 175 reads it to tell whether a picked Bot did the attempt) */
+  bot?: string;
   tier: Tier;
   host?: string;
   /** a short why: the reviewer's words, the check's name, the error */
@@ -43,7 +45,7 @@ const LESSONS_TAIL = 2500;
 
 export function noteAttempt(t: RunTask, outcome: Outcome, note?: string): void {
   const h = (t.history ??= []);
-  h.push({ at: Date.now(), outcome, tool: t.tool, model: t.model, tier: t.workTier, host: t.hostLabel, note: note?.replace(/\s+/g, " ").slice(0, 220) });
+  h.push({ at: Date.now(), outcome, tool: t.tool, model: t.model, ...(t.bot ? { bot: t.bot } : {}), tier: t.workTier, host: t.hostLabel, note: note?.replace(/\s+/g, " ").slice(0, 220) });
   if (h.length > MAX_NOTES) h.splice(0, h.length - MAX_NOTES);
 }
 

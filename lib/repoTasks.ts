@@ -5,6 +5,7 @@ import os from "os";
 import path from "path";
 import { readGithubReport, claudeNoTools, extractJson, type GithubReport } from "./githubReport";
 import { taskId, repoOfRemote, suggestAssignee, pickPlace, preferCoder, cleanCoder, cleanRoutes, cleanPicker, applyRoutes, routeBots, checkPick, modelMenu, MODEL_NAME_RE, type Coder, type Route, type Picker } from "./repoTaskRules";
+import { choiceOf, type WorkPick } from "./pickTrackRules";
 import { sessionsSnapshot } from "./sessions";
 import { mergeRemoteSessions } from "./sessionShare";
 import { readConfig } from "./cluster";
@@ -59,6 +60,8 @@ export interface RepoTask {
   assignee: Assignee;
   assignedBy?: "you" | "auto" | "smart" | "levelup";
   assignReason?: string;
+  /** what Smart assign picked, kept so rule 175 can say how it turned out (the owner changing the assignee keeps it) */
+  pick?: WorkPick;
   access: "answer" | "edit";
   job?: { id: string; via: "job" | "team"; startedAt: number };
   result?: { text: string; at: number; key?: string; error?: string };
@@ -590,10 +593,12 @@ export async function smartAssign(): Promise<{ changed: number; asked: number; e
       if (!v || !v.who || !(t.assignee.kind === "none" || t.assignedBy === "auto") || ["done", "dismissed", "doing", "review"].includes(t.status)) continue;
       let next: Assignee | null = null;
       let reason = `${v.why}${v.level ? ` (${v.level})` : ""}`.trim();
+      let ruledHere = false;
       if (v.who === "owner") next = { kind: "me" };
       else {
         const ps = allowedPlaces(places.get(t.repo.toLowerCase()) ?? [], pins);
         const ruled = applyRoutes(ps, routeTask(t), routes);
+        ruledHere = !!ruled.route;
         if (ruled.route) {
           // the owner's rule wins over the picker's place; the picker's model only when the rule names none and it fits
           const best = pickPlace(ruled.places);
@@ -616,6 +621,7 @@ export async function smartAssign(): Promise<{ changed: number; asked: number; e
       t.assignee = next;
       t.assignedBy = "smart";
       t.assignReason = reason;
+      t.pick = { by: who, choice: next.kind === "machine" ? choiceOf({ tool: next.tool, bot: next.bot, model: next.model }) : next.kind === "me" ? "you" : next.kind === "teammate" ? `teammate ${next.name}` : "nobody", at: Date.now(), ...(ruledHere ? { ruled: true } : {}) };
       if (v.access) t.access = v.access;
       if (t.status === "inbox") t.status = "todo";
       note(t, `${who} suggested ${assigneeLabel(next)}: ${t.assignReason}`);

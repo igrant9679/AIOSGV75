@@ -310,9 +310,11 @@ async function routes(): Promise<Record<string, Handler>> {
     },
     "GET /peer/job": async (q) => actions.jobForPeer(q.get("id") ?? ""),
     // Work home (rule 48): Work is kept on one machine; the others' Work pages are answered from here
-    "GET /peer/work": async () => {
+    "GET /peer/work": async (q) => {
       await gate();
-      return (await import("./talos")).callLocalApi("GET", "/api/work", undefined, { "x-mc-work-proxied": "1" });
+      // only the page's own views travel: the archive and the picks (rule 175)
+      const view = q.get("picks") === "1" ? "?picks=1" : q.get("archived") === "1" ? "?archived=1" : "";
+      return (await import("./talos")).callLocalApi("GET", `/api/work${view}`, undefined, { "x-mc-work-proxied": "1" });
     },
     "POST /peer/work": async (_q, body, from) => {
       const s = await gate();

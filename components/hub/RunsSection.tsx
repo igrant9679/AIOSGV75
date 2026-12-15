@@ -11,6 +11,8 @@ import { workerLabel } from "@/lib/sessionTools";
 import { useHub, HubError, Chip, ago } from "./common";
 import { SmallButton } from "./SessionPanel";
 import AccountPin from "./AccountPin";
+import PickTrack from "./PickTrack";
+import type { PickRecord } from "@/lib/pickTrackRules";
 
 /**
  * Runs — hand over a project; it is planned into tasks, each task is done by a
@@ -387,6 +389,7 @@ export default function RunsSection() {
   const [runs, setRuns] = useState<Run[] | null>(null);
   const [host, setHost] = useState("");
   const [record, setRecord] = useState<RecordRow[]>([]);
+  const [picks, setPicks] = useState<PickRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
   // who picks each task's worker and model (rule 161): "" = the usual rules, else a Hermes Bot. Saved as the network's default.
   const [picker, setPicker] = useState<string | undefined>(undefined);
@@ -400,12 +403,13 @@ export default function RunsSection() {
   const load = useCallback(async () => {
     try {
       const res = await fetch("/api/runs");
-      const body = (await res.json()) as { runs?: Run[]; host?: string; record?: RecordRow[]; picker?: string | null; pickerBots?: string[]; error?: string };
+      const body = (await res.json()) as { runs?: Run[]; host?: string; record?: RecordRow[]; picks?: PickRecord[]; picker?: string | null; pickerBots?: string[]; error?: string };
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
       setPickerBots(body.pickerBots ?? []);
       setPicker((cur) => (cur === undefined ? (body.picker ?? "") : cur));
       setRuns(body.runs ?? []);
       setRecord(body.record ?? []);
+      setPicks(body.picks ?? []);
       setHost(body.host ?? "");
       setError(null);
     } catch (e) {
@@ -590,6 +594,8 @@ export default function RunsSection() {
           </div>
         </Panel>
       )}
+
+      <PickTrack runPicks={picks} />
 
       {error && (
         <p className="rounded-xl border border-line px-4 py-2 font-mono text-[11px]" style={{ color: ACCENTS.rose.base }}>

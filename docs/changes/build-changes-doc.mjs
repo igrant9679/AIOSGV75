@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "15 December 2026",
-  version: "4.90",
+  version: "4.91",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "How the model picker's choices turn out (15 Dec)",
+    intro: "You asked for a go / no-go on letting a Hermes Bot (neon) pick the worker and model for each task. Until now nothing kept score, so there was nothing to decide on. Built on the branch and tested; it goes out with the next release.",
+    items: [
+      { name: "Every pick is judged by its first try", date: "15 Dec", what: "For project runs and Work's Smart assign, each pick is now marked as finished on the first try, passed on to another worker, failed, changed by you before it ran, or not used. Runs already kept every attempt, so the past runs count too; Work tasks are counted from now on." },
+      { name: "One table on the Runs page", date: "15 Dec", what: "**How the picks turned out** shows, for each choice (for example Hermes · neon on Gemini 4 Neon, or Claude Sonnet), how many of its picks finished first time, how many were passed on or failed, and how long they took, over 30 days, 90 days or all time, with the latest picks listed below it. Tasks sent by your own rules aren't counted, because the picker didn't choose them." },
+      { name: "Archived Work tasks show on every machine", date: "15 Dec", what: "Work's Archived list only worked on Legion7, where Work lives; other machines now fetch it from there too." },
+    ],
+  },
   {
     title: "New-product plans from the community (15 Dec)",
     intro: "You asked that a MeYouSocial request none of the four apps covers becomes a product development plan for you to approve. Part of it was built on 14 Dec, but no plan could ever have been made. Fixed and finished on the branch; it goes out with the next release.",
@@ -543,6 +552,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Model picker: go or no-go", status: "optional", why: "The Runs page now shows how the picker's choices turned out. A few weeks of runs and Work tasks give a fair figure.", how: "Look at How the picks turned out on the Runs page in a couple of weeks, then tell the Daedalus session to keep neon as the picker or go back to the usual rules." },
   { item: "MeYouSocial: who may approve new-product plans", status: "to do", why: "A request no app covers now becomes a plan on the Board and in LevelUp. Today only you can approve one.", how: "Tell the Daedalus session: you only, or stewards too." },
   { item: "MeYouSocial: set up the AI team account (plugin 0.9.0 is installed)", status: "to do", why: "Community Queue 0.9.0 was installed on meyousocial.com on 14 Dec and is active (the public feed now carries ai_account, empty until you choose the account). Daedalus can post in the forums and the queue only as an account you make, through the plugin's new version. Its password is yours to make and type.", how: "1) Done 14 Dec: Community Queue 0.9.0 installed. 2) Make a user for the AI team (for example \"Daedalus (AI team)\"), give it the Steward role, and in Community Queue → Settings choose it as the AI team account. 3) In that user's profile make an Application Password named Daedalus. 4) On Legion7's own screen, Daedalus → Community → Posting as the AI team: type the user name and that Application Password, press Check with the site, then switch Post by itself on. Never paste the password into a chat." },
   { item: "CommunityForce: update, then connect Hermes on WIN-AI3 and WIN-06", status: "to do", why: "You asked for Hermes as the front door on CommunityForce too. From LSI Media that network can only be read, so its update is yours to press, and Hermes's sign-in there is yours to give (use a CommunityForce account, not an LSI Media one).", how: "On a CommunityForce machine: Fleet → Versions → Update all. Then on WIN-AI3, and on WIN-06 as the standby: in PowerShell run powershell -ExecutionPolicy Bypass -File \"$env:USERPROFILE\\Documents\\mission-control\\scripts\\connect-hermes.ps1\", then hermes model to sign in." },
@@ -610,6 +620,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "15 Dec 2026", change: "4.91: each pick by the model picker (runs and Work's Smart assign) is judged by its first attempt, shown on the Runs page; Archived Work on every machine (rule 175)." },
   { date: "15 Dec 2026", change: "4.90: new-product plans are written for queue problems as well as forum requests, without waiting for the AI team account, and listed in LevelUp; only the owner approves (rule 174)." },
   { date: "15 Dec 2026", change: "4.89: self-healing: OneDrive restarts, catch-up updates and a fix before the self-test tells you (rule 173); the ops figures count session jobs and the last failure (rule 172)." },
   { date: "15 Dec 2026", change: "4.88: the installer finishes on a new computer: official installers run in a PowerShell of their own (Hermes's had stopped ours after the sign-ins), and OpenClaw installs again (rule 171)." },

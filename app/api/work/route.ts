@@ -16,7 +16,9 @@ async function viaHome(req: Request, method: "GET" | "POST", body?: unknown): Pr
   const home = readWorkHome()!;
   try {
     const { peerFetch } = await import("@/lib/peer");
-    const data = await peerFetch<Record<string, unknown>>(home.host, "/peer/work", method === "GET" ? { timeoutMs: 30_000, force: true } : { body, timeoutMs: 115_000, force: true });
+    const q = new URL(req.url).searchParams;
+    const view = q.get("picks") === "1" ? "?picks=1" : q.get("archived") === "1" ? "?archived=1" : "";
+    const data = await peerFetch<Record<string, unknown>>(home.host, method === "GET" ? `/peer/work${view}` : "/peer/work", method === "GET" ? { timeoutMs: 30_000, force: true } : { body, timeoutMs: 115_000, force: true });
     return Response.json(method === "GET" ? { ...data, home: { host: home.host, label: home.label, here: false } } : data);
   } catch (e) {
     // the home answered and said no (a 4xx): that is its answer, not a connection problem
@@ -38,6 +40,7 @@ export const maxDuration = 120;
  * POST { action: "update", id, assignee?, status?, access?, notes? }
  * POST { action: "update-many", ids, status }   e.g. dismiss many tasks at once (the Board's Dismiss all)
  * GET  ?archived=1                              → { archived[] } the tasks put away
+ * GET  ?picks=1                                 → { picks[] } what Smart assign picked and how it turned out (rule 175)
  * POST { action: "list-archived" }               → { archived[] } (the same, through the Work home)
  * POST { action: "archive", ids }   dismissed or done tasks out of Work into the archive (open ones are left)
  * POST { action: "restore", ids }   archived tasks back into Work
@@ -53,6 +56,11 @@ export async function GET(req: Request) {
   try {
     const forwarded = await viaHome(req, "GET");
     if (forwarded) return forwarded;
+    // rule 175: what Smart assign picked and how it turned out (archived tasks included)
+    if (new URL(req.url).searchParams.get("picks") === "1") {
+      const { workPickRecords } = await import("@/lib/pickTrackRules");
+      return Response.json({ picks: workPickRecords([...(await readTasks()), ...(await readArchive())] as never) });
+    }
     if (new URL(req.url).searchParams.get("archived") === "1") return Response.json({ archived: (await readArchive()).map(({ brief: _b, ...t }) => t) });
     const wh = readWorkHome();
     const [tasks, settings, places, team, levelup] = await Promise.all([readTasks(), readWorkSettings(), placesForPage(), readTeam(), levelupForPage()]);
