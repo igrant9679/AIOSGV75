@@ -17,13 +17,21 @@ type View = {
   settings: { on: boolean; hour: number };
   current?: SelfTestRun;
   last?: SelfTestRun;
-  history: { id: string; at: number; ok: boolean; failed: string[] }[];
+  history: { id: string; at: number; ok: boolean; failed: string[]; healed?: boolean }[];
   parts: { id: string; title: string; what: string }[];
   summary: { level: "ok" | "info" | "warn"; text: string };
   master: string | null;
   masterLabel: string | null;
   paused: boolean;
+  heal?: {
+    settings: { on: boolean; onedrive: boolean; updates: boolean };
+    log: { id: string; at: number; label: string; problem: "onedrive" | "behind"; action: string; outcome: "tried" | "healed" | "not-healed" | "refused"; detail: string }[];
+    summary: { level: "ok" | "info" | "warn"; text: string };
+  };
 };
+
+const outcomeWord = { tried: "tried", healed: "fixed", "not-healed": "not fixed", refused: "couldn't try" } as const;
+const outcomeAccent = { tried: "amber", healed: "lime", "not-healed": "rose", refused: "cyan" } as const;
 
 const accentOf = (state: PartResult["state"] | undefined) => (state === "ok" ? "lime" : state === "failed" ? "rose" : state === "running" ? "amber" : "cyan");
 const stateWord = (state: PartResult["state"] | undefined) => (state === "ok" ? "passed" : state === "failed" ? "failed" : state === "running" ? "running" : state === "skipped" ? "not judged" : "not run yet");
@@ -116,6 +124,11 @@ export default function SelfTestPanel({ full = false }: { full?: boolean }) {
           </span>
           {said && <span style={{ color: said.ok ? "var(--ac-lime)" : "var(--ac-rose)" }}>{said.text}</span>}
           {v.paused && <span style={{ color: "var(--ac-amber)" }}>The fleet is paused, so the test waits until the pause is lifted.</span>}
+          {run?.healing && (
+            <span className="text-ink-dim">
+              {`Self-healing ${run.healing.done ? "tried" : "is trying"}: ${run.healing.steps.map((s) => `${s.label} (${s.part === "memory" ? "shared memory" : "reporting"}): ${s.state === "healed" ? "fixed" : s.state === "not-healed" ? "not fixed" : s.state === "tried" ? "OneDrive restarted, looking again" : "about to restart OneDrive"}`).join("; ")}.`}
+            </span>
+          )}
           {!v.master && <span style={{ color: "var(--ac-amber)" }}>No machine is the master right now, so nothing runs the test.</span>}
           {run && (
             <span className="font-mono text-[10px] text-ink-faint">
@@ -184,7 +197,7 @@ export default function SelfTestPanel({ full = false }: { full?: boolean }) {
               {v.history.map((h) => (
                 <span
                   key={h.id}
-                  title={`${when(h.at)}: ${h.ok ? "all passed" : `failed: ${h.failed.join(", ")}`}`}
+                  title={`${when(h.at)}: ${h.ok ? (h.healed ? "passed after self-healing fixed a failure" : "all passed") : `failed: ${h.failed.join(", ")}`}`}
                   className="h-4 w-4 rounded-[4px]"
                   style={{ background: h.ok ? "var(--ac-lime)" : "var(--ac-rose)", opacity: 0.85 }}
                 />
@@ -194,6 +207,45 @@ export default function SelfTestPanel({ full = false }: { full?: boolean }) {
           <span className="text-ink-faint">Green passed, red had a failure; hover for the day. The oldest is on the left.</span>
         </div>
       </Panel>
+
+      {v.heal && (
+        <Panel title="Self-healing">
+          <div className="flex flex-col gap-3 p-4 text-[11px]">
+            <p className="text-ink-faint">
+              {v.masterLabel ?? "The master"} fixes two problems by itself: a machine whose OneDrive has fallen behind gets its OneDrive restarted, and a machine left on an older version than the master gets that version. A failed self-test tries the OneDrive fix first and tells you only what is still broken. Nothing newer than what the master runs is ever installed.
+            </p>
+            <span className="text-[12px]" style={{ color: v.heal.summary.level === "warn" ? "var(--ac-rose)" : v.heal.summary.level === "ok" ? "var(--ac-lime)" : "var(--color-ink-dim)" }}>
+              {v.heal.summary.text}
+            </span>
+            {owner && (
+              <div className="flex flex-wrap items-center gap-2 text-ink-dim">
+                <SmallButton disabled={busy} onClick={() => void post({ action: "heal-settings", on: !v.heal!.settings.on })}>
+                  {v.heal.settings.on ? "Switch self-healing off" : "Switch self-healing on"}
+                </SmallButton>
+                <SmallButton disabled={busy || !v.heal.settings.on} onClick={() => void post({ action: "heal-settings", onedrive: !v.heal!.settings.onedrive })}>
+                  {v.heal.settings.onedrive ? "Stop OneDrive restarts" : "Allow OneDrive restarts"}
+                </SmallButton>
+                <SmallButton disabled={busy || !v.heal.settings.on} onClick={() => void post({ action: "heal-settings", updates: !v.heal!.settings.updates })}>
+                  {v.heal.settings.updates ? "Stop catch-up updates" : "Allow catch-up updates"}
+                </SmallButton>
+              </div>
+            )}
+            {v.heal.log.length === 0 ? (
+              <span className="text-ink-faint">Nothing has needed fixing yet.</span>
+            ) : (
+              v.heal.log.map((e) => (
+                <div key={e.id} className="flex flex-wrap items-baseline gap-2 rounded-lg border border-line px-3 py-1.5">
+                  <StatusOrb accent={outcomeAccent[e.outcome]} size={7} />
+                  <span className="font-mono text-[10px] text-ink-faint">{when(e.at)}</span>
+                  <span className="font-semibold text-ink">{e.label}</span>
+                  <span className="text-ink-dim">{`${e.action}: ${outcomeWord[e.outcome]}.`}</span>
+                  <span className="min-w-0 flex-1 text-ink-faint">{e.detail}</span>
+                </div>
+              ))
+            )}
+          </div>
+        </Panel>
+      )}
     </div>
   );
 }

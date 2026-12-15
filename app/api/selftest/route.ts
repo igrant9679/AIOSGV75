@@ -11,12 +11,16 @@ export const dynamic = "force-dynamic";
  *   asked, expected, parts: [{ id, state: running|ok|failed|skipped, detail, machines: [{ label, ok, detail, secs? }] }] }.
  * POST { action: "run" }                      run it now (the master starts it within a minute); the owner only. A run asked for this way messages nobody when it fails: the page shows it.
  * POST { action: "settings", on?, hour? }     switch it off or on, or change the hour (0-23, the master's clock); the owner only
+ * Rule 173, self-healing: GET also carries heal: { settings: { on, onedrive, updates }, log: [{ at, label, problem: onedrive|behind,
+ *   action, outcome: tried|healed|not-healed|refused, detail }] (newest first, 30), summary: { level, text } }.
+ * POST { action: "heal-settings", on?, onedrive?, updates? }   self-healing as a whole, OneDrive restarts, catch-up updates; the owner only
  */
 export async function GET() {
   try {
     const { selfTestView } = await import("@/lib/selfTest");
     const v = await selfTestView();
-    return Response.json({ ...v, parts: PARTS, summary: summaryLine(v, Date.now()) });
+    const { healView } = await import("@/lib/selfHeal");
+    return Response.json({ ...v, parts: PARTS, summary: summaryLine(v, Date.now()), heal: healView() });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });
   }
@@ -41,7 +45,13 @@ export async function POST(req: Request) {
       return Response.json({ ok: true, ...st.readSelfTest() });
     }
     if (b.action === "settings") return Response.json({ ok: true, settings: await st.saveSelfTestSettings({ ...(typeof b.on === "boolean" ? { on: b.on } : {}), ...(b.hour !== undefined ? { hour: Number(b.hour) } : {}) }) });
-    return Response.json({ error: "action: run | settings" }, { status: 400 });
+    if (b.action === "heal-settings") {
+      const { saveHealSettings } = await import("@/lib/selfHeal");
+      const patch: Record<string, boolean> = {};
+      for (const k of ["on", "onedrive", "updates"]) if (typeof b[k] === "boolean") patch[k] = b[k] as boolean;
+      return Response.json({ ok: true, heal: { settings: await saveHealSettings(patch) } });
+    }
+    return Response.json({ error: "action: run | settings | heal-settings" }, { status: 400 });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });
   }

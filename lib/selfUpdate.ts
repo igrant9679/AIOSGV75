@@ -91,6 +91,12 @@ export function buildInfo(): BuildInfo | null {
   return stamp?.commit ? stamp : null;
 }
 
+/** Rule 173: when this server process began serving its build (null = unknown). */
+export function runningSince(): number | null {
+  const running = readJson<{ pid?: number; startedAt?: number }>(RUNNING_FILE);
+  return running?.pid === process.pid && typeof running.startedAt === "number" ? running.startedAt : null;
+}
+
 /** The build on disk - differs from buildInfo() when something was built and the server not restarted yet. */
 export function diskBuild(): BuildInfo | null {
   const stamp = readJson<BuildInfo>(STAMP_FILE);

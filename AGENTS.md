@@ -2725,6 +2725,45 @@ pm: it works in Claude Code's
     throws. Use both for anything new: never Invoke-Expression a download inside the installer, never `2>&1` a CLI
     whose shim is a .ps1 where the preference could be "Stop". Tested in Windows PowerShell 5.1 with a stand-in
     installer that sets "Stop", prints non-ASCII and calls exit 3.
+172. **The ops digest counts every way an agent ran, and says when it last failed.** The Chief of Staff reported
+    "Hermes failing every run" on 15 Dec 2026, from three failures on 11-13 Dec, while the Hermes front door (rule 170)
+    answered every day: lib/usage.ts records only direct agent calls (missions, schedules, chats), and session jobs
+    (the front door, Work, the Hub, replies, local tasks) were in no count at all. {{ops_digest}} (lib/ops.ts) now has
+    two lists, USAGE (direct calls) and SESSION JOBS (`listJobs`, modes new / reply / local that ended done, error or
+    expired, named `tool · bot (front door)`), and every line gives the LAST failure's day and whether it has worked
+    since (`usageLines`, `jobLines`, lib/opsRules.ts, pure, scripts/test-ops-rules.mjs). The digest tells the reader to
+    judge on both lists and on the last failure, never on a count alone. A new way of running an agent should show up
+    in one of the two lists.
+173. **Self-healing fixes two things by itself, on the master, and tells the owner only what it couldn't.** The owner
+    chose it (LevelUp "Daedalus Tasks" #18, 2026-12-15): "resolve OneDrive sync issues, hung process, updates to local
+    instances". lib/selfHeal.ts (`selfHealTick`, scheduler instance, every 2 min, MASTER only, nothing while an update
+    holds work or this machine's own OneDrive has stopped) with the pure rules in lib/selfHealRules.ts
+    (scripts/test-self-heal.mjs):
+    - ONEDRIVE: a machine that answers on the LAN while its heartbeat stopped arriving through the vault
+      (`syncStalled`, rule 56) for 20 minutes gets its OneDrive restarted (`restartOneDrive`, lib/machineUpkeep.ts:
+      OneDrive.exe /shutdown, wait for it to go, start /background and the vault's account with /client=; Microsoft's
+      own remedy; refused within 30 minutes of the last). On another machine through POST /peer/self-heal
+      {problem:"onedrive"} (answer access is enough: it restarts that machine's own sync client and changes no file;
+      refused when the machine takes nothing from the fleet or switched restarts off; logged both ends, kind "heal").
+      At most once per 2 hours and 3 a day per machine; judged 30 minutes later (caught up = healed).
+    - BEHIND: a machine on an older build than the master gets the ordinary "update when back" wait (rule 88) once per
+      master commit, only while the master is on GitHub's newest commit, has served it 2 hours (so a release still
+      reaches Legion7 first and the rest only if it held up there) and no rollout is held; never a machine behind only
+      by docs, already updating or that can't be updated from the fleet. Judged after 3 hours. This is the owner's
+      standing yes for catch-up updates; a NEW release still goes out only by Update all / release.mjs.
+    - THE SELF-TEST (rule 167): a failed daily run whose shared-memory or reporting failures read like OneDrive
+      (`healSteps`, never the master's own line, never "could not be asked") is held for 40 minutes (`healing`) instead
+      of telling the owner: each such machine gets a restart, then the part is looked at again (the marker note
+      arrived; the report is fresh). If everything passes the run is marked `healed` and nobody is bothered;
+      otherwise the owner gets the usual failure note plus "Self-healing restarted OneDrive on X; it didn't help."
+    - Hung processes needed nothing new: runCli stops a CLI at its time limit with killTree, and rule 29's sweep stops
+      what an earlier server left running.
+    The owner hears only what was not healed, once a day per machine and problem (phone + Telegram, tag "self-heal").
+    Settings in vault Cluster/self-heal-settings.json (whole thing / OneDrive restarts / catch-up updates, all on by
+    default, changed by the owner only on the self-test page (/selftest), POST /api/selftest {action:"heal-settings"}); the log
+    (last 100) and its bookkeeping in Cluster/self-heal.json, written by the master. Health "Self-healing" warns when
+    something couldn't be fixed in the last day. A new remedy must be upkeep that changes no files and starts no AI
+    work, have a gap and a daily cap, be judged afterwards, and be switchable on its own.
 
 
 

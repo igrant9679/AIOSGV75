@@ -9,8 +9,13 @@ import type { CtxRow } from "./sessionContextRules";
 import { updateHoldsWork } from "./selfUpdate";
 import {
   PARTS,
+  REPORT_FRESH_MS,
   RUN_MAX_MS,
   SELFTEST_PREFIX,
+  applyHeal,
+  closeHealing,
+  healSteps,
+  healingOver,
   askedNow,
   cleanFile,
   cleanSettings,
@@ -269,8 +274,27 @@ async function advance(f: SelfTestFile): Promise<void> {
   else await save({ ...readSelfTest(), current: updated });
 }
 
+/** rule 173: how long self-healing may work on a failed daily run before the owner is told */
+const HEAL_MS = 40 * 60_000;
+/** after a OneDrive restart, the first look again */
+const HEAL_FIRST_LOOK_MS = 3 * 60_000;
+
 async function finish(f: SelfTestFile, run: SelfTestRun): Promise<void> {
   const note = failureNote(run);
+  // rule 173: a daily run that failed because OneDrive was late on a machine first tries to fix that, and tells the
+  // owner only what is still broken afterwards (healTick below)
+  if (note && run.asked === "daily") {
+    const steps = healSteps(run);
+    const { readHealSettings } = await import("./selfHeal");
+    const { healAllowed } = await import("./selfHealRules");
+    if (steps.length && healAllowed(readHealSettings(), "onedrive")) {
+      const healing = { until: Date.now() + HEAL_MS, steps };
+      const held = { ...run, healing };
+      await save({ ...f, current: undefined, last: held, history: historyAdd(f.history, held) });
+      console.log(`[mission-control] self-test ${run.id} FAILED (${run.parts.filter((p) => p.state === "failed").map((p) => p.id).join(", ")}); self-healing tries ${steps.length} fix${steps.length === 1 ? "" : "es"} before anyone is told`);
+      return;
+    }
+  }
   let done = run;
   if (note && run.asked === "owner") {
     // the owner pressed Run it now and is looking at the page: no message on top of that
@@ -283,6 +307,58 @@ async function finish(f: SelfTestFile, run: SelfTestRun): Promise<void> {
   await save({ ...f, current: undefined, last: done, history: historyAdd(f.history, done) });
 }
 
+const heal = (G as { __mcSelfTestHeal?: { last: number } }).__mcSelfTestHeal ?? ((G as { __mcSelfTestHeal?: { last: number } }).__mcSelfTestHeal = { last: 0 });
+
+/**
+ * Rule 173: carry a failed daily run's self-healing on. Each waiting step gets its machine's OneDrive restarted; each
+ * restarted one is looked at again (the marker note for shared memory, fresh figures for reporting) every two minutes
+ * from three minutes after; when all are judged or the time is up, the owner is told what is still failing (with what
+ * was tried), or nothing when all of it was fixed.
+ */
+async function healTick(f: SelfTestFile): Promise<void> {
+  const now = Date.now();
+  if (now - heal.last < 2 * 60_000) return;
+  heal.last = now;
+  let run = f.last!;
+  const { selfTestOneDrive, logHeal } = await import("./selfHeal");
+  const { talosGet } = await import("./talos");
+  for (const s of run.healing!.steps) {
+    if (s.state === "waiting") {
+      const r = await selfTestOneDrive(s.host, s.label);
+      run = { ...run, healing: { ...run.healing!, steps: run.healing!.steps.map((x) => (x === s ? { ...x, state: "tried" as const, triedAt: Date.now(), detail: r.ok ? "OneDrive restarted." : r.detail } : x)) } };
+      continue;
+    }
+    if (s.state !== "tried" || now - (s.triedAt ?? now) < HEAL_FIRST_LOOK_MS) continue;
+    try {
+      if (s.part === "memory") {
+        const r = await talosGet(`/api/vault/notes?path=${encodeURIComponent(MARKER_REL)}`, s.host, 6_000);
+        if (asText(r).includes(run.nonce)) run = applyHeal(run, s.host, "memory", true, "Read it back after self-healing restarted its OneDrive.", Date.now());
+      } else {
+        const { mergeRemoteSessions } = await import("./sessionShare");
+        const { remote } = await mergeRemoteSessions([]);
+        const m = remote.find((x) => x.host === s.host);
+        if (m && (m.via === "lan" || now - m.publishedAt < REPORT_FRESH_MS)) run = applyHeal(run, s.host, "reporting", true, "Fresh figures after self-healing restarted its OneDrive.", Date.now());
+      }
+    } catch {
+      /* looked at again next time */
+    }
+  }
+  if (!healingOver(run, Date.now())) {
+    await save({ ...readSelfTest(), last: run });
+    return;
+  }
+  run = closeHealing(run);
+  for (const s of run.healing!.steps) await logHeal({ host: s.host, label: s.label, problem: "onedrive", action: `Looked again (self-test, ${s.part === "memory" ? "shared memory" : "reporting"})`, outcome: s.state === "healed" ? "healed" : "not-healed", detail: s.state === "healed" ? "It passed after the OneDrive restart." : s.detail || "Still failing." }).catch(() => {});
+  const note = failureNote(run);
+  if (note) {
+    const said = await tell(note);
+    run = { ...run, toldAt: Date.now() };
+    console.log(`[mission-control] self-test ${run.id}: self-healing didn't fix everything; told ${said.join(", ") || "nobody"}`);
+  } else console.log(`[mission-control] self-test ${run.id}: self-healing fixed every failure; nobody was told`);
+  const cur = readSelfTest();
+  await save({ ...cur, last: run, history: historyAdd(cur.history, run) });
+}
+
 /** The scheduler's instance, every 30 seconds; only the master does anything. */
 export async function selfTestTick(): Promise<void> {
   if (mem.busy) return;
@@ -292,6 +368,10 @@ export async function selfTestTick(): Promise<void> {
     if (!(await c.isMasterNow().catch(() => false))) return;
     const f = readSelfTest();
     const now = Date.now();
+    // rule 173: a failed daily run being healed: the machine that ran it carries on; anyone closes one left too long
+    if (f.last?.healing && !f.last.healing.done && !f.last.toldAt) {
+      if (f.last.by === os.hostname() || now > f.last.healing.until + 10 * 60_000) return healTick(f);
+    }
     if (f.current) {
       // the machine that started it finishes it; one nobody finished is closed, never left "running"
       if (now - f.current.startedAt > RUN_MAX_MS) return finish(f, closeStale(f.current, now, `It was not finished: ${f.current.byLabel} stopped running it (a restart, or it is no longer the master).`));

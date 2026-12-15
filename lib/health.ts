@@ -507,6 +507,13 @@ async function checkSelfTest(): Promise<HealthCheck | null> {
   return { id: "self-test", label: "Daily self-test", level: s.level, detail: s.text, ...(s.level === "warn" ? { fix: "Open Fleet → Daily self-test to see which machine and why.", impact: "One of the four things Daedalus is for (sending work to every machine, shared memory, context, reporting) did not work on at least one machine." } : {}) };
 }
 
+/** Rule 173: what self-healing fixed or couldn't fix in the last day (the same answer on every machine). Never above warn: it tells the owner itself. */
+async function checkSelfHeal(): Promise<HealthCheck | null> {
+  const { healView } = await import("./selfHeal");
+  const v = healView();
+  return { id: "self-heal", label: "Self-healing", level: v.summary.level, detail: v.summary.text, ...(v.summary.level === "warn" ? { fix: "Open Fleet → Daily self-test → Self-healing to see what it tried.", impact: "A machine's OneDrive or its version is still behind after Daedalus tried to fix it." } : {}) };
+}
+
 async function checkWake(): Promise<HealthCheck | null> {
   if (process.platform !== "win32") return null;
   const { readWakeInfo, refreshWakeInfo } = await import("./wake");
@@ -1064,6 +1071,7 @@ export function runHealthChecks(opts: { fresh?: boolean } = {}): Promise<HealthR
       timed("web-front", "Web front", checkWebFront),
       timed("notify-reach", "Notifications reach you", checkNotifyReach),
       timed("self-test", "Daily self-test", checkSelfTest),
+      timed("self-heal", "Self-healing", checkSelfHeal),
     ]);
     const checks = results.flat().filter((c): c is HealthCheck => Boolean(c));
     checks.push(checkMemory());

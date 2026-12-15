@@ -1,4 +1,5 @@
 import { readUsage } from "./usage";
+import { usageLines, jobLines } from "./opsRules";
 import { listStandings } from "./arena";
 import { getEvalData } from "./evals";
 import { listSchedules } from "./schedules";
@@ -22,23 +23,24 @@ export async function opsDigest(): Promise<string> {
 
   const lines: string[] = ["=== OPS DIGEST (last 7 days) ==="];
 
-  // usage per agent
-  const byAgent = new Map<string, { runs: number; spend: number; ms: number; fails: number }>();
-  for (const e of usage) {
-    const a = byAgent.get(e.agent) ?? { runs: 0, spend: 0, ms: 0, fails: 0 };
-    a.runs++;
-    a.spend += e.costUsd ?? 0;
-    a.ms += e.ms;
-    if (!e.ok) a.fails++;
-    byAgent.set(e.agent, a);
+  // rule 172: direct calls AND session jobs, each line with when it last failed
+  const since = Date.now() - 7 * 86_400_000;
+  lines.push("", "USAGE (direct agent calls on this machine: missions, schedules, chats):");
+  const direct = usageLines(usage, since);
+  if (direct.length === 0) lines.push("- none this week");
+  lines.push(...direct);
+  let jobs: Parameters<typeof jobLines>[0] = [];
+  try {
+    const { listJobs } = await import("./sessionActions");
+    jobs = await listJobs();
+  } catch {
+    /* the digest still has the direct calls */
   }
-  lines.push("", "USAGE:");
-  if (byAgent.size === 0) lines.push("- no runs recorded this week");
-  for (const [agent, a] of byAgent) {
-    lines.push(
-      `- ${agent}: ${a.runs} runs, $${a.spend.toFixed(2)}, avg ${(a.ms / a.runs / 1000).toFixed(1)}s, ${a.fails} failed`,
-    );
-  }
+  lines.push("", "SESSION JOBS (sent from or run on this machine: the Hermes front door, Work, the Hub, replies, local tasks):");
+  const sessionJobs = jobLines(jobs, since);
+  if (sessionJobs.length === 0) lines.push("- none this week");
+  lines.push(...sessionJobs);
+  lines.push("(Judge an agent on both lists and on its LAST failure: failures that stopped before it worked again are history, not a reason to drop it.)");
 
   lines.push("", "ARENA STANDINGS:");
   if (standings.length === 0) lines.push("- no battles judged yet");

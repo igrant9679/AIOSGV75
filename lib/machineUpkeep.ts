@@ -124,7 +124,7 @@ export function launchAdminFixes(): void {
  * Windows does at sign-in (`OneDrive.exe /client=<account> /background`), at most once every 30 minutes. It only
  * starts the owner's own sync client; Health's vault-sync check reports it.
  */
-export interface OneDriveState { account?: string; name?: string; running?: boolean; checkedAt?: number; restartedAt?: number; restarts?: number; error?: string }
+export interface OneDriveState { account?: string; name?: string; running?: boolean; checkedAt?: number; restartedAt?: number; restarts?: number; error?: string; healedAt?: number; heals?: number }
 const OD_FILE = path.join(DATA, "onedrive-watch.json");
 
 export function oneDriveState(): OneDriveState | null {
@@ -201,4 +201,46 @@ export async function oneDriveTick(): Promise<void> {
     } else st.error = "OneDrive.exe not found";
   }
   fs.writeFileSync(OD_FILE, JSON.stringify(st));
+}
+
+/**
+ * Rule 173: restart this machine's OneDrive, because self-healing (or the owner) found its sync far behind while it runs.
+ * Microsoft's own remedy: `OneDrive.exe /shutdown`, wait for it to close, start it again in the background; the vault's
+ * account is started by name too (rule 56: it may be a client of its own). Changes no files and no settings. Refused within
+ * 30 minutes of the last restart, so two requests can't take turns closing it.
+ */
+export async function restartOneDrive(): Promise<{ ok: boolean; detail: string }> {
+  if (process.platform !== "win32") return { ok: false, detail: "Only Windows machines run OneDrive." };
+  const prev = oneDriveState() ?? {};
+  if (prev.healedAt && Date.now() - prev.healedAt < 30 * 60_000) return { ok: false, detail: `OneDrive was restarted here ${Math.round((Date.now() - prev.healedAt) / 60_000)} minutes ago; it is given time to catch up.` };
+  const j = (await psJson("$x=(Get-ItemProperty 'HKLM:/SOFTWARE/Microsoft/OneDrive' -ErrorAction SilentlyContinue).OneDriveTrigger; [pscustomobject]@{exe=$x} | ConvertTo-Json -Compress")) as { exe?: string } | null;
+  const exe = [j?.exe, path.join(process.env.LOCALAPPDATA || "", "Microsoft", "OneDrive", "OneDrive.exe"), path.join(process.env.ProgramFiles || "C:\\Program Files", "Microsoft OneDrive", "OneDrive.exe")].find((x) => x && fs.existsSync(x));
+  if (!exe) return { ok: false, detail: "OneDrive.exe wasn't found on this machine." };
+  await new Promise<void>((resolve) => {
+    const p = spawn(exe, ["/shutdown"], { windowsHide: true, stdio: "ignore" });
+    const t = setTimeout(() => resolve(), 30_000);
+    p.on("close", () => {
+      clearTimeout(t);
+      resolve();
+    });
+    p.on("error", () => {
+      clearTimeout(t);
+      resolve();
+    });
+  });
+  // it closes in the background after /shutdown returns: wait until no OneDrive.exe is left (60 s at most)
+  for (let i = 0; i < 20; i++) {
+    const left = (await psJson("@(Get-Process OneDrive -ErrorAction SilentlyContinue).Count | ConvertTo-Json")) as number | null;
+    if (!left) break;
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+  spawn(exe, ["/background"], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+  const acct = prev.account;
+  if (acct && /^[\w-]{1,40}$/.test(acct)) {
+    await new Promise((r) => setTimeout(r, 8000));
+    spawn(exe, [`/client=${acct}`, "/background"], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+  }
+  fs.writeFileSync(OD_FILE, JSON.stringify({ ...prev, healedAt: Date.now(), heals: (prev.heals ?? 0) + 1 }));
+  console.log("[mission-control] self-healing: restarted OneDrive on this machine");
+  return { ok: true, detail: "OneDrive was closed and started again." };
 }

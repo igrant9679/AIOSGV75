@@ -61,6 +61,20 @@ export interface SelfTestRun {
   parts: PartResult[];
   /** when the owner was told it failed */
   toldAt?: number;
+  /** rule 173: what self-healing tried before the owner was told (a daily run only) */
+  healing?: { until: number; steps: HealStep[]; done?: boolean };
+  /** every failure it had was fixed by self-healing, so nobody was told */
+  healed?: boolean;
+}
+
+/** One machine's failed part that self-healing tries to fix: restart its OneDrive, then look again. */
+export interface HealStep {
+  host: string;
+  label: string;
+  part: "memory" | "reporting";
+  state: "waiting" | "tried" | "healed" | "not-healed";
+  triedAt?: number;
+  detail?: string;
 }
 
 export interface SelfTestSettings {
@@ -73,7 +87,7 @@ export interface SelfTestFile {
   settings: SelfTestSettings;
   current?: SelfTestRun;
   last?: SelfTestRun;
-  history: { id: string; at: number; ok: boolean; failed: PartId[] }[];
+  history: { id: string; at: number; ok: boolean; failed: PartId[]; healed?: boolean }[];
   /** the owner pressed Run it now */
   asked?: { at: number; by: string };
 }
@@ -131,7 +145,24 @@ function cleanRun(v: unknown): SelfTestRun | undefined {
     ...(probe && typeof probe.folder === "string" ? { probe: { folder: txt(probe.folder, 300), titles: (Array.isArray(probe.titles) ? probe.titles : []).map((t) => txt(t, 120)).slice(0, 8), from: txt(probe.from, 80) } } : {}),
     parts,
     ...(num(o.toldAt) !== undefined ? { toldAt: num(o.toldAt) } : {}),
+    ...(cleanHealing(o.healing) ? { healing: cleanHealing(o.healing) } : {}),
+    ...(o.healed === true ? { healed: true } : {}),
   };
+}
+
+function cleanHealing(v: unknown): SelfTestRun["healing"] | undefined {
+  const o = (v ?? {}) as Record<string, unknown>;
+  if (num(o.until) === undefined || !Array.isArray(o.steps)) return undefined;
+  const steps = o.steps
+    .map((x): HealStep | null => {
+      const s = (x ?? {}) as Record<string, unknown>;
+      if (!HOST_RE.test(String(s.host ?? "")) || (s.part !== "memory" && s.part !== "reporting")) return null;
+      const state = ["waiting", "tried", "healed", "not-healed"].includes(String(s.state)) ? (s.state as HealStep["state"]) : "waiting";
+      return { host: String(s.host), label: txt(s.label || s.host, 80), part: s.part, state, ...(num(s.triedAt) !== undefined ? { triedAt: num(s.triedAt) } : {}), ...(s.detail ? { detail: txt(s.detail, 300) } : {}) };
+    })
+    .filter((x): x is HealStep => !!x)
+    .slice(0, 32);
+  return { until: num(o.until)!, steps, ...(o.done === true ? { done: true } : {}) };
 }
 
 /** The vault file is written by one machine and read by all: nothing in it is trusted as it arrives. */
@@ -141,7 +172,7 @@ export function cleanFile(v: unknown): SelfTestFile {
     .map((h) => {
       const x = (h ?? {}) as Record<string, unknown>;
       if (typeof x.id !== "string" || num(x.at) === undefined) return null;
-      return { id: txt(x.id, 44), at: num(x.at)!, ok: x.ok === true, failed: (Array.isArray(x.failed) ? x.failed : []).filter((f): f is PartId => PARTS.some((p) => p.id === f)) };
+      return { id: txt(x.id, 44), at: num(x.at)!, ok: x.ok === true, failed: (Array.isArray(x.failed) ? x.failed : []).filter((f): f is PartId => PARTS.some((p) => p.id === f)), ...(x.healed === true ? { healed: true } : {}) };
     })
     .filter((h): h is SelfTestFile["history"][number] => !!h)
     .slice(-HISTORY_KEEP);
@@ -333,12 +364,14 @@ export function failureNote(run: SelfTestRun): { title: string; body: string } |
     const first = p.machines.find((m) => m.ok === false);
     return `${name(p.id)}: ${first ? `${first.label}: ${first.detail}` : p.detail}${p.machines.filter((m) => m.ok === false).length > 1 ? ` (+${p.machines.filter((m) => m.ok === false).length - 1} more)` : ""}`;
   });
+  const tried = (run.healing?.steps ?? []).filter((s) => s.state === "not-healed");
+  if (tried.length) lines.push(`Self-healing restarted OneDrive on ${[...new Set(tried.map((s) => s.label))].join(", ")}; it didn't help.`);
   return { title: `Daedalus self-test: ${bad.length} of ${PARTS.length} failed`, body: lines.join("\n").slice(0, 900) };
 }
 
 export function historyAdd(history: SelfTestFile["history"], run: SelfTestRun): SelfTestFile["history"] {
   const failed = failedParts(run);
-  return [...history.filter((h) => h.id !== run.id), { id: run.id, at: run.startedAt, ok: !failed.length, failed }].slice(-HISTORY_KEEP);
+  return [...history.filter((h) => h.id !== run.id), { id: run.id, at: run.startedAt, ok: !failed.length, failed, ...(run.healed ? { healed: true } : {}) }].slice(-HISTORY_KEEP);
 }
 
 /** One line for Health and the Fleet page. */
@@ -349,7 +382,9 @@ export function summaryLine(f: SelfTestFile, now: number): { level: "ok" | "info
   const failed = failedParts(r);
   const when = new Date(r.startedAt).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" });
   const old = now - r.startedAt > 36 * 3600e3;
+  if (failed.length && r.healing && !r.healing.done) return { level: "info", text: `${failed.length} of ${PARTS.length} failed on ${when}; self-healing is trying to fix it before telling you.` };
   if (failed.length) return { level: "warn", text: `${failed.length} of ${PARTS.length} failed on ${when}: ${failed.map((id) => PARTS.find((p) => p.id === id)?.title ?? id).join(", ")}.` };
+  if (r.healed && !old) return { level: "ok", text: `All passed on ${when} after self-healing fixed ${(r.healing?.steps ?? []).filter((s) => s.state === "healed").length || "a"} problem(s).` };
   if (old) return { level: "warn", text: `It last ran ${Math.round((now - r.startedAt) / 3600e3)} hours ago (${when}) and passed; it should run every day.` };
   const skipped = r.parts.filter((p) => p.state === "skipped").length;
   return { level: "ok", text: `All ${PARTS.length - skipped} passed on ${when}${skipped ? ` (${skipped} not judged)` : ""}.` };
@@ -400,4 +435,49 @@ export function pickProbeFolder(rows: ProbeRow[], now: number): { folder: string
   const ok = rows.filter((r) => r.summary && r.noteAt && now - r.noteAt > 2 * 3600e3 && now - r.updatedAt < 90 * 24 * 3600e3 && (r.origin !== "background" || !!r.viaJob) && probeFolderOk(r.folder));
   const best = ok.sort((a, b) => b.updatedAt - a.updatedAt)[0];
   return best ? { folder: best.folder!, from: best.machine } : null;
+}
+
+// ─── rule 173: self-healing a failed daily run before the owner is told ───
+
+/** a failure OneDrive explains: the note or the figures didn't arrive (a machine that couldn't be asked is another matter) */
+const ONEDRIVE_RE = /OneDrive|had not arrived|not fresh|old|stale/i;
+
+/**
+ * The machines self-healing can try to fix in a finished daily run: a shared-memory or reporting failure that reads like
+ * a late OneDrive. Nothing for a run the owner asked for (they are looking at it) or one already told.
+ */
+export function healSteps(run: SelfTestRun): HealStep[] {
+  if (run.asked !== "daily" || run.toldAt || run.healing) return [];
+  const steps: HealStep[] = [];
+  for (const p of run.parts) {
+    if ((p.id !== "memory" && p.id !== "reporting") || p.state !== "failed") continue;
+    for (const m of p.machines) {
+      if (m.ok !== false || m.host === run.by || /could not be asked/i.test(m.detail) || !ONEDRIVE_RE.test(m.detail)) continue;
+      steps.push({ host: m.host, label: m.label, part: p.id, state: "waiting" });
+    }
+  }
+  return steps;
+}
+
+/** Record that a step's machine passed (or not) on the second look, and settle its part again. */
+export function applyHeal(run: SelfTestRun, host: string, part: "memory" | "reporting", passed: boolean, detail: string, now: number): SelfTestRun {
+  const steps = (run.healing?.steps ?? []).map((s) => (s.host === host && s.part === part ? { ...s, state: passed ? ("healed" as const) : ("not-healed" as const), detail: txt(detail, 300) } : s));
+  const parts = run.parts.map((p) => {
+    if (p.id !== part || !passed) return p;
+    const machines = p.machines.map((m) => (m.host === host ? { ...m, ok: true, detail: txt(detail, 400) } : m));
+    const failed = machines.filter((m) => m.ok === false);
+    return failed.length ? { ...p, machines, detail: `${failed.length} of ${machines.length} failed: ${failed.map((m) => m.label).join(", ")}.` } : { ...p, machines, state: "ok" as const, detail: "Passed after self-healing restarted OneDrive where it was behind." };
+  });
+  return { ...run, parts, ...(run.healing ? { healing: { ...run.healing, steps } } : {}) };
+}
+
+/** Self-healing is finished with a run when every step was judged, or its time ran out. */
+export const healingOver = (run: SelfTestRun, now: number): boolean => !!run.healing && (now >= run.healing.until || run.healing.steps.every((s) => s.state === "healed" || s.state === "not-healed"));
+
+/** Close the healing: steps still open count as not healed. */
+export function closeHealing(run: SelfTestRun): SelfTestRun {
+  if (!run.healing) return run;
+  const steps = run.healing.steps.map((s) => (s.state === "healed" || s.state === "not-healed" ? s : { ...s, state: "not-healed" as const, detail: s.detail || "Still behind when the time to heal ran out." }));
+  const next = { ...run, healing: { ...run.healing, steps, done: true } };
+  return failedParts(next).length ? next : { ...next, healed: true };
 }

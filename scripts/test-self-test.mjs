@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 // The daily self-test's rules (rule 167): lib/selfTestRules.ts. Run: node scripts/test-self-test.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
 const R = await import(pathToFileURL(path.join(here, "..", "lib", "selfTestRules.ts")).href);
-const { PARTS, ORCH_MS, MEMORY_MS, CONTEXT_MS, REPORT_FRESH_MS, cleanSettings, cleanFile, dueDaily, askedNow, judgeOrchestration, judgeMemory, judgeContext, judgeReporting, runDone, failedParts, closeStale, failureNote, historyAdd, summaryLine, isSelfTestJob, SELFTEST_PREFIX, probeFolderOk, pickProbeFolder, titleKey } = R;
+const { PARTS, ORCH_MS, MEMORY_MS, CONTEXT_MS, REPORT_FRESH_MS, cleanSettings, cleanFile, dueDaily, askedNow, judgeOrchestration, judgeMemory, judgeContext, judgeReporting, runDone, failedParts, closeStale, failureNote, historyAdd, summaryLine, isSelfTestJob, SELFTEST_PREFIX, probeFolderOk, pickProbeFolder, titleKey, healSteps, applyHeal, healingOver, closeHealing } = R;
 
 let n = 0;
 const test = (name, fn) => {
@@ -199,6 +199,74 @@ test("the folder the context part asks about", () => {
   assert.equal(pickProbeFolder([row({ updatedAt: T - 100 * 24 * 3600e3, noteAt: T - 99 * 24 * 3600e3 })], T), null, "too old");
   assert.equal(pickProbeFolder([row({ folder: "C:\\Users\\x" })], T), null);
   assert.equal(pickProbeFolder([row({}), row({ folder: "D:\\Work\\newer", updatedAt: T - 60_000, machine: "Beta" })], T).from, "Beta", "the most recent");
+});
+
+const failedRun = () =>
+  run({
+    parts: [
+      { id: "orchestration", state: "ok", detail: "", machines: [] },
+      {
+        id: "memory",
+        state: "failed",
+        detail: "2 of 3 failed",
+        machines: [
+          { host: "A", label: "Alpha", ok: false, detail: "The note had not arrived after 10 minutes." },
+          { host: "B", label: "Beta", ok: false, detail: "The note had not arrived after 10 minutes (OneDrive)." },
+          { host: "C", label: "Gamma", ok: false, detail: "It could not be asked: off." },
+        ],
+      },
+      { id: "reporting", state: "failed", detail: "1 of 3", machines: [{ host: "B", label: "Beta", ok: false, detail: "Its report is 3 hours old." }, { host: "C", label: "Gamma", ok: true, detail: "fresh" }] },
+      { id: "context", state: "failed", detail: "x", machines: [{ host: "B", label: "Beta", ok: false, detail: "wrong answer" }] },
+    ],
+  });
+
+test("self-healing steps: memory/reporting failures that read like OneDrive, never the master's own", () => {
+  const steps = healSteps(failedRun());
+  assert.deepEqual(steps.map((s) => `${s.part}:${s.host}`), ["memory:B", "reporting:B"]);
+  assert.ok(steps.every((s) => s.state === "waiting"));
+  assert.deepEqual(healSteps({ ...failedRun(), asked: "now" }), [], "only the daily run");
+  assert.deepEqual(healSteps({ ...failedRun(), toldAt: T }), [], "already told");
+  assert.deepEqual(healSteps({ ...failedRun(), healing: { until: T, steps: [] } }), [], "once");
+});
+
+test("self-healing: a step that passes on the second look settles its part", () => {
+  let r = { ...failedRun(), healing: { until: T + 40 * 60_000, steps: healSteps(failedRun()) } };
+  r = applyHeal(r, "B", "reporting", true, "Its report is fresh now.", T + 10 * 60_000);
+  assert.equal(r.parts.find((p) => p.id === "reporting").state, "ok");
+  assert.equal(r.healing.steps.find((s) => s.part === "reporting").state, "healed");
+  assert.equal(healingOver(r, T + 10 * 60_000), false, "memory still open");
+  r = applyHeal(r, "B", "memory", true, "The note arrived.", T + 12 * 60_000);
+  const mem = r.parts.find((p) => p.id === "memory");
+  assert.equal(mem.state, "failed", "Alpha (the master) and Gamma (off) still failed");
+  assert.match(mem.detail, /2 of 3 failed: Alpha, Gamma\./);
+  assert.equal(healingOver(r, T + 12 * 60_000), true);
+});
+
+test("self-healing: closing counts open steps as not healed; the note says so", () => {
+  let r = { ...failedRun(), healing: { until: T + 40 * 60_000, steps: healSteps(failedRun()) } };
+  r = applyHeal(r, "B", "memory", false, "Still missing.", T);
+  assert.equal(healingOver(r, T + 41 * 60_000), true, "time ran out");
+  r = closeHealing(r);
+  assert.ok(r.healing.done);
+  assert.ok(r.healing.steps.every((s) => s.state === "not-healed"));
+  assert.ok(!r.healed);
+  assert.match(failureNote(r).body, /Self-healing restarted OneDrive on Beta; it didn't help\./);
+});
+
+test("self-healing: a run fixed by healing is marked healed and kept by cleanFile", () => {
+  const base = run({ parts: [{ id: "memory", state: "failed", detail: "", machines: [{ host: "B", label: "Beta", ok: false, detail: "The note had not arrived." }] }] });
+  let r = { ...base, healing: { until: T + 40 * 60_000, steps: healSteps(base) } };
+  r = closeHealing(applyHeal(r, "B", "memory", true, "Arrived.", T));
+  assert.equal(r.healed, true);
+  assert.equal(failureNote(r), null);
+  const f = cleanFile({ settings: {}, last: r, history: historyAdd([], r) });
+  assert.equal(f.last.healed, true);
+  assert.equal(f.last.healing.done, true);
+  assert.equal(f.last.healing.steps[0].state, "healed");
+  assert.equal(f.history[0].healed, true);
+  assert.match(summaryLine(f, T + 60_000).text, /after self-healing fixed 1 problem/);
+  const trying = cleanFile({ settings: {}, last: { ...base, healing: { until: T + 40 * 60_000, steps: healSteps(base) } } });
+  assert.match(summaryLine(trying, T + 60_000).text, /self-healing is trying/);
 });
 
 console.log(`${n} tests passed`);

@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "15 December 2026",
-  version: "4.88",
+  version: "4.89",
 };
 
 const SUMMARY = [
@@ -47,6 +47,17 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Self-healing, and an honest count of Hermes (15 Dec)",
+    intro: "You chose self-healing as the next feature: the fleet should fix OneDrive problems, stuck work and out-of-date machines by itself, and only tell you what it couldn't fix. Built on the branch and tested; it goes out with the next release.",
+    items: [
+      { name: "OneDrive is restarted where it has stopped", date: "15 Dec", what: "When a machine answers on the network but its updates stop arriving through the vault for 20 minutes, the master restarts OneDrive on it (the way Microsoft recommends: close it, then start it again) and checks half an hour later whether it caught up. At most every 2 hours and 3 times a day per machine." },
+      { name: "Machines left behind catch up", date: "15 Dec", what: "A machine still on an older version than the master is asked to update, once per version, but only after the master has run the new version for two hours without trouble, so a release still reaches Legion7 first and goes no further if it broke there. A new release still goes out only when you (or the daily release) send it." },
+      { name: "The daily self-test tries a fix before telling you", date: "15 Dec", what: "Idris-2 failed the shared-memory part two days running because its OneDrive was behind. Now, when shared memory or reporting fails like that, the master restarts OneDrive there and looks again for up to 40 minutes. If that fixes it you hear nothing; if not, the usual message also says what was tried." },
+      { name: "You are told only what wasn't fixed", date: "15 Dec", what: "One message per machine and problem a day, to your phone and Telegram. The self-test page has a Self-healing panel listing everything it did, with switches for the whole thing, for OneDrive restarts and for catch-up updates. Health has a Self-healing line. Stuck programs needed nothing new: work that runs past its time limit was already stopped, and anything an earlier server left running is stopped at the next start." },
+      { name: "The Chief of Staff no longer says Hermes fails every run", date: "15 Dec", what: "Its figures counted only direct agent calls, where Hermes's three failures (11-13 Dec) were the only entries, and none of the Hermes front-door answers since. The ops figures now list session jobs too (the front door, Work, the Hub, replies) and say for each agent when it last failed and whether it has worked since." },
+    ],
+  },
   {
     title: "The installer finishes on a new computer (15 Dec)",
     intro: "On a new computer the installer stopped right after the Claude sign-in, so Daedalus was never set to start at login, never started and never checked, and OpenClaw didn't install.",
@@ -588,6 +599,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "15 Dec 2026", change: "4.89: self-healing: OneDrive restarts, catch-up updates and a fix before the self-test tells you (rule 173); the ops figures count session jobs and the last failure (rule 172)." },
   { date: "15 Dec 2026", change: "4.88: the installer finishes on a new computer: official installers run in a PowerShell of their own (Hermes's had stopped ours after the sign-ins), and OpenClaw installs again (rule 171)." },
   { date: "14 Dec 2026", change: "4.87: Talos's questions are answered by Hermes whichever way Talos asks, with Daedalus's own answer as the fallback (rule 170, on the branch); Talos's notes on Legion7 send your words to Hermes first; the second self-test passed everywhere but shared memory on Idris-2." },
   { date: "14 Dec 2026", change: "4.86: Daedalus posts on MeYouSocial as the AI team account: first replies with moderating questions, follow-ups, answers from the products' pages, forum posts moved into the queue, status posts, and new product plans you approve; every post checked, decisions stay human (rule 169; on the branch, with queue plugin 0.9.0)." },

@@ -406,6 +406,29 @@ async function routes(): Promise<Record<string, Handler>> {
       await logRemote({ ...entry, outcome: "accepted" });
       return { started: true };
     },
+    // Self-healing (rule 173): the master asks this machine to restart its own OneDrive, because its heartbeat stopped
+    // arriving through the vault or today's self-test note didn't reach it. The request names the problem and nothing
+    // else; this machine runs Microsoft's own remedy on itself (no files or settings change), refuses when its owner
+    // switched OneDrive restarts off or it restarted one in the last 30 minutes, and logs it. Answering the fleet at all is enough.
+    "POST /peer/self-heal": async (_q, body, from) => {
+      const s = await gate();
+      const problem = String((body as { problem?: unknown })?.problem ?? "");
+      const entry = { id: `heal-${Date.now().toString(36)}`, dir: "in" as const, host: os.hostname(), hostLabel: cfg.label || os.hostname(), from: from || "unknown", kind: "heal" as const, via: "lan" as const, what: "Restart OneDrive (self-healing)" };
+      if (problem !== "onedrive") throw Object.assign(new Error("Unknown problem."), { status: 400 });
+      if (s.remoteReplies === "off") {
+        await logRemote({ ...entry, outcome: "refused", reason: "this machine doesn't answer the fleet" });
+        throw Object.assign(new Error(`${cfg.label || os.hostname()} doesn't answer your other machines.`), { status: 403 });
+      }
+      const { readHealSettings } = await import("./selfHeal");
+      const { healAllowed } = await import("./selfHealRules");
+      if (!healAllowed(readHealSettings(), "onedrive")) {
+        await logRemote({ ...entry, outcome: "refused", reason: "OneDrive restarts are switched off" });
+        return { ok: false, detail: "OneDrive restarts are switched off in self-healing." };
+      }
+      const r = await (await import("./machineUpkeep")).restartOneDrive();
+      await logRemote({ ...entry, outcome: r.ok ? "accepted" : "refused", ...(r.ok ? {} : { reason: r.detail.slice(0, 200) }) });
+      return r;
+    },
     // The window recorder (rule 89): another of the owner's machines asks what this one's last recording found,
     // or asks it to record now. The request names a number of seconds and nothing else: this machine runs its
     // own script, which reads and changes nothing, so answering the fleet at all is enough. Logged like any
