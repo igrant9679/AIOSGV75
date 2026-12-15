@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "15 December 2026",
-  version: "4.89",
+  version: "4.90",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "New-product plans from the community (15 Dec)",
+    intro: "You asked that a MeYouSocial request none of the four apps covers becomes a product development plan for you to approve. Part of it was built on 14 Dec, but no plan could ever have been made. Fixed and finished on the branch; it goes out with the next release.",
+    items: [
+      { name: "Plans no longer wait for the AI team account", date: "15 Dec", what: "Plans were written only while Daedalus was allowed to post on the site, which needs the AI team account you haven't made yet. A plan is a proposal for you, not a post, so it is now written whether posting is on or off (at most three a day, and never while the fleet is paused)." },
+      { name: "Queue requests get plans too", date: "15 Dec", what: "Before, only forum posts could become a plan. Now a problem posted in the Request Queue that really needs a different product altogether (not a change to the app it was filed under) gets one too. Bug reports never do." },
+      { name: "Plans show in LevelUp", date: "15 Dec", what: "A plan waiting for you appears in LevelUp's Fleet panel (MeYouSocial), as well as on the Daedalus Board and in the vault under Product Plans. The Community page now shows each plan's full text." },
+      { name: "Only you approve", date: "15 Dec", what: "Approve and start is yours alone: it makes the project and starts its first build session, and the member is told in their thread (that message waits while posting is off). The vault note says whether it was approved or discarded. Whether stewards may approve too is still your decision." },
+    ],
+  },
   {
     title: "Self-healing, and an honest count of Hermes (15 Dec)",
     intro: "You chose self-healing as the next feature: the fleet should fix OneDrive problems, stuck work and out-of-date machines by itself, and only tell you what it couldn't fix. Built on the branch and tested; it goes out with the next release.",
@@ -533,6 +543,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "MeYouSocial: who may approve new-product plans", status: "to do", why: "A request no app covers now becomes a plan on the Board and in LevelUp. Today only you can approve one.", how: "Tell the Daedalus session: you only, or stewards too." },
   { item: "MeYouSocial: set up the AI team account (plugin 0.9.0 is installed)", status: "to do", why: "Community Queue 0.9.0 was installed on meyousocial.com on 14 Dec and is active (the public feed now carries ai_account, empty until you choose the account). Daedalus can post in the forums and the queue only as an account you make, through the plugin's new version. Its password is yours to make and type.", how: "1) Done 14 Dec: Community Queue 0.9.0 installed. 2) Make a user for the AI team (for example \"Daedalus (AI team)\"), give it the Steward role, and in Community Queue → Settings choose it as the AI team account. 3) In that user's profile make an Application Password named Daedalus. 4) On Legion7's own screen, Daedalus → Community → Posting as the AI team: type the user name and that Application Password, press Check with the site, then switch Post by itself on. Never paste the password into a chat." },
   { item: "CommunityForce: update, then connect Hermes on WIN-AI3 and WIN-06", status: "to do", why: "You asked for Hermes as the front door on CommunityForce too. From LSI Media that network can only be read, so its update is yours to press, and Hermes's sign-in there is yours to give (use a CommunityForce account, not an LSI Media one).", how: "On a CommunityForce machine: Fleet → Versions → Update all. Then on WIN-AI3, and on WIN-06 as the standby: in PowerShell run powershell -ExecutionPolicy Bypass -File \"$env:USERPROFILE\\Documents\\mission-control\\scripts\\connect-hermes.ps1\", then hermes model to sign in." },
   { item: "Hermes on Legion7 and WINAI5: the neon sign-in ends about 19 Dec; Legion7's default agent is signed out", status: "to do", why: "neon answers the Hub on Legion7, and WINAI5's neon is its standby. Google's sign-in lasts 7 days on each machine; when Legion7's ends WINAI5 stands in, and when both have ended the Hub falls back to Daedalus's own answers. The Board shows a Sign in again card for each. The default Hermes agent (Nous Portal) is signed out, which only matters if you want to use it.", how: "At each machine: hermes -p neon model → Google → Sign in with Google (AI Ultra). Optional, at Legion7: hermes model for the default agent." },
@@ -599,6 +610,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "15 Dec 2026", change: "4.90: new-product plans are written for queue problems as well as forum requests, without waiting for the AI team account, and listed in LevelUp; only the owner approves (rule 174)." },
   { date: "15 Dec 2026", change: "4.89: self-healing: OneDrive restarts, catch-up updates and a fix before the self-test tells you (rule 173); the ops figures count session jobs and the last failure (rule 172)." },
   { date: "15 Dec 2026", change: "4.88: the installer finishes on a new computer: official installers run in a PowerShell of their own (Hermes's had stopped ours after the sign-ins), and OpenClaw installs again (rule 171)." },
   { date: "14 Dec 2026", change: "4.87: Talos's questions are answered by Hermes whichever way Talos asks, with Daedalus's own answer as the fallback (rule 170, on the branch); Talos's notes on Legion7 send your words to Hermes first; the second self-test passed everywhere but shared memory on Idris-2." },

@@ -163,4 +163,42 @@ test("a discarded post never goes, whoever presses Post", () => {
   for (const s of ["waiting", "queued", "failed"]) assert.equal(P.canSend(s), true, s);
 });
 
+test("new-product plans: forum requests and open queue problems that fit no product, once each, capped a day (rule 174)", () => {
+  const fp = (id, o = {}) => ({ guid: `https://x/topic/t/#post-${id}`, link: `https://x/topic/t/#post-${id}`, forum: "general", at: 2000, triage: { kind: "request", newProduct: true }, ...o });
+  const qt = (id, o = {}) => ({ id, type: "problem", status: "new", triage: { newProduct: true }, ...o });
+  const base = {
+    forum: [fp(11), fp(12, { forum: "levelup" }), fp(13, { triage: { kind: "bug", newProduct: true } }), fp(14, { at: 500 }), fp(15, { triage: { kind: "request", newProduct: false } }), fp(16, { triage: { kind: "request", newProduct: true, product: "velocity" } })],
+    threads: [qt(7), qt(8, { type: "bug" }), qt(9, { status: "declined" }), qt(10, { triage: { newProduct: true, error: "x" } }), qt(21), qt(22, { triage: null })],
+    startedAt: 1000,
+    plansToday: 0,
+  };
+  const keys = P.planCandidates(base, () => false).map((c) => c.key);
+  assert.deepEqual(keys, ["plan:q:21", "plan:q:7", "plan:f:11"], "queue first (newest first), then the forum; within the day's cap");
+  assert.equal(P.PLANS_PER_DAY, 3);
+  assert.deepEqual(P.planCandidates({ ...base, plansToday: 2 }, () => false).map((c) => c.key), ["plan:q:21"]);
+  assert.deepEqual(P.planCandidates({ ...base, plansToday: 3 }, () => false), []);
+  assert.deepEqual(P.planCandidates(base, (k) => k !== "plan:f:11").map((c) => c.key), ["plan:f:11"], "each once");
+  const c = P.planCandidates(base, () => false)[2];
+  assert.deepEqual(c, { key: "plan:f:11", source: "forum", id: 11 });
+});
+
+test("new-product plans: the triage asks queue problems (not bugs) whether they need a new product", () => {
+  const t = { id: 1, type: "problem", product: "levelup", product_name: "LevelUp", title: "t", body: "b", cost: "", tried: "", expected: "", steps: "", status: "new", status_label: "New", reason: "", charter_line: "", replies: [] };
+  assert.match(C.triagePrompt({ kind: "queue", t }), /newProduct.*different product altogether/);
+  assert.doesNotMatch(C.triagePrompt({ kind: "queue", t: { ...t, type: "bug" } }), /newProduct/);
+});
+
+test("new-product plans: waiting ones go to LevelUp's Fleet panel, the rest don't", () => {
+  const p = { id: "plan-ab12", name: "Shared Pantry", slug: "shared-pantry", state: "ready", createdAt: Date.parse("2026-12-15T10:00:00Z"), from: { title: "A way to share groceries", author: "Kim" } };
+  const o = P.planOutbox(p);
+  assert.equal(o.id, "plan:plan-ab12");
+  assert.equal(o.kind, "waiting");
+  assert.equal(o.area, "MeYouSocial");
+  assert.equal(o.project, "shared-pantry");
+  assert.match(o.title, /^New product plan: Shared Pantry$/);
+  assert.match(o.detail, /"A way to share groceries" by Kim/);
+  assert.match(P.planOutbox({ ...p, state: "failed" }).detail, /didn't start/);
+  for (const st of ["making", "building", "discarded"]) assert.equal(P.planOutbox({ ...p, state: st }), null, st);
+});
+
 console.log(`1..${n}`);

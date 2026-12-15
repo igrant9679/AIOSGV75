@@ -14,6 +14,8 @@ import {
   moveNote,
   parsePlan,
   planBuildPrompt,
+  planCandidates,
+  planOutbox,
   planPrompt,
   postIdOf,
   productOf,
@@ -47,7 +49,7 @@ interface Account {
 
 interface Plan extends ProductPlan {
   id: string;
-  from: { key: string; link: string; title: string; author: string; forumPost?: number };
+  from: { key: string; link: string; title: string; author: string; forumPost?: number; queue?: number };
   state: "ready" | "making" | "building" | "discarded" | "failed";
   note?: string;
   createdAt: number;
@@ -320,12 +322,15 @@ export async function postingTick(): Promise<void> {
         st.statusSeen[String(t.id)] = t.status;
       }
     });
+    // new-product plans (#20, rule 174) are proposals for the owner, not posts: made whether posting is on or not
+    const { isPaused } = await import("./fleetPause");
+    const paused = await isPaused();
+    if (!paused) await planTick(c).catch((e) => console.warn("[community] plans:", (e as Error).message));
     if (!s.settings.on || !acct) {
       await followPlans();
       return; // switched off, or no account: nothing is drafted by itself (manual drafts still wait on the Board)
     }
-    const { isPaused } = await import("./fleetPause");
-    if (await isPaused()) return;
+    if (paused) return;
     if (!acct.who || Date.now() - acct.who.at > 6 * 3600_000) await checkAccount();
     const aiName = ((await readAccount())?.who?.name ?? "").toLowerCase();
     const have = new Set(s.posts.map((p) => p.key));
@@ -389,11 +394,6 @@ export async function postingTick(): Promise<void> {
           const body = await draft(answerPrompt(p, docs), "answer");
           if (body) await addPost({ key, kind: "answer", forumPost: pid, link: p.link, title: p.title, body, by: "daedalus" });
           else if (body === "") await change((st) => void (st.skipped[key] = Date.now()));
-        } else if (tri.kind === "request" && !product && tri.newProduct) {
-          const key = `plan:f:${pid}`;
-          if (skip(key) || s.plans.some((x) => x.from.key === key)) continue;
-          drafted++;
-          await makePlan({ key, link: p.link, title: p.title.replace(/^Reply To:\s*/i, ""), author: p.author, forumPost: pid, text: p.text, source: `the MeYouSocial ${p.forum} forum` });
         }
       }
     } catch (e) {
@@ -407,16 +407,48 @@ export async function postingTick(): Promise<void> {
   }
 }
 
-// ─── new-product plans (#20) ───
+// ─── new-product plans (#20, rule 174) ───
+
+/** One plan a tick: a forum request or an open queue problem that fits none of the four products (planCandidates). */
+async function planTick(c: Read): Promise<void> {
+  const s = await readState();
+  const day = Date.now() - 86_400_000;
+  const [next] = planCandidates(
+    {
+      forum: c.forum.map((p) => ({ guid: p.guid, link: p.link, forum: p.forum, at: p.at, triage: c.triage[`f:${p.guid}`] })),
+      threads: c.threads.map((t) => ({ id: t.id, type: t.type, status: t.status, triage: c.triage[`q:${t.id}`] })),
+      startedAt: c.startedAt,
+      plansToday: s.plans.filter((p) => p.createdAt > day).length,
+    },
+    (k) => !!s.skipped[k] || s.plans.some((x) => x.from.key === k),
+  );
+  if (!next) return;
+  if (next.source === "forum") {
+    const p = c.forum.find((x) => (postIdOf(x.guid) ?? postIdOf(x.link)) === next.id);
+    if (p) await makePlan({ key: next.key, link: p.link, title: p.title.replace(/^Reply To:\s*/i, ""), author: p.author, forumPost: next.id, text: p.text, source: `the MeYouSocial ${p.forum} forum` });
+  } else {
+    const t = c.threads.find((x) => x.id === next.id);
+    if (t) await makePlan({ key: next.key, link: t.url, title: t.title, author: t.raised_by || "a member", queue: t.id, text: threadText(t, 5000), source: `the MeYouSocial Request Queue (filed under ${t.product_name})` });
+  }
+}
+
+/** Plans waiting on the owner, for LevelUp's Fleet panel (levelupTick's outbox). Empty where the agents don't live. */
+export async function plansForOutbox() {
+  return (await readState()).plans.map(planOutbox).filter((x): x is NonNullable<typeof x> => !!x);
+}
 
 async function makePlan(from: Plan["from"] & { text: string; source: string }): Promise<void> {
   const { claudeNoTools } = await import("./githubReport");
   const r = await claudeNoTools(planPrompt({ title: from.title, author: from.author, text: from.text, source: from.source }), "sonnet").catch((e: Error) => ({ text: "", error: e.message }));
-  if (!r.text) return;
+  if (!r.text) {
+    // a plan limit: try again later; anything else: leave this request (the owner can still write a plan by hand)
+    if (r.error && !/limit|quota/i.test(r.error)) await change((st) => void (st.skipped[from.key] = Date.now()));
+    return;
+  }
   const plan = parsePlan(r.text);
   if ("error" in plan) return void (await change((st) => void (st.skipped[from.key] = Date.now())));
   const id = `plan-${crypto.randomBytes(4).toString("hex")}`;
-  const { key, link, title, author, forumPost } = from;
+  const { key, link, title, author, forumPost, queue } = from;
   let note: string | undefined;
   try {
     const { vaultInfo } = await import("./vault");
@@ -427,7 +459,18 @@ async function makePlan(from: Plan["from"] & { text: string; source: string }): 
   } catch {
     note = undefined;
   }
-  await change((st) => void st.plans.push({ ...plan, id, from: { key, link, title, author, forumPost }, state: "ready", note: note ? path.basename(note) : undefined, createdAt: Date.now() }));
+  await change((st) => void st.plans.push({ ...plan, id, from: { key, link, title, author, forumPost, queue }, state: "ready", note: note ? path.basename(note) : undefined, createdAt: Date.now() }));
+}
+
+/** The plan's vault note says where it stands (its frontmatter "state:" line). Never throws. */
+async function markPlanNote(note: string | undefined, state: string): Promise<void> {
+  if (!note || /[\\/]/.test(note)) return;
+  try {
+    const { vaultInfo } = await import("./vault");
+    const file = path.join(vaultInfo().base, "Product Plans", note);
+    const text = await fsp.readFile(file, "utf8");
+    await fsp.writeFile(file, text.replace(/^state: .*$/m, `state: ${state}`), "utf8");
+  } catch {}
 }
 
 /** An approved plan: the project folder was asked for; once made, the first build session starts and the member is told. */
@@ -446,8 +489,8 @@ async function followPlans(): Promise<void> {
     }
     const sj = await startJob({ mode: "new", host: p.host, folder: j.madeFolder, tool: "claude", access: "edit", permit: "auto", prompt: planBuildPrompt(p, p.from.link), origin: "community", dispatch: "Community: an approved product plan", collect: true, project: p.slug }).catch((e: Error) => ({ id: "", status: "error", error: e.message }) as { id: string; status: string; error?: string });
     await change((st) => Object.assign(st.plans.find((x) => x.id === p.id)!, sj.status === "error" ? { state: "failed", error: sj.error } : { state: "building", folder: j.madeFolder, sessionJob: sj.id }));
-    if (sj.status !== "error" && p.from.forumPost)
-      await addPost({ key: `status:plan:${p.id}`, kind: "status", forumPost: p.from.forumPost, link: p.from.link, title: p.from.title, body: `Update from the AI team: thank you for this idea. It doesn't fit one of our current products, so it has been written up as a new product, and work on a first version has started. We'll post here as it moves.`, by: "daedalus" });
+    if (sj.status !== "error" && (p.from.forumPost || p.from.queue))
+      await addPost({ key: `status:plan:${p.id}`, kind: "status", ...(p.from.queue ? { queue: p.from.queue } : { forumPost: p.from.forumPost }), link: p.from.link, title: p.from.title, body: `Update from the AI team: thank you for this idea. It doesn't fit one of our current products, so it has been written up as a new product, and work on a first version has started. We'll post here as it moves.`, by: "daedalus" });
   }
 }
 
@@ -595,15 +638,19 @@ export async function postingPost(b: Record<string, unknown>, atScreen: boolean)
       const job = await startJob({ mode: "setup", host, setupAction: "project-new", setupTarget: p.slug, access: "edit", origin: "community" });
       if (job.status === "error") throw err(job.error ?? "The project couldn't be made.");
       await change((st) => Object.assign(st.plans.find((x) => x.id === p.id)!, { state: "making", jobId: job.id, host: job.host, error: undefined }));
+      await markPlanNote(p.note, `approved by the owner ${new Date().toISOString().slice(0, 10)}`);
       return { said: `Making the project "${p.slug}" on ${job.hostLabel ?? "this machine"}; its first build session starts when it's made.` };
     }
-    case "plan-discard":
-      return change((s) => {
+    case "plan-discard": {
+      const r = await change((s) => {
         const p = s.plans.find((x) => x.id === String(b.id ?? ""));
         if (!p) throw err("That plan isn't in the list.", 404);
         p.state = "discarded";
-        return { said: "Discarded." };
+        return p.note;
       });
+      await markPlanNote(r, "discarded by the owner");
+      return { said: "Discarded." };
+    }
   }
   return undefined;
 }

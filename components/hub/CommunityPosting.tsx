@@ -15,7 +15,7 @@ export type Posting = {
   canStore: boolean;
   sentToday: number;
   posts: OutPost[];
-  plans: { id: string; name: string; state: string; note?: string; from: { link: string; title: string; author: string }; error?: string; folder?: string; createdAt: number }[];
+  plans: { id: string; name: string; markdown?: string; state: string; note?: string; from: { link: string; title: string; author: string }; error?: string; folder?: string; createdAt: number }[];
 };
 
 const primary = "cursor-pointer rounded-lg px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-40";
@@ -97,10 +97,13 @@ export default function CommunityPosting({ p, home, busy, run }: { p: Posting; h
           <div className="flex flex-col gap-1 border-t border-line pt-2">
             <p className="font-semibold text-ink">New product plans</p>
             {p.plans.map((x) => (
-              <p key={x.id}>
-                <span className="font-mono text-[10px] uppercase text-ink-faint">{x.state}</span> {x.name}: from <a className="underline" href={x.from.link} target="_blank" rel="noreferrer">{x.from.title}</a> by {x.from.author}
-                {x.note ? ` · vault: Product Plans/${x.note}` : ""}{x.folder ? ` · ${x.folder.split(/[\\/]/).pop()}` : ""}{x.error ? ` · ${x.error}` : ""}
-              </p>
+              <details key={x.id}>
+                <summary className="cursor-pointer">
+                  <span className="font-mono text-[10px] uppercase text-ink-faint">{x.state}</span> {x.name}: from <a className="underline" href={x.from.link} target="_blank" rel="noreferrer">{x.from.title}</a> by {x.from.author}
+                  {x.note ? ` · vault: Product Plans/${x.note}` : ""}{x.folder ? ` · ${x.folder.split(/[\\/]/).pop()}` : ""}{x.error ? ` · ${x.error}` : ""}
+                </summary>
+                <div className="mt-1 whitespace-pre-wrap rounded-lg border border-line px-3 py-2 text-ink-dim">{x.markdown}</div>
+              </details>
             ))}
           </div>
         )}

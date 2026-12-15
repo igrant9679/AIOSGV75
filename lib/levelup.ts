@@ -272,6 +272,8 @@ export async function levelupTick(): Promise<void> {
     // what is waiting on the owner here, for LevelUp's Fleet panel
     tasks = await readTasks();
     const out = outboxFrom(tasks as any, areas.repos);
+    // new-product plans waiting for the owner (rule 174): the agents live on this machine too (keyHome = the Work home)
+    out.unshift(...(await (await import("./communityPost")).plansForOutbox().catch(() => [])));
     const hash = JSON.stringify(out.map((o) => [o.id, o.kind, o.title, o.area]));
     let outboxAt = lastOutbox.at;
     if (hash !== lastOutbox.hash || Date.now() - lastOutbox.at > 15 * 60_000) {

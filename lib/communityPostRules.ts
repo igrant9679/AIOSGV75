@@ -278,6 +278,64 @@ export function productOf(forum: string, triaged?: string | null, products = ["l
   return triaged && products.includes(triaged) ? triaged : null;
 }
 
+/** Plans written a day at most: each is a Sonnet call, and every one waits for the owner anyway. */
+export const PLANS_PER_DAY = 3;
+const PLAN_CLOSED = ["shipped", "declined", "fixed", "not_a_bug"];
+
+export interface PlanCandidate {
+  key: string;
+  source: "forum" | "queue";
+  /** the forum post's number (#post-N) or the queue thread's id */
+  id: number;
+}
+
+/**
+ * Which member requests get a new-product plan now (#20, rule 174). A forum post triaged as a request for none of the
+ * four products, outside the four product forums; or an open queue PROBLEM (never a bug: a bug is in a product)
+ * triaged as asking for something none of them does. Each once (`done`: a plan or a skip with that key), newest first,
+ * within PLANS_PER_DAY counting the plans made in the last day.
+ */
+export function planCandidates(
+  o: {
+    forum: { guid: string; link: string; forum: string; at: number; triage?: { kind?: string; product?: string; newProduct?: boolean; error?: string } | null }[];
+    threads: { id: number; type: string; status: string; triage?: { newProduct?: boolean; error?: string } | null }[];
+    startedAt: number;
+    plansToday: number;
+  },
+  done: (key: string) => boolean,
+): PlanCandidate[] {
+  const room = Math.max(0, PLANS_PER_DAY - o.plansToday);
+  if (!room) return [];
+  const out: (PlanCandidate & { at: number })[] = [];
+  for (const p of o.forum) {
+    const tri = p.triage;
+    const pid = postIdOf(p.guid) ?? postIdOf(p.link);
+    if (!tri || tri.error || !pid || p.at < o.startedAt || tri.kind !== "request" || !tri.newProduct || productOf(p.forum, tri.product)) continue;
+    if (!done(`plan:f:${pid}`)) out.push({ key: `plan:f:${pid}`, source: "forum", id: pid, at: p.at });
+  }
+  for (const t of o.threads) {
+    const tri = t.triage;
+    if (!tri || tri.error || !tri.newProduct || t.type !== "problem" || PLAN_CLOSED.includes(t.status) || !Number.isInteger(t.id) || t.id <= 0) continue;
+    if (!done(`plan:q:${t.id}`)) out.push({ key: `plan:q:${t.id}`, source: "queue", id: t.id, at: t.id });
+  }
+  return out.sort((a, b) => (a.source === b.source ? b.at - a.at : a.source === "queue" ? -1 : 1)).slice(0, room).map(({ key, source, id }) => ({ key, source, id }));
+}
+
+/** A plan waiting on the owner, as LevelUp's Fleet panel shows it (an outbox item of kind "waiting"). */
+export function planOutbox(p: { id: string; name: string; slug: string; state: string; createdAt: number; from: { title: string; author: string } }): { id: string; title: string; detail: string; kind: "waiting"; area: string; project: string; at: string } | null {
+  if (p.state !== "ready" && p.state !== "failed") return null;
+  const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
+  return {
+    id: `plan:${p.id}`,
+    title: `New product plan: ${clip(p.name, 80)}`,
+    detail: p.state === "failed" ? "Approved, but the project didn't start: try again on the Daedalus Board." : `From "${clip(p.from.title, 90)}" by ${clip(p.from.author, 40)} on MeYouSocial. Read it and approve or discard it on the Daedalus Board (Community).`,
+    kind: "waiting",
+    area: "MeYouSocial",
+    project: p.slug,
+    at: new Date(p.createdAt).toISOString(),
+  };
+}
+
 /** The first JSON object's string field, cleaned; "" when there is none. */
 export function fieldOf(text: string, field: string, max = 3000): string {
   const m = /\{[\s\S]*\}/.exec(text);

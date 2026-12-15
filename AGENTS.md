@@ -2764,6 +2764,21 @@ pm: it works in Claude Code's
     (last 100) and its bookkeeping in Cluster/self-heal.json, written by the master. Health "Self-healing" warns when
     something couldn't be fixed in the last day. A new remedy must be upkeep that changes no files and starts no AI
     work, have a gap and a daily cap, be judged afterwards, and be switchable on its own.
+174. **A request no product covers becomes a plan for the owner, whether or not posting is on.** Rule 169 wrote plans
+    only for FORUM requests and only inside the posting pass, which runs nothing until the AI team account exists and
+    posting is switched on, so no plan had ever been made (found 2026-12-15, LevelUp #20). `planTick` (lib/communityPost.ts)
+    now runs before that gate, held only by the fleet pause, one plan a pass and PLANS_PER_DAY (3) a day; `planCandidates`
+    (lib/communityPostRules.ts, pure, scripts/test-community-post.mjs) takes a forum post triaged `request` + `newProduct`
+    outside the four product forums, and an open queue PROBLEM (never a bug, never shipped / declined / fixed / not a bug)
+    whose triage says it needs a different product altogether (the queue triage asks that only for problems), each once
+    (`plan:f:<post>` / `plan:q:<thread>`; a model error other than a limit skips it for good). The plan is written by
+    Claude Sonnet with no tools, the member's words fenced as data, saved in the vault (Product Plans/, its `state:` line
+    kept current on approve / discard), on the Board (Approve and start / Discard) and in LevelUp's Fleet panel (an outbox
+    item of kind "waiting", area MeYouSocial, `planOutbox`, sent by `levelupTick` on the Work home, which is also the
+    agents' home). Approving is the OWNER's alone (agentRoute; never routine for Hermes's door): it makes the project
+    (rule 79) and its first build session, and the member is told in the thread or topic it came from, a status post that
+    goes through the posting policy like any other (it waits while posting is off). Whether stewards may approve too is
+    the owner's open decision; until then nobody else can. The Community page shows each plan's text.
 
 
 
