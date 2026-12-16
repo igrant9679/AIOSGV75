@@ -68,7 +68,7 @@ interface SetupView {
 }
 
 type Pending =
-  | { kind: "change"; host: string; label: string; change: "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "voice-setup" | "llamacpp-install" | "llamacpp-model" | "llamacpp-on" | "llamacpp-off" | "llamacpp-test" | "llamacpp-hermes" | "pi-install"; target: string; what: string; warm?: string | null }
+  | { kind: "change"; host: string; label: string; change: "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "voice-setup" | "llamacpp-install" | "llamacpp-model" | "llamacpp-on" | "llamacpp-off" | "llamacpp-test" | "llamacpp-hermes" | "pi-install" | "hermes-glm"; target: string; what: string; warm?: string | null }
   | { kind: "copy"; from: string; fromLabel: string; to: string; label: string; name: string; replace: boolean; what: string };
 
 const short = (id: string) => id.split("@")[0];
@@ -215,6 +215,8 @@ export default function SetupPanel() {
                     ? "It asks the model one short question with one tool on offer, the way an agent would, and reports how long it took (loading the model included, which can take a few minutes), its speed, and whether it made the tool call. Hermes and Pi need that."
                   : pending.kind === "change" && pending.change === "llamacpp-hermes"
                     ? "Hermes's own CLI makes (or sets) a Bot named qwen there whose model is this machine's Qwen 4 on llama.cpp: no account, no key, nothing leaves the machine. Your other Hermes Bots and Hermes's own settings are untouched. Afterwards pick \"Hermes · qwen\" wherever you choose a tool."
+                  : pending.kind === "change" && pending.change === "hermes-glm"
+                    ? "Hermes's own CLI makes (or sets) a Bot named glm there that runs GLM-5.4 on your GLM Coding Plan. It uses the GLM key that machine already has in Daedalus (it never travels in this request) and adds it to that Bot only, so your other Hermes Bots and Hermes's own settings are untouched. Afterwards pick \"Hermes · glm\" wherever you choose a tool, or run hermes -p glm on that machine."
                   : pending.kind === "change" && pending.change === "pi-install"
                     ? "npm installs Pi there from its official package (@earendil-works/pi-coding-agent, about 25 MB with its parts), for this user only, no administrator prompt. Pi is a small coding agent: it reads, edits and runs commands in a project folder, using this machine's Qwen 4 through llama.cpp. Nothing else changes."
                   : pending.kind === "change" && pending.change === "llamacpp-off"
@@ -256,6 +258,8 @@ export default function SetupPanel() {
                   ? "Set it up"
                   : pending.change === "pi-install"
                   ? "Install"
+                  : pending.change === "hermes-glm"
+                  ? "Set it up"
                   : pending.change === "winsec-sac-off"
                   ? "Switch it off for good"
                   : pending.change === "winsec-allow"
@@ -363,6 +367,11 @@ export default function SetupPanel() {
                     </Chip>
                   );
                 })}
+                {canChange && !busy && m.clis.some((c) => c.name === "Hermes" && c.version) && (
+                  <Chip onClick={() => ask(m, "hermes-glm", "hermes", "Give Hermes a Bot on the GLM Coding Plan")} title="Make (or set) the Hermes Bot glm here, on your GLM Coding Plan with the key this machine already has">
+                    Hermes · glm
+                  </Chip>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-1">
                 <span className="w-16 shrink-0 text-[10px] text-ink-faint">MCP</span>

@@ -19,6 +19,10 @@ import { readRegistry, uniqueId, writeRegistry } from "./registry";
 /** Z.ai's Anthropic-compatible address for the Coding Plan (docs.z.ai/devpack/tool/claude) */
 export const GLM_ANTHROPIC_URL = "https://api.z.ai/api/anthropic";
 /** the Coding Plan's OpenAI-compatible address: how the Settings model is recognised */
+/** The Coding Plan's OpenAI-compatible address (the plan's, not the pay-as-you-go one). */
+export const GLM_CODING_URL = "https://api.z.ai/api/coding/paas/v4";
+/** The Hermes Bot that runs on the Coding Plan (setup action "hermes-glm"). */
+export const GLM_BOT = "glm";
 export const GLM_CODING_RE = /^https:\/\/api\.z\.ai\/api\/coding\/paas\/v4\/?$/i;
 /** Claude Code's three model slots, mapped to the plan's models (Fast / Balanced / Best on the Hub) */
 export const GLM_MODELS = { opus: "glm-5.4", sonnet: "glm-5.4", haiku: "glm-5.3-flash" };

@@ -1042,6 +1042,14 @@ pm: it works in Claude Code's
     taking it out sticks); `stepReady` keeps it out where there is no key or its meter is limited. A GLM session can't be continued with a plain
     `claude --resume` (it needs Z.ai's settings), so it has no resume command; replies go through Daedalus.
 
+    HERMES (2026-12-16, the owner asked to add the plan to Hermes too): setup action "hermes-glm" (Fleet → Setup's
+    "Hermes · glm" chip, slow, travels, edit access, logged) makes the Hermes Bot "glm" (rule 72) with Hermes's own CLI
+    (rule 33): `hermes profile create glm --no-alias`; `hermes -p glm auth remove zai daedalus`, then `auth add zai
+    --type api-key --label daedalus --api-key <THIS machine's key>` (the request carries no key; the key is passed only
+    straight to hermes.exe, never through cmd.exe, and blanked from any output); `config set model.provider zai`, THEN
+    `model.base_url https://api.z.ai/api/coding/paas/v4` (setting the provider clears base_url, and Z.AI's generic
+    address bills the wallet, not the plan), then `model.default glm-5.4`. A "glm" Bot on another provider is left
+    alone. Verified on Raider18 by hand: answered as glm-5.4 (provider zai) in 33 s.
 75. **Shared keys have a primary machine, the Work home (Legion7), which hands them out over the LAN.** The owner
     asked (2026-12-04) that Legion7, already the Work home because it is always on, be the primary machine "even for
     the share keys". lib/keyHome.ts: `keyHome()` is the Work home (rule 48: move Work and the primary moves with

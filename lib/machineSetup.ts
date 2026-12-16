@@ -355,10 +355,10 @@ export async function allSetups(): Promise<MachineSetup[]> {
 // ─── changes (this machine only; another machine's request arrives as a job, lib/sessionActions.ts) ───
 
 /** "skill-install" carries a packed skill with it (lib/skillCopy.ts); the others name what to switch. */
-export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update" | "hermes-bot-new" | "hermes-bot-model" | "winsec-allow" | "winsec-sac-off" | "project-new" | "project-remove" | "project-restore" | "project-purge" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "voice-setup" | "llamacpp-install" | "llamacpp-model" | "llamacpp-on" | "llamacpp-off" | "llamacpp-test" | "llamacpp-hermes" | "pi-install";
-export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update", "hermes-bot-new", "hermes-bot-model", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "model-warm", "light-on", "light-off", "voice-setup", "llamacpp-install", "llamacpp-model", "llamacpp-on", "llamacpp-off", "llamacpp-test", "llamacpp-hermes", "pi-install"];
+export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update" | "hermes-bot-new" | "hermes-bot-model" | "winsec-allow" | "winsec-sac-off" | "project-new" | "project-remove" | "project-restore" | "project-purge" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "voice-setup" | "llamacpp-install" | "llamacpp-model" | "llamacpp-on" | "llamacpp-off" | "llamacpp-test" | "llamacpp-hermes" | "pi-install" | "hermes-glm";
+export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update", "hermes-bot-new", "hermes-bot-model", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "model-warm", "light-on", "light-off", "voice-setup", "llamacpp-install", "llamacpp-model", "llamacpp-on", "llamacpp-off", "llamacpp-test", "llamacpp-hermes", "pi-install", "hermes-glm"];
 /** Setup changes that can take minutes (they wait for a CLI, or for someone to answer Windows' prompt there). */
-export const SLOW_SETUP_ACTIONS: SetupAction[] = ["hermes-update", "hermes-bot-new", "hermes-bot-model", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "voice-setup", "llamacpp-install", "llamacpp-model", "llamacpp-on", "llamacpp-test", "llamacpp-hermes", "pi-install"];
+export const SLOW_SETUP_ACTIONS: SetupAction[] = ["hermes-update", "hermes-bot-new", "hermes-bot-model", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "voice-setup", "llamacpp-install", "llamacpp-model", "llamacpp-on", "llamacpp-test", "llamacpp-hermes", "pi-install", "hermes-glm"];
 /** The project actions: done by their job in lib/sessionActions.ts with lib/projectFolders.ts, never by applySetupAction. */
 export const PROJECT_ACTIONS: SetupAction[] = ["project-new", "project-remove", "project-restore", "project-purge"];
 
@@ -445,6 +445,44 @@ export async function applySetupAction(action: SetupAction, target: string): Pro
     const reply = await (await import("./piAgent")).installPi(label);
     void cliVersions(true).then(() => publishSetup(true)).catch(() => {});
     return reply;
+  }
+  if (action === "hermes-glm") {
+    // The Hermes Bot "glm" on the owner's GLM Coding Plan, made and set by Hermes's own CLI (rule 33): a profile, the
+    // key THIS machine already has (Settings → GLM Coding Plan, shared by the primary: rule 75) added to that profile's
+    // own credential pool by `hermes -p glm auth add zai` under the label "daedalus" (an earlier one of that label is
+    // removed first, so pressing again replaces it), then Hermes's own Z.AI provider pointed at the Coding Plan's
+    // address (the generic one bills the wallet, not the plan). The request names nothing: the key never travels in it.
+    if (target !== "hermes") throw new Error("bad setup change");
+    const label = (await readConfig().catch(() => null))?.label || os.hostname();
+    const g = await import("./glm");
+    const key = await g.glmKey();
+    if (!key) throw new Error(`${label} has no GLM Coding Plan key (Fleet → Agents & fallback → GLM Coding Plan key, or Copy from the primary).`);
+    const hb = process.env.HERMES_BIN || "hermes";
+    // the key goes to Hermes as an argument: only straight to its own .exe, never through cmd.exe
+    if (!/\.exe$/i.test(hb) || !fs.existsSync(hb)) throw new Error(`Hermes's own program wasn't found on ${label} (update Hermes there first).`);
+    const { findHermesBot, forgetBots } = await import("./hermesBots");
+    const bot = g.GLM_BOT;
+    const hide = (t: string) => t.split(key).join("[key]").replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(-4).join(" · ").slice(0, 500);
+    const had = findHermesBot(bot);
+    if (had && had.provider && had.provider !== "zai") throw new Error(`${label} already has a Hermes Bot named "${bot}" on ${had.provider}; it was left as it is.`);
+    if (!had) {
+      const made = await run(hb, ["profile", "create", bot, "--no-alias"], 5 * 60_000);
+      forgetBots();
+      if (!findHermesBot(bot)) throw new Error(`hermes profile create didn't finish: ${hide(made.out)}`);
+    }
+    await run(hb, ["-p", bot, "auth", "remove", "zai", "daedalus"], 2 * 60_000);
+    const added = await run(hb, ["-p", bot, "auth", "add", "zai", "--type", "api-key", "--label", "daedalus", "--api-key", key], 2 * 60_000);
+    if (added.code !== 0) throw new Error(`hermes -p ${bot} auth add zai didn't work: ${hide(added.out)}`);
+    for (const [k, v] of [["model.provider", "zai"], ["model.base_url", g.GLM_CODING_URL], ["model.default", g.GLM_MODELS.sonnet]] as const) {
+      const r = await run(hb, ["-p", bot, "config", "set", k, v], 2 * 60_000);
+      if (r.code !== 0) throw new Error(`hermes -p ${bot} config set ${k} didn't work: ${hide(r.out)}`);
+    }
+    forgetBots();
+    const now = findHermesBot(bot);
+    void import("./sessionShare").then((m) => m.shareNow()).catch(() => {});
+    void cliVersions(true).then(() => publishSetup(true)).catch(() => {});
+    if (now?.model !== g.GLM_MODELS.sonnet) throw new Error(`Hermes didn't take the model (it says ${now?.model ?? "nothing"}).`);
+    return `${had ? "Set" : "Made"} the Hermes Bot "${bot}" on ${label}: it runs ${g.GLM_MODELS.sonnet} on your GLM Coding Plan, with this machine's key. Pick "Hermes · ${bot}" wherever a tool is chosen.`;
   }
   if (action === "hermes-bot-new") {
     // A new, empty Hermes Bot (profile) by Hermes's own CLI (rule 33): `hermes profile create <name> --no-alias`. The

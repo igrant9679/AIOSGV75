@@ -74,6 +74,7 @@ export async function GET() {
  * { action: "change", host, change: "hermes-bot-model", target: "<bot>@<model>" }   that Bot's default model there (hermes -p <bot> config set model.default <model>); same provider and sign-in
  * { action: "change", host, change: "llamacpp-install" | "llamacpp-on" | "llamacpp-off" | "llamacpp-test" | "llamacpp-hermes", target: "llamacpp" }   rule 179: llama.cpp there (winget), its server on / off, one test question with a tool call, the Hermes Bot "qwen" on it
  * { action: "change", host, change: "pi-install", target: "pi" }   rule 180: Pi (npm's official package) installed or updated there
+ * { action: "change", host, change: "hermes-glm", target: "hermes" }   rule 74: the Hermes Bot "glm" on the GLM Coding Plan, with that machine's own key
  * { action: "change", host, change: "llamacpp-model", target: <quantization, e.g. "UD-Q4_K_XL"> }   rule 179: Unsloth's Qwen 4 35B-A3B in that size, downloaded by llama.cpp there, served at 127.0.0.1:9931
  * { action: "panel-all" }   install the panel on every machine that allows changes → { started[], skipped[] }
  * { action: "copy-skill", from, to, name, replace? }   copy one of your own skills between machines
