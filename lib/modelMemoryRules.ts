@@ -55,8 +55,9 @@ const same = (a: string, b: string) => {
  * What to do about the model this machine keeps loaded: "load" it (not loaded, memory has room, not backing off),
  * "refresh" it (loaded but due to expire within the hour, e.g. someone else's request set a short keep-alive), or nothing.
  */
-export function warmPlan(i: { warm: string | null; loaded: LoadedModel[]; pressure: number | undefined; backoffUntil: number; now: number; busy: boolean }): "load" | "refresh" | "none" {
-  if (!i.warm || i.busy || i.now < i.backoffUntil) return "none";
+export function warmPlan(i: { warm: string | null; loaded: LoadedModel[]; pressure: number | undefined; backoffUntil: number; now: number; busy: boolean; llamaActive?: boolean }): "load" | "refresh" | "none" {
+  // rule 179: nothing is loaded or kept loaded beside llama.cpp's Qwen 4; it expires the usual way instead
+  if (!i.warm || i.busy || i.llamaActive || i.now < i.backoffUntil) return "none";
   const m = i.loaded.find((x) => same(x.name, i.warm!));
   if (m) return m.expiresAt && m.expiresAt - i.now < 60 * 60_000 ? "refresh" : "none";
   if (i.pressure === undefined || i.pressure >= WARM_BELOW) return "none";
@@ -88,3 +89,19 @@ export function llamaUnloadDue(i: { pressure: number | undefined; status: string
   if (i.pressure === undefined || i.pressure < GUARD_AT) return false;
   return i.status === "loaded" && i.busy === false && i.idleBefore;
 }
+
+/** An Ollama model this big can't sit beside llama.cpp's Qwen 4 (29-36 GB) on any machine here. */
+export const BESIDE_BYTES = 8e9;
+
+/**
+ * Rules 96 + 179: while llama.cpp's model is loading or loaded, the biggest IDLE Ollama model of BESIDE_BYTES or more is
+ * unloaded whatever memory says, because the next minute's reading comes too late: Legion7 keeps Ollama's own qwen4
+ * (36 GB) loaded, and the Hermes Bot "qwen" loads the llama.cpp copy beside it on demand (16 Dec). A busy model is
+ * left alone.
+ */
+export function pickUnloadBeside(llamaActive: boolean, idle: LoadedModel[]): LoadedModel | null {
+  if (!llamaActive) return null;
+  return [...idle].filter((m) => m.size >= BESIDE_BYTES).sort((a, b) => b.size - a.size)[0] ?? null;
+}
+
+export const llamaActive = (status: string | undefined) => status === "loaded" || status === "loading";

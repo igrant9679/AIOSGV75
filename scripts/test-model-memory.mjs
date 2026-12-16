@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 // lib/modelMemoryRules.ts (rule 96). Run: node --experimental-strip-types scripts/test-model-memory.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { GUARD_AT, WARM_BELOW, parsePs, idleModels, pickUnload, warmPlan, isWarm, unloadText, slotsBusy, llamaUnloadDue } = await import(pathToFileURL(path.join(here, "..", "lib", "modelMemoryRules.ts")).href);
+const { GUARD_AT, WARM_BELOW, parsePs, idleModels, pickUnload, warmPlan, isWarm, unloadText, slotsBusy, llamaUnloadDue, pickUnloadBeside, llamaActive } = await import(pathToFileURL(path.join(here, "..", "lib", "modelMemoryRules.ts")).href);
 
 const ps = parsePs({
   models: [
@@ -68,4 +68,16 @@ assert.equal(due({ busy: undefined }), false, "slots unreadable: left alone");
 assert.equal(due({ status: "loading" }), false, "someone asked for it");
 assert.equal(due({ status: "unloaded" }), false);
 console.log("ok - llama.cpp's model is unloaded only when idle twice and memory is nearly full");
+
+// rules 96 + 179: nothing big stays loaded beside llama.cpp's Qwen 4
+const big = { name: "qwen4:latest", size: 37e9, expiresAt: 1 };
+const small = { name: "nomic-embed-text:latest", size: 0.6e9, expiresAt: 1 };
+assert.equal(pickUnloadBeside(true, [small, big])?.name, "qwen4:latest", "whatever memory says");
+assert.equal(pickUnloadBeside(true, [small]), null, "the search model stays");
+assert.equal(pickUnloadBeside(false, [small, big]), null);
+assert.equal(llamaActive("loading") && llamaActive("loaded"), true);
+assert.equal(llamaActive("unloaded") || llamaActive("sleeping") || llamaActive(undefined), false);
+assert.equal(warmPlan({ warm: "qwen4", loaded: [], pressure: 20, backoffUntil: 0, now: 5, busy: false, llamaActive: true }), "none", "not loaded beside it");
+assert.equal(warmPlan({ warm: "qwen4", loaded: [], pressure: 20, backoffUntil: 0, now: 5, busy: false, llamaActive: false }), "load");
+console.log("ok - a big idle Ollama model goes while llama.cpp's Qwen 4 is loaded, and none is kept loaded beside it");
 console.log("all passed");

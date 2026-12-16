@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import { idleModels, isWarm, llamaUnloadDue, parsePs, pickUnload, slotsBusy, WARM_BACKOFF_MS, warmPlan } from "./modelMemoryRules";
+import { idleModels, isWarm, llamaActive, llamaUnloadDue, parsePs, pickUnload, pickUnloadBeside, slotsBusy, WARM_BACKOFF_MS, warmPlan } from "./modelMemoryRules";
 
 /**
  * Rule 96: the memory guard for local models, and the model a machine keeps loaded. `modelMemoryTick` runs every
@@ -56,12 +56,13 @@ let warming = false;
  * as /slots LOADS the model it names by default (found 16 Dec: one look took Raider18's Qwen from unloaded to loaded).
  * The router's own 15-minute idle unload stays; this only acts sooner when memory is nearly full.
  */
-async function llamaMemoryTick(pressure: number | undefined): Promise<void> {
+/** Returns the router model's state (loaded, loading, unloaded…), undefined when there is none here. */
+async function llamaMemoryTick(pressure: number | undefined): Promise<string | undefined> {
   const l = await import("./llamaCpp");
   const s = l.readLlamaSettings();
-  if (!s.ref) return;
+  if (!s.ref) return undefined;
   const models = await l.routerModels();
-  if (!models) return;
+  if (!models) return undefined;
   const { servedId, quantInfo, quantOf } = await import("./llamaCppRules");
   const id = servedId(s.ref, models.map((m) => m.id));
   const status = id ? models.find((m) => m.id === id)?.status : undefined;
@@ -86,10 +87,15 @@ async function llamaMemoryTick(pressure: number | undefined): Promise<void> {
     }
   }
   write(st);
+  return due && id ? "unloaded" : status;
 }
 
 export async function modelMemoryTick(pressure: number | undefined): Promise<void> {
-  await llamaMemoryTick(pressure).catch((e: Error) => console.error(`[mission-control] llama.cpp memory: ${e.message}`));
+  const llamaStatus = await llamaMemoryTick(pressure).catch((e: Error) => {
+    console.error(`[mission-control] llama.cpp memory: ${e.message}`);
+    return undefined;
+  });
+  const beside = llamaActive(llamaStatus);
   let raw: unknown;
   try {
     const r = await fetch(`${OLLAMA}/api/ps`, { signal: AbortSignal.timeout(3_000) });
@@ -102,16 +108,16 @@ export async function modelMemoryTick(pressure: number | undefined): Promise<voi
   const s = read();
   const idle = idleModels(loaded, s.lastExpires);
   const now = Date.now();
-  const victim = pickUnload(pressure, idle);
+  const victim = pickUnload(pressure, idle) ?? pickUnloadBeside(beside, idle);
   if (victim) {
     await keepAlive(victim.name, 0, 30_000).catch(() => {});
     const gb = Math.round((victim.size / 1e9) * 10) / 10;
-    s.unloads.push({ model: victim.name, gb, pressure: pressure!, at: now });
+    s.unloads.push({ model: victim.name, gb, pressure: pressure ?? 0, at: now });
     if (isWarm(victim.name, s.warm ?? null)) s.backoffUntil = now + WARM_BACKOFF_MS;
-    console.log(`[mission-control] memory ${pressure}%: unloaded ${victim.name} (${gb} GB, idle)`);
+    console.log(`[mission-control] memory ${pressure}%: unloaded ${victim.name} (${gb} GB, idle)${beside ? " beside llama.cpp's Qwen 4" : ""}`);
   }
   s.lastExpires = Object.fromEntries(loaded.filter((m) => m !== victim).map((m) => [m.name, m.expiresAt]));
-  const plan = victim ? "none" : warmPlan({ warm: s.warm ?? null, loaded, pressure, backoffUntil: s.backoffUntil ?? 0, now, busy: warming });
+  const plan = victim ? "none" : warmPlan({ warm: s.warm ?? null, loaded, pressure, backoffUntil: s.backoffUntil ?? 0, now, busy: warming, llamaActive: beside });
   write(s);
   if (plan !== "none" && s.warm) {
     // loading a big model takes a minute or more: in the background, one at a time

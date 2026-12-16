@@ -2881,6 +2881,12 @@ pm: it works in Claude Code's
       when no slot was working at two looks a minute apart; loading, busy or unreadable is left alone. TRAP: in router
       mode a GET that names a model (GET /slots?model=…) LOADS it by default; every such GET must carry autoload=false
       (one look loaded Raider18's Qwen, 16 Dec). /models and /v1/models never load anything.
+    - TWO COPIES: Legion7 keeps Ollama's own qwen4 (36 GB) loaded (rule 96's "Keep it loaded"), and the Hermes Bot loads
+      the llama.cpp copy beside it on demand; together they pass the commit limit, and the 92% guard reads a minute too
+      late. So while the router's model is loading or loaded (`llamaActive`), the biggest IDLE Ollama model of 8 GB or more
+      is unloaded whatever memory says (`pickUnloadBeside`) and the kept model is not loaded again (`warmPlan`
+      llamaActive). The reverse (Ollama loading a big model beside a loaded Qwen) is caught for Daedalus's own calls by
+      `localModelFits`; the owner's own Ollama use is not.
     - Pi is not wired yet: it needs installing on a machine first (a download, the owner's to start).
 
 
