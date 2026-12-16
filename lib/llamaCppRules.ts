@@ -107,7 +107,9 @@ export function routerArgs(presetPath: string | null): string[] {
 
 /** llama.cpp's build from `llama-server --version` ("version: 13335 (a1b2c3d)") as "b13335". */
 export function parseVersion(out: string): string | null {
-  const m = String(out ?? "").match(/version:\s*(\d{3,6})\b/i);
+  const t = String(out ?? "");
+  // newer builds: "version: 1.1.1-dev (build 13335, commit c873d177e)"; older: "version: 13335 (fa8d2925)"
+  const m = t.match(/\(build\s+(\d{3,6})\b/i) ?? t.match(/version:\s*(\d{3,6})\b/i);
   return m ? `b${m[1]}` : null;
 }
 

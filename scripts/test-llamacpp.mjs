@@ -61,6 +61,8 @@ assert.equal(r.LLAMA_BASE_URL, "http://127.0.0.1:9931/v1");
 ok("the router listens on this machine only and holds one model");
 
 assert.equal(r.parseVersion("version: 13335 (fa8d2925)\nbuilt with MSVC"), "b13335");
+assert.equal(r.parseVersion("version: 1.1.1-dev (build 13335, commit c873d177e)\nbuilt with Clang 22.1.8 for Windows x86_64"), "b13335");
+assert.equal(r.parseVersion("version: 1.1.1-dev"), null);
 assert.equal(r.parseVersion("nothing"), null);
 ok("llama.cpp's build is read from its own --version");
 

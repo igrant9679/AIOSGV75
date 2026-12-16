@@ -36,8 +36,8 @@ const META = {
   title: "Mission Control: what changed this week",
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
-  updated: "15 December 2026",
-  version: "4.95",
+  updated: "16 December 2026",
+  version: "4.96",
 };
 
 const SUMMARY = [
@@ -55,6 +55,7 @@ const SECTIONS = [
       { name: "Download Qwen 4 in the right size", date: "15 Dec", what: "**+ Qwen 4** lists Unsloth's 21 sizes, marks the one that suits that machine and greys out those too big for it: UD-Q4_K_XL (36 GB) on the 64 GB machines, UD-IQ3_XXS (29 GB) on WINAI5. WIN-AI3 has 29 GB of RAM, too little for even the smallest. llama.cpp downloads it itself; the row shows the progress, and an interrupted download carries on where it stopped." },
       { name: "Loaded when asked, freed when idle", date: "15 Dec", what: "llama.cpp runs on each machine at 127.0.0.1:9931, out of sight, and starts with Daedalus. Qwen 4 loads when Hermes, Pi or Daedalus asks for it and is unloaded after 15 minutes without work, so its 30-odd GB of memory are free the rest of the time. Settings: 64k context on the 64 GB machines (32k on WINAI5), tool calls on, Unsloth's recommended settings." },
       { name: "A test that says whether agents can use it", date: "15 Dec", what: "Click the Qwen 4 chip to test it: one question with a tool on offer. The answer says how long it took, how fast it was, and whether it made the tool call. Hermes and Pi need that; we check it on one machine before connecting them." },
+      { name: "Install no longer reads as failed when it worked", date: "16 Dec", what: "Your first install on four machines said \"winget didn't install llama.cpp\" although winget had installed it: the newest llama.cpp words its version differently (\"1.1.1-dev (build 13335…)\"), and Daedalus didn't recognise it. Fixed; pressing Install again (or running the script again) now goes on to download Qwen 4." },
     ],
   },
   {
