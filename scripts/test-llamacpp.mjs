@@ -66,6 +66,19 @@ assert.equal(r.parseVersion("version: 1.1.1-dev"), null);
 assert.equal(r.parseVersion("nothing"), null);
 ok("llama.cpp's build is read from its own --version");
 
+// the name the router serves: b13335 lists a preset for ":UD-Q4_K_XL" as ":Q4_K_XL" (Raider18, 16 Dec)
+{
+  const R = "unsloth/Qwen4-35B-A3B-GGUF";
+  assert.equal(r.servedId(`${R}:UD-Q4_K_XL`, [`${R}:Q4_K_XL`]), `${R}:Q4_K_XL`, "UD- dropped by the router");
+  assert.equal(r.servedId(`${R}:UD-Q4_K_XL`, [`${R}:UD-Q4_K_XL`, `${R}:Q4_K_XL`]), `${R}:UD-Q4_K_XL`, "the exact name first");
+  assert.equal(r.servedId(`${R}:UD-IQ3_XXS`, [`${R}:iq3_xxs`]), `${R}:iq3_xxs`, "case-insensitive");
+  assert.equal(r.servedId(`${R}:UD-Q4_K_XL`, [`${R}:Q8_K_XL`, "other/x:Q4_K_XL"]), null, "never another size or repo");
+  assert.equal(r.servedId(`${R}:UD-Q4_K_XL`, []), null);
+  assert.equal(r.quantOf(`${R}:Q4_K_XL`), "UD-Q4_K_XL", "the served name still knows its size");
+  assert.equal(r.quantOf(`${R}:Q9_K_XL`), null);
+  ok("the router's own name for the model is found");
+}
+
 // the download stream
 const ref = "unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL";
 const files = new Map();

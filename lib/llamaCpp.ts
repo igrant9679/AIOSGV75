@@ -1,7 +1,7 @@
 import { spawn } from "child_process";
 import fs from "fs";
 import path from "path";
-import { LLAMA_BASE_URL, LLAMA_PORT, contextFor, modelRef, parseVersion, presetIni, quantInfo, quantOf, readSseLine, routerArgs, sumFiles, testSummary } from "./llamaCppRules";
+import { LLAMA_BASE_URL, LLAMA_PORT, contextFor, modelRef, parseVersion, presetIni, quantInfo, quantOf, readSseLine, routerArgs, servedId, sumFiles, testSummary } from "./llamaCppRules";
 
 /**
  * Rule 179: llama.cpp on this machine. Installed by Windows' package manager (winget, ggml.llamacpp: the official
@@ -262,8 +262,29 @@ export async function addQwen(quant: string, label: string, ramGb: number | unde
   fs.writeFileSync(PRESET(), presetIni(ref, ctx), "utf8");
   await stopRouter();
   await startRouter();
-  const reg = await registerModel(ref);
+  // register the name the router serves it under (it may drop "UD-" from the tag); it lists presets within seconds
+  let served: string | null = null;
+  for (let i = 0; i < 30 && !served; i++) {
+    served = servedId(ref, ((await routerModels()) ?? []).map((m) => m.id));
+    if (!served) await new Promise((r) => setTimeout(r, 1000));
+  }
+  const reg = await registerModel(served ?? ref);
   return `Added ${ref} (${quantInfo(quant)!.gb} GB) on ${label}, served by llama.cpp at ${LLAMA_BASE_URL} with a ${ctx / 1024}k context. It loads when something asks for it and unloads after 15 minutes idle. ${reg} Test it from its chip to see its speed and whether it makes tool calls.`;
+}
+
+/**
+ * A machine set up before 16 Dec registered the name it asked for (":UD-Q4_K_XL"), which the router doesn't
+ * serve. Put the served name in the registry (the script updates the entry on the router's address); once per
+ * name per process, so a script that fails doesn't run every minute.
+ */
+const regFixTried = new Set<string>();
+async function ensureRegistered(served: string): Promise<void> {
+  if (regFixTried.has(served)) return;
+  const reg = readJson<{ llms?: { baseUrl?: string; model?: string }[] }>(path.join(DATA(), "registry.json"));
+  if (!reg || !Array.isArray(reg.llms)) return;
+  if (reg.llms.some((l) => l.baseUrl === LLAMA_BASE_URL && l.model === served)) return;
+  regFixTried.add(served);
+  await registerModel(served);
 }
 
 /** Add the model to this machine's Daedalus as an agent (the installers' script: it parses and rewrites the registry whole). */
@@ -302,13 +323,14 @@ export async function testQwen(label: string): Promise<string> {
     if (!s.enabled) throw new Error(`llama.cpp's server is switched off on ${label}.`);
     await startRouter();
   }
+  const model = servedId(s.ref, ((await routerModels()) ?? []).map((m) => m.id)) ?? s.ref;
   const t0 = Date.now();
   const r = await fetch(`${LLAMA_BASE_URL}/chat/completions`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     signal: AbortSignal.timeout(25 * 60_000),
     body: JSON.stringify({
-      model: s.ref,
+      model,
       max_tokens: 2048,
       messages: [{ role: "user", content: "What is the weather in Paris right now? Use the tool." }],
       tools: [{ type: "function", function: { name: "get_weather", description: "Current weather for a city", parameters: { type: "object", properties: { city: { type: "string" } }, required: ["city"] } } }],
@@ -328,6 +350,8 @@ export async function llamaState(): Promise<{ version?: string; enabled: boolean
   const pull = p && (p.state === "running" || Date.now() - p.at < 24 * 3600_000) ? p : undefined;
   if (!version && !s.ref && !pull) return undefined;
   const models = await routerModels();
-  const status = s.ref ? models?.find((m) => m.id === s.ref)?.status : undefined;
+  const served = s.ref && models ? servedId(s.ref, models.map((m) => m.id)) : null;
+  const status = served ? models?.find((m) => m.id === served)?.status : undefined;
+  if (served && s.enabled && !pull?.state?.startsWith("run")) await ensureRegistered(served).catch(() => {});
   return { ...(version ? { version } : {}), enabled: s.enabled, ...(s.ref ? { ref: s.ref } : {}), running: models !== null, ...(status ? { status } : {}), ...(pull ? { pull } : {}) };
 }

@@ -50,7 +50,22 @@ export function modelRef(quant: unknown): string | null {
 export function quantOf(ref: unknown): string | null {
   if (typeof ref !== "string" || !ref.startsWith(`${QWEN4_REPO}:`)) return null;
   const q = ref.slice(QWEN4_REPO.length + 1);
-  return quantInfo(q) ? q : null;
+  if (quantInfo(q)) return q;
+  // llama.cpp b13335 lists a preset for ":UD-Q4_K_XL" as ":Q4_K_XL" (same files): the name it serves
+  return quantInfo(`UD-${q}`) ? `UD-${q}` : null;
+}
+
+/**
+ * The name llama.cpp's router serves our model under: the ref itself, or the same with Unsloth's "UD-" dropped
+ * from the tag, which is how b13335 lists a preset (16 Dec: added as ":UD-Q4_K_XL", served as ":Q4_K_XL", and
+ * a request for the first answered "model not found"). Null when neither is listed.
+ */
+export function servedId(ref: string, ids: string[]): string | null {
+  if (ids.includes(ref)) return ref;
+  const q = quantOf(ref);
+  if (!q) return null;
+  const want = [`${QWEN4_REPO}:${q}`, `${QWEN4_REPO}:${q.replace(/^UD-/i, "")}`].map((x) => x.toLowerCase());
+  return ids.find((id) => want.includes(id.toLowerCase())) ?? null;
 }
 
 /**

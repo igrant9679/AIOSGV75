@@ -83,8 +83,15 @@ let outcome;
 if (reg.llms.some((l) => isLocal(l.baseUrl) && sameModel(l.model, model) && (baseFlag < 0 || l.baseUrl === BASE_URL))) {
   outcome = `already in Mission Control as a local model (${model})`;
 } else {
-  const old = addOnly ? undefined : reg.llms.find((l) => isLocal(l.baseUrl) && !l.apiKey && sameModel(l.model, OLD_DEFAULT));
-  if (old) {
+  // --base: one server, one entry (llama.cpp's router serves the one model added there): update it, don't add a second
+  const onBase = baseFlag >= 0 ? reg.llms.find((l) => l.baseUrl === BASE_URL && !l.apiKey) : undefined;
+  const old = addOnly && !onBase ? undefined : onBase ?? reg.llms.find((l) => isLocal(l.baseUrl) && !l.apiKey && sameModel(l.model, OLD_DEFAULT));
+  if (onBase) {
+    const was = onBase.model;
+    onBase.model = model;
+    if (/^Local \(/.test(String(onBase.name ?? ""))) onBase.name = label;
+    outcome = `${dry ? "would update" : "updated"} the local agent "${onBase.id}" from ${was} to ${model}`;
+  } else if (old) {
     old.model = model;
     // only rename the name the app itself used to give it; a name someone chose stays
     if (/^llama$/i.test(String(old.name ?? ""))) old.name = label;

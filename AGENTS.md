@@ -2848,6 +2848,11 @@ pm: it works in Claude Code's
     Pi need that, and a GGUF's own chat template decides it. Hermes and Pi use the same router (Pi has a llama.cpp
     provider built in; LLAMA_BASE_URL http://127.0.0.1:9931); wiring them is the next stage. Not yet verified on a
     real machine: installing, downloading and serving (the owner starts downloads).
+    The router serves a model under ITS name, not the one asked for: b13335 lists a preset for ":UD-Q4_K_XL" as
+    ":Q4_K_XL" (same files) and answers "model not found" to the first (2026-12-16). `servedId` (lib/llamaCppRules.ts,
+    tested) finds the served name; the test, the status and the registry use it, and a machine registered under the asked
+    name is corrected by itself (`ensureRegistered`; register-local-model.mjs --base updates the one entry on that address).
+    The version line is "version: 1.1.1-dev (build 13335, …)" and download progress sits under data.progress.
 
 
 
