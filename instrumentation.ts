@@ -4,6 +4,10 @@ export async function register() {
     const { preferHermesLauncher } = await import("./lib/hermesBin");
     const l = preferHermesLauncher();
     if (l) console.log(`[mission-control] Hermes: using its own launcher ${l}`);
+    // rule 177: Hermes switched off here: stop the dashboard an earlier start left running (only Hermes's own dashboard)
+    const { hermesSwitchedOff } = await import("./lib/hermesBin");
+    if (hermesSwitchedOff() && process.env.MC_NO_BACKGROUND !== "1")
+      void import("./lib/daemons").then((m) => m.stopHermesDashboard()).then((s) => s && console.log("[mission-control] Hermes is switched off here: stopped its dashboard")).catch(() => {});
   }
   // MC_NO_BACKGROUND=1 → a UI-only preview server (e.g. `next dev -p 3100`
   // beside the boot server). Without it, a second server would fire every

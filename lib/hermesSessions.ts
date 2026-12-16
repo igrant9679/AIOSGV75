@@ -1,6 +1,7 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { hermesSwitchedOff } from "./hermesBin";
 
 /**
  * Hermes's own sessions, read straight from its session store.
@@ -159,6 +160,7 @@ let memo: { at: number; rows: HermesSessionRow[] } | null = null;
 
 /** True when this machine has a Hermes session store at all. */
 export function hermesInstalled(): boolean {
+  if (hermesSwitchedOff()) return false; // rule 177
   return fs.existsSync(path.join(hermesHome(), "state.db"));
 }
 

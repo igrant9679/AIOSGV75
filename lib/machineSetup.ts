@@ -172,6 +172,7 @@ async function cliVersions(force = false): Promise<MachineSetup["clis"]> {
   if (cached && !force && cached.key === key && Date.now() - cached.at < CLI_TTL_MS) return cached.clis;
   const clis = await Promise.all(
     CLIS.map(async (c) => {
+      if (c.name === "Hermes" && /^(off|none|disabled|no)$/i.test((process.env.HERMES_BIN ?? "").trim())) return { name: c.name, version: undefined }; // rule 177
       const cmd = c.name === "Claude Code" ? claudeBin() : c.name === "Hermes" ? process.env.HERMES_BIN || "hermes" : c.cmd;
       const r = await run(cmd, c.args, 30_000);
       const own = r.code === 0 && c.pattern ? r.out.match(c.pattern)?.[1] : undefined;

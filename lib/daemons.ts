@@ -42,7 +42,7 @@ export interface Daemon {
 function daemonList(): Daemon[] {
   const list: Daemon[] = [];
   const hermesBin = process.env.HERMES_BIN;
-  if (hermesBin) {
+  if (hermesBin && !/^(off|none|disabled|no)$/i.test(hermesBin.trim())) { // rule 177: switched off here
     list.push({
       id: "hermes-dashboard",
       label: "Hermes Dashboard",
@@ -492,8 +492,9 @@ export async function ensureDaemons(): Promise<void> {
  * else (the owner's gateway, a chat) is left for Hermes to report. Returns whether one was stopped.
  */
 export async function stopHermesDashboard(): Promise<boolean> {
-  const d = findDaemon("hermes-dashboard");
-  if (!d || process.platform !== "win32" || !(await checkPort(d.port))) return false;
+  // rule 177: with Hermes switched off there is no daemon entry, but a dashboard an earlier start left running still listens
+  const d = findDaemon("hermes-dashboard") ?? { port: 9119 };
+  if (process.platform !== "win32" || !(await checkPort(d.port))) return false;
   const ps = `$c = Get-NetTCPConnection -LocalPort ${d.port} -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1; if ($c) { $p = Get-CimInstance Win32_Process -Filter "ProcessId=$($c.OwningProcess)"; if ($p -and $p.CommandLine -match 'hermes' -and $p.CommandLine -match 'dashboard') { $p.ProcessId } }`;
   const pid = await new Promise<number | null>((resolve) => {
     let out = "";

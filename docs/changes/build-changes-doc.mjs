@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "15 December 2026",
-  version: "4.92",
+  version: "4.93",
 };
 
 const SUMMARY = [
@@ -48,8 +48,16 @@ const SUMMARY = [
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
   {
+    title: "Hermes switched off on Area51 (15 Dec)",
+    intro: "You don't want Hermes on Area51. It was installed there, signed out, and Daedalus started its dashboard every time it started. Built on the branch and tested; it goes out with the next release.",
+    items: [
+      { name: "One setting switches Hermes off on a machine", date: "15 Dec", what: "With **HERMES_BIN=off** in a machine's settings file, Daedalus no longer starts Hermes's dashboard there (and stops one it left running), no longer checks or warns about its sign-in, and no longer offers that machine for Hermes work or counts it in Auto. Health says \"Switched off on this machine\". Simply removing the setting wouldn't have held: Daedalus finds Hermes's own launcher by itself and fills it back in. Hermes stays installed; uninstalling it is yours." },
+      { name: "Area51 is set to off", date: "15 Dec", what: "Area51's settings now say Hermes is off. It takes effect when Area51 next restarts Daedalus, which its next update does." },
+    ],
+  },
+  {
     title: "The morning digest comes in the morning again (15 Dec)",
-    intro: "Checking today's notifications turned up three faults in how the Telegram morning digest is sent. Fixed on the branch and tested; it goes out with the next release.",
+    intro: "Checking today's notifications turned up three faults in how the Telegram morning digest is sent. Fixed and tested; released on 15 Dec (373e5f6) at your word.",
     items: [
       { name: "08:00, not 19:00", date: "15 Dec", what: "For at least a week the \"morning\" digest reached you at about 7 pm (9, 11, 12, 13, 14 and 15 Dec). The code kept the day in UTC time but compared the time of day in your local time, and 7 pm Eastern is already the next day in UTC, so at 8 am it always found the digest \"already sent today\". It now uses the master's own date. Tomorrow's digest is neither skipped nor sent twice." },
       { name: "Only the master sends it", date: "15 Dec", what: "On 15 Dec SabineDELL7740, which is only a workstation, tried to send the digest 104 times between 12:13 and 15:39, every 2 minutes, each saying \"Machines: 0 of 0 up\" and each refused (the Telegram bot is on Legion7). When a machine couldn't read its own group settings it acted as if it were alone. Now it sends only when it is certainly the master; any doubt means no. Scheduled agent runs had the same weakness and are fixed the same way." },
@@ -630,6 +638,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "15 Dec 2026", change: "4.93: HERMES_BIN=off switches Hermes off on a machine (not started, checked or offered); Area51 set to off at the owner's request (rule 177). The digest section marked released (373e5f6)." },
   { date: "15 Dec 2026", change: "4.92: the morning digest goes out at its time on the local clock (it had come at 19:00), only from the master, and a refused one is retried every 30 minutes, four times at most; scheduled agent runs use the same master test (rule 176). Today's three sections marked released (16ae063)." },
   { date: "15 Dec 2026", change: "4.91: each pick by the model picker (runs and Work's Smart assign) is judged by its first attempt, shown on the Runs page; Archived Work on every machine (rule 175)." },
   { date: "15 Dec 2026", change: "4.90: new-product plans are written for queue problems as well as forum requests, without waiting for the AI team account, and listed in LevelUp; only the owner approves (rule 174)." },

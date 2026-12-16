@@ -1227,7 +1227,7 @@ Other per-machine state in \`data/\` (all git-ignored, none of it syncs): \`clus
 | Variable | Purpose |
 | --- | --- |
 | \`OPENCLAW_BIN\` / \`OPENCLAW_CMD\` | OpenClaw binary/command template |
-| \`HERMES_BIN\` / \`HERMES_CMD\` | Hermes binary/command template |
+| \`HERMES_BIN\` / \`HERMES_CMD\` | Hermes binary/command template. \`HERMES_BIN=off\` switches Hermes off on that machine: not started, not checked, not offered (leaving it empty doesn't: Daedalus then finds Hermes's own launcher) |
 | \`TELEGRAM_TARGET\` | Telegram recipient id (defaults to your account) |
 | \`TELEGRAM_BOT_TOKEN\` | **Set this on every machine that can become cluster master.** Sends via the Bot API directly instead of spawning \`openclaw\`. Without it, a master that lacks OpenClaw silently drops every scheduled notification |
 | \`EMBED_BASE_URL/API_KEY/MODEL\` | activates semantic retrieval |

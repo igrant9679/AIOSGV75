@@ -2,6 +2,17 @@ import fs from "node:fs";
 import path from "node:path";
 
 /**
+ * Rule 177: HERMES_BIN=off in a machine's .env.local means the owner doesn't run Hermes there (Area51,
+ * 2026-12-15). An EMPTY HERMES_BIN is not enough: preferHermesLauncher fills it in from Hermes's own launcher.
+ * Off = Hermes counts as not installed (hermesInstalled, so no Bots, no Auto pool entry, no sessions, no
+ * fallback step), its dashboard isn't started (and one an earlier start left running is stopped), Health says
+ * "switched off" instead of warning about its sign-in, and its version isn't read.
+ */
+export function hermesSwitchedOff(): boolean {
+  return /^(off|none|disabled|no)$/i.test((process.env.HERMES_BIN ?? "").trim());
+}
+
+/**
  * Newer Hermes versions (0.23+) ship their own launcher, %LOCALAPPDATA%\hermes\bin\hermes.exe, which starts
  * Hermes on the Python its dependency environment was built for. The older launcher inside
  * hermes-agent\venv\Scripts still answers after `hermes update`, but on the venv's old Python it keeps its
@@ -14,6 +25,7 @@ import path from "node:path";
  * the same old path.
  */
 export function preferHermesLauncher(): string | null {
+  if (hermesSwitchedOff()) return null; // rule 177: the owner's "off" is never replaced by a launcher found on disk
   if (process.platform !== "win32" || !process.env.LOCALAPPDATA) return null;
   const launcher = path.join(process.env.LOCALAPPDATA, "hermes", "bin", "hermes.exe");
   if (!fs.existsSync(launcher)) return null;

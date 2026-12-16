@@ -2806,6 +2806,16 @@ pm: it works in Claude Code's
     reads its UTC date as the local day of that UTC midnight, and every write marks `localDays`. The fleet agents'
     scheduled runs had the same open gate (lib/fleetAgents.ts) and use `isMasterNow()` too. A new master duty must
     gate on `isMasterNow()` or `clusterTick`'s answer, never on a status read that may come back empty.
+177. **Hermes is switched off on a machine with HERMES_BIN=off, because an empty value fills itself in.** The owner
+    doesn't run Hermes on Area51 (2026-12-15), where it was installed, signed out, and started by Daedalus with every
+    start. Removing HERMES_BIN would not have held: `preferHermesLauncher` (rule 72) sets an unset one to Hermes's own
+    launcher when it is on disk. `hermesSwitchedOff()` (lib/hermesBin.ts; off / none / disabled / no, any case;
+    scripts/test-hermes-off.mjs) is checked by `preferHermesLauncher` (never replaced), `hermesInstalled` (false, so
+    no Bots in the summary, no Auto pool entry, no Hermes sessions listed, no fallback step), the daemon list (no
+    dashboard), Health ("Switched off on this machine", info, no sign-in check), the setup summary's CLI versions (not
+    read) and the agents page's hint. At server start a dashboard an earlier start left running is stopped
+    (`stopHermesDashboard`, only a process on port 9119 whose command line is Hermes's own dashboard). Hermes itself
+    stays installed; uninstalling it is the owner's. Set it in that machine's .env.local; it applies from the next start.
 
 
 

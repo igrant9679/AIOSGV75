@@ -14,6 +14,7 @@ export const dynamic = "force-dynamic";
  * reinstalling something that's already there, so name the real problem.
  */
 function offlineHint(binary: string): string | undefined {
+  if (/^(off|none|disabled|no)$/i.test(binary.trim())) return "Switched off on this machine (HERMES_BIN=off in .env.local)."; // rule 177
   const looksLikePath = binary.includes("\\") || binary.includes("/");
   if (!looksLikePath || fs.existsSync(binary)) return undefined;
   const me = os.userInfo().username;

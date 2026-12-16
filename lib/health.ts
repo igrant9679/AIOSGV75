@@ -920,7 +920,10 @@ async function checkCompanions(): Promise<HealthCheck[]> {
 
   // Hermes (Nous Research): goal mode + Control Room. Wired up via HERMES_BIN; its dashboard auto-starts.
   const hermesBin = process.env.HERMES_BIN;
-  if (hermesBin && fs.existsSync(hermesBin)) {
+  if (hermesBin && /^(off|none|disabled|no)$/i.test(hermesBin.trim())) {
+    // rule 177: the owner doesn't run Hermes on this machine
+    out.push({ id: "hermes", label: "Hermes (companion)", level: "info", detail: "Switched off on this machine (HERMES_BIN=off in .env.local): Daedalus doesn't start, check or offer Hermes here." });
+  } else if (hermesBin && fs.existsSync(hermesBin)) {
     out.push({ id: "hermes", label: "Hermes (companion)", level: "ok", detail: `Installed - its dashboard starts with ${productName()}.` });
     out.push(await checkHermesLogin(hermesBin));
   } else {
