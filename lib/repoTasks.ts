@@ -485,7 +485,7 @@ async function loadRepoNames(): Promise<void> {
   REPO_NAMES = new Set((r?.repos ?? []).map((x) => x.id.toLowerCase()));
 }
 
-const toolName = (t: SessionTool) => (t === "claude" ? "Claude Code" : t === "glm" ? "GLM (Claude Code)" : t === "codex" ? "Codex" : t === "hermes" ? "Hermes" : "Agent");
+const toolName = (t: SessionTool) => (t === "claude" ? "Claude Code" : t === "glm" ? "GLM (Claude Code)" : t === "pi" ? "Pi (Qwen 4)" : t === "codex" ? "Codex" : t === "hermes" ? "Hermes" : "Agent");
 
 function placeToAssignee(p: Place, model?: string): Assignee {
   if (p.kind === "teammate") return { kind: "teammate", id: p.teammateId!, name: p.label.replace(/ \(teammate\)$/, "") };

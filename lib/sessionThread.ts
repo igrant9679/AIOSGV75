@@ -309,6 +309,18 @@ export async function readThread(s: Pick<SessionSummary, "key" | "tool">, limit 
     const a = abacusSessions().find((x) => x.id === s.key.slice("abacus:".length));
     all = (a?.prompts ?? []).map((p, i) => ({ id: `ab-${i}`, kind: "user" as const, ts: p.at, text: p.text })) as ThreadEntry[];
     if (a) all.push({ id: "ab-note", kind: "assistant", ts: a.updatedAt, text: `_Abacus keeps its replies on its own servers, so only your messages are shown here. Open it in a terminal to read the whole conversation: \`abacusai --resume ${a.id}\` (${a.credits} credits used so far)._` } as ThreadEntry);
+  } else if (s.tool === "pi") {
+    // Pi (rule 180): Daedalus's own Pi folder; Pi's thinking is left out like Claude's
+    const { piSessionFile, readPiSession } = await import("./piAgent");
+    const file = piSessionFile(s.key.slice("pi:".length));
+    const p = file ? readPiSession(file) : null;
+    if (!p) return null;
+    all = p.entries.map((e, i): ThreadEntry =>
+      e.kind === "tool"
+        ? { kind: "tool", ts: e.ts, id: e.id ?? `pi-${i}`, name: e.name ?? "tool", summary: summarize(e.name ?? "tool", e.args), input: tidy(stringify(e.args ?? ""), MAX_TOOL_IN), output: e.output === undefined ? undefined : tidy(e.output, MAX_TOOL_OUT), isError: e.isError || undefined }
+        : { kind: e.kind === "user" ? "user" : e.kind === "note" ? "note" : "assistant", ts: e.ts, text: tidy(e.text ?? "", MAX_TEXT) },
+    );
+    if (p.lastError) all.push({ kind: "note", ts: p.updatedAt ?? Date.now(), text: `Pi stopped with an error: ${p.lastError}` });
   } else if (s.tool === "hermes") {
     all = hermesThread(s.key.slice("hermes:".length));
     if (all.length === 0) return null;

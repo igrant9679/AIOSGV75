@@ -2887,7 +2887,40 @@ pm: it works in Claude Code's
       is unloaded whatever memory says (`pickUnloadBeside`) and the kept model is not loaded again (`warmPlan`
       llamaActive). The reverse (Ollama loading a big model beside a loaded Qwen) is caught for Daedalus's own calls by
       `localModelFits`; the owner's own Ollama use is not.
-    - Pi is not wired yet: it needs installing on a machine first (a download, the owner's to start).
+    - Pi is wired as session tool "pi" (rule 180).
+180. **Pi is a session tool on the machine's own Qwen 4, run from a folder of Daedalus's own.** The owner asked
+    (2026-12-16) for Pi, the lean coding harness from the Qwen 4 video, after stage 2 of rule 179. lib/piAgent.ts
+    (pure parts lib/piRules.ts, scripts/test-pi.mjs):
+    - INSTALL: setup action "pi-install" (target "pi", slow, so it travels, needs edit access from another machine and
+      is logged) runs npm's own script beside this Node (`npm install -g @earendil-works/pi-coding-agent@latest`; the
+      old @mariozechner package is deprecated), per user, no administrator. Fleet → Setup shows "+ Install Pi" / "Pi x ↻"
+      in the llama.cpp row; the CLI list reads its version (`piVersion`, CLI_READ 3). The MSIX trap (rule 39) applies:
+      Pi installed with npm from the Claude app's own shell lands in that app's private npm folder and the server
+      can't see it. Raider18's first copy was like that; install through the chip.
+    - HOW IT RUNS: `node <pi's cli.js> -p --provider daedalus-qwen --model <served id> --session-id <uuid> -t <tools>
+      -nc -ne -ns -np --no-themes --no-mcp -na --offline`, the prompt on stdin, no shell, with PI_CODING_AGENT_DIR =
+      data/pi-agent and PI_OFFLINE=1. That folder holds only models.json (`writePiModels`: an openai-completions
+      provider at the router's address, key "local", thinkingFormat qwen-chat-template, context from `contextFor`),
+      rewritten from the llama.cpp settings before every run, plus Pi's session files. So the owner's ~/.pi is never
+      read or changed, and no extension, skill, prompt template, theme, MCP server, AGENTS.md or project-local Pi file
+      is loaded (a project could otherwise bring its own code). Pi's built-in "llama.cpp" provider found no models in
+      this setup ("provider_not_found"), hence our own provider. The session id is chosen here (`--session-id`
+      creates or reopens it in the folder), so the result key `pi:<uuid>` needs no parsing of Pi's output; the reply
+      and any error are read from the session file (`parsePiSession`: the last assistant text; stopReason "error" with
+      errorMessage). A reply passes the same id in the session's own folder. Loading Qwen is checked by
+      `localModelFits` first (rule 42).
+    - WHAT IT MAY DO: Pi has no safety check of its own, so the job's tools decide (`piTools`): answer only (and plan) =
+      read, grep, find, ls; edit = + edit, write; commands (bash, and powershell on Windows) only with "run commands"
+      (permit auto) AND the machine's own commands switch on (Fleet → Coding sessions, rule 81).
+    - SESSIONS: listed from data/pi-agent/sessions/*/*.jsonl (`piSessions`, row origin "pi_cli"), their threads read
+      from the file (tool calls joined to their results, thinking left out). No resume command: a plain `pi` would not
+      find them.
+    - CAPABILITY: every machine sends a "pi" meter (not_set_up = no Pi or no Qwen 4 served); a machine without one is
+      an older version and is refused before sending (rule 25), in startJob, acceptRequest and `rankMachines`.
+    - WHERE IT IS OFFERED: the Hub's Agent mode, Sessions, fleet agents. Not in Auto, the fallback order, Work's
+      routing or runs yet.
+    - Verified on Raider18 through a dev server: a new session answered in 21 s (Qwen cold), a reply continued the
+      same session in 1.4 s, thread and session row read back.
 
 
 

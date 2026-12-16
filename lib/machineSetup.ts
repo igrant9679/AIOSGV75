@@ -162,6 +162,8 @@ const CLIS: { name: string; cmd: string; args: string[]; pattern?: RegExp }[] = 
   { name: "Ollama", cmd: "ollama", args: ["--version"] },
   { name: "Node", cmd: "node", args: ["--version"] },
   { name: "Git", cmd: "git", args: ["--version"] },
+  // rule 180: read from Pi's own script (piVersion), not a "pi" on PATH
+  { name: "Pi", cmd: "", args: [] },
 ];
 
 /**
@@ -169,7 +171,7 @@ const CLIS: { name: string; cmd: string; args: string[]; pattern?: RegExp }[] = 
  * keyed by how versions are read and which Hermes runs, so a fix to the reading or a new Hermes launcher
  * shows at once instead of after six hours (Legion7 kept showing "3.14" after the fix, 2026-12-04).
  */
-const CLI_READ = 2;
+const CLI_READ = 3;
 async function cliVersions(force = false): Promise<MachineSetup["clis"]> {
   const key = `${CLI_READ}|${process.env.HERMES_BIN || "hermes"}`;
   const cached = readJson<{ at: number; key?: string; clis: MachineSetup["clis"] }>(CLI_CACHE);
@@ -177,6 +179,7 @@ async function cliVersions(force = false): Promise<MachineSetup["clis"]> {
   const clis = await Promise.all(
     CLIS.map(async (c) => {
       if (c.name === "Hermes" && /^(off|none|disabled|no)$/i.test((process.env.HERMES_BIN ?? "").trim())) return { name: c.name, version: undefined }; // rule 177
+      if (c.name === "Pi") return { name: c.name, version: (await (await import("./piAgent")).piVersion().catch(() => null)) ?? undefined };
       const cmd = c.name === "Claude Code" ? claudeBin() : c.name === "Hermes" ? process.env.HERMES_BIN || "hermes" : c.cmd;
       const r = await run(cmd, c.args, 30_000);
       const own = r.code === 0 && c.pattern ? r.out.match(c.pattern)?.[1] : undefined;
@@ -352,10 +355,10 @@ export async function allSetups(): Promise<MachineSetup[]> {
 // ─── changes (this machine only; another machine's request arrives as a job, lib/sessionActions.ts) ───
 
 /** "skill-install" carries a packed skill with it (lib/skillCopy.ts); the others name what to switch. */
-export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update" | "hermes-bot-new" | "hermes-bot-model" | "winsec-allow" | "winsec-sac-off" | "project-new" | "project-remove" | "project-restore" | "project-purge" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "voice-setup" | "llamacpp-install" | "llamacpp-model" | "llamacpp-on" | "llamacpp-off" | "llamacpp-test" | "llamacpp-hermes";
-export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update", "hermes-bot-new", "hermes-bot-model", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "model-warm", "light-on", "light-off", "voice-setup", "llamacpp-install", "llamacpp-model", "llamacpp-on", "llamacpp-off", "llamacpp-test", "llamacpp-hermes"];
+export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update" | "hermes-bot-new" | "hermes-bot-model" | "winsec-allow" | "winsec-sac-off" | "project-new" | "project-remove" | "project-restore" | "project-purge" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "voice-setup" | "llamacpp-install" | "llamacpp-model" | "llamacpp-on" | "llamacpp-off" | "llamacpp-test" | "llamacpp-hermes" | "pi-install";
+export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update", "hermes-bot-new", "hermes-bot-model", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "model-warm", "light-on", "light-off", "voice-setup", "llamacpp-install", "llamacpp-model", "llamacpp-on", "llamacpp-off", "llamacpp-test", "llamacpp-hermes", "pi-install"];
 /** Setup changes that can take minutes (they wait for a CLI, or for someone to answer Windows' prompt there). */
-export const SLOW_SETUP_ACTIONS: SetupAction[] = ["hermes-update", "hermes-bot-new", "hermes-bot-model", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "voice-setup", "llamacpp-install", "llamacpp-model", "llamacpp-on", "llamacpp-test", "llamacpp-hermes"];
+export const SLOW_SETUP_ACTIONS: SetupAction[] = ["hermes-update", "hermes-bot-new", "hermes-bot-model", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "voice-setup", "llamacpp-install", "llamacpp-model", "llamacpp-on", "llamacpp-test", "llamacpp-hermes", "pi-install"];
 /** The project actions: done by their job in lib/sessionActions.ts with lib/projectFolders.ts, never by applySetupAction. */
 export const PROJECT_ACTIONS: SetupAction[] = ["project-new", "project-remove", "project-restore", "project-purge"];
 
@@ -433,6 +436,14 @@ export async function applySetupAction(action: SetupAction, target: string): Pro
       reply = action === "llamacpp-install" ? await l.installLlamaCpp(label) : action === "llamacpp-test" ? await l.testQwen(label) : action === "llamacpp-hermes" ? await l.hermesQwenBot(label) : await l.setRouter(action === "llamacpp-on", label);
     }
     void publishSetup(true).catch(() => {});
+    return reply;
+  }
+  if (action === "pi-install") {
+    // rule 180: Pi from npm's official package for this user; the request names "pi" and nothing else
+    if (target !== "pi") throw new Error("bad setup change");
+    const label = (await readConfig().catch(() => null))?.label || os.hostname();
+    const reply = await (await import("./piAgent")).installPi(label);
+    void cliVersions(true).then(() => publishSetup(true)).catch(() => {});
     return reply;
   }
   if (action === "hermes-bot-new") {

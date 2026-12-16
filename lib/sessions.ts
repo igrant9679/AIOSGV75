@@ -809,6 +809,31 @@ export async function sessionsSnapshot(): Promise<SessionsSnapshot> {
     sessions.push({ ...base, ...named, hidden: names.sessions[key]?.hidden || undefined, host, status: "ended" });
   }
 
+  // Pi: one row per session in Daedalus's own Pi folder (lib/piAgent.ts). Its messages are in the file.
+  for (const a of (await import("./piAgent")).piSessions()) {
+    const key = `pi:${a.id}`;
+    const firstPrompt = cleanPrompt(a.firstPrompt) || undefined;
+    const base: CachedEntry["summary"] = {
+      key,
+      id: a.id,
+      tool: "pi",
+      title: "",
+      cwd: a.cwd,
+      project: "",
+      startedAt: a.startedAt,
+      updatedAt: a.updatedAt,
+      userTurns: a.userTurns,
+      tokensIn: 0,
+      tokensOut: 0,
+      tokensCached: 0,
+      origin: "pi_cli",
+      firstPrompt,
+      aiTitle: a.title || undefined,
+    };
+    const named = resolveNames(base, { override: names.sessions[key], job: jobTitle(firstPrompt, a.startedAt, jobs) });
+    sessions.push({ ...base, ...named, hidden: names.sessions[key]?.hidden || undefined, host, status: "ended" });
+  }
+
   // Hermes: one row per session from its own store. No indexing stubs — the query is the index.
   for (const h of hermesSessions()) {
     const key = `hermes:${h.id}`;
@@ -1132,6 +1157,31 @@ async function buildMeters(cache: CacheFile, foundTools: Set<SessionTool>): Prom
       tokens7d: 0,
       status: ready ? "unknown" : "not_set_up",
       note: ready ? `Paid from your Abacus plan's monthly credits: ${abacusCredits(24 * 3600e3)} used by sessions on this machine today, ${abacusCredits(7 * 24 * 3600e3)} in 7 days.` : "Installed, but not signed in: run `abacusai auth login`.",
+    });
+  }
+
+  // Pi (session tool "pi", lib/piAgent.ts, rule 180): set up = Pi is installed for this user AND llama.cpp serves
+  // Qwen 4 here. Always sent, so its absence means an older version that doesn't know Pi (rule 25).
+  {
+    const { piCli, piSessions } = await import("./piAgent");
+    const { servedQwen } = await import("./localModel");
+    const installed = !!piCli();
+    const qwen = installed ? await servedQwen().catch(() => null) : null;
+    const t = Date.now();
+    const rows = installed ? piSessions() : [];
+    meters.push({
+      id: "pi",
+      tool: "pi",
+      label: "Pi (Qwen 4)",
+      plan: qwen ? "free, on this machine" : undefined,
+      tokens5h: 0,
+      tokens7d: 0,
+      status: installed && qwen ? "unknown" : "not_set_up",
+      note: !installed
+        ? "Pi isn't installed on this machine (Fleet → Setup → + Install Pi)."
+        : !qwen
+          ? "Pi is installed, but llama.cpp doesn't serve Qwen 4 on this machine (Fleet → Setup → llama.cpp)."
+          : `Pi on this machine's Qwen 4, free. ${rows.filter((r) => t - r.updatedAt < 7 * 24 * 3600e3).length} Pi sessions in 7 days.`,
     });
   }
 

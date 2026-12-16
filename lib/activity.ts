@@ -22,7 +22,7 @@ import type { AcpAgentInfo } from "./acpPresets";
  * instead of failing the whole page.
  */
 
-export type ActivitySource = "claude" | "codex" | "hermes" | "abacus" | "acp" | "glm" | "chat" | "mission" | "orchestration" | "memory";
+export type ActivitySource = "claude" | "codex" | "hermes" | "abacus" | "acp" | "glm" | "pi" | "chat" | "mission" | "orchestration" | "memory";
 export type ActivityStatus = "running" | "waiting" | "idle" | "done" | "error";
 
 export interface ActivityItem {

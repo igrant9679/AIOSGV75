@@ -660,6 +660,18 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
           if (g.status === "not_set_up") throw new Error(`${labelOf(host)} has no GLM Coding Plan key. Add it in Settings on that machine.`);
         }
       }
+      if (tool === "pi") {
+        // Pi runs on the TARGET's own Qwen 4 (rule 180); an older version would not know the tool: only a machine whose
+        // summary has a "pi" meter qualifies, and "not set up" there means no Pi or no Qwen 4
+        if (host === me()) {
+          if (!(await import("./piAgent")).piCli()) throw new Error(`Pi isn't installed on ${myLabel} (Fleet → Setup → + Install Pi).`);
+          if (!(await servedQwen())) throw new Error(`llama.cpp doesn't serve Qwen 4 on ${myLabel} (Fleet → Setup → llama.cpp).`);
+        } else {
+          const p = remote.find((r) => r.host === host)?.subscriptions?.find((m) => m.tool === "pi");
+          if (!p) throw new Error(`${labelOf(host)} runs an older version that doesn't know Pi. Update it first (Fleet → Versions).`);
+          if (p.status === "not_set_up") throw new Error(`${labelOf(host)}: ${p.note ?? "Pi isn't set up there."}`);
+        }
+      }
       if (input.bot && input.bot !== "default") {
         if (tool !== "hermes") throw new Error("A Bot is a Hermes profile: pick Hermes as the tool.");
         if (host === me()) {
@@ -1101,6 +1113,7 @@ async function acceptRequestInner(r: SessionJob, via: "lan" | "vault", content?:
         Object.assign(job, { agent: a.id, agentLabel: a.label });
       }
       if (job.tool === "glm" && !(await (await import("./glm")).glmKey())) throw new Error(`${myLabel} has no GLM Coding Plan key (Settings there).`);
+      if (job.tool === "pi" && !(await import("./piAgent")).piCli()) throw new Error(`Pi isn't installed on ${myLabel}.`);
       if (r.bot && r.bot !== "default") {
         // by name only: the Bot's model, persona and sign-ins are this machine's own profile
         if (job.tool !== "hermes") throw new Error("A Bot is a Hermes profile: the request must be for Hermes.");
@@ -1643,6 +1656,39 @@ async function runToolInner(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Pa
     return done({ status: "done", reply, resultKey: sid ? `hermes:${sid}` : job.key });
   }
 
+  if (job.tool === "pi") {
+    // Pi (rule 180) on this machine's Qwen 4: `pi -p`, the prompt on stdin, Daedalus's own Pi folder (models.json
+    // only: no extensions, skills, prompt templates, themes, MCP or project-local files are loaded), a session id
+    // chosen here so the result is known without parsing Pi's output. What it may do is the tools it is given.
+    const pi = await import("./piAgent");
+    const { piTools, PI_PROVIDER, PI_SESSION_RE } = await import("./piRules");
+    const cli = pi.piCli();
+    if (!cli) return done({ status: "error", error: `Pi isn't installed on ${job.hostLabel} (Fleet → Setup → + Install Pi).` });
+    const models = await pi.writePiModels();
+    const lm = await servedQwen();
+    if (!models || !lm) return done({ status: "error", error: `llama.cpp doesn't serve Qwen 4 on ${job.hostLabel} (Fleet → Setup → llama.cpp).` });
+    // loading Qwen 4 is a big step in memory: only where it fits (rule 42)
+    const fit = await localModelFits(lm);
+    if (!fit.ok) return done({ status: "error", error: `${job.hostLabel}: ${fit.why}.` });
+    const sid = job.mode === "reply" ? job.sessionId : crypto.randomUUID();
+    if (!sid || !PI_SESSION_RE.test(sid)) return done({ status: "error", error: "That isn't a Pi session." });
+    const tools = piTools({ access: job.access, permit: job.permit, commandsAllowed: readLimits().commands, windows: process.platform === "win32" });
+    const args = [cli, "-p", "--provider", PI_PROVIDER, "--model", models.modelId, "--session-id", sid, "-t", tools.join(","), "-nc", "-ne", "-ns", "-np", "--no-themes", "--no-mcp", "-na", "--offline"];
+    if (job.mode === "new") args.push("--name", job.prompt.replace(/\s+/g, " ").trim().slice(0, 80));
+    const r = await runCli(process.execPath, args, cwd, job.prompt, setPid, undefined, { MC_JOB_ID: job.id, PI_CODING_AGENT_DIR: pi.PI_AGENT_DIR, PI_OFFLINE: "1" }, false);
+    const cur = (await listJobs()).find((x) => x.id === job.id);
+    if (cur && !isActive(cur)) return {};
+    const file = pi.piSessionFile(sid);
+    const parsed = file ? pi.readPiSession(file) : null;
+    const reply = (parsed?.lastReply ?? "").trim() || r.out.trim();
+    const resultKey = file ? `pi:${sid}` : job.key;
+    if (r.timedOut) return done({ status: "error", error: stoppedMsg(), reply, resultKey });
+    const fail = parsed?.lastError || (r.code !== 0 ? (r.err.replace(/^Warning: No project session found[^\n]*\n?/m, "").trim() || `pi exited with code ${r.code}`) : "");
+    if (fail) return done({ status: "error", error: `Pi: ${fail}`.slice(0, 800), reply: reply || undefined, resultKey });
+    if (!reply) return done({ status: "error", error: "Pi finished without writing a reply.", resultKey });
+    return done({ status: "done", reply, resultKey, dispatch: job.dispatch ? `${job.dispatch} · ${lm.model}` : lm.model });
+  }
+
   if (job.tool === "abacus") {
     // `abacusai -p --output-format json`: the prompt on stdin, one JSON result line on stdout. What it may
     // do is its permission mode: "plan" reads and answers without changing anything; "auto" lets it work.
@@ -2128,7 +2174,7 @@ export async function sessionJobsTick(minAgeMs = 10_000): Promise<void> {
         // for fifteen minutes after a crash). Stop it now instead of waiting out the 20-minute limit.
         const orphan = j.serverPid !== undefined && j.serverPid !== process.pid;
         // a model download (rule 93) takes as long as the line takes; it says how far it has got
-        const limit = j.mode === "setup" && (j.setupAction === "model-add" || j.setupAction === "ollama-update" || j.setupAction === "llamacpp-model") ? 8 * 60 * 60_000 : j.mode === "setup" && (j.setupAction === "model-test" || j.setupAction === "llamacpp-test" || j.setupAction === "llamacpp-install" || j.setupAction === "llamacpp-hermes") ? 30 * 60_000 : runTimeoutMs() + 5 * 60_000;
+        const limit = j.mode === "setup" && (j.setupAction === "model-add" || j.setupAction === "ollama-update" || j.setupAction === "llamacpp-model") ? 8 * 60 * 60_000 : j.mode === "setup" && (j.setupAction === "model-test" || j.setupAction === "llamacpp-test" || j.setupAction === "llamacpp-install" || j.setupAction === "llamacpp-hermes" || j.setupAction === "pi-install") ? 30 * 60_000 : runTimeoutMs() + 5 * 60_000;
         if (orphan || Date.now() - (j.startedAt ?? j.createdAt) > limit) {
           if (orphan && j.pid && j.mode !== "check") orphans.push({ pid: j.pid, tool: j.tool, startedAt: j.startedAt ?? j.createdAt });
           Object.assign(j, { status: "error", error: `Interrupted (${productName()} restarted while it ran${orphan ? "; its process was stopped" : ""}).`, finishedAt: Date.now(), pid: undefined });

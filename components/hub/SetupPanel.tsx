@@ -68,7 +68,7 @@ interface SetupView {
 }
 
 type Pending =
-  | { kind: "change"; host: string; label: string; change: "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "voice-setup" | "llamacpp-install" | "llamacpp-model" | "llamacpp-on" | "llamacpp-off" | "llamacpp-test" | "llamacpp-hermes"; target: string; what: string; warm?: string | null }
+  | { kind: "change"; host: string; label: string; change: "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "voice-setup" | "llamacpp-install" | "llamacpp-model" | "llamacpp-on" | "llamacpp-off" | "llamacpp-test" | "llamacpp-hermes" | "pi-install"; target: string; what: string; warm?: string | null }
   | { kind: "copy"; from: string; fromLabel: string; to: string; label: string; name: string; replace: boolean; what: string };
 
 const short = (id: string) => id.split("@")[0];
@@ -215,6 +215,8 @@ export default function SetupPanel() {
                     ? "It asks the model one short question with one tool on offer, the way an agent would, and reports how long it took (loading the model included, which can take a few minutes), its speed, and whether it made the tool call. Hermes and Pi need that."
                   : pending.kind === "change" && pending.change === "llamacpp-hermes"
                     ? "Hermes's own CLI makes (or sets) a Bot named qwen there whose model is this machine's Qwen 4 on llama.cpp: no account, no key, nothing leaves the machine. Your other Hermes Bots and Hermes's own settings are untouched. Afterwards pick \"Hermes · qwen\" wherever you choose a tool."
+                  : pending.kind === "change" && pending.change === "pi-install"
+                    ? "npm installs Pi there from its official package (@earendil-works/pi-coding-agent, about 25 MB with its parts), for this user only, no administrator prompt. Pi is a small coding agent: it reads, edits and runs commands in a project folder, using this machine's Qwen 4 through llama.cpp. Nothing else changes."
                   : pending.kind === "change" && pending.change === "llamacpp-off"
                     ? "llama.cpp's server stops there and stays off when Daedalus starts; the model stays downloaded. Hermes or Pi set to use it there will get no answer until it is on again."
                   : pending.kind === "change" && pending.change === "llamacpp-on"
@@ -252,6 +254,8 @@ export default function SetupPanel() {
                   ? "Download"
                   : pending.change === "llamacpp-hermes"
                   ? "Set it up"
+                  : pending.change === "pi-install"
+                  ? "Install"
                   : pending.change === "winsec-sac-off"
                   ? "Switch it off for good"
                   : pending.change === "winsec-allow"
@@ -530,6 +534,11 @@ export default function SetupPanel() {
                         >
                           Qwen 4 {quantOf(l.ref)}
                           {l.status === "loaded" ? " · loaded" : l.status === "sleeping" ? " · asleep" : ""}
+                        </Chip>
+                      )}
+                      {l?.ref && canChange && !busy && (
+                        <Chip onClick={() => ask(m, "pi-install", "pi", m.clis?.find((c) => c.name === "Pi")?.version ? "Update Pi" : "Install Pi")} title="Pi, a small coding agent that works on this machine's Qwen 4 (npm's official package)">
+                          {m.clis?.find((c) => c.name === "Pi")?.version ? `Pi ${m.clis.find((c) => c.name === "Pi")!.version} ↻` : "+ Install Pi"}
                         </Chip>
                       )}
                       {l?.ref && canChange && !busy && m.clis?.some((c) => c.name === "Hermes" && c.version) && (

@@ -14,7 +14,7 @@
  * execute() in lib/sessionActions.ts that runs it. Nothing else should need to
  * know the tool exists.
  */
-export type SessionTool = "claude" | "codex" | "hermes" | "abacus" | "acp" | "glm";
+export type SessionTool = "claude" | "codex" | "hermes" | "abacus" | "acp" | "glm" | "pi";
 
 export interface SessionToolInfo {
   id: SessionTool;
@@ -94,6 +94,19 @@ export const SESSION_TOOLS: Record<SessionTool, SessionToolInfo> = {
     // continuing it in a terminal needs Z.ai's settings, which a plain `claude --resume` would not have
     resume: () => "",
     cli: "claude",
+    canFork: false,
+    canMove: false,
+    hasLiveStatus: false,
+  },
+  // Pi (lib/piAgent.ts, rule 180): a lean coding agent run on this machine's own Qwen 4 through llama.cpp. Free.
+  // Its sessions live in Daedalus's own Pi folder (data/pi-agent), so a plain `pi` in a terminal wouldn't find them.
+  pi: {
+    id: "pi",
+    label: "Pi (Qwen 4)",
+    short: "Pi",
+    runsOn: "this machine's Qwen 4 (free)",
+    resume: () => "",
+    cli: "pi",
     canFork: false,
     canMove: false,
     hasLiveStatus: false,

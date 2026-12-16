@@ -263,7 +263,7 @@ export default function HubSection() {
     void followJob(job.id, !chosen ? { q, tried: [...tried, pick.host], label: pick.label, hid } : undefined, pick.label);
   };
   again.current = (q, tried, hid) => startAgent(q, tried, undefined, hid);
-  const toolName = () => (tool === "claude" ? "Claude Code" : tool === "glm" ? "GLM (Claude Code)" : tool === "abacus" ? "Abacus AI" : tool === "hermes" ? (bot !== "default" ? `Hermes · ${allBots.find((b) => b.name === bot)?.title || bot}` : "Hermes") : tool === "codex" ? "Codex" : tool);
+  const toolName = () => (tool === "claude" ? "Claude Code" : tool === "glm" ? "GLM (Claude Code)" : tool === "abacus" ? "Abacus AI" : tool === "pi" ? "Pi (Qwen 4)" : tool === "hermes" ? (bot !== "default" ? `Hermes · ${allBots.find((b) => b.name === bot)?.title || bot}` : "Hermes") : tool === "codex" ? "Codex" : tool);
 
   // one request, several machines: a session on each, followed together (rule 73)
   const followGroup = useCallback(async (gid: string) => {
@@ -554,7 +554,7 @@ export default function HubSection() {
           {route === "chat" && <Seg label="Engine" value={engine} options={chatEngines} onPick={setEngine} />}
           {route === "agent" && (
             <>
-              <Seg label="Tool" value={tool} options={[{ v: "claude", l: "Claude Code" }, { v: "codex", l: "Codex" }, { v: "hermes", l: "Hermes" }, { v: "abacus", l: "Abacus AI" }, { v: "glm", l: "GLM" }]} onPick={setTool} />
+              <Seg label="Tool" value={tool} options={[{ v: "claude", l: "Claude Code" }, { v: "codex", l: "Codex" }, { v: "hermes", l: "Hermes" }, { v: "abacus", l: "Abacus AI" }, { v: "glm", l: "GLM" }, { v: "pi", l: "Pi (Qwen 4)" }]} onPick={setTool} />
               {tool === "hermes" && (
                 <span className="flex items-center gap-2">
                   <span className="text-[12px] text-ink-faint">Bot</span>
