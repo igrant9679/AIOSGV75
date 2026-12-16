@@ -83,6 +83,37 @@ export function inQuiet(now: Date, from: string, to: string): boolean {
   return a === b ? false : a < b ? m >= a && m < b : m >= a || m < b;
 }
 
+/** This machine's local date, YYYY-MM-DD: the digest's day is the owner's day, not UTC's (rule 176). */
+export function localDay(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+/**
+ * Rule 176: the day a state file written before the fix sent its digest. It kept the UTC date, which made the
+ * "morning" digest go out at 19:00 Eastern (00:00 UTC) every day; such a send belongs to the local day of
+ * that UTC midnight, so the next morning's digest is neither skipped nor sent twice.
+ */
+export function migratedDay(utcDay: string | undefined): string | undefined {
+  if (!utcDay || !/^\d{4}-\d{2}-\d{2}$/.test(utcDay)) return undefined;
+  const t = Date.parse(`${utcDay}T00:00:00Z`);
+  return Number.isFinite(t) ? localDay(new Date(t)) : undefined;
+}
+/** Rule 176: a digest Telegram refused is tried again after this long, at most DIGEST_TRIES times a day. */
+export const DIGEST_RETRY_MS = 30 * 60_000;
+export const DIGEST_TRIES = 4;
+export interface DigestTries { day: string; n: number; at: number }
+/**
+ * Is the morning digest due now? Not twice a day, not in quiet hours, not before its time, never from a
+ * snapshot that read no machines ("0 of 0 up" means this machine couldn't read the group: SabineDELL7740
+ * tried 104 times on 15 Dec), and after a refusal only every DIGEST_RETRY_MS, DIGEST_TRIES times a day.
+ */
+export function digestDue(o: { now: Date; lastDigest?: string; digestAt: string; quiet: boolean; machines: number; tries?: DigestTries }): boolean {
+  const today = localDay(o.now);
+  if (o.lastDigest === today || o.quiet || o.machines < 1) return false;
+  if (o.now.getHours() * 60 + o.now.getMinutes() < mins(o.digestAt)) return false;
+  const t = o.tries?.day === today ? o.tries : null;
+  return !(t && (t.n >= DIGEST_TRIES || o.now.getTime() - t.at < DIGEST_RETRY_MS));
+}
+
 export interface TalosEvent { key: string; text: string }
 /** The events a snapshot holds (each with a stable key, so it is sent once). */
 export function eventsFrom(snap: Any, s: TalosSettings, now = Date.now()): TalosEvent[] {
@@ -137,19 +168,22 @@ export function digestText(snap: Any, agents: string[] = []): string {
 
 // ─── the tick (master only, scheduler instance) ───
 
-interface NotifyState { seeded: boolean; seen: Record<string, number>; held: string[]; lastDigest?: string }
+interface NotifyState { seeded: boolean; seen: Record<string, number>; held: string[]; lastDigest?: string; localDays?: boolean; digestTries?: DigestTries }
 async function readState(): Promise<NotifyState> {
   try {
     const j = JSON.parse(await fsp.readFile(STATE, "utf8"));
-    return { seeded: !!j.seeded, seen: j.seen ?? {}, held: Array.isArray(j.held) ? j.held : [], lastDigest: j.lastDigest };
+    const tries = j.digestTries && typeof j.digestTries.day === "string" ? { day: j.digestTries.day, n: Number(j.digestTries.n) || 0, at: Number(j.digestTries.at) || 0 } : undefined;
+    // rule 176: a state written before local days kept a UTC date; read it as the local day it stood for
+    return { seeded: !!j.seeded, seen: j.seen ?? {}, held: Array.isArray(j.held) ? j.held : [], lastDigest: j.localDays ? j.lastDigest : migratedDay(j.lastDigest), localDays: true, digestTries: tries };
   } catch {
-    return { seeded: false, seen: {}, held: [] };
+    return { seeded: false, seen: {}, held: [], localDays: true };
   }
 }
 async function writeState(s: NotifyState) {
   const cut = Date.now() - 14 * 24 * 3600e3;
   s.seen = Object.fromEntries(Object.entries(s.seen).filter(([, t]) => t > cut));
   s.held = s.held.slice(-40);
+  s.localDays = true; // rule 176: lastDigest is a LOCAL day from now on
   await fsp.mkdir(DATA, { recursive: true });
   await fsp.writeFile(STATE, JSON.stringify(s), "utf8");
 }
@@ -161,9 +195,11 @@ export async function talosNotifyTick(): Promise<void> {
   busy = true;
   lastRun = Date.now();
   try {
-    const { clusterStatus } = await import("./cluster");
-    const st: Any = await clusterStatus().catch(() => null);
-    if (!st?.masterIsSelf && st?.config?.enabled) return; // the master sends (it holds the bot token)
+    // the master sends (it holds the bot token). Rule 176: the same test as every other master duty, and a
+    // machine that can't tell is not the master: a failed read here let a workstation send all afternoon.
+    const { isMasterNow, readConfig } = await import("./cluster");
+    if (!(await isMasterNow().catch(() => false))) return;
+    const grouped = (await readConfig()).enabled; // a lone machine's snapshot lists no machines, by design
     const settings = await readTalosSettings();
     if (!settings.notify && !settings.digest) return;
     const { buildSnapshot } = await import("./fleetSnapshot");
@@ -182,13 +218,18 @@ export async function talosNotifyTick(): Promise<void> {
       }
     }
     state.seeded = true;
-    const today = now.toISOString().slice(0, 10);
-    if (settings.digest && state.lastDigest !== today && now.getHours() * 60 + now.getMinutes() >= mins(settings.digestAt) && !quiet) {
+    const today = localDay(now);
+    if (settings.digest && digestDue({ now, lastDigest: state.lastDigest, digestAt: settings.digestAt, quiet, machines: grouped ? (snap.machines ?? []).length : 1, tries: state.digestTries })) {
       const held = state.held.length ? `\n\nWhile it was quiet:\n${state.held.slice(-10).join("\n")}${state.held.length > 10 ? `\n…and ${state.held.length - 10} more` : ""}` : "";
       const agents = (await import("./agentWaiting").then((m) => m.agentDayView()).catch(() => null))?.lines ?? [];
       if (await sendTelegram(digestText(snap, agents) + held)) {
         state.lastDigest = today;
         state.held = [];
+        state.digestTries = undefined;
+      } else {
+        const n = state.digestTries?.day === today ? state.digestTries.n + 1 : 1;
+        state.digestTries = { day: today, n, at: Date.now() };
+        if (n >= DIGEST_TRIES) console.warn(`[talos] Telegram refused the morning digest ${n} times today; it is tried again tomorrow`);
       }
     } else if (!quiet && state.held.length && settings.notify && state.lastDigest === today) {
       await sendTelegram(`While it was quiet:\n${state.held.slice(-10).join("\n")}`);

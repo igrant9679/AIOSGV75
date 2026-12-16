@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "15 December 2026",
-  version: "4.91",
+  version: "4.92",
 };
 
 const SUMMARY = [
@@ -48,8 +48,17 @@ const SUMMARY = [
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
   {
+    title: "The morning digest comes in the morning again (15 Dec)",
+    intro: "Checking today's notifications turned up three faults in how the Telegram morning digest is sent. Fixed on the branch and tested; it goes out with the next release.",
+    items: [
+      { name: "08:00, not 19:00", date: "15 Dec", what: "For at least a week the \"morning\" digest reached you at about 7 pm (9, 11, 12, 13, 14 and 15 Dec). The code kept the day in UTC time but compared the time of day in your local time, and 7 pm Eastern is already the next day in UTC, so at 8 am it always found the digest \"already sent today\". It now uses the master's own date. Tomorrow's digest is neither skipped nor sent twice." },
+      { name: "Only the master sends it", date: "15 Dec", what: "On 15 Dec SabineDELL7740, which is only a workstation, tried to send the digest 104 times between 12:13 and 15:39, every 2 minutes, each saying \"Machines: 0 of 0 up\" and each refused (the Telegram bot is on Legion7). When a machine couldn't read its own group settings it acted as if it were alone. Now it sends only when it is certainly the master; any doubt means no. Scheduled agent runs had the same weakness and are fixed the same way." },
+      { name: "A refused digest is not retried every 2 minutes", date: "15 Dec", what: "If Telegram refuses it, the digest is tried again after 30 minutes, at most four times that day, then the next day. A digest that read no machines at all is never sent." },
+    ],
+  },
+  {
     title: "How the model picker's choices turn out (15 Dec)",
-    intro: "You asked for a go / no-go on letting a Hermes Bot (neon) pick the worker and model for each task. Until now nothing kept score, so there was nothing to decide on. Built on the branch and tested; it goes out with the next release.",
+    intro: "You asked for a go / no-go on letting a Hermes Bot (neon) pick the worker and model for each task. Until now nothing kept score, so there was nothing to decide on. Released on 15 Dec (16ae063) at your word.",
     items: [
       { name: "Every pick is judged by its first try", date: "15 Dec", what: "For project runs and Work's Smart assign, each pick is now marked as finished on the first try, passed on to another worker, failed, changed by you before it ran, or not used. Runs already kept every attempt, so the past runs count too; Work tasks are counted from now on." },
       { name: "One table on the Runs page", date: "15 Dec", what: "**How the picks turned out** shows, for each choice (for example Hermes · neon on Gemini 4 Neon, or Claude Sonnet), how many of its picks finished first time, how many were passed on or failed, and how long they took, over 30 days, 90 days or all time, with the latest picks listed below it. Tasks sent by your own rules aren't counted, because the picker didn't choose them." },
@@ -58,7 +67,7 @@ const SECTIONS = [
   },
   {
     title: "New-product plans from the community (15 Dec)",
-    intro: "You asked that a MeYouSocial request none of the four apps covers becomes a product development plan for you to approve. Part of it was built on 14 Dec, but no plan could ever have been made. Fixed and finished on the branch; it goes out with the next release.",
+    intro: "You asked that a MeYouSocial request none of the four apps covers becomes a product development plan for you to approve. Part of it was built on 14 Dec, but no plan could ever have been made. Fixed and finished; released on 15 Dec (16ae063) at your word.",
     items: [
       { name: "Plans no longer wait for the AI team account", date: "15 Dec", what: "Plans were written only while Daedalus was allowed to post on the site, which needs the AI team account you haven't made yet. A plan is a proposal for you, not a post, so it is now written whether posting is on or off (at most three a day, and never while the fleet is paused)." },
       { name: "Queue requests get plans too", date: "15 Dec", what: "Before, only forum posts could become a plan. Now a problem posted in the Request Queue that really needs a different product altogether (not a change to the app it was filed under) gets one too. Bug reports never do." },
@@ -68,7 +77,7 @@ const SECTIONS = [
   },
   {
     title: "Self-healing, and an honest count of Hermes (15 Dec)",
-    intro: "You chose self-healing as the next feature: the fleet should fix OneDrive problems, stuck work and out-of-date machines by itself, and only tell you what it couldn't fix. Built on the branch and tested; it goes out with the next release.",
+    intro: "You chose self-healing as the next feature: the fleet should fix OneDrive problems, stuck work and out-of-date machines by itself, and only tell you what it couldn't fix. Released on 15 Dec (16ae063) at your word.",
     items: [
       { name: "OneDrive is restarted where it has stopped", date: "15 Dec", what: "When a machine answers on the network but its updates stop arriving through the vault for 20 minutes, the master restarts OneDrive on it (the way Microsoft recommends: close it, then start it again) and checks half an hour later whether it caught up. At most every 2 hours and 3 times a day per machine." },
       { name: "Machines left behind catch up", date: "15 Dec", what: "A machine still on an older version than the master is asked to update, once per version, but only after the master has run the new version for two hours without trouble, so a release still reaches Legion7 first and goes no further if it broke there. A new release still goes out only when you (or the daily release) send it." },
@@ -552,6 +561,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Self-test: Idris-2's shared memory", status: "optional", why: "The daily self-test failed its shared-memory part on 14 and 15 Dec for one reason: the test note hadn't reached Idris-2 after 20 minutes, which means its OneDrive was behind (the rest of the test passed). From now on the master restarts OneDrive there by itself when it stalls (self-healing, released 15 Dec).", how: "Nothing unless it keeps failing. If it does, look at OneDrive on Idris-2: signed in, not paused, and not stuck on a large upload." },
   { item: "Model picker: go or no-go", status: "optional", why: "The Runs page now shows how the picker's choices turned out. A few weeks of runs and Work tasks give a fair figure.", how: "Look at How the picks turned out on the Runs page in a couple of weeks, then tell the Daedalus session to keep neon as the picker or go back to the usual rules." },
   { item: "MeYouSocial: who may approve new-product plans", status: "to do", why: "A request no app covers now becomes a plan on the Board and in LevelUp. Today only you can approve one.", how: "Tell the Daedalus session: you only, or stewards too." },
   { item: "MeYouSocial: set up the AI team account (plugin 0.9.0 is installed)", status: "to do", why: "Community Queue 0.9.0 was installed on meyousocial.com on 14 Dec and is active (the public feed now carries ai_account, empty until you choose the account). Daedalus can post in the forums and the queue only as an account you make, through the plugin's new version. Its password is yours to make and type.", how: "1) Done 14 Dec: Community Queue 0.9.0 installed. 2) Make a user for the AI team (for example \"Daedalus (AI team)\"), give it the Steward role, and in Community Queue → Settings choose it as the AI team account. 3) In that user's profile make an Application Password named Daedalus. 4) On Legion7's own screen, Daedalus → Community → Posting as the AI team: type the user name and that Application Password, press Check with the site, then switch Post by itself on. Never paste the password into a chat." },
@@ -620,6 +630,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "15 Dec 2026", change: "4.92: the morning digest goes out at its time on the local clock (it had come at 19:00), only from the master, and a refused one is retried every 30 minutes, four times at most; scheduled agent runs use the same master test (rule 176). Today's three sections marked released (16ae063)." },
   { date: "15 Dec 2026", change: "4.91: each pick by the model picker (runs and Work's Smart assign) is judged by its first attempt, shown on the Runs page; Archived Work on every machine (rule 175)." },
   { date: "15 Dec 2026", change: "4.90: new-product plans are written for queue problems as well as forum requests, without waiting for the AI team account, and listed in LevelUp; only the owner approves (rule 174)." },
   { date: "15 Dec 2026", change: "4.89: self-healing: OneDrive restarts, catch-up updates and a fix before the self-test tells you (rule 173); the ops figures count session jobs and the last failure (rule 172)." },

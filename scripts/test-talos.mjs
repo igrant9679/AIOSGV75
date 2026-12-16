@@ -106,4 +106,38 @@ t("schedules: only real problems are listed in the digest", () => {
   assert.doesNotMatch(d, /Vault Librarian|Ops Tuner/);
 });
 
+t("rule 176: the morning digest is due on the LOCAL day, once, after its time", () => {
+  const at = (h, m = 0, day = 16) => new Date(2026, 11, day, h, m);
+  const base = { digestAt: "08:00", quiet: false, machines: 5 };
+  assert.equal(N.localDay(at(19, 30, 15)), "2026-12-15"); // 19:30 local is the 15th, whatever UTC says
+  assert.equal(N.digestDue({ ...base, now: at(7, 59) }), false);
+  assert.equal(N.digestDue({ ...base, now: at(8, 0) }), true);
+  assert.equal(N.digestDue({ ...base, now: at(8, 0), lastDigest: "2026-12-16" }), false);
+  assert.equal(N.digestDue({ ...base, now: at(19, 1, 15), lastDigest: "2026-12-15" }), false); // no second one in the evening
+  assert.equal(N.digestDue({ ...base, now: at(9, 0), quiet: true }), false);
+});
+
+t("rule 176: a digest from a snapshot that read no machines is never sent", () => {
+  assert.equal(N.digestDue({ now: new Date(2026, 11, 16, 9), digestAt: "08:00", quiet: false, machines: 0 }), false);
+});
+
+t("rule 176: a refused digest waits 30 minutes, and stops after 4 tries that day", () => {
+  const now = new Date(2026, 11, 16, 12, 0);
+  const o = { now, digestAt: "08:00", quiet: false, machines: 5 };
+  const day = "2026-12-16";
+  assert.equal(N.digestDue({ ...o, tries: { day, n: 1, at: now.getTime() - 10 * 60_000 } }), false);
+  assert.equal(N.digestDue({ ...o, tries: { day, n: 1, at: now.getTime() - 31 * 60_000 } }), true);
+  assert.equal(N.digestDue({ ...o, tries: { day, n: N.DIGEST_TRIES, at: now.getTime() - 5 * 3600e3 } }), false);
+  assert.equal(N.digestDue({ ...o, tries: { day: "2026-12-15", n: 9, at: 0 } }), true); // yesterday's refusals don't count
+});
+
+t("rule 176: an old UTC-dated state stands for the local day of that UTC midnight", () => {
+  const want = N.localDay(new Date(Date.parse("2026-12-16T00:00:00Z")));
+  assert.equal(N.migratedDay("2026-12-16"), want);
+  assert.equal(N.migratedDay(undefined), undefined);
+  assert.equal(N.migratedDay("nonsense"), undefined);
+  // the fleet is on Eastern time: the 7 pm send of the 15th is the 15th's digest, so the 16th's morning one still goes
+  if (new Date(2026, 11, 16).getTimezoneOffset() > 0) assert.equal(N.migratedDay("2026-12-16"), "2026-12-15");
+});
+
 console.log(`\n${n} tests passed`);

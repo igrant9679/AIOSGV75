@@ -170,9 +170,9 @@ export async function fleetAgentsTick(): Promise<void> {
       }
     }
     // scheduled runs: the master's duty
-    const { clusterStatus } = await import("./cluster");
-    const st: any = await clusterStatus().catch(() => null);
-    if (st?.config?.enabled && !st.masterIsSelf) return;
+    // rule 176: the same test as every other master duty; a machine that can't tell is not the master
+    const { isMasterNow } = await import("./cluster");
+    if (!(await isMasterNow().catch(() => false))) return;
     const { isPaused } = await import("./fleetPause");
     if (isPaused()) return;
     // rule 166: a slot is claimed before its run starts, so it must not be claimed while this machine's update builds

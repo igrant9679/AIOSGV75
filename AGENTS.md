@@ -2793,6 +2793,19 @@ pm: it works in Claude Code's
     and its average time. GET /api/runs returns `picks`; GET /api/work?picks=1 returns Work's (from the Work home: the
     peer GET /peer/work now passes ?picks=1 and ?archived=1 on, which also mends Archived on other machines). The runs
     page shows "How the picks turned out" (components/hub/PickTrack.tsx: 30 / 90 days / all, the table, the latest 12).
+176. **A master duty asks "am I the master?" one way, and a machine that can't tell is not the master.** The notify log
+    showed (2026-12-15) that the "morning" digest had gone out at 19:00 every day for a week, and that SabineDELL7740, a
+    workstation, tried to send it 104 times one afternoon ("Machines: 0 of 0 up", every 2 minutes, each refused).
+    Three faults in lib/talosNotify.ts: the day was the UTC date compared with a LOCAL time (19:00 Eastern is the next
+    UTC day, so the 08:00 check always found "already sent today"); its gate, `!st?.masterIsSelf && st?.config?.enabled`,
+    let a machine whose group settings or status couldn't be read send as if it were alone; and a refused send was
+    tried again at every tick. Now `isMasterNow()` decides (the same test as `clusterTick`: alone only when no
+    other machine holds the lease), a failed read is a no, the day is `localDay`, and `digestDue` (pure, in
+    scripts/test-talos.mjs) refuses a snapshot of a group that read no machines, waits DIGEST_RETRY_MS (30 min) after
+    a refusal and stops after DIGEST_TRIES (4) that day. A state file written before stays right: `migratedDay`
+    reads its UTC date as the local day of that UTC midnight, and every write marks `localDays`. The fleet agents'
+    scheduled runs had the same open gate (lib/fleetAgents.ts) and use `isMasterNow()` too. A new master duty must
+    gate on `isMasterNow()` or `clusterTick`'s answer, never on a status read that may come back empty.
 
 
 
