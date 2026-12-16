@@ -189,3 +189,21 @@ export function handBackText(r: Pick<HandBack, "added" | "edited" | "removed">, 
   const parts = [r.added.length && `added ${r.added.join(", ")}`, r.edited.length && `changed ${r.edited.join(", ")}`, r.removed.length && `deleted ${r.removed.join(", ")}`].filter(Boolean);
   return parts.length ? `Took back from ${from} the schedule changes made while it was in charge: ${parts.join("; ")}.` : `Nothing to take back from ${from}: no schedule was changed while it was in charge.`;
 }
+
+/**
+ * Rule 178: two machines that each hold the master lease in their OWN copy of lease.json (OneDrive stopped carrying
+ * it between them) both renew it forever, so the network has two masters (CommunityForce, 15 Dec 2026: WIN-AI3, the
+ * primary, and WIN-06, its backup). The web front hears every machine's heartbeat, so a master that hears ANOTHER
+ * master there steps down when that one outranks it: a primary over a backup, else the lower computer name. Exactly
+ * one of two masters yields, never both. Returns the master to yield to, or null.
+ */
+export function yieldMaster(me: { host: string; role: string }, heard: { host: string; role?: string; isMaster?: boolean }[]): string | null {
+  const rank = (r?: string) => (r === "primary" ? 0 : r === "backup" ? 1 : 2);
+  const mine = me.host.toLowerCase();
+  for (const h of heard) {
+    if (!h?.isMaster || !h.host || h.host.toLowerCase() === mine) continue;
+    const a = rank(h.role), b = rank(me.role);
+    if (a < b || (a === b && h.host.toLowerCase() < mine)) return h.host;
+  }
+  return null;
+}

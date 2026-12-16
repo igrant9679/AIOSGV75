@@ -12,6 +12,7 @@ import type { PowerInfo } from "./restartRules";
 import { sweepConflictCopies } from "./conflictCopies";
 import { readLoad, type MachineLoad } from "./machineLoad";
 import { renamedHosts, RENAMED_GAP_MS } from "./vaultSyncRules";
+import { yieldMaster } from "./masterWatchRules";
 
 /**
  * Cluster coordination across machines that share ONE vault (via OneDrive) but
@@ -426,6 +427,14 @@ async function elect(cfg: ClusterConfig): Promise<boolean> {
   const valid = lease !== null && lease.expiresAt > now;
 
   if (valid && lease!.holder === me) {
+    // rule 178: another master heard on the web front that outranks this one: this copy of the lease is a stale one
+    // (OneDrive stopped carrying lease.json between the two), so step down instead of renewing it for ever
+    const over = yieldMaster({ host: me, role: cfg.role }, [...frontHeard()].map(([h, v]) => ({ host: h, role: v.node.role, isMaster: v.node.isMaster })));
+    if (over) {
+      await writeLease({ ...lease!, expiresAt: now - 1 });
+      console.warn(`[cluster] ${over} is master too (heard on the web front) and outranks this machine: stepping down (rule 178)`);
+      return false;
+    }
     await writeLease({ holder: me, role: cfg.role, renewedAt: now, expiresAt: now + LEASE_TTL_MS, term: lease!.term });
     return true;
   }

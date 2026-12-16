@@ -2816,6 +2816,16 @@ pm: it works in Claude Code's
     read) and the agents page's hint. At server start a dashboard an earlier start left running is stopped
     (`stopHermesDashboard`, only a process on port 9119 whose command line is Hermes's own dashboard). Hermes itself
     stays installed; uninstalling it is the owner's. Set it in that machine's .env.local; it applies from the next start.
+178. **A master that hears a higher-ranked master on the web front steps down instead of renewing its own lease.**
+    The lease is a file in the vault, and each machine reads its OWN copy. When OneDrive stops carrying lease.json
+    between two machines, each copy can name its own machine, and each renews it every 30 s for ever: CommunityForce
+    had two masters for days (WIN-AI3, the primary, and WIN-06, its backup, both `isMaster`, 2026-12-15), so
+    master-only duties could run twice. Before the claim path already deferred to a master heard on the front (rule 67);
+    the RENEWAL path did not. `elect` (lib/cluster.ts) now asks `yieldMaster` (lib/masterWatchRules.ts, pure,
+    scripts/test-master-watch.mjs) first: another master heard on the front that outranks this one (a primary over a
+    backup, else the lower computer name, so of two exactly one yields) makes this machine write its lease as run out
+    and step down; the claim path then keeps it down while that master is heard. With the front silent, the file
+    decides as before.
 
 
 

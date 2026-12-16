@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 // lib/masterWatchRules.ts (rule 95). Run: node --experimental-strip-types scripts/test-master-watch.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { masterGap, isAnnouncer, gapText, backText, slotFile, mirrorPlan, NO_MASTER_ALERT_MS, scheduleHash, baseHashes, handBack, handBackText } = await import(pathToFileURL(path.join(here, "..", "lib", "masterWatchRules.ts")).href);
+const { masterGap, isAnnouncer, gapText, backText, slotFile, mirrorPlan, NO_MASTER_ALERT_MS, scheduleHash, baseHashes, handBack, handBackText, yieldMaster } = await import(pathToFileURL(path.join(here, "..", "lib", "masterWatchRules.ts")).href);
 const { cleanRemoteSchedules } = await import(pathToFileURL(path.join(here, "..", "lib", "scheduleRules.ts")).href);
 
 const now = Date.UTC(2026, 11, 6, 20, 0);
@@ -14,6 +14,17 @@ const nodes = [
   { host: "WINAI5", label: "LSI-CF1-WINAI5", online: true, role: "backup" },
 ];
 const base = { enabled: true, master: null, leaseHolder: "IdrisLegion7", leaseExpiresAt: now - 25 * 60_000, now, nodes };
+
+// rule 178: of two masters, exactly one steps down
+const ai3 = { host: "NUCBOX_M7_Ultra", role: "primary", isMaster: true }, w06 = { host: "WIN-06", role: "backup", isMaster: true };
+assert.equal(yieldMaster({ host: "WIN-06", role: "backup" }, [ai3, w06]), "NUCBOX_M7_Ultra", "a backup yields to a primary");
+assert.equal(yieldMaster({ host: "NUCBOX_M7_Ultra", role: "primary" }, [ai3, w06]), null, "the primary keeps it");
+assert.equal(yieldMaster({ host: "WIN-06", role: "backup" }, [{ ...ai3, isMaster: false }]), null, "no other master heard");
+assert.equal(yieldMaster({ host: "WIN-06", role: "backup" }, [{ host: "win-06", role: "primary", isMaster: true }]), null, "never yields to itself");
+assert.equal(yieldMaster({ host: "B", role: "backup" }, [{ host: "A", role: "backup", isMaster: true }]), "A", "same role: lower name wins");
+assert.equal(yieldMaster({ host: "A", role: "backup" }, [{ host: "B", role: "backup", isMaster: true }]), null);
+assert.equal(yieldMaster({ host: "P", role: "primary" }, [{ host: "A", role: "backup", isMaster: true }]), null, "a primary never yields to a backup");
+assert.equal(yieldMaster({ host: "Z", role: "primary" }, [{ host: "A", role: "primary", isMaster: true }]), "A");
 
 assert.equal(masterGap({ ...base, master: "IdrisLegion7" }), null);
 assert.equal(masterGap({ ...base, enabled: false }), null);

@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "15 December 2026",
-  version: "4.93",
+  version: "4.94",
 };
 
 const SUMMARY = [
@@ -48,8 +48,16 @@ const SUMMARY = [
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
   {
+    title: "CommunityForce's front door, and one master there again (15 Dec)",
+    intro: "Hermes on WIN-06 now answers as CommunityForce's front door. Checking it showed that network had two masters. Fixed on the branch and tested; it goes out with the next release.",
+    items: [
+      { name: "Front door ready on WIN-06", date: "15 Dec", what: "After the connect script ran a second time (the first run saved no connection), CommunityForce's front door reads ready on WIN-06: Hermes 1.0.4, signed in to Nous on the free tier. WIN-AI3 has no Hermes (Smart App Control blocks its installer), and doesn't need one." },
+      { name: "Two masters on CommunityForce", date: "15 Dec", what: "WIN-AI3 (primary) and WIN-06 (backup) both said they were master, so jobs only the master runs could run twice. Each read its own copy of the master's lease file, OneDrive had stopped carrying it between them, and each kept renewing its own. Now a master that hears a higher-ranked master on the web front steps down by itself: the primary over a backup. WIN-06 will step down once it has the next release." },
+    ],
+  },
+  {
     title: "Hermes switched off on Area51 (15 Dec)",
-    intro: "You don't want Hermes on Area51. It was installed there, signed out, and Daedalus started its dashboard every time it started. Built on the branch and tested; it goes out with the next release.",
+    intro: "You don't want Hermes on Area51. It was installed there, signed out, and Daedalus started its dashboard every time it started. Released on 15 Dec (e08318b) at your word.",
     items: [
       { name: "One setting switches Hermes off on a machine", date: "15 Dec", what: "With **HERMES_BIN=off** in a machine's settings file, Daedalus no longer starts Hermes's dashboard there (and stops one it left running), no longer checks or warns about its sign-in, and no longer offers that machine for Hermes work or counts it in Auto. Health says \"Switched off on this machine\". Simply removing the setting wouldn't have held: Daedalus finds Hermes's own launcher by itself and fills it back in. Hermes stays installed; uninstalling it is yours." },
       { name: "Area51 is set to off", date: "15 Dec", what: "Area51's settings now say Hermes is off. It takes effect when Area51 next restarts Daedalus, which its next update does." },
@@ -638,6 +646,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "15 Dec 2026", change: "4.94: a master that hears a higher-ranked master on the web front steps down instead of renewing its own copy of the lease (rule 178; CommunityForce had two). CommunityForce's front door ready on WIN-06." },
   { date: "15 Dec 2026", change: "4.93: HERMES_BIN=off switches Hermes off on a machine (not started, checked or offered); Area51 set to off at the owner's request (rule 177). The digest section marked released (373e5f6)." },
   { date: "15 Dec 2026", change: "4.92: the morning digest goes out at its time on the local clock (it had come at 19:00), only from the master, and a refused one is retried every 30 minutes, four times at most; scheduled agent runs use the same master test (rule 176). Today's three sections marked released (16ae063)." },
   { date: "15 Dec 2026", change: "4.91: each pick by the model picker (runs and Work's Smart assign) is judged by its first attempt, shown on the Runs page; Archived Work on every machine (rule 175)." },
