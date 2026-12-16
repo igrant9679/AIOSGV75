@@ -129,7 +129,10 @@ export function readSseLine(line: string, ref: string, files: Map<string, { done
   if (ev.event === "download_finished") return "finished";
   if (ev.event === "download_failed") return "failed";
   if (ev.event === "download_progress" && ev.data && typeof ev.data === "object") {
-    for (const [url, v] of Object.entries(ev.data)) {
+    // b13335 sends {progress: {<url>: {done, total}}}; read a flat map too
+    const inner = (ev.data as { progress?: unknown }).progress;
+    const map = inner && typeof inner === "object" ? (inner as Record<string, unknown>) : ev.data;
+    for (const [url, v] of Object.entries(map)) {
       const p = v as { done?: unknown; total?: unknown };
       if (typeof p?.done === "number" && typeof p?.total === "number") files.set(url, { done: p.done, total: p.total });
     }

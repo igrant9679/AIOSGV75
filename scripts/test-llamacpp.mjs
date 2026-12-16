@@ -72,6 +72,10 @@ const files = new Map();
 assert.equal(r.readSseLine(`data: {"model":"${ref}","event":"download_progress","data":{"https://a/1.gguf":{"done":10,"total":100},"https://a/2.gguf":{"done":5,"total":50}}}`, ref, files), "progress");
 assert.equal(r.readSseLine(`data: {"model":"${ref}","event":"download_progress","data":{"https://a/1.gguf":{"done":40,"total":100}}}`, ref, files), "progress");
 assert.deepEqual(r.sumFiles(files), { completed: 45, total: 150 }, "the newest figure per file, summed");
+// the real shape from b13335 (Raider18, 16 Dec): the files sit under data.progress
+const real = new Map();
+assert.equal(r.readSseLine(`data: {"model":"${ref}","event":"download_progress","data":{"progress":{"https://hf/1-of-2.gguf":{"done":49442643,"total":24719106144},"https://hf/2-of-2.gguf":{"done":230690032,"total":11520258240}}}}`, ref, real), "progress");
+assert.deepEqual(r.sumFiles(real), { completed: 280132675, total: 36239364384 }, "nested progress is read");
 assert.equal(r.readSseLine(`data: {"model":"other","event":"download_finished"}`, ref, files), null, "another model's events are ignored");
 assert.equal(r.readSseLine(`event: ping`, ref, files), null);
 assert.equal(r.readSseLine(`data: not json`, ref, files), null);
