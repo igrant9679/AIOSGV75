@@ -1,7 +1,7 @@
 import { spawn } from "child_process";
 import fs from "fs";
 import path from "path";
-import { LLAMA_BASE_URL, LLAMA_PORT, contextFor, modelRef, parseVersion, presetIni, quantInfo, quantOf, readSseLine, routerArgs, servedId, sumFiles, testSummary } from "./llamaCppRules";
+import { LLAMA_BASE_URL, LLAMA_PORT, contextFor, cpuMoeFor, modelRef, parseVersion, presetIni, quantInfo, quantOf, readSseLine, routerArgs, servedId, sumFiles, testSummary } from "./llamaCppRules";
 
 /**
  * Rule 179: llama.cpp on this machine. Installed by Windows' package manager (winget, ggml.llamacpp: the official
@@ -259,7 +259,7 @@ export async function addQwen(quant: string, label: string, ramGb: number | unde
   writeJson(PULL(), { ...progress, ...sumFiles(files), state: "done", at: Date.now() } satisfies LlamaPull);
 
   // the preset gives the model its context, sampling and idle unload; the router reads it at start
-  fs.writeFileSync(PRESET(), presetIni(ref, ctx), "utf8");
+  fs.writeFileSync(PRESET(), await wantedPreset(ref, ramGb), "utf8");
   await stopRouter();
   await startRouter();
   // register the name the router serves it under (it may drop "UD-" from the tag); it lists presets within seconds
@@ -270,6 +270,42 @@ export async function addQwen(quant: string, label: string, ramGb: number | unde
   }
   const reg = await registerModel(served ?? ref);
   return `Added ${ref} (${quantInfo(quant)!.gb} GB) on ${label}, served by llama.cpp at ${LLAMA_BASE_URL} with a ${ctx / 1024}k context. It loads when something asks for it and unloads after 15 minutes idle. ${reg} Test it from its chip to see its speed and whether it makes tool calls.`;
+}
+
+/** The biggest NVIDIA card's memory in GB, from this machine's own load reading (an hour old at most). */
+async function gpuGb(): Promise<number | undefined> {
+  const { readLoad } = await import("./machineLoad");
+  const g = readLoad(60 * 60_000)?.gpus ?? [];
+  return g.length ? Math.max(...g.map((x) => x.memTotalMb)) / 1024 : undefined;
+}
+
+/** The preset this machine should have for a model: context, and how much of it stays on the processor. */
+async function wantedPreset(ref: string, ramGb: number | undefined): Promise<string> {
+  return presetIni(ref, contextFor(ramGb), cpuMoeFor(await gpuGb()));
+}
+
+/**
+ * Settings tuned after a machine was set up (16 Dec: text only, flash attention, 32k, experts placed by the card)
+ * reach it by itself: when its preset differs, it is rewritten and the router restarted, but only while the model
+ * is unloaded, so nothing in use is cut off. Once per wanted file per process.
+ */
+const presetTried = new Set<string>();
+async function ensurePreset(ref: string, status: string | undefined): Promise<void> {
+  if (status !== "unloaded" || !fs.existsSync(PRESET())) return;
+  const want = await wantedPreset(ref, undefined);
+  if (presetTried.has(want)) return;
+  let have = "";
+  try {
+    have = fs.readFileSync(PRESET(), "utf8");
+  } catch {
+    return;
+  }
+  if (have === want) return;
+  presetTried.add(want);
+  fs.writeFileSync(PRESET(), want, "utf8");
+  writeJson(SETTINGS(), { ...readLlamaSettings(), ctx: contextFor(undefined) });
+  await stopRouter();
+  await startRouter();
 }
 
 /**
@@ -352,6 +388,9 @@ export async function llamaState(): Promise<{ version?: string; enabled: boolean
   const models = await routerModels();
   const served = s.ref && models ? servedId(s.ref, models.map((m) => m.id)) : null;
   const status = served ? models?.find((m) => m.id === served)?.status : undefined;
-  if (served && s.enabled && !pull?.state?.startsWith("run")) await ensureRegistered(served).catch(() => {});
+  if (served && s.enabled && !pull?.state?.startsWith("run")) {
+    await ensureRegistered(served).catch(() => {});
+    await ensurePreset(s.ref!, status).catch(() => {});
+  }
   return { ...(version ? { version } : {}), enabled: s.enabled, ...(s.ref ? { ref: s.ref } : {}), running: models !== null, ...(status ? { status } : {}), ...(pull ? { pull } : {}) };
 }

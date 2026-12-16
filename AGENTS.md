@@ -2838,8 +2838,8 @@ pm: it works in Claude Code's
     started through `launch` (rule 89) as daemon "llama-router" only once a model was added and it is switched on
     (data/llamacpp.json). The router downloads the model itself (POST /models, progress from /models/sse into
     data/llamacpp-pull.json and the job; an interrupted download keeps its parts; one already in the cache is not
-    fetched again); then the preset (data/llamacpp-models.ini: a section named after the model with context 64k on 60
-    GB+ machines else 32k, one slot, jinja for tool calls, Unsloth's thinking-mode sampling, the idle unload) is
+    fetched again); then the preset (data/llamacpp-models.ini: a section named after the model with context 32k, one slot,
+    text only (no-mmproj), flash-attn on, n-cpu-moe 16 on a 24 GB NVIDIA card (`cpuMoeFor`, else llama.cpp's --fit), jinja for tool calls, Unsloth's thinking-mode sampling, the idle unload) is
     written and the router restarted, because it reads presets at start. The model is added to the registry as a
     local agent on that address (register-local-model.mjs --base/--provider: a localhost /v1 address only), and
     `localModelFits` sizes it from its quantization. Sizes offered per machine: `suggestQuant` (UD-Q4_K_XL from 60 GB,
@@ -2853,6 +2853,12 @@ pm: it works in Claude Code's
     tested) finds the served name; the test, the status and the registry use it, and a machine registered under the asked
     name is corrected by itself (`ensureRegistered`; register-local-model.mjs --base updates the one entry on that address).
     The version line is "version: 1.1.1-dev (build 13335, …)" and download progress sits under data.progress.
+    Tuning (Area51, 16 Dec, RTX 5090 24 GB, 63 GB RAM, Vulkan b13335): GPU buffers count against Windows COMMIT with
+    this driver, and commit already sat at ~60% before a load, so the default fit (64k, vision part on) went over 90% while
+    loading and the first test read prompts at 8 tokens a second (experts mmapped from disk). 32k + no-mmproj + flash-attn
+    + n-cpu-moe 16 measured 685 prompt / 43 writing tokens a second at 87% commit (14: 822 but 90%; 18: 631 at 85%);
+    --load-mode none would copy ~12 GB more into commit and was not run. A machine set up earlier rewrites its preset by
+    itself while the model is unloaded (`ensurePreset`). Never load test on Raider18 casually: it hit 93% commit.
 
 
 

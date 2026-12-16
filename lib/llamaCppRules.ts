@@ -84,9 +84,23 @@ export function fitsRam(quant: string, ramGb: number | undefined): boolean {
   return Boolean(q && ramGb && q.gb <= ramGb * 0.64);
 }
 
-/** Context per machine: 64k tokens on 60 GB and up, else 32k (an agent's own prompt and tools take thousands). */
-export function contextFor(ramGb: number | undefined): number {
-  return ramGb && ramGb >= 60 ? 65536 : 32768;
+/**
+ * Context per machine: 32k tokens. 64k was the first choice for the 64 GB machines, but measured on Area51 (16 Dec)
+ * every gigabyte on the graphics card also counts against Windows' commit, and the room went to the model's experts
+ * instead (prompts 685 tokens a second against 8). An agent's own prompt and tools fit in 32k.
+ */
+export function contextFor(_ramGb: number | undefined): number {
+  return 32768;
+}
+
+/**
+ * How many layers' experts stay on the processor (llama.cpp --n-cpu-moe), from the biggest NVIDIA card's memory.
+ * Measured on Area51's 24 GB card with 63 GB of RAM (16 Dec): 10 put commit over 90% after one prompt, 14 sat at
+ * 90%, 16 gave 685 prompt / 43 writing tokens a second at 87%, 18 gave 631 at 85%. Only a 24 GB card has a measured
+ * value; any other is left to llama.cpp's own fitting (--fit, its default).
+ */
+export function cpuMoeFor(gpuGb: number | undefined): number | undefined {
+  return gpuGb && gpuGb >= 22 ? 16 : undefined;
 }
 
 /**
@@ -95,8 +109,9 @@ export function contextFor(ramGb: number | undefined): number {
  * default): temperature 1.0, top-p 0.95, top-k 20, min-p 0, no presence penalty. One slot (-np 1): an agent works
  * one request at a time, and each extra slot is another copy of the context's memory.
  */
-export function presetIni(ref: string, ctx: number): string {
+export function presetIni(ref: string, ctx: number, cpuMoe?: number): string {
   if (!quantOf(ref) || !Number.isInteger(ctx) || ctx < 4096 || ctx > 262144) throw new Error("bad preset");
+  if (cpuMoe !== undefined && (!Number.isInteger(cpuMoe) || cpuMoe < 0 || cpuMoe > 99)) throw new Error("bad preset");
   return [
     "version = 1",
     "",
@@ -105,6 +120,10 @@ export function presetIni(ref: string, ctx: number): string {
     `c = ${ctx}`,
     "np = 1",
     "jinja = true",
+    // text only: the vision part takes graphics memory an agent doesn't use; flash attention keeps the context small
+    "no-mmproj = true",
+    "flash-attn = on",
+    ...(cpuMoe !== undefined ? [`n-cpu-moe = ${cpuMoe}`] : []),
     "temp = 1.0",
     "top-p = 0.95",
     "top-k = 20",

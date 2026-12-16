@@ -30,13 +30,22 @@ assert.ok(!r.fitsRam("UD-Q8_K_XL", 64), "62 GB on a 64 GB machine is not offered
 assert.ok(r.fitsRam("UD-IQ3_XXS", 46));
 assert.ok(!r.fitsRam("UD-Q4_K_XL", 46));
 assert.ok(!r.fitsRam("UD-IQ1_S", 29));
-assert.equal(r.contextFor(64), 65536);
+assert.equal(r.contextFor(64), 32768, "32k: the room goes to the experts (measured 16 Dec)");
 assert.equal(r.contextFor(46), 32768);
 for (const q of r.QWEN4_QUANTS) if (r.suggestQuant(64) === q.quant || r.suggestQuant(46) === q.quant) assert.ok(r.fitsRam(q.quant, q.quant === "UD-Q4_K_XL" ? 64 : 46), "a suggestion always fits");
 ok("each machine is offered a size that fits it");
 
 // the preset: one section named after the model, the server's own flags
 const ini = r.presetIni("unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL", 65536);
+assert.match(ini, /^no-mmproj = true$/m);
+assert.match(ini, /^flash-attn = on$/m);
+assert.doesNotMatch(ini, /n-cpu-moe/, "no measured value: llama.cpp fits it");
+assert.match(r.presetIni("unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL", 32768, 16), /^n-cpu-moe = 16$/m);
+assert.throws(() => r.presetIni("unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL", 32768, 1.5));
+assert.equal(r.cpuMoeFor(24), 16);
+assert.equal(r.cpuMoeFor(23.9), 16);
+assert.equal(r.cpuMoeFor(12), undefined);
+assert.equal(r.cpuMoeFor(undefined), undefined);
 assert.match(ini, /^\[unsloth\/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL\]$/m);
 assert.match(ini, /^c = 65536$/m);
 assert.match(ini, /^jinja = true$/m);
