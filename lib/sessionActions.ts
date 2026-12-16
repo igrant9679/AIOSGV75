@@ -941,6 +941,17 @@ async function finishSetup(job: SessionJob, pkg?: SkillPackage): Promise<Session
         .catch(() => {});
       return { status: "done", reply: r.reply, cwd: r.folder, ...(job.setupAction === "project-restore" ? { madeFolder: r.folder } : {}) };
     }
+    if (job.setupAction === "llamacpp-model") {
+      // rule 179: tens of GB; the router's own downloader reports progress, passed on like an Ollama pull
+      const { quantInfo } = await import("./llamaCppRules");
+      if (!quantInfo(job.setupTarget)) throw new Error("That isn't one of Unsloth's quantizations of Qwen 4 35B-A3B.");
+      const { addQwen } = await import("./llamaCpp");
+      const say = (text: string) => void patchJob(job.id, { reply: text, progress: { text, steps: [], updatedAt: Date.now() } }).catch(() => {});
+      const ram = (await import("./machineLoad")).readLoad()?.memTotalGb;
+      const reply = await addQwen(job.setupTarget!, (await readConfig().catch(() => null))?.label || me(), ram, say);
+      void publishSetup(true).catch(() => {});
+      return { status: "done", reply };
+    }
     if (job.setupAction === "model-add") {
       // a model is gigabytes: say how far it has got, so the machine that asked can follow it (and doesn't give up)
       const { addModel } = await import("./ollamaAdmin");
@@ -2115,7 +2126,7 @@ export async function sessionJobsTick(minAgeMs = 10_000): Promise<void> {
         // for fifteen minutes after a crash). Stop it now instead of waiting out the 20-minute limit.
         const orphan = j.serverPid !== undefined && j.serverPid !== process.pid;
         // a model download (rule 93) takes as long as the line takes; it says how far it has got
-        const limit = j.mode === "setup" && (j.setupAction === "model-add" || j.setupAction === "ollama-update") ? 8 * 60 * 60_000 : j.mode === "setup" && j.setupAction === "model-test" ? 30 * 60_000 : runTimeoutMs() + 5 * 60_000;
+        const limit = j.mode === "setup" && (j.setupAction === "model-add" || j.setupAction === "ollama-update" || j.setupAction === "llamacpp-model") ? 8 * 60 * 60_000 : j.mode === "setup" && (j.setupAction === "model-test" || j.setupAction === "llamacpp-test" || j.setupAction === "llamacpp-install") ? 30 * 60_000 : runTimeoutMs() + 5 * 60_000;
         if (orphan || Date.now() - (j.startedAt ?? j.createdAt) > limit) {
           if (orphan && j.pid && j.mode !== "check") orphans.push({ pid: j.pid, tool: j.tool, startedAt: j.startedAt ?? j.createdAt });
           Object.assign(j, { status: "error", error: `Interrupted (${productName()} restarted while it ran${orphan ? "; its process was stopped" : ""}).`, finishedAt: Date.now(), pid: undefined });

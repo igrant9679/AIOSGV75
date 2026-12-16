@@ -72,6 +72,8 @@ export async function GET() {
  * { action: "change", host, change: "winsec-allow" | "winsec-sac-off", target: "windows" }   rule 76: Windows asks for approval on THAT machine's screen
  * { action: "change", host, change: "hermes-bot-new", target: <bot name> }   a new, empty Hermes Bot there (hermes profile create); its model and sign-in are chosen at that machine
  * { action: "change", host, change: "hermes-bot-model", target: "<bot>@<model>" }   that Bot's default model there (hermes -p <bot> config set model.default <model>); same provider and sign-in
+ * { action: "change", host, change: "llamacpp-install" | "llamacpp-on" | "llamacpp-off" | "llamacpp-test", target: "llamacpp" }   rule 179: llama.cpp there (winget), its server on / off, one test question with a tool call
+ * { action: "change", host, change: "llamacpp-model", target: <quantization, e.g. "UD-Q4_K_XL"> }   rule 179: Unsloth's Qwen 4 35B-A3B in that size, downloaded by llama.cpp there, served at 127.0.0.1:9931
  * { action: "panel-all" }   install the panel on every machine that allows changes → { started[], skipped[] }
  * { action: "copy-skill", from, to, name, replace? }   copy one of your own skills between machines
  * { action: "refresh" }   re-read this machine now (CLI versions too) and share it

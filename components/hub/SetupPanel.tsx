@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Panel from "../ui/Panel";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import { ago } from "./common";
+import { QWEN4_QUANTS, fitsRam, quantOf, suggestQuant } from "@/lib/llamaCppRules";
 
 interface SetupMcp {
   name: string;
@@ -34,6 +35,9 @@ interface Machine {
   ollamaModels?: { name: string; gb: number }[];
   ollamaVersion?: string;
   modelPull?: { model: string; state: "running" | "done" | "failed"; completed?: number; total?: number; error?: string; at: number };
+  /** rule 179: llama.cpp there; missing = not installed (or an older version) */
+  llamacpp?: { version?: string; enabled: boolean; ref?: string; running: boolean; status?: string; pull?: { ref: string; state: "running" | "done" | "failed"; completed?: number; total?: number; error?: string; at: number } };
+  ramGb?: number;
   warmModel?: string | null;
   modelUnloads?: { model: string; gb: number; pressure: number; at: number }[];
   /** rule 130: light mode; missing = an older version that doesn't have it */
@@ -64,7 +68,7 @@ interface SetupView {
 }
 
 type Pending =
-  | { kind: "change"; host: string; label: string; change: "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "voice-setup"; target: string; what: string; warm?: string | null }
+  | { kind: "change"; host: string; label: string; change: "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "voice-setup" | "llamacpp-install" | "llamacpp-model" | "llamacpp-on" | "llamacpp-off" | "llamacpp-test"; target: string; what: string; warm?: string | null }
   | { kind: "copy"; from: string; fromLabel: string; to: string; label: string; name: string; replace: boolean; what: string };
 
 const short = (id: string) => id.split("@")[0];
@@ -109,6 +113,8 @@ export default function SetupPanel() {
   const [err, setErr] = useState<string | null>(null);
   /** the machine whose "Add a model" box is open, and what is typed in it */
   const [adding, setAdding] = useState<{ host: string; name: string } | null>(null);
+  /** rule 179: the machine whose Qwen 4 size picker is open, and the size picked */
+  const [qwenPick, setQwenPick] = useState<{ host: string; quant: string } | null>(null);
 
   const load = useCallback(async (init?: RequestInit) => {
     try {
@@ -201,6 +207,16 @@ export default function SetupPanel() {
                     ? "Session notes, the transcript index, web-chat import and meaning search start again there; notes catch up on the sessions they missed, a few at a time."
                   : pending.kind === "change" && pending.change === "voice-setup"
                     ? "Python's own installer adds faster-whisper there, then the small English speech model (about 0.5 GB) is downloaded once. Afterwards the microphone on any page turns speech into text on that machine, never through a speech service; your other machines send it their recordings."
+                  : pending.kind === "change" && pending.change === "llamacpp-install"
+                    ? "Windows' package manager (winget) installs llama.cpp there from ggml-org's official releases (the Vulkan build: it uses the graphics card if there is one). No administrator prompt. A running llama.cpp server is stopped for an update and started again."
+                  : pending.kind === "change" && pending.change === "llamacpp-model"
+                    ? "llama.cpp downloads Unsloth's file from Hugging Face there (tens of GB: it can take hours on a slow line; an interrupted download keeps its parts). It is then served at 127.0.0.1:9931 on that machine: it loads when Hermes, Pi or Daedalus asks for it and unloads after 15 minutes idle. Ollama's models are untouched."
+                  : pending.kind === "change" && pending.change === "llamacpp-test"
+                    ? "It asks the model one short question with one tool on offer, the way an agent would, and reports how long it took (loading the model included, which can take a few minutes), its speed, and whether it made the tool call. Hermes and Pi need that."
+                  : pending.kind === "change" && pending.change === "llamacpp-off"
+                    ? "llama.cpp's server stops there and stays off when Daedalus starts; the model stays downloaded. Hermes or Pi set to use it there will get no answer until it is on again."
+                  : pending.kind === "change" && pending.change === "llamacpp-on"
+                    ? "llama.cpp's server starts there and with Daedalus from now on. The model loads only when something asks for it."
                   : pending.kind === "change" && pending.change === "ollama-update"
                     ? "Ollama stops for a minute or two while its own installer runs (through Windows' package manager); its models are kept."
                     : "New Claude sessions there get the change; sessions already open keep what they started with."}
@@ -226,8 +242,12 @@ export default function SetupPanel() {
                 ? pending.replace
                   ? "Replace"
                   : "Copy"
-                : pending.change === "model-test"
+                : pending.change === "model-test" || pending.change === "llamacpp-test"
                   ? "Test"
+                  : pending.change === "llamacpp-install"
+                  ? "Install"
+                  : pending.change === "llamacpp-model"
+                  ? "Download"
                   : pending.change === "winsec-sac-off"
                   ? "Switch it off for good"
                   : pending.change === "winsec-allow"
@@ -476,6 +496,90 @@ export default function SetupPanel() {
                   )
                 )}
                 {m.ollamaVersion && <span className="font-mono text-ink-faint">· Ollama {m.ollamaVersion}</span>}
+              </div>
+              <div className="flex flex-wrap items-center gap-1 text-[10px] leading-4">
+                <span className="w-16 shrink-0 text-ink-faint" title="llama.cpp, a second local engine for Unsloth's Qwen 4 35B-A3B (rule 179): one copy per machine, shared by Hermes, Pi and Daedalus">
+                  llama.cpp
+                </span>
+                {(() => {
+                  const l = m.llamacpp;
+                  const suggested = suggestQuant(m.ramGb);
+                  const pulling = l?.pull?.state === "running";
+                  return (
+                    <>
+                      {!l?.version ? (
+                        <Chip onClick={canChange && !busy ? () => ask(m, "llamacpp-install", "llamacpp", "Install llama.cpp") : undefined} title={canChange ? "Install llama.cpp here through winget (ggml-org's official releases)" : lockTitle}>
+                          {l === undefined && !m.self ? "not installed (or an older version) · Install" : "+ Install llama.cpp"}
+                        </Chip>
+                      ) : (
+                        <Chip onClick={canChange && !busy && !pulling ? () => ask(m, "llamacpp-install", "llamacpp", "Update llama.cpp") : undefined} title={canChange ? "Click to update llama.cpp here (winget)" : lockTitle}>
+                          llama.cpp {l.version}
+                          {canChange ? " ↻" : ""}
+                        </Chip>
+                      )}
+                      {l?.ref && (
+                        <Chip
+                          accent={l.enabled ? (l.status === "loaded" ? "cyan" : "lime") : undefined}
+                          dim={!l.enabled}
+                          onClick={canChange && !busy ? () => ask(m, "llamacpp-test", "llamacpp", `Test ${quantOf(l.ref) ?? "Qwen 4"}`) : undefined}
+                          title={`${l.ref} · server ${l.enabled ? (l.running ? "on" : "on but not answering") : "off"}${l.status ? ` · model ${l.status}` : ""}${canChange ? " · click to test it (speed and tool calls)" : ""}`}
+                        >
+                          Qwen 4 {quantOf(l.ref)}
+                          {l.status === "loaded" ? " · loaded" : l.status === "sleeping" ? " · asleep" : ""}
+                        </Chip>
+                      )}
+                      {l?.ref && canChange && !busy && (
+                        <Chip onClick={() => ask(m, l.enabled ? "llamacpp-off" : "llamacpp-on", "llamacpp", l.enabled ? "Stop llama.cpp's server" : "Start llama.cpp's server")} title="Switch llama.cpp's server on or off here (the model stays downloaded)">
+                          {l.enabled ? "Stop server" : "Start server"}
+                        </Chip>
+                      )}
+                      {l?.pull && (
+                        <Chip accent={l.pull.state === "failed" ? "rose" : l.pull.state === "running" ? "amber" : "lime"} title={l.pull.error ?? (m.self ? "" : "As of this machine's last report.")}>
+                          {l.pull.state === "running"
+                            ? `${quantOf(l.pull.ref)} downloading${l.pull.total ? ` ${Math.floor(((l.pull.completed ?? 0) / l.pull.total) * 100)}% of ${Math.round(l.pull.total / 1e9)} GB` : "…"}`
+                            : l.pull.state === "failed"
+                              ? `${quantOf(l.pull.ref)} didn't finish`
+                              : `${quantOf(l.pull.ref)} downloaded`}
+                        </Chip>
+                      )}
+                      {l?.version && canChange && !pulling && (
+                        qwenPick?.host === m.host ? (
+                          <span className="flex items-center gap-1">
+                            <select
+                              value={qwenPick.quant}
+                              onChange={(e) => setQwenPick({ host: m.host, quant: e.target.value })}
+                              aria-label={`Qwen 4 size for ${m.label}`}
+                              className="rounded-md border border-line bg-transparent px-1 py-0.5 font-mono text-[10px] text-ink"
+                            >
+                              {QWEN4_QUANTS.map((q) => (
+                                <option key={q.quant} value={q.quant} disabled={!!m.ramGb && !fitsRam(q.quant, m.ramGb)}>
+                                  {q.quant} · {q.gb} GB{q.quant === suggested ? " (suggested)" : ""}
+                                </option>
+                              ))}
+                            </select>
+                            <Chip
+                              onClick={() => {
+                                const q = qwenPick.quant;
+                                setQwenPick(null);
+                                ask(m, "llamacpp-model", q, `Download Qwen 4 35B-A3B ${q}`);
+                              }}
+                            >
+                              Download
+                            </Chip>
+                            <Chip onClick={() => setQwenPick(null)}>Cancel</Chip>
+                          </span>
+                        ) : (
+                          <Chip
+                            onClick={() => setQwenPick({ host: m.host, quant: quantOf(l.ref) ?? suggested ?? "UD-IQ3_XXS" })}
+                            title={suggested ? `Unsloth's Qwen 4 35B-A3B; ${suggested} suggested for ${m.ramGb} GB of RAM` : m.ramGb ? `${m.ramGb} GB of RAM is too little for Qwen 4 35B-A3B` : "Unsloth's Qwen 4 35B-A3B"}
+                          >
+                            {l.ref ? "Change size" : "+ Qwen 4"}
+                          </Chip>
+                        )
+                      )}
+                    </>
+                  );
+                })()}
               </div>
               <div className="flex flex-wrap items-center gap-1 text-[10px] leading-4">
                 <span className="w-16 shrink-0 text-ink-faint" title="Windows Security as it affects Claude and Daedalus (scripts/windows-security-allow.ps1)">

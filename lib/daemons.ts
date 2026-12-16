@@ -3,6 +3,8 @@ import net from "net";
 import fs from "fs";
 import path from "path";
 import { endIfStuck, launchLine, looksOldLaunch, quietEnough, type Listener, type LoadedModel } from "./daemonRules";
+import { routerDaemonArgs } from "./llamaCpp";
+import { LLAMA_PORT } from "./llamaCppRules";
 
 /**
  * Local service supervisor. Some app features depend on companion daemons that
@@ -69,6 +71,18 @@ function daemonList(): Daemon[] {
     manual: "ollama serve",
     helpers: true,
   });
+  // rule 179: llama.cpp's router, only where a model was added and it is switched on (Fleet -> Setup -> Local AI)
+  const llama = routerDaemonArgs();
+  if (llama)
+    list.push({
+      id: "llama-router",
+      label: "llama.cpp",
+      detail: "Qwen 4 for Hermes, Pi and Daedalus: loads when asked, unloads when idle",
+      port: LLAMA_PORT,
+      bin: llama.bin,
+      args: llama.args,
+      manual: `llama-server ${llama.args.join(" ")}`,
+    });
   return list;
 }
 

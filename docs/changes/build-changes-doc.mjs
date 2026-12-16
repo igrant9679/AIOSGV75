@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "15 December 2026",
-  version: "4.94",
+  version: "4.95",
 };
 
 const SUMMARY = [
@@ -48,11 +48,21 @@ const SUMMARY = [
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
   {
+    title: "Qwen 4 on llama.cpp (15 Dec)",
+    intro: "You asked to run Unsloth's Qwen 4 35B-A3B with llama.cpp on your 48 and 64 GB machines, set up as in the video you sent. The first stage is built and tested on the branch: installing llama.cpp, downloading Qwen 4 and serving it, from Fleet → Setup. Connecting Hermes and Pi to it is the next stage.",
+    items: [
+      { name: "Install llama.cpp from Fleet → Setup", date: "15 Dec", what: "A new **llama.cpp** row under Local AI. **+ Install llama.cpp** installs it through Windows' package manager from ggml-org's official releases (the Vulkan build, which uses the graphics card where there is one). No administrator prompt." },
+      { name: "Download Qwen 4 in the right size", date: "15 Dec", what: "**+ Qwen 4** lists Unsloth's 21 sizes, marks the one that suits that machine and greys out those too big for it: UD-Q4_K_XL (36 GB) on the 64 GB machines, UD-IQ3_XXS (29 GB) on WINAI5. WIN-AI3 has 29 GB of RAM, too little for even the smallest. llama.cpp downloads it itself; the row shows the progress, and an interrupted download carries on where it stopped." },
+      { name: "Loaded when asked, freed when idle", date: "15 Dec", what: "llama.cpp runs on each machine at 127.0.0.1:9931, out of sight, and starts with Daedalus. Qwen 4 loads when Hermes, Pi or Daedalus asks for it and is unloaded after 15 minutes without work, so its 30-odd GB of memory are free the rest of the time. Settings: 64k context on the 64 GB machines (32k on WINAI5), tool calls on, Unsloth's recommended settings." },
+      { name: "A test that says whether agents can use it", date: "15 Dec", what: "Click the Qwen 4 chip to test it: one question with a tool on offer. The answer says how long it took, how fast it was, and whether it made the tool call. Hermes and Pi need that; we check it on one machine before connecting them." },
+    ],
+  },
+  {
     title: "CommunityForce's front door, and one master there again (15 Dec)",
-    intro: "Hermes on WIN-06 now answers as CommunityForce's front door. Checking it showed that network had two masters. Fixed on the branch and tested; it goes out with the next release.",
+    intro: "Hermes on WIN-06 now answers as CommunityForce's front door. Checking it showed that network had two masters. Fixed and tested; released on 15 Dec (1dfc371) at your word.",
     items: [
       { name: "Front door ready on WIN-06", date: "15 Dec", what: "After the connect script ran a second time (the first run saved no connection), CommunityForce's front door reads ready on WIN-06: Hermes 1.0.4, signed in to Nous on the free tier. WIN-AI3 has no Hermes (Smart App Control blocks its installer), and doesn't need one." },
-      { name: "Two masters on CommunityForce", date: "15 Dec", what: "WIN-AI3 (primary) and WIN-06 (backup) both said they were master, so jobs only the master runs could run twice. Each read its own copy of the master's lease file, OneDrive had stopped carrying it between them, and each kept renewing its own. Now a master that hears a higher-ranked master on the web front steps down by itself: the primary over a backup. WIN-06 will step down once it has the next release." },
+      { name: "Two masters on CommunityForce", date: "15 Dec", what: "WIN-AI3 (primary) and WIN-06 (backup) both said they were master, so jobs only the master runs could run twice. Each read its own copy of the master's lease file, OneDrive had stopped carrying it between them, and each kept renewing its own. Now a master that hears a higher-ranked master on the web front steps down by itself: the primary over a backup. Released on 15 Dec (1dfc371) at your word; WIN-06 steps down once CommunityForce has it (Update all there)." },
     ],
   },
   {
@@ -577,6 +587,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Qwen 4: install and download on each machine", status: "to do", why: "Downloads are yours to start. Once the next release is on your machines, each needs llama.cpp and the model.", how: "Fleet → Setup → llama.cpp row: + Install llama.cpp, then + Qwen 4 (take the suggested size), on Legion7, Raider18, Area51, WINAI5, and SabineDELL when it is on. Then click the Qwen 4 chip on one of them to test it." },
   { item: "Self-test: Idris-2's shared memory", status: "optional", why: "The daily self-test failed its shared-memory part on 14 and 15 Dec for one reason: the test note hadn't reached Idris-2 after 20 minutes, which means its OneDrive was behind (the rest of the test passed). From now on the master restarts OneDrive there by itself when it stalls (self-healing, released 15 Dec).", how: "Nothing unless it keeps failing. If it does, look at OneDrive on Idris-2: signed in, not paused, and not stuck on a large upload." },
   { item: "Model picker: go or no-go", status: "optional", why: "The Runs page now shows how the picker's choices turned out. A few weeks of runs and Work tasks give a fair figure.", how: "Look at How the picks turned out on the Runs page in a couple of weeks, then tell the Daedalus session to keep neon as the picker or go back to the usual rules." },
   { item: "MeYouSocial: who may approve new-product plans", status: "to do", why: "A request no app covers now becomes a plan on the Board and in LevelUp. Today only you can approve one.", how: "Tell the Daedalus session: you only, or stewards too." },
@@ -646,6 +657,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "15 Dec 2026", change: "4.95: llama.cpp as a second local engine for Unsloth's Qwen 4 35B-A3B: install, download in a size that fits, serve on 127.0.0.1:9931 loaded on demand and freed when idle, test with a tool call (rule 179). Two-masters fix released (1dfc371)." },
   { date: "15 Dec 2026", change: "4.94: a master that hears a higher-ranked master on the web front steps down instead of renewing its own copy of the lease (rule 178; CommunityForce had two). CommunityForce's front door ready on WIN-06." },
   { date: "15 Dec 2026", change: "4.93: HERMES_BIN=off switches Hermes off on a machine (not started, checked or offered); Area51 set to off at the owner's request (rule 177). The digest section marked released (373e5f6)." },
   { date: "15 Dec 2026", change: "4.92: the morning digest goes out at its time on the local clock (it had come at 19:00), only from the master, and a refused one is retried every 30 minutes, four times at most; scheduled agent runs use the same master test (rule 176). Today's three sections marked released (16ae063)." },

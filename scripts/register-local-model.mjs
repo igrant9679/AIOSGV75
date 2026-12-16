@@ -7,6 +7,8 @@
  *
  *   --add     always a separate entry: never repoint the old llama3.2 one (used for a second model,
  *             e.g. inkling-2-mini next to the chat model)
+ *   --base <url> --provider <name>   a local server other than Ollama (rule 179: llama.cpp's router,
+ *             http://127.0.0.1:9931/v1); only a localhost http address is taken
  *   --prefer  also make it this machine's model for routine work: "local": "<model>" in
  *             data/worker-models.json (other settings there are kept; a file that won't parse is left alone)
  *
@@ -33,13 +35,22 @@ const dry = args.includes("--dry-run");
 const addOnly = args.includes("--add");
 const prefer = args.includes("--prefer");
 const fileFlag = args.indexOf("--file");
-const model = args.find((a, i) => !a.startsWith("--") && (fileFlag < 0 || i !== fileFlag + 1)) ?? "";
+const baseFlag = args.indexOf("--base");
+const provFlag = args.indexOf("--provider");
+const valueAt = new Set([fileFlag, baseFlag, provFlag].filter((i) => i >= 0).map((i) => i + 1));
+const model = args.find((a, i) => !a.startsWith("--") && !valueAt.has(i)) ?? "";
 const file = fileFlag >= 0 ? args[fileFlag + 1] : path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "data", "registry.json");
 
-const BASE_URL = "http://localhost:11434/v1";
+const BASE_URL = baseFlag >= 0 ? String(args[baseFlag + 1] ?? "") : "http://localhost:11434/v1";
+const PROVIDER = provFlag >= 0 ? String(args[provFlag + 1] ?? "") : "ollama";
 const OLD_DEFAULT = "llama3.2";
 const isLocal = (url) => /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(String(url ?? ""));
 const sameModel = (a, b) => String(a ?? "").replace(/:latest$/, "") === String(b ?? "").replace(/:latest$/, "");
+
+if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/v1$/.test(BASE_URL) || !/^[\w.-]{1,30}$/.test(PROVIDER)) {
+  console.error("--base must be a local http address ending in /v1, --provider a plain name");
+  process.exit(2);
+}
 
 if (!/^[\w.:/-]{1,100}$/.test(model)) {
   console.error("usage: register-local-model.mjs <model> [--dry-run]");
@@ -66,10 +77,10 @@ if (fs.existsSync(file)) {
   reg = { ...raw, llms: Array.isArray(raw?.llms) ? raw.llms : [], commandAgents: Array.isArray(raw?.commandAgents) ? raw.commandAgents : [], workspaces: Array.isArray(raw?.workspaces) ? raw.workspaces : ["Default"] };
 }
 
-const label = `Local (${model.replace(/:latest$/, "").replace(/[:]/g, " ")})`.slice(0, 40);
+const label = (baseFlag >= 0 ? `Local (${model.replace(/^.*\//, "").replace(/-GGUF:/i, " ")})` : `Local (${model.replace(/:latest$/, "").replace(/[:]/g, " ")})`).slice(0, 40);
 let outcome;
 
-if (reg.llms.some((l) => isLocal(l.baseUrl) && sameModel(l.model, model))) {
+if (reg.llms.some((l) => isLocal(l.baseUrl) && sameModel(l.model, model) && (baseFlag < 0 || l.baseUrl === BASE_URL))) {
   outcome = `already in Mission Control as a local model (${model})`;
 } else {
   const old = addOnly ? undefined : reg.llms.find((l) => isLocal(l.baseUrl) && !l.apiKey && sameModel(l.model, OLD_DEFAULT));
@@ -82,7 +93,7 @@ if (reg.llms.some((l) => isLocal(l.baseUrl) && sameModel(l.model, model))) {
     const taken = new Set([...reg.llms, ...reg.commandAgents].map((x) => x.id));
     let id = "local";
     for (let n = 2; taken.has(id); n++) id = `local-${n}`;
-    reg.llms.push({ id, name: label, provider: "ollama", baseUrl: BASE_URL, model, apiKey: "", accent: "lime" });
+    reg.llms.push({ id, name: label, provider: PROVIDER, baseUrl: BASE_URL, model, apiKey: "", accent: "lime" });
     outcome = `${dry ? "would add it" : "added"} to Mission Control as "${label}"`;
   }
   if (!dry) {

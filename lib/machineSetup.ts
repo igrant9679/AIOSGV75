@@ -69,6 +69,10 @@ export interface MachineSetup {
   /** the model this machine keeps loaded, and what the memory guard unloaded in the last day (rule 96) */
   warmModel?: string | null;
   modelUnloads?: { model: string; gb: number; pressure: number; at: number }[];
+  /** rule 179: llama.cpp here: its build, the Qwen 4 added (router name), whether its server is on / answering, a download */
+  llamacpp?: { version?: string; enabled: boolean; ref?: string; running: boolean; status?: string; pull?: { ref: string; state: "running" | "done" | "failed"; completed?: number; total?: number; error?: string; at: number } };
+  /** this machine's RAM in GB, so another machine's Setup can suggest a model size for it */
+  ramGb?: number;
   /** rule 130: light mode is on here (lib/lightMode.ts) */
   light?: boolean;
   /** rule 135: can it turn speech into text here (faster-whisper with a downloaded model), and if not, why */
@@ -248,6 +252,8 @@ export async function collectSetup(forceClis = false): Promise<MachineSetup> {
     skillHashes: skillHashes(skills),
     ollamaModels: await ollamaModels(),
     ...(await ollamaState()),
+    llamacpp: await import("./llamaCpp").then((m) => m.llamaState()).catch(() => undefined),
+    ramGb: await import("./machineLoad").then((m) => m.readLoad()?.memTotalGb).catch(() => undefined),
     ...(await import("./modelMemory").then((m) => {
       const x = m.modelMemorySummary();
       return { warmModel: x.warm, modelUnloads: x.unloads.slice(-5) };
@@ -346,10 +352,10 @@ export async function allSetups(): Promise<MachineSetup[]> {
 // ─── changes (this machine only; another machine's request arrives as a job, lib/sessionActions.ts) ───
 
 /** "skill-install" carries a packed skill with it (lib/skillCopy.ts); the others name what to switch. */
-export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update" | "hermes-bot-new" | "hermes-bot-model" | "winsec-allow" | "winsec-sac-off" | "project-new" | "project-remove" | "project-restore" | "project-purge" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "voice-setup";
-export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update", "hermes-bot-new", "hermes-bot-model", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "model-warm", "light-on", "light-off", "voice-setup"];
+export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update" | "hermes-bot-new" | "hermes-bot-model" | "winsec-allow" | "winsec-sac-off" | "project-new" | "project-remove" | "project-restore" | "project-purge" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "voice-setup" | "llamacpp-install" | "llamacpp-model" | "llamacpp-on" | "llamacpp-off" | "llamacpp-test";
+export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update", "hermes-bot-new", "hermes-bot-model", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "model-warm", "light-on", "light-off", "voice-setup", "llamacpp-install", "llamacpp-model", "llamacpp-on", "llamacpp-off", "llamacpp-test"];
 /** Setup changes that can take minutes (they wait for a CLI, or for someone to answer Windows' prompt there). */
-export const SLOW_SETUP_ACTIONS: SetupAction[] = ["hermes-update", "hermes-bot-new", "hermes-bot-model", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "voice-setup"];
+export const SLOW_SETUP_ACTIONS: SetupAction[] = ["hermes-update", "hermes-bot-new", "hermes-bot-model", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "voice-setup", "llamacpp-install", "llamacpp-model", "llamacpp-on", "llamacpp-test"];
 /** The project actions: done by their job in lib/sessionActions.ts with lib/projectFolders.ts, never by applySetupAction. */
 export const PROJECT_ACTIONS: SetupAction[] = ["project-new", "project-remove", "project-restore", "project-purge"];
 
@@ -411,6 +417,23 @@ export async function applySetupAction(action: SetupAction, target: string): Pro
     if (!a.LIBRARY_MODEL_RE.test(target)) throw new Error("That isn't a model name from Ollama's library.");
     if (action === "model-test") return a.testModel(target, label);
     return a.addModel(target, label);
+  }
+  if (action.startsWith("llamacpp-")) {
+    // rule 179: llama.cpp by winget, Qwen 4 by llama.cpp's own downloader; the request names "llamacpp" or a quantization
+    const l = await import("./llamaCpp");
+    const label = (await readConfig().catch(() => null))?.label || os.hostname();
+    let reply: string;
+    if (action === "llamacpp-model") {
+      const { quantInfo } = await import("./llamaCppRules");
+      if (!quantInfo(target)) throw new Error("That isn't one of Unsloth's quantizations of Qwen 4 35B-A3B.");
+      const ram = (await import("./machineLoad")).readLoad()?.memTotalGb;
+      reply = await l.addQwen(target, label, ram);
+    } else {
+      if (target !== "llamacpp") throw new Error("bad setup change");
+      reply = action === "llamacpp-install" ? await l.installLlamaCpp(label) : action === "llamacpp-test" ? await l.testQwen(label) : await l.setRouter(action === "llamacpp-on", label);
+    }
+    void publishSetup(true).catch(() => {});
+    return reply;
   }
   if (action === "hermes-bot-new") {
     // A new, empty Hermes Bot (profile) by Hermes's own CLI (rule 33): `hermes profile create <name> --no-alias`. The

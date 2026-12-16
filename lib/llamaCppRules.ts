@@ -1,0 +1,155 @@
+/**
+ * Rule 179: llama.cpp as a second local engine, serving Unsloth's quantizations of Qwen 4 35B-A3B. Pure: no files,
+ * no processes, safe in the browser; tested by scripts/test-llamacpp.mjs.
+ *
+ * llama.cpp's server runs as a ROUTER (no model named at start): it loads a model when a request names it and, with
+ * --sleep-idle-seconds, frees its memory after that long without work. Hermes, Pi and Daedalus all call the same
+ * OpenAI-compatible address, so one copy of the model serves them all on a machine.
+ */
+
+export const LLAMA_PORT = 9931;
+export const LLAMA_BASE_URL = `http://127.0.0.1:${LLAMA_PORT}/v1`;
+/** the only repository a request may name: Unsloth's own GGUF builds of Qwen 4 35B-A3B */
+export const QWEN4_REPO = "unsloth/Qwen4-35B-A3B-GGUF";
+/** free the model after this long without a request (it loads again by itself on the next one) */
+export const IDLE_UNLOAD_S = 15 * 60;
+
+/** Unsloth's quantizations of Qwen 4 35B-A3B and their download sizes (unsloth.ai/docs/models/qwen4, 15 Dec 2026). */
+export const QWEN4_QUANTS: { quant: string; gb: number }[] = [
+  { quant: "UD-IQ1_S", gb: 21.3 },
+  { quant: "UD-IQ1_M", gb: 22.3 },
+  { quant: "UD-IQ2_XXS", gb: 23.4 },
+  { quant: "UD-IQ2_XS", gb: 24.5 },
+  { quant: "UD-IQ2_S", gb: 25.5 },
+  { quant: "UD-IQ2_M", gb: 26.6 },
+  { quant: "UD-Q2_K_XL", gb: 27.7 },
+  { quant: "UD-IQ3_XXS", gb: 28.7 },
+  { quant: "UD-IQ3_S", gb: 29.8 },
+  { quant: "UD-Q3_K_XL", gb: 30.9 },
+  { quant: "UD-IQ4_XS", gb: 32.0 },
+  { quant: "UD-IQ4_NL", gb: 33.1 },
+  { quant: "UD-Q4_K_S", gb: 34.2 },
+  { quant: "UD-Q4_K_M", gb: 35.2 },
+  { quant: "UD-Q4_K_XL", gb: 36.2 },
+  { quant: "UD-Q5_K_S", gb: 41.3 },
+  { quant: "UD-Q5_K_M", gb: 42.4 },
+  { quant: "UD-Q5_K_XL", gb: 43.2 },
+  { quant: "UD-Q6_K", gb: 50.9 },
+  { quant: "UD-Q6_K_XL", gb: 52.2 },
+  { quant: "UD-Q8_K_XL", gb: 62.3 },
+];
+
+export const quantInfo = (quant: unknown) => (typeof quant === "string" ? QWEN4_QUANTS.find((q) => q.quant === quant) : undefined);
+
+/** The model's name for llama.cpp ("unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL"), or null for anything not on the list. */
+export function modelRef(quant: unknown): string | null {
+  return quantInfo(quant) ? `${QWEN4_REPO}:${quant}` : null;
+}
+
+/** The quantization a ref names, when it is one of ours. */
+export function quantOf(ref: unknown): string | null {
+  if (typeof ref !== "string" || !ref.startsWith(`${QWEN4_REPO}:`)) return null;
+  const q = ref.slice(QWEN4_REPO.length + 1);
+  return quantInfo(q) ? q : null;
+}
+
+/**
+ * The size suggested for a machine with this much RAM: the model, its context and everything else the machine runs
+ * have to fit. 60 GB and up (the 64 GB machines): UD-Q4_K_XL, Unsloth's own pick; 44 GB and up: UD-IQ3_XXS;
+ * smaller: none (WIN-AI3 has 29 GB: even the smallest, 21 GB, would leave too little).
+ */
+export function suggestQuant(ramGb: number | undefined): string | null {
+  if (!ramGb || ramGb < 44) return null;
+  return ramGb >= 60 ? "UD-Q4_K_XL" : "UD-IQ3_XXS";
+}
+
+/** A quantization this machine can hold: the file at most ~64% of its RAM (the rest: context, Windows, the owner's work). */
+export function fitsRam(quant: string, ramGb: number | undefined): boolean {
+  const q = quantInfo(quant);
+  return Boolean(q && ramGb && q.gb <= ramGb * 0.64);
+}
+
+/** Context per machine: 64k tokens on 60 GB and up, else 32k (an agent's own prompt and tools take thousands). */
+export function contextFor(ramGb: number | undefined): number {
+  return ramGb && ramGb >= 60 ? 65536 : 32768;
+}
+
+/**
+ * The preset file (llama.cpp's --models-preset INI): one section named after the model, so it is that model's
+ * default config. Keys are the server's own flags without dashes. Unsloth's settings for thinking mode (Qwen's
+ * default): temperature 1.0, top-p 0.95, top-k 20, min-p 0, no presence penalty. One slot (-np 1): an agent works
+ * one request at a time, and each extra slot is another copy of the context's memory.
+ */
+export function presetIni(ref: string, ctx: number): string {
+  if (!quantOf(ref) || !Number.isInteger(ctx) || ctx < 4096 || ctx > 262144) throw new Error("bad preset");
+  return [
+    "version = 1",
+    "",
+    "; written by Daedalus (rule 179); changed from Fleet -> Setup, not by hand",
+    `[${ref}]`,
+    `c = ${ctx}`,
+    "np = 1",
+    "jinja = true",
+    "temp = 1.0",
+    "top-p = 0.95",
+    "top-k = 20",
+    "min-p = 0.0",
+    "presence-penalty = 0.0",
+    `sleep-idle-seconds = ${IDLE_UNLOAD_S}`,
+    "",
+  ].join("\n");
+}
+
+/** The router's command line: local address only, one model loaded at a time, the preset when there is one. */
+export function routerArgs(presetPath: string | null): string[] {
+  return [...(presetPath ? ["--models-preset", presetPath] : []), "--host", "127.0.0.1", "--port", String(LLAMA_PORT), "--models-max", "1", "--sleep-idle-seconds", String(IDLE_UNLOAD_S)];
+}
+
+/** llama.cpp's build from `llama-server --version` ("version: 13335 (a1b2c3d)") as "b13335". */
+export function parseVersion(out: string): string | null {
+  const m = String(out ?? "").match(/version:\s*(\d{3,6})\b/i);
+  return m ? `b${m[1]}` : null;
+}
+
+/**
+ * One line of the router's /models/sse stream, read into download progress. Several files can download at once:
+ * `files` keeps the newest {done, total} per file, so the sums are the whole download.
+ */
+export function readSseLine(line: string, ref: string, files: Map<string, { done: number; total: number }>): "finished" | "failed" | "progress" | null {
+  if (!line.startsWith("data:")) return null;
+  let ev: { model?: string; event?: string; data?: Record<string, unknown> };
+  try {
+    ev = JSON.parse(line.slice(5).trim());
+  } catch {
+    return null;
+  }
+  if (!ev || ev.model !== ref) return null;
+  if (ev.event === "download_finished") return "finished";
+  if (ev.event === "download_failed") return "failed";
+  if (ev.event === "download_progress" && ev.data && typeof ev.data === "object") {
+    for (const [url, v] of Object.entries(ev.data)) {
+      const p = v as { done?: unknown; total?: unknown };
+      if (typeof p?.done === "number" && typeof p?.total === "number") files.set(url, { done: p.done, total: p.total });
+    }
+    return "progress";
+  }
+  return null;
+}
+
+export function sumFiles(files: Map<string, { done: number; total: number }>): { completed: number; total: number } {
+  let completed = 0;
+  let total = 0;
+  for (const f of files.values()) {
+    completed += f.done;
+    total += f.total;
+  }
+  return { completed, total };
+}
+
+/** What the test reply says: speed and whether the model made the tool call it was asked for. */
+export function testSummary(r: { seconds: number; tokensPerSecond?: number; promptPerSecond?: number; toolCall: boolean; text: string }): string {
+  const speed = r.tokensPerSecond ? `${r.tokensPerSecond.toFixed(1)} tokens a second` : "speed not reported";
+  const read = r.promptPerSecond ? `, read the prompt at ${Math.round(r.promptPerSecond)} tokens a second` : "";
+  const tool = r.toolCall ? "It made the tool call it was asked for, so Hermes and Pi can use it." : "It did NOT make the tool call it was asked for: agents (Hermes, Pi) may not work with it yet.";
+  return `Answered in ${Math.round(r.seconds)} s (${speed}${read}). ${tool}${r.text ? ` It said: "${r.text.slice(0, 200)}"` : ""}`;
+}

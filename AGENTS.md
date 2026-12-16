@@ -2826,6 +2826,28 @@ pm: it works in Claude Code's
     backup, else the lower computer name, so of two exactly one yields) makes this machine write its lease as run out
     and step down; the claim path then keeps it down while that master is heard. With the front silent, the file
     decides as before.
+179. **llama.cpp is a second local engine: one router per machine, a model named by a quantization from a fixed
+    list, loaded when asked and freed when idle.** The owner wants Unsloth's quantizations of Qwen 4 35B-A3B run with
+    llama.cpp on the 64 GB machines and WINAI5 (2026-12-15), as the video they sent sets it up: llama.cpp spreading
+    the model over graphics memory and RAM with a memory ceiling, and a lean agent harness. lib/llamaCpp.ts (pure parts
+    lib/llamaCppRules.ts, scripts/test-llamacpp.mjs), setup actions "llamacpp-install" (winget, ggml.llamacpp: the
+    official releases' Vulkan build; per-user, no administrator prompt; a running router is stopped for an update and
+    started again), "llamacpp-model" (target: a quantization name from QWEN4_QUANTS, nothing else: the repository is
+    fixed to unsloth/Qwen4-35B-A3B-GGUF), "llamacpp-on" / "-off", "llamacpp-test". llama-server runs as a ROUTER (no
+    model on its command line, or it isn't one) on 127.0.0.1:9931 with --models-max 1 and --sleep-idle-seconds 900,
+    started through `launch` (rule 89) as daemon "llama-router" only once a model was added and it is switched on
+    (data/llamacpp.json). The router downloads the model itself (POST /models, progress from /models/sse into
+    data/llamacpp-pull.json and the job; an interrupted download keeps its parts; one already in the cache is not
+    fetched again); then the preset (data/llamacpp-models.ini: a section named after the model with context 64k on 60
+    GB+ machines else 32k, one slot, jinja for tool calls, Unsloth's thinking-mode sampling, the idle unload) is
+    written and the router restarted, because it reads presets at start. The model is added to the registry as a
+    local agent on that address (register-local-model.mjs --base/--provider: a localhost /v1 address only), and
+    `localModelFits` sizes it from its quantization. Sizes offered per machine: `suggestQuant` (UD-Q4_K_XL from 60 GB,
+    UD-IQ3_XXS from 44 GB, nothing below: WIN-AI3's 29 GB can't hold even the smallest) and `fitsRam` (file at most
+    64% of RAM). The test asks one question with one tool on offer and says whether the model called it: Hermes and
+    Pi need that, and a GGUF's own chat template decides it. Hermes and Pi use the same router (Pi has a llama.cpp
+    provider built in; LLAMA_BASE_URL http://127.0.0.1:9931); wiring them is the next stage. Not yet verified on a
+    real machine: installing, downloading and serving (the owner starts downloads).
 
 
 

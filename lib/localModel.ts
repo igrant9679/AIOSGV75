@@ -72,7 +72,13 @@ async function ollamaFacts(lm: LocalModel): Promise<{ gb?: number; loaded?: bool
  * lib/machineLoad.ts). With no size or no reading it falls back to "commit below 85%".
  */
 export async function localModelFits(lm: LocalModel): Promise<{ ok: boolean; why?: string; gb?: number }> {
-  const f = await ollamaFacts(lm);
+  let f = await ollamaFacts(lm);
+  // rule 179: a Qwen 4 served by llama.cpp is not in Ollama; its size is its quantization's (judged as if not loaded)
+  if (f.gb === undefined) {
+    const { quantOf, quantInfo } = await import("./llamaCppRules");
+    const q = quantOf(lm.model);
+    if (q) f = { ...f, gb: quantInfo(q)!.gb };
+  }
   if (f.loaded) return { ok: true, gb: f.gb };
   const load = readLoad();
   const used = load?.commitUsed ?? load?.memUsed;

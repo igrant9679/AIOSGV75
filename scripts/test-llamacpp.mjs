@@ -1,0 +1,82 @@
+import assert from "node:assert/strict";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+// lib/llamaCppRules.ts (rule 179). Run: node --experimental-strip-types scripts/test-llamacpp.mjs
+const here = path.dirname(fileURLToPath(import.meta.url));
+const r = await import(pathToFileURL(path.join(here, "..", "lib", "llamaCppRules.ts")).href);
+const ok = (name) => console.log(`ok - ${name}`);
+
+// only Unsloth's Qwen 4 quantizations, by exact name
+assert.equal(r.modelRef("UD-Q4_K_XL"), "unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL");
+assert.equal(r.modelRef("ud-q4_k_xl"), null, "exact names only");
+assert.equal(r.modelRef("Q4_K_M"), null, "not on Unsloth's list");
+assert.equal(r.modelRef("UD-Q4_K_XL --models-dir C:\\"), null);
+assert.equal(r.modelRef(undefined), null);
+assert.equal(r.quantOf("unsloth/Qwen4-35B-A3B-GGUF:UD-IQ3_XXS"), "UD-IQ3_XXS");
+assert.equal(r.quantOf("someone/Qwen4-35B-A3B-GGUF:UD-IQ3_XXS"), null, "another account's copy is not ours");
+assert.equal(r.quantOf("unsloth/Qwen4-35B-A3B-GGUF:EVIL"), null);
+assert.equal(r.QWEN4_QUANTS.length, 21);
+ok("a request can only name one of Unsloth's quantizations");
+
+// sizes per machine: the owner's 64 GB machines, WINAI5 (46 GB), WIN-AI3 (29 GB)
+assert.equal(r.suggestQuant(64), "UD-Q4_K_XL");
+assert.equal(r.suggestQuant(63), "UD-Q4_K_XL");
+assert.equal(r.suggestQuant(46), "UD-IQ3_XXS");
+assert.equal(r.suggestQuant(29), null, "too little RAM");
+assert.equal(r.suggestQuant(undefined), null);
+assert.ok(r.fitsRam("UD-Q4_K_XL", 64));
+assert.ok(!r.fitsRam("UD-Q8_K_XL", 64), "62 GB on a 64 GB machine is not offered");
+assert.ok(r.fitsRam("UD-IQ3_XXS", 46));
+assert.ok(!r.fitsRam("UD-Q4_K_XL", 46));
+assert.ok(!r.fitsRam("UD-IQ1_S", 29));
+assert.equal(r.contextFor(64), 65536);
+assert.equal(r.contextFor(46), 32768);
+for (const q of r.QWEN4_QUANTS) if (r.suggestQuant(64) === q.quant || r.suggestQuant(46) === q.quant) assert.ok(r.fitsRam(q.quant, q.quant === "UD-Q4_K_XL" ? 64 : 46), "a suggestion always fits");
+ok("each machine is offered a size that fits it");
+
+// the preset: one section named after the model, the server's own flags
+const ini = r.presetIni("unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL", 65536);
+assert.match(ini, /^\[unsloth\/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL\]$/m);
+assert.match(ini, /^c = 65536$/m);
+assert.match(ini, /^jinja = true$/m);
+assert.match(ini, /^np = 1$/m);
+assert.match(ini, /^sleep-idle-seconds = 900$/m);
+assert.match(ini, /^temp = 1\.0$/m);
+assert.doesNotMatch(ini, /host|port|api-key/, "the router decides those");
+assert.throws(() => r.presetIni("unsloth/Other-GGUF:Q4_K_M", 65536));
+assert.throws(() => r.presetIni("unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL", 1024));
+assert.throws(() => r.presetIni("unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL]\n[x", 65536));
+ok("the preset gives the model its context, tool calls and idle unload");
+
+// the router: local only, one model at a time, idle unload
+const args = r.routerArgs("C:\\Users\\x\\mission-control\\data\\llamacpp-models.ini");
+assert.deepEqual(args.slice(0, 2), ["--models-preset", "C:\\Users\\x\\mission-control\\data\\llamacpp-models.ini"]);
+assert.equal(args[args.indexOf("--host") + 1], "127.0.0.1");
+assert.equal(args[args.indexOf("--port") + 1], "9931");
+assert.equal(args[args.indexOf("--models-max") + 1], "1");
+assert.ok(!args.includes("-m") && !args.includes("-hf"), "a model on the command line would end router mode");
+assert.ok(!r.routerArgs(null).includes("--models-preset"));
+assert.equal(r.LLAMA_BASE_URL, "http://127.0.0.1:9931/v1");
+ok("the router listens on this machine only and holds one model");
+
+assert.equal(r.parseVersion("version: 13335 (fa8d2925)\nbuilt with MSVC"), "b13335");
+assert.equal(r.parseVersion("nothing"), null);
+ok("llama.cpp's build is read from its own --version");
+
+// the download stream
+const ref = "unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL";
+const files = new Map();
+assert.equal(r.readSseLine(`data: {"model":"${ref}","event":"download_progress","data":{"https://a/1.gguf":{"done":10,"total":100},"https://a/2.gguf":{"done":5,"total":50}}}`, ref, files), "progress");
+assert.equal(r.readSseLine(`data: {"model":"${ref}","event":"download_progress","data":{"https://a/1.gguf":{"done":40,"total":100}}}`, ref, files), "progress");
+assert.deepEqual(r.sumFiles(files), { completed: 45, total: 150 }, "the newest figure per file, summed");
+assert.equal(r.readSseLine(`data: {"model":"other","event":"download_finished"}`, ref, files), null, "another model's events are ignored");
+assert.equal(r.readSseLine(`event: ping`, ref, files), null);
+assert.equal(r.readSseLine(`data: not json`, ref, files), null);
+assert.equal(r.readSseLine(`data: {"model":"${ref}","event":"download_finished"}`, ref, files), "finished");
+assert.equal(r.readSseLine(`data: {"model":"${ref}","event":"download_failed","data":{"stopped":true}}`, ref, files), "failed");
+ok("download progress is read from the router's own stream");
+
+assert.match(r.testSummary({ seconds: 74.4, tokensPerSecond: 31.27, promptPerSecond: 412, toolCall: true, text: "" }), /74 s \(31\.3 tokens a second, read the prompt at 412 tokens a second\)\. It made the tool call/);
+assert.match(r.testSummary({ seconds: 3, toolCall: false, text: "It is sunny." }), /did NOT make the tool call.*"It is sunny\."/);
+ok("the test says speed and whether agents can use it");
