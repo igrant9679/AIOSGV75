@@ -15,6 +15,8 @@ const DATA = () => path.join(process.cwd(), "data");
 const SETTINGS = () => path.join(DATA(), "llamacpp.json");
 const PRESET = () => path.join(DATA(), "llamacpp-models.ini");
 const PULL = () => path.join(DATA(), "llamacpp-pull.json");
+/** the router itself (its OpenAI-style API is LLAMA_BASE_URL) */
+export const LLAMA_ROUTER = `http://127.0.0.1:${LLAMA_PORT}`;
 
 export interface LlamaSettings {
   /** the router is started with Daedalus (Fleet -> Setup's on / off) */
@@ -285,7 +287,7 @@ async function wantedPreset(ref: string, ramGb: number | undefined): Promise<str
 }
 
 /**
- * Settings tuned after a machine was set up (16 Dec: text only, flash attention, 32k, experts placed by the card)
+ * Settings tuned after a machine was set up (16 Dec: text only, flash attention, 64k, experts placed by the card)
  * reach it by itself: when its preset differs, it is rewritten and the router restarted, but only while the model
  * is unloaded, so nothing in use is cut off. Once per wanted file per process.
  */
@@ -393,4 +395,52 @@ export async function llamaState(): Promise<{ version?: string; enabled: boolean
     await ensurePreset(s.ref!, status).catch(() => {});
   }
   return { ...(version ? { version } : {}), enabled: s.enabled, ...(s.ref ? { ref: s.ref } : {}), running: models !== null, ...(status ? { status } : {}), ...(pull ? { pull } : {}) };
+}
+
+/** Rule 179: the Hermes Bot that runs on this machine's Qwen 4 (a Hermes profile named "qwen"). */
+export const QWEN_BOT = "qwen";
+
+/**
+ * Setup action "llamacpp-hermes": a Hermes Bot "qwen" on this machine whose model is the llama.cpp router's Qwen 4,
+ * made and set by Hermes's own CLI (rule 33): `hermes profile create qwen --no-alias`, then `hermes -p qwen config set`
+ * model.provider custom, model.base_url (the router, 127.0.0.1 only), model.default (the router's served name) and
+ * model.context_length (the preset's, contextFor: Hermes would otherwise guess 128k and overfill it; and it refuses
+ * anything under 64,000, which is why the preset is 64k). Hermes's own managed
+ * llama.cpp ("llamacpp" provider) is not used: it starts a server of its own beside this one. A "qwen" Bot that
+ * already runs on something else is left alone. No key: the router is keyless.
+ */
+export async function hermesQwenBot(label: string): Promise<string> {
+  const s = readLlamaSettings();
+  if (!s.ref) throw new Error(`No Qwen 4 has been added to llama.cpp on ${label} yet.`);
+  const hb = process.env.HERMES_BIN || "hermes";
+  if (hb === "off") throw new Error(`Hermes is switched off on ${label} (HERMES_BIN=off).`);
+  const { findHermesBot, forgetBots } = await import("./hermesBots");
+  const { hermesInstalled } = await import("./hermesSessions");
+  if (!hermesInstalled()) throw new Error(`Hermes isn't installed on ${label}.`);
+  const served = servedId(s.ref, ((await routerModels()) ?? []).map((m) => m.id)) ?? s.ref;
+  const clean = (out: string) => out.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(-4).join(" · ").slice(0, 500);
+  const had = findHermesBot(QWEN_BOT);
+  if (had && had.provider !== "custom" && had.model && !/qwen4/i.test(had.model)) {
+    throw new Error(`${label} already has a Hermes Bot named "${QWEN_BOT}" running ${had.model}; it was left as it is.`);
+  }
+  if (!had) {
+    const made = await run(hb, ["profile", "create", QWEN_BOT, "--no-alias"], 5 * 60_000);
+    forgetBots();
+    if (!findHermesBot(QWEN_BOT)) throw new Error(`hermes profile create didn't finish: ${clean(made.out)}`);
+  }
+  const sets: [string, string][] = [
+    ["model.provider", "custom"],
+    ["model.base_url", LLAMA_BASE_URL],
+    ["model.default", served],
+    ["model.context_length", String(contextFor(undefined))],
+  ];
+  for (const [k, v] of sets) {
+    const r = await run(hb, ["-p", QWEN_BOT, "config", "set", k, v], 2 * 60_000);
+    if (r.code !== 0) throw new Error(`hermes -p ${QWEN_BOT} config set ${k} didn't work: ${clean(r.out)}`);
+  }
+  forgetBots();
+  const now = findHermesBot(QWEN_BOT);
+  void import("./sessionShare").then((m) => m.shareNow()).catch(() => {});
+  if (now?.model !== served) throw new Error(`Hermes didn't take the model (it says ${now?.model ?? "nothing"}).`);
+  return `${had ? "Set" : "Made"} the Hermes Bot "${QWEN_BOT}" on ${label}: it runs ${served} through llama.cpp on this machine, with no account or key. Pick "Hermes · ${QWEN_BOT}" wherever a tool is chosen.`;
 }

@@ -2859,6 +2859,29 @@ pm: it works in Claude Code's
     + n-cpu-moe 16 measured 685 prompt / 43 writing tokens a second at 87% commit (14: 822 but 90%; 18: 631 at 85%);
     --load-mode none would copy ~12 GB more into commit and was not run. A machine set up earlier rewrites its preset by
     itself while the model is unloaded (`ensurePreset`). Never load test on Raider18 casually: it hit 93% commit.
+    Stage 2 (16 Dec, the owner's go-ahead): Qwen 4 is used by the fleet, not only tested.
+    - CONTEXT 64k (`contextFor` = 65536): Hermes refuses any model under 64,000 tokens (MINIMUM_CONTEXT_LENGTH, raised at
+      agent start). With the tuned preset only about a quarter of this model's layers keep a KV cache, so 64k costs ~0.7 GB
+      more than 32k (Raider18: commit 49% → peak 82% while loading, 75% loaded). Never claim a bigger window to Hermes than
+      the router serves: it compresses by the window it believes, so it would overflow.
+    - HERMES BOT "qwen" (setup action "llamacpp-hermes", `hermesQwenBot`; Fleet → Setup's "Hermes · qwen" chip): Hermes's
+      own CLI makes the profile and sets model.provider custom, model.base_url (the router), model.default (the served
+      name) and model.context_length. Not Hermes's own "llamacpp" provider: that boots a server of its own. A "qwen" Bot
+      already on another model is left alone. Verified on Raider18 against a 64k server: answered in 34 s.
+    - FALLBACK step "qwen" (lib/fallbackPlan.ts DEFAULT_ORDER, straight after Claude; added once to saved orders,
+      `qwenSeen`): answer-only like "local" (`ANSWER_ONLY_STEPS`), but it carries up to 60,000 characters of the
+      conversation (`CARRY_QWEN_MAX`); ready only where llama.cpp is on, the model registered and it fits (`servedQwen`).
+    - AUTO: Qwen is free (cost 0) like every local model; a simple task now takes it first among equals (`preferred`).
+      Standard and hard tasks are unchanged until the picker's tracking (rule 175) says how it does.
+    - ROUTINE WORK: `localChoice` = the owner's pin, then the kept-loaded Ollama model, then Qwen on llama.cpp, then the
+      first registered model (runs' routine tasks, "local" jobs, the fallback's "local" step).
+    - A llama.cpp call from runAgentText waits up to 15 minutes (`LLAMA_TIMEOUT_MS`): a cold load plus thinking on a
+      machine without a graphics card ran past the 3 minutes other models get.
+    - MEMORY GUARD (rule 96, `llamaMemoryTick`): at memory >= 92% the router's model is unloaded (POST /models/unload)
+      when no slot was working at two looks a minute apart; loading, busy or unreadable is left alone. TRAP: in router
+      mode a GET that names a model (GET /slots?model=…) LOADS it by default; every such GET must carry autoload=false
+      (one look loaded Raider18's Qwen, 16 Dec). /models and /v1/models never load anything.
+    - Pi is not wired yet: it needs installing on a machine first (a download, the owner's to start).
 
 
 

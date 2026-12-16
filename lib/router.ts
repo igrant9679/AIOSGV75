@@ -3,6 +3,7 @@ import { listStandings } from "./arena";
 import { readUsage, type UsageEntry } from "./usage";
 import { hermesInstalled } from "./hermesSessions";
 import { cliAvailable } from "./cliAvailable";
+import { LLAMA_BASE_URL } from "./llamaCppRules";
 
 /**
  * The "Auto" agent's brain: classify the task, then pick the best real agent
@@ -107,6 +108,8 @@ export interface Candidate {
   battles: number;
   /** Recency-weighted success rate — see `healthFor`. Null = not enough evidence. */
   health: number | null;
+  /** rule 179: Qwen 4 on llama.cpp, the strongest of the free choices: first among equals on cost */
+  preferred?: boolean;
 }
 
 /** Below this, an agent is benched. */
@@ -216,6 +219,7 @@ export async function routablePool(): Promise<RoutablePool> {
         winRate: standingFor(l.id) ? standingFor(l.id)!.wins / Math.max(1, standingFor(l.id)!.battles) : null,
         battles: standingFor(l.id)?.battles ?? 0,
         health: healthOf(l.id),
+        ...(l.baseUrl.trim().replace(/\/+$/, "") === LLAMA_BASE_URL ? { preferred: true } : {}),
       })),
   ];
 
@@ -244,8 +248,8 @@ export async function routeTask(prompt: string): Promise<RouteDecision> {
   let pick: Candidate;
   let why: string;
   if (tier === "simple") {
-    pick = [...pool].sort((a, b) => a.costRank - b.costRank)[0];
-    why = `simple task → cheapest ready model`;
+    pick = [...pool].sort((a, b) => a.costRank - b.costRank || Number(!!b.preferred) - Number(!!a.preferred))[0];
+    why = pick.preferred ? `simple task → Qwen 4 on this machine (free, the strongest free model)` : `simple task → cheapest ready model`;
   } else if (tier === "hard") {
     const ranked = [...pool].sort((a, b) => quality(b) - quality(a) || a.costRank - b.costRank);
     // No arena data: the strongest band that is available. Claude first; if Claude is benched or

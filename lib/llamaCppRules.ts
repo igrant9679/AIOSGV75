@@ -85,12 +85,14 @@ export function fitsRam(quant: string, ramGb: number | undefined): boolean {
 }
 
 /**
- * Context per machine: 32k tokens. 64k was the first choice for the 64 GB machines, but measured on Area51 (16 Dec)
- * every gigabyte on the graphics card also counts against Windows' commit, and the room went to the model's experts
- * instead (prompts 685 tokens a second against 8). An agent's own prompt and tools fit in 32k.
+ * Context per machine: 64k tokens (65,536), because Hermes refuses any model under 64,000 (its MINIMUM_CONTEXT_LENGTH,
+ * checked at agent start; found 16 Dec with the "qwen" Bot). 32k was chosen first on Area51 when 64k went over 90%
+ * commit, but that was 64k WITH the vision part and llama.cpp's own fit; with the tuned preset only about a quarter of
+ * this model's layers keep a KV cache, so 64k costs ~0.7 GB more (Raider18, 16 Dec: commit 49% → peak 82%, settled
+ * 75% with 64k and n-cpu-moe 16).
  */
 export function contextFor(_ramGb: number | undefined): number {
-  return 32768;
+  return 65536;
 }
 
 /**

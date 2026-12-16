@@ -71,3 +71,20 @@ export function unloadText(u: { model: string; gb: number; pressure: number; at:
   const ago = mins < 90 ? `${mins} min ago` : `${Math.round(mins / 60)} h ago`;
   return `Unloaded ${u.model} (${u.gb} GB, idle) ${ago} when memory reached ${u.pressure}%.`;
 }
+
+/** From llama.cpp's GET /slots answer: true when any slot is working, undefined when the answer isn't a slot list. */
+export function slotsBusy(raw: unknown): boolean | undefined {
+  if (!Array.isArray(raw) || !raw.length) return undefined;
+  if (!raw.every((s) => s && typeof s === "object" && typeof (s as { is_processing?: unknown }).is_processing === "boolean")) return undefined;
+  return raw.some((s) => (s as { is_processing: boolean }).is_processing);
+}
+
+/**
+ * Rule 179's router (llama.cpp): unload its model when memory is nearly full and it was idle at this look AND the
+ * one before (a minute apart), so a model between two turns of someone's session isn't taken from under them on one
+ * unlucky sample. Loading, unknown or busy is never idle: a model that can't be read is left alone.
+ */
+export function llamaUnloadDue(i: { pressure: number | undefined; status: string | undefined; busy: boolean | undefined; idleBefore: boolean }): boolean {
+  if (i.pressure === undefined || i.pressure < GUARD_AT) return false;
+  return i.status === "loaded" && i.busy === false && i.idleBefore;
+}

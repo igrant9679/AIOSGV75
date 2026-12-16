@@ -41,6 +41,19 @@ export async function servedLocalModel(pref?: string): Promise<LocalModel | null
 }
 
 /**
+ * Rule 179: this machine's Qwen 4 served by llama.cpp's router, when its server is switched on and the router lists
+ * it (asked, like servedLocalModel: the router answers /v1/models without loading anything).
+ */
+export async function servedQwen(): Promise<LocalModel | null> {
+  const { LLAMA_BASE_URL } = await import("./llamaCppRules");
+  const { readLlamaSettings } = await import("./llamaCpp");
+  if (!readLlamaSettings().enabled) return null;
+  const base = LLAMA_BASE_URL.replace(/\/+$/, "");
+  const reg = (await readRegistry()).llms.find((l) => !l.apiKey && l.model && l.baseUrl.replace(/\/+$/, "") === base);
+  return reg ? servedLocalModel(reg.id) : null;
+}
+
+/**
  * Loading a local model takes about 1.4x its size in COMMITTED memory on Windows, even when Ollama
  * puts every layer on the GPU: measured on Raider18 2026-11-27, gpt-oss:20b (12.9 GB, all in VRAM)
  * took commit from 69% to 94% of 73 GB. Commit at its limit is how Mission Control and Ollama
@@ -118,5 +131,8 @@ export async function localChoice(): Promise<false | string | undefined> {
   const pinned = (await readWorkerModelSettings()).local;
   if (pinned === false || typeof pinned === "string") return pinned;
   const { modelMemorySummary } = await import("./modelMemory");
-  return modelMemorySummary().warm || undefined;
+  const warm = modelMemorySummary().warm;
+  if (warm) return warm;
+  // then Qwen 4 on llama.cpp (rule 179, the owner's choice for routine work, 2026-12-16), before the first registered
+  return (await servedQwen().catch(() => null))?.id || undefined;
 }

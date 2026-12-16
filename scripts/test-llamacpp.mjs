@@ -30,8 +30,9 @@ assert.ok(!r.fitsRam("UD-Q8_K_XL", 64), "62 GB on a 64 GB machine is not offered
 assert.ok(r.fitsRam("UD-IQ3_XXS", 46));
 assert.ok(!r.fitsRam("UD-Q4_K_XL", 46));
 assert.ok(!r.fitsRam("UD-IQ1_S", 29));
-assert.equal(r.contextFor(64), 32768, "32k: the room goes to the experts (measured 16 Dec)");
-assert.equal(r.contextFor(46), 32768);
+assert.equal(r.contextFor(64), 65536, "64k: Hermes refuses a model under 64,000");
+assert.equal(r.contextFor(46), 65536);
+assert.ok(r.contextFor(29) >= 64000, "never below Hermes's floor");
 for (const q of r.QWEN4_QUANTS) if (r.suggestQuant(64) === q.quant || r.suggestQuant(46) === q.quant) assert.ok(r.fitsRam(q.quant, q.quant === "UD-Q4_K_XL" ? 64 : 46), "a suggestion always fits");
 ok("each machine is offered a size that fits it");
 

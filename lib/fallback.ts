@@ -5,7 +5,7 @@ import path from "path";
 import { cliAvailable } from "./cliAvailable";
 import { hermesInstalled } from "./hermesSessions";
 import { acpInstalled, findAcpAgent, readAcpAgents } from "./acpAgents";
-import { localChoice, localModelFits, servedLocalModel } from "./localModel";
+import { localChoice, localModelFits, servedLocalModel, servedQwen } from "./localModel";
 import { DEFAULT_ORDER, STEP_RE, type FallbackStep } from "./fallbackPlan";
 import type { SubscriptionMeter } from "./sessions";
 
@@ -30,13 +30,18 @@ const FILE = path.join(process.cwd(), "data", "fallback.json");
 
 export async function readFallback(): Promise<FallbackSettings> {
   try {
-    const raw = JSON.parse(await fsp.readFile(FILE, "utf8")) as Partial<FallbackSettings> & { glmSeen?: boolean };
+    const raw = JSON.parse(await fsp.readFile(FILE, "utf8")) as Partial<FallbackSettings> & { glmSeen?: boolean; qwenSeen?: boolean };
     let order = Array.isArray(raw.order) ? raw.order.filter((s): s is string => typeof s === "string" && STEP_RE.test(s)) : DEFAULT_ORDER;
     // An order saved before GLM existed gets it once, before the local model (the owner chose this, 2026-12-04);
     // the next save records glmSeen, so taking it out again sticks
     if (!raw.glmSeen && !order.includes("glm")) {
       const at = order.indexOf("local");
       order = at < 0 ? [...order, "glm"] : [...order.slice(0, at), "glm", ...order.slice(at)];
+    }
+    // the same for Qwen 4 on llama.cpp (rule 179), straight after Claude (the owner's choice, 2026-12-16)
+    if (!raw.qwenSeen && !order.includes("qwen")) {
+      const at = order.indexOf("claude");
+      order = at < 0 ? ["qwen", ...order] : [...order.slice(0, at + 1), "qwen", ...order.slice(at + 1)];
     }
     return { enabled: raw.enabled !== false, order: [...new Set(order)] };
   } catch {
@@ -52,7 +57,7 @@ export async function saveFallback(v: Partial<FallbackSettings>): Promise<Fallba
   };
   await fsp.mkdir(path.dirname(FILE), { recursive: true });
   const tmp = `${FILE}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify({ ...next, glmSeen: true }, null, 2), "utf8");
+  await fsp.writeFile(tmp, JSON.stringify({ ...next, glmSeen: true, qwenSeen: true }, null, 2), "utf8");
   await fsp.rename(tmp, FILE);
   return next;
 }
@@ -87,6 +92,13 @@ export async function stepReady(step: FallbackStep, meters: SubscriptionMeter[] 
     if (limited("glm")) return { ok: false, why: "at its limit" };
     return { ok: true };
   }
+  if (step === "qwen") {
+    // rule 179: this machine's Qwen 4 on llama.cpp, registered as a local agent, and room in memory to load it
+    const lm = await servedQwen();
+    if (!lm) return { ok: false, why: "no Qwen 4 on llama.cpp here" };
+    const fit = await localModelFits(lm);
+    return fit.ok ? { ok: true } : { ok: false, why: fit.why };
+  }
   if (step === "local") {
     const pref = await localChoice();
     if (pref === false) return { ok: false, why: 'switched off ("local": false)' };
@@ -106,7 +118,7 @@ export async function stepReady(step: FallbackStep, meters: SubscriptionMeter[] 
 
 /** Labels for the steps, ACP agents by their configured name. */
 export async function stepLabels(): Promise<Record<string, string>> {
-  const out: Record<string, string> = { claude: "Claude Code", codex: "Codex", hermes: "Hermes", glm: "GLM (Claude Code)", local: "Local model" };
+  const out: Record<string, string> = { claude: "Claude Code", codex: "Codex", hermes: "Hermes", glm: "GLM (Claude Code)", qwen: "Qwen 4 (llama.cpp)", local: "Local model" };
   for (const a of await readAcpAgents()) out[`acp:${a.id}`] = a.label;
   return out;
 }

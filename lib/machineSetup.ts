@@ -352,10 +352,10 @@ export async function allSetups(): Promise<MachineSetup[]> {
 // ─── changes (this machine only; another machine's request arrives as a job, lib/sessionActions.ts) ───
 
 /** "skill-install" carries a packed skill with it (lib/skillCopy.ts); the others name what to switch. */
-export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update" | "hermes-bot-new" | "hermes-bot-model" | "winsec-allow" | "winsec-sac-off" | "project-new" | "project-remove" | "project-restore" | "project-purge" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "voice-setup" | "llamacpp-install" | "llamacpp-model" | "llamacpp-on" | "llamacpp-off" | "llamacpp-test";
-export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update", "hermes-bot-new", "hermes-bot-model", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "model-warm", "light-on", "light-off", "voice-setup", "llamacpp-install", "llamacpp-model", "llamacpp-on", "llamacpp-off", "llamacpp-test"];
+export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update" | "hermes-bot-new" | "hermes-bot-model" | "winsec-allow" | "winsec-sac-off" | "project-new" | "project-remove" | "project-restore" | "project-purge" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "voice-setup" | "llamacpp-install" | "llamacpp-model" | "llamacpp-on" | "llamacpp-off" | "llamacpp-test" | "llamacpp-hermes";
+export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update", "hermes-bot-new", "hermes-bot-model", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "model-warm", "light-on", "light-off", "voice-setup", "llamacpp-install", "llamacpp-model", "llamacpp-on", "llamacpp-off", "llamacpp-test", "llamacpp-hermes"];
 /** Setup changes that can take minutes (they wait for a CLI, or for someone to answer Windows' prompt there). */
-export const SLOW_SETUP_ACTIONS: SetupAction[] = ["hermes-update", "hermes-bot-new", "hermes-bot-model", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "voice-setup", "llamacpp-install", "llamacpp-model", "llamacpp-on", "llamacpp-test"];
+export const SLOW_SETUP_ACTIONS: SetupAction[] = ["hermes-update", "hermes-bot-new", "hermes-bot-model", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "voice-setup", "llamacpp-install", "llamacpp-model", "llamacpp-on", "llamacpp-test", "llamacpp-hermes"];
 /** The project actions: done by their job in lib/sessionActions.ts with lib/projectFolders.ts, never by applySetupAction. */
 export const PROJECT_ACTIONS: SetupAction[] = ["project-new", "project-remove", "project-restore", "project-purge"];
 
@@ -430,7 +430,7 @@ export async function applySetupAction(action: SetupAction, target: string): Pro
       reply = await l.addQwen(target, label, ram);
     } else {
       if (target !== "llamacpp") throw new Error("bad setup change");
-      reply = action === "llamacpp-install" ? await l.installLlamaCpp(label) : action === "llamacpp-test" ? await l.testQwen(label) : await l.setRouter(action === "llamacpp-on", label);
+      reply = action === "llamacpp-install" ? await l.installLlamaCpp(label) : action === "llamacpp-test" ? await l.testQwen(label) : action === "llamacpp-hermes" ? await l.hermesQwenBot(label) : await l.setRouter(action === "llamacpp-on", label);
     }
     void publishSetup(true).catch(() => {});
     return reply;

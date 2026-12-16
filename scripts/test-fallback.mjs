@@ -8,7 +8,7 @@ import path from "node:path";
 // Run: node scripts/test-fallback.mjs   (Node 23.6+ reads the .ts files directly)
 const here = path.dirname(fileURLToPath(import.meta.url));
 const load = (f) => import(pathToFileURL(path.join(here, "..", "lib", f)).href);
-const { isLimitError, nextSteps, handoffPrompt, STEP_RE } = await load("fallbackPlan.ts");
+const { isLimitError, nextSteps, handoffPrompt, STEP_RE, DEFAULT_ORDER } = await load("fallbackPlan.ts");
 const { permissionChoice, insideFolder, looksSignedOut, mayRun } = await load("acpPolicy.ts");
 const { mentions, handoffs } = await load("teamParse.ts");
 
@@ -47,6 +47,11 @@ t("steps after the one that failed, in the owner's order", () => {
 });
 t("the local model never takes a run that may edit files", () => {
   assert.deepEqual(nextSteps(["claude", "codex", "local"], "claude", "edit"), ["codex"]);
+  // rule 179: Qwen 4 on llama.cpp comes straight after Claude, and only answers
+  assert.deepEqual(DEFAULT_ORDER.slice(0, 2), ["claude", "qwen"]);
+  assert.deepEqual(nextSteps(DEFAULT_ORDER, "claude", "answer"), ["qwen", "codex", "glm", "local"]);
+  assert.deepEqual(nextSteps(DEFAULT_ORDER, "claude", "edit"), ["codex", "glm"]);
+  assert.ok(STEP_RE.test("qwen"));
 });
 t("tried and unknown steps are skipped, duplicates once", () => {
   assert.deepEqual(nextSteps(["claude", "acp:gemini", "rm -rf", "codex", "codex"], "claude", "answer", ["codex"]), ["acp:gemini"]);

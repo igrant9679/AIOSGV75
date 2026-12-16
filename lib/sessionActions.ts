@@ -40,7 +40,7 @@ import { readAcpSession, writeAcpSession, forgetAcpListing, type AcpSessionRecor
 import { splitAcpId } from "./sessionTools";
 import { handoffPrompt, isLimitError, nextSteps, type CarryEntry } from "./fallbackPlan";
 import { readFallback, stepLabels, stepReady } from "./fallback";
-import { localChoice, localModelFits, servedLocalModel } from "./localModel";
+import { localChoice, localModelFits, servedLocalModel, servedQwen } from "./localModel";
 import { runAgentText } from "./runners";
 import { QUEUE } from "./sessionShare";
 
@@ -261,6 +261,8 @@ const WAIT_MAX_MS = 24 * 60 * 60_000;
 /** what a fallback may hand on to a session tool / to the local model (rule 23: keep it short) */
 const CARRY_MAX = 60_000;
 const CARRY_LOCAL_MAX = 6_000;
+/** rule 179: Qwen 4 on llama.cpp serves 64k tokens, so it may carry much more of the conversation than a small local model */
+const CARRY_QWEN_MAX = 60_000;
 
 const me = () => os.hostname();
 const ACTIVE: JobStatus[] = ["queued", "sent", "running"];
@@ -1434,10 +1436,10 @@ async function fallBack(job: SessionJob, first: Partial<SessionJob>): Promise<Pa
     if (cur && !isActive(cur)) return {}; // stopped meanwhile
     await patchJob(job.id, { progress: { text: `${fromLabel} hit its limit. Continuing with ${toLabel}…`, steps: [], updatedAt: Date.now() } }).catch(() => {});
     const fellBack: FellBack = { from, fromLabel, to: step, toLabel, reason, skipped: skipped.length ? [...skipped] : undefined };
-    if (step === "local") {
-      // text in, text out: no folder, no tools, no shared memory written (rule 23)
-      const pref = await localChoice();
-      const lm = await servedLocalModel(typeof pref === "string" ? pref : undefined);
+    if (step === "local" || step === "qwen") {
+      // text in, text out: no folder, no tools, no shared memory written (rule 23); "qwen" is this machine's Qwen 4 on llama.cpp
+      const pref = step === "local" ? await localChoice() : undefined;
+      const lm = step === "qwen" ? await servedQwen() : await servedLocalModel(typeof pref === "string" ? pref : undefined);
       if (!lm) {
         skipped.push(`${toLabel} (stopped running)`);
         continue;
@@ -1447,7 +1449,7 @@ async function fallBack(job: SessionJob, first: Partial<SessionJob>): Promise<Pa
         skipped.push(`${toLabel} (${fit.why})`);
         continue;
       }
-      const prompt = handoffPrompt({ fromLabel, reason, entries, message: job.prompt, max: CARRY_LOCAL_MAX });
+      const prompt = handoffPrompt({ fromLabel, reason, entries, message: job.prompt, max: step === "qwen" ? CARRY_QWEN_MAX : CARRY_LOCAL_MAX });
       const out = await runAgentText(lm.id, prompt, { injectMemory: false });
       if (out.error || !out.text.trim()) {
         skipped.push(`${toLabel} (${(out.error || "no reply").slice(0, 80)})`);
@@ -2126,7 +2128,7 @@ export async function sessionJobsTick(minAgeMs = 10_000): Promise<void> {
         // for fifteen minutes after a crash). Stop it now instead of waiting out the 20-minute limit.
         const orphan = j.serverPid !== undefined && j.serverPid !== process.pid;
         // a model download (rule 93) takes as long as the line takes; it says how far it has got
-        const limit = j.mode === "setup" && (j.setupAction === "model-add" || j.setupAction === "ollama-update" || j.setupAction === "llamacpp-model") ? 8 * 60 * 60_000 : j.mode === "setup" && (j.setupAction === "model-test" || j.setupAction === "llamacpp-test" || j.setupAction === "llamacpp-install") ? 30 * 60_000 : runTimeoutMs() + 5 * 60_000;
+        const limit = j.mode === "setup" && (j.setupAction === "model-add" || j.setupAction === "ollama-update" || j.setupAction === "llamacpp-model") ? 8 * 60 * 60_000 : j.mode === "setup" && (j.setupAction === "model-test" || j.setupAction === "llamacpp-test" || j.setupAction === "llamacpp-install" || j.setupAction === "llamacpp-hermes") ? 30 * 60_000 : runTimeoutMs() + 5 * 60_000;
         if (orphan || Date.now() - (j.startedAt ?? j.createdAt) > limit) {
           if (orphan && j.pid && j.mode !== "check") orphans.push({ pid: j.pid, tool: j.tool, startedAt: j.startedAt ?? j.createdAt });
           Object.assign(j, { status: "error", error: `Interrupted (${productName()} restarted while it ran${orphan ? "; its process was stopped" : ""}).`, finishedAt: Date.now(), pid: undefined });

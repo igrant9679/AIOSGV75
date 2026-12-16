@@ -3,15 +3,20 @@
  * scripts/test-fallback.mjs. The doing is lib/fallback.ts and execute() in lib/sessionActions.ts.
  *
  * A step is a session tool ("claude", "codex", "hermes"), an ACP agent ("acp:gemini") or "local"
- * (this machine's local model: answers only, no session, nothing written).
+ * (this machine's local model: answers only, no session, nothing written) or "qwen" (rule 179: this machine's Qwen 4 on
+ * llama.cpp, answers only in the same way but with a far bigger budget for the conversation it carries).
  */
 
 export type FallbackStep = string;
 
-export const STEP_RE = /^(claude|codex|hermes|glm|local|acp:[a-z0-9][a-z0-9-]{0,31})$/;
+export const STEP_RE = /^(claude|codex|hermes|glm|qwen|local|acp:[a-z0-9][a-z0-9-]{0,31})$/;
 
 // "glm" (Claude Code on the owner's GLM Coding Plan) is ready only where its key is (2026-12-04: the owner chose to let the fallback use it)
-export const DEFAULT_ORDER: FallbackStep[] = ["claude", "codex", "glm", "local"];
+// "qwen" (rule 179) straight after Claude: the owner's choice, 2026-12-16; ready only where llama.cpp serves it
+export const DEFAULT_ORDER: FallbackStep[] = ["claude", "qwen", "codex", "glm", "local"];
+
+/** Steps that only answer (no folder, no tools): never offered to a job that may edit files. */
+export const ANSWER_ONLY_STEPS = new Set<FallbackStep>(["local", "qwen"]);
 
 /**
  * Does this error mean "no more allowance right now" (or the provider is overloaded), rather than
@@ -26,7 +31,7 @@ export function isLimitError(text: string | undefined): boolean {
 /** The steps to try after `from`, in the owner's order, that suit this run. */
 export function nextSteps(order: FallbackStep[], from: FallbackStep, access: "answer" | "edit", tried: FallbackStep[] = []): FallbackStep[] {
   const seen = new Set([from, ...tried]);
-  return order.filter((s) => STEP_RE.test(s) && !seen.has(s) && !(s === "local" && access === "edit")).filter((s, i, a) => a.indexOf(s) === i);
+  return order.filter((s) => STEP_RE.test(s) && !seen.has(s) && !(ANSWER_ONLY_STEPS.has(s) && access === "edit")).filter((s, i, a) => a.indexOf(s) === i);
 }
 
 export interface CarryEntry {
@@ -74,4 +79,4 @@ export function handoffPrompt(o: { fromLabel: string; reason: string; entries: C
 }
 
 export const stepLabel = (s: FallbackStep, labels: Record<string, string> = {}): string =>
-  labels[s] ?? (s === "claude" ? "Claude Code" : s === "glm" ? "GLM (Claude Code)" : s === "codex" ? "Codex" : s === "hermes" ? "Hermes" : s === "local" ? "the local model" : s.startsWith("acp:") ? s.slice(4) : s);
+  labels[s] ?? (s === "claude" ? "Claude Code" : s === "glm" ? "GLM (Claude Code)" : s === "qwen" ? "Qwen 4 (llama.cpp)" : s === "codex" ? "Codex" : s === "hermes" ? "Hermes" : s === "local" ? "the local model" : s.startsWith("acp:") ? s.slice(4) : s);

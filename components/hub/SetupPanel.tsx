@@ -68,7 +68,7 @@ interface SetupView {
 }
 
 type Pending =
-  | { kind: "change"; host: string; label: string; change: "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "voice-setup" | "llamacpp-install" | "llamacpp-model" | "llamacpp-on" | "llamacpp-off" | "llamacpp-test"; target: string; what: string; warm?: string | null }
+  | { kind: "change"; host: string; label: string; change: "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "voice-setup" | "llamacpp-install" | "llamacpp-model" | "llamacpp-on" | "llamacpp-off" | "llamacpp-test" | "llamacpp-hermes"; target: string; what: string; warm?: string | null }
   | { kind: "copy"; from: string; fromLabel: string; to: string; label: string; name: string; replace: boolean; what: string };
 
 const short = (id: string) => id.split("@")[0];
@@ -213,6 +213,8 @@ export default function SetupPanel() {
                     ? "llama.cpp downloads Unsloth's file from Hugging Face there (tens of GB: it can take hours on a slow line; an interrupted download keeps its parts). It is then served at 127.0.0.1:9931 on that machine: it loads when Hermes, Pi or Daedalus asks for it and unloads after 15 minutes idle. Ollama's models are untouched."
                   : pending.kind === "change" && pending.change === "llamacpp-test"
                     ? "It asks the model one short question with one tool on offer, the way an agent would, and reports how long it took (loading the model included, which can take a few minutes), its speed, and whether it made the tool call. Hermes and Pi need that."
+                  : pending.kind === "change" && pending.change === "llamacpp-hermes"
+                    ? "Hermes's own CLI makes (or sets) a Bot named qwen there whose model is this machine's Qwen 4 on llama.cpp: no account, no key, nothing leaves the machine. Your other Hermes Bots and Hermes's own settings are untouched. Afterwards pick \"Hermes · qwen\" wherever you choose a tool."
                   : pending.kind === "change" && pending.change === "llamacpp-off"
                     ? "llama.cpp's server stops there and stays off when Daedalus starts; the model stays downloaded. Hermes or Pi set to use it there will get no answer until it is on again."
                   : pending.kind === "change" && pending.change === "llamacpp-on"
@@ -248,6 +250,8 @@ export default function SetupPanel() {
                   ? "Install"
                   : pending.change === "llamacpp-model"
                   ? "Download"
+                  : pending.change === "llamacpp-hermes"
+                  ? "Set it up"
                   : pending.change === "winsec-sac-off"
                   ? "Switch it off for good"
                   : pending.change === "winsec-allow"
@@ -526,6 +530,11 @@ export default function SetupPanel() {
                         >
                           Qwen 4 {quantOf(l.ref)}
                           {l.status === "loaded" ? " · loaded" : l.status === "sleeping" ? " · asleep" : ""}
+                        </Chip>
+                      )}
+                      {l?.ref && canChange && !busy && m.clis?.some((c) => c.name === "Hermes" && c.version) && (
+                        <Chip onClick={() => ask(m, "llamacpp-hermes", "llamacpp", "Give Hermes a Bot on Qwen 4")} title="Make (or set) the Hermes Bot qwen here, running this machine's Qwen 4 through llama.cpp">
+                          Hermes · qwen
                         </Chip>
                       )}
                       {l?.ref && canChange && !busy && (

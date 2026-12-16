@@ -207,7 +207,7 @@ export default function AgentsFallbackPanel() {
             </label>
           </div>
           <p className="text-[10px] leading-4 text-ink-faint">
-            A reply or new session here that fails because its plan is at its limit (or the provider is overloaded) goes to the next ready tool below, in the same folder, with the conversation so far. The new session is a normal one: open it to keep going. The local model only answers (it never edits files or keeps a session). Project-run workers are left out: runs place their own tasks.
+            A reply or new session here that fails because its plan is at its limit (or the provider is overloaded) goes to the next ready tool below, in the same folder, with the conversation so far. The new session is a normal one: open it to keep going. The local model and Qwen 4 (llama.cpp) only answer (they never edit files or keep a session), so a session that may change files skips them. Project-run workers are left out: runs place their own tasks.
           </p>
           <ol className="flex flex-col gap-1">
             {order.map((s, i) => {

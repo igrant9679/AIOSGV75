@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 // lib/modelMemoryRules.ts (rule 96). Run: node --experimental-strip-types scripts/test-model-memory.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { GUARD_AT, WARM_BELOW, parsePs, idleModels, pickUnload, warmPlan, isWarm, unloadText } = await import(pathToFileURL(path.join(here, "..", "lib", "modelMemoryRules.ts")).href);
+const { GUARD_AT, WARM_BELOW, parsePs, idleModels, pickUnload, warmPlan, isWarm, unloadText, slotsBusy, llamaUnloadDue } = await import(pathToFileURL(path.join(here, "..", "lib", "modelMemoryRules.ts")).href);
 
 const ps = parsePs({
   models: [
@@ -51,4 +51,21 @@ console.log("ok - the kept model loads only with room, and stays");
 
 assert.equal(unloadText({ model: "qwen4:latest", gb: 37, pressure: 97, at: now - 5 * 60_000 }, now), "Unloaded qwen4:latest (37 GB, idle) 5 min ago when memory reached 97%.");
 assert.match(unloadText({ model: "m", gb: 1, pressure: 93, at: now - 3 * 3600_000 }, now), /3 h ago/);
+
+// rule 179: llama.cpp's router
+assert.equal(slotsBusy([{ id: 0, n_ctx: 32768, is_processing: false }]), false);
+assert.equal(slotsBusy([{ id: 0, is_processing: false }, { id: 1, is_processing: true }]), true);
+assert.equal(slotsBusy({ error: { code: 400, message: "model is not loaded" } }), undefined);
+assert.equal(slotsBusy([]), undefined);
+assert.equal(slotsBusy([{ id: 0 }]), undefined);
+const due = (o) => llamaUnloadDue({ pressure: GUARD_AT, status: "loaded", busy: false, idleBefore: true, ...o });
+assert.equal(due({}), true);
+assert.equal(due({ pressure: GUARD_AT - 1 }), false, "memory has room");
+assert.equal(due({ pressure: undefined }), false, "unknown memory is not full");
+assert.equal(due({ idleBefore: false }), false, "idle at one look only");
+assert.equal(due({ busy: true }), false, "answering");
+assert.equal(due({ busy: undefined }), false, "slots unreadable: left alone");
+assert.equal(due({ status: "loading" }), false, "someone asked for it");
+assert.equal(due({ status: "unloaded" }), false);
+console.log("ok - llama.cpp's model is unloaded only when idle twice and memory is nearly full");
 console.log("all passed");

@@ -31,6 +31,11 @@ export interface RunResult {
 
 const CLI_TIMEOUT_MS = 300_000;
 const LLM_TIMEOUT_MS = 180_000;
+/**
+ * Rule 179: Qwen 4 on llama.cpp loads for a minute or more when cold, thinks before it answers, and on a machine with
+ * no graphics card (WINAI5) writes ~10 tokens a second, so three minutes cut good answers off.
+ */
+const LLAMA_TIMEOUT_MS = 15 * 60_000;
 
 /** The env Mission Control runs agent CLIs with: no inherited Claude session vars, so they use their own login. */
 /**
@@ -220,7 +225,7 @@ export async function runLlmText(llm: LlmConfig, prompt: string, system: string)
         ],
         stream: false,
       }),
-      signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
+      signal: AbortSignal.timeout(llm.baseUrl.replace(/\/+$/, "") === (await import("./llamaCppRules")).LLAMA_BASE_URL ? LLAMA_TIMEOUT_MS : LLM_TIMEOUT_MS),
     });
     if (!res.ok) {
       const detail = (await res.text().catch(() => "")).slice(0, 300);
