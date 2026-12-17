@@ -3,6 +3,7 @@ import { usageLines, jobLines } from "./opsRules";
 import { listStandings } from "./arena";
 import { getEvalData } from "./evals";
 import { listSchedules } from "./schedules";
+import { scheduleStatusText } from "./bridgeRules";
 import { listWatchers } from "./watchers";
 import { readRegistry, isLocalEndpoint } from "./registry";
 
@@ -62,7 +63,7 @@ export async function opsDigest(): Promise<string> {
   lines.push("", "SCHEDULES:");
   if (schedules.length === 0) lines.push("- none");
   for (const s of schedules) {
-    lines.push(`- "${s.title}" ${s.freq} ${s.freq !== "hourly" ? s.time : ""} [${s.enabled ? "on" : "off"}] last: ${s.lastStatus ?? "never ran"}`);
+    lines.push(`- "${s.title}" ${s.freq} ${s.freq !== "hourly" ? s.time : ""} [${s.enabled ? "on" : "off"}] last: ${scheduleStatusText(s.lastStatus) ?? "never ran"}`);
   }
 
   lines.push("", "WATCHERS:");

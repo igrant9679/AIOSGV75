@@ -246,6 +246,6 @@ export async function checkDueSchedules(): Promise<void> {
   for (const { s, slot } of due) {
     const claim = await claimSlot(s.id, slot, s.title).catch(() => ({ ok: true as boolean, by: undefined as string | undefined }));
     if (claim.ok) void executeSchedule(s);
-    else await patchSchedule(s.id, { lastRun: Date.now(), lastStatus: `ran on ${claim.by ?? "another machine"} while this one was off` });
+    else await patchSchedule(s.id, { lastRun: Date.now(), lastStatus: (await import("./bridgeRules")).backupRanText(claim.by) });
   }
 }

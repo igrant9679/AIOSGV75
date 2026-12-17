@@ -3,13 +3,14 @@ import { productName } from "./netSettings";
 import os from "os";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
-import { clusterStatus, isMasterNow, readConfig } from "./cluster";
+import { clusterStatus, isMasterNow, isRetired, readConfig, readRetired } from "./cluster";
 import { sweepConflictCopies } from "./conflictCopies";
 import { createApproval, listApprovals } from "./approvals";
 import { listMissions, startMission } from "./missions";
 import { hubSnapshot } from "./activity";
 import { listSchedules } from "./schedules";
 import { toolLabel } from "./sessionTools";
+import { healthLines, scheduleStatusText, type HealthLine, type HealthReport } from "./bridgeRules";
 
 /**
  * Vault bridge for cloud agents with no API - Claude Duet, OpenAI Dots, or
@@ -327,20 +328,20 @@ async function advance(settings: BridgeSettings): Promise<void> {
 
 const fmtTime = (ts?: number) => (ts ? new Date(ts).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "-");
 
-async function machineHealth(): Promise<{ label: string; worst: string; issues: string[]; at: number }[]> {
+async function machineHealth(): Promise<HealthLine[]> {
   const dir = path.join(vaultInfo().base, "Cluster", "health");
-  const out: { label: string; worst: string; issues: string[]; at: number }[] = [];
+  const reports: HealthReport[] = [];
   const c = await clusterStatus().catch(() => null);
   for (const f of await fsp.readdir(dir).catch(() => [] as string[])) {
     try {
-      const r = JSON.parse(await fsp.readFile(path.join(dir, f), "utf8")) as { host: string; worst: string; checkedAt: number; checks: { level: string; label: string; detail: string }[] };
-      const label = c?.nodes.find((n) => n.host === r.host)?.label ?? r.host;
-      out.push({ label, worst: r.worst, at: r.checkedAt, issues: r.checks.filter((x) => x.level === "fail" || x.level === "warn").map((x) => `${x.label}: ${x.detail}`) });
+      const r = JSON.parse(await fsp.readFile(path.join(dir, f), "utf8")) as Omit<HealthReport, "label">;
+      reports.push({ ...r, label: c?.nodes.find((n) => n.host === r.host)?.label ?? r.host });
     } catch {
       /* skip */
     }
   }
-  return out;
+  const retired = await readRetired().catch(() => ({}));
+  return healthLines(reports, { self: os.hostname(), isRetired: (h) => !!isRetired(retired, h), now: Date.now() });
 }
 
 async function writeStatus(): Promise<void> {
@@ -383,6 +384,10 @@ async function writeStatus(): Promise<void> {
   lines.push("", "## Machine health", "");
   if (!health.length) lines.push("- No health reports yet.");
   for (const h of health) {
+    if (h.stale) {
+      lines.push(`- **${h.label}**: no health report since ${fmtTime(h.at)} (probably off; its issues from then are not repeated)`);
+      continue;
+    }
     lines.push(`- **${h.label}**: ${h.issues.length ? `${h.issues.length} issue(s)` : "all checks passing"} (checked ${fmtTime(h.at)})`);
     for (const i of h.issues.slice(0, 5)) lines.push(`  - ${i.slice(0, 200)}`);
   }
@@ -393,7 +398,7 @@ async function writeStatus(): Promise<void> {
 
   lines.push("", "## Scheduled jobs", "");
   if (!schedules.length) lines.push("- None on this machine.");
-  for (const s of schedules) lines.push(`- ${s.title}: ${s.enabled ? `next ${fmtTime(s.nextRun)}` : "paused"} · last run ${fmtTime(s.lastRun)}${s.lastStatus ? ` (${s.lastStatus.slice(0, 100)})` : ""}`);
+  for (const s of schedules) lines.push(`- ${s.title}: ${s.enabled ? `next ${fmtTime(s.nextRun)}` : "paused"} · last run ${fmtTime(s.lastRun)}${s.lastStatus ? ` (${scheduleStatusText(s.lastStatus)!.slice(0, 110)})` : ""}`);
 
   const projects = new Map<string, number>();
   for (const s of hub.sessions.filter((x) => x.updatedAt > Date.now() - 7 * 24 * 60 * 60_000)) projects.set(s.project, (projects.get(s.project) ?? 0) + 1);

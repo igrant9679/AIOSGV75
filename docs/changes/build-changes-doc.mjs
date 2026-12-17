@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "17 December 2026",
-  version: "5.0",
+  version: "5.1",
 };
 
 const SUMMARY = [
@@ -666,6 +666,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "17 Dec 2026", change: "5.1: the morning brief stops repeating stale machine news: a retired machine is left out, a machine with no health report for a day says only that, another machine's view of who is offline no longer counts (the master's does), and a schedule the backup ran says it was as designed." },
   { date: "17 Dec 2026", change: "5.0: Work's job rules can send tasks to GLM (your Coding Plan) or Pi (Qwen 4 on the machine itself). A rule naming GLM had always been skipped, because Work never offered GLM as a place; both are used only through a rule, on machines where they are set up." },
   { date: "17 Dec 2026", change: "4.99 fix: Hermes installed from the Microsoft Store (an app alias in WindowsApps) is found: its version, dashboard, fallback step and the Hermes · glm Bot had all read it as missing (SabineDell)." },
   { date: "16 Dec 2026", change: "4.98: the Hermes Bot glm on the GLM Coding Plan (Fleet → Setup → Hermes · glm), with each machine's own key." },

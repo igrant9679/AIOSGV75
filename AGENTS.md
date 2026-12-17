@@ -2940,6 +2940,17 @@ pm: it works in Claude Code's
       Tests: scripts/test-repo-tasks.mjs.
     - Verified on Raider18 through a dev server: a new session answered in 21 s (Qwen cold), a reply continued the
       same session in 1.4 s, thread and session row read back.
+181. **What the morning brief reads must be current and the master's own view.** The "Chief of Staff" schedule writes
+    the owner's morning brief with a model from the ops digest and Agentic OS/Bridge/Status.md, so a stale or one-sided
+    line there becomes advice (2026-12-17: Sabine-1, retired 9 Dec, reported as "gone quiet" from its last report;
+    Area51's view at boot, "3 of 5 machines offline", listed as a problem; a schedule the backup ran as designed (rule
+    95) listed under Watch). lib/bridgeRules.ts (pure, scripts/test-bridge-rules.mjs): `healthLines` leaves retired
+    machines out, turns a report older than a day into one "no health report since …" line without its old issues, and
+    keeps the "Machine group" (cluster) check only from the writer (the master), because who is offline is its call
+    (rule 107). A slot the backup ran now reads "the backup X ran it while the master was off (as designed; nothing to
+    fix)" (`backupRanText`), and `scheduleStatusText` says older wording the same way wherever a schedule's last
+    status is shown to a model. A brief also reads the vault's User Profile note: a stale "Current focus" there is
+    repeated every day until it is edited (two such items were removed by hand the same day).
 
 
 
