@@ -100,7 +100,7 @@ export function pickPlace<T extends { kind: "teammate" | "machine"; local?: bool
 /** A model name a job may carry (Claude "opus", Hermes "gemini-4-neon", Ollama "qwen4:35b"): a name, never a path or address. */
 export const MODEL_NAME_RE = /^[a-z0-9][a-z0-9._:-]{0,79}$/i;
 const BOT_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
-const TOOLS = ["claude", "codex", "hermes", "glm", "acp", "abacus"];
+const TOOLS = ["claude", "codex", "hermes", "glm", "pi", "acp", "abacus"];
 
 /**
  * One of the owner's rules: tasks that match go to that tool / Bot / model / machine. Matching is by repository,
@@ -176,6 +176,21 @@ export function routeBots(routes?: Route[], coder?: Coder): string[] {
   for (const r of routes ?? []) if (r.on && r.to.tool === "hermes" && r.to.bot) s.add(r.to.bot);
   return [...s];
 }
+
+/**
+ * Tools that are places for Work only when one of the owner's job rules names them: GLM (the Coding Plan) and Pi (the
+ * machine's own Qwen 4). Work never offered them as places, so a rule naming GLM was always skipped as "no place"
+ * (2026-12-17). Rule-only, so the usual rules and Smart assign don't start using them by themselves.
+ */
+export const RULE_ONLY_TOOLS = ["glm", "pi"] as const;
+export function routeTools(routes?: Route[]): string[] {
+  const s = new Set<string>();
+  for (const r of routes ?? []) if (r.on && r.to.tool && (RULE_ONLY_TOOLS as readonly string[]).includes(r.to.tool)) s.add(r.to.tool);
+  return [...s];
+}
+
+/** Is a tool's meter ready enough to offer it as a place: set up, and not at its limit. */
+export const meterUsable = (status?: string) => !!status && status !== "not_set_up" && status !== "limited";
 
 /** Google AI Ultra plan models (Hermes's Google guide, Hermes 1.0.2). */
 export const ULTRA_MODELS = ["gemini-4-neon", "gemini-4-hydrogen", "gemini-4-carbon", "gemini-3.5-flash-lite", "gemini-flash-lite-latest"];

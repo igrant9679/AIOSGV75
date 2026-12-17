@@ -2930,8 +2930,14 @@ pm: it works in Claude Code's
       find them.
     - CAPABILITY: every machine sends a "pi" meter (not_set_up = no Pi or no Qwen 4 served); a machine without one is
       an older version and is refused before sending (rule 25), in startJob, acceptRequest and `rankMachines`.
-    - WHERE IT IS OFFERED: the Hub's Agent mode, Sessions, fleet agents. Not in Auto, the fallback order, Work's
-      routing or runs yet.
+    - WHERE IT IS OFFERED: the Hub's Agent mode, Sessions, fleet agents, and Work's job rules (below). Not in Auto,
+      the fallback order (its "qwen" step answers there) or runs.
+    - WORK (2026-12-17): GLM and Pi are places for Work only when an enabled job rule names them (`routeTools`,
+      RULE_ONLY_TOOLS in lib/repoTaskRules.ts), on machines whose "glm" / "pi" meter is ready (`meterUsable`: set up and
+      not limited; no meter = an older version, not offered). GLM had been a choice in the rule editor since 12 Dec, but
+      `fleetPlaces` never offered a GLM place, so such a rule was always skipped as "no place". Rule-only on purpose:
+      the usual rules and Smart assign don't move work onto them by themselves (`pickPlace` still ranks Claude first).
+      Tests: scripts/test-repo-tasks.mjs.
     - Verified on Raider18 through a dev server: a new session answered in 21 s (Qwen cold), a reply continued the
       same session in 1.4 s, thread and session row read back.
 

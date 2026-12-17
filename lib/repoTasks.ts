@@ -4,7 +4,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { readGithubReport, claudeNoTools, extractJson, type GithubReport } from "./githubReport";
-import { taskId, repoOfRemote, suggestAssignee, pickPlace, preferCoder, cleanCoder, cleanRoutes, cleanPicker, applyRoutes, routeBots, checkPick, modelMenu, MODEL_NAME_RE, type Coder, type Route, type Picker } from "./repoTaskRules";
+import { taskId, repoOfRemote, suggestAssignee, pickPlace, preferCoder, cleanCoder, cleanRoutes, cleanPicker, applyRoutes, routeBots, routeTools, meterUsable, checkPick, modelMenu, MODEL_NAME_RE, type Coder, type Route, type Picker } from "./repoTaskRules";
 import { choiceOf, type WorkPick } from "./pickTrackRules";
 import { sessionsSnapshot } from "./sessions";
 import { mergeRemoteSessions } from "./sessionShare";
@@ -436,6 +436,9 @@ export async function fleetPlaces(): Promise<Map<string, Place[]>> {
   const wanted = routeBots(ws.routes, ws.coder);
   const { signInUsable } = await import("./hermesSignInRules");
   for (const b of (await import("./hermesBots").then((h) => h.hermesBots()).catch(() => [])).filter((b) => wanted.includes(b.name) && signInUsable(b.signIn))) localTools.push({ tool: "hermes", bot: b.name, agentLabel: `Hermes · ${b.name}` });
+  // GLM and Pi only when a job rule names them, and only where their meter says they're ready (a key / Qwen 4 served)
+  const ruleTools = routeTools(ws.routes);
+  for (const t of ruleTools) if (meterUsable(snap.subscriptions.find((m) => m.tool === t)?.status)) localTools.push({ tool: t as SessionTool });
   const localFolders = new Set(sessions.filter((s) => s.host === me()).map((s) => s.folder || s.cwd).filter((f): f is string => !!f && f !== "~"));
   const folderRepo = new Map<string, string>(); // host|folder → repo
   for (const f of localFolders) {
@@ -457,6 +460,7 @@ export async function fleetPlaces(): Promise<Map<string, Place[]>> {
     if (m.subscriptions.some((x) => x.tool === "codex" && x.status !== "not_set_up")) tools.push({ tool: "codex" });
     for (const a of m.acpAgents ?? []) tools.push({ tool: "acp", agent: a.id, agentLabel: a.label });
     for (const b of (m.hermesBots ?? []).filter((b) => wanted.includes(b.name) && signInUsable(b.signIn))) tools.push({ tool: "hermes", bot: b.name, agentLabel: `Hermes · ${b.name}` });
+    for (const t of ruleTools) if (meterUsable(m.subscriptions.find((x) => x.tool === t)?.status)) tools.push({ tool: t as SessionTool });
     const folders = new Map<string, string>(); // folder → its basename / project, lowercase
     for (const s of sessions) if (s.host === m.host && (s.folder || s.cwd) && (s.folder || s.cwd) !== "~") folders.set(s.folder || s.cwd, `${path.basename((s.folder || s.cwd).replace(/\\/g, "/"))}|${s.project}`.toLowerCase());
     for (const [folder, names] of folders) {

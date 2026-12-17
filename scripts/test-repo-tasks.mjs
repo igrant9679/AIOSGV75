@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 // Unit tests for lib/repoTaskRules.ts (Work: task ids, repository of a git remote, who does a task).
 // Run: node scripts/test-repo-tasks.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const {taskId, normalizeText, repoOfRemote, suggestAssignee, pickPlace, preferCoder, cleanCoder, cleanRoutes, routeMatches, applyRoutes, routeBots, modelMenu, checkPick, cleanPicker, ULTRA_MODELS } = await import(pathToFileURL(path.join(here, "..", "lib", "repoTaskRules.ts")).href);
+const {taskId, normalizeText, repoOfRemote, suggestAssignee, pickPlace, preferCoder, cleanCoder, cleanRoutes, routeMatches, applyRoutes, routeBots, routeTools, meterUsable, modelMenu, checkPick, cleanPicker, ULTRA_MODELS } = await import(pathToFileURL(path.join(here, "..", "lib", "repoTaskRules.ts")).href);
 
 let n = 0;
 const t = (name, fn) => {
@@ -141,6 +141,31 @@ t("the owner's job rules, the model menus and the picker's answer (2026-12-12)",
   // the Bots Work must offer as places
   assert.deepEqual(routeBots(rs, { tool: "hermes", bot: "coder" }).sort(), ["coder", "neon"]);
   assert.deepEqual(routeBots(undefined, undefined), []);
+
+  // GLM and Pi are places only when an enabled rule names them, and only where their meter is ready (2026-12-17)
+  const toolRules = cleanRoutes([
+    { words: ["docs"], to: { tool: "pi" } },
+    { repos: ["a/b"], to: { tool: "glm" } },
+    { words: ["x1"], to: { tool: "glm" }, on: false },
+    { words: ["y1"], to: { tool: "hermes", bot: "qwen" } },
+  ]);
+  assert.equal(toolRules.length, 4);
+  assert.deepEqual(toolRules[0].to, { tool: "pi" }); // "pi" is a tool a rule may name
+  assert.deepEqual(routeTools(toolRules).sort(), ["glm", "pi"]);
+  assert.deepEqual(routeTools([toolRules[2], toolRules[3]]), []); // off, and Hermes Bots are routeBots' job
+  assert.deepEqual(routeTools(undefined), []);
+  assert.equal(meterUsable("unknown"), true); // Pi's ready meter reads "unknown"
+  assert.equal(meterUsable("ok"), true);
+  assert.equal(meterUsable("near"), true);
+  assert.equal(meterUsable("not_set_up"), false);
+  assert.equal(meterUsable("limited"), false);
+  assert.equal(meterUsable(undefined), false); // an older machine with no meter
+  const withPi = [...places, { kind: "machine", tool: "pi", host: "IdrisLegion7", id: "l-pi" }];
+  const a4 = applyRoutes(withPi, { repo: "a/b", title: "Update the docs" }, toolRules);
+  assert.deepEqual(a4.places.map((p) => p.id), ["l-pi"]);
+  const a5 = applyRoutes(withPi, { repo: "a/b", title: "Fix a bug" }, toolRules); // glm rule, no glm place: skipped
+  assert.equal(a5.route, undefined);
+  assert.equal(pickPlace(withPi.filter((p) => p.kind === "machine" && p.host === "IdrisLegion7")).id, "l-claude"); // without a rule, Claude first
 
   // model menus
   assert.deepEqual(modelMenu("claude"), ["opus", "sonnet", "haiku"]);

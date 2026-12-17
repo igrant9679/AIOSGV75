@@ -20,7 +20,7 @@ const btn = "rounded border border-line px-1.5 py-0.5 text-[10px] text-ink hover
 
 const newId = () => Math.random().toString(36).slice(2, 10);
 
-/** "claude" | "codex" | "glm" | "hermes:<bot>" ⇄ a rule's tool and bot */
+/** "claude" | "codex" | "glm" | "pi" | "hermes:<bot>" ⇄ a rule's tool and bot */
 const toolKey = (to: Route["to"]) => (to.tool === "hermes" && to.bot ? `hermes:${to.bot}` : to.tool ?? "");
 const fromToolKey = (k: string): Pick<Route["to"], "tool" | "bot"> => (k.startsWith("hermes:") ? { tool: "hermes", bot: k.slice(7) } : k ? { tool: k } : {});
 
@@ -42,6 +42,7 @@ export function WorkRouting({ settings, bots, places, areas, act, busy }: { sett
     { key: "claude", label: "Claude Code" },
     { key: "codex", label: "Codex" },
     { key: "glm", label: "GLM" },
+    { key: "pi", label: "Pi (Qwen 4)" },
     ...bots.map((b) => ({ key: `hermes:${b.name}`, label: `Hermes · ${b.name}` })),
   ], [bots]);
   const menuFor = (to: Route["to"]) => modelMenu(to.tool, to.tool === "hermes" ? bots.find((b) => b.name === to.bot) ?? null : null);
@@ -132,7 +133,7 @@ export function WorkRouting({ settings, bots, places, areas, act, busy }: { sett
           <section>
             <div className="mb-1 flex items-center gap-2">
               <span className="text-[11px] text-ink">Your rules</span>
-              <span>Tried in order before the coding Bot. A task matches when every part you filled in matches (repository, area, any one of the words). A rule whose machine or tool has no folder for that repository is skipped.</span>
+              <span>Tried in order before the coding Bot. A task matches when every part you filled in matches (repository, area, any one of the words). A rule whose machine or tool has no folder for that repository is skipped. GLM and Pi (Qwen 4) are used for Work only through a rule, on machines where they are set up.</span>
             </div>
             {!shown.length && <div className="py-1">No rules yet: Work uses the coding Bot, then the usual rules.</div>}
             {shown.map((r, i) => {
