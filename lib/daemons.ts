@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from "child_process";
 import net from "net";
 import fs from "fs";
+import { exeExists } from "./exeExists";
 import path from "path";
 import { endIfStuck, launchLine, looksOldLaunch, quietEnough, type Listener, type LoadedModel } from "./daemonRules";
 import { routerDaemonArgs } from "./llamaCpp";
@@ -118,7 +119,7 @@ const found = new Map<string, { at: string | null; expires: number }>();
  * (2026-12-06, on a machine without Ollama, minutes after the launch changed). A yes is kept; a no for a minute.
  */
 function resolveBin(bin: string): string | null {
-  if (bin.includes("\\") || bin.includes("/")) return fs.existsSync(bin) ? bin : null;
+  if (bin.includes("\\") || bin.includes("/")) return exeExists(bin) ? bin : null;
   if (process.platform !== "win32") return bin; // bare command: assume it's on PATH; a miss is a silent ENOENT
   const hit = found.get(bin);
   if (hit && hit.expires > Date.now()) return hit.at;

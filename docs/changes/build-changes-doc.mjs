@@ -36,8 +36,8 @@ const META = {
   title: "Mission Control: what changed this week",
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
-  updated: "16 December 2026",
-  version: "4.98",
+  updated: "17 December 2026",
+  version: "4.99",
 };
 
 const SUMMARY = [
@@ -666,6 +666,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "17 Dec 2026", change: "4.99 fix: Hermes installed from the Microsoft Store (an app alias in WindowsApps) is found: its version, dashboard, fallback step and the Hermes · glm Bot had all read it as missing (SabineDell)." },
   { date: "16 Dec 2026", change: "4.98: the Hermes Bot glm on the GLM Coding Plan (Fleet → Setup → Hermes · glm), with each machine's own key." },
   { date: "16 Dec 2026", change: "4.98: Pi as session tool \"pi\" on the machine's own Qwen 4 (rule 180): install from Fleet → Setup, Daedalus's own Pi folder, tools by access level, sessions and threads read from Pi's files." },
   { date: "16 Dec 2026", change: "4.97 repair: an idle big Ollama model is unloaded while llama.cpp's Qwen 4 loads, and the kept model waits (Legion7 had both)." },

@@ -4,6 +4,7 @@ import { cpuVerdict, quietLine } from "./cpuRules";
 import { linkVerdict } from "./netLinkRules";
 import { spawn } from "child_process";
 import fs from "fs";
+import { exeExists } from "./exeExists";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
@@ -923,7 +924,7 @@ async function checkCompanions(): Promise<HealthCheck[]> {
   if (hermesBin && /^(off|none|disabled|no)$/i.test(hermesBin.trim())) {
     // rule 177: the owner doesn't run Hermes on this machine
     out.push({ id: "hermes", label: "Hermes (companion)", level: "info", detail: "Switched off on this machine (HERMES_BIN=off in .env.local): Daedalus doesn't start, check or offer Hermes here." });
-  } else if (hermesBin && fs.existsSync(hermesBin)) {
+  } else if (hermesBin && exeExists(hermesBin)) {
     out.push({ id: "hermes", label: "Hermes (companion)", level: "ok", detail: `Installed - its dashboard starts with ${productName()}.` });
     out.push(await checkHermesLogin(hermesBin));
   } else {

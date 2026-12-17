@@ -1,5 +1,6 @@
 import { execFile } from "child_process";
 import fs from "fs";
+import { exeExists } from "@/lib/exeExists";
 import os from "os";
 import { AGENT_DEFS } from "@/lib/agents-config";
 import { readRegistry } from "@/lib/registry";
@@ -16,7 +17,7 @@ export const dynamic = "force-dynamic";
 function offlineHint(binary: string): string | undefined {
   if (/^(off|none|disabled|no)$/i.test(binary.trim())) return "Switched off on this machine (HERMES_BIN=off in .env.local)."; // rule 177
   const looksLikePath = binary.includes("\\") || binary.includes("/");
-  if (!looksLikePath || fs.existsSync(binary)) return undefined;
+  if (!looksLikePath || exeExists(binary)) return undefined;
   const me = os.userInfo().username;
   const named = binary.match(/[\\/]Users[\\/]([^\\/]+)/i)?.[1];
   if (named && me && named.toLowerCase() !== me.toLowerCase()) {

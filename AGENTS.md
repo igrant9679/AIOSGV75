@@ -986,6 +986,11 @@ pm: it works in Claude Code's
     built for; the old hermes-agent\venv\Scripts\hermes.exe still answers but on the old Python (a warning line,
     older packages). `preferHermesLauncher` (lib/hermesBin.ts) switches HERMES_BIN / HERMES_CMD to it at server
     start and after "hermes-update", only from the venv path or an unset one; install.ps1's Find-Hermes prefers it.
+    The Microsoft Store's Hermes Agent is a third way in: its command is an app execution alias,
+    %LOCALAPPDATA%\Microsoft\WindowsApps\hermes.exe, that runs fine but that `fs.existsSync` calls MISSING (stat can't
+    follow the link). SabineDell runs it (its old bin\hermes.exe was left locked: "Access is denied"), and every "is
+    Hermes there" check said no: no version, no dashboard, Hermes out of the fallback, "Hermes · glm" refused
+    (2026-12-17). Check a program file with `exeExists` (lib/exeExists.ts: existsSync, else lstat sees the link).
     Work's coding jobs can go to ONE Hermes Bot (2026-12-12: "neon", Gemini 4 Neon on the owner's Google AI Ultra plan,
     on Legion7 and WINAI5). Work → "coding jobs go to" saves `coder` {tool "hermes", bot} in repo-tasks-settings.json
     (`cleanCoder`); `fleetPlaces` then offers that Bot as a place on every machine that lists it (shared `hermesBots`),

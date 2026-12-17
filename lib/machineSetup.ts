@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { spawn } from "child_process";
 import fs from "fs";
+import { exeExists } from "./exeExists";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
@@ -459,7 +460,7 @@ export async function applySetupAction(action: SetupAction, target: string): Pro
     if (!key) throw new Error(`${label} has no GLM Coding Plan key (Fleet → Agents & fallback → GLM Coding Plan key, or Copy from the primary).`);
     const hb = process.env.HERMES_BIN || "hermes";
     // the key goes to Hermes as an argument: only straight to its own .exe, never through cmd.exe
-    if (!/\.exe$/i.test(hb) || !fs.existsSync(hb)) throw new Error(`Hermes's own program wasn't found on ${label} (update Hermes there first).`);
+    if (!/\.exe$/i.test(hb) || !exeExists(hb)) throw new Error(`Hermes's own program wasn't found on ${label} (update Hermes there first).`);
     const { findHermesBot, forgetBots } = await import("./hermesBots");
     const bot = g.GLM_BOT;
     const hide = (t: string) => t.split(key).join("[key]").replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(-4).join(" · ").slice(0, 500);

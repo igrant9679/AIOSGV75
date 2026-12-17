@@ -1,4 +1,5 @@
 import fs from "fs";
+import { exeExists } from "./exeExists";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
@@ -82,7 +83,7 @@ export async function stepReady(step: FallbackStep, meters: SubscriptionMeter[] 
   }
   if (step === "hermes") {
     const bin = process.env.HERMES_BIN;
-    if (!(bin ? fs.existsSync(bin) : cliAvailable("hermes")) || !hermesInstalled()) return { ok: false, why: "not installed" };
+    if (!(bin ? exeExists(bin) : cliAvailable("hermes")) || !hermesInstalled()) return { ok: false, why: "not installed" };
     return { ok: true };
   }
   if (step === "glm") {
