@@ -36,6 +36,8 @@ export interface AgentFacts {
   spend?: { key: string; kind: string; text: string; at?: number }[];
   sites?: { id: string; name: string; at: number; high: number; medium: number; first: string; cert?: string }[];
   pulse?: { id: string; client: string; at: number; subject: string; to?: string }[];
+  /** rule 185: Teams updates waiting on the owner (lib/teamsUpdatesRules.ts flagsFrom) */
+  teams?: { id: string; kind: "draft" | "stale" | "failed"; title: string; detail?: string; at: number; runId: string }[];
   /** rule 156: MeYouSocial items, already shaped by lib/communityRules.ts */
   community?: { id: string; kindLabel: string; title: string; detail?: string; at?: number; href: string; actions: AgentAction[] }[];
   /** rule 150: the calendar's coming events (cancelled ones left out), for the morning brief */
@@ -125,6 +127,12 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
     const id = `agent:pulse:${p.id}`;
     push({ id, kindLabel: "Client update", title: `${p.client}: this week's update is drafted`, detail: p.to ? `${p.subject} · to ${p.to}` : `${p.subject} · no recipient saved yet: edit and email it from the Client pulse page.`, at: p.at, href: "/pulse", actions: [...(p.to ? [{ label: "Email it", style: "primary" as const, method: "POST" as const, path: "/api/client-pulse", body: { action: "send", id: p.id }, said: `Sent to ${p.to}.` }] : []), board(id)] });
   }
+  // rule 185: Teams updates: a draft for the owner's Yes (on the page that shows it whole: no Yes button here), one
+  // waiting over two days, or a run that failed
+  for (const t of f.teams ?? []) {
+    const id = `agent:teams:${t.id}`;
+    push({ id, kindLabel: t.kind === "failed" ? "Teams update failed" : "Teams update", title: t.title, detail: t.detail, at: t.at, href: "/teams-updates", actions: [board(id)] });
+  }
   // rule 156: MeYouSocial (shaped by communityRules; its own Dismiss keeps them off until something new happens)
   for (const c of (f.community ?? []).slice(0, 25)) push(c);
   return out;
@@ -189,9 +197,11 @@ export function agentDay(f: AgentFacts, now = Date.now()): AgentDay {
   if (follow) asks.push(`${many(follow, "meeting follow-up", "meeting follow-ups")} to send`);
   const pulse = (f.pulse ?? []).filter((p) => now - p.at <= 6 * DAY);
   if (pulse.length) asks.push(`client update${pulse.length === 1 ? "" : "s"} drafted for ${pulse.map((p) => p.client).join(", ")}`);
+  const teams = (f.teams ?? []).filter((t) => t.kind !== "failed");
+  if (teams.length) asks.push(`Teams update${teams.length === 1 ? "" : "s"} for ${[...new Set(teams.map((t) => t.title.split(":")[0]))].join(", ")} waiting for your Yes`);
   if (asks.length) {
     lines.push(`✉️ ${asks.join("; ")}`);
-    short.push(many(pend + asked + watch + follow + pulse.length, "agent item for you", "agent items for you"));
+    short.push(many(pend + asked + watch + follow + pulse.length + teams.length, "agent item for you", "agent items for you"));
   }
   return { lines, short: short.join(" · ") };
 }

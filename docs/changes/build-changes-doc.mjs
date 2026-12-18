@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "18 December 2026",
-  version: "5.7",
+  version: "5.8",
 };
 
 const SUMMARY = [
@@ -47,6 +47,17 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Teams updates: What's new posts for your Teams chats, posted only on your Yes (18 Dec)",
+    intro: "You asked for recurring announcement and how-to posts to the MissionForge and MissionCommand Teams chats, drafted by Claude, held for your approval, then posted, with a register of every post. It is a new agent on the Agents page with its own page, Teams updates. Built and tested on the branch; it goes out with the next release.",
+    items: [
+      { name: "Streams, each with its schedule and switch", date: "18 Dec", what: "Each stream is one Teams chat and where its news comes from: the app's commits on its live branch, its weekly write-up or change log, and its help text. Fridays 3 PM Eastern by default, an on/off switch, the date of the last post, and **Draft now**. Three streams: MissionForge, MissionCommand, and a test stream to your own notes-to-self chat. All start switched off." },
+      { name: "Drafts that only say what went live", date: "18 Dec", what: "A run reads what went live since that chat's last post. If nothing did, it records **nothing to post**. Otherwise Claude, with no tools, writes **What's new** and **How to use it** with the app's own button and menu names from its help text. Any item that doesn't trace to a commit in that period is left out and named. A draft with a price, pay, a link, a key or a name you listed as never to mention is held until you edit it out. Tried on a week of MissionForge: 53 commits became 10 lines and 6 how-to sections, with nothing held." },
+      { name: "Nothing is posted without your Yes", date: "18 Dec", what: "The draft waits on the Teams updates page, showing the chat, the text as it will look in Teams and the commits it covers. **Edit**, **Yes, post it** or **No** (with a reason). Your Yes is for that exact text: if it changed since the page showed it, Yes is refused. Hermes and the Claude connector can't approve one." },
+      { name: "Posting, then checking it arrived", date: "18 Dec", what: "On your Yes the Work home posts it through the Microsoft 365 connector when the connector is allowed to send messages; today it isn't. Otherwise it uses Chrome with your existing Teams sign-in: it opens the chat in a new tab, pastes the text, takes a screenshot, sends, then finds the post in the chat and closes the tab. It never signs in or out or changes a setting. It looks in the chat before posting, so a retry never posts twice." },
+      { name: "The register", date: "18 Dec", what: "One row per run: the stream, the scheduled time, when it ran, the result (nothing to post, drafted, approved, posted, failed or declined), who approved it, the commits, the post's link and any error. A failed run, or a draft waiting more than two days, shows on the Board, in the Inbox and in status." },
+    ],
+  },
   {
     title: "Two faults found after tonight's update, and the machines that must stay on (17–18 Dec)",
     intro: "Checking the machines after you pressed Update all turned up two faults that nothing had reported, and the cause of one: Legion7 went to sleep. All three are on the branch for the next release.",
@@ -623,6 +634,8 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Teams updates: the test post, then switch the streams on", status: "to do", why: "Nothing is posted without your Yes, so the first post is yours to approve.", how: "After the next release: open Chrome with Claude in Chrome on Legion7, signed in to Teams. On Teams updates press Draft now on the test stream, read it, press Yes. Once it is in your notes-to-self chat, switch on MissionForge and MissionCommand, and fill in their never-mention names." },
+  { item: "Teams updates: let the Microsoft 365 connector send (optional)", status: "optional", why: "Posting through the connector needs the Teams permission ChatMessage.Send, which an administrator of the Microsoft 365 organisation must grant to the connector. Until then posts go through Chrome.", how: "Ask your Microsoft 365 administrator to grant the Claude connector ChatMessage.Send. Nothing in Daedalus needs changing: it tries the connector first." },
   { item: "Hermes from your phone or away from home (optional)", status: "optional", why: "Hermes's new mobile app and the Webapp can reach your own machine from anywhere, but only through something you set up: never by opening a port on your router, because a signed-in Webapp can run commands on that machine.", how: "1) Install Tailscale on Legion7 and your phone, signed in to one Tailscale account. 2) After this update has moved Legion7 to the Webapp, run in a new PowerShell on Legion7: & \"C:\\Program Files\\Tailscale\\tailscale.exe\" serve --bg 9119. 3) In Hermes Desktop on Legion7: Settings → Web Access → My own URL, paste the https address it printed, press Start. 4) On the phone, use the official Nous Research app or that address, and sign in with your Nous account." },
   { item: "Pi: install on the Qwen 4 machines", status: "to do", why: "Pi runs on each machine's own Qwen 4, so it is installed per machine (a download, yours to start).", how: "After the next release and Update all: Fleet → Setup → llama.cpp row → + Install Pi on Legion7, Raider18, Area51, WINAI5 and SabineDELL (Raider18 too: the copy installed while testing isn't visible to Daedalus). Then pick Pi (Qwen 4) as the tool in the Hub and ask it something." },
   { item: "Qwen 4: install and download on each machine", status: "to do", why: "Downloads are yours to start. Once the next release is on your machines, each needs llama.cpp and the model.", how: "Fleet → Setup → llama.cpp row: + Install llama.cpp, then + Qwen 4 (take the suggested size), on Legion7, Raider18, Area51, WINAI5, and SabineDELL when it is on. Then click the Qwen 4 chip on one of them to test it." },
@@ -695,6 +708,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "18 Dec 2026", change: "5.8: Teams updates: What's new and how-to posts for Teams chats, drafted from each app's repository, posted only on your Yes, with a register." },
   { date: "18 Dec 2026", change: "5.7: kept-awake machines stay awake on battery in a power cut (down to 30%); a sleep a power cut caused is named in Health and Wake & power cuts." },
   { date: "18 Dec 2026", change: "5.6: finished project reports show on the Board and in the Inbox, and open from there on any machine." },
   { date: "18 Dec 2026", change: "5.5: the Work home and each network's primary and backup are kept awake while plugged in (Fleet → Wake & power cuts: Auto, Always awake, Let it sleep)." },

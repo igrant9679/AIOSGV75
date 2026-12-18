@@ -129,6 +129,8 @@ export function startScheduler(): void {
   setInterval(() => void import("./community").then((m) => m.communityTick()).catch((e: Error) => console.error(`[mission-control] community: ${e.message}`)), 60_000);
   setInterval(() => void import("./tester").then((m) => m.testerTick()).catch((e: Error) => console.error(`[mission-control] tester: ${e.message}`)), 60_000);
   setInterval(() => void import("./clientPulse").then((m) => m.clientPulseTick()).catch((e: Error) => console.error(`[mission-control] client pulse: ${e.message}`)), 60_000);
+  // rule 185: Teams updates (drafts on schedule, posts what the owner said Yes to), on the agents' home
+  setInterval(() => void import("./teamsUpdates").then((m) => m.teamsUpdatesTick()).catch((e: Error) => console.error(`[mission-control] teams updates: ${e.message}`)), 60_000);
   setInterval(() => void fleetAgentsTick().catch((e: Error) => console.error(`[mission-control] agents: ${e.message}`)), 60_000);
   // the Work home keeps a fresh GitHub report even without its own GitHub sign-in (rule 48)
   setInterval(() => void borrowGithubReport().catch((e: Error) => console.error(`[mission-control] work home report: ${e.message}`)), 5 * 60_000);

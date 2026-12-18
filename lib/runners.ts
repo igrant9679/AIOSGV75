@@ -27,6 +27,8 @@ export interface RunResult {
   /** set when the "auto" router delegated this run */
   routedTo?: string;
   routeReason?: string;
+  /** Claude Code's session id (runClaudeText), when the run kept a session */
+  sessionId?: string;
 }
 
 const CLI_TIMEOUT_MS = 300_000;
@@ -149,6 +151,7 @@ export function runClaudeText(prompt: string, extraArgs: string[] = [], cwd?: st
           is_error?: boolean;
           total_cost_usd?: number;
           usage?: { input_tokens?: number; output_tokens?: number };
+          session_id?: string;
         };
         resolve({
           text: json.result ?? "",
@@ -157,6 +160,7 @@ export function runClaudeText(prompt: string, extraArgs: string[] = [], cwd?: st
           costUsd: json.total_cost_usd,
           tokensIn: json.usage?.input_tokens,
           tokensOut: json.usage?.output_tokens,
+          sessionId: typeof json.session_id === "string" ? json.session_id : undefined,
         });
       } catch {
         resolve({ text: out.trim(), ms: Date.now() - started, error: out.trim() ? undefined : err || "no output" });

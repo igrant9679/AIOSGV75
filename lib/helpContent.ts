@@ -658,6 +658,17 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     tips: ["Drafts quote private repositories, so they stay on the Work home and never go to the vault.", "**Draft … now** writes them at once."],
     guide: ["second-brain"],
   },
+  "/teams-updates": {
+    what: "Teams updates: What's new and How to use it posts for your Microsoft Teams group chats, drafted from each app's repository and posted only when you press Yes.",
+    useFor: ["A Friday update to the MissionForge and MissionCommand chats without writing it", "Telling the team how to use what went live this week, with the app's own button names", "A record of every post: when, what it covered, who approved it, its link"],
+    steps: [
+      { title: "Streams", items: ["Each stream is one Teams chat and where its news comes from: the app's commits on its live branch, its weekly write-up or change log, and its help text.", "**Scheduled drafts on** drafts it on its day and time (Fridays 3 PM Eastern by default); **Draft now** drafts it at once either way.", "**Never mention**: partner or client names that must not appear; a draft naming one is held."] },
+      { title: "Approving", items: ["A draft shows the chat, the text as it will look in Teams and the commits it covers. **Edit** to change it, **Yes, post it** to post, **No** with a reason to drop it.", "A draft with a price, pay, a link or a name to avoid is held: edit it out and Yes works again.", "Posting uses the Microsoft 365 connector when it may send, otherwise Chrome with your Teams sign-in on the Work home (Chrome with Claude in Chrome open there). It never signs in or out."] },
+      { title: "The register", items: ["One row per run: scheduled time, when it ran, the result, who approved it, the commits, the post's link and any error.", "A failed post has **Try again** (it checks the chat first, so it never posts twice)."] },
+    ],
+    tips: ["Nothing is posted without your Yes on that exact text; a schedule only drafts.", "Drafts quote private repositories, so they stay on the Work home and never go to the vault.", "A draft waiting more than two days, or a failed run, shows on the Board, in the Inbox and in status."],
+    guide: ["second-brain"],
+  },
   "/watch": {
     what: "The website watcher: pages you name, read every few minutes, and a notification when one changes the way you said.",
     useFor: ["Auctions and bidding sites: a new lot, a price or bid that moves, a closing date", "Listings, tenders, stock or ticket pages", "Drafting an email for that moment, sent from your own mail account when you press Send"],

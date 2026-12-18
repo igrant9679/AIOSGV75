@@ -62,6 +62,7 @@ const PAGES: Command[] = [
   { id: "meetings", label: "Meeting prep", hint: "calendar · briefs · follow-up emails", accent: "amber", href: "/meetings" },
   { id: "spend", label: "Subscriptions & spend", hint: "receipts · renewals · monthly totals", accent: "rose", href: "/spend" },
   { id: "pulse", label: "Client pulse", hint: "weekly client status updates", accent: "magenta", href: "/pulse" },
+  { id: "teams-updates", label: "Teams updates", hint: "what's new posts to Teams chats, held for your Yes", accent: "magenta", href: "/teams-updates" },
   { id: "selftest", label: "Daily self-test", hint: "orchestration · shared memory · context · reporting, proved each day", accent: "lime", href: "/selftest" },
   { id: "flow", label: "Flow", hint: "every request · its place in line · which machine · result", accent: "violet", href: "/flow" },
   { id: "sessions", label: "Sessions", hint: "every conversation on every machine · running · last 1-24 h", accent: "violet", href: "/sessions" },

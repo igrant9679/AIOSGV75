@@ -1,0 +1,158 @@
+import assert from "node:assert/strict";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import path from "node:path";
+const here = path.dirname(fileURLToPath(import.meta.url));
+const load = (f) => import(pathToFileURL(path.join(here, "..", "lib", f)).href);
+let n = 0;
+const t = (name, fn) => {
+  fn();
+  console.log(`ok ${++n} - ${name}`);
+};
+// Unit test for lib/teamsUpdatesRules.ts (rule 185: Teams updates). Run: node scripts/test-teams-updates.mjs
+const R = await load("teamsUpdatesRules.ts");
+const V = await load("vaultBackupRules.ts");
+const DAY = 86_400_000;
+
+// a made-up stream (the real ones are the owner's data on the Work home, never in this public code)
+const SAMPLE = {
+  id: "appone", name: "App One", app: "App One", chatId: "19:0123456789abcdef0123456789abcdef@thread.v2", chatName: "App One",
+  sources: [
+    { kind: "commits", repo: "someone/app-one", branch: "main" },
+    { kind: "latest", repo: "someone/app-one", branch: "weekly-docs", pattern: "AppOne-this-week-*.md" },
+    { kind: "help", repo: "someone/app-one", branch: "main", path: "public/help.js" },
+  ],
+  schedule: { weekday: 5, time: "15:00", tz: "America/New_York" }, enabled: false, avoid: [], createdAt: 1,
+};
+
+t("streams: none built in; a stream is cleaned with its schedule and switch", () => {
+  assert.deepEqual(R.defaultStreams(), []);
+  const s = R.cleanStream(SAMPLE);
+  assert.equal(s.enabled, false);
+  assert.equal(s.schedule.weekday, 5);
+  assert.equal(s.sources.length, 3);
+  assert.equal(R.cleanStream({ ...SAMPLE, chatId: "48:notes", test: true }).test, true, "the notes-to-self chat is allowed");
+});
+
+t("a stream is checked field by field: chat ids, repositories, paths", () => {
+  const ok = SAMPLE;
+  assert.equal(R.cleanStream({ ...ok, chatId: "https://evil" }), null);
+  assert.equal(R.cleanStream({ ...ok, id: "Bad Id!" }), null);
+  const s = R.cleanStream({ ...ok, sources: [...ok.sources, { kind: "help", repo: "a/b", branch: "main", path: "../secret" }, { kind: "since", repo: "not a repo", branch: "main", path: "x.md" }] });
+  assert.equal(s.sources.length, 3, "the bad sources are dropped");
+  assert.equal(R.cleanStream({ ...ok, sources: [ok.sources[1]] }), null, "a stream needs a commit log");
+  assert.equal(R.cleanSchedule({ weekday: 9, time: "25:00", tz: "Not/AZone" }).weekday, 5);
+  assert.equal(R.cleanSchedule({ weekday: 2, time: "09:30", tz: "Europe/London" }).tz, "Europe/London");
+});
+
+t("the slot: Friday 3 PM Eastern, winter and summer time", () => {
+  const sch = { weekday: 5, time: "15:00", tz: "America/New_York" };
+  assert.equal(new Date(R.slotBefore(sch, Date.parse("2026-12-18T21:00:00Z"))).toISOString(), "2026-12-18T20:00:00.000Z");
+  assert.equal(new Date(R.slotBefore(sch, Date.parse("2026-12-18T19:59:00Z"))).toISOString(), "2026-12-11T20:00:00.000Z");
+  assert.equal(new Date(R.slotBefore(sch, Date.parse("2026-07-12T12:00:00Z"))).toISOString(), "2026-07-10T19:00:00.000Z");
+  assert.equal(new Date(R.slotAfter(sch, Date.parse("2026-12-18T19:59:00Z"))).toISOString(), "2026-12-18T20:00:00.000Z");
+  assert.equal(new Date(R.slotAfter(sch, Date.parse("2026-12-18T20:00:01Z"))).toISOString(), "2026-12-25T20:00:00.000Z");
+});
+
+t("due: switched on, not drafted yet, not before it was switched on, not missed by days", () => {
+  const base = { ...R.cleanStream({ ...SAMPLE, createdAt: Date.parse("2026-12-01T00:00:00Z") }) };
+  const now = Date.parse("2026-12-18T20:05:00Z");
+  const slot = Date.parse("2026-12-18T20:00:00Z");
+  assert.equal(R.dueSlot(base, now), null, "off");
+  const on = { ...base, enabled: true, enabledAt: Date.parse("2026-12-10T00:00:00Z") };
+  assert.equal(R.dueSlot(on, now), slot);
+  assert.equal(R.dueSlot({ ...on, lastSlot: slot }, now), null, "drafted already");
+  assert.equal(R.dueSlot({ ...on, enabledAt: Date.parse("2026-12-18T20:01:00Z") }, now), null, "switched on after the slot");
+  assert.equal(R.dueSlot(on, slot + 4 * DAY), null, "missed for days: skipped, the next slot is next week's");
+  assert.equal(R.sinceOf({ ...on, coveredTo: 5 }, now), 5);
+  assert.equal(R.sinceOf({ ...on, coveredTo: undefined, lastPostAt: undefined }, now), now - 7 * DAY);
+});
+
+t("a change log: only the sections dated since the last post", () => {
+  const md = "# Notes\nintro\n## Change log\n### Session 2026-12-17 — phase 3\nnew stuff\n#### detail\nmore\n### Session 2026-12-16 — phase 2\nold stuff\n### Session 2026-10-26 — older\nolder";
+  const got = R.sinceSections(md, Date.parse("2026-12-17T08:00:00Z"));
+  assert.match(got, /phase 3/);
+  assert.match(got, /more/);
+  assert.doesNotMatch(got, /phase 2|older|intro/);
+  assert.match(R.sinceSections(md, Date.parse("2026-12-16T23:00:00Z")), /phase 2/);
+});
+
+t("help text: sections by title (HTML stripped), picked by what changed", () => {
+  const js = 'const HELP = { a: { title: "Opportunities → Set-aside filter", body: `<p>Press <b>Full &amp; open</b> on the Set-aside filter</p>` }, b: { title: "Recycle bin", body: `<p>Deleted items wait in the recycle bin; press Restore.</p>` }, c: { title: "My calendar", body: "<p>Meetings</p>" } };';
+  const secs = R.helpSections(js, "public/help.js");
+  assert.equal(secs.length, 3);
+  assert.match(secs[0].text, /Full & open/);
+  assert.doesNotMatch(secs[0].text, /<b>/);
+  const picked = R.pickHelp(secs, "Add a Full & open tab to the set-aside filter on opportunities");
+  assert.equal(picked[0].title, "Opportunities → Set-aside filter");
+  assert.ok(!picked.some((p) => p.title === "My calendar"));
+  assert.equal(R.helpSections("# A\nx\n## B\ny\n## C\nz", "HANDOFF.md").length, 3);
+  assert.ok(R.globMatch("MissionForge-this-week-*.md", "MissionForge-this-week-2026-12-15-to-21.md"));
+  assert.ok(!R.globMatch("MissionForge-this-week-*.md", "MissionForge-this-week-2026-12-15-to-21.docx"));
+});
+
+t("the writer's answer: items that don't trace to a commit in the period are dropped", () => {
+  const shas = ["ffddf39aaaaaaa", "5765cfbbbbbbbb"];
+  const p = R.parseDraft({ title: "What's new in MissionForge", whatsNew: [{ text: "A Full & open tab", refs: ["ffddf39"] }, { text: "An invented feature", refs: [] }, { text: "From the write-up only", refs: ["missionforge-this-week-2026-12-15-to-21"] }], howTo: [{ heading: "Full & open", steps: ["Open **Opportunities**", "Press **Full & open**"], refs: ["FFDDF39"] }], notYet: [{ text: "Uploads haven't been seen on live", refs: ["MissionForge-this-week-2026-12-15-to-21"] }] }, shas, ["MissionForge-this-week-2026-12-15-to-21"]);
+  assert.equal(p.draft.whatsNew.length, 1);
+  assert.deepEqual(p.dropped, ["An invented feature", "From the write-up only"]);
+  assert.equal(p.draft.howTo.length, 1);
+  assert.equal(p.draft.notYet.length, 1, "not-yet may cite the write-up");
+  assert.equal(R.parseDraft({ nothing: true, why: "Only tests changed." }, shas, []).nothing, "Only tests changed.");
+  assert.ok(R.parseDraft({ whatsNew: [{ text: "x", refs: ["0000000"] }] }, shas, []).nothing, "nothing traced = nothing to post");
+});
+
+t("the text and the HTML Teams is given: escaped, lists nested", () => {
+  const d = { title: "What's new <script>", whatsNew: [{ text: "A **Full & open** tab", refs: [] }], howTo: [{ heading: "Full & open", steps: ["Open **Opportunities**", "Press it"], refs: [] }], notYet: [{ text: "Uploads <b>pending</b>", refs: [] }] };
+  const text = R.draftText(d);
+  assert.match(text, /^\*\*What's new <script>\*\*/);
+  assert.match(text, /\n1\. \*\*Full & open\*\*\n   - Open \*\*Opportunities\*\*/);
+  const html = R.textToHtml(text);
+  assert.ok(!html.includes("<script>"), "escaped");
+  assert.ok(html.includes("&lt;script&gt;"));
+  assert.ok(html.includes("&lt;b&gt;pending&lt;/b&gt;"), "the text's own tags stay text");
+  assert.ok(html.includes("<ol><li><b>Full &amp; open</b><ul><li>Open <b>Opportunities</b></li><li>Press it</li></ul></li></ol>"), html);
+  assert.ok(html.includes("<ul><li>A <b>Full &amp; open</b> tab</li></ul>"));
+  assert.equal(R.firstLine(text), "What's new <script>");
+  assert.notEqual(R.textHash(text), R.textHash(text + " "));
+  assert.equal(R.textHash(text), R.textHash(text));
+});
+
+t("held: money, rates, pay, links, keys and names never to mention", () => {
+  const P = (s, avoid = []) => R.draftProblems(s, avoid, V.secretIn);
+  assert.deepEqual(P("Open **Company facts** and press Refresh."), []);
+  assert.deepEqual(P("The Forecast values each pursuit; 388 notices are Full & open."), []);
+  assert.ok(P("Ceiling is $145 an hour").length);
+  assert.ok(P("billed at 120/hr").length);
+  assert.ok(P("their salary is shown").length);
+  assert.match(P("see https://x.com/a?token=abc").join(), /key or token/);
+  assert.match(P("see https://missionforge.example.com/x").join(), /link/);
+  assert.match(P("Built for AERO SUPPLY's team", ["AERO SUPPLY"]).join(), /AERO SUPPLY/);
+  assert.deepEqual(P("aerosupplyco is fine", ["AERO SUPPLY"]), []);
+  assert.ok(P("key: sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789").length);
+});
+
+t("the poster is given the message whole and answers in a checked shape", () => {
+  const html = "<p><b>What's new</b></p><ul><li>A &quot;tab&quot;</li></ul>";
+  const p = R.posterPrompt({ chatId: "19:abc@thread.v2", chatName: "MissionForge", html, plain: "What's new", first: "What's new", approvedAt: 0 });
+  assert.ok(p.includes(JSON.stringify(html)), "the paste script carries the HTML as a JSON string");
+  assert.ok(p.includes("https://teams.cloud.microsoft/l/chat/19:abc@thread.v2/0"));
+  assert.match(p, /Never sign in, sign out/);
+  const ok = R.parsePosterResult({ posted: true, route: "chrome", confirmed: true, link: "https://teams.microsoft.com/l/message/19:abc/123" });
+  assert.equal(ok.route, "chrome");
+  assert.ok(ok.link);
+  assert.equal(R.parsePosterResult({ posted: true, link: "https://evil.example/x" }).link, undefined);
+  assert.equal(R.parsePosterResult({ nope: 1 }), null);
+});
+
+t("flags: a draft to approve, one waiting over two days, the newest run failed", () => {
+  const now = Date.parse("2026-12-20T12:00:00Z");
+  const run = (o) => ({ id: "r", stream: "s", streamName: "MissionForge", chatName: "MissionForge", by: "you", ranAt: now - 3600e3, since: 0, state: "drafted", commits: [{ sha: "a", title: "x", date: 0 }], ...o });
+  assert.equal(R.flagsFrom([run({})], now)[0].kind, "draft");
+  assert.equal(R.flagsFrom([run({ ranAt: now - 3 * DAY })], now)[0].kind, "stale");
+  assert.match(R.flagsFrom([run({ ranAt: now - 3 * DAY })], now)[0].title, /waited 3 days/);
+  assert.equal(R.flagsFrom([run({ state: "failed", error: "no Chrome" })], now)[0].kind, "failed");
+  assert.equal(R.flagsFrom([run({ id: "old", state: "failed", ranAt: now - 2 * DAY }), run({ id: "new", state: "posted" })], now).length, 0, "a later run settles an old failure");
+  assert.equal(R.flagsFrom([run({ state: "posted" }), run({ id: "n", state: "nothing" })], now).length, 0);
+});
+
+console.log(`\n${n} tests passed`);

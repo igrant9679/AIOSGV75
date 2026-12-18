@@ -32,6 +32,7 @@ const DEFS = [
   { id: "community", module: "community", name: "Community", icon: "💬", href: "/feedback", role: "Reads the MeYouSocial queue and forums every 10 minutes: triages new problems and bugs, watches the first-reply and decision clocks, and builds what a steward decided, with Autopilot.", runLabel: "Read now" },
   { id: "tester", module: "tester", name: "Tester", icon: "🧪", href: "/tester", role: "Checks what each Autopilot run said to test once it stops: reads the project and uses a browser of its own (with a saved test account), and sends failures back to the session to fix. It never changes code." },
   { id: "pulse", module: "clientpulse", name: "Client pulse", icon: "📰", href: "/pulse", role: "Drafts a weekly status update for each client from GitHub, Work and session notes, for you to edit and send.", runLabel: "Draft all now" },
+  { id: "teams", module: "teamsupdates", name: "Teams updates", icon: "📣", href: "/teams-updates", role: "Drafts What's new and How to use it posts for your Teams group chats from each app's repository, on a schedule or when asked, and posts one only when you press Yes; keeps a register of every run." },
 ] as const;
 export type BuiltinId = (typeof DEFS)[number]["id"];
 
@@ -112,6 +113,14 @@ async function statusOf(id: BuiltinId): Promise<{ status: string; setup?: string
         data: { settings: { auto: v.settings.auto, model: v.settings.model, apps: v.settings.apps.map((a) => ({ name: a.name, url: a.url, match: a.match, signsIn: Boolean(a.loginId) })) }, signIns: v.logins.map((l) => ({ label: l.label, site: l.origin })), runs: v.runs, batches: v.batches.map((b) => ({ project: b.folder.split(/[\\/]/).pop(), at: b.at, state: b.state, line: b.line, summary: b.summary, url: b.url, results: b.results.map((r) => ({ test: b.tests.find((t) => t.id === r.id)?.text, status: r.status, note: r.note })) })) },
       };
     }
+    case "teams": {
+      const m = await import("./teamsUpdates");
+      const v = m.teamsUpdatesView();
+      return {
+        status: m.teamsUpdatesSummary(),
+        data: { streams: v.streams.map((s) => ({ name: s.name, chat: s.chatName, on: s.enabled, day: DAYS[s.schedule.weekday], time: s.schedule.time, tz: s.schedule.tz, lastPost: s.lastPostAt, test: s.test })), register: v.runs.slice(0, 40).map((r) => ({ stream: r.streamName, ran: r.ranAt, scheduledFor: r.scheduledFor, result: r.state, approvedBy: r.approvedBy, commits: r.commits.length, posted: r.postedAt, route: r.route, error: r.error ?? r.reason ?? r.why })), waiting: v.flags.map((f) => f.title) },
+      };
+    }
     case "pulse": {
       const v = await (await import("./clientPulse")).clientPulseView();
       const unsent = v.drafts.filter((d) => d.text && !d.sentAt && Date.now() - d.at < 7 * 86_400_000).length;
@@ -129,7 +138,7 @@ export async function builtinAgentsView(): Promise<{ agents: BuiltinAgent[] }> {
   const { gatherAgentFacts } = await import("./agentWaiting");
   const items = agentItems(await gatherAgentFacts().catch(() => ({})));
   const count = (prefix: string) => items.filter((i) => i.id.startsWith(prefix)).length;
-  const waitingOf: Record<BuiltinId, number> = { mail: count("agent:mail:"), watch: count("agent:watch:"), sites: count("agent:site:"), meetings: count("agent:meeting:"), spend: count("agent:spend:"), pulse: count("agent:pulse:"), community: count("agent:community:"), tester: count("agent:tester:") };
+  const waitingOf: Record<BuiltinId, number> = { mail: count("agent:mail:"), watch: count("agent:watch:"), sites: count("agent:site:"), meetings: count("agent:meeting:"), spend: count("agent:spend:"), pulse: count("agent:pulse:"), teams: count("agent:teams:"), community: count("agent:community:"), tester: count("agent:tester:") };
   const agents: BuiltinAgent[] = [];
   for (const d of DEFS) {
     const on = moduleOn(d.module) && (d.id !== "spend" || moduleOn("mail"));

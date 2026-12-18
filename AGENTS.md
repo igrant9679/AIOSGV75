@@ -3034,6 +3034,31 @@ pm: it works in Claude Code's
     `powerCutSleep` (lib/restartRules.ts, BATTERY_FLOOR must equal KEEP_BATTERY_FLOOR, a test checks) puts it in Health's
     restarts line and /api/wake's `cutSleep` (Fleet → Wake & power cuts): warn for two days on a machine not kept awake
     (advice: Always awake), info otherwise. Tests: scripts/test-restarts.mjs (SabineDell's and Legion7's real events).
+185. **A Teams post is drafted by a model with no tools and posted only on the owner's Yes to that exact text.** The owner
+    asked (2026-12-18) for recurring "What's new / How to use it" posts to Teams group chats (MissionForge, MissionCommand),
+    drafted, held for approval, posted, with a register. A built-in agent (rule 148; module "teamsupdates", page
+    /teams-updates, /api/teams-updates through `agentRoute`, so it lives on the agents' home, Legion7). lib/teamsUpdates.ts,
+    pure parts lib/teamsUpdatesRules.ts (scripts/test-teams-updates.mjs). A STREAM is the owner's data in
+    data/teams-updates.json on the home (chat id, sources, schedule weekday/time/zone, switch, last post, never-mention
+    names), added with POST action "add": chat ids and private repository names never go in this public code. Sources:
+    `commits` (the live branch's log since `coveredTo`; none = "nothing to post"), `latest` (the newest file matching a
+    pattern on a branch: the weekly write-up), `since` (a change log's sections dated since then), `help` (the app's help
+    text, sections picked by the words of what changed, so button names are the app's own). The writer is Claude Sonnet,
+    tools off, sources fenced; `parseDraft` DROPS any What's new / How-to item whose refs name no commit in the period
+    (a write-up also describes older, already-posted work; only Not working yet may cite a doc), and `draftProblems` holds a
+    draft with money, rates, pay, any link, a key-like string or a never-mention name (one rewrite, then held: Yes is
+    refused until the owner edits it out). Approval: POST approve {id, hash}: the hash of the text the page showed
+    (`textHash`), refused from Hermes's routine door and the Claude connector. Only the scheduler instance drafts and
+    posts (rule 1; the route only changes state; a dev server moves it with action "tick"). The poster is `claude -p
+    --chrome --permission-mode dontAsk` with built-in tools denied and only the Microsoft 365 connector's chat tools and
+    Claude in Chrome allowed (verified 2026-12-18: a headless CLI on the subscription sees both, `mcp__claude_ai_ms365__*`
+    and `mcp__claude-in-chrome__*`). It searches the chat for the first line first (a retry never posts twice), tries
+    teams_send_chat_message (the connector lacked ChatMessage.Send on 2026-12-18: 403 → Chrome), else opens a NEW tab in
+    the Chrome on that computer, pastes the HTML (`textToHtml`, everything escaped) with a ClipboardEvent, screenshots,
+    sends, confirms, closes its tab, and stops at any sign-in page. The session id is kept (the screenshot is in its
+    transcript). Schedules draft only (held by the fleet pause); a slot missed by 3 days is skipped; a Yes is posted even
+    while paused. Board items (kind "agent", rule 147): a draft to approve, one waiting over 2 days, the newest run
+    failed; no Yes button there, the page shows the text whole.
 
 
 
