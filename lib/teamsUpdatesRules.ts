@@ -35,6 +35,8 @@ export interface TuStream {
   chatName: string;
   /** the site: the forums (slugs) each post starts a topic in, 1-MAX_FORUMS (a product's own forum, Announcements…) */
   forums?: string[];
+  /** whose work it is (an area: CommunityForce, LSI Media…): the owner's routing rule says where that area's posts go */
+  area?: string;
   sources: TuSource[];
   schedule: TuSchedule;
   /** the on/off switch: scheduled drafts happen only while it is on (Draft now works either way) */
@@ -208,6 +210,7 @@ export function cleanStream(x: unknown, now = Date.now()): TuStream | null {
     chatId,
     chatName: target === "site" ? siteChatName(forums!) : str(s.chatName, 120) || chatId,
     ...(forums ? { forums } : {}),
+    ...(str(s.area, 80) ? { area: str(s.area, 80) } : {}),
     sources,
     schedule: cleanSchedule(s.schedule),
     enabled: s.enabled === true,
@@ -836,4 +839,112 @@ export function replyFlags(runs: (TuRun & { replyCount?: number })[], now: numbe
     out.push({ id: `replies:${r.id}:${n}`, kind: "replies", title: `${r.streamName}: ${fresh} new repl${fresh === 1 ? "y" : "ies"} to your question`, detail: `${firstLine(r.text ?? "")} · ${n} in all`, at: now, runId: r.id });
   }
   return out;
+}
+
+// ─── where each area's posts go (the owner's rule, 2026-12-18) ───
+
+/** area → where its posts go. "CommunityForce activities go to Teams chats; LSI Media activities to the forums on the
+ *  MYS website." An area not named here may use either. */
+export type TuRoutes = Record<string, TuTarget>;
+export const DEFAULT_ROUTES: TuRoutes = { CommunityForce: "teams", "LSI Media": "site" };
+export const TARGET_WORDS: Record<TuTarget, string> = { teams: "Teams chats", site: "the MeYouSocial forums" };
+
+export function cleanRoutes(x: unknown, base: TuRoutes = DEFAULT_ROUTES): TuRoutes {
+  if (!x || typeof x !== "object") return { ...base };
+  const out: TuRoutes = {};
+  for (const [k, v] of Object.entries(x as Record<string, unknown>)) {
+    const area = k.trim().slice(0, 80);
+    if (area && (v === "teams" || v === "site")) out[area] = v;
+  }
+  return out;
+}
+
+/** A stream's area: the one the owner gave it, else the first of its repositories that the owner filed under an area. */
+export function streamArea(st: Pick<TuStream, "area" | "sources">, areaOf: (repo: string) => string | null): string | null {
+  if (st.area) return st.area;
+  for (const src of st.sources) {
+    const a = areaOf(src.repo);
+    if (a) return a;
+  }
+  return null;
+}
+
+const sameArea = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Why this stream may not post where it does under the owner's rule, or null (no area, or an area with no rule: either). */
+export function routeProblem(target: TuTarget, area: string | null, routes: TuRoutes): string | null {
+  if (!area) return null;
+  const rule = Object.entries(routes).find(([a]) => sameArea(a, area));
+  if (!rule || rule[1] === target) return null;
+  return `${rule[0]} posts go to ${TARGET_WORDS[rule[1]]} (your rule), not to ${TARGET_WORDS[target]}`;
+}
+
+// ---- Adding and changing streams from the page (2026-12-18, the owner: "Let me specify and be able to change the
+// streams/locations for posting"). The page sends plain words; these turn them into a stream that cleanStream checks.
+
+/** A Teams chat id from what the owner pastes: the id itself, or the chat's link (Teams → ⋯ → Copy link). */
+export function chatIdFrom(text: unknown): string {
+  let t = typeof text === "string" ? text.trim().slice(0, 2000) : "";
+  try {
+    t = decodeURIComponent(t);
+  } catch {
+    /* not encoded */
+  }
+  if (/^48:notes$/i.test(t)) return "48:notes";
+  const m = t.match(/19:[\w.@-]{6,200}/);
+  return m ? m[0] : "";
+}
+
+/** An id for a new stream from its name: lower case, a-z 0-9 and dashes, not one already taken. */
+export function streamIdFrom(name: unknown, taken: string[]): string {
+  const base = (typeof name === "string" ? name : "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 34) || "stream";
+  const id = base.length >= 2 ? base : `${base}-1`;
+  if (!taken.includes(id)) return id;
+  for (let i = 2; i < 1000; i++) if (!taken.includes(`${id}-${i}`)) return `${id}-${i}`;
+  return `${id}-${Date.now().toString(36)}`;
+}
+
+/** "owner/name" or "owner/name@branch", one per line or comma-separated → the commit logs a stream reads. */
+export function repoSources(text: unknown): TuSource[] {
+  const parts = (Array.isArray(text) ? text.join("\n") : typeof text === "string" ? text : "").split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
+  const out: TuSource[] = [];
+  for (const p of parts.slice(0, 8)) {
+    const [repo, branch] = p.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").split("@");
+    const s = cleanSource({ kind: "commits", repo, branch: branch || "main" });
+    if (s && !out.some((o) => o.repo === s.repo && o.branch === s.branch)) out.push(s);
+  }
+  return out;
+}
+
+/** The repositories a stream's commit logs name, as the page shows them for editing. */
+export function repoText(sources: TuSource[]): string {
+  return sources.filter((s) => s.kind === "commits").map((s) => (s.branch === "main" ? s.repo : `${s.repo}@${s.branch}`)).join("\n");
+}
+
+/** What the page may change on a stream: where it posts, its name, the repositories it reads. */
+export type StreamEdit = { name?: unknown; target?: unknown; chat?: unknown; chatName?: unknown; forums?: unknown; repos?: unknown };
+
+/**
+ * A stream with the owner's changes, checked whole by cleanStream (null = not valid). New repositories replace the
+ * commit logs; the stream's other sources (its write-up, help text) stay while their repository is still listed.
+ */
+export function editStream(st: TuStream, e: StreamEdit): TuStream | null {
+  const target: TuTarget = e.target === "site" || e.target === "teams" ? e.target : st.target ?? "teams";
+  const next: Record<string, unknown> = { ...st, target };
+  if (typeof e.name === "string" && e.name.trim()) next.name = e.name.trim();
+  if (target === "teams") {
+    const chat = e.chat !== undefined ? chatIdFrom(e.chat) : st.chatId;
+    next.chatId = chat;
+    next.chatName = typeof e.chatName === "string" && e.chatName.trim() ? e.chatName.trim() : st.target === "teams" || !st.target ? st.chatName : "";
+    delete next.forums;
+  } else {
+    next.forums = e.forums !== undefined ? e.forums : st.forums;
+    next.chatId = "";
+  }
+  if (e.repos !== undefined) {
+    const commits = repoSources(e.repos);
+    const keep = st.sources.filter((s) => s.kind !== "commits" && commits.some((c) => c.repo === s.repo));
+    next.sources = [...commits, ...keep];
+  }
+  return cleanStream(next, st.createdAt);
 }

@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "18 December 2026",
-  version: "5.9",
+  version: "5.10",
 };
 
 const SUMMARY = [
@@ -58,6 +58,8 @@ const SECTIONS = [
       { name: "The register", date: "18 Dec", what: "One row per run: the stream, the scheduled time, when it ran, the result (nothing to post, drafted, approved, posted, failed or declined), who approved it, the commits, the post's link and any error. A failed run, or a draft waiting more than two days, shows on the Board, in the Inbox and in status." },
       { name: "The same for the MeYouSocial forums", date: "18 Dec", what: "The page is now **Teams & site updates**. A stream can post on the MeYouSocial forums instead of a Teams chat: on your Yes it starts a topic, as the site's AI team account, in each of its forums (up to 20: a product's own forum, an Announcements forum, any other; change them under **Forums** on its card, and **Show the site's forums** lists the ones it may use). On the public forums a draft is also held for anything private, such as a machine or repository name or an email address. Each topic counts toward the AI team's daily limit on the site." },
       { name: "Questions for members, and their answers", date: "18 Dec", what: "On a site stream, say in a line what you want to learn and press **Draft the question**: Daedalus drafts a short post with one to four questions, which waits for your Yes like any other. It asks; it never announces or promises. Members' replies are read from the topic and listed under **Questions for members**; **Sum up the answers** has Claude sum them up, and the Board tells you when new replies arrive. The Community agent answers members in those topics as anywhere in the forums." },
+      { name: "CommunityForce to Teams, LSI Media to the forums", date: "18 Dec", what: "Your rule is now built in: CommunityForce updates go to Teams chats and LSI Media updates to the MeYouSocial forums. Each stream has an **Area** (set on its card, or taken from its repository's area in Work). A stream on the wrong side can't be added, drafted or approved, and its card says why in red. **Where each area's posts go** at the top of the page changes the rule; an area with no rule (MeYouSocial, for now) may go either way." },
+      { name: "Add and change streams on the page", date: "18 Dec", what: "**+ Add a stream** on the Teams & site updates page makes a new one: its name, its area, where it posts (paste a Teams chat's link, from ⋯ → Copy link in Teams, or name up to 20 MeYouSocial forums) and the repositories it reports on. Each stream's **Change where it posts** changes any of those, including moving it between a Teams chat and the forums; its schedule, switch and Never mention list stay as they were. **Remove this stream** takes it off the list; its past posts stay in the register. Your area rule is checked every time." },
     ],
   },
   {
@@ -711,6 +713,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "18 Dec 2026", change: "5.10: Teams & site updates follow your rule: CommunityForce posts go to Teams chats, LSI Media posts to the MeYouSocial forums." },
   { date: "18 Dec 2026", change: "5.9: Teams & site updates: the same drafts and Yes for the MeYouSocial forums (up to 20 forums a stream), questions for members with their answers summed up." },
   { date: "18 Dec 2026", change: "5.8: Teams updates: What's new and how-to posts for Teams chats, drafted from each app's repository, posted only on your Yes, with a register." },
   { date: "18 Dec 2026", change: "5.7: kept-awake machines stay awake on battery in a power cut (down to 30%); a sleep a power cut caused is named in Health and Wake & power cuts." },

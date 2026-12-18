@@ -229,4 +229,54 @@ t("the Board: a question's new replies, and words that say where a post goes", (
   assert.match(R.flagsFrom([{ ...draft, state: "failed", approvedAt: 1, error: "x" }], now)[0].title, /the site update couldn't be posted|the question for members couldn't be posted/);
 });
 
+t("routing: CommunityForce posts go to Teams, LSI Media posts to the forums", () => {
+  assert.deepEqual(R.DEFAULT_ROUTES, { CommunityForce: "teams", "LSI Media": "site" });
+  assert.deepEqual(R.cleanRoutes(null), R.DEFAULT_ROUTES, "nothing saved = the owner's rule");
+  assert.deepEqual(R.cleanRoutes({ CommunityForce: "site", Junk: "fax", "": "teams" }, {}), { CommunityForce: "site" }, "bad targets and names dropped");
+  const areaOf = (r) => (r === "o/cf-app" ? "CommunityForce" : r === "o/lsi-site" ? "LSI Media" : null);
+  assert.equal(R.streamArea({ area: "LSI Media", sources: [{ kind: "commits", repo: "o/cf-app" }] }, areaOf), "LSI Media", "the stream's own area wins");
+  assert.equal(R.streamArea({ sources: [{ kind: "commits", repo: "o/x" }, { kind: "commits", repo: "o/cf-app" }] }, areaOf), "CommunityForce", "else the first repository that has an area");
+  assert.equal(R.streamArea({ sources: [] }, areaOf), null);
+  const routes = R.DEFAULT_ROUTES;
+  assert.equal(R.routeProblem("teams", "CommunityForce", routes), null);
+  assert.equal(R.routeProblem("site", "LSI Media", routes), null);
+  assert.match(R.routeProblem("site", "CommunityForce", routes), /CommunityForce posts go to Teams chats \(your rule\), not to the MeYouSocial forums/);
+  assert.match(R.routeProblem("teams", "LSI Media", routes), /LSI Media posts go to the MeYouSocial forums/);
+  assert.equal(R.routeProblem("site", "MeYouSocial", routes), null, "an area with no rule may go either way");
+  assert.equal(R.routeProblem("teams", null, routes), null, "no area, no rule");
+  const st = R.cleanStream({ id: "cf-app", name: "A", app: "A", target: "teams", chatId: "48:notes", chatName: "Chat", area: "CommunityForce", sources: [{ kind: "commits", repo: "o/cf-app" }] });
+  assert.equal(st?.area, "CommunityForce", "a stream keeps its area");
+});
+
+t("streams from the page: a chat link, a name, repositories, and changing where one posts", () => {
+  assert.equal(R.chatIdFrom("https://teams.microsoft.com/l/chat/19%3Aabc_def-123%40thread.v2/conversations?context=x"), "19:abc_def-123@thread.v2", "a copied link, encoded");
+  assert.equal(R.chatIdFrom("19:meeting_abcdef@thread.v2"), "19:meeting_abcdef@thread.v2");
+  assert.equal(R.chatIdFrom("48:notes"), "48:notes");
+  assert.equal(R.chatIdFrom("https://example.com/whatever"), "");
+  assert.equal(R.streamIdFrom("Velocity for Members!", []), "velocity-for-members");
+  assert.equal(R.streamIdFrom("Velocity", ["velocity", "velocity-2"]), "velocity-3");
+  assert.equal(R.streamIdFrom("", []), "stream");
+  assert.deepEqual(R.repoSources("o/app\nhttps://github.com/o/site.git, o/api@live, bad repo!, o/app"), [
+    { kind: "commits", repo: "o/app", branch: "main" }, { kind: "commits", repo: "o/site", branch: "main" }, { kind: "commits", repo: "o/api", branch: "live" },
+  ]);
+  const base = R.cleanStream({ id: "app", name: "App", app: "App", target: "teams", chatId: "48:notes", chatName: "Notes", enabled: true, sources: [{ kind: "commits", repo: "o/app" }, { kind: "help", repo: "o/app", path: "docs/help.md" }, { kind: "help", repo: "o/old", path: "docs/help.md" }] });
+  assert.ok(base);
+  const moved = R.editStream(base, { chat: "https://teams.microsoft.com/l/chat/19%3Anewchat_123%40thread.v2/0", chatName: "Team chat" });
+  assert.equal(moved.chatId, "19:newchat_123@thread.v2");
+  assert.equal(moved.chatName, "Team chat");
+  assert.equal(moved.enabled, true, "the switch stays as it was");
+  const site = R.editStream(base, { target: "site", forums: "app, announcements" });
+  assert.equal(site.target, "site");
+  assert.deepEqual(site.forums, ["app", "announcements"]);
+  assert.equal(site.chatId, "");
+  assert.equal(R.editStream(base, { target: "site" }), null, "a site stream needs forums");
+  assert.equal(R.editStream(base, { chat: "not a chat" }), null, "a Teams stream needs a chat");
+  const back = R.editStream(site, { target: "teams", chat: "48:notes", chatName: "Notes" });
+  assert.equal(back.forums, undefined);
+  const re = R.editStream(base, { repos: "o/app@live" });
+  assert.deepEqual(re.sources.map((x) => `${x.kind}:${x.repo}`), ["commits:o/app", "help:o/app"], "a source of a repository no longer listed goes");
+  assert.equal(R.editStream(base, { repos: "" }), null, "a Teams stream must read a repository");
+  assert.equal(R.repoText(base.sources), "o/app");
+});
+
 console.log(`\n${n} tests passed`);

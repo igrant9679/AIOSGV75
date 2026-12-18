@@ -3081,6 +3081,24 @@ pm: it works in Claude Code's
     them up. The Community agent (rule 156) reads the stream forums too (`siteStreamForums`), so members' replies there
     are triaged and answered under rule 169's policy like any forum post. Plugin: igrant9679/meyousocial-queue 0.10.0
     (da4c4f2, local, dev/e2e-ai.php +20 checks); installing it on the live site is the owner's.
+187. **Where an area's updates go is the owner's rule, enforced at every step, not a habit.** The owner (2026-12-18):
+    "For CommunityForce activities, I want you to post to Teams chats. For LSI Media activities, I want you to post to
+    Forums on the MYS website." The store keeps `routes` {area: "teams" | "site"} (`DEFAULT_ROUTES`: CommunityForce →
+    teams, LSI Media → site; changed only on the page, POST routes, `cleanRoutes`). A stream's area is its own `area`
+    (the card's Area select) else the first of its repositories that has one (`streamArea`: the Work home's
+    Repositories by area, `areaOfRepo`). `routeProblem` refuses, with the rule in words, adding a stream on the wrong
+    side, changing its area to one, drafting (the run fails "Not drafted: …") and approving ("Not approved: …"), so a
+    rule changed after a draft was made still stops it. An area with no rule, or a stream with no area, may go either
+    way. Areas come from the clients list (lib/levelupRules.ts) plus data/areas.json. Tests: scripts/test-teams-updates.mjs
+    17.
+    STREAMS FROM THE PAGE (same day, the owner: "Let me specify and be able to change the streams/locations for
+    posting"): **+ Add a stream** and each card's **Change where it posts** take plain words: a name (the id is made
+    from it, `streamIdFrom`), the area (picking one with a rule sets "Posts to"), a Teams chat's LINK or id
+    (`chatIdFrom`: Teams → ⋯ → Copy link, URL-encoded), its name, or 1-20 forum slugs, and repositories as
+    owner/name[@branch] lines (`repoSources`). A change (POST stream {name, target, chat, chatName, forums, repos}) is
+    applied by `editStream` and the WHOLE stream is checked again by cleanStream and the routing rule; its switch,
+    schedule, last post and Never mention stay; its write-up / help sources stay while their repository is listed.
+    **Remove this stream** (confirmed) drops the definition only: its runs stay in the register. Tests: 18.
 
 
 

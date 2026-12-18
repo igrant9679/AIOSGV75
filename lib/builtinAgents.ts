@@ -115,7 +115,7 @@ async function statusOf(id: BuiltinId): Promise<{ status: string; setup?: string
     }
     case "teams": {
       const m = await import("./teamsUpdates");
-      const v = m.teamsUpdatesView();
+      const v = await m.teamsUpdatesView();
       return {
         status: m.teamsUpdatesSummary(),
         data: { streams: v.streams.map((s) => ({ name: s.name, chat: s.chatName, on: s.enabled, day: DAYS[s.schedule.weekday], time: s.schedule.time, tz: s.schedule.tz, lastPost: s.lastPostAt, test: s.test })), register: v.runs.slice(0, 40).map((r) => ({ stream: r.streamName, ran: r.ranAt, scheduledFor: r.scheduledFor, result: r.state, approvedBy: r.approvedBy, commits: r.commits.length, posted: r.postedAt, route: r.route, error: r.error ?? r.reason ?? r.why })), waiting: v.flags.map((f) => f.title) },

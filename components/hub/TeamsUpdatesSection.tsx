@@ -5,7 +5,7 @@ import { SmallButton } from "./SessionPanel";
 import { agentInput, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
 
 type Source = { kind: "commits" | "latest" | "since" | "help"; repo: string; branch: string; path?: string; pattern?: string };
-type Stream = { id: string; name: string; app: string; target?: "teams" | "site"; forums?: string[]; chatId: string; chatName: string; sources: Source[]; schedule: { weekday: number; time: string; tz: string }; enabled: boolean; lastPostAt?: number; avoid: string[]; test?: boolean; nextSlot: number; since: number };
+type Stream = { id: string; name: string; app: string; target?: "teams" | "site"; forums?: string[]; area?: string; areaShown?: string | null; areaFrom?: "you" | "repository" | null; routeProblem?: string | null; chatId: string; chatName: string; sources: Source[]; schedule: { weekday: number; time: string; tz: string }; enabled: boolean; lastPostAt?: number; avoid: string[]; test?: boolean; nextSlot: number; since: number };
 type Run = {
   id: string; stream: string; streamName: string; chatName: string; target?: "teams" | "site"; kind?: "update" | "question"; gist?: string; by: "schedule" | "you"; scheduledFor?: number; ranAt: number; since: number;
   state: "drafting" | "nothing" | "drafted" | "approved" | "posting" | "posted" | "failed" | "declined";
@@ -16,7 +16,7 @@ type Run = {
   replyCount?: number; replies?: { link: string; author: string; title: string; text: string; at: number }[];
 };
 type Flag = { id: string; kind: "draft" | "stale" | "failed" | "replies"; title: string; detail?: string; at: number; runId: string };
-type View = { error?: string; home?: { label: string; isThis: boolean }; streams?: Stream[]; runs?: Run[]; flags?: Flag[]; asked?: string[]; questions?: { id: string; stream: string; gist: string; at: number }[] };
+type View = { error?: string; home?: { label: string; isThis: boolean }; routes?: Record<string, "teams" | "site">; areas?: string[]; streams?: Stream[]; runs?: Run[]; flags?: Flag[]; asked?: string[]; questions?: { id: string; stream: string; gist: string; at: number }[] };
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const STATE: Record<Run["state"], string> = { drafting: "drafting…", nothing: "nothing to post", drafted: "drafted: waiting for your Yes", approved: "approved: posting soon", posting: "posting…", posted: "posted", failed: "failed", declined: "declined" };
@@ -72,17 +72,131 @@ function Approval({ r, busy, run }: { r: Run; busy: string | null; run: ReturnTy
   );
 }
 
-function StreamCard({ s, busy, run, asked, asking }: { s: Stream; busy: string | null; run: ReturnType<typeof useAgentApi<View>>["run"]; asked: boolean; asking: number }) {
+function Routes({ v, busy, run }: { v: View | null; busy: string | null; run: ReturnType<typeof useAgentApi<View>>["run"] }) {
+  const routes = v?.routes ?? {};
+  const names = [...new Set([...(v?.areas ?? []), ...Object.keys(routes)])];
+  const set = (area: string, to: string) => {
+    const next: Record<string, string> = { ...routes };
+    if (to) next[area] = to;
+    else delete next[area];
+    void run(`ro${area}`, { action: "routes", routes: next }, () => "Saved.");
+  };
+  return (
+    <div className="panel flex flex-col gap-2 p-4 text-[13px] text-ink-dim">
+      <p className="text-sm font-semibold text-ink">Where each area&apos;s posts go</p>
+      <p className="text-[12px] text-ink-faint">A stream belongs to an area (set on its card, or taken from its repository&apos;s area in Work). A stream on the wrong side of this rule can&apos;t be added, drafted or approved.</p>
+      <div className="flex flex-wrap gap-x-6 gap-y-2">
+        {names.map((a) => (
+          <label key={a} className="flex items-center gap-2">{a}
+            <select className={`${agentInput} w-auto`} disabled={!!busy} value={routes[a] ?? ""} onChange={(e) => set(a, e.target.value)}>
+              <option value="">either</option>
+              <option value="teams">Teams chats</option>
+              <option value="site">MeYouSocial forums</option>
+            </select>
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+type Api = ReturnType<typeof useAgentApi<View>>["run"];
+
+/** Add a stream, or change where one posts, its name and its repositories (the owner's ask, 2026-12-18). */
+function StreamForm({ s, v, busy, run, done }: { s?: Stream; v: View | null; busy: string | null; run: Api; done: () => void }) {
+  const routes = v?.routes ?? {};
+  const [name, setName] = useState(s?.name ?? "");
+  const [area, setArea] = useState(s?.area ?? "");
+  const [target, setTarget] = useState<"teams" | "site">(s ? (isSite(s) ? "site" : "teams") : "teams");
+  const [chat, setChat] = useState(s && !isSite(s) ? s.chatId : "");
+  const [chatName, setChatName] = useState(s && !isSite(s) ? s.chatName : "");
+  const [forums, setForums] = useState((s?.forums ?? []).join(", "));
+  const [repos, setRepos] = useState(s ? s.sources.filter((x) => x.kind === "commits").map((x) => (x.branch === "main" ? x.repo : `${x.repo}@${x.branch}`)).join("\n") : "");
+  const pickArea = (a: string) => {
+    setArea(a);
+    const to = routes[a];
+    if (to) setTarget(to);
+  };
+  const rule = area && routes[area];
+  const forumList = forums.split(/[\s,]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+  const save = () => {
+    const where = target === "site" ? { forums: forumList } : { chat, chatName };
+    const body = s
+      ? { action: "stream", stream: s.id, name, target, repos, ...where }
+      : { action: "add", stream: { name, app: name, target, repos, ...(area ? { area } : {}), ...where } };
+    void run(s ? `sf${s.id}` : "sfnew", body, (j) => String(j.said ?? "Saved.")).then((j) => j && done());
+  };
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-line p-3 text-[12px]">
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="flex min-w-0 flex-1 basis-56 flex-col gap-1">Name
+          <input className={`${agentInput} w-full`} value={name} placeholder="e.g. Velocity for members" onChange={(e) => setName(e.target.value)} />
+        </label>
+        {!s && (
+          <label className="flex flex-col gap-1">Area
+            <select className={`${agentInput} w-auto`} value={area} onChange={(e) => pickArea(e.target.value)}>
+              <option value="">not set</option>
+              {(v?.areas ?? []).map((a) => <option key={a} value={a}>{a}</option>)}
+            </select>
+          </label>
+        )}
+        <label className="flex flex-col gap-1">Posts to
+          <select className={`${agentInput} w-auto`} value={target} onChange={(e) => setTarget(e.target.value === "site" ? "site" : "teams")}>
+            <option value="teams">a Teams chat</option>
+            <option value="site">MeYouSocial forums</option>
+          </select>
+        </label>
+      </div>
+      {rule && rule !== target && <p style={ROSE}>{`${area} posts go to ${rule === "site" ? "the MeYouSocial forums" : "Teams chats"} (your rule), so this won\u2019t save.`}</p>}
+      {target === "teams" ? (
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="flex min-w-0 flex-1 basis-72 flex-col gap-1">{"The chat\u2019s link or id (in Teams: \u22ef next to the chat \u2192 Copy link)"}
+            <input className={`${agentInput} w-full`} value={chat} placeholder="https://teams.microsoft.com/l/chat/19:…" onChange={(e) => setChat(e.target.value)} />
+          </label>
+          <label className="flex min-w-0 flex-1 basis-48 flex-col gap-1">{"The chat\u2019s name, as Teams shows it"}
+            <input className={`${agentInput} w-full`} value={chatName} onChange={(e) => setChatName(e.target.value)} />
+          </label>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="flex min-w-0 flex-1 basis-72 flex-col gap-1">Forums (up to 20, their slugs, comma-separated)
+            <input className={`${agentInput} w-full`} value={forums} placeholder="velocity, announcements" onChange={(e) => setForums(e.target.value)} />
+          </label>
+          <SmallButton disabled={!!busy} onClick={() => void run("flform", { action: "forums" }, (j) => { const f = (j.forums ?? []) as { slug: string; title: string }[]; return f.length ? `Forums the AI team may post in: ${f.map((x) => `${x.slug} (${x.title})`).join(", ")}` : String(j.error ?? "The site lists no forums the AI team may post in."); })}>{"Show the site\u2019s forums"}</SmallButton>
+        </div>
+      )}
+      <label className="flex flex-col gap-1">{target === "teams" ? "Repositories it reports on (owner/name, or owner/name@branch; one a line)" : "Repositories it reports on (optional: leave empty for questions only)"}
+        <textarea className={`${agentInput} min-h-14 w-full`} value={repos} placeholder="igrant9679/velocity" onChange={(e) => setRepos(e.target.value)} />
+      </label>
+      {s && s.sources.some((x) => x.kind !== "commits") && <p className="text-ink-faint">Its write-up and help-text sources stay while their repository is listed.</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        <SmallButton accent disabled={!!busy || name.trim().length < 2 || (target === "teams" ? !chat.trim() : !forumList.length)} onClick={save}>{s ? "Save" : "Add the stream"}</SmallButton>
+        <SmallButton onClick={done}>Cancel</SmallButton>
+        {!s && <span className="text-ink-faint">It starts with scheduled drafts off (Friday 3 PM): switch them on from its card.</span>}
+      </div>
+    </div>
+  );
+}
+
+function StreamCard({ s, v, busy, run, asked, asking, areas }: { s: Stream; v: View | null; busy: string | null; run: Api; asked: boolean; asking: number; areas: string[] }) {
   const save = (key: string, body: Record<string, unknown>) => void run(`${key}${s.id}`, { action: "stream", stream: s.id, ...body }, () => "Saved.");
   const [gist, setGist] = useState("");
+  const [editing, setEditing] = useState(false);
   const site = isSite(s);
   return (
     <div className="panel flex flex-col gap-2 p-4 text-[13px] text-ink-dim">
       <div className="flex flex-wrap items-center gap-3">
         <p className="min-w-0 flex-1 text-sm font-semibold text-ink">{s.name}{s.test ? <span className="ml-2 text-[11px] font-normal" style={AMBER}>test</span> : null} <span className="text-[12px] font-normal text-ink-faint">→ {site ? `MeYouSocial forums: ${(s.forums ?? []).join(", ")}` : `Teams chat \u201c${s.chatName}\u201d`}</span></p>
         <label className="flex items-center gap-2"><input type="checkbox" checked={s.enabled} onChange={(e) => save("en", { enabled: e.target.checked })} />Scheduled drafts on</label>
+        <SmallButton onClick={() => setEditing(!editing)}>{editing ? "Close" : "Change where it posts"}</SmallButton>
         {s.sources.length > 0 && <SmallButton disabled={!!busy || asked} onClick={() => void run(`d${s.id}`, { action: "draft", stream: s.id }, (j) => String(j.said ?? "Drafting."))}>{asked ? "Drafting soon…" : "Draft now"}</SmallButton>}
       </div>
+      {editing && (
+        <>
+          <StreamForm s={s} v={v} busy={busy} run={run} done={() => setEditing(false)} />
+          <div><SmallButton disabled={!!busy} onClick={() => { if (confirm(`Remove the stream \u201c${s.name}\u201d? Its past posts stay in the register; nothing is deleted from Teams or the site.`)) void run(`rm${s.id}`, { action: "remove-stream", stream: s.id }, (j) => String(j.said ?? "Removed.")); }}>Remove this stream</SmallButton></div>
+        </>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-2">Every
           <select className={`${agentInput} w-auto`} value={s.schedule.weekday} onChange={(e) => save("wd", { schedule: { weekday: Number(e.target.value) } })}>
@@ -93,6 +207,15 @@ function StreamCard({ s, busy, run, asked, asking }: { s: Stream; busy: string |
           <input type="time" className={`${agentInput} w-auto`} defaultValue={s.schedule.time} onBlur={(e) => { if (e.target.value && e.target.value !== s.schedule.time) save("tm", { schedule: { time: e.target.value } }); }} />
         </label>
         <span className="text-[12px] text-ink-faint">{s.schedule.tz.replace("America/New_York", "Eastern")} · next {s.enabled ? when(s.nextSlot) : "— (off)"} · last post {s.lastPostAt ? when(s.lastPostAt) : "none yet"} · the next run reads from {when(s.since)}</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-[12px]">
+        <label className="flex items-center gap-2">Area
+          <select className={`${agentInput} w-auto`} disabled={!!busy} value={s.area ?? ""} onChange={(e) => save("ar", { area: e.target.value })}>
+            <option value="">{s.areaFrom === "repository" && s.areaShown ? `${s.areaShown} (from its repository)` : "not set"}</option>
+            {areas.map((a) => <option key={a} value={a}>{a}</option>)}
+          </select>
+        </label>
+        {s.routeProblem && <span style={ROSE}>{s.routeProblem}: it won&apos;t draft or post until that&apos;s put right.</span>}
       </div>
       <p className="text-[12px] text-ink-faint">Reads: {s.sources.length ? s.sources.map(srcText).join(" · ") : "no repository (questions only)"}</p>
       {site && (
@@ -146,6 +269,7 @@ export default function TeamsUpdatesSection() {
   const drafts = runs.filter((r) => r.state === "drafted");
   const flags = (v?.flags ?? []).filter((f) => f.kind !== "draft");
   const questions = runs.filter((r) => r.kind === "question" && r.state === "posted").slice(0, 6);
+  const [adding, setAdding] = useState(false);
   return (
     <div className="flex flex-col gap-4">
       <div className="panel flex flex-col gap-2 p-4 text-[13px] text-ink-dim">
@@ -160,11 +284,18 @@ export default function TeamsUpdatesSection() {
       {drafts.length > 0 && <p className="text-sm font-semibold text-ink">Waiting for your Yes</p>}
       {drafts.map((r) => <Approval key={`${r.id}${r.hash}`} r={r} busy={busy} run={run} />)}
 
+      <Routes v={v} busy={busy} run={run} />
+
       {questions.length > 0 && <p className="text-sm font-semibold text-ink">Questions for members</p>}
       {questions.map((r) => <Answers key={r.id} r={r} busy={busy} run={run} />)}
 
-      <p className="text-sm font-semibold text-ink">Streams</p>
-      {(v?.streams ?? []).map((s) => <StreamCard key={s.id} s={s} busy={busy} run={run} asked={!!v?.asked?.includes(s.id) || runs.some((r) => r.stream === s.id && r.state === "drafting" && r.kind !== "question")} asking={(v?.questions ?? []).filter((q) => q.stream === s.id).length + runs.filter((r) => r.stream === s.id && r.state === "drafting" && r.kind === "question").length} />)}
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="text-sm font-semibold text-ink">Streams</p>
+        <SmallButton onClick={() => setAdding(!adding)}>{adding ? "Close" : "+ Add a stream"}</SmallButton>
+      </div>
+      {adding && <StreamForm v={v} busy={busy} run={run} done={() => setAdding(false)} />}
+      {!v?.streams?.length && !adding && <p className="text-[12px] text-ink-faint">No streams yet. Add one: a Teams chat or MeYouSocial forums, and the repositories it reports on.</p>}
+      {(v?.streams ?? []).map((s) => <StreamCard key={s.id} s={s} v={v} busy={busy} run={run} asked={!!v?.asked?.includes(s.id) || runs.some((r) => r.stream === s.id && r.state === "drafting" && r.kind !== "question")} asking={(v?.questions ?? []).filter((q) => q.stream === s.id).length + runs.filter((r) => r.stream === s.id && r.state === "drafting" && r.kind === "question").length} areas={v?.areas ?? []} />)}
 
       <p className="text-sm font-semibold text-ink">Register</p>
       <div className="panel overflow-x-auto p-0">

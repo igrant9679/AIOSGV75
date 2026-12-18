@@ -24,6 +24,11 @@ import {
   textHash,
   textToHtml,
   answersPrompt,
+  cleanRoutes,
+  DEFAULT_ROUTES,
+  routeProblem,
+  streamArea,
+  type TuRoutes,
   cleanForums,
   MAX_FORUMS,
   siteChatName,
@@ -40,6 +45,11 @@ import {
   type TuRun,
   type TuSitePost,
   type TuStream,
+  chatIdFrom,
+  streamIdFrom,
+  repoSources,
+  editStream,
+  type StreamEdit,
 } from "./teamsUpdatesRules";
 
 /**
@@ -77,6 +87,8 @@ interface Store {
   asked: string[];
   /** questions for members asked on the page: drafted one at a time by the scheduler's pass */
   questions: { id: string; stream: string; gist: string; at: number }[];
+  /** the owner's rule: which area's posts go where (CommunityForce → Teams, LSI Media → the MeYouSocial forums) */
+  routes: TuRoutes;
 }
 
 function readSync(): Store {
@@ -84,9 +96,9 @@ function readSync(): Store {
     const j = JSON.parse(fs.readFileSync(FILE, "utf8")) as Partial<Store>;
     const streams = (Array.isArray(j.streams) ? j.streams : []).map((s) => cleanStream(s)).filter((s): s is TuStream => !!s);
     const questions = (Array.isArray(j.questions) ? j.questions : []).filter((q) => q && typeof q.id === "string" && typeof q.stream === "string" && typeof q.gist === "string");
-    return { streams, runs: Array.isArray(j.runs) ? (j.runs as TuRun[]) : [], asked: Array.isArray(j.asked) ? j.asked.filter((x): x is string => typeof x === "string") : [], questions };
+    return { streams, runs: Array.isArray(j.runs) ? (j.runs as TuRun[]) : [], asked: Array.isArray(j.asked) ? j.asked.filter((x): x is string => typeof x === "string") : [], questions, routes: j.routes ? cleanRoutes(j.routes) : { ...DEFAULT_ROUTES } };
   } catch {
-    return { streams: defaultStreams(), runs: [], asked: [], questions: [] };
+    return { streams: defaultStreams(), runs: [], asked: [], questions: [], routes: { ...DEFAULT_ROUTES } };
   }
 }
 
@@ -122,6 +134,23 @@ const patchRun = (id: string, patch: Partial<TuRun>) =>
   });
 
 const err = (message: string, status = 400) => Object.assign(new Error(message), { status });
+
+// ─── areas: whose work a stream is, and where the owner's rule sends it ───
+
+/** A repository's area from the owner's Repositories by area (Work), else an obvious name match. */
+async function areaOfRepoFn(): Promise<(repo: string) => string | null> {
+  const [{ readAreas }, { areaOfRepo }] = await Promise.all([import("./levelup"), import("./levelupRules")]);
+  const map = readAreas().repos;
+  return (repo) => areaOfRepo(repo, map);
+}
+async function areaNames(routes: TuRoutes): Promise<string[]> {
+  const [{ readAreas }, { DEFAULT_CLIENTS }] = await Promise.all([import("./levelup"), import("./levelupRules")]);
+  return [...new Set([...DEFAULT_CLIENTS, ...readAreas().clients, ...Object.keys(routes)])];
+}
+/** Why the owner's routing rule forbids this stream posting where it does, or null. */
+async function routeCheck(st: TuStream, routes: TuRoutes): Promise<string | null> {
+  return routeProblem(st.target, streamArea(st, await areaOfRepoFn()), routes);
+}
 
 // ─── reading the sources ───
 
@@ -246,6 +275,7 @@ async function draftRun(streamId: string, by: TuRun["by"], slot?: number, gist?:
   const st = readSync().streams.find((s) => s.id === streamId);
   if (!st) return null;
   const since = sinceOf(st, now);
+  const blocked = await routeCheck(st, readSync().routes);
   const run: TuRun = { id: `tu-${now.toString(36)}-${crypto.randomBytes(2).toString("hex")}`, stream: st.id, streamName: st.name, chatName: st.chatName, target: st.target, kind: gist ? "question" : "update", ...(gist ? { gist } : {}), by, scheduledFor: slot, ranAt: now, since, until: now, state: "drafting", commits: [] };
   await update((s) => {
     s.runs.unshift(run);
@@ -255,6 +285,7 @@ async function draftRun(streamId: string, by: TuRun["by"], slot?: number, gist?:
     }
   });
   try {
+    if (blocked) return await patchRun(run.id, { state: "failed", error: `Not drafted: ${blocked}. Change the stream's area or where it posts.`, finishedAt: Date.now() });
     if (gist) return await draftQuestion(run, st);
     if (!st.sources.length) return await patchRun(run.id, { state: "nothing", why: "This stream reads no repository: it is for questions only.", finishedAt: Date.now() });
     const { facts, notes } = await gather(st, since, now);
@@ -489,11 +520,17 @@ export async function teamsUpdatesTick(now = Date.now()): Promise<void> {
 const withReplies = (runs: TuRun[], rep: Record<string, Replies>) => runs.map((r) => ({ ...r, replyCount: rep[r.id]?.count ?? 0 }));
 const allFlags = (s: Store, now: number) => [...flagsFrom(s.runs, now), ...replyFlags(withReplies(s.runs, readReplies()), now)];
 
-export function teamsUpdatesView(now = Date.now()) {
+export async function teamsUpdatesView(now = Date.now()) {
   const s = readSync();
   const rep = readReplies();
+  const areaOf = await areaOfRepoFn();
   return {
-    streams: s.streams.map((st) => ({ ...st, nextSlot: slotAfter(st.schedule, now), since: sinceOf(st, now) })),
+    routes: s.routes,
+    areas: await areaNames(s.routes),
+    streams: s.streams.map((st) => {
+      const area = streamArea(st, areaOf);
+      return { ...st, areaShown: area, areaFrom: st.area ? "you" : area ? "repository" : null, routeProblem: routeProblem(st.target, area, s.routes), nextSlot: slotAfter(st.schedule, now), since: sinceOf(st, now) };
+    }),
     runs: s.runs.slice(0, 150).map((r) => ({
       ...r,
       html: r.text && (r.state === "drafted" || r.state === "approved" || r.state === "posting" || r.state === "posted" || r.state === "failed") ? textToHtml(r.text) : undefined,
@@ -528,8 +565,20 @@ export async function teamsUpdatesPost(b: Record<string, unknown>, actor: { name
     }
     case "add": {
       // a new stream, or (replace: true) a stream's whole definition; runs are kept
-      const st = cleanStream({ ...(typeof b.stream === "object" && b.stream ? b.stream : {}), createdAt: Date.now() });
-      if (!st) throw err("That stream isn't valid: it needs an id (a-z, 0-9, -) and either a Teams chat id and a commit log among its sources, or target \"site\" with 1 to 20 forums (their slugs).");
+      // the page sends plain words (a name, a chat link, repositories); the API may also send a whole definition
+      const raw: Record<string, unknown> = { ...(typeof b.stream === "object" && b.stream ? (b.stream as Record<string, unknown>) : {}) };
+      if (!raw.id && typeof raw.name === "string") raw.id = streamIdFrom(raw.name, readSync().streams.map((x) => x.id));
+      if (raw.chat !== undefined) raw.chatId = chatIdFrom(raw.chat);
+      if (raw.repos !== undefined) raw.sources = repoSources(raw.repos);
+      const st = cleanStream({ ...raw, createdAt: Date.now() });
+      if (!st) {
+        if (raw.target !== "site" && !chatIdFrom(raw.chatId)) throw err("Not added: paste the Teams chat's link (in Teams: ⋯ next to the chat → Copy link) or its id.");
+        if (raw.target === "site" && !cleanForums(raw.forums).length) throw err(`Not added: name at least one forum by its slug (up to ${MAX_FORUMS}).`);
+        if (raw.target !== "site") throw err("Not added: a Teams stream reports what went live, so it needs at least one repository (owner/name).");
+        throw err("That stream isn't valid: check its name, repositories (owner/name or owner/name@branch) and where it posts.");
+      }
+      const blocked = await routeCheck(st, readSync().routes);
+      if (blocked) throw err(`Not added: ${blocked}.`, 409);
       return update((s) => {
         const i = s.streams.findIndex((x) => x.id === st.id);
         if (i >= 0 && b.replace !== true) throw err(`There is a stream called ${st.id} already.`, 409);
@@ -548,9 +597,38 @@ export async function teamsUpdatesPost(b: Record<string, unknown>, actor: { name
     }
     case "stream": {
       const sid = String(b.stream ?? "");
+      const edit: StreamEdit = { name: b.name, target: b.target, chat: b.chat, chatName: b.chatName, forums: b.target !== undefined || b.repos !== undefined || b.name !== undefined || b.chat !== undefined ? b.forums : undefined, repos: b.repos };
+      if ([edit.name, edit.target, edit.chat, edit.chatName, edit.repos].some((v) => v !== undefined)) {
+        // where it posts, its name, its repositories: the whole stream is checked again, and the routing rule with it
+        const cur = readSync();
+        const st = cur.streams.find((x) => x.id === sid);
+        if (!st) throw err("No such stream.", 404);
+        const next = editStream(st, edit);
+        if (!next) {
+          if ((edit.target ?? st.target ?? "teams") === "teams") throw err("Not changed: a Teams stream needs the chat (its link or id) and at least one repository (owner/name).");
+          throw err(`Not changed: a site stream needs 1 to ${MAX_FORUMS} forums (their slugs).`);
+        }
+        const blocked = await routeCheck(next, cur.routes);
+        if (blocked) throw err(`Not changed: ${blocked}.`, 409);
+        return update((s) => {
+          const i = s.streams.findIndex((x) => x.id === sid);
+          if (i < 0) throw err("No such stream.", 404);
+          s.streams[i] = { ...next, enabled: s.streams[i].enabled, enabledAt: s.streams[i].enabledAt, lastSlot: s.streams[i].lastSlot };
+          return { said: next.target === "site" ? `Saved: ${next.name} posts in ${next.forums?.join(", ")}.` : `Saved: ${next.name} posts to \u201c${next.chatName}\u201d.` };
+        });
+      }
+      if (typeof b.area === "string") {
+        const cur = readSync();
+        const st = cur.streams.find((x) => x.id === sid);
+        if (!st) throw err("No such stream.", 404);
+        const area = b.area.trim().slice(0, 80);
+        const blocked = await routeCheck({ ...st, area: area || undefined }, cur.routes);
+        if (blocked) throw err(`Not changed: ${blocked}.`, 409);
+      }
       return update((s) => {
         const st = s.streams.find((x) => x.id === sid);
         if (!st) throw err("No such stream.", 404);
+        if (typeof b.area === "string") st.area = b.area.trim().slice(0, 80) || undefined;
         if (typeof b.enabled === "boolean" && b.enabled !== st.enabled) {
           st.enabled = b.enabled;
           if (b.enabled) st.enabledAt = Date.now();
@@ -578,6 +656,14 @@ export async function teamsUpdatesPost(b: Record<string, unknown>, actor: { name
       if (st.target !== "site") throw err("Questions go to the MeYouSocial forums: pick a site stream.");
       await update((x) => void x.questions.push({ id: crypto.randomBytes(4).toString("hex"), stream: sid, gist, at: Date.now() }));
       return { said: "Drafting the question within a minute. Nothing is posted until you press Yes." };
+    }
+    case "routes": {
+      // the owner's rule: which area's posts go where; a stream already on the wrong side can't draft or be approved
+      const routes = cleanRoutes(b.routes, {});
+      return update((s) => {
+        s.routes = routes;
+        return { said: "Saved.", routes };
+      });
     }
     case "forums":
       // the forums the AI team account may start topics in (Community Queue 0.10.0)
@@ -620,6 +706,8 @@ export async function teamsUpdatesPost(b: Record<string, unknown>, actor: { name
       const r0 = s0.runs.find((x) => x.id === id);
       const st0 = r0 && s0.streams.find((x) => x.id === r0.stream);
       const problems = r0?.text ? await problemsOf(r0.text, { avoid: st0?.avoid ?? [], target: r0.target ?? "teams" }) : [];
+      const blocked = st0 ? await routeCheck(st0, s0.routes) : null;
+      if (blocked) throw err(`Not approved: ${blocked}.`, 409);
       return update((s) => {
         const r = s.runs.find((x) => x.id === id);
         if (!r || !r.text) throw err("No such draft.", 404);
