@@ -13,7 +13,7 @@ export type FrontMode = "full" | "view" | "off";
 /** Never through the front, read or write: the front's own settings, phone access, another tool's config. */
 // /api/terminal is not here since rule 136: the route itself refuses the front unless the owner switched it on at the
 // machine, with a fresh passkey. /api/hub/session-image is not here since rule 136 either: pictures go through with a cap.
-const NEVER = ["/api/web-front", "/api/build-take", "/api/phone", "/api/hermes/config", "/api/hub/inbox"];
+const NEVER = ["/api/web-front", "/api/build-take", "/api/phone", "/api/hermes/config", "/api/hermes/webapp", "/api/hub/inbox"];
 
 /** Reading is fine (names only); changing takes or reveals a key, or changes this machine's own guard rails. */
 const NO_CHANGES = ["/api/environments", "/api/registry", "/api/glm", "/api/mcp", "/api/hub/agents-setup", "/api/hub/setup", "/api/hub/sharing", "/api/hub/limits", "/api/runs/checks", "/api/network-settings"];

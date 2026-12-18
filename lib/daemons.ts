@@ -6,6 +6,7 @@ import path from "path";
 import { endIfStuck, launchLine, looksOldLaunch, quietEnough, type Listener, type LoadedModel } from "./daemonRules";
 import { routerDaemonArgs } from "./llamaCpp";
 import { LLAMA_PORT } from "./llamaCppRules";
+import { webappMode, webappPort } from "./hermesWebapp";
 
 /**
  * Local service supervisor. Some app features depend on companion daemons that
@@ -45,7 +46,19 @@ export interface Daemon {
 function daemonList(): Daemon[] {
   const list: Daemon[] = [];
   const hermesBin = process.env.HERMES_BIN;
-  if (hermesBin && !/^(off|none|disabled|no)$/i.test(hermesBin.trim())) { // rule 177: switched off here
+  if (hermesBin && !/^(off|none|disabled|no)$/i.test(hermesBin.trim()) && webappMode()) {
+    // rule 182: the gateway serves the Webapp where the dashboard was. Same id, so Health, Hermes Lab and the
+    // update keep working; `gateway ensure` starts the gateway only when none runs (it never installs a service).
+    list.push({
+      id: "hermes-dashboard",
+      label: "Hermes Webapp",
+      detail: "Hermes's gateway, serving its Webapp (Control Room)",
+      port: webappPort(),
+      bin: hermesBin,
+      args: ["-p", "default", "gateway", "ensure", "--timeout", "90"],
+      manual: "hermes gateway ensure",
+    });
+  } else if (hermesBin && !/^(off|none|disabled|no)$/i.test(hermesBin.trim())) { // rule 177: switched off here
     list.push({
       id: "hermes-dashboard",
       label: "Hermes Dashboard",

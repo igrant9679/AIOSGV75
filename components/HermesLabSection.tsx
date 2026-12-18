@@ -36,6 +36,10 @@ export default function HermesLabSection() {
   const [err, setErr] = useState("");
   const [dashUp, setDashUp] = useState<boolean | null>(null);
   const [startingDash, setStartingDash] = useState(false);
+  // rule 182: where Daedalus moved Hermes to the gateway's Webapp, it can't be framed: it opens in a tab
+  const [webapp, setWebapp] = useState<{ webapp: boolean; port: number } | null>(null);
+  const [opening, setOpening] = useState(false);
+  const [blockedLink, setBlockedLink] = useState<string | null>(null);
   const logRef = useRef<HTMLPreElement>(null);
 
   const startDashboard = async () => {
@@ -56,6 +60,29 @@ export default function HermesLabSection() {
       setErr((e as Error).message);
     } finally {
       setStartingDash(false);
+    }
+  };
+
+  const openWebapp = async () => {
+    // the tab is opened now, while the click counts, and pointed at the one-use link when it arrives
+    const w = window.open("about:blank", "_blank");
+    setOpening(true);
+    setBlockedLink(null);
+    setErr("");
+    try {
+      const res = await fetch("/api/hermes/webapp", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "link" }) });
+      const j = (await res.json()) as { url?: string; signIn?: boolean; error?: string };
+      if (j.url && w && !w.closed) w.location.href = j.url;
+      else if (j.url) setBlockedLink(j.url); // the browser blocked the new tab: a link to press instead (one use, 60 s)
+      else {
+        w?.close();
+        setErr(j.error ?? "Hermes didn't give a link");
+      }
+    } catch (e) {
+      w?.close();
+      setErr((e as Error).message);
+    } finally {
+      setOpening(false);
     }
   };
 
@@ -86,6 +113,10 @@ export default function HermesLabSection() {
   useEffect(() => {
     if (tab !== "control") return;
     let cancelled = false;
+    fetch("/api/hermes/webapp")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { webapp?: boolean; port?: number } | null) => !cancelled && setWebapp(j ? { webapp: !!j.webapp, port: j.port ?? 9119 } : { webapp: false, port: 9119 }))
+      .catch(() => !cancelled && setWebapp({ webapp: false, port: 9119 }));
     fetch(DASHBOARD_URL, { mode: "no-cors" })
       .then(() => !cancelled && setDashUp(true))
       .catch(() => !cancelled && setDashUp(false));
@@ -242,6 +273,38 @@ export default function HermesLabSection() {
           </div>
         </>
       ) : (
+        webapp === null ? (
+          <Panel title="Hermes Control Room" delay={0.05}>
+            <p className="p-6 text-center text-[12px] text-ink-faint">Checking how Hermes runs on this machine…</p>
+          </Panel>
+        ) : webapp.webapp ? (
+        <Panel title="Hermes Control Room" delay={0.05}>
+          <div className="flex flex-col items-center gap-3 p-8 text-center">
+            <p className="max-w-xl text-sm text-ink-dim">
+              Hermes&apos;s old dashboard is retired. This machine now runs Hermes&apos;s Webapp: sessions, profiles, scheduled jobs, files, Git
+              and a terminal, served by its gateway on port {webapp.port}. Hermes doesn&apos;t allow it inside another page, so it opens in its own tab.
+            </p>
+            <motion.button
+              whileTap={{ scale: 0.96 }}
+              onClick={openWebapp}
+              disabled={opening}
+              className="flex cursor-pointer items-center gap-2 rounded-lg bg-gradient-to-br from-amber-600 to-neon-amber px-4 py-2 text-sm font-semibold text-black disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <IconRocket width={15} height={15} /> {opening ? "Opening…" : "Open Hermes"}
+            </motion.button>
+            <p className="max-w-xl font-mono text-[11px] leading-5 text-ink-faint">
+              Opens with a one-use link from Hermes (valid 60 seconds), so only on this machine. With Hermes&apos;s Web Access sign-in on (for your phone),
+              it opens the sign-in page instead.
+            </p>
+            {blockedLink && (
+              <a href={blockedLink} target="_blank" rel="noreferrer" onClick={() => setBlockedLink(null)} className="text-[12px] text-neon-amber underline">
+                The browser blocked the new tab: open Hermes here (this link works once, for 60 seconds)
+              </a>
+            )}
+            {err && <p className="text-[12px] text-neon-rose">{err}</p>}
+          </div>
+        </Panel>
+        ) : (
         <Panel
           title="Hermes Control Room"
           right={
@@ -292,6 +355,7 @@ export default function HermesLabSection() {
             )}
           </div>
         </Panel>
+        )
       )}
     </div>
   );

@@ -2951,6 +2951,28 @@ pm: it works in Claude Code's
     fix)" (`backupRanText`), and `scheduleStatusText` says older wording the same way wherever a schedule's last
     status is shown to a model. A brief also reads the vault's User Profile note: a stale "Current focus" there is
     repeated every day until it is edited (two such items were removed by hand the same day).
+182. **Hermes's dashboard is retired; its gateway serves the Webapp where the dashboard was, and Daedalus moves each
+    machine there with Hermes's own CLI.** Hermes 0.23 shows "The Web Dashboard is deprecated: the gateway's Webapp
+    and Hermes Desktop replace it" (the owner's screenshot, 2026-12-17), and `hermes gateway migrate --backends --apply
+    --dry-run` says "Automatic migration is not available on Windows" and lists the steps. lib/hermesWebapp.ts (pure
+    parts lib/hermesWebappRules.ts, scripts/test-hermes-webapp.mjs) runs them from the scheduler's instance (4 minutes
+    after start, then hourly while not done; a failure again after 6 h; an "unsupported" Hermes again when its version
+    changes; and right after Fleet -> Setup's Hermes update): `webapp --help` (no Webapp = leave the dashboard),
+    `webapp --build-only` (~3 min), `config set webapp.enabled true / webapp.host 127.0.0.1 / webapp.port 9119`, stop
+    the old dashboard, `gateway restart` (NEVER -y: Hermes then refuses over live sessions) or `gateway ensure` when
+    none runs (no service is installed), and `webapp --status` must say "Serving at". A failed move puts
+    webapp.enabled back and starts the dashboard again. A Webapp the owner already switched on (Hermes Desktop ->
+    Settings -> Web Access, for the phone) is never re-set, only recorded with its port. data/hermes-webapp.json holds
+    the outcome. Then the daemon entry keeps its id "hermes-dashboard" (Health, Hermes Lab, updates) but is the
+    gateway (`gateway ensure`), and `hermes update` first stops the gateway with its own `gateway stop`.
+    The Webapp sends `frame-ancestors 'none'`, so the Control Room can't show it inside the page: **Open Hermes**
+    asks POST /api/hermes/webapp {action:"link"} for the one-use link `hermes webapp --no-open` prints
+    (`#ticket=…`, valid 60 s, accepted only for 127.0.0.1/localhost /webapp paths) and opens it in a tab. With Web
+    Access sign-in on, Hermes gives no one-use links, so the page opens its address to sign in. The link signs a
+    browser in to Hermes, which can run commands as the owner, so that POST is this machine's own screen only
+    (`fromOwnScreen`; /api/hermes/webapp is in the web front's NEVER list). Reaching it from outside the home is the
+    owner's: Tailscale Serve to 127.0.0.1:9119 plus Web Access "My own URL" with Nous sign-in; never a router port.
+    Verified on Raider18 (0.23.6): built in 2m56s, the gateway drained and restarted, the Webapp served 9119.
 
 
 

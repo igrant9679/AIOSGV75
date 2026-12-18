@@ -942,7 +942,7 @@ The task list lives on this computer (data/repo-tasks.json): its text can come f
 
 **🎯 Hermes Lab (/hermes-lab)** — two tools for the Hermes agent:
 - **Goal Mode** — hand Hermes a long-horizon goal; it runs \`hermes chat --yolo --max-turns N\` autonomously in its own scratch directory. Output tails live, files it writes show up as artifacts, and you get a Telegram ping when it finishes. Set the target, walk away.
-- **Control Room** — embeds Hermes's *own* native dashboard (sessions, models, files, logs, cron, skills, plugins, MCP). Run \`hermes dashboard\` in a terminal and it appears here — the full native interface, finally exposed.
+- **Control Room** — opens Hermes's *own* Webapp (sessions, profiles, scheduled jobs, files, Git, a terminal), served by Hermes's gateway on port 9119. Hermes retired its old dashboard, and Daedalus moves each machine to the Webapp by itself. Hermes doesn't allow the Webapp inside another page, so **Open Hermes** opens it in its own tab with a one-use link (on this machine only). To use it from your phone or away from home, set up Tailscale and Hermes Desktop → Settings → Web Access ("My own URL", Nous sign-in); never open the port on your router. On a Hermes too old for the Webapp, the old dashboard is still shown here.
 
 **📡 YouTube Watcher (/watcher)** — keyless trend radar. Add channel IDs (UC…) and boost keywords; it reads each channel's public RSS feed (no API key), scores recent videos by recency · keyword · views, and a cheap agent drafts **5 titles + 3 angles** per signal. Rescans every 4h on the scheduler and logs each sweep to the vault. Click a signal's dossier for copy-ready titles.
 

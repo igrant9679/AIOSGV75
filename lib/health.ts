@@ -925,7 +925,15 @@ async function checkCompanions(): Promise<HealthCheck[]> {
     // rule 177: the owner doesn't run Hermes on this machine
     out.push({ id: "hermes", label: "Hermes (companion)", level: "info", detail: "Switched off on this machine (HERMES_BIN=off in .env.local): Daedalus doesn't start, check or offer Hermes here." });
   } else if (hermesBin && exeExists(hermesBin)) {
-    out.push({ id: "hermes", label: "Hermes (companion)", level: "ok", detail: `Installed - its dashboard starts with ${productName()}.` });
+    // rule 182: the gateway's Webapp replaced the retired dashboard where Daedalus moved this machine
+    const moved = (await import("./hermesWebapp")).readWebappState();
+    const how =
+      moved?.state === "moved"
+        ? `its gateway serves the Webapp (port ${moved.port ?? 9119}) and starts with ${productName()}`
+        : moved?.state === "failed"
+          ? `its old dashboard starts with ${productName()}; moving it to the Webapp didn't work yet (${(moved.error ?? "").slice(0, 160)}), tried again in 6 hours`
+          : `its dashboard starts with ${productName()}`;
+    out.push({ id: "hermes", label: "Hermes (companion)", level: "ok", detail: `Installed - ${how}.` });
     out.push(await checkHermesLogin(hermesBin));
   } else {
     out.push({

@@ -533,10 +533,15 @@ export async function applySetupAction(action: SetupAction, target: string): Pro
     // Hermes's updater refuses while a Hermes process runs, and this app keeps one: the Control Room's dashboard.
     // Stop that one (only that one), update, start it again. Never --force: other Hermes processes are the owner's.
     const daemons = await import("./daemons");
-    const stopped = await daemons.stopHermesDashboard().catch(() => false);
+    // rule 182: where the gateway serves the Webapp, it is the Hermes process in the way: stopped with its own
+    // `gateway stop` (it drains; never forced), and started again below through the same daemon entry
+    const webapp = await import("./hermesWebapp");
+    const stopped = (await webapp.stopGatewayForUpdate().catch(() => false)) || (await daemons.stopHermesDashboard().catch(() => false));
     const up = await run(hb, ["update", "--yes"], 15 * 60_000);
     // an update to 0.23+ installs Hermes's own launcher: use it from now on (lib/hermesBin.ts)
     await import("./hermesBin").then((m) => m.preferHermesLauncher()).catch(() => null);
+    // and may bring the Webapp: move to it now rather than at the next daily pass (it starts the gateway itself)
+    void webapp.hermesWebappTick().catch(() => null);
     const after = (await run(process.env.HERMES_BIN || hb, ["--version"], 60_000)).out.match(/Hermes Agent v?(\d+\.\d+(?:\.\d+)?)/i)?.[1];
     const restarted: { ok: boolean; error?: string } | null = stopped ? await daemons.startDaemon("hermes-dashboard").catch((e: Error) => ({ ok: false, error: e.message })) : null;
     const dash = !restarted ? "" : restarted.ok ? " Its dashboard (Control Room) was stopped for the update and started again." : ` Its dashboard was stopped for the update and hasn't come back yet (${restarted.error ?? "starting"}).`;

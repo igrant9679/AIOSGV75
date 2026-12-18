@@ -101,6 +101,10 @@ export function startScheduler(): void {
   // rule 72: how long each Google AI Ultra Bot's sign-in has left here (Hermes's own CLI; every 3 h, hourly near the end)
   setTimeout(() => void import("./hermesSignIn").then((m) => m.hermesSignInTick()).catch(() => {}), 2 * 60_000);
   setInterval(() => void import("./hermesSignIn").then((m) => m.hermesSignInTick()).catch((e: Error) => console.error(`[mission-control] hermes sign-in: ${e.message}`)), 10 * 60_000);
+  // rule 182: move Hermes from its retired dashboard to the gateway's Webapp (once; a failure again after 6 h)
+  const webappPass = () => void import("./hermesWebapp").then((m) => m.hermesWebappTick()).catch((e: Error) => console.error(`[mission-control] hermes webapp: ${e.message}`));
+  setTimeout(webappPass, 4 * 60_000);
+  setInterval(webappPass, 60 * 60_000);
   // Windows Security (rule 76): read Smart App Control / Controlled folder access and the week's blocks (no admin,
   // changes nothing) for Fleet → Setup: 2 minutes after start, then every 6 hours
   const winsec = () =>

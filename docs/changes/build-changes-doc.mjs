@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "17 December 2026",
-  version: "5.1",
+  version: "5.2",
 };
 
 const SUMMARY = [
@@ -47,6 +47,14 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Hermes's new Webapp replaces its old dashboard (17 Dec)",
+    intro: "Your screenshot of the Control Room showed Hermes retiring its web dashboard in favour of the Webapp its gateway serves. Daedalus now makes that move on each machine by itself, with Hermes's own commands.",
+    items: [
+      { name: "Each machine moves to the Webapp by itself", date: "17 Dec", what: "A few minutes after the update, every machine with a new enough Hermes builds the Webapp (about 3 minutes), switches it on at the dashboard's old address (127.0.0.1:9119), stops the old dashboard and restarts Hermes's gateway. Hermes won't restart its gateway while a chat is running; then Daedalus tries again later. If anything fails, the old dashboard comes back, so a machine is never left with neither. A Webapp you already set up yourself (Hermes Desktop → Settings → Web Access) is left as you set it. Machines with an older Hermes keep the old dashboard until Hermes is updated. Tested on Raider18." },
+      { name: "Control Room opens the Webapp in its own tab", date: "17 Dec", what: "Hermes doesn't allow the Webapp inside another page, so Hermes Lab → Control Room now has **Open Hermes**: it asks Hermes for a one-use sign-in link (valid 60 seconds) and opens it in a new tab. It works only from Daedalus on the machine you are sitting at, never through the web front, because the Webapp can run commands on that machine. With Web Access sign-in on, it opens the sign-in page instead." },
+    ],
+  },
   {
     title: "Qwen 4 on llama.cpp (15 Dec)",
     intro: "You asked to run Unsloth's Qwen 4 35B-A3B with llama.cpp on your 48 and 64 GB machines, set up as in the video you sent. The first stage is built and tested on the branch: installing llama.cpp, downloading Qwen 4 and serving it, from Fleet → Setup. Connecting Hermes and Pi to it is the next stage.",
@@ -595,6 +603,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Hermes from your phone or away from home (optional)", status: "optional", why: "Hermes's new mobile app and the Webapp can reach your own machine from anywhere, but only through something you set up: never by opening a port on your router, because a signed-in Webapp can run commands on that machine.", how: "1) Install Tailscale on Legion7 and your phone, signed in to one Tailscale account. 2) After this update has moved Legion7 to the Webapp, run in a new PowerShell on Legion7: & \"C:\\Program Files\\Tailscale\\tailscale.exe\" serve --bg 9119. 3) In Hermes Desktop on Legion7: Settings → Web Access → My own URL, paste the https address it printed, press Start. 4) On the phone, use the official Nous Research app or that address, and sign in with your Nous account." },
   { item: "Pi: install on the Qwen 4 machines", status: "to do", why: "Pi runs on each machine's own Qwen 4, so it is installed per machine (a download, yours to start).", how: "After the next release and Update all: Fleet → Setup → llama.cpp row → + Install Pi on Legion7, Raider18, Area51, WINAI5 and SabineDELL (Raider18 too: the copy installed while testing isn't visible to Daedalus). Then pick Pi (Qwen 4) as the tool in the Hub and ask it something." },
   { item: "Qwen 4: install and download on each machine", status: "to do", why: "Downloads are yours to start. Once the next release is on your machines, each needs llama.cpp and the model.", how: "Fleet → Setup → llama.cpp row: + Install llama.cpp, then + Qwen 4 (take the suggested size), on Legion7, Raider18, Area51, WINAI5, and SabineDELL when it is on. Then click the Qwen 4 chip on one of them to test it." },
   { item: "Self-test: Idris-2's shared memory", status: "optional", why: "The daily self-test failed its shared-memory part on 14 and 15 Dec for one reason: the test note hadn't reached Idris-2 after 20 minutes, which means its OneDrive was behind (the rest of the test passed). From now on the master restarts OneDrive there by itself when it stalls (self-healing, released 15 Dec).", how: "Nothing unless it keeps failing. If it does, look at OneDrive on Idris-2: signed in, not paused, and not stuck on a large upload." },
@@ -666,6 +675,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "17 Dec 2026", change: "5.2: Hermes's old dashboard is retired: Daedalus moves each machine to the Webapp Hermes's gateway serves, and the Control Room opens it in its own tab. How to reach it from your phone is under Waiting on you." },
   { date: "17 Dec 2026", change: "5.1: the morning brief stops repeating stale machine news: a retired machine is left out, a machine with no health report for a day says only that, another machine's view of who is offline no longer counts (the master's does), and a schedule the backup ran says it was as designed." },
   { date: "17 Dec 2026", change: "5.0: Work's job rules can send tasks to GLM (your Coding Plan) or Pi (Qwen 4 on the machine itself). A rule naming GLM had always been skipped, because Work never offered GLM as a place; both are used only through a rule, on machines where they are set up." },
   { date: "17 Dec 2026", change: "4.99 fix: Hermes installed from the Microsoft Store (an app alias in WindowsApps) is found: its version, dashboard, fallback step and the Hermes · glm Bot had all read it as missing (SabineDell)." },
