@@ -10,7 +10,7 @@ import { SmallButton } from "./SessionPanel";
  * to it after a power cut, from each machine's own records; a Wake button for the ones that are off.
  */
 
-type Machine = { host: string; label: string; online: boolean; self: boolean; recorded: boolean; canWake: boolean; level: "ok" | "info" | "warn"; wake: string; powerCut: string; fixes: string[]; sleep?: { level: "ok" | "info" | "warn"; text: string; mode: "auto" | "on" | "off" | null } };
+type Machine = { host: string; label: string; online: boolean; self: boolean; recorded: boolean; canWake: boolean; level: "ok" | "info" | "warn"; wake: string; powerCut: string; fixes: string[]; sleep?: { level: "ok" | "info" | "warn"; text: string; mode: "auto" | "on" | "off" | null }; cutSleep?: { level: "info" | "warn"; text: string } | null };
 const MODE_LABEL = { auto: "Auto", on: "Always awake", off: "Let it sleep" } as const;
 
 export default function WakePanel() {
@@ -77,12 +77,17 @@ export default function WakePanel() {
                 {m.self && m.sleep.mode && (
                   <span className="studio-seg" role="group" aria-label="Keep this machine awake">
                     {(["auto", "on", "off"] as const).map((k) => (
-                      <button key={k} type="button" aria-pressed={m.sleep?.mode === k} disabled={busy === "keep-awake"} onClick={() => void setMode(k)} title={k === "auto" ? "Kept awake when it is the Work home, the primary or the backup" : k === "on" ? "Kept awake while plugged in" : "Windows' own sleep settings apply"}>
+                      <button key={k} type="button" aria-pressed={m.sleep?.mode === k} disabled={busy === "keep-awake"} onClick={() => void setMode(k)} title={k === "auto" ? "Kept awake when it is the Work home, the primary or the backup" : k === "on" ? "Kept awake while plugged in, and on battery down to 30% (a power cut)" : "Windows' own sleep settings apply"}>
                         {MODE_LABEL[k]}
                       </button>
                     ))}
                   </span>
                 )}
+              </span>
+            )}
+            {m.cutSleep && (
+              <span className={m.cutSleep.level === "warn" ? "" : "text-ink-dim"} style={m.cutSleep.level === "warn" ? { color: "var(--ac-amber)" } : undefined}>
+                {`Power cut: ${m.cutSleep.text}`}
               </span>
             )}
             {said[m.host] && <span style={{ color: said[m.host].ok ? "var(--ac-lime)" : "var(--ac-rose)" }}>{said[m.host].text}</span>}

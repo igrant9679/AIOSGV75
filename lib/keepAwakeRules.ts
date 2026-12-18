@@ -5,6 +5,10 @@
  * down and uploaded nothing for 4.5 hours after it woke. While Daedalus runs on a machine that should stay up it holds
  * a "system required" request with Windows (SetThreadExecutionState, the way a video player stops sleep): only while
  * plugged in, never the screen, no Windows setting changed, gone the moment Daedalus or its helper stops.
+ * And through a power cut (2026-12-18): plugged in it never sleeps, so Windows counts it idle for hours, and the moment it
+ * switches to battery its battery sleep timer has long run out: SabineDell and Legion7 slept 8-28 s after the power went
+ * ("System Idle"), and SabineDell slept on 35 minutes after the power was back. So on battery the request is kept until
+ * the charge is below KEEP_BATTERY_FLOOR; Windows' critical-battery action (hibernate) applies whatever we hold.
  */
 
 export type KeepAwakeMode = "auto" | "on" | "off";
@@ -34,6 +38,22 @@ export interface KeepAwakeState {
   holding: boolean;
   /** on mains power (null: not known yet) */
   ac: boolean | null;
+  /** battery charge in percent while on battery (null: not known, or no battery) */
+  battery?: number | null;
+}
+
+/** On battery a kept-awake machine holds on down to this charge (a power cut), then Windows' own settings apply.
+ *  lib/restartRules.ts BATTERY_FLOOR says the same number (a pure file can't import its sibling: the test runs it in Node). */
+export const KEEP_BATTERY_FLOOR = 30;
+
+/** The helper's line for one minute: "AC", or "BATTERY <percent>" (255 / unknown: "BATTERY"). */
+export function parseHelperLine(l: string): { ac: boolean; battery: number | null } | null {
+  const t = l.trim();
+  if (t === "AC") return { ac: true, battery: null };
+  const m = t.match(/^BATTERY(?:\s+(\d{1,3}))?$/);
+  if (!m) return null;
+  const n = m[1] === undefined ? null : Number(m[1]);
+  return { ac: false, battery: n !== null && n >= 0 && n <= 100 ? n : null };
 }
 
 /** A heartbeat's copy, cleaned field by field (it comes from another machine through the vault or the front). */
@@ -46,6 +66,7 @@ export function cleanKeepAwake(raw: unknown): KeepAwakeState | null {
     why: typeof o.why === "string" ? o.why.replace(/[\u0000-\u001f]/g, " ").slice(0, 80) : "",
     holding: o.holding === true,
     ac: o.ac === true ? true : o.ac === false ? false : null,
+    battery: typeof o.battery === "number" && o.battery >= 0 && o.battery <= 100 ? Math.round(o.battery) : null,
   };
 }
 
@@ -55,6 +76,10 @@ export function keepAwakeText(s: KeepAwakeState | null, platform = "win32"): { l
   if (platform !== "win32") return { level: "info", text: "Sleep: Daedalus keeps only Windows machines awake." };
   if (!s.want) return { level: "info", text: `Sleep: allowed (${s.why}).` };
   if (!s.holding) return { level: "warn", text: `Sleep: should be kept awake (${s.why}), but the helper isn't running; it is started again within a minute.` };
-  if (s.ac === false) return { level: "info", text: `Sleep: on battery, so Windows may put it to sleep; kept awake again once it is plugged in (${s.why}).` };
-  return { level: "ok", text: `Sleep: kept awake while plugged in (${s.why}); the screen can still turn off.` };
+  if (s.ac === false) {
+    const pct = typeof s.battery === "number" ? s.battery : null;
+    if (pct !== null && pct < KEEP_BATTERY_FLOOR) return { level: "info", text: `Sleep: on battery at ${pct}% (a power cut or unplugged), below ${KEEP_BATTERY_FLOOR}%, so Windows may put it to sleep to keep what's left; kept awake again once it is plugged in (${s.why}).` };
+    return { level: "info", text: `Sleep: on battery${pct !== null ? ` at ${pct}%` : ""} (a power cut or unplugged): still kept awake until the battery is down to ${KEEP_BATTERY_FLOOR}% (${s.why}).` };
+  }
+  return { level: "ok", text: `Sleep: kept awake while plugged in, and through a power cut on battery down to ${KEEP_BATTERY_FLOOR}% (${s.why}); the screen can still turn off.` };
 }

@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 // lib/restartRules.ts (rule 131). Run: node --experimental-strip-types scripts/test-restarts.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { downsFrom, cleanPower, causeOf, downText, explainGap, powerSummary, coversSince } = await import(pathToFileURL(path.join(here, "..", "lib", "restartRules.ts")).href);
+const { downsFrom, cleanPower, causeOf, downText, explainGap, powerSummary, coversSince, powerCutSleep, BATTERY_FLOOR } = await import(pathToFileURL(path.join(here, "..", "lib", "restartRules.ts")).href);
 
 const T = (s) => new Date(s).getTime();
 const now = T("2026-12-09T12:00:00");
@@ -102,3 +102,56 @@ assert.match(s.text, /This week: 1 restart, 1 stop without shutting down, 1 slee
 assert.match(s.text, /Running since 10:10 AM\./);
 assert.equal(powerSummary({ readAt: now, downs: [] }, now).level, "ok");
 console.log("ok - Health: the last one, the week's counts, warn on a stop without shutting down");
+
+// 2026-12-17: SabineDell lost mains power at 19:14:24, slept at 19:14:52 ("System Idle", reason 7), the power came back
+// that same second, and it slept on until 19:50:05. Legion7 the same evening: unplugged 19:14:25, asleep 19:14:45,
+// plugged in 19:52:22, awake 19:52:32. An ordinary sleep (Application API) on 15 Dec is not a power cut.
+{
+  const n18 = T("2026-12-18T10:00:00");
+  const kp = (s, id, a) => ({ t: T(s), id, p: "Kernel-Power", a });
+  const pt = (s) => ({ t: T(s), id: 1, p: "Power-Troubleshooter", a: [] });
+  const sabine = [
+    kp("2026-12-15T17:31:23", 42, ["4", "4", "4", "0", "1"]), pt("2026-12-15T17:31:30"),
+    kp("2026-12-17T07:32:07", 105, ["False", "92158", "92158"]), kp("2026-12-17T07:32:15", 42, ["4", "4", "7", "0", "2"]),
+    kp("2026-12-17T09:10:12", 105, ["True", "88521", "92158"]), pt("2026-12-17T09:10:13"),
+    kp("2026-12-17T19:14:24", 105, ["False", "92158", "92158"]), kp("2026-12-17T19:14:52", 42, ["4", "4", "7", "0", "3"]),
+    kp("2026-12-17T19:14:52", 105, ["True", "92158", "92158"]), pt("2026-12-17T19:50:05"),
+  ];
+  const s = downsFrom(sabine, n18);
+  assert.equal(s.length, 3);
+  assert.equal(s[0].unpluggedS, undefined);
+  assert.equal(s[0].why, "app");
+  assert.equal(s[1].unpluggedS, 8);
+  assert.equal(s[1].why, "idle");
+  assert.equal(s[1].powerBack, undefined, "woke the moment the power came back: not 'slept on'");
+  assert.equal(s[2].unpluggedS, 28);
+  assert.equal(s[2].powerBack, T("2026-12-17T19:14:52"));
+  assert.match(downText(s[2], n18), /^went to sleep 28 s after losing mains power at yesterday 7:14 PM \(a power cut or an unplug: its battery sleep timer had already run out\), and slept on 35 min after power came back, until yesterday 7:50 PM$/);
+  assert.deepEqual(cleanPower({ readAt: n18, downs: s }).downs[2], s[2]);
+  assert.equal(cleanPower({ readAt: n18, downs: [{ ...s[2], unpluggedS: 9999, why: "evil", powerBack: "x" }] }).downs[0].unpluggedS, undefined);
+
+  const legion = [
+    kp("2026-12-17T07:32:08", 105, ["False"]), kp("2026-12-17T07:32:26", 105, ["True"]),
+    kp("2026-12-17T19:14:25", 105, ["False"]), kp("2026-12-17T19:14:45", 42, ["4", "4", "7", "0", "1"]),
+    kp("2026-12-17T19:52:22", 105, ["True"]), pt("2026-12-17T19:52:32"),
+  ];
+  const l = downsFrom(legion, n18);
+  assert.equal(l.length, 1);
+  assert.equal(l[0].unpluggedS, 20);
+  assert.equal(l[0].powerBack, undefined, "woke 10 s after power came back");
+
+  // unplugged long before the sleep: not the power cut's doing
+  const late = downsFrom([kp("2026-12-17T10:00:00", 105, ["False"]), kp("2026-12-17T10:20:00", 42, ["4", "4", "7"]), pt("2026-12-17T11:00:00")], n18);
+  assert.equal(late[0].unpluggedS, undefined);
+
+  const info = { readAt: n18, downs: s };
+  const warn = powerCutSleep(info, { keptOnBattery: false }, n18);
+  assert.equal(warn.level, "warn");
+  assert.match(warn.text, /choose Always awake/);
+  const kept = powerCutSleep(info, { keptOnBattery: true }, n18);
+  assert.equal(kept.level, "info");
+  assert.match(kept.text, new RegExp(`down to ${BATTERY_FLOOR}%`));
+  assert.equal(powerCutSleep(info, { keptOnBattery: false }, T("2026-12-20T10:00:00")).level, "info", "older than two days: said, not warned");
+  assert.equal(powerCutSleep(info, { keptOnBattery: false }, T("2026-12-26T10:00:00")), undefined, "older than a week: gone");
+  console.log("ok - a sleep a power cut caused: seconds after losing mains power, and slept on after it came back");
+}

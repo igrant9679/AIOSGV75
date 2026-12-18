@@ -37,7 +37,19 @@ export interface Down {
   code?: string;
   /** a stop without shutting down while the power button was held */
   button?: boolean;
+  /** a sleep that began this many seconds after the machine lost mains power (a power cut or an unplug) */
+  unpluggedS?: number;
+  /** Windows' own reason for a sleep: "idle" (its sleep timer), "app" (a program asked), "button" (power button or lid) */
+  why?: SleepWhy;
+  /** mains power came back while it slept: when (it slept on until `back`) */
+  powerBack?: number;
 }
+
+export type SleepWhy = "idle" | "app" | "button";
+/** Kernel-Power 42's Reason field (its third), as Windows numbers it. */
+const SLEEP_WHY: Record<string, SleepWhy> = { "0": "button", "4": "app", "7": "idle" };
+/** A sleep this soon after losing mains power is the power loss's doing. */
+export const UNPLUG_SLEEP_S = 120;
 
 export interface PowerInfo {
   /** when the machine last read its log */
@@ -75,12 +87,40 @@ export function downsFrom(events: RawEvent[], now = Date.now()): Down[] {
   const out: Down[] = [];
   let segStart = 0; // index of the first event after the previous start
   let sleepAt: number | undefined;
+  let sleepEv: RawEvent | undefined;
+  let batteryAt: number | undefined; // when it last moved to battery (Kernel-Power 105, AcOnline false)
+  let sleepBattery: number | undefined;
+  let powerBack: number | undefined;
   for (let i = 0; i < ev.length; i++) {
     const e = ev[i];
-    if (e.p === "Kernel-Power" && e.id === 42) sleepAt = e.t;
+    if (e.p === "Kernel-Power" && e.id === 105) {
+      const ac = short(e.a?.[0]).toLowerCase();
+      if (ac === "false") batteryAt = e.t;
+      else if (ac === "true") {
+        batteryAt = undefined;
+        if (sleepAt !== undefined && powerBack === undefined) powerBack = e.t;
+      }
+      continue;
+    }
+    if (e.p === "Kernel-Power" && e.id === 42) {
+      sleepAt = e.t;
+      sleepEv = e;
+      sleepBattery = batteryAt;
+      powerBack = undefined;
+    }
     if (e.p === "Power-Troubleshooter" && e.id === 1) {
-      out.push({ kind: "sleep", ...(sleepAt ? { at: sleepAt } : {}), back: e.t });
+      const d: Down = { kind: "sleep", ...(sleepAt ? { at: sleepAt } : {}), back: e.t };
+      const why = sleepEv ? SLEEP_WHY[short(sleepEv.a?.[2])] : undefined;
+      if (why) d.why = why;
+      if (sleepAt !== undefined && sleepBattery !== undefined && sleepAt - sleepBattery >= 0 && sleepAt - sleepBattery <= UNPLUG_SLEEP_S * 1000) {
+        d.unpluggedS = Math.round((sleepAt - sleepBattery) / 1000);
+        // power back in the same second as the sleep (SabineDell, 2026-12-17 19:14:52) counts too
+        if (powerBack !== undefined && powerBack < e.t - 60_000) d.powerBack = powerBack;
+      }
+      out.push(d);
       sleepAt = undefined;
+      sleepEv = undefined;
+      powerBack = undefined;
     }
     if (!(e.p === "Kernel-General" && e.id === 12)) continue;
     // Windows started: what ended the run before it?
@@ -136,6 +176,9 @@ export function cleanPower(raw: unknown): PowerInfo | undefined {
     if (typeof d.reason === "string" && d.reason.trim()) c.reason = short(d.reason, 100);
     if (typeof d.code === "string" && /^0x[0-9a-f]{1,16}$/i.test(d.code)) c.code = d.code;
     if (d.button === true) c.button = true;
+    if (typeof d.unpluggedS === "number" && d.unpluggedS >= 0 && d.unpluggedS <= UNPLUG_SLEEP_S) c.unpluggedS = Math.round(d.unpluggedS);
+    if (d.why === "idle" || d.why === "app" || d.why === "button") c.why = d.why;
+    if (typeof d.powerBack === "number" && Number.isFinite(d.powerBack) && d.powerBack <= d.back) c.powerBack = d.powerBack;
     downs.push(c);
   }
   return { readAt: r.readAt, ...(typeof r.bootAt === "number" && Number.isFinite(r.bootAt) ? { bootAt: r.bootAt } : {}), downs };
@@ -177,6 +220,8 @@ export function downText(d: Down, now = Date.now()): string {
   const back = when(d.back, now);
   switch (d.kind) {
     case "sleep":
+      if (d.unpluggedS !== undefined && d.at)
+        return `went to sleep ${d.unpluggedS} s after losing mains power at ${when(d.at, now)} (a power cut or an unplug${d.why === "idle" ? ": its battery sleep timer had already run out" : ""})${d.powerBack ? `, and slept on ${Math.max(1, Math.round((d.back - d.powerBack) / 60_000))} min after power came back` : ""}, until ${back}`;
       return d.at ? `was asleep from ${when(d.at, now)} to ${back}` : `was asleep until ${back}`;
     case "crash":
       return `crashed (a blue screen, stop code ${d.code}) and started again at ${back}`;
@@ -226,3 +271,20 @@ export function powerSummary(info: PowerInfo | undefined, now = Date.now()): { l
   const bootBit = info.bootAt ? ` Running since ${when(info.bootAt, now)}.` : "";
   return { level: bad.length ? "warn" : "ok", text: `${lastBit}${weekBit}${bootBit}` };
 }
+
+/**
+ * A sleep that a power cut caused (rule 184): the newest in the last `days` days. Plugged in, a machine that never
+ * sleeps has been "idle" for hours, so when the power goes and Windows switches to its battery settings, the battery
+ * sleep timer has long run out and it sleeps within seconds (SabineDell and Legion7, 2026-12-17, both "System Idle").
+ * Undefined: none.
+ */
+export function powerCutSleep(info: PowerInfo | undefined, ctx: { keptOnBattery: boolean }, now = Date.now(), days = 7): { level: "info" | "warn"; text: string } | undefined {
+  const d = info?.downs.filter((x) => x.kind === "sleep" && x.unpluggedS !== undefined && now - x.back < days * 86_400_000).pop();
+  if (!d) return undefined;
+  const said = `It ${downText(d, now)}.`;
+  if (ctx.keptOnBattery) return { level: "info", text: `${said} Daedalus now keeps it awake on battery until the battery is down to ${BATTERY_FLOOR}%, so a short power cut no longer puts it to sleep.` };
+  return { level: now - d.back < 2 * 86_400_000 ? "warn" : "info", text: `${said} To ride through power cuts, choose Always awake for it in Fleet → Wake & power cuts (on battery it then stays awake until the battery is down to ${BATTERY_FLOOR}%).` };
+}
+
+/** Kept-awake machines hold on through a power cut down to this battery level, then let Windows' own settings apply. */
+export const BATTERY_FLOOR = 30;

@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const R = await import(pathToFileURL(path.join(here, "..", "lib", "keepAwakeRules.ts")).href);
+const RR = await import(pathToFileURL(path.join(here, "..", "lib", "restartRules.ts")).href);
 
 let n = 0;
 const t = (name, fn) => {
@@ -45,6 +46,22 @@ t("what is said", () => {
   assert.match(R.keepAwakeText({ mode: "auto", want: true, why: "w", holding: true, ac: false }).text, /on battery/);
   assert.match(R.keepAwakeText({ mode: "auto", want: false, why: "a workstation sleeps as Windows says", holding: false, ac: null }).text, /allowed/);
   assert.match(R.keepAwakeText({ mode: "on", want: true, why: "w", holding: true, ac: true }, "linux").text, /only Windows/);
+});
+
+t("a power cut: kept awake on battery down to the floor, then Windows decides", () => {
+  assert.deepEqual(R.parseHelperLine("AC"), { ac: true, battery: null });
+  assert.deepEqual(R.parseHelperLine("BATTERY 92"), { ac: false, battery: 92 });
+  assert.deepEqual(R.parseHelperLine("BATTERY"), { ac: false, battery: null });
+  assert.deepEqual(R.parseHelperLine("BATTERY 255"), { ac: false, battery: null });
+  assert.equal(R.parseHelperLine("hello"), null);
+  const on = { mode: "auto", want: true, why: "it is the Work home", holding: true, ac: false };
+  assert.match(R.keepAwakeText({ ...on, battery: 92 }).text, /at 92%.*still kept awake until the battery is down to 30%/);
+  assert.match(R.keepAwakeText({ ...on, battery: 22 }).text, /at 22%.*below 30%, so Windows may put it to sleep/);
+  assert.match(R.keepAwakeText({ ...on, ac: true }).text, /through a power cut on battery down to 30%/);
+  assert.equal(R.cleanKeepAwake({ ...on, battery: 140 }).battery, null);
+  assert.equal(R.cleanKeepAwake({ ...on, battery: 57.4 }).battery, 57);
+  // the two files say the same floor (restartRules can't import this one: a pure file runs alone in Node)
+  assert.equal(RR.BATTERY_FLOOR, R.KEEP_BATTERY_FLOOR);
 });
 
 console.log(`\n${n} tests passed`);

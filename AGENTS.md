@@ -3022,6 +3022,18 @@ pm: it works in Claude Code's
     or backup; data/keep-awake.json {mode auto|on|off} per machine, changed at that machine (POST /api/wake
     {action:"keep-awake"}, Fleet → Wake & power cuts). The heartbeat carries `keepAwake` (cleaned with `cleanKeepAwake`);
     Health's "Restarts and sleep" adds the line and warns when it should hold and the helper isn't running.
+    That 7:14 PM sleep was a POWER CUT (2026-12-18): both laptops, Legion7 and SabineDell, slept 20 and 28 s after losing
+    mains power, Windows' reason "System Idle" (Kernel-Power 42, third field 7): plugged in a machine that never sleeps
+    has been idle for hours, so on battery its sleep timer has long run out and it sleeps at once; SabineDell then slept
+    on 35 minutes after the power was back. (The lid was not it: both had Sleep on AC too; its battery value was set to
+    Do nothing anyway, at the owner's yes.) So a kept-awake machine now holds on battery too while the charge is at or
+    above KEEP_BATTERY_FLOOR (30%), then lets Windows decide; the helper prints "BATTERY <pct>" (`parseHelperLine`) and
+    the heartbeat carries `battery`. Detection: lib/restarts.ts also reads Kernel-Power 105 (power source change,
+    first field AcOnline), and `downsFrom` marks a sleep that began within UNPLUG_SLEEP_S (120 s) of going to battery
+    (`unpluggedS`, `why` from the 42's reason, `powerBack` when mains returned over a minute before it woke);
+    `powerCutSleep` (lib/restartRules.ts, BATTERY_FLOOR must equal KEEP_BATTERY_FLOOR, a test checks) puts it in Health's
+    restarts line and /api/wake's `cutSleep` (Fleet → Wake & power cuts): warn for two days on a machine not kept awake
+    (advice: Always awake), info otherwise. Tests: scripts/test-restarts.mjs (SabineDell's and Legion7's real events).
 
 
 

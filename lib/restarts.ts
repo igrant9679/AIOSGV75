@@ -21,6 +21,8 @@ const PS = [
   "  @{LogName='System';StartTime=$since;ProviderName='User32';Id=1074},",
   "  @{LogName='System';StartTime=$since;ProviderName='Microsoft-Windows-Kernel-General';Id=12,13},",
   "  @{LogName='System';StartTime=$since;ProviderName='Microsoft-Windows-Kernel-Power';Id=41,42},",
+  // mains power lost / back (a laptop's power cuts and unplugs; a desktop has none): which sleeps a power cut caused
+  "  @{LogName='System';StartTime=$since;ProviderName='Microsoft-Windows-Kernel-Power';Id=105},",
   "  @{LogName='System';StartTime=$since;ProviderName='Microsoft-Windows-Power-Troubleshooter';Id=1},",
   "  @{LogName='System';StartTime=$since;ProviderName='Microsoft-Windows-WER-SystemErrorReporting';Id=1001})",
   "$ev=@(foreach($h in $f){ Get-WinEvent -FilterHashtable $h -MaxEvents 60 | ForEach-Object {",
