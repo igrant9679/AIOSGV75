@@ -1,0 +1,91 @@
+/**
+ * Rule 184: keep this machine awake while plugged in, when it is one the fleet depends on (pure rules:
+ * lib/keepAwakeRules.ts). A hidden PowerShell child of the server holds Windows' "system required" request
+ * (SetThreadExecutionState ES_CONTINUOUS | ES_SYSTEM_REQUIRED; never ES_DISPLAY_REQUIRED, so the screen still turns
+ * off) while on mains power, and lets go on battery. Nothing in Windows' settings is changed: the request ends when
+ * the helper ends, and the helper is the server's child, so it ends with the server. Scheduler instance only (rule 1).
+ */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawn, type ChildProcess } from "node:child_process";
+import { cleanMode, wantKeepAwake, type KeepAwakeMode, type KeepAwakeState } from "./keepAwakeRules";
+
+const FILE = () => path.join(process.cwd(), "data", "keep-awake.json");
+
+// The loop runs on one thread, so the request it sets stays in force while it sleeps between checks.
+const SCRIPT = [
+  "$ErrorActionPreference='Stop'",
+  "$k=Add-Type -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint f);' -Name KeepAwake -Namespace Daedalus -PassThru",
+  "Add-Type -AssemblyName System.Windows.Forms",
+  "$last=''",
+  "while($true){",
+  "  $ac=[System.Windows.Forms.SystemInformation]::PowerStatus.PowerLineStatus -ne 'Offline'",
+  "  if($ac){[void]$k::SetThreadExecutionState([uint32]2147483649)}else{[void]$k::SetThreadExecutionState([uint32]2147483648)}",
+  "  $s=if($ac){'AC'}else{'BATTERY'}",
+  "  if($s -ne $last){[Console]::Out.WriteLine($s);[Console]::Out.Flush();$last=$s}",
+  "  Start-Sleep -Seconds 60",
+  "}",
+].join("\n");
+
+const g = globalThis as { __mcKeepAwake?: { child: ChildProcess | null; ac: boolean | null; state: KeepAwakeState | null } };
+const live = (g.__mcKeepAwake ??= { child: null, ac: null, state: null });
+
+export function readMode(): KeepAwakeMode {
+  try {
+    return cleanMode((JSON.parse(fs.readFileSync(FILE(), "utf8")) as { mode?: unknown }).mode);
+  } catch {
+    return "auto";
+  }
+}
+
+export function saveMode(mode: KeepAwakeMode): void {
+  fs.mkdirSync(path.dirname(FILE()), { recursive: true });
+  fs.writeFileSync(FILE(), JSON.stringify({ mode: cleanMode(mode), at: Date.now() }, null, 2));
+}
+
+/** What this machine says about itself (heartbeat, /api/wake, Health). Last known; the tick keeps it current. */
+export function keepAwakeState(): KeepAwakeState | null {
+  return live.state;
+}
+
+function start(): void {
+  if (live.child && live.child.exitCode === null) return;
+  const c = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", SCRIPT], { windowsHide: true, stdio: ["ignore", "pipe", "ignore"] });
+  live.child = c;
+  live.ac = null;
+  c.stdout?.setEncoding("utf8");
+  c.stdout?.on("data", (d: string) => {
+    const l = d.trim().split(/\r?\n/).pop();
+    if (l === "AC") live.ac = true;
+    else if (l === "BATTERY") live.ac = false;
+  });
+  c.on("exit", () => {
+    if (live.child === c) live.child = null;
+  });
+  c.on("error", () => {
+    if (live.child === c) live.child = null;
+  });
+}
+
+function stop(): void {
+  const c = live.child;
+  live.child = null;
+  live.ac = null;
+  if (c && c.exitCode === null) c.kill();
+}
+
+/** Scheduler instance, every minute: hold the request where it is wanted, let go where it isn't. */
+export async function keepAwakeTick(): Promise<void> {
+  const mode = readMode();
+  const [{ readConfig }, { readWorkHome }] = await Promise.all([import("./cluster"), import("./workHome")]);
+  const cfg = await readConfig().catch(() => null);
+  // only a Work home that was CHOSEN: isWorkHome() is also true when none is set (each machine its own), and auto
+  // would then keep every lone install awake
+  const home = readWorkHome();
+  const w = wantKeepAwake(mode, { groupOn: !!cfg?.enabled, role: cfg?.role, workHome: !!home && home.host === os.hostname() });
+  const want = w.want && process.platform === "win32";
+  if (want) start();
+  else stop();
+  live.state = { mode, want: w.want, why: w.why, holding: !!live.child && live.child.exitCode === null, ac: live.ac };
+}

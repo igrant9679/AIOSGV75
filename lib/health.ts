@@ -542,12 +542,17 @@ async function checkRestarts(): Promise<HealthCheck | null> {
   const { powerSummary } = await import("./restartRules");
   const s = powerSummary(p);
   if (!s) return null;
+  // rule 184: whether Daedalus keeps it awake; a machine that should be kept awake and isn't is worth a warning
+  const { keepAwakeState } = await import("./keepAwake");
+  const { keepAwakeText } = await import("./keepAwakeRules");
+  const ka = keepAwakeText(keepAwakeState());
+  const level = ka.level === "warn" && s.level === "ok" ? "warn" : s.level;
   return {
     id: "restarts",
     label: "Restarts and sleep",
     impact: "While it is restarting, asleep or stopped, this machine's work waits and the others see it as off.",
-    level: s.level,
-    detail: s.text,
+    level,
+    detail: `${s.text} ${ka.text}`,
     ...(s.level === "warn"
       ? { fix: "A stop without shutting down is a power cut, a freeze that needed the power button, or a crash. Several in a week: check the power supply or UPS, Windows Update's history and Reliability Monitor (perfmon /rel) on this machine." }
       : {}),

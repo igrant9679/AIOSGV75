@@ -6,6 +6,7 @@ import os from "os";
 import { vaultInfo, vaultAvailable } from "./vault";
 import { lanAddresses, PEER_PORT } from "./netAddrs";
 import { readWakeInfo } from "./wake";
+import { keepAwakeState } from "./keepAwake";
 import type { WakeInfo } from "./wakeRules";
 import { readPowerInfo } from "./restarts";
 import type { PowerInfo } from "./restartRules";
@@ -74,6 +75,8 @@ interface NodeInfo {
   wake?: WakeInfo;
   /** rule 131: its restarts, shutdowns, crashes and sleep from its own System log (lib/restarts.ts); cleaned on use */
   power?: PowerInfo;
+  /** rule 184: kept awake while plugged in (lib/keepAwake.ts); cleaned on use with cleanKeepAwake */
+  keepAwake?: unknown;
 }
 
 /**
@@ -399,6 +402,8 @@ function heartbeatOf(cfg: ClusterConfig, isMaster: boolean, mine = instanceId())
     wake: readWakeInfo() ?? undefined,
     // why it was gone, when it comes back (rule 131)
     power: readPowerInfo(),
+    // rule 184: whether it is kept awake while plugged in
+    keepAwake: keepAwakeState() ?? undefined,
   };
 }
 

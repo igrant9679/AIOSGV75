@@ -11,25 +11,41 @@ export const maxDuration = 60;
  *   what its own records say about waking it and about a power cut.
  * POST { host } → { ok, by, message }: wake a machine that is off. Sent from this machine when it is on the target's
  *   network, else through a machine that is (POST /peer/wake there). Names the machine only.
+ * Each machine also carries `sleep` {level, text, mode, self-only}: whether Daedalus keeps it awake while plugged in (rule 184).
+ * POST { action: "keep-awake", mode: "auto" | "on" | "off" } → { mode, state }: THIS machine's choice. Auto keeps the
+ *   Work home, the primary and the backup awake while plugged in; the screen can still turn off; no Windows setting changes.
  */
 export async function GET() {
   const { clusterStatus } = await import("@/lib/cluster");
   const { knownMachine, readWakeInfo } = await import("@/lib/wake");
-  const nodes = (await clusterStatus()).nodes as { host: string; label?: string; online?: boolean; platform?: string }[];
+  const { keepAwakeState } = await import("@/lib/keepAwake");
+  const { cleanKeepAwake, keepAwakeText } = await import("@/lib/keepAwakeRules");
+  const nodes = (await clusterStatus()).nodes as { host: string; label?: string; online?: boolean; platform?: string; keepAwake?: unknown }[];
   const list = nodes.length ? nodes : [{ host: os.hostname(), label: os.hostname(), online: true, platform: process.platform }];
   const machines = await Promise.all(
     list.map(async (n) => {
       const self = n.host === os.hostname();
       const w = self ? readWakeInfo() : (await knownMachine(n.host))?.wake ?? null;
       const a = wakeAdvice(w, n.platform || "win32");
-      return { host: n.host, label: n.label || n.host, online: self || n.online === true, self, recorded: !!w?.adapters.length, ...a };
+      const ka = self ? keepAwakeState() : cleanKeepAwake(n.keepAwake);
+      const said = self && !ka ? { level: "info" as const, text: "Sleep: Daedalus is still starting here; this shows within a minute." } : keepAwakeText(ka, (self ? process.platform : n.platform) || "win32");
+      const sleep = { ...said, mode: ka?.mode ?? (self ? (await import("@/lib/keepAwake")).readMode() : null) };
+      return { host: n.host, label: n.label || n.host, online: self || n.online === true, self, recorded: !!w?.adapters.length, ...a, sleep };
     }),
   );
   return NextResponse.json({ machines });
 }
 
 export async function POST(req: Request) {
-  const body = (await req.json().catch(() => ({}))) as { host?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { host?: unknown; action?: unknown; mode?: unknown };
+  if (body.action === "keep-awake") {
+    const { KEEP_AWAKE_MODES } = await import("@/lib/keepAwakeRules");
+    if (!KEEP_AWAKE_MODES.includes(body.mode as "auto")) return NextResponse.json({ error: "mode must be auto, on or off" }, { status: 400 });
+    const { saveMode, keepAwakeTick, keepAwakeState } = await import("@/lib/keepAwake");
+    saveMode(body.mode as "auto");
+    await keepAwakeTick();
+    return NextResponse.json({ mode: body.mode, state: keepAwakeState() });
+  }
   const host = String(body.host ?? "");
   if (!/^[\w.-]{1,64}$/.test(host)) return NextResponse.json({ error: "Name a machine." }, { status: 400 });
   const { wakeMachine } = await import("@/lib/wake");

@@ -3002,6 +3002,19 @@ pm: it works in Claude Code's
     skip, perDay). A period with no work writes no document ("empty"). UI: Reports → Project reports
     (components/ProjectReportsPanel.tsx); /api/project-reports (its doc comment feeds the Talos manual, so the Hub can
     write one through a confirm card). Reports are kept on the machine that wrote them.
+184. **The machines the fleet depends on are kept awake while plugged in, by a request, not a setting.** Legion7 (master,
+    Work home, "will stay on permanently") slept 7:14-7:52 PM on 2026-12-17; OneDrive jammed uploading lease.json as it
+    went down and carried nothing of Legion7's for 4.5 hours after. lib/keepAwake.ts (pure lib/keepAwakeRules.ts,
+    scripts/test-keep-awake.mjs): the scheduler's instance, every minute, runs a hidden PowerShell CHILD of the server
+    that calls SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED) while PowerLineStatus isn't Offline and
+    ES_CONTINUOUS alone on battery (never ES_DISPLAY_REQUIRED: the screen still turns off), checking each minute on one
+    thread. Nothing in Windows' power settings changes; the request ends with the helper, which ends with the server
+    (no `detached`, no `launch`: it must NOT outlive Daedalus). Verified on Raider18: the second call returns 80000001,
+    the first one's flags. `powercfg /requests` needs an administrator, so it isn't used. Auto (default) = a Work home
+    that was CHOSEN (`readWorkHome`, not `isWorkHome`, which is true when none is set) or, with the group on, role primary
+    or backup; data/keep-awake.json {mode auto|on|off} per machine, changed at that machine (POST /api/wake
+    {action:"keep-awake"}, Fleet → Wake & power cuts). The heartbeat carries `keepAwake` (cleaned with `cleanKeepAwake`);
+    Health's "Restarts and sleep" adds the line and warns when it should hold and the helper isn't running.
 
 
 

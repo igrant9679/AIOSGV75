@@ -100,6 +100,9 @@ export function startScheduler(): void {
   setInterval(() => void import("./keyHome").then((m) => m.keySharingTick()).catch((e: Error) => console.error(`[mission-control] key sharing: ${e.message}`)), 10 * 60_000);
   // rule 72: how long each Google AI Ultra Bot's sign-in has left here (Hermes's own CLI; every 3 h, hourly near the end)
   setTimeout(() => void import("./hermesSignIn").then((m) => m.hermesSignInTick()).catch(() => {}), 2 * 60_000);
+  // rule 184: keep the Work home, primary and backup awake while plugged in
+  setTimeout(() => void import("./keepAwake").then((m) => m.keepAwakeTick()).catch(() => {}), 20_000);
+  setInterval(() => void import("./keepAwake").then((m) => m.keepAwakeTick()).catch((e: Error) => console.error(`[mission-control] keep awake: ${e.message}`)), 60_000);
   setInterval(() => void import("./hermesSignIn").then((m) => m.hermesSignInTick()).catch((e: Error) => console.error(`[mission-control] hermes sign-in: ${e.message}`)), 10 * 60_000);
   // rule 183: scheduled project reports (daily / weekly / monthly), made by the Work home only (one per 10 min inside)
   setInterval(() => void import("./projectReports").then((m) => m.projectReportsTick()).catch((e: Error) => console.error(`[mission-control] project reports: ${e.message}`)), 5 * 60_000);
