@@ -1,4 +1,4 @@
-import { syncVerdict, SYNC_STALE_MS, type SyncNode } from "./vaultSyncRules";
+import { pictureVerdict, SYNC_STALE_MS } from "./vaultSyncRules";
 
 /**
  * Which machines are on but not syncing the vault (lib/vaultSyncRules.ts). The LAN is asked only about
@@ -14,9 +14,13 @@ let asking = false;
  */
 export function syncPicture(nodes: { host: string; self: boolean; ts: number; frontUp?: boolean }[]): { selfStalled: boolean; stalled: Set<string>; lanUp: Record<string, boolean> } {
   const now = Date.now();
-  const old = nodes.filter((n) => !n.self && now - n.ts >= SYNC_STALE_MS && !n.frontUp);
-  if (!old.length) return { selfStalled: false, stalled: new Set(), lanUp: {} };
-  if (!asking && now - last.at > 60_000) {
+  const stale = nodes.filter((n) => !n.self && now - n.ts >= SYNC_STALE_MS);
+  if (!stale.length) return { selfStalled: false, stalled: new Set(), lanUp: {} };
+  // only those NOT heard on the front need asking over the LAN. The early return used to be on this list, so a
+  // machine heard on the front whose OneDrive had stopped uploading was never flagged: Legion7 (master) for 4.5 h on
+  // 2026-12-17, every machine's check saying "current" while its files stopped at 19:14.
+  const old = stale.filter((n) => !n.frontUp);
+  if (old.length && !asking && now - last.at > 60_000) {
     asking = true;
     void (async () => {
       try {
@@ -32,9 +36,6 @@ export function syncPicture(nodes: { host: string; self: boolean; ts: number; fr
       }
     })();
   }
-  const view: SyncNode[] = nodes.map((n) => ({ host: n.host, self: n.self, ageMs: now - n.ts, lanUp: n.self ? undefined : now - n.ts < SYNC_STALE_MS ? undefined : n.frontUp || last.lanUp[n.host] }));
-  // machines with a fresh heartbeat count as reachable and current: they are the proof that this machine syncs
-  const fresh = nodes.filter((n) => !n.self && now - n.ts < SYNC_STALE_MS).length;
-  const v = syncVerdict(view);
-  return { selfStalled: fresh === 0 && v.selfStalled, stalled: new Set(fresh === 0 && v.selfStalled ? [] : view.filter((n) => n.lanUp === true && n.ageMs >= SYNC_STALE_MS).map((n) => n.host)), lanUp: last.lanUp };
+  const v = pictureVerdict(nodes, last.lanUp, now);
+  return { selfStalled: v.selfStalled, stalled: new Set(v.stalled), lanUp: last.lanUp };
 }

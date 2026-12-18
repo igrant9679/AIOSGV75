@@ -42,4 +42,20 @@ assert.deepEqual(renamedHosts([hb("A", "x", T), hb("B", "x", T - 60_000)]), []);
 // no id (older Mission Control) or a lone heartbeat: never dropped, however old
 assert.deepEqual(renamedHosts([hb("A", undefined, T), hb("B", undefined, T - 10 * RENAMED_GAP_MS), hb("C", "y", T - 10 * RENAMED_GAP_MS)]), []);
 console.log("ok - a renamed PC's old heartbeat is dropped; copied installs and old versions are kept");
-console.log("2 tests passed");
+// pictureVerdict (fed by lib/vaultSync.ts): a machine heard on the web front whose heartbeat FILE is old is on with OneDrive
+// stopped, even when no other machine needs a LAN ask (2026-12-17: Legion7 for 4.5 h, flagged nowhere)
+{
+  const { pictureVerdict } = await import(pathToFileURL(path.join(here, "..", "lib", "vaultSyncRules.ts")).href);
+  const now = Date.now();
+  const p = pictureVerdict([
+    { host: "me", self: true, ts: now },
+    { host: "legion7", self: false, ts: now - 4 * 3600_000, frontUp: true },
+    { host: "b", self: false, ts: now - 20_000, frontUp: true },
+  ], {}, now);
+  assert.deepEqual([...p.stalled], ["legion7"]);
+  assert.equal(p.selfStalled, false);
+  const ok = pictureVerdict([{ host: "me", self: true, ts: now }, { host: "b", self: false, ts: now - 20_000, frontUp: true }], {}, now);
+  assert.deepEqual([...ok.stalled], []);
+  console.log("ok - a machine heard on the front with an old heartbeat file is flagged as not syncing");
+}
+console.log("3 tests passed");

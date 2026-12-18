@@ -406,7 +406,7 @@ async function checkVaultSync(): Promise<HealthCheck | null> {
   }
   const stalled = c.nodes.filter((n) => n.syncStalled);
   if (stalled.length) {
-    return { ...base, level: "warn", detail: `OneDrive isn't syncing on ${stalled.map((n) => `${n.label || n.host} (last synced ${Math.max(1, Math.round((Date.now() - n.ts) / 60000))} minutes ago)`).join(", ")}. ${stalled.length > 1 ? "They are" : "It is"} on and reachable over the network.`, fix: "On that machine, start or resume OneDrive (the cloud icon near the clock; sign in if it asks)." };
+    return { ...base, level: "warn", detail: `OneDrive isn't syncing on ${stalled.map((n) => `${n.label || n.host} (last synced ${Math.max(1, Math.round((Date.now() - (n.vaultTs || n.ts)) / 60000))} minutes ago)`).join(", ")}. ${stalled.length > 1 ? "They are" : "It is"} on and reachable over the network.`, fix: "On that machine, start or resume OneDrive (the cloud icon near the clock; sign in if it asks)." };
   }
   const skewed = c.nodes.filter((n) => n.clockOffMin);
   if (skewed.length) {

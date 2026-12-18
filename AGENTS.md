@@ -854,7 +854,10 @@ pm: it works in Claude Code's
       (`heartbeatNow`) over its front connection every 20 s ("beat"); the front passes the list ("nodes") to the
       machines of THAT network only (envs never mix; tested for real in scripts/test-front-envs.mjs). readNodes merges
       it (`mergeFrontNodes`): ts = when this machine received it (its own clock), `vaultTs` = the file's time, which
-      the OneDrive check (lib/vaultSync.ts, `frontUp`) still judges, so "OneDrive not syncing" stays visible. peerFetch
+      the OneDrive check (lib/vaultSync.ts, `frontUp`) still judges, so "OneDrive not syncing" stays visible. (It didn't until 2026-12-17: `syncPicture` returned "all fine"
+      whenever no stale machine needed a LAN ask, and a machine heard on the front is never asked, so Legion7, the master,
+      uploaded nothing for 4.5 hours while every Health said "current". The verdict is now `pictureVerdict` in the pure
+      rules, tested, and the warning's "last synced" uses `vaultTs`.) peerFetch
       falls back to the front ("preq"/"pres": one JSON answer) when the LAN can't reach a machine, except /peer/summary
       and /peer/event (fetched every few seconds from every machine and covered by the vault copy: megabytes a minute
       through the host) and /peer/web-front (the front's own key travels over the LAN only, rule 55). The target runs

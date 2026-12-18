@@ -21,6 +21,20 @@ export function syncVerdict(nodes: SyncNode[]): { selfStalled: boolean; stalled:
   return { selfStalled, stalled: selfStalled ? [] : upStale.map((n) => n.host), reachable: up.map((n) => n.host) };
 }
 
+/**
+ * The whole picture (lib/vaultSync.ts feeds it): `ts` = when each machine's heartbeat FILE was written, `frontUp` = heard
+ * on the web front lately (proof it is on), `lanUp` = the last LAN answers. A machine heard on the front or the LAN
+ * whose file is old is on with OneDrive stopped; when every such machine looks old and none is fresh, it is ours.
+ */
+export function pictureVerdict(nodes: { host: string; self: boolean; ts: number; frontUp?: boolean }[], lanUp: Record<string, boolean>, now: number): { selfStalled: boolean; stalled: string[] } {
+  const view: SyncNode[] = nodes.map((n) => ({ host: n.host, self: n.self, ageMs: now - n.ts, lanUp: n.self ? undefined : now - n.ts < SYNC_STALE_MS ? undefined : n.frontUp || lanUp[n.host] }));
+  // machines with a fresh heartbeat count as reachable and current: they are the proof that this machine syncs
+  const fresh = nodes.filter((n) => !n.self && now - n.ts < SYNC_STALE_MS).length;
+  const v = syncVerdict(view);
+  const selfStalled = fresh === 0 && v.selfStalled;
+  return { selfStalled, stalled: selfStalled ? [] : view.filter((n) => n.lanUp === true && n.ageMs >= SYNC_STALE_MS).map((n) => n.host) };
+}
+
 export const minutes = (ms: number) => Math.max(1, Math.round(ms / 60_000));
 
 /** How much older a heartbeat must be than its install's newest one before it counts as a former name. */
