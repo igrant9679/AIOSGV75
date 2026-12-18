@@ -3002,6 +3002,13 @@ pm: it works in Claude Code's
     skip, perDay). A period with no work writes no document ("empty"). UI: Reports → Project reports
     (components/ProjectReportsPanel.tsx); /api/project-reports (its doc comment feeds the Talos manual, so the Hub can
     write one through a confirm card). Reports are kept on the machine that wrote them.
+    They REACH the owner (2026-12-18: scheduled ones had landed silently in Project outputs): `reportBoardItems`
+    (lib/projectReportRules.ts, pure, tested) makes Board items, kind "report", from the last 36 hours, so the Inbox and
+    its brief show them too: a schedule's reports for one period are ONE item ("3 daily project reports for …"), one
+    alone or one someone asked for is its own item (done or failed) linking /reports?report=<id>&host=<machine>, and a
+    scheduled failure is left to the next pass. The list is `allRecentReports`: this machine's plus the reporter's (Work
+    home, else master), asked over the LAN only (`?recent=1&local=1`; private repository text never goes through the
+    front's relay or the vault), and a file is fetched from that machine alone (`remoteReportFile`, `?file=&b64=1`).
 184. **The machines the fleet depends on are kept awake while plugged in, by a request, not a setting.** Legion7 (master,
     Work home, "will stay on permanently") slept 7:14-7:52 PM on 2026-12-17; OneDrive jammed uploading lease.json as it
     went down and carried nothing of Legion7's for 4.5 hours after. lib/keepAwake.ts (pure lib/keepAwakeRules.ts,

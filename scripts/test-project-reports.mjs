@@ -163,4 +163,20 @@ t("docx: widths add up to the page, the zip is readable", () => {
   assert.ok(!Object.keys(names).some((k) => k.endsWith("/")));
 });
 
+t("the Board: a schedule's reports for one period are one item; asked-for ones stand alone", () => {
+  const now = at("2026-12-18T09:00:00");
+  const e = (id, project, by, state = "done", kind = "daily", periodKey = "daily:2026-12-17", h = 2) => ({ id, project, kind, label: "17 December 2026", periodKey, at: now - h * 3600e3, state, by, commits: 3, sessions: 1, where: "x", host: "L7", hostLabel: "Legion7" });
+  const items = R.reportBoardItems([e("a-111111", "One", "schedule"), e("b-222222", "Two", "schedule"), e("c-333333", "Three", "schedule"), e("d-444444", "Mine", "you", "done", "custom", "custom:x", 1), e("f-555555", "Broke", "schedule", "failed"), e("g-666666", "Asked broke", "you", "failed", "weekly", "weekly:y"), e("o-777777", "Old", "schedule", "done", "daily", "daily:2026-12-15", 50)], now);
+  assert.equal(items.length, 3);
+  const group = items.find((i) => i.id === "report:daily:2026-12-17");
+  assert.equal(group.title, "3 daily project reports for 17 December 2026");
+  assert.match(group.detail, /^One, Two, Three\./);
+  const mine = items.find((i) => i.id === "report:d-444444");
+  assert.equal(mine.href, "/reports?report=d-444444&host=L7");
+  assert.equal(mine.machine, "Legion7");
+  assert.equal(items.find((i) => i.id === "report:g-666666").state, "failed");
+  // one scheduled report alone is shown as itself
+  assert.equal(R.reportBoardItems([e("a-111111", "One", "schedule")], now)[0].id, "report:a-111111");
+});
+
 console.log(`\n${n} tests passed`);

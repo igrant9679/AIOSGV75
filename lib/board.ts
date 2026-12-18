@@ -59,7 +59,7 @@ export type BoardState = "waiting" | "pending" | "running" | "done" | "failed";
 export interface BoardAction { label: string; style?: "primary" | "danger"; method: "POST" | "PATCH"; path: string; body: Record<string, unknown>; /** what to say once it worked, instead of "<label>: done." */ said?: string }
 export interface BoardItem {
   id: string;
-  kind: "work" | "levelup" | "job" | "run" | "mission" | "approval" | "permission" | "card" | "session" | "fleet" | "agent";
+  kind: "work" | "levelup" | "job" | "run" | "mission" | "approval" | "permission" | "card" | "session" | "fleet" | "agent" | "report";
   kindLabel: string;
   title: string;
   detail?: string;
@@ -213,6 +213,12 @@ export async function buildBoard(): Promise<Board> {
     const state: BoardState = r.status === "awaiting_approval" ? "waiting" : r.status === "done" ? "done" : r.status === "failed" || r.status === "stopped" ? "failed" : r.status === "paused" ? "pending" : "running";
     items.push({ id: `run:${r.id}`, kind: "run", kindLabel: "Project run", title: r.title, detail: `${r.done} of ${r.tasks} steps done · ${r.status.replace("_", " ")}`, state, machine: r.machine, href: "/runs", actions: r.status === "awaiting_approval" ? [{ label: "Approve the plan", style: "primary", method: "POST", path: "/api/runs", body: { action: "approve", id: r.id } }, { label: "Reject", style: "danger", method: "POST", path: "/api/runs", body: { action: "reject", id: r.id } }] : undefined });
   }
+  // rule 183: project reports written in the last day and a half (the Work home writes the scheduled ones)
+  try {
+    const [{ allRecentReports }, { reportBoardItems }] = await Promise.all([import("./projectReports"), import("./projectReportRules")]);
+    items.push(...reportBoardItems(await allRecentReports(80), Date.now()));
+  } catch {}
+
   for (const m of snap.missions ?? []) items.push({ id: `mission:${m.id}`, kind: "mission", kindLabel: "Mission", title: m.title, detail: m.strategy, state: m.status === "running" ? "running" : m.status === "error" || m.status === "failed" ? "failed" : "done", href: "/missions" });
 
   // session jobs: this machine's list (what it started and what it was asked to run)

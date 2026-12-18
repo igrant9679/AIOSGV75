@@ -1,4 +1,4 @@
-import { listProjects, readSettings, recentReports, reportFile, saveSettings, startReport } from "@/lib/projectReports";
+import { allRecentReports, listProjects, readSettings, recentReports, remoteReportFile, reportFile, saveSettings, startReport } from "@/lib/projectReports";
 import type { ReportSettings } from "@/lib/projectReportRules";
 
 export const dynamic = "force-dynamic";
@@ -7,7 +7,8 @@ export const maxDuration = 60;
 /**
  * Project reports (rule 183): a Word "What changed" report per project, like the owner's MissionCommand document.
  * GET: the projects there is something to report on, the schedule settings and the reports this machine made
- * (newest first). GET ?file=<id>&fmt=docx|md: one report's Word file or Markdown.
+ * (newest first), including the reporting machine's (the Work home writes the scheduled ones). GET ?file=<id>&fmt=docx|md
+ * [&host=<the reporting machine>]: one report's Word file or Markdown. GET ?recent=1: the list only.
  * POST {action:"run", project: <key or name>, kind: "daily"|"weekly"|"monthly"|"custom", from?: "YYYY-MM-DD",
  * to?: "YYYY-MM-DD", days?: n}: write one now (daily = yesterday, weekly = last Monday to Sunday, monthly = last
  * month, custom = from..to or the last n days); answers { id } at once, the report follows in a minute or two.
@@ -19,9 +20,12 @@ export async function GET(req: Request) {
   const id = url.searchParams.get("file");
   if (id) {
     const fmt = url.searchParams.get("fmt") === "md" ? "md" : "docx";
-    const data = await reportFile(id, fmt);
+    const host = url.searchParams.get("host");
+    const data = host ? await remoteReportFile(host, id, fmt) : await reportFile(id, fmt);
     if (!data) return Response.json({ error: "No such report here." }, { status: 404 });
-    const entry = recentReports(300).find((e) => e.id === id);
+    // the reporting machine answering another machine's read door, which carries JSON only
+    if (url.searchParams.get("b64") === "1") return Response.json({ b64: data.toString("base64") });
+    const entry = host ? (await allRecentReports(300)).find((e) => e.id === id) : recentReports(300).find((e) => e.id === id);
     const name = (entry?.file ?? `${id}.docx`).replace(/\.docx$/, fmt === "md" ? ".md" : ".docx").replace(/[^\w .()-]+/g, " ");
     return new Response(new Uint8Array(data), {
       headers: {
@@ -30,8 +34,9 @@ export async function GET(req: Request) {
       },
     });
   }
-  const [projects] = await Promise.all([listProjects()]);
-  return Response.json({ projects, settings: readSettings(), recent: recentReports(40) });
+  if (url.searchParams.get("recent") === "1") return Response.json({ recent: url.searchParams.get("local") === "1" ? recentReports(60) : await allRecentReports(60) });
+  const [projects, recent] = await Promise.all([listProjects(), allRecentReports(40)]);
+  return Response.json({ projects, settings: readSettings(), recent });
 }
 
 export async function POST(req: Request) {

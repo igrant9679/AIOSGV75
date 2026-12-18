@@ -105,6 +105,45 @@ function updateLog(fn: (l: ReportEntry[]) => ReportEntry[]): Promise<void> {
 export function recentReports(limit = 40): ReportEntry[] {
   return readLog().slice(-limit).reverse();
 }
+/** The machine that writes the scheduled reports when it isn't this one (the Work home, else the master); null = this one. */
+export async function reporterElsewhere(): Promise<string | null> {
+  const { readWorkHome } = await import("./workHome");
+  const h = readWorkHome();
+  if (h) return h.host === os.hostname() ? null : h.host;
+  const { clusterStatus } = await import("./cluster");
+  const st = await clusterStatus().catch(() => null);
+  return st?.master && st.master !== os.hostname() ? st.master : null;
+}
+
+const ENTRY_ID = /^[a-z0-9-]{6,80}$/;
+/**
+ * This machine's reports and the reporting machine's (the scheduled ones are written there), newest first; one from
+ * elsewhere carries `host` / `hostLabel`. The other machine's list is read over the LAN only (private repository
+ * names; rule 44) and cleaned here.
+ */
+export async function allRecentReports(limit = 40): Promise<(ReportEntry & { host?: string; hostLabel?: string })[]> {
+  const mine = recentReports(limit);
+  const other = await reporterElsewhere().catch(() => null);
+  if (!other) return mine;
+  const { peerFetch } = await import("./peer");
+  const r = await peerFetch<{ recent?: unknown }>(other, `/peer/talos-get?path=${encodeURIComponent("/api/project-reports?recent=1&local=1")}`, { timeoutMs: 10_000, lanOnly: true }).catch(() => null);
+  const { clusterStatus } = await import("./cluster");
+  const label = ((await clusterStatus().catch(() => null))?.nodes.find((n) => n.host === other) as { label?: string } | undefined)?.label || other;
+  const theirs = (Array.isArray(r?.recent) ? (r!.recent as ReportEntry[]) : [])
+    .filter((e) => e && typeof e.id === "string" && ENTRY_ID.test(e.id) && typeof e.at === "number" && typeof e.project === "string")
+    .map((e) => ({ ...e, project: e.project.slice(0, 120), label: String(e.label ?? "").slice(0, 80), host: other, hostLabel: label }));
+  const seen = new Set(mine.map((e) => e.id));
+  return [...mine, ...theirs.filter((e) => !seen.has(e.id))].sort((a, b) => b.at - a.at).slice(0, limit);
+}
+
+/** A report's file from the reporting machine (only that machine is asked; LAN only). */
+export async function remoteReportFile(host: string, id: string, ext: "md" | "docx"): Promise<Buffer | null> {
+  if (!ENTRY_ID.test(id) || host !== (await reporterElsewhere().catch(() => null))) return null;
+  const { peerFetch } = await import("./peer");
+  const r = await peerFetch<{ b64?: unknown }>(host, `/peer/talos-get?path=${encodeURIComponent(`/api/project-reports?file=${id}&fmt=${ext}&b64=1`)}`, { timeoutMs: 20_000, lanOnly: true }).catch(() => null);
+  return typeof r?.b64 === "string" ? Buffer.from(r.b64, "base64") : null;
+}
+
 /** A report's Markdown or Word file, by id (ids are made here: letters, digits and dashes). */
 export async function reportFile(id: string, ext: "md" | "docx"): Promise<Buffer | null> {
   if (!/^[a-z0-9-]{6,80}$/.test(id)) return null;

@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "17 December 2026",
-  version: "5.5",
+  version: "5.6",
 };
 
 const SUMMARY = [
@@ -52,6 +52,7 @@ const SECTIONS = [
     intro: "Checking the machines after you pressed Update all turned up two faults that nothing had reported, and the cause of one: Legion7 went to sleep. All three are on the branch for the next release.",
     items: [
       { name: "Update all could skip a machine without saying so", date: "17 Dec", what: "Legion7 couldn't send Idris-2 its update, and the rollout then counted Idris-2 as finished and said \"Rollout finished\". Now a machine whose update couldn't be sent is named in that line and is sent its update again by itself until it has the new version. (Idris-2 was updated by hand tonight.)" },
+      { name: "Project reports now tell you they're ready", date: "18 Dec", what: "Daily, weekly and monthly project reports used to land quietly in Project outputs. Now each finished report shows on the Board and in the Inbox (and the morning brief) for a day and a half. A schedule's reports for the same day are one item that names the projects; a report you asked for is its own item. Tapping one opens it on the Reports page with Word and Read, even when Legion7 wrote it and you are on another machine." },
       { name: "The machines the fleet depends on no longer go to sleep", date: "18 Dec", what: "The jam started when Legion7 went to sleep at 7:14 PM. Now the Work home and each network's primary and backup (Legion7 and WINAI5 here, WIN-AI3 and WIN-06 at CommunityForce) are kept awake while plugged in: Daedalus asks Windows to stay awake the way a video player does. The screen still turns off, on battery Windows' own settings apply, and no Windows setting is changed. Fleet → Wake & power cuts says for every machine whether it is kept awake and why, and on the machine you are using you can choose Auto, Always awake or Let it sleep." },
       { name: "A machine whose OneDrive stopped uploading looked fine", date: "17 Dec", what: "From 7:14 PM nothing Legion7 wrote reached your other machines (its status, Health, session list and the notes it writes as the main machine), while it still received theirs. Every machine's Health said OneDrive was fine, because Legion7 was still heard through the web front and the check skipped machines heard there. Now such a machine is flagged as not syncing, with the real time it last synced, and Daedalus's self-healing asks it to restart its OneDrive." },
     ],
@@ -693,6 +694,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "18 Dec 2026", change: "5.6: finished project reports show on the Board and in the Inbox, and open from there on any machine." },
   { date: "18 Dec 2026", change: "5.5: the Work home and each network's primary and backup are kept awake while plugged in (Fleet → Wake & power cuts: Auto, Always awake, Let it sleep)." },
   { date: "17 Dec 2026", change: "5.4: Update all names a machine it couldn't send an update to and sends it again by itself; a machine whose OneDrive stopped uploading is flagged even while the web front still hears it (Legion7, 4.5 hours)." },
   { date: "17 Dec 2026", change: "5.3: Project reports: a Word report of what changed in a project, on demand (yesterday, last week, last month or any dates) or by a daily, weekly and monthly schedule, saved in Project outputs (Reports → Project reports)." },

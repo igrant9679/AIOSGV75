@@ -332,3 +332,56 @@ export function reportFileName(project: string, period: Period): string {
   const safe = (s: string) => s.replace(/[\\/:*?"<>|#%~&{}\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
   return `${safe(project)} - ${KIND_WORD[period.kind]} - ${safe(period.label)}.docx`;
 }
+
+// ─── telling the owner (the Board, the Inbox brief) ───
+
+/** A report as the Board needs it (ReportEntry from lib/projectReports.ts, plus the machine that has it). */
+export interface ReportSeen { id: string; project: string; kind: ReportKind; label: string; periodKey: string; at: number; state: string; by: string; commits?: number; sessions?: number; where?: string; error?: string; host?: string; hostLabel?: string }
+export interface ReportBoardItem { id: string; kind: "report"; kindLabel: string; title: string; detail?: string; state: "done" | "failed"; at: number; href: string; machine?: string }
+
+const KIND_PLAIN: Record<ReportKind, string> = { daily: "daily", weekly: "weekly", monthly: "monthly", custom: "" };
+
+/**
+ * Finished reports of the last `hours` as Board items: a schedule's reports for one period are ONE item (a busy day
+ * makes 20, which would bury everything else in the brief), a report someone asked for is its own. A scheduled report
+ * that failed is tried again by itself, so only a failed one someone asked for is listed.
+ */
+export function reportBoardItems(list: ReportSeen[], now: number, hours = 36): ReportBoardItem[] {
+  const recent = list.filter((e) => e && typeof e.at === "number" && now - e.at < hours * 3600e3 && now - e.at > -60_000);
+  const out: ReportBoardItem[] = [];
+  const groups = new Map<string, ReportSeen[]>();
+  for (const e of recent) {
+    if (e.by === "schedule" && e.state === "done") groups.set(e.periodKey, [...(groups.get(e.periodKey) ?? []), e]);
+  }
+  const one = (e: ReportSeen): ReportBoardItem => ({
+    id: `report:${e.id}`,
+    kind: "report",
+    kindLabel: "Project report",
+    title: `${e.project}: ${KIND_WORD[e.kind]}, ${e.label}`,
+    detail: e.state === "failed" ? (e.error ?? "It didn't finish.").slice(0, 200) : [typeof e.commits === "number" ? `${e.commits} commit${e.commits === 1 ? "" : "s"}` : "", typeof e.sessions === "number" && e.sessions > 0 ? `${e.sessions} session${e.sessions === 1 ? "" : "s"}` : "", e.where ? "saved in Project outputs" : ""].filter(Boolean).join(" · ") || undefined,
+    state: e.state === "failed" ? "failed" : "done",
+    at: e.at,
+    href: `/reports?report=${encodeURIComponent(e.id)}${e.host ? `&host=${encodeURIComponent(e.host)}` : ""}`,
+    ...(e.hostLabel ? { machine: e.hostLabel } : {}),
+  });
+  for (const [key, g] of groups) {
+    if (g.length === 1) {
+      out.push(one(g[0]));
+      continue;
+    }
+    const names = g.map((e) => e.project);
+    out.push({
+      id: `report:${key}`,
+      kind: "report",
+      kindLabel: "Project reports",
+      title: `${g.length} ${KIND_PLAIN[g[0].kind]} project reports for ${g[0].label}`.replace(/\s+/g, " "),
+      detail: `${names.slice(0, 6).join(", ")}${names.length > 6 ? ` and ${names.length - 6} more` : ""}. Saved in Project outputs.`,
+      state: "done",
+      at: Math.max(...g.map((e) => e.at)),
+      href: "/reports",
+      ...(g[0].hostLabel ? { machine: g[0].hostLabel } : {}),
+    });
+  }
+  for (const e of recent) if (e.by !== "schedule" && (e.state === "done" || e.state === "failed")) out.push(one(e));
+  return out.sort((a, b) => b.at - a.at);
+}

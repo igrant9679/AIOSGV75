@@ -6,13 +6,15 @@ import Panel from "./ui/Panel";
 import Markdown from "./Markdown";
 
 interface ProjectInfo { key: string; name: string; alias?: string; repo?: string; client?: string; lastActive?: number; sessions90: number }
-interface Entry { id: string; key: string; project: string; kind: string; label: string; at: number; state: "running" | "done" | "failed" | "empty"; by: "schedule" | "you"; where?: string; file?: string; commits?: number; sessions?: number; error?: string }
+interface Entry { id: string; key: string; project: string; kind: string; label: string; at: number; state: "running" | "done" | "failed" | "empty"; by: "schedule" | "you"; where?: string; file?: string; commits?: number; sessions?: number; error?: string; host?: string; hostLabel?: string }
 interface Settings { kinds: { daily: boolean; weekly: boolean; monthly: boolean }; hour: number; skip: string[]; perDay: number }
 
 type Kind = "daily" | "weekly" | "monthly" | "custom";
 const KIND_LABEL: Record<Kind, string> = { daily: "Yesterday", weekly: "Last week", monthly: "Last month", custom: "Dates" };
 const SCHEDULE_LABEL: Record<"daily" | "weekly" | "monthly", string> = { daily: "Daily (yesterday)", weekly: "Weekly (Monday to Sunday)", monthly: "Monthly" };
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+/** The address of a report's file: on another machine (the Work home writes the scheduled ones), through this one. */
+const fileUrl = (e: { id: string; host?: string }, fmt: "docx" | "md") => `/api/project-reports?file=${encodeURIComponent(e.id)}&fmt=${fmt}${e.host ? `&host=${encodeURIComponent(e.host)}` : ""}`;
 const when = (t: number) => new Date(t).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 export default function ProjectReportsPanel() {
@@ -45,6 +47,16 @@ export default function ProjectReportsPanel() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // a link from the Board or the Inbox: /reports?report=<id>[&host=<machine>] opens that report
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const id = q.get("report");
+    if (!id) return;
+    const host = q.get("host") ?? undefined;
+    void read({ id, host });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // While a report is being written, look again every 10 seconds.
   const running = recent.some((e) => e.state === "running");
@@ -82,11 +94,12 @@ export default function ProjectReportsPanel() {
     }
   };
 
-  const read = async (id: string) => {
-    if (reading?.id === id) return setReading(null);
+  const read = async (e: { id: string; host?: string }) => {
+    if (reading?.id === e.id) return setReading(null);
     try {
-      const text = await (await fetch(`/api/project-reports?file=${encodeURIComponent(id)}&fmt=md`)).text();
-      setReading({ id, text });
+      const res = await fetch(fileUrl(e, "md"));
+      if (!res.ok) throw new Error("That report couldn't be read from its machine just now.");
+      setReading({ id: e.id, text: await res.text() });
     } catch (e) {
       setMsg((e as Error).message);
     }
@@ -149,6 +162,12 @@ export default function ProjectReportsPanel() {
         </div>
         {msg && <p className="text-xs text-ink-dim">{msg}</p>}
 
+        {reading && loaded && !recent.some((e) => e.id === reading.id) && (
+          <div className="max-h-[70vh] overflow-auto rounded-md border border-line p-3 text-sm">
+            <Markdown>{reading.text}</Markdown>
+          </div>
+        )}
+
         <div>
           <h3 className="mb-2 text-xs font-semibold text-ink">Reports</h3>
           {!recent.length ? (
@@ -164,10 +183,10 @@ export default function ProjectReportsPanel() {
                     <span className="flex flex-wrap items-center gap-2 text-[11px]">
                       {e.state === "done" && (
                         <>
-                          <a href={`/api/project-reports?file=${encodeURIComponent(e.id)}&fmt=docx`} className="rounded-md border border-line px-2 py-0.5 hover:bg-white/[0.06]" style={{ color: "var(--page-accent, var(--ac-violet))" }}>
+                          <a href={fileUrl(e, "docx")} className="rounded-md border border-line px-2 py-0.5 hover:bg-white/[0.06]" style={{ color: "var(--page-accent, var(--ac-violet))" }}>
                             Word
                           </a>
-                          <button type="button" onClick={() => void read(e.id)} className="cursor-pointer rounded-md border border-line px-2 py-0.5 text-ink-dim hover:bg-white/[0.06]">
+                          <button type="button" onClick={() => void read(e)} className="cursor-pointer rounded-md border border-line px-2 py-0.5 text-ink-dim hover:bg-white/[0.06]">
                             {reading?.id === e.id ? "Close" : "Read"}
                           </button>
                         </>
@@ -179,6 +198,7 @@ export default function ProjectReportsPanel() {
                   </div>
                   <span className="text-[11px] text-ink-faint">
                     {when(e.at)} · {e.by === "schedule" ? "by schedule" : "asked for"}
+                    {e.hostLabel ? ` · on ${e.hostLabel}` : ""}
                     {typeof e.commits === "number" ? ` · ${e.commits} commit${e.commits === 1 ? "" : "s"}` : ""}
                     {typeof e.sessions === "number" ? ` · ${e.sessions} session${e.sessions === 1 ? "" : "s"}` : ""}
                     {e.where ? ` · saved in Project outputs: ${e.where}` : ""}
