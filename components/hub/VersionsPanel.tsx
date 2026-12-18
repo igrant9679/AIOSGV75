@@ -22,6 +22,8 @@ interface Build {
 interface UpdateJob {
   id: string;
   status: "queued" | "sent" | "running" | "done" | "error" | "expired";
+  /** it failed, but the machine updated itself since (lib/versionRules.ts updatedAnyway) */
+  settled?: string;
   reply?: string;
   error?: string;
   createdAt: number;
@@ -278,8 +280,8 @@ export default function VersionsPanel() {
               )}
               {(live || recent) && job && (
                 <div className="pl-4 font-mono text-[10px] leading-4">
-                  <span style={{ color: job.status === "done" ? ACCENTS.lime.base : job.status === "error" || job.status === "expired" ? ACCENTS.rose.base : ACCENTS.cyan.base }}>
-                    {live ? liveUpdateText(job, Date.now()).text : job.status === "done" ? job.reply : job.error}
+                  <span style={{ color: job.status === "done" || job.settled ? ACCENTS.lime.base : job.status === "error" || job.status === "expired" ? ACCENTS.rose.base : ACCENTS.cyan.base }}>
+                    {live ? liveUpdateText(job, Date.now()).text : job.status === "done" ? job.reply : (job.settled ?? job.error)}
                   </span>
                   {live && liveUpdateText(job, Date.now()).slow && <span style={{ color: ACCENTS.amber.base }}> · {liveUpdateText(job, Date.now()).slow}</span>}
                   {job.requestedByLabel && <span className="text-ink-faint"> · asked by {job.requestedByLabel}</span>}

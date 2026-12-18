@@ -1994,6 +1994,10 @@ pm: it works in Claude Code's
      only for updates already sent, which carry on by themselves, so a new Update all closes it ("Followed by…") and
      plans around the machines still updating. Before, Idris-2's two-hour build of 48af85c refused Update all all that
      time (2026-12-10).
+     A request that went unanswered is not "didn't update" when the machine runs the new version anyway (it updated
+     itself, rule 102): `updatedAnyway` (lib/versionRules.ts, tested) turns Versions' red error into "Updated to X by itself",
+     and the finished rollout line leaves out every machine that runs its commit (2026-12-18: Idris-2, at 98% processor,
+     answered the LAN too slowly, its request went through OneDrive and expired, and it updated itself 25 minutes later).
 129. **The Board is built once at a time and shared; a small machine's CPU is mostly ours to save.** Asked (2026-12-09)
     what in Daedalus can be turned off to spare Idris-2 (16 GB) and Sabine-1 (6 GB). Measured: building the board takes
     ~9 s (it asks every machine; ~10 s on Idris-2), app/api/board cached it for 4 s, and calls during a build each

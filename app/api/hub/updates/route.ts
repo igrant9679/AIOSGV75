@@ -8,6 +8,7 @@ import { damageForSummary } from "@/lib/buildRepair";
 import { addUpdateWait, cancelUpdateWait, listUpdateWaits } from "@/lib/updateWaits";
 import { cancelRollout, continueRollout, readRollout, rolloutFailures, startRollout } from "@/lib/rollout";
 import { rolloutText } from "@/lib/rolloutRules";
+import { updatedAnyway } from "@/lib/versionRules";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -81,16 +82,21 @@ async function view(fetch = false) {
   }
 
   const machines = await Promise.all(
-    rows.map(async (r) => ({
+    rows.map(async (r) => {
+      const compare = await compareToOrigin(r.build?.commit, origin).catch(() => null);
+      const job = slimJob(updates.find((j) => j.host === r.host && (r.self || !j.requestedBy)));
+      const anyway = updatedAnyway(job, r.build, compare?.behind);
+      return {
       ...r,
-      compare: await compareToOrigin(r.build?.commit, origin).catch(() => null),
-      job: slimJob(updates.find((j) => j.host === r.host && (r.self || !j.requestedBy))),
+      compare,
+      job: job && anyway ? { ...job, settled: anyway } : job,
       // "Update when it's back on" (lib/updateWaits.ts)
       waiting: (() => {
         const w = waits.find((x) => x.host === r.host);
         return w ? { at: w.at, byLabel: w.byLabel, sent: Boolean(w.jobId), lastError: w.lastError } : undefined;
       })(),
-    })),
+      };
+    }),
   );
   // rule 128: the staged rollout started here (a finished one is shown for a day)
   const ro = readRollout();
@@ -102,7 +108,7 @@ async function view(fetch = false) {
     product: productName(),
     origin,
     machines: machines.map((m) => ({ ...m, memGb: memOf.get(m.host.toLowerCase()) ?? undefined, building: buildingOf.has(m.host.toLowerCase()) || undefined })),
-    rollout: roShown ? { state: roShown.state, commit: roShown.commit, text: rolloutText(roShown, roShown.state === "done" ? await rolloutFailures(roShown) : []), test: roShown.test?.host, rest: roShown.rest.map((m) => m.host) } : null,
+    rollout: roShown ? { state: roShown.state, commit: roShown.commit, text: rolloutText(roShown, roShown.state === "done" ? await rolloutFailures(roShown, machines.filter((m) => m.build?.commit === roShown.commit).map((m) => m.host)) : []), test: roShown.test?.host, rest: roShown.rest.map((m) => m.host) } : null,
     self: {
       host: me,
       remoteUpdates: settings.remoteUpdates,

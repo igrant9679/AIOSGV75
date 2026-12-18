@@ -276,3 +276,20 @@ export function releaseNote(releaseAt: number | undefined, now: number): { text:
   const when = days === 1 ? "yesterday" : `${days} days ago`;
   return { text: `Last release: ${when} at ${time}. Today's hasn't gone out.`, held: false };
 }
+
+/**
+ * An update request that failed or went unanswered, for a machine that has since built a newer version by itself and
+ * has nothing left to install (rule 102's owed update, a hand update): Versions says that instead of the old error, and
+ * the rollout line no longer names it as not updated. The Board does the same (`supersededFailures`). 2026-12-18:
+ * Idris-2's Update all request expired ("No answer … in 30 minutes"), it updated itself 25 minutes later, and every
+ * other machine kept showing the red line under "up to date".
+ */
+export function updatedAnyway(
+  job: { status?: string; createdAt?: number } | null | undefined,
+  build: { short?: string; commit?: string; builtAt?: number } | null | undefined,
+  behind: number | null | undefined,
+): string | null {
+  if (!job || (job.status !== "error" && job.status !== "expired") || typeof job.createdAt !== "number") return null;
+  if (!build?.builtAt || build.builtAt <= job.createdAt || behind !== 0) return null;
+  return `Updated to ${build.short ?? (build.commit ?? "").slice(0, 7)} by itself after this request got no answer.`;
+}

@@ -196,3 +196,18 @@ console.log("all passed");
   assert.ok(UPDATE_HOLD_MS >= 30 * min && UPDATE_HOLD_MS <= 60 * min);
   console.log("ok - rule 166: scheduled work waits for its machine's update, but not for a stuck one");
 }
+
+// an update request that got no answer, for a machine that updated itself since (2026-12-18, Idris-2)
+{
+  const { updatedAnyway } = await import(pathToFileURL(path.join(here, "..", "lib", "versionRules.ts")).href);
+  const job = { status: "expired", createdAt: 1000 };
+  const build = { short: "ac2e348", builtAt: 2000 };
+  assert.match(updatedAnyway(job, build, 0), /Updated to ac2e348 by itself/);
+  assert.equal(updatedAnyway({ ...job, status: "error" }, build, 0) !== null, true);
+  assert.equal(updatedAnyway(job, build, 2), null, "still behind: the error stands");
+  assert.equal(updatedAnyway(job, { ...build, builtAt: 900 }, 0), null, "built before the request: the request's error stands");
+  assert.equal(updatedAnyway({ ...job, status: "done" }, build, 0), null);
+  assert.equal(updatedAnyway(job, build, null), null, "unknown compare: say nothing new");
+  assert.equal(updatedAnyway(null, build, 0), null);
+  console.log("ok - a machine that updated itself after an unanswered request isn't shown as failed");
+}

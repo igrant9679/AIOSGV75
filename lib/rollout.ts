@@ -104,10 +104,12 @@ export async function cancelRollout(): Promise<void> {
 }
 
 /** The rest's jobs that ended badly, by label (for the finished line). */
-export async function rolloutFailures(r: Rollout): Promise<string[]> {
+export async function rolloutFailures(r: Rollout, runningIt: string[] = []): Promise<string[]> {
   const { listJobs } = await import("./sessionActions");
   const jobs = await listJobs().catch(() => []);
-  return r.rest.filter((m) => m.unsent || (m.jobId && ["error", "expired"].includes(jobs.find((j) => j.id === m.jobId)?.status ?? ""))).map((m) => (m.unsent ? `${m.label} (couldn't be sent; it is sent again by itself)` : m.label));
+  // a machine that runs the rollout's commit now updated, whatever its request said (it may have updated itself)
+  const runs = new Set(runningIt.map((h) => h.toLowerCase()));
+  return r.rest.filter((m) => !runs.has(m.host.toLowerCase())).filter((m) => m.unsent || (m.jobId && ["error", "expired"].includes(jobs.find((j) => j.id === m.jobId)?.status ?? ""))).map((m) => (m.unsent ? `${m.label} (couldn't be sent; it is sent again by itself)` : m.label));
 }
 
 let lastTick = 0;
