@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "17 December 2026",
-  version: "5.3",
+  version: "5.4",
 };
 
 const SUMMARY = [
@@ -47,6 +47,14 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Two faults found after tonight's update (17 Dec)",
+    intro: "Checking the machines after you pressed Update all turned up two faults that nothing had reported. Both are fixed on the branch for the next release.",
+    items: [
+      { name: "Update all could skip a machine without saying so", date: "17 Dec", what: "Legion7 couldn't send Idris-2 its update, and the rollout then counted Idris-2 as finished and said \"Rollout finished\". Now a machine whose update couldn't be sent is named in that line and is sent its update again by itself until it has the new version. (Idris-2 was updated by hand tonight.)" },
+      { name: "A machine whose OneDrive stopped uploading looked fine", date: "17 Dec", what: "From 7:14 PM nothing Legion7 wrote reached your other machines (its status, Health, session list and the notes it writes as the main machine), while it still received theirs. Every machine's Health said OneDrive was fine, because Legion7 was still heard through the web front and the check skipped machines heard there. Now such a machine is flagged as not syncing, with the real time it last synced, and Daedalus's self-healing asks it to restart its OneDrive." },
+    ],
+  },
   {
     title: "Project reports in Word (17 Dec)",
     intro: "You asked for Daedalus to write reports like your MissionCommand change write-up about each project, daily, weekly, monthly and whenever you ask. Built and tested on the branch; it reaches your machines with the next release.",
@@ -684,6 +692,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "17 Dec 2026", change: "5.4: Update all names a machine it couldn't send an update to and sends it again by itself; a machine whose OneDrive stopped uploading is flagged even while the web front still hears it (Legion7, 4.5 hours)." },
   { date: "17 Dec 2026", change: "5.3: Project reports: a Word report of what changed in a project, on demand (yesterday, last week, last month or any dates) or by a daily, weekly and monthly schedule, saved in Project outputs (Reports → Project reports)." },
   { date: "17 Dec 2026", change: "5.2: Hermes's old dashboard is retired: Daedalus moves each machine to the Webapp Hermes's gateway serves, and the Control Room opens it in its own tab. How to reach it from your phone is under Waiting on you." },
   { date: "17 Dec 2026", change: "5.1: the morning brief stops repeating stale machine news: a retired machine is left out, a machine with no health report for a day says only that, another machine's view of who is offline no longer counts (the master's does), and a schedule the backup ran says it was as designed." },
