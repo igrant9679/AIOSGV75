@@ -81,7 +81,7 @@ export const ROUTE_META: Record<string, { title: string; tagline: string }> = {
   "/meetings": { title: "Meeting prep", tagline: "A brief before each meeting, and a follow-up drafted after it" },
   "/spend": { title: "Subscriptions & spend", tagline: "What you pay, what repeats, and what renews soon, from the receipts in your mail" },
   "/pulse": { title: "Client pulse", tagline: "A weekly status update per client, drafted from the week's work" },
-  "/teams-updates": { title: "Teams updates", tagline: "What's new and how-to posts for your Teams chats, posted only on your Yes" },
+  "/teams-updates": { title: "Teams & site updates", tagline: "What's new, how-to and question posts for your Teams chats and the MeYouSocial forums, posted only on your Yes" },
   "/tester": { title: "Tester", tagline: "What each Autopilot run said to test, checked in a browser of its own, with failures sent back to fix" },
   "/feedback": { title: "Community", tagline: "MeYouSocial's queue and forums: what members raised, what is due, and building what was decided" },
   "/selftest": { title: "Daily self-test", tagline: "Orchestration, shared memory, context and reporting, proved on every machine each day" },

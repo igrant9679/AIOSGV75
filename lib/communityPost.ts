@@ -200,6 +200,47 @@ async function guardContext() {
   return { site: await siteBase(), privateWords: [...words], secretIn };
 }
 
+// ─── topics for site updates (lib/teamsUpdates.ts, Community Queue 0.10.0) ───
+
+/** Why a site update can't go on the public forums whoever approves it (a key, an address, a private name), or null. */
+export async function sitePrivateProblem(text: string): Promise<string | null> {
+  const { privateIn } = await import("./communityPostRules");
+  return privateIn(text, await guardContext());
+}
+
+/** The AI team account's names on the site (its own posts are never counted as members' replies). */
+export async function aiTeamNames(): Promise<string[]> {
+  const a = await readAccount();
+  return a?.who ? [a.who.name, a.who.login].filter(Boolean) : [];
+}
+
+/**
+ * Start a topic in one forum as the AI team account (only after the owner's Yes on that exact text). A topic of that
+ * title from the account in that forum within 30 days is the same topic: the site answers 409 with its address, which
+ * counts as posted (a retry never posts twice).
+ */
+export async function siteTopic(forum: string, title: string, body: string): Promise<{ id?: number; url?: string; already?: boolean; held?: boolean }> {
+  const r = await siteCall("POST", "/ai/forum-topic", { forum, title, body });
+  if (r.status === 409 && r.json.code === "mysq_duplicate") return { id: Number(r.json.id ?? 0) || undefined, url: typeof r.json.url === "string" ? r.json.url : undefined, already: true };
+  if (r.status === 404 && /rest_no_route/.test(String(r.json.code ?? ""))) throw err("The site can't take topics from the AI team yet: install Community Queue 0.10.0.", 409);
+  if (r.status !== 201 && r.status !== 200) throw err(siteMessage(r), r.status >= 400 && r.status < 600 ? r.status : 502);
+  return { id: Number(r.json.id ?? 0) || undefined, url: typeof r.json.url === "string" ? r.json.url : undefined, held: r.json.held === true };
+}
+
+/** The forums the AI team account may start topics in (Community Queue 0.10.0), or why they can't be listed. */
+export async function siteForums(): Promise<{ forums: { id: number; slug: string; title: string; url: string }[]; error?: string }> {
+  if (!(await readAccount())) return { forums: [], error: "The AI team account isn't set up (Community → Posting as the AI team)." };
+  try {
+    const r = await siteCall("GET", "/ai/forums");
+    if (r.status === 404 && /rest_no_route/.test(String(r.json.code ?? ""))) return { forums: [], error: "The site has Community Queue 0.9.0 or older: install 0.10.0." };
+    if (r.status !== 200) return { forums: [], error: siteMessage(r) };
+    const list = Array.isArray(r.json.forums) ? (r.json.forums as Record<string, unknown>[]) : [];
+    return { forums: list.map((f) => ({ id: Number(f.id ?? 0), slug: String(f.slug ?? "").slice(0, 60), title: String(f.title ?? "").slice(0, 120), url: String(f.url ?? "").slice(0, 300) })).filter((f) => f.slug) };
+  } catch (e) {
+    return { forums: [], error: (e as Error).message.slice(0, 300) };
+  }
+}
+
 // ─── making posts ───
 
 /** Add a post (once per key) through the guard and the policy. Returns the post, or why it was refused. */

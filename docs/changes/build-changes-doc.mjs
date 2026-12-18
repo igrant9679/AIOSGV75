@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "18 December 2026",
-  version: "5.8",
+  version: "5.9",
 };
 
 const SUMMARY = [
@@ -56,6 +56,8 @@ const SECTIONS = [
       { name: "Nothing is posted without your Yes", date: "18 Dec", what: "The draft waits on the Teams updates page, showing the chat, the text as it will look in Teams and the commits it covers. **Edit**, **Yes, post it** or **No** (with a reason). Your Yes is for that exact text: if it changed since the page showed it, Yes is refused. Hermes and the Claude connector can't approve one." },
       { name: "Posting, then checking it arrived", date: "18 Dec", what: "On your Yes the Work home posts it through the Microsoft 365 connector when the connector is allowed to send messages; today it isn't. Otherwise it uses Chrome with your existing Teams sign-in: it opens the chat in a new tab, pastes the text, takes a screenshot, sends, then finds the post in the chat and closes the tab. It never signs in or out or changes a setting. It looks in the chat before posting, so a retry never posts twice." },
       { name: "The register", date: "18 Dec", what: "One row per run: the stream, the scheduled time, when it ran, the result (nothing to post, drafted, approved, posted, failed or declined), who approved it, the commits, the post's link and any error. A failed run, or a draft waiting more than two days, shows on the Board, in the Inbox and in status." },
+      { name: "The same for the MeYouSocial forums", date: "18 Dec", what: "The page is now **Teams & site updates**. A stream can post on the MeYouSocial forums instead of a Teams chat: on your Yes it starts a topic, as the site's AI team account, in each of its forums (up to 20: a product's own forum, an Announcements forum, any other; change them under **Forums** on its card, and **Show the site's forums** lists the ones it may use). On the public forums a draft is also held for anything private, such as a machine or repository name or an email address. Each topic counts toward the AI team's daily limit on the site." },
+      { name: "Questions for members, and their answers", date: "18 Dec", what: "On a site stream, say in a line what you want to learn and press **Draft the question**: Daedalus drafts a short post with one to four questions, which waits for your Yes like any other. It asks; it never announces or promises. Members' replies are read from the topic and listed under **Questions for members**; **Sum up the answers** has Claude sum them up, and the Board tells you when new replies arrive. The Community agent answers members in those topics as anywhere in the forums." },
     ],
   },
   {
@@ -634,6 +636,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "MeYouSocial updates: install Community Queue 0.10.0, and the AI team account", status: "to do", why: "Starting a topic needs the plugin's new version on the site, and posting needs the AI team account, which isn't set up yet.", how: "Upload the Community Queue 0.10.0 zip in WordPress (Plugins → Add New → Upload). Create the AI team account if you haven't, name it in Community Queue → Settings, make an Application Password for it, and type that on Legion7's own screen under Community → Posting as the AI team. Create an Announcements forum if you want one. Then add the site streams (I can add them from your list of forums) and press Yes on a first post." },
   { item: "Teams updates: the test post, then switch the streams on", status: "to do", why: "Nothing is posted without your Yes, so the first post is yours to approve.", how: "After the next release: open Chrome with Claude in Chrome on Legion7, signed in to Teams. On Teams updates press Draft now on the test stream, read it, press Yes. Once it is in your notes-to-self chat, switch on MissionForge and MissionCommand, and fill in their never-mention names." },
   { item: "Teams updates: let the Microsoft 365 connector send (optional)", status: "optional", why: "Posting through the connector needs the Teams permission ChatMessage.Send, which an administrator of the Microsoft 365 organisation must grant to the connector. Until then posts go through Chrome.", how: "Ask your Microsoft 365 administrator to grant the Claude connector ChatMessage.Send. Nothing in Daedalus needs changing: it tries the connector first." },
   { item: "Hermes from your phone or away from home (optional)", status: "optional", why: "Hermes's new mobile app and the Webapp can reach your own machine from anywhere, but only through something you set up: never by opening a port on your router, because a signed-in Webapp can run commands on that machine.", how: "1) Install Tailscale on Legion7 and your phone, signed in to one Tailscale account. 2) After this update has moved Legion7 to the Webapp, run in a new PowerShell on Legion7: & \"C:\\Program Files\\Tailscale\\tailscale.exe\" serve --bg 9119. 3) In Hermes Desktop on Legion7: Settings → Web Access → My own URL, paste the https address it printed, press Start. 4) On the phone, use the official Nous Research app or that address, and sign in with your Nous account." },
@@ -708,6 +711,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "18 Dec 2026", change: "5.9: Teams & site updates: the same drafts and Yes for the MeYouSocial forums (up to 20 forums a stream), questions for members with their answers summed up." },
   { date: "18 Dec 2026", change: "5.8: Teams updates: What's new and how-to posts for Teams chats, drafted from each app's repository, posted only on your Yes, with a register." },
   { date: "18 Dec 2026", change: "5.7: kept-awake machines stay awake on battery in a power cut (down to 30%); a sleep a power cut caused is named in Health and Wake & power cuts." },
   { date: "18 Dec 2026", change: "5.6: finished project reports show on the Board and in the Inbox, and open from there on any machine." },

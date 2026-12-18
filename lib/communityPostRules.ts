@@ -136,6 +136,20 @@ const URL_RE = /\bhttps?:\/\/[^\s)<>"']+/gi;
 const PATH_RE = /\b[A-Z]:\\|\\Users\\|\/home\/[a-z]|\bC:\/Users\//i;
 const IP_RE = /\b(?:10|127|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3}(?:\.\d{1,3})?\b/;
 
+/**
+ * What makes a text unfit for the public forums whoever asks: a key, an email address, a file path or private network
+ * address, or a private name (machines, repositories, accounts). Also used for the long topics of site updates
+ * (lib/teamsUpdates.ts), which are longer than a reply may be.
+ */
+export function privateIn(body: string, ctx: GuardContext): string | null {
+  if (ctx.secretIn(body)) return "It looks like it holds a key, token or password: never posted.";
+  if (EMAIL_RE.test(body)) return "It contains an email address: nothing private goes on the forums.";
+  if (PATH_RE.test(body) || IP_RE.test(body)) return "It names a file path or a private network address: never posted.";
+  const low = body.toLowerCase();
+  const named = ctx.privateWords.map((w) => w.trim()).filter((w) => w.length >= 4).find((w) => new RegExp(`(^|[^a-z0-9])${w.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9]|$)`).test(low));
+  return named ? `It names something private ("${named}"): never posted.` : null;
+}
+
 /** Every post passes this, from any source. A decision a status post is ALLOWED to state (shipped) is not judged here. */
 export function guardPost(raw: unknown, kind: PostKind, ctx: GuardContext): GuardResult {
   const body = String(raw ?? "")
@@ -145,12 +159,8 @@ export function guardPost(raw: unknown, kind: PostKind, ctx: GuardContext): Guar
     .trim();
   if (!body) return { error: "The post is empty.", body };
   if (body.length > 3000) return { error: "Too long for a forum post: 3,000 characters at most.", body };
-  if (ctx.secretIn(body)) return { error: "It looks like it holds a key, token or password: never posted.", body };
-  if (EMAIL_RE.test(body)) return { error: "It contains an email address: nothing private goes on the forums.", body };
-  if (PATH_RE.test(body) || IP_RE.test(body)) return { error: "It names a file path or a private network address: never posted.", body };
-  const low = body.toLowerCase();
-  const named = ctx.privateWords.map((w) => w.trim()).filter((w) => w.length >= 4).find((w) => new RegExp(`(^|[^a-z0-9])${w.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9]|$)`).test(low));
-  if (named) return { error: `It names something private ("${named}"): never posted.`, body };
+  const priv = privateIn(body, ctx);
+  if (priv) return { error: priv, body };
   const siteHost = hostOf(ctx.site);
   const off = (body.match(URL_RE) ?? []).find((u) => {
     const h = hostOf(u);

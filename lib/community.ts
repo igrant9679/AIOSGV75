@@ -110,7 +110,9 @@ export async function readCommunity(): Promise<{ threads: number; forum: number;
     errors.push(`The queue feed couldn't be read: ${(e as Error).message}`);
   }
   const posts: ForumPost[] = [];
-  for (const f of s.settings.forums) {
+  // the product forums, plus the forums the site updates post in (an Announcements forum): members reply there too
+  const extra = await import("./teamsUpdates").then((m) => m.siteStreamForums()).catch(() => [] as string[]);
+  for (const f of [...new Set([...s.settings.forums, ...extra])]) {
     try {
       const r = await getText(`${base}/forums/forum/${encodeURIComponent(f)}/feed/`);
       if (r.status === 200) posts.push(...parseRss(r.text, f));

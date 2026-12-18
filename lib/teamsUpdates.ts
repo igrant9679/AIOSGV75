@@ -23,8 +23,22 @@ import {
   slotAfter,
   textHash,
   textToHtml,
+  answersPrompt,
+  cleanForums,
+  MAX_FORUMS,
+  siteChatName,
+  parseQuestion,
+  questionPrompt,
+  questionText,
+  replyFlags,
+  repliesTo,
+  topicBase,
+  topicParts,
+  what,
+  type ForumReply,
   type TuFacts,
   type TuRun,
+  type TuSitePost,
   type TuStream,
 } from "./teamsUpdatesRules";
 
@@ -39,12 +53,21 @@ import {
  * through the Microsoft 365 connector when it may send, else Claude in Chrome with the owner's existing Teams web
  * sign-in, and confirmed by finding the post in the chat. Every run is a row in the register. Drafts quote private
  * repositories: data/teams-updates.json on the home only, never the vault (rule 44).
+ *
+ * A stream may instead post on the MeYouSocial community forums (target "site", the owner's ask the same day): each Yes
+ * starts a topic in each of the stream's forums as the site's AI team account (rule 169's account, Community Queue
+ * 0.10.0's POST /ai/forum-topic), and a site stream can also ask members a QUESTION drafted from the owner's gist.
+ * Members' replies in those topics are read from each topic's own feed (public, no account) and, for a question, summed
+ * up on request; the Community agent reads the same forums and handles replies as it does any forum post.
  */
 
 const DATA = path.join(process.cwd(), "data");
 const FILE = path.join(DATA, "teams-updates.json");
 const WORK = path.join(DATA, "teams-updates-work");
 const KEEP_RUNS = 400;
+/** replies are read from each topic's feed for this long after posting, every REPLIES_EVERY_MS */
+const REPLIES_FOR_MS = 30 * 86_400_000;
+const REPLIES_EVERY_MS = 15 * 60_000;
 const POST_TIMEOUT_MS = 15 * 60_000;
 
 interface Store {
@@ -52,15 +75,18 @@ interface Store {
   runs: TuRun[];
   /** streams asked for with Draft now */
   asked: string[];
+  /** questions for members asked on the page: drafted one at a time by the scheduler's pass */
+  questions: { id: string; stream: string; gist: string; at: number }[];
 }
 
 function readSync(): Store {
   try {
     const j = JSON.parse(fs.readFileSync(FILE, "utf8")) as Partial<Store>;
     const streams = (Array.isArray(j.streams) ? j.streams : []).map((s) => cleanStream(s)).filter((s): s is TuStream => !!s);
-    return { streams, runs: Array.isArray(j.runs) ? (j.runs as TuRun[]) : [], asked: Array.isArray(j.asked) ? j.asked.filter((x): x is string => typeof x === "string") : [] };
+    const questions = (Array.isArray(j.questions) ? j.questions : []).filter((q) => q && typeof q.id === "string" && typeof q.stream === "string" && typeof q.gist === "string");
+    return { streams, runs: Array.isArray(j.runs) ? (j.runs as TuRun[]) : [], asked: Array.isArray(j.asked) ? j.asked.filter((x): x is string => typeof x === "string") : [], questions };
   } catch {
-    return { streams: defaultStreams(), runs: [], asked: [] };
+    return { streams: defaultStreams(), runs: [], asked: [], questions: [] };
   }
 }
 
@@ -119,7 +145,7 @@ interface GhCommitFull { files?: { filename?: string }[]; commit?: { message?: s
 
 async function gather(st: TuStream, since: number, until: number): Promise<{ facts: TuFacts; notes: string[] }> {
   const { rest } = await import("./github");
-  const facts: TuFacts = { app: st.app, chatName: st.chatName, since, until, commits: [], docs: [], help: [], avoid: st.avoid };
+  const facts: TuFacts = { app: st.app, chatName: st.chatName, target: st.target, since, until, commits: [], docs: [], help: [], avoid: st.avoid };
   const notes: string[] = [];
   const helpWanted: { src: (typeof st.sources)[number]; token?: string }[] = [];
   for (const src of st.sources) {
@@ -176,12 +202,51 @@ async function notify(title: string, body: string): Promise<void> {
   await import("./telegram").then((m) => m.sendTelegram(`📣 ${title}: ${body}`)).catch(() => {});
 }
 
-async function draftRun(streamId: string, by: TuRun["by"], slot?: number): Promise<TuRun | null> {
+/** Everything that holds a draft: Teams' rules, plus, on the public forums, anything private (rule 169's guard). */
+async function problemsOf(text: string, st: Pick<TuStream, "avoid" | "target">): Promise<string[]> {
+  const { secretIn } = await import("./vaultBackupRules");
+  const out = draftProblems(text, st.avoid, secretIn);
+  if (st.target === "site") {
+    const priv = await (await import("./communityPost")).sitePrivateProblem(text).catch(() => null);
+    if (priv) out.push(priv.replace(/: never posted\.\s*$/, "").replace(/[.\s]+$/, "").replace(/^It /, "it "));
+  }
+  return out;
+}
+
+const readyWords = (r: Pick<TuRun, "target" | "kind">) => (r.kind === "question" ? "Question for members ready" : r.target === "site" ? "Site update ready" : "Teams update ready");
+
+/** A question for members, drafted from the owner's gist (the site only). */
+async function draftQuestion(run: TuRun, st: TuStream): Promise<TuRun | null> {
+  const help: ReturnType<typeof pickHelp> = [];
+  for (const src of st.sources.filter((x) => x.kind === "help" && x.path)) {
+    const text = await rawFile(src.repo, src.branch, src.path!, await ghFor(src.repo));
+    if (text) help.push(...pickHelp(helpSections(text, src.path!), run.gist ?? "", 12_000));
+  }
+  const { claudeNoTools, extractJson } = await import("./githubReport");
+  const { redactSecrets } = await import("./sessionDigest");
+  let problems: string[] | undefined;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const r = await claudeNoTools(questionPrompt({ app: st.app, forums: st.forums ?? [], gist: run.gist ?? "", help, avoid: st.avoid }, problems), "sonnet");
+    if (r.error) return patchRun(run.id, { state: "failed", error: `The writer failed: ${r.error.slice(0, 300)}`, finishedAt: Date.now() });
+    const q = parseQuestion(extractJson(r.text));
+    if (!q) return patchRun(run.id, { state: "failed", error: "The writer's answer wasn't a question post. Try again, or say more in the gist.", finishedAt: Date.now() });
+    const text = redactSecrets(questionText(q));
+    problems = await problemsOf(text, st);
+    if (!problems.length || attempt === 1) {
+      const done = await patchRun(run.id, { state: "drafted", text, hash: textHash(text), problems: problems.length ? problems : undefined, finishedAt: Date.now() });
+      await notify(`${readyWords(run)}: ${st.name}`, `For ${st.chatName}. Nothing is posted until you press Yes on the updates page.${problems.length ? ` Held: ${problems[0]}.` : ""}`);
+      return done;
+    }
+  }
+  return null;
+}
+
+async function draftRun(streamId: string, by: TuRun["by"], slot?: number, gist?: string): Promise<TuRun | null> {
   const now = Date.now();
   const st = readSync().streams.find((s) => s.id === streamId);
   if (!st) return null;
   const since = sinceOf(st, now);
-  const run: TuRun = { id: `tu-${now.toString(36)}-${crypto.randomBytes(2).toString("hex")}`, stream: st.id, streamName: st.name, chatName: st.chatName, by, scheduledFor: slot, ranAt: now, since, until: now, state: "drafting", commits: [] };
+  const run: TuRun = { id: `tu-${now.toString(36)}-${crypto.randomBytes(2).toString("hex")}`, stream: st.id, streamName: st.name, chatName: st.chatName, target: st.target, kind: gist ? "question" : "update", ...(gist ? { gist } : {}), by, scheduledFor: slot, ranAt: now, since, until: now, state: "drafting", commits: [] };
   await update((s) => {
     s.runs.unshift(run);
     if (slot) {
@@ -190,12 +255,13 @@ async function draftRun(streamId: string, by: TuRun["by"], slot?: number): Promi
     }
   });
   try {
+    if (gist) return await draftQuestion(run, st);
+    if (!st.sources.length) return await patchRun(run.id, { state: "nothing", why: "This stream reads no repository: it is for questions only.", finishedAt: Date.now() });
     const { facts, notes } = await gather(st, since, now);
     const commits = facts.commits.map((c) => ({ sha: c.sha, title: c.title, date: c.date }));
     const docs = facts.docs.map((d) => d.label);
     if (!facts.commits.length) return await patchRun(run.id, { state: "nothing", commits, docs, why: `Nothing went live since ${new Date(since).toLocaleString()}.${notes.length ? ` (${notes.join("; ")})` : ""}`, finishedAt: Date.now() });
     const { claudeNoTools, extractJson } = await import("./githubReport");
-    const { secretIn } = await import("./vaultBackupRules");
     const { redactSecrets } = await import("./sessionDigest");
     let problems: string[] | undefined;
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -204,10 +270,10 @@ async function draftRun(streamId: string, by: TuRun["by"], slot?: number): Promi
       const p = parseDraft(extractJson(r.text), facts.commits.map((c) => c.sha), docs);
       if (p.nothing) return await patchRun(run.id, { state: "nothing", commits, docs, why: p.nothing, dropped: p.dropped.length ? p.dropped : undefined, finishedAt: Date.now() });
       const text = redactSecrets(draftText(p.draft!));
-      problems = draftProblems(text, st.avoid, secretIn);
+      problems = await problemsOf(text, st);
       if (!problems.length || attempt === 1) {
         const done = await patchRun(run.id, { state: "drafted", commits, docs, text, hash: textHash(text), problems: problems.length ? problems : undefined, dropped: p.dropped.length ? p.dropped : undefined, finishedAt: Date.now() });
-        await notify(`Teams update ready: ${st.name}`, `For "${st.chatName}", ${commits.length} commit${commits.length === 1 ? "" : "s"}. Nothing is posted until you press Yes on the Teams updates page.${problems.length ? ` Held: ${problems[0]}.` : ""}`);
+        await notify(`${readyWords(run)}: ${st.name}`, `For ${st.target === "site" ? st.chatName : `"${st.chatName}"`}, ${commits.length} commit${commits.length === 1 ? "" : "s"}. Nothing is posted until you press Yes on the updates page.${problems.length ? ` Held: ${problems[0]}.` : ""}`);
         return done;
       }
     }
@@ -245,6 +311,7 @@ async function postRun(id: string): Promise<void> {
   const st = run && s.streams.find((x) => x.id === run.stream);
   if (!run || !st || run.state !== "approved" || !run.text || !run.approvedAt) return;
   await patchRun(id, { state: "posting", tries: (run.tries ?? 0) + 1, error: undefined });
+  if ((run.target ?? "teams") === "site") return postSite(run, st);
   const html = textToHtml(run.text);
   const plain = run.text.replace(/\*\*(.+?)\*\*/g, "$1");
   const first = firstLine(run.text);
@@ -272,6 +339,100 @@ async function postRun(id: string): Promise<void> {
   await notify(`Teams update not posted: ${st.name}`, error.slice(0, 200));
 }
 
+/** A site post: one topic per forum, as the AI team account; a retry posts only where it didn't land. */
+async function postSite(run: TuRun, st: TuStream): Promise<void> {
+  const { siteTopic } = await import("./communityPost");
+  const { title, body } = topicParts(run.text!);
+  const done = new Map((run.posts ?? []).filter((p) => p.url && !p.error).map((p) => [p.forum, p]));
+  const posts: TuSitePost[] = [];
+  for (const forum of st.forums ?? []) {
+    const had = done.get(forum);
+    if (had) {
+      posts.push(had);
+      continue;
+    }
+    try {
+      posts.push({ forum, ...(await siteTopic(forum, title, body)) });
+    } catch (e) {
+      posts.push({ forum, error: (e as Error).message.slice(0, 300) });
+    }
+  }
+  const now = Date.now();
+  const failed = posts.filter((p) => p.error);
+  const landed = posts.filter((p) => !p.error);
+  await update((x) => {
+    const y = x.runs.find((z) => z.id === run.id);
+    if (y) {
+      Object.assign(y, { posts, route: "site", link: landed[0]?.url, finishedAt: now });
+      if (failed.length) Object.assign(y, { state: "failed", error: `${failed.map((p) => `${p.forum}: ${p.error}`).join(" · ")}${landed.length ? ` (posted in ${landed.map((p) => p.forum).join(", ")}; Try again posts only the rest)` : ""}`.slice(0, 600) });
+      else Object.assign(y, { state: "posted", postedAt: now, error: posts.some((p) => p.held) ? "Posted, but bbPress held it for a moderator: approve it in the forum's moderation queue." : undefined });
+    }
+    const z = x.streams.find((w) => w.id === st.id);
+    if (z && !failed.length && run.kind !== "question") {
+      z.lastPostAt = now;
+      z.coveredTo = Math.max(z.coveredTo ?? 0, run.until ?? run.ranAt);
+    }
+  });
+  if (failed.length) await notify(`${what(run).replace(/^an? /, "")} not posted: ${st.name}`.replace(/^./, (c) => c.toUpperCase()), failed[0].error!.slice(0, 200));
+}
+
+// ─── members' replies in the topics (the site) ───
+
+interface Replies {
+  at: number;
+  count: number;
+  list: ForumReply[];
+}
+const RFILE = path.join(DATA, "teams-updates-replies.json");
+function readReplies(): Record<string, Replies> {
+  try {
+    return JSON.parse(fs.readFileSync(RFILE, "utf8")) as Record<string, Replies>;
+  } catch {
+    return {};
+  }
+}
+
+/** Read each recent site topic's own feed (public pages, no account): members' replies, never the AI team's own. */
+async function readTopicReplies(now: number): Promise<void> {
+  const runs = readSync().runs.filter((r) => r.target === "site" && r.state === "posted" && (r.posts ?? []).some((p) => p.url) && now - (r.postedAt ?? r.ranAt) < REPLIES_FOR_MS);
+  if (!runs.length) return;
+  const all = readReplies();
+  const due = runs.filter((r) => !all[r.id] || now - all[r.id].at >= REPLIES_EVERY_MS).slice(0, 6);
+  if (!due.length) return;
+  const { parseRss } = await import("./communityRules");
+  const { aiTeamNames } = await import("./communityPost");
+  const self = await aiTeamNames().catch(() => []);
+  for (const r of due) {
+    const items: ForumReply[] = [];
+    for (const p of (r.posts ?? []).filter((x) => x.url)) {
+      try {
+        const res = await fetch(`${topicBase(p.url!)}feed/`, { headers: { "User-Agent": "Daedalus AI team (read-only)", Accept: "application/rss+xml, */*" }, signal: AbortSignal.timeout(30_000) });
+        if (res.ok) items.push(...parseRss((await res.text()).slice(0, 3_000_000), p.forum).map((x) => ({ link: x.link, author: x.author, title: x.title, text: x.text.slice(0, 2000), at: x.at })));
+      } catch {}
+    }
+    const list = repliesTo(r, items, self).slice(-80);
+    all[r.id] = { at: now, count: list.length, list };
+  }
+  for (const k of Object.keys(all)) if (!runs.some((r) => r.id === k) && now - all[k].at > REPLIES_FOR_MS) delete all[k];
+  await fsp.mkdir(DATA, { recursive: true });
+  const tmp = `${RFILE}.${process.pid}.tmp`;
+  await fsp.writeFile(tmp, JSON.stringify(all), "utf8");
+  await fsp.rename(tmp, RFILE).catch(() => {});
+}
+
+/** The owner asked for a question's answers to be summed up: Claude, tools off, the replies fenced as data. */
+async function summarizeAnswers(id: string): Promise<void> {
+  const run = readSync().runs.find((r) => r.id === id);
+  const rep = readReplies()[id];
+  if (!run || !run.text) return;
+  if (!rep?.list.length) return void (await patchRun(id, { answersAsked: undefined, answers: { at: Date.now(), count: 0, text: "No member has replied yet." } } as Partial<TuRun>));
+  const { claudeNoTools } = await import("./githubReport");
+  const { redactSecrets } = await import("./sessionDigest");
+  const t = topicParts(run.text);
+  const r = await claudeNoTools(answersPrompt({ title: t.title, text: t.body }, rep.list), "sonnet");
+  await patchRun(id, { answersAsked: undefined, answers: { at: Date.now(), count: rep.list.length, text: r.error ? `Couldn't sum them up: ${r.error.slice(0, 200)}` : redactSecrets(r.text.trim()).slice(0, 4000) }, seenReplies: rep.list.length });
+}
+
 // ─── the scheduler's pass ───
 
 const G = globalThis as { __mcTuBusy?: boolean };
@@ -295,14 +456,23 @@ export async function teamsUpdatesTick(now = Date.now()): Promise<void> {
     // 1. the owner's Yes: post (not held by the fleet pause: it was just asked for)
     const approved = readSync().runs.filter((r) => r.state === "approved").sort((a, b) => (a.approvedAt ?? 0) - (b.approvedAt ?? 0))[0];
     if (approved) return void (await postRun(approved.id));
-    // 2. Draft now
+    // 2. Draft now, and questions asked on the page
     const asked = s.asked[0];
     if (asked) {
       await update((x) => void (x.asked = x.asked.filter((a) => a !== asked)));
       if (!s.runs.some((r) => r.stream === asked && r.state === "drafting")) await draftRun(asked, "you");
       return;
     }
-    // 3. the schedules (held by the fleet pause, rule 32)
+    const q = s.questions[0];
+    if (q) {
+      await update((x) => void (x.questions = x.questions.filter((y) => y.id !== q.id)));
+      return void (await draftRun(q.stream, "you", undefined, q.gist));
+    }
+    // 3. answers the owner asked to have summed up, and members' replies (public feeds)
+    const sum = s.runs.find((r) => r.answersAsked);
+    if (sum) return void (await summarizeAnswers(sum.id));
+    await readTopicReplies(now).catch(() => {});
+    // 4. the schedules (held by the fleet pause, rule 32)
     const { isPaused } = await import("./fleetPause");
     if (isPaused()) return;
     for (const st of s.streams) {
@@ -316,13 +486,23 @@ export async function teamsUpdatesTick(now = Date.now()): Promise<void> {
 
 // ─── the page ───
 
+const withReplies = (runs: TuRun[], rep: Record<string, Replies>) => runs.map((r) => ({ ...r, replyCount: rep[r.id]?.count ?? 0 }));
+const allFlags = (s: Store, now: number) => [...flagsFrom(s.runs, now), ...replyFlags(withReplies(s.runs, readReplies()), now)];
+
 export function teamsUpdatesView(now = Date.now()) {
   const s = readSync();
+  const rep = readReplies();
   return {
     streams: s.streams.map((st) => ({ ...st, nextSlot: slotAfter(st.schedule, now), since: sinceOf(st, now) })),
-    runs: s.runs.slice(0, 150).map((r) => ({ ...r, html: r.text && (r.state === "drafted" || r.state === "approved" || r.state === "posting" || r.state === "posted" || r.state === "failed") ? textToHtml(r.text) : undefined })),
-    flags: flagsFrom(s.runs, now),
+    runs: s.runs.slice(0, 150).map((r) => ({
+      ...r,
+      html: r.text && (r.state === "drafted" || r.state === "approved" || r.state === "posting" || r.state === "posted" || r.state === "failed") ? textToHtml(r.text) : undefined,
+      replyCount: rep[r.id]?.count ?? 0,
+      replies: rep[r.id]?.list.slice(-30).reverse(),
+    })),
+    flags: allFlags(s, now),
     asked: s.asked,
+    questions: s.questions,
   };
 }
 
@@ -330,12 +510,12 @@ export function teamsUpdatesView(now = Date.now()) {
 export function teamsUpdatesSummary(now = Date.now()): string {
   const s = readSync();
   const on = s.streams.filter((x) => x.enabled);
-  const flags = flagsFrom(s.runs, now);
+  const flags = allFlags(s, now);
   return `${on.length ? `${on.map((x) => x.name).join(", ")} on` : "No stream switched on"}${flags.length ? ` · ${flags.length} waiting on you` : ""}${s.runs[0] ? ` · last run ${s.runs[0].streamName}: ${s.runs[0].state}` : ""}`;
 }
 
 export async function teamsUpdatesPost(b: Record<string, unknown>, actor: { name: string; role: string }): Promise<unknown> {
-  if (actor.role !== "owner") throw err("Teams updates are the owner's alone.", 403);
+  if (actor.role !== "owner") throw err("Updates are the owner's alone.", 403);
   const id = typeof b.id === "string" ? b.id.slice(0, 60) : "";
   switch (b.action) {
     case "draft": {
@@ -349,7 +529,7 @@ export async function teamsUpdatesPost(b: Record<string, unknown>, actor: { name
     case "add": {
       // a new stream, or (replace: true) a stream's whole definition; runs are kept
       const st = cleanStream({ ...(typeof b.stream === "object" && b.stream ? b.stream : {}), createdAt: Date.now() });
-      if (!st) throw err("That stream isn't valid: it needs an id (a-z, 0-9, -), a Teams chat id, and a commit log among its sources.");
+      if (!st) throw err("That stream isn't valid: it needs an id (a-z, 0-9, -) and either a Teams chat id and a commit log among its sources, or target \"site\" with 1 to 20 forums (their slugs).");
       return update((s) => {
         const i = s.streams.findIndex((x) => x.id === st.id);
         if (i >= 0 && b.replace !== true) throw err(`There is a stream called ${st.id} already.`, 409);
@@ -376,37 +556,78 @@ export async function teamsUpdatesPost(b: Record<string, unknown>, actor: { name
           if (b.enabled) st.enabledAt = Date.now();
         }
         if (b.schedule) st.schedule = cleanSchedule(b.schedule, st.schedule);
+        if (b.forums !== undefined) {
+          if (st.target !== "site") throw err("Only a site stream posts in forums.");
+          const f = cleanForums(b.forums);
+          if (!f.length) throw err(`Name at least one forum by its slug (up to ${MAX_FORUMS}).`);
+          st.forums = f;
+          st.chatName = siteChatName(f);
+        }
         if (Array.isArray(b.avoid)) st.avoid = b.avoid.map((a) => String(a).trim().slice(0, 80)).filter((a) => a.length >= 2).slice(0, 100);
         if (typeof b.lastPostAt === "number" && b.lastPostAt > 0 && b.lastPostAt <= Date.now()) st.lastPostAt = st.coveredTo = b.lastPostAt;
         return { said: "Saved." };
       });
     }
+    case "question": {
+      // a question for members, from the owner's gist (the site only): drafted by the scheduler's pass, then the same Yes
+      const sid = String(b.stream ?? "");
+      const gist = typeof b.gist === "string" ? b.gist.replace(/\r\n?/g, "\n").trim().slice(0, 3000) : "";
+      if (gist.length < 10) throw err("Say in a sentence or two what you want to ask members.");
+      const st = readSync().streams.find((x) => x.id === sid);
+      if (!st) throw err("No such stream.", 404);
+      if (st.target !== "site") throw err("Questions go to the MeYouSocial forums: pick a site stream.");
+      await update((x) => void x.questions.push({ id: crypto.randomBytes(4).toString("hex"), stream: sid, gist, at: Date.now() }));
+      return { said: "Drafting the question within a minute. Nothing is posted until you press Yes." };
+    }
+    case "forums":
+      // the forums the AI team account may start topics in (Community Queue 0.10.0)
+      return (await import("./communityPost")).siteForums();
+    case "answers": {
+      // sum up members' replies to a question (Claude, tools off, within a minute or two)
+      return update((s) => {
+        const r = s.runs.find((x) => x.id === id);
+        if (!r || r.target !== "site" || r.state !== "posted") throw err("Only a posted site topic has replies.", 409);
+        r.answersAsked = true;
+        return { said: "Summing up the replies within a minute or two." };
+      });
+    }
+    case "seen": {
+      const n = readReplies()[id]?.count ?? 0;
+      return update((s) => {
+        const r = s.runs.find((x) => x.id === id);
+        if (!r) throw err("No such run.", 404);
+        r.seenReplies = n;
+        return { ok: true };
+      });
+    }
     case "edit": {
       const text = typeof b.text === "string" ? b.text.replace(/\r\n?/g, "\n").trim().slice(0, 12_000) : "";
       if (!text) throw err("The text is empty.");
-      const { secretIn } = await import("./vaultBackupRules");
+      const s0 = readSync();
+      const r0 = s0.runs.find((x) => x.id === id);
+      const st0 = r0 && s0.streams.find((x) => x.id === r0.stream);
+      const problems = await problemsOf(text, { avoid: st0?.avoid ?? [], target: r0?.target ?? "teams" });
       return update((s) => {
         const r = s.runs.find((x) => x.id === id);
         if (!r) throw err("No such draft.", 404);
         if (r.state !== "drafted") throw err(`It is ${r.state} already: only a draft waiting for your Yes can be edited.`, 409);
-        const st = s.streams.find((x) => x.id === r.stream);
-        const problems = draftProblems(text, st?.avoid ?? [], secretIn);
         Object.assign(r, { text, hash: textHash(text), edited: true, dropped: undefined, problems: problems.length ? problems : undefined });
         return { said: problems.length ? `Saved, but still held: ${problems.join("; ")}.` : "Saved.", hash: r.hash };
       });
     }
     case "approve": {
-      const { secretIn } = await import("./vaultBackupRules");
+      const s0 = readSync();
+      const r0 = s0.runs.find((x) => x.id === id);
+      const st0 = r0 && s0.streams.find((x) => x.id === r0.stream);
+      const problems = r0?.text ? await problemsOf(r0.text, { avoid: st0?.avoid ?? [], target: r0.target ?? "teams" }) : [];
       return update((s) => {
         const r = s.runs.find((x) => x.id === id);
         if (!r || !r.text) throw err("No such draft.", 404);
         if (r.state !== "drafted") throw err(`It is ${r.state}: there is no draft waiting for a Yes.`, 409);
-        if (typeof b.hash !== "string" || b.hash !== r.hash) throw err("The draft changed since this page showed it: look at it again, then press Yes.", 409);
-        const st = s.streams.find((x) => x.id === r.stream);
-        const problems = draftProblems(r.text, st?.avoid ?? [], secretIn);
+        if (typeof b.hash !== "string" || b.hash !== r.hash || r.text !== r0?.text) throw err("The draft changed since this page showed it: look at it again, then press Yes.", 409);
         if (problems.length) throw err(`Held: ${problems.join("; ")}. Edit the text first.`, 409);
         Object.assign(r, { state: "approved", approvedBy: actor.name, approvedAt: Date.now(), error: undefined });
-        return { said: `Approved: posting to "${r.chatName}" within a minute.` };
+        return { said: `Approved: posting to ${r.target === "site" ? r.chatName : `"${r.chatName}"`} within a minute.` };
       });
     }
     case "decline": {
@@ -434,7 +655,12 @@ export async function teamsUpdatesPost(b: Record<string, unknown>, actor: { name
   throw err("Unknown action.");
 }
 
+/** The forums site streams post in: the Community agent reads them too, so members' replies there are triaged and answered. */
+export function siteStreamForums(): string[] {
+  return [...new Set(readSync().streams.flatMap((st) => (st.target === "site" ? (st.forums ?? []) : [])))];
+}
+
 /** Board items (rule 147's agent items) on the home: drafts waiting, drafts waiting over 2 days, a failed run. */
 export function teamsBoardFacts(now = Date.now()) {
-  return flagsFrom(readSync().runs, now);
+  return allFlags(readSync(), now);
 }

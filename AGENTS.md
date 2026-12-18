@@ -3059,6 +3059,28 @@ pm: it works in Claude Code's
     transcript). Schedules draft only (held by the fleet pause); a slot missed by 3 days is skipped; a Yes is posted even
     while paused. Board items (kind "agent", rule 147): a draft to approve, one waiting over 2 days, the newest run
     failed; no Yes button there, the page shows the text whole.
+186. **A site update is a forum topic started by the AI team account on the owner's Yes; a question asks, never announces.**
+    The owner asked (2026-12-18) for the same capability on MeYouSocial: notifications, instructions and questions to
+    members, with their feedback coming back. Rule 185's streams take `target: "site"` and `forums` (1 to 20 slugs, the
+    owner's limit: a product's forum, Announcements, any other; `cleanForums`, `MAX_FORUMS`), on the same page (now
+    "Teams & site updates") with the same draft, hash-bound Yes, register and Board items. Posting (`postSite`) calls
+    Community Queue 0.10.0's POST /mysq/v1/ai/forum-topic {forum, title, body} once per forum as rule 169's AI team
+    account (its DPAPI-held Application Password, `siteTopic` in lib/communityPost.ts): the first line is the title
+    (`topicParts`), the body is plain lines the PLUGIN escapes and formats (bold, lists, paragraphs; no links or markup).
+    The same title from the account in the same forum within 30 days answers 409 with that topic's address, which counts
+    as posted, so a retry posts only in the forums it hasn't reached. Each topic counts toward the site's AI team daily cap
+    (40 by default), so a 20-forum stream uses half a day's posts. A site draft is ALSO held for anything `privateIn`
+    finds (rule 169's guard without its 3,000-character reply limit: a key, an email address, a file path or private
+    address, a machine or repository name) and the writer is told the post is public. QUESTIONS (POST question {stream,
+    gist}): the owner's few words, fenced as data, become a title, context, 1-4 numbered questions and a closing line
+    (`questionPrompt`: ask, don't announce; no promises or dates); no commits needed, so a site stream may read no
+    repository at all. REPLIES: the scheduler's pass reads each posted site topic's own RSS feed (public, no account) for
+    30 days, every 15 minutes, into data/teams-updates-replies.json (`repliesTo`: under the topic's address, not the topic
+    itself, never the AI team's own); a question's new replies are a Board item ("Members answered", id changes with the
+    count so a dismissal doesn't hide later ones), and **Sum up the answers** has Claude (tools off, replies fenced) sum
+    them up. The Community agent (rule 156) reads the stream forums too (`siteStreamForums`), so members' replies there
+    are triaged and answered under rule 169's policy like any forum post. Plugin: igrant9679/meyousocial-queue 0.10.0
+    (da4c4f2, local, dev/e2e-ai.php +20 checks); installing it on the live site is the owner's.
 
 
 

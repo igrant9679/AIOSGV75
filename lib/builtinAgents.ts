@@ -32,7 +32,7 @@ const DEFS = [
   { id: "community", module: "community", name: "Community", icon: "💬", href: "/feedback", role: "Reads the MeYouSocial queue and forums every 10 minutes: triages new problems and bugs, watches the first-reply and decision clocks, and builds what a steward decided, with Autopilot.", runLabel: "Read now" },
   { id: "tester", module: "tester", name: "Tester", icon: "🧪", href: "/tester", role: "Checks what each Autopilot run said to test once it stops: reads the project and uses a browser of its own (with a saved test account), and sends failures back to the session to fix. It never changes code." },
   { id: "pulse", module: "clientpulse", name: "Client pulse", icon: "📰", href: "/pulse", role: "Drafts a weekly status update for each client from GitHub, Work and session notes, for you to edit and send.", runLabel: "Draft all now" },
-  { id: "teams", module: "teamsupdates", name: "Teams updates", icon: "📣", href: "/teams-updates", role: "Drafts What's new and How to use it posts for your Teams group chats from each app's repository, on a schedule or when asked, and posts one only when you press Yes; keeps a register of every run." },
+  { id: "teams", module: "teamsupdates", name: "Teams & site updates", icon: "📣", href: "/teams-updates", role: "Drafts What's new and How to use it posts for your Teams group chats and the MeYouSocial forums from each app's repository, and questions for members from a line you give it; posts one only when you press Yes, brings members' replies back, and keeps a register of every run." },
 ] as const;
 export type BuiltinId = (typeof DEFS)[number]["id"];
 
