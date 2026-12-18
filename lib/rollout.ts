@@ -78,7 +78,12 @@ async function sendRest(r: Rollout): Promise<void> {
     try {
       m.jobId = await send(m, r.by);
     } catch (e) {
-      console.log(`[mission-control] rollout: couldn't send ${m.label} its update: ${(e as Error).message}`);
+      // 2026-12-17: Idris-2's send failed, the rollout then counted it as finished and nothing said so. Now it is
+      // named in the finished line and left as an update wait, which sends it again until it is on GitHub's commit.
+      m.unsent = (e as Error).message.slice(0, 200) || "couldn't be sent";
+      console.log(`[mission-control] rollout: couldn't send ${m.label} its update: ${m.unsent}`);
+      const { addUpdateWait } = await import("./updateWaits");
+      await addUpdateWait(m.host, m.label, r.by).catch(() => {});
     }
   }
   await save(r);
@@ -102,7 +107,7 @@ export async function cancelRollout(): Promise<void> {
 export async function rolloutFailures(r: Rollout): Promise<string[]> {
   const { listJobs } = await import("./sessionActions");
   const jobs = await listJobs().catch(() => []);
-  return r.rest.filter((m) => m.jobId && ["error", "expired"].includes(jobs.find((j) => j.id === m.jobId)?.status ?? "")).map((m) => m.label);
+  return r.rest.filter((m) => m.unsent || (m.jobId && ["error", "expired"].includes(jobs.find((j) => j.id === m.jobId)?.status ?? ""))).map((m) => (m.unsent ? `${m.label} (couldn't be sent; it is sent again by itself)` : m.label));
 }
 
 let lastTick = 0;

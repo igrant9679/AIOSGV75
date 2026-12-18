@@ -30,7 +30,8 @@ export interface Rollout {
   startedAt: number;
   state: "testing" | "rest" | "held" | "done" | "cancelled";
   test?: { host: string; label: string; jobId?: string };
-  rest: { host: string; label: string; jobId?: string; off?: boolean }[];
+  /** `unsent`: its update couldn't be sent (why); it is left as an update wait (rule 88) so it is sent later */
+  rest: { host: string; label: string; jobId?: string; off?: boolean; unsent?: string }[];
   note?: string;
   at: number;
 }

@@ -1981,6 +1981,9 @@ pm: it works in Claude Code's
     their version and Versions says why, with rollout-continue (send anyway) and rollout-cancel. Every update is an
     ordinary update job, so every update rule still applies. A single row's Update is unchanged. The commit a rollout
     is "of" is GitHub's when it began; one started while another is testing or sending is refused.
+    A machine whose update couldn't be SENT (the send threw) is `unsent` on the rollout, named in the finished line, and
+    left as an update wait (rule 88) that sends it again: before, it counted as finished and nothing said so (Idris-2,
+    rollout of 6bd4e45, 2026-12-17).
     A machine whose heartbeat shows "Daedalus build" among its busiest programs counts as updating and is left out:
     an older version marked Sabine-1's live 50-minute build failed, and the first rollout of e69462c listed it for a
     second update beside the running one (taken out by hand, 2026-12-09).
