@@ -1,0 +1,246 @@
+"use client";
+
+// Reports → Project reports (rule 183): a Word "What changed" report per project, written on demand or by schedule.
+import { useCallback, useEffect, useState } from "react";
+import Panel from "./ui/Panel";
+import Markdown from "./Markdown";
+
+interface ProjectInfo { key: string; name: string; alias?: string; repo?: string; client?: string; lastActive?: number; sessions90: number }
+interface Entry { id: string; key: string; project: string; kind: string; label: string; at: number; state: "running" | "done" | "failed" | "empty"; by: "schedule" | "you"; where?: string; file?: string; commits?: number; sessions?: number; error?: string }
+interface Settings { kinds: { daily: boolean; weekly: boolean; monthly: boolean }; hour: number; skip: string[]; perDay: number }
+
+type Kind = "daily" | "weekly" | "monthly" | "custom";
+const KIND_LABEL: Record<Kind, string> = { daily: "Yesterday", weekly: "Last week", monthly: "Last month", custom: "Dates" };
+const SCHEDULE_LABEL: Record<"daily" | "weekly" | "monthly", string> = { daily: "Daily (yesterday)", weekly: "Weekly (Monday to Sunday)", monthly: "Monthly" };
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const when = (t: number) => new Date(t).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+
+export default function ProjectReportsPanel() {
+  const [projects, setProjects] = useState<ProjectInfo[]>([]);
+  const [recent, setRecent] = useState<Entry[]>([]);
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [project, setProject] = useState("");
+  const [kind, setKind] = useState<Kind>("weekly");
+  const [from, setFrom] = useState(() => ymd(new Date(Date.now() - 6 * 86_400_000)));
+  const [to, setTo] = useState(() => ymd(new Date()));
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [reading, setReading] = useState<{ id: string; text: string } | null>(null);
+  const [loaded, setLoaded] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const j = (await (await fetch("/api/project-reports")).json()) as { projects?: ProjectInfo[]; recent?: Entry[]; settings?: Settings };
+      setProjects(j.projects ?? []);
+      setRecent(j.recent ?? []);
+      if (j.settings) setSettings(j.settings);
+      setProject((p) => p || j.projects?.[0]?.key || "");
+    } catch {
+      /* shown as an empty list */
+    } finally {
+      setLoaded(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // While a report is being written, look again every 10 seconds.
+  const running = recent.some((e) => e.state === "running");
+  useEffect(() => {
+    if (!running) return;
+    const t = setInterval(() => void load(), 10_000);
+    return () => clearInterval(t);
+  }, [running, load]);
+
+  const run = async () => {
+    if (!project) return;
+    setBusy(true);
+    setMsg("");
+    try {
+      const body = { action: "run", project, kind, ...(kind === "custom" ? { from, to } : {}) };
+      const res = await fetch("/api/project-reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const j = (await res.json()) as { id?: string; error?: string };
+      setMsg(j.id ? "Writing it now. It takes a minute or two and appears below." : j.error ?? "It couldn't start.");
+      await load();
+    } catch (e) {
+      setMsg((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const save = async (patch: Partial<Settings>) => {
+    if (!settings) return;
+    setSettings({ ...settings, ...patch });
+    try {
+      const j = (await (await fetch("/api/project-reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "settings", ...patch }) })).json()) as { settings?: Settings };
+      if (j.settings) setSettings(j.settings);
+    } catch {
+      void load();
+    }
+  };
+
+  const read = async (id: string) => {
+    if (reading?.id === id) return setReading(null);
+    try {
+      const text = await (await fetch(`/api/project-reports?file=${encodeURIComponent(id)}&fmt=md`)).text();
+      setReading({ id, text });
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+  };
+
+  const shown = (p: ProjectInfo) => `${p.alias && p.alias !== p.name ? `${p.alias} (${p.name})` : p.name}${p.client ? ` · ${p.client}` : ""}`;
+
+  return (
+    <Panel title="Project reports">
+      <div className="flex flex-col gap-4 p-4">
+        <p className="text-xs leading-5 text-ink-dim">
+          A Word report of what changed in one project: the changes in plain words, what you will notice, what waits on you, and the commits and sessions behind them. Written from the project&apos;s commits on GitHub, its session notes and its Work tasks, and saved in Project outputs under the client.
+        </p>
+
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="flex min-w-0 flex-col gap-1 text-[11px] text-ink-faint">
+            Project
+            <select value={project} onChange={(e) => setProject(e.target.value)} className="max-w-full rounded-md border border-line bg-transparent px-2 py-1.5 text-sm text-ink" disabled={!projects.length}>
+              {!projects.length && <option value="">{loaded ? "No projects found" : "Loading…"}</option>}
+              {projects.map((p) => (
+                <option key={p.key} value={p.key}>
+                  {shown(p)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="flex min-w-0 flex-col gap-1 text-[11px] text-ink-faint">
+            Period
+            <span className="seg-row">
+              <span className="studio-seg" role="group" aria-label="Period">
+                {(Object.keys(KIND_LABEL) as Kind[]).map((k) => (
+                  <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>
+                    {KIND_LABEL[k]}
+                  </button>
+                ))}
+              </span>
+            </span>
+          </div>
+          {kind === "custom" && (
+            <span className="flex flex-wrap items-end gap-2">
+              <label className="flex flex-col gap-1 text-[11px] text-ink-faint">
+                From
+                <input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} className="rounded-md border border-line bg-transparent px-2 py-1 text-sm text-ink" />
+              </label>
+              <label className="flex flex-col gap-1 text-[11px] text-ink-faint">
+                To
+                <input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} className="rounded-md border border-line bg-transparent px-2 py-1 text-sm text-ink" />
+              </label>
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={run}
+            disabled={busy || !project}
+            className="cursor-pointer rounded-md border px-3 py-1.5 text-sm font-semibold transition-colors hover:bg-white/[0.06] disabled:opacity-40"
+            style={{ borderColor: "var(--page-accent, var(--ac-violet))", color: "var(--page-accent, var(--ac-violet))" }}
+          >
+            {busy ? "Starting…" : "Write report"}
+          </button>
+        </div>
+        {msg && <p className="text-xs text-ink-dim">{msg}</p>}
+
+        <div>
+          <h3 className="mb-2 text-xs font-semibold text-ink">Reports</h3>
+          {!recent.length ? (
+            <p className="text-xs text-ink-faint">{loaded ? "None yet. Write one above, or let the schedule make them." : "Loading…"}</p>
+          ) : (
+            <ul className="flex flex-col divide-y divide-line rounded-lg border border-line">
+              {recent.map((e) => (
+                <li key={e.id} className="flex flex-col gap-1 px-3 py-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="min-w-0 text-sm text-ink">
+                      <span className="font-semibold">{e.project}</span> <span className="text-ink-dim">{e.label}</span>
+                    </span>
+                    <span className="flex flex-wrap items-center gap-2 text-[11px]">
+                      {e.state === "done" && (
+                        <>
+                          <a href={`/api/project-reports?file=${encodeURIComponent(e.id)}&fmt=docx`} className="rounded-md border border-line px-2 py-0.5 hover:bg-white/[0.06]" style={{ color: "var(--page-accent, var(--ac-violet))" }}>
+                            Word
+                          </a>
+                          <button type="button" onClick={() => void read(e.id)} className="cursor-pointer rounded-md border border-line px-2 py-0.5 text-ink-dim hover:bg-white/[0.06]">
+                            {reading?.id === e.id ? "Close" : "Read"}
+                          </button>
+                        </>
+                      )}
+                      {e.state === "running" && <span className="text-ink-dim">Writing…</span>}
+                      {e.state === "empty" && <span className="text-ink-faint">Nothing happened in this period</span>}
+                      {e.state === "failed" && <span style={{ color: "var(--ac-rose)" }}>Didn&apos;t finish</span>}
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-ink-faint">
+                    {when(e.at)} · {e.by === "schedule" ? "by schedule" : "asked for"}
+                    {typeof e.commits === "number" ? ` · ${e.commits} commit${e.commits === 1 ? "" : "s"}` : ""}
+                    {typeof e.sessions === "number" ? ` · ${e.sessions} session${e.sessions === 1 ? "" : "s"}` : ""}
+                    {e.where ? ` · saved in Project outputs: ${e.where}` : ""}
+                    {e.state === "failed" && e.error ? ` · ${e.error}` : ""}
+                  </span>
+                  {reading?.id === e.id && (
+                    <div className="mt-2 max-h-[70vh] overflow-auto rounded-md border border-line p-3 text-sm">
+                      <Markdown>{reading.text}</Markdown>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        {settings && (
+          <details className="rounded-lg border border-line px-3 py-2">
+            <summary className="cursor-pointer text-xs font-semibold text-ink">Schedule</summary>
+            <div className="mt-3 flex flex-col gap-3 text-xs text-ink-dim">
+              <p>
+                One machine writes the scheduled reports: the Work home (else the master), after the hour below, for every project that had work in the period. The fleet pause holds them. At most {settings.perDay} a day.
+              </p>
+              <div className="flex flex-wrap gap-4">
+                {(Object.keys(SCHEDULE_LABEL) as ("daily" | "weekly" | "monthly")[]).map((k) => (
+                  <label key={k} className="flex items-center gap-2">
+                    <input type="checkbox" checked={settings.kinds[k]} onChange={(e) => void save({ kinds: { ...settings.kinds, [k]: e.target.checked } })} />
+                    {SCHEDULE_LABEL[k]}
+                  </label>
+                ))}
+              </div>
+              <label className="flex items-center gap-2">
+                Write them after
+                <select value={settings.hour} onChange={(e) => void save({ hour: Number(e.target.value) })} className="rounded-md border border-line bg-transparent px-2 py-1 text-ink">
+                  {Array.from({ length: 24 }, (_, h) => (
+                    <option key={h} value={h}>
+                      {String(h).padStart(2, "0")}:00
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {!!projects.length && (
+                <div>
+                  <p className="mb-1">Projects the schedule reports on (untick to leave one out):</p>
+                  <div className="grid gap-1 sm:grid-cols-2">
+                    {projects.map((p) => (
+                      <label key={p.key} className="flex min-w-0 items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={!settings.skip.includes(p.key)}
+                          onChange={(e) => void save({ skip: e.target.checked ? settings.skip.filter((s) => s !== p.key) : [...settings.skip, p.key] })}
+                        />
+                        <span className="truncate">{shown(p)}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </details>
+        )}
+      </div>
+    </Panel>
+  );
+}

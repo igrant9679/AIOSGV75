@@ -8,6 +8,7 @@ import Panel from "./ui/Panel";
 import GlowTile from "./ui/GlowTile";
 import EmptyState from "./ui/EmptyState";
 import Markdown from "./Markdown";
+import ProjectReportsPanel from "./ProjectReportsPanel";
 import { useMission } from "./store";
 import { IconPulse } from "./icons";
 import { ReportChartView, Sparkline, type ChartKind } from "./ReportCharts";
@@ -106,6 +107,8 @@ export default function ReportsSection() {
 
   return (
     <div className="flex flex-col gap-4">
+      <ProjectReportsPanel />
+
       {/* catalog */}
       {CATEGORIES.map((cat, ci) => {
         const list = defs.filter((d) => d.category === cat.id);

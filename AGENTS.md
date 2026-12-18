@@ -2973,6 +2973,29 @@ pm: it works in Claude Code's
     (`fromOwnScreen`; /api/hermes/webapp is in the web front's NEVER list). Reaching it from outside the home is the
     owner's: Tailscale Serve to 127.0.0.1:9119 plus Web Access "My own URL" with Nous sign-in; never a router port.
     Verified on Raider18 (0.23.6): built in 2m56s, the gateway drained and restarted, the Webapp served 9119.
+183. **A project report is a Word file of what changed, written from the project's own records with no tools.** The owner
+    asked (2026-12-17) for reports "like the one attached" (their MissionCommand_Changes document: in short, a table of
+    changes, a section per change with what changed / what you will notice / what was not changed, waiting on you, the
+    commits with files and lines) about each project, daily, weekly, monthly and on demand. lib/projectReports.ts
+    gathers the FACTS: the period's commits from GitHub's REST API with the owner's gh sign-in (`ghToken`; stats, file
+    names and message bodies for the first 60, Co-Authored-By stripped), the GitHub report's merged PRs, releases,
+    closed issues and status documents (their start, and their waiting lines), the session notes matched by repository
+    alias (rule 66), Work tasks done and waiting, and the project page. The writer is Claude Sonnet with every tool off
+    (`claudeNoTools`), the data fenced (rule 44: commit messages can hold instructions), answering one JSON object that
+    `parseWritten` cleans field by field; the appendices (commits, sessions, where the detail is kept) come from the
+    data, never from the model, and the prompt is given the exact commit count. Output redacted (`redactSecrets`).
+    The .docx is written by lib/docxWriter.ts: hand-made OOXML and a zip from node:zlib (no npm package, rule 126);
+    checked with the docx skill's validator and opened in Word. Saved to data/project-reports/<id>.docx/.md and
+    Project outputs <client>/Project reports/<project>/ (rule 60); NEVER the vault (private repository text, rule 44).
+    Periods (lib/projectReportRules.ts, pure, scripts/test-project-reports.mjs): daily = yesterday, weekly = last Monday
+    to Sunday, monthly = last month, custom = dates inclusive or the last N days (≤370). The schedule
+    (`projectReportsTick`, scheduler instance, every 5 min, throttled to 10) runs on ONE machine, the Work home (else
+    the master), after `hour` (7), each due period within 3 days of its end, only for projects active since the
+    period began, at most `perDay` (20), one per pass, never twice for a period unless it failed over 6 h ago, an hour's
+    rest after a limit, held by the fleet pause (rule 32). Settings: vault Cluster/project-reports.json (kinds, hour,
+    skip, perDay). A period with no work writes no document ("empty"). UI: Reports → Project reports
+    (components/ProjectReportsPanel.tsx); /api/project-reports (its doc comment feeds the Talos manual, so the Hub can
+    write one through a confirm card). Reports are kept on the machine that wrote them.
 
 
 

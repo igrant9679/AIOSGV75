@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "17 December 2026",
-  version: "5.2",
+  version: "5.3",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Project reports in Word (17 Dec)",
+    intro: "You asked for Daedalus to write reports like your MissionCommand change write-up about each project, daily, weekly, monthly and whenever you ask. Built and tested on the branch; it reaches your machines with the next release.",
+    items: [
+      { name: "A Word report of what changed in a project", date: "17 Dec", what: "Reports → **Project reports**: pick a project and **Yesterday**, **Last week**, **Last month** or your own dates, then **Write report**. A minute or two later you get a Word document in the same shape as yours: in short, a table of the changes, a section per change (what changed, what you will notice, what was not changed), what waits on you, and appendices with every commit (files, lines added and removed), the sessions and where the detail is kept. **Word** downloads it, **Read** shows it on the page, and a copy goes to Project outputs under the project's client, in a Project reports folder. Tried on CFResourcePlanner for 14–17 December: eight commits, with the same file and line counts as your document." },
+      { name: "Daily, weekly and monthly by schedule", date: "17 Dec", what: "Under **Schedule** you choose which of the three are made and after what hour (07:00 to start with), and untick any project to leave it out. One machine writes them, the Work home (Legion7), only for projects that had work in the period, at most 20 a day, and the fleet pause holds them. A period with nothing in it makes no document." },
+      { name: "Written from the records, with nothing it can act on", date: "17 Dec", what: "The facts come from the project's commits on GitHub, its session notes, its Work tasks and its status documents. Claude writes the plain-English part with every tool switched off and the data marked as data; the tables of commits and sessions are filled in from the records, not by the model. Reports stay on the machine that wrote them and in Project outputs, never in the vault, because they hold private repository text." },
+    ],
+  },
   {
     title: "Hermes's new Webapp replaces its old dashboard (17 Dec)",
     intro: "Your screenshot of the Control Room showed Hermes retiring its web dashboard in favour of the Webapp its gateway serves. Daedalus now makes that move on each machine by itself, with Hermes's own commands.",
@@ -675,6 +684,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "17 Dec 2026", change: "5.3: Project reports: a Word report of what changed in a project, on demand (yesterday, last week, last month or any dates) or by a daily, weekly and monthly schedule, saved in Project outputs (Reports → Project reports)." },
   { date: "17 Dec 2026", change: "5.2: Hermes's old dashboard is retired: Daedalus moves each machine to the Webapp Hermes's gateway serves, and the Control Room opens it in its own tab. How to reach it from your phone is under Waiting on you." },
   { date: "17 Dec 2026", change: "5.1: the morning brief stops repeating stale machine news: a retired machine is left out, a machine with no health report for a day says only that, another machine's view of who is offline no longer counts (the master's does), and a schedule the backup ran says it was as designed." },
   { date: "17 Dec 2026", change: "5.0: Work's job rules can send tasks to GLM (your Coding Plan) or Pi (Qwen 4 on the machine itself). A rule naming GLM had always been skipped, because Work never offered GLM as a place; both are used only through a rule, on machines where they are set up." },

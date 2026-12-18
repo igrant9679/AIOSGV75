@@ -101,6 +101,8 @@ export function startScheduler(): void {
   // rule 72: how long each Google AI Ultra Bot's sign-in has left here (Hermes's own CLI; every 3 h, hourly near the end)
   setTimeout(() => void import("./hermesSignIn").then((m) => m.hermesSignInTick()).catch(() => {}), 2 * 60_000);
   setInterval(() => void import("./hermesSignIn").then((m) => m.hermesSignInTick()).catch((e: Error) => console.error(`[mission-control] hermes sign-in: ${e.message}`)), 10 * 60_000);
+  // rule 183: scheduled project reports (daily / weekly / monthly), made by the Work home only (one per 10 min inside)
+  setInterval(() => void import("./projectReports").then((m) => m.projectReportsTick()).catch((e: Error) => console.error(`[mission-control] project reports: ${e.message}`)), 5 * 60_000);
   // rule 182: move Hermes from its retired dashboard to the gateway's Webapp (once; a failure again after 6 h)
   const webappPass = () => void import("./hermesWebapp").then((m) => m.hermesWebappTick()).catch((e: Error) => console.error(`[mission-control] hermes webapp: ${e.message}`));
   setTimeout(webappPass, 4 * 60_000);

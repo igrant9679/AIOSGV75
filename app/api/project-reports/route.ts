@@ -1,0 +1,60 @@
+import { listProjects, readSettings, recentReports, reportFile, saveSettings, startReport } from "@/lib/projectReports";
+import type { ReportSettings } from "@/lib/projectReportRules";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+/**
+ * Project reports (rule 183): a Word "What changed" report per project, like the owner's MissionCommand document.
+ * GET: the projects there is something to report on, the schedule settings and the reports this machine made
+ * (newest first). GET ?file=<id>&fmt=docx|md: one report's Word file or Markdown.
+ * POST {action:"run", project: <key or name>, kind: "daily"|"weekly"|"monthly"|"custom", from?: "YYYY-MM-DD",
+ * to?: "YYYY-MM-DD", days?: n}: write one now (daily = yesterday, weekly = last Monday to Sunday, monthly = last
+ * month, custom = from..to or the last n days); answers { id } at once, the report follows in a minute or two.
+ * POST {action:"settings", kinds?: {daily, weekly, monthly}, hour?: 0-23, skip?: [project keys], perDay?: n}:
+ * which reports the schedule makes (one machine makes them: the Work home).
+ */
+export async function GET(req: Request) {
+  const url = new URL(req.url);
+  const id = url.searchParams.get("file");
+  if (id) {
+    const fmt = url.searchParams.get("fmt") === "md" ? "md" : "docx";
+    const data = await reportFile(id, fmt);
+    if (!data) return Response.json({ error: "No such report here." }, { status: 404 });
+    const entry = recentReports(300).find((e) => e.id === id);
+    const name = (entry?.file ?? `${id}.docx`).replace(/\.docx$/, fmt === "md" ? ".md" : ".docx").replace(/[^\w .()-]+/g, " ");
+    return new Response(new Uint8Array(data), {
+      headers: {
+        "content-type": fmt === "md" ? "text/markdown; charset=utf-8" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ...(fmt === "docx" ? { "content-disposition": `attachment; filename="${name}"` } : {}),
+      },
+    });
+  }
+  const [projects] = await Promise.all([listProjects()]);
+  return Response.json({ projects, settings: readSettings(), recent: recentReports(40) });
+}
+
+export async function POST(req: Request) {
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  if (body.action === "run") {
+    const kind = String(body.kind ?? "weekly");
+    if (!["daily", "weekly", "monthly", "custom"].includes(kind)) return Response.json({ error: "kind must be daily, weekly, monthly or custom" }, { status: 400 });
+    const r = await startReport({
+      key: String(body.project ?? ""),
+      kind: kind as "custom",
+      from: typeof body.from === "string" ? body.from : undefined,
+      to: typeof body.to === "string" ? body.to : undefined,
+      days: typeof body.days === "number" ? body.days : undefined,
+    });
+    return Response.json(r, { status: r.id ? 200 : 400 });
+  }
+  if (body.action === "settings") {
+    const patch: Partial<ReportSettings> = {};
+    if (body.kinds && typeof body.kinds === "object") patch.kinds = body.kinds as ReportSettings["kinds"];
+    if (typeof body.hour === "number") patch.hour = body.hour;
+    if (Array.isArray(body.skip)) patch.skip = body.skip as string[];
+    if (typeof body.perDay === "number") patch.perDay = body.perDay;
+    return Response.json({ settings: await saveSettings(patch) });
+  }
+  return Response.json({ error: "unknown action" }, { status: 400 });
+}

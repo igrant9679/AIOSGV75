@@ -1,0 +1,429 @@
+import { spawnSync } from "child_process";
+import fs from "fs";
+import fsp from "fs/promises";
+import os from "os";
+import path from "path";
+import { vaultInfo } from "./vault";
+import { buildDocx, type Block } from "./docxWriter";
+import {
+  cleanSettings,
+  customPeriod,
+  duePeriods,
+  hasActivity,
+  lastPeriod,
+  parseWritten,
+  projectKey,
+  reportBlocks,
+  reportFileName,
+  reportMarkdown,
+  reportPrompt,
+  type CommitFact,
+  type Facts,
+  type Period,
+  type ReportSettings,
+  type SessionFact,
+} from "./projectReportRules";
+
+/**
+ * Project reports (rule 183; pure parts lib/projectReportRules.ts). The owner asked (2026-12-17) for reports "like
+ * the one attached" (their MissionCommand "What changed" document) about each project, daily, weekly, monthly and
+ * on demand. A report is written by Claude Sonnet with every tool off over facts gathered here, and saved as a
+ * Word file in Project outputs (<folder>/<client>/Project reports/<project>/), with a copy and the Markdown in
+ * data/project-reports/ on the machine that made it. Never in the vault: commit messages of private repositories
+ * stay out of it (rule 44).
+ *
+ * Facts: commits from GitHub with this machine's GitHub CLI sign-in (files and lines for up to 60), else the GitHub
+ * report's own list (7 days, said in the report); merged pull requests, releases and closed issues from the report;
+ * every machine's session notes for the project (rule 66); Work tasks finished and waiting on the owner; GitHub's
+ * waiting-on-you signals and status documents; the living project page (rule 67).
+ *
+ * Scheduled reports are made by ONE machine, the Work home (else the master), in the scheduler's instance, one per
+ * 10-minute tick, held by the fleet pause, capped per day, only for projects that had work in the period.
+ * Settings: vault Cluster/project-reports.json. On demand: POST /api/project-reports, on the machine asked.
+ */
+
+const DATA = path.join(process.cwd(), "data", "project-reports");
+const LOG = path.join(process.cwd(), "data", "project-reports.json");
+const settingsFile = () => path.join(vaultInfo().base, "Cluster", "project-reports.json");
+const TICK_MS = 10 * 60_000;
+const DAY = 86_400_000;
+
+export interface ReportEntry {
+  id: string;
+  key: string;
+  project: string;
+  kind: Period["kind"];
+  label: string;
+  periodKey: string;
+  at: number;
+  state: "running" | "done" | "failed" | "empty";
+  by: "schedule" | "you";
+  /** where the Word file was saved (Project outputs, relative to its folder), else only here */
+  where?: string;
+  file?: string;
+  commits?: number;
+  sessions?: number;
+  error?: string;
+}
+
+// ─── settings and the log ───
+
+export function readSettings(): ReportSettings {
+  try {
+    return cleanSettings(JSON.parse(fs.readFileSync(settingsFile(), "utf8")));
+  } catch {
+    return cleanSettings({});
+  }
+}
+export async function saveSettings(patch: Partial<ReportSettings>): Promise<ReportSettings> {
+  const next = cleanSettings({ ...readSettings(), ...patch, kinds: { ...readSettings().kinds, ...(patch.kinds ?? {}) } });
+  await fsp.mkdir(path.dirname(settingsFile()), { recursive: true });
+  await fsp.writeFile(settingsFile(), JSON.stringify(next, null, 2), "utf8");
+  return next;
+}
+
+function readLog(): ReportEntry[] {
+  try {
+    const j = JSON.parse(fs.readFileSync(LOG, "utf8"));
+    return Array.isArray(j) ? (j as ReportEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+let logChain: Promise<unknown> = Promise.resolve();
+function updateLog(fn: (l: ReportEntry[]) => ReportEntry[]): Promise<void> {
+  const run = logChain.then(async () => {
+    const next = fn(readLog()).slice(-300);
+    await fsp.mkdir(path.dirname(LOG), { recursive: true });
+    const tmp = `${LOG}.${process.pid}.tmp`;
+    await fsp.writeFile(tmp, JSON.stringify(next, null, 1), "utf8");
+    await fsp.rename(tmp, LOG);
+  });
+  logChain = run.catch(() => {});
+  return run;
+}
+export function recentReports(limit = 40): ReportEntry[] {
+  return readLog().slice(-limit).reverse();
+}
+/** A report's Markdown or Word file, by id (ids are made here: letters, digits and dashes). */
+export async function reportFile(id: string, ext: "md" | "docx"): Promise<Buffer | null> {
+  if (!/^[a-z0-9-]{6,80}$/.test(id)) return null;
+  return fsp.readFile(path.join(DATA, `${id}.${ext}`)).catch(() => null);
+}
+
+// ─── projects ───
+
+export interface ProjectInfo {
+  key: string;
+  name: string;
+  /** the name its sessions use, when it differs from the repository's */
+  alias?: string;
+  repo?: string;
+  client?: string;
+  lastActive?: number;
+  sessions90: number;
+}
+
+async function noteRows() {
+  const { readAllIndexes } = await import("./sessionIndex");
+  const { dedupeRows } = await import("./sessionReportRules");
+  return dedupeRows((await readAllIndexes()).flatMap((m) => Object.values(m.rows).map((r) => ({ machine: m.label, r }))));
+}
+const base = (folder?: string) => (folder ? path.basename(folder.replace(/[\\/]+$/, "")) : "");
+
+/** Not a project: a tool's own hidden folder (claude-mem's observer sessions), or the vault itself. */
+function notAProject(folder?: string): boolean {
+  if (!folder) return false;
+  if (/[\\/]\.[^\\/]+[\\/]/.test(folder + "/")) return true;
+  const v = path.resolve(vaultInfo().root).toLowerCase();
+  const f = folder.toLowerCase();
+  return f === v || f.startsWith(v + path.sep) || /[\\/]ai mission control[\\/]/i.test(folder);
+}
+
+/**
+ * A folder's GitHub repository, read from its own git remote where the folder is on this machine; then every
+ * machine's folder of the same name counts as that repository ("mission-control" is igrant9679/AIOSGV75).
+ */
+function folderRepos(folders: string[]): Map<string, string> {
+  const out = new Map<string, string>();
+  let asked = 0;
+  for (const folder of folders) {
+    const k = projectKey(base(folder));
+    if (!k || out.has(k) || asked >= 80 || !fs.existsSync(path.join(folder, ".git"))) continue;
+    asked++;
+    const r = spawnSync("git", ["-C", folder, "remote", "get-url", "origin"], { encoding: "utf8", windowsHide: true, timeout: 5_000 });
+    const m = String(r.stdout ?? "").trim().match(/github\.com[:/]([\w.-]+)\/([\w.-]+?)(?:\.git)?$/i);
+    if (m) out.set(k, `${m[1]}/${m[2]}`);
+  }
+  return out;
+}
+
+let aliasCache: { at: number; map: Map<string, string> } | null = null;
+async function repoAliases(rows: { r: { folder?: string } }[]): Promise<Map<string, string>> {
+  if (aliasCache && Date.now() - aliasCache.at < 30 * 60_000) return aliasCache.map;
+  const folders = [...new Set(rows.map((x) => x.r.folder).filter((f): f is string => !!f && !notAProject(f)))];
+  aliasCache = { at: Date.now(), map: folderRepos(folders) };
+  return aliasCache.map;
+}
+
+/** The keys a session row answers to: its project, its folder's name, and that folder's repository. */
+function rowKeys(r: { project: string; folder?: string }, aliases?: Map<string, string>): string[] {
+  const k = [projectKey(r.project), projectKey(base(r.folder))].filter(Boolean);
+  const repo = aliases?.get(projectKey(base(r.folder)));
+  if (repo) k.unshift(projectKey(repo.split("/")[1]));
+  return k;
+}
+
+/** Every project there is something to report on: the GitHub report's repositories and the session notes' projects. */
+export async function listProjects(now = Date.now()): Promise<ProjectInfo[]> {
+  const by = new Map<string, ProjectInfo>();
+  const { readGithubReport } = await import("./githubReport");
+  const rep = await readGithubReport().catch(() => null);
+  for (const r of rep?.repos ?? []) {
+    if (r.archived || r.fork) continue;
+    const key = projectKey(r.name);
+    if (!key) continue;
+    by.set(key, { key, name: r.name, repo: r.id, lastActive: r.pushedAt ? Date.parse(r.pushedAt) : undefined, sessions90: 0 });
+  }
+  const rows = await noteRows().catch(() => []);
+  const aliases = await repoAliases(rows);
+  for (const { r } of rows) {
+    if (r.updatedAt < now - 90 * DAY || r.userTurns < 1 || notAProject(r.folder)) continue;
+    const name = r.project?.trim();
+    if (!name || /^(unsorted|scratch|temp|tmp|home|desktop|downloads)$/i.test(name) || /^\d+$/.test(name)) continue;
+    const key = rowKeys(r, aliases).find((k) => by.has(k)) ?? projectKey(name);
+    if (!key) continue;
+    const p = by.get(key) ?? { key, name, sessions90: 0 };
+    // a repository's sessions name it as the owner knows it ("Mission Control" for AIOSGV75)
+    if (p.repo && p.name === p.repo.split("/")[1] && projectKey(name) !== key && !p.alias) p.alias = name;
+    p.sessions90++;
+    p.lastActive = Math.max(p.lastActive ?? 0, r.updatedAt);
+    by.set(key, p);
+  }
+  const { readAreas } = await import("./levelup");
+  const { areaOfRepo } = await import("./levelupRules");
+  const { clientInText } = await import("./outputsRules");
+  const map = readAreas().repos;
+  for (const p of by.values()) p.client = (p.repo ? areaOfRepo(p.repo, map) : null) ?? clientInText(p.name) ?? undefined;
+  return [...by.values()].filter((p) => p.repo || p.sessions90 > 0).sort((a, b) => (b.lastActive ?? 0) - (a.lastActive ?? 0));
+}
+
+// ─── facts ───
+
+interface GhCommit { sha: string; commit: { message: string; author?: { name?: string; date?: string }; committer?: { date?: string } } }
+interface GhCommitFull { stats?: { additions?: number; deletions?: number }; files?: { filename?: string }[]; commit?: { message?: string } }
+
+async function commitsFromGithub(repo: string, account: string | undefined, p: Period): Promise<{ list: CommitFact[]; note?: string } | null> {
+  const { ghToken, rest } = await import("./github");
+  const token = account ? ghToken(account) : null;
+  if (!token) return null;
+  const list: CommitFact[] = [];
+  const since = new Date(p.from).toISOString();
+  const until = new Date(p.to).toISOString();
+  for (let page = 1; page <= 5; page++) {
+    const got = await rest<GhCommit[]>(`/repos/${repo}/commits?since=${since}&until=${until}&per_page=100&page=${page}`, token).catch(() => null);
+    if (!got) return list.length ? { list, note: "GitHub stopped answering part-way, so the list may be incomplete." } : null;
+    for (const c of got) list.push({ sha: c.sha, date: Date.parse(c.commit.committer?.date ?? c.commit.author?.date ?? "") || p.from, title: c.commit.message.split("\n")[0], author: c.commit.author?.name });
+    if (got.length < 100) break;
+  }
+  // files and lines for the first 60 (one call each)
+  for (const c of list.slice(0, 60)) {
+    const full = await rest<GhCommitFull>(`/repos/${repo}/commits/${c.sha}`, token).catch(() => null);
+    if (!full) continue;
+    c.files = Array.isArray(full.files) ? full.files.length : undefined;
+    c.fileNames = Array.isArray(full.files) ? full.files.map((x) => String(x.filename ?? "")).filter(Boolean).slice(0, 15) : undefined;
+    const msg = String(full.commit?.message ?? "");
+    const body = msg.split("\n").slice(1).join("\n").replace(/^\s*Co-Authored-By:.*$/gim, "").trim();
+    if (body) c.body = body.slice(0, 1500);
+    c.added = full.stats?.additions;
+    c.removed = full.stats?.deletions;
+  }
+  return { list, note: list.length > 60 ? `Files and lines are shown for the first 60.` : undefined };
+}
+
+async function workTasks(): Promise<{ repo: string; title: string; status: string; owner: boolean; assignee?: { kind: string }; updatedAt: number; history?: { at: number; what: string }[] }[]> {
+  const { isWorkHome, readWorkHome } = await import("./workHome");
+  if (!readWorkHome() || isWorkHome()) {
+    const { readTasks } = await import("./repoTasks");
+    return (await readTasks().catch(() => [])) as never;
+  }
+  // another machine is the Work home: ask this machine's own /api/work, which forwards there (rule 48)
+  const port = process.env.PORT || "3000";
+  const j = await fetch(`http://127.0.0.1:${port}/api/work`, { signal: AbortSignal.timeout(20_000) })
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null);
+  return Array.isArray(j?.tasks) ? j.tasks : [];
+}
+
+export async function gatherFacts(project: ProjectInfo, period: Period): Promise<Facts> {
+  const inP = (t?: number | string) => {
+    const n = typeof t === "string" ? Date.parse(t) : t;
+    return typeof n === "number" && Number.isFinite(n) && n >= period.from && n < period.to;
+  };
+  const f: Facts = { project: project.alias ?? project.name, repo: project.repo, period, commits: [], sessions: [], merged: [], releases: [], issuesClosed: [], waiting: [], workDone: [], docs: [] };
+  const { readGithubReport } = await import("./githubReport");
+  const rep = await readGithubReport().catch(() => null);
+  const r = project.repo ? rep?.repos.find((x) => x.id === project.repo) : undefined;
+  if (r) {
+    f.about = r.summary?.about ?? r.description ?? r.readme?.slice(0, 600);
+    f.merged = r.prs.merged.filter((x) => inP(x.at)).map((x) => ({ title: x.title, at: Date.parse(x.at) }));
+    f.releases = r.releases.filter((x) => inP(x.at)).map((x) => ({ name: x.name || x.tag, at: Date.parse(x.at) }));
+    f.issuesClosed = r.issues.closed.filter((x) => inP(x.at)).map((x) => x.title);
+    f.waiting = [...r.waiting.map((w) => ({ item: w.title, why: w.detail })), ...r.docs.flatMap((d) => d.waiting.filter((x) => x.direct).map((x) => ({ item: x.text, why: `${d.path}, ${x.section}` })))];
+    f.docs = r.docs.map((d) => d.path).slice(0, 8);
+    f.docExcerpts = r.docs.filter((d) => d.excerpt).map((d) => ({ path: d.path, text: d.excerpt })).slice(0, 4);
+    // every "waiting on you" line the status documents hold, not only those addressed to the owner directly
+    for (const d of r.docs) for (const x of d.waiting.filter((w) => !w.direct)) f.waiting.push({ item: x.text, why: `${d.path}, ${x.section}` });
+  }
+  if (project.repo) {
+    const gh = await commitsFromGithub(project.repo, r?.account, period).catch(() => null);
+    if (gh) {
+      f.commits = gh.list;
+      f.commitsNote = gh.note;
+    } else if (r) {
+      f.commits = r.commits.items.filter((c) => inP(c.date)).map((c) => ({ sha: c.sha, date: Date.parse(c.date), title: c.message.split("\n")[0], author: c.author }));
+      const reportFrom = Date.parse(rep!.since);
+      f.commitsNote =
+        period.from < reportFrom
+          ? `This machine has no GitHub sign-in for ${r.account}, so the commits come from the GitHub report, which covers only since ${new Date(reportFrom).toDateString().slice(4)}: earlier commits in the period are missing, and files and lines aren't shown.`
+          : "Files and lines aren't shown: this machine has no GitHub sign-in for that account.";
+    }
+  }
+  const rows = await noteRows().catch(() => []);
+  const aliases = await repoAliases(rows);
+  for (const { machine, r: row } of rows) {
+    if (notAProject(row.folder) || !rowKeys(row, aliases).includes(project.key)) continue;
+    if (!inP(row.updatedAt) && !inP(row.startedAt)) continue;
+    if (row.userTurns < 1) continue;
+    const n = row.note;
+    const s: SessionFact = { date: row.updatedAt, machine, title: row.title || row.firstPrompt || "(untitled)", summary: n?.summary, done: n?.done, open: n?.open, outcome: n?.outcome, commits: n?.commits, files: n?.files?.slice(0, 12) };
+    f.sessions.push(s);
+  }
+  f.sessions.sort((a, b) => a.date - b.date);
+  if (project.repo) {
+    const tasks = await workTasks();
+    for (const t of tasks) {
+      if (t.repo !== project.repo) continue;
+      if (t.status === "done" && (t.history ?? []).some((h) => inP(h.at) && /done|accepted/i.test(h.what))) f.workDone.push(t.title);
+      else if ((t.status === "todo" || t.status === "inbox" || t.status === "review") && (t.owner || t.assignee?.kind === "me")) f.waiting.push({ item: t.title, why: t.status === "review" ? "finished by the fleet, waiting for your review in Work" : "assigned to you in Work" });
+    }
+  }
+  const { readProjectPage } = await import("./projectPages");
+  f.page = (await readProjectPage(project.alias ?? project.name).catch(() => null)) ?? (project.alias ? (await readProjectPage(project.name).catch(() => null)) ?? undefined : undefined);
+  return f;
+}
+
+// ─── writing and saving ───
+
+const newId = (key: string) => `${key.slice(0, 40)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
+/** Where the Word file goes: <outputs>/<client or project>/Project reports/<project>/, the owner's own folder name kept. */
+async function saveToOutputs(project: ProjectInfo, fileName: string, data: Buffer): Promise<string | null> {
+  const { readOutputs, outputsFolderHere } = await import("./outputs");
+  const cfg = readOutputs();
+  const root = outputsFolderHere(cfg);
+  if (!cfg?.enabled || !root || !fs.existsSync(root)) return null;
+  const k = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const safe = (s: string) => s.replace(/[\\/:*?"<>|#%~&{}\u0000-\u001f]+/g, " ").trim().slice(0, 80) || "Project";
+  const shown = project.alias ?? project.name;
+  const wanted = safe(project.client ?? shown);
+  const group = fs.readdirSync(root, { withFileTypes: true }).find((d) => d.isDirectory() && k(d.name) === k(wanted))?.name ?? wanted;
+  const dir = path.join(root, group, "Project reports", safe(shown));
+  if (!path.resolve(dir).startsWith(path.resolve(root) + path.sep)) return null;
+  await fsp.mkdir(dir, { recursive: true });
+  let target = path.join(dir, fileName);
+  for (let i = 2; fs.existsSync(target) && i < 50; i++) target = path.join(dir, fileName.replace(/\.docx$/, ` (${i}).docx`));
+  await fsp.writeFile(target, data);
+  return path.relative(root, target);
+}
+
+/** Make one report now. Resolves when it is written (a minute or two). */
+export async function makeReport(project: ProjectInfo, period: Period, by: ReportEntry["by"], id = newId(project.key)): Promise<ReportEntry> {
+  const shown = project.alias ?? project.name;
+  const entry: ReportEntry = { id, key: project.key, project: shown, kind: period.kind, label: period.label, periodKey: period.key, at: Date.now(), state: "running", by };
+  await updateLog((l) => [...l.filter((x) => x.id !== id), entry]);
+  const finish = async (patch: Partial<ReportEntry>) => {
+    Object.assign(entry, patch);
+    await updateLog((l) => l.map((x) => (x.id === id ? entry : x)));
+    return entry;
+  };
+  try {
+    const facts = await gatherFacts(project, period);
+    if (!hasActivity(facts)) return finish({ state: "empty", error: "No commits, sessions or finished work in this period." });
+    const { claudeNoTools } = await import("./githubReport");
+    const { redactSecrets } = await import("./sessionDigest");
+    const redact = (t: string): string => redactSecrets(String(t ?? ""));
+    const r = await claudeNoTools(reportPrompt(facts), "sonnet");
+    const written = r.error ? null : parseWritten(r.text);
+    if (!written) return finish({ state: "failed", error: r.error ? r.error.slice(0, 300) : "The writer's answer wasn't in the expected shape." });
+    const { productName } = await import("./netSettings").catch(() => ({ productName: () => "Daedalus" }));
+    const blocks = reportBlocks(facts, written, { preparedAt: Date.now(), product: productName() });
+    const clean: Block[] = blocks.map((b): Block => (b.t === "table" ? { ...b, head: b.head.map(redact), rows: b.rows.map((row) => row.map(redact)) } : { ...b, text: redact(b.text) }));
+    const name = reportFileName(shown, period);
+    const docx = buildDocx(clean, { title: `${shown}: what changed, ${period.label}`, footer: `${shown} · ${period.label}` });
+    await fsp.mkdir(DATA, { recursive: true });
+    await fsp.writeFile(path.join(DATA, `${id}.docx`), docx);
+    await fsp.writeFile(path.join(DATA, `${id}.md`), reportMarkdown(clean), "utf8");
+    const where = await saveToOutputs(project, name, docx).catch(() => null);
+    return finish({ state: "done", file: name, where: where ?? undefined, commits: facts.commits.length, sessions: facts.sessions.length });
+  } catch (e) {
+    return finish({ state: "failed", error: (e as Error).message.slice(0, 300) });
+  }
+}
+
+/** On demand (the Reports page, the Hub, Talos): starts in the background and returns the entry's id. */
+export async function startReport(o: { key: string; kind: Period["kind"]; from?: string; to?: string; days?: number }): Promise<{ id?: string; error?: string }> {
+  const project = (await listProjects()).find((p) => p.key === projectKey(o.key));
+  if (!project) return { error: "No such project." };
+  const now = Date.now();
+  const period = o.kind === "custom" ? customPeriod({ from: o.from, to: o.to, days: o.days }, now) : o.kind === "daily" || o.kind === "weekly" || o.kind === "monthly" ? lastPeriod(o.kind, now) : null;
+  if (!period) return { error: "That period isn't valid." };
+  const id = newId(project.key);
+  void makeReport(project, period, "you", id);
+  return { id };
+}
+
+// ─── the schedule ───
+
+const G = globalThis as { __mcProjReportAt?: number; __mcProjReportBusy?: boolean };
+
+async function amReporter(): Promise<boolean> {
+  const { readWorkHome, isWorkHome } = await import("./workHome");
+  if (readWorkHome()) return isWorkHome();
+  const { isMasterNow } = await import("./cluster");
+  return isMasterNow().catch(() => false);
+}
+
+/** The scheduler's pass: at most one scheduled report per 10 minutes, on the reporting machine only. */
+export async function projectReportsTick(now = Date.now()): Promise<void> {
+  if (G.__mcProjReportBusy || now - (G.__mcProjReportAt ?? 0) < TICK_MS) return;
+  G.__mcProjReportAt = now;
+  const { isPaused } = await import("./fleetPause");
+  if (isPaused() || !(await amReporter())) return;
+  const s = readSettings();
+  const due = duePeriods(s, now);
+  if (!due.length) return;
+  const log = readLog();
+  const todayStart = new Date(now).setHours(0, 0, 0, 0);
+  if (log.filter((x) => x.by === "schedule" && x.at >= todayStart && x.state !== "empty").length >= s.perDay) return;
+  const projects = (await listProjects(now)).filter((p) => !s.skip.includes(p.key));
+  for (const period of due) {
+    for (const p of projects) {
+      if ((p.lastActive ?? 0) < period.from) continue; // nothing since the period began
+      const prev = log.find((x) => x.key === p.key && x.periodKey === period.key && x.by === "schedule");
+      if (prev && (prev.state !== "failed" || now - prev.at < 6 * 60 * 60_000)) continue;
+      G.__mcProjReportBusy = true;
+      try {
+        const e = await makeReport(p, period, "schedule");
+        if (e.state === "failed" && /limit|rate/i.test(e.error ?? "")) G.__mcProjReportAt = now + 60 * 60_000; // Claude at its limit: an hour's rest
+      } finally {
+        G.__mcProjReportBusy = false;
+      }
+      return; // one per tick
+    }
+  }
+}
+
+export function reporterHost(): string {
+  return os.hostname();
+}
