@@ -76,6 +76,8 @@ export interface MachineSetup {
   ramGb?: number;
   /** rule 130: light mode is on here (lib/lightMode.ts) */
   light?: boolean;
+  /** rule 188: the background level and night window (older machines send only `light`) */
+  background?: { level: "full" | "gentle" | "light"; from: number; to: number; quietCpu: number };
   /** rule 135: can it turn speech into text here (faster-whisper with a downloaded model), and if not, why */
   voice?: { ok: boolean; model?: string; why?: string };
   plugins: SetupPlugin[];
@@ -263,6 +265,8 @@ export async function collectSetup(forceClis = false): Promise<MachineSetup> {
       return { warmModel: x.warm, modelUnloads: x.unloads.slice(-5) };
     }).catch(() => ({}))),
     light: await import("./lightMode").then((m) => m.lightMode()).catch(() => false),
+    // rule 188: the level and night window; its presence is the capability (rule 25): older machines know only `light`
+    background: await import("./lightMode").then((m) => m.backgroundSettings()).catch(() => undefined),
     voice: await import("./voice").then((m) => m.voiceCapability()).then((c) => ({ ok: c.ok, ...(c.model ? { model: c.model } : {}), ...(c.why ? { why: c.why } : {}) })).catch(() => undefined),
     plugins,
     hooks: Object.fromEntries(Object.entries(settings?.hooks ?? {}).map(([k, v]) => [k, Array.isArray(v) ? v.length : 0])),
@@ -356,8 +360,8 @@ export async function allSetups(): Promise<MachineSetup[]> {
 // ─── changes (this machine only; another machine's request arrives as a job, lib/sessionActions.ts) ───
 
 /** "skill-install" carries a packed skill with it (lib/skillCopy.ts); the others name what to switch. */
-export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update" | "hermes-bot-new" | "hermes-bot-model" | "winsec-allow" | "winsec-sac-off" | "project-new" | "project-remove" | "project-restore" | "project-purge" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "voice-setup" | "llamacpp-install" | "llamacpp-model" | "llamacpp-on" | "llamacpp-off" | "llamacpp-test" | "llamacpp-hermes" | "pi-install" | "hermes-glm";
-export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update", "hermes-bot-new", "hermes-bot-model", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "model-warm", "light-on", "light-off", "voice-setup", "llamacpp-install", "llamacpp-model", "llamacpp-on", "llamacpp-off", "llamacpp-test", "llamacpp-hermes", "pi-install", "hermes-glm"];
+export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update" | "hermes-bot-new" | "hermes-bot-model" | "winsec-allow" | "winsec-sac-off" | "project-new" | "project-remove" | "project-restore" | "project-purge" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "gentle-on" | "voice-setup" | "llamacpp-install" | "llamacpp-model" | "llamacpp-on" | "llamacpp-off" | "llamacpp-test" | "llamacpp-hermes" | "pi-install" | "hermes-glm";
+export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update", "hermes-bot-new", "hermes-bot-model", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "model-warm", "light-on", "light-off", "gentle-on", "voice-setup", "llamacpp-install", "llamacpp-model", "llamacpp-on", "llamacpp-off", "llamacpp-test", "llamacpp-hermes", "pi-install", "hermes-glm"];
 /** Setup changes that can take minutes (they wait for a CLI, or for someone to answer Windows' prompt there). */
 export const SLOW_SETUP_ACTIONS: SetupAction[] = ["hermes-update", "hermes-bot-new", "hermes-bot-model", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "voice-setup", "llamacpp-install", "llamacpp-model", "llamacpp-on", "llamacpp-test", "llamacpp-hermes", "pi-install", "hermes-glm"];
 /** The project actions: done by their job in lib/sessionActions.ts with lib/projectFolders.ts, never by applySetupAction. */
@@ -384,14 +388,21 @@ export async function applySetupAction(action: SetupAction, target: string): Pro
     void publishSetup(true).catch(() => {});
     return reply;
   }
-  if (action === "light-on" || action === "light-off") {
-    // rule 130: this machine's optional background work off (or back on); nothing else changes
-    if (target !== "daedalus") throw new Error("bad setup change");
+  if (action === "light-on" || action === "light-off" || action === "gentle-on") {
+    // rules 130, 188: this machine's optional background work off, at night / when quiet, or back to full
     const l = await import("./lightMode");
-    const on = action === "light-on";
-    l.setLightMode(on);
+    const r = await import("./backgroundRules");
+    if (action === "gentle-on") {
+      const g = r.parseGentleTarget(target);
+      if (!g) throw new Error("bad setup change");
+      const s = l.setBackground("gentle", { from: g.from, to: g.to, quietCpu: g.quietCpu });
+      void publishSetup(true).catch(() => {});
+      return r.bgReply(s);
+    }
+    if (target !== "daedalus") throw new Error("bad setup change");
+    const s = l.setBackground(action === "light-on" ? "light" : "full");
     void publishSetup(true).catch(() => {});
-    return on ? l.LIGHT_ON_TEXT : l.LIGHT_OFF_TEXT;
+    return r.bgReply(s);
   }
   if (action === "voice-setup") {
     // rule 135: faster-whisper and its small English model, on this machine, by Python's own installer

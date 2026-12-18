@@ -336,7 +336,7 @@ export function shareNow(): Promise<ShareResult> {
 export async function maybeShare(): Promise<void> {
   const last = await readShareState();
   // rule 130: a machine in light mode shares every 10 minutes instead of 5
-  const every = (await import("./lightMode").then((m) => m.lightMode()).catch(() => false)) ? 2 * PUBLISH_EVERY_MS : PUBLISH_EVERY_MS;
+  const every = (await import("./lightMode").then((m) => m.backgroundSlow()).catch(() => false)) ? 2 * PUBLISH_EVERY_MS : PUBLISH_EVERY_MS;
   if (last && last.summaries !== "skipped" && Date.now() - last.at < every) return;
   if (last && last.summaries === "skipped" && Date.now() - last.at < 60_000) return; // index still filling: retry each minute
   await shareNow();

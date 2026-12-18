@@ -3104,6 +3104,22 @@ pm: it works in Claude Code's
     schedule, last post and Never mention stay; its write-up / help sources stay while their repository is listed.
     **Remove this stream** (confirmed) drops the definition only: its runs stay in the register. Tests: 18.
 
+188. **Background work has three levels per machine: Full, Gentle (night window, or a quiet processor) and Light (off).**
+    The owner (2026-12-18), after Idris-2 at 98% processor missed an update: "a less disruptive setting … beside OFF",
+    work "scheduled for the middle of the night or CPU throttling". lib/backgroundRules.ts (pure, scripts/test-background.mjs):
+    data/light-mode.json gains `level`, `from` / `to` (local whole hours, may wrap midnight; default 1-6) and `quietCpu`
+    (default 40, 10-90); rule 130's `{on: true}` still reads as Light. `backgroundWaits()` (lib/lightMode.ts) gates the
+    optional heavy duties (`notesTick`, `transcriptIndexTick`, `autoImportTick`, `semanticTick`'s building): Light =
+    always wait; Gentle = run inside the window, outside it only when this machine's own last load sample (at most 5
+    minutes old; unknown is not quiet) is under `quietCpu`; Full = never wait. `backgroundSlow()` gives the slower load
+    sampling and sharing pace (Light always, Gentle outside the window). What stays LIGHT-only: no meaning-search index
+    here (`localSemanticHits`, the summary's `semantic` 0) and no voice; a Gentle machine still answers searches. Setup
+    action "gentle-on" with target `night-HH-HH-CC` (`gentleTarget` / `parseGentleTarget`, rule 33's name pattern;
+    "daedalus" = the defaults), "light-on" / "light-off" (= Full) as before. The setup summary's `background` is the
+    capability (rule 25): Fleet → Setup shows the three-level control (`BgControl`) only for a machine that sends it,
+    else rule 130's button. NOT done on purpose: lowering the server's priority (rule 121: below normal made a busy
+    machine answer too slowly, the very failure that started this). A new optional heavy duty should check
+    `backgroundWaits()`.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

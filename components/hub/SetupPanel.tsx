@@ -42,6 +42,8 @@ interface Machine {
   modelUnloads?: { model: string; gb: number; pressure: number; at: number }[];
   /** rule 130: light mode; missing = an older version that doesn't have it */
   light?: boolean;
+  /** rule 188: background level and night window (absent on older versions) */
+  background?: { level: "full" | "gentle" | "light"; from: number; to: number; quietCpu: number };
   voice?: { ok: boolean; model?: string; why?: string };
   plugins: SetupPlugin[];
   hooks: Record<string, number>;
@@ -68,10 +70,50 @@ interface SetupView {
 }
 
 type Pending =
-  | { kind: "change"; host: string; label: string; change: "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "voice-setup" | "llamacpp-install" | "llamacpp-model" | "llamacpp-on" | "llamacpp-off" | "llamacpp-test" | "llamacpp-hermes" | "pi-install" | "hermes-glm"; target: string; what: string; warm?: string | null }
+  | { kind: "change"; host: string; label: string; change: "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "gentle-on" | "voice-setup" | "llamacpp-install" | "llamacpp-model" | "llamacpp-on" | "llamacpp-off" | "llamacpp-test" | "llamacpp-hermes" | "pi-install" | "hermes-glm"; target: string; what: string; warm?: string | null }
   | { kind: "copy"; from: string; fromLabel: string; to: string; label: string; name: string; replace: boolean; what: string };
 
 const short = (id: string) => id.split("@")[0];
+
+const HOURS = Array.from({ length: 24 }, (_, h) => h);
+const hourText = (h: number) => `${h === 0 ? 12 : h > 12 ? h - 12 : h} ${h < 12 ? "AM" : "PM"}`;
+
+/** Rule 188: how much optional background work a machine does, and when. Applying it asks first, like every setup change. */
+function BgControl({ m, disabled, title, ask }: { m: Machine; disabled: boolean; title?: string; ask: (m: Machine, change: "light-on" | "light-off" | "gentle-on", target: string, what: string) => void }) {
+  const b = m.background!;
+  const [level, setLevel] = useState(b.level);
+  const [from, setFrom] = useState(b.from);
+  const [to, setTo] = useState(b.to);
+  const [quiet, setQuiet] = useState(b.quietCpu);
+  const changed = level !== b.level || (level === "gentle" && (from !== b.from || to !== b.to || quiet !== b.quietCpu));
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const apply = () => {
+    if (level === "gentle") ask(m, "gentle-on", `night-${pad(from)}-${pad(to)}-${pad(quiet)}`, `Background work: Gentle (${hourText(from)} to ${hourText(to)}, or under ${quiet}% processor)`);
+    else ask(m, level === "light" ? "light-on" : "light-off", "daedalus", level === "light" ? "Background work: Light (optional work off)" : "Background work: Full");
+  };
+  const sel = "rounded-md border border-line bg-transparent px-1 py-0.5 font-mono text-[10px] text-ink-dim disabled:opacity-40";
+  const now = b.level === "gentle" ? `Gentle, ${hourText(b.from)}\u2013${hourText(b.to)}` : b.level === "light" ? "Light" : "Full";
+  return (
+    <span className="flex flex-wrap items-center gap-1 font-mono text-[10px] text-ink-dim" title={title ?? "Daedalus's optional background work here (session notes, transcript index, web-chat import, meaning-search building). Gentle runs it at night, and in the day only while the processor is quiet."}>
+      <span style={b.level !== "full" ? { color: ACCENTS.amber.base } : undefined}>Background: {now}</span>
+      <select className={sel} disabled={disabled} value={level} onChange={(e) => setLevel(e.target.value as typeof level)}>
+        <option value="full">Full</option>
+        <option value="gentle">Gentle</option>
+        <option value="light">Light (off)</option>
+      </select>
+      {level === "gentle" && (
+        <>
+          <select className={sel} disabled={disabled} value={from} onChange={(e) => setFrom(Number(e.target.value))}>{HOURS.map((h) => <option key={h} value={h}>{hourText(h)}</option>)}</select>
+          <span>to</span>
+          <select className={sel} disabled={disabled} value={to} onChange={(e) => setTo(Number(e.target.value))}>{HOURS.filter((h) => h !== from).map((h) => <option key={h} value={h}>{hourText(h)}</option>)}</select>
+          <span>or under</span>
+          <select className={sel} disabled={disabled} value={quiet} onChange={(e) => setQuiet(Number(e.target.value))}>{[20, 30, 40, 50, 60].map((q) => <option key={q} value={q}>{q}%</option>)}</select>
+        </>
+      )}
+      {changed && <button type="button" disabled={disabled} onClick={apply} className="rounded-md border px-1.5 py-0.5 disabled:opacity-40" style={{ borderColor: ACCENTS.amber.border, color: ACCENTS.amber.base }}>Apply</button>}
+    </span>
+  );
+}
 const fileName = (f: string) => f.split(/[\\/]/).pop() || f;
 const SAC_TEXT: Record<string, string> = { "0": "off", "1": "on", "2": "evaluating" };
 const HINTS: Record<string, string> = {
@@ -204,7 +246,9 @@ export default function SetupPanel() {
                   : pending.kind === "change" && pending.change === "light-on"
                     ? "Session notes, the transcript index, web-chat import and building the meaning-search index stop on that machine, load is checked every 2 minutes instead of every minute, and its sessions are shared every 10 minutes instead of 5. Updates, replies, jobs, Health and backups carry on as before. Its sessions get no new notes until it is switched off again; searches there use another machine's meaning index."
                   : pending.kind === "change" && pending.change === "light-off"
-                    ? "Session notes, the transcript index, web-chat import and meaning search start again there; notes catch up on the sessions they missed, a few at a time."
+                    ? "Session notes, the transcript index, web-chat import and meaning search start again there, whenever there is work; notes catch up on the sessions they missed, a few at a time."
+                  : pending.kind === "change" && pending.change === "gentle-on"
+                    ? "Session notes, the transcript index, web-chat import and building the meaning-search index run there in the night window, and during the day only while its processor is quiet. Outside the window load is checked every 2 minutes and sessions are shared every 10. Replies, jobs, updates, Health and backups never wait, and Daedalus itself keeps normal priority so it still answers quickly."
                   : pending.kind === "change" && pending.change === "voice-setup"
                     ? "Python's own installer adds faster-whisper there, then the small English speech model (about 0.5 GB) is downloaded once. Afterwards the microphone on any page turns speech into text on that machine, never through a speech service; your other machines send it their recordings."
                   : pending.kind === "change" && pending.change === "llamacpp-install"
@@ -317,7 +361,10 @@ export default function SetupPanel() {
                     </button>
                   );
                 })()}
-                {typeof m.light === "boolean" && (
+                {m.background ? (
+                  // rule 188: full / gentle (night window, or a quiet processor) / light
+                  <BgControl m={m} disabled={!canChange || busy} title={canChange ? undefined : lockTitle} ask={ask} />
+                ) : typeof m.light === "boolean" && (
                   // rule 130: a small machine's optional background work off; shown only where that version has it
                   <button
                     type="button"

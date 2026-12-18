@@ -1,20 +1,17 @@
 /**
- * Light mode (rule 130): a per-machine switch for small PCs (Idris-2 16 GB, Sabine-1 6 GB) that turns off
- * Daedalus's optional background work on THAT machine and samples load less often. Fleet → Setup sets it as a
- * setup job ("light-on" / "light-off"), so it travels, needs edit access from another machine and is logged.
- *
- * Off on a light machine: session notes (and, if it is master, notes of off machines), the transcript word index,
- * the web-chat import, building the meaning-search index. Slower: load sample every 2 minutes, session sharing
- * every 10. Untouched: heartbeats, updates, replies, jobs, Health, backups, schedules if it is master.
+ * Light mode (rule 130) and Gentle (rule 188): how much optional background work THIS machine does, and when.
+ * Fleet → Setup sets it as a setup job ("light-on" / "gentle-on" / "light-off"), so it travels, needs edit access from
+ * another machine and is logged. The levels and their rules: lib/backgroundRules.ts (pure, tested).
  *
  * data/light-mode.json is read fresh each time (rule 1: route handlers and the scheduler are separate instances).
  */
 import fs from "node:fs";
 import path from "node:path";
+import { bgReply, cleanBg, heavyAllowed, slowNow, type BgLevel, type BgSettings } from "./backgroundRules";
 
 const FILE = () => path.join(process.cwd(), "data", "light-mode.json");
 
-export interface LightMode {
+export interface LightMode extends BgSettings {
   on: boolean;
   at?: number;
   by?: string;
@@ -22,27 +19,55 @@ export interface LightMode {
 
 export function readLightMode(): LightMode {
   try {
-    const j = JSON.parse(fs.readFileSync(FILE(), "utf8")) as Partial<LightMode>;
-    return { on: j.on === true, at: typeof j.at === "number" ? j.at : undefined, by: typeof j.by === "string" ? j.by.slice(0, 80) : undefined };
+    const j = JSON.parse(fs.readFileSync(FILE(), "utf8")) as Record<string, unknown>;
+    const s = cleanBg(j);
+    return { ...s, on: s.level === "light", at: typeof j.at === "number" ? j.at : undefined, by: typeof j.by === "string" ? j.by.slice(0, 80) : undefined };
   } catch {
-    return { on: false };
+    return { ...cleanBg(null), on: false };
   }
 }
 
-/** Is this machine in light mode? (a missing or broken file = no) */
+/** Is this machine in LIGHT mode (optional work off; no meaning-search index here)? (a missing or broken file = no) */
 export function lightMode(): boolean {
-  return readLightMode().on;
+  return readLightMode().level === "light";
 }
 
-export function setLightMode(on: boolean, by?: string): void {
+/** This machine's background level and window, for the setup summary. */
+export function backgroundSettings(): BgSettings {
+  const { level, from, to, quietCpu } = readLightMode();
+  return { level, from, to, quietCpu };
+}
+
+/**
+ * Should a piece of optional heavy background work wait now? (light: always; gentle: outside the night window unless the
+ * processor is quiet; full: never). The processor figure is this machine's own last load sample, at most 5 minutes old.
+ */
+export async function backgroundWaits(): Promise<boolean> {
+  const s = readLightMode();
+  if (s.level === "full") return false;
+  if (s.level === "light") return true;
+  const l = await import("./machineLoad").then((m) => m.readLoad()).catch(() => null);
+  return !heavyAllowed(s, new Date().getHours(), typeof l?.cpu === "number" ? l.cpu : undefined).ok;
+}
+
+/** Load checks and session sharing at the slower pace now? */
+export function backgroundSlow(): boolean {
+  return slowNow(readLightMode(), new Date().getHours());
+}
+
+export function setBackground(level: BgLevel, opts: Partial<BgSettings> = {}, by?: string): BgSettings {
+  const s = cleanBg({ ...readLightMode(), ...opts, level });
   fs.mkdirSync(path.dirname(FILE()), { recursive: true });
   const tmp = FILE() + ".tmp";
-  fs.writeFileSync(tmp, JSON.stringify({ on, at: Date.now(), ...(by ? { by } : {}) }, null, 2));
+  fs.writeFileSync(tmp, JSON.stringify({ on: s.level === "light", ...s, at: Date.now(), ...(by ? { by } : {}) }, null, 2));
   fs.renameSync(tmp, FILE());
+  return s;
 }
 
-/** The setup job's reply, in words. */
-export const LIGHT_ON_TEXT =
-  "Light mode is on here: session notes, the transcript index, web-chat import and building the meaning-search index are off (searches ask another machine), load is checked every 2 minutes instead of every minute, and sessions are shared every 10 minutes instead of 5. Updates, replies, jobs, Health and backups carry on as before.";
-export const LIGHT_OFF_TEXT =
-  "Light mode is off here: session notes, the transcript index, web-chat import and meaning search are back on, load is checked every minute and sessions are shared every 5 minutes again.";
+/** Rule 130's switch, kept for older callers. */
+export function setLightMode(on: boolean, by?: string): void {
+  setBackground(on ? "light" : "full", {}, by);
+}
+
+export const LIGHT_ON_TEXT = bgReply({ level: "light", from: 1, to: 6, quietCpu: 40 });
+export const LIGHT_OFF_TEXT = bgReply({ level: "full", from: 1, to: 6, quietCpu: 40 });

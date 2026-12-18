@@ -149,6 +149,7 @@ async function save(meta: Meta, vecs: Float32Array): Promise<void> {
 export async function semanticTick(): Promise<void> {
   if (G.__mcSemBusy || Date.now() - (G.__mcSemTickAt ?? 0) < 55_000) return;
   if ((await import("./lightMode")).lightMode()) return; // rule 130: no building here; searches ask a machine that has an index
+  if (await (await import("./lightMode")).backgroundWaits()) return; // rule 188 (gentle): build at night or while the processor is quiet; searches still answer
   G.__mcSemTickAt = Date.now();
   G.__mcSemBusy = true;
   try {

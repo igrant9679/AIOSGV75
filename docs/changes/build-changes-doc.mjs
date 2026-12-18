@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "18 December 2026",
-  version: "5.10",
+  version: "5.11",
 };
 
 const SUMMARY = [
@@ -61,6 +61,7 @@ const SECTIONS = [
       { name: "CommunityForce to Teams, LSI Media to the forums", date: "18 Dec", what: "Your rule is now built in: CommunityForce updates go to Teams chats and LSI Media updates to the MeYouSocial forums. Each stream has an **Area** (set on its card, or taken from its repository's area in Work). A stream on the wrong side can't be added, drafted or approved, and its card says why in red. **Where each area's posts go** at the top of the page changes the rule; an area with no rule (MeYouSocial, for now) may go either way." },
       { name: "Add and change streams on the page", date: "18 Dec", what: "**+ Add a stream** on the Teams & site updates page makes a new one: its name, its area, where it posts (paste a Teams chat's link, from ⋯ → Copy link in Teams, or name up to 20 MeYouSocial forums) and the repositories it reports on. Each stream's **Change where it posts** changes any of those, including moving it between a Teams chat and the forums; its schedule, switch and Never mention list stay as they were. **Remove this stream** takes it off the list; its past posts stay in the register. Your area rule is checked every time." },
       { name: "A machine that updated itself no longer shows as failed", date: "18 Dec", what: "After Update all, Idris-2 read up to date on itself but showed a red \"No answer … in 30 minutes\" on every other machine, and the rollout said it didn't update. Its update request had gone the slow way through OneDrive (Idris-2 was at 98% processor, mostly OneDrive, Daedalus and Edge, so it answered the network too slowly) and was never picked up; Idris-2 then updated itself 25 minutes later. Now a machine that runs the new version says \"Updated to … by itself\" in green, and the rollout line only names machines that really didn't update." },
+      { name: "Gentle: background work at night, or while the processor is quiet", date: "18 Dec", what: "Fleet → Setup has a third choice between Full and Light (off) for each machine's optional background work: **Gentle**. Session notes, the transcript index, web-chat import and building the meaning-search index then run in a night window you pick (1 AM to 6 AM unless you change it), and during the day only while that machine's processor is under a limit you pick (40% unless you change it). Outside the window, load checks and session sharing slow down too. Replies, jobs, updates, Health and backups never wait, and Daedalus keeps normal priority, because lowering it is what made Idris-2 answer too slowly before." },
     ],
   },
   {
@@ -714,6 +715,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "18 Dec 2026", change: "5.11: Background work per machine: Full, Gentle (night window or a quiet processor), or Light." },
   { date: "18 Dec 2026", change: "5.10: Teams & site updates follow your rule: CommunityForce posts go to Teams chats, LSI Media posts to the MeYouSocial forums." },
   { date: "18 Dec 2026", change: "5.9: Teams & site updates: the same drafts and Yes for the MeYouSocial forums (up to 20 forums a stream), questions for members with their answers summed up." },
   { date: "18 Dec 2026", change: "5.8: Teams updates: What's new and how-to posts for Teams chats, drafted from each app's repository, posted only on your Yes, with a register." },
