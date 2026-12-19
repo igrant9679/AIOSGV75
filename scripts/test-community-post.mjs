@@ -107,6 +107,13 @@ test("prompts fence the member's words and forbid promises", () => {
   assert.match(p, /costs me too/);
   assert.equal((p.match(/<\/member_post>/g) ?? []).length, 1);
   assert.match(P.answerPrompt({ title: "How do I", author: "a", text: "q", forum: "levelup" }, [{ url: "https://www.meyousocial.com/levelup/", text: "Press Plan." }]), /do NOT guess/);
+  // the model sees most of a long product page, shared between pages (2026-12-19: 6,000 characters hid Velocity's CRM list)
+  const long = "x".repeat(30_000) ;
+  const one = P.answerPrompt({ title: "t", author: "a", text: "q", forum: "velocity" }, [{ url: "https://www.meyousocial.com/velocity/", text: "CRM " + long }]);
+  assert.ok(one.includes("x".repeat(23_000)) && !one.includes("x".repeat(24_001)), "one page: up to 24,000 characters");
+  const two = P.answerPrompt({ title: "t", author: "a", text: "q", forum: "velocity" }, [{ url: "https://a/", text: long }, { url: "https://b/", text: long }]);
+  assert.ok(two.includes("x".repeat(11_999)) && !two.includes("x".repeat(12_001)), "two pages share it");
+  assert.match(one, /what the product does or offers/);
 });
 
 test("model answers: the field or empty", () => {

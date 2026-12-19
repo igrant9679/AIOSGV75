@@ -69,7 +69,7 @@ interface State {
   skipped: Record<string, number>;
   plans: Plan[];
   /** product slug → its public pages' text, read at most once a day */
-  docs: Record<string, { at: number; pages: { url: string; text: string }[] }>;
+  docs: Record<string, { at: number; v?: number; pages: { url: string; text: string }[] }>;
 }
 
 const DATA = path.join(process.cwd(), "data");
@@ -332,18 +332,34 @@ type Reply = QueueThread["replies"][number];
 async function docsFor(product: string): Promise<{ url: string; text: string }[]> {
   const s = await readState();
   const cached = s.docs[product];
-  if (cached && Date.now() - cached.at < 86_400_000) return cached.pages;
+  if (cached && cached.v === DOCS_V && Date.now() - cached.at < 86_400_000) return cached.pages;
   const base = await siteBase();
   const urls = s.settings.docs[product]?.length ? s.settings.docs[product] : [`${base}/${product}/`];
   const pages: { url: string; text: string }[] = [];
   for (const url of urls) {
     try {
       const r = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(30_000) });
-      if (r.status === 200) pages.push({ url, text: htmlText((await r.text()).replace(/<(nav|header|footer)[\s\S]*?<\/\1>/gi, " ")).slice(0, 8000) });
+      if (r.status === 200) pages.push({ url, text: pageText(await r.text()) });
     } catch {}
   }
-  await change((st) => void (st.docs[product] = { at: Date.now(), pages }));
+  await change((st) => void (st.docs[product] = { at: Date.now(), v: DOCS_V, pages }));
   return pages;
+}
+
+/**
+ * A product page as the answer model reads it. The first version kept 8,000 characters (and the prompt 6,000) of pages
+ * that run to ~30,000, so "What CRM features does Velocity offer?" went unanswered although its page lists them
+ * (2026-12-19). Menus and empty list items are dropped and most of the page is kept (DOCS_MAX).
+ */
+const DOCS_V = 2;
+const DOCS_MAX = 24_000;
+function pageText(html: string): string {
+  return htmlText(html.replace(/<(nav|header|footer)[\s\S]*?<\/\1>/gi, " "))
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l && l !== "-")
+    .join("\n")
+    .slice(0, DOCS_MAX);
 }
 
 let busy = false;
@@ -574,7 +590,10 @@ export async function postingItems(): Promise<CommunityItem[]> {
       detail: `${p.author} in ${p.forum}: "${clip(p.text.replace(/\s+/g, " "), 220)}" · Daedalus didn't answer: the product's public pages don't cover it, and it never guesses. Answer it yourself, or add a page that does.`,
       at: s.skipped[key],
       href: p.link,
-      actions: [{ label: "Dismiss", method: "POST", path: "/api/community", body: { action: "dismiss", key: id } }],
+      actions: [
+        { label: "Try again", method: "POST", path: "/api/community", body: { action: "answer-retry", id: pid }, said: "It will look at the question again in the next pass, with the product's pages read afresh." },
+        { label: "Dismiss", method: "POST", path: "/api/community", body: { action: "dismiss", key: id } },
+      ],
     });
   }
   for (const p of s.plans.filter((x) => x.state === "ready" || x.state === "failed"))
@@ -681,6 +700,18 @@ export async function postingPost(b: Record<string, unknown>, atScreen: boolean)
       const sent = await send(id, true);
       if (sent.state !== "sent") throw err(`It didn't post: ${sent.error ?? "?"}`, 502);
       return { said: `Posted as the AI team${sent.made?.url ? `: ${sent.made.url}` : "."}${sent.error ? ` (${sent.error})` : ""}` };
+    }
+    case "answer-retry": {
+      // a forum question it chose not to answer: look again (after a product page was added or changed)
+      const pid = Number(b.id);
+      if (!Number.isInteger(pid) || pid <= 0) throw err("Which forum post?", 400);
+      return change((s) => {
+        const key = `answer:f:${pid}`;
+        if (!s.skipped[key]) throw err("That question isn't one it passed over.", 404);
+        delete s.skipped[key];
+        s.docs = {};
+        return { said: "It will look at the question again in the next pass, with the product's pages read afresh." };
+      });
     }
     case "post-discard":
       return change((s) => {

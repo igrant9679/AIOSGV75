@@ -2720,6 +2720,10 @@ pm: it works in Claude Code's
       itself" compares the forum author with the account's DISPLAY NAME (RSS gives nothing else), re-read hourly: an AI account
       showing the owner's name hid the owner's own posts. Community Queue 0.10.1: the account may start topics in a CLOSED forum
       (Announcements), as a moderator may; replies there are still refused.
+      Answers read MOST of a product page (`pageText`: menus and empty list items dropped, 24,000 characters, cache v2):
+      8,000 read / 6,000 prompted hid Velocity's CRM list from "What CRM features does Velocity offer?". The prompt now
+      answers what-does-it-offer questions as a plain list, still never plans or dates. The Board item's Try again
+      (action answer-retry {id}) clears the pass-over and re-reads the pages.
     - NEW PRODUCTS (#20): a forum request the triage marks `newProduct` (no product fits) gets a plan (planPrompt:
       problem, who, smallest first version, later, stack, milestones, open questions; parsePlan checks the sections),
       saved in the vault (Agentic OS/Product Plans/) and on the Board. "Approve and start" (the owner's) makes the

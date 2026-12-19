@@ -263,11 +263,11 @@ export function answerPrompt(post: { title: string; author: string; text: string
   return [
     ...RULES,
     "The product's own public pages (the only facts you may use):",
-    ...docs.map((d) => `<page url="${d.url}">\n${d.text.slice(0, 6000)}\n</page>`),
+    ...docs.map((d) => `<page url="${d.url}">\n${d.text.slice(0, Math.floor(24_000 / Math.max(1, docs.length)))}\n</page>`),
     fence(`the MeYouSocial ${post.forum} forum`, `Title: ${post.title}\nBy: ${post.author}\n${post.text.slice(0, 4000)}`),
     "",
-    "If the pages above answer the member's question, write the answer as steps they can follow, quoting the page's own words for buttons and menus, and end by asking them to reply if it doesn't work. If the pages do not clearly answer it, do NOT guess: answer {\"answer\": \"\"}.",
-    'At most 160 words. Reply with ONLY a JSON object: {"answer": "the post, or empty"}.',
+    "If the pages above answer the member's question, answer it from them: for a how-to, steps they can follow, quoting the page's own words for buttons and menus, ending by asking them to reply if it doesn't work; for a question about what the product does or offers, a short plain list of what the pages say, and where on the site to read more. If the pages do not clearly answer it (for example plans, dates or a roadmap they don't state), do NOT guess: answer {\"answer\": \"\"}.",
+    'At most 180 words. Reply with ONLY a JSON object: {"answer": "the post, or empty"}.',
   ].join("\n");
 }
 

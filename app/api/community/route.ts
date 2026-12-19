@@ -18,6 +18,7 @@ export const maxDuration = 120;
  * POST { action: "account-check" } | { action: "account-remove" }
  * POST { action: "draft", queue | forumPost, body, by?: "hermes", kind? }   through the guard and the policy
  * POST { action: "post-send", id, body? } | { action: "post-discard", id }   the owner's yes / no
+ * POST { action: "answer-retry", id }          a forum question it passed over (post id): look again next pass, pages re-read
  * POST { action: "plan-approve", id, host? } | { action: "plan-discard", id }   a new-product plan
  */
 const r = agentRoute({
