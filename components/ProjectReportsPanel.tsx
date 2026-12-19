@@ -6,8 +6,8 @@ import Panel from "./ui/Panel";
 import Markdown from "./Markdown";
 
 interface ProjectInfo { key: string; name: string; alias?: string; repo?: string; client?: string; lastActive?: number; sessions90: number }
-interface Entry { id: string; key: string; project: string; kind: string; label: string; at: number; state: "running" | "done" | "failed" | "empty"; by: "schedule" | "you"; where?: string; file?: string; commits?: number; sessions?: number; error?: string; host?: string; hostLabel?: string }
-interface Settings { kinds: { daily: boolean; weekly: boolean; monthly: boolean }; hour: number; skip: string[]; perDay: number }
+interface Entry { id: string; key: string; project: string; kind: string; label: string; at: number; state: "running" | "done" | "failed" | "empty"; by: "schedule" | "you"; where?: string; file?: string; commits?: number; sessions?: number; error?: string; host?: string; hostLabel?: string; emailedAt?: number; emailError?: string; emailTries?: number }
+interface Settings { kinds: { daily: boolean; weekly: boolean; monthly: boolean }; hour: number; skip: string[]; perDay: number; email: { on: boolean; extra: string[] } }
 
 type Kind = "daily" | "weekly" | "monthly" | "custom";
 const KIND_LABEL: Record<Kind, string> = { daily: "Yesterday", weekly: "Last week", monthly: "Last month", custom: "Dates" };
@@ -28,6 +28,8 @@ export default function ProjectReportsPanel() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [reading, setReading] = useState<{ id: string; text: string } | null>(null);
+  const [extraText, setExtraText] = useState<string | null>(null);
+  const [mailing, setMailing] = useState("");
   const [loaded, setLoaded] = useState(false);
 
   const load = useCallback(async () => {
@@ -59,6 +61,16 @@ export default function ProjectReportsPanel() {
   }, []);
 
   // While a report is being written, look again every 10 seconds.
+  const emailIt = async (e: Entry) => {
+    setMailing(e.id);
+    try {
+      const j = (await (await fetch("/api/project-reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "email", id: e.id }) })).json()) as { ok?: boolean; error?: string };
+      setMsg(j.ok ? `Emailed: ${e.project}, ${e.label}.` : j.error ?? "Not sent.");
+      await load();
+    } finally {
+      setMailing("");
+    }
+  };
   const running = recent.some((e) => e.state === "running");
   useEffect(() => {
     if (!running) return;
@@ -189,6 +201,11 @@ export default function ProjectReportsPanel() {
                           <button type="button" onClick={() => void read(e)} className="cursor-pointer rounded-md border border-line px-2 py-0.5 text-ink-dim hover:bg-white/[0.06]">
                             {reading?.id === e.id ? "Close" : "Read"}
                           </button>
+                          {!e.host && settings?.email.on && (
+                            <button type="button" disabled={mailing === e.id} onClick={() => void emailIt(e)} className="cursor-pointer rounded-md border border-line px-2 py-0.5 text-ink-dim hover:bg-white/[0.06] disabled:opacity-50">
+                              {mailing === e.id ? "Sending…" : e.emailedAt ? "Email again" : "Email it"}
+                            </button>
+                          )}
                         </>
                       )}
                       {e.state === "running" && <span className="text-ink-dim">Writing…</span>}
@@ -203,6 +220,7 @@ export default function ProjectReportsPanel() {
                     {typeof e.sessions === "number" ? ` · ${e.sessions} session${e.sessions === 1 ? "" : "s"}` : ""}
                     {e.where ? ` · saved in Project outputs: ${e.where}` : ""}
                     {e.state === "failed" && e.error ? ` · ${e.error}` : ""}
+                    {e.emailedAt ? ` · emailed ${when(e.emailedAt)}` : e.state === "done" && e.emailError ? ` · not emailed yet: ${e.emailError}` : ""}
                   </span>
                   {reading?.id === e.id && (
                     <div className="mt-2 max-h-[70vh] overflow-auto rounded-md border border-line p-3 text-sm">
@@ -240,6 +258,38 @@ export default function ProjectReportsPanel() {
                   ))}
                 </select>
               </label>
+              <div className="flex flex-col gap-2 rounded-md border border-line p-2">
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={settings.email.on} onChange={(e) => void save({ email: { ...settings.email, on: e.target.checked } })} />
+                  Email each finished report: formatted in the email, with the Word file attached
+                </label>
+                <p>
+                  It goes from the mailbox connected on the Email page to that same mailbox, and to the addresses below. With no mailbox connected yet, reports wait and are sent once one is (tried hourly for 3 days).
+                </p>
+                <label className="flex flex-col gap-1">
+                  Also send to (up to 10 addresses, separated by commas)
+                  <span className="flex flex-wrap gap-2">
+                    <input
+                      value={extraText ?? settings.email.extra.join(", ")}
+                      onChange={(e) => setExtraText(e.target.value)}
+                      className="min-w-0 flex-1 rounded-md border border-line bg-transparent px-2 py-1 text-ink"
+                      placeholder="name@example.com"
+                    />
+                    {extraText !== null && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void save({ email: { ...settings.email, extra: extraText.split(/[\s,;]+/).filter(Boolean) } });
+                          setExtraText(null);
+                        }}
+                        className="cursor-pointer rounded-md border border-line px-2 py-1 text-ink hover:bg-white/[0.06]"
+                      >
+                        Save
+                      </button>
+                    )}
+                  </span>
+                </label>
+              </div>
               {!!projects.length && (
                 <div>
                   <p className="mb-1">Projects the schedule reports on (untick to leave one out):</p>

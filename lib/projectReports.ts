@@ -14,8 +14,11 @@ import {
   parseWritten,
   projectKey,
   reportBlocks,
+  emailDue,
   reportFileName,
+  reportHtml,
   reportMarkdown,
+  reportSubject,
   reportPrompt,
   type CommitFact,
   type Facts,
@@ -64,6 +67,11 @@ export interface ReportEntry {
   commits?: number;
   sessions?: number;
   error?: string;
+  /** rule 190: when it was emailed, how many tries, and the last reason it couldn't be */
+  emailedAt?: number;
+  emailTries?: number;
+  emailTriedAt?: number;
+  emailError?: string;
 }
 
 // ─── settings and the log ───
@@ -403,11 +411,64 @@ export async function makeReport(project: ProjectInfo, period: Period, by: Repor
     await fsp.mkdir(DATA, { recursive: true });
     await fsp.writeFile(path.join(DATA, `${id}.docx`), docx);
     await fsp.writeFile(path.join(DATA, `${id}.md`), reportMarkdown(clean), "utf8");
+    await fsp.writeFile(path.join(DATA, `${id}.html`), reportHtml(clean, `Sent by ${productName()}. The Word file is attached.`), "utf8");
     const where = await saveToOutputs(project, name, docx).catch(() => null);
-    return finish({ state: "done", file: name, where: where ?? undefined, commits: facts.commits.length, sessions: facts.sessions.length });
+    const done = await finish({ state: "done", file: name, where: where ?? undefined, commits: facts.commits.length, sessions: facts.sessions.length });
+    await emailReport(done).catch(() => {});
+    return done;
   } catch (e) {
     return finish({ state: "failed", error: (e as Error).message.slice(0, 300) });
   }
+}
+
+// ─── email (rule 190) ───
+
+const G2 = globalThis as { __mcReportMailing?: Set<string> };
+const DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+/** Microsoft Graph's sendMail takes a message up to about 4 MB; leave room for the HTML. */
+const ATTACH_MAX = 2_800_000;
+
+/** Email one finished report: HTML in the body, the Word file attached, to the owner's own mailbox and the extras. */
+export async function emailReport(e: ReportEntry): Promise<"sent" | "off" | "failed"> {
+  const s = readSettings();
+  if (!s.email.on || e.state !== "done" || e.emailedAt) return "off";
+  const busy = (G2.__mcReportMailing ??= new Set());
+  if (busy.has(e.id)) return "off";
+  busy.add(e.id);
+  try {
+    const [docx, md] = await Promise.all([reportFile(e.id, "docx"), reportFile(e.id, "md")]);
+    if (!md) throw new Error("The report's text is no longer on this machine.");
+    const html = await fsp.readFile(path.join(DATA, `${e.id}.html`), "utf8").catch(() => null);
+    const files = docx && docx.length <= ATTACH_MAX ? [{ name: e.file ?? `${e.project}.docx`, type: DOCX_TYPE, data: docx }] : [];
+    const note = docx && !files.length ? `\n\nThe Word file is too big to attach (${Math.round(docx.length / 1e6)} MB); it is in Project outputs${e.where ? `: ${e.where}` : ""}.` : "";
+    const { sendAsOwner } = await import("./mailAgent");
+    const subject = reportSubject(e.project, e.kind, e.label);
+    await sendAsOwner({ toSelf: true, subject, text: md.toString("utf8") + note, html: html ?? undefined, files });
+    for (const to of s.email.extra) await sendAsOwner({ to, subject, text: md.toString("utf8") + note, html: html ?? undefined, files });
+    await updateLog((l) => l.map((x) => (x.id === e.id ? { ...x, emailedAt: Date.now(), emailTries: (x.emailTries ?? 0) + 1, emailTriedAt: Date.now(), emailError: undefined } : x)));
+    return "sent";
+  } catch (err) {
+    const why = (err as Error).message.slice(0, 200);
+    await updateLog((l) => l.map((x) => (x.id === e.id ? { ...x, emailTries: (x.emailTries ?? 0) + 1, emailTriedAt: Date.now(), emailError: why } : x)));
+    return "failed";
+  } finally {
+    busy.delete(e.id);
+  }
+}
+
+/** Reports that weren't emailed (no mailbox yet, a refusal): tried again hourly for 3 days, 6 tries. */
+async function emailPending(now: number): Promise<void> {
+  if (!readSettings().email.on) return;
+  for (const e of emailDue(readLog(), now).slice(0, 3)) await emailReport(e);
+}
+
+/** Send a report again by hand (the Reports page's Email it). */
+export async function emailAgain(id: string): Promise<{ ok: boolean; error?: string }> {
+  const e = readLog().find((x) => x.id === id);
+  if (!e || e.state !== "done") return { ok: false, error: "That report isn't a finished one on this machine." };
+  if (!readSettings().email.on) return { ok: false, error: "Emailing reports is switched off (Schedule)." };
+  const r = await emailReport({ ...e, emailedAt: undefined });
+  return r === "sent" ? { ok: true } : { ok: false, error: readLog().find((x) => x.id === id)?.emailError ?? "Not sent." };
 }
 
 /** On demand (the Reports page, the Hub, Talos): starts in the background and returns the entry's id. */
@@ -439,6 +500,7 @@ export async function projectReportsTick(now = Date.now()): Promise<void> {
   G.__mcProjReportAt = now;
   const { isPaused } = await import("./fleetPause");
   if (isPaused() || !(await amReporter())) return;
+  await emailPending(now).catch(() => {});
   const s = readSettings();
   const due = duePeriods(s, now);
   if (!due.length) return;

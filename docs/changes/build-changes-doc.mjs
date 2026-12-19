@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "19 December 2026",
-  version: "5.12",
+  version: "5.13",
 };
 
 const SUMMARY = [
@@ -47,6 +47,13 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Project reports by email (19 Dec)",
+    intro: "You asked for the project reports to reach you by email automatically, formatted, with the Word file attached, and for a second address to get them too.",
+    items: [
+      { name: "Each finished report is emailed", date: "19 Dec", what: "When a project report is written, by schedule or on request, it is emailed from the mailbox you connect on the Email page to that same mailbox and to the extra addresses you add under Reports → Project reports → Schedule. The report is in the email, formatted with its headings, lists and tables, and the Word file is attached. Until a mailbox is connected the reports wait and go out once one is (tried hourly for three days). Each report shows when it was emailed, or why not, and has Email it / Email again." },
+    ],
+  },
   {
     title: "Fewer false OneDrive alerts, and a job list that repairs itself (19 Dec)",
     intro: "You asked why Telegram still says OneDrive has stopped. Looking into it, and into why Idris-2 wouldn't take the Gentle setting, turned up two faults. Both are on the branch for the next release.",
@@ -649,6 +656,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Project reports by email: connect a mailbox", status: "to do", why: "Reports are emailed from your own mailbox, and none is connected yet, so they wait.", how: "At Legion7: Email → Mailboxes & settings → + Gmail / + Apple (an app password) or + Microsoft (sign in with a code). It starts on trial, so it moves no mail until you let it." },
   { item: "MeYouSocial updates: install Community Queue 0.10.0, and the AI team account", status: "to do", why: "Starting a topic needs the plugin's new version on the site, and posting needs the AI team account, which isn't set up yet.", how: "Upload the Community Queue 0.10.0 zip in WordPress (Plugins → Add New → Upload). Create the AI team account if you haven't, name it in Community Queue → Settings, make an Application Password for it, and type that on Legion7's own screen under Community → Posting as the AI team. Create an Announcements forum if you want one. Then add the site streams (I can add them from your list of forums) and press Yes on a first post." },
   { item: "Teams updates: the test post, then switch the streams on", status: "to do", why: "Nothing is posted without your Yes, so the first post is yours to approve.", how: "After the next release: open Chrome with Claude in Chrome on Legion7, signed in to Teams. On Teams updates press Draft now on the test stream, read it, press Yes. Once it is in your notes-to-self chat, switch on MissionForge and MissionCommand, and fill in their never-mention names." },
   { item: "Teams updates: let the Microsoft 365 connector send (optional)", status: "optional", why: "Posting through the connector needs the Teams permission ChatMessage.Send, which an administrator of the Microsoft 365 organisation must grant to the connector. Until then posts go through Chrome.", how: "Ask your Microsoft 365 administrator to grant the Claude connector ChatMessage.Send. Nothing in Daedalus needs changing: it tries the connector first." },
@@ -724,6 +732,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "19 Dec 2026", change: "5.13: Project reports are emailed to you, formatted, with the Word file attached." },
   { date: "18 Dec 2026", change: "5.11: Background work per machine: Full, Gentle (night window or a quiet processor), or Light." },
   { date: "19 Dec 2026", change: "5.12: OneDrive alerts on Telegram only after 30 minutes, with the real time; a damaged job list is set aside instead of refusing every job." },
   { date: "18 Dec 2026", change: "5.10: Teams & site updates follow your rule: CommunityForce posts go to Teams chats, LSI Media posts to the MeYouSocial forums." },

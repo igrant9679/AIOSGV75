@@ -1,12 +1,12 @@
 import net from "net";
 import tls from "tls";
-import crypto from "crypto";
+import { buildMime, dotStuff, type MailFile } from "./mimeRules";
 
 /**
  * Rule 141: sending from a Gmail or Apple account with its app password (SMTP: implicit TLS on 465, or STARTTLS on
- * 587; certificates checked; AUTH PLAIN). Plain text only. No package, for the same reason as lib/mailImap.ts.
+ * 587; certificates checked; AUTH PLAIN). Plain text, or text + HTML with files attached (lib/mimeRules.ts, rule 190). No package, for the same reason as lib/mailImap.ts.
  */
-export async function smtpSend(o: { host: string; port: number; user: string; pass: string; from: string; to: string; subject: string; text: string }): Promise<void> {
+export async function smtpSend(o: { host: string; port: number; user: string; pass: string; from: string; to: string; subject: string; text: string; html?: string; files?: MailFile[] }): Promise<void> {
   let sock: net.Socket | tls.TLSSocket = o.port === 465 ? tls.connect({ host: o.host, port: o.port, servername: o.host }) : net.connect({ host: o.host, port: o.port });
   let buf = "";
   let wait: ((line: string) => void) | null = null;
@@ -65,20 +65,7 @@ export async function smtpSend(o: { host: string; port: number; user: string; pa
     // several recipients: "a@x.com, b@y.com"
     for (const to of o.to.split(",").map((x) => x.trim()).filter(Boolean)) await send(`RCPT TO:<${to}>`, /^25[01]/, `The recipient ${to} was refused`);
     await send("DATA", /^354/, "DATA");
-    const enc = (s: string) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s).toString("base64")}?=`);
-    const body = Buffer.from(o.text.replace(/\r?\n/g, "\r\n")).toString("base64").replace(/.{76}/g, "$&\r\n");
-    const msg = [
-      `From: ${o.from}`,
-      `To: ${o.to}`,
-      `Subject: ${enc(o.subject)}`,
-      `Date: ${new Date().toUTCString()}`,
-      `Message-ID: <${crypto.randomUUID()}@daedalus.local>`,
-      "MIME-Version: 1.0",
-      "Content-Type: text/plain; charset=utf-8",
-      "Content-Transfer-Encoding: base64",
-      "",
-      body,
-    ].join("\r\n");
+    const msg = dotStuff(buildMime({ from: o.from, to: o.to, subject: o.subject, text: o.text, html: o.html, files: o.files }));
     await send(`${msg}\r\n.`, /^250/, "The message was refused");
     sock.write("QUIT\r\n");
   } finally {

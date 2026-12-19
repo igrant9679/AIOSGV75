@@ -507,7 +507,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
   "/reports": {
     what: "Project reports (a Word file of what changed in one project, on demand or daily / weekly / monthly), plus 18 ready-made reports built from everything the app records, exportable as Markdown, HTML or a vault note.",
     useFor: ["A \"what changed\" Word report for a project, for yesterday, last week, last month or any dates", "A one-page Executive Brief", "Cost, reliability, topics, productivity"],
-    tips: ["Project reports are written by Claude with every tool off, from the project's commits, session notes and Work tasks, and saved in Project outputs under the client.", "Open Schedule in Project reports to choose daily, weekly or monthly, the hour, and which projects."],
+    tips: ["Project reports are written by Claude with every tool off, from the project's commits, session notes and Work tasks, and saved in Project outputs under the client.", "Open Schedule in Project reports to choose daily, weekly or monthly, the hour, and which projects.", "Each finished report is emailed to you (formatted, with the Word file attached) from the mailbox connected on the Email page; add other addresses under Schedule."],
     guide: ["reports"],
   },
   "/evals": {

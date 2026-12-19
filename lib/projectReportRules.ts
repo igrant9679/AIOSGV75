@@ -101,8 +101,23 @@ export interface ReportSettings {
   skip: string[];
   /** at most this many reports a day by schedule (each is one Claude call) */
   perDay: number;
+  /** rule 190: each finished report emailed (HTML + the Word file) from the owner's connected mailbox to itself, plus `extra` */
+  email: { on: boolean; extra: string[] };
 }
-export const DEFAULT_SETTINGS: ReportSettings = { kinds: { daily: true, weekly: true, monthly: true }, hour: 7, skip: [], perDay: 20 };
+export const DEFAULT_SETTINGS: ReportSettings = { kinds: { daily: true, weekly: true, monthly: true }, hour: 7, skip: [], perDay: 20, email: { on: true, extra: [] } };
+
+/** An address a person typed: one plain mailbox, nothing a header could be built from. */
+export const MAIL_RE = /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
+export const MAX_EXTRA = 10;
+export function cleanExtra(v: unknown): string[] {
+  const list = Array.isArray(v) ? v : typeof v === "string" ? v.split(/[\s,;]+/) : [];
+  const out: string[] = [];
+  for (const x of list) {
+    const a = typeof x === "string" ? x.trim().toLowerCase() : "";
+    if (MAIL_RE.test(a) && !out.includes(a)) out.push(a);
+  }
+  return out.slice(0, MAX_EXTRA);
+}
 
 export function cleanSettings(v: unknown): ReportSettings {
   const o = (v && typeof v === "object" ? v : {}) as Partial<ReportSettings> & { kinds?: Partial<ReportSettings["kinds"]> };
@@ -114,7 +129,15 @@ export function cleanSettings(v: unknown): ReportSettings {
     hour,
     skip: Array.isArray(o.skip) ? o.skip.filter((s): s is string => typeof s === "string" && /^[a-z0-9]{1,80}$/.test(s)).slice(0, 200) : [],
     perDay,
+    email: { on: (o.email as { on?: unknown } | undefined)?.on !== false, extra: cleanExtra((o.email as { extra?: unknown } | undefined)?.extra) },
   };
+}
+
+/** Rule 190: the reports still to email. Done, made in the last 3 days, not sent yet, a try at most hourly, 6 tries. */
+export interface MailState { id: string; state: string; at: number; emailedAt?: number; emailTries?: number; emailTriedAt?: number }
+export const EMAIL_TRIES = 6;
+export function emailDue<T extends MailState>(list: T[], now: number): T[] {
+  return list.filter((e) => e.state === "done" && !e.emailedAt && now - e.at < 3 * DAY && (e.emailTries ?? 0) < EMAIL_TRIES && now - (e.emailTriedAt ?? 0) >= 60 * 60_000);
 }
 
 /** Scheduled periods due now: the last complete one of each switched-on kind, after the hour, within 3 days of its end. */
@@ -325,6 +348,44 @@ export function reportMarkdown(blocks: Block[]): string {
     out.push("");
   }
   return out.join("\n").replace(/\n{3,}/g, "\n\n");
+}
+
+/** Text for HTML: escaped, nothing else (rule 190: the model's words never become markup). */
+export const esc = (s: string): string => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+/** The same report as an email body: inline styles only (mail clients drop style sheets), tables as tables. */
+export function reportHtml(blocks: Block[], note?: string): string {
+  const out: string[] = [];
+  let list = false;
+  const endList = () => {
+    if (list) out.push("</ul>");
+    list = false;
+  };
+  const F = "font-family:Segoe UI,Arial,sans-serif;";
+  for (const b of blocks) {
+    if (b.t !== "bullet") endList();
+    if (b.t === "title") out.push(`<h1 style="${F}font-size:24px;margin:0 0 4px;color:#1f2a44">${esc(b.text)}</h1>`);
+    else if (b.t === "subtitle") out.push(`<p style="${F}font-size:16px;margin:0 0 8px;color:#4a5878"><b>${esc(b.text)}</b></p>`);
+    else if (b.t === "h1") out.push(`<h2 style="${F}font-size:18px;margin:22px 0 6px;color:#1f2a44;border-bottom:1px solid #d9dee8;padding-bottom:4px">${esc(b.text)}</h2>`);
+    else if (b.t === "h2") out.push(`<h3 style="${F}font-size:15px;margin:14px 0 4px;color:#33415e">${esc(b.text)}</h3>`);
+    else if (b.t === "bullet") {
+      if (!list) out.push(`<ul style="${F}font-size:14px;margin:4px 0 8px;padding-left:22px;color:#222">`);
+      list = true;
+      out.push(`<li style="margin:2px 0">${esc(b.text)}</li>`);
+    } else if (b.t === "table") {
+      const th = b.head.map((h) => `<th style="text-align:left;padding:6px 8px;background:#eef1f7;border:1px solid #d9dee8">${esc(h)}</th>`).join("");
+      const rows = b.rows.map((r) => `<tr>${b.head.map((_, i) => `<td style="padding:6px 8px;border:1px solid #d9dee8;vertical-align:top">${esc(r[i] ?? "")}</td>`).join("")}</tr>`).join("");
+      out.push(`<table style="${F}font-size:13px;border-collapse:collapse;margin:6px 0 12px;width:100%"><thead><tr>${th}</tr></thead><tbody>${rows}</tbody></table>`);
+    } else out.push(`<p style="${F}font-size:14px;margin:6px 0;color:${b.muted ? "#6b7488" : "#222"}">${esc(b.text)}</p>`);
+  }
+  endList();
+  const foot = note ? `<p style="${F}font-size:12px;margin:20px 0 0;color:#6b7488">${esc(note)}</p>` : "";
+  return `<!DOCTYPE html><html><body style="margin:0;padding:16px;background:#ffffff"><div style="max-width:820px">${out.join("\n")}${foot}</div></body></html>`;
+}
+
+/** The email's subject: "MissionCommand: weekly report, 8 to 14 December 2026". */
+export function reportSubject(project: string, kind: ReportKind, label: string): string {
+  return `${project}: ${KIND_WORD[kind].toLowerCase()}, ${label}`.replace(/[\r\n]+/g, " ").slice(0, 200);
 }
 
 /** "MissionCommand - Weekly report - 8 to 14 December 2026.docx", safe on Windows and SharePoint. */

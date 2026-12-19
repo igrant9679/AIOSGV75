@@ -1,4 +1,4 @@
-import { allRecentReports, listProjects, readSettings, recentReports, remoteReportFile, reportFile, saveSettings, startReport } from "@/lib/projectReports";
+import { allRecentReports, emailAgain, listProjects, readSettings, recentReports, remoteReportFile, reportFile, saveSettings, startReport } from "@/lib/projectReports";
 import type { ReportSettings } from "@/lib/projectReportRules";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +12,9 @@ export const maxDuration = 60;
  * POST {action:"run", project: <key or name>, kind: "daily"|"weekly"|"monthly"|"custom", from?: "YYYY-MM-DD",
  * to?: "YYYY-MM-DD", days?: n}: write one now (daily = yesterday, weekly = last Monday to Sunday, monthly = last
  * month, custom = from..to or the last n days); answers { id } at once, the report follows in a minute or two.
- * POST {action:"settings", kinds?: {daily, weekly, monthly}, hour?: 0-23, skip?: [project keys], perDay?: n}:
+ * POST {action:"email", id}: email a finished report made on this machine again (rule 190).
+ * POST {action:"settings", kinds?: {daily, weekly, monthly}, hour?: 0-23, skip?: [project keys], perDay?: n,
+ *   email?: {on: boolean, extra: [addresses]}} (email: each finished report sent to the owner's own mailbox + extra):
  * which reports the schedule makes (one machine makes them: the Work home).
  */
 export async function GET(req: Request) {
@@ -59,7 +61,12 @@ export async function POST(req: Request) {
     if (typeof body.hour === "number") patch.hour = body.hour;
     if (Array.isArray(body.skip)) patch.skip = body.skip as string[];
     if (typeof body.perDay === "number") patch.perDay = body.perDay;
+    if (body.email && typeof body.email === "object") patch.email = body.email as ReportSettings["email"];
     return Response.json({ settings: await saveSettings(patch) });
+  }
+  if (body.action === "email") {
+    const r = await emailAgain(String(body.id ?? ""));
+    return Response.json(r, { status: r.ok ? 200 : 400 });
   }
   return Response.json({ error: "unknown action" }, { status: 400 });
 }

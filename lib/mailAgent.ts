@@ -354,18 +354,22 @@ async function doAction(a: MailAccount, imap: Imap | undefined, m: { id: string;
   return { kind: "unsubscribe-link", detail: u.link };
 }
 
-async function sendFrom(a: MailAccount, m: { to: string; subject: string; text: string }): Promise<void> {
+type OutMail = { to: string; subject: string; text: string; html?: string; files?: { name: string; type: string; data: Buffer }[] };
+async function sendFrom(a: MailAccount, m: OutMail): Promise<void> {
   if (a.provider === "microsoft") return sendGraphMail(await graphToken(a), m);
   const srv = IMAP_SERVERS[a.provider];
-  return smtpSend({ host: srv.smtp, port: srv.smtpPort, user: a.address, pass: a.secret ?? "", from: a.address, to: m.to, subject: m.subject, text: m.text });
+  return smtpSend({ host: srv.smtp, port: srv.smtpPort, user: a.address, pass: a.secret ?? "", from: a.address, to: m.to, subject: m.subject, text: m.text, html: m.html, files: m.files });
 }
 
 /** Send an email from one of the owner's accounts (the website watcher's drafts, the owner's own sends). */
-export async function sendAsOwner(m: { to: string; subject: string; text: string; account?: string }): Promise<{ from: string }> {
+export async function sendAsOwner(m: Omit<OutMail, "to"> & { to?: string; toSelf?: boolean; account?: string }): Promise<{ from: string }> {
   const list = (await readAccounts()).filter((a) => a.enabled && (a.secret || a.refresh));
   const a = (m.account && list.find((x) => x.id === m.account || x.address === m.account)) || list[0];
   if (!a) throw new Error("No mail account is connected yet (the email agent connects them). Copy the draft for now.");
-  await sendFrom(a, m);
+  // toSelf: the owner's own mailbox, so no address is kept anywhere else (rule 190)
+  const to = m.toSelf ? a.address : m.to;
+  if (!to) throw new Error("No recipient.");
+  await sendFrom(a, { ...m, to });
   return { from: a.address };
 }
 

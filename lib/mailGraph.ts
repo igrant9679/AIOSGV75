@@ -159,6 +159,8 @@ export async function calendarView(token: string, from: number, to: number): Pro
   return out;
 }
 
-export async function sendGraphMail(token: string, m: { to: string; subject: string; text: string }): Promise<void> {
-  await g(token, "/me/sendMail", { method: "POST", body: JSON.stringify({ message: { subject: m.subject, body: { contentType: "Text", content: m.text }, toRecipients: m.to.split(",").map((x) => x.trim()).filter(Boolean).map((address) => ({ emailAddress: { address } })) }, saveToSentItems: true }) });
+export async function sendGraphMail(token: string, m: { to: string; subject: string; text: string; html?: string; files?: { name: string; type: string; data: Buffer }[] }): Promise<void> {
+  const attachments = (m.files ?? []).map((f) => ({ "@odata.type": "#microsoft.graph.fileAttachment", name: f.name, contentType: f.type, contentBytes: f.data.toString("base64") }));
+  const body = m.html ? { contentType: "HTML", content: m.html } : { contentType: "Text", content: m.text };
+  await g(token, "/me/sendMail", { method: "POST", body: JSON.stringify({ message: { subject: m.subject, body, toRecipients: m.to.split(",").map((x) => x.trim()).filter(Boolean).map((address) => ({ emailAddress: { address } })), ...(attachments.length ? { attachments } : {}) }, saveToSentItems: true }) });
 }

@@ -3133,6 +3133,20 @@ pm: it works in Claude Code's
     same and over a minute old (`brokenForGood`, lib/jobListRules.ts, scripts/test-job-list.mjs), it is renamed to
     session-jobs.broken-<time>.json (kept, never deleted) and a new list starts. Other read errors (a lock) still refuse,
     and the error now names the cause.
+190. **A finished project report is emailed to the owner, formatted, with its Word file, from the owner's own mailbox.**
+    The owner (2026-12-19): "just me, automatically, attach the Word file and embed formatted in the email", then "also
+    include" one more address. makeReport writes data/project-reports/<id>.html (`reportHtml`, lib/projectReportRules.ts:
+    inline styles only, every word ESCAPED, so nothing the model wrote becomes markup) and `emailReport` sends it through
+    the email agent's mailbox (rule 141, `sendAsOwner` with `toSelf`: the account's own address, so the owner's address is
+    stored nowhere new), then once to each of `email.extra` (settings in vault Cluster/project-reports.json, which the
+    GitHub backup never copies; `cleanExtra`: plain addresses, 10 at most). Body = HTML with the Markdown as the plain
+    alternative; the .docx attached when under 2.8 MB (Graph's sendMail takes ~4 MB), else the email says where it is.
+    MIME is built by lib/mimeRules.ts (pure; multipart/mixed around multipart/alternative, header-safe file names, dot
+    stuffing) for SMTP; Graph gets HTML + fileAttachment. With no mailbox yet, or a refusal, the entry keeps
+    `emailError`, and `emailDue` retries hourly for 3 days, 6 tries, from the reporter's tick. The mailbox lives on the
+    agents' home and reports on the Work home: both are Legion7; if they part, emailing fails with "no mail account"
+    on the reporter, said on the entry. Reports → Project reports → Schedule: the switch (on by default) and the extra
+    addresses; each report: "Email it" / "Email again". Tests: scripts/test-mime.mjs.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"
