@@ -57,6 +57,7 @@ const PAGES: Command[] = [
   { id: "inbox", label: "Inbox", hint: "needs you · approve · answer · morning brief · phone notifications", accent: "amber", href: "/inbox" },
   { id: "workbench", label: "Workbench", hint: "code · what changed · commit · push · pull request · undo", accent: "cyan", href: "/workbench" },
   { id: "mail", label: "Email", hint: "mailboxes · paid · due · asked · junk", accent: "cyan", href: "/mail" },
+  { id: "community", label: "Community", hint: "MeYouSocial queue · forums · AI team account", accent: "violet", href: "/feedback" },
   { id: "watch", label: "Website watcher", hint: "pages you watch · auctions · changes", accent: "violet", href: "/watch" },
   { id: "sites", label: "Site health", hint: "websites · broken links · certificate · plugins", accent: "lime", href: "/sites" },
   { id: "meetings", label: "Meeting prep", hint: "calendar · briefs · follow-up emails", accent: "amber", href: "/meetings" },

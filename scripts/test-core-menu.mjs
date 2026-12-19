@@ -53,7 +53,7 @@ test("the open page is always listed", () => {
 
 test("the short menu is short", () => {
   const kept = menuHrefs.filter((h) => menuLists(h, false));
-  assert.ok(kept.length <= 16, `${kept.length} pages kept`);
+  assert.ok(kept.length <= 18, `${kept.length} pages kept`);
   assert.equal(leftOut(menuHrefs), menuHrefs.length - kept.length);
   assert.equal(leftOut(menuHrefs, "/arena"), menuHrefs.length - kept.length - 1);
 });
@@ -65,10 +65,10 @@ test("the stored choice", () => {
 });
 
 test("an agent's own page is not what keeps it running", () => {
-  // The standing agents' pages (Community intake's /feedback among them) are not in the menu at all: they open from
-  // their cards on /agents, which the short menu keeps. Their duties are switched by Modules, never by the menu.
+  // The standing agents open from their cards on /agents, which the short menu keeps; Email and Community are also in
+  // the menu at the owner's word (2026-12-19). Their duties are switched by Modules, never by the menu.
   assert.ok(inShortMenu("/agents"));
-  assert.ok(!menuHrefs.includes("/feedback"));
+  for (const href of ["/mail", "/feedback"]) assert.ok(menuHrefs.includes(href) && inShortMenu(href), href);
   const lib = fs.readFileSync(path.join(root, "lib", "coreMenu.ts"), "utf8");
   assert.ok(!/from\s+["']/.test(lib), "coreMenu.ts must import nothing: it only decides what the menu lists");
 });

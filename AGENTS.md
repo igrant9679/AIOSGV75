@@ -2264,6 +2264,8 @@ pm: it works in Claude Code's
     cut at 60,000 characters and the cut said to be Daedalus's, rule 18; it can't change anything and says which button does)
     and **Open**: the agent's own page, kept for settings and detail with a "← All agents" link. The four new agents' menu
     entries were removed, and Email's and Watcher's too at the owner's word the same evening; the pages, the palette entries and the modules stay.
+    On 2026-12-19 the owner asked for **Email** (/mail) and **Community** (/feedback) back in the menu, short menu included
+    (lib/coreMenu.ts, scripts/test-core-menu.mjs): the owner couldn't find either while setting up report emails and the AI team account.
     The owner's own agents (rule 50) follow under **Agents you made**.
     An older machine can be on EITHER side. `homeError` (lib/agentHome.ts) covers a new machine asking an older home; the
     pages cover the other side, where the machine answering the PAGE is older (on the web front, the master) and has no such

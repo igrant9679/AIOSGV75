@@ -15,7 +15,9 @@ export const CORE_PAGES: string[] = [
   "/flow", // every request: where it is, which machine, the result
   "/projects", // session notes by project (shared memory)
   "/work", // Work
-  "/agents", // the standing agents, as cards (their own pages are not in the menu)
+  "/agents", // the standing agents, as cards
+  "/mail", // the email agent's page: back in the menu at the owner's word (2026-12-19)
+  "/feedback", // Community: the MeYouSocial queue, forums and the AI team account (2026-12-19)
   "/fleet", // machines, health, versions and updates
   "/environments", // Networks: the other fleets managed from here
   "/reports", // reports

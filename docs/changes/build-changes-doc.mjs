@@ -53,6 +53,7 @@ const SECTIONS = [
     items: [
       { name: "Each finished report is emailed", date: "19 Dec", what: "When a project report is written, by schedule or on request, it is emailed from the mailbox you connect on the Email page to that same mailbox and to the extra addresses you add under Reports → Project reports → Schedule. The report is in the email, formatted with its headings, lists and tables, and the Word file is attached. Until a mailbox is connected the reports wait and go out once one is (tried hourly for three days). Each report shows when it was emailed, or why not, and has Email it / Email again." },
       { name: "One email a day", date: "19 Dec", what: "Daily reports for every active project would have meant about ten emails a day, so by default the reports come as one email a day: a table of the day's reports, the short summary of each, and every Word file attached. It goes once the day's scheduled reports are written, by 18:00 at the latest. Send what's waiting now sends it at once, and one email per report is still a choice under Schedule." },
+      { name: "Email and Community are back in the menu", date: "19 Dec", what: "You asked for them back: Email (your mailboxes, and where the report emails come from) and Community (the MeYouSocial queue, forums and the AI team account) are in the left menu again, next to Agents. Their cards on the Agents page stay too." },
     ],
   },
   {
