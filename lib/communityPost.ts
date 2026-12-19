@@ -315,14 +315,15 @@ interface Read {
   forum: ForumPost[];
   triage: Record<string, Triage>;
   startedAt: number;
+  dismissed: Record<string, number>;
 }
 
 async function readCommunityState(): Promise<Read> {
   try {
-    const c = JSON.parse(await fsp.readFile(path.join(DATA, "community.json"), "utf8")) as { threads?: Record<string, QueueThread>; forum?: ForumPost[]; triage?: Record<string, Triage>; startedAt?: number };
-    return { threads: Object.values(c.threads ?? {}), forum: c.forum ?? [], triage: c.triage ?? {}, startedAt: c.startedAt ?? Date.now() };
+    const c = JSON.parse(await fsp.readFile(path.join(DATA, "community.json"), "utf8")) as { threads?: Record<string, QueueThread>; forum?: ForumPost[]; triage?: Record<string, Triage>; startedAt?: number; dismissed?: Record<string, number> };
+    return { threads: Object.values(c.threads ?? {}), forum: c.forum ?? [], triage: c.triage ?? {}, startedAt: c.startedAt ?? Date.now(), dismissed: c.dismissed ?? {} };
   } catch {
-    return { threads: [], forum: [], triage: {}, startedAt: Date.now() };
+    return { threads: [], forum: [], triage: {}, startedAt: Date.now(), dismissed: {} };
   }
 }
 
@@ -372,7 +373,7 @@ export async function postingTick(): Promise<void> {
       return; // switched off, or no account: nothing is drafted by itself (manual drafts still wait on the Board)
     }
     if (paused) return;
-    if (!acct.who || Date.now() - acct.who.at > 6 * 3600_000) await checkAccount();
+    if (!acct.who || Date.now() - acct.who.at > 3600_000) await checkAccount(); // hourly: a renamed account must not hide the owner's posts as its own for long
     const aiName = ((await readAccount())?.who?.name ?? "").toLowerCase();
     const have = new Set(s.posts.map((p) => p.key));
     const skip = (k: string) => have.has(k) || s.skipped[k];
@@ -555,6 +556,25 @@ export async function postingItems(): Promise<CommunityItem[]> {
         { label: p.state === "failed" ? "Try again" : "Post it", style: "primary", method: "POST", path: "/api/community", body: { action: "post-send", id: p.id }, said: "Posted as the AI team." },
         { label: "Discard", method: "POST", path: "/api/community", body: { action: "post-discard", id: p.id } },
       ],
+    });
+  }
+  // A forum question Daedalus chose not to answer (the product's public pages don't cover it) is the owner's to answer:
+  // said on the Board, never left silent (2026-12-19: a roadmap question vanished with no trace).
+  const c = await readCommunityState();
+  for (const p of c.forum) {
+    const pid = postIdOf(p.guid) ?? postIdOf(p.link);
+    const key = pid ? `answer:f:${pid}` : "";
+    if (!key || !s.skipped[key] || Date.now() - s.skipped[key] > 14 * 86_400_000 || s.posts.some((x) => x.key === key)) continue;
+    const id = `agent:community:unanswered:${pid}`;
+    if (c.dismissed[id]) continue;
+    out.push({
+      id,
+      kindLabel: "MeYouSocial forum: a question for you",
+      title: clip(p.title.replace(/^Reply To:\s*/i, ""), 130),
+      detail: `${p.author} in ${p.forum}: "${clip(p.text.replace(/\s+/g, " "), 220)}" · Daedalus didn't answer: the product's public pages don't cover it, and it never guesses. Answer it yourself, or add a page that does.`,
+      at: s.skipped[key],
+      href: p.link,
+      actions: [{ label: "Dismiss", method: "POST", path: "/api/community", body: { action: "dismiss", key: id } }],
     });
   }
   for (const p of s.plans.filter((x) => x.state === "ready" || x.state === "failed"))

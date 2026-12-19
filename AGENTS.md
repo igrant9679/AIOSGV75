@@ -2715,6 +2715,11 @@ pm: it works in Claude Code's
       only for a status change after Daedalus first saw the thread. It never answers itself (by_ai replies, its own
       display name in the forums). Every post is kept in data/community-posts.json and listed on the page; waiting and
       failed ones are Board items (Post it / Try again / Discard). One post per key, so nothing is posted twice.
+      A forum QUESTION it chose not to answer (the public pages don't cover it: `skipped` answer:f:<id>) is a Board item
+      "MeYouSocial forum: a question for you" for 14 days (2026-12-19: a roadmap question vanished silently). "Never answer
+      itself" compares the forum author with the account's DISPLAY NAME (RSS gives nothing else), re-read hourly: an AI account
+      showing the owner's name hid the owner's own posts. Community Queue 0.10.1: the account may start topics in a CLOSED forum
+      (Announcements), as a moderator may; replies there are still refused.
     - NEW PRODUCTS (#20): a forum request the triage marks `newProduct` (no product fits) gets a plan (planPrompt:
       problem, who, smallest first version, later, stack, milestones, open questions; parsePlan checks the sections),
       saved in the vault (Agentic OS/Product Plans/) and on the Board. "Approve and start" (the owner's) makes the
