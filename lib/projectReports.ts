@@ -14,7 +14,15 @@ import {
   parseWritten,
   projectKey,
   reportBlocks,
+  dayKey,
+  digestHtml,
+  digestNow,
+  digestSubject,
+  digestText,
   emailDue,
+  inShortOf,
+  type DigestItem,
+  type DigestState,
   reportFileName,
   reportHtml,
   reportMarkdown,
@@ -414,7 +422,7 @@ export async function makeReport(project: ProjectInfo, period: Period, by: Repor
     await fsp.writeFile(path.join(DATA, `${id}.html`), reportHtml(clean, `Sent by ${productName()}. The Word file is attached.`), "utf8");
     const where = await saveToOutputs(project, name, docx).catch(() => null);
     const done = await finish({ state: "done", file: name, where: where ?? undefined, commits: facts.commits.length, sessions: facts.sessions.length });
-    await emailReport(done).catch(() => {});
+    if (readSettings().email.mode === "each") await emailReport(done).catch(() => {});
     return done;
   } catch (e) {
     return finish({ state: "failed", error: (e as Error).message.slice(0, 300) });
@@ -456,11 +464,67 @@ export async function emailReport(e: ReportEntry): Promise<"sent" | "off" | "fai
   }
 }
 
-/** Reports that weren't emailed (no mailbox yet, a refusal): tried again hourly for 3 days, 6 tries. */
+/** Reports that weren't emailed (no mailbox yet, a refusal): tried again hourly for 3 days, 6 tries ("each" mode). */
 async function emailPending(now: number): Promise<void> {
-  if (!readSettings().email.on) return;
+  const s = readSettings();
+  if (!s.email.on || s.email.mode !== "each") return;
   for (const e of emailDue(readLog(), now).slice(0, 3)) await emailReport(e);
 }
+
+const DIGEST_FILE = path.join(process.cwd(), "data", "project-reports-digest.json");
+const readDigest = (): DigestState => {
+  try {
+    return JSON.parse(fs.readFileSync(DIGEST_FILE, "utf8")) as DigestState;
+  } catch {
+    return {};
+  }
+};
+const writeDigest = (d: DigestState) => fsp.writeFile(DIGEST_FILE, JSON.stringify(d, null, 1), "utf8").catch(() => {});
+
+/** The day's one email: every finished report not emailed yet (last 3 days), a summary of each, the Word files attached. */
+export async function sendDigest(now = Date.now()): Promise<{ ok: boolean; count: number; error?: string }> {
+  const s = readSettings();
+  const list = emailDue(readLog(), now + 60 * 60_000).sort((a, b) => a.at - b.at);
+  if (!list.length) return { ok: true, count: 0 };
+  const items: DigestItem[] = [];
+  const files: { name: string; type: string; data: Buffer }[] = [];
+  let size = 0;
+  for (const e of list) {
+    const [docx, md] = await Promise.all([reportFile(e.id, "docx"), reportFile(e.id, "md")]);
+    const attach = !!docx && size + docx.length <= ATTACH_MAX;
+    if (attach) {
+      files.push({ name: e.file ?? `${e.project}.docx`, type: DOCX_TYPE, data: docx! });
+      size += docx!.length;
+    }
+    items.push({ project: e.project, kind: e.kind, label: e.label, commits: e.commits, sessions: e.sessions, inShort: inShortOf(md?.toString("utf8") ?? ""), file: e.file, attached: attach, where: e.where });
+  }
+  const { productName } = await import("./netSettings").catch(() => ({ productName: () => "Daedalus" }));
+  const mail = { subject: digestSubject(items, now), text: digestText(items, { now }), html: digestHtml(items, { now, product: productName() }), files };
+  const ids = new Set(list.map((e) => e.id));
+  try {
+    const { sendAsOwner } = await import("./mailAgent");
+    await sendAsOwner({ ...mail, toSelf: true });
+    for (const to of s.email.extra) await sendAsOwner({ ...mail, to });
+    await updateLog((l) => l.map((x) => (ids.has(x.id) ? { ...x, emailedAt: now, emailTriedAt: now, emailError: undefined } : x)));
+    await writeDigest({ day: dayKey(now), sentAt: now, count: items.length });
+    return { ok: true, count: items.length };
+  } catch (err) {
+    const why = (err as Error).message.slice(0, 200);
+    await updateLog((l) => l.map((x) => (ids.has(x.id) ? { ...x, emailTriedAt: now, emailError: why } : x)));
+    await writeDigest({ ...readDigest(), triedAt: now, error: why });
+    return { ok: false, count: items.length, error: why };
+  }
+}
+
+/** The tick's digest check; `allWritten` = nothing more for the schedule to write today. */
+async function digestTick(now: number, allWritten: boolean): Promise<void> {
+  const s = readSettings();
+  if (!s.email.on || s.email.mode !== "digest") return;
+  const waiting = emailDue(readLog(), now + 60 * 60_000).length;
+  if (digestNow({ now, hour: s.hour, allWritten, waiting, state: readDigest() })) await sendDigest(now);
+}
+
+export const digestState = readDigest;
 
 /** Send a report again by hand (the Reports page's Email it). */
 export async function emailAgain(id: string): Promise<{ ok: boolean; error?: string }> {
@@ -503,10 +567,11 @@ export async function projectReportsTick(now = Date.now()): Promise<void> {
   await emailPending(now).catch(() => {});
   const s = readSettings();
   const due = duePeriods(s, now);
-  if (!due.length) return;
+  const allWritten = () => digestTick(now, true).catch(() => {});
+  if (!due.length) return void (await allWritten());
   const log = readLog();
   const todayStart = new Date(now).setHours(0, 0, 0, 0);
-  if (log.filter((x) => x.by === "schedule" && x.at >= todayStart && x.state !== "empty").length >= s.perDay) return;
+  if (log.filter((x) => x.by === "schedule" && x.at >= todayStart && x.state !== "empty").length >= s.perDay) return void (await allWritten());
   const projects = (await listProjects(now)).filter((p) => !s.skip.includes(p.key));
   for (const period of due) {
     for (const p of projects) {
@@ -520,9 +585,11 @@ export async function projectReportsTick(now = Date.now()): Promise<void> {
       } finally {
         G.__mcProjReportBusy = false;
       }
+      await digestTick(now, false).catch(() => {}); // late in the day it goes anyway
       return; // one per tick
     }
   }
+  await allWritten();
 }
 
 export function reporterHost(): string {

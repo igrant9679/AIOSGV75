@@ -1,4 +1,4 @@
-import { allRecentReports, emailAgain, listProjects, readSettings, recentReports, remoteReportFile, reportFile, saveSettings, startReport } from "@/lib/projectReports";
+import { allRecentReports, digestState, emailAgain, sendDigest, listProjects, readSettings, recentReports, remoteReportFile, reportFile, saveSettings, startReport } from "@/lib/projectReports";
 import type { ReportSettings } from "@/lib/projectReportRules";
 
 export const dynamic = "force-dynamic";
@@ -13,8 +13,9 @@ export const maxDuration = 60;
  * to?: "YYYY-MM-DD", days?: n}: write one now (daily = yesterday, weekly = last Monday to Sunday, monthly = last
  * month, custom = from..to or the last n days); answers { id } at once, the report follows in a minute or two.
  * POST {action:"email", id}: email a finished report made on this machine again (rule 190).
+ * POST {action:"digest"}: send the daily digest now (every finished report not emailed yet, Word files attached).
  * POST {action:"settings", kinds?: {daily, weekly, monthly}, hour?: 0-23, skip?: [project keys], perDay?: n,
- *   email?: {on: boolean, extra: [addresses]}} (email: each finished report sent to the owner's own mailbox + extra):
+ *   email?: {on: boolean, extra: [addresses], mode: "digest"|"each"}} (email: each finished report sent to the owner's own mailbox + extra):
  * which reports the schedule makes (one machine makes them: the Work home).
  */
 export async function GET(req: Request) {
@@ -38,7 +39,7 @@ export async function GET(req: Request) {
   }
   if (url.searchParams.get("recent") === "1") return Response.json({ recent: url.searchParams.get("local") === "1" ? recentReports(60) : await allRecentReports(60) });
   const [projects, recent] = await Promise.all([listProjects(), allRecentReports(40)]);
-  return Response.json({ projects, settings: readSettings(), recent });
+  return Response.json({ projects, settings: readSettings(), recent, digest: digestState() });
 }
 
 export async function POST(req: Request) {
@@ -63,6 +64,10 @@ export async function POST(req: Request) {
     if (typeof body.perDay === "number") patch.perDay = body.perDay;
     if (body.email && typeof body.email === "object") patch.email = body.email as ReportSettings["email"];
     return Response.json({ settings: await saveSettings(patch) });
+  }
+  if (body.action === "digest") {
+    const r = await sendDigest();
+    return Response.json(r, { status: r.ok ? 200 : 400 });
   }
   if (body.action === "email") {
     const r = await emailAgain(String(body.id ?? ""));

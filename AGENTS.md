@@ -3147,6 +3147,12 @@ pm: it works in Claude Code's
     agents' home and reports on the Work home: both are Legion7; if they part, emailing fails with "no mail account"
     on the reporter, said on the entry. Reports → Project reports → Schedule: the switch (on by default) and the extra
     addresses; each report: "Email it" / "Email again". Tests: scripts/test-mime.mjs.
+    ONE EMAIL A DAY is the default (the owner, same day, after hearing daily reports would mean ~10 emails a day):
+    `email.mode` "digest" | "each". The digest (`sendDigest`) holds every done, unemailed report of the last 3 days, a
+    table + each one's "In short" (`inShortOf`, from the .md) as escaped HTML (`digestHtml`), and the Word files attached
+    up to 2.8 MB together (the rest named with where they are). `digestNow` (pure, tested) sends it after the report hour,
+    once a day (data/project-reports-digest.json), when the schedule has nothing left to write today or at DIGEST_LATE_HOUR
+    (18), retrying hourly after a failure. POST {action:"digest"} sends what's waiting now. "each" keeps per-report emails.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

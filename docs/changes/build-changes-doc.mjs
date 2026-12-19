@@ -49,9 +49,10 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Project reports by email (19 Dec)",
-    intro: "You asked for the project reports to reach you by email automatically, formatted, with the Word file attached, and for a second address to get them too.",
+    intro: "You asked for the project reports to reach you by email automatically, formatted, with the Word file attached, and for a second address to get them too; then for one summary email a day instead of one per report.",
     items: [
       { name: "Each finished report is emailed", date: "19 Dec", what: "When a project report is written, by schedule or on request, it is emailed from the mailbox you connect on the Email page to that same mailbox and to the extra addresses you add under Reports → Project reports → Schedule. The report is in the email, formatted with its headings, lists and tables, and the Word file is attached. Until a mailbox is connected the reports wait and go out once one is (tried hourly for three days). Each report shows when it was emailed, or why not, and has Email it / Email again." },
+      { name: "One email a day", date: "19 Dec", what: "Daily reports for every active project would have meant about ten emails a day, so by default the reports come as one email a day: a table of the day's reports, the short summary of each, and every Word file attached. It goes once the day's scheduled reports are written, by 18:00 at the latest. Send what's waiting now sends it at once, and one email per report is still a choice under Schedule." },
     ],
   },
   {
@@ -732,7 +733,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "19 Dec 2026", change: "5.13: Project reports are emailed to you, formatted, with the Word file attached." },
+  { date: "19 Dec 2026", change: "5.13: Project reports are emailed to you: one email a day with a summary of each and every Word file attached." },
   { date: "18 Dec 2026", change: "5.11: Background work per machine: Full, Gentle (night window or a quiet processor), or Light." },
   { date: "19 Dec 2026", change: "5.12: OneDrive alerts on Telegram only after 30 minutes, with the real time; a damaged job list is set aside instead of refusing every job." },
   { date: "18 Dec 2026", change: "5.10: Teams & site updates follow your rule: CommunityForce posts go to Teams chats, LSI Media posts to the MeYouSocial forums." },

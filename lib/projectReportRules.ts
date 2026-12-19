@@ -101,10 +101,14 @@ export interface ReportSettings {
   skip: string[];
   /** at most this many reports a day by schedule (each is one Claude call) */
   perDay: number;
-  /** rule 190: each finished report emailed (HTML + the Word file) from the owner's connected mailbox to itself, plus `extra` */
-  email: { on: boolean; extra: string[] };
+  /** rule 190: finished reports emailed from the owner's connected mailbox to itself, plus `extra`; "digest" = one
+   * email a day once the day's scheduled reports are written (by `lateHour` at the latest), every Word file attached;
+   * "each" = one email per report */
+  email: { on: boolean; extra: string[]; mode: "digest" | "each" };
 }
-export const DEFAULT_SETTINGS: ReportSettings = { kinds: { daily: true, weekly: true, monthly: true }, hour: 7, skip: [], perDay: 20, email: { on: true, extra: [] } };
+export const DEFAULT_SETTINGS: ReportSettings = { kinds: { daily: true, weekly: true, monthly: true }, hour: 7, skip: [], perDay: 20, email: { on: true, extra: [], mode: "digest" } };
+/** The digest goes by this hour even if some of the day's reports are still to come (a plan limit, say). */
+export const DIGEST_LATE_HOUR = 18;
 
 /** An address a person typed: one plain mailbox, nothing a header could be built from. */
 export const MAIL_RE = /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
@@ -129,7 +133,11 @@ export function cleanSettings(v: unknown): ReportSettings {
     hour,
     skip: Array.isArray(o.skip) ? o.skip.filter((s): s is string => typeof s === "string" && /^[a-z0-9]{1,80}$/.test(s)).slice(0, 200) : [],
     perDay,
-    email: { on: (o.email as { on?: unknown } | undefined)?.on !== false, extra: cleanExtra((o.email as { extra?: unknown } | undefined)?.extra) },
+    email: {
+      on: (o.email as { on?: unknown } | undefined)?.on !== false,
+      extra: cleanExtra((o.email as { extra?: unknown } | undefined)?.extra),
+      mode: (o.email as { mode?: unknown } | undefined)?.mode === "each" ? "each" : "digest",
+    },
   };
 }
 
@@ -386,6 +394,68 @@ export function reportHtml(blocks: Block[], note?: string): string {
 /** The email's subject: "MissionCommand: weekly report, 8 to 14 December 2026". */
 export function reportSubject(project: string, kind: ReportKind, label: string): string {
   return `${project}: ${KIND_WORD[kind].toLowerCase()}, ${label}`.replace(/[\r\n]+/g, " ").slice(0, 200);
+}
+
+// ─── the daily digest (rule 190) ───
+
+export interface DigestState { day?: string; sentAt?: number; triedAt?: number; error?: string; count?: number }
+export const dayKey = (t: number) => {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+/** Whether to send the digest now: after the report hour, once a day, when the day's reports are written or it is
+ * late, something is waiting, and no try in the last hour. */
+export function digestNow(o: { now: number; hour: number; allWritten: boolean; waiting: number; state: DigestState }): boolean {
+  const h = new Date(o.now).getHours();
+  if (!o.waiting || h < o.hour) return false;
+  if (o.state.day === dayKey(o.now)) return false;
+  if (o.state.triedAt && o.now - o.state.triedAt < 60 * 60_000) return false;
+  return o.allWritten || h >= DIGEST_LATE_HOUR;
+}
+
+/** The "In short" paragraphs of a report's Markdown (reportMarkdown's layout). */
+export function inShortOf(md: string): string[] {
+  const lines = String(md ?? "").split(/\r?\n/);
+  const i = lines.findIndex((l) => l.trim() === "## In short");
+  if (i < 0) return [];
+  const out: string[] = [];
+  for (const l of lines.slice(i + 1)) {
+    if (/^#{1,3} /.test(l) || l.startsWith("|")) break;
+    if (l.trim()) out.push(l.trim());
+  }
+  return out.slice(0, 4);
+}
+
+export interface DigestItem { project: string; kind: ReportKind; label: string; commits?: number; sessions?: number; inShort: string[]; file?: string; attached: boolean; where?: string }
+
+export function digestSubject(items: DigestItem[], now: number): string {
+  return `Project reports, ${longDate(now)}: ${items.length} report${items.length === 1 ? "" : "s"}`;
+}
+
+const counts = (x: DigestItem) => [typeof x.commits === "number" ? `${x.commits} commit${x.commits === 1 ? "" : "s"}` : "", typeof x.sessions === "number" ? `${x.sessions} session${x.sessions === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ");
+
+/** One email for the day: a table of the reports, then each one's "In short"; the Word files are attachments. */
+export function digestHtml(items: DigestItem[], o: { now: number; product?: string }): string {
+  const F = "font-family:Segoe UI,Arial,sans-serif;";
+  const rows = items
+    .map((x) => `<tr><td style="padding:6px 8px;border:1px solid #d9dee8"><b>${esc(x.project)}</b></td><td style="padding:6px 8px;border:1px solid #d9dee8">${esc(KIND_WORD[x.kind])}, ${esc(x.label)}</td><td style="padding:6px 8px;border:1px solid #d9dee8">${esc(counts(x))}</td></tr>`)
+    .join("");
+  const parts = items.map((x) => {
+    const where = x.attached ? "The Word file is attached." : `The Word file is in Project outputs${x.where ? `: ${x.where}` : ""}.`;
+    return `<h2 style="${F}font-size:17px;margin:22px 0 4px;color:#1f2a44;border-bottom:1px solid #d9dee8;padding-bottom:4px">${esc(x.project)} <span style="font-weight:normal;color:#6b7488">· ${esc(x.label)}</span></h2>${(x.inShort.length ? x.inShort : ["(No summary in this report.)"]).map((p) => `<p style="${F}font-size:14px;margin:6px 0;color:#222">${esc(p)}</p>`).join("")}<p style="${F}font-size:12px;margin:4px 0;color:#6b7488">${esc(where)}</p>`;
+  });
+  return `<!DOCTYPE html><html><body style="margin:0;padding:16px;background:#ffffff"><div style="max-width:820px"><h1 style="${F}font-size:22px;margin:0 0 4px;color:#1f2a44">Project reports</h1><p style="${F}font-size:14px;margin:0 0 12px;color:#4a5878">${esc(longDate(o.now))}: ${items.length} report${items.length === 1 ? "" : "s"}</p><table style="${F}font-size:13px;border-collapse:collapse;margin:6px 0 12px;width:100%"><thead><tr><th style="text-align:left;padding:6px 8px;background:#eef1f7;border:1px solid #d9dee8">Project</th><th style="text-align:left;padding:6px 8px;background:#eef1f7;border:1px solid #d9dee8">Report</th><th style="text-align:left;padding:6px 8px;background:#eef1f7;border:1px solid #d9dee8">Work</th></tr></thead><tbody>${rows}</tbody></table>${parts.join("\n")}<p style="${F}font-size:12px;margin:20px 0 0;color:#6b7488">${esc(`Sent by ${o.product ?? "Daedalus"}. Each full report is in its Word file.`)}</p></div></body></html>`;
+}
+
+export function digestText(items: DigestItem[], o: { now: number }): string {
+  const out = [`Project reports, ${longDate(o.now)}: ${items.length}`, ""];
+  for (const x of items) {
+    out.push(`${x.project} · ${KIND_WORD[x.kind]}, ${x.label}${counts(x) ? ` (${counts(x)})` : ""}`);
+    for (const p of x.inShort) out.push(`  ${p}`);
+    out.push(x.attached ? "  Word file attached." : `  Word file in Project outputs${x.where ? `: ${x.where}` : ""}.`, "");
+  }
+  return out.join("\n");
 }
 
 /** "MissionCommand - Weekly report - 8 to 14 December 2026.docx", safe on Windows and SharePoint. */

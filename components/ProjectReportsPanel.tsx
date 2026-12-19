@@ -7,7 +7,7 @@ import Markdown from "./Markdown";
 
 interface ProjectInfo { key: string; name: string; alias?: string; repo?: string; client?: string; lastActive?: number; sessions90: number }
 interface Entry { id: string; key: string; project: string; kind: string; label: string; at: number; state: "running" | "done" | "failed" | "empty"; by: "schedule" | "you"; where?: string; file?: string; commits?: number; sessions?: number; error?: string; host?: string; hostLabel?: string; emailedAt?: number; emailError?: string; emailTries?: number }
-interface Settings { kinds: { daily: boolean; weekly: boolean; monthly: boolean }; hour: number; skip: string[]; perDay: number; email: { on: boolean; extra: string[] } }
+interface Settings { kinds: { daily: boolean; weekly: boolean; monthly: boolean }; hour: number; skip: string[]; perDay: number; email: { on: boolean; extra: string[]; mode: "digest" | "each" } }
 
 type Kind = "daily" | "weekly" | "monthly" | "custom";
 const KIND_LABEL: Record<Kind, string> = { daily: "Yesterday", weekly: "Last week", monthly: "Last month", custom: "Dates" };
@@ -30,6 +30,7 @@ export default function ProjectReportsPanel() {
   const [reading, setReading] = useState<{ id: string; text: string } | null>(null);
   const [extraText, setExtraText] = useState<string | null>(null);
   const [mailing, setMailing] = useState("");
+  const [digest, setDigest] = useState<{ day?: string; sentAt?: number; error?: string; count?: number } | null>(null);
   const [loaded, setLoaded] = useState(false);
 
   const load = useCallback(async () => {
@@ -38,6 +39,7 @@ export default function ProjectReportsPanel() {
       setProjects(j.projects ?? []);
       setRecent(j.recent ?? []);
       if (j.settings) setSettings(j.settings);
+      setDigest((j as { digest?: { day?: string; sentAt?: number; error?: string; count?: number } }).digest ?? null);
       setProject((p) => p || j.projects?.[0]?.key || "");
     } catch {
       /* shown as an empty list */
@@ -261,11 +263,44 @@ export default function ProjectReportsPanel() {
               <div className="flex flex-col gap-2 rounded-md border border-line p-2">
                 <label className="flex items-center gap-2">
                   <input type="checkbox" checked={settings.email.on} onChange={(e) => void save({ email: { ...settings.email, on: e.target.checked } })} />
-                  Email each finished report: formatted in the email, with the Word file attached
+                  Email the reports
                 </label>
+                <div className="flex flex-wrap gap-4">
+                  <label className="flex items-center gap-2">
+                    <input type="radio" name="mailmode" checked={settings.email.mode === "digest"} onChange={() => void save({ email: { ...settings.email, mode: "digest" } })} />
+                    One email a day: a summary of each report, every Word file attached
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input type="radio" name="mailmode" checked={settings.email.mode === "each"} onChange={() => void save({ email: { ...settings.email, mode: "each" } })} />
+                    One email per report, formatted, its Word file attached
+                  </label>
+                </div>
                 <p>
-                  It goes from the mailbox connected on the Email page to that same mailbox, and to the addresses below. With no mailbox connected yet, reports wait and are sent once one is (tried hourly for 3 days).
+                  It goes from the mailbox connected on the Email page to that same mailbox, and to the addresses below. The daily email goes once the day&apos;s scheduled reports are written (by 18:00 at the latest). With no mailbox connected yet, reports wait for up to 3 days and go out once one is.
+                  {digest?.sentAt ? ` Last daily email: ${when(digest.sentAt)}, ${digest.count ?? 0} report${digest.count === 1 ? "" : "s"}.` : ""}
+                  {digest?.error ? ` Last try: ${digest.error}` : ""}
                 </p>
+                {settings.email.mode === "digest" && (
+                  <div>
+                    <button
+                      type="button"
+                      disabled={mailing === "digest"}
+                      onClick={async () => {
+                        setMailing("digest");
+                        try {
+                          const j = (await (await fetch("/api/project-reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "digest" }) })).json()) as { ok?: boolean; count?: number; error?: string };
+                          setMsg(j.ok ? (j.count ? `Sent: ${j.count} report${j.count === 1 ? "" : "s"} in one email.` : "Nothing waiting to send.") : j.error ?? "Not sent.");
+                          await load();
+                        } finally {
+                          setMailing("");
+                        }
+                      }}
+                      className="cursor-pointer rounded-md border border-line px-2 py-1 text-ink hover:bg-white/[0.06] disabled:opacity-50"
+                    >
+                      {mailing === "digest" ? "Sending…" : "Send what's waiting now"}
+                    </button>
+                  </div>
+                )}
                 <label className="flex flex-col gap-1">
                   Also send to (up to 10 addresses, separated by commas)
                   <span className="flex flex-wrap gap-2">

@@ -51,8 +51,10 @@ t("report HTML escapes every word the model wrote", () => {
 });
 
 t("email settings: on by default, extra addresses cleaned", () => {
-  assert.deepEqual(R.cleanSettings({}).email, { on: true, extra: [] });
-  assert.deepEqual(R.cleanSettings({ email: { on: false, extra: "Info@Example.com, bad, x@y.org\nx@y.org" } }).email, { on: false, extra: ["info@example.com", "x@y.org"] });
+  assert.deepEqual(R.cleanSettings({}).email, { on: true, extra: [], mode: "digest" });
+  assert.equal(R.cleanSettings({ email: { mode: "each" } }).email.mode, "each");
+  assert.equal(R.cleanSettings({ email: { mode: "weird" } }).email.mode, "digest");
+  assert.deepEqual(R.cleanSettings({ email: { on: false, extra: "Info@Example.com, bad, x@y.org\nx@y.org" } }).email, { on: false, extra: ["info@example.com", "x@y.org"], mode: "digest" });
   assert.deepEqual(R.cleanExtra(["a@b.co\r\nBcc: c@d.com"]), []);
 });
 
@@ -69,6 +71,33 @@ t("what is still to email: done, recent, unsent, hourly, 6 tries", () => {
   ];
   assert.deepEqual(R.emailDue(list, now).map((x) => x.id), ["a", "g"]);
   assert.equal(R.reportSubject("MissionCommand", "weekly", "8 to 14 December 2026"), "MissionCommand: weekly report, 8 to 14 December 2026");
+});
+
+t("the daily email: after the hour, once a day, when written or late, hourly retries", () => {
+  const at = (h, m = 0) => new Date(2026, 11, 19, h, m).getTime();
+  const base = { hour: 7, allWritten: true, waiting: 3, state: {} };
+  assert.equal(R.digestNow({ ...base, now: at(6) }), false, "before the hour");
+  assert.equal(R.digestNow({ ...base, now: at(9) }), true);
+  assert.equal(R.digestNow({ ...base, now: at(9), waiting: 0 }), false, "nothing waiting");
+  assert.equal(R.digestNow({ ...base, now: at(9), allWritten: false }), false, "reports still coming");
+  assert.equal(R.digestNow({ ...base, now: at(18, 5), allWritten: false }), true, "late: goes anyway");
+  assert.equal(R.digestNow({ ...base, now: at(12), state: { day: R.dayKey(at(9)) } }), false, "once a day");
+  assert.equal(R.digestNow({ ...base, now: at(9, 30), state: { triedAt: at(9) } }), false, "tried 30 minutes ago");
+  assert.equal(R.digestNow({ ...base, now: at(10, 1), state: { triedAt: at(9) } }), true, "an hour later");
+});
+
+t("the daily email's content: In short pulled out, every word escaped", () => {
+  const md = "# P\n\n**What changed**\n\n## In short\n\nFirst <b>point</b>.\n\nSecond.\n\n| A | B |\n## 1. Next\n";
+  assert.deepEqual(R.inShortOf(md), ["First <b>point</b>.", "Second."]);
+  assert.deepEqual(R.inShortOf("no section"), []);
+  const items = [{ project: "Velocity <x>", kind: "daily", label: "18 December 2026", commits: 4, sessions: 0, inShort: R.inShortOf(md), attached: true }, { project: "LevelUp", kind: "weekly", label: "8 to 14 December 2026", inShort: [], attached: false, where: "LevelUp\\Project reports" }];
+  const h = R.digestHtml(items, { now: new Date(2026, 11, 19).getTime() });
+  assert.doesNotMatch(h, /<b>point|<x>/);
+  assert.match(h, /First &lt;b&gt;point/);
+  assert.match(h, /4 commits, 0 sessions/);
+  assert.match(h, /The Word file is in Project outputs/);
+  assert.equal(R.digestSubject(items, new Date(2026, 11, 19).getTime()), "Project reports, 19 December 2026: 2 reports");
+  assert.match(R.digestText(items, { now: 0 }), /Velocity <x> · Daily report, 18 December 2026 \(4 commits, 0 sessions\)/);
 });
 
 console.log(`\n${n} passed`);
