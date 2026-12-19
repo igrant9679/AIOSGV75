@@ -2724,6 +2724,14 @@ pm: it works in Claude Code's
       8,000 read / 6,000 prompted hid Velocity's CRM list from "What CRM features does Velocity offer?". The prompt now
       answers what-does-it-offer questions as a plain list, still never plans or dates. The Board item's Try again
       (action answer-retry {id}) clears the pass-over and re-reads the pages.
+      KNOWLEDGE (2026-12-19, the owner: "tap into the GitHub repos… the Virtual Assistants plugin"): answers also use the
+      site's APPROVED knowledge, the same the site's Virtual Assistants answer visitors from: Q&A, pricing, product articles
+      and the product-documentation sections that plugin syncs from each app's GitHub repository and the owner approves.
+      Community Queue 0.11.0 GET /ai/knowledge?q=&product= (AI team account only) returns approved, non-staff, unexpired
+      entries for that product or none, best match first, plus the sections the assistants' own matcher picks, 30,000
+      characters; a product doc's source address is left out (it may name a private repository). `knowledgeFor` /
+      `cleanKnowledge` (links kept only when they are meyousocial.com's). Daedalus still never reads the repositories
+      themselves for a public answer: what is in them reaches members only after the owner approves it in Knowledge.
     - NEW PRODUCTS (#20): a forum request the triage marks `newProduct` (no product fits) gets a plan (planPrompt:
       problem, who, smallest first version, later, stack, milestones, open questions; parsePlan checks the sections),
       saved in the vault (Agentic OS/Product Plans/) and on the Board. "Approve and start" (the owner's) makes the

@@ -4,6 +4,8 @@ import path from "path";
 import {
   DEFAULT_POST_SETTINGS,
   answerPrompt,
+  cleanKnowledge,
+  type KnowledgeEntry,
   cleanPostSettings,
   decide,
   fieldOf,
@@ -347,6 +349,21 @@ async function docsFor(product: string): Promise<{ url: string; text: string }[]
 }
 
 /**
+ * The site's approved knowledge matched to one question: the Virtual Assistants plugin's approved entries and the
+ * product documentation sections synced from the apps' GitHub repositories (Community Queue 0.11.0, GET /ai/knowledge).
+ * Only what the owner approved there for visitors; never the repositories themselves (rule 169). An older plugin, or
+ * no Virtual Assistants plugin, gives nothing and the answer uses the public pages alone.
+ */
+async function knowledgeFor(product: string, question: string): Promise<KnowledgeEntry[]> {
+  try {
+    const r = await siteCall("GET", `/ai/knowledge?q=${encodeURIComponent(question.slice(0, 1500))}&product=${encodeURIComponent(product)}`);
+    return r.status === 200 ? cleanKnowledge(r.json) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
  * A product page as the answer model reads it. The first version kept 8,000 characters (and the prompt 6,000) of pages
  * that run to ~30,000, so "What CRM features does Velocity offer?" went unanswered although its page lists them
  * (2026-12-19). Menus and empty list items are dropped and most of the page is kept (DOCS_MAX).
@@ -444,12 +461,12 @@ export async function postingTick(): Promise<void> {
         } else if (tri.kind === "question" && product) {
           const key = `answer:f:${pid}`;
           if (skip(key)) continue;
-          const docs = await docsFor(product);
-          if (!docs.length) {
+          const [docs, knowledge] = await Promise.all([docsFor(product), knowledgeFor(product, `${p.title.replace(/^Reply To:\s*/i, "")}\n${p.text}`)]);
+          if (!docs.length && !knowledge.length) {
             await change((st) => void (st.skipped[key] = Date.now()));
             continue;
           }
-          const body = await draft(answerPrompt(p, docs), "answer");
+          const body = await draft(answerPrompt(p, docs, knowledge), "answer");
           if (body) await addPost({ key, kind: "answer", forumPost: pid, link: p.link, title: p.title, body, by: "daedalus" });
           else if (body === "") await change((st) => void (st.skipped[key] = Date.now()));
         }
@@ -574,7 +591,7 @@ export async function postingItems(): Promise<CommunityItem[]> {
       ],
     });
   }
-  // A forum question Daedalus chose not to answer (the product's public pages don't cover it) is the owner's to answer:
+  // A forum question Daedalus chose not to answer (neither the public pages nor the approved knowledge cover it) is the owner's to answer:
   // said on the Board, never left silent (2026-12-19: a roadmap question vanished with no trace).
   const c = await readCommunityState();
   for (const p of c.forum) {
@@ -587,7 +604,7 @@ export async function postingItems(): Promise<CommunityItem[]> {
       id,
       kindLabel: "MeYouSocial forum: a question for you",
       title: clip(p.title.replace(/^Reply To:\s*/i, ""), 130),
-      detail: `${p.author} in ${p.forum}: "${clip(p.text.replace(/\s+/g, " "), 220)}" · Daedalus didn't answer: the product's public pages don't cover it, and it never guesses. Answer it yourself, or add a page that does.`,
+      detail: `${p.author} in ${p.forum}: "${clip(p.text.replace(/\s+/g, " "), 220)}" · Daedalus didn't answer: neither the product's public pages nor the site's approved knowledge cover it, and it never guesses. Answer it yourself, or add it under Virtual Assistants → Knowledge and press Try again.`,
       at: s.skipped[key],
       href: p.link,
       actions: [

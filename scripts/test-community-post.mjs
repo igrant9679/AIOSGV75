@@ -114,6 +114,21 @@ test("prompts fence the member's words and forbid promises", () => {
   const two = P.answerPrompt({ title: "t", author: "a", text: "q", forum: "velocity" }, [{ url: "https://a/", text: long }, { url: "https://b/", text: long }]);
   assert.ok(two.includes("x".repeat(11_999)) && !two.includes("x".repeat(12_001)), "two pages share it");
   assert.match(one, /what the product does or offers/);
+  // the site's approved knowledge (Virtual Assistants), cleaned on arrival: only the site's own links, a size cap
+  const kb = P.cleanKnowledge({ entries: [
+    { id: 1, kind: "entry", type: "article", title: "The CRM in Velocity", product: "velocity", url: "https://www.meyousocial.com/velocity/", text: "People, Companies, Leads, Deals." },
+    { id: 2, kind: "product_doc", type: "repo_doc", title: "docs/crm.md", product: "velocity", url: "https://github.com/x/private/blob/main/docs/crm.md", text: "Deals board." },
+    { id: 3, kind: "entry", type: "qa", title: "Empty", product: "", url: "", text: "   " },
+    { id: 4, kind: "entry", type: "qa", title: "Huge", product: "", url: "", text: "y".repeat(40_000) },
+    "junk",
+  ] });
+  assert.deepEqual(kb.map((k) => k.id), [1, 2], "empty, oversized and malformed entries are dropped");
+  assert.equal(kb[1].url, "", "a link off the site (a repository) is dropped");
+  assert.deepEqual(P.cleanKnowledge(null), []);
+  const withKb = P.answerPrompt({ title: "t", author: "a", text: "What CRM features?", forum: "velocity" }, [], kb);
+  assert.match(withKb, /<knowledge_base>[\s\S]*The CRM in Velocity[\s\S]*Deals board[\s\S]*<\/knowledge_base>/);
+  assert.ok(!withKb.includes("github.com"), "no repository address reaches the model");
+  assert.match(withKb, /do NOT guess/);
 });
 
 test("model answers: the field or empty", () => {
