@@ -5,6 +5,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { replaceFile } from "./safeWrite";
+import { brokenForGood } from "./jobListRules";
 import { cleanEnv } from "./runners";
 import { liveClaudeProcesses, sessionsSnapshot, type SessionSummary, type SessionTool } from "./sessions";
 import { mergeRemoteSessions, readShareSettings, type RemoteReplies } from "./sessionShare";
@@ -306,13 +307,31 @@ async function sweepJobTemps(): Promise<void> {
  * failed read, and mutate used it, so one bad read would have written the list back holding only the one change.
  */
 async function listJobsSure(): Promise<SessionJob[]> {
+  const stamps: number[] = [];
+  let allBroken = true;
+  let last = "";
   for (let i = 0; ; i++) {
     try {
       const j = JSON.parse(await fsp.readFile(JOBS_FILE, "utf8")) as SessionJob[];
       return Array.isArray(j) ? j : [];
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
-      if (i >= 4) throw Object.assign(new Error("couldn't read this machine's job list just now; ask again"), { status: 503 });
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code === "ENOENT") return [];
+      if (!(e instanceof SyntaxError)) allBroken = false;
+      last = code ?? (e instanceof SyntaxError ? "not readable as a list" : (e as Error).message.slice(0, 60));
+      stamps.push((await fsp.stat(JOBS_FILE).catch(() => null))?.mtimeMs ?? -1);
+      if (i >= 4) {
+        // A file that is still not a list after five tries, unchanged all along and not written in the last minute,
+        // is damaged, not half-written (a stop without shutting down: Idris-2, 2026-12-19, refused every request
+        // for two days). Set it aside, kept, and start a new list rather than refusing every job for good.
+        if (allBroken && brokenForGood(stamps, Date.now())) {
+          const aside = JOBS_FILE.replace(/\.json$/, `.broken-${Date.now()}.json`);
+          await fsp.rename(JOBS_FILE, aside).catch(() => {});
+          console.warn(`[mission-control] the job list was damaged; kept as ${path.basename(aside)} and started again`);
+          return [];
+        }
+        throw Object.assign(new Error(`couldn't read this machine's job list just now (${last}); ask again`), { status: 503 });
+      }
       await new Promise((r) => setTimeout(r, 250 * (i + 1)));
     }
   }

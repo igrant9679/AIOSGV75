@@ -36,8 +36,8 @@ const META = {
   title: "Mission Control: what changed this week",
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
-  updated: "18 December 2026",
-  version: "5.11",
+  updated: "19 December 2026",
+  version: "5.12",
 };
 
 const SUMMARY = [
@@ -47,6 +47,14 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Fewer false OneDrive alerts, and a job list that repairs itself (19 Dec)",
+    intro: "You asked why Telegram still says OneDrive has stopped. Looking into it, and into why Idris-2 wouldn't take the Gentle setting, turned up two faults. Both are on the branch for the next release.",
+    items: [
+      { name: "OneDrive alerts only when it has really stopped", date: "19 Dec", what: "Telegram said \"its OneDrive stopped syncing 0 minutes ago\" about a different machine almost every day. Each came the first time that machine's shared file was 6 minutes late, which a busy machine often is before it catches up by itself, and the \"0 minutes\" was the time it was last heard through the web front, not the time OneDrive last synced. Now Telegram tells you only when a machine's OneDrive hasn't synced for 30 minutes, and says how long. Health and the amber dot on Fleet still show a shorter delay." },
+      { name: "A damaged job list no longer blocks a machine", date: "19 Dec", what: "Every change sent to Idris-2 came back \"couldn't read this machine's job list\", most likely since it stopped without shutting down on 17 Dec. Daedalus refuses to rewrite a list it can't read, so a half-written file can't wipe out the jobs on it, but a damaged one then blocks every job for good. Now a list that still can't be read after five tries, and hasn't changed for over a minute, is kept under another name and a new list started. A file that is only locked for a moment still waits, and the error now says why." },
+    ],
+  },
   {
     title: "Teams updates: What's new posts for your Teams chats, posted only on your Yes (18 Dec)",
     intro: "You asked for recurring announcement and how-to posts to the MissionForge and MissionCommand Teams chats, drafted by Claude, held for your approval, then posted, with a register of every post. It is a new agent on the Agents page with its own page, Teams updates. Built and tested on the branch; it goes out with the next release.",
@@ -716,6 +724,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "18 Dec 2026", change: "5.11: Background work per machine: Full, Gentle (night window or a quiet processor), or Light." },
+  { date: "19 Dec 2026", change: "5.12: OneDrive alerts on Telegram only after 30 minutes, with the real time; a damaged job list is set aside instead of refusing every job." },
   { date: "18 Dec 2026", change: "5.10: Teams & site updates follow your rule: CommunityForce posts go to Teams chats, LSI Media posts to the MeYouSocial forums." },
   { date: "18 Dec 2026", change: "5.9: Teams & site updates: the same drafts and Yes for the MeYouSocial forums (up to 20 forums a stream), questions for members with their answers summed up." },
   { date: "18 Dec 2026", change: "5.8: Teams updates: What's new and how-to posts for Teams chats, drafted from each app's repository, posted only on your Yes, with a register." },

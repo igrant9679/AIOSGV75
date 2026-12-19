@@ -55,6 +55,13 @@ t("events: one per thing, with stable keys; recent offline blips and switched-of
   const ev = N.eventsFrom(snap, s, Date.parse("2026-11-28T12:00:00Z"));
   const keys = ev.map((e) => e.key.split(":")[0]);
   assert.deepEqual(keys.sort(), ["fail", "limit", "lu", "off", "perm", "review"]);
+  const lagged = { machines: [
+    { host: "I", label: "Idris-2", online: true, oneDriveNotSyncing: true, lastSeenMinutesAgo: 0, syncLagMinutes: 7 },
+    { host: "A", label: "Area51", online: true, oneDriveNotSyncing: true, lastSeenMinutesAgo: 0, syncLagMinutes: 45 },
+  ] };
+  const sync = N.eventsFrom(lagged, s).filter((e) => e.key.startsWith("sync:")); // rule 189: a 7-minute lag is not news; 45 minutes is, with the real time
+  assert.equal(sync.length, 1);
+  assert.ok(sync[0].text.includes("Area51") && sync[0].text.includes("45 minutes"));
   assert.ok(ev.find((e) => e.key.startsWith("off:")).text.includes("WINAI5")); // Sabine-1 (4 min) is not yet "offline"
   assert.deepEqual(N.eventsFrom(snap, s).map((e) => e.key), N.eventsFrom(snap, s).map((e) => e.key)); // stable
   const few = N.eventsFrom(snap, { events: { ...s.events, results: false, limits: false } }).map((e) => e.key.split(":")[0]);

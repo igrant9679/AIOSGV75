@@ -134,6 +134,8 @@ export async function buildSnapshot(opts: { peers?: boolean } = {}): Promise<Any
       online: !!n.online,
       oneDriveNotSyncing: n.syncStalled === true || undefined,
       lastSeenMinutesAgo: n.ts ? Math.round((Date.now() - n.ts) / 60000) : null,
+      // how late its heartbeat FILE is (OneDrive): `ts` is when it was last heard at all, often over the web front
+      syncLagMinutes: n.syncStalled === true && n.vaultTs ? Math.round((Date.now() - n.vaultTs) / 60000) : undefined,
       // rule 123: why it went quiet, from its last shared report
       whyOffline: n.online ? undefined : quietLine(n.load),
       // rule 131: its last restart / shutdown / crash / sleep, from its own System log ("why did X go quiet?")

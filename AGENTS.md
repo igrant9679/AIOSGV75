@@ -3120,6 +3120,19 @@ pm: it works in Claude Code's
     else rule 130's button. NOT done on purpose: lowering the server's priority (rule 121: below normal made a busy
     machine answer too slowly, the very failure that started this). A new optional heavy duty should check
     `backgroundWaits()`.
+189. **A late OneDrive is not news, and a damaged job list is set aside, not obeyed forever.** The owner (2026-12-19): "how
+    do we still get OneDrive sync is stopped messages on Telegram". Since rule 67's 17 Dec fix a machine heard on the
+    front whose heartbeat FILE is 6+ minutes old is `syncStalled`, and Talos's event fired on the first such moment, once a
+    day per machine, worded "stopped syncing 0 minutes ago" (`lastSeenMinutesAgo` is the FRONT's time). Busy machines lag
+    that much and catch up by themselves: every machine got one every day or two. The snapshot now carries `syncLagMinutes`
+    (from `vaultTs`) and the Telegram event waits for `SYNC_ALERT_MIN` (30) with the real figure (lib/talosNotify.ts,
+    scripts/test-talos.mjs). Health and the amber Fleet state still show any lag at once. Same day: every setup change to
+    Idris-2 came back "couldn't read this machine's job list just now" after a stop without shutting down. `listJobsSure`
+    (rule 132) refuses to write after five failed reads, correctly for a file caught mid-write, but a file that is damaged
+    stays unreadable for good and so refused every job. Now, when every read failed to PARSE and the file's time stayed the
+    same and over a minute old (`brokenForGood`, lib/jobListRules.ts, scripts/test-job-list.mjs), it is renamed to
+    session-jobs.broken-<time>.json (kept, never deleted) and a new list starts. Other read errors (a lock) still refuse,
+    and the error now names the cause.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

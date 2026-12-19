@@ -140,7 +140,7 @@ export const GLOSSARY: { term: string; def: string }[] = [
   { term: "Claude app panel", def: "A panel beside the chat in the Claude desktop app that shows the Board with its buttons. Installed per machine from Fleet → Setup." },
   { term: "As a new branch", def: "A reply option. Ticked, your reply goes into a copy of the session and the original is left as it was. Unticked (the default), it continues the session itself." },
   { term: "When it's free", def: "A reply option, ticked by default: the reply waits its turn on the machine that has the session, then continues that session." },
-  { term: "OneDrive not syncing", def: "A machine that is on and reachable, shown in amber, whose shared folder has stopped syncing. Start or resume OneDrive on that machine." },
+  { term: "OneDrive not syncing", def: "A machine that is on and reachable, shown in amber, whose shared folder has stopped syncing. A few minutes late usually catches up by itself; Telegram tells you only after 30 minutes. Start or resume OneDrive on that machine." },
   { term: "Talos", def: "The assistant on Telegram (OpenClaw). It can read anything in Mission Control and make any change you answer yes to." },
   { term: "JARVIS", def: "The voice page. It has the same control as Talos: ask, or tell it to do something and say yes to confirm." },
   { term: "Agent", def: "An AI you can talk to from the sidebar: Claude, OpenClaw (Talos), Hermes, Codex, a local model, or any AI you added with a key. Each has its own chat page." },
