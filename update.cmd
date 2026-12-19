@@ -44,7 +44,11 @@ rem instead (same approach stop.cmd uses).
 powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }"
 rem rule 107: more file-reading threads for the server (Node's default is 4)
 set UV_THREADPOOL_SIZE=16
-start "" /min server.cmd
+rem Through the watchdog task, as Fleet -> Versions -> Update does: the server then runs hidden with its
+rem output in data\server.log. A window of its own (the old way) is one more window to close by mistake,
+rem and closing it stops Daedalus on this machine (Idris-2, 2026-12-19). No task: a minimized window as before.
+powershell -NoProfile -Command "if (Get-ScheduledTask -TaskName 'Mission Control Watchdog' -ErrorAction SilentlyContinue) { Start-ScheduledTask -TaskName 'Mission Control Watchdog'; exit 0 } else { exit 1 }"
+if errorlevel 1 start "" /min server.cmd
 
 echo.
 echo ============================================
