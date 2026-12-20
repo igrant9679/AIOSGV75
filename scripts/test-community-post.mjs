@@ -224,3 +224,9 @@ test("new-product plans: waiting ones go to LevelUp's Fleet panel, the rest don'
 });
 
 console.log(`1..${n}`);
+
+test("replies are plain text: Markdown is turned into plain words", () => {
+  const out = P.plainPost("Thanks!\n\n- **People**: the master record\n* **Deals**: a *kanban* by stage\n## Next\nSee [the Velocity page](https://www.meyousocial.com/velocity/) or `Settings`.\n__Done__");
+  assert.equal(out, "Thanks!\n\n- People: the master record\n- Deals: a kanban by stage\nNext\nSee the Velocity page: https://www.meyousocial.com/velocity/ or Settings.\nDone");
+  assert.equal(P.plainPost("2 * 3 = 6 and a*b"), "2 * 3 = 6 and a*b");
+});

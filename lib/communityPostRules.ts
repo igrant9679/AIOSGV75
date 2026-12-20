@@ -260,6 +260,22 @@ export function followUpPrompt(threadText: string, threadId: number): string {
 }
 
 /** One entry of the site's approved knowledge (Community Queue 0.11.0's GET /ai/knowledge, from the Virtual Assistants plugin). */
+/**
+ * Forum and queue replies are posted as plain text (the plugin escapes them), so Markdown showed literally: a Velocity
+ * answer went out as "**People**: …" (2026-12-20). Bold, italics, headings, code ticks and links become plain words;
+ * "- " bullets and line breaks stay, as they read fine as text.
+ */
+export function plainPost(text: string): string {
+  return String(text ?? "")
+    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, "$1: $2")
+    .replace(/\*\*([^*\n]+?)\*\*/g, "$1")
+    .replace(/__([^_\n]+?)__/g, "$1")
+    .replace(/(^|[\s(])\*([^*\s][^*\n]*?)\*(?=[\s).,;:!?]|$)/gm, "$1$2")
+    .replace(/`([^`\n]+)`/g, "$1")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/^(\s*)[*•]\s+/gm, "$1- ");
+}
+
 export interface KnowledgeEntry {
   id: number;
   kind: "entry" | "product_doc";

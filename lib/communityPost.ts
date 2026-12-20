@@ -5,6 +5,7 @@ import {
   DEFAULT_POST_SETTINGS,
   answerPrompt,
   cleanKnowledge,
+  plainPost,
   type KnowledgeEntry,
   cleanPostSettings,
   decide,
@@ -278,14 +279,14 @@ async function send(id: string, ownerYes = false): Promise<OutPost> {
       else made = { id: Number(r.json.id ?? 0), url: typeof r.json.url === "string" ? r.json.url : undefined };
       // then tell the member, in their own topic
       const note = moveNote(made.url ?? "", p.move.type);
-      const r2 = await siteCall("POST", "/ai/forum-reply", { post_id: p.forumPost, body: note });
+      const r2 = await siteCall("POST", "/ai/forum-reply", { post_id: p.forumPost, body: plainPost(note) });
       if (r2.status !== 201 && r2.status !== 200) failed = `Moved into the queue, but the note in the forum didn't post: ${siteMessage(r2)}`;
     } else if (p.queue) {
-      const r = await siteCall("POST", `/threads/${p.queue}/replies`, { body: p.body });
+      const r = await siteCall("POST", `/threads/${p.queue}/replies`, { body: plainPost(p.body) });
       if (r.status !== 201 && r.status !== 200) throw new Error(siteMessage(r));
       made = { id: Number(r.json.id ?? 0), url: typeof r.json.url === "string" ? r.json.url : undefined };
     } else if (p.forumPost) {
-      const r = await siteCall("POST", "/ai/forum-reply", { post_id: p.forumPost, body: p.body });
+      const r = await siteCall("POST", "/ai/forum-reply", { post_id: p.forumPost, body: plainPost(p.body) });
       if (r.status !== 201 && r.status !== 200) throw new Error(siteMessage(r));
       made = { id: Number(r.json.id ?? 0), url: typeof r.json.url === "string" ? r.json.url : undefined };
     } else throw new Error("The post has nowhere to go.");
