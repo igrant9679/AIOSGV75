@@ -96,3 +96,31 @@ t("canPutBack: moved, tracked, not undone, within 30 days", () => {
   assert.equal(R.canPutBack({ ...base, at: now - 31 * 86_400_000 }, now), false);
   assert.equal(R.canPutBack({ ...base, kind: "unsubscribed" }, now), false);
 });
+
+t("a cold pitch is never 'asked': it stays in the inbox as work", () => {
+  const v = R.parseVerdicts({ mail: [{ ref: "a", kind: "asked", cold: true, sure: 0.9, summary: "leads", asked: { who: "Emma", what: "Decide whether she should send leads" } }, { ref: "b", kind: "asked", sure: 0.9, summary: "q", asked: { who: "Sam", what: "Approve the logo" } }] }, ["a", "b"], F);
+  assert.equal(v[0].kind, "work");
+  assert.equal(v[0].asked, undefined);
+  assert.equal(v[0].cold, true);
+  assert.equal(v[0].folder, "");
+  assert.equal(v[1].kind, "asked");
+  assert.equal(v[1].asked.what, "Approve the logo");
+  assert.ok(R.classifyPrompt([], F).includes("A cold pitch is NEVER asked"));
+});
+t("sent-mail recipients are read from To / Cc lines", () => {
+  const r = R.recipientsOf(['"Sam Lee" <Sam@Client.com>, bob@x.org', "", "sam@client.com; Ann <ann@agency.co.uk>"]);
+  assert.deepEqual(r, ["sam@client.com", "bob@x.org", "ann@agency.co.uk"]);
+  assert.equal(R.recipientsOf(["a@b.co, c@d.co"], 1).length, 1);
+});
+t("an ask counts only from someone the owner has written to, or their organisation", () => {
+  const o = { wroteTo: ["sam@client.com", "pal@gmail.com"], own: ["me@lsi-media.com"], protectedSenders: ["@bank.com", "boss@x.org"] };
+  assert.equal(R.knownSender("Sam <sam@client.com>", o), true);
+  assert.equal(R.knownSender("Jo <jo@client.com>", o), true); // same organisation
+  assert.equal(R.knownSender("Other <other@gmail.com>", o), false); // webmail: only the person written to
+  assert.equal(R.knownSender("pal@gmail.com", o), true);
+  assert.equal(R.knownSender("Kim <kim@lsi-media.com>", o), true); // own organisation
+  assert.equal(R.knownSender("Emma Walsh <emma@leadlyx.io>", o), false);
+  assert.equal(R.knownSender("x@bank.com", o), true);
+  assert.equal(R.knownSender("boss@x.org", o), true);
+  assert.equal(R.knownSender("Emma <emma@leadlyx.io>", { ...o, wroteTo: null }), true); // sent mail unread: the classifier decides
+});

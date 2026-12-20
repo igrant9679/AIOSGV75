@@ -36,7 +36,7 @@ const META = {
   title: "Mission Control: what changed this week",
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
-  updated: "19 December 2026",
+  updated: "20 December 2026",
   version: "5.13",
 };
 
@@ -47,6 +47,14 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Email asks and client updates (20 Dec)",
+    intro: "You asked for sales emails to stop showing as things asked of you, and not to have to type the client update's address every week.",
+    items: [
+      { name: "\"Asked of you\" means people you deal with", date: "20 Dec", what: "Cold pitches (an offer of client leads, an introduction to investors) were reaching the Board as things asked of you. Now a sales pitch is never an ask, however it is worded, and an ask counts only from someone you have written to, someone at an organisation you have written to, your own organisation, or a sender you protected. To know who you have written to, the email agent reads who your sent mail went to (the To and Cc lines, nothing else), every six hours. An ask from someone new is still listed on the Email page, marked \"new sender\", but kept off the Board and the morning report. Asks already on the Board are judged again the same way." },
+      { name: "A client update's address is remembered", date: "20 Dec", what: "The address you email a client's weekly update to is now saved for that client, so next week's draft is addressed already and its Board card has Email it. You can change it under Client pulse → Settings." },
+    ],
+  },
   {
     title: "Project reports by email (19 Dec)",
     intro: "You asked for the project reports to reach you by email automatically, formatted, with the Word file attached, and for a second address to get them too; then for one summary email a day instead of one per report.",

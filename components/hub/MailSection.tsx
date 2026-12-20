@@ -8,7 +8,7 @@ type Policy = "auto" | "ask" | "off";
 type Account = { id: string; label: string; provider: "gmail" | "icloud" | "microsoft"; address: string; enabled: boolean; lastRun?: number; lastError?: string; signedIn: boolean; trial?: boolean };
 type Activity = { id: string; at: number; account: string; from: string; subject: string; kind: string; folder?: string; detail?: string; how: string; canPutBack?: boolean };
 type Pending = { id: string; at: number; account: string; from: string; subject: string; action: { kind: string; folder?: string; why: string }; trial?: boolean };
-type FollowUp = { id: string; at: number; account: string; kind: "paid" | "due" | "asked"; from: string; subject: string; text: string; amount?: string; by?: string };
+type FollowUp = { id: string; at: number; account: string; kind: "paid" | "due" | "asked"; from: string; subject: string; text: string; amount?: string; by?: string; stranger?: boolean };
 type View = {
   error?: string;
   home?: { label: string; isThis: boolean };
@@ -182,6 +182,7 @@ export default function MailSection() {
                           {f.text}
                           {f.amount ? ` · ${f.amount}` : ""}
                           {f.by ? ` · by ${f.by}` : ""}
+                          {f.stranger && <span className="ml-2 rounded border border-line px-1.5 py-0.5 text-[11px] text-ink-faint" title="You haven't written to this sender, so it isn't on the Board or in the morning report.">new sender</span>}
                         </p>
                         <p className="truncate font-mono text-[11px] text-ink-faint">
                           {when(f.at)} · {addr(f.from)} · {f.subject}

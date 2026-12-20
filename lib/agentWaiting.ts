@@ -17,7 +17,7 @@ export async function gatherAgentFacts(): Promise<AgentFacts> {
       const m = await mailView();
       f.mail = {
         pending: m.pending.map((p) => ({ id: p.id, at: p.at, from: p.from, subject: p.subject, why: p.action?.why ?? "" })),
-        asked: m.followups.filter((x) => x.kind === "asked" && x.status === "open").map((x) => ({ id: x.id, at: x.at, from: x.from, text: x.text, by: x.by })),
+        asked: m.followups.filter((x) => x.kind === "asked" && x.status === "open" && !x.stranger).map((x) => ({ id: x.id, at: x.at, from: x.from, text: x.text, by: x.by })),
       };
     } catch {}
   }

@@ -102,6 +102,21 @@ export async function inboxSince(token: string, since: number, max = 100): Promi
   return out.slice(0, max);
 }
 
+/** The To / Cc lines of the owner's sent mail since a time (addresses only), for "people you have written to". */
+export async function sentRecipients(token: string, since: number, max = 1000): Promise<string[]> {
+  type R = { emailAddress?: { address?: string } }[];
+  let url: string | undefined = `/me/mailFolders/sentitems/messages?$select=toRecipients,ccRecipients&$filter=sentDateTime ge ${new Date(since).toISOString()}&$orderby=sentDateTime desc&$top=100`;
+  const out: string[] = [];
+  let n = 0;
+  while (url && n < max) {
+    const j: { value?: { toRecipients?: R; ccRecipients?: R }[]; "@odata.nextLink"?: string } = await g(token, url);
+    for (const m of j.value ?? []) out.push([...(m.toRecipients ?? []), ...(m.ccRecipients ?? [])].map((r) => r.emailAddress?.address ?? "").join(", "));
+    n += j.value?.length ?? 0;
+    url = j["@odata.nextLink"];
+  }
+  return out;
+}
+
 const folderCache = new Map<string, string>();
 
 /** The id of a folder by path ("Daedalus/Receipts & Paid"), made where missing. */

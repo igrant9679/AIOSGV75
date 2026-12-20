@@ -3,7 +3,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { Imap, IMAP_SERVERS } from "./mailImap";
-import { folderId, inboxSince, me as graphMe, moveTo, pollDeviceSignIn, refreshTokens, sendGraphMail, startDeviceSignIn, trash as graphTrash, type GraphMessage } from "./mailGraph";
+import { folderId, inboxSince, sentRecipients, me as graphMe, moveTo, pollDeviceSignIn, refreshTokens, sendGraphMail, startDeviceSignIn, trash as graphTrash, type GraphMessage } from "./mailGraph";
 import { smtpSend } from "./mailSmtp";
 import {
   DEFAULT_FOLDERS,
@@ -13,7 +13,9 @@ import {
   cleanFolder,
   cleanPolicy,
   domainOf,
+  knownSender,
   parseUnsub,
+  recipientsOf,
   parseVerdicts,
   planFor,
   type MailInput,
@@ -115,6 +117,8 @@ export interface FollowUp {
   status: "open" | "done" | "dismissed";
   /** set once it went to LevelUp as a task */
   levelup?: string;
+  /** an ask from someone the owner has never written to: listed on /mail only, never on the Board or in the report */
+  stranger?: boolean;
 }
 
 /** Rule 145: every payment the classifier saw (the spend agent's ledger), kept two years. */
@@ -135,6 +139,8 @@ export interface Payment {
 export type DomainSeen = Record<string, { paid?: number; other?: number }>;
 
 interface State {
+  /** per account: the addresses the owner's sent mail went to (last year), read every 6 hours; local only */
+  wroteTo?: Record<string, { at: number; addrs?: string[]; error?: string }>;
   payments?: Payment[];
   domains?: DomainSeen;
   /** refs a ledger-only look-back already read (kept apart from `seen` so sorting can still act on them) */
@@ -416,6 +422,7 @@ export async function runMail(o: { force?: boolean; backlogDays?: number; ledger
       const since = o.backlogDays ? Date.now() - o.backlogDays * 86_400_000 : (a.seenUntil ?? Date.now() - 2 * 86_400_000);
       let conn: Awaited<ReturnType<typeof readNew>> | null = null;
       try {
+        if (!o.ledgerOnly) await refreshWroteTo(a, st);
         conn = await readNew(a, since, o.ledgerOnly ? 2000 : o.backlogDays ? 400 : 120);
         const keep = new Set(st.keep ?? []);
         for (const m of conn.msgs) if (m.messageId && keep.has(m.messageId) && !seen.has(m.ref)) {
@@ -439,7 +446,7 @@ export async function runMail(o: { force?: boolean; backlogDays?: number; ledger
               continue; // a look-back for the ledger: nothing is moved, asked or listed
             }
             st.seen.push(m.ref);
-            noteFollowUp(st, a, m, v);
+            noteFollowUp(st, a, m, v, !knownSender(m.from, { wroteTo: st.wroteTo?.[a.id]?.addrs ?? null, own: [a.address], protectedSenders: s.protectedSenders }));
             for (const act of planFor(v, s.policy, { protectedSender: isProtected(m.from, s.protectedSenders), hasUnsub: !!m.unsub })) {
               if (act.mode === "ask" || a.trial) {
                 st.pending.unshift({ id: `p-${crypto.randomBytes(4).toString("hex")}`, at: Date.now(), account: a.id, ref: m.ref, from: m.from, subject: m.subject, action: act, unsub: m.unsub, messageId: m.messageId, ...(act.mode !== "ask" ? { trial: true } : {}) });
@@ -480,11 +487,60 @@ async function patchAccount(id: string, p: Partial<MailAccount>): Promise<void> 
   await saveAccounts(list);
 }
 
-function noteFollowUp(st: State, a: MailAccount, m: Msg, v: MailVerdict): void {
+const WROTE_EVERY = 6 * 3600_000;
+const WROTE_BACK = 365 * 86_400_000;
+
+/**
+ * 2026-12-20, the owner: "Asked of you" only for people they deal with. Reads the To / Cc lines of the sent
+ * mail (headers only, last year, up to 1,000 messages), at most every 6 hours per mailbox, and re-judges the
+ * open asks from that mailbox. A mailbox whose sent mail can't be read keeps the classifier's judgement alone.
+ */
+async function refreshWroteTo(a: MailAccount, st: State): Promise<void> {
+  const prev = st.wroteTo?.[a.id];
+  if (prev && Date.now() - prev.at < (prev.error ? 3600_000 : WROTE_EVERY)) return;
+  let lines: string[] | null = null;
+  let error: string | undefined;
+  try {
+    if (a.provider === "microsoft") lines = await sentRecipients(await graphToken(a), Date.now() - WROTE_BACK, 1000);
+    else {
+      const srv = IMAP_SERVERS[a.provider];
+      const c = new Imap({ host: srv.imap, user: a.address, pass: a.secret ?? "" });
+      await c.connect();
+      try {
+        const all = await c.folders();
+        const sent = all.find((f) => f.flags.some((x) => /^\\Sent$/i.test(x))) ?? all.find((f) => /(^|\/)(sent( mail| items| messages)?)$/i.test(f.name));
+        if (!sent) error = "no Sent folder found";
+        else {
+          await c.select(sent.name);
+          lines = await c.recipients((await c.searchSince(Date.now() - WROTE_BACK)).slice(-1000));
+        }
+      } finally {
+        await c.close().catch(() => {});
+      }
+    }
+  } catch (e) {
+    error = (e as Error).message.slice(0, 200);
+  }
+  const addrs = lines ? recipientsOf(lines).filter((x) => x !== a.address.toLowerCase()) : prev?.addrs ?? null;
+  if (!addrs) {
+    (st.wroteTo ??= {})[a.id] = { at: Date.now(), error: error ?? "unread" }; // unknown, not "nobody": the classifier decides alone
+    return;
+  }
+  (st.wroteTo ??= {})[a.id] = { at: Date.now(), addrs, ...(error ? { error } : {}) };
+  const s = await readSettings();
+  for (const f of st.followups)
+    if (f.kind === "asked" && f.status === "open" && f.account === a.id) {
+      const stranger = !knownSender(f.from, { wroteTo: addrs, own: [a.address], protectedSenders: s.protectedSenders });
+      if (stranger) f.stranger = true;
+      else delete f.stranger;
+    }
+}
+
+function noteFollowUp(st: State, a: MailAccount, m: Msg, v: MailVerdict, stranger = false): void {
   const base = { id: `f-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, from: m.from, subject: m.subject, status: "open" as const };
   if (v.paid) st.followups.unshift({ ...base, kind: "paid", text: `${v.paid.to ?? domainOf(addressOf(m.from))}${v.paid.when ? ` (${v.paid.when})` : ""}`, amount: v.paid.amount });
   if (v.due) st.followups.unshift({ ...base, kind: "due", text: v.due.what, amount: v.due.amount, by: v.due.by });
-  if (v.asked) st.followups.unshift({ ...base, kind: "asked", text: `${v.asked.who}: ${v.asked.what}`, by: v.asked.by });
+  if (v.asked && !v.cold) st.followups.unshift({ ...base, kind: "asked", text: `${v.asked.who}: ${v.asked.what}`, by: v.asked.by, ...(stranger ? { stranger: true } : {}) });
 }
 
 // ─── the owner's taps ───
@@ -596,7 +652,7 @@ export function reportText(st: Pick<State, "activity" | "pending" | "followups">
   if (newPaid.length) lines.push("", "Paid:", ...newPaid.map((f) => `- ${f.text}${f.amount ? `: ${f.amount}` : ""}`));
   const due = open.filter((f) => f.kind === "due");
   if (due.length) lines.push("", "Due:", ...due.slice(0, 20).map((f) => `- ${f.text}${f.amount ? `: ${f.amount}` : ""}${f.by ? ` by ${f.by}` : ""}`));
-  const asked = open.filter((f) => f.kind === "asked");
+  const asked = open.filter((f) => f.kind === "asked" && !f.stranger);
   if (asked.length) lines.push("", "Asked of you:", ...asked.slice(0, 20).map((f) => `- ${f.text}${f.by ? ` (by ${f.by})` : ""}`));
   if (st.pending.length) lines.push("", `Waiting for your OK: ${st.pending.length} (unsubscribes and anything it wasn't sure of). Open Email in Daedalus.`);
   if (failed.length) lines.push("", `Couldn't do ${failed.length}: ${failed.slice(0, 3).map((x) => x.detail).join("; ")}`);

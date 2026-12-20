@@ -220,6 +220,8 @@ export async function clientPulsePost(b: Record<string, unknown>): Promise<unkno
       await update((x) => {
         const y = x.drafts.find((z) => z.id === d.id);
         if (y) Object.assign(y, { sentAt: Date.now(), sentTo: to, subject, text });
+        // 2026-12-20, the owner: don't make me type the address every week. What was sent to is that client's from now on.
+        if (b.remember !== false) x.settings.recipients = { ...x.settings.recipients, [d.client]: to };
       });
       return { ok: true };
     }

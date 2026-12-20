@@ -2164,6 +2164,15 @@ pm: it works in Claude Code's
     fleet pause (rule 32). The daily report (`reportHour`, 7) is a phone notification + Telegram listing every message
     moved to Trash. lib/mailSend.ts (`sendAsOwner`) is how the website watcher's drafts are sent. LevelUp task
     creation waits for the owner's LevelUp MCP (FollowUp.levelup is reserved for it).
+    "Asked of you" means people the owner deals with (2026-12-20: cold pitches for leads and investors sat on the
+    Board as asks). The classifier marks an unprompted pitch `cold` and `parseVerdicts` turns a cold "asked" into
+    "work" (stays in the inbox, no follow-up). And each pass first reads the To / Cc lines of that mailbox's SENT mail
+    (`refreshWroteTo`: headers only, last year, up to 1,000, every 6 h per mailbox; IMAP's \Sent folder or Graph's
+    sentitems), kept in data/mail-state.json on the home only. `knownSender` (pure, tested): an ask counts only from an
+    address the owner wrote to, someone at an organisation they wrote to (not a webmail domain), their own
+    organisation, or a protected sender; others are kept as `stranger` (listed on /mail as "new sender", never on the
+    Board or in the morning report), and open asks are re-judged on each read. Sent mail that can't be read leaves
+    the classifier to decide alone.
 
 142. **Claude talks to Daedalus through a connector on the web front; it can ask and propose, never confirm.** The owner
     asked (2026-12-10) to speak to Daedalus from Claude Duet. front/connector.mjs (tests: scripts/test-connector.mjs, for
@@ -2240,7 +2249,9 @@ pm: it works in Claude Code's
     tools off, the facts fenced, writes Summary / Done this week / In progress / Next / Needs from you, client-facing, no
     repository names, paths or anything private; a draft that contains a key-looking string is refused. Drafts are private
     repository text: data/client-pulse.json on that machine only (12 per client), never the vault (rule 44). Edit, Copy,
-    or Email it (`sendAsOwner`, Markdown bold stripped) to the client's saved recipients: always the owner's press. Held
+    or Email it (`sendAsOwner`, Markdown bold stripped) to the client's saved recipients: always the owner's press. The
+    address a draft was emailed to becomes that client's saved recipient (2026-12-20, the owner: no typing it each
+    week), so the next week's Board card has Email it. Held
     by the fleet pause. Module "clientpulse", page /pulse.
 147. **What the agents wait on the owner for is on the Board, the owner's eyes only, and never notified twice.** After
     rules 140-146 a follow-up draft, a client update or a mail OK waited only on its own page (2026-12-10). lib/agentWaiting.ts

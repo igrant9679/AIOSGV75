@@ -51,6 +51,7 @@ function DraftCard({ d, to0, busy, run }: { d: Draft; to0: string; busy: string 
           <input className={`${agentInput} max-w-md flex-1`} placeholder="Send to (comma-separated)" value={to} onChange={(e) => setTo(e.target.value)} />
           <SmallButton accent disabled={!!busy || !to.trim() || !!d.sentAt} onClick={() => { if (confirm(`Email this update to ${to}?`)) void run(`s${d.id}`, { action: "send", id: d.id, to, subject, text }, () => "Sent."); }}>{d.sentAt ? "Sent" : "Email it"}</SmallButton>
           {d.sentAt && <span className="text-[12px] text-ink-faint">sent {when(d.sentAt)} to {d.sentTo}</span>}
+          {!d.sentAt && <span className="text-[12px] text-ink-faint">{to0 && to.trim() === to0 ? `Saved for ${d.client}.` : `Remembered for ${d.client} once sent (change it under Settings).`}</span>}
         </div>
       )}
     </div>

@@ -206,6 +206,20 @@ export class Imap {
     return out;
   }
 
+  /** The To and Cc lines of these messages in the selected folder (the owner's sent mail), nothing else. */
+  async recipients(uids: number[]): Promise<string[]> {
+    if (!uids.length) return [];
+    const r = await this.cmd(`UID FETCH ${uids.join(",")} (UID BODY.PEEK[HEADER.FIELDS (TO CC)])`, 120_000);
+    const out: string[] = [];
+    for (const line of r.lines) {
+      if (!/^\* \d+ FETCH/i.test(line)) continue;
+      const lit = /\{#(\d+)\}/.exec(line);
+      const h = parseHeaders(lit ? r.literals[Number(lit[1])]?.toString("utf8") ?? "" : "");
+      out.push([h["to"], h["cc"]].filter(Boolean).map((x) => decodeWords(x!)).join(", "));
+    }
+    return out;
+  }
+
   async create(folder: string): Promise<void> {
     await this.cmd(`CREATE ${q(folder)}`).catch((e: Error) => {
       if (!/ALREADYEXISTS|already exists/i.test(e.message)) throw e;

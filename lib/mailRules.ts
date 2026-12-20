@@ -118,6 +118,40 @@ export function addressOf(from: string): string {
 }
 export const domainOf = (addr: string) => addr.split("@")[1] ?? "";
 
+/** Webmail and other shared domains: writing to one person there says nothing about anyone else there. */
+const SHARED_DOMAINS = /^(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|icloud|me|mac|aol|proton|protonmail|pm|gmx|mail|zoho|yandex|comcast|verizon|att|sbcglobal)\./i;
+
+/**
+ * Every address in To / Cc lines of the owner's sent mail (2026-12-20: "Asked of you" only for people the owner
+ * has written to). Lower-case, de-duplicated, capped.
+ */
+export function recipientsOf(lines: string[], cap = 3000): string[] {
+  const out = new Set<string>();
+  for (const l of lines)
+    for (const m of String(l ?? "").matchAll(/[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g)) {
+      out.add(m[0].toLowerCase());
+      if (out.size >= cap) return [...out];
+    }
+  return [...out];
+}
+
+/**
+ * Does an ask from this sender go on the owner's list? Only from someone the owner has written to, someone at an
+ * organisation the owner has written to (not a webmail domain), someone in the owner's own organisation, or a
+ * sender the owner protected. `wroteTo` null = the sent mail couldn't be read: the classifier alone decides.
+ */
+export function knownSender(from: string, o: { wroteTo: string[] | null; own: string[]; protectedSenders: string[] }): boolean {
+  if (!o.wroteTo) return true;
+  const a = addressOf(from);
+  const d = domainOf(a);
+  if (!a || !d) return false;
+  if (o.protectedSenders.some((p) => p === a || p === d || p === `@${d}`)) return true;
+  if (o.wroteTo.includes(a)) return true;
+  if (SHARED_DOMAINS.test(d)) return false;
+  if (o.own.some((x) => domainOf(x.toLowerCase()) === d)) return true;
+  return o.wroteTo.some((w) => domainOf(w) === d);
+}
+
 // ─── unsubscribing ───
 
 export interface Unsub {
@@ -172,6 +206,8 @@ export interface MailVerdict {
   paid?: { amount?: string; to?: string; when?: string; recurring?: boolean };
   due?: { what: string; amount?: string; by?: string };
   asked?: { who: string; what: string; by?: string };
+  /** an unprompted pitch (selling, lead lists, investor or partner intros, agency offers): never "asked" */
+  cold?: boolean;
   /** a sender the owner seems not to read and that offers unsubscribe */
   unsubscribe?: boolean;
   /** obvious junk: scams, phishing, spam */
@@ -207,7 +243,8 @@ export function classifyPrompt(items: MailInput[], folders: Record<MailKind, str
     `For each message pick one kind: ${KINDS.join(", ")}.`,
     "- paid: a receipt, payment confirmation or refund that already happened. Give amount (with its currency sign or code), to whom, when, and recurring: true when it is a subscription, membership or plan that renews.",
     "- due: a bill, invoice, renewal, deadline or payment the owner still has to make. Give what, amount, by when (YYYY-MM-DD when stated).",
-    "- asked: a real person (not an automated sender) asks the owner to do, answer or decide something. Give who, what, by when.",
+    "- asked: a real person (not an automated sender) the owner already deals with asks the owner to do, answer or decide something: a client, colleague, supplier, friend or family. Give who, what, by when.",
+    "- cold: true when the sender is pitching something the owner didn't ask for: selling a service or product, offering leads or lead lists, investor, partner or acquisition introductions, agency, SEO, design or development offers, recruiting, guest posts, \"are you open to…\", \"can I send you…\", \"worth a quick call?\", or a follow-up to their own unanswered pitch. A cold pitch is NEVER asked, however it is worded: use work (or promo when it is bulk mail).",
     "- security: sign-in alerts, codes, password resets (never junk, never filed away).",
     "- junk: obvious spam, scams or phishing only. A newsletter or promotion the owner signed up for is NOT junk.",
     "- unsubscribe: true only for a newsletter or promotion that has an unsubscribe header and looks like bulk marketing.",
@@ -217,7 +254,7 @@ export function classifyPrompt(items: MailInput[], folders: Record<MailKind, str
     "",
     fence,
     "",
-    'Answer with JSON only: {"mail": [{"ref": "…", "kind": "…", "sure": 0.0-1.0, "summary": "one short line", "paid": {…}?, "due": {…}?, "asked": {…}?, "unsubscribe": true?, "junk": true?}]}',
+    'Answer with JSON only: {"mail": [{"ref": "…", "kind": "…", "sure": 0.0-1.0, "summary": "one short line", "paid": {…}?, "due": {…}?, "asked": {…}?, "cold": true?, "unsubscribe": true?, "junk": true?}]}',
   ].join("\n");
 }
 
@@ -232,7 +269,9 @@ export function parseVerdicts(j: unknown, refs: string[], folders: Record<MailKi
   for (const x of list) {
     const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
     const ref = String(o.ref ?? "");
-    const kind = o.kind as MailKind;
+    const cold = o.cold === true;
+    // a cold pitch is never "asked" (2026-12-20): it stays in the inbox as work, nothing is recorded for the owner
+    const kind = (cold && o.kind === "asked" ? "work" : o.kind) as MailKind;
     if (!known.has(ref) || !KINDS.includes(kind)) continue;
     known.delete(ref);
     const sure = typeof o.sure === "number" && Number.isFinite(o.sure) ? Math.max(0, Math.min(1, o.sure)) : 0.5;
@@ -249,6 +288,7 @@ export function parseVerdicts(j: unknown, refs: string[], folders: Record<MailKi
       paid: kind === "paid" && p ? { amount: str(p.amount, 40), to: str(p.to, 100), when: str(p.when, 40), recurring: p.recurring === true || undefined } : undefined,
       due: kind === "due" && d && str(d.what, 200) ? { what: str(d.what, 200)!, amount: str(d.amount, 40), by: str(d.by, 40) } : undefined,
       asked: kind === "asked" && a && str(a.what, 300) ? { who: str(a.who, 100) ?? "someone", what: str(a.what, 300)!, by: str(a.by, 40) } : undefined,
+      ...(cold ? { cold: true } : {}),
       unsubscribe: o.unsubscribe === true && (kind === "newsletter" || kind === "promo"),
       junk: kind === "junk" || o.junk === true,
     });
