@@ -9,7 +9,7 @@ export const maxDuration = 60;
  * questions for members (site streams); held for the owner's Yes, then posted; a register of every run; members' replies
  * read back. Kept on the agents' home (the Work home); every other machine asks it over the LAN. The owner's alone.
  * GET → { home, streams (with nextSlot, since), runs (newest first; a draft's text and its HTML; replyCount, replies),
- * flags, asked, questions }
+ * flags, asked, questions, watches (each with its line), networks }
  * POST { action: "draft", stream } (Draft now) | { action: "stream", stream, enabled?, schedule?: { weekday 0-6,
  * time "HH:MM", tz }, avoid?: [names never to mention], forums?: [1-20 slugs] (site), lastPostAt? }
  * POST { action: "add", stream: { id, name, app, target?: "teams"|"site", chatId (Teams), chatName, forums (site: 1-20
@@ -19,6 +19,10 @@ export const maxDuration = 60;
  * { action: "forums" } (the forums the AI team account may start topics in) | { action: "answers", id } (sum up a posted
  * question's replies) | { action: "seen", id } |
  * { action: "remove-stream", stream }
+ * POST { action: "watch", stream, key (a session key, e.g. claude:<id>), env? (a managed network's id; none = this one),
+ * quietMin? (10-240, default 30), machine?, title? } drafts the stream once that session has been quiet that long (rule
+ * 192; one watch per stream, 3 days at most; the draft still waits for the Yes) | { action: "unwatch", id } |
+ * { action: "live", env? } (the sessions open on that network now, for picking one)
  * POST { action: "edit", id, text } | { action: "decline", id, reason } | { action: "retry", id } (a failed post)
  * POST { action: "approve", id, hash } posts that exact draft: only from the Teams & site updates page, never from Hermes's
  * local door or the Claude connector (the owner's Yes on the text they read; `hash` names that text).

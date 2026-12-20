@@ -238,7 +238,7 @@ export function envFetch(env: string, apiPath: string, timeoutMs = 60_000): Prom
   const link = getLink();
   if (!link) return Promise.reject(new Error("this machine isn't connected to the web front"));
   if (link.managed) return Promise.reject(new Error("a managed environment can't ask other environments"));
-  if (!/^\/api\/[\w/.-]{1,200}(\?[\w=&.-]{0,200})?$/.test(apiPath)) return Promise.reject(new Error("bad path"));
+  if (!/^\/api\/[\w/.-]{1,200}(\?[\w=&.%:-]{0,200})?$/.test(apiPath)) return Promise.reject(new Error("bad path"));
   const l = link;
   const id = crypto.randomBytes(10).toString("hex");
   return new Promise((resolve, reject) => {

@@ -5,10 +5,12 @@ import { SmallButton } from "./SessionPanel";
 import { agentInput, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
 
 type Source = { kind: "commits" | "latest" | "since" | "help"; repo: string; branch: string; path?: string; pattern?: string };
-type Stream = { id: string; name: string; app: string; target?: "teams" | "site"; forums?: string[]; area?: string; areaShown?: string | null; areaFrom?: "you" | "repository" | null; routeProblem?: string | null; chatId: string; chatName: string; sources: Source[]; schedule: { weekday: number; time: string; tz: string }; enabled: boolean; lastPostAt?: number; avoid: string[]; test?: boolean; nextSlot: number; since: number };
+type Stream = { id: string; name: string; app: string; target?: "teams" | "site"; forums?: string[]; area?: string; areaShown?: string | null; areaFrom?: "you" | "repository" | null; routeProblem?: string | null; chatId: string; chatName: string; sources: Source[]; schedule: { weekday: number; time: string; tz: string }; enabled: boolean; lastPostAt?: number; avoid: string[]; test?: boolean; nextSlot: number; since: number; auto?: { on: boolean; quietMin: number; gapHours: number }; email?: { account?: string; people: Person[] } };
+type Person = { address: string; name?: string; on: boolean };
 type Run = {
-  id: string; stream: string; streamName: string; chatName: string; target?: "teams" | "site"; kind?: "update" | "question"; gist?: string; by: "schedule" | "you"; scheduledFor?: number; ranAt: number; since: number;
-  state: "drafting" | "nothing" | "drafted" | "approved" | "posting" | "posted" | "failed" | "declined";
+  id: string; stream: string; streamName: string; chatName: string; target?: "teams" | "site"; kind?: "update" | "question"; gist?: string; by: "schedule" | "you" | "session" | "work"; scheduledFor?: number; ranAt: number; since: number;
+  state: "drafting" | "nothing" | "drafted" | "approved" | "posting" | "posted" | "failed" | "declined"; afterSession?: string;
+  emailTo?: string[]; emailed?: { to: string; ok: boolean; error?: string; at: number }[];
   commits: { sha: string; title: string; date: number }[]; docs?: string[]; text?: string; html?: string; hash?: string; problems?: string[]; dropped?: string[]; why?: string; edited?: boolean;
   approvedBy?: string; approvedAt?: number; declinedBy?: string; reason?: string; route?: string; postedAt?: number; link?: string; sessionId?: string; error?: string; tries?: number; finishedAt?: number;
   posts?: { forum: string; url?: string; already?: boolean; held?: boolean; error?: string }[];
@@ -16,7 +18,9 @@ type Run = {
   replyCount?: number; replies?: { link: string; author: string; title: string; text: string; at: number }[];
 };
 type Flag = { id: string; kind: "draft" | "stale" | "failed" | "replies"; title: string; detail?: string; at: number; runId: string };
-type View = { error?: string; home?: { label: string; isThis: boolean }; routes?: Record<string, "teams" | "site">; areas?: string[]; streams?: Stream[]; runs?: Run[]; flags?: Flag[]; asked?: string[]; questions?: { id: string; stream: string; gist: string; at: number }[] };
+type Watch = { id: string; stream: string; key: string; env?: string; machine?: string; title?: string; quietMin: number; armedAt: number; state: "watching" | "drafted" | "done" | "expired" | "cancelled"; runId?: string; line: string; endedAt?: number };
+type LiveRow = { key: string; machine: string; title: string; project: string; status: string; lastActivity?: number };
+type View = { error?: string; home?: { label: string; isThis: boolean }; routes?: Record<string, "teams" | "site">; areas?: string[]; streams?: Stream[]; runs?: Run[]; flags?: Flag[]; asked?: string[]; questions?: { id: string; stream: string; gist: string; at: number }[]; watches?: Watch[]; networks?: { id: string; name: string }[]; mailboxes?: { id: string; label: string; address: string }[] };
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const STATE: Record<Run["state"], string> = { drafting: "drafting…", nothing: "nothing to post", drafted: "drafted: waiting for your Yes", approved: "approved: posting soon", posting: "posting…", posted: "posted", failed: "failed", declined: "declined" };
@@ -26,7 +30,9 @@ const isSite = (x: { target?: string }) => x.target === "site";
 const dest = (x: { target?: string; chatName: string }) => (isSite(x) ? `a new topic in the MeYouSocial forums (${x.chatName.replace(/^MeYouSocial:\s*/, "")}), as the AI team` : `the Teams chat \u201c${x.chatName}\u201d`);
 const srcText = (s: Source) => (s.kind === "commits" ? `what went live on ${s.repo} (${s.branch})` : s.kind === "latest" ? `the newest ${s.pattern} on ${s.branch}` : s.kind === "since" ? `${s.path}: the parts dated since the last post` : `${s.path}: the app's help text`);
 
-function Approval({ r, busy, run }: { r: Run; busy: string | null; run: ReturnType<typeof useAgentApi<View>>["run"] }) {
+function Approval({ r, busy, run, people }: { r: Run; busy: string | null; run: ReturnType<typeof useAgentApi<View>>["run"]; people: Person[] }) {
+  const to = r.emailTo ?? [];
+  const tick = (address: string, on: boolean) => void run(`et${r.id}`, { action: "email-to", id: r.id, to: on ? [...to, address] : to.filter((a) => a !== address) }, (j) => String(j.said ?? "Saved."));
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(r.text ?? "");
   const [showCommits, setShowCommits] = useState(false);
@@ -36,7 +42,7 @@ function Approval({ r, busy, run }: { r: Run; busy: string | null; run: ReturnTy
     <div className="panel flex flex-col p-0">
       <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2.5">
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-ink">{r.streamName} <span className="text-[12px] font-normal text-ink-faint">· drafted {when(r.ranAt)}{r.by === "schedule" ? " by the schedule" : ""}{r.edited ? " · edited" : ""}</span></p>
+          <p className="text-sm font-semibold text-ink">{r.streamName} <span className="text-[12px] font-normal text-ink-faint">· drafted {when(r.ranAt)}{r.by === "schedule" ? " by the schedule" : r.by === "work" ? " when new work landed" : r.by === "session" ? ` when \u201c${r.afterSession ?? "a session"}\u201d finished` : ""}{r.edited ? " · edited" : ""}</span></p>
           <p className="text-[13px] text-ink-dim">To <b className="text-ink">{dest(r)}</b>{r.kind === "question" ? " · a question for members" : ` · covers ${r.commits.length} commit${r.commits.length === 1 ? "" : "s"} since ${when(r.since)}${r.docs?.length ? ` and ${r.docs.join(", ")}` : ""}`}</p>
           {r.gist && <p className="text-[12px] text-ink-faint">You asked: {r.gist}</p>}
         </div>
@@ -63,8 +69,19 @@ function Approval({ r, busy, run }: { r: Run; busy: string | null; run: ReturnTy
           <div className={preview} dangerouslySetInnerHTML={{ __html: r.html ?? "" }} />
         </div>
       )}
+      {people.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-4 py-2 text-[12px] text-ink-dim">
+          <span className="text-ink-faint">Also email it to:</span>
+          {people.map((p) => (
+            <label key={p.address} className="flex items-center gap-1.5">
+              <input type="checkbox" disabled={!!busy} checked={to.includes(p.address)} onChange={(e) => tick(p.address, e.target.checked)} />
+              {p.name ? `${p.name} (${p.address})` : p.address}
+            </label>
+          ))}
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-2.5">
-        <SmallButton accent disabled={!!busy || held || editing} onClick={() => { if (confirm(`Post this as ${dest(r)} now?`)) void run(`ok${r.id}`, { action: "approve", id: r.id, hash: r.hash }, (j) => String(j.said ?? "Approved.")); }}>Yes, post it</SmallButton>
+        <SmallButton accent disabled={!!busy || held || editing} onClick={() => { if (confirm(`Post this as ${dest(r)} now?${to.length ? ` It will also be emailed to ${to.length} ${to.length === 1 ? "person" : "people"}.` : ""}`)) void run(`ok${r.id}`, { action: "approve", id: r.id, hash: r.hash, to }, (j) => String(j.said ?? "Approved.")); }}>{to.length ? "Yes, post and email it" : "Yes, post it"}</SmallButton>
         <SmallButton disabled={!!busy} onClick={() => { const reason = prompt("Why not? (kept in the register)"); if (reason?.trim()) void run(`no${r.id}`, { action: "decline", id: r.id, reason }, (j) => String(j.said ?? "Declined.")); }}>No</SmallButton>
         <span className="text-[12px] text-ink-faint">Nothing is posted until you press Yes.</span>
       </div>
@@ -178,6 +195,111 @@ function StreamForm({ s, v, busy, run, done }: { s?: Stream; v: View | null; bus
   );
 }
 
+/** Rule 193: draft by itself when new work has landed and gone quiet; the Yes still posts it. */
+function AutoBox({ s, busy, save }: { s: Stream; busy: string | null; save: (key: string, body: Record<string, unknown>) => void }) {
+  const a = s.auto ?? { on: false, quietMin: 60, gapHours: 24 };
+  return (
+    <div className="flex flex-wrap items-center gap-3 border-t border-line pt-2 text-[12px]">
+      <label className="flex items-center gap-2"><input type="checkbox" disabled={!!busy} checked={a.on} onChange={(e) => save("au", { auto: { on: e.target.checked } })} />Draft by itself when new work lands</label>
+      <label className="flex items-center gap-2 whitespace-nowrap">quiet for
+        <input type="number" min={15} max={1440} className={`${agentInput} !w-20`} defaultValue={a.quietMin} onBlur={(e) => { const n = Number(e.target.value); if (n && n !== a.quietMin) save("aq", { auto: { quietMin: n } }); }} />min,
+      </label>
+      <label className="flex items-center gap-2 whitespace-nowrap">at most every
+        <input type="number" min={1} max={168} className={`${agentInput} !w-20`} defaultValue={a.gapHours} onBlur={(e) => { const n = Number(e.target.value); if (n && n !== a.gapHours) save("ag", { auto: { gapHours: n } }); }} />hours
+      </label>
+      <span className="basis-full text-ink-faint">{a.on ? "A draft waiting for your Yes is replaced when more work lands." : "Off: only the weekly day, Draft now, or a session you pick."}</span>
+    </div>
+  );
+}
+
+/** Rule 193: who gets each post by email on the Yes (ticked = by default; each draft's ticks can be changed). */
+function EmailBox({ s, v, busy, save }: { s: Stream; v: View | null; busy: string | null; save: (key: string, body: Record<string, unknown>) => void }) {
+  const people = s.email?.people ?? [];
+  const [add, setAdd] = useState("");
+  const put = (next: Person[], account = s.email?.account) => save("em", { email: { account: account ?? "", people: next } });
+  const boxes = v?.mailboxes ?? [];
+  return (
+    <div className="flex flex-col gap-1.5 border-t border-line pt-2 text-[12px]">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="min-w-0 flex-1 text-ink-faint">Email each post to (on your Yes, one email each, from your mailbox):</span>
+        <label className="flex items-center gap-2">From
+          <select className={`${agentInput} w-auto`} disabled={!!busy || !boxes.length} value={s.email?.account ?? ""} onChange={(e) => put(people, e.target.value)}>
+            <option value="">{boxes.length ? `${boxes[0].label} (the first)` : "no mailbox connected"}</option>
+            {boxes.map((b) => <option key={b.id} value={b.id}>{`${b.label} (${b.address})`}</option>)}
+          </select>
+        </label>
+      </div>
+      {people.length > 0 && (
+        <div className="flex flex-wrap gap-x-4 gap-y-1">
+          {people.map((p) => (
+            <span key={p.address} className="flex items-center gap-1.5">
+              <input type="checkbox" disabled={!!busy} checked={p.on} onChange={(e) => put(people.map((x) => (x.address === p.address ? { ...x, on: e.target.checked } : x)))} />
+              {p.name ? `${p.name} (${p.address})` : p.address}
+              <button type="button" className="text-ink-faint hover:text-ink" title="Remove" disabled={!!busy} onClick={() => put(people.filter((x) => x.address !== p.address))}>{"\u00d7"}</button>
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <input className={`${agentInput} min-w-0 flex-1 basis-64`} placeholder="Add: Name <name@company.com>, or just the address (several: one per comma)" value={add} onChange={(e) => setAdd(e.target.value)} />
+        <SmallButton disabled={!!busy || !add.trim()} onClick={() => { put([...people, ...add.split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean) as unknown as Person[]]); setAdd(""); }}>Add</SmallButton>
+      </div>
+    </div>
+  );
+}
+
+/** "Draft when a session finishes" (rule 192): pick a session open now on one of your networks; the draft still waits for your Yes. */
+function WatchBox({ s, v, busy, run }: { s: Stream; v: View | null; busy: string | null; run: Api }) {
+  const open = (v?.watches ?? []).find((w) => w.stream === s.id && (w.state === "watching" || w.state === "drafted"));
+  const last = (v?.watches ?? []).find((w) => w.stream === s.id && !(w.state === "watching" || w.state === "drafted") && w.endedAt && Date.now() - w.endedAt < 86_400_000);
+  const [picking, setPicking] = useState(false);
+  const [env, setEnv] = useState("home");
+  const [list, setList] = useState<LiveRow[] | null>(null);
+  const [key, setKey] = useState("");
+  const [quiet, setQuiet] = useState(30);
+  const load = (e: string) => {
+    setEnv(e);
+    setList(null);
+    setKey("");
+    void run(`lv${s.id}`, { action: "live", env: e }, (j) => `${((j.sessions ?? []) as LiveRow[]).length} open session(s).`).then((j) => j && setList((j.sessions ?? []) as LiveRow[]));
+  };
+  const pick = list?.find((x) => x.key === key);
+  return (
+    <div className="flex flex-col gap-1.5 border-t border-line pt-2 text-[12px]">
+      {open ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="min-w-0 flex-1" style={open.state === "drafted" ? AMBER : undefined}>{open.line}</span>
+          <SmallButton disabled={!!busy} onClick={() => void run(`uw${open.id}`, { action: "unwatch", id: open.id }, (j) => String(j.said ?? "Stopped."))}>Stop watching</SmallButton>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="min-w-0 flex-1 text-ink-faint">{last ? last.line : "Draft this stream’s update when a coding session finishes its work, with what that session says it did."}</span>
+          <SmallButton disabled={!!busy || s.sources.length === 0} onClick={() => { setPicking(!picking); if (!picking) load(env); }}>{picking ? "Close" : "Draft when a session finishes"}</SmallButton>
+        </div>
+      )}
+      {picking && !open && (
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="flex flex-col gap-1">Network
+            <select className={`${agentInput} w-auto`} value={env} disabled={!!busy} onChange={(e) => load(e.target.value)}>
+              {(v?.networks ?? [{ id: "home", name: "This network" }]).map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
+            </select>
+          </label>
+          <label className="flex min-w-0 flex-1 basis-72 flex-col gap-1">Session (open now)
+            <select className={`${agentInput} w-full`} value={key} disabled={!list?.length} onChange={(e) => setKey(e.target.value)}>
+              <option value="">{list === null ? "Reading…" : list.length ? "Pick one" : "No session is open there now"}</option>
+              {(list ?? []).map((x) => <option key={x.key} value={x.key}>{`${x.machine} · ${x.title || x.project} (${x.status})`}</option>)}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1">Quiet for (minutes)
+            <input type="number" min={10} max={240} className={`${agentInput} !w-24`} value={quiet} onChange={(e) => setQuiet(Number(e.target.value) || 30)} />
+          </label>
+          <SmallButton disabled={!!busy || !pick} onClick={() => void run(`wa${s.id}`, { action: "watch", stream: s.id, key, env, quietMin: quiet, machine: pick?.machine, title: pick?.title || pick?.project }, (j) => String(j.said ?? "Watching.")).then((j) => j && setPicking(false))}>Watch it</SmallButton>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function StreamCard({ s, v, busy, run, asked, asking, areas }: { s: Stream; v: View | null; busy: string | null; run: Api; asked: boolean; asking: number; areas: string[] }) {
   const save = (key: string, body: Record<string, unknown>) => void run(`${key}${s.id}`, { action: "stream", stream: s.id, ...body }, () => "Saved.");
   const [gist, setGist] = useState("");
@@ -236,6 +358,9 @@ function StreamCard({ s, v, busy, run, asked, asking, areas }: { s: Stream; v: V
           </div>
         </div>
       )}
+      {s.sources.length > 0 && <AutoBox s={s} busy={busy} save={save} />}
+      {s.sources.length > 0 && <WatchBox s={s} v={v} busy={busy} run={run} />}
+      <EmailBox s={s} v={v} busy={busy} save={save} />
       <label className="flex flex-col gap-1 text-[12px]">Never mention (partners, clients; comma-separated)
         <input className={`${agentInput} w-full max-w-xl`} defaultValue={s.avoid.join(", ")} onBlur={(e) => { const v = e.target.value.split(",").map((x) => x.trim()).filter(Boolean); if (v.join(",") !== s.avoid.join(",")) save("av", { avoid: v }); }} />
       </label>
@@ -282,7 +407,7 @@ export default function TeamsUpdatesSection() {
       </div>
 
       {drafts.length > 0 && <p className="text-sm font-semibold text-ink">Waiting for your Yes</p>}
-      {drafts.map((r) => <Approval key={`${r.id}${r.hash}`} r={r} busy={busy} run={run} />)}
+      {drafts.map((r) => <Approval key={`${r.id}${r.hash}`} r={r} busy={busy} run={run} people={(v?.streams ?? []).find((s) => s.id === r.stream)?.email?.people ?? []} />)}
 
       <Routes v={v} busy={busy} run={run} />
 
@@ -308,12 +433,12 @@ export default function TeamsUpdatesSection() {
             {runs.map((r) => (
               <tr key={r.id} className="border-b border-line/60 align-top">
                 <td className="px-3 py-2 text-ink">{r.streamName}{r.kind === "question" ? <span className="ml-1 text-ink-faint">(question)</span> : null}</td>
-                <td className="px-3 py-2">{r.scheduledFor ? when(r.scheduledFor) : "Draft now"}</td>
+                <td className="px-3 py-2">{r.scheduledFor ? when(r.scheduledFor) : r.by === "session" ? `When \u201c${r.afterSession ?? "a session"}\u201d finished` : r.by === "work" ? "When new work landed" : "Draft now"}</td>
                 <td className="px-3 py-2">{when(r.ranAt)}</td>
                 <td className="px-3 py-2" style={r.state === "failed" ? ROSE : r.state === "drafted" || r.state === "approved" || r.state === "posting" ? AMBER : undefined}>{STATE[r.state]}{r.route ? ` (${r.route === "chrome" ? "Chrome" : r.route === "site" ? "MeYouSocial" : "connector"})` : ""}</td>
                 <td className="px-3 py-2">{r.approvedBy ? `${r.approvedBy}, ${when(r.approvedAt!)}` : r.declinedBy ? `declined by ${r.declinedBy}` : ""}</td>
                 <td className="px-3 py-2" title={r.commits.map((c) => `${c.sha.slice(0, 7)} ${c.title}`).join("\n")}>{r.kind === "question" ? "" : r.commits.length}</td>
-                <td className="px-3 py-2">{isSite(r) ? (r.posts ?? []).filter((p) => p.url).map((p, i) => <span key={p.forum}>{i ? " · " : ""}<a href={p.url} target="_blank" rel="noopener noreferrer" className="underline">{p.forum}</a></span>) : r.link ? <a href={r.link} target="_blank" rel="noopener noreferrer" className="underline">Open in Teams</a> : r.postedAt ? when(r.postedAt) : ""}{isSite(r) && (r.replyCount ?? 0) > 0 ? ` · ${r.replyCount} repl${r.replyCount === 1 ? "y" : "ies"}` : ""}{r.sessionId ? <> · <a className="underline" href={`/projects?session=${encodeURIComponent(`claude:${r.sessionId}`)}`}>poster&apos;s session</a></> : null}</td>
+                <td className="px-3 py-2">{isSite(r) ? (r.posts ?? []).filter((p) => p.url).map((p, i) => <span key={p.forum}>{i ? " · " : ""}<a href={p.url} target="_blank" rel="noopener noreferrer" className="underline">{p.forum}</a></span>) : r.link ? <a href={r.link} target="_blank" rel="noopener noreferrer" className="underline">Open in Teams</a> : r.postedAt ? when(r.postedAt) : ""}{isSite(r) && (r.replyCount ?? 0) > 0 ? ` · ${r.replyCount} repl${r.replyCount === 1 ? "y" : "ies"}` : ""}{r.sessionId ? <> · <a className="underline" href={`/projects?session=${encodeURIComponent(`claude:${r.sessionId}`)}`}>poster&apos;s session</a></> : null}{r.emailed?.length ? ` · emailed ${r.emailed.filter((e) => e.ok).length} of ${r.emailed.length}` : ""}{r.emailed?.some((e) => !e.ok) && <span className="ml-2"><SmallButton disabled={!!busy} onClick={() => void run(`er${r.id}`, { action: "email-retry", id: r.id }, (j) => String(j.said ?? "Sent."))}>Send the emails again</SmallButton></span>}</td>
                 <td className="px-3 py-2">
                   {r.error ?? r.reason ?? r.why ?? ""}
                   {r.state === "failed" && r.approvedAt && <span className="ml-2"><SmallButton disabled={!!busy} onClick={() => void run(`rt${r.id}`, { action: "retry", id: r.id }, (j) => String(j.said ?? "Trying again."))}>Try again</SmallButton></span>}

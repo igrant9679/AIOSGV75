@@ -3,6 +3,22 @@ import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
 import {
+  autoDue,
+  cleanAuto,
+  cleanEmail,
+  emailParts,
+  pickRecipients,
+  sameRecipients,
+  cleanQuiet,
+  cleanWatch,
+  lastReplies,
+  watchAfterDraft,
+  watchLine,
+  watchOpen,
+  watchStep,
+  WATCH_CHECK_MS,
+  type TuWatch,
+  type WatchSeen,
   cleanSchedule,
   cleanStream,
   defaultStreams,
@@ -89,6 +105,8 @@ interface Store {
   questions: { id: string; stream: string; gist: string; at: number }[];
   /** the owner's rule: which area's posts go where (CommunityForce → Teams, LSI Media → the MeYouSocial forums) */
   routes: TuRoutes;
+  /** "Draft when this session finishes" (rule 192) */
+  watches: TuWatch[];
 }
 
 function readSync(): Store {
@@ -96,9 +114,10 @@ function readSync(): Store {
     const j = JSON.parse(fs.readFileSync(FILE, "utf8")) as Partial<Store>;
     const streams = (Array.isArray(j.streams) ? j.streams : []).map((s) => cleanStream(s)).filter((s): s is TuStream => !!s);
     const questions = (Array.isArray(j.questions) ? j.questions : []).filter((q) => q && typeof q.id === "string" && typeof q.stream === "string" && typeof q.gist === "string");
-    return { streams, runs: Array.isArray(j.runs) ? (j.runs as TuRun[]) : [], asked: Array.isArray(j.asked) ? j.asked.filter((x): x is string => typeof x === "string") : [], questions, routes: j.routes ? cleanRoutes(j.routes) : { ...DEFAULT_ROUTES } };
+    const watches = (Array.isArray(j.watches) ? j.watches : []).map(cleanWatch).filter((w): w is TuWatch => !!w);
+    return { streams, runs: Array.isArray(j.runs) ? (j.runs as TuRun[]) : [], asked: Array.isArray(j.asked) ? j.asked.filter((x): x is string => typeof x === "string") : [], questions, routes: j.routes ? cleanRoutes(j.routes) : { ...DEFAULT_ROUTES }, watches };
   } catch {
-    return { streams: defaultStreams(), runs: [], asked: [], questions: [], routes: { ...DEFAULT_ROUTES } };
+    return { streams: defaultStreams(), runs: [], asked: [], questions: [], routes: { ...DEFAULT_ROUTES }, watches: [] };
   }
 }
 
@@ -270,13 +289,13 @@ async function draftQuestion(run: TuRun, st: TuStream): Promise<TuRun | null> {
   return null;
 }
 
-async function draftRun(streamId: string, by: TuRun["by"], slot?: number, gist?: string): Promise<TuRun | null> {
+async function draftRun(streamId: string, by: TuRun["by"], slot?: number, gist?: string, session?: { title: string; text: string }): Promise<TuRun | null> {
   const now = Date.now();
   const st = readSync().streams.find((s) => s.id === streamId);
   if (!st) return null;
   const since = sinceOf(st, now);
   const blocked = await routeCheck(st, readSync().routes);
-  const run: TuRun = { id: `tu-${now.toString(36)}-${crypto.randomBytes(2).toString("hex")}`, stream: st.id, streamName: st.name, chatName: st.chatName, target: st.target, kind: gist ? "question" : "update", ...(gist ? { gist } : {}), by, scheduledFor: slot, ranAt: now, since, until: now, state: "drafting", commits: [] };
+  const run: TuRun = { id: `tu-${now.toString(36)}-${crypto.randomBytes(2).toString("hex")}`, stream: st.id, streamName: st.name, chatName: st.chatName, target: st.target, kind: gist ? "question" : "update", ...(gist ? { gist } : {}), by, ...(session ? { afterSession: session.title } : {}), ...(pickRecipients(st.email).length ? { emailTo: pickRecipients(st.email) } : {}), scheduledFor: slot, ranAt: now, since, until: now, state: "drafting", commits: [] };
   await update((s) => {
     s.runs.unshift(run);
     if (slot) {
@@ -289,6 +308,7 @@ async function draftRun(streamId: string, by: TuRun["by"], slot?: number, gist?:
     if (gist) return await draftQuestion(run, st);
     if (!st.sources.length) return await patchRun(run.id, { state: "nothing", why: "This stream reads no repository: it is for questions only.", finishedAt: Date.now() });
     const { facts, notes } = await gather(st, since, now);
+    if (session?.text) facts.session = session;
     const commits = facts.commits.map((c) => ({ sha: c.sha, title: c.title, date: c.date }));
     const docs = facts.docs.map((d) => d.label);
     if (!facts.commits.length) return await patchRun(run.id, { state: "nothing", commits, docs, why: `Nothing went live since ${new Date(since).toLocaleString()}.${notes.length ? ` (${notes.join("; ")})` : ""}`, finishedAt: Date.now() });
@@ -363,6 +383,7 @@ async function postRun(id: string): Promise<void> {
         z.coveredTo = Math.max(z.coveredTo ?? 0, run.until ?? run.ranAt);
       }
     });
+    await emailRun(id);
     return;
   }
   const error = res?.error || r.error || "The poster's answer wasn't in the expected shape.";
@@ -405,6 +426,79 @@ async function postSite(run: TuRun, st: TuStream): Promise<void> {
     }
   });
   if (failed.length) await notify(`${what(run).replace(/^an? /, "")} not posted: ${st.name}`.replace(/^./, (c) => c.toUpperCase()), failed[0].error!.slice(0, 200));
+  else await emailRun(run.id);
+}
+
+/**
+ * Rule 193: after the post, email it from the owner's mailbox to the people ticked on the draft (the Yes covered them:
+ * `approve` checks the ticks it was shown). One email per person, so nobody sees the others' addresses; a person
+ * already sent to is never sent again (Send the emails again tries only the failures).
+ */
+async function emailRun(id: string): Promise<void> {
+  const s = readSync();
+  const run = s.runs.find((r) => r.id === id);
+  const st = run && s.streams.find((x) => x.id === run.stream);
+  if (!run || !run.text || run.state !== "posted" || !run.emailTo?.length) return;
+  const sent = new Set((run.emailed ?? []).filter((e) => e.ok).map((e) => e.to));
+  const todo = run.emailTo.filter((a) => !sent.has(a));
+  if (!todo.length) return;
+  const { sendAsOwner } = await import("./mailAgent");
+  const { subject, body } = emailParts(run.text);
+  const html = textToHtml(run.text);
+  const results: { to: string; ok: boolean; error?: string; at: number }[] = [];
+  for (const to of todo) {
+    try {
+      await sendAsOwner({ to, subject, text: body, html, account: st?.email?.account });
+      results.push({ to, ok: true, at: Date.now() });
+    } catch (e) {
+      results.push({ to, ok: false, error: (e as Error).message.slice(0, 200), at: Date.now() });
+    }
+  }
+  await update((x) => {
+    const y = x.runs.find((z) => z.id === id);
+    if (y) y.emailed = [...(y.emailed ?? []).filter((e) => !todo.includes(e.to)), ...results];
+  });
+  const bad = results.filter((r) => !r.ok);
+  if (bad.length) await notify(`Update email not sent: ${run.streamName}`, `${bad.length} of ${results.length}: ${bad[0].error}`);
+}
+
+/** Rule 193: the newest commit on a stream's branches since its last post (null: none, or GitHub didn't answer). */
+async function newestCommit(st: TuStream, since: number): Promise<number | null> {
+  let newest: number | null = null;
+  const { rest } = await import("./github");
+  for (const src of st.sources.filter((x) => x.kind === "commits")) {
+    const token = await ghFor(src.repo);
+    const got = await rest<GhCommit[]>(`/repos/${src.repo}/commits?sha=${encodeURIComponent(src.branch)}&since=${new Date(since).toISOString()}&per_page=1`, token).catch(() => null);
+    const c = got?.[0];
+    const date = c ? Date.parse(c.commit.committer?.date ?? c.commit.author?.date ?? "") : NaN;
+    if (date > since && (!newest || date > newest)) newest = date;
+  }
+  return newest;
+}
+
+const AUTO_CHECK_MS = 10 * 60_000;
+
+/** Rule 193: one stream whose new work has landed and gone quiet drafts by itself (one per pass). */
+async function autoTick(s: Store, now: number): Promise<boolean> {
+  const seen = (G.__mcTuAutoSeen ??= {});
+  for (const st of s.streams) {
+    if (!st.auto?.on || st.sources.length === 0 || now - (seen[st.id] ?? 0) < AUTO_CHECK_MS) continue;
+    seen[st.id] = now;
+    const newest = await newestCommit(st, sinceOf(st, now));
+    const runs = s.runs.filter((r) => r.stream === st.id);
+    const act = autoDue(st, newest, runs, now);
+    if (act === "none") continue;
+    const old = act === "replace" ? runs.find((r) => r.state === "drafted" && r.kind !== "question") : undefined;
+    const made = await draftRun(st.id, "work");
+    if (old && made?.state === "drafted") {
+      await update((x) => {
+        const y = x.runs.find((r) => r.id === old.id);
+        if (y && y.state === "drafted") Object.assign(y, { state: "declined", declinedBy: "Daedalus", declinedAt: Date.now(), reason: "Replaced by a newer draft: more work landed.", finishedAt: Date.now() });
+      });
+    }
+    return true;
+  }
+  return false;
 }
 
 // ─── members' replies in the topics (the site) ───
@@ -466,9 +560,87 @@ async function summarizeAnswers(id: string): Promise<void> {
 
 // ─── the scheduler's pass ───
 
-const G = globalThis as { __mcTuBusy?: boolean };
+const G = globalThis as { __mcTuBusy?: boolean; __mcTuAutoSeen?: Record<string, number> };
 
 /** Every minute in the scheduler's instance, on the agents' home only: posts what was approved, then drafts. */
+// ─── Draft when a session finishes (rule 192) ───
+
+/** The session as the live list of its network shows it: this network's own, or a managed one's through the web front. */
+async function seeSession(w: TuWatch): Promise<WatchSeen | null | { error: string }> {
+  try {
+    let live: { key: string; status: string; lastActivity?: number }[];
+    if (w.env) {
+      // only the scheduler's instance holds the web front connection, and only it runs this (rule 1)
+      const { envFetch } = await import("./webFront");
+      const r = await envFetch(w.env, "/api/hub/live", 60_000);
+      if (r.status !== 200) return { error: `its network answered ${r.status}` };
+      live = ((r.json as { live?: unknown[] })?.live ?? []) as typeof live;
+    } else {
+      live = (await (await import("./fleetLive")).fleetLive()).live;
+    }
+    const x = live.find((l) => l && l.key === w.key);
+    return x ? { status: String(x.status), lastActivity: typeof x.lastActivity === "number" ? x.lastActivity : undefined } : null;
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
+/** The session's closing words: the replies after the owner's last message, from its conversation (secrets redacted there). */
+async function sessionWords(w: TuWatch): Promise<string> {
+  const q = `/api/hub/conversation?key=${encodeURIComponent(w.key)}`;
+  try {
+    let md: unknown;
+    if (w.env) {
+      const { envFetch } = await import("./webFront");
+      const r = await envFetch(w.env, q, 90_000);
+      md = r.status === 200 ? (r.json as { markdown?: unknown })?.markdown : null;
+    } else {
+      const r = await fetch(`http://127.0.0.1:${process.env.PORT || 3000}${q}`, { signal: AbortSignal.timeout(60_000) });
+      md = r.ok ? ((await r.json()) as { markdown?: unknown }).markdown : null;
+    }
+    if (typeof md !== "string") return "";
+    const { redactSecrets } = await import("./sessionDigest");
+    return redactSecrets(lastReplies(md));
+  } catch {
+    return ""; // the commits and help text still make a draft
+  }
+}
+
+const patchWatch = (id: string, next: TuWatch) =>
+  update((s) => {
+    const i = s.watches.findIndex((x) => x.id === id);
+    if (i >= 0 && watchOpen(s.watches[i])) s.watches[i] = next; // a Stop pressed meanwhile wins
+  });
+
+/** One check of one watch; true when it drafted (one model call per pass). */
+async function watchTick(w: TuWatch, now: number): Promise<boolean> {
+  const s = readSync();
+  const st = s.streams.find((x) => x.id === w.stream);
+  if (!st) {
+    await patchWatch(w.id, { ...w, state: "cancelled", endedAt: now, why: "Its stream was removed." });
+    return false;
+  }
+  const seen = await seeSession(w);
+  const run = w.runId ? s.runs.find((r) => r.id === w.runId) : undefined;
+  const { w: next, act } = watchStep(w, seen, run, now);
+  if (act === "none" || s.runs.some((r) => r.stream === st.id && r.state === "drafting")) {
+    await patchWatch(w.id, next);
+    return false;
+  }
+  await patchWatch(w.id, { ...next, note: "Drafting now." });
+  const text = await sessionWords(w);
+  const made = await draftRun(st.id, "session", undefined, undefined, { title: w.title || "the coding session", text });
+  if (act === "replace" && made?.state === "drafted" && w.runId) {
+    // the newer draft stands for the older one, which nobody said Yes to
+    await update((x) => {
+      const old = x.runs.find((r) => r.id === w.runId);
+      if (old && old.state === "drafted") Object.assign(old, { state: "declined", declinedBy: "Daedalus", declinedAt: Date.now(), reason: "Replaced by a newer draft: the session did more work.", finishedAt: Date.now() });
+    });
+  }
+  await patchWatch(w.id, watchAfterDraft({ ...next, note: undefined }, made, Date.now()));
+  return true;
+}
+
 export async function teamsUpdatesTick(now = Date.now()): Promise<void> {
   if (G.__mcTuBusy) return;
   const { agentHome } = await import("./agentHome");
@@ -499,6 +671,9 @@ export async function teamsUpdatesTick(now = Date.now()): Promise<void> {
       await update((x) => void (x.questions = x.questions.filter((y) => y.id !== q.id)));
       return void (await draftRun(q.stream, "you", undefined, q.gist));
     }
+    // 2b. "Draft when this session finishes": the owner armed it, so the fleet pause doesn't hold it (like Draft now)
+    const w = s.watches.filter((x) => watchOpen(x) && now - (x.checkedAt ?? 0) >= WATCH_CHECK_MS).sort((a, b) => (a.checkedAt ?? 0) - (b.checkedAt ?? 0))[0];
+    if (w && (await watchTick(w, now))) return;
     // 3. answers the owner asked to have summed up, and members' replies (public feeds)
     const sum = s.runs.find((r) => r.answersAsked);
     if (sum) return void (await summarizeAnswers(sum.id));
@@ -510,6 +685,8 @@ export async function teamsUpdatesTick(now = Date.now()): Promise<void> {
       const slot = dueSlot(st, now);
       if (slot) return void (await draftRun(st.id, "schedule", slot));
     }
+    // 5. ongoing updates: new work that has landed and gone quiet (rule 193)
+    await autoTick(s, now);
   } finally {
     G.__mcTuBusy = false;
   }
@@ -540,6 +717,11 @@ export async function teamsUpdatesView(now = Date.now()) {
     flags: allFlags(s, now),
     asked: s.asked,
     questions: s.questions,
+    watches: s.watches.slice(0, 30).map((w) => ({ ...w, line: watchLine(w, now) })),
+    // the networks a watched session may be on (the page's picker): names stay on this machine
+    networks: [{ id: "home", name: "This network" }, ...(await import("./environments")).readEnvConfig().envs.map((e) => ({ id: e.id, name: e.name }))],
+    // the owner's mailboxes that can send a post by email (rule 193)
+    mailboxes: await import("./mailAgent").then((m) => m.connectedAccounts()).then((l) => l.map((a) => ({ id: a.id, label: a.label, address: a.address }))).catch(() => []),
   };
 }
 
@@ -548,7 +730,8 @@ export function teamsUpdatesSummary(now = Date.now()): string {
   const s = readSync();
   const on = s.streams.filter((x) => x.enabled);
   const flags = allFlags(s, now);
-  return `${on.length ? `${on.map((x) => x.name).join(", ")} on` : "No stream switched on"}${flags.length ? ` · ${flags.length} waiting on you` : ""}${s.runs[0] ? ` · last run ${s.runs[0].streamName}: ${s.runs[0].state}` : ""}`;
+  const watching = s.watches.filter(watchOpen);
+  return `${on.length ? `${on.map((x) => x.name).join(", ")} on` : "No stream switched on"}${watching.length ? ` · ${watching.map((w) => watchLine(w, now)).join(" ")}` : ""}${flags.length ? ` · ${flags.length} waiting on you` : ""}${s.runs[0] ? ` · last run ${s.runs[0].streamName}: ${s.runs[0].state}` : ""}`;
 }
 
 export async function teamsUpdatesPost(b: Record<string, unknown>, actor: { name: string; role: string }): Promise<unknown> {
@@ -586,6 +769,48 @@ export async function teamsUpdatesPost(b: Record<string, unknown>, actor: { name
         else s.streams.push(st);
         return { said: `${i >= 0 ? "Replaced" : "Added"} ${st.name}.` };
       });
+    }
+    case "watch": {
+      // "Draft when this session finishes" (rule 192): a session key, the network it is on, how long it must be quiet
+      const sid = String(b.stream ?? "");
+      const key = typeof b.key === "string" ? b.key.trim() : "";
+      const env = typeof b.env === "string" && b.env && b.env !== "home" ? b.env.trim() : "";
+      const st = readSync().streams.find((x) => x.id === sid);
+      if (!st) throw err("No such stream.", 404);
+      if (env) {
+        const { readEnvConfig } = await import("./environments");
+        if (!readEnvConfig().envs.some((e) => e.id === env)) throw err("Pick one of your networks.");
+      }
+      const w = cleanWatch({ id: `w-${Date.now().toString(36)}-${crypto.randomBytes(2).toString("hex")}`, stream: sid, key, env, machine: b.machine, title: b.title, quietMin: cleanQuiet(b.quietMin), armedAt: Date.now(), by: actor.name, state: "watching", worked: true });
+      if (!w) throw err("Pick the session to watch (its key looks like claude:<id>).");
+      return update((s) => {
+        // one watch per stream: a new one stands for the old
+        for (const o of s.watches) if (o.stream === sid && watchOpen(o)) Object.assign(o, { state: "cancelled", endedAt: Date.now(), why: "Replaced by a newer watch." });
+        s.watches = [w, ...s.watches].slice(0, 60);
+        return { said: `Watching ${w.title ? `\u201c${w.title}\u201d` : "the session"}: once it has been quiet for ${w.quietMin} minutes, ${st.name}'s update is drafted for your Yes. Nothing is posted without it.`, watch: w };
+      });
+    }
+    case "unwatch": {
+      return update((s) => {
+        const w = s.watches.find((x) => x.id === id);
+        if (!w) throw err("No such watch.", 404);
+        if (!watchOpen(w)) return { said: "It isn't watching any more." };
+        Object.assign(w, { state: "cancelled", endedAt: Date.now(), why: "You stopped it." });
+        return { said: "Stopped watching. A draft it made stays on the page." };
+      });
+    }
+    case "live": {
+      // the page's picker: sessions open on this network or a managed one right now (a read; no state changes)
+      const env = typeof b.env === "string" && b.env && b.env !== "home" ? b.env : "";
+      type L = { key: string; host?: string; hostLabel?: string; title?: string; project?: string; status?: string; lastActivity?: number };
+      let live: L[];
+      if (env) {
+        const { askPeek } = await import("./environments");
+        const r = await askPeek(env, "/api/hub/live");
+        if (r.status !== 200) throw err(`That network answered ${r.status}.`, 502);
+        live = ((r.json as { live?: unknown[] })?.live ?? []) as L[];
+      } else live = (await (await import("./fleetLive")).fleetLive()).live;
+      return { sessions: live.filter((l) => l && typeof l.key === "string").slice(0, 60).map((l) => ({ key: l.key, machine: l.hostLabel || l.host || "", title: l.title || "", project: l.project || "", status: l.status || "", lastActivity: l.lastActivity })) };
     }
     case "remove-stream": {
       const sid = String(b.stream ?? "");
@@ -642,6 +867,8 @@ export async function teamsUpdatesPost(b: Record<string, unknown>, actor: { name
           st.chatName = siteChatName(f);
         }
         if (Array.isArray(b.avoid)) st.avoid = b.avoid.map((a) => String(a).trim().slice(0, 80)).filter((a) => a.length >= 2).slice(0, 100);
+        if (b.auto !== undefined) st.auto = cleanAuto({ ...(st.auto ?? {}), ...(typeof b.auto === "object" && b.auto ? b.auto : {}) });
+        if (b.email !== undefined) st.email = cleanEmail(b.email) ?? undefined;
         if (typeof b.lastPostAt === "number" && b.lastPostAt > 0 && b.lastPostAt <= Date.now()) st.lastPostAt = st.coveredTo = b.lastPostAt;
         return { said: "Saved." };
       });
@@ -713,6 +940,7 @@ export async function teamsUpdatesPost(b: Record<string, unknown>, actor: { name
         if (!r || !r.text) throw err("No such draft.", 404);
         if (r.state !== "drafted") throw err(`It is ${r.state}: there is no draft waiting for a Yes.`, 409);
         if (typeof b.hash !== "string" || b.hash !== r.hash || r.text !== r0?.text) throw err("The draft changed since this page showed it: look at it again, then press Yes.", 409);
+        if (!sameRecipients(r.emailTo, b.to ?? [])) throw err("Who gets it by email changed since this page showed it: look at the ticks again, then press Yes.", 409);
         if (problems.length) throw err(`Held: ${problems.join("; ")}. Edit the text first.`, 409);
         Object.assign(r, { state: "approved", approvedBy: actor.name, approvedAt: Date.now(), error: undefined });
         return { said: `Approved: posting to ${r.target === "site" ? r.chatName : `"${r.chatName}"`} within a minute.` };
@@ -728,6 +956,25 @@ export async function teamsUpdatesPost(b: Record<string, unknown>, actor: { name
         Object.assign(r, { state: "declined", declinedBy: actor.name, declinedAt: Date.now(), reason, finishedAt: Date.now() });
         return { said: "Declined: nothing was posted." };
       });
+    }
+    case "email-to": {
+      // the ticks on one draft: only people on its stream's list (rule 193)
+      return update((s) => {
+        const r = s.runs.find((x) => x.id === id);
+        if (!r) throw err("No such draft.", 404);
+        if (r.state !== "drafted") throw err(`It is ${r.state}: only a draft waiting for your Yes can change who gets it.`, 409);
+        const st = s.streams.find((x) => x.id === r.stream);
+        r.emailTo = pickRecipients(st?.email, b.to);
+        return { said: r.emailTo.length ? `It will also be emailed to ${r.emailTo.length} ${r.emailTo.length === 1 ? "person" : "people"} on your Yes.` : "It won't be emailed.", emailTo: r.emailTo };
+      });
+    }
+    case "email-retry": {
+      const r = readSync().runs.find((x) => x.id === id);
+      if (!r || r.state !== "posted" || !(r.emailed ?? []).some((e) => !e.ok)) throw err("Only a posted update whose email didn't go can be sent again.", 409);
+      await emailRun(id);
+      const after = readSync().runs.find((x) => x.id === id);
+      const bad = (after?.emailed ?? []).filter((e) => !e.ok);
+      return { said: bad.length ? `Still not sent to ${bad.length}: ${bad[0].error}` : "Sent." };
     }
     case "retry": {
       // a post that failed after the Yes: try again (the poster first checks it isn't there already)

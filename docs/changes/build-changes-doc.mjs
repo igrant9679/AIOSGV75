@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "20 December 2026",
-  version: "5.14",
+  version: "5.15",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Project updates: ongoing, after a session, and by email (20 Dec)",
+    intro: "You asked for an update in the MissionForge Teams chat about the work a MissionForge session on WIN-06 was still doing, with instructions, once it was done; then for these updates to be ongoing and automatic, with your approval, for MissionForge, MissionCommand, LevelUp, Publisher, Producer, Daedalus and any project or session you pick, on Teams or the MeYouSocial forums, and for the people who get them by email to be chosen with check boxes.",
+    items: [
+      { name: "Draft when a session finishes", date: "20 Dec", what: "Each stream on **Teams & site updates** has **Draft when a session finishes**: pick a coding session that is open now, on this network or CommunityForce. Once it has been quiet for 30 minutes (you can change it) and isn't waiting on you, the stream drafts its update, using what that session says it did for **What's new** and **How to use it**. Every item still has to trace to a commit, so work that wasn't committed isn't announced. More work before your Yes replaces the draft. **Stop watching** ends it, and so does your Yes or No, or three days." },
+      { name: "Ongoing updates", date: "20 Dec", what: "**Draft by itself when new work lands** on a stream: once the project's new commits have been quiet for an hour (you can change it), the stream drafts, at most once a day. A draft still waiting for your Yes is replaced when more work lands, so the one you approve is current. The fleet pause holds it, and nothing is posted without your Yes." },
+      { name: "Email with check boxes", date: "20 Dec", what: "**Email each post to** on a stream: add people (Name <address>), tick who gets each post, and pick which of your mailboxes sends it. Every draft shows the same ticks under **Also email it to**, and you can change them there. **Yes, post and email it** posts, then sends each ticked person their own email. Your Yes covers the ticks you saw: if they change, Yes asks you to look again. A failed email can be sent again from the register." },
+    ],
+  },
   {
     title: "Incidents: an app's failure followed from the alert to the note to the people it hit (20 Dec)",
     intro: "You forwarded an app's \"is failing for people using …\" email into a Claude session by hand, with that session's note to the customer, and asked for the whole thing to be driven from Daedalus across the fleet.",
@@ -702,7 +711,9 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "Incidents: release, then Update all on both networks", status: "to do", why: "Incidents is built on the branch and tested, not released. CommunityForce's apps are handled on CommunityForce's own Daedalus, so that network needs the update too.", how: "Say \"push the release now\", then Fleet → Versions → Update all here, and Update all on CommunityForce from its own Versions page." },
+  { item: "Incidents: Update all on both networks", status: "to do", why: "Released 20 Dec (64fc46f) at your word. CommunityForce's apps are handled on CommunityForce's own Daedalus, so that network needs the update too.", how: "Fleet → Versions → Update all, on LSI Media and again on CommunityForce." },
+  { item: "Project updates: release, then switch on the streams you want ongoing", status: "to do", why: "Draft when a session finishes, ongoing drafts and email recipients are built on the branch and tested, not released.", how: "Say \"push the release now\"; then press Update all. On Teams & site updates, tick Draft by itself when new work lands on MissionForge, MissionCommand, LevelUp, Publisher and Producer Studio, add the people to email, and use Draft when a session finishes for a session you are waiting on." },
+  { item: "Project updates: a stream for Daedalus", status: "to do", why: "There is no Daedalus stream yet, and Daedalus is LSI Media's, which posts to the MeYouSocial forums by your rule.", how: "Teams & site updates → + Add a stream: say where its updates go (a Teams chat, or forums), with the repository igrant9679/mission-control." },
   { item: "Incidents: put each app on the project map", status: "to do", why: "An alert from an app that isn't on the map waits for you to say which project it is.", how: "Incidents → Project map → + Add an app (on the network the app belongs to): its repository, the address its alerts come from, and whether a fix may start by itself. Or wait for the first alert and tap the project it suggests." },
   { item: "Incidents: your signature for customer notes", status: "to do", why: "The drafted note to customers ends with the line you set.", how: "Incidents → Settings → The line a note to customers ends with." },
   { item: "Incidents: the mailbox the alerts arrive in", status: "to do", why: "Alerts are read by the email agent, so the mailbox they arrive in must be connected on that network's Daedalus.", how: "Email → Mailboxes & settings → add it (Microsoft sign-in, or an app password for Gmail)." },
@@ -770,6 +781,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "20 Dec 2026", change: "5.15: Teams & site updates: draft when a session you pick finishes, ongoing drafts when new work lands, and email to the people you tick, all on your Yes." },
   { date: "20 Dec 2026", change: "5.14: Incidents: an app's failure alert becomes one incident, fixed by Autopilot on a branch, shipped as a pull request on your tap, watched, and a note to the people it hit drafted for you." },
   { date: "19 Dec 2026", change: "5.13: Project reports are emailed to you: one email a day with a summary of each and every Word file attached." },
   { date: "18 Dec 2026", change: "5.11: Background work per machine: Full, Gentle (night window or a quiet processor), or Light." },

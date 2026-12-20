@@ -35,7 +35,7 @@ const DATA = path.join(process.cwd(), "data");
 const ASK = path.join(DATA, "env-collect-request.json");
 const FRONT_STATUS = path.join(DATA, "env-front-status.json");
 const PEEK = path.join(DATA, "env-peek");
-const PEEK_PATH_RE = /^\/api\/[\w/.-]{1,200}(\?[\w=&.-]{0,200})?$/;
+const PEEK_PATH_RE = /^\/api\/[\w/.-]{1,200}(\?[\w=&.%:-]{0,200})?$/;
 
 /**
  * Read ONE page of a managed network on demand (GET only, through the web front; nothing is kept here: the answer

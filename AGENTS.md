@@ -3271,6 +3271,37 @@ pm: it works in Claude Code's
       Hub routes "incidents" to Fleet; Talos/JARVIS know the endpoint.
     Not verified here: a real alert mailbox, IMAP APPEND / Graph drafts against a real account, a real Autopilot fix
     (the dev test stopped at "No machine has … checked out", as it should).
+192. **"Post an update when that session is done" is a watch on the session, and its draft still waits for the Yes.** The
+    owner (2026-12-20): updates being made in a MissionForge session on a CommunityForce machine should become a post in
+    the MissionForge Teams chat, with instructions, once done. A stream (rule 185) takes ONE watch at a time
+    (data/teams-updates.json `watches`, `cleanWatch`; POST watch {stream, key, env?, quietMin?, machine?, title?} /
+    unwatch {id} / live {env?} for the page's picker; **Draft when a session finishes** on the stream's card). The home's
+    pass (`watchTick`, every 2 minutes per watch, the scheduler instance: it holds the web front connection) reads the
+    session from its network's live list: this network's `fleetLive`, a managed network's GET /api/hub/live through
+    `envFetch` (its own rules apply; envFetch and askPeek now accept %-encoded queries for session keys). `watchStep`
+    (pure, tested): running or waiting on the owner = not finished; idle or gone from the list for `quietMin` (default 30,
+    10-240) = draft (by "session"), with the session's closing words (`lastReplies`: the replies after the owner's last
+    message in /api/hub/conversation, redacted, 8,000 characters) fenced as <session> in the writer's prompt: it leads
+    What's new and How to use it, but every item still needs a commit ref (uncommitted work isn't live). More work before
+    the Yes replaces the draft once quiet again (the old one declined by "Daedalus", only after the new one is a draft);
+    nothing new = no second try; the owner's Yes or No, Stop, or 3 days end it. Not held by the fleet pause (the owner
+    armed it, like Draft now). A CommunityForce session's words reach the stream's home only as the writer's prompt;
+    nothing of them is kept but the draft. Verified on a dev server: armed on a running session ("working now"), then on a
+    closed one, which drafted a 57-commit MissionForge update by itself (never posted).
+193. **Updates are ongoing on the owner's switch, and the Yes covers who gets them by email.** The owner (2026-12-20): "I
+    like these updates to be ongoing and automatic (with an approval step)" for the products and the sessions they pick,
+    on Teams or the MeYouSocial forums, "and select email/recipients with a check box". A stream's `auto` {on, quietMin
+    60, gapHours 24} (`cleanAuto`; the card's **Draft by itself when new work lands**): every 10 minutes per stream the
+    home asks GitHub for the newest commit since its last post (`newestCommit`) and `autoDue` (pure, tested) drafts (by
+    "work") once that commit is `quietMin` old, at most once per `gapHours`, never for commits a run already looked at, and
+    replaces a waiting draft only for NEWER work. Held by the fleet pause (rule 32). A stream's `email` {account, people:
+    [{address, name, on}]} (`cleanEmail`, up to 50; the card's **Email each post to**, ticked = by default, and which of
+    the owner's mailboxes sends it): a draft snapshots the ticked addresses (`emailTo`), its own ticks change with POST
+    email-to {id, to} (only addresses on the stream's list: `pickRecipients`), and approve must carry the ticks it showed
+    (`sameRecipients`, like the text's hash), so the Yes is to the text AND its recipients. After the post lands
+    (`emailRun`) each person gets one email from the owner's mailbox (`sendAsOwner`: subject = the first line, HTML from
+    `textToHtml`), recorded in `emailed`; a failure notifies and **Send the emails again** (email-retry) tries only those.
+    Addresses live in data/teams-updates.json on the home only (rule 44), never in this repository.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"
