@@ -356,7 +356,7 @@ async function postRun(id: string): Promise<void> {
   if (res && (res.posted || res.already)) {
     await update((x) => {
       const y = x.runs.find((z) => z.id === id);
-      if (y) Object.assign(y, { state: "posted", postedAt: now, route: res.route, link: res.link, sessionId: r.sessionId, error: res.confirmed || res.already ? undefined : "Posted, but the poster couldn't find it in the chat afterwards: look in Teams.", finishedAt: now });
+      if (y) Object.assign(y, { state: "posted", postedAt: now, route: res.route, link: res.link, sessionId: r.sessionId, error: res.confirmed || res.already ? undefined : `Posted${res.route === "connector" ? " through the connector" : ""}, not yet confirmed: Teams' search can take a few minutes to show a new message. Look in Teams.`, finishedAt: now });
       const z = x.streams.find((w) => w.id === st.id);
       if (z) {
         z.lastPostAt = now;
