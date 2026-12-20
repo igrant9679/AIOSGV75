@@ -48,6 +48,14 @@ const SUMMARY = [
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
   {
+    title: "Important email alerts and the marketing clear-out (20 Dec)",
+    intro: "You asked the email agent to let you know about important emails and to clean out marketing mail, with the folders kept inside each mailbox.",
+    items: [
+      { name: "Important email is told at once", date: "20 Dec", what: "When an email matters now (a deadline, money owed, a contract or legal matter, an account problem, or someone you deal with who needs you), it stays in your inbox, appears at the top of the Email page and on the Board with Done and Dismiss, and your phone and Telegram are told once. Alerts wait through your quiet hours. From someone you have never written to it is listed but never rings, because that is how scams are worded. Add addresses or whole domains under **Always important**: their mail always rings and is never moved. The morning report starts with what is important. Alerts can be turned off under Settings." },
+      { name: "Clear out marketing", date: "20 Dec", what: "A new tab on the Email page. Pick a mailbox and press Scan: Daedalus reads only the senders and subjects of the last 30 to 365 days (never the messages) and lists the senders that mail in bulk, with how many messages each sent, leaving out anyone you write to, protect or mark important. Tick the ones you don't want and press **Unsubscribe and file**: each is unsubscribed once and all of its inbox mail moves to the Promotions folder in that mailbox. Nothing is deleted, and **Put back** returns one sender's mail to the inbox for 30 days. The folders are made inside each mailbox (Gmail labels, Outlook folders under \"Daedalus\")." },
+    ],
+  },
+  {
     title: "Email asks and client updates (20 Dec)",
     intro: "You asked for sales emails to stop showing as things asked of you, and not to have to type the client update's address every week.",
     items: [

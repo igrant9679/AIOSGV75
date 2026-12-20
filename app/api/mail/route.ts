@@ -1,6 +1,6 @@
 import { actorOf } from "@/lib/people";
 import { homeError } from "@/lib/agentHome";
-import { addAppPasswordAccount, decidePending, putBack, trustAccount, finishMicrosoft, mailHome, mailView, removeAccount, runMail, saveSettings, setAccountEnabled, setFollowUp, startMicrosoft } from "@/lib/mailAgent";
+import { addAppPasswordAccount, cleanoutApply, cleanoutPutBack, cleanoutScan, decidePending, setImportant, putBack, trustAccount, finishMicrosoft, mailHome, mailView, removeAccount, runMail, saveSettings, setAccountEnabled, setFollowUp, startMicrosoft } from "@/lib/mailAgent";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +18,11 @@ const said = (e: unknown, home: { label: string } | null) => homeError(e, home ?
  * POST { action: "decide", id, yes } · { action: "followup", id, status: "done"|"dismissed"|"open" }
  * POST { action: "put-back", id, keepSender? } a filed / trashed message back to the inbox, never moved again (rule 151)
  * POST { action: "trust", id }   end a new mailbox's trial: it acts by the policy from now on (rule 151)
+ * POST { action: "important", id, status: "done"|"dismissed"|"open" }   an important email the agent told you about
+ * POST { action: "cleanout-scan", account, days? }   the marketing clear-out: list a mailbox's bulk senders (headers only;
+ *        runs in the background, GET shows `cleanout`) · { action: "cleanout-apply", account, keys: [sender addresses],
+ *        unsubscribe } unsubscribe from and file every inbox message of the ticked senders into Promotions (never deleted)
+ *      · { action: "cleanout-put-back", id } one sender's cleared mail back to the inbox
  * POST { action: "run", backlogDays? } · { action: "remove-account", id } · { action: "account-on", id, on }
  * Everything is the owner's alone.
  */
@@ -64,7 +69,7 @@ export async function POST(req: Request) {
         return Response.json(await finishMicrosoft());
       case "settings": {
         const patch: Record<string, unknown> = {};
-        for (const k of ["clientId", "policy", "folders", "protectedSenders", "reportHour", "everyMinutes", "enabled"]) if (k in b) patch[k] = b[k];
+        for (const k of ["clientId", "policy", "folders", "protectedSenders", "reportHour", "everyMinutes", "enabled", "vips", "alerts"]) if (k in b) patch[k] = b[k];
         return Response.json({ settings: await saveSettings(patch) });
       }
       case "decide":
@@ -76,6 +81,15 @@ export async function POST(req: Request) {
       case "followup":
         await setFollowUp(String(b.id ?? ""), b.status === "done" ? "done" : b.status === "dismissed" ? "dismissed" : "open");
         return Response.json({ ok: true });
+      case "important":
+        await setImportant(String(b.id ?? ""), b.status === "done" ? "done" : b.status === "dismissed" ? "dismissed" : "open");
+        return Response.json({ ok: true });
+      case "cleanout-scan":
+        return Response.json({ said: await cleanoutScan(String(b.account ?? ""), typeof b.days === "number" ? b.days : 180) });
+      case "cleanout-apply":
+        return Response.json({ said: await cleanoutApply(String(b.account ?? ""), Array.isArray(b.keys) ? b.keys.map((x) => String(x).toLowerCase()).slice(0, 500) : [], b.unsubscribe === true) });
+      case "cleanout-put-back":
+        return Response.json({ said: await cleanoutPutBack(String(b.id ?? "")) });
       case "run":
         return Response.json(await runMail({ force: true, backlogDays: typeof b.backlogDays === "number" ? Math.max(1, Math.min(90, b.backlogDays)) : undefined }));
       case "remove-account":

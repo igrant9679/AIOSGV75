@@ -3,13 +3,18 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { Imap, IMAP_SERVERS } from "./mailImap";
-import { folderId, inboxSince, sentRecipients, me as graphMe, moveTo, pollDeviceSignIn, refreshTokens, sendGraphMail, startDeviceSignIn, trash as graphTrash, type GraphMessage } from "./mailGraph";
+import { folderId, inboxHeaders, inboxSince, messagesFrom, sentRecipients, me as graphMe, moveTo, pollDeviceSignIn, refreshTokens, sendGraphMail, startDeviceSignIn, trash as graphTrash, type GraphMessage } from "./mailGraph";
 import { smtpSend } from "./mailSmtp";
 import {
   DEFAULT_FOLDERS,
   KINDS,
   addressOf,
+  alertFor,
+  bulkSenders,
   classifyPrompt,
+  cleanVips,
+  isVip,
+  looksBulk,
   cleanFolder,
   cleanPolicy,
   domainOf,
@@ -22,6 +27,8 @@ import {
   type MailKind,
   type MailPolicy,
   type MailVerdict,
+  type BulkHeader,
+  type BulkSender,
   type PlannedAction,
   canPutBack,
 } from "./mailRules";
@@ -37,6 +44,8 @@ const DATA = path.join(process.cwd(), "data");
 const ACCOUNTS = path.join(DATA, "mail-accounts.json");
 const SETTINGS = path.join(DATA, "mail-agent.json");
 const STATE = path.join(DATA, "mail-agent-state.json");
+/** the marketing clear-out keeps its own file: a scan or a clear-out runs beside the 15-minute pass, which rewrites STATE */
+const CLEANOUT = path.join(DATA, "mail-cleanout.json");
 
 export type Provider = "gmail" | "icloud" | "microsoft";
 export interface MailAccount {
@@ -70,6 +79,10 @@ export interface MailSettings {
   /** the daily report's hour, local time */
   reportHour: number;
   everyMinutes: number;
+  /** senders (addresses or @domains) whose mail is always important */
+  vips: string[];
+  /** tell the owner (phone + Telegram) when important mail arrives */
+  alerts: boolean;
 }
 
 export interface Activity {
@@ -121,6 +134,23 @@ export interface FollowUp {
   stranger?: boolean;
 }
 
+/** 2026-12-20: mail worth telling the owner about now (kept in the inbox, on the Board, on the phone). */
+export interface Important {
+  id: string;
+  /** the mail's date */
+  at: number;
+  account: string;
+  ref: string;
+  from: string;
+  subject: string;
+  why: string;
+  vip?: boolean;
+  status: "open" | "done" | "dismissed";
+  /** when the phone / Telegram were told (unset while quiet hours hold it) */
+  toldAt?: number;
+  messageId?: string;
+}
+
 /** Rule 145: every payment the classifier saw (the spend agent's ledger), kept two years. */
 export interface Payment {
   id: string;
@@ -148,6 +178,7 @@ interface State {
   activity: Activity[];
   pending: Pending[];
   followups: FollowUp[];
+  important?: Important[];
   /** refs already classified (account:id) */
   seen: string[];
   /** rule 151: Message-IDs the owner put back: never moved again */
@@ -158,7 +189,7 @@ interface State {
   signIn?: { label: string; deviceCode: string; userCode: string; url: string; expiresAt: number; interval: number };
 }
 
-const DEFAULTS: MailSettings = { enabled: true, policy: cleanPolicy({}), folders: { ...DEFAULT_FOLDERS }, protectedSenders: [], reportHour: 7, everyMinutes: 15 };
+const DEFAULTS: MailSettings = { enabled: true, policy: cleanPolicy({}), folders: { ...DEFAULT_FOLDERS }, protectedSenders: [], reportHour: 7, everyMinutes: 15, vips: [], alerts: true };
 
 async function readJson<T>(file: string, fallback: T): Promise<T> {
   try {
@@ -186,6 +217,8 @@ export async function readSettings(): Promise<MailSettings> {
     protectedSenders: Array.isArray(s.protectedSenders) ? s.protectedSenders.filter((x): x is string => typeof x === "string").map((x) => x.trim().toLowerCase()).filter(Boolean).slice(0, 200) : [],
     reportHour: typeof s.reportHour === "number" && s.reportHour >= 0 && s.reportHour <= 23 ? Math.round(s.reportHour) : DEFAULTS.reportHour,
     everyMinutes: typeof s.everyMinutes === "number" ? Math.max(5, Math.min(240, Math.round(s.everyMinutes))) : DEFAULTS.everyMinutes,
+    vips: cleanVips(s.vips),
+    alerts: s.alerts !== false,
   };
 }
 export async function saveSettings(patch: Partial<MailSettings>): Promise<MailSettings> {
@@ -199,7 +232,7 @@ const readAccounts = () => readJson<MailAccount[]>(ACCOUNTS, []);
 const saveAccounts = (a: MailAccount[]) => writeJson(ACCOUNTS, a);
 const readState = async (): Promise<State> => ({ activity: [], pending: [], followups: [], seen: [], reports: [], ...(await readJson<Partial<State>>(STATE, {})) });
 const saveState = (s: State) =>
-  writeJson(STATE, { ...s, payments: (s.payments ?? []).filter((p) => p.at > Date.now() - 730 * 86_400_000).slice(0, 6000), domains: pruneDomains(s.domains ?? {}), ledgerSeen: (s.ledgerSeen ?? []).slice(-20000), activity: s.activity.slice(0, 3000), pending: s.pending.slice(0, 500), followups: s.followups.slice(0, 1000), seen: s.seen.slice(-8000), reports: s.reports.slice(0, 30) });
+  writeJson(STATE, { ...s, payments: (s.payments ?? []).filter((p) => p.at > Date.now() - 730 * 86_400_000).slice(0, 6000), domains: pruneDomains(s.domains ?? {}), ledgerSeen: (s.ledgerSeen ?? []).slice(-20000), activity: s.activity.slice(0, 3000), pending: s.pending.slice(0, 500), followups: s.followups.slice(0, 1000), important: (s.important ?? []).slice(0, 500), seen: s.seen.slice(-8000), reports: s.reports.slice(0, 30) });
 
 /** Accounts as the page may see them: never a secret or a token. */
 export const publicAccount = (a: MailAccount) => ({ id: a.id, label: a.label, provider: a.provider, address: a.address, enabled: a.enabled, addedAt: a.addedAt, lastRun: a.lastRun, lastError: a.lastError, signedIn: a.provider === "microsoft" ? !!a.refresh : !!a.secret, trial: a.trial === true });
@@ -407,10 +440,10 @@ function noteSpend(st: State, a: MailAccount, m: Msg, v: MailVerdict): void {
 /** Mail that looks like money (receipts, invoices, renewals), for the ledger-only look-back: only these are classified. */
 const MONEY_RE = /receipt|invoice|payment|paid|order|subscription|renew|charged|charge|billing|bill\b|statement|purchase|your plan|membership|trial|refund|thank you for your/i;
 
-export async function runMail(o: { force?: boolean; backlogDays?: number; ledgerOnly?: boolean } = {}): Promise<{ read: number; acted: number; asked: number; errors: string[] }> {
-  if (running) return { read: 0, acted: 0, asked: 0, errors: ["a pass is already running"] };
+export async function runMail(o: { force?: boolean; backlogDays?: number; ledgerOnly?: boolean } = {}): Promise<{ read: number; acted: number; asked: number; important: number; errors: string[] }> {
+  if (running) return { read: 0, acted: 0, asked: 0, important: 0, errors: ["a pass is already running"] };
   running = true;
-  const out = { read: 0, acted: 0, asked: 0, errors: [] as string[] };
+  const out = { read: 0, acted: 0, asked: 0, important: 0, errors: [] as string[] };
   try {
     const s = await readSettings();
     const accounts = (await readAccounts()).filter((a) => a.enabled && (a.secret || a.refresh));
@@ -446,7 +479,16 @@ export async function runMail(o: { force?: boolean; backlogDays?: number; ledger
               continue; // a look-back for the ledger: nothing is moved, asked or listed
             }
             st.seen.push(m.ref);
-            noteFollowUp(st, a, m, v, !knownSender(m.from, { wroteTo: st.wroteTo?.[a.id]?.addrs ?? null, own: [a.address], protectedSenders: s.protectedSenders }));
+            const known = knownSender(m.from, { wroteTo: st.wroteTo?.[a.id]?.addrs ?? null, own: [a.address], protectedSenders: s.protectedSenders });
+            noteFollowUp(st, a, m, v, !known);
+            const vip = isVip(m.from, s.vips);
+            const alert = alertFor(v, { vip, known, protectedSender: isProtected(m.from, s.protectedSenders) });
+            if (alert.alert) {
+              // important mail stays in the inbox, whatever its kind: nothing below moves it
+              (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: m.subject.slice(0, 200), why: alert.why.slice(0, 200), ...(vip ? { vip: true } : {}), status: "open", messageId: m.messageId, ...(o.backlogDays ? { toldAt: 0 } : {}) });
+              out.important++;
+              continue;
+            }
             for (const act of planFor(v, s.policy, { protectedSender: isProtected(m.from, s.protectedSenders), hasUnsub: !!m.unsub })) {
               if (act.mode === "ask" || a.trial) {
                 st.pending.unshift({ id: `p-${crypto.randomBytes(4).toString("hex")}`, at: Date.now(), account: a.id, ref: m.ref, from: m.from, subject: m.subject, action: act, unsub: m.unsub, messageId: m.messageId, ...(act.mode !== "ask" ? { trial: true } : {}) });
@@ -627,6 +669,42 @@ export async function trustAccount(id: string): Promise<string> {
   return `${a.label} now acts on its own by your settings. Everything it does is under What it did, each with Put back.`;
 }
 
+export async function setImportant(id: string, status: Important["status"]): Promise<void> {
+  const st = await readState();
+  const f = (st.important ?? []).find((x) => x.id === id);
+  if (f) f.status = status;
+  await saveState(st);
+}
+
+/**
+ * Tells the owner about important mail not told yet: one phone notification and one Telegram message for all of
+ * them, held through Talos's quiet hours (told when they end, if still open and under a day old). A look-back
+ * (Sort the last 30 days) records its finds as already told: old mail is listed, never rung about.
+ */
+async function tellImportant(st: State, s: MailSettings, accounts: MailAccount[]): Promise<boolean> {
+  const fresh = (st.important ?? []).filter((x) => x.status === "open" && x.toldAt === undefined);
+  if (!fresh.length) return false;
+  const stale = fresh.filter((x) => Date.now() - x.at > 86_400_000);
+  for (const x of stale) x.toldAt = 0;
+  const tell = fresh.filter((x) => !stale.includes(x));
+  if (!tell.length) return true;
+  if (!s.alerts) {
+    for (const x of tell) x.toldAt = 0;
+    return true;
+  }
+  const { readTalosSettings, inQuiet } = await import("./talosNotify");
+  const t = await readTalosSettings().catch(() => null);
+  if (t && inQuiet(new Date(), t.quietFrom, t.quietTo)) return stale.length > 0;
+  const name = (id: string) => accounts.find((a) => a.id === id)?.label ?? "";
+  const who = (from: string) => (/^\s*"?([^"<]+?)"?\s*</.exec(from)?.[1] ?? addressOf(from)).trim().slice(0, 60);
+  const line = (x: Important) => `${who(x.from)}: ${x.subject.slice(0, 90)}${x.why ? ` (${x.why.slice(0, 120)})` : ""}`;
+  const title = tell.length === 1 ? `Important email${name(tell[0].account) ? ` · ${name(tell[0].account)}` : ""}` : `${tell.length} important emails`;
+  await import("./push").then((m) => m.sendPush({ title, body: line(tell[0]).slice(0, 280) + (tell.length > 1 ? ` (and ${tell.length - 1} more)` : ""), tag: "mail-important", url: "/mail" })).catch(() => {});
+  await import("./telegram").then((m) => m.sendTelegram([`❗ ${title}`, ...tell.slice(0, 8).map((x) => `- ${line(x)}`), ...(tell.length > 8 ? [`- and ${tell.length - 8} more: open Email in Daedalus`] : [])].join("\n"))).catch(() => {});
+  for (const x of tell) x.toldAt = Date.now();
+  return true;
+}
+
 export async function setFollowUp(id: string, status: FollowUp["status"]): Promise<void> {
   const st = await readState();
   const f = st.followups.find((x) => x.id === id);
@@ -636,7 +714,7 @@ export async function setFollowUp(id: string, status: FollowUp["status"]): Promi
 
 // ─── the daily report ───
 
-export function reportText(st: Pick<State, "activity" | "pending" | "followups">, accounts: { id: string; label: string }[], since: number): string {
+export function reportText(st: Pick<State, "activity" | "pending" | "followups" | "important">, accounts: { id: string; label: string }[], since: number): string {
   const name = (id: string) => accounts.find((a) => a.id === id)?.label ?? "a removed mailbox";
   const recent = st.activity.filter((x) => x.at >= since);
   const count = (k: Activity["kind"]) => recent.filter((x) => x.kind === k);
@@ -646,7 +724,9 @@ export function reportText(st: Pick<State, "activity" | "pending" | "followups">
   const failed = count("failed");
   const open = st.followups.filter((f) => f.status === "open");
   const newPaid = st.followups.filter((f) => f.kind === "paid" && f.at >= since);
-  const lines: string[] = [`Email, the last ${Math.round((Date.now() - since) / 3_600_000)} hours: ${filed.length} filed, ${trashed.length} moved to Trash, ${unsub.length} unsubscribed, ${st.pending.length} waiting for you.`];
+  const important = (st.important ?? []).filter((x) => x.status === "open");
+  const lines: string[] = [`Email, the last ${Math.round((Date.now() - since) / 3_600_000)} hours: ${important.length ? `${important.length} important, ` : ""}${filed.length} filed, ${trashed.length} moved to Trash, ${unsub.length} unsubscribed, ${st.pending.length} waiting for you.`];
+  if (important.length) lines.push("", "Important (left in the inbox):", ...important.slice(0, 15).map((x) => `- ${name(x.account)}: ${addressOf(x.from)}: "${x.subject.slice(0, 80)}"${x.why ? `: ${x.why.slice(0, 120)}` : ""}`), ...(important.length > 15 ? [`- and ${important.length - 15} more`] : []));
   if (trashed.length) lines.push("", "Moved to Trash (recoverable for about 30 days):", ...trashed.slice(0, 40).map((x) => `- ${name(x.account)}: ${addressOf(x.from)}: "${x.subject.slice(0, 80)}"`), ...(trashed.length > 40 ? [`- and ${trashed.length - 40} more`] : []));
   if (unsub.length) lines.push("", "Unsubscribed:", ...unsub.map((x) => `- ${addressOf(x.from)} (${x.detail ?? ""})`));
   if (newPaid.length) lines.push("", "Paid:", ...newPaid.map((f) => `- ${f.text}${f.amount ? `: ${f.amount}` : ""}`));
@@ -668,8 +748,9 @@ export async function mailTick(): Promise<void> {
   if (!s.enabled) return;
   const paused = await import("./fleetPause").then((m) => m.isPaused()).catch(() => false);
   if (!paused) await runMail().catch((e: Error) => console.error(`[mission-control] mail: ${e.message}`));
-  // the daily report, once, after the hour
   const st = await readState();
+  if (await tellImportant(st, s, await readAccounts()).catch(() => false)) await saveState(st);
+  // the daily report, once, after the hour
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), s.reportHour).getTime();
   if (now.getTime() >= today && (st.lastReport ?? 0) < today && (await readAccounts()).length) {
@@ -703,9 +784,226 @@ export async function mailView() {
     accounts: accounts.map(publicAccount),
     pending: st.pending.slice(0, 200),
     followups: st.followups.filter((f) => f.status === "open").slice(0, 200),
+    important: (st.important ?? []).filter((x) => x.status === "open").slice(0, 100),
+    cleanout: await cleanoutView(),
     activity: st.activity.slice(0, 300).map((x) => ({ ...x, canPutBack: canPutBack(x) })),
     reports: st.reports.slice(0, 7),
     signIn: st.signIn ? { label: st.signIn.label, userCode: st.signIn.userCode, url: st.signIn.url, expiresAt: st.signIn.expiresAt } : null,
     running,
   };
+}
+
+// ─── the marketing clear-out (2026-12-20) ───
+
+/**
+ * The owner picks a mailbox and presses Scan: Daedalus reads the HEADERS of its inbox (sender, subject, date, the
+ * bulk-mail headers; never a body) for the last N days, and lists the bulk senders by count, leaving out anyone the
+ * owner writes to, protects or marks important. The owner ticks senders and presses one button: each is unsubscribed
+ * once (only through its List-Unsubscribe header, like the 15-minute pass) and every message from it in the inbox is
+ * moved to the Promotions folder (never deleted). Each sender's clear-out can be put back as a whole for 30 days.
+ * Runs in the background (a big inbox takes minutes); the page polls the progress. Its own file (CLEANOUT).
+ */
+export interface CleanScan {
+  at: number;
+  days: number;
+  scanned: number;
+  senders: BulkSender[];
+  /** sender key → its newest List-Unsubscribe headers */
+  unsubs: Record<string, { u?: string; p?: string }>;
+  error?: string;
+}
+export interface CleanDone {
+  id: string;
+  at: number;
+  account: string;
+  sender: string;
+  name: string;
+  moved: number;
+  folder: string;
+  unsubscribed?: string;
+  /** the sender only unsubscribes on its own page: the owner opens it */
+  link?: string;
+  error?: string;
+  undone?: number;
+}
+interface CleanFile {
+  scans: Record<string, CleanScan>;
+  job?: { kind: "scan" | "clear" | "put-back"; account: string; at: number; total: number; done: number; finished?: number; said?: string; error?: string };
+  done: CleanDone[];
+}
+const readClean = async (): Promise<CleanFile> => ({ scans: {}, done: [], ...(await readJson<Partial<CleanFile>>(CLEANOUT, {})) });
+const saveClean = (c: CleanFile) => writeJson(CLEANOUT, { ...c, done: c.done.slice(0, 1000) });
+let cleaning = false;
+
+export async function cleanoutView() {
+  const c = await readClean();
+  const job = c.job && !c.job.finished && !cleaning && Date.now() - c.job.at > 3 * 3600_000 ? { ...c.job, finished: c.job.at, error: "It stopped (the server restarted): start it again." } : c.job;
+  const scans: Record<string, Omit<CleanScan, "unsubs">> = {};
+  for (const [k, v] of Object.entries(c.scans)) scans[k] = { at: v.at, days: v.days, scanned: v.scanned, senders: v.senders, error: v.error };
+  return { scans, job: job ?? null, done: c.done.slice(0, 200).map((d) => ({ ...d, canPutBack: !d.undone && d.moved > 0 && Date.now() - d.at < 30 * 86_400_000 })), running: cleaning };
+}
+
+async function startClean(kind: NonNullable<CleanFile["job"]>["kind"], account: string, total: number, work: (c: CleanFile, step: () => Promise<void>) => Promise<string>): Promise<string> {
+  if (cleaning) throw Object.assign(new Error("A scan or clear-out is already running: wait for it to finish."), { status: 409 });
+  cleaning = true;
+  const c = await readClean();
+  c.job = { kind, account, at: Date.now(), total, done: 0 };
+  await saveClean(c);
+  void (async () => {
+    try {
+      const said = await work(c, async () => {
+        c.job!.done++;
+        if (c.job!.done % 5 === 0) await saveClean(c);
+      });
+      c.job = { ...c.job!, finished: Date.now(), said };
+    } catch (e) {
+      c.job = { ...c.job!, finished: Date.now(), error: (e as Error).message.slice(0, 300) };
+    } finally {
+      cleaning = false;
+      await saveClean(c).catch(() => {});
+    }
+  })();
+  return kind === "scan" ? "Scanning: the list appears here in a minute or two." : "Started: progress shows here.";
+}
+
+async function cleanAccount(id: string): Promise<MailAccount> {
+  const a = (await readAccounts()).find((x) => x.id === id && (x.secret || x.refresh));
+  if (!a) throw Object.assign(new Error("No such connected mailbox."), { status: 404 });
+  return a;
+}
+const imapFor = async (a: MailAccount) => {
+  const c = new Imap({ host: IMAP_SERVERS[a.provider as "gmail" | "icloud"].imap, user: a.address, pass: a.secret ?? "" });
+  await c.connect();
+  return c;
+};
+
+export async function cleanoutScan(account: string, days = 180): Promise<string> {
+  const a = await cleanAccount(account);
+  const d = Math.max(7, Math.min(730, Math.round(days)));
+  return startClean("scan", a.id, 0, async (c) => {
+    const since = Date.now() - d * 86_400_000;
+    const heads: (BulkHeader & { u?: string; p?: string })[] = [];
+    if (a.provider === "microsoft") {
+      for (const m of await inboxHeaders(await graphToken(a), since, 3000)) {
+        const hs = m.internetMessageHeaders ?? [];
+        const h = (n: string) => hs.find((x) => x.name.toLowerCase() === n)?.value;
+        heads.push({ from: `${m.from?.emailAddress?.name ?? ""} <${m.from?.emailAddress?.address ?? ""}>`, subject: m.subject ?? "", date: Date.parse(m.receivedDateTime) || 0, hasUnsub: !!h("list-unsubscribe"), bulk: looksBulk(hs.map((x) => `${x.name}: ${x.value}`).join("\n")), u: h("list-unsubscribe"), p: h("list-unsubscribe-post") });
+      }
+    } else {
+      const imap = await imapFor(a);
+      try {
+        await imap.select("INBOX");
+        const uids = (await imap.searchSince(since)).slice(-3000);
+        c.job!.total = uids.length;
+        for (const m of await imap.headers(uids)) heads.push({ from: m.from, subject: m.subject, date: m.date, hasUnsub: !!m.listUnsubscribe, bulk: looksBulk(m.raw), u: m.listUnsubscribe, p: m.listUnsubscribePost });
+      } finally {
+        await imap.close().catch(() => {});
+      }
+    }
+    c.job!.done = heads.length;
+    const s = await readSettings();
+    const st = await readState();
+    const wrote = st.wroteTo?.[a.id]?.addrs ?? null;
+    const senders = bulkSenders(heads, { known: (from) => wrote !== null && knownSender(from, { wroteTo: wrote, own: [a.address], protectedSenders: s.protectedSenders }), protectedSenders: s.protectedSenders, vips: s.vips });
+    const unsubs: CleanScan["unsubs"] = {};
+    const newest = [...heads].sort((x, y) => y.date - x.date);
+    for (const x of senders) {
+      const h = newest.find((m) => m.u && addressOf(m.from) === x.key);
+      if (h) unsubs[x.key] = { u: h.u, p: h.p };
+    }
+    c.scans[a.id] = { at: Date.now(), days: d, scanned: heads.length, senders, unsubs };
+    return `Scanned ${heads.length} messages: ${senders.length} bulk senders, ${senders.reduce((n, x) => n + x.count, 0)} messages from them.`;
+  });
+}
+
+export async function cleanoutApply(account: string, keys: string[], unsubscribe: boolean): Promise<string> {
+  const a = await cleanAccount(account);
+  const c0 = await readClean();
+  const scan = c0.scans[a.id];
+  if (!scan) throw Object.assign(new Error("Scan this mailbox first."), { status: 400 });
+  const pick = scan.senders.filter((x) => keys.includes(x.key));
+  if (!pick.length) throw Object.assign(new Error("Tick at least one sender."), { status: 400 });
+  const s = await readSettings();
+  const folder = s.folders.promo || DEFAULT_FOLDERS.promo;
+  return startClean("clear", a.id, pick.length, async (c, step) => {
+    let moved = 0;
+    let unsubbed = 0;
+    const imap = a.provider === "microsoft" ? undefined : await imapFor(a);
+    try {
+      if (imap) {
+        await imap.create(folder);
+        await imap.select("INBOX");
+      }
+      const token = a.provider === "microsoft" ? await graphToken(a) : "";
+      const dest = token ? await folderId(token, a.id, folder) : "";
+      for (const x of pick) {
+        const row: CleanDone = { id: crypto.randomBytes(5).toString("hex"), at: Date.now(), account: a.id, sender: x.key, name: x.name, moved: 0, folder };
+        try {
+          const h = scan.unsubs[x.key];
+          if (unsubscribe && h?.u) {
+            const done = await doAction(a, imap, { id: "", from: x.key, subject: "", unsub: parseUnsub(h.u, h.p) }, { ref: "", kind: "unsubscribe", mode: "auto", why: "clear-out" });
+            if (done.kind === "unsubscribed") {
+              row.unsubscribed = done.detail;
+              unsubbed++;
+            } else row.link = done.detail;
+          }
+          if (imap) {
+            const found = await imap.searchFrom(x.key);
+            // the server matches a substring ("news@x.com" also finds "breakingnews@x.com"): keep exact senders only
+            const exact = found.length ? (await imap.headers(found)).filter((m) => addressOf(m.from) === x.key).map((m) => m.uid) : [];
+            for (let i = 0; i < exact.length; i += 200) await imap.move(exact.slice(i, i + 200), folder);
+            row.moved = exact.length;
+          } else {
+            for (const id of await messagesFrom(token, "inbox", x.key, 2000)) {
+              await moveTo(token, id, dest);
+              row.moved++;
+            }
+          }
+        } catch (e) {
+          row.error = (e as Error).message.slice(0, 200);
+        }
+        moved += row.moved;
+        c.done.unshift(row);
+        await step();
+      }
+    } finally {
+      await imap?.close().catch(() => {});
+    }
+    const sc = c.scans[a.id];
+    if (sc) sc.senders = sc.senders.filter((x) => !keys.includes(x.key));
+    return `Moved ${moved} messages from ${pick.length} sender${pick.length === 1 ? "" : "s"} to ${folder}${unsubscribe ? `, unsubscribed from ${unsubbed}` : ""}.`;
+  });
+}
+
+/** Moves one sender's cleared-out mail back from the folder to the inbox (only that sender's, only from that folder). */
+export async function cleanoutPutBack(id: string): Promise<string> {
+  const c0 = await readClean();
+  const d = c0.done.find((x) => x.id === id);
+  if (!d || d.undone || !d.moved) throw Object.assign(new Error("That can't be put back."), { status: 400 });
+  const a = await cleanAccount(d.account);
+  return startClean("put-back", a.id, 1, async (c, step) => {
+    let n = 0;
+    if (a.provider === "microsoft") {
+      const token = await graphToken(a);
+      for (const mid of await messagesFrom(token, await folderId(token, a.id, d.folder), d.sender, 2000)) {
+        await moveTo(token, mid, "inbox");
+        n++;
+      }
+    } else {
+      const imap = await imapFor(a);
+      try {
+        await imap.select(d.folder);
+        const found = await imap.searchFrom(d.sender);
+        const exact = found.length ? (await imap.headers(found)).filter((m) => addressOf(m.from) === d.sender).map((m) => m.uid) : [];
+        for (let i = 0; i < exact.length; i += 200) await imap.move(exact.slice(i, i + 200), "INBOX");
+        n = exact.length;
+      } finally {
+        await imap.close().catch(() => {});
+      }
+    }
+    const row = c.done.find((x) => x.id === id);
+    if (row) row.undone = Date.now();
+    await step();
+    return `Put ${n} messages from ${d.sender} back in the inbox${d.unsubscribed ? " (the unsubscribe stays: subscribe again on their site if you want it back)" : ""}.`;
+  });
 }

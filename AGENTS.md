@@ -2173,6 +2173,24 @@ pm: it works in Claude Code's
     organisation, or a protected sender; others are kept as `stranger` (listed on /mail as "new sender", never on the
     Board or in the morning report), and open asks are re-judged on each read. Sent mail that can't be read leaves
     the classifier to decide alone.
+    IMPORTANT MAIL (2026-12-20, the owner asked for "let me know of important emails"): the classifier may mark a
+    message `important` + `why` (deadline, money owed, contract / legal / tax, account trouble, a person who needs the
+    owner); `parseVerdicts` drops it for newsletter / promo / social / junk and cold pitches. `alertFor` (pure, tested)
+    alerts for a VIP (settings `vips`, addresses or @domains, `cleanVips`) unless junk, else only an important message
+    from a KNOWN sender, a protected sender or a security notice: a stranger's "urgent" is how scams are worded. An
+    alert is kept in state `important` and the message is NOT filed, trashed or unsubscribed. `tellImportant` (in
+    mailTick, after the pass) sends one push + one Telegram for every untold one, held through Talos's quiet hours,
+    never for mail over a day old or found by a look-back (`toldAt: 0`), and only while `alerts` is on. Board items
+    "Important email" (Done / Dismiss → action "important"), the brief counts them, the report leads with them.
+    MARKETING CLEAR-OUT: /mail's "Clear out marketing" tab. `cleanoutScan` reads HEADERS only (IMAP `headers()`:
+    From, Subject, the List-* and ESP headers; Graph `inboxHeaders`), up to 3,000 messages over 7-730 days, and
+    `bulkSenders` (pure, tested) lists senders with an unsubscribe or bulk header (`looksBulk`), by count, never one the
+    owner wrote to, protects or marks VIP. `cleanoutApply` (the owner's ticks): each sender unsubscribed once through
+    its List-Unsubscribe header (`doAction`, a link-only sender gets its link shown for the owner to open), then every
+    INBOX message from exactly that address (IMAP FROM search is a substring match: re-checked by header) moved to the
+    Promotions folder, never deleted; `cleanoutPutBack` moves one sender's mail back from that folder. Both run in the
+    background, one at a time (`cleaning`), progress in data/mail-cleanout.json: its OWN file, because the 15-minute
+    pass holds and rewrites the state file for its whole run (rule 1's reasoning applies to two writers of one file).
 
 142. **Claude talks to Daedalus through a connector on the web front; it can ask and propose, never confirm.** The owner
     asked (2026-12-10) to speak to Daedalus from Claude Duet. front/connector.mjs (tests: scripts/test-connector.mjs, for

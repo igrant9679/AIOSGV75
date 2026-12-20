@@ -112,3 +112,12 @@ t("rule 152: a certificate warning is a Board item and a brief line even at medi
   const d = R.agentDay(f, at(8));
   assert.ok(d.lines.some((l) => l.startsWith("🔒 meyousocial.com: its certificate expires in 22 days")));
 });
+t("important email: one item each, with Done / Dismiss, and a brief line", () => {
+  const it = R.agentItems({ mail: { pending: [], asked: [], important: [{ id: "i1", at: NOW, from: '"Sam Lee" <sam@client.com>', subject: "Contract to sign", why: "Sign by Friday" }] } }, NOW);
+  assert.equal(it.length, 1);
+  assert.equal(it[0].id, "agent:mail:important:i1");
+  assert.equal(it[0].title, "Sam Lee: Contract to sign");
+  assert.equal(it[0].detail, "Sign by Friday");
+  assert.deepEqual(it[0].actions.map((a) => a.body.status), ["done", "dismissed"]);
+  assert.ok(R.agentDay({ mail: { pending: [], asked: [], important: [{ id: "i1", at: NOW, from: "a@b.c", subject: "s", why: "w" }] } }, NOW).lines.join(" ").includes("1 important email"));
+});

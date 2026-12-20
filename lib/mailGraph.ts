@@ -102,6 +102,32 @@ export async function inboxSince(token: string, since: number, max = 100): Promi
   return out.slice(0, max);
 }
 
+/** The clear-out's scan: sender, subject, date and headers of the inbox since a time (no body), newest first. */
+export async function inboxHeaders(token: string, since: number, max = 3000): Promise<GraphMessage[]> {
+  const sel = "id,receivedDateTime,subject,from,internetMessageHeaders";
+  let url: string | undefined = `/me/mailFolders/inbox/messages?$select=${sel}&$filter=receivedDateTime ge ${new Date(since).toISOString()}&$orderby=receivedDateTime desc&$top=100`;
+  const out: GraphMessage[] = [];
+  while (url && out.length < max) {
+    const j: { value?: GraphMessage[]; "@odata.nextLink"?: string } = await g(token, url);
+    out.push(...(j.value ?? []));
+    url = j["@odata.nextLink"];
+  }
+  return out.slice(0, max);
+}
+
+/** Ids of the messages from one address in a folder ("inbox" or a folder id), at most `max`. */
+export async function messagesFrom(token: string, folder: string, address: string, max = 1000): Promise<string[]> {
+  const a = address.replace(/'/g, "''");
+  let url: string | undefined = `/me/mailFolders/${encodeURIComponent(folder)}/messages?$select=id&$filter=from/emailAddress/address eq '${encodeURIComponent(a)}'&$top=100`;
+  const out: string[] = [];
+  while (url && out.length < max) {
+    const j: { value?: { id: string }[]; "@odata.nextLink"?: string } = await g(token, url);
+    out.push(...(j.value ?? []).map((m) => m.id));
+    url = j["@odata.nextLink"];
+  }
+  return out.slice(0, max);
+}
+
 /** The To / Cc lines of the owner's sent mail since a time (addresses only), for "people you have written to". */
 export async function sentRecipients(token: string, since: number, max = 1000): Promise<string[]> {
   type R = { emailAddress?: { address?: string } }[];

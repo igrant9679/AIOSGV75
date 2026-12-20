@@ -212,6 +212,10 @@ export interface MailVerdict {
   unsubscribe?: boolean;
   /** obvious junk: scams, phishing, spam */
   junk?: boolean;
+  /** worth telling the owner about now (deadlines, money owed, contracts, account trouble, a person who needs them) */
+  important?: boolean;
+  /** why it matters, one short line (only with important) */
+  why?: string;
 }
 
 export const KINDS: MailKind[] = ["personal", "work", "paid", "due", "asked", "order", "travel", "newsletter", "promo", "social", "notice", "security", "junk"];
@@ -248,13 +252,14 @@ export function classifyPrompt(items: MailInput[], folders: Record<MailKind, str
     "- security: sign-in alerts, codes, password resets (never junk, never filed away).",
     "- junk: obvious spam, scams or phishing only. A newsletter or promotion the owner signed up for is NOT junk.",
     "- unsubscribe: true only for a newsletter or promotion that has an unsubscribe header and looks like bulk marketing.",
+    "- important: true only when the owner would want to know NOW, not at the end of the day: a deadline within days, money owed or a payment that failed, a contract, legal or tax matter, an account problem (suspended, locked, a charge they don't recognise), or a client or person they deal with who needs them urgently. Give why: one short line saying what to do. Never for marketing, newsletters, cold pitches, routine receipts or ordinary notices. Most messages are not important.",
     "",
     "The owner's folders by kind (empty = stays in the inbox):",
     ...KINDS.map((k) => `- ${k}: ${folders[k] || "(inbox)"}`),
     "",
     fence,
     "",
-    'Answer with JSON only: {"mail": [{"ref": "…", "kind": "…", "sure": 0.0-1.0, "summary": "one short line", "paid": {…}?, "due": {…}?, "asked": {…}?, "cold": true?, "unsubscribe": true?, "junk": true?}]}',
+    'Answer with JSON only: {"mail": [{"ref": "…", "kind": "…", "sure": 0.0-1.0, "summary": "one short line", "paid": {…}?, "due": {…}?, "asked": {…}?, "cold": true?, "unsubscribe": true?, "junk": true?, "important": true?, "why": "…"?}]}',
   ].join("\n");
 }
 
@@ -291,9 +296,113 @@ export function parseVerdicts(j: unknown, refs: string[], folders: Record<MailKi
       ...(cold ? { cold: true } : {}),
       unsubscribe: o.unsubscribe === true && (kind === "newsletter" || kind === "promo"),
       junk: kind === "junk" || o.junk === true,
+      ...(important(o, kind, cold) ? { important: true, why: str(o.why, 160) ?? str(o.summary, 160) ?? "" } : {}),
     });
   }
   return out;
+}
+
+/** Kinds that are never "important", whatever the classifier said: bulk mail and pitches can't be urgent for the owner. */
+const NEVER_IMPORTANT = new Set<MailKind>(["newsletter", "promo", "social", "junk"]);
+function important(o: Record<string, unknown>, kind: MailKind, cold: boolean): boolean {
+  return o.important === true && !cold && !NEVER_IMPORTANT.has(kind);
+}
+
+// ─── important mail: who may set off an alert ───
+
+/** The owner's always-important senders: an address, or @domain. */
+export function cleanVips(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  const out = new Set<string>();
+  for (const x of v) {
+    const t = String(x ?? "").trim().toLowerCase();
+    if (/^@?[a-z0-9.-]+\.[a-z]{2,}$/.test(t) || /^[^\s@<>"]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(t)) out.add(t.startsWith("@") || t.includes("@") ? t : "@" + t);
+    if (out.size >= 200) break;
+  }
+  return [...out];
+}
+
+export function isVip(from: string, vips: string[]): boolean {
+  const a = addressOf(from);
+  if (!a) return false;
+  const d = "@" + domainOf(a);
+  return vips.some((v) => v === a || v === d);
+}
+
+/**
+ * Whether a message raises an alert. A VIP always does (unless it is junk); otherwise the classifier must call it
+ * important AND the sender must be someone the owner writes to, or it must be a security notice (account trouble comes
+ * from automated senders). A stranger's "urgent" is how scams are worded, so it never alerts on its own.
+ */
+export function alertFor(v: MailVerdict, o: { vip: boolean; known: boolean; protectedSender: boolean }): { alert: boolean; why: string } {
+  if (v.kind === "junk" || v.junk) return { alert: false, why: "" };
+  if (o.vip) return { alert: true, why: v.why || v.summary || "From someone on your important list" };
+  if (!v.important) return { alert: false, why: "" };
+  if (o.known || o.protectedSender || v.kind === "security") return { alert: true, why: v.why || v.summary };
+  return { alert: false, why: "" };
+}
+
+// ─── marketing clear-out ───
+
+export interface BulkHeader {
+  from: string;
+  subject: string;
+  date: number;
+  hasUnsub: boolean;
+  /** List-Id / Precedence: bulk / an ESP's own header: sent to many */
+  bulk: boolean;
+}
+export interface BulkSender {
+  /** the sender's address, lower case: the key a selection names */
+  key: string;
+  name: string;
+  count: number;
+  last: number;
+  subjects: string[];
+  hasUnsub: boolean;
+}
+
+const nameOf = (from: string) => from.replace(/<[^>]*>/g, "").replace(/"/g, "").trim().slice(0, 80);
+
+/**
+ * Bulk senders in a mailbox, most messages first: senders with an unsubscribe header or bulk headers, never one the
+ * owner writes to, protects or marks important, never a webmail address the owner writes to. Pure: the agent reads the
+ * headers, this decides.
+ */
+export function bulkSenders(list: BulkHeader[], o: { known: (from: string) => boolean; protectedSenders: string[]; vips: string[]; min?: number; max?: number }): BulkSender[] {
+  const by = new Map<string, BulkSender>();
+  const skip = new Map<string, boolean>();
+  for (const h of list) {
+    if (!h.hasUnsub && !h.bulk) continue;
+    const key = addressOf(h.from);
+    if (!key) continue;
+    let no = skip.get(key);
+    if (no === undefined) {
+      const d = "@" + domainOf(key);
+      no = o.protectedSenders.some((p) => p === key || p === d) || isVip(h.from, o.vips) || o.known(h.from);
+      skip.set(key, no);
+    }
+    if (no) continue;
+    const x = by.get(key) ?? { key, name: nameOf(h.from) || key, count: 0, last: 0, subjects: [], hasUnsub: false };
+    x.count++;
+    if (h.date > x.last) {
+      x.last = h.date;
+      if (nameOf(h.from)) x.name = nameOf(h.from);
+    }
+    if (h.hasUnsub) x.hasUnsub = true;
+    const sub = h.subject.trim().slice(0, 120);
+    if (sub && x.subjects.length < 3 && !x.subjects.includes(sub)) x.subjects.push(sub);
+    by.set(key, x);
+  }
+  return [...by.values()]
+    .filter((x) => x.count >= (o.min ?? 2) || x.hasUnsub)
+    .sort((a, b) => b.count - a.count || b.last - a.last)
+    .slice(0, o.max ?? 300);
+}
+
+/** Bulk-mail headers that say a message went to a list (besides List-Unsubscribe). */
+export function looksBulk(headers: string): boolean {
+  return /^(list-id|list-unsubscribe|x-campaign|x-mailchimp|x-sg-eid|x-mc-user|feedback-id|x-ses-outgoing|x-mailgun)\s*:/im.test(headers) || /^precedence\s*:\s*(bulk|list|junk)/im.test(headers);
 }
 
 // ─── what to do, by the owner's policy ───

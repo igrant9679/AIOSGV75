@@ -124,3 +124,52 @@ t("an ask counts only from someone the owner has written to, or their organisati
   assert.equal(R.knownSender("boss@x.org", o), true);
   assert.equal(R.knownSender("Emma <emma@leadlyx.io>", { ...o, wroteTo: null }), true); // sent mail unread: the classifier decides
 });
+t("important: kept from the classifier, never for bulk mail or a cold pitch", () => {
+  const v = R.parseVerdicts({ mail: [
+    { ref: "a", kind: "due", sure: 0.9, summary: "tax", important: true, why: "Pay the VAT bill by Friday" },
+    { ref: "b", kind: "promo", sure: 0.9, summary: "sale", important: true, why: "LAST CHANCE" },
+    { ref: "c", kind: "work", cold: true, sure: 0.9, summary: "pitch", important: true },
+    { ref: "d", kind: "work", sure: 0.9, summary: "contract", important: true },
+  ] }, ["a", "b", "c", "d"], F);
+  assert.equal(v[0].important, true);
+  assert.equal(v[0].why, "Pay the VAT bill by Friday");
+  assert.equal(v[1].important, undefined);
+  assert.equal(v[2].important, undefined);
+  assert.equal(v[3].why, "contract"); // no why: the summary stands in
+  assert.ok(R.classifyPrompt([], F).includes("Most messages are not important"));
+});
+t("VIPs are addresses or @domains; an alert needs a known sender, a VIP or a security notice", () => {
+  const vips = R.cleanVips(["Boss@Client.com", "acme.com", "@bank.co.uk", "not an address", 5]);
+  assert.deepEqual(vips, ["boss@client.com", "@acme.com", "@bank.co.uk"]);
+  assert.equal(R.isVip("Boss <boss@client.com>", vips), true);
+  assert.equal(R.isVip("x@acme.com", vips), true);
+  assert.equal(R.isVip("x@notacme.com", vips), false);
+  const imp = { ref: "a", kind: "work", folder: "", sure: 0.9, summary: "s", important: true, why: "w" };
+  assert.equal(R.alertFor(imp, { vip: false, known: true, protectedSender: false }).alert, true);
+  assert.equal(R.alertFor(imp, { vip: false, known: false, protectedSender: false }).alert, false); // a stranger's "urgent"
+  assert.equal(R.alertFor({ ...imp, kind: "security" }, { vip: false, known: false, protectedSender: false }).alert, true);
+  assert.equal(R.alertFor({ ...imp, important: undefined }, { vip: true, known: false, protectedSender: false }).alert, true);
+  assert.equal(R.alertFor({ ...imp, kind: "junk", junk: true }, { vip: true, known: true, protectedSender: false }).alert, false);
+  assert.equal(R.alertFor({ ...imp, important: undefined }, { vip: false, known: true, protectedSender: false }).alert, false);
+});
+t("clear-out: bulk senders by count, never one the owner writes to, protects or marks important", () => {
+  const h = (from, subject, date, hasUnsub = true, bulk = false) => ({ from, subject, date, hasUnsub, bulk });
+  const list = [
+    h("Shop <deals@shop.com>", "50% off", 3), h("Shop <Deals@shop.com>", "40% off", 5), h("Shop <deals@shop.com>", "50% off", 1),
+    h("News <news@paper.com>", "Daily", 2, false, true), h("News <news@paper.com>", "Daily", 4, false, true),
+    h("One <once@x.com>", "hi", 1, false, true), // one message, no unsubscribe: left out
+    h("Client <sam@client.com>", "Newsletter", 1), h("Client <sam@client.com>", "Newsletter", 2), // written to
+    h("Bank <alerts@bank.com>", "Statement", 1), h("Bank <alerts@bank.com>", "Statement", 2), // protected domain
+    h("Boss <boss@vip.com>", "x", 1), h("Boss <boss@vip.com>", "y", 2), // VIP
+    h("Person <p@friend.com>", "lunch?", 1, false, false), // not bulk at all
+  ];
+  const r = R.bulkSenders(list, { known: (f) => f.includes("client.com"), protectedSenders: ["@bank.com"], vips: ["boss@vip.com"] });
+  assert.deepEqual(r.map((x) => x.key), ["deals@shop.com", "news@paper.com"]);
+  assert.equal(r[0].count, 3);
+  assert.equal(r[0].last, 5);
+  assert.deepEqual(r[0].subjects, ["50% off", "40% off"]);
+  assert.equal(r[1].hasUnsub, false);
+  assert.equal(R.looksBulk("From: a\r\nList-Id: <x.list>\r\n"), true);
+  assert.equal(R.looksBulk("Precedence: bulk\r\n"), true);
+  assert.equal(R.looksBulk("From: a\r\nSubject: b\r\n"), false);
+});

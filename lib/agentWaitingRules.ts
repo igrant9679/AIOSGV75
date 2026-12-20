@@ -30,6 +30,8 @@ export interface AgentFacts {
   mail?: {
     pending: { id: string; at: number; from: string; subject: string; why: string }[];
     asked: { id: string; at: number; from: string; text: string; by?: string }[];
+    /** 2026-12-20: important mail the agent already told the owner about (open ones) */
+    important?: { id: string; at: number; from: string; subject: string; why: string }[];
   };
   watch?: { id: string; at: number; watchName: string; summary: string; draft: { kind: "email" | "message"; to: string; subject?: string } }[];
   meetings?: { key: string; title: string; end: number; to: string; subject: string; text: string }[];
@@ -67,6 +69,17 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
       actions: pend.length === 1 ? [{ label: "Yes", style: "primary", method: "POST", path: "/api/mail", body: { action: "decide", id: newest.id, yes: true } }, { label: "No", method: "POST", path: "/api/mail", body: { action: "decide", id: newest.id, yes: false } }] : [],
     });
   }
+  // email: important mail (the newest eight), left in the inbox
+  for (const x of [...(f.mail?.important ?? [])].sort((a, b) => b.at - a.at).slice(0, 8))
+    push({
+      id: `agent:mail:important:${x.id}`,
+      kindLabel: "Important email",
+      title: `${nameOf(x.from)}: ${x.subject.slice(0, 110) || "(no subject)"}`,
+      detail: x.why.slice(0, 160) || undefined,
+      at: x.at,
+      href: "/mail",
+      actions: [{ label: "Done", style: "primary", method: "POST", path: "/api/mail", body: { action: "important", id: x.id, status: "done" } }, { label: "Dismiss", method: "POST", path: "/api/mail", body: { action: "important", id: x.id, status: "dismissed" } }],
+    });
   // email: someone asked the owner for something (the newest five)
   for (const a of [...(f.mail?.asked ?? [])].sort((x, y) => y.at - x.at).slice(0, 5))
     push({
@@ -187,6 +200,8 @@ export function agentDay(f: AgentFacts, now = Date.now()): AgentDay {
     }
   }
   const asks: string[] = [];
+  const imp = f.mail?.important?.length ?? 0;
+  if (imp) asks.push(`${many(imp, "important email", "important emails")} open`);
   const pend = f.mail?.pending.length ?? 0;
   if (pend) asks.push(`${many(pend, "email waits", "emails wait")} for your OK`);
   const asked = f.mail?.asked.length ?? 0;
@@ -201,7 +216,7 @@ export function agentDay(f: AgentFacts, now = Date.now()): AgentDay {
   if (teams.length) asks.push(`Update${teams.length === 1 ? "" : "s"} for ${[...new Set(teams.map((t) => t.title.split(":")[0]))].join(", ")} waiting for your Yes`);
   if (asks.length) {
     lines.push(`✉️ ${asks.join("; ")}`);
-    short.push(many(pend + asked + watch + follow + pulse.length + teams.length, "agent item for you", "agent items for you"));
+    short.push(many(imp + pend + asked + watch + follow + pulse.length + teams.length, "agent item for you", "agent items for you"));
   }
   return { lines, short: short.join(" · ") };
 }

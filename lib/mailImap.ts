@@ -220,6 +220,38 @@ export class Imap {
     return out;
   }
 
+  /**
+   * The clear-out's scan: sender, subject, date and the bulk-mail headers of these messages in the selected folder,
+   * nothing else (no body), in chunks so a big inbox doesn't make one huge answer.
+   */
+  async headers(uids: number[]): Promise<{ uid: number; from: string; subject: string; date: number; listUnsubscribe?: string; listUnsubscribePost?: string; raw: string }[]> {
+    const out: { uid: number; from: string; subject: string; date: number; listUnsubscribe?: string; listUnsubscribePost?: string; raw: string }[] = [];
+    for (let i = 0; i < uids.length; i += 400) {
+      const part = uids.slice(i, i + 400);
+      const r = await this.cmd(`UID FETCH ${part.join(",")} (UID INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST LIST-ID PRECEDENCE FEEDBACK-ID X-CAMPAIGN X-MAILCHIMP-ID X-SES-OUTGOING X-MAILGUN-SID X-SG-EID)])`, 180_000);
+      for (const line of r.lines) {
+        if (!/^\* \d+ FETCH/i.test(line)) continue;
+        const uid = Number(/UID (\d+)/i.exec(line)?.[1]);
+        const date = Date.parse(/INTERNALDATE "([^"]+)"/i.exec(line)?.[1] ?? "") || 0;
+        const lit = /\{#(\d+)\}/.exec(line);
+        const raw = lit ? r.literals[Number(lit[1])]?.toString("utf8") ?? "" : "";
+        const h = parseHeaders(raw);
+        if (!Number.isFinite(uid)) continue;
+        out.push({ uid, date, from: decodeWords(h["from"] ?? ""), subject: decodeWords(h["subject"] ?? ""), listUnsubscribe: h["list-unsubscribe"], listUnsubscribePost: h["list-unsubscribe-post"], raw });
+      }
+    }
+    return out;
+  }
+
+  /** UIDs in the selected folder whose From contains this address (the server matches a substring: check the answer). */
+  async searchFrom(address: string): Promise<number[]> {
+    const a = address.replace(/["\\\r\n]/g, "").slice(0, 200);
+    if (!a) return [];
+    const r = await this.cmd(`UID SEARCH FROM "${a}"`, 60_000);
+    const l = r.lines.find((x) => x.startsWith("* SEARCH"));
+    return l ? l.slice(8).trim().split(/\s+/).filter(Boolean).map(Number).filter(Number.isFinite) : [];
+  }
+
   async create(folder: string): Promise<void> {
     await this.cmd(`CREATE ${q(folder)}`).catch((e: Error) => {
       if (!/ALREADYEXISTS|already exists/i.test(e.message)) throw e;
