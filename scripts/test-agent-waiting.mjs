@@ -17,7 +17,9 @@ t("nothing waiting, no items", () => assert.deepEqual(R.agentItems({}, NOW), [])
 t("emails waiting: one item; Yes / No only when there is just one", () => {
   const one = R.agentItems({ mail: { pending: [{ id: "p1", at: NOW, from: '"Shop" <a@b.com>', subject: "Sale", why: "promotion" }], asked: [] } }, NOW);
   assert.equal(one.length, 1);
-  assert.deepEqual(one[0].actions.map((a) => a.label), ["Yes", "No"]);
+  assert.deepEqual(one[0].actions.map((a) => a.label), ["Just this once", "Always for this sender", "No", "Never for this sender"]);
+  assert.deepEqual(one[0].actions.map((a) => a.body.remember ?? null), [null, "always", null, "never"]);
+  assert.deepEqual(one[0].actions.map((a) => a.body.yes), [true, true, false, false]);
   assert.ok(one[0].detail.startsWith("Shop: Sale"));
   const many = R.agentItems({ mail: { pending: [1, 2, 3, 4].map((n) => ({ id: `p${n}`, at: NOW + n, from: "x@y.com", subject: `S${n}`, why: "w" })), asked: [] } }, NOW);
   assert.equal(many.length, 1);
@@ -120,4 +122,27 @@ t("important email: one item each, with Done / Dismiss, and a brief line", () =>
   assert.equal(it[0].detail, "Sign by Friday");
   assert.deepEqual(it[0].actions.map((a) => a.body.status), ["done", "dismissed"]);
   assert.ok(R.agentDay({ mail: { pending: [], asked: [], important: [{ id: "i1", at: NOW, from: "a@b.c", subject: "s", why: "w" }] } }, NOW).lines.join(" ").includes("1 important email"));
+});
+t("2026-12-20: Add to LevelUp only when LevelUp is connected and the item isn't there yet", () => {
+  const imp = (levelup, sent) => R.agentItems({ mail: { pending: [], asked: [], levelup, important: [{ id: "i1", at: NOW, from: "a@b.c", subject: "s", why: "w", levelup: sent }] } }, NOW)[0];
+  assert.deepEqual(imp(false).actions.map((a) => a.label), ["Done", "Dismiss"]);
+  assert.deepEqual(imp(true).actions.map((a) => a.label), ["Done", "Add to LevelUp", "Dismiss"]);
+  assert.deepEqual(imp(true).actions[1].body, { action: "to-levelup", what: "important", id: "i1" });
+  assert.deepEqual(imp(true, "task 7").actions.map((a) => a.label), ["Done", "Dismiss"]);
+  const ask = R.agentItems({ mail: { pending: [], levelup: true, asked: [{ id: "a1", at: NOW, from: "Ann <a@c.com>", text: "Can you send it?" }] } }, NOW)[0];
+  assert.deepEqual(ask.actions[1].body, { action: "to-levelup", what: "followup", id: "a1" });
+});
+t("2026-12-20: a meeting invite is an item with Accept (+ LevelUp) / Decline / Dismiss, and a brief line", () => {
+  const inv = { id: "v1", at: NOW, from: "Pat <pat@x.com>", title: "Quarterly review", when: "Tue 5 Jan, 10:00-11:00", organizer: "Pat Kim", location: "Teams" };
+  const on = R.agentItems({ mail: { pending: [], asked: [], levelup: true, invites: [inv] } }, NOW)[0];
+  assert.equal(on.id, "agent:mail:invite:v1");
+  assert.equal(on.kindLabel, "Meeting invite");
+  assert.equal(on.title, "Quarterly review · Tue 5 Jan, 10:00-11:00");
+  assert.equal(on.detail, "From Pat Kim · Teams");
+  assert.deepEqual(on.actions.map((a) => a.label), ["Accept + add to LevelUp", "Accept only", "Decline", "Dismiss"]);
+  assert.deepEqual(on.actions.map((a) => a.body.answer), ["accept", "accept", "decline", "dismiss"]);
+  assert.deepEqual(on.actions.map((a) => a.body.levelup), [true, false, undefined, undefined]);
+  const off = R.agentItems({ mail: { pending: [], asked: [], invites: [inv] } }, NOW)[0];
+  assert.deepEqual(off.actions.map((a) => a.label), ["Accept", "Decline", "Dismiss"]);
+  assert.ok(R.agentDay({ mail: { pending: [], asked: [], invites: [inv, { ...inv, id: "v2" }] } }, NOW).lines.join(" ").includes("2 meeting invites to answer"));
 });

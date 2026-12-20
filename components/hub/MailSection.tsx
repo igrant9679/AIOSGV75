@@ -5,11 +5,13 @@ import { readAnswer } from "@/lib/apiAnswer";
 import { SmallButton } from "./SessionPanel";
 
 type Policy = "auto" | "ask" | "off";
-type Account = { id: string; label: string; provider: "gmail" | "icloud" | "microsoft"; address: string; enabled: boolean; lastRun?: number; lastError?: string; signedIn: boolean; trial?: boolean };
+type Account = { id: string; label: string; provider: "gmail" | "icloud" | "microsoft"; address: string; enabled: boolean; lastRun?: number; lastError?: string; signedIn: boolean; trial?: boolean; calendar?: boolean };
 type Activity = { id: string; at: number; account: string; from: string; subject: string; kind: string; folder?: string; detail?: string; how: string; canPutBack?: boolean };
 type Pending = { id: string; at: number; account: string; from: string; subject: string; action: { kind: string; folder?: string; why: string }; trial?: boolean };
-type FollowUp = { id: string; at: number; account: string; kind: "paid" | "due" | "asked"; from: string; subject: string; text: string; amount?: string; by?: string; stranger?: boolean };
-type Important = { id: string; at: number; account: string; from: string; subject: string; why: string; vip?: boolean };
+type FollowUp = { id: string; at: number; account: string; kind: "paid" | "due" | "asked"; from: string; subject: string; text: string; amount?: string; by?: string; stranger?: boolean; repeats?: string; autopay?: boolean; levelup?: string; levelupError?: string };
+type Important = { id: string; at: number; account: string; from: string; subject: string; why: string; vip?: boolean; levelup?: string };
+type Invite = { id: string; at: number; account: string; from: string; subject: string; title: string; when: string; location: string; organizer: { email: string; name: string } | null; levelup?: string; error?: string; unknownZone?: string; inCalendar?: boolean };
+type Rule = { sender: string; action: "file" | "trash" | "leave"; folder?: string; at: number };
 type Sender = { key: string; name: string; count: number; last: number; subjects: string[]; hasUnsub: boolean };
 type Cleanout = {
   scans: Record<string, { at: number; days: number; scanned: number; senders: Sender[]; error?: string }>;
@@ -20,11 +22,14 @@ type Cleanout = {
 type View = {
   error?: string;
   home?: { label: string; isThis: boolean };
-  settings?: { enabled: boolean; clientId?: string; policy: { file: Policy; trashJunk: Policy; unsubscribe: Policy; minSure: number }; folders: Record<string, string>; protectedSenders: string[]; reportHour: number; everyMinutes: number; vips: string[]; alerts: boolean };
+  settings?: { enabled: boolean; clientId?: string; policy: { file: Policy; trashJunk: Policy; unsubscribe: Policy; minSure: number }; folders: Record<string, string>; protectedSenders: string[]; reportHour: number; everyMinutes: number; vips: string[]; alerts: boolean; rules?: Rule[]; money?: { levelup: boolean } };
   accounts?: Account[];
   pending?: Pending[];
   followups?: FollowUp[];
   important?: Important[];
+  invites?: Invite[];
+  answeredInvites?: { id: string; title: string; when: string; status: string; how?: string; levelup?: string }[];
+  levelup?: { connected: boolean; moneySent: { hash: string; at: number; error?: string } | null };
   cleanout?: Cleanout;
   activity?: Activity[];
   reports?: { at: number; text: string }[];
@@ -36,6 +41,7 @@ const input = "w-full rounded-md border border-line bg-transparent px-2 py-1.5 t
 const when = (t: number) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const addr = (from: string) => (/<([^>]+)>/.exec(from)?.[1] ?? from).trim();
 const PROVIDER = { gmail: "Gmail", icloud: "Apple (iCloud)", microsoft: "Microsoft (Outlook, Hotmail, Office 365)" };
+const RULE_LABEL = { file: "File it", trash: "Move to Trash", leave: "Leave it alone" } as const;
 const KIND_LABEL: Record<string, string> = { filed: "Filed", trashed: "Moved to Trash", unsubscribed: "Unsubscribed", "unsubscribe-link": "Unsubscribe needs you", failed: "Couldn't", restored: "Put back" };
 
 async function post(body: unknown) {
@@ -54,6 +60,7 @@ export default function MailSection() {
   const [cleanAcc, setCleanAcc] = useState("");
   const [cleanDays, setCleanDays] = useState(180);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
+  const [ruleForm, setRuleForm] = useState<{ sender: string; rule: "file" | "trash" | "leave"; folder: string }>({ sender: "", rule: "file", folder: "" });
 
   const load = useCallback(() => {
     void readAnswer(fetch("/api/mail"), "the email agent").then((j) => setV(j as View));
@@ -101,6 +108,7 @@ export default function MailSection() {
 
   const s = v?.settings;
   const name = (id: string) => v?.accounts?.find((a) => a.id === id)?.label ?? "removed mailbox";
+  const lu = !!v?.levelup?.connected;
   const atFront = typeof document !== "undefined" && document.documentElement.dataset.where === "front";
 
   const setPolicy = (k: "file" | "trashJunk" | "unsubscribe", p: Policy) => void run(`pol${k}`, { action: "settings", policy: { [k]: p } }, () => "Saved.");
@@ -115,7 +123,7 @@ export default function MailSection() {
           {(["today", "activity", "cleanout", "settings"] as const).map((t) => (
             <SmallButton key={t} onClick={() => setTab(t)}>
               {tab === t ? "● " : ""}
-              {t === "today" ? `Today${v?.important?.length ? ` · ${v.important.length} important` : ""}${v?.pending?.length ? ` · ${v.pending.length} waiting` : ""}` : t === "activity" ? "What it did" : t === "cleanout" ? "Clear out marketing" : "Mailboxes & settings"}
+              {t === "today" ? `Today${v?.important?.length ? ` · ${v.important.length} important` : ""}${v?.invites?.length ? ` · ${v.invites.length} invite${v.invites.length === 1 ? "" : "s"}` : ""}${v?.pending?.length ? ` · ${v.pending.length} waiting` : ""}` : t === "activity" ? "What it did" : t === "cleanout" ? "Clear out marketing" : "Mailboxes & settings"}
             </SmallButton>
           ))}
           <SmallButton disabled={busy === "run" || !v?.accounts?.length} onClick={() => void run("run", { action: "run" }, (j) => `Read ${j.read}, did ${j.acted}, ${j.important ? `${j.important} important, ` : ""}${j.asked} waiting for you.${(j.errors as string[])?.length ? ` ${(j.errors as string[]).join("; ")}` : ""}`)}>
@@ -170,11 +178,64 @@ export default function MailSection() {
                     </p>
                   </div>
                   <SmallButton onClick={() => void run(`i${x.id}`, { action: "important", id: x.id, status: "done" }, () => "Marked done.")}>Done</SmallButton>
+                  {lu && !x.levelup && (
+                    <SmallButton disabled={busy === `lui${x.id}`} onClick={() => void run(`lui${x.id}`, { action: "to-levelup", what: "important", id: x.id }, (j) => String(j.said ?? "Added to LevelUp."))}>
+                      Add to LevelUp
+                    </SmallButton>
+                  )}
+                  {x.levelup && <span className="text-[11px] text-ink-faint">in LevelUp</span>}
                   <SmallButton onClick={() => void run(`ix${x.id}`, { action: "important", id: x.id, status: "dismissed" }, () => "Dismissed.")}>Dismiss</SmallButton>
                 </div>
               ))
             )}
           </div>
+          {(!!v?.invites?.length || !!v?.answeredInvites?.length) && (
+            <div className="panel flex flex-col p-0" style={v?.invites?.length ? { borderColor: "var(--page-accent, var(--ac-cyan))" } : undefined}>
+              <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">Meeting invites</p>
+              {(v?.invites ?? []).map((x) => (
+                <div key={x.id} className="flex flex-col gap-1.5 border-b border-line px-4 py-2.5 last:border-b-0">
+                  <p className="text-[13px] text-ink">
+                    <b>{x.title || x.subject || "(no title)"}</b> · {x.when}
+                    {x.location ? ` · ${x.location}` : ""}
+                  </p>
+                  <p className="truncate font-mono text-[11px] text-ink-faint">
+                    from {x.organizer?.name || x.organizer?.email || addr(x.from)} · {name(x.account)}
+                    {x.levelup ? " · on your LevelUp calendar" : ""}
+                  </p>
+                  {x.unknownZone && <p className="text-[12px]" style={{ color: "var(--ac-amber)" }}>{`Its time zone (${x.unknownZone}) wasn't recognised, so the time is read as UTC: check it before you accept.`}</p>}
+                  {x.error && <p className="text-[12px]" style={{ color: "var(--ac-rose)" }}>{x.error}</p>}
+                  <div className="flex flex-wrap gap-2">
+                    <SmallButton disabled={!!busy} onClick={() => void run(`ia${x.id}`, { action: "invite", id: x.id, answer: "accept", levelup: true }, (j) => String(j.said ?? "Accepted."))}>
+                      {lu ? "Accept + add to LevelUp" : "Accept"}
+                    </SmallButton>
+                    {lu && (
+                      <SmallButton disabled={!!busy} onClick={() => void run(`ia${x.id}`, { action: "invite", id: x.id, answer: "accept", levelup: false }, (j) => String(j.said ?? "Accepted."))}>
+                        Accept only
+                      </SmallButton>
+                    )}
+                    <SmallButton disabled={!!busy} onClick={() => confirm(`Decline "${x.title}"? The organizer is told.`) && void run(`id${x.id}`, { action: "invite", id: x.id, answer: "decline" }, (j) => String(j.said ?? "Declined."))}>
+                      Decline
+                    </SmallButton>
+                    {lu && !x.levelup && (
+                      <SmallButton disabled={!!busy} onClick={() => void run(`il${x.id}`, { action: "invite", id: x.id, answer: "levelup" }, (j) => String(j.said ?? "Added to LevelUp."))}>
+                        Only add to LevelUp
+                      </SmallButton>
+                    )}
+                    <SmallButton disabled={!!busy} onClick={() => void run(`ix${x.id}`, { action: "invite", id: x.id, answer: "dismiss" }, () => "Dismissed: nobody is told.")}>
+                      Dismiss
+                    </SmallButton>
+                  </div>
+                </div>
+              ))}
+              {!v?.invites?.length && <p className="px-4 py-3 text-[13px] text-ink-faint">No invites to answer.</p>}
+              {!!v?.answeredInvites?.length && (
+                <p className="border-t border-line px-4 py-2 text-[12px] text-ink-faint">
+                  Answered lately: {v.answeredInvites.slice(0, 5).map((a) => `${a.title} (${a.status}${a.how ? `, ${a.how}` : ""}${a.levelup ? ", in LevelUp" : ""})`).join(" · ")}
+                </p>
+              )}
+              <p className="border-t border-line px-4 py-2 text-[12px] text-ink-faint">Accept and Decline send your answer to the organizer, only when you press them. Dismiss tells nobody.</p>
+            </div>
+          )}
           <div className="panel flex flex-col p-0">
             <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">Waiting for your OK</p>
             {!v?.pending?.length ? (
@@ -196,10 +257,16 @@ export default function MailSection() {
                         {addr(p.from)} · {name(p.account)} · {p.action.why}{p.trial ? " · trial: it would have done this by itself" : ""}
                       </p>
                     </div>
-                    <SmallButton disabled={busy === p.id} onClick={() => void run(p.id, { action: "decide", id: p.id, yes: true }, (j) => String(j.said ?? "Done."))}>
+                    <SmallButton disabled={busy === p.id} title="Do it for this email only" onClick={() => void run(p.id, { action: "decide", id: p.id, yes: true }, (j) => String(j.said ?? "Done."))}>
                       Yes
                     </SmallButton>
+                    <SmallButton disabled={busy === `a${p.id}`} title={`Do it now, and from now on do the same with mail from ${addr(p.from)} without asking`} onClick={() => void run(`a${p.id}`, { action: "decide", id: p.id, yes: true, remember: "always" }, (j) => String(j.said ?? "Done."))}>
+                      Always
+                    </SmallButton>
                     <SmallButton onClick={() => void run(`n${p.id}`, { action: "decide", id: p.id, yes: false }, () => "Left as it is.")}>No</SmallButton>
+                    <SmallButton title={`Leave mail from ${addr(p.from)} alone from now on, and stop asking`} onClick={() => void run(`nv${p.id}`, { action: "decide", id: p.id, yes: false, remember: "never" }, (j) => String(j.said ?? "Never again."))}>
+                      Never
+                    </SmallButton>
                   </div>
                 ))}
               </>
@@ -220,13 +287,22 @@ export default function MailSection() {
                           {f.text}
                           {f.amount ? ` · ${f.amount}` : ""}
                           {f.by ? ` · by ${f.by}` : ""}
+                          {f.repeats ? ` · ${f.repeats}` : ""}
+                          {f.autopay ? " · charged automatically" : ""}
                           {f.stranger && <span className="ml-2 rounded border border-line px-1.5 py-0.5 text-[11px] text-ink-faint" title="You haven't written to this sender, so it isn't on the Board or in the morning report.">new sender</span>}
                         </p>
                         <p className="truncate font-mono text-[11px] text-ink-faint">
                           {when(f.at)} · {addr(f.from)} · {f.subject}
+                          {f.levelup ? " · reminder in LevelUp" : ""}
                         </p>
+                        {f.levelupError && !f.levelup && <p className="text-[11px]" style={{ color: "var(--ac-amber)" }}>{`LevelUp: ${f.levelupError}`}</p>}
                       </div>
                       <SmallButton onClick={() => void run(`f${f.id}`, { action: "followup", id: f.id, status: "done" }, () => "Marked done.")}>Done</SmallButton>
+                      {lu && !f.levelup && k !== "paid" && (
+                        <SmallButton disabled={busy === `luf${f.id}`} onClick={() => void run(`luf${f.id}`, { action: "to-levelup", what: "followup", id: f.id }, (j) => String(j.said ?? "Added to LevelUp."))}>
+                          Add to LevelUp
+                        </SmallButton>
+                      )}
                       <SmallButton onClick={() => void run(`x${f.id}`, { action: "followup", id: f.id, status: "dismissed" }, () => "Dismissed.")}>Dismiss</SmallButton>
                     </div>
                   ))
@@ -290,6 +366,7 @@ export default function MailSection() {
                   <p className="font-mono text-[11px]" style={{ color: a.lastError ? "var(--ac-rose)" : "var(--color-ink-faint)" }}>
                     {a.lastError ? a.lastError : a.lastRun ? `read ${when(a.lastRun)}` : "not read yet"}
                     {!a.enabled ? " · paused" : ""}
+                    {a.provider === "microsoft" && a.signedIn && a.calendar === false ? " · sign in again to answer invites in Outlook's calendar (until then, by email)" : ""}
                   </p>
                 </div>
                 <SmallButton onClick={() => void run(`on${a.id}`, { action: "account-on", id: a.id, on: !a.enabled }, () => (a.enabled ? "Paused." : "Resumed."))}>{a.enabled ? "Pause" : "Resume"}</SmallButton>
@@ -407,6 +484,59 @@ export default function MailSection() {
                 Sort the last 30 days
               </SmallButton>
             </div>
+          </div>
+
+          <div className="panel flex flex-col p-0">
+            <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">Your rules</p>
+            <p className="border-b border-line px-4 py-2 text-[12px] text-ink-faint">Made when you press Always or Never on a suggestion, or added here. A rule is used before anything else, so that sender is never asked about again (important and security mail still stay in the inbox).</p>
+            {!(s.rules ?? []).length ? (
+              <p className="px-4 py-3 text-[13px] text-ink-faint">No rules yet.</p>
+            ) : (
+              (s.rules ?? []).map((r) => (
+                <div key={r.sender} className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">
+                  <p className="min-w-0 flex-1 truncate text-[13px] text-ink">
+                    <b>{r.sender}</b> · {r.action === "file" ? `File it${r.folder ? ` in ${r.folder}` : ""}` : RULE_LABEL[r.action]}
+                    <span className="ml-2 font-mono text-[11px] text-ink-faint">{when(r.at)}</span>
+                  </p>
+                  <SmallButton disabled={busy === `rr${r.sender}`} onClick={() => void run(`rr${r.sender}`, { action: "rule-remove", sender: r.sender }, () => "Rule removed: it asks again.")}>
+                    Remove
+                  </SmallButton>
+                </div>
+              ))
+            )}
+            <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+              <input className={`${input} max-w-xs`} placeholder="address or @domain" value={ruleForm.sender} onChange={(e) => setRuleForm({ ...ruleForm, sender: e.target.value })} />
+              <select className="rounded-md border border-line bg-transparent px-2 py-1.5 text-[13px] text-ink" value={ruleForm.rule} onChange={(e) => setRuleForm({ ...ruleForm, rule: e.target.value as "file" | "trash" | "leave" })}>
+                {(["file", "trash", "leave"] as const).map((k) => (
+                  <option key={k} value={k}>
+                    {RULE_LABEL[k]}
+                  </option>
+                ))}
+              </select>
+              {ruleForm.rule === "file" && <input className={`${input} max-w-[12rem]`} placeholder="folder (optional)" value={ruleForm.folder} onChange={(e) => setRuleForm({ ...ruleForm, folder: e.target.value })} />}
+              <SmallButton disabled={busy === "radd" || !ruleForm.sender.trim()} onClick={() => void run("radd", { action: "rule-add", sender: ruleForm.sender.trim(), rule: ruleForm.rule, ...(ruleForm.rule === "file" && ruleForm.folder.trim() ? { folder: ruleForm.folder.trim() } : {}) }, () => "Rule added.").then((j) => j && setRuleForm({ sender: "", rule: "file", folder: "" }))}>
+                Add rule
+              </SmallButton>
+            </div>
+          </div>
+
+          <div className="panel flex flex-col gap-2 p-4">
+            <p className="text-sm font-semibold text-ink">LevelUp</p>
+            {!lu ? (
+              <p className="text-[13px] text-ink-faint">LevelUp isn&apos;t connected on {v?.home?.label ?? "the agents' machine"}. Connect it on Work → LevelUp there to send reminders, invites and payments to it.</p>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink">
+                  <span className="w-56">Payments from email</span>
+                  <SmallButton onClick={() => void run("money", { action: "settings", money: { levelup: true } }, () => "Saved.")}>{s.money?.levelup !== false ? "● " : ""}Reminders + Money page</SmallButton>
+                  <SmallButton onClick={() => void run("money", { action: "settings", money: { levelup: false } }, () => "Saved.")}>{s.money?.levelup === false ? "● " : ""}Only list them here</SmallButton>
+                </div>
+                <p className="text-[12px] text-ink-faint">
+                  A bill or renewal coming up becomes a LevelUp task with a reminder the day before, and every payment due or already paid shows on Money → Bills under &quot;From your email&quot;. Nothing on the Money page changes by itself: you press Mark paid or Add as bill there.
+                  {v?.levelup?.moneySent ? ` Last sent ${when(v.levelup.moneySent.at)}${v.levelup.moneySent.error ? `: ${v.levelup.moneySent.error}` : "."}` : ""}
+                </p>
+              </>
+            )}
           </div>
 
           <div className="panel flex flex-col gap-2 p-4">

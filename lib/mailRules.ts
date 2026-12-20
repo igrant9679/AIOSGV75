@@ -204,7 +204,8 @@ export interface MailVerdict {
   sure: number;
   summary: string;
   paid?: { amount?: string; to?: string; when?: string; recurring?: boolean };
-  due?: { what: string; amount?: string; by?: string };
+  /** to: who is paid; repeats: how often it renews, when the mail says; autopay: it will be charged without the owner doing anything */
+  due?: { what: string; amount?: string; by?: string; to?: string; repeats?: "monthly" | "yearly" | "weekly" | "quarterly"; autopay?: boolean };
   asked?: { who: string; what: string; by?: string };
   /** an unprompted pitch (selling, lead lists, investor or partner intros, agency offers): never "asked" */
   cold?: boolean;
@@ -246,7 +247,7 @@ export function classifyPrompt(items: MailInput[], folders: Record<MailKind, str
     "",
     `For each message pick one kind: ${KINDS.join(", ")}.`,
     "- paid: a receipt, payment confirmation or refund that already happened. Give amount (with its currency sign or code), to whom, when, and recurring: true when it is a subscription, membership or plan that renews.",
-    "- due: a bill, invoice, renewal, deadline or payment the owner still has to make. Give what, amount, by when (YYYY-MM-DD when stated).",
+    "- due: a bill, invoice, renewal, deadline or payment the owner still has to make, or a subscription that will renew and charge them. Give what, amount, by when (YYYY-MM-DD when stated), to (the company or person paid, short), repeats (monthly, yearly, weekly or quarterly, only when the mail says), and autopay: true when it will be charged automatically.",
     "- asked: a real person (not an automated sender) the owner already deals with asks the owner to do, answer or decide something: a client, colleague, supplier, friend or family. Give who, what, by when.",
     "- cold: true when the sender is pitching something the owner didn't ask for: selling a service or product, offering leads or lead lists, investor, partner or acquisition introductions, agency, SEO, design or development offers, recruiting, guest posts, \"are you open to…\", \"can I send you…\", \"worth a quick call?\", or a follow-up to their own unanswered pitch. A cold pitch is NEVER asked, however it is worded: use work (or promo when it is bulk mail).",
     "- security: sign-in alerts, codes, password resets (never junk, never filed away).",
@@ -263,6 +264,7 @@ export function classifyPrompt(items: MailInput[], folders: Record<MailKind, str
   ].join("\n");
 }
 
+const REPEATS = ["monthly", "yearly", "weekly", "quarterly"];
 const str = (x: unknown, max: number) => (typeof x === "string" && x.trim() ? x.trim().slice(0, max) : undefined);
 
 /** The classifier's answer, checked message by message; a message it skipped or garbled is left alone. */
@@ -291,7 +293,7 @@ export function parseVerdicts(j: unknown, refs: string[], folders: Record<MailKi
       sure,
       summary: str(o.summary, 200) ?? "",
       paid: kind === "paid" && p ? { amount: str(p.amount, 40), to: str(p.to, 100), when: str(p.when, 40), recurring: p.recurring === true || undefined } : undefined,
-      due: kind === "due" && d && str(d.what, 200) ? { what: str(d.what, 200)!, amount: str(d.amount, 40), by: str(d.by, 40) } : undefined,
+      due: kind === "due" && d && str(d.what, 200) ? { what: str(d.what, 200)!, amount: str(d.amount, 40), by: str(d.by, 40), to: str(d.to, 100), ...(REPEATS.includes(d.repeats as never) ? { repeats: d.repeats as NonNullable<MailVerdict["due"]>["repeats"] } : {}), ...(d.autopay === true ? { autopay: true } : {}) } : undefined,
       asked: kind === "asked" && a && str(a.what, 300) ? { who: str(a.who, 100) ?? "someone", what: str(a.what, 300)!, by: str(a.by, 40) } : undefined,
       ...(cold ? { cold: true } : {}),
       unsubscribe: o.unsubscribe === true && (kind === "newsletter" || kind === "promo"),
@@ -499,4 +501,123 @@ export function canPutBack(a: { kind: string; at: number; where?: { folder?: str
   if (a.kind !== "filed" && a.kind !== "trashed") return false;
   if (a.undone || now - a.at > PUT_BACK_DAYS * 86_400_000) return false;
   return Boolean(a.where?.graphId || (a.where?.folder && (a.where.uid || a.messageId)));
+}
+
+// ─── the owner's rules for one sender (2026-12-20) ───
+
+/** "Always do this for this sender" / "never ask about this sender", set by a tap on a waiting email or in Settings. */
+export interface SenderRule {
+  /** an address, or "@domain" for everyone there */
+  sender: string;
+  /** file: into folder (or the kind's own folder); trash: to the mailbox's Trash; leave: never touch it or ask */
+  action: "file" | "trash" | "leave";
+  folder?: string;
+  at: number;
+}
+export function cleanRules(v: unknown): SenderRule[] {
+  const out: SenderRule[] = [];
+  const seen = new Set<string>();
+  for (const x of Array.isArray(v) ? v : []) {
+    const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+    const sender = String(o.sender ?? "").trim().toLowerCase();
+    const okSender = /^[^\s@<>"]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(sender) || /^@[a-z0-9.-]+\.[a-z]{2,}$/.test(sender);
+    const action = o.action === "file" || o.action === "trash" || o.action === "leave" ? o.action : null;
+    if (!okSender || !action || seen.has(sender)) continue;
+    seen.add(sender);
+    const folder = action === "file" && typeof o.folder === "string" && o.folder.trim() ? cleanFolder(o.folder) : "";
+    out.push({ sender, action, ...(folder ? { folder } : {}), at: typeof o.at === "number" && Number.isFinite(o.at) ? o.at : 0 });
+  }
+  return out.slice(0, 500);
+}
+/** The rule for this sender: its own address first, then its domain (or a parent domain). */
+export function ruleFor(from: string, rules: SenderRule[]): SenderRule | null {
+  const a = addressOf(from);
+  if (!a) return null;
+  const exact = rules.find((r) => r.sender === a);
+  if (exact) return exact;
+  const d = domainOf(a);
+  return rules.filter((r) => r.sender.startsWith("@") && (d === r.sender.slice(1) || d.endsWith(`.${r.sender.slice(1)}`))).sort((x, y) => y.sender.length - x.sender.length)[0] ?? null;
+}
+
+// ─── money from the mail, for LevelUp (2026-12-20) ───
+
+const CUR: Record<string, string> = { $: "USD", "US$": "USD", "€": "EUR", "£": "GBP", "¥": "JPY", "C$": "CAD", "A$": "AUD", "₹": "INR" };
+/** "$1,234.50", "USD 20", "20.00 EUR", "€5" → {amount, currency}; null when there is no number. */
+export function moneyOf(s: string | undefined): { amount: number; currency: string } | null {
+  if (!s) return null;
+  const t = s.replace(/\s+/g, " ").trim();
+  const num = /(\d{1,3}(?:[,\s]\d{3})+|\d+)(?:\.(\d{1,2}))?/.exec(t);
+  if (!num) return null;
+  const amount = Number(`${num[1].replace(/[,\s]/g, "")}.${num[2] ?? "0"}`);
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  const code = /\b([A-Z]{3})\b/.exec(t.toUpperCase())?.[1];
+  const sign = /(US\$|C\$|A\$|[$€£¥₹])/.exec(t)?.[1];
+  const currency = code && /^(USD|EUR|GBP|CAD|AUD|JPY|INR|CHF|NZD|SEK|NOK|DKK|MXN|BRL|SGD|HKD|ZAR)$/.test(code) ? code : sign ? CUR[sign] : "USD";
+  return { amount: Math.round(amount * 100) / 100, currency };
+}
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const dayStr = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+/** A day the mail named ("2026-12-28", "Dec 28", "December 28, 2026", "28/12/2026" is NOT guessed), seen from the mail's own date. */
+export function dayOf(s: string | undefined, mailDate: number): string | null {
+  if (!s) return null;
+  const t = s.trim();
+  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(t);
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  const m = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?!\d)(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?/i.exec(t) ?? null;
+  const m2 = m ? null : /\b(\d{1,2})(?!\d)(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?:,?\s+(\d{4}))?/i.exec(t);
+  const mon = m ? m[1] : m2?.[2];
+  const dd = m ? m[2] : m2?.[1];
+  const yy = m ? m[3] : m2?.[3];
+  if (!mon || !dd) return null;
+  const mi = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].indexOf(mon.toLowerCase().slice(0, 3));
+  const base = new Date(mailDate);
+  let y = yy ? Number(yy) : base.getFullYear();
+  let d = new Date(y, mi, Number(dd));
+  // "Jan 5" in a December mail is next year
+  if (!yy && d.getTime() < base.getTime() - 60 * 86_400_000) d = new Date(++y, mi, Number(dd));
+  return d.getMonth() === mi ? dayStr(d) : null;
+}
+const senderName = (from: string) => (/^\s*"?([^"<]+?)"?\s*</.exec(from)?.[1] ?? domainOf(addressOf(from))).trim();
+
+/** One row of LevelUp's Money → "From your email". */
+export interface MoneyRow {
+  id: string;
+  kind: "due" | "paid";
+  merchant: string;
+  amount: number | null;
+  currency: string;
+  date: string | null;
+  subject: string;
+  repeats: "monthly" | "yearly" | "weekly" | "quarterly" | null;
+  mailbox: string;
+  autopay: boolean;
+}
+export function dueRow(f: { id: string; at: number; from: string; subject: string; text: string; amount?: string; by?: string; to?: string; repeats?: MoneyRow["repeats"]; autopay?: boolean }, mailbox: string): MoneyRow {
+  const m = moneyOf(f.amount);
+  return { id: `due:${f.id}`, kind: "due", merchant: (f.to || senderName(f.from) || f.text).slice(0, 100), amount: m?.amount ?? null, currency: m?.currency ?? "USD", date: dayOf(f.by, f.at), subject: f.subject.slice(0, 200), repeats: f.repeats ?? null, mailbox, autopay: !!f.autopay };
+}
+export function paidRow(p: { id: string; at: number; merchant: string; amount?: string; when?: string; recurring?: boolean; subject: string }, mailbox: string): MoneyRow {
+  const m = moneyOf(p.amount);
+  return { id: `pay:${p.id}`, kind: "paid", merchant: p.merchant.slice(0, 100), amount: m?.amount ?? null, currency: m?.currency ?? "USD", date: dayOf(p.when, p.at) ?? dayStr(new Date(p.at)), subject: p.subject.slice(0, 200), repeats: p.recurring ? "monthly" : null, mailbox, autopay: false };
+}
+
+/** The LevelUp reminder for a payment the mail says is coming: due that day, a reminder the morning before. */
+export function paymentTask(f: { id: string; at: number; from: string; subject: string; text: string; amount?: string; by?: string; to?: string; autopay?: boolean }, mailbox: string): { kind: "task"; ref: string; title: string; notes: string; due?: string; reminder?: string; tags: string[]; priority: "High" | "Medium" } {
+  const who = (f.to || senderName(f.from)).slice(0, 80);
+  const amt = f.amount ? ` ${f.amount}` : "";
+  const due = dayOf(f.by, f.at) ?? undefined;
+  let reminder: string | undefined;
+  if (due) {
+    const [y, mo, d] = due.split("-").map(Number);
+    reminder = `${dayStr(new Date(y, mo - 1, d - 1))}T09:00`;
+  }
+  return {
+    kind: "task",
+    ref: `mail:due:${f.id}`,
+    title: (f.autopay ? `${who} will charge${amt}` : `Pay ${who}${amt}`).slice(0, 300),
+    notes: [`${f.text}`, "", `From the email "${f.subject.slice(0, 200)}" (${mailbox}), found by Daedalus.`, f.autopay ? "It is charged automatically: check the card has room." : ""].filter((x, i, a) => x || i < a.length - 1).join("\n").trim(),
+    ...(due ? { due, reminder } : {}),
+    tags: ["payment", "email"],
+    priority: f.autopay ? "Medium" : "High",
+  };
 }

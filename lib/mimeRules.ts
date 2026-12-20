@@ -16,6 +16,8 @@ export interface MimeInput {
   text: string;
   html?: string;
   files?: MailFile[];
+  /** an iTIP calendar part (a meeting reply, 2026-12-20): sent beside the text as text/calendar; method=… */
+  calendar?: { method: string; text: string };
   date?: Date;
   id?: string;
   boundary?: string;
@@ -52,7 +54,10 @@ export function buildMime(m: MimeInput): string {
 
   // the readable body: text alone, or text and HTML as alternatives
   const alt = `alt-${tag}`;
-  const body = htmlPart ? [`Content-Type: multipart/alternative; boundary="${alt}"`, "", `--${alt}`, ...textPart, `--${alt}`, ...htmlPart, `--${alt}--`] : textPart;
+  const method = m.calendar && /^[A-Z-]{1,20}$/.test(m.calendar.method) ? m.calendar.method : "REPLY";
+  const calPart = m.calendar ? [`Content-Type: text/calendar; charset=utf-8; method=${method}`, "Content-Transfer-Encoding: base64", "", b64Lines(Buffer.from(crlf(m.calendar.text)))] : null;
+  const alts = [textPart, ...(htmlPart ? [htmlPart] : []), ...(calPart ? [calPart] : [])];
+  const body = alts.length > 1 ? [`Content-Type: multipart/alternative; boundary="${alt}"`, "", ...alts.flatMap((x) => [`--${alt}`, ...x]), `--${alt}--`] : textPart;
   if (!files.length) return [...head, ...body].join("\r\n");
 
   const mix = `mix-${tag}`;

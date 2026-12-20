@@ -26,6 +26,8 @@ export interface ImapMessage {
   listUnsubscribePost?: string;
   snippet: string;
   seen: boolean;
+  /** the headers or the first 8 KB mention a calendar part: worth reading the whole message for an invite */
+  calendarHint?: boolean;
 }
 
 type Resp = { lines: string[]; literals: Buffer[] };
@@ -201,9 +203,21 @@ export class Imap {
         listUnsubscribePost: h["list-unsubscribe-post"],
         snippet: mailText(body, h["content-type"] ?? "", h["content-transfer-encoding"] ?? "").slice(0, 1200),
         seen: /\\Seen/i.test(flags),
+        calendarHint: /text\/calendar|application\/ics|method=request|BEGIN:VCALENDAR|\.ics\b/i.test(`${h["content-type"] ?? ""}\n${body}`),
       });
     }
     return out;
+  }
+
+  /** One whole message (headers and body, at most `max` bytes), without marking it read: an invite's calendar part. */
+  async fetchRaw(uid: number, max = 400_000): Promise<string> {
+    const r = await this.cmd(`UID FETCH ${uid} (UID BODY.PEEK[]<0.${max}>)`, 120_000);
+    for (const line of r.lines) {
+      if (!/^\* \d+ FETCH/i.test(line)) continue;
+      const m = /\{#(\d+)\}/.exec(line);
+      if (m) return r.literals[Number(m[1])]?.toString("utf8") ?? "";
+    }
+    return "";
   }
 
   /** The To and Cc lines of these messages in the selected folder (the owner's sent mail), nothing else. */

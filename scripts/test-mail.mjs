@@ -173,3 +173,69 @@ t("clear-out: bulk senders by count, never one the owner writes to, protects or 
   assert.equal(R.looksBulk("Precedence: bulk\r\n"), true);
   assert.equal(R.looksBulk("From: a\r\nSubject: b\r\n"), false);
 });
+
+// ─── 2026-12-20: sender rules, money from the mail, LevelUp reminders ───
+t("sender rules: cleaned, one per sender, exact address before the longest domain", () => {
+  const rules = R.cleanRules([
+    { sender: " Deals@Shop.com ", action: "trash", at: 1 },
+    { sender: "deals@shop.com", action: "file", at: 2 },
+    { sender: "@shop.com", action: "file", folder: "Promotions", at: 3 },
+    { sender: "@mail.shop.com", action: "leave", at: 4 },
+    { sender: "not an address", action: "file" },
+    { sender: "@x.com", action: "delete" },
+    { sender: "a@b.com", action: "trash", folder: "ignored" },
+  ]);
+  assert.deepEqual(rules.map((r) => r.sender), ["deals@shop.com", "@shop.com", "@mail.shop.com", "a@b.com"]);
+  assert.equal(rules[0].action, "trash", "the first rule for a sender wins");
+  assert.equal(rules[3].folder, undefined, "only a file rule keeps a folder");
+  assert.equal(R.ruleFor('"Shop" <deals@shop.com>', rules).action, "trash");
+  assert.equal(R.ruleFor("other@shop.com", rules).folder, "Promotions");
+  assert.equal(R.ruleFor("x@news.mail.shop.com", rules).action, "leave", "the longest matching domain wins");
+  assert.equal(R.ruleFor("x@notshop.com", rules), null, "a domain is matched whole, not as a suffix of a word");
+});
+t("money: amounts and currencies, days seen from the mail's own date", () => {
+  assert.deepEqual(R.moneyOf("$1,234.50"), { amount: 1234.5, currency: "USD" });
+  assert.deepEqual(R.moneyOf("20.00 EUR"), { amount: 20, currency: "EUR" });
+  assert.deepEqual(R.moneyOf("£5"), { amount: 5, currency: "GBP" });
+  assert.equal(R.moneyOf("free"), null);
+  assert.equal(R.moneyOf("$0.00"), null);
+  const dec20 = new Date(2026, 11, 20).getTime();
+  assert.equal(R.dayOf("2027-01-15", dec20), "2027-01-15");
+  assert.equal(R.dayOf("Dec 28", dec20), "2026-12-28");
+  assert.equal(R.dayOf("Jan 5", dec20), "2027-01-05", "January in a December mail is next year");
+  assert.equal(R.dayOf("5 January 2027", dec20), "2027-01-05", "the year is never read as the day");
+  assert.equal(R.dayOf("January 2027", dec20), null);
+  assert.equal(R.dayOf("28/12/2026", dec20), null, "a numeric day is not guessed");
+  assert.equal(R.dayOf("Feb 30", dec20), null);
+});
+t("money rows and the LevelUp reminder: due the day it is due, reminded the morning before", () => {
+  const dec20 = new Date(2026, 11, 20).getTime();
+  const f = { id: "f1", at: dec20, from: '"OpenRouter" <billing@openrouter.ai>', subject: "Your credits renew", text: "OpenRouter credits renew", amount: "$25.00", by: "Jan 1", repeats: "monthly", autopay: true };
+  const row = R.dueRow(f, "Gmail");
+  assert.deepEqual(row, { id: "due:f1", kind: "due", merchant: "OpenRouter", amount: 25, currency: "USD", date: "2027-01-01", subject: "Your credits renew", repeats: "monthly", mailbox: "Gmail", autopay: true });
+  const task = R.paymentTask(f, "Gmail");
+  assert.equal(task.ref, "mail:due:f1");
+  assert.equal(task.title, "OpenRouter will charge $25.00");
+  assert.equal(task.due, "2027-01-01");
+  assert.equal(task.reminder, "2026-12-31T09:00", "the day before crosses the year");
+  assert.equal(task.priority, "Medium");
+  assert.deepEqual(task.tags, ["payment", "email"]);
+  const manual = R.paymentTask({ ...f, autopay: false, to: "Railway", by: undefined }, "Gmail");
+  assert.equal(manual.title, "Pay Railway $25.00");
+  assert.equal(manual.priority, "High");
+  assert.equal(manual.due, undefined, "no day, no due date or reminder");
+  assert.equal(manual.reminder, undefined);
+  const paid = R.paidRow({ id: "p1", at: dec20, merchant: "Anthropic", amount: "$200.00", subject: "Receipt", recurring: true }, "Gmail");
+  assert.equal(paid.id, "pay:p1");
+  assert.equal(paid.kind, "paid");
+  assert.equal(paid.date, "2026-12-20", "a receipt with no day is dated by the mail");
+  assert.equal(paid.repeats, "monthly");
+});
+t("verdicts: a due payment keeps who, how often and autopay; anything else is dropped", () => {
+  const folders = { work: "", personal: "", newsletter: "N", promo: "P", social: "S", receipt: "R", paid: "R", due: "", asked: "", junk: "", other: "" };
+  const v = R.parseVerdicts({ mail: [{ ref: "a", kind: "due", sure: 0.9, summary: "s", due: { what: "Railway hosting", amount: "$20", by: "Jan 3", to: "Railway", repeats: "monthly", autopay: true } }, { ref: "b", kind: "due", due: { what: "x", repeats: "daily", autopay: "yes" } }] }, ["a", "b"], folders);
+  assert.deepEqual(v[0].due, { what: "Railway hosting", amount: "$20", by: "Jan 3", to: "Railway", repeats: "monthly", autopay: true });
+  assert.equal(v[1].due.repeats, undefined);
+  assert.equal(v[1].due.autopay, undefined);
+});
+

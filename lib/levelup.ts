@@ -129,6 +129,33 @@ async function api<T>(cfg: LevelupConfig, method: string, p: string, body?: unkn
 }
 const act = async (cfg: LevelupConfig, id: number, body: Record<string, unknown>) => (await api<{ item: LuItem }>(cfg, "POST", `/items/${id}`, { machine: await machineLabel(), ...body })).item;
 
+// ─── from the email agent (2026-12-20, rule 141; LevelUp build -346) ───
+
+/** LevelUp is connected on THIS machine (its Fleet key is here). */
+export async function levelupConnected(): Promise<boolean> {
+  return !!readLevelupConfig();
+}
+export type Capture =
+  | { kind: "task"; ref: string; title: string; notes?: string; due?: string; reminder?: string; tags?: string[]; priority?: "High" | "Medium" | "Low" }
+  | { kind: "event"; ref: string; title: string; date: string; start?: string; end?: string; allDay?: boolean; location?: string; notes?: string };
+/**
+ * A reminder task or a calendar event in the owner's LevelUp, made by LevelUp's own tools. Once per ref: asking again
+ * returns what was made the first time. An event already on that day's calendar is not added (onCalendar).
+ */
+export async function levelupCapture(c: Capture): Promise<{ id: string | null; existed: boolean; onCalendar: boolean }> {
+  const cfg = readLevelupConfig();
+  if (!cfg) throw Object.assign(new Error("LevelUp isn't connected on this machine (Work → LevelUp → Connect)."), { status: 409 });
+  const r = await api<{ ok: boolean; id?: string | null; existed?: boolean; onCalendar?: boolean }>(cfg, "POST", "/capture", c);
+  return { id: r.id ?? null, existed: !!r.existed, onCalendar: !!r.onCalendar };
+}
+/** What the owner's email says is due or was paid, for LevelUp's Money → Bills. */
+export async function levelupMoney(items: unknown[]): Promise<number> {
+  const cfg = readLevelupConfig();
+  if (!cfg) throw Object.assign(new Error("LevelUp isn't connected on this machine."), { status: 409 });
+  const r = await api<{ ok: boolean; count: number }>(cfg, "PUT", "/money", { items });
+  return r.count;
+}
+
 /** Connect: check the key works, then keep it on this machine. */
 export async function connectLevelup(url: string, key: string): Promise<{ workspace: number }> {
   const cfg: LevelupConfig = { url: cleanUrl(url), key: String(key).trim(), connectedAt: Date.now() };

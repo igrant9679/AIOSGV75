@@ -29,9 +29,13 @@ export interface AgentItem {
 export interface AgentFacts {
   mail?: {
     pending: { id: string; at: number; from: string; subject: string; why: string }[];
-    asked: { id: string; at: number; from: string; text: string; by?: string }[];
+    asked: { id: string; at: number; from: string; text: string; by?: string; levelup?: string }[];
     /** 2026-12-20: important mail the agent already told the owner about (open ones) */
-    important?: { id: string; at: number; from: string; subject: string; why: string }[];
+    important?: { id: string; at: number; from: string; subject: string; why: string; levelup?: string }[];
+    /** 2026-12-20: meeting invites still open (the meeting hasn't ended) */
+    invites?: { id: string; at: number; from: string; title: string; when: string; organizer?: string; location?: string }[];
+    /** LevelUp is connected where the agent runs (Add to LevelUp buttons only then) */
+    levelup?: boolean;
   };
   watch?: { id: string; at: number; watchName: string; summary: string; draft: { kind: "email" | "message"; to: string; subject?: string } }[];
   meetings?: { key: string; title: string; end: number; to: string; subject: string; text: string }[];
@@ -66,7 +70,15 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
       detail: pend.slice(0, 3).map((p) => `${nameOf(p.from)}: ${p.subject.slice(0, 60)} (${p.why.slice(0, 60)})`).join(" · "),
       at: newest.at,
       href: "/mail",
-      actions: pend.length === 1 ? [{ label: "Yes", style: "primary", method: "POST", path: "/api/mail", body: { action: "decide", id: newest.id, yes: true } }, { label: "No", method: "POST", path: "/api/mail", body: { action: "decide", id: newest.id, yes: false } }] : [],
+      actions:
+        pend.length === 1
+          ? [
+              { label: "Just this once", style: "primary", method: "POST", path: "/api/mail", body: { action: "decide", id: newest.id, yes: true } },
+              { label: "Always for this sender", method: "POST", path: "/api/mail", body: { action: "decide", id: newest.id, yes: true, remember: "always" } },
+              { label: "No", method: "POST", path: "/api/mail", body: { action: "decide", id: newest.id, yes: false } },
+              { label: "Never for this sender", method: "POST", path: "/api/mail", body: { action: "decide", id: newest.id, yes: false, remember: "never" } },
+            ]
+          : [],
     });
   }
   // email: important mail (the newest eight), left in the inbox
@@ -78,7 +90,27 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
       detail: x.why.slice(0, 160) || undefined,
       at: x.at,
       href: "/mail",
-      actions: [{ label: "Done", style: "primary", method: "POST", path: "/api/mail", body: { action: "important", id: x.id, status: "done" } }, { label: "Dismiss", method: "POST", path: "/api/mail", body: { action: "important", id: x.id, status: "dismissed" } }],
+      actions: [
+        { label: "Done", style: "primary", method: "POST", path: "/api/mail", body: { action: "important", id: x.id, status: "done" } },
+        ...(f.mail?.levelup && !x.levelup ? [{ label: "Add to LevelUp", method: "POST" as const, path: "/api/mail", body: { action: "to-levelup", what: "important", id: x.id } }] : []),
+        { label: "Dismiss", method: "POST", path: "/api/mail", body: { action: "important", id: x.id, status: "dismissed" } },
+      ],
+    });
+  // email: meeting invites (answered only by the owner's tap: Accept sends the answer to the organizer)
+  for (const v of [...(f.mail?.invites ?? [])].sort((x, y) => y.at - x.at).slice(0, 8))
+    push({
+      id: `agent:mail:invite:${v.id}`,
+      kindLabel: "Meeting invite",
+      title: `${v.title.slice(0, 110)} · ${v.when}`,
+      detail: `From ${v.organizer || nameOf(v.from)}${v.location ? ` · ${v.location.slice(0, 80)}` : ""}`,
+      at: v.at,
+      href: "/mail",
+      actions: [
+        { label: f.mail?.levelup ? "Accept + add to LevelUp" : "Accept", style: "primary", method: "POST", path: "/api/mail", body: { action: "invite", id: v.id, answer: "accept", levelup: true } },
+        ...(f.mail?.levelup ? [{ label: "Accept only", method: "POST" as const, path: "/api/mail", body: { action: "invite", id: v.id, answer: "accept", levelup: false } }] : []),
+        { label: "Decline", style: "danger", method: "POST", path: "/api/mail", body: { action: "invite", id: v.id, answer: "decline" } },
+        { label: "Dismiss", method: "POST", path: "/api/mail", body: { action: "invite", id: v.id, answer: "dismiss" } },
+      ],
     });
   // email: someone asked the owner for something (the newest five)
   for (const a of [...(f.mail?.asked ?? [])].sort((x, y) => y.at - x.at).slice(0, 5))
@@ -89,7 +121,11 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
       detail: `From ${nameOf(a.from)}${a.by ? `, by ${a.by}` : ""}`,
       at: a.at,
       href: "/mail",
-      actions: [{ label: "Done", style: "primary", method: "POST", path: "/api/mail", body: { action: "followup", id: a.id, status: "done" } }, { label: "Dismiss", method: "POST", path: "/api/mail", body: { action: "followup", id: a.id, status: "dismissed" } }],
+      actions: [
+        { label: "Done", style: "primary", method: "POST", path: "/api/mail", body: { action: "followup", id: a.id, status: "done" } },
+        ...(f.mail?.levelup && !a.levelup ? [{ label: "Add to LevelUp", method: "POST" as const, path: "/api/mail", body: { action: "to-levelup", what: "followup", id: a.id } }] : []),
+        { label: "Dismiss", method: "POST", path: "/api/mail", body: { action: "followup", id: a.id, status: "dismissed" } },
+      ],
     });
   // watcher: drafts waiting for Send
   for (const c of f.watch ?? []) {
@@ -202,6 +238,8 @@ export function agentDay(f: AgentFacts, now = Date.now()): AgentDay {
   const asks: string[] = [];
   const imp = f.mail?.important?.length ?? 0;
   if (imp) asks.push(`${many(imp, "important email", "important emails")} open`);
+  const inv = f.mail?.invites?.length ?? 0;
+  if (inv) asks.push(`${many(inv, "meeting invite", "meeting invites")} to answer`);
   const pend = f.mail?.pending.length ?? 0;
   if (pend) asks.push(`${many(pend, "email waits", "emails wait")} for your OK`);
   const asked = f.mail?.asked.length ?? 0;

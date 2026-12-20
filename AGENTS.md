@@ -2191,6 +2191,39 @@ pm: it works in Claude Code's
     Promotions folder, never deleted; `cleanoutPutBack` moves one sender's mail back from that folder. Both run in the
     background, one at a time (`cleaning`), progress in data/mail-cleanout.json: its OWN file, because the 15-minute
     pass holds and rewrites the state file for its whole run (rule 1's reasoning applies to two writers of one file).
+    SENDER RULES (2026-12-20, the owner: "can I specify this when I give my consent?"): a suggestion is answered Yes
+    (this email only), Always (do it now, do the same to that sender's other waiting mail of the same kind in that
+    mailbox, and save a rule), No, or Never (drop that sender's waiting mail and save a "leave" rule). Rules are settings
+    `rules` {sender: address | @domain, action file | trash | leave, folder?} (`cleanRules`, one per sender, 500 max;
+    `ruleFor`: the exact address first, then the longest matching domain, whole labels only). In runMail a rule is used
+    AFTER the important check and before the policy, and acts even on a mailbox on trial (the owner made it); "leave"
+    means never touched and never asked. /mail → Settings → "Your rules" lists, adds and removes them (rule-add /
+    rule-remove). An "Always" to unsubscribe saves a file-to-Promotions rule: an unsubscribe is per message, not a rule.
+    MEETING INVITES: an iTIP REQUEST / CANCEL is read before classification (IMAP: `calendarHint` from the content type
+    and first 8 KB, then `fetchRaw` and `findCalendar`; Graph: `@odata.type` eventMessageRequest, `inviteEvent` with
+    Prefer UTC). lib/inviteRules.ts (pure, scripts/test-invites.mjs) parses it (TZID through `WIN_ZONES` / IANA, an
+    unknown zone is read as UTC and SAID: `unknownZone`). State `invites` (300): a CANCEL marks the open one cancelled, an
+    update replaces it, a past or look-back invite is never told. `tellInvites` sends one push + Telegram per new invite
+    (quiet hours, the `alerts` setting). Answering is the OWNER'S TAP ONLY (it sends mail as them), never automatic:
+    POST /api/mail {action:"invite", id, answer accept | decline | dismiss | levelup, levelup?}. A Microsoft mailbox
+    signed in after this change has Calendars.ReadWrite (`scopes: 2`) and answers with POST /me/events/{id}/accept |
+    decline (the event is in their own calendar); an older one keeps refreshing with GRAPH_SCOPES_V1 (asking a refresh
+    for a scope the grant lacks fails, so the scope is per account) and, like Gmail / iCloud, answers with an iTIP REPLY
+    (`replyIcs`: METHOD:REPLY, only SAFE_LINE lines echoed) by SMTP or Graph raw-MIME sendMail. Dismiss tells nobody.
+    The Entra app needs Calendars.ReadWrite (delegated) and each Microsoft mailbox signed in again to get it.
+    LEVELUP (tasks, events, payments): through the LevelUp key on the mail home (data/levelup.json, the Work home:
+    rule 46), lib/levelup.ts `levelupCapture` (POST /api/fleet/v1/capture, LevelUp -346; it dedupes by `ref`, and an
+    event already on that day's synced calendar isn't added twice) and `levelupMoney` (PUT /money). "Add to LevelUp" on
+    important / asked / due items and invites makes a task (`ref` mail:<kind>:<id>) or an event (mail:inv:<hash>);
+    accepting an invite adds the event unless "Accept only". Payments (settings `money.levelup`, on by default):
+    `syncLevelupMoney` (mailTick, not while paused) makes a reminder task for each open "due" under 45 days old and not
+    past (`paymentTask`, pure: due that day, reminder 09:00 the day before, "X will charge" when autopay; 10 a pass,
+    5 tries, `levelupError` shown on /mail), and sends the money list (dues 120 days + payments 90 days, `dueRow` /
+    `paidRow`, amounts by `moneyOf`, days by `dayOf` seen from the mail's date: "Jan 5" in a December mail is next year,
+    "5 January 2027" never reads the year as the day) at most every 10 minutes when it changed. LevelUp shows it on
+    Money → Bills, "From your email", matched to the owner's bills; NOTHING there changes by itself: the owner taps
+    Mark paid or Add as bill. Board: "Meeting invite" items (Accept + add to LevelUp / Accept only / Decline /
+    Dismiss), "Add to LevelUp" on important and asked items, Just this once / Always / No / Never on a single pending.
 
 142. **Claude talks to Daedalus through a connector on the web front; it can ask and propose, never confirm.** The owner
     asked (2026-12-10) to speak to Daedalus from Claude Duet. front/connector.mjs (tests: scripts/test-connector.mjs, for

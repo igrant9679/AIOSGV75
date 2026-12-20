@@ -8,7 +8,11 @@
 const LOGIN = "https://login.microsoftonline.com/common/oauth2/v2.0";
 const GRAPH = "https://graph.microsoft.com/v1.0";
 // Calendars.Read: meeting prep (rule 144) reads the same mailboxes' calendars
-export const GRAPH_SCOPES = "offline_access openid email User.Read Mail.ReadWrite Mail.Send Calendars.Read";
+// Calendars.ReadWrite (2026-12-20): answering a meeting invite marks it accepted in the mailbox's own calendar. Only
+// mailboxes signed in since ask for it (`scopes: 2` on the account); older ones keep refreshing with what they
+// consented to (asking a refresh for more than that fails), and answer invites by email instead.
+export const GRAPH_SCOPES_V1 = "offline_access openid email User.Read Mail.ReadWrite Mail.Send Calendars.Read";
+export const GRAPH_SCOPES = "offline_access openid email User.Read Mail.ReadWrite Mail.Send Calendars.ReadWrite";
 
 export interface DeviceStart {
   device_code: string;
@@ -46,8 +50,8 @@ export async function pollDeviceSignIn(clientId: string, deviceCode: string): Pr
   return { access: j.access_token, refresh: j.refresh_token, expiresAt: Date.now() + (j.expires_in ?? 3600) * 1000 - 60_000 };
 }
 
-export async function refreshTokens(clientId: string, refresh: string): Promise<Tokens> {
-  const r = await fetch(`${LOGIN}/token`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: clientId, grant_type: "refresh_token", refresh_token: refresh, scope: GRAPH_SCOPES }), signal: AbortSignal.timeout(20_000) });
+export async function refreshTokens(clientId: string, refresh: string, scope = GRAPH_SCOPES_V1): Promise<Tokens> {
+  const r = await fetch(`${LOGIN}/token`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: clientId, grant_type: "refresh_token", refresh_token: refresh, scope }), signal: AbortSignal.timeout(20_000) });
   const j = (await r.json()) as { access_token?: string; refresh_token?: string; expires_in?: number; error?: string; error_description?: string };
   if (!r.ok || j.error || !j.access_token) throw new Error(explainMsError(j.error, j.error_description));
   return { access: j.access_token, refresh: j.refresh_token || refresh, expiresAt: Date.now() + (j.expires_in ?? 3600) * 1000 - 60_000 };
@@ -84,6 +88,8 @@ export interface GraphMessage {
   from?: { emailAddress?: { name?: string; address?: string } };
   toRecipients?: { emailAddress?: { address?: string } }[];
   bodyPreview?: string;
+  /** "#microsoft.graph.eventMessageRequest" for a meeting invite */
+  "@odata.type"?: string;
   isRead?: boolean;
   internetMessageHeaders?: { name: string; value: string }[];
   parentFolderId?: string;
@@ -204,4 +210,33 @@ export async function sendGraphMail(token: string, m: { to: string; subject: str
   const attachments = (m.files ?? []).map((f) => ({ "@odata.type": "#microsoft.graph.fileAttachment", name: f.name, contentType: f.type, contentBytes: f.data.toString("base64") }));
   const body = m.html ? { contentType: "HTML", content: m.html } : { contentType: "Text", content: m.text };
   await g(token, "/me/sendMail", { method: "POST", body: JSON.stringify({ message: { subject: m.subject, body, toRecipients: m.to.split(",").map((x) => x.trim()).filter(Boolean).map((address) => ({ emailAddress: { address } })), ...(attachments.length ? { attachments } : {}) }, saveToSentItems: true }) });
+}
+
+// ─── meeting invites (2026-12-20) ───
+
+export interface InviteEvent {
+  id: string;
+  iCalUId?: string;
+  subject?: string;
+  isAllDay?: boolean;
+  isCancelled?: boolean;
+  start?: { dateTime: string; timeZone: string };
+  end?: { dateTime: string; timeZone: string };
+  location?: { displayName?: string };
+  organizer?: { emailAddress?: { name?: string; address?: string } };
+  responseStatus?: { response?: string };
+}
+/** The calendar event an invite message is about (times in UTC), or null when the message isn't one. */
+export async function inviteEvent(token: string, messageId: string): Promise<{ type: string; event: InviteEvent | null }> {
+  const j = await g<{ "@odata.type"?: string; event?: InviteEvent }>(token, `/me/messages/${encodeURIComponent(messageId)}?$select=id&$expand=microsoft.graph.eventMessage/event($select=id,iCalUId,subject,isAllDay,isCancelled,start,end,location,organizer,responseStatus)`, { headers: { Prefer: 'outlook.timezone="UTC"' } });
+  return { type: j["@odata.type"] ?? "", event: j.event ?? null };
+}
+/** Accept or decline in the mailbox's own calendar; the organizer is told (needs Calendars.ReadWrite). */
+export async function answerEvent(token: string, eventId: string, answer: "accept" | "decline"): Promise<void> {
+  await g(token, `/me/events/${encodeURIComponent(eventId)}/${answer}`, { method: "POST", body: JSON.stringify({ sendResponse: true }) });
+}
+/** Sends a whole MIME message as it is (an iTIP reply needs its own text/calendar part). */
+export async function sendGraphMime(token: string, mime: string): Promise<void> {
+  const r = await fetch(`${GRAPH}/me/sendMail`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "text/plain" }, body: Buffer.from(mime).toString("base64"), signal: AbortSignal.timeout(30_000) });
+  if (!r.ok) throw new Error(`Microsoft said ${r.status}: ${(await r.text().catch(() => "")).slice(0, 200)}`);
 }

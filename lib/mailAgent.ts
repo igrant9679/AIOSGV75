@@ -3,7 +3,9 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { Imap, IMAP_SERVERS } from "./mailImap";
-import { folderId, inboxHeaders, inboxSince, messagesFrom, sentRecipients, me as graphMe, moveTo, pollDeviceSignIn, refreshTokens, sendGraphMail, startDeviceSignIn, trash as graphTrash, type GraphMessage } from "./mailGraph";
+import { GRAPH_SCOPES, answerEvent, folderId, inboxHeaders, inboxSince, inviteEvent, messagesFrom, sendGraphMime, sentRecipients, me as graphMe, moveTo, pollDeviceSignIn, refreshTokens, sendGraphMail, startDeviceSignIn, trash as graphTrash, type GraphMessage } from "./mailGraph";
+import { findCalendar, localParts, parseIcs, replyIcs, whenText, type Invite } from "./inviteRules";
+import { buildMime } from "./mimeRules";
 import { smtpSend } from "./mailSmtp";
 import {
   DEFAULT_FOLDERS,
@@ -31,6 +33,13 @@ import {
   type BulkSender,
   type PlannedAction,
   canPutBack,
+  cleanRules,
+  ruleFor,
+  dueRow,
+  paidRow,
+  paymentTask,
+  type SenderRule,
+  type MoneyRow,
 } from "./mailRules";
 
 /**
@@ -66,6 +75,8 @@ export interface MailAccount {
   seenUntil?: number;
   /** rule 151: a new mailbox only proposes (every action waits for the owner's OK) until the owner trusts it */
   trial?: boolean;
+  /** Microsoft: 2 = signed in with Calendars.ReadWrite (2026-12-20: invites are answered in its own calendar) */
+  scopes?: 2;
 }
 
 export interface MailSettings {
@@ -83,6 +94,10 @@ export interface MailSettings {
   vips: string[];
   /** tell the owner (phone + Telegram) when important mail arrives */
   alerts: boolean;
+  /** 2026-12-20: the owner's rules for one sender ("always file", "never ask"), from a tap or Settings */
+  rules: SenderRule[];
+  /** 2026-12-20: payments in the mail go to LevelUp (a reminder task for one that is due; Money → "From your email") */
+  money: { levelup: boolean };
 }
 
 export interface Activity {
@@ -95,7 +110,7 @@ export interface Activity {
   kind: "filed" | "trashed" | "unsubscribed" | "unsubscribe-link" | "failed" | "restored";
   folder?: string;
   detail?: string;
-  how: "auto" | "owner";
+  how: "auto" | "owner" | "rule";
   /** rule 151: where the message went, so Put back can find it (a UID or Microsoft's new id) */
   where?: { folder?: string; uid?: number; graphId?: string };
   messageId?: string;
@@ -128,8 +143,15 @@ export interface FollowUp {
   amount?: string;
   by?: string;
   status: "open" | "done" | "dismissed";
-  /** set once it went to LevelUp as a task */
+  /** set once it went to LevelUp as a task (its id, or "yes" when LevelUp had it already) */
   levelup?: string;
+  /** a payment that is due: who is paid, how often it renews, charged by itself (2026-12-20) */
+  to?: string;
+  repeats?: "monthly" | "yearly" | "weekly" | "quarterly";
+  autopay?: boolean;
+  /** the last try to send it to LevelUp failed: why, and how many tries */
+  levelupError?: string;
+  levelupTries?: number;
   /** an ask from someone the owner has never written to: listed on /mail only, never on the Board or in the report */
   stranger?: boolean;
 }
@@ -149,6 +171,40 @@ export interface Important {
   /** when the phone / Telegram were told (unset while quiet hours hold it) */
   toldAt?: number;
   messageId?: string;
+  /** a LevelUp task made from it */
+  levelup?: string;
+}
+
+/** 2026-12-20: a meeting invite in the mail. Told once; answered only when the owner taps Accept or Decline. */
+export interface MailInvite {
+  id: string;
+  /** the mail's date */
+  at: number;
+  account: string;
+  ref: string;
+  messageId?: string;
+  from: string;
+  subject: string;
+  title: string;
+  start: number | null;
+  end: number | null;
+  allDay: boolean;
+  day: string | null;
+  location: string;
+  organizer: { email: string; name: string } | null;
+  uid: string;
+  /** Microsoft: the event in the mailbox's own calendar */
+  eventId?: string;
+  /** what the reply echoes (IMAP mailboxes) */
+  ics?: Pick<Invite, "sequence" | "lines" | "uid" | "title" | "start" | "organizer">;
+  status: "open" | "accepted" | "declined" | "dismissed" | "cancelled";
+  toldAt?: number;
+  answeredAt?: number;
+  /** how the answer went: "in Outlook's calendar", "by email to the organizer" */
+  how?: string;
+  levelup?: string;
+  unknownZone?: string;
+  error?: string;
 }
 
 /** Rule 145: every payment the classifier saw (the spend agent's ledger), kept two years. */
@@ -179,6 +235,9 @@ interface State {
   pending: Pending[];
   followups: FollowUp[];
   important?: Important[];
+  invites?: MailInvite[];
+  /** the last money list sent to LevelUp (a hash of it, so an unchanged list isn't sent again) */
+  moneySent?: { hash: string; at: number; error?: string };
   /** refs already classified (account:id) */
   seen: string[];
   /** rule 151: Message-IDs the owner put back: never moved again */
@@ -189,7 +248,7 @@ interface State {
   signIn?: { label: string; deviceCode: string; userCode: string; url: string; expiresAt: number; interval: number };
 }
 
-const DEFAULTS: MailSettings = { enabled: true, policy: cleanPolicy({}), folders: { ...DEFAULT_FOLDERS }, protectedSenders: [], reportHour: 7, everyMinutes: 15, vips: [], alerts: true };
+const DEFAULTS: MailSettings = { enabled: true, policy: cleanPolicy({}), folders: { ...DEFAULT_FOLDERS }, protectedSenders: [], reportHour: 7, everyMinutes: 15, vips: [], alerts: true, rules: [], money: { levelup: true } };
 
 async function readJson<T>(file: string, fallback: T): Promise<T> {
   try {
@@ -219,6 +278,8 @@ export async function readSettings(): Promise<MailSettings> {
     everyMinutes: typeof s.everyMinutes === "number" ? Math.max(5, Math.min(240, Math.round(s.everyMinutes))) : DEFAULTS.everyMinutes,
     vips: cleanVips(s.vips),
     alerts: s.alerts !== false,
+    rules: cleanRules(s.rules),
+    money: { levelup: (s.money as { levelup?: boolean } | undefined)?.levelup !== false },
   };
 }
 export async function saveSettings(patch: Partial<MailSettings>): Promise<MailSettings> {
@@ -232,10 +293,10 @@ const readAccounts = () => readJson<MailAccount[]>(ACCOUNTS, []);
 const saveAccounts = (a: MailAccount[]) => writeJson(ACCOUNTS, a);
 const readState = async (): Promise<State> => ({ activity: [], pending: [], followups: [], seen: [], reports: [], ...(await readJson<Partial<State>>(STATE, {})) });
 const saveState = (s: State) =>
-  writeJson(STATE, { ...s, payments: (s.payments ?? []).filter((p) => p.at > Date.now() - 730 * 86_400_000).slice(0, 6000), domains: pruneDomains(s.domains ?? {}), ledgerSeen: (s.ledgerSeen ?? []).slice(-20000), activity: s.activity.slice(0, 3000), pending: s.pending.slice(0, 500), followups: s.followups.slice(0, 1000), important: (s.important ?? []).slice(0, 500), seen: s.seen.slice(-8000), reports: s.reports.slice(0, 30) });
+  writeJson(STATE, { ...s, payments: (s.payments ?? []).filter((p) => p.at > Date.now() - 730 * 86_400_000).slice(0, 6000), domains: pruneDomains(s.domains ?? {}), ledgerSeen: (s.ledgerSeen ?? []).slice(-20000), activity: s.activity.slice(0, 3000), pending: s.pending.slice(0, 500), followups: s.followups.slice(0, 1000), important: (s.important ?? []).slice(0, 500), invites: (s.invites ?? []).slice(0, 300), seen: s.seen.slice(-8000), reports: s.reports.slice(0, 30) });
 
 /** Accounts as the page may see them: never a secret or a token. */
-export const publicAccount = (a: MailAccount) => ({ id: a.id, label: a.label, provider: a.provider, address: a.address, enabled: a.enabled, addedAt: a.addedAt, lastRun: a.lastRun, lastError: a.lastError, signedIn: a.provider === "microsoft" ? !!a.refresh : !!a.secret, trial: a.trial === true });
+export const publicAccount = (a: MailAccount) => ({ id: a.id, label: a.label, provider: a.provider, address: a.address, enabled: a.enabled, addedAt: a.addedAt, lastRun: a.lastRun, lastError: a.lastError, signedIn: a.provider === "microsoft" ? !!a.refresh : !!a.secret, trial: a.trial === true, ...(a.provider === "microsoft" ? { calendar: a.scopes === 2 } : {}) });
 
 export async function mailHome(): Promise<{ host: string; label: string; isThis: boolean }> {
   const k = await (await import("./keyHome")).keyHome().catch(() => null);
@@ -285,7 +346,7 @@ export async function finishMicrosoft(): Promise<{ done: boolean; account?: Retu
   const who = await graphMe(t.access);
   const list = await readAccounts();
   const address = who.mail.toLowerCase();
-  const acc: MailAccount = { id: `m-${crypto.randomBytes(4).toString("hex")}`, label: p.label || address, provider: "microsoft", address, refresh: t.refresh, access: { token: t.access, expiresAt: t.expiresAt }, addedAt: Date.now(), enabled: true, seenUntil: Date.now() - 2 * 86_400_000, trial: true };
+  const acc: MailAccount = { id: `m-${crypto.randomBytes(4).toString("hex")}`, label: p.label || address, provider: "microsoft", address, refresh: t.refresh, access: { token: t.access, expiresAt: t.expiresAt }, addedAt: Date.now(), enabled: true, seenUntil: Date.now() - 2 * 86_400_000, trial: true, scopes: 2 };
   await saveAccounts([...list.filter((a) => a.address !== address), acc]);
   st.signIn = undefined;
   await saveState(st);
@@ -314,6 +375,10 @@ interface Msg {
   snippet: string;
   unsub: ReturnType<typeof parseUnsub>;
   messageId?: string;
+  /** IMAP: a calendar part is mentioned (read the whole message for an invite) */
+  calendarHint?: boolean;
+  /** Microsoft: the message's type ("#microsoft.graph.eventMessageRequest" for an invite) */
+  graphType?: string;
 }
 
 /** Rule 144: meeting prep reads Microsoft mailboxes' calendars with the same sign-in. */
@@ -324,7 +389,7 @@ export async function graphToken(a: MailAccount): Promise<string> {
   if (a.access && a.access.expiresAt > Date.now() + 60_000) return a.access.token;
   const s = await readSettings();
   if (!s.clientId || !a.refresh) throw new Error("This mailbox isn't signed in.");
-  const t = await refreshTokens(s.clientId, a.refresh);
+  const t = await refreshTokens(s.clientId, a.refresh, a.scopes === 2 ? GRAPH_SCOPES : undefined);
   const list = await readAccounts();
   const x = list.find((y) => y.id === a.id);
   if (x) {
@@ -344,7 +409,7 @@ async function readNew(a: MailAccount, since: number, max: number): Promise<{ ms
     const list: GraphMessage[] = await inboxSince(token, since, max);
     const msgs = list.map((m): Msg => {
       const h = (n: string) => m.internetMessageHeaders?.find((x) => x.name.toLowerCase() === n)?.value;
-      return { ref: `${a.id}:${m.id}`, id: m.id, from: `${m.from?.emailAddress?.name ?? ""} <${m.from?.emailAddress?.address ?? ""}>`, to: (m.toRecipients ?? []).map((r) => r.emailAddress?.address).join(", "), subject: m.subject ?? "", date: Date.parse(m.receivedDateTime) || Date.now(), snippet: m.bodyPreview ?? "", unsub: parseUnsub(h("list-unsubscribe"), h("list-unsubscribe-post")), messageId: m.internetMessageId };
+      return { ref: `${a.id}:${m.id}`, id: m.id, from: `${m.from?.emailAddress?.name ?? ""} <${m.from?.emailAddress?.address ?? ""}>`, to: (m.toRecipients ?? []).map((r) => r.emailAddress?.address).join(", "), subject: m.subject ?? "", date: Date.parse(m.receivedDateTime) || Date.now(), snippet: m.bodyPreview ?? "", unsub: parseUnsub(h("list-unsubscribe"), h("list-unsubscribe-post")), messageId: m.internetMessageId, graphType: m["@odata.type"] };
     });
     return { msgs: msgs.reverse(), close: async () => {} };
   }
@@ -354,7 +419,7 @@ async function readNew(a: MailAccount, since: number, max: number): Promise<{ ms
   await c.select("INBOX");
   const uids = (await c.searchSince(since)).slice(-max);
   const got = await c.fetch("INBOX", uids);
-  const msgs = got.filter((m) => m.date >= since - 86_400_000).map((m): Msg => ({ ref: `${a.id}:${m.uid}`, id: String(m.uid), from: m.from, to: m.to, subject: m.subject, date: m.date, snippet: m.snippet, unsub: parseUnsub(m.listUnsubscribe, m.listUnsubscribePost), messageId: m.messageId }));
+  const msgs = got.filter((m) => m.date >= since - 86_400_000).map((m): Msg => ({ ref: `${a.id}:${m.uid}`, id: String(m.uid), from: m.from, to: m.to, subject: m.subject, date: m.date, snippet: m.snippet, unsub: parseUnsub(m.listUnsubscribe, m.listUnsubscribePost), messageId: m.messageId, calendarHint: m.calendarHint }));
   return { msgs, close: () => c.close(), imap: c };
 }
 
@@ -440,10 +505,10 @@ function noteSpend(st: State, a: MailAccount, m: Msg, v: MailVerdict): void {
 /** Mail that looks like money (receipts, invoices, renewals), for the ledger-only look-back: only these are classified. */
 const MONEY_RE = /receipt|invoice|payment|paid|order|subscription|renew|charged|charge|billing|bill\b|statement|purchase|your plan|membership|trial|refund|thank you for your/i;
 
-export async function runMail(o: { force?: boolean; backlogDays?: number; ledgerOnly?: boolean } = {}): Promise<{ read: number; acted: number; asked: number; important: number; errors: string[] }> {
-  if (running) return { read: 0, acted: 0, asked: 0, important: 0, errors: ["a pass is already running"] };
+export async function runMail(o: { force?: boolean; backlogDays?: number; ledgerOnly?: boolean } = {}): Promise<{ read: number; acted: number; asked: number; important: number; invites: number; errors: string[] }> {
+  if (running) return { read: 0, acted: 0, asked: 0, important: 0, invites: 0, errors: ["a pass is already running"] };
   running = true;
-  const out = { read: 0, acted: 0, asked: 0, important: 0, errors: [] as string[] };
+  const out = { read: 0, acted: 0, asked: 0, important: 0, invites: 0, errors: [] as string[] };
   try {
     const s = await readSettings();
     const accounts = (await readAccounts()).filter((a) => a.enabled && (a.secret || a.refresh));
@@ -462,8 +527,23 @@ export async function runMail(o: { force?: boolean; backlogDays?: number; ledger
           seen.add(m.ref);
           st.seen.push(m.ref); // put back by the owner (rule 151): never classified or moved again
         }
-        const fresh = conn.msgs.filter((m) => !seen.has(m.ref) && (!o.ledgerOnly || MONEY_RE.test(`${m.subject} ${m.from}`)));
+        let fresh = conn.msgs.filter((m) => !seen.has(m.ref) && (!o.ledgerOnly || MONEY_RE.test(`${m.subject} ${m.from}`)));
         out.read += fresh.length;
+        // meeting invites (2026-12-20): listed and told, left in the inbox, never classified or moved
+        if (!o.ledgerOnly) {
+          const took = new Set<string>();
+          for (const m of fresh) {
+            if (!(m.calendarHint || (m.graphType ?? "").startsWith("#microsoft.graph.eventMessage"))) continue;
+            const got = await noteInvite(st, a, conn.imap, m, !!o.backlogDays).catch(() => false);
+            if (got) {
+              took.add(m.ref);
+              seen.add(m.ref);
+              st.seen.push(m.ref);
+              out.invites++;
+            }
+          }
+          if (took.size) fresh = fresh.filter((m) => !took.has(m.ref));
+        }
         for (let i = 0; i < fresh.length; i += 20) {
           const batch = fresh.slice(i, i + 20);
           const items: MailInput[] = batch.map((m) => ({ ref: m.ref, from: m.from, to: m.to, subject: m.subject, date: m.date, snippet: m.snippet, hasUnsub: !!m.unsub }));
@@ -487,6 +567,21 @@ export async function runMail(o: { force?: boolean; backlogDays?: number; ledger
               // important mail stays in the inbox, whatever its kind: nothing below moves it
               (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: m.subject.slice(0, 200), why: alert.why.slice(0, 200), ...(vip ? { vip: true } : {}), status: "open", messageId: m.messageId, ...(o.backlogDays ? { toldAt: 0 } : {}) });
               out.important++;
+              continue;
+            }
+            // the owner's rule for this sender (2026-12-20): it acts even on a mailbox on trial, never on security mail
+            const rule = ruleFor(m.from, s.rules);
+            if (rule && v.kind !== "security" && !isProtected(m.from, s.protectedSenders)) {
+              if (rule.action === "leave") continue;
+              const act: PlannedAction = rule.action === "trash" ? { ref: m.ref, kind: "trash", mode: "auto", why: `your rule for ${rule.sender}` } : { ref: m.ref, kind: "file", folder: rule.folder || v.folder || s.folders.promo, mode: "auto", why: `your rule for ${rule.sender}` };
+              if (act.kind === "file" && !act.folder) continue;
+              try {
+                const done = await doAction(a, conn.imap, m, act);
+                st.activity.unshift({ id: crypto.randomBytes(5).toString("hex"), at: Date.now(), account: a.id, ref: m.ref, from: m.from, subject: m.subject, kind: done.kind, folder: done.folder, detail: `your rule for ${rule.sender}`, how: "rule", where: done.where, messageId: m.messageId });
+                out.acted++;
+              } catch (e) {
+                st.activity.unshift({ id: crypto.randomBytes(5).toString("hex"), at: Date.now(), account: a.id, ref: m.ref, from: m.from, subject: m.subject, kind: "failed", detail: `rule ${rule.sender}: ${(e as Error).message}`.slice(0, 300), how: "rule" });
+              }
               continue;
             }
             for (const act of planFor(v, s.policy, { protectedSender: isProtected(m.from, s.protectedSenders), hasUnsub: !!m.unsub })) {
@@ -581,42 +676,86 @@ async function refreshWroteTo(a: MailAccount, st: State): Promise<void> {
 function noteFollowUp(st: State, a: MailAccount, m: Msg, v: MailVerdict, stranger = false): void {
   const base = { id: `f-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, from: m.from, subject: m.subject, status: "open" as const };
   if (v.paid) st.followups.unshift({ ...base, kind: "paid", text: `${v.paid.to ?? domainOf(addressOf(m.from))}${v.paid.when ? ` (${v.paid.when})` : ""}`, amount: v.paid.amount });
-  if (v.due) st.followups.unshift({ ...base, kind: "due", text: v.due.what, amount: v.due.amount, by: v.due.by });
+  if (v.due) st.followups.unshift({ ...base, kind: "due", text: v.due.what, amount: v.due.amount, by: v.due.by, ...(v.due.to ? { to: v.due.to } : {}), ...(v.due.repeats ? { repeats: v.due.repeats } : {}), ...(v.due.autopay ? { autopay: true } : {}) });
   if (v.asked && !v.cold) st.followups.unshift({ ...base, kind: "asked", text: `${v.asked.who}: ${v.asked.what}`, by: v.asked.by, ...(stranger ? { stranger: true } : {}) });
 }
 
 // ─── the owner's taps ───
 
-export async function decidePending(id: string, yes: boolean): Promise<string> {
+/**
+ * The owner's answer to a waiting email. remember (2026-12-20): "always" does it now AND saves a rule, so mail from
+ * this sender is handled the same way from then on without asking (and the other waiting emails from this sender
+ * in the same mailbox are done now too); "never" leaves it and saves a rule to never touch or ask about this sender.
+ */
+export async function decidePending(id: string, yes: boolean, remember?: "always" | "never"): Promise<string> {
   const st = await readState();
   const p = st.pending.find((x) => x.id === id);
   if (!p) throw Object.assign(new Error("That is no longer waiting."), { status: 404 });
-  st.pending = st.pending.filter((x) => x.id !== id);
-  if (!yes) {
+  const sender = addressOf(p.from);
+  if (remember === "never" || (!yes && !remember)) {
+    st.pending = st.pending.filter((x) => (remember === "never" ? !(addressOf(x.from) === sender && x.account === p.account) : x.id !== id));
     await saveState(st);
+    if (remember === "never" && sender) {
+      await saveRule({ sender, action: "leave", at: Date.now() });
+      return `Left as it is. Nothing from ${sender} will be moved or asked about again (Settings → Your rules to change it).`;
+    }
     return "Left as it is.";
   }
   const a = (await readAccounts()).find((x) => x.id === p.account);
   if (!a) throw new Error("That mailbox was removed.");
+  // with "always", the other emails waiting from this sender in this mailbox, for the same kind of step, go too
+  const batch = remember === "always" ? st.pending.filter((x) => x.account === p.account && addressOf(x.from) === sender && x.action.kind === p.action.kind) : [p];
+  if (!batch.includes(p)) batch.unshift(p);
   let imap: Imap | undefined;
+  let note = "Done.";
   try {
     if (a.provider !== "microsoft") {
       imap = new Imap({ host: IMAP_SERVERS[a.provider].imap, user: a.address, pass: a.secret ?? "" });
       await imap.connect();
       await imap.select("INBOX");
     }
-    const id2 = p.ref.slice(p.ref.indexOf(":") + 1);
-    const done = await doAction(a, imap, { id: id2, from: p.from, subject: p.subject, unsub: p.unsub }, p.action);
-    st.activity.unshift({ id: crypto.randomBytes(5).toString("hex"), at: Date.now(), account: a.id, ref: p.ref, from: p.from, subject: p.subject, kind: done.kind, folder: done.folder, detail: done.detail, how: "owner", where: done.where, messageId: p.messageId });
+    for (const q of batch) {
+      st.pending = st.pending.filter((x) => x.id !== q.id);
+      try {
+        const done = await doAction(a, imap, { id: q.ref.slice(q.ref.indexOf(":") + 1), from: q.from, subject: q.subject, unsub: q.unsub }, q.action);
+        st.activity.unshift({ id: crypto.randomBytes(5).toString("hex"), at: Date.now(), account: a.id, ref: q.ref, from: q.from, subject: q.subject, kind: done.kind, folder: done.folder, detail: done.detail, how: "owner", where: done.where, messageId: q.messageId });
+        if (q === p && done.kind === "unsubscribe-link") note = `This sender only unsubscribes on its own page: ${done.detail}`;
+      } catch (e) {
+        st.activity.unshift({ id: crypto.randomBytes(5).toString("hex"), at: Date.now(), account: a.id, ref: q.ref, from: q.from, subject: q.subject, kind: "failed", detail: `${q.action.kind}: ${(e as Error).message}`.slice(0, 300), how: "owner" });
+        if (q === p) {
+          await saveState(st);
+          throw e;
+        }
+      }
+    }
     await saveState(st);
-    return done.kind === "unsubscribe-link" ? `This sender only unsubscribes on its own page: ${done.detail}` : "Done.";
-  } catch (e) {
-    st.activity.unshift({ id: crypto.randomBytes(5).toString("hex"), at: Date.now(), account: a.id, ref: p.ref, from: p.from, subject: p.subject, kind: "failed", detail: `${p.action.kind}: ${(e as Error).message}`.slice(0, 300), how: "owner" });
-    await saveState(st);
-    throw e;
   } finally {
     await imap?.close().catch(() => {});
   }
+  if (remember === "always" && sender) {
+    const s = await readSettings();
+    // an unsubscribe can't repeat: "always" then files what still comes from them with the promotions
+    const rule: SenderRule = p.action.kind === "trash" ? { sender, action: "trash", at: Date.now() } : { sender, action: "file", folder: p.action.kind === "file" ? p.action.folder : s.folders.promo, at: Date.now() };
+    await saveRule(rule);
+    const what = rule.action === "trash" ? "goes to Trash" : `is filed in ${rule.folder}`;
+    return `${note === "Done." ? "Done" : note}${batch.length > 1 ? ` (${batch.length} emails)` : ""}. From now on, mail from ${sender} ${what} without asking (Settings → Your rules to change it).`;
+  }
+  return note;
+}
+
+/** Adds or replaces the owner's rule for one sender. */
+export async function saveRule(r: SenderRule): Promise<SenderRule[]> {
+  const s = await readSettings();
+  const next = cleanRules([r, ...s.rules.filter((x) => x.sender !== r.sender.trim().toLowerCase())]);
+  if (!next.some((x) => x.sender === r.sender.trim().toLowerCase())) throw Object.assign(new Error("That isn't an address or @domain, or the rule isn't file, trash or leave."), { status: 400 });
+  await saveSettings({ rules: next });
+  return next;
+}
+export async function removeRule(sender: string): Promise<SenderRule[]> {
+  const s = await readSettings();
+  const next = s.rules.filter((x) => x.sender !== String(sender).trim().toLowerCase());
+  await saveSettings({ rules: next });
+  return next;
 }
 
 // ─── rule 151: Put back and the trial ───
@@ -712,6 +851,241 @@ export async function setFollowUp(id: string, status: FollowUp["status"]): Promi
   await saveState(st);
 }
 
+// ─── meeting invites (2026-12-20) ───
+
+const who = (from: string) => (/^\s*"?([^"<]+?)"?\s*</.exec(from)?.[1] ?? addressOf(from)).trim().slice(0, 60);
+const hash16 = (s: string) => crypto.createHash("sha256").update(s).digest("hex").slice(0, 16);
+
+/** Reads a meeting invite from a message and records it. True when the message was an invite (or its cancellation). */
+async function noteInvite(st: State, a: MailAccount, imap: Imap | undefined, m: Msg, backlog: boolean): Promise<boolean> {
+  let method = "REQUEST";
+  let inv: Omit<MailInvite, "id" | "at" | "account" | "ref" | "messageId" | "from" | "subject" | "status"> | null = null;
+  if (a.provider === "microsoft") {
+    const r = await inviteEvent(await graphToken(a), m.id);
+    if (!/eventMessage/i.test(r.type) || !r.event) return false;
+    if (/Cancel/i.test(r.type) || r.event.isCancelled) method = "CANCEL";
+    else if (!/Request/i.test(r.type)) return false; // someone else's answer to the owner's meeting: not an invite
+    const e = r.event;
+    const ms = (x?: { dateTime: string }) => (x?.dateTime ? Date.parse(`${x.dateTime.slice(0, 19)}Z`) : NaN);
+    const start = ms(e.start), end = ms(e.end);
+    const org = e.organizer?.emailAddress;
+    inv = {
+      title: (e.subject ?? m.subject).slice(0, 300) || "(no title)",
+      start: Number.isFinite(start) ? start : null,
+      end: Number.isFinite(end) ? end : null,
+      allDay: !!e.isAllDay,
+      // an all-day event's date is the day itself, whatever the zone
+      day: e.isAllDay && e.start?.dateTime ? e.start.dateTime.slice(0, 10) : null,
+      location: (e.location?.displayName ?? "").slice(0, 300),
+      organizer: org?.address ? { email: org.address.toLowerCase(), name: (org.name ?? "").slice(0, 100) } : null,
+      uid: (e.iCalUId ?? e.id).slice(0, 400),
+      eventId: e.id,
+    };
+  } else {
+    if (!imap) return false;
+    const cal = findCalendar(await imap.fetchRaw(Number(m.id)));
+    const p = cal ? parseIcs(cal) : null;
+    if (!p) return false;
+    method = p.method || "REQUEST";
+    if (method !== "REQUEST" && method !== "CANCEL") return false; // a REPLY or a published calendar: not an invite
+    inv = { title: p.title, start: p.start, end: p.end, allDay: p.allDay, day: p.day, location: p.location, organizer: p.organizer, uid: p.uid, ics: { sequence: p.sequence, lines: p.lines, uid: p.uid, title: p.title, start: p.start, organizer: p.organizer }, ...(p.unknownZone ? { unknownZone: p.unknownZone } : {}) };
+  }
+  const list = (st.invites ??= []);
+  if (method === "CANCEL") {
+    for (const x of list) if (x.uid === inv.uid && x.account === a.id && x.status === "open") x.status = "cancelled";
+    return true;
+  }
+  // an update to an invite still open replaces it (the time may have moved)
+  const i = list.findIndex((x) => x.uid === inv!.uid && x.account === a.id && x.status === "open");
+  if (i >= 0) list.splice(i, 1);
+  const past = inv.start != null && inv.start < Date.now();
+  list.unshift({ id: `v-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, messageId: m.messageId, from: m.from, subject: m.subject.slice(0, 200), ...inv, status: "open", ...(backlog || past ? { toldAt: 0 } : {}) });
+  return true;
+}
+
+/** Open invites for meetings that haven't ended (or whose time is unknown). */
+const liveInvites = (st: State) => (st.invites ?? []).filter((x) => x.status === "open" && (x.start == null || (x.end ?? x.start) > Date.now() - 3600_000));
+
+/** The LevelUp event for an invite. */
+function inviteEventCapture(x: MailInvite): Capture | null {
+  if (x.start == null && !x.day) return null;
+  const ref = `mail:inv:${hash16(`${x.uid}|${x.start ?? x.day}`)}`;
+  const notes = [`Invited by ${x.organizer ? `${x.organizer.name || x.organizer.email} <${x.organizer.email}>` : who(x.from)}.`, "Added by Daedalus from the invite email."].join(" ");
+  if (x.allDay) return { kind: "event", ref, title: x.title, date: x.day ?? localParts(x.start!).date, allDay: true, ...(x.location ? { location: x.location } : {}), notes };
+  const s0 = localParts(x.start!), e0 = x.end != null ? localParts(x.end) : null;
+  return { kind: "event", ref, title: x.title, date: s0.date, start: s0.time, ...(e0 && e0.date === s0.date ? { end: e0.time } : {}), ...(x.location ? { location: x.location } : {}), notes };
+}
+type Capture = import("./levelup").Capture;
+
+/**
+ * The owner's answer to an invite: accept / decline (sent to the organizer: in the mailbox's own calendar when it
+ * may, else by an iTIP email), dismiss, or "levelup" (only put it on LevelUp's calendar). An accepted invite also
+ * goes on LevelUp's calendar unless levelup is false. Only ever from the owner's tap (or their yes to a card).
+ */
+export async function answerInvite(id: string, answer: "accept" | "decline" | "dismiss" | "levelup", levelup = true): Promise<string> {
+  const st = await readState();
+  const x = (st.invites ?? []).find((y) => y.id === id);
+  if (!x) throw Object.assign(new Error("That invite is no longer listed."), { status: 404 });
+  if (answer === "dismiss") {
+    x.status = "dismissed";
+    await saveState(st);
+    return "Dismissed. Nothing was sent.";
+  }
+  const parts: string[] = [];
+  if (answer === "accept" || answer === "decline") {
+    if (x.status === "cancelled") throw Object.assign(new Error("The organizer cancelled this meeting."), { status: 409 });
+    const a = (await readAccounts()).find((y) => y.id === x.account);
+    if (!a) throw new Error("That mailbox was removed.");
+    try {
+      x.how = await sendAnswer(a, x, answer);
+      x.status = answer === "accept" ? "accepted" : "declined";
+      x.answeredAt = Date.now();
+      x.error = undefined;
+      parts.push(`${answer === "accept" ? "Accepted" : "Declined"} (${x.how}).`);
+    } catch (e) {
+      x.error = (e as Error).message.slice(0, 300);
+      await saveState(st);
+      throw e;
+    }
+  }
+  if ((answer === "accept" && levelup) || answer === "levelup") {
+    const c = inviteEventCapture(x);
+    if (!c) parts.push("It names no time, so it wasn't put on LevelUp's calendar.");
+    else
+      try {
+        const { levelupCapture } = await import("./levelup");
+        const r = await levelupCapture(c);
+        x.levelup = r.id ?? "yes";
+        parts.push(r.onCalendar ? "It was already on your LevelUp calendar." : r.existed ? "It was already added to LevelUp." : "Added to your LevelUp calendar.");
+      } catch (e) {
+        parts.push(`Not added to LevelUp: ${(e as Error).message}`);
+      }
+    if (answer === "levelup" && x.status === "open") x.status = "dismissed";
+  }
+  await saveState(st);
+  return parts.join(" ");
+}
+
+async function sendAnswer(a: MailAccount, x: MailInvite, answer: "accept" | "decline"): Promise<string> {
+  if (a.provider === "microsoft" && a.scopes === 2 && x.eventId) {
+    await answerEvent(await graphToken(a), x.eventId, answer);
+    return "in that mailbox's calendar; the organizer is told";
+  }
+  if (!x.organizer) throw Object.assign(new Error("This invite names no organizer to answer. Answer it in the mailbox."), { status: 409 });
+  const inv: Invite = { method: "REQUEST", uid: x.uid, title: x.title, start: x.start, end: x.end, allDay: x.allDay, day: x.day, location: x.location, organizer: x.organizer, sequence: x.ics?.sequence ?? 0, lines: x.ics?.lines ?? {}, description: "" };
+  const ics = replyIcs(inv, { email: a.address }, answer === "accept" ? "ACCEPTED" : "DECLINED");
+  const subject = `${answer === "accept" ? "Accepted" : "Declined"}: ${x.title}`.slice(0, 250);
+  const text = `${a.address} has ${answer === "accept" ? "accepted" : "declined"} this invitation.`;
+  if (a.provider === "microsoft") {
+    await sendGraphMime(await graphToken(a), buildMime({ from: a.address, to: x.organizer.email, subject, text, calendar: { method: "REPLY", text: ics } }));
+    return "by email to the organizer; reconnect this mailbox to have its own calendar marked too";
+  }
+  const srv = IMAP_SERVERS[a.provider];
+  await smtpSend({ host: srv.smtp, port: srv.smtpPort, user: a.address, pass: a.secret ?? "", from: a.address, to: x.organizer.email, subject, text, calendar: { method: "REPLY", text: ics } });
+  return "by email to the organizer";
+}
+
+/** Tells the owner about new invites once (phone + Telegram), held through quiet hours, like important mail. */
+async function tellInvites(st: State, s: MailSettings, accounts: MailAccount[]): Promise<boolean> {
+  const fresh = (st.invites ?? []).filter((x) => x.status === "open" && x.toldAt === undefined);
+  if (!fresh.length) return false;
+  const stale = fresh.filter((x) => Date.now() - x.at > 86_400_000 || (x.start != null && x.start < Date.now()));
+  for (const x of stale) x.toldAt = 0;
+  const tell = fresh.filter((x) => !stale.includes(x));
+  if (!tell.length) return true;
+  if (!s.alerts) {
+    for (const x of tell) x.toldAt = 0;
+    return true;
+  }
+  const { readTalosSettings, inQuiet } = await import("./talosNotify");
+  const t = await readTalosSettings().catch(() => null);
+  if (t && inQuiet(new Date(), t.quietFrom, t.quietTo)) return stale.length > 0;
+  const name = (id: string) => accounts.find((a) => a.id === id)?.label ?? "";
+  const line = (x: MailInvite) => `${x.title.slice(0, 90)}: ${whenText(x)}, from ${x.organizer?.name || who(x.from)}`;
+  const title = tell.length === 1 ? `Meeting invite${name(tell[0].account) ? ` · ${name(tell[0].account)}` : ""}` : `${tell.length} meeting invites`;
+  await import("./push").then((m) => m.sendPush({ title, body: line(tell[0]).slice(0, 280) + (tell.length > 1 ? ` (and ${tell.length - 1} more)` : ""), tag: "mail-invite", url: "/mail" })).catch(() => {});
+  await import("./telegram").then((m) => m.sendTelegram([`📅 ${title}`, ...tell.slice(0, 8).map((x) => `- ${line(x)}`), "Accept or decline on the Board or in Email (Daedalus); Accept also puts it on your LevelUp calendar."].join("\n"))).catch(() => {});
+  for (const x of tell) x.toldAt = Date.now();
+  return true;
+}
+
+// ─── LevelUp (2026-12-20) ───
+
+/** One email item as a LevelUp task (or, for an invite, a calendar event without answering it). */
+export async function sendToLevelup(what: "important" | "followup" | "invite", id: string): Promise<string> {
+  if (what === "invite") return answerInvite(id, "levelup");
+  const st = await readState();
+  const accounts = await readAccounts();
+  const label = (aid: string) => accounts.find((a) => a.id === aid)?.label ?? "your mail";
+  const { levelupCapture } = await import("./levelup");
+  const { dayOf } = await import("./mailRules");
+  if (what === "important") {
+    const x = (st.important ?? []).find((y) => y.id === id);
+    if (!x) throw Object.assign(new Error("That email is no longer listed."), { status: 404 });
+    const r = await levelupCapture({ kind: "task", ref: `mail:imp:${x.id}`, title: `${who(x.from)}: ${x.subject || "(no subject)"}`.slice(0, 300), notes: [x.why, "", `From ${x.from} (${label(x.account)}), flagged important by Daedalus.`].join("\n").trim(), tags: ["email"], priority: "High" });
+    x.levelup = r.id ?? "yes";
+    await saveState(st);
+    return r.existed ? "It was already in LevelUp." : "Added to LevelUp as a task.";
+  }
+  const f = st.followups.find((y) => y.id === id);
+  if (!f) throw Object.assign(new Error("That is no longer listed."), { status: 404 });
+  const due = dayOf(f.by, f.at) ?? undefined;
+  const c: Capture =
+    f.kind === "due"
+      ? paymentTask(f, label(f.account))
+      : { kind: "task", ref: `mail:fu:${f.id}`, title: (f.kind === "asked" ? `Reply to ${f.text}` : `Check: ${f.text}`).slice(0, 300), notes: `From the email "${f.subject.slice(0, 200)}" (${label(f.account)}), found by Daedalus.`, ...(due ? { due } : {}), tags: ["email"], priority: f.kind === "asked" ? "High" : "Medium" };
+  const r = await levelupCapture(c);
+  f.levelup = r.id ?? "yes";
+  f.levelupError = undefined;
+  await saveState(st);
+  return r.existed ? "It was already in LevelUp." : `Added to LevelUp as a task${c.kind === "task" && c.due ? ` due ${c.due}` : ""}.`;
+}
+
+/**
+ * Payments in the mail, to LevelUp (each pass; the owner's setting, on by default): a payment that is due gets a
+ * reminder task (once, due that day, reminded the morning before; not for one already past), and the list of what is
+ * due or was paid goes to Money → "From your email" when it changed (at most every 10 minutes). Nothing is changed
+ * in Money itself: the owner taps Mark paid or Add as bill there.
+ */
+async function syncLevelupMoney(st: State, s: MailSettings, accounts: MailAccount[]): Promise<boolean> {
+  if (!s.money.levelup) return false;
+  const lu = await import("./levelup");
+  if (!(await lu.levelupConnected())) return false;
+  const label = (id: string) => accounts.find((a) => a.id === id)?.label ?? "";
+  const today = localParts(Date.now()).date;
+  let changed = false;
+  const todo = st.followups.filter((f) => f.kind === "due" && f.status === "open" && !f.levelup && !f.stranger && (f.levelupTries ?? 0) < 5 && Date.now() - f.at < 45 * 86_400_000);
+  for (const f of todo.slice(0, 10)) {
+    const t = paymentTask(f, label(f.account));
+    if (t.due && t.due < today) continue; // already past: listed on Money, no reminder
+    try {
+      const r = await lu.levelupCapture(t);
+      f.levelup = r.id ?? "yes";
+      f.levelupError = undefined;
+    } catch (e) {
+      f.levelupTries = (f.levelupTries ?? 0) + 1;
+      f.levelupError = (e as Error).message.slice(0, 200);
+    }
+    changed = true;
+  }
+  const rows: MoneyRow[] = [
+    ...st.followups.filter((f) => f.kind === "due" && f.status !== "dismissed" && !f.stranger && Date.now() - f.at < 120 * 86_400_000).map((f) => dueRow(f, label(f.account))),
+    ...(st.payments ?? []).filter((p) => Date.now() - p.at < 90 * 86_400_000).map((p) => paidRow(p, label(p.account))),
+  ].slice(0, 300);
+  const hash = hash16(JSON.stringify(rows));
+  const last = st.moneySent;
+  if (hash !== last?.hash && Date.now() - (last?.at ?? 0) > 10 * 60_000) {
+    try {
+      await lu.levelupMoney(rows);
+      st.moneySent = { hash, at: Date.now() };
+    } catch (e) {
+      st.moneySent = { hash: last?.hash ?? "", at: Date.now(), error: (e as Error).message.slice(0, 200) };
+    }
+    changed = true;
+  }
+  return changed;
+}
+
 // ─── the daily report ───
 
 export function reportText(st: Pick<State, "activity" | "pending" | "followups" | "important">, accounts: { id: string; label: string }[], since: number): string {
@@ -749,7 +1123,11 @@ export async function mailTick(): Promise<void> {
   const paused = await import("./fleetPause").then((m) => m.isPaused()).catch(() => false);
   if (!paused) await runMail().catch((e: Error) => console.error(`[mission-control] mail: ${e.message}`));
   const st = await readState();
-  if (await tellImportant(st, s, await readAccounts()).catch(() => false)) await saveState(st);
+  const accs = await readAccounts();
+  const told = await tellImportant(st, s, accs).catch(() => false);
+  const toldInv = await tellInvites(st, s, accs).catch(() => false);
+  const money = paused ? false : await syncLevelupMoney(st, s, accs).catch((e: Error) => (console.error(`[mission-control] mail → LevelUp: ${e.message}`), false));
+  if (told || toldInv || money) await saveState(st);
   // the daily report, once, after the hour
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), s.reportHour).getTime();
@@ -785,6 +1163,9 @@ export async function mailView() {
     pending: st.pending.slice(0, 200),
     followups: st.followups.filter((f) => f.status === "open").slice(0, 200),
     important: (st.important ?? []).filter((x) => x.status === "open").slice(0, 100),
+    invites: liveInvites(st).slice(0, 50).map((x) => ({ id: x.id, at: x.at, account: x.account, from: x.from, subject: x.subject, title: x.title, start: x.start, end: x.end, allDay: x.allDay, day: x.day, location: x.location, organizer: x.organizer, when: whenText(x), status: x.status, levelup: x.levelup, error: x.error, unknownZone: x.unknownZone, inCalendar: !!x.eventId })),
+    answeredInvites: (st.invites ?? []).filter((x) => x.status === "accepted" || x.status === "declined").slice(0, 10).map((x) => ({ id: x.id, title: x.title, when: whenText(x), status: x.status, how: x.how, levelup: x.levelup })),
+    levelup: { connected: await import("./levelup").then((m) => m.levelupConnected()).catch(() => false), moneySent: st.moneySent ?? null },
     cleanout: await cleanoutView(),
     activity: st.activity.slice(0, 300).map((x) => ({ ...x, canPutBack: canPutBack(x) })),
     reports: st.reports.slice(0, 7),

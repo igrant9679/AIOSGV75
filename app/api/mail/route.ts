@@ -1,6 +1,6 @@
 import { actorOf } from "@/lib/people";
 import { homeError } from "@/lib/agentHome";
-import { addAppPasswordAccount, cleanoutApply, cleanoutPutBack, cleanoutScan, decidePending, setImportant, putBack, trustAccount, finishMicrosoft, mailHome, mailView, removeAccount, runMail, saveSettings, setAccountEnabled, setFollowUp, startMicrosoft } from "@/lib/mailAgent";
+import { addAppPasswordAccount, answerInvite, removeRule, saveRule, sendToLevelup, cleanoutApply, cleanoutPutBack, cleanoutScan, decidePending, setImportant, putBack, trustAccount, finishMicrosoft, mailHome, mailView, removeAccount, runMail, saveSettings, setAccountEnabled, setFollowUp, startMicrosoft } from "@/lib/mailAgent";
 
 export const dynamic = "force-dynamic";
 
@@ -14,8 +14,17 @@ const said = (e: unknown, home: { label: string } | null) => homeError(e, home ?
  *        through the web front; another machine passes it to the home over the LAN only)
  * POST { action: "ms-start", label } → { userCode, url } · { action: "ms-poll" } → { done, account? }
  * POST { action: "settings", clientId?, policy?: { file, trashJunk, unsubscribe: "auto"|"ask"|"off", minSure }, folders?,
- *        protectedSenders?, reportHour?, everyMinutes?, enabled? }
- * POST { action: "decide", id, yes } · { action: "followup", id, status: "done"|"dismissed"|"open" }
+ *        protectedSenders?, reportHour?, everyMinutes?, enabled?, vips?, alerts?, money?: { levelup } }
+ * POST { action: "decide", id, yes, remember?: "always"|"never" }   a waiting email: yes does it; remember "always" also
+ *        saves a rule so that sender's mail is handled that way from now on without asking, "never" leaves it and never
+ *        asks about that sender again
+ * POST { action: "rule-add", sender: address|"@domain", rule: "file"|"trash"|"leave", folder? } · { action: "rule-remove", sender }
+ * POST { action: "invite", id, answer: "accept"|"decline"|"dismiss"|"levelup", levelup? }   a meeting invite: accept or
+ *        decline sends the answer to the organizer (the owner's tap only); accept also puts it on the LevelUp calendar
+ *        unless levelup is false; "levelup" only adds it to LevelUp's calendar
+ * POST { action: "to-levelup", what: "important"|"followup"|"invite", id }   one email item as a LevelUp task (an
+ *        invite as a calendar event)
+ * · { action: "followup", id, status: "done"|"dismissed"|"open" }
  * POST { action: "put-back", id, keepSender? } a filed / trashed message back to the inbox, never moved again (rule 151)
  * POST { action: "trust", id }   end a new mailbox's trial: it acts by the policy from now on (rule 151)
  * POST { action: "important", id, status: "done"|"dismissed"|"open" }   an important email the agent told you about
@@ -69,11 +78,28 @@ export async function POST(req: Request) {
         return Response.json(await finishMicrosoft());
       case "settings": {
         const patch: Record<string, unknown> = {};
-        for (const k of ["clientId", "policy", "folders", "protectedSenders", "reportHour", "everyMinutes", "enabled", "vips", "alerts"]) if (k in b) patch[k] = b[k];
+        for (const k of ["clientId", "policy", "folders", "protectedSenders", "reportHour", "everyMinutes", "enabled", "vips", "alerts", "money"]) if (k in b) patch[k] = b[k];
         return Response.json({ settings: await saveSettings(patch) });
       }
       case "decide":
-        return Response.json({ said: await decidePending(String(b.id ?? ""), b.yes === true) });
+        return Response.json({ said: await decidePending(String(b.id ?? ""), b.yes === true, b.remember === "always" || b.remember === "never" ? b.remember : undefined) });
+      case "rule-add": {
+        const rule = b.rule === "file" || b.rule === "trash" || b.rule === "leave" ? b.rule : null;
+        if (!rule) return Response.json({ error: "rule is file, trash or leave." }, { status: 400 });
+        return Response.json({ rules: await saveRule({ sender: String(b.sender ?? ""), action: rule, ...(typeof b.folder === "string" && b.folder ? { folder: b.folder } : {}), at: Date.now() }) });
+      }
+      case "rule-remove":
+        return Response.json({ rules: await removeRule(String(b.sender ?? "")) });
+      case "invite": {
+        const answer = b.answer === "accept" || b.answer === "decline" || b.answer === "dismiss" || b.answer === "levelup" ? b.answer : null;
+        if (!answer) return Response.json({ error: "answer is accept, decline, dismiss or levelup." }, { status: 400 });
+        return Response.json({ said: await answerInvite(String(b.id ?? ""), answer, b.levelup !== false) });
+      }
+      case "to-levelup": {
+        const what = b.what === "important" || b.what === "followup" || b.what === "invite" ? b.what : null;
+        if (!what) return Response.json({ error: "what is important, followup or invite." }, { status: 400 });
+        return Response.json({ said: await sendToLevelup(what, String(b.id ?? "")) });
+      }
       case "put-back":
         return Response.json({ said: await putBack(String(b.id ?? ""), b.keepSender === true) });
       case "trust":

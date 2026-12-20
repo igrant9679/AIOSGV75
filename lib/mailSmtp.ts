@@ -6,7 +6,7 @@ import { buildMime, dotStuff, type MailFile } from "./mimeRules";
  * Rule 141: sending from a Gmail or Apple account with its app password (SMTP: implicit TLS on 465, or STARTTLS on
  * 587; certificates checked; AUTH PLAIN). Plain text, or text + HTML with files attached (lib/mimeRules.ts, rule 190). No package, for the same reason as lib/mailImap.ts.
  */
-export async function smtpSend(o: { host: string; port: number; user: string; pass: string; from: string; to: string; subject: string; text: string; html?: string; files?: MailFile[] }): Promise<void> {
+export async function smtpSend(o: { host: string; port: number; user: string; pass: string; from: string; to: string; subject: string; text: string; html?: string; files?: MailFile[]; calendar?: { method: string; text: string } }): Promise<void> {
   let sock: net.Socket | tls.TLSSocket = o.port === 465 ? tls.connect({ host: o.host, port: o.port, servername: o.host }) : net.connect({ host: o.host, port: o.port });
   let buf = "";
   let wait: ((line: string) => void) | null = null;
@@ -65,7 +65,7 @@ export async function smtpSend(o: { host: string; port: number; user: string; pa
     // several recipients: "a@x.com, b@y.com"
     for (const to of o.to.split(",").map((x) => x.trim()).filter(Boolean)) await send(`RCPT TO:<${to}>`, /^25[01]/, `The recipient ${to} was refused`);
     await send("DATA", /^354/, "DATA");
-    const msg = dotStuff(buildMime({ from: o.from, to: o.to, subject: o.subject, text: o.text, html: o.html, files: o.files }));
+    const msg = dotStuff(buildMime({ from: o.from, to: o.to, subject: o.subject, text: o.text, html: o.html, files: o.files, calendar: o.calendar }));
     await send(`${msg}\r\n.`, /^250/, "The message was refused");
     sock.write("QUIT\r\n");
   } finally {
