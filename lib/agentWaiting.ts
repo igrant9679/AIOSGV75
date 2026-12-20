@@ -70,6 +70,11 @@ export async function gatherAgentFacts(): Promise<AgentFacts> {
       f.teams = (await import("./teamsUpdates")).teamsBoardFacts();
     } catch {}
   }
+  if (moduleOn("incidents")) {
+    try {
+      f.incidents = await (await import("./incidents")).incidentBoard();
+    } catch {}
+  }
   if (moduleOn("community")) {
     try {
       f.community = await (await import("./community")).communityBoard();

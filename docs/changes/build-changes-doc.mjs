@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "20 December 2026",
-  version: "5.13",
+  version: "5.14",
 };
 
 const SUMMARY = [
@@ -47,6 +47,19 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Incidents: an app's failure followed from the alert to the note to the people it hit (20 Dec)",
+    intro: "You forwarded an app's \"is failing for people using …\" email into a Claude session by hand, with that session's note to the customer, and asked for the whole thing to be driven from Daedalus across the fleet.",
+    items: [
+      { name: "One incident per failure", date: "20 Dec", what: "A new page, **Incidents** (in the menu, or /incidents). Alerts come from your mail (an app's own failure notices and monitoring services; the email agent takes them before filing anything), from site health's serious findings and from GitHub issues labelled as bugs. Repeats of the same failure join one incident and count up, with everyone it hit listed. A paste box takes one by hand." },
+      { name: "Project map", date: "20 Dec", what: "Each app's network, GitHub repository, alert senders, words and sites. The first alert from an app that isn't on the map asks **which project?** and suggests repositories; your tap also teaches the alert's sender, so the next one starts by itself." },
+      { name: "The fix, by itself", date: "20 Dec", what: "**Investigate & fix** (or the alert itself, for an app set to start by itself and an alert from its own senders) starts Autopilot on its own branch on the machine that has the repository. The alert is passed as data, so its text can't instruct the fix. The run ends with the cause and the fix and the Tester checks it. At most 6 start by themselves a day, none while the fleet is paused. It also shows in Work." },
+      { name: "Shipping and watching", date: "20 Dec", what: "**Ship it (pull request)** opens the pull request with one tap; nothing merges by itself. When it is merged the incident is live and watched for a week; the same failure again reopens it as *came back*." },
+      { name: "The note to the people it hit", date: "20 Dec", what: "Once live, Daedalus drafts a short note to the people the failure hit, signed the way you set in Settings. Edit it, **Put in my Drafts** (your own Outlook or IMAP mailbox), **Send** from your own mailbox, or **I sent it myself**. Nothing is sent without your tap." },
+      { name: "Another network's apps", date: "20 Dec", what: "An app that belongs to another network (CommunityForce's apps belong to CommunityForce's Daedalus) is never fixed from here: its card has **Hand it to …**, which opens that network's Incidents page through the web front with the alert filled in. The alert travels in the link itself and never reaches the web front's server." },
+      { name: "Everywhere you look", date: "20 Dec", what: "Incidents waiting on you are on the Board, in the Inbox, on your phone and Telegram (held through quiet hours), in the morning brief, and the Hub and Telegram answer \"any open incidents?\"." },
+    ],
+  },
   {
     title: "Email: remembered choices, meeting invites and payments in LevelUp (20 Dec)",
     intro: "You asked for three things on the email agent's suggestions (a choice that is remembered, a list of those rules, and Add to LevelUp), to be told about meeting invites and accept them into your LevelUp calendar, and for payments coming up and receipts (LLMs, hosting, subscriptions) to show on LevelUp's Money page with a reminder.",
@@ -689,7 +702,11 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "LevelUp: say push for build -346", status: "to do", why: "Payments, reminders and invites reach LevelUp through its new version, which is committed but not live: LevelUp only goes live on your word.", how: "Tell the session \"push LevelUp\"." },
+  { item: "Incidents: release, then Update all on both networks", status: "to do", why: "Incidents is built on the branch and tested, not released. CommunityForce's apps are handled on CommunityForce's own Daedalus, so that network needs the update too.", how: "Say \"push the release now\", then Fleet → Versions → Update all here, and Update all on CommunityForce from its own Versions page." },
+  { item: "Incidents: put each app on the project map", status: "to do", why: "An alert from an app that isn't on the map waits for you to say which project it is.", how: "Incidents → Project map → + Add an app (on the network the app belongs to): its repository, the address its alerts come from, and whether a fix may start by itself. Or wait for the first alert and tap the project it suggests." },
+  { item: "Incidents: your signature for customer notes", status: "to do", why: "The drafted note to customers ends with the line you set.", how: "Incidents → Settings → The line a note to customers ends with." },
+  { item: "Incidents: the mailbox the alerts arrive in", status: "to do", why: "Alerts are read by the email agent, so the mailbox they arrive in must be connected on that network's Daedalus.", how: "Email → Mailboxes & settings → add it (Microsoft sign-in, or an app password for Gmail)." },
+  { item: "LevelUp: say push for build -346", status: "done", why: "Pushed 20 Dec at your word; build -346 is live on levelupnow.tools.", how: "Nothing." },
   { item: "Microsoft mailboxes: allow calendars, then sign in again", status: "to do", why: "To answer an invite in Outlook's own calendar, the Entra app needs one more permission and each Microsoft mailbox a new sign-in. Until then accepting still works: the answer goes to the organizer by email.", how: "entra.microsoft.com → App registrations → Daedalus Mail → API permissions → Add → Microsoft Graph → Delegated → Calendars.ReadWrite → Add. Then Email → Mailboxes & settings → + Microsoft, sign in to each mailbox again." },
   { item: "Teams updates: the test post, then switch the streams on", status: "to do", why: "Nothing is posted without your Yes, so the first post is yours to approve.", how: "After the next release: open Chrome with Claude in Chrome on Legion7, signed in to Teams. On Teams updates press Draft now on the test stream, read it, press Yes. Once it is in your notes-to-self chat, switch on MissionForge and MissionCommand, and fill in their never-mention names." },
   { item: "Teams updates: let the Microsoft 365 connector send (optional)", status: "optional", why: "Posting through the connector needs the Teams permission ChatMessage.Send, which an administrator of the Microsoft 365 organisation must grant to the connector. Until then posts go through Chrome.", how: "Ask your Microsoft 365 administrator to grant the Claude connector ChatMessage.Send. Nothing in Daedalus needs changing: it tries the connector first." },
@@ -753,6 +770,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "20 Dec 2026", change: "5.14: Incidents: an app's failure alert becomes one incident, fixed by Autopilot on a branch, shipped as a pull request on your tap, watched, and a note to the people it hit drafted for you." },
   { date: "19 Dec 2026", change: "5.13: Project reports are emailed to you: one email a day with a summary of each and every Word file attached." },
   { date: "18 Dec 2026", change: "5.11: Background work per machine: Full, Gentle (night window or a quiet processor), or Light." },
   { date: "19 Dec 2026", change: "5.12: OneDrive alerts on Telegram only after 30 minutes, with the real time; a damaged job list is set aside instead of refusing every job." },

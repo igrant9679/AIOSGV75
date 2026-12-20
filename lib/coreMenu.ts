@@ -18,6 +18,7 @@ export const CORE_PAGES: string[] = [
   "/agents", // the standing agents, as cards
   "/mail", // the email agent's page: back in the menu at the owner's word (2026-12-19)
   "/feedback", // Community: the MeYouSocial queue, forums and the AI team account (2026-12-19)
+  "/incidents", // rule 191: an app's failures followed from the alert to the fix and the note (2026-12-20)
   "/fleet", // machines, health, versions and updates
   "/environments", // Networks: the other fleets managed from here
   "/reports", // reports

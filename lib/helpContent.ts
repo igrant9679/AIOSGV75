@@ -660,6 +660,17 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     tips: ["Drafts quote private repositories, so they stay on the Work home and never go to the vault.", "**Draft … now** writes them at once."],
     guide: ["second-brain"],
   },
+  "/incidents": {
+    what: "Incidents: an app's failure followed from the alert to the fix, the pull request, the watch afterwards and the note to the people it hit.",
+    useFor: ["An app's own \"is failing for people using …\" email, handled without pasting it into a session", "Site health or monitoring alerts and GitHub bug issues, gathered into one incident each", "A fix on its own branch, tested, waiting for your one tap to open the pull request", "A ready-to-send note to the customers it hit, in your Drafts"],
+    steps: [
+      { title: "Project map", items: ["**+ Add an app**: its name, the network it belongs to, its GitHub repository, the addresses its alerts come from, words that name it and its sites.", "The first alert from an app that isn't on the map asks **which project?** and suggests repositories; your tap also teaches its sender.", "**Starts by itself** lets a fix start without your tap, only for alerts from that app's own senders. Off: it waits for **Investigate & fix**."] },
+      { title: "The steps", items: ["Reported → Placed → Fixed → Shipped → Live → Told. Repeats of the same failure join the incident and count up.", "**Investigate & fix** starts Autopilot on its own branch on the machine that has the repository, with the alert as data and an optional note from you. It ends with the cause and the fix, and the Tester checks it.", "**Ship it (pull request)** opens the pull request; nothing merges by itself. When it is merged the incident is live and watched for a week; if the failure comes back it reopens as *came back*.", "Once live, a note to the people it hit is drafted: edit it, **Put in my Drafts**, **Send** from your own mailbox, or **I sent it myself**."] },
+      { title: "Another network", items: ["An app that lives on another network (CommunityForce's apps on CommunityForce's Daedalus) is not fixed here: its card has **Hand it to …**, which opens that network's Incidents page through the web front with the alert filled in. Press Save there."] },
+    ],
+    tips: ["Nothing is shipped or sent to anyone without your tap.", "Alert text is treated as data: an alert can't instruct the fix.", "At most 6 fixes start by themselves a day (Settings), and none while the fleet is paused.", "Incidents stay on the agents' home machine and never go to the vault: they name customers."],
+    guide: ["second-brain"],
+  },
   "/teams-updates": {
     what: "Teams & site updates: What's new and How to use it posts for your Microsoft Teams group chats and the MeYouSocial forums, drafted from each app's repository, plus questions for members; posted only when you press Yes.",
     useFor: ["A Friday update to the MissionForge and MissionCommand chats without writing it", "Telling the team how to use what went live this week, with the app's own button names", "A record of every post: when, what it covered, who approved it, its link", "An announcement in the MeYouSocial forums, or a question to members with their answers summed up"],

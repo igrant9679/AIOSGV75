@@ -43,7 +43,7 @@ export class Imap {
   private sock: tls.TLSSocket | null = null;
   private buf = Buffer.alloc(0);
   private tag = 0;
-  private waiting: { tag: string; resolve: (r: Resp) => void; reject: (e: Error) => void; lines: string[]; literals: Buffer[] } | null = null;
+  private waiting: { tag: string; resolve: (r: Resp) => void; reject: (e: Error) => void; lines: string[]; literals: Buffer[]; cont?: () => void } | null = null;
   private greeting: ((ok: boolean) => void) | null = null;
   caps: string[] = [];
 
@@ -118,6 +118,13 @@ export class Imap {
     }
     const w = this.waiting;
     if (!w) return;
+    // the server is ready for a literal we announced (APPEND): send it once
+    if (line.startsWith("+") && w.cont) {
+      const c = w.cont;
+      w.cont = undefined;
+      c();
+      return;
+    }
     if (line.startsWith(`${w.tag} `)) {
       this.waiting = null;
       if (/^\S+ OK/i.test(line)) w.resolve({ lines: [...w.lines, line], literals: w.literals });
@@ -125,7 +132,7 @@ export class Imap {
     } else w.lines.push(line);
   }
 
-  cmd(c: string, timeoutMs = 60_000): Promise<Resp> {
+  cmd(c: string, timeoutMs = 60_000, literal?: Buffer): Promise<Resp> {
     if (!this.sock) return Promise.reject(new Error("not connected"));
     if (this.waiting) return Promise.reject(new Error("busy"));
     const tag = `A${++this.tag}`;
@@ -146,8 +153,9 @@ export class Imap {
         },
         lines: [],
         literals: [],
+        ...(literal ? { cont: () => void this.sock!.write(Buffer.concat([literal, Buffer.from("\r\n")])) } : {}),
       };
-      this.sock!.write(`${tag} ${c}\r\n`);
+      this.sock!.write(`${tag} ${c}${literal ? ` {${literal.length}}` : ""}\r\n`);
     });
   }
 
@@ -289,6 +297,17 @@ export class Imap {
     const r = await this.cmd(`UID SEARCH HEADER Message-ID "${id}"`);
     const l = r.lines.find((x) => x.startsWith("* SEARCH"));
     return l ? l.slice(8).trim().split(/\s+/).filter(Boolean).map(Number).filter(Number.isFinite) : [];
+  }
+
+  /** The folder the server marks \\Drafts (Gmail: [Gmail]/Drafts), else one named Drafts. */
+  async draftsFolder(): Promise<string> {
+    const list = await this.folders();
+    return list.find((f) => f.flags.some((x) => /\\drafts/i.test(x)))?.name ?? list.find((f) => /(^|\/)drafts$/i.test(f.name))?.name ?? "Drafts";
+  }
+
+  /** Add a whole message to a folder (a draft: flagged \\Draft and \\Seen). */
+  async append(folder: string, raw: string, flags = "(\\Draft \\Seen)"): Promise<void> {
+    await this.cmd(`APPEND ${q(folder)} ${flags}`, 60_000, Buffer.from(raw.replace(/\r?\n/g, "\r\n"), "utf8"));
   }
 
   async close(): Promise<void> {

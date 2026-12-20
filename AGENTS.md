@@ -111,7 +111,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `toolsLibrary.ts` + `toolRules.ts` (/tools), `modules.ts` + `moduleList.ts` (/modules, /levelup); rules 49–53,
   `codeOps.ts` + `codeApi.ts` + `codeChecks.ts` + `sessionLimits.ts` (the Workbench: diff, files, git, undo points, checks,
   limits; rules 80-83), `people.ts` (assistants: names and roles; rule 84), `terminal.ts` (rule 85),
-  `inboxRules.ts` + `push.ts` + `pushCrypto.ts` (the Inbox, brief and phone notifications; rule 86), `qr.ts` (the Inbox's Add your phone code; rule 119),
+  `inboxRules.ts` + `push.ts` + `pushCrypto.ts` (the Inbox, brief and phone notifications; rule 86),
+  `incidents.ts` + `incidentRules.ts` (/incidents: an app's failure alert → Autopilot fix → pull request → note to the people it hit; rule 191), `qr.ts` (the Inbox's Add your phone code; rule 119),
   `talos.ts` + `fleetSnapshot.ts` + `talosNotify.ts` + `telegramFailover.ts` (Talos on Telegram controls
   the whole fleet: snapshot, ask, get, confirm cards for any change, notifications, digest, failover; rule 47),
   `team.ts` + `teamParse.ts` (Command -> Team: named teammates in their own sessions, @mentions and
@@ -3234,6 +3235,42 @@ pm: it works in Claude Code's
     up to 2.8 MB together (the rest named with where they are). `digestNow` (pure, tested) sends it after the report hour,
     once a day (data/project-reports-digest.json), when the schedule has nothing left to write today or at DIGEST_LATE_HOUR
     (18), retrying hourly after a failure. POST {action:"digest"} sends what's waiting now. "each" keeps per-report emails.
+191. **An app's failure is ONE incident followed to the end; fixing is automatic, anything shipped or sent is the owner's tap.**
+    The owner (2026-12-20) pasted an app's "is failing for people using …" email they had handed to a Claude session by
+    hand, plus that session's draft to the customer, and asked for the whole thing to be driven from Daedalus across the
+    fleet. lib/incidents.ts (agents' home only, module `incidents`, `agentRoute` /api/incidents, page /incidents; pure parts
+    lib/incidentRules.ts, scripts/test-incidents.mjs; data/incidents.json, local only: it holds customer names).
+    - IN: the email agent's pass (`takeMailAlert` in runMail, before classifying; a taken message is marked read and not
+      filed) takes an app's own failure notice (`looksLikeAlert`: "X is failing for people using App", "What went wrong:",
+      Sentry and other monitors' senders), site health's high-severity findings for a site on the map (`fromSite`), and
+      GitHub issues labelled as bugs from the GitHub report every 30 min (`fromGithub`). The paste box takes one by hand.
+      Repeats join one incident (`incidentKey`: app + normalized error); the same failure after it went live is the SAME
+      incident "came back ×N" within 30 days.
+    - THE MAP (Project map on the page): app → network ("here" or another network's id), repository, senders, words,
+      sites, `auto`. An app not on it asks "which project?" (unplaced, with suggestions from Work's repositories); an
+      app of ANOTHER network is "elsewhere": its card links to that network's /incidents through the web front
+      (`/_front/env/<id>?to=/incidents#report=<base64url>`: the front's `?to=` takes only a plain page path, and the
+      fragment never reaches a server), where the paste box is filled in from it (`readHandoff`). Network data never
+      mixes: each network runs its own. A tap on Investigate teaches the alert's sender (`learnableSender`: never a
+      webmail or monitor address), so the next alert from it starts by itself.
+    - FIX: Autopilot (rule 155, `autopilot-start` with `branch: true`) on the machine whose Claude may edit the
+      repository's folder (fleetPlaces, local first), its goal from `fixGoal`: the alert FENCED as data (<alert>), the
+      owner's note in <owner_note>, "find the cause, fix it, add a test, end with CAUSE: / FIX:". Starting by itself only
+      when the app is mapped with a repository, `auto` is on, the alert is from the app's own senders, the source isn't a
+      GitHub issue, the fleet isn't paused (rule 32) and fewer than `perDay` (6) started today; else it waits for the tap.
+      The incident is also a Work task (id incident-<id>, origin "incident"; made only when a fix starts) and the Tester
+      (rule 157) tests the run's list. No machine with the folder = said, nothing started.
+    - SHIP = a pull request the owner opens with one tap ("Ship it (pull request)") (`codeCall pr`, the PR text from `prText`); nothing merges or
+      pushes the main branch. `follow` watches pr-status every 5 min; MERGED → live, then `watchDays` (7) for the
+      failure coming back.
+    - TELL: once live (`wantsNote`) a note to the people it hit is DRAFTED (Claude, no tools, JSON out,
+      `cleanNote` refuses anything key-like; signed with the settings' signature) and shown on the card. Put in my
+      Drafts (`draftAsOwner`: Graph createDraft, or IMAP APPEND to the Drafts folder), Send (`sendAsOwner`), or "I sent
+      it myself". Nothing is sent to a customer without the owner's tap on that draft.
+    - Board / Inbox / brief: `incidentItems` (each state's own buttons; quiet hours hold the phone and Telegram);
+      Hub routes "incidents" to Fleet; Talos/JARVIS know the endpoint.
+    Not verified here: a real alert mailbox, IMAP APPEND / Graph drafts against a real account, a real Autopilot fix
+    (the dev test stopped at "No machine has … checked out", as it should).
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

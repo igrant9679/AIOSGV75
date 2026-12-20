@@ -44,6 +44,8 @@ export interface AgentFacts {
   pulse?: { id: string; client: string; at: number; subject: string; to?: string }[];
   /** rule 185: Teams and site updates waiting on the owner (lib/teamsUpdatesRules.ts flagsFrom + replyFlags) */
   teams?: { id: string; kind: "draft" | "stale" | "failed" | "replies"; title: string; detail?: string; at: number; runId: string }[];
+  /** rule 191: incidents waiting on the owner, already shaped by lib/incidentRules.ts */
+  incidents?: { id: string; kindLabel: string; title: string; detail?: string; at?: number; href: string; actions: AgentAction[] }[];
   /** rule 156: MeYouSocial items, already shaped by lib/communityRules.ts */
   community?: { id: string; kindLabel: string; title: string; detail?: string; at?: number; href: string; actions: AgentAction[] }[];
   /** rule 150: the calendar's coming events (cancelled ones left out), for the morning brief */
@@ -182,6 +184,8 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
     const id = `agent:teams:${t.id}`;
     push({ id, kindLabel: t.kind === "failed" ? "Update failed" : t.kind === "replies" ? "Members answered" : "Update", title: t.title, detail: t.detail, at: t.at, href: "/teams-updates", actions: [board(id)] });
   }
+  // rule 191: incidents (shaped by incidentRules: each state's own buttons)
+  for (const c of (f.incidents ?? []).slice(0, 25)) push(c);
   // rule 156: MeYouSocial (shaped by communityRules; its own Dismiss keeps them off until something new happens)
   for (const c of (f.community ?? []).slice(0, 25)) push(c);
   return out;
@@ -234,6 +238,12 @@ export function agentDay(f: AgentFacts, now = Date.now()): AgentDay {
       const checked = f.sites.filter((s) => s.at && now - s.at < 2 * DAY).length;
       lines.push(`🩺 ${checked === f.sites.length ? `${many(f.sites.length, "site", "sites")} checked, nothing serious` : `${checked} of ${f.sites.length} sites checked in the last two days, nothing serious`}`);
     }
+  }
+  // rule 191: incidents that wait on the owner (a fix to ship, a project to name, a note to send)
+  const inc = f.incidents ?? [];
+  if (inc.length) {
+    lines.push(`🚨 ${many(inc.length, "incident waits", "incidents wait")} on you: ${inc.slice(0, 3).map((i) => i.title.slice(0, 90)).join("; ")}${inc.length > 3 ? `; and ${inc.length - 3} more` : ""}`);
+    short.push(many(inc.length, "incident", "incidents"));
   }
   const asks: string[] = [];
   const imp = f.mail?.important?.length ?? 0;

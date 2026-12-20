@@ -49,6 +49,7 @@ const BRAIN_NAV: NavItem[] = [
   { href: "/agents", label: "Agents", sub: "Your standing agents", accent: "violet", icon: IconWing },
   { href: "/mail", label: "Email", sub: "Mailboxes · filed · report emails", accent: "cyan", icon: IconSend },
   { href: "/feedback", label: "Community", sub: "MeYouSocial queue · forums", accent: "violet", icon: IconBook },
+  { href: "/incidents", label: "Incidents", sub: "Alert → fix → ship → tell", accent: "rose", icon: IconPulse },
   { href: "/tools", label: "Tools", sub: "Skills as short forms", accent: "violet", icon: IconWrench },
   { href: "/levelup", label: "LevelUp", sub: "Hand-offs from your planner", accent: "violet", icon: IconTarget },
   { href: "/command", label: "Command", sub: "What needs you", accent: "cyan", icon: IconGrid },

@@ -58,6 +58,8 @@ const cases = [
   ["Any problems on lsi-media.com?", "fleet"],
   ["Any new bugs in the queue today?", "fleet"],
   ["What did the community agent triage?", "fleet"],
+  ["Any open incidents?", "fleet"],
+  ["which incidents are waiting on me", "fleet"],
   ["Queue up a build of the site", "chat"],
   ["What's on my calendar tomorrow?", "fleet"],
   ["When is my next meeting?", "fleet"],

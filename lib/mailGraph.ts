@@ -212,6 +212,21 @@ export async function sendGraphMail(token: string, m: { to: string; subject: str
   await g(token, "/me/sendMail", { method: "POST", body: JSON.stringify({ message: { subject: m.subject, body, toRecipients: m.to.split(",").map((x) => x.trim()).filter(Boolean).map((address) => ({ emailAddress: { address } })), ...(attachments.length ? { attachments } : {}) }, saveToSentItems: true }) });
 }
 
+// ─── incidents (rule 191) ───
+
+/** A message's whole text (Outlook gives the body as plain text when asked). */
+export async function messageText(token: string, id: string): Promise<string> {
+  const j = await g<{ body?: { content?: string } }>(token, `/me/messages/${encodeURIComponent(id)}?$select=body`, { headers: { Prefer: 'outlook.body-content-type="text"' } });
+  return (j.body?.content ?? "").slice(0, 40_000);
+}
+
+/** A new draft in the mailbox's own Drafts folder (nothing is sent); the recipient may be left for the owner. */
+export async function createDraft(token: string, m: { to?: string; subject: string; text: string }): Promise<string> {
+  const to = (m.to ?? "").split(",").map((x) => x.trim()).filter(Boolean).map((address) => ({ emailAddress: { address } }));
+  const j = await g<{ id: string }>(token, "/me/messages", { method: "POST", body: JSON.stringify({ subject: m.subject, body: { contentType: "Text", content: m.text }, ...(to.length ? { toRecipients: to } : {}) }) });
+  return j.id;
+}
+
 // ─── meeting invites (2026-12-20) ───
 
 export interface InviteEvent {

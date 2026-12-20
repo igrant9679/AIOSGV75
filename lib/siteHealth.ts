@@ -274,6 +274,8 @@ export async function checkSite(id: string): Promise<void> {
     });
     await setProgress(null);
     await notify(site, added);
+    // rule 191: a serious new problem on a site that belongs to an app on the project map is also an incident
+    await import("./incidents").then((m) => m.fromSite(site, added)).catch(() => {});
   } catch (e) {
     await change((x) => {
       x.results[id] = { ...(x.results[id] ?? { issues: [], pages: 0, links: 0, tookMs: 0 }), at: Date.now(), error: (e as Error).message.slice(0, 300) };

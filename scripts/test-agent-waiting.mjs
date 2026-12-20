@@ -146,3 +146,12 @@ t("2026-12-20: a meeting invite is an item with Accept (+ LevelUp) / Decline / D
   assert.deepEqual(off.actions.map((a) => a.label), ["Accept", "Decline", "Dismiss"]);
   assert.ok(R.agentDay({ mail: { pending: [], asked: [], invites: [inv, { ...inv, id: "v2" }] } }, NOW).lines.join(" ").includes("2 meeting invites to answer"));
 });
+t("rule 191: incidents pass through as shaped, and the brief counts them", () => {
+  const inc = { id: "agent:incident:i1:review", kindLabel: "Incident: fix ready", title: "App: Portal is failing", detail: "d", at: NOW, href: "/incidents?open=i1", actions: [{ label: "Ship it (pull request)", method: "POST", path: "/api/incidents", body: { action: "ship", id: "i1" } }] };
+  const items = R.agentItems({ incidents: [inc] }, NOW);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].kind, "agent");
+  assert.equal(items[0].actions[0].path, "/api/incidents");
+  const day = R.agentDay({ incidents: [inc] }, NOW);
+  assert.ok(day.lines.some((l) => l.startsWith("🚨 1 incident waits on you: App: Portal is failing")));
+});

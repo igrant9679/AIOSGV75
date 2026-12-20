@@ -3,7 +3,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { Imap, IMAP_SERVERS } from "./mailImap";
-import { GRAPH_SCOPES, answerEvent, folderId, inboxHeaders, inboxSince, inviteEvent, messagesFrom, sendGraphMime, sentRecipients, me as graphMe, moveTo, pollDeviceSignIn, refreshTokens, sendGraphMail, startDeviceSignIn, trash as graphTrash, type GraphMessage } from "./mailGraph";
+import { GRAPH_SCOPES, answerEvent, createDraft, messageText, folderId, inboxHeaders, inboxSince, inviteEvent, messagesFrom, sendGraphMime, sentRecipients, me as graphMe, moveTo, pollDeviceSignIn, refreshTokens, sendGraphMail, startDeviceSignIn, trash as graphTrash, type GraphMessage } from "./mailGraph";
 import { findCalendar, localParts, parseIcs, replyIcs, whenText, type Invite } from "./inviteRules";
 import { buildMime } from "./mimeRules";
 import { smtpSend } from "./mailSmtp";
@@ -465,6 +465,34 @@ async function sendFrom(a: MailAccount, m: OutMail): Promise<void> {
   return smtpSend({ host: srv.smtp, port: srv.smtpPort, user: a.address, pass: a.secret ?? "", from: a.address, to: m.to, subject: m.subject, text: m.text, html: m.html, files: m.files });
 }
 
+/** Rule 191: a message's whole text (an alert's facts are below the preview). */
+async function fullTextOf(a: MailAccount, imap: Imap | undefined, m: Msg): Promise<string> {
+  if (a.provider === "microsoft") return messageText(await graphToken(a), m.id);
+  if (!imap) return m.snippet;
+  const { mimeText } = await import("./incidentRules");
+  return mimeText(await imap.fetchRaw(Number(m.id), 200_000));
+}
+
+/**
+ * Rule 191: put a note in one of the owner's mailboxes' own Drafts folder; nothing is sent. Microsoft: a Graph draft;
+ * Gmail / iCloud: an IMAP APPEND to the folder the server marks \Drafts. The owner opens it there and sends it.
+ */
+export async function draftAsOwner(m: { account?: string; to?: string; subject: string; text: string }): Promise<{ account: string; label: string }> {
+  const list = (await readAccounts()).filter((a) => a.enabled && (a.secret || a.refresh));
+  const a = (m.account && list.find((x) => x.id === m.account || x.address === m.account)) || list[0];
+  if (!a) throw new Error("No mailbox is connected to the email agent yet: copy the note instead.");
+  if (a.provider === "microsoft") await createDraft(await graphToken(a), { to: m.to, subject: m.subject, text: m.text });
+  else {
+    const c = await imapFor(a);
+    try {
+      await c.append(await c.draftsFolder(), buildMime({ from: a.address, to: m.to ?? "", subject: m.subject, text: m.text }).replace(/^To: *\r?\n/m, ""));
+    } finally {
+      await c.close().catch(() => {});
+    }
+  }
+  return { account: a.id, label: a.label };
+}
+
 /** Send an email from one of the owner's accounts (the website watcher's drafts, the owner's own sends). */
 export async function sendAsOwner(m: Omit<OutMail, "to"> & { to?: string; toSelf?: boolean; account?: string }): Promise<{ from: string }> {
   const list = (await readAccounts()).filter((a) => a.enabled && (a.secret || a.refresh));
@@ -540,6 +568,20 @@ export async function runMail(o: { force?: boolean; backlogDays?: number; ledger
               seen.add(m.ref);
               st.seen.push(m.ref);
               out.invites++;
+            }
+          }
+          if (took.size) fresh = fresh.filter((m) => !took.has(m.ref));
+        }
+        // rule 191: an app's failure alert becomes an incident and stays in the inbox, never classified or moved
+        if (!o.ledgerOnly && !o.backlogDays) {
+          const took = new Set<string>();
+          const inc = await import("./incidents");
+          for (const m of fresh) {
+            const got = await inc.takeMailAlert({ account: a.id, ref: m.ref, from: m.from, subject: m.subject, snippet: m.snippet, date: m.date }, () => fullTextOf(a, conn!.imap, m)).catch(() => false);
+            if (got) {
+              took.add(m.ref);
+              seen.add(m.ref);
+              st.seen.push(m.ref);
             }
           }
           if (took.size) fresh = fresh.filter((m) => !took.has(m.ref));

@@ -692,7 +692,11 @@ const server = http.createServer(async (req, res) => {
         return res.end();
       }
       const want = ev[1] === HOME || envRegistry().has(ev[1]) ? ev[1] : HOME;
-      res.writeHead(302, { location: "/", "cache-control": "no-store", "set-cookie": cookieLine(req, "mcenv", want, 30 * 86400) });
+      // ?to=/incidents (rule 191's hand-off): a page of this app only, never another site. The #fragment the link
+      // carries is kept by the browser across this redirect and never reaches the front.
+      const to = url.searchParams.get("to") ?? "";
+      const page = /^\/[a-z0-9][a-z0-9/-]{0,60}$/.test(to) && !to.includes("//") ? to : "/";
+      res.writeHead(302, { location: page, "cache-control": "no-store", "set-cookie": cookieLine(req, "mcenv", want, 30 * 86400) });
       return res.end();
     }
     if (p.startsWith("/_front/")) return json(res, 404, { error: "not found" });

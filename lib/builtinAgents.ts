@@ -30,6 +30,7 @@ const DEFS = [
   { id: "meetings", module: "meetings", name: "Meeting prep", icon: "📅", href: "/meetings", role: "Briefs you before each meeting with someone else, from your email, past sessions and Work; drafts the follow-up after it for you to send.", runLabel: "Read calendars now" },
   { id: "spend", module: "spend", name: "Spend", icon: "💳", href: "/spend", role: "Keeps your subscriptions and monthly spending from the receipts in your mail; warns before renewals, price rises, bills due and unused subscriptions." },
   { id: "community", module: "community", name: "Community", icon: "💬", href: "/feedback", role: "Reads the MeYouSocial queue and forums every 10 minutes: triages new problems and bugs, watches the first-reply and decision clocks, and builds what a steward decided, with Autopilot.", runLabel: "Read now" },
+  { id: "incidents", module: "incidents", name: "Incidents", icon: "🚨", href: "/incidents", role: "Turns an app's failure alerts (your mail, site health, GitHub bug issues) into one incident each: Autopilot fixes it on its own branch on the machine with the project, you ship it as a pull request, it watches for the failure coming back, and drafts the note to the people it hit for you to send." },
   { id: "tester", module: "tester", name: "Tester", icon: "🧪", href: "/tester", role: "Checks what each Autopilot run said to test once it stops: reads the project and uses a browser of its own (with a saved test account), and sends failures back to the session to fix. It never changes code." },
   { id: "pulse", module: "clientpulse", name: "Client pulse", icon: "📰", href: "/pulse", role: "Drafts a weekly status update for each client from GitHub, Work and session notes, for you to edit and send.", runLabel: "Draft all now" },
   { id: "teams", module: "teamsupdates", name: "Teams & site updates", icon: "📣", href: "/teams-updates", role: "Drafts What's new and How to use it posts for your Teams group chats and the MeYouSocial forums from each app's repository, and questions for members from a line you give it; posts one only when you press Yes, brings members' replies back, and keeps a register of every run." },
@@ -103,6 +104,16 @@ async function statusOf(id: BuiltinId): Promise<{ status: string; setup?: string
         data: { site: v.settings.site, repos: v.settings.repos, lastError: v.lastError, queue: v.threads.slice(0, 60).map((t) => ({ id: t.id, type: t.type, product: t.product_name, title: t.title, status: t.status_label, raisedBy: t.raised_by, created: t.created_at, due: t.due_at, signals: t.signal_count, testing: t.testing, triage: t.triage ? { summary: t.triage.summary, kind: t.triage.kind, severity: t.triage.severity } : null, building: t.task })), forum: v.forum.slice(0, 40).map((p) => ({ forum: p.forum, title: p.title, author: p.author, at: p.at, triage: p.triage ? { summary: p.triage.summary, kind: p.triage.kind, toQueue: p.triage.toQueue } : null })), waiting: v.items.map((i) => ({ title: i.title, kind: i.kindLabel, detail: i.detail })) },
       };
     }
+    case "incidents": {
+      const v = await (await import("./incidents")).incidentsView();
+      const open = v.incidents.filter((i) => !["closed", "muted"].includes(i.state));
+      const fixing = open.filter((i) => i.state === "investigating").length;
+      return {
+        status: `${v.apps.length} app${v.apps.length === 1 ? "" : "s"} on the map · ${open.length} open${fixing ? ` · ${fixing} being fixed` : ""}`,
+        setup: v.apps.length ? undefined : "Nothing to do: the first alert asks which project it is. Or add an app (Open → Project map).",
+        data: { apps: v.apps.map((a) => ({ name: a.name, network: a.network === "here" ? "this network" : v.networks[a.network] ?? a.network, repo: a.repo, startsByItself: a.auto, senders: a.senders.length })), incidents: v.incidents.slice(0, 60).map((i) => ({ app: i.appName, title: i.title, error: i.error, where: i.where, state: i.state, why: i.why, count: i.count, first: i.firstAt, last: i.lastAt, affected: i.affected.length, fix: i.fix ? { machine: i.fix.hostLabel, branch: i.fix.branch, state: i.fix.state, tests: i.fix.tests } : null, pr: i.pr?.url, live: i.liveAt, back: i.back, note: i.note ? { subject: i.note.subject, sent: Boolean(i.note.sentAt), inDrafts: Boolean(i.note.inDrafts) } : null, log: i.log.slice(0, 8) })) },
+      };
+    }
     case "tester": {
       const v = await (await import("./tester")).testerView();
       const open = v.runs.reduce((n, r) => n + r.open, 0);
@@ -138,7 +149,7 @@ export async function builtinAgentsView(): Promise<{ agents: BuiltinAgent[] }> {
   const { gatherAgentFacts } = await import("./agentWaiting");
   const items = agentItems(await gatherAgentFacts().catch(() => ({})));
   const count = (prefix: string) => items.filter((i) => i.id.startsWith(prefix)).length;
-  const waitingOf: Record<BuiltinId, number> = { mail: count("agent:mail:"), watch: count("agent:watch:"), sites: count("agent:site:"), meetings: count("agent:meeting:"), spend: count("agent:spend:"), pulse: count("agent:pulse:"), teams: count("agent:teams:"), community: count("agent:community:"), tester: count("agent:tester:") };
+  const waitingOf: Record<BuiltinId, number> = { mail: count("agent:mail:"), watch: count("agent:watch:"), sites: count("agent:site:"), meetings: count("agent:meeting:"), spend: count("agent:spend:"), pulse: count("agent:pulse:"), teams: count("agent:teams:"), community: count("agent:community:"), tester: count("agent:tester:"), incidents: count("agent:incident:") };
   const agents: BuiltinAgent[] = [];
   for (const d of DEFS) {
     const on = moduleOn(d.module) && (d.id !== "spend" || moduleOn("mail"));

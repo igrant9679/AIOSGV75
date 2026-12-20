@@ -127,6 +127,8 @@ export function startScheduler(): void {
   setInterval(() => void import("./meetings").then((m) => m.meetingsTick()).catch((e: Error) => console.error(`[mission-control] meetings: ${e.message}`)), 60_000);
   setInterval(() => void import("./spend").then((m) => m.spendTick()).catch((e: Error) => console.error(`[mission-control] spend: ${e.message}`)), 60_000);
   setInterval(() => void import("./community").then((m) => m.communityTick()).catch((e: Error) => console.error(`[mission-control] community: ${e.message}`)), 60_000);
+  // rule 191: incidents follow their fixes, pull requests and notes (agents' home only)
+  setInterval(() => void import("./incidents").then((m) => m.incidentsTick()).catch((e: Error) => console.error(`[mission-control] incidents: ${e.message}`)), 60_000);
   setInterval(() => void import("./tester").then((m) => m.testerTick()).catch((e: Error) => console.error(`[mission-control] tester: ${e.message}`)), 60_000);
   setInterval(() => void import("./clientPulse").then((m) => m.clientPulseTick()).catch((e: Error) => console.error(`[mission-control] client pulse: ${e.message}`)), 60_000);
   // rule 185: Teams updates (drafts on schedule, posts what the owner said Yes to), on the agents' home
