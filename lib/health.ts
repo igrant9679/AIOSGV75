@@ -425,9 +425,15 @@ async function checkVaultSync(): Promise<HealthCheck | null> {
 
 async function checkDaemons(): Promise<HealthCheck[]> {
   const list = await daemonStatus().catch(() => []);
+  // rule 196: what the keep-running look did for llama.cpp, said on its line
+  const llamaNote = list.some((d) => d.id === "llama-router" && d.installed)
+    ? await Promise.all([import("./llamaCpp"), import("./llamaCppRules")])
+        .then(([l, r]) => r.keepNote(l.readKeep(), Date.now(), list.some((d) => d.id === "llama-router" && d.running)))
+        .catch(() => null)
+    : null;
   return list
     .filter((d) => d.installed)
-    .map((d) =>
+    .map((d): HealthCheck =>
       d.running && d.console === "waiting"
         ? {
             // an older version started it with no console, so its helper programs open windows (rule 89)
@@ -446,7 +452,8 @@ async function checkDaemons(): Promise<HealthCheck[]> {
             detail: `Installed but not answering on port ${d.port}.`,
             fix: `Start it from Settings, or by hand: ${d.manual}`,
           },
-    );
+    )
+    .map((h) => (h.id === "daemon-llama-router" && llamaNote ? { ...h, detail: `${h.detail} ${llamaNote}` } : h));
 }
 
 /** a registered, enabled watchdog task whose last run worked (rule 109: only that answer is reused) */

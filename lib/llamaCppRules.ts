@@ -194,3 +194,71 @@ export function testSummary(r: { seconds: number; tokensPerSecond?: number; prom
   const tool = r.toolCall ? "It made the tool call it was asked for, so Hermes and Pi can use it." : "It did NOT make the tool call it was asked for: agents (Hermes, Pi) may not work with it yet.";
   return `Answered in ${Math.round(r.seconds)} s (${speed}${read}). ${tool}${r.text ? ` It said: "${r.text.slice(0, 200)}"` : ""}`;
 }
+
+/**
+ * Rule 196: llama.cpp's router stopped while it is switched on. Before, only the server's own start (ensureDaemons)
+ * started it, so when it went away nothing brought it back: Legion7's stopped between 13:00 and 13:10 on 21 Dec, with
+ * no shutdown line in its log and no crash in Windows' logs, and Health said "not answering" until it was started by
+ * hand. The scheduler now looks every 2 minutes and starts it again once its port has been closed on two looks in a
+ * row, while nothing on purpose has it stopped (a download, an install or a preset change: `hold`), at most KEEP_MAX
+ * times an hour. A router that holds its port but doesn't answer is left alone (the watchdog's rule: never kill a hung one).
+ */
+export const KEEP_CHECK_MS = 2 * 60_000;
+export const KEEP_CONFIRM_MS = 90_000;
+export const KEEP_MAX = 3;
+export const KEEP_WINDOW_MS = 60 * 60_000;
+export const KEEP_HOLD_MS = 20 * 60_000;
+export const KEEP_HISTORY_MS = 7 * 24 * 3600_000;
+
+export interface KeepRestart {
+  at: number;
+  ok: boolean;
+  error?: string;
+  /** when its port was first seen closed */
+  downSince?: number;
+}
+export interface KeepState {
+  downSince?: number;
+  /** a stop on purpose: don't start it before this */
+  hold?: number;
+  gaveUp?: number;
+  restarts: KeepRestart[];
+}
+
+export function cleanKeep(v: unknown): KeepState {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) && x > 0 ? x : undefined);
+  const restarts = Array.isArray(o.restarts)
+    ? (o.restarts as Record<string, unknown>[])
+        .filter((r) => r && typeof r === "object" && num(r.at))
+        .map((r) => ({ at: num(r.at)!, ok: r.ok === true, ...(typeof r.error === "string" ? { error: r.error.slice(0, 300) } : {}), ...(num(r.downSince) ? { downSince: num(r.downSince) } : {}) }))
+    : [];
+  return { ...(num(o.downSince) ? { downSince: num(o.downSince) } : {}), ...(num(o.hold) ? { hold: num(o.hold) } : {}), ...(num(o.gaveUp) ? { gaveUp: num(o.gaveUp) } : {}), restarts };
+}
+
+export function trimKeep(restarts: KeepRestart[], now: number): KeepRestart[] {
+  return restarts.filter((r) => now - r.at < KEEP_HISTORY_MS).slice(-50);
+}
+
+/** What to do about a router whose port isn't open (`up` false) on this look. */
+export function keepPlan(o: { enabled: boolean; hasModel: boolean; installed: boolean; up: boolean; pulling: boolean; state: KeepState; now: number }): "none" | "wait" | "start" | "gave-up" {
+  if (!o.enabled || !o.hasModel || !o.installed || o.up) return "none";
+  if (o.pulling) return "wait"; // the download starts it itself when it is done
+  if (o.state.hold && o.now < o.state.hold) return "wait";
+  if (!o.state.downSince || o.now - o.state.downSince < KEEP_CONFIRM_MS) return "wait"; // seen closed once: look again
+  const recent = o.state.restarts.filter((r) => o.now - r.at < KEEP_WINDOW_MS);
+  return recent.length >= KEEP_MAX ? "gave-up" : "start";
+}
+
+/** Health's words for the llama.cpp line, from what the safeguard did; null when it did nothing lately. */
+export function keepNote(s: KeepState, now: number, up: boolean): string | null {
+  const day = s.restarts.filter((r) => now - r.at < 24 * 3600_000);
+  const at = (t: number) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (!up && s.gaveUp && now - s.gaveUp < 24 * 3600_000)
+    return `It stopped ${day.length} times within an hour and was started again each time, so Daedalus stopped starting it (since ${at(s.gaveUp)}). Its log, data/llama-router.log, may say why; switching it off and on in Fleet → Setup → Local AI starts it again.`;
+  if (!day.length) return null;
+  const last = day[day.length - 1];
+  const failed = day.filter((r) => !r.ok).length;
+  const times = day.length === 1 ? "once in the last day" : `${day.length} times in the last day`;
+  return `It stopped by itself ${times} and Daedalus started it again (last at ${at(last.at)})${failed ? `; ${failed} of those starts failed${last.error ? `: ${last.error}` : ""}` : ""}.`;
+}

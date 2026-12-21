@@ -109,3 +109,46 @@ ok("download progress is read from the router's own stream");
 assert.match(r.testSummary({ seconds: 74.4, tokensPerSecond: 31.27, promptPerSecond: 412, toolCall: true, text: "" }), /74 s \(31\.3 tokens a second, read the prompt at 412 tokens a second\)\. It made the tool call/);
 assert.match(r.testSummary({ seconds: 3, toolCall: false, text: "It is sunny." }), /did NOT make the tool call.*"It is sunny\."/);
 ok("the test says speed and whether agents can use it");
+
+// rule 196: a router switched on but stopped is started again, carefully
+{
+  const now = 10_000_000_000;
+  const base = { enabled: true, hasModel: true, installed: true, up: false, pulling: false, now };
+  const st = (o = {}) => r.cleanKeep({ restarts: [], ...o });
+  assert.equal(r.keepPlan({ ...base, up: true, state: st() }), "none", "answering: nothing to do");
+  assert.equal(r.keepPlan({ ...base, enabled: false, state: st({ downSince: now - 600_000 }) }), "none", "switched off: never started");
+  assert.equal(r.keepPlan({ ...base, hasModel: false, state: st({ downSince: now - 600_000 }) }), "none");
+  assert.equal(r.keepPlan({ ...base, installed: false, state: st({ downSince: now - 600_000 }) }), "none", "no llama-server.exe: nothing to start");
+  assert.equal(r.keepPlan({ ...base, state: st() }), "wait", "first look closed: look again");
+  assert.equal(r.keepPlan({ ...base, state: st({ downSince: now - 30_000 }) }), "wait", "not long enough");
+  assert.equal(r.keepPlan({ ...base, state: st({ downSince: now - 120_000 }) }), "start", "closed on two looks: start it");
+  assert.equal(r.keepPlan({ ...base, pulling: true, state: st({ downSince: now - 600_000 }) }), "wait", "a download starts it itself");
+  assert.equal(r.keepPlan({ ...base, state: st({ downSince: now - 600_000, hold: now + 60_000 }) }), "wait", "stopped on purpose");
+  assert.equal(r.keepPlan({ ...base, state: st({ downSince: now - 600_000, hold: now - 1 }) }), "start", "a hold that ran out (a flow that never started it again)");
+  const three = [now - 50 * 60_000, now - 30 * 60_000, now - 5 * 60_000].map((at) => ({ at, ok: true }));
+  assert.equal(r.keepPlan({ ...base, state: st({ downSince: now - 600_000, restarts: three }) }), "gave-up", "three starts within the hour");
+  const older = [now - 70 * 60_000, now - 30 * 60_000, now - 5 * 60_000].map((at) => ({ at, ok: true }));
+  assert.equal(r.keepPlan({ ...base, state: st({ downSince: now - 600_000, restarts: older }) }), "start", "only the last hour counts");
+  ok("llama.cpp's router is started again only when it really stopped, and not forever");
+
+  const dirty = r.cleanKeep({ downSince: "x", hold: -5, gaveUp: now, restarts: [{ at: now, ok: true, error: "e".repeat(900) }, { at: "bad" }, null, { at: now - 1, ok: "yes" }] });
+  assert.equal(dirty.downSince, undefined);
+  assert.equal(dirty.hold, undefined);
+  assert.equal(dirty.gaveUp, now);
+  assert.equal(dirty.restarts.length, 2);
+  assert.equal(dirty.restarts[0].error.length, 300);
+  assert.equal(dirty.restarts[1].ok, false, "only a real true is ok");
+  assert.deepEqual(r.cleanKeep(null), { restarts: [] });
+  const many = Array.from({ length: 80 }, (_, i) => ({ at: now - i * 60_000, ok: true }));
+  assert.equal(r.trimKeep(many, now).length, 50);
+  assert.equal(r.trimKeep([{ at: now - 8 * 24 * 3600_000, ok: true }], now).length, 0, "a week is kept");
+  ok("its record is cleaned and kept small");
+
+  assert.equal(r.keepNote(st(), now, true), null, "nothing happened: nothing said");
+  assert.match(r.keepNote(st({ restarts: [{ at: now - 3600_000, ok: true }] }), now, true), /stopped by itself once in the last day and Daedalus started it again/);
+  assert.match(r.keepNote(st({ restarts: [{ at: now - 7200_000, ok: true }, { at: now - 3600_000, ok: false, error: "no answer on port 9931" }] }), now, false), /2 times in the last day.*1 of those starts failed: no answer on port 9931/);
+  assert.match(r.keepNote(st({ gaveUp: now - 60_000, restarts: three }), now, false), /stopped 3 times within an hour.*stopped starting it/);
+  assert.match(r.keepNote(st({ gaveUp: now - 60_000, restarts: three }), now, true), /started it again/, "running again: the give-up is history");
+  assert.equal(r.keepNote(st({ restarts: [{ at: now - 2 * 24 * 3600_000, ok: true }] }), now, true), null, "older than a day: not said");
+  ok("Health says what the safeguard did");
+}

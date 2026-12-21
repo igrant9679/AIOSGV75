@@ -147,6 +147,8 @@ export function startScheduler(): void {
   // rule 194: the files that start, restart and update Daedalus, put back from git when they go missing
   setTimeout(() => void import("./startupFiles").then((m) => m.startupFilesTick(true)).catch((e: Error) => console.error(`[mission-control] startup files: ${e.message}`)), 2 * 60_000);
   setInterval(() => void import("./startupFiles").then((m) => m.startupFilesTick()).catch((e: Error) => console.error(`[mission-control] startup files: ${e.message}`)), 60_000);
+  // rule 196: llama.cpp's router switched on but stopped: start it again (looks every 2 minutes, a few starts an hour at most)
+  setInterval(() => void import("./llamaCpp").then((m) => m.llamaKeepTick()).catch((e: Error) => console.error(`[mission-control] llama.cpp keep running: ${e.message}`)), 60_000);
   // the OneDrive client that syncs the vault's library: started again if it stopped (lib/machineUpkeep.ts)
   setInterval(() => void import("./machineUpkeep").then((m) => m.oneDriveTick()).catch(() => {}), 60_000);
   // Wake-on-LAN (rule 94): this machine's network cards and wake settings every 6 hours, everyone's remembered

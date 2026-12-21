@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "21 December 2026",
-  version: "5.16",
+  version: "5.17",
 };
 
 const SUMMARY = [
@@ -47,6 +47,13 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Legion7's Qwen 4 server stopped by itself (21 Dec)",
+    intro: "After the update, Legion7's llama.cpp server (Qwen 4) went away between 13:00 and 13:10 with nothing in its own log, Windows' crash logs or the antivirus to say why, and Health showed \"not answering\" until it was started by hand. Nothing in Daedalus started it again once Daedalus itself was running.",
+    items: [
+      { name: "llama.cpp started again when it stops", date: "21 Dec", what: "Every 2 minutes each machine where llama.cpp is switched on checks that its server is there. If it has been gone on two checks in a row, Daedalus starts it again and Health's llama.cpp line says when. It tries 3 times in an hour at most; after that the line says it keeps stopping. Switching it off, installing it or adding a model stop it on purpose, and Daedalus leaves it alone then. A server that is there but not answering is never stopped. Legion7's was started again by hand today." },
+    ],
+  },
   {
     title: "Legion7 didn't come back after a reboot: two fixes (21 Dec)",
     intro: "Legion7's Daedalus froze this morning. When it was rebooted nothing started, because server.cmd and watchdog.ps1 had disappeared from its Daedalus folder: no session, update or Daedalus code removed them, and Norton and Malwarebytes both run there. Separately, switching Keep it loaded off for qwen4 left 29.5 GB in memory.",
@@ -720,7 +727,9 @@ const FINDINGS = [
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
   { item: "Incidents: Update all on both networks", status: "to do", why: "Released 20 Dec (64fc46f) at your word. CommunityForce's apps are handled on CommunityForce's own Daedalus, so that network needs the update too.", how: "Fleet → Versions → Update all, on LSI Media and again on CommunityForce." },
-  { item: "Startup-file safeguard and Keep it loaded fix: release", status: "to do", why: "Built and tested on the branch (21 Dec), not released.", how: "Say \"push the release now\", or it goes out with the next release; then Update all." },
+  { item: "Startup-file safeguard and Keep it loaded fix: release", status: "done", why: "Released 21 Dec (a31414e) at your word; Update all done, every machine on both networks runs it. Legion7's first Startup files check: all 12 files in place.", how: "Nothing." },
+  { item: "llama.cpp started again when it stops: release", status: "to do", why: "Built and tested on the branch (21 Dec), not released.", how: "Say \"push the release now\", or it goes out with the next release; then Update all." },
+  { item: "Telegram: another program reads Talos's bot", status: "to do", why: "Legion7's OpenClaw reports Telegram's \"conflict: terminated by other getUpdates request\", so messages to Talos (approval replies included) can go missing. Legion7 runs one OpenClaw gateway and its Hermes has no messaging apps; Raider18, Area51 and the CommunityForce machines have no Telegram either. WINAI5's Hermes lists Telegram as a platform, and its gateway has run since 19 Dec (Daedalus starts Hermes's gateway for the Webapp since the 18 Dec release). SabineDell's Hermes couldn't be asked.", how: "On WINAI5: `hermes gateway stop` for a quick test (Talos should then answer reliably), then either switch Telegram off in Hermes (`hermes gateway setup`, then `hermes gateway restart`) or give Hermes its own bot from @BotFather. On SabineDell: run `hermes status` and check Platforms." },
   { item: "Legion7 (and SabineDell): find what removed server.cmd and exclude the Daedalus folder", status: "to do", why: "server.cmd and watchdog.ps1 vanished from Legion7's Daedalus folder between 20 Dec 17:55 and 21 Dec morning; Malwarebytes' log shows nothing, Norton runs there too. Until the folder is excluded it may happen again (Daedalus will now put the files back and tell you).", how: "On Legion7: Norton → Security → History, filter Quarantine; and Windows Security → Virus & threat protection → Protection history. Restore anything from the mission-control folder and add the folder to the exclusions. SabineDell runs Malwarebytes too." },
   { item: "Project updates: release, then switch on the streams you want ongoing", status: "done", why: "Released 20 Dec (f69fb78); ongoing drafts are on for MissionForge, MissionCommand, PhoenixRaise, LevelUp, Producer Studio, Publisher, Velocity and Daedalus.", how: "Add the people to email on each stream (Email each post to)." },
   { item: "Project updates: a stream for Daedalus", status: "done", why: "Made 21 Dec: Daedalus updates go to the MeYouSocial forums (the general forum until a Daedalus forum exists), drafted when new work lands.", how: "Optional: make a Daedalus forum on the site and point the stream at it." },
@@ -791,6 +800,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "21 Dec 2026", change: "5.17: llama.cpp's server started again when it stops while switched on (Health's llama.cpp line says when; 3 times an hour at most)." },
   { date: "21 Dec 2026", change: "5.16: Startup files put back from git when they go missing (Health \"Startup files\", one Telegram message); Keep it loaded off keeps asking Ollama until the model is let go." },
   { date: "20 Dec 2026", change: "5.15: Teams & site updates: draft when a session you pick finishes, ongoing drafts when new work lands, and email to the people you tick, all on your Yes." },
   { date: "20 Dec 2026", change: "5.14: Incidents: an app's failure alert becomes one incident, fixed by Autopilot on a branch, shipped as a pull request on your tap, watched, and a note to the people it hit drafted for you." },

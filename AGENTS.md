@@ -64,6 +64,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `wake.ts` + `wakeRules.ts` (Fleet -> Wake & power cuts: each machine's network cards in its heartbeat, the magic packet; rule 94),
   `modelMemory.ts` + `modelMemoryRules.ts` (unload an idle local model when memory is nearly full; the model a machine keeps loaded; rule 96; releasing one it pinned, rule 195),
   `startupFiles.ts` + `startupFilesRules.ts` (server.cmd, watchdog.ps1 and the other start / update files put back from git when they go missing; rule 194),
+  `llamaCpp.ts` `llamaKeepTick` + `keepPlan` in `llamaCppRules.ts` (llama.cpp's router started again when it stops while switched on; rule 196),
   `masterWatch.ts` + `masterWatchRules.ts` (nothing is master: tell the owner; the backup's copy of the master's schedules; slot claims; rule 95),
   `quietWatch.ts` + `quietRules.ts` (a watched machine went quiet: master, backup, or struggling when last heard; rule 100),
   `updateWaits.ts` `noteOwedUpdate` + `selfPull` (an update sent by the vault is owed; the machine starts it itself; rule 102),
@@ -3326,6 +3327,19 @@ pm: it works in Claude Code's
     and clears it only when the release got through; otherwise `modelMemoryTick` sends it again with 15 minutes to answer,
     one at a time and not while a load runs (`releasePlan`, lib/modelMemoryRules.ts, scripts/test-model-memory.mjs), and
     forgets it once the model isn't loaded. A model Daedalus never pinned (someone else's keep-alive) is never touched.
+196. **llama.cpp's router is started again when it stops while switched on.** Daemons were started only when the server
+    starts (`ensureDaemons`). On 2026-12-21 Legion7's router (Qwen 4, port 9931) went away between 13:00 and 13:10, after
+    the update had restarted Daedalus at 12:58 with the router still answering: no shutdown line in data/llama-router.log,
+    no crash in Windows' Application log or Windows Error Reporting, no antivirus entry, preset unchanged, and nothing in
+    Daedalus stops it except its own switch, an install, a download or a preset change (each starts it again). Health said
+    "not answering" and nothing acted until it was started by hand. `llamaKeepTick` (lib/llamaCpp.ts, scheduler instance,
+    every 2 minutes) starts it again when it is switched on and has a model, its port has been closed on two looks at
+    least 90 s apart, no download runs, and nothing stopped it on purpose (`stopRouter` writes a 20-minute `hold`, which
+    `startRouter` ends, so an install's winget run is never raced); at most 3 starts an hour, then it stops trying and says
+    so (`keepPlan`). A router that holds its port without answering is never touched (the watchdog's rule). Each start goes
+    to the server log, and Health's llama.cpp line says what it did (`keepNote`). State: data/llamacpp-keep.json. Pure parts:
+    lib/llamaCppRules.ts, scripts/test-llamacpp.mjs. Hermes's gateway and Ollama are NOT kept running this way: the owner or
+    Hermes may stop those on purpose (for example to test which program reads a Telegram bot).
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

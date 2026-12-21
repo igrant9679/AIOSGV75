@@ -1,7 +1,7 @@
 import { spawn } from "child_process";
 import fs from "fs";
 import path from "path";
-import { LLAMA_BASE_URL, LLAMA_PORT, contextFor, cpuMoeFor, modelRef, parseVersion, presetIni, quantInfo, quantOf, readSseLine, routerArgs, servedId, sumFiles, testSummary } from "./llamaCppRules";
+import { KEEP_CHECK_MS, KEEP_HOLD_MS, LLAMA_BASE_URL, LLAMA_PORT, cleanKeep, contextFor, cpuMoeFor, keepPlan, modelRef, parseVersion, presetIni, quantInfo, quantOf, readSseLine, routerArgs, servedId, sumFiles, testSummary, trimKeep, type KeepState } from "./llamaCppRules";
 
 /**
  * Rule 179: llama.cpp on this machine. Installed by Windows' package manager (winget, ggml.llamacpp: the official
@@ -15,6 +15,7 @@ const DATA = () => path.join(process.cwd(), "data");
 const SETTINGS = () => path.join(DATA(), "llamacpp.json");
 const PRESET = () => path.join(DATA(), "llamacpp-models.ini");
 const PULL = () => path.join(DATA(), "llamacpp-pull.json");
+const KEEP = () => path.join(DATA(), "llamacpp-keep.json"); // rule 196
 /** the router itself (its OpenAI-style API is LLAMA_BASE_URL) */
 export const LLAMA_ROUTER = `http://127.0.0.1:${LLAMA_PORT}`;
 
@@ -149,6 +150,7 @@ export async function routerModels(): Promise<{ id: string; status?: string }[] 
 
 async function startRouter(): Promise<void> {
   const d = await import("./daemons");
+  holdRouter(false);
   const r = await d.startDaemon("llama-router");
   if (!r.ok) throw new Error(`llama.cpp's server didn't start: ${r.error ?? "no answer on port " + LLAMA_PORT} (its log: data/llama-router.log)`);
 }
@@ -156,6 +158,7 @@ async function startRouter(): Promise<void> {
 /** Stop the router this app started (and the model it runs), found by its port and checked by its command line. */
 export async function stopRouter(): Promise<boolean> {
   if (process.platform !== "win32" || !(await routerUp())) return false;
+  holdRouter(true); // stopped on purpose: the keep-running look (rule 196) waits until it is started again
   const ps = `$c = Get-NetTCPConnection -LocalPort ${LLAMA_PORT} -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1; if ($c) { $p = Get-CimInstance Win32_Process -Filter "ProcessId=$($c.OwningProcess)"; if ($p -and $p.CommandLine -match 'llama-server') { $p.ProcessId } }`;
   const pid = Number((await run("powershell", ["-NoProfile", "-NonInteractive", "-Command", ps], 20_000)).out.trim());
   if (!Number.isInteger(pid) || pid <= 0) return false;
@@ -443,4 +446,72 @@ export async function hermesQwenBot(label: string): Promise<string> {
   void import("./sessionShare").then((m) => m.shareNow()).catch(() => {});
   if (now?.model !== served) throw new Error(`Hermes didn't take the model (it says ${now?.model ?? "nothing"}).`);
   return `${had ? "Set" : "Made"} the Hermes Bot "${QWEN_BOT}" on ${label}: it runs ${served} through llama.cpp on this machine, with no account or key. Pick "Hermes · ${QWEN_BOT}" wherever a tool is chosen.`;
+}
+
+/** Rule 196: what the keep-running look knows (data/llamacpp-keep.json). */
+export function readKeep(): KeepState {
+  return cleanKeep(readJson<unknown>(KEEP()));
+}
+
+/** A stop on purpose holds the keep-running look for KEEP_HOLD_MS; a start ends the hold. */
+function holdRouter(on: boolean): void {
+  try {
+    const s = readKeep();
+    if (on) writeJson(KEEP(), { ...s, hold: Date.now() + KEEP_HOLD_MS, downSince: undefined });
+    else if (s.hold || s.downSince || s.gaveUp) writeJson(KEEP(), { ...s, hold: undefined, downSince: undefined, gaveUp: undefined });
+  } catch {
+    /* the look is a safety net: never let it break a start or a stop */
+  }
+}
+
+/**
+ * Rule 196: the scheduler's look (every 2 minutes, its instance only: rule 1). llama.cpp's router is switched on
+ * here but nothing listens on its port: start it again (llamaCppRules `keepPlan` decides; a hung router that holds
+ * its port is never touched). Each start is kept for Health and said in the server log.
+ */
+let keepLast = 0;
+export async function llamaKeepTick(): Promise<void> {
+  if (Date.now() - keepLast < KEEP_CHECK_MS - 5_000) return;
+  keepLast = Date.now();
+  const s = readLlamaSettings();
+  const st = readKeep();
+  const d = await import("./daemons");
+  const up = await d.checkPort(LLAMA_PORT, 2_000);
+  const now = Date.now();
+  if (up || !s.enabled || !s.ref) {
+    if (st.downSince || st.gaveUp) writeJson(KEEP(), { ...st, downSince: undefined, gaveUp: undefined });
+    return;
+  }
+  const plan = keepPlan({ enabled: s.enabled, hasModel: !!s.ref, installed: !!llamaServerBin(), up, pulling: readLlamaPull()?.state === "running", state: st, now });
+  if (plan === "none") return;
+  if (plan === "wait") {
+    if (!st.downSince && !(st.hold && now < st.hold)) writeJson(KEEP(), { ...st, downSince: now });
+    return;
+  }
+  const say = async (text: string) => {
+    try {
+      (await import("./serverLog")).serverEvent(text);
+    } catch {
+      /* the log is a nicety */
+    }
+  };
+  if (plan === "gave-up") {
+    if (!st.gaveUp) {
+      writeJson(KEEP(), { ...st, gaveUp: now });
+      await say("llama.cpp's server keeps stopping (3 times within an hour): no longer starting it by itself; see data/llama-router.log");
+    }
+    return;
+  }
+  let ok = true;
+  let error: string | undefined;
+  try {
+    await startRouter();
+  } catch (e) {
+    ok = false;
+    error = (e as Error).message.slice(0, 300);
+  }
+  const after = readKeep(); // startRouter cleared the hold and the down mark
+  writeJson(KEEP(), { ...after, downSince: undefined, restarts: trimKeep([...st.restarts, { at: now, ok, ...(error ? { error } : {}), downSince: st.downSince }], now) });
+  const mins = Math.max(1, Math.round((now - (st.downSince ?? now)) / 60_000));
+  await say(ok ? `llama.cpp's server had stopped (its port was closed for ${mins} min or more): started it again` : `llama.cpp's server had stopped and didn't start again: ${error}`);
 }
