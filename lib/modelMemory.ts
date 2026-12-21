@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import { idleModels, isWarm, llamaActive, llamaUnloadDue, parsePs, pickUnload, pickUnloadBeside, slotsBusy, WARM_BACKOFF_MS, warmPlan } from "./modelMemoryRules";
+import { idleModels, isWarm, llamaActive, llamaUnloadDue, parsePs, pickUnload, pickUnloadBeside, releasePlan, slotsBusy, WARM_BACKOFF_MS, warmPlan } from "./modelMemoryRules";
 
 /**
  * Rule 96: the memory guard for local models, and the model a machine keeps loaded. `modelMemoryTick` runs every
@@ -26,12 +26,14 @@ interface State {
   warmedAt?: number;
   /** rule 179: llama.cpp's model was loaded and idle at the last look */
   llamaIdle?: boolean;
+  /** rule 195: the model this machine set to stay loaded for good; released by the tick once it isn't `warm` */
+  pinned?: string | null;
 }
 
 function read(): State {
   try {
     const s = JSON.parse(fs.readFileSync(STATE(), "utf8")) as State;
-    return { lastExpires: s.lastExpires ?? {}, unloads: Array.isArray(s.unloads) ? s.unloads : [], warm: s.warm ?? null, backoffUntil: s.backoffUntil ?? 0, warmedAt: s.warmedAt, llamaIdle: s.llamaIdle === true };
+    return { lastExpires: s.lastExpires ?? {}, unloads: Array.isArray(s.unloads) ? s.unloads : [], warm: s.warm ?? null, backoffUntil: s.backoffUntil ?? 0, warmedAt: s.warmedAt, llamaIdle: s.llamaIdle === true, pinned: typeof s.pinned === "string" ? s.pinned : null };
   } catch {
     return { lastExpires: {}, unloads: [], warm: null, backoffUntil: 0 };
   }
@@ -49,6 +51,9 @@ async function keepAlive(model: string, value: number, timeoutMs: number): Promi
 }
 
 let warming = false;
+let releasing = false;
+/** Loading a big model takes a minute or more, and a release sent meanwhile waits behind it: give both that long. */
+const LOAD_WAIT_MS = 15 * 60_000;
 
 /**
  * Rule 179: the same guard for llama.cpp's router (Qwen 4, 29-36 GB). Its model has no expiry to watch, so idle is
@@ -118,12 +123,28 @@ export async function modelMemoryTick(pressure: number | undefined): Promise<voi
   }
   s.lastExpires = Object.fromEntries(loaded.filter((m) => m !== victim).map((m) => [m.name, m.expiresAt]));
   const plan = victim ? "none" : warmPlan({ warm: s.warm ?? null, loaded, pressure, backoffUntil: s.backoffUntil ?? 0, now, busy: warming, llamaActive: beside });
+  // rule 195: a model pinned here that is no longer the one kept loaded goes back to Ollama's usual 5 minutes
+  const release = releasePlan({ pinned: s.pinned ?? null, warm: s.warm ?? null, loaded, busy: releasing || warming });
+  if (release === "forget") s.pinned = null;
   write(s);
+  if (release === "release" && s.pinned) {
+    releasing = true;
+    const model = s.pinned;
+    void keepAlive(model, 300, LOAD_WAIT_MS)
+      .then(() => {
+        const t = read();
+        if (t.pinned === model && !isWarm(model, t.warm ?? null)) t.pinned = null;
+        write(t);
+        console.log(`[mission-control] released ${model}: it unloads 5 minutes after its last use`);
+      })
+      .catch((e: Error) => console.error(`[mission-control] releasing ${model}: ${e.message}`))
+      .finally(() => (releasing = false));
+  }
   if (plan !== "none" && s.warm) {
     // loading a big model takes a minute or more: in the background, one at a time
     warming = true;
     const model = s.warm;
-    void keepAlive(model, -1, 15 * 60_000)
+    void keepAlive(model, -1, LOAD_WAIT_MS)
       .then(() => {
         const t = read();
         t.warmedAt = Date.now();
@@ -145,8 +166,17 @@ export async function setWarmModel(target: string, label: string): Promise<strin
     const was = s.warm;
     s.warm = null;
     s.backoffUntil = 0;
+    // rule 195: tried now; if Ollama is still loading it (just after a restart) the tick keeps trying until it takes
+    if (was) s.pinned = was;
     write(s);
-    if (was) await keepAlive(was, 300, 30_000).catch(() => {}); // back to Ollama's usual 5 minutes
+    if (was) {
+      const ok = await keepAlive(was, 300, 30_000).then(() => true, () => false); // back to Ollama's usual 5 minutes
+      if (ok) {
+        const t = read();
+        if (t.pinned === was && !t.warm) t.pinned = null;
+        write(t);
+      }
+    }
     return was ? `${label} no longer keeps ${was} loaded; it unloads 5 minutes after its last use.` : `${label} wasn't keeping a model loaded.`;
   }
   const tags = await fetch(`${OLLAMA}/api/tags`, { signal: AbortSignal.timeout(10_000) })
@@ -158,6 +188,8 @@ export async function setWarmModel(target: string, label: string): Promise<strin
   const prev = s.warm;
   s.warm = target;
   s.backoffUntil = 0;
+  // rule 195: the previous model is released by the tick if this try doesn't get through
+  if (prev && prev.toLowerCase() !== target.toLowerCase()) s.pinned = prev;
   write(s);
   if (prev && prev.toLowerCase() !== target.toLowerCase()) await keepAlive(prev, 300, 30_000).catch(() => {});
   return `${label} now keeps ${target} loaded, so it answers without the wait for loading. It loads within a minute or two while memory is below 80%, and if memory gets nearly full while it is idle it is unloaded and tried again 2 hours later.`;

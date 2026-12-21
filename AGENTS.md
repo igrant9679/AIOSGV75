@@ -62,7 +62,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `scheduleHome.ts` + `scheduleRules.ts` (schedules run on the master: every other machine shows and changes the master's list; rule 91),
   `ollamaAdmin.ts` (Fleet -> Setup -> Local AI: add a model from Ollama's library, update Ollama through winget; rule 93),
   `wake.ts` + `wakeRules.ts` (Fleet -> Wake & power cuts: each machine's network cards in its heartbeat, the magic packet; rule 94),
-  `modelMemory.ts` + `modelMemoryRules.ts` (unload an idle local model when memory is nearly full; the model a machine keeps loaded; rule 96),
+  `modelMemory.ts` + `modelMemoryRules.ts` (unload an idle local model when memory is nearly full; the model a machine keeps loaded; rule 96; releasing one it pinned, rule 195),
+  `startupFiles.ts` + `startupFilesRules.ts` (server.cmd, watchdog.ps1 and the other start / update files put back from git when they go missing; rule 194),
   `masterWatch.ts` + `masterWatchRules.ts` (nothing is master: tell the owner; the backup's copy of the master's schedules; slot claims; rule 95),
   `quietWatch.ts` + `quietRules.ts` (a watched machine went quiet: master, backup, or struggling when last heard; rule 100),
   `updateWaits.ts` `noteOwedUpdate` + `selfPull` (an update sent by the vault is owed; the machine starts it itself; rule 102),
@@ -3302,6 +3303,29 @@ pm: it works in Claude Code's
     (`emailRun`) each person gets one email from the owner's mailbox (`sendAsOwner`: subject = the first line, HTML from
     `textToHtml`), recorded in `emailed`; a failure notifies and **Send the emails again** (email-retry) tries only those.
     Addresses live in data/teams-updates.json on the home only (rule 44), never in this repository.
+194. **The files that start and update Daedalus are put back from git when they go missing.** On 2026-12-21 server.cmd and
+    watchdog.ps1 vanished from Legion7's install between one evening's update (which restarted through them, so they were
+    there) and the next morning; no session, update or Daedalus code removed them (every transcript in its backup was read,
+    and nothing here deletes them), and Norton and Malwarebytes both run there, so antivirus quarantine is the likely cause.
+    The running server carried on until it hung; the reboot then started nothing, because the sign-in start and the
+    watchdog both run server.cmd, and the master and Work home was dark until the owner found it. lib/startupFiles.ts: every
+    5 minutes (scheduler instance, first 2 minutes after start) `git ls-files --deleted -- <STARTUP_FILES>` and
+    `git checkout -- <the missing ones>`: only files git has, the committed version, put back where nothing was, so nothing
+    can be lost; it stands aside while an update runs (data/watchdog.pause, .git/index.lock). A file put back 3 times in 24
+    hours is left missing and said (`restorePlan`): something keeps removing it, and fighting antivirus every 5 minutes
+    helps nobody. Health "Startup files": ok / warn for a day after a restore / fail while one is missing (so Telegram
+    alerts), with the fix naming Windows Security's Protection history and the antivirus's quarantine; plus one Telegram
+    message each time files are put back (`newsAfter`; a lasting failure is said once). History in data/startup-files.json.
+    Pure parts: lib/startupFilesRules.ts, scripts/test-startup-files.mjs (and an end-to-end run on a throwaway repository:
+    deleted files back, README left alone, nothing during an update's lock, gave up after three).
+195. **A local model this machine pinned is released until Ollama takes it.** Keeping a model loaded (rule 96) sends it
+    keep-alive "forever"; switching that off sent the usual 5 minutes ONCE, with 30 seconds to answer. Right after
+    Legion7's restart (2026-12-21) qwen4 (37 GB) was still loading when the owner switched it off: the release waited behind
+    the load, timed out unseen, the reply still said "it unloads 5 minutes after its last use", and 29.5 GB stayed in memory
+    with nothing that would ever let it go. Now the setting change records the model as `pinned` (data/model-memory.json)
+    and clears it only when the release got through; otherwise `modelMemoryTick` sends it again with 15 minutes to answer,
+    one at a time and not while a load runs (`releasePlan`, lib/modelMemoryRules.ts, scripts/test-model-memory.mjs), and
+    forgets it once the model isn't loaded. A model Daedalus never pinned (someone else's keep-alive) is never touched.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

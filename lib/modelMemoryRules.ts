@@ -66,6 +66,18 @@ export function warmPlan(i: { warm: string | null; loaded: LoadedModel[]; pressu
 
 export const isWarm = (name: string, warm: string | null) => !!warm && same(name, warm);
 
+/**
+ * Rule 195: a model this machine PINNED (keep-alive "forever", what keeping it loaded sends) that it no longer keeps
+ * loaded is released, by the tick, until Ollama takes it. Switching "Keep it loaded" off used to send the release once,
+ * with 30 seconds to answer: right after a restart the model was still loading (37 GB takes over a minute), the
+ * release timed out unseen, and qwen4 stayed in Legion7's memory for good (2026-12-21). "release" = send the usual
+ * 5-minute keep-alive; "forget" = it isn't loaded any more, nothing to do; "none" = still wanted, or one under way.
+ */
+export function releasePlan(i: { pinned: string | null; warm: string | null; loaded: LoadedModel[]; busy: boolean }): "release" | "forget" | "none" {
+  if (!i.pinned || isWarm(i.pinned, i.warm) || i.busy) return "none";
+  return i.loaded.some((m) => same(m.name, i.pinned!)) ? "release" : "forget";
+}
+
 /** One line for Health and Fleet → Setup about an unload. */
 export function unloadText(u: { model: string; gb: number; pressure: number; at: number }, now: number): string {
   const mins = Math.max(1, Math.round((now - u.at) / 60_000));

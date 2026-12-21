@@ -144,6 +144,9 @@ export function startScheduler(): void {
   // Environments (rule 62): a collection the page asked for, and the master's regular one; who is connected
   setInterval(() => void (async () => environmentsTick(await (await import("./cluster")).isMasterNow().catch(() => false)))().catch((e: Error) => console.error(`[mission-control] environments: ${e.message}`)), 20_000);
   setInterval(() => void peekTick().catch((e: Error) => console.error(`[mission-control] network peek: ${e.message}`)), 2_000);
+  // rule 194: the files that start, restart and update Daedalus, put back from git when they go missing
+  setTimeout(() => void import("./startupFiles").then((m) => m.startupFilesTick(true)).catch((e: Error) => console.error(`[mission-control] startup files: ${e.message}`)), 2 * 60_000);
+  setInterval(() => void import("./startupFiles").then((m) => m.startupFilesTick()).catch((e: Error) => console.error(`[mission-control] startup files: ${e.message}`)), 60_000);
   // the OneDrive client that syncs the vault's library: started again if it stopped (lib/machineUpkeep.ts)
   setInterval(() => void import("./machineUpkeep").then((m) => m.oneDriveTick()).catch(() => {}), 60_000);
   // Wake-on-LAN (rule 94): this machine's network cards and wake settings every 6 hours, everyone's remembered

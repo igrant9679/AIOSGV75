@@ -36,8 +36,8 @@ const META = {
   title: "Mission Control: what changed this week",
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
-  updated: "20 December 2026",
-  version: "5.15",
+  updated: "21 December 2026",
+  version: "5.16",
 };
 
 const SUMMARY = [
@@ -47,6 +47,14 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Legion7 didn't come back after a reboot: two fixes (21 Dec)",
+    intro: "Legion7's Daedalus froze this morning. When it was rebooted nothing started, because server.cmd and watchdog.ps1 had disappeared from its Daedalus folder: no session, update or Daedalus code removed them, and Norton and Malwarebytes both run there. Separately, switching Keep it loaded off for qwen4 left 29.5 GB in memory.",
+    items: [
+      { name: "Startup files put back by themselves", date: "21 Dec", what: "Every 5 minutes each machine asks git whether server.cmd, watchdog.ps1 or any other file that starts, restarts or updates Daedalus is missing, and puts it back from git. Nothing else is touched. You get one Telegram message when it happens, and Health's new **Startup files** check says so for a day and tells you where to look (Windows Security's Protection history, your antivirus's quarantine). A file that disappears 3 times in a day is left missing and the check fails, so the antivirus is dealt with instead of fought every 5 minutes. Tested on a throwaway copy: deleted files came back, other files were left alone, and nothing happened during an update." },
+      { name: "Keep it loaded off now really lets the model go", date: "21 Dec", what: "Switching it off asked Ollama once to unload the model after 5 minutes, and waited 30 seconds for an answer. Right after Legion7's restart qwen4 (37 GB) was still loading, so the request timed out unseen while the reply still said it would unload. Now Daedalus keeps asking until Ollama lets it go. Legion7's qwen4 was released by hand meanwhile." },
+    ],
+  },
   {
     title: "Project updates: ongoing, after a session, and by email (20 Dec)",
     intro: "You asked for an update in the MissionForge Teams chat about the work a MissionForge session on WIN-06 was still doing, with instructions, once it was done; then for these updates to be ongoing and automatic, with your approval, for MissionForge, MissionCommand, LevelUp, Publisher, Producer, Daedalus and any project or session you pick, on Teams or the MeYouSocial forums, and for the people who get them by email to be chosen with check boxes.",
@@ -712,8 +720,10 @@ const FINDINGS = [
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
   { item: "Incidents: Update all on both networks", status: "to do", why: "Released 20 Dec (64fc46f) at your word. CommunityForce's apps are handled on CommunityForce's own Daedalus, so that network needs the update too.", how: "Fleet → Versions → Update all, on LSI Media and again on CommunityForce." },
-  { item: "Project updates: release, then switch on the streams you want ongoing", status: "to do", why: "Draft when a session finishes, ongoing drafts and email recipients are built on the branch and tested, not released.", how: "Say \"push the release now\"; then press Update all. On Teams & site updates, tick Draft by itself when new work lands on MissionForge, MissionCommand, LevelUp, Publisher and Producer Studio, add the people to email, and use Draft when a session finishes for a session you are waiting on." },
-  { item: "Project updates: a stream for Daedalus", status: "to do", why: "There is no Daedalus stream yet, and Daedalus is LSI Media's, which posts to the MeYouSocial forums by your rule.", how: "Teams & site updates → + Add a stream: say where its updates go (a Teams chat, or forums), with the repository igrant9679/mission-control." },
+  { item: "Startup-file safeguard and Keep it loaded fix: release", status: "to do", why: "Built and tested on the branch (21 Dec), not released.", how: "Say \"push the release now\", or it goes out with the next release; then Update all." },
+  { item: "Legion7 (and SabineDell): find what removed server.cmd and exclude the Daedalus folder", status: "to do", why: "server.cmd and watchdog.ps1 vanished from Legion7's Daedalus folder between 20 Dec 17:55 and 21 Dec morning; Malwarebytes' log shows nothing, Norton runs there too. Until the folder is excluded it may happen again (Daedalus will now put the files back and tell you).", how: "On Legion7: Norton → Security → History, filter Quarantine; and Windows Security → Virus & threat protection → Protection history. Restore anything from the mission-control folder and add the folder to the exclusions. SabineDell runs Malwarebytes too." },
+  { item: "Project updates: release, then switch on the streams you want ongoing", status: "done", why: "Released 20 Dec (f69fb78); ongoing drafts are on for MissionForge, MissionCommand, PhoenixRaise, LevelUp, Producer Studio, Publisher, Velocity and Daedalus.", how: "Add the people to email on each stream (Email each post to)." },
+  { item: "Project updates: a stream for Daedalus", status: "done", why: "Made 21 Dec: Daedalus updates go to the MeYouSocial forums (the general forum until a Daedalus forum exists), drafted when new work lands.", how: "Optional: make a Daedalus forum on the site and point the stream at it." },
   { item: "Incidents: put each app on the project map", status: "to do", why: "An alert from an app that isn't on the map waits for you to say which project it is.", how: "Incidents → Project map → + Add an app (on the network the app belongs to): its repository, the address its alerts come from, and whether a fix may start by itself. Or wait for the first alert and tap the project it suggests." },
   { item: "Incidents: your signature for customer notes", status: "to do", why: "The drafted note to customers ends with the line you set.", how: "Incidents → Settings → The line a note to customers ends with." },
   { item: "Incidents: the mailbox the alerts arrive in", status: "to do", why: "Alerts are read by the email agent, so the mailbox they arrive in must be connected on that network's Daedalus.", how: "Email → Mailboxes & settings → add it (Microsoft sign-in, or an app password for Gmail)." },
@@ -781,6 +791,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "21 Dec 2026", change: "5.16: Startup files put back from git when they go missing (Health \"Startup files\", one Telegram message); Keep it loaded off keeps asking Ollama until the model is let go." },
   { date: "20 Dec 2026", change: "5.15: Teams & site updates: draft when a session you pick finishes, ongoing drafts when new work lands, and email to the people you tick, all on your Yes." },
   { date: "20 Dec 2026", change: "5.14: Incidents: an app's failure alert becomes one incident, fixed by Autopilot on a branch, shipped as a pull request on your tap, watched, and a note to the people it hit drafted for you." },
   { date: "19 Dec 2026", change: "5.13: Project reports are emailed to you: one email a day with a summary of each and every Word file attached." },

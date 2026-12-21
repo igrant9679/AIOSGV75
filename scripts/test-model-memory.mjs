@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 // lib/modelMemoryRules.ts (rule 96). Run: node --experimental-strip-types scripts/test-model-memory.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { GUARD_AT, WARM_BELOW, parsePs, idleModels, pickUnload, warmPlan, isWarm, unloadText, slotsBusy, llamaUnloadDue, pickUnloadBeside, llamaActive } = await import(pathToFileURL(path.join(here, "..", "lib", "modelMemoryRules.ts")).href);
+const { GUARD_AT, WARM_BELOW, parsePs, idleModels, pickUnload, warmPlan, isWarm, unloadText, slotsBusy, llamaUnloadDue, pickUnloadBeside, llamaActive, releasePlan } = await import(pathToFileURL(path.join(here, "..", "lib", "modelMemoryRules.ts")).href);
 
 const ps = parsePs({
   models: [
@@ -80,4 +80,14 @@ assert.equal(llamaActive("unloaded") || llamaActive("sleeping") || llamaActive(u
 assert.equal(warmPlan({ warm: "qwen4", loaded: [], pressure: 20, backoffUntil: 0, now: 5, busy: false, llamaActive: true }), "none", "not loaded beside it");
 assert.equal(warmPlan({ warm: "qwen4", loaded: [], pressure: 20, backoffUntil: 0, now: 5, busy: false, llamaActive: false }), "load");
 console.log("ok - a big idle Ollama model goes while llama.cpp's Qwen 4 is loaded, and none is kept loaded beside it");
+
+// rule 195: a model pinned here and no longer kept loaded is released until Ollama takes it
+const q = { name: "qwen4:latest", size: 37e9, expiresAt: Date.parse("2318-01-01T00:00:00Z") };
+assert.equal(releasePlan({ pinned: "qwen4", warm: null, loaded: [q], busy: false }), "release", "switched off, still pinned: release");
+assert.equal(releasePlan({ pinned: "qwen4", warm: null, loaded: [q], busy: true }), "none", "one release (or the load) at a time");
+assert.equal(releasePlan({ pinned: "qwen4", warm: "qwen4:latest", loaded: [q], busy: false }), "none", "switched on again: keep it");
+assert.equal(releasePlan({ pinned: "qwen4", warm: "gpt-oss:20b", loaded: [q], busy: false }), "release", "another model kept instead");
+assert.equal(releasePlan({ pinned: "qwen4", warm: null, loaded: [], busy: false }), "forget", "already gone");
+assert.equal(releasePlan({ pinned: null, warm: null, loaded: [q], busy: false }), "none", "never pinned here: someone else's");
+console.log("ok - a model this machine pinned is released once it isn't the one kept loaded");
 console.log("all passed");

@@ -384,6 +384,13 @@ async function checkVault(): Promise<HealthCheck> {
   return { ...base, level: "fail", detail: `Can't reach ${vaultInfo().root}.`, fix: "Make sure OneDrive is running and the vault folder is synced to this machine." };
 }
 
+/** Rule 194: the files Daedalus needs to start, restart and update itself; put back from git when they go missing. */
+async function checkStartupFiles(): Promise<HealthCheck> {
+  const [{ startupFilesState }, { startupVerdict }] = await Promise.all([import("./startupFiles"), import("./startupFilesRules")]);
+  const v = startupVerdict(startupFilesState(), Date.now(), process.cwd());
+  return { id: "startup-files", label: "Startup files", impact: "Without them Daedalus doesn't start after a restart or power cut, and can't update itself.", ...v };
+}
+
 /** OneDrive itself: the vault folder can be there and still not be syncing (lib/vaultSync.ts). */
 async function checkVaultSync(): Promise<HealthCheck | null> {
   const c = await clusterStatus().catch(() => null);
@@ -1088,6 +1095,7 @@ export function runHealthChecks(opts: { fresh?: boolean } = {}): Promise<HealthR
       timed("restarts", "Restarts and sleep", checkRestarts),
       timed("hook", "Session alerts hook", checkHook),
       timed("vault-sync", "OneDrive sync (the shared brain)", checkVaultSync),
+      timed("startup-files", "Startup files", checkStartupFiles),
       timed("claude-load", "Claude sessions", checkClaudeLoad),
       timed("web-front", "Web front", checkWebFront),
       timed("notify-reach", "Notifications reach you", checkNotifyReach),
