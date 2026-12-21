@@ -17,9 +17,9 @@ import { ReportChartView, Sparkline, type ChartKind } from "./ReportCharts";
 function kindOf(c: ReportData["charts"][number]): ChartKind {
   if (c.kind) return c.kind;
   const t = c.title.toLowerCase();
-  if (/per (day|week)|by (day|date|month|week)|daily|weekly|over time|trend|timeline|last d+ days/.test(t)) return "trend";
+  if (/per (day|week)|by (day|date|month|week)|daily|weekly|over time|trend|timeline|last \d+ days/.test(t)) return "trend";
   if (/hour|weekday|day of (the )?week/.test(t)) return "columns";
-  if (/(mix|split|share)/.test(t) && c.bars.length <= 6) return "share";
+  if (/\b(mix|split|share)\b/.test(t) && c.bars.length <= 6) return "share";
   return "bars";
 }
 

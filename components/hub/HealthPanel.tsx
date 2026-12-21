@@ -159,12 +159,12 @@ export default function HealthPanel() {
         type="button"
         onClick={() => post({ action: "settings", telegram: !settings.telegram })}
         disabled={busy}
-        title="Send a Telegram message when a check starts failing, and when it recovers"
+        title="Send an alert when a check starts failing, and when it recovers: to Telegram, your phone or both (Inbox → Alerts go to)"
         aria-pressed={settings.telegram}
         className="cursor-pointer rounded-md border px-2 py-0.5 transition-colors hover:bg-white/[0.06]"
         style={{ borderColor: settings.telegram ? ACCENTS.lime.border : "var(--color-line)", color: settings.telegram ? ACCENTS.lime.base : undefined }}
       >
-        Telegram alerts {settings.telegram ? "on" : "off"}
+        Alerts {settings.telegram ? "on" : "off"}
       </button>
       <button type="button" onClick={() => setShowAll((v) => !v)} className="cursor-pointer rounded-md border border-line px-2 py-0.5 hover:bg-white/[0.06]">
         {showAll ? "Problems only" : "All checks"}

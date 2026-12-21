@@ -860,14 +860,17 @@ async function checkNotifyReach(): Promise<HealthCheck | null> {
   const devices = (await pushView().catch(() => ({ devices: [] as { label: string }[] }))).devices;
   const day = await notifyView(24 * 3_600_000);
   const v = notifyHealth(devices, day.entries, Boolean(effectiveNetSettings().chatId));
-  return { ...base, level: v.level, detail: v.detail, ...(v.fix ? { fix: v.fix } : {}) };
+  // rule 197: say where alerts go
+  const { alertsToSay } = await import("./alertRouteRules");
+  const phones = await import("./push").then((m) => m.ownerPhones()).catch(() => 0);
+  return { ...base, level: v.level, detail: `${v.detail} ${alertsToSay(effectiveNetSettings().alertsTo, phones)}`, ...(v.fix ? { fix: v.fix } : {}) };
 }
 
 function checkAlertsTransport(enabled: boolean): HealthCheck {
   const net = effectiveNetSettings();
   const viaBot = Boolean(net.botToken);
-  if (enabled && !net.chatId) {
-    return { id: "alerts", label: "Telegram alerts", level: "warn", detail: "On, but no Telegram chat ID is set for this network.", fix: "Settings → This network → Telegram: find your chat ID and save." };
+  if (enabled && !net.chatId && net.alertsTo !== "phone") {
+    return { id: "alerts", label: "Health alerts", level: "warn", detail: "On, but no Telegram chat ID is set for this network.", fix: "Settings → This network → Telegram: find your chat ID and save." };
   }
   const hasOpenClaw = !viaBot && (process.env.PATH ?? "").split(path.delimiter).some((d) => {
     try {
@@ -876,8 +879,10 @@ function checkAlertsTransport(enabled: boolean): HealthCheck {
       return false;
     }
   });
-  const base = { id: "alerts", label: "Telegram alerts" };
+  const base = { id: "alerts", label: "Health alerts" };
   if (!enabled) return { ...base, level: "skip", detail: "Off — turn on to get a message when a check starts failing." };
+  // rule 197: alerts set to go to the phone don't need Telegram (it stands in only while no phone is signed up)
+  if (net.alertsTo === "phone") return { ...base, level: "ok", detail: "On, sent to your phone (Alerts go to: phone, in the Inbox)." };
   if (viaBot) return { ...base, level: "ok", detail: "On, sent through the Telegram Bot API." };
   if (hasOpenClaw) return { ...base, level: "ok", detail: "On, sent through OpenClaw." };
   return { ...base, level: "warn", detail: "On, but this machine has no way to send: no bot token and no openclaw command.", fix: "Settings → This network → Telegram: paste the bot token from @BotFather." };
@@ -1148,7 +1153,7 @@ async function alertTransitions(report: HealthReport): Promise<void> {
   }
   let sent = false;
   if (toSend.length) {
-    sent = await sendTelegram(`🩺 ${productName()} on ${report.host}\n\n${toSend.join("\n\n")}`).catch(() => false);
+    sent = await sendTelegram(`🩺 ${productName()} on ${report.host}\n\n${toSend.join("\n\n")}`, { url: "/command" }).catch(() => false);
   }
   await writeHealthFile((h) => {
     h.report = report;

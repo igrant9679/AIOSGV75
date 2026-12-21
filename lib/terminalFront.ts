@@ -40,5 +40,5 @@ export async function tellFrontCommand(folder: string, command: string): Promise
   const label = await import("./cluster").then((m) => m.readConfig()).then((c) => c?.label || os.hostname()).catch(() => os.hostname());
   const text = `Terminal from the web front on ${label}, in ${path.basename(folder)}: ${command.slice(0, 160)}`;
   await import("./push").then((m) => m.sendPush({ title: "Terminal used from the web front", body: text, tag: `term-front-${Date.now()}`, url: "/workbench" })).catch(() => {});
-  await import("./telegram").then((m) => m.sendTelegram(`⌨️ ${text}`)).catch(() => {});
+  await import("./telegram").then((m) => m.sendTelegram(`⌨️ ${text}`, { pushed: true })).catch(() => {});
 }

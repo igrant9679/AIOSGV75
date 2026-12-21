@@ -93,7 +93,7 @@ async function tellOwner(title: string, body: string): Promise<string[]> {
   const said: string[] = [];
   const push = await import("./push").then((m) => m.sendPush({ title, body, tag: "self-heal", url: "/selftest" })).catch(() => null);
   if (push?.sent) said.push(`${push.sent} phone${push.sent === 1 ? "" : "s"}`);
-  const tg = await import("./telegram").then((m) => m.sendTelegram(`${title}\n${body}`)).catch(() => false);
+  const tg = await import("./telegram").then((m) => m.sendTelegram(`${title}\n${body}`, { pushed: true })).catch(() => false);
   if (tg) said.push("Telegram");
   return said;
 }

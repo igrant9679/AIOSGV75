@@ -277,7 +277,7 @@ async function gather(e: CalEvent, others: Person[]): Promise<{ ctx: { label: st
 
 async function tell(title: string, body: string, tag: string): Promise<void> {
   await import("./push").then((m) => m.sendPush({ title, body: body.slice(0, 280), tag, url: "/meetings" })).catch(() => {});
-  await import("./telegram").then((m) => m.sendTelegram(`📅 ${title}\n\n${body}`.slice(0, 3800))).catch(() => {});
+  await import("./telegram").then((m) => m.sendTelegram(`📅 ${title}\n\n${body}`.slice(0, 3800), { pushed: true })).catch(() => {});
 }
 
 async function makeBrief(e: CalEvent, mine: string[]): Promise<void> {

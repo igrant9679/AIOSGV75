@@ -586,7 +586,8 @@ export async function alertsTick(sessions: SessionSummary[]): Promise<void> {
       n.reason === "waiting"
         ? `⏳ ${n.hostLabel} · ${n.title}\n${n.ask ? `${ASK_LABEL[n.ask]}: ` : ""}${n.message}`
         : `✅ ${n.hostLabel} · ${n.title} finished after ${mins} min${n.filesChanged ? ` · ${n.filesChanged} files changed` : ""}\n${clip(n.message, 300)}`;
-    await sendTelegram(text).catch(() => false);
+    // rule 197: a waiting session is on the Board, so the Inbox's own notification tells the phone (pushed)
+    await sendTelegram(text, { pushed: n.reason === "waiting" }).catch(() => false);
     sent.push(n.id);
   }
   if (fresh.length) await fsp.writeFile(SENT, JSON.stringify(sent.slice(-500)), "utf8");

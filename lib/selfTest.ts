@@ -108,7 +108,7 @@ async function tell(note: { title: string; body: string }): Promise<string[]> {
   const said: string[] = [];
   const push = await import("./push").then((m) => m.sendPush({ ...note, tag: "self-test", url: "/selftest" })).catch(() => null);
   if (push?.sent) said.push(`${push.sent} phone${push.sent === 1 ? "" : "s"}`);
-  const tg = await import("./telegram").then((m) => m.sendTelegram(`${note.title}\n${note.body}`)).catch(() => false);
+  const tg = await import("./telegram").then((m) => m.sendTelegram(`${note.title}\n${note.body}`, { pushed: true })).catch(() => false);
   if (tg) said.push("Telegram");
   return said;
 }

@@ -10,6 +10,7 @@ import { NotifySent } from "./hub/NotifySent";
 import { qrPath } from "@/lib/qr";
 import MicButton from "./MicButton";
 import { appendSpoken } from "@/lib/voiceRules";
+import type { AlertsTo } from "@/lib/alertRouteRules";
 
 /**
  * The Inbox (rule 86): what waits on you, made for a phone held in one hand. One column, big buttons, the
@@ -25,6 +26,8 @@ interface View {
   running: number;
   brief: Brief;
   push: { publicKey: string | null; devices: { id: string; label: string; person?: string; at: number }[] };
+  /** rule 197, the owner's only */
+  alerts?: { to: AlertsTo; phones: number; say: string };
   notes: string[];
   error?: string;
 }
@@ -162,7 +165,7 @@ function deviceLabel(): string {
 }
 
 /** A device that is a phone or tablet, by the label it signed up with (deviceLabel). */
-const isPhone = (label: string) => /^(iPhone|iPad|Android)/.test(label);
+const isPhone = (label: string) => /^(iPhone|iPad|Android)\b/.test(label);
 
 /**
  * Rule 119: no phone gets notifications yet (the only one signed up was a Windows browser), and a phone needs the web
@@ -214,6 +217,42 @@ function AddPhone() {
         {qr && link && <span className="text-[11px] text-ink-faint">Works for {Math.max(1, Math.round((link.until - now) / 60_000))} more min, once.</span>}
       </div>
       {err && <p className="mt-2 text-[12px]" style={{ color: ACCENTS.rose.base }}>{err}</p>}
+    </div>
+  );
+}
+
+/** Rule 197: where the network's alerts go. The owner's; the sentence under it says what the choice does now. */
+const ALERT_CHOICES: { to: AlertsTo; label: string }[] = [
+  { to: "phone", label: "Phone" },
+  { to: "telegram", label: "Telegram" },
+  { to: "both", label: "Both" },
+];
+function AlertsToChoice({ alerts, reload }: { alerts: NonNullable<View["alerts"]>; reload: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const pick = async (to: AlertsTo) => {
+    if (to === alerts.to || busy) return;
+    setBusy(true);
+    setErr(null);
+    const r = await post("/api/inbox", { action: "alerts-to", to });
+    if (r.error) setErr(r.error);
+    setBusy(false);
+    reload();
+  };
+  return (
+    <div className="mt-3 border-t border-line pt-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-[12px] font-medium text-ink">Alerts go to</p>
+        <span className="studio-seg" role="group" aria-label="Alerts go to">
+          {ALERT_CHOICES.map((c) => (
+            <button key={c.to} type="button" aria-pressed={alerts.to === c.to} disabled={busy} onClick={() => void pick(c.to)}>
+              {c.label}
+            </button>
+          ))}
+        </span>
+      </div>
+      <p className="mt-1 text-[12px] leading-relaxed text-ink-dim">{alerts.say}</p>
+      {err && <p className="mt-1 text-[12px]" style={{ color: ACCENTS.rose.base }}>{err}</p>}
     </div>
   );
 }
@@ -341,6 +380,7 @@ function Notifications({ view, reload }: { view: View; reload: () => void }) {
           ))}
         </div>
       )}
+      {owner && view.alerts && <AlertsToChoice alerts={view.alerts} reload={reload} />}
     </Card>
   );
 }

@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+// lib/alertRouteRules.ts (rule 197). Run: node --experimental-strip-types scripts/test-alert-route.mjs
+const here = path.dirname(fileURLToPath(import.meta.url));
+const r = await import(pathToFileURL(path.join(here, "..", "lib", "alertRouteRules.ts")).href);
+const ok = (name) => console.log(`ok - ${name}`);
+
+// the setting: anything unknown is "both", the way it always worked
+assert.equal(r.cleanAlertsTo("phone"), "phone");
+assert.equal(r.cleanAlertsTo("telegram"), "telegram");
+assert.equal(r.cleanAlertsTo("both"), "both");
+assert.equal(r.cleanAlertsTo(undefined), "both");
+assert.equal(r.cleanAlertsTo("Phone"), "both", "exact values only");
+assert.equal(r.cleanAlertsTo({ to: "phone" }), "both");
+assert.deepEqual(r.ALERTS_TO, ["both", "phone", "telegram"]);
+ok("an unknown or missing setting means both");
+
+const plan = (mode, pushed, phones, test = false) => r.telegramPlan({ mode, pushed, phones, test });
+// both: Telegram always; a phone copy only when the caller didn't send its own and a phone is signed up
+assert.deepEqual(plan("both", false, 1), { telegram: true, mirror: true, standIn: false });
+assert.deepEqual(plan("both", true, 1), { telegram: true, mirror: false, standIn: false }, "never twice on the phone");
+assert.deepEqual(plan("both", false, 0), { telegram: true, mirror: false, standIn: false });
+ok("both: Telegram, plus the phone once");
+
+// phone: never Telegram while a phone is signed up; Telegram stands in when none is
+assert.deepEqual(plan("phone", false, 2), { telegram: false, mirror: true, standIn: false });
+assert.deepEqual(plan("phone", true, 2), { telegram: false, mirror: false, standIn: false }, "the caller's own phone note is the alert");
+assert.deepEqual(plan("phone", false, 0), { telegram: true, mirror: false, standIn: true }, "nothing is lost by choosing the phone early");
+assert.deepEqual(plan("phone", true, 0), { telegram: true, mirror: false, standIn: true });
+ok("phone: the phone only, Telegram standing in when no phone is signed up");
+
+// telegram: Telegram only, no phone copy
+assert.deepEqual(plan("telegram", false, 3), { telegram: true, mirror: false, standIn: false });
+assert.deepEqual(plan("telegram", true, 3), { telegram: true, mirror: false, standIn: false });
+ok("telegram: Telegram only");
+
+// an explicit Telegram test goes to Telegram whatever the setting, and only there
+for (const mode of r.ALERTS_TO) assert.deepEqual(plan(mode, false, 2, true), { telegram: true, mirror: false, standIn: false });
+ok("a Telegram test is sent to Telegram in every mode");
+
+assert.equal(r.pushAllowed("both", false), true);
+assert.equal(r.pushAllowed("phone", false), true);
+assert.equal(r.pushAllowed("telegram", false), false);
+assert.equal(r.pushAllowed("telegram", true), true, "a device's own test still works");
+ok("phone notifications stop only for Telegram only, tests aside");
+
+// a Telegram text as a phone notification
+assert.deepEqual(r.mirrorNote("Health: Legion7\nDisk almost full\n\nC: 3 GB free"), { title: "Health: Legion7", body: "Disk almost full · C: 3 GB free" });
+assert.deepEqual(r.mirrorNote("One line only"), { title: "One line only", body: "One line only" });
+assert.deepEqual(r.mirrorNote(""), { title: "Daedalus", body: "Daedalus" });
+assert.deepEqual(r.mirrorNote(undefined), { title: "Daedalus", body: "Daedalus" });
+assert.equal(r.mirrorNote("x".repeat(500)).title.length, 120);
+assert.equal(r.mirrorNote("t\n" + "y".repeat(900)).body.length, 280);
+assert.deepEqual(r.mirrorNote("  Title  \r\n  body  "), { title: "Title", body: "body" });
+ok("a Telegram text becomes a short title and body");
+
+// the sentence the Inbox and Health show
+assert.match(r.alertsToSay("telegram", 2), /Telegram only/);
+assert.match(r.alertsToSay("phone", 1), /your phone only \(1 device\)/);
+assert.match(r.alertsToSay("phone", 2), /\(2 devices\)/);
+assert.match(r.alertsToSay("phone", 0), /no phone of yours is signed up, so they still go to Telegram/);
+assert.match(r.alertsToSay("both", 0), /once one is signed up/);
+assert.match(r.alertsToSay("both", 3), /Telegram and to your phone \(3 devices\)/);
+ok("the setting says what it does now");
+
+console.log("all alert-route tests passed");

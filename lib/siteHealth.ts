@@ -244,7 +244,7 @@ async function notify(site: Site, added: Issue[]): Promise<void> {
   if (!worth.length) return;
   const body = `${worth.length} new: ${worth.slice(0, 3).map((i) => i.text).join("; ")}`.slice(0, 280);
   await import("./push").then((m) => m.sendPush({ title: `Site health: ${site.name}`, body, tag: `site-${site.id}`, url: "/sites" })).catch(() => {});
-  await import("./telegram").then((m) => m.sendTelegram(`🌐 ${site.name}: ${worth.length} new problem${worth.length === 1 ? "" : "s"}\n${worth.slice(0, 8).map((i) => `- ${i.text}`).join("\n")}`)).catch(() => {});
+  await import("./telegram").then((m) => m.sendTelegram(`🌐 ${site.name}: ${worth.length} new problem${worth.length === 1 ? "" : "s"}\n${worth.slice(0, 8).map((i) => `- ${i.text}`).join("\n")}`, { pushed: true })).catch(() => {});
 }
 
 export async function checkSite(id: string): Promise<void> {

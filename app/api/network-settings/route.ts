@@ -64,7 +64,7 @@ export async function POST(req: Request) {
       case "test": {
         const e = effectiveNetSettings();
         if (!e.chatId) return bad("Set the chat ID first.");
-        const ok = await sendTelegram(`✅ Test message from ${e.appName}${e.networkName ? ` (${e.networkName})` : ""} on ${os.hostname()}. Telegram is set up.`);
+        const ok = await sendTelegram(`✅ Test message from ${e.appName}${e.networkName ? ` (${e.networkName})` : ""} on ${os.hostname()}. Telegram is set up.`, { test: true });
         return ok ? Response.json({ ok: true }) : bad("Telegram didn't accept the message - check the bot token and that you've pressed Start in a chat with the bot.", 502);
       }
       case "vault": {

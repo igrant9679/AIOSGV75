@@ -72,7 +72,7 @@ const money = (t: Record<string, number>) => Object.entries(t).map(([c, v]) => `
 
 async function tell(title: string, lines: string[], tag: string): Promise<void> {
   await import("./push").then((m) => m.sendPush({ title, body: lines.join(" ").slice(0, 280), tag, url: "/spend" })).catch(() => {});
-  await import("./telegram").then((m) => m.sendTelegram(`💳 ${title}\n${lines.map((l) => `- ${l}`).join("\n")}`.slice(0, 3500))).catch(() => {});
+  await import("./telegram").then((m) => m.sendTelegram(`💳 ${title}\n${lines.map((l) => `- ${l}`).join("\n")}`.slice(0, 3500), { pushed: true })).catch(() => {});
 }
 
 let busy = false;

@@ -115,7 +115,7 @@ async function tell(kind: keyof Incident["told"], inc: Incident, title: string, 
   const t = await readTalosSettings().catch(() => null);
   if (t && inQuiet(new Date(), t.quietFrom, t.quietTo) && kind !== "back") return false;
   await import("./push").then((m) => m.sendPush({ title: title.slice(0, 120), body: body.slice(0, 280), tag: `incident-${inc.id}`, url: `/incidents?open=${inc.id}` })).catch(() => {});
-  await import("./telegram").then((m) => m.sendTelegram(`🚨 ${title}\n${body}`.slice(0, 3500))).catch(() => {});
+  await import("./telegram").then((m) => m.sendTelegram(`🚨 ${title}\n${body}`.slice(0, 3500), { pushed: true })).catch(() => {});
   inc.told[kind] = Date.now();
   return true;
 }

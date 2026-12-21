@@ -213,7 +213,7 @@ async function executeSchedule(s: Schedule): Promise<void> {
     } else if (s.deliver === "telegram") {
       const header = `🛰 Scheduled mission: ${s.title}\n\n`;
       const body = finalText.length > 3500 ? finalText.slice(0, 3500) + "\n…(full result in your vault)" : finalText;
-      const sent = await sendTelegram(header + body);
+      const sent = await sendTelegram(header + body, { url: "/schedule" });
       // the reason, so Health can say what went wrong (the console log is on that machine only)
       lastStatus = sent ? "delivered to Telegram" : `ran, but Telegram delivery failed: ${lastTelegramError() || "no reason given"}`;
     } else {

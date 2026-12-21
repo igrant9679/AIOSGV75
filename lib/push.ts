@@ -104,6 +104,12 @@ export async function unsubscribePush(which: string): Promise<number> {
   });
 }
 
+/** Rule 197: how many of the owner's own devices get notifications (people's devices aren't counted). */
+export async function ownerPhones(): Promise<number> {
+  const s = await readStore();
+  return s.keys ? s.subs.filter((x) => !x.person).length : 0;
+}
+
 export async function pushView(): Promise<{ publicKey: string | null; devices: { id: string; label: string; person?: string; at: number }[] }> {
   const s = await readStore();
   return { publicKey: s.keys?.publicKey ?? null, devices: s.subs.map((x) => ({ id: idOf(x.endpoint), label: x.label || "A browser", person: x.person, at: x.at })) };
@@ -137,9 +143,17 @@ async function sendOne(sub: Sub, keys: VapidKeys, sub2: string, note: PushNote):
 }
 
 /** Send a notification to every browser that asked (or just `only`, by id). Browsers that went away are dropped. */
-export async function sendPush(note: PushNote, only?: string): Promise<{ sent: number; failed: number; gone: number }> {
+export async function sendPush(note: PushNote, only?: string, opts: { ownerOnly?: boolean } = {}): Promise<{ sent: number; failed: number; gone: number }> {
+  // rule 197: alerts set to go to Telegram only reach none of the owner's devices (a test to one device still
+  // does); a person's own devices are theirs and keep what they get
+  let ownerOff = false;
+  if (!only) {
+    const [{ effectiveNetSettings }, { pushAllowed }] = await Promise.all([import("./netSettings"), import("./alertRouteRules")]);
+    ownerOff = !pushAllowed(effectiveNetSettings().alertsTo, false);
+  }
   const s = await readStore();
-  const to = s.subs.filter((x) => !only || idOf(x.endpoint) === only || x.endpoint === only);
+  const to = s.subs.filter((x) => (!only || idOf(x.endpoint) === only || x.endpoint === only) && (!opts.ownerOnly || !x.person) && !(ownerOff && !x.person));
+  if (ownerOff && !to.length) return { sent: 0, failed: 0, gone: 0 };
   const r = await sendTo(s, to, note);
   // rule 113: every send is recorded, including one that reached nobody
   const labels = [...new Set(to.filter((x) => r.okEndpoints.includes(x.endpoint)).map((x) => x.label || "a browser"))];

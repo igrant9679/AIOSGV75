@@ -172,7 +172,8 @@ export async function askPermission(a: HookAsk): Promise<{ id: string; waitMs: n
   }
   if (settings.telegram.permissions) {
     const where = path.basename(req.cwd) || req.cwd;
-    void sendTelegram(`🔐 Permission needed on ${req.hostLabel} (${where}):\n${req.summary}\n\nAnswer in ${productName()} (Fleet or any page) within ${Math.round(waitMs / 1000)}s.`).catch(() => false);
+    // rule 197: the prompt is on the Board, so the Inbox's own notification tells the phone (pushed)
+    void sendTelegram(`🔐 Permission needed on ${req.hostLabel} (${where}):\n${req.summary}\n\nAnswer in ${productName()} (Fleet or any page) within ${Math.round(waitMs / 1000)}s.`, { pushed: true }).catch(() => false);
   }
   return { id: req.id, waitMs };
 }

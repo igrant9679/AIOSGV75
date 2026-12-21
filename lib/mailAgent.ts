@@ -881,7 +881,7 @@ async function tellImportant(st: State, s: MailSettings, accounts: MailAccount[]
   const line = (x: Important) => `${who(x.from)}: ${x.subject.slice(0, 90)}${x.why ? ` (${x.why.slice(0, 120)})` : ""}`;
   const title = tell.length === 1 ? `Important email${name(tell[0].account) ? ` · ${name(tell[0].account)}` : ""}` : `${tell.length} important emails`;
   await import("./push").then((m) => m.sendPush({ title, body: line(tell[0]).slice(0, 280) + (tell.length > 1 ? ` (and ${tell.length - 1} more)` : ""), tag: "mail-important", url: "/mail" })).catch(() => {});
-  await import("./telegram").then((m) => m.sendTelegram([`❗ ${title}`, ...tell.slice(0, 8).map((x) => `- ${line(x)}`), ...(tell.length > 8 ? [`- and ${tell.length - 8} more: open Email in Daedalus`] : [])].join("\n"))).catch(() => {});
+  await import("./telegram").then((m) => m.sendTelegram([`❗ ${title}`, ...tell.slice(0, 8).map((x) => `- ${line(x)}`), ...(tell.length > 8 ? [`- and ${tell.length - 8} more: open Email in Daedalus`] : [])].join("\n"), { pushed: true })).catch(() => {});
   for (const x of tell) x.toldAt = Date.now();
   return true;
 }
@@ -1046,7 +1046,7 @@ async function tellInvites(st: State, s: MailSettings, accounts: MailAccount[]):
   const line = (x: MailInvite) => `${x.title.slice(0, 90)}: ${whenText(x)}, from ${x.organizer?.name || who(x.from)}`;
   const title = tell.length === 1 ? `Meeting invite${name(tell[0].account) ? ` · ${name(tell[0].account)}` : ""}` : `${tell.length} meeting invites`;
   await import("./push").then((m) => m.sendPush({ title, body: line(tell[0]).slice(0, 280) + (tell.length > 1 ? ` (and ${tell.length - 1} more)` : ""), tag: "mail-invite", url: "/mail" })).catch(() => {});
-  await import("./telegram").then((m) => m.sendTelegram([`📅 ${title}`, ...tell.slice(0, 8).map((x) => `- ${line(x)}`), "Accept or decline on the Board or in Email (Daedalus); Accept also puts it on your LevelUp calendar."].join("\n"))).catch(() => {});
+  await import("./telegram").then((m) => m.sendTelegram([`📅 ${title}`, ...tell.slice(0, 8).map((x) => `- ${line(x)}`), "Accept or decline on the Board or in Email (Daedalus); Accept also puts it on your LevelUp calendar."].join("\n"), { pushed: true })).catch(() => {});
   for (const x of tell) x.toldAt = Date.now();
   return true;
 }
@@ -1180,7 +1180,7 @@ export async function mailTick(): Promise<void> {
     await saveState(st);
     const first = text.split("\n")[0];
     await import("./push").then((m) => m.sendPush({ title: "Your email report", body: first.slice(0, 280), tag: "mail-report", url: "/mail" })).catch(() => {});
-    await import("./telegram").then((m) => m.sendTelegram(`📬 ${text.slice(0, 3500)}`)).catch(() => {});
+    await import("./telegram").then((m) => m.sendTelegram(`📬 ${text.slice(0, 3500)}`, { pushed: true })).catch(() => {});
   }
 }
 

@@ -247,7 +247,7 @@ async function gather(st: TuStream, since: number, until: number): Promise<{ fac
 
 async function notify(title: string, body: string): Promise<void> {
   await import("./push").then((m) => m.sendPush({ title, body, tag: "teams-updates", url: "/teams-updates" })).catch(() => {});
-  await import("./telegram").then((m) => m.sendTelegram(`📣 ${title}: ${body}`)).catch(() => {});
+  await import("./telegram").then((m) => m.sendTelegram(`📣 ${title}: ${body}`, { pushed: true })).catch(() => {});
 }
 
 /** Everything that holds a draft: Teams' rules, plus, on the public forums, anything private (rule 169's guard). */

@@ -227,7 +227,8 @@ export async function talosNotifyTick(): Promise<void> {
     if (settings.digest && digestDue({ now, lastDigest: state.lastDigest, digestAt: settings.digestAt, quiet, machines: grouped ? (snap.machines ?? []).length : 1, tries: state.digestTries })) {
       const held = state.held.length ? `\n\nWhile it was quiet:\n${state.held.slice(-10).join("\n")}${state.held.length > 10 ? `\n…and ${state.held.length - 10} more` : ""}` : "";
       const agents = (await import("./agentWaiting").then((m) => m.agentDayView()).catch(() => null))?.lines ?? [];
-      if (await sendTelegram(digestText(snap, agents) + held)) {
+      // rule 197: its phone copy carries the Inbox brief's tag, so the phone shows one morning summary, not two
+      if (await sendTelegram(digestText(snap, agents) + held, { tag: "brief", url: "/inbox#brief" })) {
         state.lastDigest = today;
         state.held = [];
         state.digestTries = undefined;

@@ -1329,6 +1329,7 @@ async function deliver(id: string): Promise<void> {
     ok
       ? `🧭 Run finished: "${run.title.slice(0, 100)}"\n${done.length} of ${run.tasks.length} tasks done${failed.length ? ` (${failed.length} failed)` : ""}${unreviewed.length ? ` · ${unreviewed.length} not reviewed` : ""}. Delivery is in the vault.${where ? `\n\n${where}` : ""}\n\n${body.slice(0, 500)}`
       : `🧭❌ Run failed: "${run.title.slice(0, 100)}" — no task produced a result.`,
+    { url: "/runs" },
   ).catch(() => {});
 }
 

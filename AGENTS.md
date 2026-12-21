@@ -65,6 +65,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `modelMemory.ts` + `modelMemoryRules.ts` (unload an idle local model when memory is nearly full; the model a machine keeps loaded; rule 96; releasing one it pinned, rule 195),
   `startupFiles.ts` + `startupFilesRules.ts` (server.cmd, watchdog.ps1 and the other start / update files put back from git when they go missing; rule 194),
   `llamaCpp.ts` `llamaKeepTick` + `keepPlan` in `llamaCppRules.ts` (llama.cpp's router started again when it stops while switched on; rule 196),
+  `alertRouteRules.ts` + `sendTelegram` in `telegram.ts` (alerts go to the phone, Telegram or both: the Inbox's "Alerts go to"; rule 197),
   `masterWatch.ts` + `masterWatchRules.ts` (nothing is master: tell the owner; the backup's copy of the master's schedules; slot claims; rule 95),
   `quietWatch.ts` + `quietRules.ts` (a watched machine went quiet: master, backup, or struggling when last heard; rule 100),
   `updateWaits.ts` `noteOwedUpdate` + `selfPull` (an update sent by the vault is owed; the machine starts it itself; rule 102),
@@ -3340,6 +3341,30 @@ pm: it works in Claude Code's
     to the server log, and Health's llama.cpp line says what it did (`keepNote`). State: data/llamacpp-keep.json. Pure parts:
     lib/llamaCppRules.ts, scripts/test-llamacpp.mjs. Hermes's gateway and Ollama are NOT kept running this way: the owner or
     Hermes may stop those on purpose (for example to test which program reads a Telegram bot).
+197. **Alerts go to the phone, Telegram or both, and `sendTelegram` is the one door that decides.** The owner asked
+    (2026-12-21) to be able to retire Telegram now that Hermes Mobile can stand in for Talos. Until then some alerts went
+    ONLY to Telegram (Health failures, startup files put back, schedule and run results, the daily summary, approvals,
+    Talos's notifications and digest, the attention nudges) and the agents' alerts to both. The network setting
+    `alertsTo` (vault Cluster/settings.json, `cleanAlertsTo`: anything unknown is "both", the old behaviour) is chosen
+    in the Inbox under Notifications ("Alerts go to": Phone / Telegram / Both), owner only (POST /api/inbox
+    {action:"alerts-to"}; /api/network-settings is NO_CHANGES on the web front, the Inbox is not, so the phone can
+    change it). `sendTelegram(text, {pushed?, test?, url?})` asks `telegramPlan` (lib/alertRouteRules.ts, pure,
+    scripts/test-alert-route.mjs): "telegram" = Telegram only, and `sendPush` (no `only`) then skips the OWNER's
+    devices (a person's own devices keep theirs; a device's own test still goes); "both" = Telegram plus a phone copy;
+    "phone" = the phone copy only. A caller that already sends its own phone notification passes `pushed: true`, so the
+    phone never gets it twice (the agents, incidents, master / quiet watch, self-heal, self-test, the terminal notice),
+    and so do approvals, permission prompts and waiting sessions, because they are on the Board and the Inbox's own
+    tick (`inboxPushTick`) already tells the phone when they start waiting. A pushed caller's "who was told" list stays
+    true: it never gets a copy counted as Telegram. Talos's morning digest is NOT pushed (a false return makes it retry):
+    its phone copy carries the Inbox brief's tag ("brief"), so the phone shows one morning summary. The copy
+    (`mirrorNote`: first line the title, the rest the body, 120 / 280 characters) goes to the owner's devices only
+    (`ownerOnly`), tagged by its title so a repeat replaces it, and opens the page named in `url` (Health and startup
+    files /command, schedules /schedule, runs /runs, else /inbox). NOTHING IS LOST by choosing the phone early: with no
+    device of the owner's signed up (`ownerPhones`), Telegram stands in and the notifications log says so. The Telegram
+    test in Settings (`test: true`) always goes to Telegram. Talos itself still answers on Telegram while its gateway
+    runs: this setting is about what Daedalus SENDS. Health's "Notifications reach you" adds the sentence
+    (`alertsToSay`), its Telegram line reads "Health alerts", and a missing chat id is not a warning when alerts go to
+    the phone.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

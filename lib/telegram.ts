@@ -1,4 +1,5 @@
 import { spawn } from "child_process";
+import { mirrorNote, telegramPlan } from "./alertRouteRules";
 import { effectiveNetSettings } from "./netSettings";
 
 /**
@@ -125,8 +126,24 @@ function sendViaOpenClaw(text: string): Promise<boolean> {
   });
 }
 
-export async function sendTelegram(text: string): Promise<boolean> {
-  const { botToken, chatId } = effectiveNetSettings();
+/**
+ * An alert's Telegram copy. Rule 197: by the network's "Alerts go to" setting it goes to Telegram, to the owner's
+ * phone, or both (`telegramPlan`, lib/alertRouteRules.ts). `pushed`: the caller sends its own phone notification, so
+ * no second one is made; `test`: an explicit Telegram test, always sent to Telegram; `url`: the page a phone copy
+ * opens. Returns whether it reached Telegram or a phone.
+ */
+export async function sendTelegram(text: string, opts: { pushed?: boolean; test?: boolean; url?: string; tag?: string } = {}): Promise<boolean> {
+  const { botToken, chatId, alertsTo } = effectiveNetSettings();
+  const push = await import("./push");
+  const phones = alertsTo === "telegram" || opts.test ? 0 : await push.ownerPhones().catch(() => 0);
+  const plan = telegramPlan({ mode: alertsTo, pushed: opts.pushed === true, test: opts.test === true, phones });
+  let mirrored = false;
+  if (plan.mirror) {
+    const n = mirrorNote(text);
+    const r = await push.sendPush({ title: n.title, body: n.body, tag: opts.tag || `alert-${tagOf(n.title)}`, url: opts.url || "/inbox" }, undefined, { ownerOnly: true }).catch(() => null);
+    mirrored = (r?.sent ?? 0) > 0;
+  }
+  if (!plan.telegram) return mirrored;
   let ok = false;
   lastError = "";
   if (!chatId) {
@@ -135,8 +152,16 @@ export async function sendTelegram(text: string): Promise<boolean> {
   } else ok = await (botToken ? sendViaBotApi(botToken, text) : sendViaOpenClaw(text));
   // rule 113: every message is recorded with whether Telegram took it
   const how = botToken ? "Bot API" : "OpenClaw";
-  void import("./notifyLog").then((m) => m.logNotify({ channel: "telegram", what: text, ok, detail: ok ? `accepted by Telegram (${how})` : lastError || "not sent" }));
-  return ok;
+  const standIn = plan.standIn ? "; alerts are set to go to the phone, but no phone is signed up, so Telegram stood in" : "";
+  void import("./notifyLog").then((m) => m.logNotify({ channel: "telegram", what: text, ok, detail: (ok ? `accepted by Telegram (${how})` : lastError || "not sent") + standIn }));
+  return ok || mirrored;
+}
+
+/** A short, stable tag for a phone copy: the same alert again replaces the last one instead of piling up. */
+function tagOf(s: string): string {
+  let h = 0;
+  for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0;
+  return (h >>> 0).toString(36);
 }
 
 /** How this machine would send right now (for Health and the settings page). */

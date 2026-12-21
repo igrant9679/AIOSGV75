@@ -169,7 +169,7 @@ export async function clientPulseTick(): Promise<void> {
     if (ready.length) {
       const body = `${ready.map((d) => d.client).join(", ")}${made.length > ready.length ? ` (${made.length - ready.length} quiet or failed)` : ""}. Look them over before sending.`;
       await import("./push").then((m) => m.sendPush({ title: ready.length === 1 ? "Client update ready" : `${ready.length} client updates ready`, body, tag: "client-pulse", url: "/pulse" })).catch(() => {});
-      await import("./telegram").then((m) => m.sendTelegram(`📰 Client updates ready: ${body}`)).catch(() => {});
+      await import("./telegram").then((m) => m.sendTelegram(`📰 Client updates ready: ${body}`, { pushed: true })).catch(() => {});
     }
   } finally {
     busy = false;

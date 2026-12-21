@@ -98,7 +98,7 @@ async function check(): Promise<void> {
     const { serverEvent } = await import("./serverLog");
     serverEvent(`startup files: ${news.text}`);
     const health = await import("./health").then((m) => m.readHealthFile()).catch(() => null);
-    if (health?.settings.telegram) await import("./telegram").then((m) => m.sendTelegram(`🩺 ${news.text}`)).catch(() => false);
+    if (health?.settings.telegram) await import("./telegram").then((m) => m.sendTelegram(`🩺 ${news.text}`, { url: "/command" })).catch(() => false);
   }
   await writeState(next);
 }
