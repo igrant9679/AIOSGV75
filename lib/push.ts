@@ -117,10 +117,15 @@ export async function ownerDevices(): Promise<{ label: string }[]> {
   return s.subs.filter((x) => audienceOf(x, people) === "owner").map((x) => ({ label: x.label || "A browser" }));
 }
 
-/** Rule 197: how many of the owner's own devices get notifications (people's devices aren't counted). */
+/**
+ * Rule 197: how many of the owner's own PHONES and tablets get notifications (people's devices aren't counted, and
+ * neither is a computer's browser, which shows them only while it runs): until there is one, Telegram stands in.
+ */
 export async function ownerPhones(): Promise<number> {
   const s = await readStore();
-  return s.keys ? (await ownerDevices()).length : 0;
+  if (!s.keys) return 0;
+  const { isPhoneLabel } = await import("./alertRouteRules");
+  return (await ownerDevices()).filter((d) => isPhoneLabel(d.label)).length;
 }
 
 export async function pushView(): Promise<{ publicKey: string | null; devices: { id: string; label: string; person?: string; at: number }[] }> {

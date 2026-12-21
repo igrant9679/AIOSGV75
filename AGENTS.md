@@ -3370,7 +3370,9 @@ pm: it works in Claude Code's
     (`mirrorNote`: first line the title, the rest the body, 120 / 280 characters) goes to the owner's devices only
     (`sendPush`'s default, rule 86), tagged by its title so a repeat replaces it, and opens the page named in `url` (Health and startup
     files /command, schedules /schedule, runs /runs, else /inbox). NOTHING IS LOST by choosing the phone early: with no
-    device of the owner's signed up (`ownerPhones`), Telegram stands in and the notifications log says so. The Telegram
+    PHONE or tablet of the owner's signed up (`ownerPhones` counts only labels `isPhoneLabel` accepts: a computer's
+    browser shows a notification only while it runs; the first version counted the owner's Windows Edge and Mac Safari
+    as phones, so Phone would have silenced Telegram), Telegram stands in and the notifications log says so. The Telegram
     test in Settings (`test: true`) always goes to Telegram. Talos itself still answers on Telegram while its gateway
     runs: this setting is about what Daedalus SENDS. Health's "Notifications reach you" adds the sentence
     (`alertsToSay`), its Telegram line reads "Health alerts", and a missing chat id is not a warning when alerts go to

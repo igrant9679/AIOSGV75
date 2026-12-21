@@ -10,7 +10,7 @@ import { NotifySent } from "./hub/NotifySent";
 import { qrPath } from "@/lib/qr";
 import MicButton from "./MicButton";
 import { appendSpoken } from "@/lib/voiceRules";
-import type { AlertsTo } from "@/lib/alertRouteRules";
+import { isPhoneLabel, type AlertsTo } from "@/lib/alertRouteRules";
 
 /**
  * The Inbox (rule 86): what waits on you, made for a phone held in one hand. One column, big buttons, the
@@ -165,7 +165,7 @@ function deviceLabel(): string {
 }
 
 /** A device that is a phone or tablet, by the label it signed up with (deviceLabel). */
-const isPhone = (label: string) => /^(iPhone|iPad|Android)\b/.test(label);
+const isPhone = isPhoneLabel;
 
 /**
  * Rule 119: no phone gets notifications yet (the only one signed up was a Windows browser), and a phone needs the web

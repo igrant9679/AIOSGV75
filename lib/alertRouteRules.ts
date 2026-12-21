@@ -26,6 +26,15 @@ export function telegramPlan(o: { mode: AlertsTo; pushed: boolean; test: boolean
   return { telegram: true, mirror: !o.pushed && o.phones > 0, standIn: false };
 }
 
+/**
+ * A phone or tablet, by the label its browser signed up with ("iPhone (Safari)", "Android (Chrome)"). Only these
+ * count as "your phone": a computer's browser shows a notification only while it runs, so with only computers
+ * signed up (the owner's Windows Edge and Mac Safari, 2026-12-21) Telegram must still stand in.
+ */
+export function isPhoneLabel(label: string | undefined): boolean {
+  return /^(iPhone|iPad|Android)\b/.test(String(label ?? ""));
+}
+
 /** A phone notification other than an explicit test is sent unless alerts go to Telegram only. */
 export function pushAllowed(mode: AlertsTo, test: boolean): boolean {
   return test || mode !== "telegram";
@@ -42,14 +51,15 @@ export function mirrorNote(text: string): { title: string; body: string } {
   return { title, body: (rest || title).slice(0, 280) };
 }
 
-/** What the setting does, in the owner's words, for the Inbox and Health. */
+/** What the setting does, in the owner's words, for the Inbox and Health. `phones` = the owner's phones and tablets. */
 export function alertsToSay(mode: AlertsTo, phones: number): string {
   if (mode === "telegram") return "Alerts go to Telegram only: your own devices signed up here get nothing but a test.";
+  const n = phones === 1 ? "1 phone" : `${phones} phones`;
   if (mode === "phone")
     return phones > 0
-      ? `Alerts go to your phone only (${phones === 1 ? "1 device" : `${phones} devices`}); nothing is sent to Telegram. Talos still answers on Telegram if its gateway runs.`
-      : "Alerts are set to go to your phone, but no phone of yours is signed up, so they still go to Telegram. Switch notifications on below.";
+      ? `Alerts go to your phone only (${n}, and any computer of yours signed up here); nothing is sent to Telegram. Talos still answers on Telegram if its gateway runs.`
+      : "Alerts are set to go to your phone, but no phone or tablet of yours is signed up (a computer's browser only shows them while it runs), so they still go to Telegram. Switch notifications on on your phone.";
   return phones > 0
-    ? `Every alert goes to Telegram and to your phone (${phones === 1 ? "1 device" : `${phones} devices`}).`
-    : "Every alert goes to Telegram, and to your phone once one is signed up.";
+    ? `Every alert goes to Telegram and to your phone (${n}, and any computer of yours signed up here).`
+    : "Every alert goes to Telegram, and to your phone too once one is signed up.";
 }

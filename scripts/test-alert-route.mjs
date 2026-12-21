@@ -58,11 +58,24 @@ ok("a Telegram text becomes a short title and body");
 
 // the sentence the Inbox and Health show
 assert.match(r.alertsToSay("telegram", 2), /Telegram only/);
-assert.match(r.alertsToSay("phone", 1), /your phone only \(1 device\)/);
-assert.match(r.alertsToSay("phone", 2), /\(2 devices\)/);
-assert.match(r.alertsToSay("phone", 0), /no phone of yours is signed up, so they still go to Telegram/);
+assert.match(r.alertsToSay("phone", 1), /your phone only \(1 phone,/);
+assert.match(r.alertsToSay("phone", 2), /\(2 phones,/);
+assert.match(r.alertsToSay("phone", 0), /no phone or tablet of yours is signed up .*so they still go to Telegram/);
 assert.match(r.alertsToSay("both", 0), /once one is signed up/);
-assert.match(r.alertsToSay("both", 3), /Telegram and to your phone \(3 devices\)/);
+assert.match(r.alertsToSay("both", 3), /Telegram and to your phone \(3 phones,/);
 ok("the setting says what it does now");
+
+// only a phone or tablet counts as "your phone": a computer's browser shows notifications only while it runs
+assert.equal(r.isPhoneLabel("iPhone (Safari)"), true);
+assert.equal(r.isPhoneLabel("iPad"), true);
+assert.equal(r.isPhoneLabel("Android (Chrome)"), true);
+assert.equal(r.isPhoneLabel("Windows (Edge)"), false);
+assert.equal(r.isPhoneLabel("Mac (Safari)"), false);
+assert.equal(r.isPhoneLabel("A device"), false);
+assert.equal(r.isPhoneLabel(undefined), false);
+assert.equal(r.isPhoneLabel("iPhoneX"), false, "a whole word");
+// with only computers signed up (phones = 0), choosing the phone leaves Telegram standing in
+assert.deepEqual(r.telegramPlan({ mode: "phone", pushed: false, test: false, phones: 0 }), { telegram: true, mirror: false, standIn: true });
+ok("only phones and tablets count, so computers alone never replace Telegram");
 
 console.log("all alert-route tests passed");
