@@ -1,7 +1,7 @@
 // node --experimental-strip-types scripts/test-inbox.mjs : the Inbox's brief and notifications (lib/inboxRules.ts, lib/pushCrypto.ts)
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-const { briefFrom, waitingNote, briefNote, freshWaiting, inWindow } = await import("../lib/inboxRules.ts");
+const { briefFrom, waitingNote, briefNote, freshWaiting, inWindow, audienceOf, mayTell } = await import("../lib/inboxRules.ts");
 const { newVapidKeys, vapidHeader, encryptPush, pushEndpointOk } = await import("../lib/pushCrypto.ts");
 
 const now = 1_800_000_000_000;
@@ -174,6 +174,34 @@ assert.notDeepEqual(encryptPush(text, ua.getPublicKey().toString("base64url"), a
   assert.equal(answeredSince([R({ key: "claude:another-session" })], K, 1000), false, "another session's reply");
   assert.equal(answeredSince([R({ mode: "new" })], K, 1000), false, "only a reply");
   assert.equal(answeredSince([], K, 1000), false);
+}
+
+// who a device belongs to, and what it may be told (rule 86, 2026-12-21)
+{
+  const people = [
+    { id: "sam", name: "Sam", role: "member" },
+    { id: "vic", name: "Vic", role: "viewer" },
+    { id: "ola", name: "Ola", role: "owner" },
+    { id: "gone", name: "Gone", role: "member", off: true },
+  ];
+  assert.equal(audienceOf({}, people), "owner", "a device that names nobody is the owner's");
+  assert.equal(audienceOf({ pid: "sam", person: "Sam" }, people), "member");
+  assert.equal(audienceOf({ person: "Sam" }, people), "member", "older devices carry the name only");
+  assert.equal(audienceOf({ pid: "vic", person: "Old name" }, people), "viewer", "the id wins over a renamed person's old name");
+  assert.equal(audienceOf({ pid: "ola", person: "Ola" }, people), "owner", "a person given the owner's role");
+  assert.equal(audienceOf({ pid: "gone", person: "Gone" }, people), "none", "switched off: nothing");
+  assert.equal(audienceOf({ pid: "left", person: "Sam" }, people), "none", "removed: nothing, even if someone else has the name");
+  assert.equal(audienceOf({ person: "Nobody" }, people), "none");
+  assert.equal(audienceOf({ person: "Sam" }, []), "none");
+
+  const OWNER_ONLY = ["owner"];
+  assert.equal(mayTell("owner", OWNER_ONLY, false), true);
+  assert.equal(mayTell("member", OWNER_ONLY, false), false, "the owner's alerts stay off an assistant's phone");
+  assert.equal(mayTell("viewer", OWNER_ONLY, false), false);
+  assert.equal(mayTell("none", ["owner", "member", "viewer"], false), false);
+  assert.equal(mayTell("member", ["member"], true), true, "Telegram-only stops the owner's devices, not a member's");
+  assert.equal(mayTell("owner", OWNER_ONLY, true), false);
+  assert.equal(mayTell("viewer", ["member", "viewer"], false), true);
 }
 
 console.log("inbox: all tests pass");

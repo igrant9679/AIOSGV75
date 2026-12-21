@@ -856,8 +856,9 @@ function checkFleetPause(): HealthCheck {
 async function checkNotifyReach(): Promise<HealthCheck | null> {
   if (!(await isMasterNow().catch(() => false))) return null;
   const base = { id: "notify-reach", label: "Notifications reach you", impact: "Alerts (a machine went quiet, nothing is master, something waits on you) and the morning brief may not reach you." };
-  const [{ pushView }, { notifyView }, { notifyHealth }] = await Promise.all([import("./push"), import("./notifyLog"), import("./notifyLogRules")]);
-  const devices = (await pushView().catch(() => ({ devices: [] as { label: string }[] }))).devices;
+  const [{ ownerDevices }, { notifyView }, { notifyHealth }] = await Promise.all([import("./push"), import("./notifyLog"), import("./notifyLogRules")]);
+  // the owner's devices only: an assistant's phone doesn't get the owner's alerts (rule 86)
+  const devices = await ownerDevices().catch(() => [] as { label: string }[]);
   const day = await notifyView(24 * 3_600_000);
   const v = notifyHealth(devices, day.entries, Boolean(effectiveNetSettings().chatId));
   // rule 197: say where alerts go

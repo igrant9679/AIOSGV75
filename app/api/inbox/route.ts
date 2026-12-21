@@ -62,7 +62,9 @@ export async function POST(req: Request) {
     const me = await actorOf(req);
     if (b.action === "key") return Response.json({ publicKey: await pushPublicKey() });
     if (b.action === "subscribe") {
-      const r = await subscribePush(b.subscription, b.label, me.role === "owner" ? undefined : me.name);
+      // anyone but the owner is named on the device, whatever their role today: what it is told follows the people
+      // list as it is when something is sent (a role taken away or a person switched off stops it at once)
+      const r = await subscribePush(b.subscription, b.label, me.id === "owner" ? undefined : { id: me.id, name: me.name });
       return Response.json({ ok: true, ...r });
     }
     if (b.action === "unsubscribe") {

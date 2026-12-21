@@ -180,3 +180,31 @@ export function supersededFailures(jobs: SettledJob[], builtAt: Record<string, n
 export function answeredSince(jobs: { mode: string; status: string; key?: string; createdAt?: number }[], key: string, since: number): boolean {
   return jobs.some((j) => j.mode === "reply" && j.key === key && typeof j.createdAt === "number" && j.createdAt > since && j.status !== "error" && j.status !== "expired");
 }
+
+/**
+ * Who a device signed up for notifications belongs to, for what it may be told (rule 86, 2026-12-21). Every alert
+ * used to go to every device, so an assistant's phone got the owner's email, spend and fleet alerts. A device signed
+ * up by anyone but the owner carries the person (`pid`, and `person`, their name; older devices the name only) and is
+ * judged by the people list as it is NOW: a person switched off or removed gets nothing, one whose role changed gets
+ * what the new role sees. A device that names nobody is the owner's.
+ */
+export type Audience = "owner" | "member" | "viewer" | "none";
+export interface PersonLike {
+  id: string;
+  name: string;
+  role: "owner" | "member" | "viewer";
+  off?: boolean;
+}
+export function audienceOf(sub: { person?: string; pid?: string }, people: PersonLike[]): Audience {
+  if (!sub.pid && !sub.person) return "owner";
+  const p = sub.pid ? people.find((x) => x.id === sub.pid) : people.find((x) => x.name === sub.person);
+  if (!p || p.off) return "none";
+  return p.role;
+}
+
+/** May a notification meant for `to` go to a device of `aud`? Alerts set to go to Telegram only (rule 197) stop the owner's. */
+export function mayTell(aud: Audience, to: readonly Audience[], ownerOff: boolean): boolean {
+  if (aud === "none") return false;
+  if (ownerOff && aud === "owner") return false;
+  return to.includes(aud);
+}

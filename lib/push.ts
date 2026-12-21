@@ -1,7 +1,8 @@
 import crypto from "crypto";
 import fsp from "fs/promises";
 import path from "path";
-import { briefFrom, briefNote, freshWaiting, inWindow, waitingNote, type PushNote } from "./inboxRules";
+import { audienceOf, briefFrom, briefNote, freshWaiting, inWindow, mayTell, waitingNote, type Audience, type PushNote } from "./inboxRules";
+import { readPeople } from "./people";
 import { encryptPush, newVapidKeys, pushEndpointOk, vapidHeader, type VapidKeys } from "./pushCrypto";
 import { vaultAvailable, vaultInfo } from "./vault";
 
@@ -13,6 +14,10 @@ import { vaultAvailable, vaultInfo } from "./vault";
  * (Cluster/push.json: with the network's other shared credentials, never in the GitHub backup), so whichever
  * machine is master can send. A message is encrypted for the one browser it goes to; the push service sees
  * only that something was sent. What is sent is a title and one line (what waits, on which machine).
+ *
+ * Who gets what (2026-12-21): an alert reaches the OWNER's devices only, unless the caller names other audiences
+ * (`to`). Only the Inbox's own tick does: a member is told what waits in their Inbox (the Board without the owner's
+ * agents) and gets their brief, a viewer gets the brief. Before, every device got every alert, an assistant's too.
  */
 interface Sub {
   endpoint: string;
@@ -21,8 +26,9 @@ interface Sub {
   at: number;
   /** what the browser called itself, shortened: "iPhone", "Android", "Windows" */
   label?: string;
-  /** who asked, when not the owner */
+  /** who asked, when not the owner: their name, and (devices signed up since 2026-12-21) their id */
   person?: string;
+  pid?: string;
   failed?: number;
 }
 interface Store {
@@ -79,7 +85,7 @@ export async function pushPublicKey(): Promise<string> {
 }
 
 const MAX_SUBS = 40;
-export async function subscribePush(sub: unknown, label?: string, person?: string): Promise<{ id: string; count: number }> {
+export async function subscribePush(sub: unknown, label?: string, person?: { id: string; name: string }): Promise<{ id: string; count: number }> {
   const b = sub as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } };
   if (!pushEndpointOk(b?.endpoint)) throw new Error("That isn't a notification address from a browser this app knows (Chrome, Safari, Firefox, Edge).");
   const p256dh = typeof b.keys?.p256dh === "string" ? b.keys.p256dh : "";
@@ -89,7 +95,7 @@ export async function subscribePush(sub: unknown, label?: string, person?: strin
   return mutate((s) => {
     s.keys ??= newVapidKeys();
     s.subs = s.subs.filter((x) => x.endpoint !== endpoint);
-    s.subs.push({ endpoint, p256dh, auth, at: Date.now(), label: label?.replace(/[^\w .,()-]/g, "").slice(0, 40) || undefined, person: person?.slice(0, 60) || undefined });
+    s.subs.push({ endpoint, p256dh, auth, at: Date.now(), label: label?.replace(/[^\w .,()-]/g, "").slice(0, 40) || undefined, person: person?.name.slice(0, 60) || undefined, pid: person?.id.slice(0, 40) || undefined });
     s.subs = s.subs.slice(-MAX_SUBS);
     return { id: idOf(endpoint), count: s.subs.length };
   });
@@ -104,10 +110,17 @@ export async function unsubscribePush(which: string): Promise<number> {
   });
 }
 
+/** The owner's own devices: the ones alerts reach (Health asks whether any is a phone). */
+export async function ownerDevices(): Promise<{ label: string }[]> {
+  const s = await readStore();
+  const people = readPeople();
+  return s.subs.filter((x) => audienceOf(x, people) === "owner").map((x) => ({ label: x.label || "A browser" }));
+}
+
 /** Rule 197: how many of the owner's own devices get notifications (people's devices aren't counted). */
 export async function ownerPhones(): Promise<number> {
   const s = await readStore();
-  return s.keys ? s.subs.filter((x) => !x.person).length : 0;
+  return s.keys ? (await ownerDevices()).length : 0;
 }
 
 export async function pushView(): Promise<{ publicKey: string | null; devices: { id: string; label: string; person?: string; at: number }[] }> {
@@ -142,18 +155,23 @@ async function sendOne(sub: Sub, keys: VapidKeys, sub2: string, note: PushNote):
   }
 }
 
-/** Send a notification to every browser that asked (or just `only`, by id). Browsers that went away are dropped. */
-export async function sendPush(note: PushNote, only?: string, opts: { ownerOnly?: boolean } = {}): Promise<{ sent: number; failed: number; gone: number }> {
-  // rule 197: alerts set to go to Telegram only reach none of the owner's devices (a test to one device still
-  // does); a person's own devices are theirs and keep what they get
-  let ownerOff = false;
-  if (!only) {
-    const [{ effectiveNetSettings }, { pushAllowed }] = await Promise.all([import("./netSettings"), import("./alertRouteRules")]);
-    ownerOff = !pushAllowed(effectiveNetSettings().alertsTo, false);
-  }
+/**
+ * Send a notification to the owner's devices, or to the audiences in `to` (only the Inbox's tick names others), or
+ * to the one device `only` names (its own test). Browsers that went away are dropped.
+ */
+export async function sendPush(note: PushNote, only?: string, opts: { to?: Audience[] } = {}): Promise<{ sent: number; failed: number; gone: number }> {
   const s = await readStore();
-  const to = s.subs.filter((x) => (!only || idOf(x.endpoint) === only || x.endpoint === only) && (!opts.ownerOnly || !x.person) && !(ownerOff && !x.person));
-  if (ownerOff && !to.length) return { sent: 0, failed: 0, gone: 0 };
+  let to: Sub[];
+  if (only) to = s.subs.filter((x) => idOf(x.endpoint) === only || x.endpoint === only);
+  else {
+    // rule 197: alerts set to go to Telegram only reach none of the owner's devices; a member's are theirs
+    const [{ effectiveNetSettings }, { pushAllowed }] = await Promise.all([import("./netSettings"), import("./alertRouteRules")]);
+    const ownerOff = !pushAllowed(effectiveNetSettings().alertsTo, false);
+    const want = opts.to ?? ["owner"];
+    const people = readPeople();
+    to = s.subs.filter((x) => mayTell(audienceOf(x, people), want, ownerOff));
+    if (ownerOff && want.includes("owner") && !to.length) return { sent: 0, failed: 0, gone: 0 };
+  }
   const r = await sendTo(s, to, note);
   // rule 113: every send is recorded, including one that reached nobody
   const labels = [...new Set(to.filter((x) => r.okEndpoints.includes(x.endpoint)).map((x) => x.label || "a browser"))];
@@ -187,13 +205,17 @@ async function sendTo(s: Store, to: Sub[], note: PushNote): Promise<{ sent: numb
 const STATE = path.join(process.cwd(), "data", "inbox-push.json");
 interface TickState {
   seeded: boolean;
+  /** what the owner was told about */
   seen: Record<string, number>;
+  /** what members were told about (their Inbox shows less); missing until the first tick that keeps it */
+  seenMember?: Record<string, number>;
   lastBrief?: string;
 }
 async function readState(): Promise<TickState> {
   try {
     const j = JSON.parse(await fsp.readFile(STATE, "utf8"));
-    return { seeded: Boolean(j.seeded), seen: j.seen && typeof j.seen === "object" ? j.seen : {}, lastBrief: typeof j.lastBrief === "string" ? j.lastBrief : undefined };
+    const map = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, number>) : undefined);
+    return { seeded: Boolean(j.seeded), seen: map(j.seen) ?? {}, seenMember: map(j.seenMember), lastBrief: typeof j.lastBrief === "string" ? j.lastBrief : undefined };
   } catch {
     return { seeded: false, seen: {} };
   }
@@ -213,17 +235,35 @@ export async function inboxPushTick(): Promise<void> {
     const now = new Date();
     const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
     const quiet = inWindow(hhmm, settings.quietFrom, settings.quietTo);
-    const { buildBoard } = await import("./board");
+    const { boardFor, buildBoard } = await import("./board");
     const board = await buildBoard();
+    // each device is told what its own Inbox shows: the owner everything; a member the Board without the owner's
+    // agents (boardFor); a viewer, who can't answer, only the brief; a person switched off or removed nothing
+    const memberView = boardFor(board, "member");
+    const people = readPeople();
+    const present = new Set(store.subs.map((x) => audienceOf(x, people)));
     const st = await readState();
     const before = JSON.stringify(st);
+    const t = now.getTime();
     if (!st.seeded) {
-      freshWaiting(board.items, st.seen, now.getTime()); // what already waits isn't news
+      freshWaiting(board.items, st.seen, t); // what already waits isn't news
+      st.seenMember = {};
+      freshWaiting(memberView.items, st.seenMember, t);
       st.seeded = true;
-    } else if (!quiet) {
-      // held through quiet hours: whatever still waits when they end is told then, as one notification
-      const note = waitingNote(freshWaiting(board.items, st.seen, now.getTime()));
-      if (note) await sendPush(note);
+    } else {
+      if (!st.seenMember) {
+        // the first tick that tells members separately: what already waits isn't news to them either
+        st.seenMember = {};
+        freshWaiting(memberView.items, st.seenMember, t);
+      }
+      if (!quiet) {
+        // held through quiet hours: whatever still waits when they end is told then, as one notification.
+        // Both lists move on whether or not such a device is signed up, so signing one up later tells nothing old.
+        const note = waitingNote(freshWaiting(board.items, st.seen, t));
+        if (note && present.has("owner")) await sendPush(note);
+        const forMembers = waitingNote(freshWaiting(memberView.items, st.seenMember, t));
+        if (forMembers && present.has("member")) await sendPush(forMembers, undefined, { to: ["member"] });
+      }
     }
     const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     const [h, m] = settings.digestAt.split(":").map(Number);
@@ -231,9 +271,14 @@ export async function inboxPushTick(): Promise<void> {
     // the morning brief, once a day, within three hours of its time (a machine switched on at five isn't "this morning")
     if (settings.digest && !quiet && st.lastBrief !== today && sinceBrief >= 0 && sinceBrief < 180) {
       st.lastBrief = today;
-      const brief = briefFrom(board, now.getTime());
-      brief.agents = await import("./agentWaiting").then((m) => m.agentDayView()).catch(() => null);
-      await sendPush(briefNote(brief));
+      if (present.has("owner")) {
+        const brief = briefFrom(board, t);
+        brief.agents = await import("./agentWaiting").then((m) => m.agentDayView()).catch(() => null);
+        await sendPush(briefNote(brief));
+      }
+      // a member's and a viewer's brief is their own Inbox's: no agents, which are the owner's (rule 147)
+      const others = (["member", "viewer"] as const).filter((a) => present.has(a));
+      if (others.length) await sendPush(briefNote(briefFrom(memberView, t)), undefined, { to: [...others] });
     }
     if (JSON.stringify(st) !== before) {
       await fsp.mkdir(path.dirname(STATE), { recursive: true });

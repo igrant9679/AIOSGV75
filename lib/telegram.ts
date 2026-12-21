@@ -140,7 +140,7 @@ export async function sendTelegram(text: string, opts: { pushed?: boolean; test?
   let mirrored = false;
   if (plan.mirror) {
     const n = mirrorNote(text);
-    const r = await push.sendPush({ title: n.title, body: n.body, tag: opts.tag || `alert-${tagOf(n.title)}`, url: opts.url || "/inbox" }, undefined, { ownerOnly: true }).catch(() => null);
+    const r = await push.sendPush({ title: n.title, body: n.body, tag: opts.tag || `alert-${tagOf(n.title)}`, url: opts.url || "/inbox" }).catch(() => null);
     mirrored = (r?.sent ?? 0) > 0;
   }
   if (!plan.telegram) return mirrored;

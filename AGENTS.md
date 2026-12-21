@@ -1262,7 +1262,17 @@ pm: it works in Claude Code's
     refused), the message is encrypted for that one browser, and it says a title and one line. The worker
     (public/inbox-sw.js) only shows it and opens /inbox; app/manifest.ts lets a phone install the app (an iPhone
     delivers notifications only to an installed one). One browser follows one network (a subscription is tied
-    to one key). Missed approvals: a headless run's permission request that nobody answered in ten minutes
+    to one key). WHO GETS WHAT (2026-12-21): every alert used to go to every device, so an assistant's phone got the
+    owner's email, spend, meeting, incident and fleet alerts and the owner's whole Board in the waiting notes and
+    brief. Now `sendPush` with no device named reaches the OWNER's devices only; other audiences only when the caller
+    names them (`to`), and only `inboxPushTick` does. A device signed up by anyone but the owner (actor id not
+    "owner", whatever the role) carries `pid` and `person` (older ones the name only), and `audienceOf`
+    (lib/inboxRules.ts, pure, scripts/test-inbox.mjs) judges it by the people list AT SENDING TIME: switched off,
+    removed or unknown = nothing; a role changed = what the new role gets (`mayTell`). The tick tells a member what
+    starts waiting in a member's Inbox (`boardFor(board, "member")`, its own `seenMember` list, seeded so nothing old
+    arrives) and sends members and viewers that view's brief (no agents: they are the owner's, rule 147); a viewer
+    can't answer, so gets no waiting notes. Health's "Notifications reach you" and `ownerPhones` count the owner's
+    devices only (`ownerDevices`). A new alert needs nothing: it is the owner's by default. Missed approvals: a headless run's permission request that nobody answered in ten minutes
     (rule 22) used to be refused for good. It now stays as "Missed approval" (`missedLocal`, 48 hours);
     **Approve and carry on** (`reviveFleet` → the session's machine, POST /peer/permission behavior "revive")
     marks a one-hour, one-use grant and sends the session a reply saying so; when it asks for the same thing
@@ -3350,7 +3360,7 @@ pm: it works in Claude Code's
     {action:"alerts-to"}; /api/network-settings is NO_CHANGES on the web front, the Inbox is not, so the phone can
     change it). `sendTelegram(text, {pushed?, test?, url?})` asks `telegramPlan` (lib/alertRouteRules.ts, pure,
     scripts/test-alert-route.mjs): "telegram" = Telegram only, and `sendPush` (no `only`) then skips the OWNER's
-    devices (a person's own devices keep theirs; a device's own test still goes); "both" = Telegram plus a phone copy;
+    devices (a member's and viewer's Inbox notes still go: rule 86; a device's own test still goes); "both" = Telegram plus a phone copy;
     "phone" = the phone copy only. A caller that already sends its own phone notification passes `pushed: true`, so the
     phone never gets it twice (the agents, incidents, master / quiet watch, self-heal, self-test, the terminal notice),
     and so do approvals, permission prompts and waiting sessions, because they are on the Board and the Inbox's own
@@ -3358,7 +3368,7 @@ pm: it works in Claude Code's
     true: it never gets a copy counted as Telegram. Talos's morning digest is NOT pushed (a false return makes it retry):
     its phone copy carries the Inbox brief's tag ("brief"), so the phone shows one morning summary. The copy
     (`mirrorNote`: first line the title, the rest the body, 120 / 280 characters) goes to the owner's devices only
-    (`ownerOnly`), tagged by its title so a repeat replaces it, and opens the page named in `url` (Health and startup
+    (`sendPush`'s default, rule 86), tagged by its title so a repeat replaces it, and opens the page named in `url` (Health and startup
     files /command, schedules /schedule, runs /runs, else /inbox). NOTHING IS LOST by choosing the phone early: with no
     device of the owner's signed up (`ownerPhones`), Telegram stands in and the notifications log says so. The Telegram
     test in Settings (`test: true`) always goes to Telegram. Talos itself still answers on Telegram while its gateway

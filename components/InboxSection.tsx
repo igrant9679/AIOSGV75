@@ -299,7 +299,7 @@ function Notifications({ view, reload }: { view: View; reload: () => void }) {
       if (r.error) throw new Error(r.error);
       setEndpoint(sub.endpoint);
       setState("on");
-      setMsg({ text: "On. This device is told when something starts waiting on you, and gets the morning brief." });
+      setMsg({ text: view.me.role === "viewer" ? "On. This device gets the morning brief." : "On. This device is told when something starts waiting on you, and gets the morning brief." });
       reload();
     } catch (e) {
       setMsg({ text: (e as Error).message, bad: true });
@@ -332,12 +332,19 @@ function Notifications({ view, reload }: { view: View; reload: () => void }) {
     setBusy(false);
   };
   const owner = view.me.role === "owner";
+  // a viewer can't answer, so nothing "waits on" them: they get the brief only; nobody but the owner gets the owner's alerts
+  const viewer = view.me.role === "viewer";
   return (
     <Card>
       <p className="text-[13px] font-medium text-ink">Notifications on this device</p>
       <p className="mt-1 text-[12px] leading-relaxed text-ink-dim">
-        {state === "on" && "On. You are told when something starts waiting on you, and each morning what happened overnight. Quiet hours and the brief's time are the ones set for Talos (Fleet)."}
-        {state === "off" && "Off. Switch them on to be told when something starts waiting on you, and to get the morning brief."}
+        {state === "on" &&
+          (viewer
+            ? "On. Each morning you get the brief: what happened overnight and what waits."
+            : owner
+              ? "On. You are told when something starts waiting on you, and each morning what happened overnight. Quiet hours and the brief's time are the ones set for Talos (Fleet)."
+              : "On. You are told when something starts waiting in your Inbox, and each morning what happened overnight.")}
+        {state === "off" && (viewer ? "Off. Switch them on to get the morning brief." : "Off. Switch them on to be told when something starts waiting on you, and to get the morning brief.")}
         {state === "checking" && "Checking…"}
         {state === "blocked" && "This browser has notifications blocked for this site. Allow them in the browser's site settings, then come back."}
         {state === "unsupported" && "This browser can't receive notifications from a web page."}
