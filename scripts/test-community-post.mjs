@@ -98,6 +98,24 @@ test("a move keeps the member's words and names the product", () => {
   assert.equal(m.type, "bug");
   assert.match(m.expected, /AI team will ask/);
   assert.match(P.moveNote("https://www.meyousocial.com/queue/12/", "bug"), /bug report, credited to you/);
+  // the site refuses a problem without its cost (found 2026-12-22: every problem move would have failed)
+  const pm = P.moveFields({ title: "Reports take an hour", text: "Every report takes an hour.", forum: "velocity" }, "problem", "velocity");
+  assert.equal(pm.type, "problem");
+  assert.match(pm.cost, /AI team will ask/);
+  assert.equal(pm.expected, undefined);
+  assert.equal(m.cost, undefined);
+});
+
+test("a move the queue refuses at the member's limit says why, in plain words", () => {
+  const n = P.limitNote(3, 3, "https://www.meyousocial.com/queue/post/velocity/");
+  assert.match(n, /you already have 3 problems there waiting for a decision, and 3 is the most one member can have at once/);
+  assert.match(n, /post this in the queue yourself, here: https:\/\/www\.meyousocial\.com\/queue\/post\/velocity\//);
+  assert.match(n, /stays here/);
+  assert.doesNotMatch(n, /\*\*|`/);
+  const one = P.limitNote(1, 1);
+  assert.match(one, /you already have a problem there waiting for a decision, and one is the most/);
+  assert.match(one, /post this in the queue yourself\./);
+  assert.match(P.limitNote(4, 3), /you already have 4 problems/, "a limit lowered below what they have");
 });
 
 test("prompts fence the member's words and forbid promises", () => {

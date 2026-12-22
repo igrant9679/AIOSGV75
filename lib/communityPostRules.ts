@@ -74,6 +74,8 @@ export interface MoveFields {
   product: string;
   title: string;
   body: string;
+  /** a problem's cost: the site requires one, and a forum post rarely says it */
+  cost?: string;
   expected?: string;
   steps?: string;
 }
@@ -325,11 +327,29 @@ export function moveNote(threadUrl: string, kind: "problem" | "bug"): string {
   return `Thanks for raising this. So it gets a public answer, the AI team has moved it into the Community Queue as a ${kind === "bug" ? "bug report" : "problem"}, credited to you: ${threadUrl}\n\nYou can follow it there, and others who hit the same thing can say it costs them too.`;
 }
 
-/** What goes into the queue thread made from a forum post: the member's words, as written. */
+/**
+ * What goes into the queue thread made from a forum post: the member's words, as written. The site refuses a bug
+ * without what was expected and a problem without what it costs (Community Queue's own checks), and a forum post
+ * rarely says either, so those say the AI team will ask: its first reply in the thread asks for them.
+ */
 export function moveFields(p: { title: string; text: string; forum: string }, kind: "bug" | "problem", product: string): MoveFields {
   const title = p.title.replace(/^Reply To:\s*/i, "").replace(/\s+/g, " ").trim().slice(0, 140) || "From the forums";
   const body = p.text.trim().slice(0, 5000) || title;
-  return kind === "bug" ? { type: "bug", product, title, body, expected: "(not said in the forum post: the AI team will ask)" } : { type: "problem", product, title, body };
+  const ask = "(not said in the forum post: the AI team will ask)";
+  return kind === "bug" ? { type: "bug", product, title, body, expected: ask } : { type: "problem", product, title, body, cost: ask };
+}
+
+/**
+ * The note in a member's forum topic when the queue refused to move it: they already have the most problems waiting
+ * for a decision (Community Queue 0.12.0, Settings' "Open problems per member"; 409 mysq_open_limit). `postUrl` is the
+ * queue's form for that product, only when it is on the site itself.
+ */
+export function limitNote(waiting: number, limit: number, postUrl?: string): string {
+  const n = Math.max(waiting, limit, 1);
+  const have = n === 1 ? "a problem" : `${n} problems`;
+  const most = limit === 1 ? "one is the most" : `${Math.max(limit, 1)} is the most`;
+  const where = postUrl ? `, here: ${postUrl}` : "."; // no full stop after an address: it would read as part of it
+  return `Thanks for raising this. It reads like a request for a change, which belongs in the Community Queue, but you already have ${have} there waiting for a decision, and ${most} one member can have at once. Once a steward decides one of them, you can post this in the queue yourself${where}\n\nUntil then it stays here, where others can still add to it.`;
 }
 
 /** A forum's product: the forum's own name when it is a product, else the product the triage named. */

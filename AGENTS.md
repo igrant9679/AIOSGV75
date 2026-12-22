@@ -2789,7 +2789,12 @@ pm: it works in Claude Code's
       (or nothing, when nothing is needed); an ANSWER to a forum "how do I" question ONLY from the product's public pages
       on the site (Settings docs, else <site>/<product>/, read once a day; no repository access, so nothing private can
       leak through an answer; no answer when the pages don't cover it); a MOVE of a forum bug / request into the queue
-      (credited to the member) plus a note in their topic; STATUS posts in fixed words, no model: "being built" when
+      (credited to the member) plus a note in their topic (the fields the site requires and a forum post rarely gives, a
+      bug's "expected" and a problem's "cost", say the AI team will ask: problem moves had no cost and the site would
+      have refused every one, found 2026-12-22 before any was tried). A member who already has the most problems waiting
+      for a decision (Community Queue 0.12.0, Settings' "Open problems per member", 3, the owner's choice 2026-12-22) gets
+      409 mysq_open_limit for a problem move: the post stays in the forum and `limitNote` tells them why, with the queue
+      form's link only when it is on the site; the post is recorded as sent with that note, never retried; STATUS posts in fixed words, no model: "being built" when
       Build it is pressed (noteBuilding), "ready for the testing cohort" (with the thread's how-to-try) and "shipped",
       only for a status change after Daedalus first saw the thread. It never answers itself (by_ai replies, its own
       display name in the forums). Every post is kept in data/community-posts.json and listed on the page; waiting and

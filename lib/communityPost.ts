@@ -11,6 +11,7 @@ import {
   decide,
   fieldOf,
   firstReplyPrompt,
+  limitNote,
   followUpPrompt,
   guardPost,
   moveFields,
@@ -274,13 +275,23 @@ async function send(id: string, ownerYes = false): Promise<OutPost> {
   try {
     if (p.kind === "move" && p.move && p.forumPost) {
       const r = await siteCall("POST", "/ai/queue-from-forum", { post_id: p.forumPost, ...p.move });
-      if (r.status === 409 && typeof r.json.url === "string") made = { id: Number(r.json.id ?? 0), url: r.json.url };
-      else if (r.status !== 201 && r.status !== 200) throw new Error(siteMessage(r));
-      else made = { id: Number(r.json.id ?? 0), url: typeof r.json.url === "string" ? r.json.url : undefined };
-      // then tell the member, in their own topic
-      const note = moveNote(made.url ?? "", p.move.type);
-      const r2 = await siteCall("POST", "/ai/forum-reply", { post_id: p.forumPost, body: plainPost(note) });
-      if (r2.status !== 201 && r2.status !== 200) failed = `Moved into the queue, but the note in the forum didn't post: ${siteMessage(r2)}`;
+      if (r.status === 409 && r.json.code === "mysq_open_limit") {
+        // The member already has the most problems waiting for a decision: the post stays in the forum, and they are told why.
+        const base = await siteBase();
+        const form = typeof r.json.post_url === "string" && r.json.post_url.startsWith(`${base}/`) ? r.json.post_url : undefined;
+        const r2 = await siteCall("POST", "/ai/forum-reply", { post_id: p.forumPost, body: plainPost(limitNote(Number(r.json.waiting ?? 0), Number(r.json.limit ?? 0), form)) });
+        if (r2.status !== 201 && r2.status !== 200) throw new Error(`Not moved: ${siteMessage(r)} The note to the member didn't post either: ${siteMessage(r2)}`);
+        made = { id: Number(r2.json.id ?? 0), url: typeof r2.json.url === "string" ? r2.json.url : undefined };
+        failed = "Not moved into the queue: the member already has the most problems waiting for a decision there, so the AI team told them in the forum instead.";
+      } else {
+        if (r.status === 409 && typeof r.json.url === "string") made = { id: Number(r.json.id ?? 0), url: r.json.url };
+        else if (r.status !== 201 && r.status !== 200) throw new Error(siteMessage(r));
+        else made = { id: Number(r.json.id ?? 0), url: typeof r.json.url === "string" ? r.json.url : undefined };
+        // then tell the member, in their own topic
+        const note = moveNote(made.url ?? "", p.move.type);
+        const r2 = await siteCall("POST", "/ai/forum-reply", { post_id: p.forumPost, body: plainPost(note) });
+        if (r2.status !== 201 && r2.status !== 200) failed = `Moved into the queue, but the note in the forum didn't post: ${siteMessage(r2)}`;
+      }
     } else if (p.queue) {
       const r = await siteCall("POST", `/threads/${p.queue}/replies`, { body: plainPost(p.body) });
       if (r.status !== 201 && r.status !== 200) throw new Error(siteMessage(r));

@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "22 December 2026",
-  version: "5.23",
+  version: "5.24",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "At most three requests waiting per MeYouSocial member (22 Dec)",
+    intro: "Of the nine forum and moderation ideas from 11 Dec, you chose to cap open requests at three per member, so people pick their real priorities and there are fewer duplicates.",
+    items: [
+      { name: "The limit on the site", date: "22 Dec", what: "Community Queue 0.12.0 lets one member have at most **3 problems waiting for a decision** (Posted or Under review). A member at the limit can post another once a steward decides one of theirs, and can always report a bug: bug reports are never counted. The post form says so before they start writing and links the problems they have waiting; below the limit it says how many they have. Problems held for approval count; merged and hidden ones don't. Stewards and the AI team account are not limited. You can change the number, or set 0 for no limit, in Community Queue → Settings → **Open problems per member**. It takes effect once 0.12.0 is installed on the site." },
+      { name: "Daedalus moving a forum post respects it", date: "22 Dec", what: "When Daedalus moves a member's forum post into the queue as a problem, it counts toward that member's three. If they already have three waiting, the post stays in the forum and Daedalus replies in their topic: it reads like a request, they already have three waiting, and they can post it in the queue themselves (with the link) once one is decided. The Community page records it as sent with that note. Moving a bug report works as before." },
+      { name: "Moving a request into the queue would have failed every time", date: "22 Dec", what: "Found while building this: the site requires every problem to say what it costs the member, and Daedalus's move didn't send one, so the first request it tried to move would have been refused (none had been tried yet). The moved problem now says the AI team will ask what it costs, the same way a moved bug report already says the AI team will ask what was expected; Daedalus's first reply in the thread asks for it." },
+    ],
+  },
   {
     title: "A Claude sign-in that ran out reaches you (22 Dec)",
     intro: "You reported \"failed to authenticate\" errors on CommunityForce's WIN-AI machines. Claude Code's own sign-in (the command line's, not the Claude app's) had run out on WIN-AI1, WIN-AI2 and WIN-AI4, and this morning on WIN-AI3 too; every task sent to them failed. CommunityForce's daily self-test had said so every morning for eight days, but nothing reached you: that network has no phone signed up, no Telegram chat and its Health alerts are off. And one machine's Health still said Claude ran fine there, from a check 17 days old.",
@@ -767,7 +776,8 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "Incidents: Update all on both networks", status: "to do", why: "Released 20 Dec (64fc46f) at your word. CommunityForce's apps are handled on CommunityForce's own Daedalus, so that network needs the update too.", how: "Fleet → Versions → Update all, on LSI Media and again on CommunityForce." },
+  { item: "Request limit on MeYouSocial: install Community Queue 0.12.0, then release Daedalus", status: "to do", why: "Built and tested on 22 Dec (730 site checks on PHP 8.3; the Daedalus tests and type check pass). The limit starts only once the site runs 0.12.0. Daedalus's side (the note to a member at the limit, and the fix that lets it move a request at all) is on the branch, waiting for a release.", how: "Say OK to upload Community Queue 0.12.0 to meyousocial.com, and \"push the release now\" for Daedalus. Then Update all on LSI Media." },
+  { item: "Incidents: Update all on both networks", status: "done", why: "Released 20 Dec (64fc46f) at your word; the later Update alls (21 Dec onward) reached every machine on both networks.", how: "Nothing more." },
   { item: "Startup-file safeguard and Keep it loaded fix: release", status: "done", why: "Released 21 Dec (a31414e) at your word; Update all done, every machine on both networks runs it. Legion7's first Startup files check: all 12 files in place.", how: "Nothing." },
   { item: "llama.cpp keep-running, Alerts go to and your alerts off assistants' phones: Update all", status: "done", why: "Released 21 Dec at your word (d3938bc, then ef4fa7e); Update all done 21 Dec, all 12 machines run ef4fa7e.", how: "Nothing." },
   { item: "Only a phone counts for Alerts go to: Update all", status: "done", why: "Released 21 Dec (ae08fdd) at your word; Update all done 21 Dec, all 12 machines on both networks run it.", how: "Nothing more." },
@@ -805,7 +815,7 @@ const WAITING = [
   { item: "Connect Area51 to the web front", status: "done", why: "Done 6 Dec: after the CommunityForce key was taken off (the front refused it: \"wrong key\", and networks never mix), the LSI key was pasted on Area51. Its Health says connected and the machines at home can read it through the front.", how: "Nothing more. If it ever drops, Health → Web front on Area51 now says the front's reason." },
   { item: "Switch Sabine-1 back on after the 6 Dec power cut", status: "done", why: "Sabine-1 is back on and updated, and its network cards are recorded, so it can be woken from Daedalus.", how: "Optional: Fleet → Wake & power cuts shows, per machine, what it needs to come back by itself after a power cut (BIOS \"Restore on AC power loss\", a cable, automatic sign-in)." },
   { item: "Consider a network cable for Legion7 and WINAI5", status: "optional", why: "The new connection reading (7 Dec) shows the master (Legion7) and the backup (WINAI5) both on Wi-Fi, strong (89%) with 0 to 2 drops a day, and both with a free cable port. Raider18 is the same (86%, 2 drops). Area51 is the only machine on a cable. A drop on the master is when schedules and Telegram move to the backup.", how: "Nothing urgent: Health → Network connection on each machine warns if its Wi-Fi gets weak or unsteady. A cable to the router makes the master and backup the steadiest machines." },
-  { item: "Update CommunityForce once more, then WIN-04 looks after itself", status: "to do", why: "WIN-04 was off when you updated CommunityForce on 5 Dec, so it is behind the other five. The new **Update when it's back on** reaches CommunityForce only with one more Update there. After that you never have to catch WIN-04 while it is on. The same update stops the blank windows popping up on CommunityForce's machines (6 Dec).", how: "Fleet → Versions → switch to CommunityForce → **Update all**. It updates the five that are on and marks WIN-04 to be updated when it is back. (If WIN-04 is on at the time, it is simply updated.)" },
+  { item: "Update CommunityForce once more, then WIN-04 looks after itself", status: "done", why: "Done: WIN-04 has taken its updates with the rest of CommunityForce since. Before: WIN-04 was off when you updated CommunityForce on 5 Dec, so it is behind the other five. The new **Update when it's back on** reaches CommunityForce only with one more Update there. After that you never have to catch WIN-04 while it is on. The same update stops the blank windows popping up on CommunityForce's machines (6 Dec).", how: "Fleet → Versions → switch to CommunityForce → **Update all**. It updates the five that are on and marks WIN-04 to be updated when it is back. (If WIN-04 is on at the time, it is simply updated.)" },
   { item: "Update CommunityForce to the assistants' view", status: "done", why: "Done 5 Dec on five of six: WIN-AI3, WIN-06, WIN-AI1, WIN-AI2 and WIN-AI4 run it (each can remove a project; no update left running, nothing waiting for approval). WIN-04 was off, see above.", how: "-" },
   { item: "Update CommunityForce to the coding features", status: "done", why: "Done 5 Dec: all six CommunityForce machines (WIN-AI3, WIN-04, WIN-06, WIN-AI1, WIN-AI2, WIN-AI4) run the version with the Workbench, People, Inbox and notifications; its Inbox and People answered when read from here.", how: "-" },
   { item: "Switch notifications on, on your phone", status: "to do", why: "Sending is built and its encryption checked, but a real delivery can only be tried from your own phone.", how: "Quickest (from 4.28): on one of your machines open Inbox → Notifications → Show a code for my phone, and scan it with the phone's camera: it signs the phone in to the web front and opens the Inbox there. Then Switch on → Send a test. iPhone: first Share → Add to Home Screen, then open Daedalus from the home screen and sign in with the passkey." },
@@ -850,6 +860,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "22 Dec 2026", change: "5.24: at most three requests waiting for a decision per MeYouSocial member (Community Queue 0.12.0); Daedalus tells a member at the limit instead of moving their post, and moving a request into the queue no longer fails for want of its cost." },
   { date: "22 Dec 2026", change: "5.23: a Claude sign-in that ran out on any machine, in your network or one you manage, becomes a Sign in again card in your Inbox and on your phone; Health fails when tasks can't sign in." },
   { date: "22 Dec 2026", change: "5.22: project homes. A project's work and the requests that name it go to the machine and folder it lives on, and an automatic fix never starts on another piece of work's branch." },
   { date: "21 Dec 2026", change: "5.21: Draft now asks what to cover (since the last post, or the last 7, 14 or 30 days) and where it goes (the chat or forums, or email only)." },
