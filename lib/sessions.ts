@@ -987,7 +987,7 @@ function geminiAccount(): { signedIn: boolean; account?: string } {
 export const accountFingerprint = (tool: string, id: string) => crypto.createHash("sha256").update(`mission-control:${tool}:${id}`).digest("hex").slice(0, 12);
 
 /** Account label only — reads ~/.claude.json's oauthAccount block, never credentials. */
-async function claudeAccountLabel(): Promise<{ label: string; plan?: string; account?: string }> {
+export async function claudeAccountLabel(): Promise<{ label: string; plan?: string; account?: string }> {
   try {
     const o = JSON.parse(await fsp.readFile(CLAUDE_JSON, "utf8")) as {
       oauthAccount?: {

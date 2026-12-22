@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "22 December 2026",
-  version: "5.22",
+  version: "5.23",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "A Claude sign-in that ran out reaches you (22 Dec)",
+    intro: "You reported \"failed to authenticate\" errors on CommunityForce's WIN-AI machines. Claude Code's own sign-in (the command line's, not the Claude app's) had run out on WIN-AI1, WIN-AI2 and WIN-AI4, and this morning on WIN-AI3 too; every task sent to them failed. CommunityForce's daily self-test had said so every morning for eight days, but nothing reached you: that network has no phone signed up, no Telegram chat and its Health alerts are off. And one machine's Health still said Claude ran fine there, from a check 17 days old.",
+    items: [
+      { name: "Sign in again cards", date: "22 Dec", what: "When a machine's Claude sign-in runs out, the Board, the Inbox, the morning brief and your phone get **Sign in to Claude again on <machine>**: since when, the account it had, and the exact command to run at that machine, including the full-path form for when PowerShell says it doesn't know claude (as it did on WIN-AI1). It also catches the quieter case, where Claude still says it is signed in but its tasks fail to sign in (WIN-AI3 this morning). The card goes by itself once the machine is signed in again." },
+      { name: "Your other networks' machines too", date: "22 Dec", what: "Every 15 minutes your home network asks each network you manage (CommunityForce) which of its machines need signing in again, so those cards reach your own Inbox and phone, marked with the network's name. They are yours only: your assistants' Inboxes don't show another network's machines. CommunityForce answers once it runs this release." },
+      { name: "Health tells the truth about it", date: "22 Dec", what: "A machine's Health now fails its Claude login check when tasks fail to sign in, not only when the command line says signed out, and the \"runs unattended\" check no longer shows an old pass while the sign-in can't be used. When a task fails this way, Auto also tries the next machine instead of stopping." },
+    ],
+  },
   {
     title: "A project's work goes to the machine it lives on (22 Dec)",
     intro: "You asked how a fix for MissionForge should be handed to Daedalus. Its work happens on WIN-06, but nothing in Daedalus could tell: its long session runs in a folder of handover notes, its code is a separate copy, and neither folder is named after its GitHub repository. So Work, Incidents and the Hub found no machine for it, and Hermes would have had to guess. You said many sessions should be dedicated to one machine the same way.",
@@ -763,7 +772,9 @@ const WAITING = [
   { item: "llama.cpp keep-running, Alerts go to and your alerts off assistants' phones: Update all", status: "done", why: "Released 21 Dec at your word (d3938bc, then ef4fa7e); Update all done 21 Dec, all 12 machines run ef4fa7e.", how: "Nothing." },
   { item: "Only a phone counts for Alerts go to: Update all", status: "done", why: "Released 21 Dec (ae08fdd) at your word; Update all done 21 Dec, all 12 machines on both networks run it.", how: "Nothing more." },
   { item: "Draft now's choices and email-only updates: Update all", status: "done", why: "Released 21 Dec (f52afcd) at your word; Update all done 21 Dec, all six LSI Media machines run it, Legion7 included.", how: "Nothing more." },
-  { item: "Project homes: release, then Update all on both networks", status: "to do", why: "Built 22 Dec on the branch; it reaches your machines with the next release.", how: "Say \"push the release now\" (or it goes out with tomorrow's release), then Update all in each network." },
+  { item: "Sign in to Claude again on WIN-AI1, WIN-AI2 and WIN-AI4 (CommunityForce)", status: "to do", why: "Their Claude Code sign-in ran out, so every task sent to them fails (WIN-AI3 is signed in again and works). Each machine has its own account; sign in with the one it had.", how: "At each machine, in a new PowerShell window (not the Claude app's terminal): claude auth login. If PowerShell doesn't know claude: & \"$env:USERPROFILE\\.local\\bin\\claude.exe\" auth login (or & \"$env:APPDATA\\npm\\claude.cmd\" auth login). Then Re-check in Health. Don't use claude setup-token: Daedalus removes that setting before it runs Claude." },
+  { item: "CommunityForce: Bypass permissions is off on all six machines", status: "decision", why: "That is why WIN-06 asked you to Allow a command today. At home it is on for Legion7, Idris-2, Raider18 and WINAI5.", how: "On a CommunityForce machine itself (the web front only shows it): Fleet → Session alerts → Bypass permissions → Every session answers itself, for each machine you send tasks to." },
+  { item: "Sign-in cards and project homes: release, then Update all on both networks", status: "to do", why: "Both built 22 Dec on the branch; they reach your machines with the next release. CommunityForce's machines answer your network's sign-in question only once they run it.", how: "Say \"push the release now\", then Update all in each network." },
   { item: "Give MissionForge (and your other projects) a home", status: "to do", why: "Nothing is placed by a home until you set one. MissionForge's code is in Documents\\sbir-target-explorer-present on WIN-06; its sessions use the MissionForge Handoff folder.", how: "Switch to CommunityForce → Projects → Project homes → + Give a project a home: name MissionForge, machine WIN-06, folder: the code folder (sessions that change code must start where the code is), code folder empty." },
   { item: "MissionForge's code folder is on PhoenixRaise's branch", status: "decision", why: "Documents\\sbir-target-explorer-present on WIN-06 is on feat/phoenix-raise with about 20 files not saved to git, so automatic fixes for MissionForge would wait.", how: "Ask the PhoenixRaise session on WIN-06 to save its work and switch the folder back to main, or to give PhoenixRaise its own copy." },
   { item: "Email-only updates: add the people", status: "to do", why: "No stream has anyone on its email list yet, so Draft now's \"email only\" is greyed out.", how: "Teams updates page → a stream's card → Email each post to: add Name <address>, tick who gets each update by default, and pick which of your mailboxes sends it." },
@@ -839,6 +850,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "22 Dec 2026", change: "5.23: a Claude sign-in that ran out on any machine, in your network or one you manage, becomes a Sign in again card in your Inbox and on your phone; Health fails when tasks can't sign in." },
   { date: "22 Dec 2026", change: "5.22: project homes. A project's work and the requests that name it go to the machine and folder it lives on, and an automatic fix never starts on another piece of work's branch." },
   { date: "21 Dec 2026", change: "5.21: Draft now asks what to cover (since the last post, or the last 7, 14 or 30 days) and where it goes (the chat or forums, or email only)." },
   { date: "21 Dec 2026", change: "5.20: Alerts go to counts only phones and tablets as your phone, so computers alone never replace Telegram." },

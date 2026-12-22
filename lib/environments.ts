@@ -249,6 +249,8 @@ export async function askCollect(): Promise<void> {
 /** Scheduler, every 20 s: an asked-for collection here; the regular one on the master only, every `everyHours`. */
 export async function environmentsTick(isMaster: boolean): Promise<void> {
   if (!(await import("./modules")).moduleOn("environments")) return; // the module is switched off (rule 53)
+  // rule 200: the managed networks' Claude sign-in problems, for the owner's own Inbox (every 15 minutes, master only)
+  void import("./signIns").then((m) => m.signInsTick(isMaster)).catch(() => {});
   let asked = false;
   try {
     asked = fs.existsSync(ASK);

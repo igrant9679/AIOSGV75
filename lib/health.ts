@@ -52,6 +52,14 @@ export interface HealthCheck {
   links?: { label: string; url: string }[];
   /** a button for THIS machine's own report: POST /api/health with this body (e.g. the administrator fixes) */
   action?: { label: string; body: Record<string, unknown> };
+  /** rule 200, "claude-login" only: the sign-in can't be used ("out": signed out; "failing": says signed in, runs fail) */
+  signIn?: "out" | "failing";
+  /** rule 200: since when (this machine's own record, so a card keeps its time across checks) */
+  since?: number;
+  /** rule 200: the account it was signed in with, by name (never an address) */
+  account?: string;
+  /** rule 200: the sign-in error its tasks got ("failing" only) */
+  signInError?: string;
 }
 
 export interface HealthReport {
@@ -146,7 +154,62 @@ const fmtAgo = (ts: number) => {
 
 // ─── checks ───
 
+/**
+ * Rule 200: the Claude sign-in problem in a form other machines and networks can act on: `signIn`, `since` (kept in
+ * data/claude-signin.json while the problem lasts) and the account's name, so the Board can say "Sign in to Claude
+ * again on WIN-AI1, with the account it had". The account is read from ~/.claude.json's account block (no
+ * credentials); its name is the owner's (Connections) or Claude's display name, never an address.
+ */
+const SIGNIN_FILE = path.join(process.cwd(), "data", "claude-signin.json");
+async function signInMark(c: HealthCheck, problem: "out" | "failing" | null): Promise<HealthCheck> {
+  const { nextMemory, accountShown } = await import("./signInRules");
+  let prev = null;
+  try {
+    prev = JSON.parse(await fsp.readFile(SIGNIN_FILE, "utf8"));
+  } catch {
+    /* first time */
+  }
+  const mem = nextMemory(prev, problem, Date.now());
+  if (JSON.stringify(mem) !== JSON.stringify(prev)) await fsp.writeFile(SIGNIN_FILE, JSON.stringify(mem)).catch(() => {});
+  if (!problem) return c;
+  let account: string | undefined;
+  try {
+    const { claudeAccountLabel } = await import("./sessions");
+    const a = await claudeAccountLabel();
+    const named = a.account ? (await import("./connections")).readAccountNames()[`claude:${a.account}`] : undefined;
+    account = accountShown(named) ?? accountShown(a.label);
+  } catch {
+    /* no account block */
+  }
+  return { ...c, signIn: problem, ...(mem.since ? { since: mem.since } : {}), ...(account ? { account } : {}) };
+}
+
 async function checkClaude(): Promise<HealthCheck> {
+  const c = await checkClaudeLogin();
+  if (c.id !== "claude-login") return c;
+  if (c.level === "fail" && /^Signed out\b/.test(c.detail)) return signInMark(c, "out");
+  if (c.level === "ok") {
+    // signed in on paper: the newest Claude task this machine ran says whether the sign-in still works
+    const [{ listJobs }, { jobsVerdict }] = await Promise.all([import("./sessionActions"), import("./signInRules")]);
+    // the sign-in file changes when Claude signs in or renews: a failure from before it no longer counts
+    const signedInAt = (await fsp.stat(path.join(os.homedir(), ".claude", ".credentials.json")).catch(() => null))?.mtimeMs ?? 0;
+    const v = jobsVerdict(await listJobs().catch(() => []), os.hostname(), Date.now(), signedInAt);
+    if (v.failing)
+      return signInMark(
+        {
+          ...c,
+          level: "fail",
+          detail: `Says it is signed in, but Claude's tasks on this machine fail to sign in (last ${fmtAgo(v.at ?? Date.now())}): ${v.error}. The sign-in ran out and wasn't renewed.`,
+          fix: "Open a new PowerShell window (not a terminal inside the Claude app), run `claude auth login` and sign in with the same account. If PowerShell doesn't know claude: `& \"$env:USERPROFILE\\.local\\bin\\claude.exe\" auth login`. Then press Re-check.",
+          ...(v.error ? { signInError: v.error } : {}),
+        },
+        "failing",
+      );
+  }
+  return signInMark(c, null);
+}
+
+async function checkClaudeLogin(): Promise<HealthCheck> {
   const base = {
     id: "claude-login",
     label: "Claude Code CLI login",
@@ -180,7 +243,7 @@ async function checkClaude(): Promise<HealthCheck> {
       ...base,
       level: "fail",
       detail: "Signed out — the login expired or was never set up. The desktop app has its own login, so it can look fine while this is broken.",
-      fix: "Open a terminal, run `claude`, type /login and sign in. Then press Re-check.",
+      fix: "Open a new PowerShell window (not a terminal inside the Claude app), run `claude auth login` and sign in with the account this machine had. If PowerShell doesn't know claude, Daedalus finds it in %USERPROFILE%\\.local\\bin or %APPDATA%\\npm: `& \"$env:USERPROFILE\\.local\\bin\\claude.exe\" auth login`. Then press Re-check.",
     };
   } catch {
     return { ...base, level: "warn", detail: `Couldn't read login status${r.code === null ? " (timed out)" : ""}.`, fix: "Run `claude auth status` in a terminal to see why." };
@@ -1116,6 +1179,11 @@ export function runHealthChecks(opts: { fresh?: boolean } = {}): Promise<HealthR
       timed("self-heal", "Self-healing", checkSelfHeal),
     ]);
     const checks = results.flat().filter((c): c is HealthCheck => Boolean(c));
+    // rule 200: an unattended call proved once per version says nothing while the sign-in itself can't be used
+    // (WIN-AI2 showed "runs unattended… proved 17d ago" while signed out, 2026-12-22)
+    const login = checks.find((c) => c.id === "claude-login");
+    const headless = checks.findIndex((c) => c.id === "claude-headless");
+    if (login?.signIn && headless >= 0) checks[headless] = { ...checks[headless], level: "skip", detail: "Waits for the Claude Code sign-in above.", fix: undefined };
     checks.push(checkMemory());
     const cpu = checkCpu();
     if (cpu) checks.push(cpu);

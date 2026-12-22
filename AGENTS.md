@@ -68,6 +68,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `alertRouteRules.ts` + `sendTelegram` in `telegram.ts` (alerts go to the phone, Telegram or both: the Inbox's "Alerts go to"; rule 197),
   `teamsUpdates.ts` + `teamsUpdatesRules.ts` (Teams & site updates; Draft now's recap / email-only choices: rule 198),
   `projectHomes.ts` + `projectHomesRules.ts` (Projects → Project homes: the machine and folders a project lives on; Work, Incidents, the Hub and Hermes send its work there: rule 199),
+  `signIns.ts` + `signInRules.ts` (a Claude sign-in that ran out on any machine, here or on a managed network: the "Sign in again" card; rule 200),
   `masterWatch.ts` + `masterWatchRules.ts` (nothing is master: tell the owner; the backup's copy of the master's schedules; slot claims; rule 95),
   `quietWatch.ts` + `quietRules.ts` (a watched machine went quiet: master, backup, or struggling when last heard; rule 100),
   `updateWaits.ts` `noteOwedUpdate` + `selfPull` (an update sent by the vault is owed; the machine starts it itself; rule 102),
@@ -3432,6 +3433,39 @@ pm: it works in Claude Code's
       `autopilot/` branch, isn't git or isn't on a branch. Project homes' live view (?live=1) shows the same line per home.
     Not verified end to end: an Incidents fix through a home (the guard and placement are unit-tested; a dev test would
     have started Autopilot in a real folder), and a home on another machine (the dev server had no peers).
+200. **A Claude sign-in that ran out is the owner's to fix, so it must reach the owner, from every network.** Claude
+    Code's OWN sign-in (the CLI's, not the Claude app's) runs out and isn't renewed ("OAuth session expired and could not
+    be refreshed", "this login reached its time limit and cannot be renewed"); every task sent to that machine then fails.
+    On CommunityForce the self-test's Orchestration failed every morning for eight days (2026-12-15..22) on WIN-AI1, AI2,
+    AI3 and AI4, and nothing reached the owner: Health alerts off there, no Telegram chat, no phone; and WIN-AI2's Health
+    kept "runs unattended… proved 17d ago" while signed out. lib/signInRules.ts (pure, scripts/test-sign-ins.mjs),
+    lib/signIns.ts, GET /api/hub/signins:
+    - HEALTH: "claude-login" carries `signIn` ("out": `claude auth status` says signed out; "failing": it says signed in
+      but the newest finished Claude job THIS machine ran in the last day failed with a sign-in error, `jobsVerdict`;
+      a failure from before ~/.claude/.credentials.json last changed, i.e. signed in again or renewed since, no longer
+      counts), `since` (data/claude-signin.json, kept while the problem lasts: `nextMemory`), `account` (the owner's
+      name for it from Connections, else Claude's display name; never an address: `accountShown`) and `signInError`.
+      While it has `signIn`, "claude-headless" says "Waits for the Claude Code sign-in above" instead of an old proof.
+    - THE CARD: the Board (so the Inbox, the brief and the phone) gets "Sign in to Claude again on <machine>" (kind
+      fleet, "Sign in again", waiting, no button: signing in happens at that machine) for every machine whose published
+      Health report (Cluster/health, under 6 hours old) says so; older versions are read from their words ("Signed out
+      —…"). `cardText` says since when, with which account, and the exact command, with the full-path form because
+      `claude` is often not on a person's PowerShell PATH (server.cmd adds %USERPROFILE%\.local\bin and %APPDATA%\npm
+      for the server only; WIN-AI1, 2026-12-22). Plain text: a card's detail is not Markdown. The id carries `since`
+      (`cardId`), so a dismissed card returns the next time it runs out.
+    - OTHER NETWORKS: the home master's `signInsTick` (from environmentsTick, every 15 minutes, module "environments")
+      asks each managed network GET /api/hub/signins through the web front (`envFetch`, GET only; the network answers
+      with its own rules) and keeps the cleaned list (`cleanSignIns`) in this vault, Cluster/environments/signins/<id>.json;
+      lists over 2 hours old are not shown. Those cards ("… on WIN-AI1 (CommunityForce)", href /environments) are the
+      owner's: `boardFor` drops ids starting fleet:signin-net: for members and viewers (their data stays the owner's,
+      rule 62). A network on an older version answers 404 and is skipped quietly until it updates.
+    - `isSignInFailure` (Auto's retry on the next machine, rule 50) now knows "failed to authenticate", "OAuth session
+      expired", "could not be refreshed" and "cannot be renewed".
+    - Never suggest `claude setup-token` + CLAUDE_CODE_OAUTH_TOKEN (Claude Code's own error text does): `cleanEnv`
+      removes every CLAUDE_* variable (rule 8), so that token would never reach Daedalus's runs.
+    Not verified end to end: a real managed network's list (CommunityForce needs this release first), and the phone
+    notification (no phone is signed up). Verified on the dev server: a made-up failed sign-in job made Health fail with
+    the card on the Board and Inbox; two made-up machines on a made-up managed network showed as owner cards.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

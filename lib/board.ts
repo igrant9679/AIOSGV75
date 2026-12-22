@@ -156,6 +156,24 @@ export async function buildBoard(): Promise<Board> {
     notes.push(`hermes sign-in: ${(e as Error).message}`);
   }
 
+  // rule 200: a machine whose Claude Code sign-in ran out, here and on the networks this one manages (the owner's Inbox,
+  // and so the phone). Signing in is done at that machine, so the card says how and has no button.
+  try {
+    const now = Date.now();
+    const [{ signInsHere, signInsElsewhere }, { cardText, cardId }] = await Promise.all([import("./signIns"), import("./signInRules")]);
+    for (const m of (await signInsHere()).machines) {
+      const t = cardText(m, null, now);
+      items.push({ id: cardId(m, null), kind: "fleet", kindLabel: "Sign in again", title: t.title, detail: t.body, state: "waiting", machine: m.label, href: "/health", at: m.since ?? m.checkedAt });
+    }
+    for (const n of signInsElsewhere())
+      for (const m of n.machines) {
+        const t = cardText(m, n.name, now);
+        items.push({ id: cardId(m, n.id), kind: "fleet", kindLabel: "Sign in again", title: t.title, detail: t.body, state: "waiting", machine: `${m.label} (${n.name})`, href: "/environments", at: m.since ?? m.checkedAt });
+      }
+  } catch (e) {
+    notes.push(`claude sign-in: ${(e as Error).message}`);
+  }
+
   // rule 118: a machine strained by Claude sessions, with idle ones the owner can close in one tap
   try {
     const now = Date.now();
@@ -318,7 +336,8 @@ export async function buildBoard(): Promise<Board> {
 /** Rule 147: the agents' items are the owner's (mail subjects, client drafts): a member or viewer gets the board without them. */
 export function boardFor(b: Board, role: string): Board {
   if (role === "owner") return b;
-  const items = b.items.filter((i) => i.kind !== "agent");
+  // agents are the owner's (rule 147); so are the networks the owner manages (rule 200: their machines' sign-ins)
+  const items = b.items.filter((i) => i.kind !== "agent" && !i.id.startsWith("fleet:signin-net:"));
   const counts: Record<BoardState, number> = { waiting: 0, pending: 0, running: 0, done: 0, failed: 0 };
   for (const i of items) counts[i.state]++;
   return { ...b, items, counts };

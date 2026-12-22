@@ -9,7 +9,9 @@ export interface AgentRun { at: number; jobId?: string; host?: string; hostLabel
 
 /** A failure that means "this machine can't run that tool" (not signed in, not installed), so another machine should be tried. */
 export function isSignInFailure(error: string): boolean {
-  return /not logged in|please run \/login|run `?\/?login|sign(ed)? ?(in|out)|unauthori[sz]ed|\b401\b|not (installed|recogni[sz]ed)|command not found|no such file/i.test(String(error ?? ""));
+  // rule 200: Claude Code's words when its sign-in ran out ("OAuth session expired and could not be refreshed",
+  // "this login reached its time limit and cannot be renewed") count too, so Auto tries the next machine
+  return /not logged in|please run \/login|run `?\/?login|sign(ed)? ?(in|out)|unauthori[sz]ed|\b401\b|not (installed|recogni[sz]ed)|command not found|no such file|failed to authenticate|oauth (session|token)[^.]{0,40}expired|could not be refreshed|cannot be renewed/i.test(String(error ?? ""));
 }
 export interface FleetAgent {
   id: string;
