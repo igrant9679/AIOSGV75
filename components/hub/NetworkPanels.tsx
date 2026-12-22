@@ -321,6 +321,7 @@ const HOOK_TEXT: Record<string, string> = {
   installed: "installed",
   missing: "not installed",
   outdated: "needs a refresh",
+  unreadable: "can't be checked: its settings file isn't valid JSON, so it is left alone",
   "other-notify": "Codex already has its own notify program (the Codex app's) - left alone, so Codex turns don't alert here",
   "no-claude": "Claude Code isn't on this machine",
   "no-codex": "Codex isn't on this machine",

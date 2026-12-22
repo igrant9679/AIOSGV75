@@ -725,6 +725,14 @@ async function checkHook(): Promise<HealthCheck | null> {
   if (!s.hooks) return { ...base, level: "skip", detail: "Turned off (Fleet → Session alerts)." };
   if (h.claude === "no-claude") return { ...base, level: "skip", detail: "Claude Code isn't on this machine." };
   if (h.claude === "installed") return { ...base, level: "ok", detail: `Installed in Claude Code${h.codex === "installed" ? " and Codex" : ""}.` };
+  if (h.claude === "unreadable") {
+    return {
+      ...base,
+      level: "warn",
+      detail: `Claude Code's settings file (.claude\\settings.json in this user's folder) isn't valid JSON, so ${productName()} can't check or add its hook: it never changes a file it can't read.`,
+      fix: "Open the file and correct it (a comment, a trailing comma or a second {...} are the usual causes), then press Re-check. Claude Code also reports the problem when it starts.",
+    };
+  }
   return { ...base, level: "info", detail: `Not installed yet in Claude Code - ${productName()} adds it within 10 minutes.`, fix: "Or now: Fleet → Session alerts → install now." };
 }
 

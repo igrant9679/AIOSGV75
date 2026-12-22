@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "22 December 2026",
-  version: "5.24",
+  version: "5.25",
 };
 
 const SUMMARY = [
@@ -47,6 +47,13 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Legion7's session alerts hook (22 Dec)",
+    intro: "After today's Update all, Health on Legion7 said its session alerts hook was \"not installed yet\" and would be added within 10 minutes. It never would have been.",
+    items: [
+      { name: "A settings file saved by PowerShell no longer reads as missing", date: "22 Dec", what: "Legion7's Claude Code settings file had been saved by Windows PowerShell, which puts an invisible marker at the very start. Claude Code ignores it, but Daedalus couldn't read the file, called the hook \"missing\", and (rightly) never changes a file it can't read. So the repair never came, and one part of the hook was never added on Legion7: the one that gives a new session the notes of earlier sessions in its project. The other four parts were there all along. Daedalus now reads past the marker, so Legion7 gets the missing part by itself after the next update. A settings file that really isn't valid JSON now shows as a Health warning that says so, instead of a promise that never comes true. Checked on Legion7 with a read-only session that reported only the file's shape, never its values; tested against a throwaway home folder." },
+    ],
+  },
   {
     title: "At most three requests waiting per MeYouSocial member (22 Dec)",
     intro: "Of the nine forum and moderation ideas from 11 Dec, you chose to cap open requests at three per member, so people pick their real priorities and there are fewer duplicates.",
@@ -776,6 +783,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Legion7's session alerts fix: release", status: "to do", why: "Built and tested on 22 Dec, on the branch. Until Legion7 runs it, new sessions there don't get the notes of earlier sessions in their project, and Health keeps saying the hook will be added soon.", how: "Say \"push the release now\" (it would be today's third), or it goes out with the next day's release. Then Update all on LSI Media." },
   { item: "Request limit on MeYouSocial: Update all on LSI Media", status: "done", why: "At your word on 22 Dec: Community Queue 0.12.0 is installed on meyousocial.com (the limit is on at 3; the setting, home page, queue, community page, forums and post form all checked) and Daedalus is released (23c3d09). Until Legion7 runs it, the AI team still can't move a request into the queue (the older version leaves out the cost the queue asks for) and has no note for a member at the limit. Update all done 22 Dec 15:55: all six LSI Media machines run 23c3d09, Legion7 included.", how: "Nothing more." },
   { item: "Incidents: Update all on both networks", status: "done", why: "Released 20 Dec (64fc46f) at your word; the later Update alls (21 Dec onward) reached every machine on both networks.", how: "Nothing more." },
   { item: "Startup-file safeguard and Keep it loaded fix: release", status: "done", why: "Released 21 Dec (a31414e) at your word; Update all done, every machine on both networks runs it. Legion7's first Startup files check: all 12 files in place.", how: "Nothing." },
@@ -860,6 +868,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "22 Dec 2026", change: "5.25: a Claude Code settings file saved by PowerShell no longer reads as missing, so Legion7's session alerts hook gets its missing part; a settings file that isn't valid JSON is a Health warning." },
   { date: "22 Dec 2026", change: "5.24: at most three requests waiting for a decision per MeYouSocial member (Community Queue 0.12.0); Daedalus tells a member at the limit instead of moving their post, and moving a request into the queue no longer fails for want of its cost." },
   { date: "22 Dec 2026", change: "5.23: a Claude sign-in that ran out on any machine, in your network or one you manage, becomes a Sign in again card in your Inbox and on your phone; Health fails when tasks can't sign in." },
   { date: "22 Dec 2026", change: "5.22: project homes. A project's work and the requests that name it go to the machine and folder it lives on, and an automatic fix never starts on another piece of work's branch." },

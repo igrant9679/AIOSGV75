@@ -3471,6 +3471,17 @@ pm: it works in Claude Code's
     Not verified end to end: a real managed network's list (CommunityForce needs this release first), and the phone
     notification (no phone is signed up). Verified on the dev server: a made-up failed sign-in job made Health fail with
     the card on the Board and Inbox; two made-up machines on a made-up managed network showed as owner cards.
+201. **A file Windows PowerShell saved starts with a byte-order mark: skip it before JSON.parse, and never call a file
+    you can't read "missing".** Legion7's ~/.claude/settings.json had been saved by PowerShell (ConvertTo-Json, a
+    settings.json.bak beside it), so it began with U+FEFF. Claude Code ignores the mark; JSON.parse doesn't, and
+    lib/hooks.ts's `readJson` returned null, which `hookStatus` reported as "missing" and `installHooks` (rightly) never
+    touched. So Health said "adds it within 10 minutes" for ever, and the hook's SessionStart part (rule 139: the notes
+    of earlier sessions for a new one) was never added there; the other four parts were in the file all along
+    (2026-12-22, found from Health after an Update all). Now `readJson` strips the mark (the rewrite drops it), a file
+    that still isn't a JSON object is "unreadable" (Health warns and says so; nothing writes or removes anything in it),
+    and Fleet → Session alerts says so too. Tested against a throwaway home folder: scripts/test-hooks.mjs. Any new code
+    that parses a file a person or a script may have saved on Windows: `.replace(/^\uFEFF/, "")` first (machineSetup,
+    selfUpdate, peer and machineUpkeep already do).
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

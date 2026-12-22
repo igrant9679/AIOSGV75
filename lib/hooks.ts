@@ -10,6 +10,10 @@ import path from "path";
  *  - Codex:       ~/.codex/config.toml    → notify = ["node", ".../mc-hook.mjs", "codex"]
  *
  * Your own hooks are kept; ours are recognized by "mc-hook.mjs" in the command.
+ * A settings file saved by Windows PowerShell starts with a byte-order mark, which Claude Code ignores and JSON.parse
+ * does not: it is skipped when reading (and not written back). A file that still isn't JSON is "unreadable" and is
+ * never changed (Legion7, 2026-12-22: the mark made the hook read as "missing" for good, and its SessionStart part
+ * was never added, while Health promised it would be within 10 minutes).
  * A Codex config that already has a notify program of its own is left alone.
  * The original file is backed up once (*.mc-backup) before the first change.
  */
@@ -29,7 +33,7 @@ const contextCommand = () => `node "${scriptPath()}" context`;
 const commandFor = (ev: (typeof EVENTS)[number]) => (ev === "PermissionRequest" ? permissionCommand() : ev === "SessionStart" ? contextCommand() : claudeCommand());
 
 export interface HookStatus {
-  claude: "installed" | "missing" | "outdated" | "no-claude";
+  claude: "installed" | "missing" | "outdated" | "unreadable" | "no-claude";
   codex: "installed" | "missing" | "outdated" | "other-notify" | "no-codex";
   script: string;
 }
@@ -47,7 +51,8 @@ type Settings = Record<string, unknown> & { hooks?: Record<string, HookGroup[]> 
 
 async function readJson(file: string): Promise<Settings | null> {
   try {
-    return JSON.parse(await fsp.readFile(file, "utf8")) as Settings;
+    const j = JSON.parse((await fsp.readFile(file, "utf8")).replace(/^\uFEFF/, "")) as unknown;
+    return j && typeof j === "object" && !Array.isArray(j) ? (j as Settings) : null;
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") return {};
     return null; // unreadable / invalid JSON: never touch it
@@ -111,7 +116,7 @@ export async function hookStatus(): Promise<HookStatus> {
   const s = claudeDir ? await readJson(CLAUDE_SETTINGS) : null;
   const codexDir = await fsp.stat(path.dirname(CODEX_CONFIG)).catch(() => null);
   const toml = codexDir ? await fsp.readFile(CODEX_CONFIG, "utf8").catch(() => "") : null;
-  return { claude: !claudeDir ? "no-claude" : s ? claudeState(s) : "missing", codex: codexState(toml), script: scriptPath() };
+  return { claude: !claudeDir ? "no-claude" : s ? claudeState(s) : "unreadable", codex: codexState(toml), script: scriptPath() };
 }
 
 /** Add (or refresh) our hooks. Returns what changed. */
@@ -130,7 +135,7 @@ export async function installHooks(): Promise<HookStatus> {
   }
   // Codex: notify must be a top-level key, so it goes above the first [table]
   if (await fsp.stat(path.dirname(CODEX_CONFIG)).catch(() => null)) {
-    const text = await fsp.readFile(CODEX_CONFIG, "utf8").catch(() => "");
+    const text = (await fsp.readFile(CODEX_CONFIG, "utf8").catch(() => "")).replace(/^\uFEFF/, "");
     const st = codexState(text);
     if (st === "missing" || st === "outdated") {
       const nl = text.includes("\r\n") ? "\r\n" : "\n";

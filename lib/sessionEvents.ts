@@ -559,7 +559,7 @@ export async function maintainHooks(force = false): Promise<void> {
   const settings = await readAlertSettings();
   const st = await hookStatus();
   if (settings.hooks && (st.claude === "missing" || st.claude === "outdated" || st.codex === "missing" || st.codex === "outdated")) await installHooks();
-  if (!settings.hooks && (st.claude !== "missing" || st.codex === "installed" || st.codex === "outdated")) await removeHooks();
+  if (!settings.hooks && ((st.claude !== "missing" && st.claude !== "unreadable") || st.codex === "installed" || st.codex === "outdated")) await removeHooks();
 }
 
 /** Master only: Telegram pings for new needs-you items, when turned on. */
