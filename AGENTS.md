@@ -67,6 +67,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `llamaCpp.ts` `llamaKeepTick` + `keepPlan` in `llamaCppRules.ts` (llama.cpp's router started again when it stops while switched on; rule 196),
   `alertRouteRules.ts` + `sendTelegram` in `telegram.ts` (alerts go to the phone, Telegram or both: the Inbox's "Alerts go to"; rule 197),
   `teamsUpdates.ts` + `teamsUpdatesRules.ts` (Teams & site updates; Draft now's recap / email-only choices: rule 198),
+  `projectHomes.ts` + `projectHomesRules.ts` (Projects → Project homes: the machine and folders a project lives on; Work, Incidents, the Hub and Hermes send its work there: rule 199),
   `masterWatch.ts` + `masterWatchRules.ts` (nothing is master: tell the owner; the backup's copy of the master's schedules; slot claims; rule 95),
   `quietWatch.ts` + `quietRules.ts` (a watched machine went quiet: master, backup, or struggling when last heard; rule 100),
   `updateWaits.ts` `noteOwedUpdate` + `selfPull` (an update sent by the vault is owed; the machine starts it itself; rule 102),
@@ -3396,6 +3397,41 @@ pm: it works in Claude Code's
     (neither a waiting nor a sent one stands in for the chat's post). A plain email-only Draft now reads from the later of
     the two coverages (`askSince`). The page says "emailed", the draft's preview "As it will look in the email (the first
     line is the subject)", the Yes **Yes, email it**; Board / Inbox flags say "an email update".
+199. **A project that lives on one machine says so once, and everything that places work follows it.** The owner
+    (2026-12-22), asked how a MissionForge fix should be handed to Daedalus: its work happens on WIN-06, but nothing could
+    tell. Its long session ran in a handoff folder of notes, its code was a separate clone (on PhoenixRaise's branch at
+    the time), CommunityForce has no GitHub list for Work, and neither folder carried the repository's name, so Work,
+    Incidents and the Hub found no machine and Hermes would have had to guess. "This is needed for many of the sessions
+    that aren't dedicated to a specific machine, but should be." Hermes stays the orchestrator (rule 165): a home is the
+    fleet layer's fact it orchestrates WITH, and the work that runs by itself (Work, Incidents, Community intake, LevelUp)
+    uses the same fact, so every route agrees.
+    - THE RECORD (lib/projectHomes.ts; pure rules lib/projectHomesRules.ts, scripts/test-project-homes.mjs): vault
+      Cluster/project-homes.json, one list per network, read fresh (rule 1): name, other names (`words`), machine,
+      `folder` (where its sessions start) and `code` (the git folder, only when it isn't `folder`). Saving (POST
+      /api/project-homes set, the owner's) checks BOTH folders ON the machine through the Workbench's own status read
+      (`codeCall` status: only folders its sessions used or projects made there, rule 80), and takes `repo` from the code
+      folder's own git remote, never from the request. One home per repository, one project per name or word
+      (`upsertHome` refuses a clash in words); Daedalus's own words (work, hub, fleet…) can't be a name. Remove forgets the
+      record only; nothing on the machine is touched.
+    - PLACING WORK: `fleetPlaces` (lib/repoTasks.ts) gives a homed repository ONLY its home's places (every tool that
+      machine offers, in `codeFolder`, labelled "(X's home)", `home` set), needing no GitHub list or folder name; a home
+      whose machine is off or takes no work from other machines leaves it NO place, and `homeProblemFor` says why
+      (Incidents uses it). So Work, Incidents, Community intake and LevelUp hand-offs follow it without changes of their own.
+    - ASKING BY NAME: POST /api/hub/sessions {action:"new", home} starts on the home's machine in `codeFolder` (a session
+      that edits must start where the code is: Claude Code limits edits to its folder), project label = the home's name;
+      naming another machine is refused in words. The shared tool `daedalus_start_session` (front/connectorTools.mjs:
+      Hermes's local door and the Claude connector) takes `project`; the fleet snapshot lists `projectHomes`, so Fleet,
+      Talos, JARVIS and Hermes's reads know them. The Hub: `homeInText` finds a homed project named in the request
+      (leading "X: …", "@X …", "In X, …" or anywhere as a whole word, longest name first) and `hubRoute` (ctx.project)
+      sends WORK on it to Agent at its home; a question about it ("what did we do on X?", "X: is it up?") is routed as any
+      question. On Auto the Hub starts it there or says why that machine can't take it; it never falls back to another
+      machine (the owner may pick one under Machine). A named machine (rule 73) still wins.
+    - NEVER FIX ON SOMEONE ELSE'S BRANCH: Autopilot (rule 155) branches only from the main line and otherwise commits to
+      the folder's current branch, so an Incidents fix now reads the code folder first and refuses (held, retried by the
+      tick, for one that started by itself) when `codeFolderProblem` says it isn't on its base, a main-line name or an
+      `autopilot/` branch, isn't git or isn't on a branch. Project homes' live view (?live=1) shows the same line per home.
+    Not verified end to end: an Incidents fix through a home (the guard and placement are unit-tested; a dev test would
+    have started Autopilot in a real folder), and a home on another machine (the dev server had no peers).
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

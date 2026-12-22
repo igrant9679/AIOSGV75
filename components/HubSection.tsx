@@ -19,6 +19,7 @@ import HubHistory from "./hub/HubHistory";
 import type { HubEntry } from "@/lib/hubHistoryRules";
 import { doorPrompt, type FrontDoor } from "@/lib/frontDoorRules";
 import { useMe } from "./hub/PeoplePanel";
+import { codeFolder, homeInText, type ProjectHome } from "@/lib/projectHomesRules";
 
 /**
  * The Hub (rule 49): one box for everything. Auto decides where a request goes and says so:
@@ -135,7 +136,16 @@ export default function HubSection() {
   // machines named in the request (rule 73): "@legion7 ...", "on Area51: ...", "... on Legion7 and Sabine", "on all machines: ..."
   const fleetMs = useMemo(() => (board?.machines ?? []).map((m) => ({ host: m.host, label: m.label })), [board]);
   const targets: Targets | null = useMemo(() => (fleetMs.length ? parseTargets(text, fleetMs) : null), [text, fleetMs]);
-  const guess = useMemo(() => hubRoute(text, { targets, namesMachine: fleetMs.length ? mentionsMachine(text, fleetMs) : false }), [text, targets, fleetMs]);
+  // rule 199: a project with a home named in the request ("MissionForge: fix…") goes to that home
+  const [homes, setHomes] = useState<ProjectHome[]>([]);
+  useEffect(() => {
+    fetch("/api/project-homes").then((r) => r.json()).then((j) => setHomes(j.homes ?? [])).catch(() => {});
+  }, []);
+  const homeHit = useMemo(() => (targets ? null : homeInText(text, homes)), [text, homes, targets]);
+  const guess = useMemo(
+    () => hubRoute(text, { targets, namesMachine: fleetMs.length ? mentionsMachine(text, fleetMs) : false, project: homeHit ? { name: homeHit.home.name, machine: homeHit.home.hostLabel ?? homeHit.home.host, leading: homeHit.leading, rest: homeHit.rest } : null }),
+    [text, targets, fleetMs, homeHit],
+  );
   const route: HubRoute = mode === "auto" || mode === "hermes" ? guess.route : mode;
   // rule 165: Hermes is the front door. On Auto a question goes to it whenever it is ready; work that names a machine or
   // asks for code still starts its own session. Fleet and Chat stay one click away (the answers Daedalus gave before).
@@ -242,6 +252,25 @@ export default function HubSection() {
     const hid = hidIn ?? hidRef.current;
     const push = (t: Turn) => pushTurn(t, hid);
     const chosen = forced ?? (machine === "auto" ? undefined : machine);
+    // rule 199: on Auto, a request naming a project with a home goes to that home and nowhere else
+    const home = !chosen ? homeInText(q, homes)?.home : undefined;
+    if (home) {
+      const at = cands.find((c) => c.host === home.host);
+      const where = home.hostLabel ?? home.host;
+      if (!at || !at.ok) {
+        push({ who: "mc", text: `${home.name}'s home, ${at?.label ?? where}, can't take it right now${at?.blocked ? `: ${at.blocked}` : ""}. Pick a machine under Machine to send it somewhere else.` });
+        return;
+      }
+      const r = await post("/api/hub/sessions", { action: "new", collect: true, home: home.name, tool, bot: tool === "hermes" && bot !== "default" ? bot : undefined, prompt: q, access, model: (tool === "claude" || tool === "glm") && tier !== "auto" ? TIER_MODEL[tier] : undefined });
+      const job = r.job ?? r;
+      if (r.error || job?.status === "error") {
+        push({ who: "mc", text: String(r.error ?? job?.error ?? "It couldn't be started.") });
+        return;
+      }
+      push({ who: "mc", text: `Started on ${at.label}, ${home.name}'s home, in ${codeFolder(home).split(/[\\/]/).pop()}.`, via: `${toolName()} · ${access === "edit" ? "may change files" : "answer only"}`, job: { id: job.id, machine: at.label, status: job.status } });
+      void followJob(job.id, undefined, at.label);
+      return;
+    }
     const pick = chosen ? cands.find((c) => c.host === chosen) : usable.find((c) => c.ok && !tried.includes(c.host));
     if (forced && pick && !pick.ok) {
       push({ who: "mc", text: `${pick.label} can't take it right now: ${pick.blocked ?? "unavailable"}.` });
@@ -528,6 +557,11 @@ export default function HubSection() {
                 {aimed.all || aimed.hosts.length > 1 ? " (one session on each)" : ""}
               </span>
             )}
+            {mode === "agent" && !aimed && homeHit && machine === "auto" && (
+              <span className="text-[12px] text-ink-faint">
+                → on <b className="text-ink-dim">{homeHit.home.hostLabel ?? homeHit.home.host}</b>, {homeHit.home.name}&apos;s home
+              </span>
+            )}
             {mode === "auto" && text.trim() && (
               <span className="text-[12px] text-ink-faint">
                 → <b className="text-ink-dim">{viaHermes ? (door?.name ?? "Hermes") : route === "fleet" ? "Fleet" : route === "agent" ? "Agent" : "Chat"}</b>
@@ -583,7 +617,7 @@ export default function HubSection() {
                 <span className="text-[12px] text-ink-faint">Machine</span>
                 <select value={aimed ? "named" : machine} disabled={!!aimed} onChange={(e) => setMachine(e.target.value)} aria-label="Machine" className="h-8 rounded-lg border border-line bg-transparent px-2 text-[12px] text-ink">
                   {aimed && <option value="named" style={{ background: "var(--color-panel)" }}>{targetsText(aimed, fleetMs)} (named in the request)</option>}
-                  <option value="auto" style={{ background: "var(--color-panel)" }}>Auto{usable.find((x) => x.ok) ? ` (${usable.find((x) => x.ok)!.label})` : ""}</option>
+                  <option value="auto" style={{ background: "var(--color-panel)" }}>{homeHit ? `Auto (${homeHit.home.hostLabel ?? homeHit.home.host}, ${homeHit.home.name}'s home)` : `Auto${usable.find((x) => x.ok) ? ` (${usable.find((x) => x.ok)!.label})` : ""}`}</option>
                   {usable.map((x) => (
                     <option key={x.host} value={x.host} disabled={!x.ok} style={{ background: "var(--color-panel)" }}>
                       {x.label}{x.ok ? ` · ${x.reasons[0] ?? ""}` : ` · ${x.blocked ?? "can't take it"}`}

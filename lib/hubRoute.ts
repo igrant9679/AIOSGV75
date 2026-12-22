@@ -37,13 +37,29 @@ const QUESTION = /^(what|which|who|when|where|why|how|is|are|was|were|does|do|di
  *   a trailing "… on Legion7 and Sabine" → the same, unless it is a question ("what's running on all machines?"),
  *   which is about the fleet and goes to Fleet. A machine named in passing ("is Legion7 online?") → Fleet.
  */
-export function hubRoute(text: string, ctx: { targets?: Targets | null; namesMachine?: boolean } = {}): { route: HubRoute; why: string; targets?: Targets } {
+export function hubRoute(
+  text: string,
+  ctx: {
+    targets?: Targets | null;
+    namesMachine?: boolean;
+    /** rule 199: a project with a home named in the text (lib/projectHomesRules.ts homeInText, run by the caller) */
+    project?: { name: string; machine: string; leading: boolean; rest: string } | null;
+  } = {},
+): { route: HubRoute; why: string; targets?: Targets } {
   const t = text.trim();
   if (!t) return { route: "chat", why: "" };
   const targets = ctx.targets ?? null;
   if (targets && (targets.how !== "trailing" || !QUESTION.test(t))) {
     const n = targets.all ? 0 : targets.hosts.length;
     return { route: "agent", why: targets.all ? "it asks every machine" : n === 1 ? "it names a machine" : `it names ${n} machines`, targets };
+  }
+  // work on a project that has a home goes there (rule 199): "MissionForge: add a column…", "fix the sort in MissionForge".
+  // A question about it ("what did we do on MissionForge?", "is MissionForge up?") is answered as any other question.
+  const p = ctx.project;
+  if (p) {
+    const ask = p.rest || t;
+    const question = QUESTION.test(ask) || ASKED.test(ask) || PAST.test(ask) || SESSIONS.test(ask);
+    if (!question && (DO.test(ask) || (p.leading && ask.length > 0))) return { route: "agent", why: `it is work on ${p.name}, whose home is ${p.machine}` };
   }
   if (ASKED.test(t)) return { route: "fleet", why: "it is about what you asked before (the Hub's history)" };
   if (PAST.test(t)) return { route: "fleet", why: "it is about past sessions (their notes)" };

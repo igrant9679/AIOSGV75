@@ -14,6 +14,7 @@ import { SESSION_SORTS } from "./sorts";
 import { NewSessionPanel, SessionDetail, SmallButton, machineInfo, sessionsPost, useSessionJobs } from "./SessionPanel";
 import { BulkBar, FleetSearch, useSessionFilter } from "./ProjectTools";
 import { NewProjectPanel } from "./NewProject";
+import { ProjectHomesPanel } from "./ProjectHomes";
 import { Sparkbars, perWeek } from "./Charts";
 import { ASK_LABEL } from "@/lib/needsYouRules";
 import type { EventsView, NeedsItem } from "@/lib/sessionEvents";
@@ -159,6 +160,7 @@ export default function ProjectsSection() {
   const [showHidden, setShowHidden] = useState(false);
   const [composing, setComposing] = useState(false);
   const [newProject, setNewProject] = useState(false);
+  const [homesOpen, setHomesOpen] = useState(false);
   const [projMsg, setProjMsg] = useState<string | null>(null);
   const { jobs, reloadJobs } = useSessionJobs();
   const projectSort = useSort<ProjectGroup>("projects", PROJECT_SORTS);
@@ -344,6 +346,7 @@ export default function ProjectsSection() {
         <BulkBar keys={[...picked]} projectNames={projects.map((p) => p.name).filter((n) => n !== "Unsorted")} onDone={reload} onClear={() => setPicked(new Set())} />
       </div>
       {newProject && <NewProjectPanel hub={hub} jobs={jobs} reloadJobs={reloadJobs} onOpenSession={openSession} onClose={() => setNewProject(false)} />}
+      {homesOpen && <ProjectHomesPanel suggest={current ? { name: current.name, host: folderSession?.host, folder: currentFolder } : undefined} onClose={() => setHomesOpen(false)} />}
       <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
         <Panel title={`Projects · ${projects.length}`} right={projectSort.control}>
           <div className="flex flex-col gap-2 border-b border-line p-3">
@@ -355,6 +358,15 @@ export default function ProjectsSection() {
               style={{ background: "var(--page-accent)", color: "var(--color-bg, #0b0d12)" }}
             >
               {newProject ? "Close new project" : "+ New project"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setHomesOpen((v) => !v)}
+              title="The machine and folder each project lives on: its work and the requests that name it go there"
+              className="cursor-pointer rounded-lg border px-3 py-1.5 font-mono text-[11px] transition-colors hover:bg-white/[0.06]"
+              style={{ borderColor: "var(--page-accent)", color: "var(--page-accent)" }}
+            >
+              {homesOpen ? "Close project homes" : "Project homes"}
             </button>
             <button
               type="button"

@@ -63,7 +63,7 @@ export async function GET(req: Request) {
  * { action: "reply", key, prompt, access?, fork?, same?, whenFree?, permit?, model?, attachments? }   whenFree: wait until the session is free; same: continue an open (idle) session itself instead of a branch
  *      permit: "plan" = read and propose a plan, change nothing; "auto" (with access "edit") = also run commands by itself, each judged by the tool's own safety check
  *      model: e.g. "opus" | "sonnet" | "haiku" for Claude; attachments: ids from POST /api/hub/attach (pictures and files for the message)
- * { action: "new", host, folder, tool, agent?, bot?, project?, prompt, access?, autoMove?, door?, resume? }   door: true (tool "hermes", the owner only): the Hub's message to the front door, so Hermes also gets Daedalus's own tools; resume: the Hermes session id to carry on (GET /api/hub/front-door says which machine and Bot)   autoMove {tried?, account?}: the machine was picked automatically, so if it hasn't started the request in 4 minutes it is moved to the next-best machine (rule 115; the job then has movedTo)   agent: an ACP agent's id (tool "acp"); bot: a Hermes Bot (profile) name on that machine (tool "hermes")
+ * { action: "new", home?: a project home's name (rule 199: its machine and code folder; host and folder may be left out), host, folder, tool, agent?, bot?, project?, prompt, access?, autoMove?, door?, resume? }   door: true (tool "hermes", the owner only): the Hub's message to the front door, so Hermes also gets Daedalus's own tools; resume: the Hermes session id to carry on (GET /api/hub/front-door says which machine and Bot)   autoMove {tried?, account?}: the machine was picked automatically, so if it hasn't started the request in 4 minutes it is moved to the next-best machine (rule 115; the job then has movedTo)   agent: an ACP agent's id (tool "acp"); bot: a Hermes Bot (profile) name on that machine (tool "hermes")
  * { action: "fanout", hosts? | all?, tool, bot?, prompt, access?, model? }   ONE request run on several machines (or every machine that can take it): one new session on each, in its home folder, under its own access setting; returns { group, started, skipped } and Flow shows them together
  * { action: "withdraw", jobId, why? }            take back a reply / new session that hasn't started (sent or queued), to send it elsewhere; never one that is running → { withdrawn, reason? }
  * { action: "close-idle", host?, ids }   close those open Claude sessions on that machine (this one when left out), each only if it is still open, idle 2 h+ and no request runs in it: judged there; the conversation is kept (rule 118; the Board's and Inbox's "Close the idle sessions"; the owner only) → { ok, said, closed, skipped }, or { error }
@@ -124,6 +124,22 @@ export async function POST(req: Request) {
         if (needsKey && (!b.key || !KEY_RE.test(b.key))) return Response.json({ error: "bad key" }, { status: 400 });
         const doorAsked = b.action === "new" && (b as { door?: unknown }).door === true;
         if (doorAsked && actor.role !== "owner") return Response.json({ error: "Talking to Hermes through the Hub is the owner's." }, { status: 403 });
+        // rule 199: a request that names a project with a home starts on its machine, in its code folder
+        const homeAsked = b.action === "new" ? (b as { home?: unknown }).home : undefined;
+        if (typeof homeAsked === "string" && homeAsked.trim()) {
+          const [{ resolveHome }, { codeFolder }, { machineHost }] = await Promise.all([import("@/lib/projectHomes"), import("@/lib/projectHomesRules"), import("@/lib/machineTargets")]);
+          let h;
+          try {
+            h = resolveHome(homeAsked);
+          } catch (e) {
+            return Response.json({ error: (e as Error).message }, { status: 400 });
+          }
+          const asked = typeof b.host === "string" && b.host.trim() ? machineHost(b.host, [{ host: h.host, label: h.hostLabel ?? h.host }]) : "";
+          if (asked && asked !== h.host) return Response.json({ error: `${h.name}'s home is ${h.hostLabel ?? h.host}: leave the machine out, or name that one.` }, { status: 400 });
+          b.host = h.host;
+          if (typeof b.folder !== "string" || !b.folder || b.folder === "~") b.folder = codeFolder(h);
+          if (typeof b.project !== "string" || !b.project) b.project = h.name;
+        }
         const job = await startJob({
           mode: b.action as JobMode,
           key: b.key,

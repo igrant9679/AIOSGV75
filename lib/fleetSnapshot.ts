@@ -157,6 +157,10 @@ export async function buildSnapshot(opts: { peers?: boolean } = {}): Promise<Any
     };
   });
   snap.master = cluster?.master ?? null;
+  // rule 199: where each project lives. A request about one of these goes to its home (POST /api/hub/sessions
+  // { action: "new", home: <name>, prompt } starts a session there; leave host and folder out)
+  const homes = (await safe(async () => (await import("./projectHomes")).readHomes(), "project homes", errors)) ?? [];
+  if (homes.length) snap.projectHomes = homes.map((h: Any) => ({ name: h.name, alsoCalled: h.words?.length ? h.words : undefined, repo: h.repo, machine: h.hostLabel ?? h.host, host: h.host, folder: h.code || h.folder, ...(h.code ? { notesFolder: h.folder } : {}) }));
   snap.pause = await safe(async () => (await import("./fleetPause")).readPause(), "pause", errors);
 
   // live sessions (every machine's summary) and jobs (this machine's view of what it sent and received)

@@ -126,6 +126,8 @@ export interface Place {
   edit: boolean;
   /** the login that tool is signed in to there (a fingerprint), when known */
   account?: string;
+  /** the project whose home this is (rule 199): the repository's work goes here and nowhere else */
+  home?: string;
 }
 
 const DATA = path.join(process.cwd(), "data");
@@ -454,13 +456,17 @@ export async function fleetPlaces(): Promise<Map<string, Place[]>> {
     /* cache only */
   }
   // the other machines: a folder or project with the repository's name
-  for (const m of remote) {
-    if (m.stale || m.acceptsReplies === "off") continue;
+  const toolsOf = (m: (typeof remote)[number]) => {
     const tools: { tool: SessionTool; agent?: string; agentLabel?: string; bot?: string }[] = [{ tool: "claude" }];
     if (m.subscriptions.some((x) => x.tool === "codex" && x.status !== "not_set_up")) tools.push({ tool: "codex" });
     for (const a of m.acpAgents ?? []) tools.push({ tool: "acp", agent: a.id, agentLabel: a.label });
     for (const b of (m.hermesBots ?? []).filter((b) => wanted.includes(b.name) && signInUsable(b.signIn))) tools.push({ tool: "hermes", bot: b.name, agentLabel: `Hermes · ${b.name}` });
     for (const t of ruleTools) if (meterUsable(m.subscriptions.find((x) => x.tool === t)?.status)) tools.push({ tool: t as SessionTool });
+    return tools;
+  };
+  for (const m of remote) {
+    if (m.stale || m.acceptsReplies === "off") continue;
+    const tools = toolsOf(m);
     const folders = new Map<string, string>(); // folder → its basename / project, lowercase
     for (const s of sessions) if (s.host === m.host && (s.folder || s.cwd) && (s.folder || s.cwd) !== "~") folders.set(s.folder || s.cwd, `${path.basename((s.folder || s.cwd).replace(/\\/g, "/"))}|${s.project}`.toLowerCase());
     for (const [folder, names] of folders) {
@@ -479,7 +485,40 @@ export async function fleetPlaces(): Promise<Map<string, Place[]>> {
     if (!repo) continue;
     add(repo, { kind: "teammate", key: `teammate|${tm.id}`, label: `${tm.name} (teammate)`, host: tm.host, hostLabel: tm.hostLabel, local: tm.host === me(), lan: true, folder: tm.folder, teammateId: tm.id, edit: tm.access === "edit" });
   }
+  // project homes (rule 199): a homed repository's work goes to its home's code folder and nowhere else. No GitHub list
+  // or folder name is needed (CommunityForce has neither for MissionForge); a home whose machine is off or takes no work
+  // from other machines leaves the repository with no place, and `homeProblemFor` says why.
+  const { readHomes } = await import("./projectHomes");
+  const { codeFolder } = await import("./projectHomesRules");
+  for (const h of readHomes()) {
+    if (!h.repo) continue;
+    const folder = codeFolder(h);
+    const list: Place[] = [];
+    if (h.host === me()) {
+      for (const t of localTools) list.push({ kind: "machine", key: `${me()}|${t.tool}${t.agent ? `:${t.agent}` : t.bot ? `:${t.bot}` : ""}|${folder}`, label: `${myLabel} · ${t.agentLabel ?? toolName(t.tool)} (${h.name}'s home)`, host: me(), hostLabel: myLabel, local: true, lan: true, tool: t.tool, agent: t.agent, agentLabel: t.agentLabel, bot: t.bot, folder, edit: true, account: snap.subscriptions.find((x) => x.tool === t.tool)?.account, home: h.name });
+    } else {
+      const m = remote.find((r) => r.host === h.host);
+      if (m && !m.stale && m.acceptsReplies !== "off")
+        for (const t of toolsOf(m)) list.push({ kind: "machine", key: `${m.host}|${t.tool}${t.agent ? `:${t.agent}` : t.bot ? `:${t.bot}` : ""}|${folder}`, label: `${m.label} · ${t.agentLabel ?? toolName(t.tool)} (${h.name}'s home)`, host: m.host, hostLabel: m.label, local: false, lan: m.via === "lan", tool: t.tool, agent: t.agent, agentLabel: t.agentLabel, bot: t.bot, folder, account: m.subscriptions.find((x) => x.tool === t.tool)?.account, edit: m.acceptsReplies === "edit", home: h.name });
+    }
+    out.set(h.repo, list);
+  }
   return out;
+}
+
+/** Why a homed repository has no place right now (rule 199), or null when it has no home. */
+export async function homeProblemFor(repo: string): Promise<string | null> {
+  const [{ readHomes }, { homeForRepo }] = await Promise.all([import("./projectHomes"), import("./projectHomesRules")]);
+  const h = homeForRepo(readHomes(), repo);
+  if (!h) return null;
+  if (h.host === me()) return null;
+  const { remote } = await mergeRemoteSessions((await sessionsSnapshot()).sessions);
+  const m = remote.find((r) => r.host === h.host);
+  const who = h.hostLabel ?? h.host;
+  if (!m || m.stale) return `${h.name}'s home, ${who}, is off or not heard from`;
+  if (m.acceptsReplies === "off") return `${h.name}'s home, ${who}, doesn't take work from other machines (Fleet → Sharing there)`;
+  if (m.acceptsReplies !== "edit") return `${h.name}'s home, ${who}, lets other machines ask questions only, not change files (Fleet → Sharing there)`;
+  return null;
 }
 
 /** Repository names from the last report, used to match the other machines' folders by name. */

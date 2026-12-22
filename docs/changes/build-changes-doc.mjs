@@ -36,8 +36,8 @@ const META = {
   title: "Mission Control: what changed this week",
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
-  updated: "21 December 2026",
-  version: "5.21",
+  updated: "22 December 2026",
+  version: "5.22",
 };
 
 const SUMMARY = [
@@ -47,6 +47,14 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "A project's work goes to the machine it lives on (22 Dec)",
+    intro: "You asked how a fix for MissionForge should be handed to Daedalus. Its work happens on WIN-06, but nothing in Daedalus could tell: its long session runs in a folder of handover notes, its code is a separate copy, and neither folder is named after its GitHub repository. So Work, Incidents and the Hub found no machine for it, and Hermes would have had to guess. You said many sessions should be dedicated to one machine the same way.",
+    items: [
+      { name: "Project homes", date: "22 Dec", what: "**Projects → Project homes**: give a project a home, meaning its machine, the folder its sessions start in and, if different, the folder its code is in. Both folders are checked on that machine when you save, and the GitHub repository is read from the code folder. Work, Incidents, Community intake and LevelUp hand-offs then send that repository's work **only** there, and a request that names the project (on the Hub, from Hermes, Telegram or the Claude connector) starts there. Questions about it are answered as before. Hermes stays the one that decides what to do; a home is the map it works from." },
+      { name: "No automatic fix on someone else's branch", date: "22 Dec", what: "MissionForge's code copy on WIN-06 is on PhoenixRaise's working branch, with about 20 files not yet saved to git. An automatic fix there would have been made on PhoenixRaise's branch. A fix now checks the code folder first and waits for you, saying why, unless the folder is on its main line. Each home on the Project homes list shows its branch." },
+    ],
+  },
   {
     title: "Send an update when you want, to Teams or by email (21 Dec)",
     intro: "You asked for a way to trigger an update yourself, as a Teams message or an email. **Draft now** already drafted one, but only of what went live since the last post (with nothing new it said so and stopped), and email went out only after a Teams post.",
@@ -755,6 +763,9 @@ const WAITING = [
   { item: "llama.cpp keep-running, Alerts go to and your alerts off assistants' phones: Update all", status: "done", why: "Released 21 Dec at your word (d3938bc, then ef4fa7e); Update all done 21 Dec, all 12 machines run ef4fa7e.", how: "Nothing." },
   { item: "Only a phone counts for Alerts go to: Update all", status: "done", why: "Released 21 Dec (ae08fdd) at your word; Update all done 21 Dec, all 12 machines on both networks run it.", how: "Nothing more." },
   { item: "Draft now's choices and email-only updates: Update all", status: "done", why: "Released 21 Dec (f52afcd) at your word; Update all done 21 Dec, all six LSI Media machines run it, Legion7 included.", how: "Nothing more." },
+  { item: "Project homes: release, then Update all on both networks", status: "to do", why: "Built 22 Dec on the branch; it reaches your machines with the next release.", how: "Say \"push the release now\" (or it goes out with tomorrow's release), then Update all in each network." },
+  { item: "Give MissionForge (and your other projects) a home", status: "to do", why: "Nothing is placed by a home until you set one. MissionForge's code is in Documents\\sbir-target-explorer-present on WIN-06; its sessions use the MissionForge Handoff folder.", how: "Switch to CommunityForce → Projects → Project homes → + Give a project a home: name MissionForge, machine WIN-06, folder: the code folder (sessions that change code must start where the code is), code folder empty." },
+  { item: "MissionForge's code folder is on PhoenixRaise's branch", status: "decision", why: "Documents\\sbir-target-explorer-present on WIN-06 is on feat/phoenix-raise with about 20 files not saved to git, so automatic fixes for MissionForge would wait.", how: "Ask the PhoenixRaise session on WIN-06 to save its work and switch the folder back to main, or to give PhoenixRaise its own copy." },
   { item: "Email-only updates: add the people", status: "to do", why: "No stream has anyone on its email list yet, so Draft now's \"email only\" is greyed out.", how: "Teams updates page → a stream's card → Email each post to: add Name <address>, tick who gets each update by default, and pick which of your mailboxes sends it." },
   { item: "Alerts go to: choose Phone", status: "to do", why: "Released 21 Dec (d3938bc). Choosing Phone before a phone is signed up changes nothing: Telegram stands in.", how: "After Update all: sign your phone up (Inbox → Notifications on this device → Switch on; on an iPhone, Share → Add to Home Screen first), press Send a test, then Inbox → Alerts go to → Phone." },
   { item: "Telegram: another program reads Talos's bot", status: "to do", why: "Legion7's OpenClaw reports Telegram's \"conflict: terminated by other getUpdates request\", so messages to Talos (approval replies included) can go missing. Legion7 runs one OpenClaw gateway and its Hermes has no messaging apps; Raider18, Area51 and the CommunityForce machines have no Telegram either. WINAI5's Hermes lists Telegram as a platform, and its gateway has run since 19 Dec (Daedalus starts Hermes's gateway for the Webapp since the 18 Dec release). SabineDell's Hermes (the Microsoft Store one) has none either, so WINAI5 is the only other machine with Telegram set up. Confirmed 21 Dec: once its Hermes gateway was stopped, Legion7's Telegram connected within minutes. The stop lasts only until Daedalus restarts on WINAI5 (its next update starts Hermes's gateway again).", how: "On WINAI5, before the next update: switch Telegram off in Hermes (`hermes gateway setup`, then `hermes gateway restart`) or give Hermes its own bot from @BotFather." },
@@ -828,6 +839,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "22 Dec 2026", change: "5.22: project homes. A project's work and the requests that name it go to the machine and folder it lives on, and an automatic fix never starts on another piece of work's branch." },
   { date: "21 Dec 2026", change: "5.21: Draft now asks what to cover (since the last post, or the last 7, 14 or 30 days) and where it goes (the chat or forums, or email only)." },
   { date: "21 Dec 2026", change: "5.20: Alerts go to counts only phones and tablets as your phone, so computers alone never replace Telegram." },
   { date: "21 Dec 2026", change: "5.19: your alerts reach only your devices; an assistant's device gets what their own Inbox shows." },

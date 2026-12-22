@@ -233,8 +233,9 @@ async function suggestFor(id: string): Promise<void> {
 
 async function placeFor(repo: string) {
   const { fleetPlaces } = await import("./repoTasks");
-  const places = ((await fleetPlaces()).get(repo) ?? []).filter((p) => p.kind === "machine" && p.edit && (p.tool ?? "claude") === "claude" && p.folder && p.folder !== "~");
-  return places.find((p) => p.local) ?? places[0];
+  const places = ((await fleetPlaces()).get(repo.toLowerCase()) ?? []).filter((p) => p.kind === "machine" && p.edit && (p.tool ?? "claude") === "claude" && p.folder && p.folder !== "~");
+  // a project home (rule 199) is the only place fleetPlaces gives a homed repository; otherwise this machine first
+  return places.find((p) => p.home) ?? places.find((p) => p.local) ?? places[0];
 }
 
 export async function startFix(id: string, o: { by: "auto" | "owner"; note?: string }): Promise<{ said: string }> {
@@ -252,8 +253,18 @@ export async function startFix(id: string, o: { by: "auto" | "owner"; note?: str
     if (s.autoStarts.filter((t) => Date.now() - t < 86_400_000).length >= s.settings.perDay) throw fail(`held: ${s.settings.perDay} fixes started by themselves today`);
   }
   const place = await placeFor(app.repo);
-  if (!place) throw fail(`No machine has ${app.repo} checked out where Daedalus may edit it. Open the project on one machine first (a session in its folder, or Projects → New project from GitHub).`);
+  if (!place) {
+    const { homeProblemFor } = await import("./repoTasks");
+    const why = await homeProblemFor(app.repo).catch(() => null);
+    throw fail(why ? `${o.by === "auto" ? "held: " : ""}${why}.` : `No machine has ${app.repo} checked out where Daedalus may edit it. Give ${app.name} a home (Projects → Project homes), or open the project on one machine first (a session in its folder, or Projects → New project from GitHub).`);
+  }
   const { codeCall } = await import("./codeApi");
+  // Autopilot commits to the branch the folder is on unless that is the main line: never fix on someone else's
+  // branch (rule 199: MissionForge's clone was on PhoenixRaise's). Held, so the tick tries again once it is back.
+  const { codeFolderProblem } = await import("./projectHomesRules");
+  const st = await codeCall(place.local ? undefined : place.host, "status", { folder: place.folder }).catch((e: Error) => ({ unread: e.message }));
+  const problem = "unread" in (st as object) ? `its code folder couldn't be read (${(st as { unread: string }).unread.slice(0, 120)})` : codeFolderProblem(st as Parameters<typeof codeFolderProblem>[0]);
+  if (problem) throw fail(`${o.by === "auto" ? "held: " : ""}${app.name}: ${problem.replace(/^its code folder/, `its code folder on ${place.hostLabel}`)}. Put it back on its main line (or finish that branch), then press Investigate & fix.`);
   const r = (await codeCall(place.local ? undefined : place.host, "autopilot-start", { folder: place.folder, goal: fixGoal(inc, app, o.note), done: FIX_DONE, permitAuto: true, branch: true, maxTurns: 30, maxHours: 4 })) as { reply?: string; run?: { id: string; branch?: string } };
   const now = Date.now();
   await change((x) => {
