@@ -5,10 +5,10 @@ import { SmallButton } from "./SessionPanel";
 import { agentInput, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
 
 type Source = { kind: "commits" | "latest" | "since" | "help"; repo: string; branch: string; path?: string; pattern?: string };
-type Stream = { id: string; name: string; app: string; target?: "teams" | "site"; forums?: string[]; area?: string; areaShown?: string | null; areaFrom?: "you" | "repository" | null; routeProblem?: string | null; chatId: string; chatName: string; sources: Source[]; schedule: { weekday: number; time: string; tz: string }; enabled: boolean; lastPostAt?: number; avoid: string[]; test?: boolean; nextSlot: number; since: number; auto?: { on: boolean; quietMin: number; gapHours: number }; email?: { account?: string; people: Person[] } };
+type Stream = { id: string; name: string; app: string; target?: "teams" | "site"; forums?: string[]; area?: string; areaShown?: string | null; areaFrom?: "you" | "repository" | null; routeProblem?: string | null; chatId: string; chatName: string; sources: Source[]; schedule: { weekday: number; time: string; tz: string }; enabled: boolean; lastPostAt?: number; lastEmailAt?: number; avoid: string[]; test?: boolean; nextSlot: number; since: number; auto?: { on: boolean; quietMin: number; gapHours: number }; email?: { account?: string; people: Person[] } };
 type Person = { address: string; name?: string; on: boolean };
 type Run = {
-  id: string; stream: string; streamName: string; chatName: string; target?: "teams" | "site"; kind?: "update" | "question"; gist?: string; by: "schedule" | "you" | "session" | "work"; scheduledFor?: number; ranAt: number; since: number;
+  id: string; stream: string; streamName: string; chatName: string; target?: "teams" | "site"; kind?: "update" | "question"; via?: "email"; gist?: string; by: "schedule" | "you" | "session" | "work"; scheduledFor?: number; ranAt: number; since: number;
   state: "drafting" | "nothing" | "drafted" | "approved" | "posting" | "posted" | "failed" | "declined"; afterSession?: string;
   emailTo?: string[]; emailed?: { to: string; ok: boolean; error?: string; at: number }[];
   commits: { sha: string; title: string; date: number }[]; docs?: string[]; text?: string; html?: string; hash?: string; problems?: string[]; dropped?: string[]; why?: string; edited?: boolean;
@@ -26,6 +26,12 @@ const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", 
 const STATE: Record<Run["state"], string> = { drafting: "drafting…", nothing: "nothing to post", drafted: "drafted: waiting for your Yes", approved: "approved: posting soon", posting: "posting…", posted: "posted", failed: "failed", declined: "declined" };
 const preview = "text-[13px] leading-relaxed text-ink [&_b]:font-semibold [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-1.5 [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-6";
 const isSite = (x: { target?: string }) => x.target === "site";
+/** rule 198: an email-only update (sent to the ticked people on the Yes, posted nowhere) */
+const byEmail = (x: { via?: string }) => x.via === "email";
+/** a run's state in words: an email-only update is emailed, not posted */
+const stateText = (r: Run) => (!byEmail(r) ? STATE[r.state] : ({ approved: "approved: emailing soon", posting: "emailing…", posted: "emailed" } as Partial<Record<Run["state"], string>>)[r.state] ?? STATE[r.state]);
+/** rule 198: Draft now's recap choices (RECAP_DAYS in lib/teamsUpdatesRules.ts) */
+const RECAP = [7, 14, 30];
 /** where a post goes, in words */
 const dest = (x: { target?: string; chatName: string }) => (isSite(x) ? `a new topic in the MeYouSocial forums (${x.chatName.replace(/^MeYouSocial:\s*/, "")}), as the AI team` : `the Teams chat \u201c${x.chatName}\u201d`);
 const srcText = (s: Source) => (s.kind === "commits" ? `what went live on ${s.repo} (${s.branch})` : s.kind === "latest" ? `the newest ${s.pattern} on ${s.branch}` : s.kind === "since" ? `${s.path}: the parts dated since the last post` : `${s.path}: the app's help text`);
@@ -38,12 +44,13 @@ function Approval({ r, busy, run, people }: { r: Run; busy: string | null; run: 
   const [showCommits, setShowCommits] = useState(false);
   const held = !!r.problems?.length;
   const site = isSite(r);
+  const email = byEmail(r);
   return (
     <div className="panel flex flex-col p-0">
       <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2.5">
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-ink">{r.streamName} <span className="text-[12px] font-normal text-ink-faint">· drafted {when(r.ranAt)}{r.by === "schedule" ? " by the schedule" : r.by === "work" ? " when new work landed" : r.by === "session" ? ` when \u201c${r.afterSession ?? "a session"}\u201d finished` : ""}{r.edited ? " · edited" : ""}</span></p>
-          <p className="text-[13px] text-ink-dim">To <b className="text-ink">{dest(r)}</b>{r.kind === "question" ? " · a question for members" : ` · covers ${r.commits.length} commit${r.commits.length === 1 ? "" : "s"} since ${when(r.since)}${r.docs?.length ? ` and ${r.docs.join(", ")}` : ""}`}</p>
+          <p className="text-[13px] text-ink-dim">To <b className="text-ink">{email ? "email only" : dest(r)}</b>{email ? " (nothing is posted)" : ""}{r.kind === "question" ? " · a question for members" : ` · covers ${r.commits.length} commit${r.commits.length === 1 ? "" : "s"} since ${when(r.since)}${r.docs?.length ? ` and ${r.docs.join(", ")}` : ""}`}</p>
           {r.gist && <p className="text-[12px] text-ink-faint">You asked: {r.gist}</p>}
         </div>
         {r.kind !== "question" && <SmallButton onClick={() => setShowCommits(!showCommits)}>{showCommits ? "Hide commits" : "Commits"}</SmallButton>}
@@ -64,14 +71,15 @@ function Approval({ r, busy, run, people }: { r: Run; busy: string | null; run: 
         </div>
       ) : (
         <div className="mx-4 my-3 rounded-md border border-line px-4 py-2">
-          <p className="mb-1 text-[11px] uppercase tracking-wide text-ink-faint">{site ? "As it will look on MeYouSocial (the first line is the topic's title)" : "As it will look in Teams"}</p>
+          <p className="mb-1 text-[11px] uppercase tracking-wide text-ink-faint">{email ? "As it will look in the email (the first line is the subject)" : site ? "As it will look on MeYouSocial (the first line is the topic's title)" : "As it will look in Teams"}</p>
           {/* our own HTML: every character of the text is escaped by textToHtml before **bold** and lists are added */}
           <div className={preview} dangerouslySetInnerHTML={{ __html: r.html ?? "" }} />
         </div>
       )}
+      {email && !people.length && <p className="border-t border-line px-4 py-2 text-[12px]" style={AMBER}>Nobody is on this stream&apos;s email list any more: add people under Email each post to on its card, or press No.</p>}
       {people.length > 0 && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-4 py-2 text-[12px] text-ink-dim">
-          <span className="text-ink-faint">Also email it to:</span>
+          <span className="text-ink-faint">{email ? "Email it to:" : "Also email it to:"}</span>
           {people.map((p) => (
             <label key={p.address} className="flex items-center gap-1.5">
               <input type="checkbox" disabled={!!busy} checked={to.includes(p.address)} onChange={(e) => tick(p.address, e.target.checked)} />
@@ -81,9 +89,13 @@ function Approval({ r, busy, run, people }: { r: Run; busy: string | null; run: 
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-2.5">
-        <SmallButton accent disabled={!!busy || held || editing} onClick={() => { if (confirm(`Post this as ${dest(r)} now?${to.length ? ` It will also be emailed to ${to.length} ${to.length === 1 ? "person" : "people"}.` : ""}`)) void run(`ok${r.id}`, { action: "approve", id: r.id, hash: r.hash, to }, (j) => String(j.said ?? "Approved.")); }}>{to.length ? "Yes, post and email it" : "Yes, post it"}</SmallButton>
+        {email ? (
+          <SmallButton accent disabled={!!busy || held || editing || !to.length} onClick={() => { if (confirm(`Email this to ${to.length} ${to.length === 1 ? "person" : "people"} now? Nothing is posted to Teams or the forums.`)) void run(`ok${r.id}`, { action: "approve", id: r.id, hash: r.hash, to }, (j) => String(j.said ?? "Approved.")); }}>Yes, email it</SmallButton>
+        ) : (
+          <SmallButton accent disabled={!!busy || held || editing} onClick={() => { if (confirm(`Post this as ${dest(r)} now?${to.length ? ` It will also be emailed to ${to.length} ${to.length === 1 ? "person" : "people"}.` : ""}`)) void run(`ok${r.id}`, { action: "approve", id: r.id, hash: r.hash, to }, (j) => String(j.said ?? "Approved.")); }}>{to.length ? "Yes, post and email it" : "Yes, post it"}</SmallButton>
+        )}
         <SmallButton disabled={!!busy} onClick={() => { const reason = prompt("Why not? (kept in the register)"); if (reason?.trim()) void run(`no${r.id}`, { action: "decline", id: r.id, reason }, (j) => String(j.said ?? "Declined.")); }}>No</SmallButton>
-        <span className="text-[12px] text-ink-faint">Nothing is posted until you press Yes.</span>
+        <span className="text-[12px] text-ink-faint">{email ? (to.length ? "Nothing is sent until you press Yes." : "Tick who gets it, then Yes.") : "Nothing is posted until you press Yes."}</span>
       </div>
     </div>
   );
@@ -300,10 +312,38 @@ function WatchBox({ s, v, busy, run }: { s: Stream; v: View | null; busy: string
   );
 }
 
+/** Rule 198: Draft now with choices: what it covers (since the last post, or a recap of the last days) and where it goes. */
+function DraftNow({ s, busy, run, done }: { s: Stream; busy: string | null; run: Api; done: () => void }) {
+  const [days, setDays] = useState(0);
+  const [via, setVia] = useState<"post" | "email">("post");
+  const people = s.email?.people ?? [];
+  const ticked = people.filter((p) => p.on).length;
+  const where = isSite(s) ? "the forums" : "the Teams chat";
+  return (
+    <div className="flex flex-wrap items-end gap-3 rounded-md border border-line p-3 text-[12px]">
+      <label className="flex flex-col gap-1">Covering
+        <select className={`${agentInput} w-auto`} value={days} disabled={!!busy} onChange={(e) => setDays(Number(e.target.value))}>
+          <option value={0}>{via === "email" ? "since the last update" : "since the last post"}</option>
+          {RECAP.map((d) => <option key={d} value={d}>{`the last ${d} days`}</option>)}
+        </select>
+      </label>
+      <label className="flex flex-col gap-1">Send it to
+        <select className={`${agentInput} w-auto`} value={via} disabled={!!busy} onChange={(e) => setVia(e.target.value === "email" ? "email" : "post")}>
+          <option value="post">{ticked ? `${where}, and email (${ticked} ticked)` : where}</option>
+          <option value="email" disabled={!people.length}>{people.length ? "email only (nothing posted)" : "email only: add people below first"}</option>
+        </select>
+      </label>
+      <SmallButton accent disabled={!!busy} onClick={() => void run(`d${s.id}`, { action: "draft", stream: s.id, ...(days ? { days } : {}), ...(via === "email" ? { via } : {}) }, (j) => String(j.said ?? "Drafting.")).then((j) => j && done())}>Draft it</SmallButton>
+      <span className="basis-full text-ink-faint">{`The draft shows at the top of this page in a minute or two, and on your phone. Nothing is ${via === "email" ? "emailed" : "posted"} until you press Yes on it${via === "email" ? ", and only to the people you tick there" : ""}.`}</span>
+    </div>
+  );
+}
+
 function StreamCard({ s, v, busy, run, asked, asking, areas }: { s: Stream; v: View | null; busy: string | null; run: Api; asked: boolean; asking: number; areas: string[] }) {
   const save = (key: string, body: Record<string, unknown>) => void run(`${key}${s.id}`, { action: "stream", stream: s.id, ...body }, () => "Saved.");
   const [gist, setGist] = useState("");
   const [editing, setEditing] = useState(false);
+  const [drafting, setDrafting] = useState(false);
   const site = isSite(s);
   return (
     <div className="panel flex flex-col gap-2 p-4 text-[13px] text-ink-dim">
@@ -311,8 +351,9 @@ function StreamCard({ s, v, busy, run, asked, asking, areas }: { s: Stream; v: V
         <p className="min-w-0 flex-1 text-sm font-semibold text-ink">{s.name}{s.test ? <span className="ml-2 text-[11px] font-normal" style={AMBER}>test</span> : null} <span className="text-[12px] font-normal text-ink-faint">→ {site ? `MeYouSocial forums: ${(s.forums ?? []).join(", ")}` : `Teams chat \u201c${s.chatName}\u201d`}</span></p>
         <label className="flex items-center gap-2"><input type="checkbox" checked={s.enabled} onChange={(e) => save("en", { enabled: e.target.checked })} />Scheduled drafts on</label>
         <SmallButton onClick={() => setEditing(!editing)}>{editing ? "Close" : "Change where it posts"}</SmallButton>
-        {s.sources.length > 0 && <SmallButton disabled={!!busy || asked} onClick={() => void run(`d${s.id}`, { action: "draft", stream: s.id }, (j) => String(j.said ?? "Drafting."))}>{asked ? "Drafting soon…" : "Draft now"}</SmallButton>}
+        {s.sources.length > 0 && <SmallButton disabled={!!busy || asked} onClick={() => setDrafting(!drafting)}>{asked ? "Drafting soon…" : drafting ? "Close" : "Draft now"}</SmallButton>}
       </div>
+      {drafting && !asked && <DraftNow s={s} busy={busy} run={run} done={() => setDrafting(false)} />}
       {editing && (
         <>
           <StreamForm s={s} v={v} busy={busy} run={run} done={() => setEditing(false)} />
@@ -433,9 +474,9 @@ export default function TeamsUpdatesSection() {
             {runs.map((r) => (
               <tr key={r.id} className="border-b border-line/60 align-top">
                 <td className="px-3 py-2 text-ink">{r.streamName}{r.kind === "question" ? <span className="ml-1 text-ink-faint">(question)</span> : null}</td>
-                <td className="px-3 py-2">{r.scheduledFor ? when(r.scheduledFor) : r.by === "session" ? `When \u201c${r.afterSession ?? "a session"}\u201d finished` : r.by === "work" ? "When new work landed" : "Draft now"}</td>
+                <td className="px-3 py-2">{r.scheduledFor ? when(r.scheduledFor) : r.by === "session" ? `When \u201c${r.afterSession ?? "a session"}\u201d finished` : r.by === "work" ? "When new work landed" : byEmail(r) ? "Draft now (email only)" : "Draft now"}</td>
                 <td className="px-3 py-2">{when(r.ranAt)}</td>
-                <td className="px-3 py-2" style={r.state === "failed" ? ROSE : r.state === "drafted" || r.state === "approved" || r.state === "posting" ? AMBER : undefined}>{STATE[r.state]}{r.route ? ` (${r.route === "chrome" ? "Chrome" : r.route === "site" ? "MeYouSocial" : "connector"})` : ""}</td>
+                <td className="px-3 py-2" style={r.state === "failed" ? ROSE : r.state === "drafted" || r.state === "approved" || r.state === "posting" ? AMBER : undefined}>{stateText(r)}{r.route && r.route !== "email" ? ` (${r.route === "chrome" ? "Chrome" : r.route === "site" ? "MeYouSocial" : "connector"})` : ""}</td>
                 <td className="px-3 py-2">{r.approvedBy ? `${r.approvedBy}, ${when(r.approvedAt!)}` : r.declinedBy ? `declined by ${r.declinedBy}` : ""}</td>
                 <td className="px-3 py-2" title={r.commits.map((c) => `${c.sha.slice(0, 7)} ${c.title}`).join("\n")}>{r.kind === "question" ? "" : r.commits.length}</td>
                 <td className="px-3 py-2">{isSite(r) ? (r.posts ?? []).filter((p) => p.url).map((p, i) => <span key={p.forum}>{i ? " · " : ""}<a href={p.url} target="_blank" rel="noopener noreferrer" className="underline">{p.forum}</a></span>) : r.link ? <a href={r.link} target="_blank" rel="noopener noreferrer" className="underline">Open in Teams</a> : r.postedAt ? when(r.postedAt) : ""}{isSite(r) && (r.replyCount ?? 0) > 0 ? ` · ${r.replyCount} repl${r.replyCount === 1 ? "y" : "ies"}` : ""}{r.sessionId ? <> · <a className="underline" href={`/projects?session=${encodeURIComponent(`claude:${r.sessionId}`)}`}>poster&apos;s session</a></> : null}{r.emailed?.length ? ` · emailed ${r.emailed.filter((e) => e.ok).length} of ${r.emailed.length}` : ""}{r.emailed?.some((e) => !e.ok) && <span className="ml-2"><SmallButton disabled={!!busy} onClick={() => void run(`er${r.id}`, { action: "email-retry", id: r.id }, (j) => String(j.said ?? "Sent."))}>Send the emails again</SmallButton></span>}</td>

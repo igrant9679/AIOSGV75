@@ -405,4 +405,40 @@ t("rule 193: ongoing drafts: after the work goes quiet, once per gap, replacing 
   assert.equal(R.autoDue(st, now - 2 * H, [{ state: "drafted", until: now - H, ranAt: now - H, by: "you", kind: "question" }], now), "draft", "a question isn't an update");
 });
 
+t("Draft now with choices (rule 198): a recap of the last days, or email only", () => {
+  // only the offered recaps and "email" survive
+  assert.deepEqual(R.cleanAsk({}), {});
+  assert.deepEqual(R.cleanAsk({ days: 7 }), { days: 7 });
+  assert.deepEqual(R.cleanAsk({ days: 30, via: "email" }), { days: 30, via: "email" });
+  assert.deepEqual(R.cleanAsk({ days: 9, via: "teams" }), {}, "an odd number of days and any other way are dropped");
+  assert.deepEqual(R.cleanAsk({ days: "7" }), {}, "a string isn't a number");
+  assert.deepEqual(R.cleanAsk(null), {});
+  const now = Date.UTC(2026, 11, 21, 18);
+  const st = R.cleanStream({ ...SAMPLE, lastPostAt: now - 3 * DAY, coveredTo: now - 3 * DAY });
+  assert.equal(R.askSince(st, now), now - 3 * DAY, "plain Draft now: since the last post");
+  assert.equal(R.askSince(st, now, { days: 14 }), now - 14 * DAY, "a recap reads back whatever was posted");
+  assert.equal(R.askSince(st, now, { via: "email" }), now - 3 * DAY, "email only, never emailed: since the last post");
+  const mailed = R.cleanStream({ ...SAMPLE, lastPostAt: now - 3 * DAY, coveredTo: now - 3 * DAY, lastEmailAt: now - DAY, emailCoveredTo: now - DAY });
+  assert.equal(mailed.emailCoveredTo, now - DAY, "kept by cleanStream");
+  assert.equal(R.askSince(mailed, now, { via: "email" }), now - DAY, "email only: since the later of the last post and the last email");
+  assert.equal(R.askSince(mailed, now), now - 3 * DAY, "a post still reads from the last post: the chat never saw the email");
+  assert.equal(R.askSince(mailed, now, { days: 7, via: "email" }), now - 7 * DAY);
+  // email only needs somebody on the list
+  assert.match(R.emailOnlyProblem(st), /Nobody is on this stream's email list/);
+  assert.equal(R.emailOnlyProblem({ email: { people: [{ address: "pat@example.com", on: false }] } }), null);
+  // an email-only update neither blocks nor stands in for the automatic post
+  const H = 3_600_000;
+  const auto = { auto: { on: true, quietMin: 60, gapHours: 24 }, enabled: false };
+  assert.equal(R.autoDue(auto, now - 2 * H, [{ state: "drafted", until: now - H, ranAt: now - H, by: "you", via: "email" }], now), "draft", "a waiting email-only draft isn't the chat's");
+  assert.equal(R.autoDue(auto, now - 2 * H, [{ state: "posted", until: now - H, ranAt: now - H, by: "you", via: "email" }], now), "draft", "emailed commits still go to the chat");
+  // words
+  assert.equal(R.what({ via: "email" }), "an email update");
+  assert.equal(R.what({ target: "site", via: "email" }), "an email update");
+  const flags = R.flagsFrom([{ id: "r1", stream: "appone", streamName: "App One", chatName: "App One", via: "email", emailTo: ["pat@example.com"], by: "you", ranAt: now, since: now - DAY, state: "drafted", commits: [{ sha: "a", title: "x", date: now }] }], now);
+  assert.equal(flags[0].title, "App One: an email update is ready for your Yes");
+  assert.match(flags[0].detail, /^By email only, to 1/);
+  const failed = R.flagsFrom([{ id: "r2", stream: "appone", streamName: "App One", chatName: "App One", via: "email", by: "you", ranAt: now, approvedAt: now, since: now - DAY, state: "failed", error: "Not emailed: x", commits: [] }], now);
+  assert.match(failed[0].title, /couldn't be emailed/);
+});
+
 console.log(`\n${n} tests passed`);

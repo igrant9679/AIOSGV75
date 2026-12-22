@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "21 December 2026",
-  version: "5.20",
+  version: "5.21",
 };
 
 const SUMMARY = [
@@ -47,6 +47,14 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Send an update when you want, to Teams or by email (21 Dec)",
+    intro: "You asked for a way to trigger an update yourself, as a Teams message or an email. **Draft now** already drafted one, but only of what went live since the last post (with nothing new it said so and stopped), and email went out only after a Teams post.",
+    items: [
+      { name: "Draft now asks what to cover and where it goes", date: "21 Dec", what: "On each stream's card on the Teams updates page, **Draft now** opens two choices. **Covering**: what's new since the last post, or a recap of **the last 7, 14 or 30 days**, so you can send an update even when the last post covered everything. **Send it to**: the stream's Teams chat (or forums), plus anyone ticked for email, or **email only**. Press **Draft it**; the draft appears at the top of the page in a minute or two and on your phone. As before, nothing is sent until you press Yes on that draft." },
+      { name: "Email-only updates", date: "21 Dec", what: "An email-only draft goes to the people you tick on it and is posted nowhere: its button is **Yes, email it**, and the email's subject is the draft's first line. It needs people under **Email each post to** on the stream's card first (no one is on any stream's list yet). It doesn't count as the chat's post, so the chat's next post still covers that work, and the automatic \"draft when new work lands\" carries on as before. The register shows it as \"emailed\". You can also ask for a draft from the Hub, Telegram or the Claude connector; the Yes that sends it stays on the page." },
+    ],
+  },
   {
     title: "Your alerts stay off assistants' phones (21 Dec)",
     intro: "Found while building Alerts go to: every phone notification went to every device signed up on the network, an assistant's included. So an assistant's phone would have been told about your important email, spend warnings, meetings, incidents and machines going quiet, and its waiting notes and morning brief listed your whole Board.",
@@ -745,7 +753,8 @@ const WAITING = [
   { item: "Incidents: Update all on both networks", status: "to do", why: "Released 20 Dec (64fc46f) at your word. CommunityForce's apps are handled on CommunityForce's own Daedalus, so that network needs the update too.", how: "Fleet → Versions → Update all, on LSI Media and again on CommunityForce." },
   { item: "Startup-file safeguard and Keep it loaded fix: release", status: "done", why: "Released 21 Dec (a31414e) at your word; Update all done, every machine on both networks runs it. Legion7's first Startup files check: all 12 files in place.", how: "Nothing." },
   { item: "llama.cpp keep-running, Alerts go to and your alerts off assistants' phones: Update all", status: "done", why: "Released 21 Dec at your word (d3938bc, then ef4fa7e); Update all done 21 Dec, all 12 machines run ef4fa7e.", how: "Nothing." },
-  { item: "Only a phone counts for Alerts go to: Update all", status: "to do", why: "Released 21 Dec (ae08fdd) at your word. Until a machine runs it, its Health counts your computers' browsers as phones.", how: "Fleet → Versions → Update all, on LSI Media and again on CommunityForce." },
+  { item: "Only a phone counts for Alerts go to: Update all", status: "done", why: "Released 21 Dec (ae08fdd) at your word; Update all done 21 Dec, all 12 machines on both networks run it.", how: "Nothing more." },
+  { item: "Draft now's choices and email-only updates: release", status: "to do", why: "Built 21 Dec and tested; it runs on the Work home (Legion7), so it needs a release and Update all on LSI Media.", how: "Say \"push the release now\", then Fleet → Versions → Update all. For email only, add people under Email each post to on a stream's card." },
   { item: "Alerts go to: choose Phone", status: "to do", why: "Released 21 Dec (d3938bc). Choosing Phone before a phone is signed up changes nothing: Telegram stands in.", how: "After Update all: sign your phone up (Inbox → Notifications on this device → Switch on; on an iPhone, Share → Add to Home Screen first), press Send a test, then Inbox → Alerts go to → Phone." },
   { item: "Telegram: another program reads Talos's bot", status: "to do", why: "Legion7's OpenClaw reports Telegram's \"conflict: terminated by other getUpdates request\", so messages to Talos (approval replies included) can go missing. Legion7 runs one OpenClaw gateway and its Hermes has no messaging apps; Raider18, Area51 and the CommunityForce machines have no Telegram either. WINAI5's Hermes lists Telegram as a platform, and its gateway has run since 19 Dec (Daedalus starts Hermes's gateway for the Webapp since the 18 Dec release). SabineDell's Hermes (the Microsoft Store one) has none either, so WINAI5 is the only other machine with Telegram set up. Confirmed 21 Dec: once its Hermes gateway was stopped, Legion7's Telegram connected within minutes. The stop lasts only until Daedalus restarts on WINAI5 (its next update starts Hermes's gateway again).", how: "On WINAI5, before the next update: switch Telegram off in Hermes (`hermes gateway setup`, then `hermes gateway restart`) or give Hermes its own bot from @BotFather." },
   { item: "Legion7 (and SabineDell): find what removed server.cmd and exclude the Daedalus folder", status: "to do", why: "server.cmd and watchdog.ps1 vanished from Legion7's Daedalus folder between 20 Dec 17:55 and 21 Dec morning; Malwarebytes' log shows nothing, Norton runs there too. Until the folder is excluded it may happen again (Daedalus will now put the files back and tell you).", how: "On Legion7: Norton → Security → History, filter Quarantine; and Windows Security → Virus & threat protection → Protection history. Restore anything from the mission-control folder and add the folder to the exclusions. SabineDell runs Malwarebytes too." },
@@ -818,6 +827,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "21 Dec 2026", change: "5.21: Draft now asks what to cover (since the last post, or the last 7, 14 or 30 days) and where it goes (the chat or forums, or email only)." },
   { date: "21 Dec 2026", change: "5.20: Alerts go to counts only phones and tablets as your phone, so computers alone never replace Telegram." },
   { date: "21 Dec 2026", change: "5.19: your alerts reach only your devices; an assistant's device gets what their own Inbox shows." },
   { date: "21 Dec 2026", change: "5.18: Alerts go to: Phone, Telegram or Both (Inbox); the Add your phone panel and older report charts fixed." },

@@ -3,6 +3,10 @@ import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
 import {
+  askSince,
+  cleanAsk,
+  emailOnlyProblem,
+  type TuAsk,
   autoDue,
   cleanAuto,
   cleanEmail,
@@ -101,6 +105,8 @@ interface Store {
   runs: TuRun[];
   /** streams asked for with Draft now */
   asked: string[];
+  /** rule 198: what a Draft now asked for (a recap of the last days, email only), by stream id */
+  askedHow: Record<string, TuAsk>;
   /** questions for members asked on the page: drafted one at a time by the scheduler's pass */
   questions: { id: string; stream: string; gist: string; at: number }[];
   /** the owner's rule: which area's posts go where (CommunityForce → Teams, LSI Media → the MeYouSocial forums) */
@@ -115,9 +121,14 @@ function readSync(): Store {
     const streams = (Array.isArray(j.streams) ? j.streams : []).map((s) => cleanStream(s)).filter((s): s is TuStream => !!s);
     const questions = (Array.isArray(j.questions) ? j.questions : []).filter((q) => q && typeof q.id === "string" && typeof q.stream === "string" && typeof q.gist === "string");
     const watches = (Array.isArray(j.watches) ? j.watches : []).map(cleanWatch).filter((w): w is TuWatch => !!w);
-    return { streams, runs: Array.isArray(j.runs) ? (j.runs as TuRun[]) : [], asked: Array.isArray(j.asked) ? j.asked.filter((x): x is string => typeof x === "string") : [], questions, routes: j.routes ? cleanRoutes(j.routes) : { ...DEFAULT_ROUTES }, watches };
+    const askedHow: Record<string, TuAsk> = {};
+    for (const [k, v] of Object.entries(j.askedHow && typeof j.askedHow === "object" ? j.askedHow : {})) {
+      const a = cleanAsk(v);
+      if (a.days || a.via) askedHow[k] = a;
+    }
+    return { streams, runs: Array.isArray(j.runs) ? (j.runs as TuRun[]) : [], asked: Array.isArray(j.asked) ? j.asked.filter((x): x is string => typeof x === "string") : [], askedHow, questions, routes: j.routes ? cleanRoutes(j.routes) : { ...DEFAULT_ROUTES }, watches };
   } catch {
-    return { streams: defaultStreams(), runs: [], asked: [], questions: [], routes: { ...DEFAULT_ROUTES }, watches: [] };
+    return { streams: defaultStreams(), runs: [], asked: [], askedHow: {}, questions: [], routes: { ...DEFAULT_ROUTES }, watches: [] };
   }
 }
 
@@ -261,7 +272,7 @@ async function problemsOf(text: string, st: Pick<TuStream, "avoid" | "target">):
   return out;
 }
 
-const readyWords = (r: Pick<TuRun, "target" | "kind">) => (r.kind === "question" ? "Question for members ready" : r.target === "site" ? "Site update ready" : "Teams update ready");
+const readyWords = (r: Pick<TuRun, "target" | "kind" | "via">) => (r.kind === "question" ? "Question for members ready" : r.via === "email" ? "Email update ready" : r.target === "site" ? "Site update ready" : "Teams update ready");
 
 /** A question for members, drafted from the owner's gist (the site only). */
 async function draftQuestion(run: TuRun, st: TuStream): Promise<TuRun | null> {
@@ -289,13 +300,15 @@ async function draftQuestion(run: TuRun, st: TuStream): Promise<TuRun | null> {
   return null;
 }
 
-async function draftRun(streamId: string, by: TuRun["by"], slot?: number, gist?: string, session?: { title: string; text: string }): Promise<TuRun | null> {
+async function draftRun(streamId: string, by: TuRun["by"], slot?: number, gist?: string, session?: { title: string; text: string }, ask: TuAsk = {}): Promise<TuRun | null> {
   const now = Date.now();
   const st = readSync().streams.find((s) => s.id === streamId);
   if (!st) return null;
-  const since = sinceOf(st, now);
-  const blocked = await routeCheck(st, readSync().routes);
-  const run: TuRun = { id: `tu-${now.toString(36)}-${crypto.randomBytes(2).toString("hex")}`, stream: st.id, streamName: st.name, chatName: st.chatName, target: st.target, kind: gist ? "question" : "update", ...(gist ? { gist } : {}), by, ...(session ? { afterSession: session.title } : {}), ...(pickRecipients(st.email).length ? { emailTo: pickRecipients(st.email) } : {}), scheduledFor: slot, ranAt: now, since, until: now, state: "drafting", commits: [] };
+  const email = !gist && ask.via === "email";
+  const since = gist ? sinceOf(st, now) : askSince(st, now, ask);
+  // an email-only update posts nowhere, so the owner's rule for where each area's posts go doesn't apply (rule 198)
+  const blocked = email ? emailOnlyProblem(st) : await routeCheck(st, readSync().routes);
+  const run: TuRun = { id: `tu-${now.toString(36)}-${crypto.randomBytes(2).toString("hex")}`, stream: st.id, streamName: st.name, chatName: st.chatName, target: st.target, kind: gist ? "question" : "update", ...(gist ? { gist } : {}), ...(email ? { via: "email" as const } : {}), by, ...(session ? { afterSession: session.title } : {}), ...(pickRecipients(st.email).length ? { emailTo: pickRecipients(st.email) } : {}), scheduledFor: slot, ranAt: now, since, until: now, state: "drafting", commits: [] };
   await update((s) => {
     s.runs.unshift(run);
     if (slot) {
@@ -304,7 +317,7 @@ async function draftRun(streamId: string, by: TuRun["by"], slot?: number, gist?:
     }
   });
   try {
-    if (blocked) return await patchRun(run.id, { state: "failed", error: `Not drafted: ${blocked}. Change the stream's area or where it posts.`, finishedAt: Date.now() });
+    if (blocked) return await patchRun(run.id, { state: "failed", error: email ? `Not drafted: ${blocked}.` : `Not drafted: ${blocked}. Change the stream's area or where it posts.`, finishedAt: Date.now() });
     if (gist) return await draftQuestion(run, st);
     if (!st.sources.length) return await patchRun(run.id, { state: "nothing", why: "This stream reads no repository: it is for questions only.", finishedAt: Date.now() });
     const { facts, notes } = await gather(st, since, now);
@@ -321,10 +334,12 @@ async function draftRun(streamId: string, by: TuRun["by"], slot?: number, gist?:
       const p = parseDraft(extractJson(r.text), facts.commits.map((c) => c.sha), docs);
       if (p.nothing) return await patchRun(run.id, { state: "nothing", commits, docs, why: p.nothing, dropped: p.dropped.length ? p.dropped : undefined, finishedAt: Date.now() });
       const text = redactSecrets(draftText(p.draft!));
-      problems = await problemsOf(text, st);
+      problems = await problemsOf(text, email ? { avoid: st.avoid, target: "teams" } : st);
       if (!problems.length || attempt === 1) {
         const done = await patchRun(run.id, { state: "drafted", commits, docs, text, hash: textHash(text), problems: problems.length ? problems : undefined, dropped: p.dropped.length ? p.dropped : undefined, finishedAt: Date.now() });
-        await notify(`${readyWords(run)}: ${st.name}`, `For ${st.target === "site" ? st.chatName : `"${st.chatName}"`}, ${commits.length} commit${commits.length === 1 ? "" : "s"}. Nothing is posted until you press Yes on the updates page.${problems.length ? ` Held: ${problems[0]}.` : ""}`);
+        const n = run.emailTo?.length ?? 0;
+        const where = email ? `By email only${n ? ` (${n} ticked)` : ": tick who gets it"}` : `For ${st.target === "site" ? st.chatName : `"${st.chatName}"`}`;
+        await notify(`${readyWords(run)}: ${st.name}`, `${where}, ${commits.length} commit${commits.length === 1 ? "" : "s"}. Nothing is ${email ? "sent" : "posted"} until you press Yes on the updates page.${problems.length ? ` Held: ${problems[0]}.` : ""}`);
         return done;
       }
     }
@@ -362,6 +377,7 @@ async function postRun(id: string): Promise<void> {
   const st = run && s.streams.find((x) => x.id === run.stream);
   if (!run || !st || run.state !== "approved" || !run.text || !run.approvedAt) return;
   await patchRun(id, { state: "posting", tries: (run.tries ?? 0) + 1, error: undefined });
+  if (run.via === "email") return emailOnly(run, st);
   if ((run.target ?? "teams") === "site") return postSite(run, st);
   const html = textToHtml(run.text);
   const plain = run.text.replace(/\*\*(.+?)\*\*/g, "$1");
@@ -438,7 +454,8 @@ async function emailRun(id: string): Promise<void> {
   const s = readSync();
   const run = s.runs.find((r) => r.id === id);
   const st = run && s.streams.find((x) => x.id === run.stream);
-  if (!run || !run.text || run.state !== "posted" || !run.emailTo?.length) return;
+  // a post's emails go once it has landed; an email-only update's (rule 198) while it is being sent
+  if (!run || !run.text || !(run.state === "posted" || (run.via === "email" && run.state === "posting")) || !run.emailTo?.length) return;
   const sent = new Set((run.emailed ?? []).filter((e) => e.ok).map((e) => e.to));
   const todo = run.emailTo.filter((a) => !sent.has(a));
   if (!todo.length) return;
@@ -460,6 +477,32 @@ async function emailRun(id: string): Promise<void> {
   });
   const bad = results.filter((r) => !r.ok);
   if (bad.length) await notify(`Update email not sent: ${run.streamName}`, `${bad.length} of ${results.length}: ${bad[0].error}`);
+}
+
+/**
+ * Rule 198: an email-only update. The Yes covered the text and the ticked people; nothing is posted to Teams or the site.
+ * Sent when at least one email went (the rest: Send the emails again); none = failed, and Try again sends only to those
+ * not yet sent. It moves the stream's email coverage, never its post coverage: the chat hasn't seen it.
+ */
+async function emailOnly(run: TuRun, st: TuStream): Promise<void> {
+  await emailRun(run.id);
+  const after = readSync().runs.find((r) => r.id === run.id);
+  const ok = (after?.emailed ?? []).filter((e) => e.ok && (after?.emailTo ?? []).includes(e.to));
+  const now = Date.now();
+  if (!ok.length) {
+    const bad = (after?.emailed ?? []).find((e) => !e.ok);
+    await patchRun(run.id, { state: "failed", route: "email", error: `Not emailed: ${bad?.error ?? "no mailbox of yours could send it"}`.slice(0, 400), finishedAt: now });
+    return;
+  }
+  await update((x) => {
+    const y = x.runs.find((z) => z.id === run.id);
+    if (y) Object.assign(y, { state: "posted", postedAt: now, route: "email", finishedAt: now, error: undefined });
+    const z = x.streams.find((w) => w.id === st.id);
+    if (z) {
+      z.lastEmailAt = now;
+      z.emailCoveredTo = Math.max(z.emailCoveredTo ?? 0, run.until ?? run.ranAt);
+    }
+  });
 }
 
 /** Rule 193: the newest commit on a stream's branches since its last post (null: none, or GitHub didn't answer). */
@@ -662,8 +705,12 @@ export async function teamsUpdatesTick(now = Date.now()): Promise<void> {
     // 2. Draft now, and questions asked on the page
     const asked = s.asked[0];
     if (asked) {
-      await update((x) => void (x.asked = x.asked.filter((a) => a !== asked)));
-      if (!s.runs.some((r) => r.stream === asked && r.state === "drafting")) await draftRun(asked, "you");
+      const how = s.askedHow[asked] ?? {};
+      await update((x) => {
+        x.asked = x.asked.filter((a) => a !== asked);
+        delete x.askedHow[asked];
+      });
+      if (!s.runs.some((r) => r.stream === asked && r.state === "drafting")) await draftRun(asked, "you", undefined, undefined, undefined, how);
       return;
     }
     const q = s.questions[0];
@@ -716,6 +763,7 @@ export async function teamsUpdatesView(now = Date.now()) {
     })),
     flags: allFlags(s, now),
     asked: s.asked,
+    askedHow: s.askedHow,
     questions: s.questions,
     watches: s.watches.slice(0, 30).map((w) => ({ ...w, line: watchLine(w, now) })),
     // the networks a watched session may be on (the page's picker): names stay on this machine
@@ -739,12 +787,25 @@ export async function teamsUpdatesPost(b: Record<string, unknown>, actor: { name
   const id = typeof b.id === "string" ? b.id.slice(0, 60) : "";
   switch (b.action) {
     case "draft": {
+      // Draft now; rule 198: { days: 7 | 14 | 30 } a recap of those days, { via: "email" } an email-only update
       const sid = String(b.stream ?? "");
       const s = readSync();
-      if (!s.streams.some((x) => x.id === sid)) throw err("No such stream.", 404);
+      const st = s.streams.find((x) => x.id === sid);
+      if (!st) throw err("No such stream.", 404);
       if (s.runs.some((r) => r.stream === sid && r.state === "drafting")) throw err("A draft for it is being written already.", 409);
-      await update((x) => void (x.asked.includes(sid) || x.asked.push(sid)));
-      return { said: "Drafting within a minute: a minute or two to write." };
+      if (!st.sources.length) throw err("This stream reads no repository: it is for questions only.", 409);
+      const ask = cleanAsk(b);
+      if (ask.via === "email") {
+        const problem = emailOnlyProblem(st);
+        if (problem) throw err(`${problem}.`, 409);
+      }
+      await update((x) => {
+        if (!x.asked.includes(sid)) x.asked.push(sid);
+        if (ask.days || ask.via) x.askedHow[sid] = ask;
+        else delete x.askedHow[sid];
+      });
+      const covers = ask.days ? `the last ${ask.days} days` : ask.via === "email" ? "what went live since the last update" : "what went live since the last post";
+      return { said: `Drafting within a minute (${covers}${ask.via === "email" ? ", by email only" : ""}): a minute or two to write. Nothing is ${ask.via === "email" ? "sent" : "posted"} until your Yes.` };
     }
     case "add": {
       // a new stream, or (replace: true) a stream's whole definition; runs are kept
@@ -932,8 +993,10 @@ export async function teamsUpdatesPost(b: Record<string, unknown>, actor: { name
       const s0 = readSync();
       const r0 = s0.runs.find((x) => x.id === id);
       const st0 = r0 && s0.streams.find((x) => x.id === r0.stream);
-      const problems = r0?.text ? await problemsOf(r0.text, { avoid: st0?.avoid ?? [], target: r0.target ?? "teams" }) : [];
-      const blocked = st0 ? await routeCheck(st0, s0.routes) : null;
+      const byEmail = r0?.via === "email";
+      const problems = r0?.text ? await problemsOf(r0.text, { avoid: st0?.avoid ?? [], target: byEmail ? "teams" : (r0.target ?? "teams") }) : [];
+      // an email-only update posts nowhere: the routing rule is about posts (rule 198)
+      const blocked = st0 && !byEmail ? await routeCheck(st0, s0.routes) : null;
       if (blocked) throw err(`Not approved: ${blocked}.`, 409);
       return update((s) => {
         const r = s.runs.find((x) => x.id === id);
@@ -942,7 +1005,9 @@ export async function teamsUpdatesPost(b: Record<string, unknown>, actor: { name
         if (typeof b.hash !== "string" || b.hash !== r.hash || r.text !== r0?.text) throw err("The draft changed since this page showed it: look at it again, then press Yes.", 409);
         if (!sameRecipients(r.emailTo, b.to ?? [])) throw err("Who gets it by email changed since this page showed it: look at the ticks again, then press Yes.", 409);
         if (problems.length) throw err(`Held: ${problems.join("; ")}. Edit the text first.`, 409);
+        if (r.via === "email" && !r.emailTo?.length) throw err("Tick who gets it by email first: an email-only update goes to nobody else.", 409);
         Object.assign(r, { state: "approved", approvedBy: actor.name, approvedAt: Date.now(), error: undefined });
+        if (r.via === "email") return { said: `Approved: emailing it to ${r.emailTo!.length} ${r.emailTo!.length === 1 ? "person" : "people"} within a minute. Nothing is posted.` };
         return { said: `Approved: posting to ${r.target === "site" ? r.chatName : `"${r.chatName}"`} within a minute.` };
       });
     }
@@ -965,6 +1030,7 @@ export async function teamsUpdatesPost(b: Record<string, unknown>, actor: { name
         if (r.state !== "drafted") throw err(`It is ${r.state}: only a draft waiting for your Yes can change who gets it.`, 409);
         const st = s.streams.find((x) => x.id === r.stream);
         r.emailTo = pickRecipients(st?.email, b.to);
+        if (r.via === "email") return { said: r.emailTo.length ? `It will be emailed to ${r.emailTo.length} ${r.emailTo.length === 1 ? "person" : "people"} on your Yes.` : "Nobody is ticked: an email-only update needs at least one.", emailTo: r.emailTo };
         return { said: r.emailTo.length ? `It will also be emailed to ${r.emailTo.length} ${r.emailTo.length === 1 ? "person" : "people"} on your Yes.` : "It won't be emailed.", emailTo: r.emailTo };
       });
     }

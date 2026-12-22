@@ -10,7 +10,9 @@ export const maxDuration = 60;
  * read back. Kept on the agents' home (the Work home); every other machine asks it over the LAN. The owner's alone.
  * GET → { home, streams (with nextSlot, since), runs (newest first; a draft's text and its HTML; replyCount, replies),
  * flags, asked, questions, watches (each with its line), networks }
- * POST { action: "draft", stream } (Draft now) | { action: "stream", stream, enabled?, schedule?: { weekday 0-6,
+ * POST { action: "draft", stream, days?: 7|14|30, via?: "email" } (Draft now: what went live since the last post, or with
+ * days a recap of the last 7, 14 or 30 days; via "email" = an email-only update to the people ticked on the draft, posted
+ * nowhere; rule 198. It only drafts: the owner's Yes on the page sends it) | { action: "stream", stream, enabled?, schedule?: { weekday 0-6,
  * time "HH:MM", tz }, avoid?: [names never to mention], forums?: [1-20 slugs] (site), lastPostAt? }
  * POST { action: "add", stream: { id, name, app, target?: "teams"|"site", chatId (Teams), chatName, forums (site: 1-20
  * forum slugs), sources: [{ kind: "commits"|"latest"|"since"|"help", repo, branch, path?, pattern? }], schedule?, enabled?,
@@ -23,7 +25,9 @@ export const maxDuration = 60;
  * quietMin? (10-240, default 30), machine?, title? } drafts the stream once that session has been quiet that long (rule
  * 192; one watch per stream, 3 days at most; the draft still waits for the Yes) | { action: "unwatch", id } |
  * { action: "live", env? } (the sessions open on that network now, for picking one)
- * POST { action: "edit", id, text } | { action: "decline", id, reason } | { action: "retry", id } (a failed post)
+ * POST { action: "edit", id, text } | { action: "decline", id, reason } | { action: "retry", id } (a failed post or email)
+ * POST { action: "email-to", id, to: [addresses on the stream's list] } (who a draft is emailed to) |
+ * { action: "email-retry", id } (send a posted update's failed emails again)
  * POST { action: "approve", id, hash } posts that exact draft: only from the Teams & site updates page, never from Hermes's
  * local door or the Claude connector (the owner's Yes on the text they read; `hash` names that text).
  */

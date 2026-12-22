@@ -66,6 +66,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `startupFiles.ts` + `startupFilesRules.ts` (server.cmd, watchdog.ps1 and the other start / update files put back from git when they go missing; rule 194),
   `llamaCpp.ts` `llamaKeepTick` + `keepPlan` in `llamaCppRules.ts` (llama.cpp's router started again when it stops while switched on; rule 196),
   `alertRouteRules.ts` + `sendTelegram` in `telegram.ts` (alerts go to the phone, Telegram or both: the Inbox's "Alerts go to"; rule 197),
+  `teamsUpdates.ts` + `teamsUpdatesRules.ts` (Teams & site updates; Draft now's recap / email-only choices: rule 198),
   `masterWatch.ts` + `masterWatchRules.ts` (nothing is master: tell the owner; the backup's copy of the master's schedules; slot claims; rule 95),
   `quietWatch.ts` + `quietRules.ts` (a watched machine went quiet: master, backup, or struggling when last heard; rule 100),
   `updateWaits.ts` `noteOwedUpdate` + `selfPull` (an update sent by the vault is owed; the machine starts it itself; rule 102),
@@ -3377,6 +3378,24 @@ pm: it works in Claude Code's
     runs: this setting is about what Daedalus SENDS. Health's "Notifications reach you" adds the sentence
     (`alertsToSay`), its Telegram line reads "Health alerts", and a missing chat id is not a warning when alerts go to
     the phone.
+198. **Draft now asks what it covers and where it goes; an email-only update posts nowhere and never counts as a post.**
+    The owner (2026-12-21): "give me the ability to trigger an update Teams message/email update". Draft now drafted only
+    what went live since the last post (nothing new = "Nothing went live"), and email went only after a post. The card's
+    **Draft now** now opens a chooser (`DraftNow`): **Covering** (since the last post, or `days` 7 / 14 / 30, a recap
+    whatever was posted before) and **Send it to** (the chat or forums plus ticked emails, or `via: "email"`). POST
+    {action:"draft", stream, days?, via?}; `cleanAsk` keeps only those values, stored per stream in `askedHow` next to
+    `asked` and read by the pass's Draft now step (lib/teamsUpdatesRules.ts, pure, scripts/test-teams-updates.mjs). It
+    still only DRAFTS: the owner's Yes on the page sends it, and a Hub / Telegram / connector ask for one is a confirm card
+    for the draft, never the send. Email only: refused (and a queued one fails) when the stream's email list is empty
+    (`emailOnlyProblem`); the area routing rule is skipped (it governs posts; email goes to people the owner ticks) and
+    the held-words check uses the Teams rules, not the public forums' privacy guard; approve needs at least one tick.
+    `postRun` hands it to `emailOnly`: `emailRun` (which now also sends while an email-only run is "posting") sends to the
+    ticked people not yet sent, then the run is "posted" with route "email" if any went (failures: Send the emails again),
+    else "failed" (Try again sends only to the rest). It moves `emailCoveredTo` / `lastEmailAt`, NEVER `coveredTo` /
+    `lastPostAt`: the chat hasn't seen that work, so the next post still covers it, and `autoDue` ignores email-only runs
+    (neither a waiting nor a sent one stands in for the chat's post). A plain email-only Draft now reads from the later of
+    the two coverages (`askSince`). The page says "emailed", the draft's preview "As it will look in the email (the first
+    line is the subject)", the Yes **Yes, email it**; Board / Inbox flags say "an email update".
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

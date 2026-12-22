@@ -46,6 +46,9 @@ export interface TuStream {
   /** the last post's time, and how far its facts reached (the next run reads from there) */
   lastPostAt?: number;
   coveredTo?: number;
+  /** rule 198: the last email-only update, and how far its facts reached (an email-only draft reads from the later of the two) */
+  lastEmailAt?: number;
+  emailCoveredTo?: number;
   /** the last scheduled slot a run was made for */
   lastSlot?: number;
   /** names never to appear in a post (partners, clients); a draft that mentions one is held */
@@ -105,6 +108,8 @@ export interface TuRun {
   by: "schedule" | "you" | "session" | "work";
   /** by "session": the title of the session whose finishing started this draft (rule 192) */
   afterSession?: string;
+  /** rule 198: "email": an email-only update, sent to the ticked people on the Yes and posted nowhere */
+  via?: "email";
   /** rule 193: who gets this post by email on the Yes (ticked on the draft), and what happened */
   emailTo?: string[];
   emailed?: { to: string; ok: boolean; error?: string; at: number }[];
@@ -129,7 +134,7 @@ export interface TuRun {
   declinedBy?: string;
   declinedAt?: number;
   reason?: string;
-  route?: "connector" | "chrome" | "site";
+  route?: "connector" | "chrome" | "site" | "email";
   /** the site: one topic per forum */
   posts?: TuSitePost[];
   /** a question's answers: members' replies read from the forum feeds, summed up when the owner asks */
@@ -244,6 +249,8 @@ export function cleanStream(x: unknown, now = Date.now()): TuStream | null {
     enabledAt: num(s.enabledAt),
     lastPostAt: num(s.lastPostAt),
     coveredTo: num(s.coveredTo),
+    lastEmailAt: num(s.lastEmailAt),
+    emailCoveredTo: num(s.emailCoveredTo),
     lastSlot: num(s.lastSlot),
     avoid: (Array.isArray(s.avoid) ? s.avoid : []).map((a) => str(a, 80)).filter((a) => a.length >= 2).slice(0, 100),
     test: s.test === true || undefined,
@@ -315,6 +322,34 @@ export function dueSlot(st: TuStream, now: number): number | null {
 /** Where a run starts reading from. */
 export function sinceOf(st: TuStream, now: number): number {
   return st.coveredTo ?? st.lastPostAt ?? now - FIRST_LOOKBACK_MS;
+}
+
+/**
+ * Rule 198: Draft now with choices. `days`: a recap of the last 7, 14 or 30 days whatever was posted before (so a
+ * trigger has something to say when the last post covered everything); `via: "email"`: an email-only update, sent to the
+ * ticked people on the Yes and posted nowhere. Anything else is the plain Draft now.
+ */
+export const RECAP_DAYS = [7, 14, 30] as const;
+export interface TuAsk {
+  days?: number;
+  via?: "email";
+}
+export function cleanAsk(x: unknown): TuAsk {
+  const a = (x ?? {}) as Record<string, unknown>;
+  const days = typeof a.days === "number" && (RECAP_DAYS as readonly number[]).includes(a.days) ? a.days : undefined;
+  return { ...(days ? { days } : {}), ...(a.via === "email" ? { via: "email" as const } : {}) };
+}
+
+/** Where a Draft now starts reading: the recap's start, else (email only) the later of the last post and the last email-only update, else the last post. */
+export function askSince(st: TuStream, now: number, ask: TuAsk = {}): number {
+  if (ask.days) return now - ask.days * DAY;
+  const post = sinceOf(st, now);
+  return ask.via === "email" ? Math.max(post, st.emailCoveredTo ?? 0) : post;
+}
+
+/** Why an email-only update can't be asked for (null: it can): somebody must be on the stream's email list. */
+export function emailOnlyProblem(st: Pick<TuStream, "email">): string | null {
+  return st.email?.people.length ? null : "Nobody is on this stream's email list: add people under Email each post to on its card first";
 }
 
 // ─── the sources: picking what the writer reads ───
@@ -746,7 +781,7 @@ export interface TuFlag {
 }
 
 /** "a Teams update", "a site update", "a question for members" */
-export const what = (r: Pick<TuRun, "target" | "kind">) => (r.kind === "question" ? "a question for members" : r.target === "site" ? "a site update" : "a Teams update");
+export const what = (r: Pick<TuRun, "target" | "kind" | "via">) => (r.kind === "question" ? "a question for members" : r.via === "email" ? "an email update" : r.target === "site" ? "a site update" : "a Teams update");
 
 /** What waits on the owner: drafts to approve (stale after 2 days), and the newest run per stream when it failed. */
 export function flagsFrom(runs: TuRun[], now: number): TuFlag[] {
@@ -757,11 +792,11 @@ export function flagsFrom(runs: TuRun[], now: number): TuFlag[] {
     if (r.state !== "drafted") continue;
     const days = Math.floor((now - r.ranAt) / DAY);
     const stale = now - r.ranAt > STALE_DRAFT_MS;
-    out.push({ id: `${stale ? "stale" : "draft"}:${r.id}`, kind: stale ? "stale" : "draft", title: stale ? `${r.streamName}: ${what(r)} has waited ${days} days for your Yes` : `${r.streamName}: ${what(r)} is ready for your Yes`, detail: `To "${r.chatName}"${r.kind === "question" ? "" : ` · ${r.commits.length} commit${r.commits.length === 1 ? "" : "s"}`}${r.problems?.length ? ` · held: ${r.problems[0]}` : ""}`, at: r.ranAt, runId: r.id });
+    out.push({ id: `${stale ? "stale" : "draft"}:${r.id}`, kind: stale ? "stale" : "draft", title: stale ? `${r.streamName}: ${what(r)} has waited ${days} days for your Yes` : `${r.streamName}: ${what(r)} is ready for your Yes`, detail: `${r.via === "email" ? `By email only, to ${r.emailTo?.length ?? 0}` : `To "${r.chatName}"`}${r.kind === "question" ? "" : ` · ${r.commits.length} commit${r.commits.length === 1 ? "" : "s"}`}${r.problems?.length ? ` · held: ${r.problems[0]}` : ""}`, at: r.ranAt, runId: r.id });
   }
   for (const r of newest.values()) {
     if (r.state !== "failed" || now - (r.finishedAt ?? r.ranAt) > 7 * DAY) continue;
-    out.push({ id: `failed:${r.id}`, kind: "failed", title: `${r.streamName}: ${what(r).replace(/^an? /, "the ")} ${r.approvedAt ? "couldn't be posted" : "couldn't be drafted"}`, detail: (r.error ?? "").slice(0, 200), at: r.finishedAt ?? r.ranAt, runId: r.id });
+    out.push({ id: `failed:${r.id}`, kind: "failed", title: `${r.streamName}: ${what(r).replace(/^an? /, "the ")} ${r.approvedAt ? (r.via === "email" ? "couldn't be emailed" : "couldn't be posted") : "couldn't be drafted"}`, detail: (r.error ?? "").slice(0, 200), at: r.finishedAt ?? r.ranAt, runId: r.id });
   }
   return out;
 }
@@ -1233,13 +1268,14 @@ export function emailParts(text: string): { subject: string; body: string } {
 export function autoDue(
   st: Pick<TuStream, "auto" | "enabled">,
   newest: number | null,
-  runs: Pick<TuRun, "state" | "until" | "ranAt" | "by" | "kind">[],
+  runs: Pick<TuRun, "state" | "until" | "ranAt" | "by" | "kind" | "via">[],
   now: number,
 ): "none" | "draft" | "replace" {
   const a = st.auto;
   if (!a?.on || !newest) return "none";
   if (now - newest < a.quietMin * 60_000) return "none"; // still landing
-  const updates = runs.filter((r) => r.kind !== "question");
+  // rule 198: an email-only update went to a few people, not the chat: it neither blocks nor stands in for a post
+  const updates = runs.filter((r) => r.kind !== "question" && r.via !== "email");
   if (updates.some((r) => r.state === "drafting" || r.state === "approved" || r.state === "posting")) return "none";
   const waiting = updates.find((r) => r.state === "drafted");
   if (waiting) return newest > (waiting.until ?? waiting.ranAt) ? "replace" : "none";
