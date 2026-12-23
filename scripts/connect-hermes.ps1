@@ -105,6 +105,7 @@ if (-not $script:Hermes) {
 }
 $ver = (Run-Hermes @("--version")).Split("`n")[0].Trim()
 Good "Hermes: $ver"
+Note "The next steps can take a few minutes with nothing on screen. Leave this window open until it says Done or STOP."
 
 # its agents (profiles): the first word of each row of `hermes profile list`
 $profiles = @()
@@ -130,6 +131,7 @@ foreach ($p in $profiles) {
     # point an older entry at this folder's door: remove, then add again
     [void](Run-Hermes @("-p", $p, "mcp", "remove", $Name) "y")
   }
+  Note "Connecting $p ..."
   # Hermes asks "Enable all tools? [Y/n]" and saves nothing without an answer
   [void](Run-Hermes @("-p", $p, "mcp", "add", $Name, "--command", "node", "--args", $Door) "Y")
   if ((Run-Hermes @("-p", $p, "mcp", "list")) -match "(?m)\b$Name\b") { Good "$p is connected to Daedalus" }
@@ -148,6 +150,7 @@ if ($failed.Count -eq $profiles.Count) {
 
 # 4. test ------------------------------------------------------------------------------------------------------
 $first = @($profiles | Where-Object { $failed -notcontains $_ })[0]
+Note "Testing the connection ..."
 $t = Run-Hermes @("-p", $first, "mcp", "test", $Name)
 $n = 0
 $m = [regex]::Match($t, '(?i)tools[^0-9\r\n]{0,20}(\d+)')
