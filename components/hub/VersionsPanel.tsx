@@ -119,7 +119,9 @@ export default function VersionsPanel() {
         setView(b);
       }
     } catch {
-      /* server restarting: keep the last view */
+      // a refresh that fails is a server restarting: keep the last view. A press that fails must say so: on 24 Dec
+      // the owner pressed "Update all" twice, no machine ever got it, and this page would have said nothing if it failed.
+      if (init) setErr("That didn't reach Daedalus, so nothing was started. Check your connection and press it again.");
     }
   }, []);
 
