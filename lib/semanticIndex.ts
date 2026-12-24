@@ -21,7 +21,7 @@ import path from "path";
 const DIR = path.join(process.cwd(), "data", "semantic");
 const META = path.join(DIR, "meta.json");
 const VEC = path.join(DIR, "vectors.bin");
-const MAX_ENTRIES = 15_000;
+const MAX_ENTRIES = 16_000; // the word index's own cap (lib/vaultSearch.ts)
 const PER_TICK = 384;
 const BATCH = 32;
 

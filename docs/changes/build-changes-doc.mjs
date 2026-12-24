@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "24 December 2026",
-  version: "5.29",
+  version: "5.30",
 };
 
 const SUMMARY = [
@@ -47,6 +47,17 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Notes searched whole, and a Hub that answers once it knows (24 Dec)",
+    intro: "Found while testing the new Hub on Legion7. Asked how many open requests a MeYouSocial member may have, it looked ten times in 82 seconds and didn't find it, although it is written down. Not released yet.",
+    items: [
+      { name: "Long paragraphs are searched to the end", date: "24 Dec", what: "The search read the first 600 characters of a paragraph and left out the rest, and only the start of a long note. Now every note is searched **whole**. Of the project pages it used to see 81 passages of 362. This helps everything that searches the notes: the Hub, Hermes, Talos, JARVIS and chats." },
+      { name: "One copy of a note, not three", date: "24 Dec", what: "The same note kept by several machines took several of the few places a question gets. It now takes one." },
+      { name: "Better matching", date: "24 Dec", what: "Request finds requests, and the filler in a question (how many, did, where) no longer decides what comes first. An earlier time you asked the same thing no longer comes before the answer." },
+      { name: "Hermes stops once a question is settled", date: "24 Dec", what: "It answers from the notes it was handed when they settle it, looks up one to three things when they don't, and offers to look further after that. Say **be thorough** and it keeps going. What is true right now still comes from the machines, never from notes." },
+      { name: "Hub questions keep your words", date: "24 Dec", what: "Sessions, the Board and Flow called every Hub question This message comes from the owner. They now show what you asked." },
+    ],
+  },
   {
     title: "Faster Hub answers, settings without a command line, and alerts in the Hermes app (23 Dec)",
     intro: "You asked for the faster Hub and the Hermes alerts, to change models (Hermes's included) and other settings from Daedalus instead of typing commands, and for Hermes to use the knowledge Daedalus keeps as well as its own. Released 24 Dec (90de2e5).",
@@ -809,7 +820,8 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "Faster Hub, Models & settings and Hermes app alerts: Update all on LSI Media", status: "to do", why: "Released 24 Dec (90de2e5) at your word. All six CommunityForce machines run it. On LSI Media the press never reached Legion7, so its six machines are still on the version of 23 Dec.", how: "LSI Media → Inbox: Yes on the card Update Daedalus on every machine, or Fleet → Versions → Update all." },
+  { item: "Better note search and shorter Hub answers: release", status: "to do", why: "Built 24 Dec after the first test of the new Hub. The faster line works, but Hermes looked too long, and the note search missed anything in the middle of a long paragraph.", how: "Say push the release now, then Update all on both networks." },
+  { item: "Faster Hub, Models & settings and Hermes app alerts: Update all on LSI Media", status: "done", why: "Released 24 Dec (90de2e5) at your word. All 12 machines on both networks run it since 24 Dec 11:42.", how: "Nothing more." },
   { item: "Alerts in the Hermes app: pair your phone", status: "to do", why: "Only you can pair the app, and it has not been tried with a real phone yet.", how: "After Update all, on Legion7 (remote access is enough): put Tailscale on it and on the phone, give Hermes's Webapp a private address (tailscale serve --bg 9119; Hermes's guide says 9120, but Daedalus set it up on 9119) and your Nous sign-in (hermesagent.com/docs/user-guide/mobile, steps 3 and 4). On the phone (iOS 26 or newer): Connect to a Self-Hosted Server, then Settings → Notifications → Instances → Set up notifications. Then Inbox → Alerts go to → Hermes app → Send a test to the Hermes app." },
   { item: "CommunityForce: Hermes's model on WIN-AI3, WIN-06 and WIN-AI2", status: "to do", why: "You chose claude-sonnet-5.6 for that network; WIN-AI1 has it, the other three don't yet.", how: "After Update all: switch to CommunityForce → Settings → Models & settings → Hermes → Change model on one of them, and tick the others under Also on." },
   { item: "Connect the other Hermes installs to what Daedalus knows", status: "to do", why: "Optional. The ones that answer the Hub are connected already (Legion7 and WINAI5; WIN-AI3 and WIN-06). The others only know their own notes when you use them directly: Raider18, SabineDell, WIN-AI1, WIN-AI2 and the glm and qwen Bots.", how: "After Update all: Settings → Models & settings → Hermes → Connect, beside each Hermes or Bot you want it for." },
@@ -898,6 +910,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "24 Dec 2026", change: "5.30: the shared notes are searched whole, one copy each, with better matching; Hermes answers the Hub once a question is settled; Hub questions are listed in your own words (rule 207)." },
   { date: "24 Dec 2026", change: "5.29: released 90de2e5; a press on the Versions page that doesn't reach Daedalus says so; the steps for the Hermes app." },
   { date: "23 Dec 2026", change: "5.28: faster Hub answers and a gateway that restarts itself (rule 203); Settings → Models & settings (rule 204); Hermes starts from the shared notes (rule 205); alerts in the Hermes app and what is left before Telegram can go (rule 206); a Hermes nobody has used yet counts as set up; Codex sign-in help with its full location." },
   { date: "23 Dec 2026", change: "5.27: Fleet → Setup shows which model Hermes and its Bots run on each machine; the provider is read on Windows; Health explains a signed-out Hermes (rule 202)." },

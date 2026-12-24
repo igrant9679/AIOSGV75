@@ -397,8 +397,9 @@ export const DOOR_FOLDERS = [...RECALL_FOLDERS, "Memory.md", "Goals.md"];
  */
 export async function recallPassages(text: string, o: { folders?: string[]; most?: number; chars?: number; words?: boolean } = {}): Promise<string> {
   const { searchVault } = await import("./vaultSearch");
+  const { onlyAsks } = await import("./passageRules");
   const folders = o.folders ?? RECALL_FOLDERS;
-  const hits = (await searchVault(text.slice(0, 300), 60, false, !o.words)).filter((p) => folders.some((f) => p.file.replace(/\\/g, "/").split("/").includes(f)));
+  const hits = (await searchVault(text.slice(0, 300), 60, false, !o.words)).filter((p) => folders.some((f) => p.file.replace(/\\/g, "/").split("/").includes(f)) && !onlyAsks(p.text, text));
   const out: string[] = [];
   let used = 0;
   for (const p of hits.slice(0, o.most ?? 14)) {

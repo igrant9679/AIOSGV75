@@ -17,6 +17,7 @@ import type { SessionJob } from "@/lib/sessionActions";
 import type { Thread, ThreadEntry } from "@/lib/sessionThread";
 import type { HubSnapshot } from "@/lib/activity";
 import { ACCENTS } from "@/lib/accents";
+import { ownerWords } from "@/lib/frontDoorRules";
 import MicButton from "../MicButton";
 import { appendSpoken } from "@/lib/voiceRules";
 import { ago, stamp } from "./common";
@@ -524,7 +525,7 @@ export function JobBubble({ job, onOpenSession, knownKeys }: { job: SessionJob; 
         )}
       </div>
       <p className="whitespace-pre-wrap text-xs text-ink">
-        {job.prompt ||
+        {ownerWords(job.prompt ?? "") ||
           (job.mode === "import"
             ? `Move "${job.title ?? "this session"}" to ${job.hostLabel}`
             : job.mode === "export"

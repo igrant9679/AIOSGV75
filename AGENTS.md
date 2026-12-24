@@ -71,6 +71,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `hermesModelRules.ts` (which model Hermes and its Bots run on each machine, for Fleet → Setup; rule 202),
   `controls.ts` + `controlRules.ts` + `hermesControls.ts` + `aiModels.ts` + `settingsIndex.ts` (Settings → Models & settings: Hermes's settings on every machine, the model of each of Daedalus's own jobs, Claude / Codex defaults, where every other setting is; rule 204),
   `hermesPush.ts` + `hermesPushRules.ts` (alerts to the Hermes phone app, what is left before Telegram can go; rule 206),
+  `passageRules.ts` (how a note becomes search passages, and which words count; rule 207),
   `hermesGateway.ts` + `hermesGatewayRules.ts` (the open line to Hermes's gateway: fast front-door answers, a machine's model list, restarting an outdated gateway; rule 203),
   `signIns.ts` + `signInRules.ts` (a Claude sign-in that ran out on any machine, here or on a managed network: the "Sign in again" card; rule 200),
   `masterWatch.ts` + `masterWatchRules.ts` (nothing is master: tell the owner; the backup's copy of the master's schedules; slot claims; rule 95),
@@ -3555,6 +3556,21 @@ pm: it works in Claude Code's
     a phone. Older machines read "hermes" as "both". Tested against the real plugin 2.0.2 in a throwaway HERMES_HOME with
     a stand-in relay on this PC (HERMES_MOBILE_PUSH_RELAY_URL), the alert's words not readable in what was sent. Not
     verified: a real phone. `telegramRetire` lists what is left before the bot can go; Daedalus does none of it itself.
+207. **A note is searched whole, once, and the owner is waiting.** Asked on 24 Dec how many open requests a member may
+    have, Hermes made ten lookups in 82 s and found nothing: the answer was in the vault, in the middle of a long paragraph,
+    and `chunk` CUT a paragraph to its first 600 characters (rule 14's silent blind spot, inside a note). Tool Memory also
+    kept a note's first 24 passages only, and three machines' copies of one note took three of the eight places a question
+    gets. Of the Project Pages the index held 81 of 362 passages. lib/passageRules.ts (pure, scripts/test-passages.mjs):
+    a long paragraph is split at a line, a sentence or a word and nothing is dropped; the same passage twice in one folder is
+    indexed once; "requests" finds "request"; the words of a question ("did", "many", "where") don't rank. Budgets were
+    raised to hold it (12,500 passages on this vault, built in 0.6 s, about 30 MB more memory; the meaning index catches up
+    at 384 a minute). Hub questions polluted the search too: Hermes stores the whole front-door message, so sessions were
+    named "This message comes from the owner…" and the notes handed over with a question were indexed again as if said in
+    it, above the notes themselves. `ownerWords` (frontDoorRules.ts) gives every reader of Hermes's sessions, the Board and
+    Flow the owner's words only; `forIndex` leaves the wrapper out of digests already written; `onlyAsks` drops an earlier
+    asking of the same question from what is handed over. And `DOOR_PACE` in the first message says to answer once a
+    question is settled, one to three lookups as a rule, live facts from the tools: a question answered by the first note
+    had taken 17 lookups and 83 s. To time the Hub, send what the Hub sends (doorPrompt): a bare question gets no notes.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

@@ -4,6 +4,7 @@ import path from "path";
 import { cliAvailable } from "./cliAvailable";
 import { modelChosen } from "./controlRules";
 import { exeExists } from "./exeExists";
+import { ownerWords } from "./frontDoorRules";
 import { hermesSwitchedOff } from "./hermesBin";
 
 /**
@@ -241,7 +242,7 @@ function profileSessions(home: string, profile: string | undefined, limit: numbe
         tokensIn: num(r.input_tokens),
         tokensOut: num(r.output_tokens),
         tokensCached: num(r.cache_read_tokens),
-        firstPrompt: contentText(r.first_prompt).slice(0, 4000),
+        firstPrompt: ownerWords(contentText(r.first_prompt)).slice(0, 4000),
         lastRole: str(r.last_role),
         billingProvider: str(r.billing_provider),
         billingMode: str(r.billing_mode),
@@ -309,7 +310,7 @@ function profileMessages(home: string, id: string): HermesMessage[] {
       return {
         role: String(r.role),
         ts: ms(r.timestamp),
-        text: contentText(r.content),
+        text: r.role === "user" ? ownerWords(contentText(r.content)) : contentText(r.content),
         toolCallId: str(r.tool_call_id),
         toolName: str(r.tool_name),
         toolCalls,

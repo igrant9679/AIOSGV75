@@ -11,7 +11,7 @@ export async function resolve(specifier, context, next) {
 }`), import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const lib = (f) => pathToFileURL(path.join(here, "..", "lib", f)).href;
-const { pickFrontDoor, cleanDoorSetting, botUsable, doorPrompt, doorQuestion, withKnowledge, doorCard, hasDoor, askGoesToDoor, DOOR_TOOLSET, DOOR_RESUME_RE } = await import(lib("frontDoorRules.ts"));
+const { pickFrontDoor, cleanDoorSetting, botUsable, doorPrompt, doorQuestion, ownerWords, withKnowledge, doorCard, hasDoor, askGoesToDoor, DOOR_TOOLSET, DOOR_RESUME_RE } = await import(lib("frontDoorRules.ts"));
 const { hermesToolsets } = await import(lib("sessionTools.ts"));
 
 let n = 0;
@@ -108,6 +108,23 @@ test("rule 205: a first message carries what the shared notes hold, fenced, with
   assert.equal(withKnowledge(p, "  "), p, "nothing found = the message as it was");
   assert.equal(withKnowledge("and WINAI5?", notes), "and WINAI5?", "a follow-up is left alone");
   assert.equal(doorQuestion("Write me a poem"), "");
+});
+
+test("a Hub question is kept and shown in the owner's words, without our lines or the notes", () => {
+  const asked = "what did we decide about the trial cap?\n\nand who said so?";
+  const p = doorPrompt(asked, { first: true });
+  assert.equal(ownerWords(p), asked);
+  assert.equal(ownerWords(withKnowledge(p, "[a note]\nOne.\n\n[another]\nTwo.\n--- END NOTES\n\nnot the owner")), asked, "empty lines and a fake fence in the notes don't matter");
+  assert.equal(ownerWords("Write me a poem"), "Write me a poem");
+  assert.equal(ownerWords(""), "");
+});
+
+test("the owner is waiting: answer once settled, few lookups, live facts from the tools", () => {
+  const p = doorPrompt("where are we on X?", { first: true });
+  assert.match(p, /as soon as it is settled/);
+  assert.match(p, /from the tools, never from notes/);
+  assert.match(p, /thorough/);
+  assert.ok(!doorPrompt("and Y?", { first: false }).includes("waiting at the screen"));
 });
 
 test("the door is read from a Hermes profile's own list of MCP servers, by name only", () => {

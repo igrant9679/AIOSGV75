@@ -1,5 +1,6 @@
 import fs from "fs/promises";
 import path from "path";
+import { chunk, forIndex, passageKey, terms as tokens } from "./passageRules";
 import { vaultInfo } from "./vault";
 
 /**
@@ -35,8 +36,7 @@ const REBUILD_MS = 120_000;
 const MAX_FILES = 3000;
 const MAX_FILE_BYTES = 200_000;
 /** Backstop only — the per-folder budgets below are what normally bound the index. */
-const MAX_PASSAGES = 11_500; // raised from 9000 when Session Notes joined (rule 66)
-const PASSAGE_CHARS = 600;
+const MAX_PASSAGES = 16_000; // 11,500 until long paragraphs were read whole (rule 207)
 /** Files the index will look at (stat only; it reads far fewer). */
 const MAX_INDEX_FILES = 25_000;
 
@@ -60,9 +60,11 @@ const FOLDER_BUDGETS: Record<string, FolderBudget> = {
   // living project pages (rule 67): short, current, the first answer to "where are we on X"
   "Project Pages": { max: 1500, perFile: 80, pick: "head" },
   // a month of one machine's session notes (rule 66): newest first in the file, so "head" keeps the recent ones
-  "Session Notes": { max: 2500, perFile: 400, pick: "head" },
-  "Tool Memory": { max: 1200, perFile: 24, pick: "head" },
-  History: { max: 700, perFile: 12, pick: "head" },
+  "Session Notes": { max: 4300, perFile: 400, pick: "head" },
+  // what each machine's assistants wrote down: every note whole (rule 207; 24 of a note's passages before, and the
+  // other machines' copies of the same note used up half the folder's share)
+  "Tool Memory": { max: 3600, perFile: 320, pick: "head" },
+  History: { max: 1200, perFile: 12, pick: "head" },
   Missions: { max: 800, perFile: 10, pick: "tail" },
 };
 /** Everything else under Agentic OS: Weekly, Journal, Chats, Agents, the Guide, … */
@@ -72,16 +74,6 @@ const OWN_NOTES_BUDGET: FolderBudget = { max: 1500, perFile: 250, pick: "head" }
 /** Filled last, so the backstop can never starve the small folders. */
 const HEAVY_ORDER = ["Missions", "History", "Session Notes", "Tool Memory", "Sessions"];
 const SKIP_DIRS = new Set([".obsidian", ".trash", ".git"]);
-
-const STOP = new Set([
-  "the", "a", "an", "and", "or", "of", "to", "in", "is", "it", "for", "on", "with",
-  "that", "this", "as", "are", "was", "be", "by", "at", "from", "your", "my", "you",
-  "what", "which", "who", "how", "when", "why", "can", "will", "would", "should", "not",
-]);
-
-function tokens(s: string): Set<string> {
-  return new Set((s.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []).filter((w) => !STOP.has(w)));
-}
 
 let index: {
   passages: IndexedPassage[];
@@ -135,24 +127,6 @@ export async function collectVaultFilesInfo(root: string, limit = MAX_FILES): Pr
 /** The newest `limit` notes (see collectVaultFilesInfo). */
 export async function collectVaultFiles(root: string, limit = MAX_FILES): Promise<string[]> {
   return (await collectVaultFilesInfo(root, limit)).files;
-}
-
-function chunk(content: string): string[] {
-  const paragraphs = content.split(/\n{2,}/);
-  const chunks: string[] = [];
-  let current = "";
-  for (const p of paragraphs) {
-    const clean = p.trim();
-    if (!clean) continue;
-    if (current && current.length + clean.length > PASSAGE_CHARS) {
-      chunks.push(current);
-      current = clean.slice(0, PASSAGE_CHARS);
-    } else {
-      current = current ? `${current}\n${clean}` : clean.slice(0, PASSAGE_CHARS);
-    }
-  }
-  if (current) chunks.push(current);
-  return chunks.filter((c) => c.length >= 30);
 }
 
 interface IndexFile {
@@ -227,6 +201,7 @@ async function buildIndex(): Promise<void> {
   for (const group of order) {
     const budget = budgetFor(group);
     let used = 0;
+    const seen = new Set<string>(); // the same passage in another machine's copy of a note is one passage
     // newest first: when a folder is over budget, it is the old notes that drop out
     for (const f of groups.get(group)!.sort((a, b) => b.mtime - a.mtime)) {
       if (used >= budget.max || passages.length >= MAX_PASSAGES) break;
@@ -236,7 +211,7 @@ async function buildIndex(): Promise<void> {
       } catch {
         continue;
       }
-      const all = chunk(content);
+      const all = chunk(forIndex(group, content));
       if (all.length === 0) continue;
       // wikilinks resolve to a note's opening passage, whichever passages were kept
       const noExt = f.rel.replace(/\.md$/i, "").toLowerCase();
@@ -245,6 +220,9 @@ async function buildIndex(): Promise<void> {
       if (!byName.has(base)) byName.set(base, { file: f.rel, text: all[0] });
       for (const text of pickPassages(all, budget)) {
         if (used >= budget.max || passages.length >= MAX_PASSAGES) break;
+        const key = passageKey(text);
+        if (seen.has(key)) continue;
+        seen.add(key);
         const terms = tokens(text);
         passages.push({ file: f.rel, text, terms });
         for (const t of terms) df.set(t, (df.get(t) ?? 0) + 1);
