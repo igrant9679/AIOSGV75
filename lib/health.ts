@@ -18,6 +18,7 @@ import { effectiveNetSettings, productName } from "./netSettings";
 import { readRemoteSessions, readShareState } from "./sessionShare";
 import { API_KEY_VARS, subscriptionOnly } from "./runners";
 import { hermesHome } from "./hermesSessions";
+import { hermesCommand, noProviderPicked } from "./hermesModelRules";
 import { isLocalEndpoint, readRegistry } from "./registry";
 import { MEM_FULL, MEM_WARN, linkProblem, memPressure, readLoad, topLine } from "./machineLoad";
 import { readPause } from "./fleetPause";
@@ -999,7 +1000,18 @@ async function checkHermesLogin(bin: string): Promise<HealthCheck> {
   // model.provider is the first `provider:` in config.yaml (the `model:` block comes first)
   const cfgFile = path.join(hermesHome(), "config.yaml");
   const provider = (await fsp.readFile(cfgFile, "utf8").catch(() => "")).match(/^\s+provider:\s*["']?([\w.-]+)/m)?.[1];
-  if (!provider) return { ...base, level: "info", detail: "Hermes has no provider chosen yet.", fix: "Open a terminal and run `hermes model`." };
+  if (!provider) return { ...base, level: "info", detail: "Hermes has no provider chosen yet.", fix: `On this machine, in PowerShell, run \`${hermesCommand(bin, "model")}\`.` };
+  if (noProviderPicked(provider)) {
+    // `hermes auth status auto` answers "logged out" even while Hermes is signed in (rule 202), so ask about Nous instead
+    const n = await run(bin, ["auth", "status", "nous"]);
+    const inNous = /nous:\s*(logged in|signed in|authenticated)/i.test(n.out);
+    return {
+      ...base,
+      level: "warn",
+      detail: `No provider is picked (Hermes says "auto"). Hermes is left like this after signing out, and before the first sign-in.${inNous ? " It is signed in to Nous, but may not use it until Nous is picked." : ""}`,
+      fix: `On this machine, in PowerShell, run \`${hermesCommand(bin, "portal")}\`: it signs in to Nous and lets you pick the model. Then press Re-check.`,
+    };
+  }
   const r = await keepGood(`hermes-auth:${provider}`, 30 * 60_000, (x) => /logged in|authenticated|configured|ready/i.test(x.out) && !/logged out|not logged in|expired/i.test(x.out), () => run(bin, ["auth", "status", provider]));
   const line = r.out.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").split(/\r?\n/).map((l) => l.trim()).find((l) => l.toLowerCase().startsWith(provider.toLowerCase())) ?? "";
   if (/logged out|not logged in|no access token|expired/i.test(line)) {
@@ -1007,7 +1019,7 @@ async function checkHermesLogin(bin: string): Promise<HealthCheck> {
       ...base,
       level: "warn",
       detail: `Signed out of ${provider} - ${line.replace(/^[^:]*:\s*/, "")}`,
-      fix: provider === "nous" ? "Open a terminal and run `hermes portal` to sign in to Nous Portal. Then press Re-check." : "Open a terminal and run `hermes model`, pick the provider and sign in. Then press Re-check.",
+      fix: provider === "nous" ? `On this machine, in PowerShell, run \`${hermesCommand(bin, "portal")}\` to sign in to Nous Portal. Then press Re-check.` : `On this machine, in PowerShell, run \`${hermesCommand(bin, "model")}\`, pick the provider and sign in. Then press Re-check.`,
     };
   }
   if (/logged in|authenticated|configured|ready/i.test(line)) return { ...base, level: "ok", detail: `Signed in to ${provider}.` };

@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "23 December 2026",
-  version: "5.26",
+  version: "5.27",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Which model Hermes runs on each machine (23 Dec, next release)",
+    intro: "You asked what the four CommunityForce machines with Hermes were set to, and Daedalus couldn't say: a machine's Hermes model only showed on its own screen. You said yes to adding it to Fleet → Setup.",
+    items: [
+      { name: "Hermes's model on Fleet → Setup", date: "23 Dec", what: "A new first line, **Hermes runs**, groups your machines by the model Hermes itself is set to. Each machine's card has a **Hermes** line with that model, its provider and each of its Bots. Amber means no model or no provider is picked there, which is how Hermes is left after signing out. It works for each network you manage. Machines show their model as soon as the main machine is updated, and their provider once they are updated too." },
+      { name: "The provider was never read on Windows", date: "23 Dec", what: "Found while building this: Hermes saves its settings with Windows line endings, and Daedalus stopped reading after the first line, so it knew each Bot's model but never its provider. The neon Bot's sign-in warnings still worked, because they fall back on the model's name." },
+      { name: "Health says what is really wrong with a signed-out Hermes", date: "23 Dec", what: "Health on WIN-AI1 said \"Signed out of auto\". Hermes answers that about \"auto\" even while it is signed in, so it told you nothing. Health now says no provider is picked, whether Hermes is signed in to Nous anyway, and gives a command with Hermes's full location, so it works in PowerShell windows that don't know the short name." },
+    ],
+  },
   {
     title: "Legion7's session alerts hook (22 Dec)",
     intro: "After today's Update all, Health on Legion7 said its session alerts hook was \"not installed yet\" and would be added within 10 minutes. It never would have been.",
@@ -868,6 +877,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "23 Dec 2026", change: "5.27: Fleet → Setup shows which model Hermes and its Bots run on each machine; the provider is read on Windows; Health explains a signed-out Hermes (rule 202)." },
   { date: "23 Dec 2026", change: "5.26: the reminder to renew a Hermes Bot's Google AI Ultra sign-in gives the command that really renews it (rule 72)." },
   { date: "22 Dec 2026", change: "5.25: a Claude Code settings file saved by PowerShell no longer reads as missing, so Legion7's session alerts hook gets its missing part; a settings file that isn't valid JSON is a Health warning." },
   { date: "22 Dec 2026", change: "5.24: at most three requests waiting for a decision per MeYouSocial member (Community Queue 0.12.0); Daedalus tells a member at the limit instead of moving their post, and moving a request into the queue no longer fails for want of its cost." },

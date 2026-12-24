@@ -68,6 +68,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `alertRouteRules.ts` + `sendTelegram` in `telegram.ts` (alerts go to the phone, Telegram or both: the Inbox's "Alerts go to"; rule 197),
   `teamsUpdates.ts` + `teamsUpdatesRules.ts` (Teams & site updates; Draft now's recap / email-only choices: rule 198),
   `projectHomes.ts` + `projectHomesRules.ts` (Projects → Project homes: the machine and folders a project lives on; Work, Incidents, the Hub and Hermes send its work there: rule 199),
+  `hermesModelRules.ts` (which model Hermes and its Bots run on each machine, for Fleet → Setup; rule 202),
   `signIns.ts` + `signInRules.ts` (a Claude sign-in that ran out on any machine, here or on a managed network: the "Sign in again" card; rule 200),
   `masterWatch.ts` + `masterWatchRules.ts` (nothing is master: tell the owner; the backup's copy of the master's schedules; slot claims; rule 95),
   `quietWatch.ts` + `quietRules.ts` (a watched machine went quiet: master, backup, or struggling when last heard; rule 100),
@@ -3484,6 +3485,21 @@ pm: it works in Claude Code's
     and Fleet → Session alerts says so too. Tested against a throwaway home folder: scripts/test-hooks.mjs. Any new code
     that parses a file a person or a script may have saved on Windows: `.replace(/^\uFEFF/, "")` first (machineSetup,
     selfUpdate, peer and machineUpkeep already do).
+202. **Which model each machine's Hermes runs is on Fleet → Setup, and a file read line by line needs its \r\n removed
+    first.** The owner asked what four CommunityForce machines were set to, and nothing could say from here: Hermes Lab
+    shows only its own machine and /api/hermes/config never answers through the web front (2026-12-23). Every shared
+    summary already carried each Bot's model name (rule 72), Hermes itself included as "default", so GET /api/hub/setup
+    joins it on (`hermes`: { bot, title?, model?, provider? }, `hermesAt`) and Setup draws one line for the fleet
+    ("Hermes runs", `modelGroups`) and a Hermes line per machine. View only: Hermes's own model is the owner's
+    (`hermes-bot-model` still refuses "default"). The provider was in no summary at all: Hermes writes config.yaml with
+    Windows line endings, JavaScript's `.` stops at a \r, and so the `model:` block "ended" after its first line. neon
+    kept working only through usesUltra's fallback on the model's name. `modelFromConfig` (lib/hermesModelRules.ts, pure,
+    client-safe, scripts/test-hermes-models.mjs) reads either kind. A machine that sends no provider runs an older
+    version: never call that "none picked". Provider "auto" IS none picked: Hermes resets it to auto when you sign out of
+    the provider it was using, and it ships that way. `hermes auth status auto` answers "logged out" even while Hermes is
+    signed in, so Health's "Signed out of auto" was meaningless (WIN-AI1); it now says no provider is picked, asks about
+    Nous separately, and gives the command with hermes.exe's full path (`hermesCommand`), because PowerShell often
+    doesn't know `hermes`.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

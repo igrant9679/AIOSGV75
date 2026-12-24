@@ -5,6 +5,8 @@ import { PeerUnavailable, peerFetch } from "@/lib/peer";
 import { logRemote } from "@/lib/remoteLog";
 import { installSkill, packSkill, SKILL_NAME_RE, type SkillPackage } from "@/lib/skillCopy";
 import { readRemoteSessions } from "@/lib/sessionShare";
+import { cleanBots, hermesBots } from "@/lib/hermesBots";
+import { hermesModels } from "@/lib/hermesModelRules";
 import { allSetups, collectSetup, PANEL_ID, publishSetup, SETUP_ACTIONS, type SetupAction } from "@/lib/machineSetup";
 
 export const dynamic = "force-dynamic";
@@ -14,12 +16,18 @@ async function view() {
   const [setups, remote, jobs] = await Promise.all([allSetups(), readRemoteSessions().catch(() => []), listJobs()]);
   const setupJobs = jobs.filter((j) => j.mode === "setup" && !j.requestedBy).slice(0, 20);
   return {
-    machines: setups.map((s, i) => ({
-      ...s,
-      self: i === 0,
-      // what that machine lets the others change (Fleet → Sharing there): setup changes need "edit"
-      acceptsReplies: i === 0 ? "edit" : (remote.find((r) => r.host.toLowerCase() === s.host.toLowerCase())?.acceptsReplies ?? "off"),
-    })),
+    machines: setups.map((s, i) => {
+      const shared = i === 0 ? undefined : remote.find((r) => r.host.toLowerCase() === s.host.toLowerCase());
+      return {
+        ...s,
+        self: i === 0,
+        // what that machine lets the others change (Fleet → Sharing there): setup changes need "edit"
+        acceptsReplies: i === 0 ? "edit" : (shared?.acceptsReplies ?? "off"),
+        // rule 202: the model Hermes and each of its Bots run, from the summary every machine already shares (names only)
+        hermes: hermesModels(i === 0 ? hermesBots() : cleanBots(shared?.hermesBots)),
+        hermesAt: i === 0 ? Date.now() : shared?.publishedAt,
+      };
+    }),
     jobs: setupJobs.map((j) => ({ id: j.id, host: j.host, hostLabel: j.hostLabel, action: j.setupAction, target: j.setupTarget, status: j.status, reply: j.reply, error: j.error, createdAt: j.createdAt, finishedAt: j.finishedAt })),
   };
 }
@@ -57,7 +65,11 @@ async function copySkill(b: { from?: string; to?: string; name?: string; replace
   return { job: { id: job.id, status: job.status, reply: job.reply } };
 }
 
-/** GET → every machine's AI-tool setup (this one read now, the others from the vault) and recent changes. */
+/**
+ * GET → every machine's AI-tool setup (this one read now, the others from the vault) and recent changes. Each machine's
+ * `hermes` lists the model its Hermes runs ({ bot: "default" }) and each Bot's: { bot, title?, model?, provider? };
+ * provider "auto" = none picked (signed out, or never signed in); no provider = that machine runs an older version.
+ */
 export async function GET() {
   try {
     return Response.json(await view());

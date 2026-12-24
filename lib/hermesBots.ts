@@ -3,6 +3,7 @@ import path from "path";
 import { HERMES_PROFILE_RE, hermesInstalled, hermesProfiles } from "./hermesSessions";
 import { cleanSignIn, type BotSignIn } from "./hermesSignInRules";
 import { hasDoor } from "./frontDoorRules";
+import { modelFromConfig, yamlValue } from "./hermesModelRules";
 
 /**
  * Hermes's Bots, as Daedalus sees them (rule 72). In Hermes's Bot Mode a Bot IS a profile: its own model,
@@ -44,26 +45,10 @@ export function readSignIns(): Record<string, BotSignIn> {
   }
 }
 
-/** A value from a simple YAML file: `key: value` at the given indent, quotes removed. Enough for profile.yaml. */
-function yamlValue(text: string, key: string, indent = 0): string | undefined {
-  const re = new RegExp(`^${" ".repeat(indent)}${key}:\\s*(.+?)\\s*$`, "m");
-  const m = text.match(re);
-  if (!m) return undefined;
-  const v = m[1].replace(/^(['"])(.*)\1$/, "$2").trim();
-  return v && v !== "''" && v !== '""' && v !== "null" && !v.startsWith("|") && !v.startsWith(">") ? v.slice(0, 200) : undefined;
-}
-
 /** `model:` → `default:` and `provider:` in a Hermes config.yaml (the profile's default model and its provider's name). */
 function modelOf(home: string): { model?: string; provider?: string } {
   try {
-    const t = fs.readFileSync(path.join(home, "config.yaml"), "utf8");
-    const block = t.match(/^model:\s*\n((?:[ \t]+.*\n?)+)/m)?.[1];
-    if (block) {
-      const ind = block.match(/^([ \t]+)/)?.[1].length ?? 2;
-      const provider = yamlValue(block, "provider", ind);
-      return { model: yamlValue(block, "default", ind), ...(provider && /^[a-z0-9][a-z0-9_.-]{0,63}$/i.test(provider) ? { provider } : {}) };
-    }
-    return { model: yamlValue(t, "model") };
+    return modelFromConfig(fs.readFileSync(path.join(home, "config.yaml"), "utf8"));
   } catch {
     return {};
   }
@@ -79,7 +64,7 @@ function doorOf(home: string): { door?: boolean } {
 
 function metaOf(home: string): { title?: string; description?: string } {
   try {
-    const t = fs.readFileSync(path.join(home, "profile.yaml"), "utf8");
+    const t = fs.readFileSync(path.join(home, "profile.yaml"), "utf8").replace(/\r\n/g, "\n"); // `.` stops at a \r (rule 202)
     // ui_meta: { hermes-bots: { title: … } } — Bot Mode's title, nested two levels
     const bots = t.match(/^\s+hermes-bots:\s*\n((?:\s{4,}.*\n?)+)/m)?.[1];
     const title = (bots && bots.match(/^\s+title:\s*(.+?)\s*$/m)?.[1]?.replace(/^(['"])(.*)\1$/, "$2")) || yamlValue(t, "display_name");

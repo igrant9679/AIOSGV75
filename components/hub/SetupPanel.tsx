@@ -5,6 +5,7 @@ import Panel from "../ui/Panel";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import { ago } from "./common";
 import { QWEN4_QUANTS, fitsRam, quantOf, suggestQuant } from "@/lib/llamaCppRules";
+import { modelGroups, modelText, noProviderPicked, type HermesModel } from "@/lib/hermesModelRules";
 
 interface SetupMcp {
   name: string;
@@ -29,6 +30,9 @@ interface Machine {
   self: boolean;
   acceptsReplies: string;
   clis: { name: string; version?: string }[];
+  /** rule 202: the model Hermes and each of its Bots run there; missing = that machine doesn't say (an older version) */
+  hermes?: HermesModel[];
+  hermesAt?: number;
   mcp: SetupMcp[];
   skills: string[];
   skillHashes?: Record<string, string>;
@@ -191,7 +195,9 @@ export default function SetupPanel() {
     const mdCount = new Map<string, number>();
     for (const m of ms) if (m.claudeMd) mdCount.set(m.claudeMd.hash, (mdCount.get(m.claudeMd.hash) ?? 0) + 1);
     const usualMd = [...mdCount.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
-    return { newest, allSkills, usualMd };
+    // rule 202: only machines that have Hermes (a profile folder can outlive an uninstall)
+    const hermes = modelGroups(ms.filter((m) => m.clis.some((c) => c.name === "Hermes" && c.version)));
+    return { newest, allSkills, usualMd, hermes };
   }, [view]);
 
   if (!view) return null;
@@ -331,6 +337,18 @@ export default function SetupPanel() {
             </button>
           </div>
         )}
+        {fleet.hermes.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1 rounded-xl border border-line px-3 py-2">
+            <span className="mr-1 text-[10px] text-ink-faint" title="The model Hermes itself runs on each machine. Its Bots have their own: see each machine's Hermes line below.">
+              Hermes runs
+            </span>
+            {fleet.hermes.map((g) => (
+              <Chip key={g.text} accent={g.attention ? "amber" : undefined} title={g.attention ? "Hermes has no model or no provider picked there. It is left like this after signing out, and before the first sign-in: run hermes portal on that machine." : undefined}>
+                {g.text}: {g.on.join(", ")}
+              </Chip>
+            ))}
+          </div>
+        )}
         {view.machines.map((m) => {
           const canChange = m.self || m.acceptsReplies === "edit";
           const missing = [...fleet.allSkills].filter((s) => !m.skills.includes(s)).sort();
@@ -420,6 +438,27 @@ export default function SetupPanel() {
                   </Chip>
                 )}
               </div>
+              {m.clis.some((c) => c.name === "Hermes" && c.version) && (
+                // rule 202: which model Hermes and each of its Bots run here
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="w-16 shrink-0 text-[10px] text-ink-faint">Hermes</span>
+                  {!m.hermes?.length && <span className="font-mono text-[10px] text-ink-faint">model not shared yet (shows after that machine shares its summary, a few minutes)</span>}
+                  {m.hermes?.map((h) => {
+                    const own = h.bot === "default";
+                    const none = noProviderPicked(h.provider) || (own && !h.model);
+                    return (
+                      <Chip
+                        key={h.bot}
+                        accent={none ? "amber" : undefined}
+                        title={`${own ? "Hermes itself (its default model)" : `The Hermes Bot ${h.bot}${h.title ? ` (${h.title})` : ""}`}${none ? "\nNo provider or model is picked: run hermes portal on that machine to sign in and pick one." : ""}${m.hermesAt && !m.self ? `\nAs of ${ago(m.hermesAt)} ago` : ""}`}
+                      >
+                        {own ? "" : `${h.bot}: `}
+                        {modelText(h)}
+                      </Chip>
+                    );
+                  })}
+                </div>
+              )}
               <div className="flex flex-wrap items-center gap-1">
                 <span className="w-16 shrink-0 text-[10px] text-ink-faint">MCP</span>
                 {m.mcp.length === 0 && <span className="font-mono text-[10px] text-ink-faint">none</span>}
