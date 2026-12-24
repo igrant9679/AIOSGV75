@@ -69,6 +69,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `teamsUpdates.ts` + `teamsUpdatesRules.ts` (Teams & site updates; Draft now's recap / email-only choices: rule 198),
   `projectHomes.ts` + `projectHomesRules.ts` (Projects → Project homes: the machine and folders a project lives on; Work, Incidents, the Hub and Hermes send its work there: rule 199),
   `hermesModelRules.ts` (which model Hermes and its Bots run on each machine, for Fleet → Setup; rule 202),
+  `hermesGateway.ts` + `hermesGatewayRules.ts` (the open line to Hermes's gateway: fast front-door answers, a machine's model list, restarting an outdated gateway; rule 203),
   `signIns.ts` + `signInRules.ts` (a Claude sign-in that ran out on any machine, here or on a managed network: the "Sign in again" card; rule 200),
   `masterWatch.ts` + `masterWatchRules.ts` (nothing is master: tell the owner; the backup's copy of the master's schedules; slot claims; rule 95),
   `quietWatch.ts` + `quietRules.ts` (a watched machine went quiet: master, backup, or struggling when last heard; rule 100),
@@ -3500,6 +3501,20 @@ pm: it works in Claude Code's
     signed in, so Health's "Signed out of auto" was meaningless (WIN-AI1); it now says no provider is picked, asks about
     Nous separately, and gives the command with hermes.exe's full path (`hermesCommand`), because PowerShell often
     doesn't know `hermes`.
+203. **A front-door message goes over an open line to Hermes's gateway; `hermes chat` is only the fallback.** Starting
+    Hermes for each message cost about 28 s before it read a word (2026-12-23). lib/hermesGateway.ts (pure parts
+    lib/hermesGatewayRules.ts, scripts/test-hermes-gateway.mjs) asks Hermes's own CLI for the connection (`gateway
+    attach --json`; its ticket is used at once, never kept or logged) and speaks its JSON-RPC: `session.create` with
+    exactly the toolsets `hermes chat -t` would get, `prompt.submit`, `message.delta`, `message.complete`. A follow-up
+    on the open line answered in 1.0 s, the first message in 11 s. `launchTools` must equal what was asked or the
+    message is not sent there (rule 17), a session is continued only with the tools it began with, every request
+    Hermes makes of us is refused, and `unattended` is never sent. `GatewayUnready` means NOTHING was sent, so only
+    then does `runTool` start `hermes chat` instead; anything later is the answer, or a message could run twice. The
+    connection lives on globalThis (rule 1); the scheduler keeps it warm on the front-door machine only. The Hub shows
+    the answer as it is written. The same tick compares the gateway's code with the installed Hermes
+    (`client_code_sha` / `endpoint.code_sha`): after a Hermes update the old gateway keeps running and refuses new
+    sessions (Raider18's Store Hermes, 2026-12-23), so an outdated or broken one is restarted with Hermes's own
+    `gateway restart`, never with -y, never while it answers something of ours, once an hour at most; Health says so.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

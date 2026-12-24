@@ -1047,6 +1047,17 @@ async function checkCompanions(): Promise<HealthCheck[]> {
           : `its dashboard starts with ${productName()}`;
     out.push({ id: "hermes", label: "Hermes (companion)", level: "ok", detail: `Installed - ${how}.` });
     out.push(await checkHermesLogin(hermesBin));
+    // rule 203: a gateway still running the code from before an update can't open new sessions; Daedalus restarts it
+    const gw = (await import("./hermesGateway")).readGatewayState();
+    if (gw && (gw.outdated || (gw.brokenAt ?? 0) > (gw.lastRestart ?? 0)))
+      out.push({
+        id: "hermes-gateway",
+        label: "Hermes's gateway",
+        level: "warn",
+        impact: "Messages to Hermes from the Hub, and Hermes's own app, can fail on this machine until its gateway is restarted.",
+        detail: `${gw.outdated ? "It is still running the version from before Hermes was updated." : "It couldn't open a new session."} Daedalus restarts it by itself, once an hour at most and never over work in progress.${gw.restarted && !gw.restarted.ok ? ` Last try: ${gw.restarted.say}` : ""}`,
+        fix: "Settings → Models & settings → this machine → Restart Hermes.",
+      });
   } else {
     out.push({
       id: "hermes",

@@ -1639,7 +1639,27 @@ async function runToolInner(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Pa
     const botInfo = job.bot && job.bot !== "default" ? findHermesBot(job.bot) : undefined;
     const bot = botInfo?.name;
     if (job.bot && job.bot !== "default" && !bot) return done({ status: "error", error: `There is no Hermes Bot "${job.bot}" on this machine any more.` });
-    const args = [...(bot ? ["-p", bot] : []), "chat", "-q", job.prompt, "-Q", "-t", hermesToolsets(job.access, job.web, job.isolated, job.door === true)];
+    const toolsets = hermesToolsets(job.access, job.web, job.isolated, job.door === true);
+    if (job.door) {
+      // rule 203: a front-door message goes over the open line to Hermes's running gateway (a second or two before it
+      // starts answering, not half a minute). Only when nothing was sent does it run the old way below.
+      const gw = await import("./hermesGateway");
+      try {
+        const progress = (text: string, steps: string[]) => void patchJob(job.id, { progress: { text: text.slice(-6000), steps: steps.slice(-40), updatedAt: Date.now() } }).catch(() => {});
+        const a = await gw.askGateway({ jobId: job.id, bot: bot ?? "default", prompt: job.prompt, toolsets: toolsets.split(","), cwd, resume: job.resume && DOOR_RESUME_RE.test(job.resume) ? job.resume : undefined, model: job.model, provider: job.model && botInfo && /^gemini/i.test(job.model) && usesUltra(botInfo) ? ULTRA_PROVIDER : undefined, maxTurns: job.maxTurns, timeoutMs: runTimeoutMs(), onProgress: progress });
+        const cur = (await listJobs()).find((x) => x.id === job.id);
+        if (cur && !isActive(cur)) return {}; // stopped meanwhile - keep that outcome
+        if (a.timedOut) return done({ status: "error", error: stoppedMsg(), reply: a.text });
+        if (!a.ok) return done({ status: "error", error: a.error ?? "Hermes finished without writing a reply.", resultKey: `hermes:${a.sid}` });
+        return done({ status: "done", reply: a.text, resultKey: `hermes:${a.sid}` });
+      } catch (e) {
+        if (!(e instanceof gw.GatewayUnready)) throw e;
+        console.log(`[mission-control] front door: ${e.message} Running Hermes for this message instead.`);
+        const cur = (await listJobs()).find((x) => x.id === job.id);
+        if (cur && !isActive(cur)) return {};
+      }
+    }
+    const args = [...(bot ? ["-p", bot] : []), "chat", "-q", job.prompt, "-Q", "-t", toolsets];
     if (job.model) args.push("-m", job.model);
     // another of a Google AI Ultra Bot's models (a run's picker, rule 161): name the plan's provider with it, so the model isn't looked for elsewhere
     if (job.model && botInfo && /^gemini/i.test(job.model) && usesUltra(botInfo) && botInfo.provider !== ULTRA_PROVIDER) args.push("--provider", ULTRA_PROVIDER);
@@ -1999,6 +2019,8 @@ async function stopLocal(job: SessionJob): Promise<Partial<SessionJob>> {
   if (run) {
     // record the stop first: the run notices its process died and must keep this outcome
     await patchJob(run.id, { status: "error", error: `Stopped${job.requestedByLabel ? ` from ${job.requestedByLabel}` : ""}.`, finishedAt: Date.now(), pid: undefined });
+    // rule 203: a front-door message has no process of its own, it is stopped over the line to Hermes's gateway
+    if (run.door) (await import("./hermesGateway")).stopGatewayAsk(run.id);
     killTree(run.pid);
     return { status: "done", reply: `Stopped the ${productName()} run.` };
   }
@@ -2253,7 +2275,7 @@ async function takeVaultRequests(): Promise<void> {
 let lastLanPoll = 0;
 /** Fast LAN progress poll for in-flight jobs (the page calls this while it waits). */
 export async function refreshLanJobs(): Promise<void> {
-  if (Date.now() - lastLanPoll < 2_000) return;
+  if (Date.now() - lastLanPoll < 1_000) return;
   lastLanPoll = Date.now();
   const mine = (await listJobs()).filter((j) => j.host !== me() && !j.requestedBy && isActive(j) && j.via === "lan");
   await Promise.all(mine.map((j) => collectOne(j)));

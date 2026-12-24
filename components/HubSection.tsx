@@ -364,12 +364,13 @@ export default function HubSection() {
     if (r.error || !job?.id || job.status === "error") return fallBack(String(r.error ?? job?.error ?? "it couldn't be started"));
     const started = Date.now();
     pushTurn({ who: "mc", text: `${who} is working on it…`, via: `${who} on ${d.label} · with your fleet's tools`, job: { id: job.id, machine: d.label ?? d.host ?? "", status: job.status } }, hid);
-    for (let i = 0; i < 300; i++) {
-      await new Promise((res) => setTimeout(res, 3000));
+    while (Date.now() - started < 15 * 60_000) {
+      // rule 203: Hermes answers over an open line, so a short answer is there in seconds; look often at first
+      await new Promise((res) => setTimeout(res, Date.now() - started < 30_000 ? 1000 : 3000));
       const secs = Math.round((Date.now() - started) / 1000);
       try {
         const j = await (await fetch("/api/hub/sessions")).json();
-        const cur = (j.jobs ?? []).find((x: { id: string }) => x.id === job.id) as { status: string; reply?: string; error?: string; resultKey?: string } | undefined;
+        const cur = (j.jobs ?? []).find((x: { id: string }) => x.id === job.id) as { status: string; reply?: string; error?: string; resultKey?: string; progress?: { text?: string; steps?: string[] } } | undefined;
         if (cur && ["done", "error", "expired"].includes(cur.status)) {
           if (cur.status === "done" && cur.reply) {
             const sid = String(cur.resultKey ?? "").match(/^hermes:(.+)$/)?.[1];
@@ -381,7 +382,10 @@ export default function HubSection() {
           setTurns((x) => x.filter((t) => t.job?.id !== job.id));
           return fallBack(String(cur.error ?? cur.status));
         }
-        setTurns((x) => x.map((t) => (t.job?.id === job.id ? { ...t, text: `${who} is working on it… ${secs} s${secs >= 40 ? ". It reads your fleet step by step, so a wide question takes a minute or two." : ""}`, job: { ...t.job!, status: cur?.status ?? t.job!.status } } : t)));
+        const steps = cur?.progress?.steps ?? [];
+        const written = (cur?.progress?.text ?? "").trim();
+        const doing = steps.length ? ` · ${steps[steps.length - 1]}` : "";
+        setTurns((x) => x.map((t) => (t.job?.id === job.id ? { ...t, text: written || `${who} is working on it… ${secs} s${doing}${secs >= 40 && !doing ? ". It reads your fleet step by step, so a wide question takes a minute or two." : ""}`, job: { ...t.job!, status: cur?.status ?? t.job!.status } } : t)));
       } catch {
         /* next round */
       }

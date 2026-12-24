@@ -104,7 +104,7 @@ export async function askFrontDoor(text: string, o: { channel: string; waitMs?: 
     if (job.status === "error") return { ok: false, why: String(job.error ?? "It couldn't be started.") };
     const waitMs = Math.min(10 * 60_000, Math.max(20_000, o.waitMs ?? 4 * 60_000));
     while (Date.now() - started < waitMs) {
-      await new Promise((r) => setTimeout(r, 2000));
+      await new Promise((r) => setTimeout(r, Date.now() - started < 30_000 ? 700 : 2000)); // rule 203: most answers come in seconds
       const cur = (await listJobs()).find((j) => j.id === job.id);
       if (!cur) continue;
       if (cur.status === "done" && cur.reply) {

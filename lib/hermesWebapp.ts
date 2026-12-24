@@ -175,6 +175,7 @@ export async function webappLink(): Promise<{ url?: string; signIn?: boolean; er
 /** Before `hermes update`: the updater refuses while a Hermes process runs, and the gateway is one. */
 export async function stopGatewayForUpdate(): Promise<boolean> {
   if (!webappMode()) return false;
+  await import("./hermesGateway").then((m) => m.closeGateway()).catch(() => {}); // rule 203: our own line to it first
   const r = await run(["-p", "default", "gateway", "stop"], 3 * 60_000);
   return r.code === 0;
 }
