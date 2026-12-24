@@ -1006,7 +1006,9 @@ pm: it works in Claude Code's
     (`cleanCoder`); `fleetPlaces` then offers that Bot as a place on every machine that lists it (shared `hermesBots`),
     and automatic / smart assigning and LevelUp's planner pick from those places when one has the repository's folder
     (`preferCoder`, lib/repoTaskRules.ts, scripts/test-repo-tasks.mjs), else the usual rules. The job carries `bot`. The
-    Ultra sign-in is Hermes's own (`hermes -p neon model` → Google → Sign in with Google (AI Ultra)), done AT each machine
+    Ultra sign-in is Hermes's own (first time: `hermes -p neon model` → Google → Sign in with Google (AI Ultra); to RENEW:
+    `hermes -p neon auth add google-ai-ultra --force-consent`, because `model` skips the sign-in while the old one still works
+    and a repeat sign-in without --force-consent keeps the old end date, 2026-12-23), done AT each machine
     (device-bound, Windows Credential Manager), and lasts 7 days with no silent renewal; Hermes before December 2026 has no
     such provider. Plan requests fall under Google's UNPAID Gemini API terms (prompts and code may be logged and reviewed).
     The 7-day end is watched (2026-12-12, lib/hermesSignIn.ts + the pure lib/hermesSignInRules.ts,

@@ -79,16 +79,21 @@ export function leftText(s: BotSignIn | undefined, now: number): string {
   return "less than an hour";
 }
 
-/** The command the owner runs AT that machine to sign in again. */
+/**
+ * The PowerShell line the owner runs AT that machine to sign in again, before or after the old sign-in ends.
+ * NOT `hermes -p <bot> model`: that signs in only when the Bot is signed OUT, so while the old sign-in still works it
+ * goes straight to the model list and renews nothing (2026-12-23: a renewal done that way changed nothing on two machines). And without
+ * --force-consent Google may return no new grant, and Hermes then keeps the old end date.
+ */
 export function signInCommand(bot: string): string {
-  return `hermes -p ${bot} model → Google (Google AI Ultra plan or Gemini API key) → Sign in with Google (AI Ultra) → approve → Gemini 4 Neon`;
+  return `& "$env:LOCALAPPDATA\\hermes\\bin\\hermes.exe" -p ${bot} auth add ${ULTRA_PROVIDER} --force-consent`;
 }
 
 /** What the Board, Inbox and Health say. null = nothing to say. */
 export function signInText(bot: string, machine: string, s: BotSignIn | undefined, now: number): { title: string; body: string; level: "warn" | "fail" } | null {
   const st = currentState(s, now);
   const who = `Hermes · ${bot}`;
-  const how = `At ${machine}, in a terminal: ${signInCommand(bot)}. If the menu has no Google entry, run the launcher %LOCALAPPDATA%\\hermes\\bin\\hermes.exe instead of hermes.`;
+  const how = `At ${machine}, in PowerShell, run: ${signInCommand(bot)} and approve in the browser that opens. It worked when it says "Signed in to Google AI Ultra plan".`;
   if (st === "soon") return { level: "warn", title: `Google AI Ultra sign-in for ${who} on ${machine} ends soon`, body: `It has ${leftText(s, now) || "under 2 days"} left (Google's sign-in lasts 7 days and isn't renewed by itself). ${how}` };
   if (st === "expired") return { level: "fail", title: `Google AI Ultra sign-in for ${who} on ${machine} has run out`, body: `Jobs for ${who} there fail until you sign in again, and Work sends its coding jobs elsewhere meanwhile. ${how}` };
   if (st === "out") return { level: "fail", title: `${who} on ${machine} isn't signed in to Google AI Ultra`, body: `Its model is on the Google AI Ultra plan, but Hermes has no sign-in for it there, so its jobs fail. ${how}` };

@@ -49,7 +49,9 @@ const soon = r.signInText("neon", "Legion7", { state: "soon", hoursLeft: 30, at:
 assert.equal(soon.level, "warn");
 assert.match(soon.title, /neon on Legion7 ends soon/);
 assert.match(soon.body, /at least 1 day/);
-assert.match(soon.body, /hermes -p neon model/);
+// the renewal must force a fresh grant: `hermes -p neon model` skips the sign-in while the old one still works
+assert.match(soon.body, /\\hermes\\bin\\hermes\.exe" -p neon auth add google-ai-ultra --force-consent/);
+assert.doesNotMatch(soon.body, /neon model/);
 const gone = r.signInText("neon", "WINAI5", { state: "expired", at: T0 }, T0);
 assert.equal(gone.level, "fail");
 assert.match(gone.title, /has run out/);

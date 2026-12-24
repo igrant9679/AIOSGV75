@@ -211,7 +211,7 @@ export default function WorkSection() {
                 if (!ins?.length) return null;
                 const word = (x: { state: string; left: string }) => (x.state === "expired" ? "sign-in ran out: sign in again there" : x.state === "out" ? "not signed in" : x.state === "soon" ? `sign in again soon (${x.left || "under 2 days"} left)` : x.state === "unknown" ? "not checked yet" : `signed in${x.left ? `, ${x.left} left` : ""}`);
                 return (
-                  <span className="text-[10px] text-ink-faint" title="Google's sign-in lasts 7 days and isn't renewed by itself. Renew it at that machine: hermes -p <bot> model → Google → Sign in with Google (AI Ultra). A machine whose sign-in ran out gets no coding jobs until then.">
+                  <span className="text-[10px] text-ink-faint" title="Google's sign-in lasts 7 days and isn't renewed by itself. Renew it at that machine: hermes -p <bot> auth add google-ai-ultra --force-consent, then approve in the browser. A machine whose sign-in ran out gets no coding jobs until then.">
                     {ins.map((x, i) => (
                       <span key={x.machine} className={x.state === "expired" || x.state === "out" ? "text-red-400" : x.state === "soon" ? "text-amber-400" : undefined}>
                         {`${i ? " · " : "Google sign-in: "}${x.machine} ${word(x)}`}
