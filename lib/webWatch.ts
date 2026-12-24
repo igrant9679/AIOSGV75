@@ -1,3 +1,4 @@
+import { modelFor } from "./aiModels";
 import crypto from "crypto";
 import fs from "fs";
 import fsp from "fs/promises";
@@ -205,7 +206,7 @@ export async function checkWatch(w: WebWatch, opts: { judge?: boolean } = {}): P
   const paused = await import("./fleetPause").then((m) => m.isPaused()).catch(() => false);
   if (opts.judge !== false && !paused && (w.notifyWhen || w.action)) {
     const { claudeNoTools, extractJson } = await import("./githubReport");
-    const r = await claudeNoTools(judgePrompt(w, added, removed), "haiku").catch((e: Error) => ({ text: "", error: e.message }));
+    const r = await claudeNoTools(judgePrompt(w, added, removed), modelFor("watch")).catch((e: Error) => ({ text: "", error: e.message }));
     const j = r.text ? parseJudge(extractJson(r.text)) : null;
     if (j) {
       change.matters = j.matters;

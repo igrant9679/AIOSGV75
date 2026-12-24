@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
  *       machines that are off (their record is in the vault).
  * GET ?activity=7|30|90|180 → the period's session totals across the fleet, a weekday × hour grid of when sessions
  *       happen, and the top projects (the Analytics page). For full reports: /api/reports?id=session-insights&days=….
- * POST { action: "settings", enabled?, perDay?, idleMinutes?, model?: "haiku"|"sonnet" } → for every machine.
+ * POST { action: "settings", enabled?, perDay?, idleMinutes?, model?: "haiku"|"sonnet"|"opus" } → for every machine.
  */
 export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams;
@@ -57,7 +57,7 @@ export async function POST(req: Request) {
         enabled: typeof b.enabled === "boolean" ? b.enabled : cur.enabled,
         perDay: typeof b.perDay === "number" ? b.perDay : cur.perDay,
         idleMinutes: typeof b.idleMinutes === "number" ? b.idleMinutes : cur.idleMinutes,
-        model: b.model === "sonnet" || b.model === "haiku" ? b.model : cur.model,
+        model: b.model === "sonnet" || b.model === "haiku" || b.model === "opus" ? b.model : cur.model,
         startContext: typeof b.startContext === "boolean" ? b.startContext : cur.startContext,
       });
       return Response.json({ settings: next });

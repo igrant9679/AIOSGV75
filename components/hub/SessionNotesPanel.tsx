@@ -7,7 +7,7 @@ import { ago } from "./common";
 
 /** Session record and notes (rule 66): every machine's complete session list, and a short note of each session. */
 
-type Settings = { enabled: boolean; perDay: number; idleMinutes: number; model: "haiku" | "sonnet"; startContext?: boolean };
+type Settings = { enabled: boolean; perDay: number; idleMinutes: number; model: "haiku" | "sonnet" | "opus"; startContext?: boolean };
 type Machine = { host: string; label: string; updatedAt: number; sessions: number; gone: number; noted: number; waiting: number; open: number };
 type View = {
   settings: Settings;

@@ -1,0 +1,75 @@
+/**
+ * Where every setting is (rule 204): the searchable list at the end of Settings → Models & settings. Pure and
+ * client-safe; scripts/test-controls.mjs checks that each address is a page of the app. A new setting gets a line here.
+ * `#…` is a panel's id (`panelId` of its title, components/ui/Panel.tsx), which the page scrolls to.
+ */
+export const panelId = (title: string): string =>
+  title.split(" · ")[0].toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+
+export interface SettingPlace {
+  label: string;
+  what: string;
+  /** "Fleet → Versions", as the owner reads it */
+  where: string;
+  href: string;
+  /** other words someone may search for */
+  words?: string;
+  /** takes a key or opens a window: changed on one of the machines, not through the web front */
+  atMachine?: true;
+}
+
+const p = (label: string, what: string, where: string, href: string, words = "", atMachine?: true): SettingPlace => ({ label, what, where, href, ...(words ? { words } : {}), ...(atMachine ? { atMachine } : {}) });
+
+export const SETTING_PLACES: SettingPlace[] = [
+  p("Project homes", "The machine and folders each project or app lives on. Work, Incidents, the Hub and Hermes send its work there.", "Projects → Project homes", "/projects?homes=1", "folder path repository machine pin app where runs"),
+  p("New project", "Make a project folder, empty or a copy of a GitHub repository, on the machine you pick.", "Projects → New project", "/projects", "create folder clone"),
+  p("Who does Work's coding jobs", "The coding Bot, who picks for Smart assign, and your rules by repository, area or word.", "Work → Coding jobs", "/work", "assign rules route coder picker repository"),
+  p("Which login Work uses", "Keep Work's jobs on one Claude or ChatGPT account.", "Work", "/work", "account subscription"),
+  p("Where Work lives", "The one machine that keeps the task list and hands out shared keys.", "Work → move Work to…", "/work", "primary home legion7", true),
+  p("Alerts go to", "Important alerts on your phone, Telegram, the Hermes app or email, and quiet hours.", "Inbox → Notifications", "/inbox", "notification push telegram phone hermes email quiet"),
+  p("Add your phone", "Scan a code to get notifications on a phone.", "Inbox", "/inbox", "qr push iphone android"),
+  p("Email agent", "Mailboxes, what counts as important, Always and Never rules, folders.", "Agents → Email", "/mail", "gmail outlook mailbox sort rules"),
+  p("Teams and site updates", "Which chat or forum gets which app's updates, when they are drafted.", "Agents → Teams & site updates", "/teams-updates", "microsoft teams chat stream schedule post"),
+  p("Incidents", "The apps whose failures are fixed, and who is told.", "Incidents", "/incidents", "errors alert autopilot"),
+  p("The tester", "The apps it tries in a browser, its model, minutes and runs a day.", "Agents → Tester", "/tester", "browser test qa model"),
+  p("Meetings", "Which calendars, briefs before and follow-ups after.", "Agents → Meetings", "/meetings", "calendar brief"),
+  p("Website watcher", "The pages it watches and what matters on them.", "Agents → Watcher", "/watch", "monitor page change"),
+  p("Site health", "Your sites, checked for being up, certificates and speed.", "Agents → Site health", "/sites", "uptime certificate ssl"),
+  p("Spend", "Subscriptions, renewals and what they cost.", "Agents → Spend", "/spend", "cost bill renewal"),
+  p("Standing agents", "Your own agents: what each does, its tool, machine and schedule.", "Agents", "/agents", "persona schedule prompt"),
+  p("Schedules", "What runs by itself, and when.", "Schedule", "/schedule", "cron daily weekly"),
+  p("Update Daedalus", "Update one machine or all of them, or put a machine on a wait list.", "Fleet → Versions", "/fleet#versions", "upgrade version release"),
+  p("Machine setup", "MCP servers, plugins, skills, Ollama models, Hermes updates and background work, per machine.", "Fleet → Setup", "/fleet#setup", "mcp plugin skill ollama light gentle voice llama", true),
+  p("Local models", "Add a model, keep one loaded, test it.", "Fleet → Setup → Local AI", "/fleet#setup", "ollama qwen llama.cpp memory", true),
+  p("Fallback order", "Which tool takes over when a plan hits its limit.", "Fleet → Agents & fallback", "/fleet#agents-fallback", "limit codex glm next tool", true),
+  p("What machines let each other do", "Answers only, or file edits and setup changes too; updates from other machines.", "Fleet → Sharing", "/fleet#sharing-across-machines", "remote replies permission access", true),
+  p("Coding sessions on a machine", "How many run at once, how long a turn may take, whether commands may run.", "Fleet → Coding sessions", "/fleet#coding-sessions-on-this-machine", "limits commands minutes parallel", true),
+  p("Permission prompts", "Whether sessions Daedalus starts stop to ask, on each machine.", "Fleet → Session alerts", "/fleet#session-alerts", "bypass allow approve ask", true),
+  p("Session notes", "Notes on finished sessions: how many a day, and whether a new session is told about earlier ones.", "Fleet → Session notes", "/fleet#session-notes", "memory summary"),
+  p("Project outputs", "The folder finished work is copied to.", "Fleet → Project outputs", "/fleet#project-outputs", "deliverables sharepoint folder"),
+  p("Backups", "The vault to GitHub, and each machine's own sessions and setup.", "Fleet → Vault backup, Machine backup", "/fleet#vault-backup", "restore github copy"),
+  p("Wake and power cuts", "Which machines can be woken, and what stops one.", "Fleet → Wake & power cuts", "/fleet#wake-power-cuts", "wake on lan sleep"),
+  p("People", "Your assistants, their role and sign-in.", "Fleet → People", "/fleet#people", "assistant member viewer passkey user"),
+  p("Talos and routine work", "What Hermes and Talos may do without a yes, and the morning digest.", "Fleet → Talos", "/fleet#talos", "telegram digest confirm hermes routine", true),
+  p("Web front", "The address you open from any browser, and what it may do on each machine.", "Fleet → Web front", "/fleet#web-front", "remote browser railway passkey", true),
+  p("Which Hermes answers you", "The machine and the Bot that answer on the Hub and Telegram.", "Settings → Models & settings → Hermes", "/settings#models-settings", "front door orchestrator hub"),
+  p("Pause everything", "Hold all background work on every machine.", "Fleet", "/fleet", "stop hold autonomous"),
+  p("LAN and web front links", "Which machines reach each other directly, and the firewall rule.", "Fleet → Network", "/fleet#network", "lan firewall connection"),
+  p("Models added with a key", "GLM, DeepSeek, Kimi and others; their keys stay on your machines.", "Settings → LLM Connections", "/settings#llm-connections", "api key provider glm deepseek", true),
+  p("Network name, Telegram bot, vault", "This network's name, owner, Telegram bot and vault folder.", "Settings", "/settings", "vault folder token name", true),
+  p("Subscriptions and sign-ins", "What is signed in on which machine, and whose login it is.", "Connections", "/connections", "account login plan claude codex"),
+  p("Look and menu", "Colours, fonts, sizes, the menu's order and names, and one look for every machine.", "Appearance", "/appearance", "theme dark light font colour color menu"),
+  p("Features on or off", "Switch whole parts of the app off.", "Modules", "/modules", "module hide disable"),
+  p("Networks", "CommunityForce and any other network you manage from here.", "Networks", "/environments", "communityforce environment", true),
+];
+
+/** The places whose words hold every word typed; everything when nothing is typed. */
+export function findSettings(q: string, list: SettingPlace[] = SETTING_PLACES): SettingPlace[] {
+  const words = q.toLowerCase().split(/[^a-z0-9.]+/).filter(Boolean);
+  if (!words.length) return list;
+  return list
+    .map((s) => ({ s, t: `${s.label} ${s.where} ${s.what} ${s.words ?? ""}`.toLowerCase(), l: s.label.toLowerCase() }))
+    .filter((x) => words.every((w) => x.t.includes(w)))
+    .sort((a, b) => Number(words.some((w) => b.l.includes(w))) - Number(words.some((w) => a.l.includes(w))))
+    .map((x) => x.s);
+}

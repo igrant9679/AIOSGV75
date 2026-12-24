@@ -1,3 +1,4 @@
+import { modelFor } from "./aiModels";
 import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
@@ -360,7 +361,7 @@ export async function askFleet(question: string): Promise<{ answer: string; at: 
     JSON.stringify(snap).slice(0, 120_000),
     "</snapshot>",
   ].join("\n");
-  const r = await claudeNoTools(prompt, "sonnet");
+  const r = await claudeNoTools(prompt, modelFor("hub"));
   if (r.error && !r.text) throw new Error(r.error.slice(0, 300));
   return { answer: r.text.trim(), at: snap.at };
 }
@@ -387,18 +388,22 @@ const extractJsonObj = (t: string): Any => {
 /** Folders whose text is "what was said": session conversations, session notes, web chats, Mission Control chats. */
 const RECALL_FOLDERS = ["Project Pages", "Sessions", "Session Notes", "History", "Chats"];
 
+/** The front door's (rule 205) also holds what the network was told to remember, and its goals. */
+export const DOOR_FOLDERS = [...RECALL_FOLDERS, "Memory.md", "Goals.md"];
+
 /**
  * Passages from what was said in chats and sessions that match a request (vault BM25, no model, cheap: the index is
  * cached), each led by its note's path so the answer can name the source. Up to 14 passages, ~12,000 characters.
  */
-export async function recallPassages(text: string): Promise<string> {
+export async function recallPassages(text: string, o: { folders?: string[]; most?: number; chars?: number; words?: boolean } = {}): Promise<string> {
   const { searchVault } = await import("./vaultSearch");
-  const hits = (await searchVault(text.slice(0, 300), 60, false)).filter((p) => RECALL_FOLDERS.some((f) => p.file.replace(/\\/g, "/").split("/").includes(f)));
+  const folders = o.folders ?? RECALL_FOLDERS;
+  const hits = (await searchVault(text.slice(0, 300), 60, false, !o.words)).filter((p) => folders.some((f) => p.file.replace(/\\/g, "/").split("/").includes(f)));
   const out: string[] = [];
   let used = 0;
-  for (const p of hits.slice(0, 14)) {
+  for (const p of hits.slice(0, o.most ?? 14)) {
     const block = `[${p.file.replace(/\\/g, "/").replace(/\.md$/, "")}]\n${p.text.trim()}`;
-    if (used + block.length > 12_000) break;
+    if (used + block.length > (o.chars ?? 12_000)) break;
     out.push(block);
     used += block.length;
   }
@@ -462,7 +467,7 @@ export async function commandFleet(text: string, history: { who: string; text: s
   let prompt = base;
   const got: Record<string, unknown> = {};
   for (let round = 0; round < 3; round++) {
-    const r = await claudeNoTools(prompt, "sonnet");
+    const r = await claudeNoTools(prompt, modelFor("hub"));
     if (r.error && !r.text) throw new Error(r.error.slice(0, 300));
     const j = extractJsonObj(r.text);
     if (!j) return { say: r.text.trim().slice(0, 1200) || "I couldn't work that out." };

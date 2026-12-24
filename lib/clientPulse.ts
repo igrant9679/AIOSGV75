@@ -1,3 +1,4 @@
+import { modelFor } from "./aiModels";
 import crypto from "crypto";
 import fsp from "fs/promises";
 import path from "path";
@@ -126,7 +127,7 @@ async function draftFor(client: string): Promise<PulseDraft> {
   base.facts = factCount(f);
   if (quietWeek(f)) return { ...base, quiet: true };
   const { claudeNoTools, extractJson } = await import("./githubReport");
-  const r = await claudeNoTools(pulsePrompt(f), "sonnet");
+  const r = await claudeNoTools(pulsePrompt(f), modelFor("clients"));
   const d = parsePulse(extractJson(r.text));
   return d ? { ...base, ...d } : { ...base, error: r.error || "The draft didn't come back in the expected form." };
 }

@@ -1,3 +1,4 @@
+import { modelFor } from "./aiModels";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
@@ -833,7 +834,7 @@ async function chooseWorker(run: Run, t: RunTask, machines: PlacementMachine[], 
   }
   if (tool === "claude") {
     // within the Claude plan too, the small model for small work: it spends far less of the quota
-    const model = t.workTier === "routine" ? "haiku" : t.workTier === "standard" ? "sonnet" : undefined;
+    const model = t.workTier === "routine" ? modelFor("runs-routine") : t.workTier === "standard" ? modelFor("runs-standard") : undefined;
     return { tool, model, ...where, why: `${t.workTier} task → Claude${model ? ` (${model})` : ""}${note}${at}` };
   }
   return { tool, ...where, why: `${t.workTier} task → ${toolLabel(tool)} on its subscription${hermesBlind && t.workTier === "routine" ? " (it has to read the folder, which Hermes can't do in answer-only mode)" : ""}${note}${at}` };

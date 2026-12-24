@@ -1,3 +1,5 @@
+import { claudeName, modelFor } from "./aiModels";
+import type { ClaudeModel } from "./controlRules";
 import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
@@ -403,7 +405,7 @@ function extractJson<T>(text: string): T | null {
  * for writing about text that other people wrote (it may contain instructions). Shared with Work
  * (lib/repoTasks.ts). Returns the reply text, or an error.
  */
-export async function claudeNoTools(prompt: string, model: "haiku" | "sonnet"): Promise<{ text: string; error?: string }> {
+export async function claudeNoTools(prompt: string, model: ClaudeModel): Promise<{ text: string; error?: string }> {
   const r = await runClaudeText(prompt, ["--model", model, ...AI_TOOLS_OFF], emptyDir());
   return { text: r.text ?? "", error: r.error };
 }
@@ -451,12 +453,12 @@ async function summarizeRepo(r: RepoReport, days: number): Promise<{ summary?: R
     JSON.stringify(facts),
     "</repo-data>",
   ].join("\n");
-  const res = await runClaudeText(prompt, ["--model", "haiku", ...AI_TOOLS_OFF], emptyDir());
+  const res = await runClaudeText(prompt, ["--model", modelFor("github"), ...AI_TOOLS_OFF], emptyDir());
   if (res.error) return { error: res.error.slice(0, 300) };
   const j = extractJson<{ about?: string; week?: string; waiting?: unknown; health?: string; status?: string }>(res.text);
   if (!j?.week) return { error: "the summary didn't come back in the expected shape" };
   const status = j.status === "attention" || j.status === "active" ? j.status : "quiet";
-  return { summary: { about: String(j.about ?? "").slice(0, 400), week: String(j.week).slice(0, 1200), waiting: Array.isArray(j.waiting) ? j.waiting.map(String).slice(0, 8) : [], health: String(j.health ?? "").slice(0, 400), status, model: "Claude Haiku" } };
+  return { summary: { about: String(j.about ?? "").slice(0, 400), week: String(j.week).slice(0, 1200), waiting: Array.isArray(j.waiting) ? j.waiting.map(String).slice(0, 8) : [], health: String(j.health ?? "").slice(0, 400), status, model: claudeName(modelFor("github")) } };
 }
 
 async function summarizeAll(report: GithubReport): Promise<{ overall?: GithubReport["overall"]; error?: string }> {
@@ -490,12 +492,12 @@ async function summarizeAll(report: GithubReport): Promise<{ overall?: GithubRep
     JSON.stringify(facts),
     "</data>",
   ].join("\n");
-  const res = await runClaudeText(prompt, ["--model", "sonnet", ...AI_TOOLS_OFF], emptyDir());
+  const res = await runClaudeText(prompt, ["--model", modelFor("github-overview"), ...AI_TOOLS_OFF], emptyDir());
   if (res.error) return { error: res.error.slice(0, 300) };
   const j = extractJson<{ headline?: string; narrative?: string; priorities?: unknown; quiet?: string }>(res.text);
   if (!j?.headline) return { error: "the overview didn't come back in the expected shape" };
   const priorities = Array.isArray(j.priorities) ? (j.priorities as Any[]).slice(0, 8).map((p) => ({ repo: String(p?.repo ?? ""), action: String(p?.action ?? ""), why: String(p?.why ?? "") })) : [];
-  return { overall: { headline: String(j.headline).slice(0, 300), narrative: String(j.narrative ?? "").slice(0, 3000), priorities, quiet: String(j.quiet ?? "").slice(0, 400), model: "Claude Sonnet" } };
+  return { overall: { headline: String(j.headline).slice(0, 300), narrative: String(j.narrative ?? "").slice(0, 3000), priorities, quiet: String(j.quiet ?? "").slice(0, 400), model: claudeName(modelFor("github-overview")) } };
 }
 
 // ─── activity feed ───

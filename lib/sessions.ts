@@ -22,7 +22,7 @@ import {
 } from "./projectNames";
 import { readNames } from "./sessionNaming";
 import type { SessionTool } from "./sessionTools";
-import { hermesInstalled, hermesSessions } from "./hermesSessions";
+import { hermesHasModel, hermesInstalled, hermesSessions } from "./hermesSessions";
 import { abacusAccount, abacusBin, abacusCredits, abacusReady, abacusSessions } from "./abacusSessions";
 import { listAcpSessions } from "./acpStore";
 
@@ -1140,8 +1140,8 @@ async function buildMeters(cache: CacheFile, foundTools: Set<SessionTool>): Prom
       plan: provider,
       tokens5h: used(H5),
       tokens7d: used(D7),
-      status: rows.length > 0 ? "unknown" : "not_set_up",
-      note: rows.length > 0 ? "Tokens from Hermes's own session store. Hermes doesn't record its plan's limits." : "Hermes is installed, but has no sessions on this machine yet.",
+      status: rows.length > 0 || hermesHasModel() ? "unknown" : "not_set_up",
+      note: rows.length > 0 ? "Tokens from Hermes's own session store. Hermes doesn't record its plan's limits." : hermesHasModel() ? "Hermes is ready here; nothing has run in it yet." : "Hermes is installed, but no model is chosen in it yet: run `hermes model` on this machine.",
     });
   }
 

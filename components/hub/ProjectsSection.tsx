@@ -161,6 +161,10 @@ export default function ProjectsSection() {
   const [composing, setComposing] = useState(false);
   const [newProject, setNewProject] = useState(false);
   const [homesOpen, setHomesOpen] = useState(false);
+  // a link from Settings (/projects?homes=1) opens the homes at once
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("homes") === "1") setHomesOpen(true);
+  }, []);
   const [projMsg, setProjMsg] = useState<string | null>(null);
   const { jobs, reloadJobs } = useSessionJobs();
   const projectSort = useSort<ProjectGroup>("projects", PROJECT_SORTS);

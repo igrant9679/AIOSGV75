@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import Panel from "../ui/Panel";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import { ago } from "./common";
@@ -347,6 +348,9 @@ export default function SetupPanel() {
                 {g.text}: {g.on.join(", ")}
               </Chip>
             ))}
+            <Link href="/settings#models-settings" className="ml-1 text-[11px] text-ink-dim underline">
+              Change models and settings
+            </Link>
           </div>
         )}
         {view.machines.map((m) => {

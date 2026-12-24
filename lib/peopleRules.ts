@@ -69,6 +69,7 @@ export function cleanPerson(p: unknown): Person | null {
 const OWNER_ONLY = [
   "/api/people",
   "/api/registry",
+  "/api/controls",
   "/api/glm",
   "/api/mcp",
   "/api/network-settings",

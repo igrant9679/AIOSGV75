@@ -21,6 +21,7 @@ import { cleanBots, hermesBots, type HermesBot } from "./hermesBots";
 import type { AcpAgentInfo } from "./acpPresets";
 import { ACP_AGENT_RE } from "./sessionTools";
 import { localChoice, localModelFits, servedLocalModel } from "./localModel";
+import { CONTROLS } from "./controlRules";
 
 /**
  * Session sharing across the machine group — the same channel as cluster
@@ -94,6 +95,8 @@ export interface SharedSessionsFile {
   projects?: { root: string; folders: string[]; remove?: 1; removed?: string[]; copies?: string[] };
   /** its Bypass permissions level (rule 111); missing = an older version without the setting */
   permBypass?: "off" | "runs" | "all";
+  /** rule 204: it takes the setup changes of Settings → Models & settings */
+  controls?: number;
 }
 
 /** A machine's local model as others see it: name, size, and whether it can be loaded there now. */
@@ -134,10 +137,11 @@ export interface RemoteMachine {
   localModel?: SharedLocalModel;
   keys?: KeyFingerprints;
   projects?: { root: string; folders: string[]; remove?: 1; removed?: string[]; copies?: string[] };
+  controls?: number;
 }
 
 /** What this machine can do for the others beyond its version: hold messages, and its ACP agents (names only). */
-const capabilityFields = async () => ({ queue: QUEUE, sessionIndex: SESSION_INDEX, semantic: await import("./lightMode").then((l) => (l.lightMode() ? 0 : import("./semanticIndex").then((m) => m.semanticStatus().passages))).catch(() => 0), light: await import("./lightMode").then((l) => l.lightMode() || undefined).catch(() => undefined), voice: await import("./voice").then((v) => v.voiceCapability()).then((c) => (c.ok ? (1 as const) : undefined)).catch(() => undefined), acpAgents: await acpAgentInfos().catch(() => [] as AcpAgentInfo[]), hermesBots: (() => { try { return hermesBots(); } catch { return [] as HermesBot[]; } })(), localModel: await sharedLocalModel().catch(() => undefined), keys: await import("./keyHome").then((m) => m.keyFingerprints()).catch(() => undefined), projects: await import("./projectFolders").then((m) => m.sharedProjects()).catch(() => undefined), permBypass: await import("./permissionBypass").then((m) => m.readBypass()).then((b) => b.level).catch(() => undefined) });
+const capabilityFields = async () => ({ queue: QUEUE, controls: CONTROLS, sessionIndex: SESSION_INDEX, semantic: await import("./lightMode").then((l) => (l.lightMode() ? 0 : import("./semanticIndex").then((m) => m.semanticStatus().passages))).catch(() => 0), light: await import("./lightMode").then((l) => l.lightMode() || undefined).catch(() => undefined), voice: await import("./voice").then((v) => v.voiceCapability()).then((c) => (c.ok ? (1 as const) : undefined)).catch(() => undefined), acpAgents: await acpAgentInfos().catch(() => [] as AcpAgentInfo[]), hermesBots: (() => { try { return hermesBots(); } catch { return [] as HermesBot[]; } })(), localModel: await sharedLocalModel().catch(() => undefined), keys: await import("./keyHome").then((m) => m.keyFingerprints()).catch(() => undefined), projects: await import("./projectFolders").then((m) => m.sharedProjects()).catch(() => undefined), permBypass: await import("./permissionBypass").then((m) => m.readBypass()).then((b) => b.level).catch(() => undefined) });
 
 /** The local model this machine runs for other machines' "local" jobs: its preferred one, if running. */
 async function sharedLocalModel(): Promise<SharedLocalModel | undefined> {
@@ -480,6 +484,7 @@ export async function mergeRemoteSessions(local: SessionSummary[]): Promise<Merg
       selfUpdate: typeof f.selfUpdate === "number" ? f.selfUpdate : undefined,
       updatesAllowed: typeof f.updatesAllowed === "boolean" ? f.updatesAllowed : undefined,
       queue: typeof f.queue === "number" ? f.queue : undefined,
+      controls: typeof f.controls === "number" ? f.controls : undefined,
       acpAgents: Array.isArray(f.acpAgents)
         ? f.acpAgents.filter((a) => a && typeof a.id === "string" && ACP_AGENT_RE.test(a.id) && typeof a.label === "string").map((a) => ({ id: a.id, label: a.label.slice(0, 40) })).slice(0, 20)
         : undefined,

@@ -10,6 +10,7 @@ import { vaultAvailable, vaultInfo } from "./vault";
 import { cleanEnv } from "./runners";
 import { listMcpServers } from "./mcp";
 import { skillHash } from "./skillCopy";
+import { CONTROL_BOT_RE, parseChange } from "./controlRules";
 
 /**
  * Fleet → Setup: what each machine's AI tools are set up with, side by side.
@@ -154,6 +155,16 @@ function run(cmd: string, args: string[], timeoutMs: number): Promise<{ code: nu
 function claudeBin(): string {
   const native = path.join(HOME, ".local", "bin", process.platform === "win32" ? "claude.exe" : "claude");
   return fs.existsSync(native) ? native : "claude";
+}
+
+/** Does this machine's Claude Code know `--effort`? Asked of the CLI itself (an older one would refuse the whole run). */
+let effortKnown: { at: number; ok: boolean } | null = null;
+export async function claudeTakesEffort(): Promise<boolean> {
+  if (effortKnown && Date.now() - effortKnown.at < 60 * 60_000) return effortKnown.ok;
+  const r = await run(claudeBin(), ["--help"], 30_000);
+  if (r.code !== 0) return false; // asked again next time
+  effortKnown = { at: Date.now(), ok: /--effort\b/.test(r.out) };
+  return effortKnown.ok;
 }
 
 const CLIS: { name: string; cmd: string; args: string[]; pattern?: RegExp }[] = [
@@ -357,13 +368,35 @@ export async function allSetups(): Promise<MachineSetup[]> {
   return out;
 }
 
+/** Each machine's CLI versions, by computer name: this one's now, the others' from their shared files (rule 204). */
+export async function sharedClis(): Promise<Map<string, MachineSetup["clis"]>> {
+  const out = new Map<string, MachineSetup["clis"]>();
+  for (const n of await fsp.readdir(dir()).catch(() => [] as string[])) {
+    const s = n.endsWith(".json") ? readJson<MachineSetup>(path.join(dir(), n)) : null;
+    if (s?.host && Array.isArray(s.clis)) out.set(s.host.toLowerCase(), s.clis);
+  }
+  out.set(os.hostname().toLowerCase(), await cliVersions());
+  return out;
+}
+
 // ─── changes (this machine only; another machine's request arrives as a job, lib/sessionActions.ts) ───
 
 /** "skill-install" carries a packed skill with it (lib/skillCopy.ts); the others name what to switch. */
-export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update" | "hermes-bot-new" | "hermes-bot-model" | "winsec-allow" | "winsec-sac-off" | "project-new" | "project-remove" | "project-restore" | "project-purge" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "gentle-on" | "voice-setup" | "llamacpp-install" | "llamacpp-model" | "llamacpp-on" | "llamacpp-off" | "llamacpp-test" | "llamacpp-hermes" | "pi-install" | "hermes-glm";
-export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update", "hermes-bot-new", "hermes-bot-model", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "model-warm", "light-on", "light-off", "gentle-on", "voice-setup", "llamacpp-install", "llamacpp-model", "llamacpp-on", "llamacpp-off", "llamacpp-test", "llamacpp-hermes", "pi-install", "hermes-glm"];
+export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update" | "hermes-bot-new" | "hermes-bot-model" | "winsec-allow" | "winsec-sac-off" | "project-new" | "project-remove" | "project-restore" | "project-purge" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "gentle-on" | "voice-setup" | "llamacpp-install" | "llamacpp-model" | "llamacpp-on" | "llamacpp-off" | "llamacpp-test" | "llamacpp-hermes" | "pi-install" | "hermes-glm" | "hermes-set" | "hermes-restart" | "hermes-door" | "cli-update";
+export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update", "hermes-bot-new", "hermes-bot-model", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "model-warm", "light-on", "light-off", "gentle-on", "voice-setup", "llamacpp-install", "llamacpp-model", "llamacpp-on", "llamacpp-off", "llamacpp-test", "llamacpp-hermes", "pi-install", "hermes-glm", "hermes-set", "hermes-restart", "hermes-door", "cli-update"];
 /** Setup changes that can take minutes (they wait for a CLI, or for someone to answer Windows' prompt there). */
-export const SLOW_SETUP_ACTIONS: SetupAction[] = ["hermes-update", "hermes-bot-new", "hermes-bot-model", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "voice-setup", "llamacpp-install", "llamacpp-model", "llamacpp-on", "llamacpp-test", "llamacpp-hermes", "pi-install", "hermes-glm"];
+export const SLOW_SETUP_ACTIONS: SetupAction[] = ["hermes-update", "hermes-bot-new", "hermes-bot-model", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "voice-setup", "llamacpp-install", "llamacpp-model", "llamacpp-on", "llamacpp-test", "llamacpp-hermes", "pi-install", "hermes-glm", "hermes-set", "hermes-restart", "hermes-door", "cli-update"];
+/** Rule 204: the changes made from Settings → Models & settings; a machine without `controls` in its summary doesn't know them (rule 25). */
+export const CONTROL_ACTIONS: SetupAction[] = ["hermes-set", "hermes-restart", "hermes-door", "cli-update"];
+/** What a setup request names, checked where it is asked for, where it arrives and where it is done. */
+export function setupTargetOk(action: SetupAction, target: unknown): target is string {
+  if (typeof target !== "string") return false;
+  if (action === "hermes-set") return parseChange(target) !== null;
+  if (action === "hermes-restart") return target === "hermes";
+  if (action === "hermes-door") return CONTROL_BOT_RE.test(target);
+  if (action === "cli-update") return target === "claude" || target === "codex";
+  return SETUP_NAME_RE.test(target);
+}
 /** The project actions: done by their job in lib/sessionActions.ts with lib/projectFolders.ts, never by applySetupAction. */
 export const PROJECT_ACTIONS: SetupAction[] = ["project-new", "project-remove", "project-restore", "project-purge"];
 
@@ -372,11 +405,41 @@ export const PANEL_MARKET = "daedalus-local";
 export const PANEL_ID = `daedalus@${PANEL_MARKET}`;
 
 /**
+ * Setup action "cli-update" (rule 204): Claude Code or Codex updated by its own `update` command (which uses the package
+ * manager when that is how it was installed). Not while a session Daedalus started runs in that tool here: its files
+ * would change under it. Sessions in the owner's own windows keep the version they started with.
+ */
+async function updateCli(tool: "claude" | "codex", label: string): Promise<string> {
+  const name = tool === "claude" ? "Claude Code" : "Codex";
+  const bin = tool === "claude" ? claudeBin() : "codex";
+  const version = async () => (await run(bin, ["--version"], 30_000)).out.match(/\d+\.\d+\.\d+(?:[-.\w]*)?/)?.[0];
+  const before = await version();
+  if (!before) throw new Error(`${name} isn't installed on ${label} (or doesn't answer).`);
+  const { listJobs } = await import("./sessionActions");
+  const busy = (await listJobs()).filter((j) => j.tool === tool && j.status === "running" && ["new", "reply"].includes(j.mode) && j.host === os.hostname());
+  if (busy.length) throw new Error(`${label} is running ${busy.length === 1 ? "a session" : `${busy.length} sessions`} with ${name} right now. Try again when ${busy.length === 1 ? "it has" : "they have"} finished.`);
+  const r = await run(bin, ["update"], 10 * 60_000);
+  const after = await version();
+  void cliVersions(true).then(() => publishSetup(true)).catch(() => {});
+  const words = r.out.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(-3).join(" · ").slice(0, 400);
+  if (!after) throw new Error(`${name} on ${label} doesn't answer after the update: ${words}`);
+  if (after !== before) return `Updated ${name} on ${label} from ${before} to ${after}. New sessions use it.`;
+  if (r.code !== 0) throw new Error(`${name} on ${label} is still ${before}: ${words || `its update stopped with code ${r.code}`}`);
+  return `${name} on ${label} is up to date (${after}).`;
+}
+
+/**
  * Apply one change here. The target is checked against this machine's own setup, never taken on
  * trust from a request. Returns a sentence for the job's reply.
  */
 export async function applySetupAction(action: SetupAction, target: string): Promise<string> {
-  if (!SETUP_ACTIONS.includes(action) || !SETUP_NAME_RE.test(target)) throw new Error("bad setup change");
+  if (!SETUP_ACTIONS.includes(action) || !setupTargetOk(action, target)) throw new Error("bad setup change");
+  if (CONTROL_ACTIONS.includes(action)) {
+    const label = (await readConfig().catch(() => null))?.label || os.hostname();
+    if (action === "cli-update") return updateCli(target as "claude" | "codex", label);
+    const h = await import("./hermesControls");
+    return action === "hermes-set" ? h.applyHermesChange(target, label) : action === "hermes-door" ? h.connectDoor(target, label) : h.restartHermes(label);
+  }
   if (action === "skill-install") throw new Error("A skill copy needs the skill itself (lib/skillCopy.ts).");
   if (PROJECT_ACTIONS.includes(action)) throw new Error("A project is made, removed or put back by its job (lib/projectFolders.ts).");
   if (action === "winsec-allow" || action === "winsec-sac-off") {

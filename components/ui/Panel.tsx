@@ -1,7 +1,36 @@
 "use client";
 
 import { motion } from "framer-motion";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { panelId } from "@/lib/settingsIndex";
+
+/** Opened by a link to this panel (/fleet#versions): scroll to it, again while the panels above still load. */
+function useScrollTo(id: string | undefined) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!id) return;
+    let timers: ReturnType<typeof setTimeout>[] = [];
+    const stop = () => {
+      timers.forEach(clearTimeout);
+      timers = [];
+    };
+    const go = () => {
+      if (window.location.hash !== `#${id}`) return;
+      stop();
+      timers = [60, 700, 1800, 3500].map((ms) => setTimeout(() => ref.current?.scrollIntoView({ block: "start" }), ms));
+    };
+    go();
+    const events = ["wheel", "touchstart", "keydown", "mousedown"] as const; // the person takes over
+    events.forEach((e) => window.addEventListener(e, stop, { passive: true }));
+    window.addEventListener("hashchange", go);
+    return () => {
+      stop();
+      events.forEach((e) => window.removeEventListener(e, stop));
+      window.removeEventListener("hashchange", go);
+    };
+  }, [id]);
+  return ref;
+}
 
 export default function Panel({
   title,
@@ -16,12 +45,16 @@ export default function Panel({
   className?: string;
   delay?: number;
 }) {
+  const id = title ? panelId(title) || undefined : undefined;
+  const ref = useScrollTo(id);
   return (
     <motion.section
+      ref={ref}
+      id={id}
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, delay, ease: [0.22, 1, 0.36, 1] }}
-      className={`panel glow-panel relative overflow-hidden ${className}`}
+      className={`panel glow-panel relative scroll-mt-20 overflow-hidden ${className}`}
     >
       {(title || right) && (
         <header className="flex items-center justify-between gap-3 border-b border-line px-5 py-3">

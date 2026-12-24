@@ -1,3 +1,4 @@
+import { claudeName, modelFor } from "./aiModels";
 import fs from "fs";
 import path from "path";
 import type { ReportData, ReportInsights } from "./reports";
@@ -51,12 +52,12 @@ export async function generateInsights(r: ReportData): Promise<ReportInsights> {
     reportText(r),
     "REPORT>>>",
   ].join("\n");
-  const res = await claudeNoTools(prompt, "sonnet");
+  const res = await claudeNoTools(prompt, modelFor("insights"));
   if (res.error && !res.text) throw new Error(res.error.slice(0, 300));
   const j = extractJson<{ headline?: unknown; insights?: unknown; watch?: unknown; next?: unknown }>(res.text);
   const list = (v: unknown, n: number) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.trim()).map((x) => String(x).trim().slice(0, 400)).slice(0, n) : []);
   if (!j || typeof j.headline !== "string") throw new Error("The insights reply couldn't be read; try again.");
-  const out: ReportInsights = { headline: j.headline.slice(0, 300), insights: list(j.insights, 8), watch: list(j.watch, 4), next: list(j.next, 5), at: Date.now(), model: "Claude Sonnet" };
+  const out: ReportInsights = { headline: j.headline.slice(0, 300), insights: list(j.insights, 8), watch: list(j.watch, 4), next: list(j.next, 5), at: Date.now(), model: claudeName(modelFor("insights")) };
   const all = readAll();
   all[keyOf(r.id, r.days)] = out;
   fs.mkdirSync(path.dirname(FILE), { recursive: true });

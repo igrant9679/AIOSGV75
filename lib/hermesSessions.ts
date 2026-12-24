@@ -1,6 +1,9 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { cliAvailable } from "./cliAvailable";
+import { modelChosen } from "./controlRules";
+import { exeExists } from "./exeExists";
 import { hermesSwitchedOff } from "./hermesBin";
 
 /**
@@ -158,10 +161,26 @@ function contentText(v: unknown): string {
 
 let memo: { at: number; rows: HermesSessionRow[] } | null = null;
 
-/** True when this machine has a Hermes session store at all. */
+/** A provider and a model are chosen in this machine's own Hermes (`hermes model` was run). Reads config.yaml only. */
+export function hermesHasModel(): boolean {
+  try {
+    return modelChosen(fs.readFileSync(path.join(hermesHome(), "config.yaml"), "utf8"));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * True when this machine can run Hermes. Its session store appears only with the first conversation, so a Hermes that
+ * was installed and signed in but never talked to counted as "isn't set up there" (WIN-AI1, WIN-AI2 and SabineDell,
+ * 2026-12-23): a program and a chosen model are enough too.
+ */
 export function hermesInstalled(): boolean {
   if (hermesSwitchedOff()) return false; // rule 177
-  return fs.existsSync(path.join(hermesHome(), "state.db"));
+  if (fs.existsSync(path.join(hermesHome(), "state.db"))) return true;
+  if (!hermesHasModel()) return false;
+  const bin = (process.env.HERMES_BIN ?? "").trim();
+  return bin && /[\\/]/.test(bin) ? exeExists(bin) : cliAvailable(bin || "hermes");
 }
 
 /**

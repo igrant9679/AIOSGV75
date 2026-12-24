@@ -1,3 +1,4 @@
+import { modelFor } from "./aiModels";
 import fsp from "fs/promises";
 import path from "path";
 import { runClaudeText } from "./runners";
@@ -146,7 +147,7 @@ export function aiNameSessions(all: SessionSummary[]): Promise<AiNamingResult> {
     const cands = all.filter(needsNaming).slice(0, 150);
     if (cands.length === 0) return { named: 0, considered: 0 };
     const known = [...new Set(all.filter((s) => s.projectSource !== "unsorted").map((s) => s.project))].filter((p) => p !== UNSORTED).slice(0, 60);
-    const res = await runClaudeText(buildPrompt(cands, known), ["--model", "haiku", "--no-session-persistence"]);
+    const res = await runClaudeText(buildPrompt(cands, known), ["--model", modelFor("session-names"), "--no-session-persistence"]);
     const valid = new Set(cands.map((c) => c.key));
     const picks = res.error ? [] : parseReply(res.text).filter((p) => valid.has(p.key));
     const byKey = new Map(cands.map((c) => [c.key, c]));

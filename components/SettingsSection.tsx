@@ -19,6 +19,7 @@ import Avatar from "./Avatar";
 import StatusOrb from "./ui/StatusOrb";
 import { IconCheck, IconPencil, IconPlus, IconTrash } from "./icons";
 import { useMission } from "./store";
+import ModelsSettings from "./settings/ModelsSettings";
 
 const ACCENT_CHOICES: Accent[] = ["cyan", "magenta", "amber", "lime", "violet", "rose"];
 
@@ -257,6 +258,8 @@ export default function SettingsSection() {
           {err}
         </div>
       )}
+
+      <ModelsSettings />
 
       <FrontNote>Network settings, phone access, adding a model with a key and MCP servers are set on one of your machines, not here: they take keys and passwords, which never pass through the web front.</FrontNote>
       <div className="machine-only flex flex-col gap-[inherit]">

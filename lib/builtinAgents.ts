@@ -223,7 +223,7 @@ export async function askAgent(id: string, question: string): Promise<string> {
       `The owner asks: ${q}`,
     ].join("\n");
     const { claudeNoTools } = await import("./githubReport");
-    const r = await claudeNoTools(prompt, "sonnet");
+    const r = await claudeNoTools(prompt, (await import("./aiModels")).modelFor("agents"));
     if (!r.text.trim()) throw new Error(r.error || "No answer came back.");
     return r.text.trim().slice(0, 6000);
   }

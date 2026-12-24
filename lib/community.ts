@@ -1,3 +1,4 @@
+import { modelFor } from "./aiModels";
 import fsp from "fs/promises";
 import path from "path";
 import {
@@ -143,7 +144,7 @@ async function triageSome(): Promise<number> {
   const { claudeNoTools } = await import("./githubReport");
   let n = 0;
   for (const item of todo.slice(0, TRIAGE_PER_TICK)) {
-    const r = await claudeNoTools(triagePrompt(item.kind === "queue" ? { kind: "queue", t: item.t } : { kind: "forum", p: item.p }), "sonnet").catch((e: Error) => ({ text: "", error: e.message }));
+    const r = await claudeNoTools(triagePrompt(item.kind === "queue" ? { kind: "queue", t: item.t } : { kind: "forum", p: item.p }), modelFor("community")).catch((e: Error) => ({ text: "", error: e.message }));
     if (/limit|quota/i.test(r.error ?? "")) break; // the plan is at its limit: try again later, not mark them failed
     const tri = r.text ? parseTriage(r.text) : { summary: "", kind: "other" as const, severity: "low" as const, clarify: [], reply: "", next: "", at: Date.now(), error: r.error || "No answer." };
     await change((st) => void (st.triage[item.key] = tri));

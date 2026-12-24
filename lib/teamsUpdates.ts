@@ -1,3 +1,4 @@
+import { modelFor } from "./aiModels";
 import crypto from "crypto";
 import fs from "fs";
 import fsp from "fs/promises";
@@ -285,7 +286,7 @@ async function draftQuestion(run: TuRun, st: TuStream): Promise<TuRun | null> {
   const { redactSecrets } = await import("./sessionDigest");
   let problems: string[] | undefined;
   for (let attempt = 0; attempt < 2; attempt++) {
-    const r = await claudeNoTools(questionPrompt({ app: st.app, forums: st.forums ?? [], gist: run.gist ?? "", help, avoid: st.avoid }, problems), "sonnet");
+    const r = await claudeNoTools(questionPrompt({ app: st.app, forums: st.forums ?? [], gist: run.gist ?? "", help, avoid: st.avoid }, problems), modelFor("updates"));
     if (r.error) return patchRun(run.id, { state: "failed", error: `The writer failed: ${r.error.slice(0, 300)}`, finishedAt: Date.now() });
     const q = parseQuestion(extractJson(r.text));
     if (!q) return patchRun(run.id, { state: "failed", error: "The writer's answer wasn't a question post. Try again, or say more in the gist.", finishedAt: Date.now() });
@@ -329,7 +330,7 @@ async function draftRun(streamId: string, by: TuRun["by"], slot?: number, gist?:
     const { redactSecrets } = await import("./sessionDigest");
     let problems: string[] | undefined;
     for (let attempt = 0; attempt < 2; attempt++) {
-      const r = await claudeNoTools(draftPrompt(facts, problems), "sonnet");
+      const r = await claudeNoTools(draftPrompt(facts, problems), modelFor("updates"));
       if (r.error) return await patchRun(run.id, { state: "failed", commits, docs, error: `The writer failed: ${r.error.slice(0, 300)}`, finishedAt: Date.now() });
       const p = parseDraft(extractJson(r.text), facts.commits.map((c) => c.sha), docs);
       if (p.nothing) return await patchRun(run.id, { state: "nothing", commits, docs, why: p.nothing, dropped: p.dropped.length ? p.dropped : undefined, finishedAt: Date.now() });
@@ -597,7 +598,7 @@ async function summarizeAnswers(id: string): Promise<void> {
   const { claudeNoTools } = await import("./githubReport");
   const { redactSecrets } = await import("./sessionDigest");
   const t = topicParts(run.text);
-  const r = await claudeNoTools(answersPrompt({ title: t.title, text: t.body }, rep.list), "sonnet");
+  const r = await claudeNoTools(answersPrompt({ title: t.title, text: t.body }, rep.list), modelFor("updates"));
   await patchRun(id, { answersAsked: undefined, answers: { at: Date.now(), count: rep.list.length, text: r.error ? `Couldn't sum them up: ${r.error.slice(0, 200)}` : redactSecrets(r.text.trim()).slice(0, 4000) }, seenReplies: rep.list.length });
 }
 

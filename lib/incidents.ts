@@ -1,3 +1,4 @@
+import { modelFor } from "./aiModels";
 import crypto from "crypto";
 import fsp from "fs/promises";
 import path from "path";
@@ -393,7 +394,7 @@ async function draftNote(id: string): Promise<void> {
   const app = s.apps.find((a) => a.id === inc?.app);
   if (!inc || !app) throw fail("No such incident.", 404);
   const { claudeNoTools, extractJson } = await import("./githubReport");
-  const r = await claudeNoTools(notePrompt(inc, app, s.settings.signature), "sonnet");
+  const r = await claudeNoTools(notePrompt(inc, app, s.settings.signature), modelFor("incidents"));
   const note = cleanNote(extractJson(r.text));
   if (!note) throw fail(`The note couldn't be written${r.error ? `: ${r.error}` : ""}.`, 502);
   await change((x) => {

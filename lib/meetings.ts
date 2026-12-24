@@ -1,3 +1,4 @@
+import { modelFor } from "./aiModels";
 import crypto from "crypto";
 import fsp from "fs/promises";
 import path from "path";
@@ -284,7 +285,7 @@ async function makeBrief(e: CalEvent, mine: string[]): Promise<void> {
   const others = othersIn(e, mine);
   const { ctx, client, sources } = await gather(e, others);
   const { claudeNoTools } = await import("./githubReport");
-  const r = await claudeNoTools(briefPrompt(e, others, ctx, client), "sonnet");
+  const r = await claudeNoTools(briefPrompt(e, others, ctx, client), modelFor("meetings"));
   const text = r.text.trim().slice(0, 6000);
   const b: Brief = { key: e.key, title: e.title, start: e.start, end: e.end, others, client, text: text || undefined, error: text ? undefined : r.error || "No answer came back.", at: Date.now(), sources };
   await update((s) => {
@@ -300,7 +301,7 @@ async function makeBrief(e: CalEvent, mine: string[]): Promise<void> {
 async function makeFollowUp(b: Brief): Promise<void> {
   const { claudeNoTools, extractJson } = await import("./githubReport");
   const e: CalEvent = { key: b.key, uid: b.key, title: b.title, start: b.start, end: b.end, allDay: false, attendees: b.others, source: "" };
-  const r = await claudeNoTools(followUpPrompt(e, b.others, b.text ?? "", b.notes ?? ""), "sonnet");
+  const r = await claudeNoTools(followUpPrompt(e, b.others, b.text ?? "", b.notes ?? ""), modelFor("meetings"));
   const d = parseDraft(extractJson(r.text));
   const to = b.others.map((p) => p.email).filter(Boolean).join(", ");
   await update((s) => {

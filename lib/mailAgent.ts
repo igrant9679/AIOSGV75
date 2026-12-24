@@ -1,3 +1,4 @@
+import { modelFor } from "./aiModels";
 import crypto from "crypto";
 import fsp from "fs/promises";
 import os from "os";
@@ -589,7 +590,7 @@ export async function runMail(o: { force?: boolean; backlogDays?: number; ledger
         for (let i = 0; i < fresh.length; i += 20) {
           const batch = fresh.slice(i, i + 20);
           const items: MailInput[] = batch.map((m) => ({ ref: m.ref, from: m.from, to: m.to, subject: m.subject, date: m.date, snippet: m.snippet, hasUnsub: !!m.unsub }));
-          const r = await claudeNoTools(classifyPrompt(items, s.folders), "haiku");
+          const r = await claudeNoTools(classifyPrompt(items, s.folders), modelFor("email"));
           if (r.error && !r.text) throw new Error(`classifying: ${r.error}`);
           const verdicts = parseVerdicts(extractJson(r.text), batch.map((m) => m.ref), s.folders);
           for (const v of verdicts) {

@@ -1,0 +1,138 @@
+import os from "os";
+import { CONTROL_BOT_RE, OWN_USES, changeTarget, CLAUDE_CHOICES, cleanAiSettings, codexModels, hermesSetting, isClaudeModel, ownUse, parseChange, CLAUDE_EFFORTS, CODEX_EFFORTS, CODEX_MODEL_RE } from "./controlRules";
+import { claudeName, modelFor, readAiSettings, saveAiSettings } from "./aiModels";
+import { cleanBots, hermesBots, type HermesBot } from "./hermesBots";
+import { cleanModelChoices, type ProviderChoice } from "./hermesGatewayRules";
+import { CONTROL_ACTIONS, sharedClis, type SetupAction } from "./machineSetup";
+import { readConfig } from "./cluster";
+import { peerFetch } from "./peer";
+
+/**
+ * What GET/POST /api/controls does (rule 204): the settings an owner used to need a command line for, for every machine
+ * of this network. Hermes's are changed on each machine by its own CLI, as setup jobs (they travel, need edit access
+ * there, and are logged); Daedalus's own are one vault file.
+ */
+export interface ControlMachine {
+  host: string;
+  label: string;
+  self: boolean;
+  online: boolean;
+  /** changes from here are possible: it is this machine, or it allows edits and is new enough */
+  can: boolean;
+  why?: string;
+  bots: Pick<HermesBot, "name" | "title" | "model" | "provider" | "door" | "set">[];
+  clis: { hermes?: string; claude?: string; codex?: string };
+}
+
+const slim = (b: HermesBot) => ({ name: b.name, ...(b.title ? { title: b.title } : {}), ...(b.model ? { model: b.model } : {}), ...(b.provider ? { provider: b.provider } : {}), ...(b.door ? { door: true } : {}), ...(b.set ? { set: b.set } : {}) });
+const sorted = (l: HermesBot[]) => l.map(slim).sort((a, b) => Number(b.name === "default") - Number(a.name === "default") || a.name.localeCompare(b.name));
+
+export async function controlMachines(): Promise<ControlMachine[]> {
+  const { mergeRemoteSessions } = await import("./sessionShare");
+  const [cfg, remote, clis] = await Promise.all([readConfig().catch(() => null), mergeRemoteSessions([]).then((r) => r.remote).catch(() => []), sharedClis().catch(() => new Map<string, { name: string; version?: string }[]>())]);
+  const ver = (host: string) => {
+    const l = clis.get(host.toLowerCase()) ?? [];
+    const v = (n: string) => l.find((c) => c.name === n)?.version;
+    return { hermes: v("Hermes"), claude: v("Claude Code"), codex: v("Codex") };
+  };
+  return [
+    { host: os.hostname(), label: cfg?.label || os.hostname(), self: true, online: true, can: true, bots: sorted(hermesBots()), clis: ver(os.hostname()) },
+    ...remote
+      .map((m): ControlMachine => {
+        const why = m.stale ? "It is off or can't be heard." : !m.controls ? "It runs an older version: update it in Fleet → Versions." : m.acceptsReplies !== "edit" ? "It doesn't let other machines change its setup (Fleet → Sharing there)." : undefined;
+        return { host: m.host, label: m.label, self: false, online: !m.stale, can: !why, ...(why ? { why } : {}), bots: sorted(cleanBots(m.hermesBots) ?? []), clis: ver(m.host) };
+      })
+      .sort((a, b) => a.label.localeCompare(b.label)),
+  ];
+}
+
+async function codexList() {
+  try {
+    const fs = await import("fs");
+    const path = await import("path");
+    return codexModels(JSON.parse(fs.readFileSync(path.join(process.env.CODEX_HOME || path.join(os.homedir(), ".codex"), "models_cache.json"), "utf8")));
+  } catch {
+    return [];
+  }
+}
+
+export async function controlsView() {
+  const { listJobs } = await import("./sessionActions");
+  const { frontDoor } = await import("./frontDoor");
+  const { readNotesSettings } = await import("./sessionIndex");
+  const [machines, jobs, door, codex] = await Promise.all([controlMachines(), listJobs(), frontDoor().catch(() => null), codexList()]);
+  const ai = readAiSettings();
+  return {
+    machines,
+    door: door ? { ready: door.ready, host: door.host, bot: door.bot, name: door.name, label: door.label } : null,
+    own: OWN_USES.map((u) => ({ ...u, model: u.id === "session-notes" ? readNotesSettings().model : modelFor(u.id) })),
+    claude: ai.claude,
+    codex: ai.codex,
+    choices: { claude: CLAUDE_CHOICES, claudeEfforts: CLAUDE_EFFORTS, codex, codexEfforts: CODEX_EFFORTS },
+    jobs: jobs
+      .filter((j) => j.mode === "setup" && !j.requestedBy && CONTROL_ACTIONS.includes(j.setupAction as SetupAction))
+      .slice(0, 15)
+      .map((j) => ({ id: j.id, host: j.host, hostLabel: j.hostLabel, action: j.setupAction, target: j.setupTarget, title: j.title, status: j.status, reply: j.reply, error: j.error, at: j.createdAt, finishedAt: j.finishedAt })),
+  };
+}
+
+/** The models one Bot can use where it runs: asked of that machine's own Hermes (providers it is signed in to). */
+export async function controlModels(host: string | null, bot: string, local: boolean, fresh: boolean): Promise<ProviderChoice[]> {
+  if (!CONTROL_BOT_RE.test(bot)) throw new Error("bad Bot name");
+  if (!host || local || host.toLowerCase() === os.hostname().toLowerCase()) return (await import("./hermesGateway")).modelChoices(bot, fresh);
+  const r = (await peerFetch(host, `/peer/talos-get?path=${encodeURIComponent(`/api/controls?models=1&local=1&bot=${bot}${fresh ? "&fresh=1" : ""}`)}`, { timeoutMs: 75_000, force: true })) as { providers?: unknown; error?: string };
+  if (r?.error) throw new Error(r.error);
+  // names and prices only, whatever arrives (its own list has no "authenticated" flag left: it was filtered there)
+  return cleanModelChoices({ providers: (Array.isArray(r?.providers) ? r.providers : []).map((p: Record<string, unknown>) => ({ ...p, authenticated: true, is_current: p?.current === true, models: Array.isArray(p?.models) ? p.models : [], pricing: Object.fromEntries((Array.isArray(p?.models) ? (p.models as Record<string, unknown>[]) : []).map((m) => [String(m?.id ?? ""), { input: m?.in, output: m?.out, free: m?.free }])) })) });
+}
+
+export interface ControlsPost {
+  action?: string;
+  host?: string;
+  bot?: string;
+  key?: string;
+  value?: unknown;
+  tool?: string;
+  use?: string;
+  model?: string | null;
+  effort?: string | null;
+}
+const bad = (m: string) => Object.assign(new Error(m), { status: 400 });
+
+export async function controlsPost(b: ControlsPost, by: string): Promise<{ say?: string; job?: { id: string; status: string } }> {
+  if (b.action === "own-model") {
+    const u = ownUse(b.use);
+    if (!u || !isClaudeModel(b.model)) throw bad("Pick one of Daedalus's jobs and a model.");
+    const model = b.model;
+    if (u.id === "session-notes") await (await import("./sessionIndex")).saveNotesSettings({ model });
+    else await saveAiSettings((s) => ({ ...s, own: { ...s.own, [u.id]: model } }), by);
+    return { say: `${u.label} now uses ${claudeName(model)}, on every machine of this network.` };
+  }
+  if (b.action === "sessions") {
+    const tool = b.tool === "claude" || b.tool === "codex" ? b.tool : null;
+    if (!tool) throw bad("Pick Claude Code or Codex.");
+    const model = b.model || undefined;
+    const effort = b.effort || undefined;
+    if (model && (tool === "claude" ? !isClaudeModel(model) : !CODEX_MODEL_RE.test(model))) throw bad("That isn't a model it offers.");
+    if (effort && !(tool === "claude" ? CLAUDE_EFFORTS : CODEX_EFFORTS).includes(effort)) throw bad("That isn't a thinking effort it knows.");
+    await saveAiSettings((s) => cleanAiSettings({ ...s, [tool]: { model, effort } }), by);
+    return { say: `${tool === "claude" ? "Claude Code" : "Codex"} sessions started from Daedalus now use ${model ?? "its own default model"}${effort ? `, ${effort} effort` : ""}, unless you pick another when you start one.` };
+  }
+  const setup: { setupAction: SetupAction; setupTarget: string } | null =
+    b.action === "hermes" && typeof b.bot === "string" && hermesSetting(b.key) && ["string", "boolean", "number"].includes(typeof b.value)
+      ? { setupAction: "hermes-set", setupTarget: changeTarget(b.bot, b.key!, String(b.value)) }
+      : b.action === "hermes-restart"
+        ? { setupAction: "hermes-restart", setupTarget: "hermes" }
+        : b.action === "hermes-door" && typeof b.bot === "string"
+          ? { setupAction: "hermes-door", setupTarget: b.bot }
+          : b.action === "cli-update" && (b.tool === "claude" || b.tool === "codex")
+            ? { setupAction: "cli-update", setupTarget: b.tool }
+            : null;
+  if (!setup) throw bad("That isn't a setting Daedalus changes.");
+  if (setup.setupAction === "hermes-set" && !parseChange(setup.setupTarget)) throw bad(`${hermesSetting(b.key)?.label ?? "That setting"} doesn't take that value.`);
+  if (typeof b.host !== "string" || !/^[\w.-]{1,80}$/.test(b.host)) throw bad("Pick a machine.");
+  const { startJob } = await import("./sessionActions");
+  const job = await startJob({ mode: "setup", host: b.host, ...setup });
+  if (job.status === "error") throw bad(job.error ?? "It couldn't be sent.");
+  return { job: { id: job.id, status: job.status }, say: job.reply };
+}

@@ -1,3 +1,4 @@
+import { claudeName } from "./aiModels";
 import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
@@ -371,7 +372,7 @@ async function writeNote(row: IndexRow, machine: string, turns: { role: "user" |
   }
   const words = parseNoteReply(extractJson(res.text), clean);
   if (!words) return { error: "the reply wasn't a usable note" };
-  const note: SessionNote = { at: Date.now(), forUpdatedAt: row.updatedAt, turns: row.userTurns, ...words, files: extra.files.map(clean), commits: extra.commits.map(clean), links: extra.links, model: settings.model === "sonnet" ? "Claude Sonnet" : "Claude Haiku", source, ...(by ? { by } : {}) };
+  const note: SessionNote = { at: Date.now(), forUpdatedAt: row.updatedAt, turns: row.userTurns, ...words, files: extra.files.map(clean), commits: extra.commits.map(clean), links: extra.links, model: claudeName(settings.model), source, ...(by ? { by } : {}) };
   if (secretIn(JSON.stringify(note))) return { error: "the note looked like it held a key or password, so it was not kept" };
   return { note };
 }

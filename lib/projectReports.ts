@@ -1,3 +1,4 @@
+import { modelFor } from "./aiModels";
 import { spawnSync } from "child_process";
 import fs from "fs";
 import fsp from "fs/promises";
@@ -408,7 +409,7 @@ export async function makeReport(project: ProjectInfo, period: Period, by: Repor
     const { claudeNoTools } = await import("./githubReport");
     const { redactSecrets } = await import("./sessionDigest");
     const redact = (t: string): string => redactSecrets(String(t ?? ""));
-    const r = await claudeNoTools(reportPrompt(facts), "sonnet");
+    const r = await claudeNoTools(reportPrompt(facts), modelFor("project-reports"));
     const written = r.error ? null : parseWritten(r.text);
     if (!written) return finish({ state: "failed", error: r.error ? r.error.slice(0, 300) : "The writer's answer wasn't in the expected shape." });
     const { productName } = await import("./netSettings").catch(() => ({ productName: () => "Daedalus" }));

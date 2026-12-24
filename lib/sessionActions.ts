@@ -23,7 +23,9 @@ import { findCheck } from "./projectChecks";
 import { buildInfo, isSchedulerInstance, launchUpdate, readUpdateStatus, scriptAlive, updateBlockers } from "./selfUpdate";
 import { updateAtWork } from "./versionRules";
 import { isPaused } from "./fleetPause";
-import { applySetupAction, publishSetup, SETUP_ACTIONS, SETUP_NAME_RE, SLOW_SETUP_ACTIONS, type SetupAction } from "./machineSetup";
+import { applySetupAction, claudeTakesEffort, publishSetup, CONTROL_ACTIONS, SETUP_ACTIONS, setupTargetOk, SLOW_SETUP_ACTIONS, type SetupAction } from "./machineSetup";
+import { controlTitle } from "./controlRules";
+import { readAiSettings } from "./aiModels";
 import { isCopyPathOf } from "./worktreeRules";
 import { createProject, isProjectFolder, purgeProject, removeProject, restoreProject, samePath, GITHUB_REPO_RE, PROJECT_NAME_RE } from "./projectFolders";
 
@@ -783,9 +785,10 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
       // An MCP server or plugin off / on in Claude Code on that machine (lib/machineSetup.ts). A
       // change to a machine's configuration: from elsewhere it needs "Answers + file edits".
       const host = input.host || me();
-      if (!input.setupAction || !SETUP_ACTIONS.includes(input.setupAction) || !input.setupTarget || !SETUP_NAME_RE.test(input.setupTarget)) throw new Error("Pick what to change.");
+      if (!input.setupAction || !SETUP_ACTIONS.includes(input.setupAction) || !setupTargetOk(input.setupAction, input.setupTarget)) throw new Error("Pick what to change.");
+      if (CONTROL_ACTIONS.includes(input.setupAction) && host !== me() && !remote.find((r) => r.host === host)?.controls) throw Object.assign(new Error(`${labelOf(host)} runs an older version that can't change this. Update it first (Fleet → Versions).`), { status: 400 });
       if (input.setupAction === "skill-install" && input.skillPackage?.name !== input.setupTarget) throw new Error("Pick a skill to copy.");
-      job = { ...base, access: "edit", mode: "setup", tool: "claude", host, hostLabel: labelOf(host), cwd: "", title: `${input.setupAction} ${input.setupTarget}`, setupAction: input.setupAction, setupTarget: input.setupTarget, replace: input.replace === true ? true : undefined };
+      job = { ...base, access: "edit", mode: "setup", tool: "claude", host, hostLabel: labelOf(host), cwd: "", title: controlTitle(input.setupAction, input.setupTarget) ?? `${input.setupAction} ${input.setupTarget}`, setupAction: input.setupAction, setupTarget: input.setupTarget, replace: input.replace === true ? true : undefined };
       if (input.setupAction === "project-new") {
         // a NAME and, for a copy, "owner/repository": the folder is the target's own projects folder (rule 79)
         if (!PROJECT_NAME_RE.test(input.setupTarget)) throw new Error("A project name is letters, digits, dots, dashes and underscores, starting with a letter or digit.");
@@ -1145,7 +1148,7 @@ async function acceptRequestInner(r: SessionJob, via: "lan" | "vault", content?:
         // one for answers can't send it; and the Bot's door is judged from this machine's own Hermes
         if (job.tool !== "hermes") throw new Error("The front door is Hermes: the request must be for Hermes.");
         if (settings.remoteReplies !== "edit") throw Object.assign(new Error(`${myLabel} only allows answers from other machines, so it can't be the front door for them (Fleet → Sharing there).`), { status: 403 });
-        if (!hermesBots().some((b) => b.name === (job.bot ?? "default") && b.door)) throw new Error(`Hermes on ${myLabel} isn't connected to Daedalus (run scripts\\connect-hermes.ps1 there).`);
+        if (!hermesBots().some((b) => b.name === (job.bot ?? "default") && b.door)) throw new Error(`Hermes on ${myLabel} isn't connected to Daedalus (Settings → Models & settings → Connect).`);
         job.door = true;
         if (typeof r.resume === "string" && DOOR_RESUME_RE.test(r.resume)) job.resume = r.resume;
       }
@@ -1167,9 +1170,9 @@ async function acceptRequestInner(r: SessionJob, via: "lan" | "vault", content?:
     case "setup": {
       // job.access is "edit" only when THIS machine allows edits (checked above, with a refusal)
       if (job.access !== "edit") throw Object.assign(new Error(`${myLabel} only allows answers from other machines; changing its setup needs "Answers + file edits".`), { status: 403 });
-      if (!r.setupAction || !SETUP_ACTIONS.includes(r.setupAction) || typeof r.setupTarget !== "string" || !SETUP_NAME_RE.test(r.setupTarget)) throw new Error("bad setup change");
+      if (!r.setupAction || !SETUP_ACTIONS.includes(r.setupAction) || !setupTargetOk(r.setupAction, r.setupTarget)) throw new Error("bad setup change");
       if (r.setupAction === "skill-install" && (!r.skillPackage || r.skillPackage.name !== r.setupTarget)) throw new Error("bad skill copy");
-      Object.assign(job, { setupAction: r.setupAction, setupTarget: r.setupTarget, title: `${r.setupAction} ${r.setupTarget}`, replace: r.replace === true ? true : undefined });
+      Object.assign(job, { setupAction: r.setupAction, setupTarget: r.setupTarget, title: controlTitle(r.setupAction, r.setupTarget) ?? `${r.setupAction} ${r.setupTarget}`, replace: r.replace === true ? true : undefined });
       if (r.setupAction === "project-new") {
         if (!PROJECT_NAME_RE.test(r.setupTarget) || (r.setupRepo !== undefined && (typeof r.setupRepo !== "string" || !GITHUB_REPO_RE.test(r.setupRepo)))) throw new Error("bad project request");
         Object.assign(job, { title: `New project ${r.setupTarget}`, setupRepo: r.setupRepo, project: r.setupTarget });
@@ -1530,6 +1533,23 @@ async function runTool(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Partial
   return runToolInner(files.length ? { ...job, prompt: job.prompt + attachmentNote(files), attachments: files } : { ...job, attachments: undefined }, maxPrompt);
 }
 
+/**
+ * Rule 205: what this network's shared notes hold about a front-door question, put in front of it (withKnowledge).
+ * Words and meaning, else words alone when the meaning search is still starting (its model loads in a second or two);
+ * three seconds at most, because Hermes can search for itself. Never fails the message.
+ */
+async function knowledgeFor(prompt: string): Promise<string> {
+  const { doorQuestion, withKnowledge } = await import("./frontDoorRules");
+  const q = doorQuestion(prompt);
+  if (!q) return prompt;
+  const look = (words: boolean) =>
+    import("./talos").then((m) => m.recallPassages(q, { folders: m.DOOR_FOLDERS, most: 8, chars: 6_000, words })).catch(() => "");
+  const wait = (ms: number) => new Promise<null>((r) => setTimeout(() => r(null), ms));
+  const words = look(true);
+  const passages = (await Promise.race([look(false), wait(2_500)])) ?? (await Promise.race([words, wait(500)])) ?? "";
+  return withKnowledge(prompt, passages);
+}
+
 async function runToolInner(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Partial<SessionJob>> {
   const done = (p: Partial<SessionJob>) => ({ finishedAt: Date.now(), pid: undefined, ...p });
   // A reply to a session that is open with its own window listening goes INTO that window (rule 59): it
@@ -1601,7 +1621,10 @@ async function runToolInner(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Pa
     else if (job.access === "edit") args.push("--permission-mode", job.permit === "auto" && readLimits().commands ? "auto" : "acceptEdits");
     // attached files live outside the project: give their folders, so reading them needs no approval
     for (const d of new Set((job.attachments ?? []).map((p) => path.dirname(p)))) args.push("--add-dir", d);
-    if (job.model) args.push("--model", job.model);
+    // rule 204: what this network's Claude sessions run on when the request names nothing (a run's workers name their own)
+    const own = job.tool === "claude" && !job.isolated ? readAiSettings().claude : {};
+    if (job.model ?? own.model) args.push("--model", (job.model ?? own.model)!);
+    if (own.effort && (await claudeTakesEffort())) args.push("--effort", own.effort);
     // tools this job is not given (a fleet agent's limits): Claude itself refuses them
     if (job.denyTools?.length) args.push("--disallowedTools", job.denyTools.join(","));
     // a project run's worker starts without the owner's MCP servers (see `noMcp` in lib/runners.ts)
@@ -1640,13 +1663,15 @@ async function runToolInner(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Pa
     const bot = botInfo?.name;
     if (job.bot && job.bot !== "default" && !bot) return done({ status: "error", error: `There is no Hermes Bot "${job.bot}" on this machine any more.` });
     const toolsets = hermesToolsets(job.access, job.web, job.isolated, job.door === true);
+    // rule 205: a front-door conversation starts with what this network already knows about the question
+    const prompt = job.door && !job.resume ? await knowledgeFor(job.prompt) : job.prompt;
     if (job.door) {
       // rule 203: a front-door message goes over the open line to Hermes's running gateway (a second or two before it
       // starts answering, not half a minute). Only when nothing was sent does it run the old way below.
       const gw = await import("./hermesGateway");
       try {
         const progress = (text: string, steps: string[]) => void patchJob(job.id, { progress: { text: text.slice(-6000), steps: steps.slice(-40), updatedAt: Date.now() } }).catch(() => {});
-        const a = await gw.askGateway({ jobId: job.id, bot: bot ?? "default", prompt: job.prompt, toolsets: toolsets.split(","), cwd, resume: job.resume && DOOR_RESUME_RE.test(job.resume) ? job.resume : undefined, model: job.model, provider: job.model && botInfo && /^gemini/i.test(job.model) && usesUltra(botInfo) ? ULTRA_PROVIDER : undefined, maxTurns: job.maxTurns, timeoutMs: runTimeoutMs(), onProgress: progress });
+        const a = await gw.askGateway({ jobId: job.id, bot: bot ?? "default", prompt, toolsets: toolsets.split(","), cwd, resume: job.resume && DOOR_RESUME_RE.test(job.resume) ? job.resume : undefined, model: job.model, provider: job.model && botInfo && /^gemini/i.test(job.model) && usesUltra(botInfo) ? ULTRA_PROVIDER : undefined, maxTurns: job.maxTurns, timeoutMs: runTimeoutMs(), onProgress: progress });
         const cur = (await listJobs()).find((x) => x.id === job.id);
         if (cur && !isActive(cur)) return {}; // stopped meanwhile - keep that outcome
         if (a.timedOut) return done({ status: "error", error: stoppedMsg(), reply: a.text });
@@ -1659,7 +1684,7 @@ async function runToolInner(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Pa
         if (cur && !isActive(cur)) return {};
       }
     }
-    const args = [...(bot ? ["-p", bot] : []), "chat", "-q", job.prompt, "-Q", "-t", toolsets];
+    const args = [...(bot ? ["-p", bot] : []), "chat", "-q", prompt, "-Q", "-t", toolsets];
     if (job.model) args.push("-m", job.model);
     // another of a Google AI Ultra Bot's models (a run's picker, rule 161): name the plan's provider with it, so the model isn't looked for elsewhere
     if (job.model && botInfo && /^gemini/i.test(job.model) && usesUltra(botInfo) && botInfo.provider !== ULTRA_PROVIDER) args.push("--provider", ULTRA_PROVIDER);
@@ -1754,7 +1779,10 @@ async function runToolInner(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Pa
   args.push("-", "--skip-git-repo-check", "-o", outFile);
   if (job.access === "edit") args.push("-c", "sandbox_mode=workspace-write");
   for (const p of job.attachments ?? []) if (isPicture(p)) args.push("-i", p);
-  if (job.model) args.push("-m", job.model);
+  // rule 204: the network's own choice when the request names nothing (a run's workers name their own)
+  const own = job.isolated ? {} : readAiSettings().codex;
+  if (job.model ?? own.model) args.push("-m", (job.model ?? own.model)!);
+  if (own.effort) args.push("-c", `model_reasoning_effort=${own.effort}`);
   const r = await runCli("codex", args, cwd, job.prompt, setPid);
   const reply = await fsp.readFile(outFile, "utf8").catch(() => "");
   await fsp.rm(outFile, { force: true }).catch(() => {});

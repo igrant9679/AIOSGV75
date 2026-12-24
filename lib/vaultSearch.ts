@@ -323,12 +323,12 @@ function fuse(lists: { file: string; text: string }[][], k: number): VaultPassag
   return [...by.values()].sort((a, b) => b.score - a.score).slice(0, k);
 }
 
-export async function searchVault(query: string, k = 3, followLinks = true): Promise<VaultPassage[]> {
+export async function searchVault(query: string, k = 3, followLinks = true, byMeaning = true): Promise<VaultPassage[]> {
   await ensureIndex();
   if (!index || index.passages.length === 0) return [];
   const q = tokens(query);
   // by meaning (rule 67): a local or a fleet machine's vector index; empty when there is none
-  const semantic = await import("./semanticIndex").then((m) => m.semanticHits(query, Math.max(40, k * 4))).catch(() => []);
+  const semantic = byMeaning ? await import("./semanticIndex").then((m) => m.semanticHits(query, Math.max(40, k * 4))).catch(() => []) : [];
   if (q.size === 0 && !semantic.length) return [];
   const n = index.passages.length;
 
@@ -351,7 +351,7 @@ export async function searchVault(query: string, k = 3, followLinks = true): Pro
   // no meaning index anywhere yet: when an embeddings endpoint is configured, blend BM25 with
   // semantic similarity over the lexical top candidates
   const { embeddingsConfigured, embedTexts, cosine } = await import("./embeddings");
-  if (embeddingsConfigured() && ranked.length > 1) {
+  if (byMeaning && embeddingsConfigured() && ranked.length > 1) {
     const pool = ranked.slice(0, Math.max(k * 6, 18));
     const vectors = await embedTexts([query, ...pool.map((p) => p.text)]);
     const qv = vectors[0];

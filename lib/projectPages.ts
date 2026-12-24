@@ -1,3 +1,4 @@
+import { modelFor } from "./aiModels";
 import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
@@ -84,7 +85,7 @@ async function updatePage(project: string, rows: PRow[], prev: string | null, me
   const { claudeNoTools } = await import("./githubReport");
   const { redactSecrets } = await import("./sessionDigest");
   const { secretIn } = await import("./vaultBackupRules");
-  const res = await claudeNoTools(pagePrompt(project, prev, fresh), "sonnet");
+  const res = await claudeNoTools(pagePrompt(project, prev, fresh), modelFor("project-pages"));
   const st = readState();
   const count = st.day === today() ? (st.count ?? 0) : 0;
   if (res.error || !res.text) {

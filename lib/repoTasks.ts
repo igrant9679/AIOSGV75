@@ -1,3 +1,4 @@
+import { modelFor } from "./aiModels";
 import { spawnSync } from "child_process";
 import fs from "fs";
 import fsp from "fs/promises";
@@ -619,12 +620,12 @@ export async function smartAssign(): Promise<{ changed: number; asked: number; e
     r = await import("./hermesPicker").then((m) => m.askPicker(picker.bot, prompt, "Work · Smart assign"));
     if (r.error) {
       // the picker Bot couldn't answer (signed out, its allowance used up, not on this machine): Claude picks instead, and says so
-      const fallback = await claudeNoTools(prompt, "haiku");
+      const fallback = await claudeNoTools(prompt, modelFor("work"));
       if (fallback.error) return { changed: 0, asked: tasks.length, error: `${who}: ${r.error.slice(0, 200)}; Claude: ${fallback.error.slice(0, 150)}`, picker: who };
       who = `Claude (Hermes · ${picker.bot} couldn't: ${r.error.slice(0, 120)})`;
       r = fallback;
     }
-  } else r = await claudeNoTools(prompt, "haiku");
+  } else r = await claudeNoTools(prompt, modelFor("work"));
   if (r.error) return { changed: 0, asked: tasks.length, error: r.error.slice(0, 300), picker: who };
   const j = extractJson<{ tasks?: { id?: string; who?: string; place?: string; model?: string; level?: string; access?: string; why?: string }[] }>(r.text);
   if (!j?.tasks) return { changed: 0, asked: tasks.length, error: "the answer didn't come back in the expected shape", picker: who };
