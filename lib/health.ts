@@ -351,7 +351,7 @@ async function checkCodex(): Promise<HealthCheck> {
     }
     return { ...base, level: "ok", detail: `Signed in${how ? ` using ${how}` : ""}.` };
   }
-  return { ...base, level: "warn", detail: "Signed out.", fix: "Open a terminal and run `codex login`." };
+  return { ...base, level: "warn", detail: "Signed out.", fix: "Open a new PowerShell window (not a terminal inside the Claude app), run `codex login` and sign in with ChatGPT. If PowerShell doesn't know codex: `& \"$env:APPDATA\\npm\\codex.cmd\" login`." };
 }
 
 /**
@@ -932,17 +932,20 @@ async function checkNotifyReach(): Promise<HealthCheck | null> {
   // the owner's devices only: an assistant's phone doesn't get the owner's alerts (rule 86)
   const devices = await ownerDevices().catch(() => [] as { label: string }[]);
   const day = await notifyView(24 * 3_600_000);
-  const v = notifyHealth(devices, day.entries, Boolean(effectiveNetSettings().chatId));
+  const { alertsTo, chatId } = effectiveNetSettings();
+  const app = alertsTo === "hermes" ? ((await import("./hermesPush").then((m) => m.hermesPushMachines()).catch(() => []))[0]?.label ?? null) : null;
+  // a network whose alerts were moved off Telegram on purpose isn't missing it (rule 206)
+  const v = notifyHealth(devices, day.entries, Boolean(chatId) || alertsTo === "hermes" || alertsTo === "phone", app);
   // rule 197: say where alerts go
   const { alertsToSay } = await import("./alertRouteRules");
   const phones = await import("./push").then((m) => m.ownerPhones()).catch(() => 0);
-  return { ...base, level: v.level, detail: `${v.detail} ${alertsToSay(effectiveNetSettings().alertsTo, phones)}`, ...(v.fix ? { fix: v.fix } : {}) };
+  return { ...base, level: v.level, detail: `${v.detail} ${alertsToSay(alertsTo, phones, app)}`, ...(v.fix ? { fix: v.fix } : {}) };
 }
 
 function checkAlertsTransport(enabled: boolean): HealthCheck {
   const net = effectiveNetSettings();
   const viaBot = Boolean(net.botToken);
-  if (enabled && !net.chatId && net.alertsTo !== "phone") {
+  if (enabled && !net.chatId && net.alertsTo !== "phone" && net.alertsTo !== "hermes") {
     return { id: "alerts", label: "Health alerts", level: "warn", detail: "On, but no Telegram chat ID is set for this network.", fix: "Settings → This network → Telegram: find your chat ID and save." };
   }
   const hasOpenClaw = !viaBot && (process.env.PATH ?? "").split(path.delimiter).some((d) => {
@@ -956,6 +959,7 @@ function checkAlertsTransport(enabled: boolean): HealthCheck {
   if (!enabled) return { ...base, level: "skip", detail: "Off — turn on to get a message when a check starts failing." };
   // rule 197: alerts set to go to the phone don't need Telegram (it stands in only while no phone is signed up)
   if (net.alertsTo === "phone") return { ...base, level: "ok", detail: "On, sent to your phone (Alerts go to: phone, in the Inbox)." };
+  if (net.alertsTo === "hermes") return { ...base, level: "ok", detail: "On, sent to the Hermes app on your phone (Alerts go to: Hermes app, in the Inbox)." };
   if (viaBot) return { ...base, level: "ok", detail: "On, sent through the Telegram Bot API." };
   if (hasOpenClaw) return { ...base, level: "ok", detail: "On, sent through OpenClaw." };
   return { ...base, level: "warn", detail: "On, but this machine has no way to send: no bot token and no openclaw command.", fix: "Settings → This network → Telegram: paste the bot token from @BotFather." };

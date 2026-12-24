@@ -14,7 +14,8 @@ assert.equal(r.cleanAlertsTo("both"), "both");
 assert.equal(r.cleanAlertsTo(undefined), "both");
 assert.equal(r.cleanAlertsTo("Phone"), "both", "exact values only");
 assert.equal(r.cleanAlertsTo({ to: "phone" }), "both");
-assert.deepEqual(r.ALERTS_TO, ["both", "phone", "telegram"]);
+assert.equal(r.cleanAlertsTo("hermes"), "hermes");
+assert.deepEqual(r.ALERTS_TO, ["both", "phone", "telegram", "hermes"]);
 ok("an unknown or missing setting means both");
 
 const plan = (mode, pushed, phones, test = false) => r.telegramPlan({ mode, pushed, phones, test });
@@ -30,6 +31,16 @@ assert.deepEqual(plan("phone", true, 2), { telegram: false, mirror: false, stand
 assert.deepEqual(plan("phone", false, 0), { telegram: true, mirror: false, standIn: true }, "nothing is lost by choosing the phone early");
 assert.deepEqual(plan("phone", true, 0), { telegram: true, mirror: false, standIn: true });
 ok("phone: the phone only, Telegram standing in when no phone is signed up");
+
+// hermes (rule 206): the phone, reached through the Hermes app; the caller counts the app as one more way there
+assert.deepEqual(plan("hermes", false, 1), { telegram: false, mirror: true, standIn: false });
+assert.deepEqual(plan("hermes", true, 1), { telegram: false, mirror: false, standIn: false }, "the caller's own note already went to the app");
+assert.deepEqual(plan("hermes", false, 0), { telegram: true, mirror: false, standIn: true }, "no phone paired and none signed up: Telegram");
+assert.equal(r.pushAllowed("hermes", false), true);
+assert.match(r.alertsToSay("hermes", 0, "Legion7"), /through Legion7\. When it can't be reached, they go to Telegram/);
+assert.match(r.alertsToSay("hermes", 2, "Legion7"), /browser notifications \(2 phones\)/);
+assert.match(r.alertsToSay("hermes", 0, null), /no machine's Hermes has a phone paired yet, so they go to Telegram/);
+ok("the Hermes app: the phone's place, with the browser and then Telegram behind it");
 
 // telegram: Telegram only, no phone copy
 assert.deepEqual(plan("telegram", false, 3), { telegram: true, mirror: false, standIn: false });

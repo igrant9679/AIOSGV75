@@ -2,7 +2,8 @@ import { boardFor, buildBoard } from "@/lib/board";
 import { briefFrom } from "@/lib/inboxRules";
 import { actorOf } from "@/lib/people";
 import { ownerPhones, pushPublicKey, pushView, sendPush, subscribePush, unsubscribePush } from "@/lib/push";
-import { alertsToSay, cleanAlertsTo } from "@/lib/alertRouteRules";
+import { ALERTS_TO, alertsToSay, cleanAlertsTo } from "@/lib/alertRouteRules";
+import { telegramRetire } from "@/lib/hermesPushRules";
 import { effectiveNetSettings, writeNetSettings } from "@/lib/netSettings";
 
 export const dynamic = "force-dynamic";
@@ -11,11 +12,12 @@ export const dynamic = "force-dynamic";
  * The Inbox (rule 86): what waits on you, made for a phone, and the morning brief.
  * GET [?since=<ms>]  → { at, me, waiting[], failed[], finished[] (newest 12 of the last day), running, brief, push: { publicKey, devices[] }, alerts?, notes[] }
  *                      Items are the Board's own (same ids, same action buttons). `brief` covers the last 16 hours unless `since` says otherwise.
- *                      `alerts` { to: "both"|"phone"|"telegram", phones, say } is the owner's only (rule 197).
+ *                      `alerts` { to: "both"|"phone"|"telegram"|"hermes", phones, hermes (the machine whose Hermes the phone app is paired with), say, retire[] (what is left before Telegram can go) } is the owner's only (rules 197, 206).
  * POST { action: "subscribe", subscription: { endpoint, keys: { p256dh, auth } }, label? }   this browser wants phone notifications
  * POST { action: "unsubscribe", endpoint | id }      stop them for a browser (a device id from GET needs the owner)
  * POST { action: "test", endpoint }                  send this browser one test notification
- * POST { action: "alerts-to", to: "both"|"phone"|"telegram" }   where the network's alerts go (the owner's; rule 197)
+ * POST { action: "alerts-to", to: "both"|"phone"|"telegram"|"hermes" }   where the network's alerts go (the owner's; rule 197)
+ * POST { action: "test-hermes" }                     send one test alert to the Hermes phone app (the owner's; rule 206)
  */
 let cache: { at: number; board: Awaited<ReturnType<typeof buildBoard>> } | null = null;
 const DAY = 24 * 3600e3;
@@ -45,10 +47,23 @@ export async function GET(req: Request) {
   }
 }
 
-async function alertsView() {
+// the page asks every ten seconds; who has the app and which Bots answer on Telegram changes rarely
+let alertsCache: { at: number; to: string; view: Awaited<ReturnType<typeof readAlerts>> } | null = null;
+async function alertsView(fresh = false) {
   const to = effectiveNetSettings().alertsTo;
-  const phones = await ownerPhones().catch(() => 0);
-  return { to, phones, say: alertsToSay(to, phones) };
+  if (fresh || !alertsCache || alertsCache.to !== to || Date.now() - alertsCache.at > 20_000) alertsCache = { at: Date.now(), to, view: await readAlerts() };
+  return alertsCache.view;
+}
+async function readAlerts() {
+  const { alertsTo: to, chatId, botToken } = effectiveNetSettings();
+  const [phones, app, machines] = await Promise.all([
+    ownerPhones().catch(() => 0),
+    import("@/lib/hermesPush").then((m) => m.hermesPushMachines()).catch(() => []),
+    import("@/lib/controls").then((m) => m.controlMachines()).catch(() => []),
+  ]);
+  const hermes = app[0]?.label ?? null;
+  const bots = machines.filter((m) => m.online).flatMap((m) => m.bots.filter((b) => b.name === "default").map((b) => ({ label: m.label, telegram: b.set?.telegram })));
+  return { to, phones, hermes, say: alertsToSay(to, phones, hermes), retire: telegramRetire({ telegramSet: Boolean(chatId || botToken), to, phones, hermes, bots }) };
 }
 
 export async function POST(req: Request) {
@@ -82,9 +97,18 @@ export async function POST(req: Request) {
     if (b.action === "alerts-to") {
       // rule 197: where the network's alerts go is the owner's setting, like the rest of Settings → Network
       if (me.role !== "owner") return Response.json({ error: "Where alerts go is the owner's setting." }, { status: 403 });
-      if (b.to !== "both" && b.to !== "phone" && b.to !== "telegram") return Response.json({ error: "to must be both, phone or telegram" }, { status: 400 });
+      if (!ALERTS_TO.some((x) => x === b.to)) return Response.json({ error: "to must be both, phone, telegram or hermes" }, { status: 400 });
       await writeNetSettings({ alertsTo: cleanAlertsTo(b.to) }, me.name || "owner");
-      return Response.json({ ok: true, alerts: await alertsView() });
+      return Response.json({ ok: true, alerts: await alertsView(true) });
+    }
+    if (b.action === "test-hermes") {
+      if (me.role !== "owner") return Response.json({ error: "The Hermes app is the owner's." }, { status: 403 });
+      const { checkHermesPush, readHermesPush, sendHermes } = await import("@/lib/hermesPush");
+      // paired a moment ago: ask this machine's Hermes now instead of waiting for the next look
+      if (!readHermesPush()?.ready) await checkHermesPush().catch(() => null);
+      alertsCache = null;
+      const r = await sendHermes({ title: "Daedalus", body: "Alerts reach the Hermes app.", url: "/inbox" });
+      return r.ok ? Response.json({ ok: true, said: `Sent ${r.detail}. If nothing shows, allow notifications for Hermes on the phone.` }) : Response.json({ error: r.tried ? `${r.detail[0].toUpperCase()}${r.detail.slice(1)}.` : "No machine's Hermes has a phone paired yet. In the Hermes app, add the Hermes that answers the Hub, then try again." }, { status: 502 });
     }
     return Response.json({ error: "unknown action" }, { status: 400 });
   } catch (e) {

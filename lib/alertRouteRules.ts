@@ -1,5 +1,5 @@
 /**
- * Rule 197: where the network's alerts go: the phone, Telegram, or both. Pure, client-safe (the Inbox draws the
+ * Rule 197: where the network's alerts go: the phone, the Hermes app (rule 206), Telegram, or both. Pure, client-safe (the Inbox draws the
  * same choice), tested by scripts/test-alert-route.mjs.
  *
  * The owner asked for it (2026-12-21) to retire Telegram now that Hermes Mobile can stand in for Talos: until then
@@ -8,21 +8,26 @@
  * it sends it to Telegram, to the phone, or both, by the network's setting (vault Cluster/settings.json `alertsTo`).
  * A caller that already sends its own phone notification says so (`pushed`), so nothing reaches the phone twice.
  * Nothing is lost by choosing the phone too early: with no phone of the owner's signed up, Telegram stands in.
+ *
+ * "hermes" is the phone too, reached through the Hermes app instead of the browser (lib/hermesPush.ts): every phone
+ * notification of the owner's goes there; when the app can't be reached the owner's signed-up devices get it, and
+ * when none of those is a phone, Telegram does. Assistants' devices are never affected.
  */
-export type AlertsTo = "both" | "phone" | "telegram";
-export const ALERTS_TO: AlertsTo[] = ["both", "phone", "telegram"];
+export type AlertsTo = "both" | "phone" | "telegram" | "hermes";
+export const ALERTS_TO: AlertsTo[] = ["both", "phone", "telegram", "hermes"];
 
 export function cleanAlertsTo(v: unknown): AlertsTo {
-  return v === "phone" || v === "telegram" ? v : "both";
+  return v === "phone" || v === "telegram" || v === "hermes" ? v : "both";
 }
 
 /**
  * For one alert handed to `sendTelegram`: send it to Telegram, and/or send a phone copy (`mirror`).
- * `phones` = the owner's devices signed up for notifications; `test` = an explicit Telegram test, sent whatever.
+ * `phones` = the owner's phones signed up for notifications, plus one when alerts go to the Hermes app and a machine
+ * can reach it; `test` = an explicit Telegram test, sent whatever.
  */
 export function telegramPlan(o: { mode: AlertsTo; pushed: boolean; test: boolean; phones: number }): { telegram: boolean; mirror: boolean; standIn: boolean } {
   if (o.test || o.mode === "telegram") return { telegram: true, mirror: false, standIn: false };
-  if (o.mode === "phone") return o.phones > 0 ? { telegram: false, mirror: !o.pushed, standIn: false } : { telegram: true, mirror: false, standIn: true };
+  if (o.mode === "phone" || o.mode === "hermes") return o.phones > 0 ? { telegram: false, mirror: !o.pushed, standIn: false } : { telegram: true, mirror: false, standIn: true };
   return { telegram: true, mirror: !o.pushed && o.phones > 0, standIn: false };
 }
 
@@ -51,10 +56,17 @@ export function mirrorNote(text: string): { title: string; body: string } {
   return { title, body: (rest || title).slice(0, 280) };
 }
 
-/** What the setting does, in the owner's words, for the Inbox and Health. `phones` = the owner's phones and tablets. */
-export function alertsToSay(mode: AlertsTo, phones: number): string {
+/** What the setting does, in the owner's words, for the Inbox and Health. `phones` = the owner's phones and tablets;
+ *  `hermes` = the machine whose Hermes the phone app is paired with. */
+export function alertsToSay(mode: AlertsTo, phones: number, hermes?: string | null): string {
   if (mode === "telegram") return "Alerts go to Telegram only: your own devices signed up here get nothing but a test.";
   const n = phones === 1 ? "1 phone" : `${phones} phones`;
+  if (mode === "hermes") {
+    const next = phones > 0 ? `your phone's browser notifications (${n})` : "Telegram";
+    return hermes
+      ? `Alerts go to the Hermes app on your phone, through ${hermes}. When it can't be reached, they go to ${next}.`
+      : `Alerts are set to go to the Hermes app, but no machine's Hermes has a phone paired yet, so they go to ${next}. In the app, add the Hermes that answers the Hub; Daedalus notices within a few minutes.`;
+  }
   if (mode === "phone")
     return phones > 0
       ? `Alerts go to your phone only (${n}, and any computer of yours signed up here); nothing is sent to Telegram. Talos still answers on Telegram if its gateway runs.`

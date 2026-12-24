@@ -128,7 +128,7 @@ export interface NotifyHealth {
  * notifications and the last day of the notifications log (every machine's). Never "fail": a fail is what makes
  * Health send a Telegram message, and this check is often about Telegram itself.
  */
-export function notifyHealth(devices: { label: string }[], entries: NotifyEntry[], telegramSetUp: boolean): NotifyHealth {
+export function notifyHealth(devices: { label: string }[], entries: NotifyEntry[], telegramSetUp: boolean, hermesApp?: string | null): NotifyHealth {
   const phones = devices.filter((d) => PHONE_RE.test(d.label));
   const tg = entries.filter((e) => e.channel === "telegram").sort((a, b) => b.at - a.at);
   const ph = entries.filter((e) => e.channel === "phone" && e.tag !== "test").sort((a, b) => b.at - a.at);
@@ -156,9 +156,11 @@ export function notifyHealth(devices: { label: string }[], entries: NotifyEntry[
   if (ph[0] && !ph[0].ok && !/^nobody|no longer gets/.test(ph[0].detail)) {
     raise("warn");
     problems.push(`The last phone notification (from ${who(ph[0])}) reached no device: ${ph[0].detail}.`);
-    fix ??= "Open Daedalus on the phone, Inbox → Notifications on this device: switch off and on again, then Send a test.";
+    fix ??= hermesApp && /Hermes app/.test(ph[0].detail) ? "Inbox → Send a test to the Hermes app. If it fails again, open the app and reconnect it to that Hermes; until then alerts take the other way." : "Open Daedalus on the phone, Inbox → Notifications on this device: switch off and on again, then Send a test.";
   }
-  if (!devices.length) {
+  if (hermesApp) {
+    /* rule 206: the Hermes app is the phone; a browser signed up as well is only the way round */
+  } else if (!devices.length) {
     raise("info");
     problems.push("No device gets phone notifications.");
     fix ??= "On your phone: Inbox → Notifications on this device → Switch on (on an iPhone, add Daedalus to the home screen first).";
@@ -170,6 +172,7 @@ export function notifyHealth(devices: { label: string }[], entries: NotifyEntry[
   const sent = `In the last day: ${ph.filter((e) => e.ok).length} phone notification${ph.filter((e) => e.ok).length === 1 ? "" : "s"} and ${tg.filter((e) => e.ok).length} Telegram message${tg.filter((e) => e.ok).length === 1 ? "" : "s"} got through.`;
   if (level === "ok") {
     const on = phones.map((d) => d.label);
+    if (hermesApp) return { level, detail: `${sent} The Hermes app is reached through ${hermesApp}.` };
     return { level, detail: `${sent} Phones signed up: ${[...new Set(on)].join(", ")}.` };
   }
   return { level, detail: `${problems.join(" ")} ${sent}`, fix };

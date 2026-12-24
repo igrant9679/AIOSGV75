@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "23 December 2026",
-  version: "5.27",
+  version: "5.28",
 };
 
 const SUMMARY = [
@@ -48,7 +48,23 @@ const SUMMARY = [
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
   {
-    title: "Which model Hermes runs on each machine (23 Dec, next release)",
+    title: "Faster Hub answers, settings without a command line, and alerts in the Hermes app (23 Dec, next release)",
+    intro: "You asked for the faster Hub and the Hermes alerts, to change models (Hermes's included) and other settings from Daedalus instead of typing commands, and for Hermes to use the knowledge Daedalus keeps as well as its own. Built and tested on the branch; it reaches your machines with the next release.",
+    items: [
+      { name: "The Hub answers sooner", date: "23 Dec", what: "Every question to Hermes used to start Hermes from nothing first. Daedalus now talks to the Hermes that is already running on the front-door machine, and goes back to the old way by itself when that one can't be reached." },
+      { name: "An outdated Hermes gateway restarts itself", date: "23 Dec", what: "Found on Raider18: Hermes had been updated while its gateway kept running the old version, so it no longer answered. Daedalus now notices and restarts that gateway with Hermes's own command, never while it is answering something of yours and at most once an hour. Health says so." },
+      { name: "Settings → Models & settings: Hermes on every machine", date: "23 Dec", what: "Each machine's Hermes and its Bots, with their model, the model they fall back to, thinking effort, step limit, memory, approvals and Telegram. Pick a new model from the list of what that Hermes is signed in to; **Also on** makes the same change on other machines. The machine makes the change itself with Hermes's own command, reads it back, and puts the old model back if anything went wrong. It works for each network you manage, on machines that allow changes from your other machines." },
+      { name: "The model behind each of Daedalus's own jobs", date: "23 Dec", what: "The same page lets you choose Haiku, Sonnet or Opus for each job Daedalus does by itself (the Hub's answers, email, reports, session notes and more), and the model and effort Claude and Codex sessions use when you don't pick one." },
+      { name: "Every other setting, found by a word", date: "23 Dec", what: "Type a word (folder, alerts, backup) and it opens the page where that setting lives. The folder and machine of a project are still set under Projects → Project homes, as built on 22 Dec." },
+      { name: "Hermes starts from what Daedalus knows", date: "23 Dec", what: "The first message of a conversation from the Hub or Telegram now carries the shared notes that match your question, next to Hermes's own memory. A connected Hermes can also search your session notes, projects and shared notes by itself, and is told to look there first. **Connect**, beside each Hermes and Bot on the new page, does that without a command." },
+      { name: "Alerts in the Hermes app", date: "23 Dec", what: "Inbox → Alerts go to has a fourth choice, **Hermes app**, with a test button. When the app can't be reached, alerts go to your phone's browser notifications, or to Telegram when no phone is signed up. The words are encrypted on the way; the notification itself travels through the Hermes makers' notification service. Tested with Hermes's real phone add-on on this PC against a stand-in for that service; not yet with a real phone." },
+      { name: "What is left before Telegram can go", date: "23 Dec", what: "Under the same choice, **Doing without Telegram** lists each step that is still open. Daedalus does none of them by itself." },
+      { name: "Hermes no longer reads as \"not set up\" where nobody has used it yet", date: "23 Dec", what: "WIN-AI1, WIN-AI2 and SabineDell have a signed-in Hermes with a model, but Daedalus only counted a Hermes that had already had a conversation. They count now." },
+      { name: "Health's Codex sign-in help works in any PowerShell window", date: "23 Dec", what: "It gives the command with Codex's full location, so it also works where PowerShell doesn't know the short name." },
+    ],
+  },
+  {
+    title: "Which model Hermes runs on each machine (23 Dec)",
     intro: "You asked what the four CommunityForce machines with Hermes were set to, and Daedalus couldn't say: a machine's Hermes model only showed on its own screen. You said yes to adding it to Fleet → Setup.",
     items: [
       { name: "Hermes's model on Fleet → Setup", date: "23 Dec", what: "A new first line, **Hermes runs**, groups your machines by the model Hermes itself is set to. Each machine's card has a **Hermes** line with that model, its provider and each of its Bots. Amber means no model or no provider is picked there, which is how Hermes is left after signing out. It works for each network you manage. Machines show their model as soon as the main machine is updated, and their provider once they are updated too." },
@@ -792,6 +808,10 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Faster Hub, Models & settings and Hermes app alerts: release, then Update all on both networks", status: "to do", why: "Built and tested on 23 Dec; nothing reaches your machines until you say so.", how: "Say \"push the release now\", then Fleet → Versions → Update all on LSI Media and on CommunityForce." },
+  { item: "Alerts in the Hermes app: pair your phone", status: "to do", why: "Only you can pair the app, and it has not been tried with a real phone yet.", how: "After Update all: pair the Hermes app with Legion7's Hermes, then Inbox → Alerts go to → Hermes app → Send a test to the Hermes app." },
+  { item: "CommunityForce: Hermes's model on WIN-AI3, WIN-06 and WIN-AI2", status: "to do", why: "You chose claude-sonnet-5.6 for that network; WIN-AI1 has it, the other three don't yet.", how: "After Update all: switch to CommunityForce → Settings → Models & settings → Hermes → Change model on one of them, and tick the others under Also on." },
+  { item: "Connect the other Hermes installs to what Daedalus knows", status: "to do", why: "Optional. The ones that answer the Hub are connected already (Legion7 and WINAI5; WIN-AI3 and WIN-06). The others only know their own notes when you use them directly: Raider18, SabineDell, WIN-AI1, WIN-AI2 and the glm and qwen Bots.", how: "After Update all: Settings → Models & settings → Hermes → Connect, beside each Hermes or Bot you want it for." },
   { item: "Legion7's session alerts fix: Update all", status: "done", why: "Released 22 Dec (d4f33b1) at your word; Update all done 16:57, all six LSI Media machines run it. Legion7's hook now reads installed (all five parts), so its new sessions get the notes of earlier ones.", how: "Nothing more." },
   { item: "Request limit on MeYouSocial: Update all on LSI Media", status: "done", why: "At your word on 22 Dec: Community Queue 0.12.0 is installed on meyousocial.com (the limit is on at 3; the setting, home page, queue, community page, forums and post form all checked) and Daedalus is released (23c3d09). Until Legion7 runs it, the AI team still can't move a request into the queue (the older version leaves out the cost the queue asks for) and has no note for a member at the limit. Update all done 22 Dec 15:55: all six LSI Media machines run 23c3d09, Legion7 included.", how: "Nothing more." },
   { item: "Incidents: Update all on both networks", status: "done", why: "Released 20 Dec (64fc46f) at your word; the later Update alls (21 Dec onward) reached every machine on both networks.", how: "Nothing more." },
@@ -877,6 +897,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "23 Dec 2026", change: "5.28: faster Hub answers and a gateway that restarts itself (rule 203); Settings → Models & settings (rule 204); Hermes starts from the shared notes (rule 205); alerts in the Hermes app and what is left before Telegram can go (rule 206); a Hermes nobody has used yet counts as set up; Codex sign-in help with its full location." },
   { date: "23 Dec 2026", change: "5.27: Fleet → Setup shows which model Hermes and its Bots run on each machine; the provider is read on Windows; Health explains a signed-out Hermes (rule 202)." },
   { date: "23 Dec 2026", change: "5.26: the reminder to renew a Hermes Bot's Google AI Ultra sign-in gives the command that really renews it (rule 72)." },
   { date: "22 Dec 2026", change: "5.25: a Claude Code settings file saved by PowerShell no longer reads as missing, so Legion7's session alerts hook gets its missing part; a settings file that isn't valid JSON is a Health warning." },

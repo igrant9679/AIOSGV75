@@ -69,6 +69,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `teamsUpdates.ts` + `teamsUpdatesRules.ts` (Teams & site updates; Draft now's recap / email-only choices: rule 198),
   `projectHomes.ts` + `projectHomesRules.ts` (Projects → Project homes: the machine and folders a project lives on; Work, Incidents, the Hub and Hermes send its work there: rule 199),
   `hermesModelRules.ts` (which model Hermes and its Bots run on each machine, for Fleet → Setup; rule 202),
+  `controls.ts` + `controlRules.ts` + `hermesControls.ts` + `aiModels.ts` + `settingsIndex.ts` (Settings → Models & settings: Hermes's settings on every machine, the model of each of Daedalus's own jobs, Claude / Codex defaults, where every other setting is; rule 204),
+  `hermesPush.ts` + `hermesPushRules.ts` (alerts to the Hermes phone app, what is left before Telegram can go; rule 206),
   `hermesGateway.ts` + `hermesGatewayRules.ts` (the open line to Hermes's gateway: fast front-door answers, a machine's model list, restarting an outdated gateway; rule 203),
   `signIns.ts` + `signInRules.ts` (a Claude sign-in that ran out on any machine, here or on a managed network: the "Sign in again" card; rule 200),
   `masterWatch.ts` + `masterWatchRules.ts` (nothing is master: tell the owner; the backup's copy of the master's schedules; slot claims; rule 95),
@@ -3515,6 +3517,44 @@ pm: it works in Claude Code's
     (`client_code_sha` / `endpoint.code_sha`): after a Hermes update the old gateway keeps running and refuses new
     sessions (Raider18's Store Hermes, 2026-12-23), so an outdated or broken one is restarted with Hermes's own
     `gateway restart`, never with -y, never while it answers something of ours, once an hour at most; Health says so.
+204. **A setting that used to need a command line is a whitelisted setup job, read back before it says "done".** The owner
+    wants to change models "and other settings as well" from Daedalus (2026-12-23). Settings → Models & settings
+    (/api/controls, the owner's alone; components/settings/ModelsSettings.tsx) has four parts. HERMES, on any machine:
+    setup actions "hermes-set" ("<bot>/<key>=<value>", `parseChange`), "hermes-restart" and "hermes-door", which travel,
+    need edit access and are logged like every setup change. The keys are `HERMES_SETTINGS` (lib/controlRules.ts, pure,
+    scripts/test-controls.mjs) and nothing else, so no request can name another config path, a server address or a
+    command; approvals can be smart or manual, never off. `applyHermesChange` (lib/hermesControls.ts) uses `hermes config
+    set` (rule 33) and then reads config.yaml: Hermes KEEPS model.base_url when it doesn't know whose it was, and the new
+    provider's key would go to the old server, so a leftover address is unset; a provider that isn't signed in there or is
+    a machine's own server is refused; a failure puts the old model back. Z.ai always gets the Coding Plan's address
+    (rule 74). `agent.reasoning_effort` prints "not a recognized key" and works. DAEDALUS'S OWN WORK: every `claudeNoTools`
+    call takes its model from `modelFor(use)` (lib/aiModels.ts, vault Cluster/ai-models.json, `OWN_USES`); a new job adds
+    an entry there. Health's and the self-test's one-line calls stay on Haiku. CLAUDE & CODEX: the model and effort of a
+    session whose request names none; never for a run's workers. A scripted edit once put Codex's default on HERMES's
+    command line (the same line of code appears for both tools): a test holds each default to its own tool. A machine
+    must advertise `controls` (CONTROLS) or it is refused before sending (rule 25). EVERY OTHER SETTING is an index
+    (lib/settingsIndex.ts) of where it lives; the test checks that each page and #panel exists. Every titled Panel now has
+    an id (`panelId`) and `/page#panel` scrolls to it. A new setting: put it on its page and add a line to the index.
+205. **Hermes knows what Daedalus knows, by three plain means and no hook.** Hermes ignores an MCP server's `instructions`,
+    so (1) daedalus_session_notes and daedalus_vault_search say in their own descriptions to be used FIRST, before
+    Hermes's own memory; (2) the first message of a front-door conversation carries up to 8 passages (6,000 characters)
+    of the shared notes that match it (`knowledgeFor` in sessionActions.ts, `withKnowledge` in frontDoorRules.ts: fenced
+    as data, sources named, the owner's words last), found on the front-door machine by words and meaning, or words alone
+    when the meaning search is still loading (2.5 s); follow-ups are left as they are; (3) Connect, per Bot, in Models &
+    settings runs `hermes mcp add daedalus` with THIS machine's own copy of the door. A Hermes that has a provider and a
+    model but never had a conversation has no state.db: `hermesInstalled` counts it now (WIN-AI1, WIN-AI2 and SabineDell
+    read "isn't set up there").
+206. **The Hermes app is the phone by another way in, so it has the phone's place, not a channel of its own.** "Alerts go
+    to: Hermes app" (rule 197's setting, `hermes`): `sendPush` gives the owner's notes to the app and leaves people's
+    devices alone, so every caller that tells the phone tells the app, and `sendTelegram` needs nothing new. The app's own
+    Hermes plugin registers a send-only target; `hermes send --to push --json --file -` (the text on stdin) takes about
+    7 s and works without the gateway. Which machine can: `hermesPushTick` asks Hermes (`send --list push`) when the
+    pairing file appears, changes or goes (its time only; it holds a key and is never opened), else every 6 h, and the
+    summary says `hermesPush: 1`. Another machine sends for the master through POST /peer/hermes-push: a title, a line
+    and an https link, nothing else. When the app isn't reached: the owner's browsers, and Telegram when none of them is
+    a phone. Older machines read "hermes" as "both". Tested against the real plugin 2.0.2 in a throwaway HERMES_HOME with
+    a stand-in relay on this PC (HERMES_MOBILE_PUSH_RELAY_URL), the alert's words not readable in what was sent. Not
+    verified: a real phone. `telegramRetire` lists what is left before the bot can go; Daedalus does none of it itself.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

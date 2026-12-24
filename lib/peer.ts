@@ -449,6 +449,18 @@ async function routes(): Promise<Record<string, Handler>> {
       if (!r.ok) throw Object.assign(new Error(`${cfg.label || os.hostname()}: ${r.error}`), { status: 409 });
       return r.view;
     },
+    // rule 206: send one alert to the Hermes phone app, because this machine's Hermes is the one the phone is paired with.
+    // A title and a line of text, nothing else; Hermes's own command sends it.
+    "POST /peer/hermes-push": async (_q, body, from) => {
+      await gate();
+      const b = (body ?? {}) as { id?: unknown; note?: unknown };
+      const note = (await import("./hermesPushRules")).cleanNote(b.note);
+      if (!note) throw Object.assign(new Error("Nothing to send."), { status: 400 });
+      const id = typeof b.id === "string" && /^hpush-[a-z0-9]{4,16}$/.test(b.id) ? b.id : `hpush-${Date.now().toString(36)}`;
+      const r = await (await import("./hermesPush")).sendHermesHere(note);
+      await logRemote({ id, dir: "in", host: os.hostname(), hostLabel: cfg.label || os.hostname(), from: from || "unknown", kind: "check", via: "lan", what: `Alert to the Hermes app: ${note.title}`, outcome: r.ok ? "accepted" : "failed", ...(r.ok ? {} : { reason: r.error }) });
+      return r;
+    },
     // Wake a machine that is off (rule 94): another of the owner's machines, on another network or the web front's,
     // asks this one to send the wake signal because it is on the target's network. The request names the machine
     // only: the card addresses come from THIS machine's own records, and only a machine on its network sends.

@@ -113,6 +113,8 @@ export function startScheduler(): void {
   // rule 203: the open line to Hermes's gateway (kept open on the front-door machine), and a gateway left running old code
   setTimeout(() => void import("./hermesGateway").then((m) => m.hermesGatewayTick()).catch(() => {}), 60_000);
   setInterval(() => void import("./hermesGateway").then((m) => m.hermesGatewayTick()).catch((e: Error) => console.error(`[mission-control] hermes gateway: ${e.message}`)), 60_000);
+  // rule 206: can this machine's Hermes reach the Hermes phone app? (file times each minute; Hermes is asked only when a phone was paired or removed, else every 6 h)
+  setInterval(() => void import("./hermesPush").then((m) => m.hermesPushTick()).catch((e: Error) => console.error(`[mission-control] hermes app: ${e.message}`)), 60_000);
   // Windows Security (rule 76): read Smart App Control / Controlled folder access and the week's blocks (no admin,
   // changes nothing) for Fleet → Setup: 2 minutes after start, then every 6 hours
   const winsec = () =>

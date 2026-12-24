@@ -11,6 +11,7 @@ import { qrPath } from "@/lib/qr";
 import MicButton from "./MicButton";
 import { appendSpoken } from "@/lib/voiceRules";
 import { isPhoneLabel, type AlertsTo } from "@/lib/alertRouteRules";
+import type { RetireStep } from "@/lib/hermesPushRules";
 
 /**
  * The Inbox (rule 86): what waits on you, made for a phone held in one hand. One column, big buttons, the
@@ -27,7 +28,7 @@ interface View {
   brief: Brief;
   push: { publicKey: string | null; devices: { id: string; label: string; person?: string; at: number }[] };
   /** rule 197, the owner's only */
-  alerts?: { to: AlertsTo; phones: number; say: string };
+  alerts?: { to: AlertsTo; phones: number; hermes?: string | null; say: string; retire?: RetireStep[] };
   notes: string[];
   error?: string;
 }
@@ -224,12 +225,24 @@ function AddPhone() {
 /** Rule 197: where the network's alerts go. The owner's; the sentence under it says what the choice does now. */
 const ALERT_CHOICES: { to: AlertsTo; label: string }[] = [
   { to: "phone", label: "Phone" },
+  { to: "hermes", label: "Hermes app" },
   { to: "telegram", label: "Telegram" },
   { to: "both", label: "Both" },
 ];
 function AlertsToChoice({ alerts, reload }: { alerts: NonNullable<View["alerts"]>; reload: () => void }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [said, setSaid] = useState<string | null>(null);
+  const testApp = async () => {
+    setBusy(true);
+    setErr(null);
+    setSaid("Sending… Hermes takes about ten seconds to start.");
+    const r = await post("/api/inbox", { action: "test-hermes" });
+    setSaid(r.error ? null : (r.said ?? "Sent."));
+    if (r.error) setErr(r.error);
+    setBusy(false);
+    reload();
+  };
   const pick = async (to: AlertsTo) => {
     if (to === alerts.to || busy) return;
     setBusy(true);
@@ -252,8 +265,42 @@ function AlertsToChoice({ alerts, reload }: { alerts: NonNullable<View["alerts"]
         </span>
       </div>
       <p className="mt-1 text-[12px] leading-relaxed text-ink-dim">{alerts.say}</p>
+      {(alerts.hermes || alerts.to === "hermes") && (
+        <div className="mt-2">
+          <Btn small disabled={busy} onClick={() => void testApp()}>Send a test to the Hermes app</Btn>
+        </div>
+      )}
+      {said && <p className="mt-1 text-[12px] text-ink-dim">{said}</p>}
       {err && <p className="mt-1 text-[12px]" style={{ color: ACCENTS.rose.base }}>{err}</p>}
     </div>
+  );
+}
+
+/** What is left before the Telegram bot can go (rule 206). Daedalus does none of it by itself. */
+function RetireTelegram({ steps }: { steps: RetireStep[] }) {
+  const left = steps.filter((s) => s.state !== "done").length;
+  return (
+    <details className="mt-3 border-t border-line pt-2">
+      <summary className="cursor-pointer text-[12px] font-medium text-ink">{`Doing without Telegram: ${left === 0 ? "ready" : `${left} of ${steps.length} left`}`}</summary>
+      <ul className="mt-2 flex flex-col gap-2">
+        {steps.map((s) => (
+          <li key={s.id} className="flex items-start gap-2 text-[12px] leading-relaxed text-ink-dim">
+            <span className="mt-[3px] shrink-0 text-[10px] font-medium uppercase" style={{ color: s.state === "done" ? ACCENTS.lime.base : s.state === "todo" ? ACCENTS.amber.base : ACCENTS.cyan.base, minWidth: "2.9rem" }}>
+              {s.state === "done" ? "Done" : s.state === "todo" ? "To do" : "Check"}
+            </span>
+            <span className="min-w-0">
+              {s.text}
+              {s.href && (
+                <>
+                  {" "}
+                  <Link href={s.href} className="underline">{s.link ?? "Open"}</Link>
+                </>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -388,6 +435,7 @@ function Notifications({ view, reload }: { view: View; reload: () => void }) {
         </div>
       )}
       {owner && view.alerts && <AlertsToChoice alerts={view.alerts} reload={reload} />}
+      {owner && !!view.alerts?.retire?.length && <RetireTelegram steps={view.alerts.retire} />}
     </Card>
   );
 }

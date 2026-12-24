@@ -167,15 +167,22 @@ async function sendOne(sub: Sub, keys: VapidKeys, sub2: string, note: PushNote):
 export async function sendPush(note: PushNote, only?: string, opts: { to?: Audience[] } = {}): Promise<{ sent: number; failed: number; gone: number }> {
   const s = await readStore();
   let to: Sub[];
+  // rule 206: the owner's phone reached through the Hermes app instead of the browser
+  let hermes: { ok: boolean; tried: boolean; detail: string } | null = null;
   if (only) to = s.subs.filter((x) => idOf(x.endpoint) === only || x.endpoint === only);
   else {
     // rule 197: alerts set to go to Telegram only reach none of the owner's devices; a member's are theirs
     const [{ effectiveNetSettings }, { pushAllowed }] = await Promise.all([import("./netSettings"), import("./alertRouteRules")]);
-    const ownerOff = !pushAllowed(effectiveNetSettings().alertsTo, false);
+    const mode = effectiveNetSettings().alertsTo;
     const want = opts.to ?? ["owner"];
+    if (mode === "hermes" && want.includes("owner")) {
+      hermes = await import("./hermesPush").then((m) => m.sendHermes(note)).catch((e: Error) => ({ ok: false, tried: true, detail: e.message.slice(0, 200) }));
+      if (hermes.tried) void import("./notifyLog").then((m) => m.logNotify({ channel: "phone", what: `${note.title}: ${note.body}`, tag: note.tag, ok: hermes!.ok, detail: hermes!.detail }));
+    }
+    const ownerOff = !pushAllowed(mode, false) || hermes?.ok === true;
     const people = readPeople();
     to = s.subs.filter((x) => mayTell(audienceOf(x, people), want, ownerOff));
-    if (ownerOff && want.includes("owner") && !to.length) return { sent: 0, failed: 0, gone: 0 };
+    if (ownerOff && want.includes("owner") && !to.length) return { sent: hermes?.ok ? 1 : 0, failed: 0, gone: 0 };
   }
   const r = await sendTo(s, to, note);
   // rule 113: every send is recorded, including one that reached nobody
@@ -184,7 +191,15 @@ export async function sendPush(note: PushNote, only?: string, opts: { to?: Audie
   void import("./notifyLog").then((m) =>
     m.logNotify({ channel: "phone", what: `${note.title}: ${note.body}`, tag: note.tag, ok: r.sent > 0, detail: only && !to.length ? "that device no longer gets notifications" : phoneDetail({ ...r, total: s.keys ? to.length : 0, labels }) }),
   );
-  return { sent: r.sent, failed: r.failed, gone: r.gone };
+  if (hermes?.tried && !hermes.ok) {
+    // the app didn't get it: a phone's browser did, or Telegram stands in, so choosing the app never loses an alert
+    const { isPhoneLabel } = await import("./alertRouteRules");
+    if (!to.some((x) => !x.person && isPhoneLabel(x.label) && r.okEndpoints.includes(x.endpoint))) {
+      const sent = await import("./telegram").then((m) => m.sendTelegram(`${note.title}\n${note.body}`, { standIn: true })).catch(() => false);
+      return { sent: r.sent + (sent ? 1 : 0), failed: r.failed, gone: r.gone };
+    }
+  }
+  return { sent: r.sent + (hermes?.ok ? 1 : 0), failed: r.failed, gone: r.gone };
 }
 
 async function sendTo(s: Store, to: Sub[], note: PushNote): Promise<{ sent: number; failed: number; gone: number; okEndpoints: string[] }> {
@@ -234,7 +249,9 @@ export async function inboxPushTick(): Promise<void> {
   try {
     if (!(await vaultAvailable())) return;
     const store = await readStore();
-    if (!store.keys || !store.subs.length) return;
+    const { effectiveNetSettings } = await import("./netSettings");
+    const viaApp = effectiveNetSettings().alertsTo === "hermes" && (await import("./hermesPush").then((m) => m.hermesPushMachines()).catch(() => [])).length > 0;
+    if (!viaApp && (!store.keys || !store.subs.length)) return;
     const { readTalosSettings } = await import("./talosNotify");
     const settings = await readTalosSettings();
     const now = new Date();
@@ -247,6 +264,7 @@ export async function inboxPushTick(): Promise<void> {
     const memberView = boardFor(board, "member");
     const people = readPeople();
     const present = new Set(store.subs.map((x) => audienceOf(x, people)));
+    if (viaApp) present.add("owner");
     const st = await readState();
     const before = JSON.stringify(st);
     const t = now.getTime();

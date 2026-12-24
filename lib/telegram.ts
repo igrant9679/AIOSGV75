@@ -132,11 +132,12 @@ function sendViaOpenClaw(text: string): Promise<boolean> {
  * no second one is made; `test`: an explicit Telegram test, always sent to Telegram; `url`: the page a phone copy
  * opens. Returns whether it reached Telegram or a phone.
  */
-export async function sendTelegram(text: string, opts: { pushed?: boolean; test?: boolean; url?: string; tag?: string } = {}): Promise<boolean> {
+export async function sendTelegram(text: string, opts: { pushed?: boolean; test?: boolean; url?: string; tag?: string; /** the Hermes app and the phone both failed: Telegram stands in (rule 206) */ standIn?: boolean } = {}): Promise<boolean> {
   const { botToken, chatId, alertsTo } = effectiveNetSettings();
   const push = await import("./push");
-  const phones = alertsTo === "telegram" || opts.test ? 0 : await push.ownerPhones().catch(() => 0);
-  const plan = telegramPlan({ mode: alertsTo, pushed: opts.pushed === true, test: opts.test === true, phones });
+  let phones = alertsTo === "telegram" || opts.test || opts.standIn ? 0 : await push.ownerPhones().catch(() => 0);
+  if (alertsTo === "hermes" && !opts.test && !opts.standIn) phones += (await import("./hermesPush").then((m) => m.hermesPushMachines()).catch(() => [])).length ? 1 : 0;
+  const plan = opts.standIn ? { telegram: true, mirror: false, standIn: true } : telegramPlan({ mode: alertsTo, pushed: opts.pushed === true, test: opts.test === true, phones });
   let mirrored = false;
   if (plan.mirror) {
     const n = mirrorNote(text);
@@ -152,7 +153,7 @@ export async function sendTelegram(text: string, opts: { pushed?: boolean; test?
   } else ok = await (botToken ? sendViaBotApi(botToken, text) : sendViaOpenClaw(text));
   // rule 113: every message is recorded with whether Telegram took it
   const how = botToken ? "Bot API" : "OpenClaw";
-  const standIn = plan.standIn ? "; alerts are set to go to the phone, but no phone is signed up, so Telegram stood in" : "";
+  const standIn = opts.standIn ? "; the Hermes app couldn't be reached, so Telegram stood in" : plan.standIn ? `; alerts are set to go to the ${alertsTo === "hermes" ? "Hermes app, but no phone is paired" : "phone, but no phone is signed up"}, so Telegram stood in` : "";
   void import("./notifyLog").then((m) => m.logNotify({ channel: "telegram", what: text, ok, detail: (ok ? `accepted by Telegram (${how})` : lastError || "not sent") + standIn }));
   return ok || mirrored;
 }
