@@ -66,7 +66,7 @@ export const TOOL_DEFS = [
     description: "The network's shared knowledge (the Obsidian vault): memory, goals, journal, chats, mission logs, session notes, project pages, reports. Use it with daedalus_session_notes, before answering from your own memory, whenever a question is about the owner's people, projects, decisions, preferences or facts they told an assistant earlier. Word and meaning search; read a whole note with daedalus_vault_note.",
     inputSchema: obj({ network: NET, words: str("What to look for."), folder: str("Only one folder: history, sessions, notes, chats, missions, journal, reports…"), k: num("How many passages (1-20, default 8).") }, ["words"]) },
   { name: "daedalus_vault_note", title: "Read a vault note", annotations: READ,
-    description: "Read one note of the vault by its path (as daedalus_vault_search returns it).",
+    description: "Read one whole note of the vault by its path, exactly as daedalus_vault_search or the notes handed to you name it.",
     inputSchema: obj({ network: NET, path: str("The note's path inside the vault.") }, ["path"]) },
   { name: "daedalus_api", title: "Daedalus's API", annotations: READ,
     description: "Every Daedalus endpoint (generated from the code): path, methods, what it does, its body fields, actions and query parameters. Use it to find the endpoint for daedalus_read or daedalus_propose.",

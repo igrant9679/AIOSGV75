@@ -388,8 +388,11 @@ const extractJsonObj = (t: string): Any => {
 /** Folders whose text is "what was said": session conversations, session notes, web chats, Mission Control chats. */
 const RECALL_FOLDERS = ["Project Pages", "Sessions", "Session Notes", "History", "Chats"];
 
-/** The front door's (rule 205) also holds what the network was told to remember, and its goals. */
-export const DOOR_FOLDERS = [...RECALL_FOLDERS, "Memory.md", "Goals.md"];
+/**
+ * The front door's (rule 205) also holds what the network was told to remember, its goals, and the assistants' own
+ * memory notes (rule 208): decisions are written down there first, and often nowhere else.
+ */
+export const DOOR_FOLDERS = [...RECALL_FOLDERS, "Tool Memory", "Memory.md", "Goals.md"];
 
 /**
  * Passages from what was said in chats and sessions that match a request (vault BM25, no model, cheap: the index is

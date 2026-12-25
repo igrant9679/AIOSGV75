@@ -11,6 +11,9 @@
  * vault search indexes, so the Hub, Talos and chats can answer from what happened, not only from titles.
  */
 
+/** How the monthly note says a session was a Hub conversation: search ranks it after its sources (rule 208) */
+export const HUB_NOTE = "asked in the Hub";
+
 export interface SessionNote {
   /** when the note was written */
   at: number;
@@ -58,6 +61,8 @@ export interface IndexRow {
    * title. Such sessions are headless ("background" launch point) but they are the owner's work, so they are noted.
    */
   viaJob?: string;
+  /** a front-door conversation, asked in the Hub: search ranks its note after the notes it was answered from (rule 208) */
+  hub?: boolean;
   note?: SessionNote;
   /** set when a note could not be written (it is tried again later), so one bad session doesn't block the rest */
   noteError?: { at: number; error: string };
@@ -103,7 +108,7 @@ export function cleanNotesSettings(v: unknown): NotesSettings {
 export const monthOf = (ts: number) => new Date(ts > 0 ? ts : 0).toISOString().slice(0, 7);
 
 /** The fields of a live session the record keeps (no status: it changes every minute and says nothing later). */
-export function rowFrom(s: { key: string; id: string; tool: string; title?: string; project?: string; folder?: string; cwd?: string; startedAt?: number; updatedAt?: number; userTurns?: number; tokensIn?: number; tokensOut?: number; model?: string; origin?: string; firstPrompt?: string }): IndexRow {
+export function rowFrom(s: { key: string; id: string; tool: string; title?: string; project?: string; folder?: string; cwd?: string; startedAt?: number; updatedAt?: number; userTurns?: number; tokensIn?: number; tokensOut?: number; model?: string; origin?: string; firstPrompt?: string; hub?: boolean }): IndexRow {
   const r: IndexRow = {
     key: s.key,
     id: s.id,
@@ -121,6 +126,7 @@ export function rowFrom(s: { key: string; id: string; tool: string; title?: stri
   if (s.model) r.model = s.model.slice(0, 60);
   if (s.origin) r.origin = String(s.origin).slice(0, 40);
   if (s.firstPrompt) r.firstPrompt = s.firstPrompt.replace(/\s+/g, " ").slice(0, 300);
+  if (s.hub) r.hub = true;
   return r;
 }
 
@@ -359,7 +365,7 @@ export function renderMonth(label: string, month: string, rows: IndexRow[], prod
   const sections: string[] = [];
   for (const r of noted) {
     const n = r.note!;
-    const lines = [`## ${r.title || "(untitled)"}`, "", `${day(r.startedAt)} → ${day(r.updatedAt)} · ${r.tool} · project **${r.project || "none"}** · ${r.userTurns} prompt${r.userTurns === 1 ? "" : "s"} · outcome: ${n.outcome}${r.goneAt ? " · no longer on the machine" : ""}${n.source === "backup" ? ` · noted from its backup by ${n.by ?? "another machine"}` : ""}`, "", n.summary];
+    const lines = [`## ${r.title || "(untitled)"}`, "", `${day(r.startedAt)} → ${day(r.updatedAt)} · ${r.tool} · project **${r.project || "none"}** · ${r.userTurns} prompt${r.userTurns === 1 ? "" : "s"}${r.hub ? ` · ${HUB_NOTE}` : ""} · outcome: ${n.outcome}${r.goneAt ? " · no longer on the machine" : ""}${n.source === "backup" ? ` · noted from its backup by ${n.by ?? "another machine"}` : ""}`, "", n.summary];
     if (n.done.length) lines.push("", `Done: ${n.done.join("; ")}`);
     if (n.open.length) lines.push("", `Open: ${n.open.join("; ")}`);
     const extra = [n.topics.length ? `Topics: ${n.topics.join(", ")}` : "", n.files.length ? `Files: ${n.files.slice(0, 12).join(", ")}` : "", n.commits.length ? `Commits: ${n.commits.join("; ")}` : "", n.links.length ? `From: ${n.links.join("; ")}` : "", r.folder ? `Folder: ${r.folder}` : "", `Session: ${r.key}`].filter(Boolean);

@@ -71,7 +71,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `hermesModelRules.ts` (which model Hermes and its Bots run on each machine, for Fleet → Setup; rule 202),
   `controls.ts` + `controlRules.ts` + `hermesControls.ts` + `aiModels.ts` + `settingsIndex.ts` (Settings → Models & settings: Hermes's settings on every machine, the model of each of Daedalus's own jobs, Claude / Codex defaults, where every other setting is; rule 204),
   `hermesPush.ts` + `hermesPushRules.ts` (alerts to the Hermes phone app, what is left before Telegram can go; rule 206),
-  `passageRules.ts` (how a note becomes search passages, and which words count; rule 207),
+  `passageRules.ts` (how a note becomes search passages, which words count, and which passages are only echoes of the Hub; rules 207, 208),
   `hermesGateway.ts` + `hermesGatewayRules.ts` (the open line to Hermes's gateway: fast front-door answers, a machine's model list, restarting an outdated gateway; rule 203),
   `signIns.ts` + `signInRules.ts` (a Claude sign-in that ran out on any machine, here or on a managed network: the "Sign in again" card; rule 200),
   `masterWatch.ts` + `masterWatchRules.ts` (nothing is master: tell the owner; the backup's copy of the master's schedules; slot claims; rule 95),
@@ -3571,6 +3571,18 @@ pm: it works in Claude Code's
     asking of the same question from what is handed over. And `DOOR_PACE` in the first message says to answer once a
     question is settled, one to three lookups as a rule, live facts from the tools: a question answered by the first note
     had taken 17 lookups and 83 s. To time the Hub, send what the Hub sends (doorPrompt): a bare question gets no notes.
+208. **What the Hub answered before is not a source.** Asked again on 25 Dec with rule 207 live, the Hub had the answer in 48 s
+    and five lookups, but the first hits for its question were its own failed attempts of the day before, kept as digests and
+    session notes: they repeat the question word for word, so they beat every note that answers it, and an answer that has
+    changed since would keep repeating itself. A front-door conversation is known by its first message (DOOR_LEAD, still
+    whole in Hermes's store): `hub` on the session, `asked: the Hub` in its digest, "asked in the Hub" in the monthly note
+    (older ones by our wrapper). `indexParts` (passageRules.ts) parts a note at those, and the search counts them HALF: found
+    all the same, after the notes they were answered from. NOT by wording: "found none" is a real answer as often as not
+    ("found no Zotero server"). The front door is also handed Tool Memory, where decisions are written first. And
+    GET /api/vault/notes takes a path as a search hit names it ("Agentic OS/…", with or without .md; `notePaths`): every whole
+    note Hermes had asked for was a 404. The connector's refusal of the Cluster folder now covers the other spellings
+    Windows opens it under; any path with a colon is refused. Ten known questions against the real vault: 9 of 10 handed
+    over and 3 in first place before, 10 and 7 after.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "24 December 2026",
-  version: "5.30",
+  version: "5.31",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "The Hub reads its sources before its own old answers (25 Dec)",
+    intro: "The same question, asked again on Legion7 with the 24 Dec release: the right answer (3 open requests per member) in 48 seconds and five lookups; on 24 Dec it took 82 seconds and ten lookups and found nothing. The test showed three more things to put right. Built and tested, waiting for a release.",
+    items: [
+      { name: "Old Hub answers come after the notes", date: "25 Dec", what: "Each Hub question is kept as a note. Those notes repeat the question word for word, so the search put yesterday's **\"not found\"** ahead of the note with the answer. They now count half: still found, but after the notes they came from. An answer that has changed since can't keep repeating itself either." },
+      { name: "Hermes is handed the assistants' own notes", date: "25 Dec", what: "What Claude and the other assistants wrote down for themselves holds most decisions. The matching parts now come **with your question** instead of after a search. Checked with ten questions whose answers are known, against your real notes: all ten answers are handed over, seven of them in first place (nine and three before)." },
+      { name: "Hermes can open a whole note", date: "25 Dec", what: "Every time Hermes tried to open a note it had found, it got \"not found\": the search and the reader wrote the same note's address differently. The reader now takes both." },
+      { name: "The shared keys folder stays closed", date: "25 Dec", what: "The Claude connector and Hermes may not read the folder with your network's shared keys. One unusual Windows spelling of its name was not refused; every spelling is now. Only those two, both yours, could have asked for it." },
+    ],
+  },
   {
     title: "Notes searched whole, and a Hub that answers once it knows (24 Dec)",
     intro: "Found while testing the new Hub on Legion7. Asked how many open requests a MeYouSocial member may have, it looked ten times in 82 seconds and didn't find it, although it is written down. Released 24 Dec (6796906).",
@@ -820,7 +830,8 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "Better note search and shorter Hub answers: Update all on both networks", status: "to do", why: "Released 24 Dec (6796906) at your word. Built after the first test of the new Hub. The faster line works, but Hermes looked too long, and the note search missed anything in the middle of a long paragraph.", how: "Fleet → Versions → Update all, on LSI Media and on CommunityForce." },
+  { item: "The Hub reads its sources before its own old answers: release", status: "to do", why: "Built and tested on 25 Dec. It waits for your word: a release goes out only when you say so.", how: "Say push the release now, then Check GitHub and Update all on LSI Media and on CommunityForce." },
+  { item: "Better note search and shorter Hub answers: Update all on both networks", status: "done", why: "Update all done 24 Dec, 21:43: ten of the 12 machines run it; WIN-04 and WIN-AI4 were off and update when they are back on. Released 24 Dec (6796906) at your word. Built after the first test of the new Hub. The faster line works, but Hermes looked too long, and the note search missed anything in the middle of a long paragraph.", how: "Fleet → Versions → Update all, on LSI Media and on CommunityForce." },
   { item: "Faster Hub, Models & settings and Hermes app alerts: Update all on LSI Media", status: "done", why: "Released 24 Dec (90de2e5) at your word. All 12 machines on both networks run it since 24 Dec 11:42.", how: "Nothing more." },
   { item: "Alerts in the Hermes app: pair your phone", status: "to do", why: "Only you can pair the app, and it has not been tried with a real phone yet.", how: "After Update all, on Legion7 (remote access is enough): put Tailscale on it and on the phone, give Hermes's Webapp a private address (tailscale serve --bg 9119; Hermes's guide says 9120, but Daedalus set it up on 9119) and your Nous sign-in (hermesagent.com/docs/user-guide/mobile, steps 3 and 4). On the phone (iOS 26 or newer): Connect to a Self-Hosted Server, then Settings → Notifications → Instances → Set up notifications. Then Inbox → Alerts go to → Hermes app → Send a test to the Hermes app." },
   { item: "CommunityForce: Hermes's model on WIN-AI3, WIN-06 and WIN-AI2", status: "to do", why: "You chose claude-sonnet-5.6 for that network; WIN-AI1 has it, the other three don't yet.", how: "After Update all: switch to CommunityForce → Settings → Models & settings → Hermes → Change model on one of them, and tick the others under Also on." },
@@ -910,6 +921,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "25 Dec 2026", change: "5.31: old Hub answers rank after the notes they came from, Hermes is handed the assistants' memory notes and can open a whole note, and the shared keys folder is refused under every spelling (rule 208)." },
   { date: "24 Dec 2026", change: "5.30: the shared notes are searched whole, one copy each, with better matching; Hermes answers the Hub once a question is settled; Hub questions are listed in your own words (rule 207)." },
   { date: "24 Dec 2026", change: "5.29: released 90de2e5; a press on the Versions page that doesn't reach Daedalus says so; the steps for the Hermes app." },
   { date: "23 Dec 2026", change: "5.28: faster Hub answers and a gateway that restarts itself (rule 203); Settings → Models & settings (rule 204); Hermes starts from the shared notes (rule 205); alerts in the Hermes app and what is left before Telegram can go (rule 206); a Hermes nobody has used yet counts as set up; Codex sign-in help with its full location." },

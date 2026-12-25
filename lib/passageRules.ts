@@ -7,6 +7,7 @@
  * had written it down.
  */
 import { DOOR_LEAD } from "./frontDoorRules";
+import { HUB_NOTE } from "./sessionIndexRules";
 
 export const PASSAGE_CHARS = 600;
 const MIN_CHARS = 30;
@@ -78,6 +79,48 @@ export function forIndex(group: string, content: string): string {
     .replace(/^> Your messages and the replies only[^\n]*$/m, "")
     .replace(WITH_NOTES, "")
     .replace(WRAPPED, "");
+}
+
+/** What the Hub was asked before counts this much of what the notes it was answered from count (rule 208). */
+export const ECHO_WEIGHT = 0.5;
+/** How a digest says its session was a Hub conversation (sessionDigest.ts); a session note says it with HUB_NOTE. */
+export const HUB_DIGEST = "asked: the Hub";
+const OLD_HUB_NOTE = `job "${DOOR_LEAD}`; // notes written before the mark: the job's title was our wrapper
+const OLD_HUB_DIGEST = new RegExp(`^### You[^\\n]*\\n\\s*${DOOR_LEAD}`, "m");
+
+/**
+ * A note as the search reads it, in parts: `echo` = a record of what the Hub was asked and answered, or a bare list of
+ * titles. Such a record repeats the question word for word, so it beat every note that holds the answer; when the Hub had
+ * found nothing, "not found" was what the next asking was handed, and an answer that has since changed would repeat
+ * itself. It is searched all the same (the owner may have settled something in the Hub), after the sources.
+ */
+export function indexParts(group: string, content: string): { text: string; echo: boolean }[] {
+  const text = forIndex(group, content);
+  if (group === "Sessions") {
+    const raw = content.replace(/\r\n/g, "\n");
+    const front = /^---\n[\s\S]*?\n---\n/.exec(raw)?.[0] ?? "";
+    return [{ text, echo: front.includes(`\n${HUB_DIGEST}\n`) || OLD_HUB_DIGEST.test(raw) }];
+  }
+  if (group !== "Session Notes") return [{ text, echo: false }];
+  const out: { text: string; echo: boolean }[] = [];
+  for (const sec of text.split(/^(?=## )/m)) {
+    const lines = sec.split(/\r?\n/);
+    const echo = lines[0].startsWith("## Not noted yet") || lines.some((l) => /^\d{4}-\d\d-\d\d /.test(l) && l.includes(` · ${HUB_NOTE} · `)) || lines.some((l) => l.includes(OLD_HUB_NOTE));
+    const last = out[out.length - 1];
+    if (last && last.echo === echo) last.text += sec;
+    else out.push({ text: sec, echo });
+  }
+  return out;
+}
+
+/**
+ * Where a note named by a search hit may be, under "Agentic OS/": hits name it from the vault's top ("Agentic OS/Tool
+ * Memory/…"), and what the front door is handed leaves ".md" out, while the note reader wants neither. Every whole note
+ * Hermes asked for on 24 and 25 Dec was a 404 (rule 208).
+ */
+export function notePaths(asked: string): string[] {
+  const rel = asked.replace(/\\/g, "/").replace(/^\/+/, "").replace(/^Agentic OS\//i, "");
+  return /\.[a-z0-9]{1,5}$/i.test(rel) ? [rel, `${rel}.md`] : [`${rel}.md`, rel];
 }
 
 /** Does this passage only ask what the owner is asking now? An earlier question, however well it matches, is no answer. */

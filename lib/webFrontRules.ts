@@ -79,8 +79,11 @@ function clusterNote(p: string): boolean {
   } catch {
     return true;
   }
-  const n = rel.replace(/\\/g, "/").replace(/\/+/g, "/").replace(/^\.?\//, "").toLowerCase();
-  return n.split("/").includes("..") || /(^|\/)cluster(\/|$)/.test(n);
+  // Windows opens the same folder under other spellings ("cluster::$INDEX_ALLOCATION", "cluster."): no note's path has
+  // a colon, and spaces and dots around a folder's name are not part of it (rule 208)
+  if (rel.includes(":")) return true;
+  const parts = rel.replace(/\\/g, "/").toLowerCase().split("/").map((x) => x.trim());
+  return parts.includes("..") || parts.some((x) => x.replace(/[. ]+$/, "") === "cluster");
 }
 
 /**

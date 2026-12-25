@@ -32,6 +32,7 @@ import {
 import type { SessionSummary } from "./sessions";
 import { claudeTranscript } from "./sessionTools";
 import { isSelfTestJob } from "./selfTestRules";
+import { ownerWords } from "./frontDoorRules";
 
 /**
  * The fleet's session record and session notes (rule 66; pure parts in lib/sessionIndexRules.ts).
@@ -337,7 +338,7 @@ async function linksFor(key: string): Promise<string[]> {
     const { listJobs } = await import("./sessionActions");
     const jobs = (await listJobs()).filter((j) => j.resultKey === key || j.liveKey === key || (j.mode === "reply" && j.key === key));
     return jobs.slice(0, 3).map((j) => {
-      const what = (j.outputsTitle || j.title || j.prompt.split("\n")[0] || "a job").replace(/\s+/g, " ").slice(0, 80);
+      const what = (j.outputsTitle || j.title || ownerWords(j.prompt).split("\n")[0] || "a job").replace(/\s+/g, " ").slice(0, 80);
       const from = j.requestedByLabel ? ` (asked from ${j.requestedByLabel})` : "";
       const out = j.outputs && /[\\/]/.test(j.outputs) ? `; outputs in ${path.basename(j.outputs)}` : "";
       return `Mission Control job "${what}"${from}${out}`;

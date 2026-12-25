@@ -76,6 +76,8 @@ export interface SessionSummary {
   origin?: string; // claude-desktop, sdk-cli, Codex Desktop, …
   /** cleaned first human prompt (also used to recognize Mission Control jobs) */
   firstPrompt?: string;
+  /** Hermes: a front-door conversation, asked in the Hub (rule 208) */
+  hub?: boolean;
   /** names recorded in the session file itself */
   aiTitle?: string;
   customTitle?: string;
@@ -858,6 +860,7 @@ export async function sessionsSnapshot(): Promise<SessionsSnapshot> {
       // read by launchSurface(): *_exec = background, *_cli = terminal, anything else (telegram, cron…) = other
       origin: fromApp ? "hermes_exec" : h.source === "cli" ? "hermes_cli" : `hermes ${h.source}`,
       firstPrompt,
+      ...(h.hub ? { hub: true } : {}),
       aiTitle: h.title,
     };
     const named = resolveNames(base, { override: names.sessions[key], job: jobTitle(firstPrompt, h.startedAt, jobs) });

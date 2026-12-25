@@ -9,6 +9,7 @@ import { hermesMessages } from "./hermesSessions";
 import { toolShort, claudeTranscript } from "./sessionTools";
 import { launchSurface } from "./launchSurface";
 import { vaultInfo } from "./vault";
+import { HUB_DIGEST } from "./passageRules";
 
 /**
  * Conversation digests: the readable part of a Claude Code / Codex session —
@@ -177,6 +178,7 @@ export function digestMarkdown(s: SessionSummary, turns: Turn[], machine: string
     `started: ${new Date(s.startedAt).toISOString()}`,
     `updated: ${new Date(s.updatedAt).toISOString()}`,
     `prompts: ${s.userTurns}`,
+    s.hub ? HUB_DIGEST : "",
     "tags: [session-digest]",
     "---",
   ].filter(Boolean);
@@ -227,6 +229,17 @@ async function findDigest(dir: string, s: SessionSummary): Promise<string | unde
   return hit ? path.join(dir, hit) : undefined;
 }
 
+/** Hub digests this process has seen with their mark: each is looked into once. */
+const markedHub = new Set<string>();
+
+/** A Hub conversation's digest written before digests said so (rule 208): it is written once more, with the mark. */
+async function unmarkedHub(file: string): Promise<boolean> {
+  if (markedHub.has(file)) return false;
+  markedHub.add(file);
+  const text = await fsp.readFile(file, "utf8").catch(() => null);
+  return text !== null && !text.slice(0, 1500).split(/\r?\n/).includes(HUB_DIGEST);
+}
+
 /**
  * Write digests for this machine's sessions that changed since their last
  * digest. Newest first, time-boxed; Mission Control's own background runs
@@ -244,7 +257,7 @@ export async function publishDigests(sessions: SessionSummary[], machine: string
     const existing = await findDigest(dir, s);
     if (existing) {
       const st = await fsp.stat(existing).catch(() => null);
-      if (st && st.mtimeMs >= s.updatedAt) continue;
+      if (st && st.mtimeMs >= s.updatedAt && !(s.hub && (await unmarkedHub(existing)))) continue;
     }
     try {
       const turns = await turnsOf(s);

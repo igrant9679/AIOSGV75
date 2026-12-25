@@ -11,7 +11,9 @@ export async function resolve(specifier, context, next) {
 }`), import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const { doorPrompt, withKnowledge } = await import(pathToFileURL(path.join(here, "..", "lib", "frontDoorRules.ts")).href);
-const { chunk, splitLong, passageKey, terms, forIndex, onlyAsks, PASSAGE_CHARS } = await import(pathToFileURL(path.join(here, "..", "lib", "passageRules.ts")).href);
+const { chunk, splitLong, passageKey, terms, forIndex, indexParts, notePaths, onlyAsks, PASSAGE_CHARS, HUB_DIGEST } = await import(pathToFileURL(path.join(here, "..", "lib", "passageRules.ts")).href);
+
+const { renderMonth } = await import(pathToFileURL(path.join(here, "..", "lib", "sessionIndexRules.ts")).href);
 
 let n = 0;
 const test = (name, fn) => { fn(); n++; console.log("ok -", name); };
@@ -79,6 +81,36 @@ test("an earlier asking of the same question is not an answer to it", () => {
   assert.equal(onlyAsks(asked, q), true);
   assert.equal(onlyAsks("The Publisher trial cap is 1,000,000 tokens and 30 pictures, decided on 28 November; see the integration document.", q), false);
   assert.equal(onlyAsks("# Only a heading", q), true);
+});
+
+test("what the Hub was asked before is an echo, by its mark or by our old wrapper; a session that did the work is not", () => {
+  const d = (front, you) => `---\nsession: hermes:x\n${front}tags: [session-digest]\n---\n\n# T\n\n### You · Dec 24\n\n${you}\n\n### Hermes · Dec 24\n\nThree per member.`;
+  const echo = (x, g = "Sessions") => indexParts(g, x).map((p) => p.echo);
+  assert.deepEqual(echo(d(`${HUB_DIGEST}\n`, "How many?")), [true]);
+  assert.deepEqual(echo(d("", doorPrompt("How many?", { first: true }))), [true]);
+  assert.deepEqual(echo(d("", doorPrompt("How many?", { first: true })).replace(/\n/g, "\r\n")), [true]);
+  assert.deepEqual(echo(d("", "Cap open requests at 3 per member")), [false]);
+  assert.deepEqual(echo(d("", `Why does it say "${doorPrompt("x", { first: true }).slice(0, 60)}"?`)), [false], "quoting our wrapper is not being asked in the Hub");
+  assert.deepEqual(echo(d(`${HUB_DIGEST}\n`, "How many?"), "Tool Memory"), [false]);
+});
+
+test("a month's note is parted at Hub questions and at the list of titles, and nothing in it is lost", () => {
+  const row = (key, extra, links = []) => ({ key, id: key, tool: "hermes", title: `Session ${key}`, project: "P", startedAt: 1.79e12, updatedAt: 1.79e12 - Number(key), userTurns: 1, ...extra, ...(extra.bare ? {} : { note: { at: 1, forUpdatedAt: 2e12, turns: 1, summary: `Summary ${key}.`, done: [], open: [], outcome: "done", topics: [], files: [], commits: [], links, model: "m", source: "machine" } }) });
+  const [md] = renderMonth("Legion7", "2026-12", [row("1", {}), row("2", { hub: true }), row("3", {}, [`Mission Control job "${doorPrompt("x", { first: true }).slice(0, 80)}" (asked from A)`]), row("4", {}), row("5", { bare: true })]);
+  for (const text of [md, md.replace(/\n/g, "\r\n")]) {
+    const parts = indexParts("Session Notes", text);
+    assert.deepEqual(parts.map((p) => p.echo), [false, true, false, true]);
+    assert.equal(parts.map((p) => p.text).join(""), text);
+    assert.ok(/Summary 2/.test(parts[1].text) && /Summary 3/.test(parts[1].text) && /Summary 4/.test(parts[2].text) && /Not noted yet/.test(parts[3].text));
+  }
+});
+
+test("a whole note opens by the path a search hit or a handed-over note gives it", () => {
+  const want = "Tool Memory/Legion7/Claude/Home folder/a.md";
+  for (const p of [want, `Agentic OS/${want}`, `Agentic OS\\${want.replace(/\//g, "\\")}`, `/Agentic OS/${want}`]) assert.equal(notePaths(p)[0], want);
+  assert.equal(notePaths("Agentic OS/Session Notes/Legion7/2026-12")[0], "Session Notes/Legion7/2026-12.md");
+  assert.ok(notePaths("Runs/v4.1 plan").includes("Runs/v4.1 plan.md"));
+  assert.ok(notePaths("Agentic OS/../x").every((p) => p.includes("..")), "the reader still sees, and refuses, a way out of the vault");
 });
 
 console.log(`\n${n} passed`);

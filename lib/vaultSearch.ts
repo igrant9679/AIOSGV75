@@ -1,6 +1,6 @@
 import fs from "fs/promises";
 import path from "path";
-import { chunk, forIndex, passageKey, terms as tokens } from "./passageRules";
+import { chunk, ECHO_WEIGHT, indexParts, passageKey, terms as tokens } from "./passageRules";
 import { vaultInfo } from "./vault";
 
 /**
@@ -29,6 +29,8 @@ interface IndexedPassage {
   file: string;
   text: string;
   terms: Set<string>;
+  /** what the Hub was asked before (rule 208): ranked after the notes it was answered from */
+  echo?: boolean;
 }
 
 const REBUILD_MS = 120_000;
@@ -80,6 +82,8 @@ let index: {
   df: Map<string, number>;
   /** lowercase full path (no .md) and basename → first passage, for wikilink resolution */
   byName: Map<string, { file: string; text: string }>;
+  /** hitKey of every echo passage, for the hits that come from the meaning index */
+  echoes: Set<string>;
   builtAt: number;
 } | null = null;
 let building: Promise<void> | null = null;
@@ -174,7 +178,9 @@ async function collectIndexFiles(root: string): Promise<IndexFile[]> {
   return out;
 }
 
-function pickPassages(chunks: string[], b: FolderBudget): string[] {
+const hitKey = (p: { file: string; text: string }) => `${p.file}\n${p.text.slice(0, 200)}`;
+
+function pickPassages<T>(chunks: T[], b: FolderBudget): T[] {
   if (chunks.length <= b.perFile) return chunks;
   if (b.pick === "head") return chunks.slice(0, b.perFile);
   if (b.pick === "tail") return chunks.slice(-b.perFile);
@@ -188,6 +194,7 @@ async function buildIndex(): Promise<void> {
   const passages: IndexedPassage[] = [];
   const df = new Map<string, number>();
   const byName = new Map<string, { file: string; text: string }>();
+  const echoes = new Set<string>();
 
   const groups = new Map<string, IndexFile[]>();
   for (const f of files) {
@@ -211,26 +218,27 @@ async function buildIndex(): Promise<void> {
       } catch {
         continue;
       }
-      const all = chunk(forIndex(group, content));
+      const all = indexParts(group, content).flatMap((part) => chunk(part.text).map((text) => ({ text, echo: part.echo })));
       if (all.length === 0) continue;
       // wikilinks resolve to a note's opening passage, whichever passages were kept
       const noExt = f.rel.replace(/\.md$/i, "").toLowerCase();
       const base = path.basename(f.rel, ".md").toLowerCase();
-      byName.set(noExt, { file: f.rel, text: all[0] });
-      if (!byName.has(base)) byName.set(base, { file: f.rel, text: all[0] });
-      for (const text of pickPassages(all, budget)) {
+      byName.set(noExt, { file: f.rel, text: all[0].text });
+      if (!byName.has(base)) byName.set(base, { file: f.rel, text: all[0].text });
+      for (const { text, echo } of pickPassages(all, budget)) {
         if (used >= budget.max || passages.length >= MAX_PASSAGES) break;
         const key = passageKey(text);
         if (seen.has(key)) continue;
         seen.add(key);
         const terms = tokens(text);
-        passages.push({ file: f.rel, text, terms });
+        passages.push({ file: f.rel, text, terms, ...(echo ? { echo } : {}) });
+        if (echo) echoes.add(hitKey({ file: f.rel, text }));
         for (const t of terms) df.set(t, (df.get(t) ?? 0) + 1);
         used++;
       }
     }
   }
-  index = { passages, df, byName, builtAt: Date.now() };
+  index = { passages, df, byName, echoes, builtAt: Date.now() };
 }
 
 /** What the index currently holds, per folder, so a blind spot shows up as a number and not a silence. */
@@ -292,12 +300,13 @@ function fuse(lists: { file: string; text: string }[][], k: number): VaultPassag
   const by = new Map<string, VaultPassage>();
   for (const list of lists) {
     list.forEach((p, r) => {
-      const key = `${p.file}\n${p.text.slice(0, 200)}`;
+      const key = hitKey(p);
       const prev = by.get(key);
       const add = 1 / (60 + r + 1);
       by.set(key, { file: p.file, text: p.text, score: (prev?.score ?? 0) + add });
     });
   }
+  for (const [key, p] of by) if (index?.echoes.has(key)) p.score *= ECHO_WEIGHT;
   return [...by.values()].sort((a, b) => b.score - a.score).slice(0, k);
 }
 
@@ -316,7 +325,7 @@ export async function searchVault(query: string, k = 3, followLinks = true, byMe
     for (const t of q) {
       if (p.terms.has(t)) score += Math.log(1 + n / (index.df.get(t) ?? 1));
     }
-    if (score > 0) scored.push({ file: p.file, text: p.text, score });
+    if (score > 0) scored.push({ file: p.file, text: p.text, score: p.echo ? score * ECHO_WEIGHT : score });
   }
   let ranked = scored.sort((a, b) => b.score - a.score);
 

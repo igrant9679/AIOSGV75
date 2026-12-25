@@ -4,7 +4,7 @@ import path from "path";
 import { cliAvailable } from "./cliAvailable";
 import { modelChosen } from "./controlRules";
 import { exeExists } from "./exeExists";
-import { ownerWords } from "./frontDoorRules";
+import { DOOR_LEAD, ownerWords } from "./frontDoorRules";
 import { hermesSwitchedOff } from "./hermesBin";
 
 /**
@@ -42,6 +42,8 @@ export interface HermesSessionRow {
   tokensCached: number;
   /** raw first user message (may carry Mission Control's context preamble) */
   firstPrompt: string;
+  /** a conversation of the front door (asked in the Hub, or by Talos for it): its first message has our lead */
+  hub?: boolean;
   /** role of the newest message — a session whose last word is the user's or a tool's is mid-turn */
   lastRole?: string;
   billingProvider?: string;
@@ -243,6 +245,7 @@ function profileSessions(home: string, profile: string | undefined, limit: numbe
         tokensOut: num(r.output_tokens),
         tokensCached: num(r.cache_read_tokens),
         firstPrompt: ownerWords(contentText(r.first_prompt)).slice(0, 4000),
+        ...(contentText(r.first_prompt).startsWith(DOOR_LEAD) ? { hub: true } : {}),
         lastRole: str(r.last_role),
         billingProvider: str(r.billing_provider),
         billingMode: str(r.billing_mode),
