@@ -370,12 +370,12 @@ export default function HubSection() {
       const secs = Math.round((Date.now() - started) / 1000);
       try {
         const j = await (await fetch("/api/hub/sessions")).json();
-        const cur = (j.jobs ?? []).find((x: { id: string }) => x.id === job.id) as { status: string; reply?: string; error?: string; resultKey?: string; progress?: { text?: string; steps?: string[] } } | undefined;
+        const cur = (j.jobs ?? []).find((x: { id: string }) => x.id === job.id) as { status: string; reply?: string; error?: string; resultKey?: string; effort?: string; progress?: { text?: string; steps?: string[] } } | undefined;
         if (cur && ["done", "error", "expired"].includes(cur.status)) {
           if (cur.status === "done" && cur.reply) {
             const sid = String(cur.resultKey ?? "").match(/^hermes:(.+)$/)?.[1];
             if (sid) hermesSid.current = { sid, on };
-            setTurns((x) => x.map((t) => (t.job?.id === job.id ? { ...t, text: cur.reply!, via: `${who} on ${d.label} · ${secs} s`, job: { ...t.job!, status: "done", key: cur.resultKey } } : t)));
+            setTurns((x) => x.map((t) => (t.job?.id === job.id ? { ...t, text: cur.reply!, via: `${who} on ${d.label} · ${secs} s${cur.effort ? ` · ${cur.effort === "xhigh" ? "very high" : cur.effort} effort` : ""}`, job: { ...t.job!, status: "done", key: cur.resultKey } } : t)));
             return;
           }
           // it failed: take its line away and give the old answer in its place

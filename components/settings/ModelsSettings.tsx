@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readAnswer } from "@/lib/apiAnswer";
 import { HERMES_SETTINGS, splitModel, valueText, type HermesSetting } from "@/lib/controlRules";
 import type { ControlMachine } from "@/lib/controls";
+import { DOOR_EFFORT, DOOR_EFFORTS, type DoorSetting } from "@/lib/frontDoorRules";
 import type { ProviderChoice } from "@/lib/hermesGatewayRules";
 import { noProviderPicked, providerName } from "@/lib/hermesModelRules";
 import { findSettings } from "@/lib/settingsIndex";
@@ -146,11 +147,18 @@ function HermesTab({ view, send, busy, reload }: { view: View; send: Send; busy:
 }
 
 function FrontDoorPick({ view, reload }: { view: View; reload: () => Promise<void> }) {
-  const [setting, setSetting] = useState<{ host?: string; bot?: string } | null>(null);
+  const [setting, setSetting] = useState<DoorSetting | null>(null);
   const [note, setNote] = useState("");
   useEffect(() => {
-    void readAnswer(fetch("/api/hub/front-door"), "the front door").then((r) => setSetting((r.setting as { host?: string; bot?: string }) ?? {}));
+    void readAnswer(fetch("/api/hub/front-door"), "the front door").then((r) => setSetting((r.setting as DoorSetting) ?? {}));
   }, []);
+  const save = async (change: DoorSetting, said: string) => {
+    const r = await readAnswer(fetch("/api/hub/front-door", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change) }), "the front door");
+    if (r.error) return setNote(String(r.error));
+    setNote(said);
+    setSetting((r.setting as DoorSetting) ?? {});
+    await reload();
+  };
   const doors = view.machines.flatMap((m) => m.bots.filter((b) => b.door).map((b) => ({ key: `${m.host}|${b.name}`, label: `${botName(b)} on ${m.label}`, host: m.host, bot: b.name })));
   if (!doors.length) return null;
   const now = setting?.host ? `${setting.host}|${setting.bot ?? "default"}` : "";
@@ -162,13 +170,9 @@ function FrontDoorPick({ view, reload }: { view: View; reload: () => Promise<voi
           className={sel}
           value={now}
           disabled={!setting}
-          onChange={async (e) => {
+          onChange={(e) => {
             const d = doors.find((x) => x.key === e.target.value);
-            const r = await readAnswer(fetch("/api/hub/front-door", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(d ? { host: d.host, bot: d.bot } : {}) }), "the front door");
-            if (r.error) return setNote(String(r.error));
-            setNote("Saved. Your next message goes there.");
-            setSetting(d ? { host: d.host, bot: d.bot } : {});
-            await reload();
+            void save(d ? { host: d.host, bot: d.bot } : {}, "Saved. Your next message goes there.");
           }}
         >
           <option value="">{`Picked by Daedalus${!setting?.host && view.door?.ready ? ` (${view.door.name ?? "Hermes"} on ${view.door.label ?? view.door.host})` : ""}`}</option>
@@ -177,7 +181,15 @@ function FrontDoorPick({ view, reload }: { view: View; reload: () => Promise<voi
           ))}
         </select>
       </label>
-      <p className="text-[11px] text-ink-faint">{note || "Only a Hermes that is connected to Daedalus can answer. When it can't, another machine stands in."}</p>
+      <label className="flex flex-wrap items-center gap-2 text-[13px] text-ink">
+        How hard it thinks about your questions there
+        <select className={sel} value={setting?.effort ?? DOOR_EFFORT} disabled={!setting} onChange={(e) => void save({ effort: e.target.value as DoorSetting["effort"] }, "Saved, from your next new conversation on. A machine that gets its settings over OneDrive can take a minute.")}>
+          {DOOR_EFFORTS.map((x) => (
+            <option key={x.value} value={x.value}>{x.label}</option>
+          ))}
+        </select>
+      </label>
+      <p className="text-[11px] text-ink-faint">{note || "Only a Hermes that is connected to Daedalus can answer; when it can't, another machine stands in. The effort is for questions only: coding and other work keep each Hermes's own Thinking effort, below."}</p>
     </div>
   );
 }

@@ -13,6 +13,7 @@ import {
   gatewayBroken,
   gatewayOutdated,
   launchTools,
+  openRefused,
   parseAttach,
   readFrame,
   refusal,
@@ -223,6 +224,8 @@ export interface GatewayAsk {
   model?: string;
   provider?: string;
   maxTurns?: number;
+  /** how hard it thinks in this conversation (rule 209); a new one only: a conversation keeps what it was started with */
+  effort?: string;
   timeoutMs: number;
   onProgress?: (text: string, steps: string[]) => void;
 }
@@ -232,6 +235,8 @@ export interface GatewayAnswer {
   error?: string;
   sid: string;
   timedOut?: boolean;
+  /** the effort this conversation was opened with, when it took the one asked for */
+  effort?: string;
 }
 
 /**
@@ -242,6 +247,7 @@ export async function askGateway(o: GatewayAsk): Promise<GatewayAnswer> {
   const c = await connect(o.bot);
   c.used = Date.now();
   let sid = "";
+  let effort: string | undefined;
   if (o.resume) {
     const had = c.mine.get(o.resume);
     if (had && sameTools(had, o.toolsets)) sid = o.resume;
@@ -252,16 +258,22 @@ export async function askGateway(o: GatewayAsk): Promise<GatewayAnswer> {
     }
   } else {
     const cwd = o.cwd && o.cwd !== "~" ? o.cwd : os.homedir();
-    const r = await c.rpc("session.create", {
-      source: "oneshot",
-      cwd,
-      row_cwd: cwd,
-      toolsets: o.toolsets,
-      request_id: crypto.randomUUID(),
-      ...(o.model ? { model: o.model } : {}),
-      ...(o.provider ? { provider: o.provider } : {}),
-      ...(o.maxTurns ? { max_turns: o.maxTurns } : {}),
-    });
+    const create = (reasoning?: string) =>
+      c.rpc("session.create", {
+        source: "oneshot",
+        cwd,
+        row_cwd: cwd,
+        toolsets: o.toolsets,
+        request_id: crypto.randomUUID(),
+        ...(o.model ? { model: o.model } : {}),
+        ...(o.provider ? { provider: o.provider } : {}),
+        ...(o.maxTurns ? { max_turns: o.maxTurns } : {}),
+        ...(reasoning ? { reasoning } : {}),
+      });
+    let r = await create(o.effort);
+    if (!r.error) effort = o.effort;
+    // Hermes 1.0.6 refuses an effort the model doesn't take: the question matters more than how hard it is thought about
+    else if (o.effort && openRefused(r.error)) r = await create();
     if (gatewayBroken(r.error)) saveState({ brokenAt: Date.now() });
     sid = typeof r.result?.session_id === "string" ? r.result.session_id : "";
     if (r.error || !sid) throw new GatewayUnready(`Hermes's gateway couldn't open a session (${r.error?.message ?? "no session"}).`);
@@ -290,7 +302,7 @@ export async function askGateway(o: GatewayAsk): Promise<GatewayAnswer> {
       c.turns.delete(sid);
       jobs.delete(o.jobId);
       c.used = Date.now();
-      resolve({ ...a, sid });
+      resolve({ ...a, sid, ...(effort ? { effort } : {}) });
     };
     const stop = () => void c.rpc("session.interrupt", { session_id: sid }, 5_000);
     const timer = setTimeout(() => {

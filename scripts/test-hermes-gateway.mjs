@@ -35,6 +35,11 @@ assert.equal(r.gatewayBroken({ code: -32603 }), true);
 assert.equal(r.gatewayBroken({ code: 4001 }), false);
 assert.equal(r.gatewayBroken(undefined), false);
 
+// rule 209: opening a session again without the effort is only for a plain refusal: nothing was opened
+assert.equal(r.openRefused({ code: 4001 }), true);
+assert.equal(r.openRefused({ code: -32602 }), true);
+for (const e of [undefined, {}, { code: "4001" }, { code: -1 }, { code: -2 }, { code: -32603 }]) assert.equal(r.openRefused(e), false, JSON.stringify(e));
+
 // 4. frames: answers, events, requests; anything else is ignored
 assert.deepEqual(r.readFrame('{"jsonrpc":"2.0","id":3,"result":{"a":1}}'), { kind: "answer", id: 3, result: { a: 1 } });
 assert.deepEqual(r.readFrame('{"jsonrpc":"2.0","id":3,"error":{"code":4001,"message":"no"}}'), { kind: "answer", id: 3, error: { code: 4001, message: "no" } });

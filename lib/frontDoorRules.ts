@@ -27,6 +27,27 @@ export interface DoorMachine {
 export interface DoorSetting {
   host?: string;
   bot?: string;
+  /** how hard it thinks about a question asked in the Hub (rule 209); unset = DOOR_EFFORT, "bot" = as the Bot is set */
+  effort?: DoorEffort;
+}
+
+/**
+ * Rule 209: Hub questions have a thinking effort of their own. The Bot that answers the Hub also writes code, and is set
+ * to think hard for that; a question's answer is mostly in the notes handed over with it, and the owner is waiting.
+ */
+export type DoorEffort = "low" | "medium" | "high" | "xhigh" | "bot";
+export const DOOR_EFFORT: DoorEffort = "medium";
+export const DOOR_EFFORTS: { value: DoorEffort; label: string }[] = [
+  { value: "low", label: "Low: quickest" },
+  { value: "medium", label: "Medium (usual)" },
+  { value: "high", label: "High: slower" },
+  { value: "xhigh", label: "Very high: slowest" },
+  { value: "bot", label: "As that Hermes is set" },
+];
+/** What Hermes is told for a new Hub conversation; undefined = nothing, so the Bot's own setting stands. */
+export function doorEffort(s: DoorSetting): Exclude<DoorEffort, "bot"> | undefined {
+  const e = s.effort ?? DOOR_EFFORT;
+  return e === "bot" ? undefined : e;
 }
 
 export interface FrontDoor {
@@ -56,7 +77,22 @@ export function cleanDoorSetting(v: unknown): DoorSetting {
   const out: DoorSetting = {};
   if (typeof o.host === "string" && DOOR_HOST_RE.test(o.host)) out.host = o.host;
   if (typeof o.bot === "string" && DOOR_BOT_RE.test(o.bot)) out.bot = o.bot;
+  const effort = DOOR_EFFORTS.find((e) => e.value === o.effort)?.value;
+  if (effort) out.effort = effort;
   return out;
+}
+
+/**
+ * The setting after a change. Who answers and how hard it thinks are chosen apart: a change that names only the effort
+ * keeps the machine and the Bot, any other change (`{}` = pick by itself again) keeps the effort. Null: not an effort.
+ */
+export function changeDoorSetting(prev: DoorSetting, change: unknown): DoorSetting | null {
+  const o = (change && typeof change === "object" ? change : {}) as Record<string, unknown>;
+  const c = cleanDoorSetting(o);
+  if ("effort" in o && !c.effort) return null;
+  const effort = c.effort ?? prev.effort;
+  const who = "effort" in o && !("host" in o) && !("bot" in o) ? prev : c;
+  return { ...(who.host ? { host: who.host } : {}), ...(who.bot ? { bot: who.bot } : {}), ...(effort ? { effort } : {}) };
 }
 
 /** A Bot whose sign-in is known to have run out can't answer; an unknown or healthy one can be tried. */

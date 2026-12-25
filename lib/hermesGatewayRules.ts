@@ -65,6 +65,11 @@ export function gatewayBroken(err: { code?: unknown } | undefined): boolean {
   return err?.code === -32603;
 }
 
+/** Hermes read the request to open a session and said no: nothing was opened, so it may be asked again differently. */
+export function openRefused(err: { code?: unknown } | undefined): boolean {
+  return typeof err?.code === "number" && err.code !== -1 && err.code !== -2 && !gatewayBroken(err);
+}
+
 export type Frame =
   | { kind: "answer"; id: number; result?: Record<string, unknown>; error?: { code?: number; message?: string } }
   | { kind: "event"; type: string; sessionId?: string; admissionId?: string; payload: Record<string, unknown> }

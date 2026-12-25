@@ -1,0 +1,68 @@
+// How long the Hub's Hermes takes on questions whose answers are known, at one or more thinking efforts (rule 209), over
+// the same line and with the same notes and tools as a Hub question. Run it on the machine that answers the Hub:
+//   node scripts/time-hub.mjs --bot neon --efforts medium,high [--at-once 3] questions.json
+// questions.json: [["the question", "text the right answer has to match (a regular expression)"], …]. Reads only: each
+// question tells Hermes to change nothing. It uses that Bot's plan allowance, one conversation a question and effort.
+import fs from "node:fs";
+import { register } from "node:module";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+register("data:text/javascript," + encodeURIComponent(`
+export async function resolve(specifier, context, next) {
+  try { return await next(specifier, context); }
+  catch (e) { if (/^\\.\\.?\\//.test(specifier) && !/\\.[cm]?[jt]sx?$/.test(specifier)) return next(specifier + ".ts", context); throw e; }
+}`), import.meta.url);
+const lib = (f) => import(pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "lib", f)).href);
+const arg = (n, d) => (process.argv.includes(`--${n}`) ? process.argv[process.argv.indexOf(`--${n}`) + 1] : d);
+const bot = arg("bot", "default");
+const efforts = arg("efforts", "medium").split(",");
+const at = arg("daedalus", "http://127.0.0.1:3000");
+const questions = JSON.parse(fs.readFileSync(process.argv.at(-1), "utf8"));
+if (!process.env.HERMES_BIN) process.env.HERMES_BIN = path.join(process.env.LOCALAPPDATA ?? "", "hermes", "bin", "hermes.exe");
+
+const { doorPrompt, withKnowledge } = await lib("frontDoorRules.ts");
+const { onlyAsks } = await lib("passageRules.ts");
+const { hermesToolsets } = await lib("sessionTools.ts");
+const { askGateway, closeGateway } = await lib("hermesGateway.ts");
+const FOLDERS = ["Project Pages", "Sessions", "Session Notes", "History", "Chats", "Tool Memory", "Memory.md", "Goals.md"]; // DOOR_FOLDERS (talos.ts)
+const tools = hermesToolsets("answer", undefined, undefined, true).split(",");
+
+/** What the Hub hands over with the question (recallPassages), from the running Daedalus's own search. */
+async function notes(q) {
+  const r = await (await fetch(`${at}/api/vault/search?k=20&q=${encodeURIComponent(q)}`, { signal: AbortSignal.timeout(60_000) })).json();
+  let used = 0;
+  return (r.results ?? [])
+    .filter((p) => p.file.split(/[\\/]/).some((x) => FOLDERS.includes(x)) && !onlyAsks(p.text, q))
+    .slice(0, 8)
+    .map((p) => `[${p.file.replace(/\\/g, "/").replace(/\.md$/, "")}]\n${p.text.trim()}`)
+    .filter((b) => (used += b.length) <= 6000)
+    .join("\n\n");
+}
+
+const rows = [];
+const ask = async ([q, want]) => {
+  const prompt = withKnowledge(doorPrompt(q, { first: true }), await notes(q));
+  // the same question at each effort at the same time, so a slow minute at the provider counts for all of them
+  rows.push(
+    ...(await Promise.all(
+      efforts.map(async (effort) => {
+        const t = Date.now();
+        let steps = [];
+        const a = await askGateway({ jobId: `time-${effort}-${t}`, bot, prompt, toolsets: tools, effort: effort === "bot" ? undefined : effort, timeoutMs: 240_000, onProgress: (_t, s) => (steps = [...s]) }).catch((e) => ({ ok: false, text: "", error: e.message }));
+        const row = { effort, took: a.effort ?? "as set", secs: Math.round((Date.now() - t) / 100) / 10, steps: steps.length, right: a.ok && new RegExp(want, "i").test(a.text), q };
+        console.log(`${effort} (${row.took})\t${row.secs} s\t${row.steps} steps\t${row.right ? "right" : "WRONG"}\t${q.slice(0, 60)}`);
+        if (!row.right) console.log(`   ${(a.error || a.text).replace(/\s+/g, " ").slice(0, 300)}`);
+        return row;
+      }),
+    )),
+  );
+};
+const n = Math.max(1, Number(arg("at-once", "3")) || 1);
+for (let i = 0; i < questions.length; i += n) await Promise.all(questions.slice(i, i + n).map(ask));
+for (const e of efforts) {
+  const r = rows.filter((x) => x.effort === e);
+  const s = r.map((x) => x.secs).sort((a, b) => a - b);
+  console.log(`== ${e}: ${r.filter((x) => x.right).length}/${r.length} right, middle ${s[Math.floor(s.length / 2)]} s, all ${Math.round(s.reduce((a, b) => a + b, 0))} s, ${r.reduce((a, x) => a + x.steps, 0)} steps`);
+}
+await closeGateway();
+process.exit(0);

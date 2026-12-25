@@ -5,10 +5,13 @@ export const dynamic = "force-dynamic";
 
 /**
  * The front door (rule 165): which Hermes answers the Hub.
- * GET  → { door: { ready, host?, label?, bot?, name?, why?, from? }, setting: { host?, bot? } }
+ * GET  → { door: { ready, host?, label?, bot?, name?, why?, from? }, setting: { host?, bot?, effort? } }
  *        ready: that machine is on and its Hermes Bot has Daedalus's tools connected; why: the reason when it isn't.
+ *        setting.effort: how hard it thinks about a Hub question; unset = medium.
  * POST { host?, bot? }   the owner's choice of machine (its computer name) and Hermes Bot (profile name); leave both
  *        out to let Daedalus pick again (the machine that hands out shared keys). The owner only.
+ * POST { effort: "low" | "medium" | "high" | "xhigh" | "bot" }   how hard it thinks about questions asked in the Hub, on
+ *        Telegram and by JARVIS, from the next new conversation on ("bot" = as that Hermes is set); who answers stays.
  */
 export async function GET() {
   try {
@@ -27,6 +30,10 @@ export async function POST(req: Request) {
   } catch {
     return Response.json({ error: "invalid JSON" }, { status: 400 });
   }
-  const setting = await writeDoorSetting(b, actor?.name ?? "owner");
-  return Response.json({ ok: true, setting, door: await frontDoor() });
+  try {
+    const setting = await writeDoorSetting(b, actor?.name ?? "owner");
+    return Response.json({ ok: true, setting, door: await frontDoor() });
+  } catch (e) {
+    return Response.json({ error: (e as Error).message }, { status: (e as { status?: number }).status ?? 500 });
+  }
 }

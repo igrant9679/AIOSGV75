@@ -11,7 +11,7 @@ export async function resolve(specifier, context, next) {
 }`), import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const lib = (f) => pathToFileURL(path.join(here, "..", "lib", f)).href;
-const { pickFrontDoor, cleanDoorSetting, botUsable, doorPrompt, doorQuestion, ownerWords, withKnowledge, doorCard, hasDoor, askGoesToDoor, DOOR_TOOLSET, DOOR_RESUME_RE } = await import(lib("frontDoorRules.ts"));
+const { pickFrontDoor, changeDoorSetting, doorEffort, DOOR_EFFORT, DOOR_EFFORTS, cleanDoorSetting, botUsable, doorPrompt, doorQuestion, ownerWords, withKnowledge, doorCard, hasDoor, askGoesToDoor, DOOR_TOOLSET, DOOR_RESUME_RE } = await import(lib("frontDoorRules.ts"));
 const { hermesToolsets } = await import(lib("sessionTools.ts"));
 
 let n = 0;
@@ -73,6 +73,27 @@ test("the setting is cleaned", () => {
   assert.deepEqual(cleanDoorSetting({ host: "a b", bot: "-p evil" }), {});
   assert.deepEqual(cleanDoorSetting("nope"), {});
   assert.deepEqual(cleanDoorSetting({ bot: "Neon" }), {}, "a Bot's name is lower case, as Hermes has it");
+});
+
+test("rule 209: Hub questions think at medium until the owner picks, and 'as it is set' tells Hermes nothing", () => {
+  assert.equal(DOOR_EFFORT, "medium");
+  assert.equal(doorEffort({}), "medium");
+  assert.equal(doorEffort({ host: "IdrisLegion7", bot: "neon" }), "medium");
+  assert.equal(doorEffort({ effort: "high" }), "high");
+  assert.equal(doorEffort({ effort: "bot" }), undefined);
+  assert.deepEqual(cleanDoorSetting({ effort: "low", host: "WINAI5" }), { host: "WINAI5", effort: "low" });
+  for (const bad of ["ultra", "", 3, null, ["low"]]) assert.deepEqual(cleanDoorSetting({ effort: bad }), {}, String(bad));
+  assert.ok(DOOR_EFFORTS.every((e) => cleanDoorSetting({ effort: e.value }).effort === e.value && e.label));
+});
+
+test("rule 209: who answers and how hard it thinks are changed apart", () => {
+  const prev = { host: "IdrisLegion7", bot: "neon", effort: "low" };
+  assert.deepEqual(changeDoorSetting(prev, { effort: "high" }), { host: "IdrisLegion7", bot: "neon", effort: "high" });
+  assert.deepEqual(changeDoorSetting(prev, { host: "WINAI5", bot: "default" }), { host: "WINAI5", bot: "default", effort: "low" });
+  assert.deepEqual(changeDoorSetting(prev, {}), { effort: "low" }, "picked by itself again, the effort stays");
+  assert.deepEqual(changeDoorSetting({}, {}), {});
+  assert.equal(changeDoorSetting(prev, { effort: "ultra" }), null, "refused, not quietly dropped");
+  assert.equal(changeDoorSetting(prev, { host: "WINAI5", effort: "ultra" }), null);
 });
 
 test("only a door job gets Daedalus's tools", () => {
