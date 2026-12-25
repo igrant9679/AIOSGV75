@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Alerts that say which session and which machine (25 Dec)",
-    intro: "Asked for on 25 December: put the session's name in the alert, and the machine's name with it. Built; goes out with the next release.",
+    intro: "Asked for on 25 December: put the session's name in the alert, and the machine's name with it. Released 25 Dec at your word.",
     items: [
       { name: "The alert's title says it all", date: "25 Dec", what: "An alert about a waiting session was titled \"Waiting on you: Waiting for your go-ahead\", the same for every session. It now reads **Go-ahead needed: Publisher app session (WINAI5)**: what is needed, which session, which machine. The other ways a session waits read Answer needed, Sign-in needed, Your step needed and Check failed. In the Hermes app the chat has the same name with its day and time. A long session name is shortened so the machine still fits; the whole name is in the line under it. When several things start waiting at once, the alert counts them and names the first three, each with its machine." },
     ],
@@ -865,7 +865,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "Session and machine in the alert's title: release, then Update all", status: "to do", why: "Built and tested on 25 Dec; every machine runs the old wording until then.", how: "Say \"push the release now\", then Fleet → Versions → Update all." },
+  { item: "Session and machine in the alert's title: Update all", status: "to do", why: "Released 25 Dec at your word; a machine keeps the old wording until it is updated.", how: "Fleet → Versions → Update all, on both networks." },
   { item: "Named chats in the Hermes app and no more vanishing Allow cards: Update all", status: "done", why: "Released 25 Dec (746c658) at your word. All six LSI Media machines run it since 25 Dec 15:21, and four of six on CommunityForce; WIN-04 and WIN-AI4 were off and update when they are back on.", how: "Nothing more." },
   { item: "Legion7 builds updates slowly: its power mode", status: "done", why: "An update took Legion7 about 11 minutes, the other big machines about 2. Its processor was the slow part, not its disk or the build cache. You put it on Performance mode on 25 Dec: the same sum went from 5.0 seconds to 1.35 (Raider18: 0.55).", how: "Nothing more. The next update took it 3 minutes 40 instead of 12 minutes 48." },
   { item: "Quicker Hub answers: Update all, then pick the model", status: "done", why: "Released 25 Dec (5071b95) at your word. All six LSI Media machines run it since 25 Dec 14:36, and four of six on CommunityForce; WIN-04 and WIN-AI4 were off and update when they are back on. You picked gemini-4-hydrogen; three questions then took 26, 16 and 12 seconds.", how: "Nothing more." },
