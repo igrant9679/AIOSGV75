@@ -196,6 +196,8 @@ export interface SessionJob {
   door?: boolean;
   /** with `door`: how hard Hermes was told to think about it (rule 209); unset = as the Bot is set */
   effort?: string;
+  /** with `door`: the model that answered, when the Hub has one of its own (rule 210) */
+  answeredWith?: string;
   /** with `door`: the Hermes session to carry on (the Hub's conversation), as Hermes named it */
   resume?: string;
   /** one request sent to several machines (rule 73): the request's id, how many machines, its short title */
@@ -433,6 +435,8 @@ const resultOf = (job: SessionJob) => ({
   waitReason: job.waitReason,
   madeFolder: job.madeFolder,
   checkpoint: job.checkpoint,
+  effort: job.effort,
+  answeredWith: job.answeredWith,
 });
 
 async function writeVaultResult(job: SessionJob): Promise<void> {
@@ -1671,11 +1675,14 @@ async function runToolInner(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Pa
       // rule 203: a front-door message goes over the open line to Hermes's running gateway (a second or two before it
       // starts answering, not half a minute). Only when nothing was sent does it run the old way below.
       const gw = await import("./hermesGateway");
-      const [{ readDoorSetting }, { doorEffort }] = await Promise.all([import("./frontDoor"), import("./frontDoorRules")]);
+      const [{ readDoorSetting }, { doorEffort, doorModel }] = await Promise.all([import("./frontDoor"), import("./frontDoorRules")]);
       try {
         const progress = (text: string, steps: string[]) => void patchJob(job.id, { progress: { text: text.slice(-6000), steps: steps.slice(-40), updatedAt: Date.now() } }).catch(() => {});
-        const a = await gw.askGateway({ jobId: job.id, bot: bot ?? "default", prompt: asked, toolsets: toolsets.split(","), cwd, resume: job.resume && DOOR_RESUME_RE.test(job.resume) ? job.resume : undefined, model: job.model, provider: job.model && botInfo && /^gemini/i.test(job.model) && usesUltra(botInfo) ? ULTRA_PROVIDER : undefined, maxTurns: job.maxTurns, effort: doorEffort(readDoorSetting()), timeoutMs: runTimeoutMs(), onProgress: progress });
-        if (a.effort) await patchJob(job.id, { effort: a.effort }).catch(() => {});
+        const setting = readDoorSetting();
+        // rule 210: a new conversation may be answered by the Hub's own model; a carried-on one keeps what it started with
+        const own = setting.model && !job.resume && !job.model ? doorModel(setting, await gw.offeredModels(bot ?? "default").catch(() => [])) : undefined;
+        const a = await gw.askGateway({ jobId: job.id, bot: bot ?? "default", prompt: asked, toolsets: toolsets.split(","), cwd, resume: job.resume && DOOR_RESUME_RE.test(job.resume) ? job.resume : undefined, model: own?.model ?? job.model, provider: own?.provider ?? (job.model && botInfo && /^gemini/i.test(job.model) && usesUltra(botInfo) ? ULTRA_PROVIDER : undefined), maxTurns: job.maxTurns, effort: doorEffort(setting), timeoutMs: runTimeoutMs(), onProgress: progress });
+        if (a.effort || own) await patchJob(job.id, { effort: a.effort, answeredWith: own?.model }).catch(() => {});
         const cur = (await listJobs()).find((x) => x.id === job.id);
         if (cur && !isActive(cur)) return {}; // stopped meanwhile - keep that outcome
         if (a.timedOut) return done({ status: "error", error: stoppedMsg(), reply: a.text });

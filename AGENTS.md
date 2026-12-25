@@ -3594,6 +3594,21 @@ pm: it works in Claude Code's
     (`changeDoorSetting`). Measured on Legion7 over the Hub's own path (scripts/time-hub.mjs, 25 Dec), six known questions at
     the same moment: medium 182 s in all, high 199 s, both 6 of 6 right. About 9%, on one run: look for the rest of the time
     with `--trace` before blaming the effort again.
+210. **A Hub answer's time is rounds of the model, so take rounds away and let a quicker model do them.** Traced on Legion7
+    (25 Dec): opening the conversation 1 to 4 s, a round of the model 4 to 10 s, a look-up itself under a second. A question
+    settled by the notes is one round, one that looks something up is four to six. Three things follow. (a) Hermes keeps an
+    MCP server's tools behind `tool_describe`, which cost a round every time: the first message names the look-up tools with
+    their arguments (`DOOR_LOOKUPS`, held to front/connectorTools.mjs by its test: change a tool's arguments and change it
+    there). Hermes runs such a call as it is and answers a wrong one with the right arguments. The switch that turns this
+    hiding off is the Bot's own config, for all its work: the owner's, not ours. (b) The conversation is opened while the
+    notes are being searched (`GatewayAsk.prompt` may be a promise). (c) `model` in the front-door setting: Hub questions may
+    have a model of their own while the Bot keeps its own for coding. Only a model of the provider that Bot already uses
+    (`doorModel`), so an answer can't land on another plan or bill; a stand-in that doesn't offer it answers with its own.
+    Unset = the Bot's own; the owner picks. Six known questions, all at medium: with the tools named 141 s in all against
+    176 s without, both 6 of 6 right; then, side by side, hydrogen 104 s and 6 of 6, neon 159 s and 6 of 6, flash-lite 105 s
+    and 5 of 6, carbon 267 s and 6 of 6. The two runs overlapped, so compare within a run only. Questions were tested, not
+    changes the Hub is asked to make. What a door job learns while it runs (`effort`, `answeredWith`) has to be in `resultOf`
+    (sessionActions.ts) or the machine that asked never sees it: the effort was missing there in ee4dc2b.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

@@ -53,6 +53,7 @@ export const SETTING_PLACES: SettingPlace[] = [
   p("Talos and routine work", "What Hermes and Talos may do without a yes, and the morning digest.", "Fleet → Talos", "/fleet#talos", "telegram digest confirm hermes routine", true),
   p("Web front", "The address you open from any browser, and what it may do on each machine.", "Fleet → Web front", "/fleet#web-front", "remote browser railway passkey", true),
   p("Which Hermes answers you", "The machine and the Bot that answer on the Hub and Telegram.", "Settings → Models & settings → Hermes", "/settings#models-settings", "front door orchestrator hub"),
+  p("Which model answers Hub questions", "A quicker model for questions on the Hub and Telegram, while that Hermes keeps its own for coding.", "Settings → Models & settings → Hermes", "/settings#models-settings", "model hub speed fast quick hydrogen neon gemini"),
   p("How hard Hermes thinks about Hub questions", "Quicker or more thorough answers on the Hub and Telegram; its other work keeps its own setting.", "Settings → Models & settings → Hermes", "/settings#models-settings", "thinking effort reasoning speed slow fast hub medium high low"),
   p("Pause everything", "Hold all background work on every machine.", "Fleet", "/fleet", "stop hold autonomous"),
   p("LAN and web front links", "Which machines reach each other directly, and the firewall rule.", "Fleet → Network", "/fleet#network", "lan firewall connection"),

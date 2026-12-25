@@ -7,7 +7,7 @@ import { DOOR_RESUME_RE, changeDoorSetting, cleanDoorSetting, doorCard, doorProm
 
 /**
  * The front door (rule 165): the ONE Hermes Bot that answers the Hub, for the whole network. The choice is a vault
- * file (Agentic OS/Cluster/front-door.json: a machine's name, a Bot's name and how hard it thinks, nothing else) so
+ * file (Agentic OS/Cluster/front-door.json: a machine's name, a Bot's name, how hard it thinks and which model, nothing else) so
  * every machine and the web front agree. Unset = picked by itself: the machine that hands out shared keys (the Work home, else the
  * master: always on) and its Bot that has Daedalus's door connected. The rules are pure: lib/frontDoorRules.ts.
  */
@@ -24,7 +24,7 @@ export function readDoorSetting(): DoorSetting {
 /** Save the owner's choice (changeDoorSetting says what a change leaves alone). */
 export async function writeDoorSetting(v: unknown, by: string): Promise<DoorSetting> {
   const s = changeDoorSetting(readDoorSetting(), v);
-  if (!s) throw Object.assign(new Error("That isn't a thinking effort for the Hub."), { status: 400 });
+  if (!s) throw Object.assign(new Error("That isn't a thinking effort or a model for the Hub."), { status: 400 });
   const f = file();
   await fsp.mkdir(path.dirname(f), { recursive: true });
   await fsp.writeFile(f, JSON.stringify({ ...s, at: Date.now(), by: by.replace(/[^\w .-]/g, "").slice(0, 60) }, null, 2));

@@ -146,13 +146,31 @@ function HermesTab({ view, send, busy, reload }: { view: View; send: Send; busy:
   );
 }
 
+const SAVED = "Saved, from your next new conversation on. A machine that gets its settings over OneDrive can take a minute.";
+
 function FrontDoorPick({ view, reload }: { view: View; reload: () => Promise<void> }) {
   const [setting, setSetting] = useState<DoorSetting | null>(null);
   const [note, setNote] = useState("");
+  // the models of the plan the answering Hermes already uses (rule 210): nothing here can land on another bill
+  const [offer, setOffer] = useState<{ on: string; name: string; models: ProviderChoice["models"] } | null>(null);
+  const answers = view.door?.host ? { host: view.door.host, bot: view.door.bot ?? "default" } : null;
+  const on = answers ? `${answers.host}|${answers.bot}` : "";
+  useEffect(() => {
+    if (!on) return;
+    let off = false;
+    const [host, bot] = on.split("|");
+    void readAnswer(fetch(`/api/controls?models=1&host=${encodeURIComponent(host)}&bot=${encodeURIComponent(bot)}`), "the model list").then((r) => {
+      const p = ((r.providers as ProviderChoice[]) ?? []).find((x) => x.current);
+      if (!off) setOffer({ on, name: p?.name ?? "", models: p?.models ?? [] });
+    });
+    return () => {
+      off = true;
+    };
+  }, [on]);
   useEffect(() => {
     void readAnswer(fetch("/api/hub/front-door"), "the front door").then((r) => setSetting((r.setting as DoorSetting) ?? {}));
   }, []);
-  const save = async (change: DoorSetting, said: string) => {
+  const save = async (change: Omit<DoorSetting, "model"> & { model?: string | null }, said: string) => {
     const r = await readAnswer(fetch("/api/hub/front-door", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change) }), "the front door");
     if (r.error) return setNote(String(r.error));
     setNote(said);
@@ -161,6 +179,8 @@ function FrontDoorPick({ view, reload }: { view: View; reload: () => Promise<voi
   };
   const doors = view.machines.flatMap((m) => m.bots.filter((b) => b.door).map((b) => ({ key: `${m.host}|${b.name}`, label: `${botName(b)} on ${m.label}`, host: m.host, bot: b.name })));
   if (!doors.length) return null;
+  const offered = offer?.on === on ? offer : null;
+  const ownModel = view.machines.find((m) => m.host === answers?.host)?.bots.find((b) => b.name === answers?.bot)?.model;
   const now = setting?.host ? `${setting.host}|${setting.bot ?? "default"}` : "";
   return (
     <div className="flex flex-col gap-1.5 rounded-xl border border-line p-3">
@@ -182,14 +202,25 @@ function FrontDoorPick({ view, reload }: { view: View; reload: () => Promise<voi
         </select>
       </label>
       <label className="flex flex-wrap items-center gap-2 text-[13px] text-ink">
+        Which model answers your questions there
+        <select className={sel} value={setting?.model ?? ""} disabled={!setting || !offered} onChange={(e) => void save({ model: e.target.value || null }, SAVED)}>
+          <option value="">{`${ownModel ? `Its own (${ownModel})` : "Its own"}`}</option>
+          {setting?.model && !offered?.models.some((x) => x.id === setting.model) && <option value={setting.model}>{`${setting.model} (not offered there, so its own answers)`}</option>}
+          {(offered?.models ?? []).filter((x) => x.id !== ownModel || x.id === setting?.model).map((x) => (
+            <option key={x.id} value={x.id}>{`${x.id}${x.free ? " · free" : x.in && x.out ? ` · ${x.in} in, ${x.out} out` : ""}`}</option>
+          ))}
+        </select>
+        {on && !offered && <span className="text-[11px] text-ink-faint">Asking it which models it can use…</span>}
+      </label>
+      <label className="flex flex-wrap items-center gap-2 text-[13px] text-ink">
         How hard it thinks about your questions there
-        <select className={sel} value={setting?.effort ?? DOOR_EFFORT} disabled={!setting} onChange={(e) => void save({ effort: e.target.value as DoorSetting["effort"] }, "Saved, from your next new conversation on. A machine that gets its settings over OneDrive can take a minute.")}>
+        <select className={sel} value={setting?.effort ?? DOOR_EFFORT} disabled={!setting} onChange={(e) => void save({ effort: e.target.value as DoorSetting["effort"] }, SAVED)}>
           {DOOR_EFFORTS.map((x) => (
             <option key={x.value} value={x.value}>{x.label}</option>
           ))}
         </select>
       </label>
-      <p className="text-[11px] text-ink-faint">{note || "Only a Hermes that is connected to Daedalus can answer; when it can't, another machine stands in. The effort is for questions only: coding and other work keep each Hermes's own Thinking effort, below."}</p>
+      <p className="text-[11px] text-ink-faint">{note || "Only a Hermes that is connected to Daedalus can answer; when it can't, another machine stands in. The model and the effort are for questions only: coding and other work keep each Hermes's own, below. The models are those of the plan it already uses."}</p>
     </div>
   );
 }

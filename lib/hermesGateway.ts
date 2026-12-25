@@ -378,6 +378,13 @@ export async function modelChoices(bot: string, fresh = false): Promise<Provider
   choices.set(bot, { at: Date.now(), list });
   return list;
 }
+/** The same list for a question that is waiting: the one we have, however old (looked up again behind it), else asked now. */
+export async function offeredModels(bot: string): Promise<ProviderChoice[]> {
+  const had = choices.get(bot);
+  if (!had) return modelChoices(bot);
+  if (Date.now() - had.at > 10 * 60_000) void modelChoices(bot).catch(() => {});
+  return had.list;
+}
 export function forgetModelChoices(): void {
   choices.clear();
 }
@@ -430,6 +437,8 @@ export async function hermesGatewayTick(): Promise<void> {
       }
     }
     if (warm && !conns.has(warm)) await connect(warm).catch(() => null);
+    // the list a Hub question's own model is checked against (rule 210), there before the first question
+    if (warm && !choices.has(warm)) void modelChoices(warm).catch(() => {});
     if (Date.now() - lastCheck > CHECK_MS) {
       lastCheck = Date.now();
       const a = parseAttach((await hermesCli(["-p", "default", "gateway", "attach", "--json"], 60_000)).out);

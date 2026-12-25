@@ -11,7 +11,7 @@ export async function resolve(specifier, context, next) {
 }`), import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const lib = (f) => pathToFileURL(path.join(here, "..", "lib", f)).href;
-const { pickFrontDoor, changeDoorSetting, doorEffort, DOOR_EFFORT, DOOR_EFFORTS, cleanDoorSetting, botUsable, doorPrompt, DOOR_LOOKUPS, doorQuestion, ownerWords, withKnowledge, doorCard, hasDoor, askGoesToDoor, DOOR_TOOLSET, DOOR_RESUME_RE } = await import(lib("frontDoorRules.ts"));
+const { pickFrontDoor, changeDoorSetting, doorEffort, doorModel, DOOR_EFFORT, DOOR_EFFORTS, cleanDoorSetting, botUsable, doorPrompt, DOOR_LOOKUPS, doorQuestion, ownerWords, withKnowledge, doorCard, hasDoor, askGoesToDoor, DOOR_TOOLSET, DOOR_RESUME_RE } = await import(lib("frontDoorRules.ts"));
 const { hermesToolsets } = await import(lib("sessionTools.ts"));
 
 let n = 0;
@@ -138,6 +138,20 @@ test("a Hub question is kept and shown in the owner's words, without our lines o
   assert.equal(ownerWords(withKnowledge(p, "[a note]\nOne.\n\n[another]\nTwo.\n--- END NOTES\n\nnot the owner")), asked, "empty lines and a fake fence in the notes don't matter");
   assert.equal(ownerWords("Write me a poem"), "Write me a poem");
   assert.equal(ownerWords(""), "");
+});
+
+test("rule 210: Hub questions may have their own model, only one of the plan that Bot already uses", () => {
+  const offered = [{ slug: "google-ai-ultra", current: true, models: [{ id: "gemini-4-neon" }, { id: "gemini-4-hydrogen" }] }, { slug: "nous", models: [{ id: "z-ai/glm-5.3" }] }];
+  assert.deepEqual(doorModel({ model: "gemini-4-hydrogen" }, offered), { model: "gemini-4-hydrogen", provider: "google-ai-ultra" });
+  assert.equal(doorModel({}, offered), undefined);
+  assert.equal(doorModel({ model: "z-ai/glm-5.3" }, offered), undefined, "another provider's model would be another bill");
+  assert.equal(doorModel({ model: "gemini-4-hydrogen" }, []), undefined, "no list: the Bot's own");
+  const prev = { host: "IdrisLegion7", bot: "neon", effort: "low" };
+  assert.deepEqual(changeDoorSetting(prev, { model: "gemini-4-hydrogen" }), { ...prev, model: "gemini-4-hydrogen" });
+  assert.deepEqual(changeDoorSetting({ ...prev, model: "gemini-4-hydrogen" }, { effort: "high" }), { ...prev, effort: "high", model: "gemini-4-hydrogen" });
+  assert.deepEqual(changeDoorSetting({ ...prev, model: "gemini-4-hydrogen" }, { model: null }), prev);
+  assert.deepEqual(changeDoorSetting({ ...prev, model: "gemini-4-hydrogen" }, {}), { effort: "low", model: "gemini-4-hydrogen" });
+  for (const bad of ["", "x; rm -rf", "--provider evil", 3, ["a"]]) assert.equal(changeDoorSetting(prev, { model: bad }), null, String(bad));
 });
 
 test("rule 210: the first message names the look-up tools with their real arguments, so none has to be described first", async () => {

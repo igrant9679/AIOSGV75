@@ -29,6 +29,8 @@ export interface DoorSetting {
   bot?: string;
   /** how hard it thinks about a question asked in the Hub (rule 209); unset = DOOR_EFFORT, "bot" = as the Bot is set */
   effort?: DoorEffort;
+  /** which model answers a question asked in the Hub (rule 210); unset = the Bot's own */
+  model?: string;
 }
 
 /**
@@ -50,6 +52,16 @@ export function doorEffort(s: DoorSetting): Exclude<DoorEffort, "bot"> | undefin
   return e === "bot" ? undefined : e;
 }
 
+/**
+ * Rule 210: Hub questions may have a model of their own, while the Bot's stays on its coding work. Only a model of the
+ * provider the Bot uses anyway, so an answer never lands on another plan or on a bill: a stand-in Bot with another
+ * provider, or a model that is gone, answers with its own. Undefined = Hermes is told nothing.
+ */
+export function doorModel(s: DoorSetting, offered: { slug: string; current?: boolean; models: { id: string }[] }[]): { model: string; provider: string } | undefined {
+  const p = offered.find((x) => x.current);
+  return s.model && p?.models.some((m) => m.id === s.model) ? { model: s.model, provider: p.slug } : undefined;
+}
+
 export interface FrontDoor {
   ready: boolean;
   host?: string;
@@ -66,6 +78,8 @@ export interface FrontDoor {
 }
 
 export const DOOR_HOST_RE = /^[\w.-]{1,64}$/;
+/** A model's id as Hermes writes it (the same shape as HERMES_MODEL_RE, lib/hermesGatewayRules.ts). */
+export const DOOR_MODEL_RE = /^[A-Za-z0-9][\w.:/+-]{0,119}$/;
 export const DOOR_BOT_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 /** A Hermes session id as Hermes prints it ("local-<hex>"), for continuing the Hub's conversation. */
 export const DOOR_RESUME_RE = /^[\w.-]{1,160}$/;
@@ -79,20 +93,23 @@ export function cleanDoorSetting(v: unknown): DoorSetting {
   if (typeof o.bot === "string" && DOOR_BOT_RE.test(o.bot)) out.bot = o.bot;
   const effort = DOOR_EFFORTS.find((e) => e.value === o.effort)?.value;
   if (effort) out.effort = effort;
+  if (typeof o.model === "string" && DOOR_MODEL_RE.test(o.model)) out.model = o.model;
   return out;
 }
 
 /**
- * The setting after a change. Who answers and how hard it thinks are chosen apart: a change that names only the effort
- * keeps the machine and the Bot, any other change (`{}` = pick by itself again) keeps the effort. Null: not an effort.
+ * The setting after a change. Who answers, how hard it thinks and which model it uses are chosen apart: a change that
+ * names only an effort or a model keeps the machine and the Bot, any other change (`{}` = pick by itself again) keeps
+ * both. `model: null` = the Bot's own model again. Null: that isn't an effort or a model.
  */
 export function changeDoorSetting(prev: DoorSetting, change: unknown): DoorSetting | null {
   const o = (change && typeof change === "object" ? change : {}) as Record<string, unknown>;
   const c = cleanDoorSetting(o);
-  if ("effort" in o && !c.effort) return null;
+  if (("effort" in o && !c.effort) || ("model" in o && o.model !== null && !c.model)) return null;
   const effort = c.effort ?? prev.effort;
-  const who = "effort" in o && !("host" in o) && !("bot" in o) ? prev : c;
-  return { ...(who.host ? { host: who.host } : {}), ...(who.bot ? { bot: who.bot } : {}), ...(effort ? { effort } : {}) };
+  const model = "model" in o ? c.model : prev.model;
+  const who = ("effort" in o || "model" in o) && !("host" in o) && !("bot" in o) ? prev : c;
+  return { ...(who.host ? { host: who.host } : {}), ...(who.bot ? { bot: who.bot } : {}), ...(effort ? { effort } : {}), ...(model ? { model } : {}) };
 }
 
 /** A Bot whose sign-in is known to have run out can't answer; an unknown or healthy one can be tried. */

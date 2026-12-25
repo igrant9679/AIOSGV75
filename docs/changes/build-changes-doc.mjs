@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "24 December 2026",
-  version: "5.32",
+  version: "5.33",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Quicker Hub answers (25 Dec)",
+    intro: "The timing tool showed where a Hub answer's seconds go: almost all of it is the model thinking, 4 to 10 seconds a round, and a question that needs looking up takes four to six rounds. Built and tested; not released yet.",
+    items: [
+      { name: "One round less", date: "25 Dec", what: "Hermes hides Daedalus's tools until the model asks what they look like, which cost a whole round on every question that needed looking up. The question now brings the look-up tools' details with it. Six known questions: **141 seconds in all instead of 176**, all right both ways." },
+      { name: "A model of its own for Hub questions", date: "25 Dec", what: "**Settings → Models & settings → Hermes → Which model answers your questions there**. It lists the models of the plan that Hermes already uses, so an answer can't land on another bill. Coding keeps neon. Side by side on the same six questions: **hydrogen 104 seconds, 6 of 6 right**; neon 159, 6 of 6; flash-lite 105, 5 of 6; carbon 267, 6 of 6. It stays on neon until you pick another." },
+      { name: "The conversation opens sooner", date: "25 Dec", what: "It is opened while your notes are being searched, no longer after that." },
+      { name: "The effort shows everywhere", date: "25 Dec", what: "The effort under an answer only showed on Legion7 and the web address; asked from another machine it was missing. It now travels back with the answer, and so does the model." },
+    ],
+  },
   {
     title: "How hard Hermes thinks about a Hub question (25 Dec)",
     intro: "You asked for a thinking effort of its own for Hub questions, at medium. Built, and compared on Legion7 the way the Hub asks.",
@@ -839,6 +849,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Quicker Hub answers: release, then pick the model", status: "to do", why: "Built and tested 25 Dec, not released. In the test hydrogen answered about a third quicker than neon, with every answer right.", how: "Say push the release. After Update all: Settings → Models & settings → Hermes → Which model answers your questions there → gemini-4-hydrogen." },
   { item: "Thinking effort for Hub questions: Update all on both networks", status: "to do", why: "Released 25 Dec (ee4dc2b) at your word. Each network has its own setting, medium on both until you change it.", how: "Fleet → Versions → Check GitHub, then Update all, on LSI Media and on CommunityForce." },
   { item: "The Hub reads its sources before its own old answers: Update all on both networks", status: "done", why: "Released 25 Dec (d583a4b) at your word. All six LSI Media machines run it since 25 Dec 11:55, and four of six on CommunityForce; WIN-04 and WIN-AI4 were off and update when they are back on. Asked again after it: the request limit was right in 74 seconds and five lookups (48 seconds that morning), a new question right in 14 seconds with none.", how: "Nothing more." },
   { item: "Better note search and shorter Hub answers: Update all on both networks", status: "done", why: "Update all done 24 Dec, 21:43: ten of the 12 machines run it; WIN-04 and WIN-AI4 were off and update when they are back on. Released 24 Dec (6796906) at your word. Built after the first test of the new Hub. The faster line works, but Hermes looked too long, and the note search missed anything in the middle of a long paragraph.", how: "Fleet → Versions → Update all, on LSI Media and on CommunityForce." },
@@ -931,6 +942,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "25 Dec 2026", change: "5.33: quicker Hub answers: the look-up tools' details come with the question, Hub questions may have a model of their own, the conversation opens sooner (rule 210)." },
   { date: "25 Dec 2026", change: "5.32: a thinking effort of its own for Hub questions, medium unless you change it; the answer says which was used (rule 209)." },
   { date: "25 Dec 2026", change: "5.31: old Hub answers rank after the notes they came from, Hermes is handed the assistants' memory notes and can open a whole note, and the shared keys folder is refused under every spelling (rule 208)." },
   { date: "24 Dec 2026", change: "5.30: the shared notes are searched whole, one copy each, with better matching; Hermes answers the Hub once a question is settled; Hub questions are listed in your own words (rule 207)." },
