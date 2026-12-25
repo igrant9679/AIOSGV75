@@ -1666,7 +1666,7 @@ async function runToolInner(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Pa
     if (job.bot && job.bot !== "default" && !bot) return done({ status: "error", error: `There is no Hermes Bot "${job.bot}" on this machine any more.` });
     const toolsets = hermesToolsets(job.access, job.web, job.isolated, job.door === true);
     // rule 205: a front-door conversation starts with what this network already knows about the question
-    const prompt = job.door && !job.resume ? await knowledgeFor(job.prompt) : job.prompt;
+    const asked = job.door && !job.resume ? knowledgeFor(job.prompt).catch(() => job.prompt) : job.prompt;
     if (job.door) {
       // rule 203: a front-door message goes over the open line to Hermes's running gateway (a second or two before it
       // starts answering, not half a minute). Only when nothing was sent does it run the old way below.
@@ -1674,7 +1674,7 @@ async function runToolInner(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Pa
       const [{ readDoorSetting }, { doorEffort }] = await Promise.all([import("./frontDoor"), import("./frontDoorRules")]);
       try {
         const progress = (text: string, steps: string[]) => void patchJob(job.id, { progress: { text: text.slice(-6000), steps: steps.slice(-40), updatedAt: Date.now() } }).catch(() => {});
-        const a = await gw.askGateway({ jobId: job.id, bot: bot ?? "default", prompt, toolsets: toolsets.split(","), cwd, resume: job.resume && DOOR_RESUME_RE.test(job.resume) ? job.resume : undefined, model: job.model, provider: job.model && botInfo && /^gemini/i.test(job.model) && usesUltra(botInfo) ? ULTRA_PROVIDER : undefined, maxTurns: job.maxTurns, effort: doorEffort(readDoorSetting()), timeoutMs: runTimeoutMs(), onProgress: progress });
+        const a = await gw.askGateway({ jobId: job.id, bot: bot ?? "default", prompt: asked, toolsets: toolsets.split(","), cwd, resume: job.resume && DOOR_RESUME_RE.test(job.resume) ? job.resume : undefined, model: job.model, provider: job.model && botInfo && /^gemini/i.test(job.model) && usesUltra(botInfo) ? ULTRA_PROVIDER : undefined, maxTurns: job.maxTurns, effort: doorEffort(readDoorSetting()), timeoutMs: runTimeoutMs(), onProgress: progress });
         if (a.effort) await patchJob(job.id, { effort: a.effort }).catch(() => {});
         const cur = (await listJobs()).find((x) => x.id === job.id);
         if (cur && !isActive(cur)) return {}; // stopped meanwhile - keep that outcome
@@ -1688,7 +1688,7 @@ async function runToolInner(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Pa
         if (cur && !isActive(cur)) return {};
       }
     }
-    const args = [...(bot ? ["-p", bot] : []), "chat", "-q", prompt, "-Q", "-t", toolsets];
+    const args = [...(bot ? ["-p", bot] : []), "chat", "-q", await asked, "-Q", "-t", toolsets];
     if (job.model) args.push("-m", job.model);
     // another of a Google AI Ultra Bot's models (a run's picker, rule 161): name the plan's provider with it, so the model isn't looked for elsewhere
     if (job.model && botInfo && /^gemini/i.test(job.model) && usesUltra(botInfo) && botInfo.provider !== ULTRA_PROVIDER) args.push("--provider", ULTRA_PROVIDER);

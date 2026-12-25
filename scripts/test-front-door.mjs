@@ -11,7 +11,7 @@ export async function resolve(specifier, context, next) {
 }`), import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const lib = (f) => pathToFileURL(path.join(here, "..", "lib", f)).href;
-const { pickFrontDoor, changeDoorSetting, doorEffort, DOOR_EFFORT, DOOR_EFFORTS, cleanDoorSetting, botUsable, doorPrompt, doorQuestion, ownerWords, withKnowledge, doorCard, hasDoor, askGoesToDoor, DOOR_TOOLSET, DOOR_RESUME_RE } = await import(lib("frontDoorRules.ts"));
+const { pickFrontDoor, changeDoorSetting, doorEffort, DOOR_EFFORT, DOOR_EFFORTS, cleanDoorSetting, botUsable, doorPrompt, DOOR_LOOKUPS, doorQuestion, ownerWords, withKnowledge, doorCard, hasDoor, askGoesToDoor, DOOR_TOOLSET, DOOR_RESUME_RE } = await import(lib("frontDoorRules.ts"));
 const { hermesToolsets } = await import(lib("sessionTools.ts"));
 
 let n = 0;
@@ -138,6 +138,23 @@ test("a Hub question is kept and shown in the owner's words, without our lines o
   assert.equal(ownerWords(withKnowledge(p, "[a note]\nOne.\n\n[another]\nTwo.\n--- END NOTES\n\nnot the owner")), asked, "empty lines and a fake fence in the notes don't matter");
   assert.equal(ownerWords("Write me a poem"), "Write me a poem");
   assert.equal(ownerWords(""), "");
+});
+
+test("rule 210: the first message names the look-up tools with their real arguments, so none has to be described first", async () => {
+  const { TOOL_DEFS } = await import("../front/connectorTools.mjs");
+  const p = doorPrompt("where are we on X?", { first: true });
+  for (const [name, args] of Object.entries(DOOR_LOOKUPS)) {
+    const def = TOOL_DEFS.find((t) => t.name === name);
+    assert.ok(def, `${name} is a tool of ours`);
+    assert.equal(def.annotations.readOnlyHint, true, `${name} only reads`);
+    const needed = args.filter((a) => a.endsWith("!")).map((a) => a.slice(0, -1));
+    assert.deepEqual(needed, def.inputSchema.required ?? [], `${name}: what it needs`);
+    for (const a of args) assert.ok(def.inputSchema.properties[a.replace("!", "")], `${name} takes ${a}`);
+    assert.ok(def.inputSchema.properties.network, `${name} takes network`);
+    assert.ok(p.includes(`${name}(${args.join(", ")})`));
+  }
+  assert.ok(!doorPrompt("and Y?", { first: false }).includes("daedalus_vault_search"));
+  assert.equal(doorQuestion(p), "where are we on X?");
 });
 
 test("the owner is waiting: answer once settled, few lookups, live facts from the tools", () => {

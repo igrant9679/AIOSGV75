@@ -215,7 +215,8 @@ export async function closeGateway(): Promise<void> {
 export interface GatewayAsk {
   jobId: string;
   bot: string;
-  prompt: string;
+  /** may still be on its way (the notes for it are being searched): the session is opened meanwhile (rule 210) */
+  prompt: string | Promise<string>;
   /** exactly the toolsets this message may use (as `hermes chat -t`) */
   toolsets: string[];
   cwd?: string;
@@ -281,6 +282,8 @@ export async function askGateway(o: GatewayAsk): Promise<GatewayAnswer> {
     if (!sameTools(launchTools(r.result), o.toolsets)) throw new GatewayUnready("Hermes's gateway didn't confirm the tools this message may use.");
   }
   c.mine.set(sid, o.toolsets);
+  const prompt = await o.prompt;
+  if (c.closed) throw new GatewayUnready("The connection to Hermes closed before the message was sent.");
 
   return new Promise<GatewayAnswer>((resolve, reject) => {
     const { jobs } = shared();
@@ -328,7 +331,7 @@ export async function askGateway(o: GatewayAsk): Promise<GatewayAnswer> {
       onClosed: () => finish({ ok: false, text, error: "Hermes's gateway stopped while it was answering." }),
     };
     c.turns.set(sid, turn);
-    void c.rpc("prompt.submit", { session_id: sid, text: o.prompt, submission_id: crypto.randomUUID(), finite: true }).then((r) => {
+    void c.rpc("prompt.submit", { session_id: sid, text: prompt, submission_id: crypto.randomUUID(), finite: true }).then((r) => {
       if (settled) return;
       const known = typeof r.result?.admission_id === "string" ? r.result.admission_id : undefined;
       if (!r.error) {
