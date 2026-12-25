@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "24 December 2026",
-  version: "5.31",
+  version: "5.32",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "How hard Hermes thinks about a Hub question (25 Dec)",
+    intro: "You asked for a thinking effort of its own for Hub questions, at medium. Built, and compared on Legion7 the way the Hub asks.",
+    items: [
+      { name: "A setting for Hub questions", date: "25 Dec", what: "**Settings → Models & settings → Hermes → How hard it thinks about your questions there**: low, medium, high, very high, or as that Hermes is set. It starts at **medium**, counts from your next new conversation on the Hub, Telegram or JARVIS, and is the same on every machine of a network. Coding keeps neon's own setting (high)." },
+      { name: "The answer says which effort it used", date: "25 Dec", what: "The line under a Hub answer now reads, for example, Hermes · neon on IdrisLegion7 · 12 s · medium effort. If a model doesn't take the effort you picked, Hermes answers with its own instead of failing." },
+      { name: "What it gains: a little", date: "25 Dec", what: "Six questions with known answers, asked at medium and at high at the same moment: **both right six times out of six**, medium **182 seconds** in all and high **199**. So thinking effort is not what makes the Hub slow, although it was expected to be. A timing tool that shows where an answer's seconds go was added to find out what is." },
+    ],
+  },
   {
     title: "The Hub reads its sources before its own old answers (25 Dec)",
     intro: "The same question, asked again on Legion7 with the 24 Dec release: the right answer (3 open requests per member) in 48 seconds and five lookups; on 24 Dec it took 82 seconds and ten lookups and found nothing. The test showed four more things to put right. Released 25 Dec (d583a4b).",
@@ -830,6 +839,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Thinking effort for Hub questions: Update all on both networks", status: "to do", why: "Released 25 Dec at your word. Each network has its own setting, medium on both until you change it.", how: "Fleet → Versions → Check GitHub, then Update all, on LSI Media and on CommunityForce." },
   { item: "The Hub reads its sources before its own old answers: Update all on both networks", status: "done", why: "Released 25 Dec (d583a4b) at your word. All six LSI Media machines run it since 25 Dec 11:55, and four of six on CommunityForce; WIN-04 and WIN-AI4 were off and update when they are back on. Asked again after it: the request limit was right in 74 seconds and five lookups (48 seconds that morning), a new question right in 14 seconds with none.", how: "Nothing more." },
   { item: "Better note search and shorter Hub answers: Update all on both networks", status: "done", why: "Update all done 24 Dec, 21:43: ten of the 12 machines run it; WIN-04 and WIN-AI4 were off and update when they are back on. Released 24 Dec (6796906) at your word. Built after the first test of the new Hub. The faster line works, but Hermes looked too long, and the note search missed anything in the middle of a long paragraph.", how: "Fleet → Versions → Update all, on LSI Media and on CommunityForce." },
   { item: "Faster Hub, Models & settings and Hermes app alerts: Update all on LSI Media", status: "done", why: "Released 24 Dec (90de2e5) at your word. All 12 machines on both networks run it since 24 Dec 11:42.", how: "Nothing more." },
@@ -921,6 +931,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "25 Dec 2026", change: "5.32: a thinking effort of its own for Hub questions, medium unless you change it; the answer says which was used (rule 209)." },
   { date: "25 Dec 2026", change: "5.31: old Hub answers rank after the notes they came from, Hermes is handed the assistants' memory notes and can open a whole note, and the shared keys folder is refused under every spelling (rule 208)." },
   { date: "24 Dec 2026", change: "5.30: the shared notes are searched whole, one copy each, with better matching; Hermes answers the Hub once a question is settled; Hub questions are listed in your own words (rule 207)." },
   { date: "24 Dec 2026", change: "5.29: released 90de2e5; a press on the Versions page that doesn't reach Daedalus says so; the steps for the Hermes app." },

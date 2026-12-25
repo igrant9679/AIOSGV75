@@ -71,6 +71,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `hermesModelRules.ts` (which model Hermes and its Bots run on each machine, for Fleet → Setup; rule 202),
   `controls.ts` + `controlRules.ts` + `hermesControls.ts` + `aiModels.ts` + `settingsIndex.ts` (Settings → Models & settings: Hermes's settings on every machine, the model of each of Daedalus's own jobs, Claude / Codex defaults, where every other setting is; rule 204),
   `hermesPush.ts` + `hermesPushRules.ts` (alerts to the Hermes phone app, what is left before Telegram can go; rule 206),
+  `scripts/time-hub.mjs` (how long the Hub's Hermes takes on known questions at each thinking effort, run on the machine that answers; rule 209),
   `passageRules.ts` (how a note becomes search passages, which words count, and which passages are only echoes of the Hub; rules 207, 208),
   `hermesGateway.ts` + `hermesGatewayRules.ts` (the open line to Hermes's gateway: fast front-door answers, a machine's model list, restarting an outdated gateway; rule 203),
   `signIns.ts` + `signInRules.ts` (a Claude sign-in that ran out on any machine, here or on a managed network: the "Sign in again" card; rule 200),
@@ -3583,6 +3584,16 @@ pm: it works in Claude Code's
     note Hermes had asked for was a 404. The connector's refusal of the Cluster folder now covers the other spellings
     Windows opens it under; any path with a colon is refused. Ten known questions against the real vault: 9 of 10 handed
     over and 3 in first place before, 10 and 7 after.
+209. **A Hub question has a thinking effort of its own, and it is not what makes the Hub slow.** The Bot that answers the Hub
+    also writes code and is set to think hard for that. `effort` in the front-door setting (Cluster/front-door.json; low,
+    medium, high, xhigh, or "bot" = as the Bot is set; unset = medium) goes to Hermes as `reasoning` in `session.create`
+    (NOT `reasoning_effort`: read in Hermes's own source, v1.0.3 to v1.0.6), read on the machine that runs the message. A new
+    conversation only; a follow-up keeps what its conversation started with. Hermes 1.0.6 refuses a level the model doesn't
+    take: the session is then opened again without one (`openRefused`; nothing had been opened). When the gateway line isn't
+    there and `hermes chat` runs instead, the Bot's own effort stands. Who answers and how hard it thinks are changed apart
+    (`changeDoorSetting`). Measured on Legion7 over the Hub's own path (scripts/time-hub.mjs, 25 Dec), six known questions at
+    the same moment: medium 182 s in all, high 199 s, both 6 of 6 right. About 9%, on one run: look for the rest of the time
+    with `--trace` before blaming the effort again.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"
