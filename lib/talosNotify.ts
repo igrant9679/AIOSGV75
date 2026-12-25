@@ -213,7 +213,12 @@ export async function talosNotifyTick(): Promise<void> {
     const state = await readState();
     const now = new Date();
     const quiet = inQuiet(now, settings.quietFrom, settings.quietTo);
-    const fresh = eventsFrom(snap, settings).filter((ev) => !state.seen[ev.key]);
+    // rule 215: cut off (or just back) this machine sees everyone as offline, so it says nothing about that; a machine
+    // that keeps dropping off is said once as a pattern instead of every hour
+    const [{ mayJudgeOthers }, { foldDrops }, { sentToday, noteSent }] = await Promise.all([import("./steady"), import("./steadyRules"), import("./morningOnce")]);
+    const steady = !grouped || (await mayJudgeOthers());
+    const names = Object.fromEntries((snap.machines ?? []).map((m: Any) => [m.host, m.label]));
+    const fresh = foldDrops(eventsFrom(snap, settings).filter((ev) => steady || !ev.key.startsWith("off:")), state.seen, names, localDay(now), now.getTime()).filter((ev) => !state.seen[ev.key]);
     for (const ev of fresh) state.seen[ev.key] = Date.now();
     if (state.seeded && settings.notify && fresh.length) {
       if (quiet) state.held.push(...fresh.map((f) => f.text));
@@ -224,6 +229,8 @@ export async function talosNotifyTick(): Promise<void> {
     }
     state.seeded = true;
     const today = localDay(now);
+    // rule 215: another machine was master this morning and sent it (WINAI5 sent a second one at 11:19 on 25 Dec)
+    if (grouped && state.lastDigest !== today && (await sentToday("digest", today))) state.lastDigest = today;
     if (settings.digest && digestDue({ now, lastDigest: state.lastDigest, digestAt: settings.digestAt, quiet, machines: grouped ? (snap.machines ?? []).length : 1, tries: state.digestTries })) {
       const held = state.held.length ? `\n\nWhile it was quiet:\n${state.held.slice(-10).join("\n")}${state.held.length > 10 ? `\n…and ${state.held.length - 10} more` : ""}` : "";
       const agents = (await import("./agentWaiting").then((m) => m.agentDayView()).catch(() => null))?.lines ?? [];
@@ -232,6 +239,7 @@ export async function talosNotifyTick(): Promise<void> {
         state.lastDigest = today;
         state.held = [];
         state.digestTries = undefined;
+        if (grouped) await noteSent("digest", today);
       } else {
         const n = state.digestTries?.day === today ? state.digestTries.n + 1 : 1;
         state.digestTries = { day: today, n, at: Date.now() };

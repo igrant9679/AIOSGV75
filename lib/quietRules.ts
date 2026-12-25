@@ -62,8 +62,11 @@ export function watchReason(n: QuietNode, memWarn = 85): "master" | "backup" | "
 export interface QuietEntry {
   /** last heard from (the node's ts when it was found quiet) */
   since: number;
-  alertedAt: number;
+  /** rule 215: told only when `alertedAt` is set and `told` isn't false (lib/steadyRules.ts Claim) */
+  alertedAt?: number;
   alertedBy?: string;
+  told?: boolean;
+  tried?: Record<string, { at: number; n: number }>;
   /** rule 131: seen back at, while its "is back" waits (5 min at most) for its own account of why it was gone */
   backSeenAt?: number;
 }
@@ -80,8 +83,12 @@ export interface QuietStep {
 /**
  * One look at the group. `state` is what was already said (vault Cluster/quiet.json); the result is the new state
  * and what to say. A machine is said to be quiet once per silence, and back once after that.
+ *
+ * Rule 215: `judge` false = this machine's own connection isn't steady, so it says nothing new about the others;
+ * `again` says whether a silence that reached nobody may be told now; and "is back" is only for a silence the owner
+ * was told about.
  */
-export function quietStep(nodes: QuietNode[], state: QuietState, now: number, memWarn = 85): QuietStep {
+export function quietStep(nodes: QuietNode[], state: QuietState, now: number, memWarn = 85, o: { judge?: boolean; again?: (e: QuietEntry) => boolean } = {}): QuietStep {
   const next: QuietState = { ...state };
   const quiet: QuietNode[] = [];
   const back: QuietStep["back"] = [];
@@ -89,16 +96,18 @@ export function quietStep(nodes: QuietNode[], state: QuietState, now: number, me
     const was = state[n.host];
     if (n.online || n.self) {
       if (was) {
-        back.push({ node: n, minutes: Math.max(1, Math.round((now - was.since) / 60_000)) });
+        if (was.alertedAt && was.told !== false) back.push({ node: n, minutes: Math.max(1, Math.round((now - was.since) / 60_000)) });
         delete next[n.host];
       }
       continue;
     }
-    if (was && was.since === n.ts) continue; // already said
+    if (o.judge === false) continue; // cut off: from here everyone looks gone
+    const same = was && was.since === n.ts ? was : undefined;
+    if (same && ((same.alertedAt && same.told !== false) || !o.again?.(same))) continue; // already said, or tried a moment ago
     const silent = now - n.ts;
     if (!n.ts || silent < QUIET_ALERT_MS || silent > QUIET_MAX_MS) continue;
     if (!watchReason(n, memWarn)) continue;
-    next[n.host] = { since: n.ts, alertedAt: now };
+    next[n.host] = { ...(same?.tried ? { tried: same.tried } : {}), since: n.ts, alertedAt: now };
     quiet.push(n);
   }
   return { state: next, quiet, back };

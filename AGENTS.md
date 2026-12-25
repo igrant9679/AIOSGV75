@@ -3645,6 +3645,28 @@ pm: it works in Claude Code's
     with nothing asked directly ("please", "tell me", "so that I can") and no plain web sign-in; everything else still
     counts. Checked on the 3,803 turn endings of this PC's own sessions: four differ, all reports, one of them now the real
     ask above it. Before changing this rule again, compare old and new on real endings, not only on the test's.
+215. **A machine that is cut off doesn't judge the others, and "told" means somebody was told.** On 25 Dec 2026 Idris-2's
+    Wi-Fi driver let go of the network about twice an hour, 25 minutes at a time. From its own stale copy of the vault
+    everyone looked gone, so from 2:46 AM to noon it made 100 sends (all failed: it had no connection) saying Legion7 and
+    WINAI5 were quiet and nothing was master, and each try was first written to Cluster/no-master.json and quiet.json as
+    "told". Synced on, those claims had Legion7 send about 21 "is master again" / "are back" messages, all night. The same
+    flaw would have lost a REAL outage: an alert that failed was never tried again, by anyone.
+    lib/steadyRules.ts (pure, scripts/test-steady.mjs, with that night replayed) and lib/steady.ts:
+    - `mayJudgeOthers` is asked every minute by both watches (rules 95 and 100) and for the "offline" notifications: the
+      web front really HEARD (`frontHearing`: a frame in the last 90 s, not just an open socket) or the internet answering
+      for 5 minutes without a break; 15 when a front is set up but not connected. A gap of 3 minutes between looks (sleep,
+      a stalled PC, a restart) starts it over. Not steady: nothing is claimed and nothing is written.
+    - a claim (`claim` → `settle`) counts only when a channel took it (`wasTold`). Nobody reached: `alertedAt` comes out
+      again and `tried` says who failed; the same machine tries after 10 minutes (hourly after three), another at once.
+      "Is back" and "is master again" are only said about something the owner was told. Never write `alertedAt` as done
+      before the send has answered.
+    - a machine that reached nobody carries `cantTell` in its heartbeat; `isAnnouncer` passes it over for an hour, unless
+      nobody can tell.
+    - a push with no answer (status 0) is this machine's own connection: it is worded so, and never counts towards the 20
+      failures that drop a device. The list is shared in the vault, so an offline PC could have signed the owner's out.
+    - "offline" is said three times a day per machine, then once "keeps dropping off" (`foldDrops`).
+    - the morning digest and brief go out once per NETWORK per day (Cluster/morning.json, lib/morningOnce.ts): WINAI5, master
+      for some minutes during an update, had sent a second one at 11:19.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

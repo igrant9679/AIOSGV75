@@ -14,7 +14,12 @@ export interface GapNode {
   online?: boolean;
   role?: string;
   isMaster?: boolean;
+  /** rule 215: when its last alert about the fleet reached nobody (lib/steady.ts, from its heartbeat) */
+  cantTell?: number;
 }
+
+/** a machine whose alert reached nobody leaves the speaking to the others for this long */
+export const CANT_TELL_MS = 60 * 60_000;
 
 export interface MasterGap {
   /** when the last lease ran out (0: never seen one) */
@@ -53,17 +58,18 @@ export function masterGap(i: {
   };
 }
 
-/** One machine speaks for the fleet: the first that is on, by computer name, so they don't all send it. */
 /**
  * The one machine that speaks for the fleet (rule 95's no-master alert, rule 100's quiet alert). The master when it
  * is on, then the backup, then a primary, then the first by name. It used to be the first by name alone: that was
  * Sabine-1 (6 GB, half-hour builds at 93% memory) and, while still counted on, Idris-2 itself, and Idris-2's quiet
- * alert on 2026-12-07 came 50 minutes after it went silent instead of 15 (rule 105).
+ * alert on 2026-12-07 came 50 minutes after it went silent instead of 15 (rule 105). A machine whose last alert
+ * reached nobody is passed over for an hour, unless that is true of every machine that is on (rule 215).
  */
-export function isAnnouncer(nodes: GapNode[], self: string, master?: string | null): boolean {
+export function isAnnouncer(nodes: GapNode[], self: string, master?: string | null, now = Date.now()): boolean {
   const rank = (n: GapNode) => (n.isMaster || (master && n.host === master) ? 0 : n.role === "backup" ? 1 : n.role === "primary" ? 2 : 3);
   const on = nodes.filter((n) => n.online).sort((a, b) => rank(a) - rank(b) || a.host.localeCompare(b.host));
-  return (on[0]?.host ?? self) === self;
+  const able = on.filter((n) => !(n.cantTell && now - n.cantTell < CANT_TELL_MS));
+  return ((able[0] ?? on[0])?.host ?? self) === self;
 }
 
 const clock = (ms: number) => {

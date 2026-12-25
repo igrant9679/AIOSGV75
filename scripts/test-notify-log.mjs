@@ -56,6 +56,9 @@ t("phone outcome in words", () => {
   assert.equal(phoneDetail({ sent: 0, failed: 0, gone: 0, total: 0, labels: [] }), "nobody has phone notifications switched on");
   assert.equal(phoneDetail({ sent: 2, failed: 0, gone: 0, total: 2, labels: ["iPhone", "Windows"] }), "to 2 of 2 devices (iPhone, Windows)");
   assert.equal(phoneDetail({ sent: 0, failed: 1, gone: 1, total: 2, labels: [] }), "to 0 of 2 devices; 1 refused by the push service, 1 no longer valid (removed)");
+  // rule 215: Idris-2 was offline and 50 sends read "2 refused by the push service"
+  assert.equal(phoneDetail({ sent: 0, failed: 2, unreached: 2, gone: 0, total: 2, labels: [] }), "to 0 of 2 devices; the push service couldn't be reached for 2 (this machine's own connection)");
+  assert.equal(phoneDetail({ sent: 0, failed: 2, unreached: 1, gone: 0, total: 2, labels: [] }), "to 0 of 2 devices; 1 refused by the push service, the push service couldn't be reached for 1 (this machine's own connection)");
 });
 
 t("can alerts reach the owner", () => {

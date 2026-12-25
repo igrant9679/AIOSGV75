@@ -14,6 +14,7 @@ import { sweepConflictCopies } from "./conflictCopies";
 import { readLoad, type MachineLoad } from "./machineLoad";
 import { renamedHosts, RENAMED_GAP_MS } from "./vaultSyncRules";
 import { yieldMaster } from "./masterWatchRules";
+import { cantTellSince } from "./steady";
 
 /**
  * Cluster coordination across machines that share ONE vault (via OneDrive) but
@@ -77,6 +78,8 @@ interface NodeInfo {
   power?: PowerInfo;
   /** rule 184: kept awake while plugged in (lib/keepAwake.ts); cleaned on use with cleanKeepAwake */
   keepAwake?: unknown;
+  /** rule 215: when an alert about the fleet last reached nobody from here; another machine speaks meanwhile */
+  cantTell?: number;
 }
 
 /**
@@ -404,6 +407,8 @@ function heartbeatOf(cfg: ClusterConfig, isMaster: boolean, mine = instanceId())
     power: readPowerInfo(),
     // rule 184: whether it is kept awake while plugged in
     keepAwake: keepAwakeState() ?? undefined,
+    // rule 215: whether its last alert about the fleet reached anybody
+    cantTell: cantTellSince() || undefined,
   };
 }
 

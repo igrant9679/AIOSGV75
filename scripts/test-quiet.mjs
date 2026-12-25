@@ -50,6 +50,23 @@ r = quietStep([{ ...idris2, ts: now - 16 * min }], told, now);
 assert.equal(r.quiet.length, 1, "a NEW silence (it came back in between) is said again");
 console.log("ok - once per silence, and once when back");
 
+// rule 215: a machine whose own connection isn't steady says nothing about the others, and claims nothing
+const idrisHost = "DESKTOP-M484Q7B";
+r = quietStep([idris2, { ...legion, online: false, ts: now - 20 * min }], {}, now, 85, { judge: false });
+assert.deepEqual([r.quiet, r.back, r.state], [[], [], {}]);
+// a silence nobody was told about: tried again when `again` allows, and no "is back" for it
+const untold = { [idrisHost]: { since: idris2.ts, tried: { WINAI5: { at: now - 2 * min, n: 1 } } } };
+assert.equal(quietStep([idris2, legion], untold, now, 85, { again: () => false }).quiet.length, 0);
+r = quietStep([idris2, legion], untold, now, 85, { again: () => true });
+assert.equal(r.quiet.length, 1, "said now, by this machine");
+assert.equal(r.state[idrisHost].tried.WINAI5.n, 1, "who tried is kept");
+r = quietStep([{ ...idris2, online: true, ts: now }, legion], untold, now);
+assert.deepEqual([r.back, r.state], [[], {}], "the owner never heard it was gone, so nothing about it being back");
+r = quietStep([{ ...idris2, online: true, ts: now }, legion], { [idrisHost]: { since: idris2.ts, alertedAt: now - min, told: false } }, now);
+assert.equal(r.back.length, 0, "a send that never finished isn't told either");
+assert.equal(quietStep([idris2, legion], told, now + min, 85, { again: () => true }).quiet.length, 0, "told stays told");
+console.log("ok - rule 215: only a steady machine judges, and told means told");
+
 let t = quietText([idris2], { "DESKTOP-M484Q7B": { answers: true, wakeable: true } }, now);
 assert.equal(t.title, "Idris-2-16gb went quiet");
 assert.match(t.body, /^Nothing heard from Idris-2-16gb since \d+:\d\d (AM|PM) \(20 min\)\./);

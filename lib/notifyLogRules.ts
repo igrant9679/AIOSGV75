@@ -108,10 +108,11 @@ export function cleanSpan(x: string | null | undefined): number {
 }
 
 /** Words for a phone send's outcome. */
-export function phoneDetail(r: { sent: number; failed: number; gone: number; total: number; labels: string[] }): string {
+export function phoneDetail(r: { sent: number; failed: number; gone: number; total: number; labels: string[]; /** of `failed`: no answer at all, so this machine's own connection (rule 215) */ unreached?: number }): string {
   if (!r.total) return "nobody has phone notifications switched on";
   const names = r.labels.length ? ` (${r.labels.join(", ")})` : "";
-  const extra = [r.failed && `${r.failed} refused by the push service`, r.gone && `${r.gone} no longer valid (removed)`].filter(Boolean).join(", ");
+  const cut = r.unreached ?? 0;
+  const extra = [r.failed - cut > 0 && `${r.failed - cut} refused by the push service`, cut > 0 && `the push service couldn't be reached for ${cut} (this machine's own connection)`, r.gone && `${r.gone} no longer valid (removed)`].filter(Boolean).join(", ");
   return `to ${r.sent} of ${r.total} device${r.total === 1 ? "" : "s"}${names}${extra ? `; ${extra}` : ""}`;
 }
 

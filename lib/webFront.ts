@@ -193,7 +193,7 @@ async function hello(c: FrontConfig): Promise<Frame> {
 
 type Wait = { status: number; chunks: Buffer[]; resolve: (r: { status: number; json: unknown }) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> };
 type PWait = { resolve: (r: { status: number; body: unknown }) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> };
-type Link = { send: (f: Frame) => void; waits: Map<string, Wait>; status: Map<string, (list: unknown) => void>; pwaits: Map<string, PWait>; managed: boolean };
+type Link = { send: (f: Frame) => void; waits: Map<string, Wait>; status: Map<string, (list: unknown) => void>; pwaits: Map<string, PWait>; managed: boolean; /** the last frame from the front */ heardAt: number };
 /**
  * The live connection. Opened by the scheduler's instance, but kept process-wide (rule 1: route handlers are another
  * module instance in the same process), so a route handler's peerFetch can use it too (rule 67).
@@ -232,6 +232,11 @@ export function frontPeerFetch<T>(host: string, p: string, init: { method?: "GET
 
 /** Is this machine connected to the front right now (so frontPeerFetch can be tried)? */
 export const frontLinked = () => Boolean(getLink());
+/**
+ * Is the front really heard, not just a connection nobody has noticed is dead? It answers this machine's own heartbeat
+ * (every 20 s) with the list of machines, so 90 s without a word means the connection is gone (rule 215).
+ */
+export const frontHearing = () => Date.now() - (getLink()?.heardAt ?? 0) < 90_000;
 
 /** A GET on another environment's machines, through the front. Only a home machine (relay key) may ask. */
 export function envFetch(env: string, apiPath: string, timeoutMs = 60_000): Promise<{ status: number; json: unknown }> {
@@ -285,7 +290,7 @@ function session(c: FrontConfig): Promise<string> {
       }
     };
     const managed = Boolean(envIdOfKey(c.key));
-    const mine: Link = { send, waits: new Map<string, Wait>(), status: new Map<string, (list: unknown) => void>(), pwaits: new Map<string, PWait>(), managed };
+    const mine: Link = { send, waits: new Map<string, Wait>(), status: new Map<string, (list: unknown) => void>(), pwaits: new Map<string, PWait>(), managed, heardAt: Date.now() };
     // this machine's heartbeat, through the front, so the others hear it even when OneDrive is stopped (rule 67)
     const beatNow = async () => {
       const node = await (await import("./cluster")).heartbeatNow().catch(() => null);
@@ -324,10 +329,11 @@ function session(c: FrontConfig): Promise<string> {
         await writeState({ connected: ws.readyState === 1, at: Date.now(), served, note: ws.readyState === 1 ? undefined : "connecting" });
       })().catch(() => {});
     }, 20_000);
-    ws.onopen = () => void hello(c).then((h) => (send(h), setLink(mine), void beatNow(), writeState({ connected: true, at: Date.now(), served })));
+    ws.onopen = () => void hello(c).then((h) => (send(h), (mine.heardAt = Date.now()), setLink(mine), void beatNow(), writeState({ connected: true, at: Date.now(), served })));
     ws.onclose = (e) => finish(e.reason || `closed (${e.code})`);
     ws.onerror = () => finish("couldn't reach the web front");
     ws.onmessage = (ev) => {
+      mine.heardAt = Date.now();
       let m: Frame;
       try {
         m = JSON.parse(String(ev.data));

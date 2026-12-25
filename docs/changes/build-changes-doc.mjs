@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "25 December 2026",
-  version: "5.36",
+  version: "5.37",
 };
 
 const SUMMARY = [
@@ -47,6 +47,18 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Alerts about your machines you can trust (25 Dec)",
+    intro: "Between 2:46 AM and noon on 25 December, Idris-2 kept losing its Wi-Fi. Cut off, it took the other machines for gone and tried 100 times to say so. None of those got out, but each was written down as told, so Legion7 then sent you about 21 messages saying it was master again.",
+    items: [
+      { name: "A cut-off machine says nothing about the others", date: "25 Dec", what: "A machine may say that another is gone, or that nothing is master, only after its own connection has held for 5 minutes. Idris-2's morning, played back through the new version, gives no messages at all; the old version makes 58 tries in the same playback." },
+      { name: "An alert that reached nobody is sent again", date: "25 Dec", what: "Before, an alert counted as told once a machine started sending it, so a real outage could have gone unreported. Now it counts only when your phone or Telegram took it. If it didn't get out, the next machine sends it straight away and the first one tries again later." },
+      { name: "\"Is back\" only after \"went quiet\"", date: "25 Dec", what: "You hear that a machine or a master is back only if you were told it was gone." },
+      { name: "One message for a machine that keeps dropping", date: "25 Dec", what: "The first three times in a day are said as before. The fourth says that it keeps dropping off and to look at its connection, and the rest of that day's drops aren't said one by one." },
+      { name: "One morning summary", date: "25 Dec", what: "It goes out once a day for the whole network. On 25 December WINAI5 took over during an update and sent a second one at 11:19." },
+      { name: "An offline machine can't sign your devices out", date: "25 Dec", what: "A device is taken off the notification list after 20 failed sends, and a machine without a connection counted its own failures. They no longer count, and the notification log now says the machine couldn't reach the service instead of that the service refused." },
+    ],
+  },
   {
     title: "No alert for a session that only reports on others (25 Dec)",
     intro: "The first alert in the new wording was a false one. You asked for it to be fixed on 25 December. Released 25 Dec at your word.",
@@ -872,6 +884,8 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "No false \"nothing is master\" alerts from a cut-off machine: release, then Update all", status: "to do", why: "Built and tested on 25 Dec, not released yet. Until every machine runs it, a machine whose Wi-Fi drops can still send you \"is master again\" messages.", how: "Say \"push the release now\", then Fleet → Versions → Update all on both networks." },
+  { item: "Idris-2: a network cable", status: "to do", why: "Its Wi-Fi driver let go of the network about twice an hour on the morning of 25 Dec. It wasn't load: that was down by then. The cable port is free.", how: "Plug a network cable into Idris-2. If that isn't possible: Device Manager → its Wi-Fi card → Power Management → clear \"Allow the computer to turn off this device to save power\", and look for a newer Realtek driver." },
   { item: "No alert for a report about other sessions: Update all", status: "done", why: "Released 25 Dec (1eef4d9) at your word. All six LSI Media machines run it since 25 Dec 16:27, and four of six on CommunityForce; WIN-04 and WIN-AI4 were off and update when they are back on.", how: "Nothing more." },
   { item: "Session and machine in the alert's title: Update all", status: "done", why: "Released 25 Dec (517831b) at your word. All six LSI Media machines run it since 25 Dec 15:45, and four of six on CommunityForce; WIN-04 and WIN-AI4 were off and update when they are back on.", how: "Nothing more." },
   { item: "Named chats in the Hermes app and no more vanishing Allow cards: Update all", status: "done", why: "Released 25 Dec (746c658) at your word. All six LSI Media machines run it since 25 Dec 15:21, and four of six on CommunityForce; WIN-04 and WIN-AI4 were off and update when they are back on.", how: "Nothing more." },
@@ -969,6 +983,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "25 Dec 2026", change: "5.37: a machine that is cut off no longer says that the others are gone, and an alert that reached nobody is sent again, by another machine if need be (rule 215)." },
   { date: "25 Dec 2026", change: "5.36: a reply that only reports what other sessions wait for no longer marks its own session as waiting (rule 214)." },
   { date: "25 Dec 2026", change: "5.35: an alert about a waiting session says what is needed, which session and which machine (rule 213)." },
   { date: "25 Dec 2026", change: "5.34: a request Daedalus answers by itself no longer flashes up as a card; Hub questions and alerts have a name in the Hermes app; the model and effort under an answer show from every machine (rules 211 and 212)." },

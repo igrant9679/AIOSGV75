@@ -54,6 +54,12 @@ assert.equal(isAnnouncer(fleet.map((n) => ({ ...n, isMaster: n.host === "WINAI5"
 assert.equal(isAnnouncer(fleet.filter((n) => n.role === "workstation"), "DESKTOP-M484Q7B"), true, "no master or backup on: by name, as before");
 assert.equal(isAnnouncer(nodes, "IdrisLegion7"), false, "an off machine never speaks");
 assert.equal(isAnnouncer([], "LONE"), true);
+// rule 215: a machine whose last alert reached nobody is passed over for an hour, unless nobody can tell
+const mute = (host, ago) => fleet.map((n) => (n.host === host ? { ...n, cantTell: now - ago } : n));
+assert.equal(isAnnouncer(mute("IdrisLegion7", 60_000), "IdrisLegion7", "IdrisLegion7", now), false);
+assert.equal(isAnnouncer(mute("IdrisLegion7", 60_000), "WINAI5", "IdrisLegion7", now), true, "the backup speaks meanwhile");
+assert.equal(isAnnouncer(mute("IdrisLegion7", 61 * 60_000), "IdrisLegion7", "IdrisLegion7", now), true, "an hour later it is asked again");
+assert.equal(isAnnouncer(fleet.map((n) => ({ ...n, cantTell: now })), "IdrisLegion7", "IdrisLegion7", now), true, "nobody can: as before");
 console.log("ok - one machine speaks for the fleet");
 
 const t = gapText(g);

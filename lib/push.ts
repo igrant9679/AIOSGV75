@@ -202,14 +202,18 @@ export async function sendPush(note: PushNote, only?: string, opts: { to?: Audie
   return { sent: r.sent + (hermes?.ok ? 1 : 0), failed: r.failed, gone: r.gone };
 }
 
-async function sendTo(s: Store, to: Sub[], note: PushNote): Promise<{ sent: number; failed: number; gone: number; okEndpoints: string[] }> {
-  if (!s.keys || !to.length) return { sent: 0, failed: 0, gone: 0, okEndpoints: [] };
+/** `failed` counts every send that didn't get through; `unreached` is how many of them never got an answer at all. */
+async function sendTo(s: Store, to: Sub[], note: PushNote): Promise<{ sent: number; failed: number; unreached: number; gone: number; okEndpoints: string[] }> {
+  if (!s.keys || !to.length) return { sent: 0, failed: 0, unreached: 0, gone: 0, okEndpoints: [] };
   const sub2 = await subject();
   const res = await Promise.all(to.map(async (x) => ({ x, status: await sendOne(x, s.keys!, sub2, note) })));
   const gone = res.filter((r) => r.status === 404 || r.status === 410).map((r) => r.x.endpoint);
-  const bad = res.filter((r) => !(r.status >= 200 && r.status < 300) && !gone.includes(r.x.endpoint)).map((r) => r.x.endpoint);
+  // rule 215: no answer (status 0) is this machine's own connection, not the device's: it never counts towards
+  // dropping it. The list is shared through the vault, so an offline PC could have signed the owner's devices out.
+  const unreached = res.filter((r) => r.status === 0).length;
+  const bad = res.filter((r) => r.status !== 0 && !(r.status >= 200 && r.status < 300) && !gone.includes(r.x.endpoint)).map((r) => r.x.endpoint);
   const ok = res.filter((r) => r.status >= 200 && r.status < 300).map((r) => r.x.endpoint);
-  if (gone.length || bad.length || res.some((r) => r.x.failed))
+  if (gone.length || bad.length || res.some((r) => r.x.failed && ok.includes(r.x.endpoint)))
     await mutate((cur) => {
       for (const x of cur.subs) {
         if (bad.includes(x.endpoint)) x.failed = (x.failed ?? 0) + 1;
@@ -218,7 +222,7 @@ async function sendTo(s: Store, to: Sub[], note: PushNote): Promise<{ sent: numb
       // told it is gone, or refused twenty times in a row
       cur.subs = cur.subs.filter((x) => !gone.includes(x.endpoint) && (x.failed ?? 0) < 20);
     }).catch(() => {});
-  return { sent: ok.length, failed: bad.length, gone: gone.length, okEndpoints: ok };
+  return { sent: ok.length, failed: bad.length + unreached, unreached, gone: gone.length, okEndpoints: ok };
 }
 
 // ─── the tick: the master tells phones what started waiting, and sends the morning brief ───
@@ -292,8 +296,11 @@ export async function inboxPushTick(): Promise<void> {
     const [h, m] = settings.digestAt.split(":").map(Number);
     const sinceBrief = now.getHours() * 60 + now.getMinutes() - (h * 60 + m);
     // the morning brief, once a day, within three hours of its time (a machine switched on at five isn't "this morning")
-    if (settings.digest && !quiet && st.lastBrief !== today && sinceBrief >= 0 && sinceBrief < 180) {
+    const { sentToday, noteSent } = await import("./morningOnce");
+    if (settings.digest && !quiet && st.lastBrief !== today && sinceBrief >= 0 && sinceBrief < 180 && (await sentToday("brief", today))) st.lastBrief = today; // rule 215: another machine was master this morning
+    else if (settings.digest && !quiet && st.lastBrief !== today && sinceBrief >= 0 && sinceBrief < 180) {
       st.lastBrief = today;
+      await noteSent("brief", today);
       if (present.has("owner")) {
         const brief = briefFrom(board, t);
         brief.agents = await import("./agentWaiting").then((m) => m.agentDayView()).catch(() => null);

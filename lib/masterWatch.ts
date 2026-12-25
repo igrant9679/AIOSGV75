@@ -3,12 +3,14 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { backText, baseHashes, gapText, handBack, handBackText, isAnnouncer, masterGap, mirrorPlan, NO_MASTER_ALERT_MS, slotFile, type MasterGap } from "./masterWatchRules";
+import { BACK_TRIES, claim, mayTell, mayTry, settle, wasTold, type Claim } from "./steadyRules";
 
 /**
  * Rule 95: say when nothing is master, and let a backup take the master's schedules with it.
  * - `masterWatchTick` (every machine, scheduler instance, each minute): one machine (the first that is on, by name)
  *   tells the owner by phone and Telegram when the fleet has had no master for NO_MASTER_ALERT_MS, and again when
- *   one is back. Vault Cluster/no-master.json holds the gap so it is said once.
+ *   one is back. Vault Cluster/no-master.json holds the gap so it is said once. Rule 215: only a machine whose own
+ *   connection is steady may say it, and it counts as said only once it reached somebody (lib/steadyRules.ts).
  * - `scheduleMirrorTick`: a backup keeps a copy of the master's schedules (data/schedules-mirror.json) and puts it
  *   in place the moment it becomes master, once per takeover (its own list is kept once as data/schedules-own.json).
  * - `claimSlot`: a schedule's run is claimed in vault Cluster/schedule-runs/, so a primary that comes back doesn't run
@@ -24,11 +26,9 @@ async function clusterDir(): Promise<string | null> {
   }
 }
 
-interface GapState {
+interface GapState extends Claim {
   since: number;
   holder: string | null;
-  alertedAt?: number;
-  alertedBy?: string;
   resolvedAt?: number;
 }
 
@@ -57,50 +57,52 @@ export async function currentGap(now = Date.now()): Promise<MasterGap | null> {
   });
 }
 
-async function tell(note: { title: string; body: string }, tag: string): Promise<string[]> {
-  const said: string[] = [];
-  const push = await import("./push").then((m) => m.sendPush({ ...note, tag, url: "/fleet" })).catch(() => null);
-  if (push?.sent) said.push(`${push.sent} phone${push.sent === 1 ? "" : "s"}`);
-  const tg = await import("./telegram").then((m) => m.sendTelegram(`${note.title}\n${note.body}`, { pushed: true })).catch(() => false);
-  if (tg) said.push("Telegram");
-  return said;
-}
-
 /** Every machine, each minute. Only the announcer sends; the vault file keeps it to once per gap. */
 export async function masterWatchTick(): Promise<void> {
+  const { mayJudgeOthers, tellOwner } = await import("./steady");
+  const steady = await mayJudgeOthers(); // asked every minute, so it knows for how long the connection has held
   const dir = await clusterDir();
   if (!dir || !fs.existsSync(dir)) return;
   const c = await import("./cluster");
   const s = await c.clusterStatus();
   if (!s.config.enabled) return;
-  const nodes = s.nodes as { host: string; label?: string; online?: boolean; role?: string }[];
+  const nodes = s.nodes as { host: string; label?: string; online?: boolean; role?: string; cantTell?: number }[];
   const gap = await currentGap();
   const state = await readGapState(dir);
   const me = os.hostname();
   if (gap) {
+    if (!steady) return; // cut off (or just back): everyone looks gone from here, and the lease file is an old copy
     const fresh = !state || state.resolvedAt || (gap.since && state.since !== gap.since);
     if (fresh) {
       if (!state || state.since !== gap.since || state.resolvedAt) await writeGapState(dir, { since: gap.since || Date.now(), holder: gap.holder }).catch(() => {});
       return;
     }
-    if (state.alertedAt || Date.now() - state.since < NO_MASTER_ALERT_MS || !isAnnouncer(nodes, me, null)) return; // no master: the backup, then by name
-    // claim it first so a second announcer (a moment of disagreement about who is on) sees it was said
-    await writeGapState(dir, { ...state, alertedAt: Date.now(), alertedBy: me }).catch(() => {});
-    const said = await tell(gapText({ ...gap, since: state.since }), "no-master");
-    console.log(`[mission-control] no master since ${new Date(state.since).toISOString()}: told ${said.join(", ") || "nobody (no phone or Telegram set up)"}`);
+    if (wasTold(state) || Date.now() - state.since < NO_MASTER_ALERT_MS || !isAnnouncer(nodes, me, null)) return; // no master: the backup, then by name
+    if (!mayTell(state, me, Date.now())) return; // it is being said right now, or was tried a moment ago
+    // claim it first so a second announcer (a moment of disagreement about who is on) sees it is being said
+    const mine = claim(state, me, Date.now());
+    await writeGapState(dir, mine).catch(() => {});
+    const said = await tellOwner(gapText({ ...gap, since: state.since }), "no-master");
+    // nobody reached: not said, so it is tried again here and by the next machine that can (rule 215)
+    await writeGapState(dir, settle(mine, me, Date.now(), said.length > 0)).catch(() => {});
+    console.log(`[mission-control] no master since ${new Date(state.since).toISOString()}: told ${said.join(", ") || "nobody: it is tried again"}`);
     return;
   }
   // a gap that ended before anyone was told is closed quietly, so a later gap without a lease time (since 0) can't
   // inherit its start and alert at once (2026-12-07: an unclosed record from the day before was still there)
-  if (state && !state.alertedAt && !state.resolvedAt && s.master && isAnnouncer(nodes, me, s.master)) {
+  if (state && !wasTold(state) && !state.resolvedAt && s.master && isAnnouncer(nodes, me, s.master)) {
     await writeGapState(dir, { ...state, resolvedAt: Date.now() }).catch(() => {});
     return;
   }
   // a master again: say so once if the owner was told it was missing
-  if (state && state.alertedAt && !state.resolvedAt && s.master && isAnnouncer(nodes, me, s.master)) {
+  if (state && wasTold(state) && !state.resolvedAt && s.master && isAnnouncer(nodes, me, s.master) && mayTry(state.tried, me, Date.now())) {
     await writeGapState(dir, { ...state, resolvedAt: Date.now() }).catch(() => {});
     const label = nodes.find((n) => n.host === s.master)?.label || s.master;
-    await tell(backText(label, Math.round((Date.now() - state.since) / 60_000)), "no-master");
+    const said = await tellOwner(backText(label, Math.round((Date.now() - state.since) / 60_000)), "no-master");
+    if (said.length) return;
+    // the owner still believes nothing is master: say it again in a while, a few times at most
+    const { tried } = settle(state, me, Date.now(), false);
+    if ((tried?.[me]?.n ?? 0) < BACK_TRIES) await writeGapState(dir, { ...state, tried }).catch(() => {});
   }
 }
 
