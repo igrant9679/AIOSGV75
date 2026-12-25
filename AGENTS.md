@@ -3608,7 +3608,26 @@ pm: it works in Claude Code's
     176 s without, both 6 of 6 right; then, side by side, hydrogen 104 s and 6 of 6, neon 159 s and 6 of 6, flash-lite 105 s
     and 5 of 6, carbon 267 s and 6 of 6. The two runs overlapped, so compare within a run only. Questions were tested, not
     changes the Hub is asked to make. What a door job learns while it runs (`effort`, `answeredWith`) has to be in `resultOf`
-    (sessionActions.ts) or the machine that asked never sees it: the effort was missing there in ee4dc2b.
+    (sessionActions.ts) AND in the list `collectOne` takes in, or the machine that asked never sees it. The effort was
+    missing from the first in ee4dc2b and both from the second in 5071b95, which was wrongly reported as fixed: check a
+    field by asking from ANOTHER machine and reading that machine's own job.
+211. **A request that is already answered is never recorded as waiting.** The owner saw an Allow card come and go
+    (2026-12-25). `askPermission` wrote every request down as pending and only then let the machine's Bypass setting allow
+    it, 25 to 350 ms later on Legion7; a page that read the list in between (every 2.5 s, its answer kept 1.5 s) showed a
+    card nobody could answer until its next read. `bypassAnswer` (lib/permissionBypassRules.ts) is now asked first and the
+    request is recorded once, with its answer. Measured on the test server: 12 of 40 were seen as pending before, 0 of 40
+    after; a command that always asks still waits, with its reason. The same goes for anything a page polls: settle, then write.
+212. **A Hermes chat Daedalus starts gets a name.** On the owner's phone they all read "Untitled" (2026-12-25). Hermes names
+    the chats people start but never a one-off run (source "oneshot", which is what the Hub's questions and `hermes chat -q`
+    are: 121 of 122 on neon had no name), and its phone plugin calls every alert "Push delivery", while a name can belong to
+    only one chat, so every alert after the first has none. lib/chatNameRules.ts (pure, scripts/test-chat-name.mjs) makes the
+    name from the owner's words, or an alert's title, 60 characters at most. A Hub question: `session.mutate` {operation:
+    "rename"} on the open line, with the revision `session.create` gave, before the question is sent and at most 1.5 s
+    (`nameSession`, lib/hermesGateway.ts). NEVER `title` in session.create: Hermes takes that as "the chat with this name" and
+    would carry on the old conversation when a question is asked twice. A refused name is tried once more with its day and
+    time (`datedName`). Without the line (`hermes chat -q`, an alert): `hermes sessions rename` in the background, one at a
+    time (lib/hermesChatName.ts); the alert's chat is found by its exact text (`alertChat`, read only), since `hermes send`
+    doesn't say which it made. A chat that can't be named stays as it is; nothing waits for it.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

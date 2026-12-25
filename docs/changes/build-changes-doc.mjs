@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "24 December 2026",
-  version: "5.33",
+  version: "5.34",
 };
 
 const SUMMARY = [
@@ -48,11 +48,20 @@ const SUMMARY = [
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
   {
+    title: "Cards that vanish, and chats without a name (25 Dec, not released yet)",
+    intro: "Two things you noticed on 25 December while the last release settled in, and one of ours that turned up on the way.",
+    items: [
+      { name: "An Allow card no longer flashes up and disappears", date: "25 Dec", what: "On a machine with **Bypass permissions** on, Daedalus answers a session's request by itself. It first wrote the request down as waiting and answered it a moment later (25 to 350 milliseconds on Legion7), so a page that looked in between showed a card that was gone again at once. The request is now answered before it is written down. In a test 12 of 40 such requests could be seen waiting before, **none of 40** after. The few commands that always ask still ask." },
+      { name: "Chats in the Hermes app have a name", date: "25 Dec", what: "They read \"Untitled\". Hermes names the chats you start but not the ones Daedalus starts for a Hub question, and its phone add-on gives every alert the same name, which only one chat can have. A Hub question is now named after what you asked, an alert after its title with the day and time." },
+      { name: "The model and effort under an answer, from every machine", date: "25 Dec", what: "5.33 said these travel back to the machine you asked from. They were sent, but that machine didn't take them in, so they still only showed on Legion7 and the web address. Fixed." },
+    ],
+  },
+  {
     title: "Quicker Hub answers (25 Dec)",
     intro: "The timing tool showed where a Hub answer's seconds go: almost all of it is the model thinking, 4 to 10 seconds a round, and a question that needs looking up takes four to six rounds. Released 25 Dec at your word.",
     items: [
       { name: "One round less", date: "25 Dec", what: "Hermes hides Daedalus's tools until the model asks what they look like, which cost a whole round on every question that needed looking up. The question now brings the look-up tools' details with it. Six known questions: **141 seconds in all instead of 176**, all right both ways." },
-      { name: "A model of its own for Hub questions", date: "25 Dec", what: "**Settings → Models & settings → Hermes → Which model answers your questions there**. It lists the models of the plan that Hermes already uses, so an answer can't land on another bill. Coding keeps neon. Side by side on the same six questions: **hydrogen 104 seconds, 6 of 6 right**; neon 159, 6 of 6; flash-lite 105, 5 of 6; carbon 267, 6 of 6. It stays on neon until you pick another." },
+      { name: "A model of its own for Hub questions", date: "25 Dec", what: "**Settings → Models & settings → Hermes → Which model answers your questions there**. It lists the models of the plan that Hermes already uses, so an answer can't land on another bill. Coding keeps neon. Side by side on the same six questions: **hydrogen 104 seconds, 6 of 6 right**; neon 159, 6 of 6; flash-lite 105, 5 of 6; carbon 267, 6 of 6. You picked hydrogen on 25 Dec. On the live Hub three questions then took **26, 16 and 12 seconds**, all answered; the first of them took 74 seconds that morning." },
       { name: "The conversation opens sooner", date: "25 Dec", what: "It is opened while your notes are being searched, no longer after that." },
       { name: "The effort shows everywhere", date: "25 Dec", what: "The effort under an answer only showed on Legion7 and the web address; asked from another machine it was missing. It now travels back with the answer, and so does the model." },
     ],
@@ -849,12 +858,14 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "Quicker Hub answers: Update all, then pick the model", status: "to do", why: "Released 25 Dec (5071b95) at your word. In the test hydrogen answered about a third quicker than neon, with every answer right.", how: "Fleet → Versions → Check GitHub, then Update all, on both networks. Then on LSI Media: Settings → Models & settings → Hermes → Which model answers your questions there → gemini-4-hydrogen." },
+  { item: "Named chats in the Hermes app and no more vanishing Allow cards: release, then Update all", status: "to do", why: "Built and tested 25 Dec after you reported both. It is on the working branch, not on your machines.", how: "Say \"push the release now\", or leave it for the next daily release; then Fleet → Versions → Update all on both networks." },
+  { item: "Legion7 builds updates slowly: its power mode", status: "decision", why: "An update takes Legion7 about 11 minutes, the other big machines about 2. Its disk is quick and the build cache makes no difference; its processor is what is slow: one simple sum took it 5.0 seconds and Raider18 0.55. It runs in Lenovo's Balance mode, on mains. Whether the mode is the cause isn't proven.", how: "On Legion7 press Fn+Q (or open Lenovo Vantage) and choose Performance, then tell Claude: the same sum shows at once whether it helped. It makes the fans louder." },
+  { item: "Quicker Hub answers: Update all, then pick the model", status: "done", why: "Released 25 Dec (5071b95) at your word. All six LSI Media machines run it since 25 Dec 14:36, and four of six on CommunityForce; WIN-04 and WIN-AI4 were off and update when they are back on. You picked gemini-4-hydrogen; three questions then took 26, 16 and 12 seconds.", how: "Nothing more." },
   { item: "Thinking effort for Hub questions: Update all on both networks", status: "done", why: "Released 25 Dec (ee4dc2b) at your word. All six LSI Media machines run it since 25 Dec 13:28, and four of six on CommunityForce; WIN-04 and WIN-AI4 were off and update when they are back on. Asked again after it: the request limit was right in 42 seconds and four lookups (74 seconds before).", how: "Nothing more." },
   { item: "The Hub reads its sources before its own old answers: Update all on both networks", status: "done", why: "Released 25 Dec (d583a4b) at your word. All six LSI Media machines run it since 25 Dec 11:55, and four of six on CommunityForce; WIN-04 and WIN-AI4 were off and update when they are back on. Asked again after it: the request limit was right in 74 seconds and five lookups (48 seconds that morning), a new question right in 14 seconds with none.", how: "Nothing more." },
   { item: "Better note search and shorter Hub answers: Update all on both networks", status: "done", why: "Update all done 24 Dec, 21:43: ten of the 12 machines run it; WIN-04 and WIN-AI4 were off and update when they are back on. Released 24 Dec (6796906) at your word. Built after the first test of the new Hub. The faster line works, but Hermes looked too long, and the note search missed anything in the middle of a long paragraph.", how: "Fleet → Versions → Update all, on LSI Media and on CommunityForce." },
   { item: "Faster Hub, Models & settings and Hermes app alerts: Update all on LSI Media", status: "done", why: "Released 24 Dec (90de2e5) at your word. All 12 machines on both networks run it since 24 Dec 11:42.", how: "Nothing more." },
-  { item: "Alerts in the Hermes app: choose it", status: "to do", why: "Your iPhone is paired with the Hermes on Legion7 since 25 Dec, and Daedalus sees it. Alerts still go to Telegram and your browsers until you choose the app.", how: "Inbox → Alerts go to → Hermes app, then Send a test to the Hermes app. Leave Telegram set up: it stands in when Legion7 is off." },
+  { item: "Alerts in the Hermes app: choose it", status: "done", why: "Your iPhone is paired with the Hermes on Legion7 and alerts go to the app since 25 Dec; the 14:29 one went through it.", how: "Nothing more. Leave Telegram set up: it stands in when Legion7 is off." },
   { item: "CommunityForce: Hermes's model on WIN-AI3, WIN-06 and WIN-AI2", status: "to do", why: "You chose claude-sonnet-5.6 for that network; WIN-AI1 has it, the other three don't yet.", how: "After Update all: switch to CommunityForce → Settings → Models & settings → Hermes → Change model on one of them, and tick the others under Also on." },
   { item: "Connect the other Hermes installs to what Daedalus knows", status: "to do", why: "Optional. The ones that answer the Hub are connected already (Legion7 and WINAI5; WIN-AI3 and WIN-06). The others only know their own notes when you use them directly: Raider18, SabineDell, WIN-AI1, WIN-AI2 and the glm and qwen Bots.", how: "After Update all: Settings → Models & settings → Hermes → Connect, beside each Hermes or Bot you want it for." },
   { item: "Legion7's session alerts fix: Update all", status: "done", why: "Released 22 Dec (d4f33b1) at your word; Update all done 16:57, all six LSI Media machines run it. Legion7's hook now reads installed (all five parts), so its new sessions get the notes of earlier ones.", how: "Nothing more." },
@@ -942,6 +953,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "25 Dec 2026", change: "5.34: a request Daedalus answers by itself no longer flashes up as a card; Hub questions and alerts have a name in the Hermes app; the model and effort under an answer show from every machine (rules 211 and 212)." },
   { date: "25 Dec 2026", change: "5.33: quicker Hub answers: the look-up tools' details come with the question, Hub questions may have a model of their own, the conversation opens sooner (rule 210)." },
   { date: "25 Dec 2026", change: "5.32: a thinking effort of its own for Hub questions, medium unless you change it; the answer says which was used (rule 209)." },
   { date: "25 Dec 2026", change: "5.31: old Hub answers rank after the notes they came from, Hermes is handed the assistants' memory notes and can open a whole note, and the shared keys folder is refused under every spelling (rule 208)." },

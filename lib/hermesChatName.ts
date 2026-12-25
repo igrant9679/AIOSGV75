@@ -18,7 +18,7 @@ function rename(profile: string | undefined, id: string, name: string): Promise<
     } catch {
       return resolve(false);
     }
-    const timer = setTimeout(() => child.kill(), 60_000);
+    const timer = setTimeout(() => child.kill(), 120_000); // took 28 s on Legion7 with other work going on
     child.on("error", () => {
       clearTimeout(timer);
       resolve(false);
