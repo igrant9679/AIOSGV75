@@ -91,7 +91,89 @@ const OFFER =
   /^(?:want\b|do you want me to|would you like me to|shall i also|should i also|if you(?:'d)? like|if you want|happy to|i can also|i could also|let me know if you(?:'d)? (?:like|want)|any(?:thing)? else)\b/i;
 // a closing line that only offers more help
 const FAREWELL = /^(?:let me know if (?:you|there)|hope (?:this|that) helps|anything else)\b/i;
-const NOT_WAITING = /\b(?:nothing|anything|whether|no (?:\w+ )?(?:is|are)|isn't|is not|aren't|are not|not)\b[^.?!]{0,40}\b(?:waiting|waits) (?:on|for) you\b/i;
+const NOT_WAITING = /\b(?:nothing|anything|whether|no (?:\w+ )?(?:is|are)|isn't|is not|aren't|are not|not)\b[^.?!]{0,40}\b(?:waiting|waits) (?:on|for) you\b|\bno (?:\w+ )?(?:has|have) (?:\w+ ){0,3}(?:waiting|waited) (?:on|for) you\b/i;
+
+// ─── what a reply only REPORTS about other sessions (rule 214) ───
+
+// asked of the owner here and now, or something this session can't go on without, whatever else the sentence is about
+const DIRECT = /\b(?:please|once you|when you(?:'ve|'re| have| are)|after you|as soon as you|tell me|let me know|can you|could you|before i|so (?:that )?i can|i need|i can(?:'t|not)|i(?:'ll| will) (?:wait|continue|carry on|resume|pick))\b/i;
+// "… session (WINAI5): needs your go-ahead", "… sessions are still waiting for you", "… session's handoff still says"
+const SESSION_WAITS =
+  /^(.*?)\bsessions?\b(\s*\([^)]*\))?(?:\s+(?:on|in|at)\s+[\w-]+)?\W*(?:(?:is|are|was|were)\s+)?(?:(?:still|both|all|each|also|now)\s+)*(?:waiting (?:for|on)|waits?|needs?|wants?|asks?|asked|(?:has|have|had) (?:an? |one |two |some )?(?:open )?questions?|('s) [^.?!]{0,60}\b(?:says|said|shows|lists|mentions))\b/i;
+// words before "session" that don't name another one: this one, a new one, the tool itself
+const NOT_A_NAME = /^(?:this|that|these|those|my|your|our|its|the|an?|no|any|one|each|every|new|next|fresh|old|idle|same|current|first|last|all|claude|code|codex|hermes|chrome|browser|login|web)$/i;
+const ITEM = /^\s*(?:[-*•]|\d+[.)])\s+/;
+
+/**
+ * Is this sentence (or list item) about ANOTHER session that waits? "Publisher app session (WINAI5): needs your
+ * go-ahead" reads like an ask, but that session has its own card and its own alert. A miss costs more than a false
+ * alarm, so everything else stays an ask: the other session must be named and be what waits (not "the plan for the
+ * Publisher session needs your OK", not "restarting it needs your OK"), nothing may be asked directly, and a sign-in
+ * counts only when it is plainly another session's ("the Velocity session needs you to log in" is a web sign-in).
+ */
+function aboutAnother(s: string): boolean {
+  const t = s.replace(ITEM, "");
+  if (DIRECT.test(t) || /\?\s*$/.test(t)) return false;
+  const m = SESSION_WAITS.exec(t);
+  if (!m) return false;
+  // what stands right before "session", from the last comma on
+  const subject = (m[1].split(/[,;:·—–]|\band\b|\bbut\b/i).pop() ?? "").trim();
+  const words = subject.split(/\s+/).filter(Boolean);
+  if (/ing$/i.test(words[0] ?? "") || /\b(?:for|of|to|in|on|from|with|about|by|at|if|when|while|until|unless|because|since|that|this|my|our)\b/i.test(subject)) return false;
+  const other = /\b(?:other|another)\b/i.test(subject);
+  const place = /^\s*\([A-Z][\w-]*\)$/.test(m[2] ?? ""); // "(WINAI5)"
+  if (SIGN_IN.test(t) && !other && !m[3] && !place) return false;
+  return other || place || words.some((w) => /^["'(]?[A-Z0-9]/.test(w) && !NOT_A_NAME.test(w.replace(/[^\w-]/g, "")));
+}
+
+/** a list's first line that says it lists other sessions: "Your other sessions:", "Two other sessions are waiting…:" */
+const othersLead = (s: string) => aboutAnother(s) || (/\bother (?:[\w-]+ ){0,3}sessions?\b/i.test(s) && !DIRECT.test(s) && !/^(?!waiting\b)\w+ing\b/i.test(s));
+/** "These were still waiting on you when I last looked": what was seen, not an ask */
+const LOOKED = /\b(?:waiting|waited) (?:on|for) you\b[^.?!]*\bwhen i (?:last )?(?:looked|checked)\b/i;
+
+/**
+ * A paragraph without the list items that only report on other sessions. `above` is the line the list hangs under when
+ * that is a paragraph of its own. `lead` = that line introduces nothing of this session's own, so it goes too.
+ */
+function ownPart(par: string, above = ""): { text: string; lead: boolean } {
+  const blocks: { text: string; item: boolean }[] = [];
+  for (const l of par.split("\n")) {
+    const prev = blocks[blocks.length - 1];
+    if (ITEM.test(l)) blocks.push({ text: l, item: true });
+    else if (prev && (!prev.item || /^\s/.test(l))) prev.text += `\n${l}`;
+    else blocks.push({ text: l, item: false });
+  }
+  const out: string[] = [];
+  let lead = false;
+  for (let k = 0; k < blocks.length; ) {
+    let intro = "";
+    let head: string[] = [];
+    if (!blocks[k].item) {
+      head = sentences(blocks[k].text.replace(/\s*\n\s*/g, " "));
+      if (/:\s*$/.test(blocks[k].text) && blocks[k + 1]?.item) intro = head[head.length - 1] ?? "";
+      else {
+        out.push(blocks[k++].text);
+        continue;
+      }
+      k++;
+    } else if (k === 0) intro = above;
+    const items: string[] = [];
+    for (; k < blocks.length && blocks[k].item; k++) items.push(blocks[k].text);
+    const mine = othersLead(intro) ? [] : items.filter((x) => !aboutAnother(x));
+    const drop = mine.length === 0 || LOOKED.test(intro);
+    if (drop && head.length) head = head.slice(0, -1);
+    else if (drop) lead = true;
+    out.push(...(head.length ? [head.join(" ")] : []), ...mine);
+  }
+  return { text: out.join("\n").trim(), lead };
+}
+
+const flat = (p: string) => p.replace(/\s*\n\s*/g, " ").trim();
+/** the line a closing list hangs under, when that is a paragraph of its own */
+function aboveOf(pars: string[]): string {
+  const [up, last] = pars.slice(-2);
+  return last !== undefined && ITEM.test(last) && /:\s*$/.test(up) ? (sentences(flat(up)).pop() ?? "") : "";
+}
 
 /**
  * What the reply asks of the owner, judged from its last paragraph (and the one before when the last is short), or
@@ -101,14 +183,32 @@ export function asksOwner(reply: string | null | undefined): OwnerAsk | null {
   if (!reply) return null;
   const pars = plain(String(reply))
     .split(/\n\s*\n/)
-    .map((p) => p.replace(/\s*\n\s*/g, " ").trim())
-    .filter((p) => p && !/^[-*•]?\s*$/.test(p));
+    .filter((p) => flat(p) && !/^[-*•]?\s*$/.test(flat(p)));
+  if (!pars.length) return null;
+  // a reply that ends by reporting on other sessions: its own last words are above that
+  for (let k = 0; k < 2 && pars.length > 1; k++) {
+    const above = aboveOf(pars);
+    const end = ownPart(pars[pars.length - 1], above);
+    if (sentences(flat(end.text)).some((s) => !LOOKED.test(s) && !aboutAnother(s))) break;
+    pars.pop();
+    if (above && end.lead) {
+      const kept = sentences(flat(pars[pars.length - 1])).slice(0, -1).join(" ");
+      if (kept) pars[pars.length - 1] = kept;
+      else pars.pop();
+    }
+  }
   if (!pars.length) return null;
   // the end of the reply: the last paragraph, plus the one before when the last is a short line
-  let tail = pars.slice(-1);
-  if (pars.length > 1 && tail[0].length < 160) tail = pars.slice(-2);
-  // "Nothing is waiting on you", "whether anything waits on you": a report, not an ask
-  const sents = tail.flatMap(sentences).filter((s) => !FAREWELL.test(s) && !NOT_WAITING.test(s));
+  const last1 = pars[pars.length - 1];
+  const above = aboveOf(pars);
+  const end = ownPart(last1, above);
+  const tail = [flat(end.text)];
+  if (pars.length > 1 && flat(last1).length < 160) {
+    const before = ownPart(pars[pars.length - 2]).text;
+    tail.unshift(above && end.lead ? sentences(flat(before)).slice(0, -1).join(" ") : flat(before));
+  }
+  // "Nothing is waiting on you", "whether anything waits on you", another session's wait: a report, not an ask
+  const sents = tail.flatMap(sentences).filter((s) => !FAREWELL.test(s) && !NOT_WAITING.test(s) && !LOOKED.test(s) && !aboutAnother(s));
   if (!sents.length) return null;
 
   const signIn = sents.find((s) => SIGN_IN.test(s) && (TO_YOU.test(s) || /\bexpired\b/i.test(s) || /\bsign-in page\b/i.test(s)));

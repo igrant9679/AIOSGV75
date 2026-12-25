@@ -50,6 +50,52 @@ t("reports that nothing waits are not waits", () => {
   assert.equal(r("I haven't asked it yet, so I can't say whether anything is waiting on you."), null);
   assert.equal(r("Two designs are ready.\n\nWant either?"), null);
 });
+t("what a reply only reports about other sessions is not this session's wait (rule 214, 2026-12-25)", () => {
+  // the reply that raised the false alarm: a list of what other sessions and pages wait for
+  const report =
+    "When it arrives, I'll check that its title is right.\n\nThese were still waiting on you when I last looked this afternoon:\n- **Publisher app session (WINAI5):** needs your go-ahead.\n- **Website session (Idris-2):** has a question for you.\n- **Updates page:** two site updates each need a Yes.";
+  assert.equal(asksOwner(report), null);
+  for (const s of [
+    "Publisher app session (WINAI5): needs your go-ahead.",
+    "The Publisher app session on WINAI5 is still waiting for your go-ahead.",
+    "On WINAI5, the Publisher app session needs your go-ahead.",
+    "Everything is deployed. Another session is waiting for your approval.",
+    'Two other sessions are still waiting for your go-ahead: Legion7 "Push the pages?" and WINAI5 "Push the lists?".',
+    "All done.\n\nYour other sessions:\n- Website on Idris-2: waiting for your approval\n- Shop on Legion7: needs your go-ahead",
+    "All done.\n\nWaiting on you:\n- Publisher app session (WINAI5): needs your go-ahead.\n- Website session (Idris-2): needs your sign-in to WordPress.",
+    "All done.\n\nThese are waiting for you:\n\n- Publisher app session (WINAI5): needs your go-ahead.",
+    "The Publisher session's handoff on WINAI5 still says the Railway sign-in has expired.",
+    "No session has started waiting on you since the update.",
+  ])
+    assert.equal(asksOwner(s), null, s);
+});
+t("a real ask that mentions a session is still a wait", () => {
+  for (const [s, why] of [
+    ["This session needs your go-ahead to delete the folder.", "approve"],
+    ["The Publisher session needs your go-ahead, so please approve it there.", "approve"],
+    ["The Velocity session needs you to log in again.", "sign-in"],
+    ["The Railway session has expired. Please log in and I'll carry on.", "sign-in"],
+    ["The Chrome session needs your approval to install the extension.", "approve"],
+    ["Restarting the Publisher session needs your go-ahead.", "approve"],
+    ["Closing the other sessions needs your approval.", "approve"],
+    ["Idle sessions need your go-ahead to be closed.", "approve"],
+    ["The plan for the Publisher session needs your approval.", "approve"],
+    ["The Publisher session's draft needs your approval before I can publish it.", "approve"],
+    ["The Publisher session needs your approval so that I can merge its branch.", "approve"],
+    ["Should I tell the Publisher session it has your go-ahead?", "approve"],
+    ["Which Publisher session wants the update?", "question"],
+    ["No reply has come yet, and the release is waiting on you to approve it.", "approve"],
+  ])
+    assert.equal(r(s), why, s);
+  // a mixed list keeps this session's own part, and says only that
+  const mixed = asksOwner("Waiting on you:\n- Approve the invoice draft: it needs your go-ahead.\n- Publisher app session (WINAI5): needs your go-ahead.");
+  assert.equal(mixed.reason, "approve");
+  assert.equal(mixed.text.includes("Publisher"), false);
+  // its own ask stands above a closing report: that is what waits, not the report
+  const above = asksOwner("The sign-in page is open on WINAI5. Sign in there, then click Signed in.\n\nTwo other sessions are waiting for your go-ahead:\n- **Legion7 · Shop:** \"Push the ten corrected pages?\" (Yes, push / Not yet)\n- **Idris-2 · Website:** \"Push the lists to main?\" (Yes, push to main / Not yet)");
+  assert.equal(above.reason, "sign-in");
+  assert.match(above.text, /sign-in page is open/);
+});
 t("a CLI whose login expired needs a sign-in", () => {
   assert.equal(r("Failed to authenticate: OAuth session expired and could not be refreshed"), "sign-in");
 });

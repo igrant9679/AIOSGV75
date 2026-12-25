@@ -3636,6 +3636,15 @@ pm: it works in Claude Code's
     `ALERT_TITLE_MAX` (80) characters: a long NAME is shortened, never the machine, and is whole in the body. An alert's
     chat keeps all 80 (`nameHermesChat` with `dated`; a Hub question stays at 60), which with the day and time is within
     Hermes's 100. Several at once are still counted, each named with its machine. What the session asks is not in the alert.
+214. **What a reply only reports about other sessions is not its own wait.** The first alert in the new wording was a false one
+    (2026-12-25): a session ended with a list of what OTHER sessions were waiting for, and "Publisher app session (WINAI5):
+    needs your go-ahead" was read as its own ask. `asksOwner` (lib/needsYouRules.ts) now leaves out list items and sentences
+    about another session (`ownPart`, `aboutAnother`), a list under "your other sessions…", and "…when I last looked"; when
+    nothing is left of the last paragraph it judges the session's own words above it, which also brings back a real ask that
+    such a report had hidden. A miss costs more than a false alarm, so the other session must be NAMED and be what waits,
+    with nothing asked directly ("please", "tell me", "so that I can") and no plain web sign-in; everything else still
+    counts. Checked on the 3,803 turn endings of this PC's own sessions: four differ, all reports, one of them now the real
+    ask above it. Before changing this rule again, compare old and new on real endings, not only on the test's.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"
