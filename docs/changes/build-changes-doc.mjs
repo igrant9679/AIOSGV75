@@ -48,8 +48,8 @@ const SUMMARY = [
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
   {
-    title: "Cards that vanish, and chats without a name (25 Dec, not released yet)",
-    intro: "Two things you noticed on 25 December while the last release settled in, and one of ours that turned up on the way.",
+    title: "Cards that vanish, and chats without a name (25 Dec)",
+    intro: "Two things you noticed on 25 December while the last release settled in, and one of ours that turned up on the way. Released 25 Dec at your word.",
     items: [
       { name: "An Allow card no longer flashes up and disappears", date: "25 Dec", what: "On a machine with **Bypass permissions** on, Daedalus answers a session's request by itself. It first wrote the request down as waiting and answered it a moment later (25 to 350 milliseconds on Legion7), so a page that looked in between showed a card that was gone again at once. The request is now answered before it is written down. In a test 12 of 40 such requests could be seen waiting before, **none of 40** after. The few commands that always ask still ask." },
       { name: "Chats in the Hermes app have a name", date: "25 Dec", what: "They read \"Untitled\". Hermes names the chats you start but not the ones Daedalus starts for a Hub question, and its phone add-on gives every alert the same name, which only one chat can have. A Hub question is now named after what you asked, an alert after its title with the day and time." },
@@ -858,7 +858,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "Named chats in the Hermes app and no more vanishing Allow cards: release, then Update all", status: "to do", why: "Built and tested 25 Dec after you reported both. It is on the working branch, not on your machines.", how: "Say \"push the release now\", or leave it for the next daily release; then Fleet → Versions → Update all on both networks." },
+  { item: "Named chats in the Hermes app and no more vanishing Allow cards: Update all", status: "to do", why: "Released 25 Dec at your word.", how: "Fleet → Versions → Check GitHub, then Update all, on LSI Media and on CommunityForce." },
   { item: "Legion7 builds updates slowly: its power mode", status: "decision", why: "An update takes Legion7 about 11 minutes, the other big machines about 2. Its disk is quick and the build cache makes no difference; its processor is what is slow: one simple sum took it 5.0 seconds and Raider18 0.55. It runs in Lenovo's Balance mode, on mains. Whether the mode is the cause isn't proven.", how: "On Legion7 press Fn+Q (or open Lenovo Vantage) and choose Performance, then tell Claude: the same sum shows at once whether it helped. It makes the fans louder." },
   { item: "Quicker Hub answers: Update all, then pick the model", status: "done", why: "Released 25 Dec (5071b95) at your word. All six LSI Media machines run it since 25 Dec 14:36, and four of six on CommunityForce; WIN-04 and WIN-AI4 were off and update when they are back on. You picked gemini-4-hydrogen; three questions then took 26, 16 and 12 seconds.", how: "Nothing more." },
   { item: "Thinking effort for Hub questions: Update all on both networks", status: "done", why: "Released 25 Dec (ee4dc2b) at your word. All six LSI Media machines run it since 25 Dec 13:28, and four of six on CommunityForce; WIN-04 and WIN-AI4 were off and update when they are back on. Asked again after it: the request limit was right in 42 seconds and four lookups (74 seconds before).", how: "Nothing more." },
