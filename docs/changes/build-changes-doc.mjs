@@ -872,7 +872,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "No alert for a report about other sessions: Update all", status: "to do", why: "Released 25 Dec (1eef4d9) at your word; until a machine is updated, a session on it that lists what others wait for can still alert you.", how: "Fleet → Versions → Update all, on both networks." },
+  { item: "No alert for a report about other sessions: Update all", status: "done", why: "Released 25 Dec (1eef4d9) at your word. All six LSI Media machines run it since 25 Dec 16:27, and four of six on CommunityForce; WIN-04 and WIN-AI4 were off and update when they are back on.", how: "Nothing more." },
   { item: "Session and machine in the alert's title: Update all", status: "done", why: "Released 25 Dec (517831b) at your word. All six LSI Media machines run it since 25 Dec 15:45, and four of six on CommunityForce; WIN-04 and WIN-AI4 were off and update when they are back on.", how: "Nothing more." },
   { item: "Named chats in the Hermes app and no more vanishing Allow cards: Update all", status: "done", why: "Released 25 Dec (746c658) at your word. All six LSI Media machines run it since 25 Dec 15:21, and four of six on CommunityForce; WIN-04 and WIN-AI4 were off and update when they are back on.", how: "Nothing more." },
   { item: "Legion7 builds updates slowly: its power mode", status: "done", why: "An update took Legion7 about 11 minutes, the other big machines about 2. Its processor was the slow part, not its disk or the build cache. You put it on Performance mode on 25 Dec: the same sum went from 5.0 seconds to 1.35 (Raider18: 0.55).", how: "Nothing more. The next update took it 3 minutes 40 instead of 12 minutes 48." },
