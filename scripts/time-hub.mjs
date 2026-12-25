@@ -1,6 +1,7 @@
 // How long the Hub's Hermes takes on questions whose answers are known, at one or more thinking efforts (rule 209), over
 // the same line and with the same notes and tools as a Hub question. Run it on the machine that answers the Hub:
-//   node scripts/time-hub.mjs --bot neon --efforts medium,high [--at-once 3] questions.json
+//   node scripts/time-hub.mjs --bot neon --efforts medium,high [--at-once 3] [--trace] questions.json
+// --trace also prints when each part of an answer came, and the tokens Hermes counted: where the seconds go.
 // questions.json: [["the question", "text the right answer has to match (a regular expression)"], …]. Reads only: each
 // question tells Hermes to change nothing. It uses that Bot's plan allowance, one conversation a question and effort.
 import fs from "node:fs";
@@ -19,6 +20,41 @@ const efforts = arg("efforts", "medium").split(",");
 const at = arg("daedalus", "http://127.0.0.1:3000");
 const questions = JSON.parse(fs.readFileSync(process.argv.at(-1), "utf8"));
 if (!process.env.HERMES_BIN) process.env.HERMES_BIN = path.join(process.env.LOCALAPPDATA ?? "", "hermes", "bin", "hermes.exe");
+
+// --trace: watch the line itself, so nothing in the app has to be changed to be measured
+const seen = new Map(); // session → [{ at, type, note }]
+if (process.argv.includes("--trace")) {
+  const Real = globalThis.WebSocket;
+  globalThis.WebSocket = class extends Real {
+    constructor(...a) {
+      super(...a);
+      const opened = new Map();
+      this.sent = (raw) => {
+        const f = JSON.parse(raw);
+        if (f.method === "session.create") opened.set(f.id, Date.now());
+        if (f.method === "prompt.submit") seen.get(f.params.session_id)?.push({ at: Date.now(), type: "sent", note: `${Math.round(f.params.text.length / 1000)}k characters` });
+      };
+      this.addEventListener("message", (m) => {
+        const f = JSON.parse(String(m.data));
+        if (opened.has(f.id) && f.result?.session_id) {
+          const info = f.result.info ?? {};
+          seen.set(f.result.session_id, [{ at: opened.get(f.id), type: "opening" }, { at: Date.now(), type: "open", note: `effort ${info.reasoning_effort ?? "?"}, sent to the model as ${info.reasoning_effort_wire ?? "?"}` }]);
+        }
+        const p = f.method === "event" ? f.params : null;
+        const list = p && seen.get(p.session_id);
+        if (!list) return;
+        const last = list.at(-1);
+        if (last.type === p.type && /delta|update|progress/.test(p.type)) return void (last.till = Date.now());
+        const u = p.type === "message.complete" ? (p.payload?.usage ?? {}) : null;
+        list.push({ at: Date.now(), type: p.type, note: u ? Object.entries(u).filter(([, v]) => typeof v === "number" && v).map(([k, v]) => `${k} ${v}`).join(", ") : p.type.startsWith("tool.") ? String(p.payload?.name ?? "") : "" });
+      });
+    }
+    send(raw) {
+      this.sent(raw);
+      super.send(raw);
+    }
+  };
+}
 
 const { doorPrompt, withKnowledge } = await lib("frontDoorRules.ts");
 const { onlyAsks } = await lib("passageRules.ts");
@@ -51,6 +87,8 @@ const ask = async ([q, want]) => {
         const a = await askGateway({ jobId: `time-${effort}-${t}`, bot, prompt, toolsets: tools, effort: effort === "bot" ? undefined : effort, timeoutMs: 240_000, onProgress: (_t, s) => (steps = [...s]) }).catch((e) => ({ ok: false, text: "", error: e.message }));
         const row = { effort, took: a.effort ?? "as set", secs: Math.round((Date.now() - t) / 100) / 10, steps: steps.length, right: a.ok && new RegExp(want, "i").test(a.text), q };
         console.log(`${effort} (${row.took})\t${row.secs} s\t${row.steps} steps\t${row.right ? "right" : "WRONG"}\t${q.slice(0, 60)}`);
+        const list = seen.get(a.sid);
+        if (list) console.log(list.map((x) => `   ${((x.at - t) / 1000).toFixed(1)}${x.till ? `-${((x.till - t) / 1000).toFixed(1)}` : ""} ${x.type}${x.note ? ` (${x.note})` : ""}`).join("\n"));
         if (!row.right) console.log(`   ${(a.error || a.text).replace(/\s+/g, " ").slice(0, 300)}`);
         return row;
       }),
