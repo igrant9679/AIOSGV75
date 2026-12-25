@@ -134,42 +134,30 @@ export async function askPermission(a: HookAsk): Promise<{ id: string; waitMs: n
     expiresAt: Date.now() + waitMs,
     status: "pending",
   };
+  // rule 111: this machine's Bypass permissions setting answers it, except the few commands that always ask. Settled
+  // before the request is written down (rule 211): one recorded as pending first was seen in between by every open
+  // page, as a card that came and went.
+  const { readBypass } = await import("./permissionBypass");
+  const { bypassAnswer } = await import("./permissionBypassRules");
+  const bypass = bypassAnswer((await readBypass()).level, headless, req.toolName, input);
+  if (bypass?.held) req.summary = `${req.summary} (asked even with Bypass permissions on: it ${bypass.held})`.slice(0, 600);
   // approved after it timed out (rule 86): the session was told to carry on, and this is it asking again
-  const granted = await mutate((all) => {
+  const settled = await mutate((all) => {
     const g = headless ? all.find((x) => x.grantUntil && x.grantUntil > Date.now() && sameAsk(x, req)) : undefined;
     if (g) {
       g.grantUntil = undefined; // once
       req.status = "allowed";
       req.decidedAt = Date.now();
       req.decidedBy = g.revivedBy ? `${g.revivedBy}, approved after it timed out` : "approved after it timed out";
+    } else if (bypass?.allow) {
+      req.status = "allowed";
+      req.decidedAt = Date.now();
+      req.decidedBy = "Bypass permissions (this machine's setting)";
     }
     all.push(req);
-    return Boolean(g);
+    return req.status !== "pending";
   });
-  if (granted) return { id: req.id, waitMs };
-  // rule 111: this machine's Bypass permissions setting answers it, except the few commands that always ask
-  const { readBypass } = await import("./permissionBypass");
-  const { bypassApplies, neverBypass } = await import("./permissionBypassRules");
-  const bp = await readBypass();
-  if (bypassApplies(bp.level, headless)) {
-    const held = neverBypass(req.toolName, input);
-    if (!held) {
-      await mutate((all) => {
-        const x = all.find((r) => r.id === req.id);
-        if (x) {
-          x.status = "allowed";
-          x.decidedAt = Date.now();
-          x.decidedBy = "Bypass permissions (this machine's setting)";
-        }
-      });
-      return { id: req.id, waitMs };
-    }
-    req.summary = `${req.summary} (asked even with Bypass permissions on: it ${held})`.slice(0, 600);
-    await mutate((all) => {
-      const x = all.find((r) => r.id === req.id);
-      if (x) x.summary = req.summary;
-    });
-  }
+  if (settled) return { id: req.id, waitMs };
   if (settings.telegram.permissions) {
     const where = path.basename(req.cwd) || req.cwd;
     // rule 197: the prompt is on the Board, so the Inbox's own notification tells the phone (pushed)

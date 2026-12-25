@@ -259,6 +259,27 @@ function profileSessions(home: string, profile: string | undefined, limit: numbe
   }
 }
 
+/** The chat Hermes's phone plugin just made for an alert with exactly this text (rule 212): `hermes send` doesn't say which. */
+export function alertChat(profile: string | undefined, text: string, since: number): string | null {
+  const home = hermesProfiles().find((p) => (profile && profile !== "default" ? p.name === profile : p.isDefault))?.home;
+  const db = home ? openDb(home) : null;
+  if (!db) return null;
+  try {
+    const rows = db
+      .prepare(
+        `select s.id as id, s.started_at as started_at, (select m.content from messages m where m.session_id = s.id order by m.id limit 1) as content
+           from sessions s where s.source = 'push' and s.id like 'push_delivery_%' order by s.started_at desc limit ?`,
+      )
+      .all(6);
+    const hit = rows.find((r) => ms(r.started_at) >= since - 5_000 && contentText(r.content).trim() === text.trim());
+    return hit ? String(hit.id) : null;
+  } catch {
+    return null;
+  } finally {
+    db.close();
+  }
+}
+
 /** Every live message of one session, oldest first. Empty when the session isn't in this machine's store. */
 export function hermesMessages(id: string): HermesMessage[] {
   if (!/^[\w.-]{1,120}$/.test(id)) return [];

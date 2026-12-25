@@ -96,7 +96,7 @@ const ask = async ([q, want]) => {
     ...(await Promise.all(
       ways.map(async ({ name, effort, model, cut }, i) => {
         let steps = [];
-        const a = await askGateway({ jobId: `time-${i}-${t}`, bot, prompt: prompt(cut), toolsets: tools, ...(model ? { model, provider } : {}), effort: effort === "bot" ? undefined : effort, timeoutMs: 240_000, onProgress: (_t, s) => (steps = [...s]) }).catch((e) => ({ ok: false, text: "", error: e.message }));
+        const a = await askGateway({ jobId: `time-${i}-${t}`, bot, prompt: prompt(cut), toolsets: tools, ...(model ? { model, provider } : {}), effort: effort === "bot" ? undefined : effort, words: `Timing check: ${q}`, timeoutMs: 240_000, onProgress: (_t, s) => (steps = [...s]) }).catch((e) => ({ ok: false, text: "", error: e.message }));
         const row = { way: name, took: a.effort ?? "as set", secs: Math.round((Date.now() - t) / 100) / 10, steps: steps.length, right: a.ok && new RegExp(want, "i").test(a.text), q };
         console.log(`${name} (${row.took})\t${row.secs} s\t${row.steps} steps\t${row.right ? "right" : "WRONG"}\t${q.slice(0, 60)}`);
         const list = seen.get(a.sid);

@@ -3,6 +3,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { cleanEnv } from "./runners";
+import { chatName, datedName, revisionOf } from "./chatNameRules";
 import { exeExists } from "./exeExists";
 import { hermesSwitchedOff } from "./hermesBin";
 import { tail } from "./hermesWebappRules";
@@ -227,6 +228,8 @@ export interface GatewayAsk {
   maxTurns?: number;
   /** how hard it thinks in this conversation (rule 209); a new one only: a conversation keeps what it was started with */
   effort?: string;
+  /** the owner's own words: a new conversation is named after them, or the phone app calls it "Untitled" (rule 212) */
+  words?: string;
   timeoutMs: number;
   onProgress?: (text: string, steps: string[]) => void;
 }
@@ -240,6 +243,16 @@ export interface GatewayAnswer {
   effort?: string;
 }
 
+/** Give a just-opened session its name (rule 212). Whatever happens, the question goes on: at most a second and a half. */
+async function nameSession(c: Conn, sid: string, revision: number | null, words?: string): Promise<void> {
+  const name = chatName(words);
+  if (!name || revision === null) return;
+  const rename = (title: string) => c.rpc("session.mutate", { session_id: sid, request_id: crypto.randomUUID(), expected_revision: revision, operation: "rename", payload: { title } }, 700).catch(() => ({ error: { code: -1 } }));
+  const r = await rename(name);
+  // another chat has that name: the same with its day and time. No answer in time = leave it.
+  if (r.error && r.error.code !== -1 && r.error.code !== -2) await rename(datedName(name, Date.now()));
+}
+
 /**
  * One message to a Bot over the open line. Throws GatewayUnready only when NOTHING was sent, so the caller can run
  * `hermes chat` instead; once Hermes has the message, whatever happens is the answer (never a second run of it).
@@ -249,6 +262,7 @@ export async function askGateway(o: GatewayAsk): Promise<GatewayAnswer> {
   c.used = Date.now();
   let sid = "";
   let effort: string | undefined;
+  let named: Promise<unknown> | undefined;
   if (o.resume) {
     const had = c.mine.get(o.resume);
     if (had && sameTools(had, o.toolsets)) sid = o.resume;
@@ -280,9 +294,13 @@ export async function askGateway(o: GatewayAsk): Promise<GatewayAnswer> {
     if (r.error || !sid) throw new GatewayUnready(`Hermes's gateway couldn't open a session (${r.error?.message ?? "no session"}).`);
     // an older gateway that doesn't say which tools the session got is not trusted with them (rule 17)
     if (!sameTools(launchTools(r.result), o.toolsets)) throw new GatewayUnready("Hermes's gateway didn't confirm the tools this message may use.");
+    // while the notes are searched. NOT `title` in session.create: Hermes takes that as "the chat with this name" and
+    // would put a question asked twice into the first one's conversation.
+    named = nameSession(c, sid, revisionOf(r.result), o.words);
   }
   c.mine.set(sid, o.toolsets);
   const prompt = await o.prompt;
+  await named; // before the question: the turn moves the session on, and a rename has to know where it is
   if (c.closed) throw new GatewayUnready("The connection to Hermes closed before the message was sent.");
 
   return new Promise<GatewayAnswer>((resolve, reject) => {

@@ -1,6 +1,6 @@
 // node --experimental-strip-types scripts/test-permission-bypass.mjs
 import assert from "node:assert/strict";
-import { bypassApplies, cleanLevel, neverBypass } from "../lib/permissionBypassRules.ts";
+import { bypassAnswer, bypassApplies, cleanLevel, neverBypass } from "../lib/permissionBypassRules.ts";
 
 let n = 0;
 const t = (name, fn) => {
@@ -71,6 +71,16 @@ t("other tools are never held back by these patterns", () => {
   assert.equal(neverBypass("Write", { file_path: "a.txt", content: "rm -rf /" }), null);
   assert.equal(neverBypass("Edit", { command: "git reset --hard" }), null);
   assert.equal(neverBypass("Bash", {}), null);
+});
+
+t("the answer to one request (rule 211)", () => {
+  assert.deepEqual(bypassAnswer("all", false, "PowerShell", { command: "powercfg /getactivescheme" }), { allow: true });
+  assert.deepEqual(bypassAnswer("runs", true, "Write", { file_path: "a.txt" }), { allow: true });
+  assert.equal(bypassAnswer("runs", false, "Bash", { command: "ls" }), null);
+  assert.equal(bypassAnswer("off", true, "Bash", { command: "ls" }), null);
+  const held = bypassAnswer("all", true, "Bash", { command: "git reset --hard origin/main" });
+  assert.equal(held?.allow, false);
+  assert.match(held?.held ?? "", /uncommitted/);
 });
 
 console.log(`${n} tests passed`);

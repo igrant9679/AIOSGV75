@@ -1675,13 +1675,13 @@ async function runToolInner(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Pa
       // rule 203: a front-door message goes over the open line to Hermes's running gateway (a second or two before it
       // starts answering, not half a minute). Only when nothing was sent does it run the old way below.
       const gw = await import("./hermesGateway");
-      const [{ readDoorSetting }, { doorEffort, doorModel }] = await Promise.all([import("./frontDoor"), import("./frontDoorRules")]);
+      const [{ readDoorSetting }, { doorEffort, doorModel, ownerWords }] = await Promise.all([import("./frontDoor"), import("./frontDoorRules")]);
       try {
         const progress = (text: string, steps: string[]) => void patchJob(job.id, { progress: { text: text.slice(-6000), steps: steps.slice(-40), updatedAt: Date.now() } }).catch(() => {});
         const setting = readDoorSetting();
         // rule 210: a new conversation may be answered by the Hub's own model; a carried-on one keeps what it started with
         const own = setting.model && !job.resume && !job.model ? doorModel(setting, await gw.offeredModels(bot ?? "default").catch(() => [])) : undefined;
-        const a = await gw.askGateway({ jobId: job.id, bot: bot ?? "default", prompt: asked, toolsets: toolsets.split(","), cwd, resume: job.resume && DOOR_RESUME_RE.test(job.resume) ? job.resume : undefined, model: own?.model ?? job.model, provider: own?.provider ?? (job.model && botInfo && /^gemini/i.test(job.model) && usesUltra(botInfo) ? ULTRA_PROVIDER : undefined), maxTurns: job.maxTurns, effort: doorEffort(setting), timeoutMs: runTimeoutMs(), onProgress: progress });
+        const a = await gw.askGateway({ jobId: job.id, bot: bot ?? "default", prompt: asked, toolsets: toolsets.split(","), cwd, resume: job.resume && DOOR_RESUME_RE.test(job.resume) ? job.resume : undefined, model: own?.model ?? job.model, provider: own?.provider ?? (job.model && botInfo && /^gemini/i.test(job.model) && usesUltra(botInfo) ? ULTRA_PROVIDER : undefined), maxTurns: job.maxTurns, effort: doorEffort(setting), words: ownerWords(job.prompt), timeoutMs: runTimeoutMs(), onProgress: progress });
         if (a.effort || own) await patchJob(job.id, { effort: a.effort, answeredWith: own?.model }).catch(() => {});
         const cur = (await listJobs()).find((x) => x.id === job.id);
         if (cur && !isActive(cur)) return {}; // stopped meanwhile - keep that outcome
@@ -1728,6 +1728,9 @@ async function runToolInner(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Pa
     // Hermes prints a failure (signed out, no credit, bad model) where the reply would go, and exits non-zero
     if (r.code !== 0) return done({ status: "error", error: (plain(r.err).replace(/session_id:[^\n]*/g, "").trim() || reply.replace(/\s+/g, " ") || `hermes exited with code ${r.code}`).slice(-800) });
     if (!reply) return done({ status: "error", error: "Hermes finished without writing a reply." });
+    // rule 212: Hermes never names a one-off run, and its phone app shows it as "Untitled"
+    if (sid && job.mode === "new" && !job.resume)
+      void Promise.all([import("./hermesChatName"), import("./frontDoorRules")]).then(([m, d]) => m.nameHermesChat({ id: sid, profile: bot, words: job.title || job.dispatch || d.ownerWords(job.prompt), at: job.startedAt ?? Date.now() })).catch(() => {});
     return done({ status: "done", reply, resultKey: sid ? `hermes:${sid}` : job.key });
   }
 
@@ -2401,6 +2404,9 @@ async function collectOne(j: SessionJob): Promise<void> {
       waitReason: res.waitReason,
       madeFolder: typeof res.madeFolder === "string" ? res.madeFolder : undefined,
       checkpoint: typeof res.checkpoint === "string" && /^[a-z0-9]{6,14}$/.test(res.checkpoint) ? res.checkpoint : undefined,
+      // everything `resultOf` sends has to be taken in here too: these two were sent and dropped (rule 210)
+      ...(typeof res.effort === "string" && /^[a-z]{1,12}$/.test(res.effort) ? { effort: res.effort } : {}),
+      ...(typeof res.answeredWith === "string" && /^[\w./:-]{1,120}$/.test(res.answeredWith) ? { answeredWith: res.answeredWith } : {}),
     };
     // a pulled session waits in the vault: import it here
     if (j.mode === "export" && res.status === "done" && j.via === "vault") {

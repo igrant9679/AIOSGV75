@@ -37,6 +37,14 @@ const NEVER: [RegExp, string][] = [
   [/\breg(?:\.exe)?\s+delete\b|\bRemove-Item(?:Property)?\b[^;|&]*\bHK(?:LM|CU|CR|U):/i, "deletes registry keys"],
 ];
 
+/** What the setting says to one request: allow it now, `held` (the setting would, but this command always asks), or
+ *  null when the setting doesn't answer for it. Known before the request is recorded (rule 211). */
+export function bypassAnswer(level: BypassLevel, headless: boolean, tool: string, input: Record<string, unknown>): { allow: boolean; held?: string } | null {
+  if (!bypassApplies(level, headless)) return null;
+  const held = neverBypass(tool, input);
+  return held ? { allow: false, held } : { allow: true };
+}
+
 /** Why this request must still be answered by a person, or null when the setting may answer it. */
 export function neverBypass(tool: string, input: Record<string, unknown>): string | null {
   if (!/^(?:Bash|PowerShell)$/.test(tool)) return null;

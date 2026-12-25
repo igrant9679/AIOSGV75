@@ -5,7 +5,8 @@ import { spawn } from "child_process";
 import { exeExists } from "./exeExists";
 import { hermesSwitchedOff } from "./hermesBin";
 import { askAgain, cleanNote, noteText, pushListed, pushOrder, sendResult, type HermesPushRecord, type PushNoteText } from "./hermesPushRules";
-import { hermesHome, hermesProfiles } from "./hermesSessions";
+import { nameHermesChat } from "./hermesChatName";
+import { alertChat, hermesHome, hermesProfiles } from "./hermesSessions";
 import { cleanEnv } from "./runners";
 
 /**
@@ -111,8 +112,13 @@ export function sendHermesHere(note: PushNoteText): Promise<{ ok: boolean; error
     const rec = readHermesPush();
     if (!rec?.ready || !possible()) return { ok: false, error: rec?.why ?? "no phone is paired with Hermes here" };
     // the text goes in on stdin, so nothing in an alert can be read as an option
+    const since = Date.now();
     const r = await hermes([...(rec.bot ? ["-p", rec.bot] : []), "send", "--to", "push", "--json", "--file", "-"], noteText(note), 60_000);
-    return sendResult(r.code, r.out, r.err);
+    const res = sendResult(r.code, r.out, r.err);
+    // rule 212: the app keeps each alert as a chat, all called "Push delivery", and only one chat can have a name
+    const chat = res.ok ? alertChat(rec.bot, noteText(note), since) : null;
+    if (chat) void nameHermesChat({ id: chat, profile: rec.bot, words: note.title, at: since, dated: true });
+    return res;
   };
   const p = line.then(run, run);
   line = p.catch(() => {});
