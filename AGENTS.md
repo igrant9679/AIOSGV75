@@ -3628,6 +3628,14 @@ pm: it works in Claude Code's
     time (`datedName`). Without the line (`hermes chat -q`, an alert): `hermes sessions rename` in the background, one at a
     time (lib/hermesChatName.ts); the alert's chat is found by its exact text (`alertChat`, read only), since `hermes send`
     doesn't say which it made. A chat that can't be named stays as it is; nothing waits for it.
+213. **An alert's title says what is needed, which session and which machine.** "Waiting on you: Waiting for your go-ahead"
+    looked the same for every session, and the Hermes app lists alerts by title alone (owner, 2026-12-25). `waitingNote`
+    (lib/inboxRules.ts) now writes "Go-ahead needed: Publisher app session (LSI-CF1-WINAI5)": the short words in `LEAD` for
+    each way a session can wait (its test holds LEAD to needsYouRules' ASK_LABEL: a new kind of wait needs its short words),
+    any other card's own label, then the name, then the machine unless the name says it already. At most
+    `ALERT_TITLE_MAX` (80) characters: a long NAME is shortened, never the machine, and is whole in the body. An alert's
+    chat keeps all 80 (`nameHermesChat` with `dated`; a Hub question stays at 60), which with the day and time is within
+    Hermes's 100. Several at once are still counted, each named with its machine. What the session asks is not in the alert.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

@@ -1,7 +1,9 @@
 // node --experimental-strip-types scripts/test-inbox.mjs : the Inbox's brief and notifications (lib/inboxRules.ts, lib/pushCrypto.ts)
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-const { briefFrom, waitingNote, briefNote, freshWaiting, inWindow, audienceOf, mayTell } = await import("../lib/inboxRules.ts");
+const { briefFrom, waitingNote, briefNote, freshWaiting, inWindow, audienceOf, mayTell, ALERT_TITLE_MAX } = await import("../lib/inboxRules.ts");
+const { ASK_LABEL } = await import("../lib/needsYouRules.ts");
+const { chatName, datedName } = await import("../lib/chatNameRules.ts");
 const { newVapidKeys, vapidHeader, encryptPush, pushEndpointOk } = await import("../lib/pushCrypto.ts");
 
 const now = 1_800_000_000_000;
@@ -51,13 +53,42 @@ b = briefFrom({ items, machines, yours: 3 }, now);
 // notifications: one named, several counted
 assert.equal(waitingNote([]), null);
 let n = waitingNote([items[0]]);
-assert.equal(n.title, "Waiting on you: AI asks permission");
-assert.equal(n.body, "$ npm test (Legion7)");
+assert.equal(n.title, "AI asks permission: $ npm test (Legion7)");
+assert.equal(n.body, "Waiting on you");
 assert.equal(n.url, "/inbox");
 n = waitingNote([items[0], items[1], items[0], items[1], items[0]]);
 assert.equal(n.title, "5 things are waiting on you");
-assert.match(n.body, /and 2 more$/);
+assert.equal(n.body, "$ npm test (Legion7) · WordPress build (Raider18) · $ npm test (Legion7) · and 2 more");
 assert.ok(waitingNote([{ ...items[0], title: "x".repeat(900) }]).body.length <= 180);
+assert.ok(waitingNote(Array.from({ length: 9 }, () => ({ ...items[0], title: "x".repeat(900), machine: "LSI-CF1-WINAI5" }))).body.length <= 300, "the Hermes app's note holds 300");
+
+// rule 213: a waiting session's alert says what it needs, which session and which machine, in its title
+const wait = (kindLabel, title, machine) => waitingNote([{ id: "needs:x", kind: "session", kindLabel, title, machine, state: "waiting" }]);
+n = wait(ASK_LABEL.approve, "Publisher app session", "LSI-CF1-WINAI5");
+assert.equal(n.title, "Go-ahead needed: Publisher app session (LSI-CF1-WINAI5)");
+assert.equal(n.body, "Waiting for your go-ahead");
+// every way a session can wait has its short words, and none of them is the long label
+for (const label of Object.values(ASK_LABEL)) {
+  const t = wait(label, "Site", "Legion7");
+  assert.match(t.title, /^[A-Z][a-z -]{5,16}: Site \(Legion7\)$/, label);
+  assert.equal(t.body, label);
+}
+// a long name is shortened and the machine is still there; the whole name is under it
+const longName = "Move the member pages to the new layout and check every form on a phone before Friday";
+n = wait(ASK_LABEL.question, longName, "IdrisMSIRaider18");
+assert.match(n.title, /^Answer needed: Move the member pages .+… \(IdrisMSIRaider18\)$/);
+assert.ok([...n.title].length <= ALERT_TITLE_MAX);
+assert.equal(n.body, `${longName} (IdrisMSIRaider18)`);
+// the machine isn't said twice, and none is made up
+assert.equal(wait("Sign in again", "Claude on WIN-AI1 needs you", "WIN-AI1").title, "Sign in again: Claude on WIN-AI1 needs you");
+assert.equal(wait("Bill due", "Hosting").title, "Bill due: Hosting");
+// the name the alert's chat gets in the Hermes app keeps all of it, with its time, within Hermes's 100 characters
+for (const t of ["Publisher app session", longName, "📣".repeat(90)]) {
+  const title = wait(ASK_LABEL.approve, t, "LSI-CF1-WINAI5").title;
+  const chat = datedName(chatName(title, ALERT_TITLE_MAX), new Date(2026, 11, 25, 15, 21).getTime());
+  assert.equal(chat, `${title} · 25 Dec 15:21`);
+  assert.ok([...chat].length <= 100);
+}
 assert.equal(briefNote(b).title, "Morning brief");
 
 // each waiting item is told once; what stopped waiting is forgotten after two weeks

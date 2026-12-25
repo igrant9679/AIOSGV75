@@ -1,6 +1,7 @@
 import { spawn } from "child_process";
 import os from "os";
 import { chatName, datedName } from "./chatNameRules";
+import { ALERT_TITLE_MAX } from "./inboxRules";
 import { cleanEnv } from "./runners";
 
 /**
@@ -30,9 +31,9 @@ function rename(profile: string | undefined, id: string, name: string): Promise<
   });
 }
 
-/** `dated` = with the day and time at once (words that come back often, like an alert's). */
+/** `dated` = an alert's title: whole (it ends with the machine, rule 213), and with the day and time at once, since the same words come back often. */
 export function nameHermesChat(o: { id: string; profile?: string; words: string; at: number; dated?: boolean }): Promise<boolean> {
-  const name = chatName(o.words);
+  const name = chatName(o.words, o.dated ? ALERT_TITLE_MAX : undefined);
   if (!name || !/^[\w.-]{1,120}$/.test(o.id) || o.id.startsWith("-")) return Promise.resolve(false);
   const run = async () => (!o.dated && (await rename(o.profile, o.id, name))) || rename(o.profile, o.id, datedName(name, o.at));
   const p = line.then(run, run);

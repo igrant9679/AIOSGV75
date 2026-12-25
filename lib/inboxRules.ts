@@ -77,14 +77,44 @@ export interface PushNote {
 }
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-/** The notification for things that just started waiting. One item is named; several are counted, the first three named. */
+/**
+ * What is needed, in the words an alert starts with (rule 213): a phone's list shows only the start of a line. Keys are
+ * the Board's labels for a waiting session (needsYouRules ASK_LABEL); any other label is short enough as it is.
+ */
+const LEAD: Record<string, string> = {
+  "Waiting for you to sign in": "Sign-in needed",
+  "Waiting for your go-ahead": "Go-ahead needed",
+  "Waiting for your answer": "Answer needed",
+  "Waiting for you to do something": "Your step needed",
+  "Its check failed": "Check failed",
+};
+/** longest title of an alert: with its day and time it is still a name Hermes takes (100 characters) */
+export const ALERT_TITLE_MAX = 80;
+const cutTo = (s: string, n: number) => {
+  const c = [...s]; // by character, so an emoji is never cut in half
+  return c.length > n ? `${c.slice(0, n - 1).join("").trimEnd()}…` : s;
+};
+/** " (machine)" after a waiting item's name, unless the name says it already */
+const whereOf = (i: InboxItem) => (i.machine && !i.title.toLowerCase().includes(i.machine.toLowerCase()) ? ` (${i.machine})` : "");
+
+/**
+ * The notification for things that just started waiting. One item: what it needs, its name and its machine, all in the
+ * title (rule 213: the Hermes app lists alerts by title alone); a long name is shortened, never the machine. Several
+ * are counted, the first three named.
+ */
 export function waitingNote(fresh: InboxItem[]): PushNote | null {
   if (!fresh.length) return null;
   if (fresh.length === 1) {
     const i = fresh[0];
-    return { title: `Waiting on you: ${i.kindLabel}`, body: clip(`${i.title}${i.machine ? ` (${i.machine})` : ""}`, 180), tag: `wait-${i.id}`.slice(0, 60), url: "/inbox" };
+    const lead = LEAD[i.kindLabel] ?? i.kindLabel;
+    const name = i.title.replace(/\s+/g, " ").trim();
+    const where = whereOf(i);
+    const short = cutTo(name, Math.max(20, ALERT_TITLE_MAX - [...`${lead}: ${where}`].length));
+    // under it: the whole name when it was shortened, else what the Board calls it
+    const body = short !== name ? clip(name, 180 - where.length) + where : lead !== i.kindLabel ? i.kindLabel : "Waiting on you";
+    return { title: `${lead}: ${short}${where}`, body, tag: `wait-${i.id}`.slice(0, 60), url: "/inbox" };
   }
-  return { title: `${fresh.length} things are waiting on you`, body: clip(fresh.slice(0, 3).map((i) => i.title).join(" · ") + (fresh.length > 3 ? ` · and ${fresh.length - 3} more` : ""), 180), tag: "wait-many", url: "/inbox" };
+  return { title: `${fresh.length} things are waiting on you`, body: fresh.slice(0, 3).map((i) => cutTo(i.title.replace(/\s+/g, " ").trim(), 60) + whereOf(i)).join(" · ") + (fresh.length > 3 ? ` · and ${fresh.length - 3} more` : ""), tag: "wait-many", url: "/inbox" };
 }
 
 export function briefNote(b: Brief): PushNote {
