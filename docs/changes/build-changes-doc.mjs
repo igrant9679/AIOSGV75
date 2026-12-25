@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Notes searched whole, and a Hub that answers once it knows (24 Dec)",
-    intro: "Found while testing the new Hub on Legion7. Asked how many open requests a MeYouSocial member may have, it looked ten times in 82 seconds and didn't find it, although it is written down. Not released yet.",
+    intro: "Found while testing the new Hub on Legion7. Asked how many open requests a MeYouSocial member may have, it looked ten times in 82 seconds and didn't find it, although it is written down. Released 24 Dec (6796906).",
     items: [
       { name: "Long paragraphs are searched to the end", date: "24 Dec", what: "The search read the first 600 characters of a paragraph and left out the rest, and only the start of a long note. Now every note is searched **whole**. Of the project pages it used to see 81 passages of 362. This helps everything that searches the notes: the Hub, Hermes, Talos, JARVIS and chats." },
       { name: "One copy of a note, not three", date: "24 Dec", what: "The same note kept by several machines took several of the few places a question gets. It now takes one." },
@@ -820,7 +820,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "Better note search and shorter Hub answers: release", status: "to do", why: "Built 24 Dec after the first test of the new Hub. The faster line works, but Hermes looked too long, and the note search missed anything in the middle of a long paragraph.", how: "Say push the release now, then Update all on both networks." },
+  { item: "Better note search and shorter Hub answers: Update all on both networks", status: "to do", why: "Released 24 Dec (6796906) at your word. Built after the first test of the new Hub. The faster line works, but Hermes looked too long, and the note search missed anything in the middle of a long paragraph.", how: "Fleet → Versions → Update all, on LSI Media and on CommunityForce." },
   { item: "Faster Hub, Models & settings and Hermes app alerts: Update all on LSI Media", status: "done", why: "Released 24 Dec (90de2e5) at your word. All 12 machines on both networks run it since 24 Dec 11:42.", how: "Nothing more." },
   { item: "Alerts in the Hermes app: pair your phone", status: "to do", why: "Only you can pair the app, and it has not been tried with a real phone yet.", how: "After Update all, on Legion7 (remote access is enough): put Tailscale on it and on the phone, give Hermes's Webapp a private address (tailscale serve --bg 9119; Hermes's guide says 9120, but Daedalus set it up on 9119) and your Nous sign-in (hermesagent.com/docs/user-guide/mobile, steps 3 and 4). On the phone (iOS 26 or newer): Connect to a Self-Hosted Server, then Settings → Notifications → Instances → Set up notifications. Then Inbox → Alerts go to → Hermes app → Send a test to the Hermes app." },
   { item: "CommunityForce: Hermes's model on WIN-AI3, WIN-06 and WIN-AI2", status: "to do", why: "You chose claude-sonnet-5.6 for that network; WIN-AI1 has it, the other three don't yet.", how: "After Update all: switch to CommunityForce → Settings → Models & settings → Hermes → Change model on one of them, and tick the others under Also on." },
