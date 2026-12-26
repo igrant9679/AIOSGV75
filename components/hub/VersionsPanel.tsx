@@ -6,6 +6,7 @@ import StatusOrb from "../ui/StatusOrb";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import { ago } from "./common";
 import { liveUpdateText, releaseNote } from "@/lib/versionRules";
+import UpdateNetworks from "./UpdateNetworks";
 
 interface Build {
   commit: string;
@@ -60,6 +61,8 @@ interface VersionsView {
   /** rule 128: the staged rollout started on this machine */
   rollout?: { state: "testing" | "rest" | "held" | "done"; commit: string; text: string | null; test?: string; rest: string[] } | null;
   self: { host: string; remoteUpdates: boolean; remoteReplies: string; pendingRestart: boolean; blockers: string[] };
+  /** rule 217: what a press of Update all started, or why it started nothing */
+  said?: string;
   error?: string;
 }
 
@@ -108,6 +111,7 @@ export default function VersionsPanel() {
   const [view, setView] = useState<VersionsView | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [said, setSaid] = useState<string | null>(null);
 
   const load = useCallback(async (init?: RequestInit) => {
     try {
@@ -116,6 +120,7 @@ export default function VersionsPanel() {
       if (!r.ok) setErr(b.error ?? `HTTP ${r.status}`);
       else {
         setErr(null);
+        if (init) setSaid(b.said ?? null);
         setView(b);
       }
     } catch {
@@ -168,16 +173,16 @@ export default function VersionsPanel() {
           <button type="button" onClick={() => post("fetch", { action: "fetch" })} disabled={busy !== null} className="cursor-pointer rounded-md border border-line px-2 py-0.5 hover:bg-white/[0.06] disabled:opacity-50">
             {busy === "fetch" ? "Checking…" : "Check GitHub"}
           </button>
-          {behind.length + behindOff.length > 1 && (
+          {view.machines.length > 1 && (
             <button
               type="button"
               onClick={updateAll}
               disabled={busy !== null || rolling}
-              title={behindOff.length ? `${behindOff.map((m) => m.label).join(", ")} ${behindOff.length === 1 ? "is" : "are"} off: ${behindOff.length === 1 ? "it gets" : "they get"} the update when back on` : undefined}
+              title={behindOff.length ? `${behindOff.map((m) => m.label).join(", ")} ${behindOff.length === 1 ? "is" : "are"} off: ${behindOff.length === 1 ? "it gets" : "they get"} the update when back on` : "Looks at GitHub first, then updates every machine that is behind"}
               className="cursor-pointer rounded-md border px-2 py-0.5 hover:bg-white/[0.06] disabled:opacity-50"
-              style={{ borderColor: ACCENTS.amber.border, color: ACCENTS.amber.base }}
+              style={behind.length + behindOff.length ? { borderColor: ACCENTS.amber.border, color: ACCENTS.amber.base } : { borderColor: "var(--color-line)" }}
             >
-              Update all {behind.length + behindOff.length} behind{behindOff.length ? ` (${behindOff.length} when back on)` : ""}
+              {busy === "all" ? "Asking…" : behind.length + behindOff.length ? `Update all ${behind.length + behindOff.length} behind${behindOff.length ? ` (${behindOff.length} when back on)` : ""}` : "Update all"}
             </button>
           )}
         </span>
@@ -185,6 +190,8 @@ export default function VersionsPanel() {
     >
       <div className="flex flex-col gap-2 p-4">
         {(err || view.origin?.error) && <p className="text-[11px]" style={{ color: ACCENTS.rose.base }}>{err ?? view.origin?.error}</p>}
+        {said && <p className="text-[11px] text-ink" role="status">{said}</p>}
+        <UpdateNetworks onStarted={() => void load()} />
         {release && (
           <p className="text-[11px] text-ink-dim" title="Changes are built and tested on a branch and released to every machine at most once a day (a repair of that day's release excepted).">
             {release.text}

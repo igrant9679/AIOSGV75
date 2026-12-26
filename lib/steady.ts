@@ -31,7 +31,7 @@ async function look(): Promise<Look> {
 
 /** May this machine say that others are off, or that nothing is master? Asked each minute by the watches. */
 export async function mayJudgeOthers(): Promise<boolean> {
-  if (!reach.state || Date.now() - reach.state.at >= FRESH_MS)
+  if (!reach.state || Math.abs(Date.now() - reach.state.at) >= FRESH_MS) // a clock set back counts as old too
     await (reach.pending ??= look()
       .then((l) => {
         reach.state = noteLook(reach.state, l, Date.now());
@@ -46,13 +46,22 @@ export async function mayJudgeOthers(): Promise<boolean> {
 /** When this machine last tried to tell the owner something about the fleet and reached nobody (0 = it can). */
 export const cantTellSince = (): number => reach.cantTell;
 
-/** Tell the owner on every channel that is set up. Returns the ones that worked; [] = nobody was told. */
-export async function tellOwner(note: { title: string; body: string }, tag: string): Promise<string[]> {
+/**
+ * Tell the owner on every channel that is set up. Returns the ones that worked; [] = nobody was told. On a network the
+ * owner manages from another one, their own network counts: it asks for what reached nobody here (rule 216).
+ * `link.front`: the page for the Hermes app, where every link goes through the web front.
+ */
+export async function tellOwner(note: { title: string; body: string }, tag: string, link: { url: string; front?: string } = { url: "/fleet" }): Promise<string[]> {
   const said: string[] = [];
-  const push = await import("./push").then((m) => m.sendPush({ ...note, tag, url: "/fleet" })).catch(() => null);
+  const push = await import("./push").then((m) => m.sendPush({ ...note, tag, ...link })).catch(() => null);
   if (push?.sent) said.push(`${push.sent} phone${push.sent === 1 ? "" : "s"}`);
   const tg = await import("./telegram").then((m) => m.sendTelegram(`${note.title}\n${note.body}`, { pushed: true })).catch(() => false);
   if (tg) said.push("Telegram");
+  if (!said.length && (await import("./netAlerts").then((m) => m.homeAskedAt()).catch(() => null)) !== null) {
+    // what is handed over is read from the notification log, where alerts set to Telegram only leave no phone record
+    await import("./notifyLog").then((m) => m.logNotify({ channel: "phone", what: `${note.title}: ${note.body}`, tag, ok: false, detail: "handed to your own network, which passes it on" }));
+    said.push("your own network");
+  }
   // the heartbeat carries it, so another machine speaks for the fleet meanwhile (isAnnouncer)
   reach.cantTell = said.length ? 0 : Date.now();
   return said;

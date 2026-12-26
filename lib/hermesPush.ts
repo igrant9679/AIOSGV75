@@ -150,13 +150,14 @@ export async function hermesPushMachines(): Promise<PushMachine[]> {
  * One alert to the Hermes app, through the first machine that gets it there. `tried` false = no machine's Hermes has a
  * phone. The link is this network's web front, so it opens on the phone.
  */
-export async function sendHermes(n: { title: string; body: string; url?: string }): Promise<{ ok: boolean; tried: boolean; detail: string; label?: string }> {
+export async function sendHermes(n: { title: string; body: string; url?: string; front?: string }): Promise<{ ok: boolean; tried: boolean; detail: string; label?: string }> {
   const machines = await hermesPushMachines().catch(() => [] as PushMachine[]);
   if (!machines.length) return { ok: false, tried: false, detail: "no Hermes on this network has a phone paired" };
   let url: string | undefined;
-  if (n.url?.startsWith("/")) {
+  const page = n.front ?? n.url;
+  if (page?.startsWith("/")) {
     const front = await import("./webFront").then((m) => m.frontView()).then((f) => f.url).catch(() => null);
-    if (front?.startsWith("https://")) url = `${front.replace(/\/+$/, "")}${n.url}`;
+    if (front?.startsWith("https://")) url = `${front.replace(/\/+$/, "")}${page}`;
   }
   const note = cleanNote({ ...n, url });
   if (!note) return { ok: false, tried: false, detail: "nothing to send" };

@@ -74,6 +74,8 @@ export interface PushNote {
   /** one notification per tag: a newer one replaces it */
   tag: string;
   url: string;
+  /** where the Hermes app opens it instead of `url`: a page only the web front has (another network's, rule 216) */
+  front?: string;
 }
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 

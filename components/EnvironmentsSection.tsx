@@ -14,7 +14,7 @@ import { FrontNote } from "./FrontFlag";
 
 type Row = { machines: number; machinesOn: number; working: number; jobsActive: number; failed24h: number; workOpen: number | null; yours: number | null; loginsAtLimit: number; schedulesFailing: number; issues: number; backupAgeHours: number | null; at: number | null; error?: string; paused: boolean };
 type Overview = { machines?: { label: string; online: boolean; master: boolean; cpu: number | null; mem: number | null; issues: string[] }[]; running?: { title: string; machine: string; tool: string }[]; failed?: { title: string; machine: string; error: string }[]; schedules?: { title: string; ok: boolean | null; lastStatus: string }[]; work?: { byArea?: { name: string; count: number }[] } | null; from?: string };
-type Env = { id: string; name: string; createdAt: number; report: { at: number; overview?: Overview; error?: string } | null; row: Row; concerns: string[]; connected: number | null; active: string | null };
+type Env = { id: string; name: string; createdAt: number; report: { at: number; overview?: Overview; error?: string } | null; row: Row; concerns: string[]; connected: number | null; active: string | null; alerts: { on: boolean; lastTold: number | null; downSince: number | null } | null };
 type View = { frontUrl: string | null; everyHours: number; lastCollectAt: number | null; lastCollectBy: string | null; envs: Env[]; lastWritten: { file: string; at: number; text: string } | null; error?: string };
 
 const ago = (t: number | null) => {
@@ -63,7 +63,7 @@ export default function EnvironmentsSection() {
       <Panel title="Networks">
         <div className="flex flex-col gap-3 p-4 text-[12px] text-ink-dim">
           <p className="max-w-3xl leading-relaxed">
-            Other networks you manage from here, such as CommunityForce&apos;s machines. Each runs its own copy of the app with its own vault, data and settings. Its machines connect to your web front with a network key you make below, so you can open its full interface from any browser; its machines still decide what they allow. Nothing of theirs is copied here except a summary for the reports (machines, usage, running work, failures, counts), collected every {v?.everyHours ?? 6} hours.
+            Other networks you manage from here, such as CommunityForce&apos;s machines. Each runs its own copy of the app with its own vault, data and settings. Its machines connect to your web front with a network key you make below, so you can open its full interface from any browser; its machines still decide what they allow. Nothing of theirs is copied here except a summary for the reports (machines, usage, running work, failures, counts), collected every {v?.everyHours ?? 6} hours, and the alerts that reached nobody there, which are sent to you.
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <SmallButton accent disabled={!!busy} onClick={() => void post("collect", { action: "collect" }, () => "Asked every network for a summary. They arrive within a minute.")}>
@@ -173,6 +173,18 @@ export default function EnvironmentsSection() {
             <div key={e.id} className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
               <span className="text-ink">{e.name}</span>
               <span className="text-ink-faint">({e.id})</span>
+              {e.alerts && (
+                <>
+                  <SmallButton
+                    accent={e.alerts.on}
+                    disabled={!!busy}
+                    onClick={() => void post(`a-${e.id}`, { action: "alerts", id: e.id, on: !e.alerts?.on }, () => (e.alerts?.on ? `${e.name}'s alerts stay on its own pages from now on.` : `${e.name}'s alerts come to you again.`))}
+                  >
+                    Its alerts come to you: {e.alerts.on ? "on" : "off"}
+                  </SmallButton>
+                  {e.alerts.on && <span className="text-ink-faint">{e.alerts.downSince ? `none of its machines answers since ${ago(e.alerts.downSince)}` : e.alerts.lastTold ? `last one ${ago(e.alerts.lastTold)}` : "none passed on yet"}</span>}
+                </>
+              )}
               <SmallButton disabled={!!busy} onClick={() => void post(`k-${e.id}`, { action: "new-key", id: e.id }, (r) => (setKey({ id: e.id, name: e.name, key: String(r.key) }), "New key made: the old one stops working. Give the new one to its machines."))}>
                 New key
               </SmallButton>

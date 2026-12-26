@@ -255,7 +255,9 @@ export async function inboxPushTick(): Promise<void> {
     const store = await readStore();
     const { effectiveNetSettings } = await import("./netSettings");
     const viaApp = effectiveNetSettings().alertsTo === "hermes" && (await import("./hermesPush").then((m) => m.hermesPushMachines()).catch(() => [])).length > 0;
-    if (!viaApp && (!store.keys || !store.subs.length)) return;
+    // rule 216: nothing is set up on this network, but the owner's own network passes on what reached nobody
+    const viaHome = !viaApp && (!store.keys || !store.subs.length) && (await import("./netAlerts").then((m) => m.onlyHomeTells()).catch(() => false));
+    if (!viaApp && !viaHome && (!store.keys || !store.subs.length)) return;
     const { readTalosSettings } = await import("./talosNotify");
     const settings = await readTalosSettings();
     const now = new Date();
@@ -268,7 +270,7 @@ export async function inboxPushTick(): Promise<void> {
     const memberView = boardFor(board, "member");
     const people = readPeople();
     const present = new Set(store.subs.map((x) => audienceOf(x, people)));
-    if (viaApp) present.add("owner");
+    if (viaApp || viaHome) present.add("owner");
     const st = await readState();
     const before = JSON.stringify(st);
     const t = now.getTime();
@@ -301,7 +303,8 @@ export async function inboxPushTick(): Promise<void> {
     else if (settings.digest && !quiet && st.lastBrief !== today && sinceBrief >= 0 && sinceBrief < 180) {
       st.lastBrief = today;
       await noteSent("brief", today);
-      if (present.has("owner")) {
+      // the owner's own network has its own brief; this one's isn't passed on
+      if (present.has("owner") && !viaHome) {
         const brief = briefFrom(board, t);
         brief.agents = await import("./agentWaiting").then((m) => m.agentDayView()).catch(() => null);
         await sendPush(briefNote(brief));

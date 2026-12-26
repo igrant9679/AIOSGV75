@@ -24,7 +24,7 @@ import { ENV_ID_RE, HOME, envIdFrom, envRow, envConcerns, rowsMarkdown, type Env
  * for it through data/env-collect-request.json.
  */
 
-export interface EnvDef { id: string; name: string; hash: string; createdAt: number }
+export interface EnvDef { id: string; name: string; hash: string; createdAt: number; /** rule 216: false = its alerts aren't passed on to the owner */ alerts?: boolean }
 export interface EnvConfig { envs: EnvDef[]; everyHours: number; lastCollectAt?: number; lastCollectBy?: string }
 export interface EnvReport { at: number; overview?: unknown; error?: string; from?: string }
 
@@ -151,6 +151,12 @@ export async function renameEnvironment(id: string, name: string): Promise<void>
   const c = readEnvConfig();
   await writeConfig({ ...c, envs: c.envs.map((x) => (x.id === id ? { ...x, name: clean } : x)) });
 }
+/** Rule 216: does the owner get this network's alerts through their own one? */
+export async function setEnvironmentAlerts(id: string, on: boolean): Promise<void> {
+  const c = readEnvConfig();
+  if (!c.envs.some((x) => x.id === id)) throw new Error("No such network.");
+  await writeConfig({ ...c, envs: c.envs.map((x) => (x.id === id ? { ...x, alerts: on } : x)) });
+}
 /** Stop managing it: its key stops working; its saved summary is removed here. Nothing on its machines changes. */
 export async function removeEnvironment(id: string): Promise<void> {
   const c = readEnvConfig();
@@ -266,6 +272,8 @@ export async function environmentsTick(isMaster: boolean): Promise<void> {
     const { frontEnvStatus } = await import("./webFront");
     const st = await frontEnvStatus().catch(() => null);
     if (st) await writeJson(FRONT_STATUS, { at: Date.now(), envs: st });
+    // rule 216: what a managed network couldn't tell the owner itself, its own silence included
+    if (st && isMaster) void import("./netAlerts").then((m) => m.netAlertsTick(st)).catch((e: Error) => console.warn(`[mission-control] network alerts: ${e.message}`));
   }
 }
 function readFrontStatus(): { at: number; envs: { id: string; machines: number; active: string | null }[] } | null {
@@ -289,6 +297,7 @@ export async function environmentsView() {
   const url = (await readFront()).url ?? null;
   const list = [{ id: HOME, name: homeName, createdAt: 0 }, ...c.envs.map(({ hash: _h, ...e }) => e)];
   const now = Date.now();
+  const { netAlertsView } = await import("./netAlerts");
   return {
     frontUrl: url,
     everyHours: c.everyHours,
@@ -298,7 +307,7 @@ export async function environmentsView() {
       const report = readReport(e.id);
       const row = envRow(e.id, e.name, report, now);
       const live = front?.envs.find((x) => x.id === e.id);
-      return { ...e, report, row, concerns: envConcerns(row, Math.max(12, c.everyHours * 2), now), connected: e.id === HOME ? null : live ? live.machines : front ? 0 : null, active: live?.active ?? null };
+      return { ...e, report, row, concerns: envConcerns(row, Math.max(12, c.everyHours * 2), now), connected: e.id === HOME ? null : live ? live.machines : front ? 0 : null, active: live?.active ?? null, alerts: e.id === HOME ? null : netAlertsView(e.id, (e as EnvDef).alerts !== false) };
     }),
     lastWritten: latestWrittenReport(),
   };

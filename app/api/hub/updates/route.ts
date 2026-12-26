@@ -8,6 +8,7 @@ import { damageForSummary } from "@/lib/buildRepair";
 import { addUpdateWait, cancelUpdateWait, listUpdateWaits } from "@/lib/updateWaits";
 import { cancelRollout, continueRollout, readRollout, rolloutFailures, startRollout } from "@/lib/rollout";
 import { rolloutText } from "@/lib/rolloutRules";
+import { updateAllSaid } from "@/lib/updateAllRules";
 import { updatedAnyway } from "@/lib/versionRules";
 
 export const dynamic = "force-dynamic";
@@ -139,7 +140,8 @@ export async function GET(req: Request) {
  * { action: "stop-update", host } stop that machine's update while it builds (or waits for a build from another
  *                                 machine); it keeps the version it runs and repairs a part-written build itself
  * { action: "update-all" }       rule 128: a staged rollout: the biggest machine that is behind first, the rest once it
- *                                 serves GitHub's commit; held when it fails
+ *                                 serves GitHub's commit; held when it fails. `said` = what it started, or why nothing
+ *                                 (rule 217); the owner is told when it ends, and a waiting card for the same thing closes
  * { action: "rollout-continue" }  a held rollout: send it to the rest anyway
  * { action: "rollout-cancel" }    stop the rollout (updates already sent carry on)
  * { action: "allow", value }      this machine's "Updates from my other machines"
@@ -200,7 +202,9 @@ export async function POST(req: Request) {
       const me = v.machines.find((x) => x.self);
       const machines = v.machines.map((m) => ({ ...m, commit: m.build?.commit, updating: Boolean(m.job && ["queued", "sent", "running"].includes(m.job.status)) || Boolean(m.waiting && !m.online) || Boolean(m.building) }));
       const r = await startRollout(machines, v.origin.commit, me?.label ?? os.hostname());
-      return Response.json({ sent: r.sent, ...(await view()) });
+      if (r.sent) await import("@/lib/talos").then((m) => m.overtakeCards("/api/hub/updates", "update-all", "Update all was started by hand.")).catch(() => {});
+      const after = await view();
+      return Response.json({ sent: r.sent, said: updateAllSaid(v, r.sent, after), ...after });
     }
     if (b.action === "rollout-continue") {
       await continueRollout();

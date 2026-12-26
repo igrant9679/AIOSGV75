@@ -97,6 +97,23 @@ try {
     assert.match(link.headers.get("set-cookie") || "", /mcenv=cf/);
     assert.equal((await fetch(`${base}/api/system`, { headers: { cookie: "mcenv=cf" } })).status, 401); // still needs the sign-in
   });
+  await t("one request can name its network without switching (rule 217), the owner's sign-in only", async () => {
+    const to = async (net, env, init = {}) => {
+      const r = await browser("/api/hub/updates", env, { ...init, headers: { "x-mc-net": net, ...(init.headers || {}) } });
+      return [r.status, (await r.json()).machine];
+    };
+    assert.deepEqual(await to("cf", null), [200, "CF-1"]);
+    assert.deepEqual(await to("home", "cf"), [200, "Legion7"], "whatever network is picked");
+    assert.deepEqual(await to("nope", null), [404, undefined], "never answered by another network instead");
+    assert.deepEqual(await to("cf", null, { method: "POST", body: "{}", headers: { "content-type": "application/json", origin: base } }), [200, "CF-1"]);
+    assert.deepEqual((await to("cf", null, { method: "POST", body: "{}", headers: { "content-type": "application/json", origin: "https://elsewhere.test" } }))[0], 403);
+    assert.equal((await fetch(`${base}/api/hub/updates`, { headers: { "x-mc-net": "cf" } })).status, 401, "still needs the sign-in");
+    // an assistant's sign-in: their own network only
+    const body = Buffer.from(JSON.stringify({ exp: Date.now() + 3600e3, p: "sam" })).toString("base64url");
+    const sam = `${body}.${crypto.createHmac("sha256", SESSION_SECRET).update(body).digest("base64url")}`;
+    assert.equal((await fetch(`${base}/api/hub/updates`, { headers: { cookie: `mcf=${sam}`, "x-mc-net": "cf" } })).status, 404);
+    assert.ok(!cf.got.some((x) => x.person === "sam"));
+  });
   await t("a home machine reads an environment (GET only) and sees who is connected", async () => {
     const ask = (f) => new Promise((resolve) => {
       const parts = [];

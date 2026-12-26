@@ -1,0 +1,159 @@
+import assert from "node:assert/strict";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+// Tests lib/netAlertRules.ts (rule 216): a managed network's alerts reach the owner through their own network.
+// Run: node --experimental-strip-types scripts/test-net-alerts.mjs
+const here = path.dirname(fileURLToPath(import.meta.url));
+const R = await import(pathToFileURL(path.join(here, "..", "lib", "netAlertRules.ts")).href);
+const { unheard, cleanAlerts, cleanState, emptyState, freshAlerts, netNote, noteSeen, downStep, downNote, upNote, takesAlerts, TELLS_A_DAY } = R;
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const NOW = new Date(2026, 11, 25, 15, 0).getTime();
+const phone = (minAgo, tag, what, extra = {}) => ({ at: NOW - minAgo * MIN, channel: "phone", tag, what, ok: false, host: "PC-1", ...extra });
+const tg = (minAgo, what, extra = {}) => ({ at: NOW - minAgo * MIN, channel: "telegram", what, ok: false, host: "PC-1", ...extra });
+
+// 1. machines in full, everything else only its kind
+{
+  const list = unheard(
+    [
+      phone(50, "machine-quiet", "PC-1 went quiet: Nothing heard from PC-1 since 1:50 PM (15 min). It doesn't answer on the network."),
+      tg(50, "PC-1 went quiet Nothing heard from PC-1 since 1:50 PM (15 min). It doesn't answer on the network."),
+      phone(40, "client-pulse", "Client update ready: Acme Fruit (2 quiet or failed). Look them over before sending."),
+      phone(30, "wait-needs:ev-1", "Go-ahead needed: Acme tax return (PC-2): Waiting for your go-ahead"),
+      phone(20, "incident-7", "Payments fail for people using AcmePay: What went wrong: card declined"),
+      phone(15, "something-new", "A secret name: details"),
+    ],
+    NOW,
+  );
+  assert.deepEqual(list.map((a) => a.kind), ["other", "other", "other", "other", "fleet"], "newest first; the Telegram copy isn't a second alert");
+  const text = JSON.stringify(list.filter((a) => a.kind === "other"));
+  assert.doesNotMatch(text, /Acme|secret|tax|PC-2|card/i, "no name, client or text leaves the network");
+  assert.deepEqual(list.at(-1).title, "PC-1 went quiet");
+  assert.match(list.at(-1).body, /^Nothing heard from PC-1 since 1:50 PM/);
+  assert.match(list.find((a) => /waits for you/.test(a.title)).title, /^Something there waits for you$/);
+}
+console.log("ok - machines in full, of everything else only its kind");
+
+// 2. what got through on any channel isn't handed over; the morning summary and a test never are
+assert.equal(unheard([phone(50, "no-master", "Nothing is master since 1:00 PM: PC-1 is off."), tg(50, "Nothing is master since 1:00 PM PC-1 is off.", { ok: true })], NOW).length, 0);
+assert.equal(unheard([phone(50, "brief", "Morning brief: 2 things"), phone(49, "test", "Daedalus: Notifications work"), tg(48, "☀️ Mission Control this morning Machines: 4 of 6 up")], NOW).length, 0);
+assert.equal(unheard([phone(25 * 60, "no-master", "Nothing is master since 1:00 PM: old")], NOW).length, 0, "a day at most");
+
+// 3. one alert tried again and again is one, with the same id
+{
+  const tries = [0, 10, 20, 80, 140].map((m) => phone(200 - m, "machine-quiet", `PC-1 went quiet: Nothing heard from PC-1 since 11:40 AM (${15 + m} min). It was the master.`));
+  const a = unheard(tries, NOW);
+  assert.equal(a.length, 1);
+  assert.equal(unheard(tries.slice(2), NOW)[0].id, a[0].id, "the id doesn't hang on which try is still in the log");
+  const again = unheard([...tries, phone(5, "machine-quiet", "PC-1 went quiet: Nothing heard from PC-1 since 2:40 PM (15 min). It was the master.")], NOW);
+  assert.equal(again.length, 2, "the next time it happens is a new alert");
+  const night = new Date(2026, 11, 25, 0, 20).getTime();
+  const over = [{ ...tries[0], at: night - 40 * MIN }, { ...tries[1], at: night - 5 * MIN }];
+  assert.equal(unheard(over, night).length, 1, "tries on both sides of midnight are one");
+}
+console.log("ok - heard ones stay out, tries of one alert are one");
+
+// 4. alerts written for Telegram alone
+{
+  const list = unheard(
+    [
+      tg(60, "📴 PC-3 has been offline for 11 minutes. Its last report looked normal. ✅ Ready for your review: Acme tax return (Sam) 📴 PC-4 has been offline for 10 minutes. Mail boss@acme.test"),
+      tg(30, "🩺 Daedalus on PC-2 ⚠️ Claude Code CLI login: Signed out as sam@acme.test since noon ⚠️ Free disk space: 2 GB free in Acme"),
+      tg(20, "🩺 Daedalus on PC-2 ✅ Free disk space is healthy again."),
+      tg(10, "📶 PC-3 keeps dropping off: this is at least the 4th time in 24 hours."),
+      tg(9, "⚠️ Didn't finish on PC-1: Acme tax return"),
+      tg(8, "🚨 AcmePay is down"),
+    ],
+    NOW,
+  );
+  const say = list.map((a) => `${a.title}: ${a.body}`).reverse();
+  assert.equal(say.length, 5, say.join("\n"));
+  assert.doesNotMatch(say.join(), /acme|sam|boss/i);
+  assert.match(say[0], /PC-3 has been offline/);
+  assert.match(say[1], /PC-4 has been offline/);
+  assert.equal(say[2], "A health check fails: PC-2: Claude Code CLI login, Free disk space");
+  assert.equal(say[3], "Healthy again: PC-2: Free disk space");
+  const both = unheard([phone(31, "machine-quiet", "PC-3 went quiet: Nothing heard from PC-3 since 2:15 PM (15 min)."), tg(29, "📴 PC-3 has been offline for 16 minutes.")], NOW);
+  assert.equal(both.length, 1, "'went quiet' already said it");
+}
+console.log("ok - offline, health and dropping alerts, without details of anything else");
+
+// 5. the owner's network: what is new, what is history, and quiet hours
+const A = (id, minAgo, kind = "fleet", title = "PC-1 went quiet") => ({ id, at: NOW - minAgo * MIN, kind, title, body: "since 2 PM" });
+{
+  const list = [A("20261225-aaa", 5), A("20261225-bbb", 300), A("20261225-ccc", 4, "other", "Something there waits for you")];
+  const first = freshAlerts(list, null, NOW, false);
+  assert.deepEqual(first.say.map((a) => a.id), ["20261225-aaa", "20261225-ccc"]);
+  assert.deepEqual(first.skip, ["20261225-bbb"], "asked for the first time: five hours ago is history");
+  assert.deepEqual(freshAlerts(list, { ...emptyState(), lastUp: NOW }, NOW, false).skip, ["20261225-bbb"], "known to be connected isn't the same as asked");
+  const later = { ...emptyState(), asked: true };
+  assert.equal(freshAlerts(list, later, NOW, false).say.length, 3, "after that, five hours without anybody asking is made up for");
+  const night = freshAlerts(list, later, NOW, true);
+  assert.deepEqual(night.say.map((a) => a.kind), ["fleet", "fleet"]);
+  assert.deepEqual(night.skip, [], "what waits for the morning is not marked as dealt with");
+  const seen = noteSeen(later, ["20261225-aaa"], NOW, true);
+  assert.ok(!freshAlerts(list, seen, NOW, false).say.some((a) => a.id === "20261225-aaa"));
+  assert.equal(noteSeen({ ...later, seen: { "20261220-zzz": NOW - 72 * HOUR } }, [], NOW, false).seen["20261220-zzz"], undefined, "forgotten after two days");
+}
+{
+  const one = netNote("Acme", [A("20261225-aaa", 5)], null, NOW);
+  assert.deepEqual(one, { title: "Acme: PC-1 went quiet", body: "since 2 PM" });
+  const many = netNote("Acme", [A("x1", 5, "other", "Something there waits for you"), A("x2", 5)], null, NOW);
+  assert.equal(many.title, "Acme: 2 alerts");
+  assert.match(many.body, /^PC-1 went quiet · Something/, "machines first");
+  assert.equal(netNote("Acme", [], null, NOW), null);
+  const told = Array.from({ length: TELLS_A_DAY - 1 }, (_, i) => NOW - i * MIN);
+  assert.match(netNote("Acme", [A("x1", 5)], { ...emptyState(), told }, NOW).body, /the rest of today's are only on its own pages/, "the last one of the day says so");
+  assert.equal(netNote("Acme", [A("x1", 5)], { ...emptyState(), told: [...told, NOW] }, NOW), null);
+}
+console.log("ok - news, history, quiet hours and a limit a day");
+
+// 6. none of its machines connected
+{
+  const known = { ...emptyState(), lastUp: NOW };
+  const run = (state, minutes, { judge = true, gapAt = -1, backAt = Infinity } = {}) => {
+    let look = null;
+    const said = [];
+    for (let s = 0; s <= minutes * 60; s += 20) {
+      if (gapAt >= 0 && s > gapAt * 60 && s < (gapAt + 5) * 60) continue;
+      const r = downStep(look, state, s >= backAt * 60 ? 2 : 0, NOW + s * 1000, judge);
+      look = r.look;
+      if (r.say) {
+        said.push([r.say, Math.round(s / 60)]);
+        state = r.say === "down" ? { ...state, down: { since: r.since, told: NOW } } : { ...state, down: undefined };
+      }
+    }
+    return said;
+  };
+  assert.deepEqual(run(known, 60), [["down", 10]], "once, after ten minutes");
+  assert.deepEqual(run(known, 60, { backAt: 30 }), [["down", 10], ["back", 30]]);
+  assert.deepEqual(run(known, 60, { backAt: 3 }), [], "a redeploy of the web front");
+  assert.deepEqual(run(known, 60, { judge: false }), [], "this machine's own connection isn't steady (rule 215)");
+  assert.deepEqual(run(known, 60, { gapAt: 8 }), [["down", 23]], "a gap in the looking starts the ten minutes over");
+  assert.deepEqual(run(emptyState(), 60), [], "never seen connected: nothing to miss");
+  assert.deepEqual(run({ ...emptyState(), lastUp: NOW - 20 * 24 * HOUR }, 60), [], "put away weeks ago");
+  assert.match(downNote("Acme", NOW).title, /^Acme can't be reached$/);
+  assert.match(upNote("Acme", NOW - 25 * MIN, NOW).body, /after 25 min/);
+}
+console.log("ok - a whole network going silent is said once, and only when it really did");
+
+// 7. lists and state from files are data
+assert.deepEqual(cleanAlerts({ alerts: [{ id: "../x", at: 1, title: "a" }, { id: "20261225-ok1", at: 1, kind: "root", title: " a\n b ", body: 5, extra: 1 }, null] }), [{ id: "20261225-ok1", at: 1, kind: "other", title: "a b", body: "" }]);
+assert.deepEqual(cleanAlerts("nope"), []);
+assert.equal(cleanState(null), null);
+assert.deepEqual(cleanState({ seen: { "20261225-ok1": 5, "a b": 1 }, told: [1, "x"], asked: true, down: { since: 1, told: 2 }, lastUp: 3 }), { asked: true, seen: { "20261225-ok1": 5 }, told: [1], lastUp: 3, down: { since: 1, told: 2 } });
+assert.equal(takesAlerts(NOW - 5 * MIN, NOW), true);
+assert.equal(takesAlerts(NOW - 20 * MIN, NOW), false, "nobody has asked for 20 minutes: nobody passes anything on");
+assert.equal(takesAlerts(undefined, NOW), false);
+console.log("ok - only known fields; and somebody must really be asking");
+
+// 8. the switch works on the web front; making a key there still doesn't
+{
+  const { frontAllows } = await import(pathToFileURL(path.join(here, "..", "lib", "webFrontRules.ts")).href);
+  assert.equal(frontAllows("full", "POST", "/api/environments", { action: "alerts", id: "acme", on: false }), null);
+  assert.ok(frontAllows("full", "POST", "/api/environments", { action: "add", name: "Acme" }));
+  assert.ok(frontAllows("view", "POST", "/api/environments", { action: "alerts", id: "acme", on: false }));
+}
+console.log("ok - the switch per network works on the web front, a new key doesn't");

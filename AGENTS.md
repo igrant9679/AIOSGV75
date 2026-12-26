@@ -85,6 +85,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `closeIdle.ts` + `claudeLoadRules.ts` (a machine slowed by Claude sessions: the Board's "Close the idle sessions", the owner's tap; rules 98, 118),
   `buildShare.ts` + `buildShareRules.ts` (rule 124: small machines take the finished build from a big one),
   `rollout.ts` + `rolloutRules.ts` (rule 128: Update all as a staged rollout, the biggest machine first),
+  `updateAllRules.ts` (rule 217: what Update all says, one line per network, the message when it ends),
+  `netAlerts.ts` + `netAlertRules.ts` (rule 216: a managed network's alerts reach the owner through their own network),
   `restarts.ts` + `restartRules.ts` (rule 131: why a machine was gone: restarts, crashes, sleep from its System log),
   `lightMode.ts` (rule 130: a small machine's optional background work off),
   `buildRepair.ts` (rule 127: a build left incomplete by an update that died is noticed, said, and repaired by the machine itself),
@@ -3667,6 +3669,36 @@ pm: it works in Claude Code's
     - "offline" is said three times a day per machine, then once "keeps dropping off" (`foldDrops`).
     - the morning digest and brief go out once per NETWORK per day (Cluster/morning.json, lib/morningOnce.ts): WINAI5, master
       for some minutes during an update, had sent a second one at 11:19.
+216. **A managed network's alerts reach the owner through their own network.** On 25 Dec 2026 CommunityForce's notification
+    log showed that nothing in it had reached anybody: no phone is subscribed there, no Telegram chat is set, and
+    a phone can't simply be added (a browser holds one push key per site, the Hermes app is paired with one Hermes).
+    lib/netAlertRules.ts (pure, scripts/test-net-alerts.mjs) and lib/netAlerts.ts:
+    - the managed side answers GET /api/hub/owner-alerts with what its own log says reached NOBODY in the last day
+      (`unheard`): machine alerts (nothing is master, went quiet, offline, health, update) in full, of everything else only
+      the KIND ("something there waits for you"): session names, clients and texts stay in their network. A new alert tag
+      needs a line in `alertsOf`, or it is only "an alert". Tries of one alert are one, with an id that holds.
+    - the owner's master asks every 2 minutes over the front (`envFetch`, GET only) and says what is new with
+      `tellOwner`, marked with the network's name, the link opening that network (`PushNote.front`). Told only when a
+      channel took it (rule 215); the first time it asks, only the last 30 minutes count; quiet hours hold everything but
+      machine alerts; 20 messages a day. State per network: Cluster/environments/alerts/<id>.json.
+    - no machine of a network connected for 10 minutes (and this machine's own line is steady): "<network> can't be
+      reached", once, and "is back". A network without power can't say so itself.
+    - being asked is noted there (Cluster/owner-relay.json); while it is fresh (12 min), "handed to your own network" counts
+      as told, no digest or brief is tried, and Health's "Notifications reach you" says who passes them on.
+    - a network can be switched off: Networks page, `alerts: false` (allowed on the web front: no key involved).
+    Try changes with two pretend networks and stubbed senders before trusting the pure tests: the retries, the restart in the
+    middle of an outage and the quiet hours live in lib/netAlerts.ts.
+217. **Update all says what it did, and one press does every network.** On 25 Dec 2026 the owner pressed Update all on both
+    networks minutes before the release was on GitHub: nothing happened and nothing said so. lib/updateAllRules.ts (pure,
+    scripts/test-update-all.mjs): POST /api/hub/updates answers `said`: what was started, or why nothing was ("every machine
+    that is on already runs X, the newest on GitHub (released 8:03 PM)"). The button is always there with more than one machine.
+    - Fleet → Versions → Every network (components/hub/UpdateNetworks.tsx), on the web front: one line per network and
+      **Update every network**. Each request names its network in the header `x-mc-net`; front/server.mjs (`netOf`) sends it
+      there without switching the page, an unknown network is a 404 (never another network's answer), and an assistant's
+      sign-in keeps to the owner's own network. Each network still runs its own staged rollout (rule 128).
+    - the end is told (`tellEnd` in lib/rollout.ts, `rolloutNote`): finished with how many machines and which are off, or
+      stuck and why. Marked told only when it got out.
+    - a waiting update card closes when the owner starts the same update by hand (`overtakeCards` in lib/talos.ts).
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

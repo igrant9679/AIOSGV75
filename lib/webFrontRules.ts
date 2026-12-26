@@ -23,6 +23,7 @@ const STILL_OK: [string, string, string][] = [
   ["/api/runs/checks", "action", "run"], // running a check the machine already defines
   ["/api/environments", "action", "collect"], // asking for the environments' summaries (adding one makes a key: at the machine only)
   ["/api/environments", "action", "report"],
+  ["/api/environments", "action", "alerts"], // rule 216: whether that network's alerts reach the owner (no key involved)
 ];
 
 /** One action of an otherwise allowed endpoint: [path, body field, value, why]. */

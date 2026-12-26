@@ -33,6 +33,9 @@ export interface Rollout {
   /** `unsent`: its update couldn't be sent (why); it is left as an update wait (rule 88) so it is sent later */
   rest: { host: string; label: string; jobId?: string; off?: boolean; unsent?: string }[];
   note?: string;
+  /** when the owner was told that it finished or got stuck (rule 217) */
+  told?: number;
+  tells?: number;
   at: number;
 }
 

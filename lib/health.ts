@@ -929,6 +929,13 @@ async function checkNotifyReach(): Promise<HealthCheck | null> {
   if (!(await isMasterNow().catch(() => false))) return null;
   const base = { id: "notify-reach", label: "Notifications reach you", impact: "Alerts (a machine went quiet, nothing is master, something waits on you) and the morning brief may not reach you." };
   const [{ ownerDevices }, { notifyView }, { notifyHealth }] = await Promise.all([import("./push"), import("./notifyLog"), import("./notifyLogRules")]);
+  // rule 216: a network managed from the owner's own one, with nothing set up here: that one passes its alerts on
+  const { homeAskedAt, onlyHomeTells } = await import("./netAlerts");
+  if (await onlyHomeTells().catch(() => false)) {
+    const at = (await homeAskedAt().catch(() => null)) ?? Date.now();
+    const min = Math.max(0, Math.round((Date.now() - at) / 60_000));
+    return { ...base, level: "ok", detail: `No phone or Telegram is set up on this network, so your own network passes its alerts on to you. It last asked for them ${min < 1 ? "just now" : `${min} min ago`}.` };
+  }
   // the owner's devices only: an assistant's phone doesn't get the owner's alerts (rule 86)
   const devices = await ownerDevices().catch(() => [] as { label: string }[]);
   const day = await notifyView(24 * 3_600_000);

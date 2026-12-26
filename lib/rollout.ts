@@ -9,7 +9,9 @@
  */
 import fs from "node:fs";
 import fsp from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
+import { rolloutNote } from "./updateAllRules";
 import { blocksNewRollout, planRollout, rolloutStep, type Rollout, type RolloutMachine } from "./rolloutRules";
 
 const FILE = path.join(process.cwd(), "data", "rollout.json");
@@ -74,6 +76,7 @@ export async function startRollout(machines: RolloutMachine[], commit: string, b
 
 async function sendRest(r: Rollout): Promise<void> {
   r.state = "rest";
+  r.told = r.tells = undefined; // a held one that goes on after all ends again
   for (const m of r.rest) {
     try {
       m.jobId = await send(m, r.by);
@@ -112,12 +115,40 @@ export async function rolloutFailures(r: Rollout, runningIt: string[] = []): Pro
   return r.rest.filter((m) => !runs.has(m.host.toLowerCase())).filter((m) => m.unsent || (m.jobId && ["error", "expired"].includes(jobs.find((j) => j.id === m.jobId)?.status ?? ""))).map((m) => (m.unsent ? `${m.label} (couldn't be sent; it is sent again by itself)` : m.label));
 }
 
+/** Rule 217: tell the owner that the update is finished, or stuck and waiting for them. Said once. */
+async function tellEnd(r: Rollout): Promise<void> {
+  if (r.told) return;
+  const [{ listJobs }, { readRemoteSessions }, { buildInfo }] = await Promise.all([import("./sessionActions"), import("./sessionShare"), import("./selfUpdate")]);
+  const [jobs, files] = await Promise.all([listJobs().catch(() => []), readRemoteSessions().catch(() => [])]);
+  // a machine that runs the rollout's commit counts as updated, whatever its request said
+  const runs = files.filter((f) => f.build?.commit === r.commit).map((f) => f.host);
+  if (buildInfo()?.commit === r.commit) runs.push(os.hostname());
+  const failed = r.state === "done" ? await rolloutFailures(r, runs) : [];
+  const done = r.rest.filter((m) => runs.includes(m.host) || (m.jobId && jobs.find((j) => j.id === m.jobId)?.status === "done")).length;
+  // off when it was sent, or waiting since an earlier Update all
+  const { listUpdateWaits } = await import("./updateWaits");
+  const waits = (await listUpdateWaits().catch(() => [])).filter((w) => !w.jobId && !r.rest.some((m) => m.host === w.host && m.unsent)).map((w) => w.label);
+  const note = rolloutNote(r, { updated: done + 1, failed, off: [...new Set([...r.rest.filter((m) => m.off).map((m) => m.label), ...waits])] });
+  if (!note) return;
+  // written first, so a slow send isn't started twice; nobody reached = tried again, three times at most
+  r.told = Date.now();
+  r.tells = (r.tells ?? 0) + 1;
+  await save(r);
+  const { tellOwner } = await import("./steady");
+  if (!(await tellOwner(note, "update")).length && r.tells < 3) {
+    r.told = undefined;
+    await save(r);
+  }
+}
+
 let lastTick = 0;
 /** Every minute, scheduler instance only. */
 export async function rolloutTick(): Promise<void> {
   if (Date.now() - lastTick < 60_000) return;
   lastTick = Date.now();
   const r = readRollout();
+  // the machine that ran the rollout restarts last, so its phone link may not be up yet the first time
+  if (r && (r.state === "done" || r.state === "held") && !r.told && Date.now() - r.at < 3_600_000) return tellEnd(r);
   if (!r || (r.state !== "testing" && r.state !== "rest")) return;
   const { listJobs } = await import("./sessionActions");
   const jobs = await listJobs().catch(() => []);
@@ -134,8 +165,10 @@ export async function rolloutTick(): Promise<void> {
     r.note = step.why;
     await save(r);
     console.log(`[mission-control] rollout of ${r.commit.slice(0, 7)} held: ${step.why}`);
+    await tellEnd(r);
   } else if (step.do === "done") {
     r.state = "done";
     await save(r);
+    await tellEnd(r);
   }
 }

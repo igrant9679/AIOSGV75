@@ -231,6 +231,11 @@ export async function talosNotifyTick(): Promise<void> {
     const today = localDay(now);
     // rule 215: another machine was master this morning and sent it (WINAI5 sent a second one at 11:19 on 25 Dec)
     if (grouped && state.lastDigest !== today && (await sentToday("digest", today))) state.lastDigest = today;
+    // rule 216: with no phone or Telegram here, the owner reads their own network's morning summary; don't try four times
+    if (settings.digest && state.lastDigest !== today && (await import("./netAlerts").then((m) => m.onlyHomeTells()).catch(() => false))) {
+      state.lastDigest = today;
+      state.held = [];
+    }
     if (settings.digest && digestDue({ now, lastDigest: state.lastDigest, digestAt: settings.digestAt, quiet, machines: grouped ? (snap.machines ?? []).length : 1, tries: state.digestTries })) {
       const held = state.held.length ? `\n\nWhile it was quiet:\n${state.held.slice(-10).join("\n")}${state.held.length > 10 ? `\n…and ${state.held.length - 10} more` : ""}` : "";
       const agents = (await import("./agentWaiting").then((m) => m.agentDayView()).catch(() => null))?.lines ?? [];

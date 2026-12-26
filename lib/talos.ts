@@ -338,6 +338,21 @@ export async function findCard(id: string): Promise<TalosCard | null> {
   return c ? asItIs(c) : null;
 }
 
+/**
+ * Rule 217: the owner did by hand what a waiting card asks for (Update all, pressed on the page): the card is overtaken
+ * and closes, instead of asking for it again. Only cards for this machine that name the same endpoint and action.
+ */
+export async function overtakeCards(p: string, action: string, why: string): Promise<number> {
+  const me = os.hostname();
+  const match = (c: TalosCard) => c.status === "waiting" && c.host === me && c.path === p && (c.body as { action?: unknown } | undefined)?.action === action;
+  if (!(await readCards()).some(match)) return 0;
+  return mutateCards((cards) => {
+    const hit = cards.filter(match);
+    for (const c of hit) Object.assign(c, { status: "cancelled", error: why.slice(0, 300), decidedAt: Date.now() });
+    return hit.length;
+  });
+}
+
 export async function recentCards(n = 30): Promise<TalosCard[]> {
   return (await readCards()).slice(-n).reverse().map((c) => ({ ...asItIs(c), result: undefined }));
 }

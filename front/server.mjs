@@ -383,8 +383,18 @@ function envOf(req) {
   const v = cookies(req).mcenv;
   return v && v !== HOME && envRegistry().has(v) ? v : HOME;
 }
+/** The network one request is for: the one the page names in x-mc-net (rule 217: Update every network asks each of
+ *  them without switching), else the one the owner picked. Null = it names one that isn't the owner's, or isn't theirs
+ *  to name: never answered by another network instead. A page of another site can't send that header. */
+function netOf(req) {
+  const named = req.headers["x-mc-net"];
+  if (named === undefined) return envOf(req);
+  if (named === HOME) return HOME;
+  return !sessionOf(req)?.person && envRegistry().has(named) ? named : null;
+}
 async function relay(req, res, url) {
-  const env = envOf(req);
+  const env = netOf(req);
+  if (!env) return json(res, 404, { error: "Not one of your networks (or none of your own machines is connected to vouch for it)." });
   // a person's request goes only to a machine that will apply their role (an older version would not)
   const asPerson = Boolean(sessionOf(req)?.person);
   const m = activeMachine(env, asPerson);

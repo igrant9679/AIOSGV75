@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "25 December 2026",
-  version: "5.37",
+  version: "5.38",
 };
 
 const SUMMARY = [
@@ -47,6 +47,20 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "CommunityForce's alerts reach you, and one press updates every network (25 Dec)",
+    intro: "Two gaps found on the evening of 25 December. Nothing in CommunityForce's notification log had reached you: no phone and no Telegram chat is set up on that network, so even \"WIN-AI3 went quiet\" went nowhere. And when you pressed Update all a few minutes before a release was out, nothing happened and nothing told you so. Built and tested, not yet released.",
+    items: [
+      { name: "Another network's alerts come to your phone", date: "25 Dec", what: "Your own network asks each network you manage every two minutes for alerts that reached nobody there, and sends them to you with that network's name in front. Tapping one opens that network. The first time it only passes on the last half hour, so there is no flood of old ones." },
+      { name: "Their data stays there", date: "25 Dec", what: "Alerts about machines come with their text. Of anything else you are told only the kind, such as \"something there waits for you\": names of sessions and clients stay on that network." },
+      { name: "You hear when a whole network goes silent", date: "25 Dec", what: "A network that lost its power or internet can't tell you itself. When none of its machines has been connected for 10 minutes, your own network says so, once, and again when it is back." },
+      { name: "A switch per network", date: "25 Dec", what: "**Networks → Its alerts come to you: on / off**. It is on unless you switch it off." },
+      { name: "Update every network", date: "25 Dec", what: "On the web front, **Fleet → Versions** has one line per network and one button that starts the update on all of them. Each network still updates its biggest machine first." },
+      { name: "Update all says what it did", date: "25 Dec", what: "After a press you read what was started, or why nothing was, for example that every machine already runs the newest version on GitHub and when that was released." },
+      { name: "A message when an update is finished or stuck", date: "25 Dec", what: "You no longer have to look: you are told how many machines run the new version and which are off, or what went wrong." },
+      { name: "A leftover update card closes by itself", date: "25 Dec", what: "When you start an update by hand while a card for the same update is waiting for your Yes, the card closes." },
+    ],
+  },
   {
     title: "Alerts about your machines you can trust (25 Dec)",
     intro: "Between 2:46 AM and noon on 25 December, Idris-2 kept losing its Wi-Fi. Cut off, it took the other machines for gone and tried 100 times to say so. None of those got out, but each was written down as told, so Legion7 then sent you about 21 messages saying it was master again.",
@@ -884,7 +898,8 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "No false \"nothing is master\" alerts from a cut-off machine: Update all", status: "to do", why: "Released 25 Dec (2d80c70) at your word. Until every machine runs it, a machine whose Wi-Fi drops can still send you \"is master again\" messages.", how: "Fleet → Versions → Update all, on both networks." },
+  { item: "CommunityForce's alerts on your phone, and Update every network: release, then Update all", status: "to do", why: "Built on 25 Dec (rules 216 and 217), not yet released. CommunityForce needs the new version too: until then its alerts still reach nobody.", how: "Say \"push the release now\". Then Fleet → Versions → Update all on both networks; from the next release on, one press on **Update every network** does both." },
+  { item: "No false \"nothing is master\" alerts from a cut-off machine: Update all", status: "done", why: "Released 25 Dec (2d80c70) at your word. All six LSI Media machines run it since 25 Dec 20:14, and four of six on CommunityForce; WIN-04 and WIN-AI4 were off and update when they are back on.", how: "Nothing more." },
   { item: "Idris-2: a network cable", status: "to do", why: "Its Wi-Fi driver let go of the network about twice an hour on the morning of 25 Dec. It wasn't load: that was down by then. The cable port is free.", how: "Plug a network cable into Idris-2. If that isn't possible: Device Manager → its Wi-Fi card → Power Management → clear \"Allow the computer to turn off this device to save power\", and look for a newer Realtek driver." },
   { item: "No alert for a report about other sessions: Update all", status: "done", why: "Released 25 Dec (1eef4d9) at your word. All six LSI Media machines run it since 25 Dec 16:27, and four of six on CommunityForce; WIN-04 and WIN-AI4 were off and update when they are back on.", how: "Nothing more." },
   { item: "Session and machine in the alert's title: Update all", status: "done", why: "Released 25 Dec (517831b) at your word. All six LSI Media machines run it since 25 Dec 15:45, and four of six on CommunityForce; WIN-04 and WIN-AI4 were off and update when they are back on.", how: "Nothing more." },
@@ -983,6 +998,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "25 Dec 2026", change: "5.38: a managed network's alerts reach you through your own network; one press updates every network, and an update says what it did and when it is finished (rules 216 and 217)." },
   { date: "25 Dec 2026", change: "5.37: a machine that is cut off no longer says that the others are gone, and an alert that reached nobody is sent again, by another machine if need be (rule 215)." },
   { date: "25 Dec 2026", change: "5.36: a reply that only reports what other sessions wait for no longer marks its own session as waiting (rule 214)." },
   { date: "25 Dec 2026", change: "5.35: an alert about a waiting session says what is needed, which session and which machine (rule 213)." },
