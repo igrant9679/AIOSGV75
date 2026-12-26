@@ -118,7 +118,9 @@ export function telegramRetire(o: { telegramSet: boolean; to: string; phones: nu
       : o.phones > 0
         ? { id: "reach", state: "done", text: `Alerts can reach your phone without Telegram: ${o.phones === 1 ? "a phone is" : `${o.phones} phones are`} signed up above.` }
         : { id: "reach", state: "todo", text: "Give alerts another way to your phone: pair the Hermes app with the Hermes that answers the Hub, or use Add your phone above." },
-    moved ? { id: "route", state: "done", text: "Alerts no longer go to Telegram." } : { id: "route", state: "todo", text: "Set Alerts go to to Phone or Hermes app. Telegram still stands in when neither can be reached." },
+    o.to === "phone" && !o.phones
+      ? { id: "route", state: "todo", text: "Alerts are set to go to your phone, but no phone is signed up, so Telegram still gets them. Open this page on the phone and press Switch on." }
+      : moved ? { id: "route", state: "done", text: "Alerts no longer go to Telegram." } : { id: "route", state: "todo", text: "Set Alerts go to to Phone or Hermes app. Telegram still stands in when neither can be reached." },
     on.length
       ? { id: "hermes", state: "todo", text: `Hermes itself answers on Telegram on ${on.join(", ")}: switch Answers on Telegram off there.`, href: "/settings#models-settings", link: "Models & settings" }
       : unsaid.length

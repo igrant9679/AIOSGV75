@@ -70,6 +70,8 @@ assert.deepEqual(r.telegramRetire({ telegramSet: false, to: "both", phones: 0, b
 assert.deepEqual(st({}), { reach: "todo", route: "todo", hermes: "todo", talos: "check", token: "todo" });
 assert.deepEqual(st({ to: "hermes", hermes: "Legion7", bots: [bots[0]] }), { reach: "done", route: "done", hermes: "done", talos: "check", token: "todo" });
 assert.equal(st({ to: "telegram", phones: 1 }).route, "todo");
+assert.equal(st({ to: "phone", phones: 1 }).route, "done");
+assert.equal(st({ to: "phone", phones: 0, hermes: "Legion7" }).route, "todo", "Phone without a phone: Telegram still stands in (25 Dec)");
 assert.equal(st({ phones: 1, bots: [bots[2]] }).hermes, "check", "not said is not off");
 assert.match(r.telegramRetire({ telegramSet: true, to: "both", phones: 0, bots }).find((s) => s.id === "hermes").text, /on WINAI5:/);
 ok("what is left before Telegram can go");
