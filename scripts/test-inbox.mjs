@@ -1,7 +1,7 @@
 // node --experimental-strip-types scripts/test-inbox.mjs : the Inbox's brief and notifications (lib/inboxRules.ts, lib/pushCrypto.ts)
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-const { briefFrom, waitingNote, briefNote, freshWaiting, inWindow, audienceOf, mayTell, ALERT_TITLE_MAX } = await import("../lib/inboxRules.ts");
+const { briefFrom, foldFinished, isLook, waitingNote, briefNote, freshWaiting, inWindow, audienceOf, mayTell, ALERT_TITLE_MAX } = await import("../lib/inboxRules.ts");
 const { ASK_LABEL } = await import("../lib/needsYouRules.ts");
 const { chatName, datedName } = await import("../lib/chatNameRules.ts");
 const { newVapidKeys, vapidHeader, encryptPush, pushEndpointOk } = await import("../lib/pushCrypto.ts");
@@ -242,6 +242,43 @@ assert.notDeepEqual(encryptPush(text, ua.getPublicKey().toString("base64url"), a
   assert.equal(mayTell("member", ["member"], true), true, "Telegram-only stops the owner's devices, not a member's");
   assert.equal(mayTell("owner", OWNER_ONLY, true), false);
   assert.equal(mayTell("viewer", ["member", "viewer"], false), true);
+}
+
+// rule 224: what finished, as a person would list it
+{
+  const at = (m) => now - m * 60_000;
+  const upd = (machine, m, to = "32a8a82") => ({ id: `job:u${machine}${to}`, kind: "job", kindLabel: "Update", title: "Update Daedalus", detail: `Updated 86c00b3 → ${to} and restarted.`, state: "done", machine, at: at(m) });
+  const job = (id, title, m, extra = {}) => ({ id: `job:${id}`, kind: "job", kindLabel: "New session", title, state: "done", machine: "Legion7", at: at(m), ...extra });
+  const list = [
+    upd("Legion7", 5),
+    upd("WINAI5", 6),
+    upd("Raider18", 7),
+    upd("Legion7", 60, "86c00b3"),
+    job("a", "When this PC's network dropped (read only): A read-only look for the owner on this machine.", 8),
+    job("b", "Checking the Hub after an update: Which machine is the backup?", 9),
+    job("c", "Naming Hermes chats: a test: A test for the owner on this machine", 10),
+    job("d", "A read-only look for the owner on this machine. Change nothing.", 11, { kindLabel: "Reply" }),
+    job("e", "Publisher app session", 12, { kindLabel: "Reply", machine: "WINAI5" }),
+    job("f", "Publisher app session", 30, { kindLabel: "Reply", machine: "WINAI5" }),
+    job("g", "Write the read-only mode of the editor", 31),
+  ];
+  const f = foldFinished(list);
+  assert.equal(f.looks, 4);
+  assert.deepEqual(f.items.map((i) => i.title), ["Daedalus updated to 32a8a82 on 3 machines", "Publisher app session (2 times)", "Write the read-only mode of the editor", "Daedalus updated to 86c00b3"]);
+  assert.equal(f.items[0].machine, undefined);
+  assert.equal(f.items[0].detail, "Legion7, WINAI5, Raider18");
+  assert.equal(f.items[1].machine, "WINAI5");
+  assert.equal(f.items[3].machine, "Legion7", "one machine keeps its name");
+  assert.equal(list[0].title, "Update Daedalus", "the Board's own items stay as they are");
+  assert.equal(isLook({ kind: "session", title: "Notes (read only)" }), false, "a session on the Board is never a look");
+  assert.equal(isLook({ kind: "job", title: "Look at the logs", asked: "A read-only look for the owner on this machine: …" }), true);
+  const b = briefFrom({ items: list, machines: [], yours: 0 }, now);
+  assert.equal(b.finishedCount, 2);
+  assert.equal(b.upkeep, 8, "4 updates and 4 looks");
+  assert.match(b.line, /2 finished/);
+  // a look that fails is listed like anything else
+  assert.equal(briefFrom({ items: [{ ...list[4], state: "failed" }], machines: [], yours: 0 }, now).failedCount, 1);
+  assert.deepEqual(foldFinished([]), { items: [], looks: 0 });
 }
 
 console.log("inbox: all tests pass");

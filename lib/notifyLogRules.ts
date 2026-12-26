@@ -20,6 +20,8 @@ export interface NotifyEntry {
   ok: boolean;
   /** "to 2 of 2 devices (iPhone, Windows)", "Bot API 400: chat not found", "nobody has notifications on" */
   detail: string;
+  /** rule 225, on a managed network: handed to the owner's own network ("home"), or one that network sends itself ("own"); not a failure */
+  passed?: "home" | "own";
   /** the machine that sent it (filled in when the machines' records are put together) */
   host?: string;
   label?: string;
@@ -98,6 +100,48 @@ export function mergeNotify(self: { host: string; label: string; entries: Notify
   };
 }
 
+const OWN_LINE_RE = /this machine's own connection/;
+/**
+ * Rule 225: failures that say nothing about Telegram or the phone. A machine that had lost its own connection (its
+ * phone send in the same minutes couldn't reach the push service at all) couldn't have sent anything anywhere: on
+ * 25 Dec 2026 Idris-2, off the Wi-Fi, accounted for 51 "Telegram messages that didn't get through".
+ */
+export function cutOffFailures(entries: NotifyEntry[]): Set<NotifyEntry> {
+  const lost = entries.filter((e) => e.channel === "phone" && !e.ok && OWN_LINE_RE.test(e.detail));
+  return new Set(entries.filter((e) => !e.ok && (OWN_LINE_RE.test(e.detail) || lost.some((l) => (l.host ?? "") === (e.host ?? "") && Math.abs(l.at - e.at) < 5 * 60_000))));
+}
+
+const NOTHING_HERE_RE = /^(?:nobody has phone notifications|no chat ID set|handed to your own network)/;
+/**
+ * Rule 225: on a network whose alerts the owner's own one passes on (rule 216), an alert left three records, all
+ * "failed": no phone here, no Telegram here, handed over. It is one alert, and it did reach the owner. `passedOn`
+ * says which are handed over (netAlertRules `alertsOf`); the rest (the morning summary, a test) the owner's own
+ * network has in its own words. The records themselves stay as they are: handing over is read from them.
+ */
+export function foldPassedOn(entries: NotifyEntry[], passedOn: (e: NotifyEntry) => boolean): NotifyEntry[] {
+  const words = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().slice(0, 60);
+  const out: (NotifyEntry & { group?: boolean })[] = [];
+  for (const e of [...entries].sort((a, b) => b.at - a.at)) {
+    if (e.ok || !NOTHING_HERE_RE.test(e.detail)) {
+      out.push(e);
+      continue;
+    }
+    const goes = passedOn(e);
+    const twin = out.find((x) => x.group && x.host === e.host && x.at - e.at < 3 * 60_000 && ((x.channel !== e.channel && x.at - e.at < 5000) || words(x.what).startsWith(words(e.what).slice(0, 24)) || words(e.what).startsWith(words(x.what).slice(0, 24))));
+    if (twin) {
+      if (goes && twin.passed !== "home") Object.assign(twin, { passed: "home", detail: PASSED });
+      continue;
+    }
+    out.push({ ...e, passed: goes ? "home" : "own", detail: goes ? PASSED : "nothing is set up here for it, and your own network sends its own", group: true });
+  }
+  return out.map((e) => {
+    const { group, ...rest } = e;
+    void group;
+    return rest;
+  });
+}
+const PASSED = "passed on to you through your own network";
+
 /** "7d" / "24h" / "3" (days) → milliseconds; 1 day to 30 days, 7 by default. */
 export function cleanSpan(x: string | null | undefined): number {
   const m = /^(\d{1,3})\s*([dh]?)$/i.exec((x ?? "").trim());
@@ -129,7 +173,7 @@ export interface NotifyHealth {
  * notifications and the last day of the notifications log (every machine's). Never "fail": a fail is what makes
  * Health send a Telegram message, and this check is often about Telegram itself.
  */
-export function notifyHealth(devices: { label: string }[], entries: NotifyEntry[], telegramSetUp: boolean, hermesApp?: string | null): NotifyHealth {
+export function notifyHealth(devices: { label: string; touch?: boolean; at?: number }[], entries: NotifyEntry[], telegramSetUp: boolean, hermesApp?: string | null): NotifyHealth {
   const phones = devices.filter((d) => PHONE_RE.test(d.label));
   const tg = entries.filter((e) => e.channel === "telegram").sort((a, b) => b.at - a.at);
   const ph = entries.filter((e) => e.channel === "phone" && e.tag !== "test").sort((a, b) => b.at - a.at);
@@ -141,23 +185,35 @@ export function notifyHealth(devices: { label: string }[], entries: NotifyEntry[
     if (l === "warn" || level === "ok") level = l;
   };
 
-  if (tg[0] && !tg[0].ok) {
+  // rule 225: what a machine without a connection couldn't send says nothing about Telegram or the phone
+  const cut = cutOffFailures(entries);
+  const lastTg = tg.find((e) => !cut.has(e));
+  const lostTg = tg.filter((e) => !e.ok && !cut.has(e));
+  const cutTg = tg.filter((e) => cut.has(e));
+  const from = (es: NotifyEntry[]) => {
+    const n = new Map<string, number>();
+    for (const e of es) n.set(who(e), (n.get(who(e)) ?? 0) + 1);
+    return n.size === 1 ? `all from ${[...n.keys()][0]}` : [...n].sort((a, b) => b[1] - a[1]).map(([w, k]) => `${k} from ${w}`).join(", ");
+  };
+  const cutSay = cutTg.length ? ` ${cutTg.length} more ${cutTg.length === 1 ? "was" : "were"} tried by ${[...new Set(cutTg.map(who))].join(" and ")} while cut off from the internet, so nothing could be sent from there.` : "";
+  if (lastTg && !lastTg.ok) {
     raise("warn");
-    problems.push(`The last Telegram message (from ${who(tg[0])}) didn't get through: ${tg[0].detail}.`);
+    problems.push(`The last Telegram message (from ${who(lastTg)}) didn't get through: ${lastTg.detail}.`);
     fix = "Check the bot token and chat ID in Settings → This network → Telegram on the machine that sent it.";
-  } else if (tg.some((e) => !e.ok)) {
+  } else if (lostTg.length) {
     raise("info");
-    problems.push(`${tg.filter((e) => !e.ok).length} of ${tg.length} Telegram messages in the last day didn't get through (the latest did).`);
+    problems.push(`${lostTg.length} of ${tg.length - cutTg.length} Telegram messages in the last day didn't get through, ${from(lostTg)} (the latest did).`);
   }
   if (!telegramSetUp) {
     raise("info");
     problems.push("This network has no Telegram chat set, so alerts go to phones only.");
   }
   // reaching nobody because nobody signed up is said below; this is devices that were there and refused it
-  if (ph[0] && !ph[0].ok && !/^nobody|no longer gets/.test(ph[0].detail)) {
+  const lastPh = ph.find((e) => !cut.has(e));
+  if (lastPh && !lastPh.ok && !/^nobody|no longer gets/.test(lastPh.detail)) {
     raise("warn");
-    problems.push(`The last phone notification (from ${who(ph[0])}) reached no device: ${ph[0].detail}.`);
-    fix ??= hermesApp && /Hermes app/.test(ph[0].detail) ? "Inbox → Send a test to the Hermes app. If it fails again, open the app and reconnect it to that Hermes; until then alerts take the other way." : "Open Daedalus on the phone, Inbox → Notifications on this device: switch off and on again, then Send a test.";
+    problems.push(`The last phone notification (from ${who(lastPh)}) reached no device: ${lastPh.detail}.`);
+    fix ??= hermesApp && /Hermes app/.test(lastPh.detail) ? "Inbox → Send a test to the Hermes app. If it fails again, open the app and reconnect it to that Hermes; until then alerts take the other way." : "Open Daedalus on the phone, Inbox → Notifications on this device: switch off and on again, then Send a test.";
   }
   if (hermesApp) {
     /* rule 206: the Hermes app is the phone; a browser signed up as well is only the way round */
@@ -165,12 +221,18 @@ export function notifyHealth(devices: { label: string }[], entries: NotifyEntry[
     raise("info");
     problems.push("No device gets phone notifications.");
     fix ??= "On your phone: Inbox → Notifications on this device → Switch on (on an iPhone, add Daedalus to the home screen first).";
+  } else if (!phones.length && devices.some((d) => d.touch === undefined && /^Mac\b/.test(d.label))) {
+    // rule 223: an iPad says it is a Mac; only the device, or the owner, can say which
+    const d = devices.find((x) => x.touch === undefined && /^Mac\b/.test(x.label))!;
+    raise("info");
+    problems.push(`${d.label} gets phone notifications and may be your iPad or iPhone: they say they are Macs. Until you say which, Telegram gets your alerts too.`);
+    fix ??= "Inbox → Devices that get notifications: press Test beside it, see what rings, then press Yes, my iPad or iPhone. Opening Daedalus on it settles it too.";
   } else if (!phones.length) {
     raise("info");
     problems.push(`Only ${[...new Set(devices.map((d) => d.label))].join(", ")} get${devices.length === 1 ? "s" : ""} phone notifications: no phone is signed up.`);
     fix ??= "On your phone: Inbox → Notifications on this device → Switch on (on an iPhone, add Daedalus to the home screen first).";
   }
-  const sent = `In the last day: ${ph.filter((e) => e.ok).length} phone notification${ph.filter((e) => e.ok).length === 1 ? "" : "s"} and ${tg.filter((e) => e.ok).length} Telegram message${tg.filter((e) => e.ok).length === 1 ? "" : "s"} got through.`;
+  const sent = `In the last day: ${ph.filter((e) => e.ok).length} phone notification${ph.filter((e) => e.ok).length === 1 ? "" : "s"} and ${tg.filter((e) => e.ok).length} Telegram message${tg.filter((e) => e.ok).length === 1 ? "" : "s"} got through.${cutSay}`;
   if (level === "ok") {
     const on = phones.map((d) => d.label);
     if (hermesApp) return { level, detail: `${sent} The Hermes app is reached through ${hermesApp}.` };

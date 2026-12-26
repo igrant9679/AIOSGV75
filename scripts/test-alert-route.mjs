@@ -120,4 +120,19 @@ assert.match(r.VIA_HOME, /through your own network.*nothing to switch on here.*a
 assert.doesNotMatch(r.alertsToSay("phone", 0, null, false), /your own network/);
 ok("a managed network doesn't ask for a phone of its own");
 
+// rule 223: a "Mac" from before the page could tell may be an iPad; the device or the owner says which
+assert.equal(r.maybePhone({ label: "Mac (Safari)" }), true);
+assert.equal(r.maybePhone({ label: "Mac (Safari)", touch: false }), false, "its own page said: no touch screen");
+assert.equal(r.maybePhone({ label: "Windows (Edge)" }), false);
+assert.equal(r.maybePhone({ label: "iPad (Safari)", touch: true }), false);
+assert.equal(r.maybePhone({}), false);
+assert.equal(r.saidLabel("Mac (Safari)", "phone"), "iPad or iPhone (Safari)");
+assert.equal(r.isPhoneLabel(r.saidLabel("Mac (Safari)", "phone")), true, "and counts as the owner's phone");
+assert.equal(r.saidLabel("Mac (Safari)", "computer"), "Mac (Safari)");
+assert.deepEqual(r.deviceTestNote({ label: "Mac (Safari)", at: new Date(2026, 11, 8, 23, 51).getTime() }), { title: "This is the one", body: "Daedalus lists this device as Mac (Safari), signed up Dec 8." });
+assert.match(r.alertsToSay("phone", 0, null, false, "Mac (Safari)"), /Mac \(Safari\) gets them.*Telegram as well until you say which/);
+assert.doesNotMatch(r.alertsToSay("phone", 1, null, false, "Mac (Safari)"), /until you say/, "a phone is signed up: nothing to settle");
+assert.match(r.alertsToSay("phone", 0, null, false, null), /no phone or tablet of yours is signed up/);
+ok("a Mac that may be an iPad is asked about, not counted as a computer for good");
+
 console.log("all alert-route tests passed");

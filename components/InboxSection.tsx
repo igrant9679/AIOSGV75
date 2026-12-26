@@ -10,7 +10,8 @@ import { NotifySent } from "./hub/NotifySent";
 import { qrPath } from "@/lib/qr";
 import MicButton from "./MicButton";
 import { appendSpoken } from "@/lib/voiceRules";
-import { deviceBypassed, deviceName, deviceState, isPhoneLabel, type AlertsTo } from "@/lib/alertRouteRules";
+import { deviceBypassed, deviceState, isPhoneLabel, type AlertsTo } from "@/lib/alertRouteRules";
+import { deviceLabel, deviceTouch } from "./deviceSelf";
 import type { RetireStep } from "@/lib/hermesPushRules";
 
 /**
@@ -26,7 +27,7 @@ interface View {
   finished: BoardItem[];
   running: number;
   brief: Brief;
-  push: { publicKey: string | null; devices: { id: string; label: string; person?: string; at: number }[] };
+  push: { publicKey: string | null; devices: { id: string; label: string; person?: string; at: number; /** says it is a Mac, may be an iPad or iPhone (rule 223) */ unsure?: boolean }[] };
   /** rule 197, the owner's only */
   alerts?: { to: AlertsTo; phones: number; hermes?: string | null; viaHome?: boolean; say: string; retire?: RetireStep[] };
   notes: string[];
@@ -36,7 +37,7 @@ interface View {
 const post = async (path: string, body: object, method = "POST") => {
   try {
     const r = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    return (await r.json()) as { ok?: boolean; error?: string; warning?: string; message?: string; publicKey?: string; said?: string; known?: boolean };
+    return (await r.json()) as { ok?: boolean; error?: string; warning?: string; message?: string; publicKey?: string; said?: string; known?: boolean; id?: string; label?: string };
   } catch (e) {
     return { error: (e as Error).message };
   }
@@ -158,8 +159,6 @@ function Waiting({ item, canAct, onDone }: { item: BoardItem; canAct: boolean; o
 // ─── notifications on this device ───
 const keyBytes = (b64u: string) => Uint8Array.from(atob(b64u.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 const b64u = (buf: ArrayBuffer | null) => (buf ? btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") : "");
-const deviceLabel = () => deviceName(navigator.userAgent, navigator.maxTouchPoints ?? 0, Math.min(window.screen?.width ?? 0, window.screen?.height ?? 0));
-
 /** A device that is a phone or tablet, by the label it signed up with (deviceLabel). */
 const isPhone = isPhoneLabel;
 
@@ -302,8 +301,11 @@ function RetireTelegram({ steps }: { steps: RetireStep[] }) {
 function Notifications({ view, reload }: { view: View; reload: () => void }) {
   const [state, setState] = useState<"checking" | "unsupported" | "ios-install" | "off" | "on" | "lost" | "elsewhere" | "blocked">("checking");
   const [endpoint, setEndpoint] = useState<string | null>(null);
+  /** this device's own line in the list */
+  const [mineId, setMineId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
+  const [listMsg, setListMsg] = useState<{ text: string; bad?: boolean } | null>(null);
 
   const networkKey = view.push.publicKey;
   const check = useCallback(async () => {
@@ -315,7 +317,8 @@ function Notifications({ view, reload }: { view: View; reload: () => void }) {
     setEndpoint(sub?.endpoint ?? null);
     const mine = Boolean(sub) && Notification.permission === "granted";
     // the browser's word isn't enough: Daedalus may have dropped this device, or it may follow another network
-    const r = sub && mine ? await post("/api/inbox", { action: "known", endpoint: sub.endpoint, label: deviceLabel() }) : null;
+    const r = sub && mine ? await post("/api/inbox", { action: "known", endpoint: sub.endpoint, label: deviceLabel(), touch: deviceTouch() }) : null;
+    setMineId(r?.known ? (r.id ?? null) : null);
     setState(deviceState({ mine, known: typeof r?.known === "boolean" ? r.known : null, sameNetwork: !sub || b64u(sub.options.applicationServerKey) === networkKey }));
   }, [networkKey]);
   useEffect(() => {
@@ -342,11 +345,13 @@ function Notifications({ view, reload }: { view: View; reload: () => void }) {
         sub = null;
       }
       sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(k.publicKey) });
-      const r = await post("/api/inbox", { action: "subscribe", subscription: sub.toJSON(), label: deviceLabel() });
+      const r = await post("/api/inbox", { action: "subscribe", subscription: sub.toJSON(), label: deviceLabel(), touch: deviceTouch() });
       if (r.error) throw new Error(r.error);
+      setMineId(r.id ?? null);
       setEndpoint(sub.endpoint);
       setState("on");
-      setMsg({ text: view.me.role === "viewer" ? "On. This device gets the morning brief." : "On. This device is told when something starts waiting on you, and gets the morning brief." });
+      const computer = !isPhone(deviceLabel()) && !view.push.devices.some((d) => isPhone(d.label));
+      setMsg({ text: computer && view.me.role === "owner" ? "On for this computer, while its browser runs. Your phone and iPad are signed up on their own: open Daedalus on them, Inbox, Switch on." : view.me.role === "viewer" ? "On. This device gets the morning brief." : "On. This device is told when something starts waiting on you, and gets the morning brief." });
       reload();
     } catch (e) {
       setMsg({ text: (e as Error).message, bad: true });
@@ -391,6 +396,14 @@ function Notifications({ view, reload }: { view: View; reload: () => void }) {
     setBusy(false);
     reload();
   };
+  const onList = async (body: object, said?: string) => {
+    setBusy(true);
+    setListMsg(null);
+    const r = await post("/api/inbox", body);
+    setListMsg(r.error ? { text: r.error, bad: true } : { text: said ?? r.said ?? "Done." });
+    setBusy(false);
+    reload();
+  };
   return (
     <Card>
       <p className="text-[13px] font-medium text-ink">Notifications on this device</p>
@@ -418,7 +431,7 @@ function Notifications({ view, reload }: { view: View; reload: () => void }) {
             {busy ? "Switching on…" : state === "elsewhere" ? "Move it to this network" : "Switch on"}
           </Btn>
         )}
-        {bypassed && (
+        {bypassed && (isPhone(deviceLabel()) || (view.alerts?.phones ?? 0) > 0) && (
           <Btn kind="primary" small disabled={busy} onClick={() => void sendHere()}>
             Send my alerts here
           </Btn>
@@ -440,18 +453,40 @@ function Notifications({ view, reload }: { view: View; reload: () => void }) {
         <div className="mt-3 border-t border-line pt-2">
           <p className="text-[11px] text-ink-faint">{owner ? "Devices that get notifications" : "Your devices"}</p>
           {view.push.devices.map((d) => (
-            <div key={d.id} className="mt-1 flex items-center gap-2 text-[12px] text-ink-dim">
-              <span className="min-w-0 flex-1 truncate">
-                {d.label}
-                {d.person ? ` · ${d.person}` : ""} · since {ago(d.at)} ago
-              </span>
-              {owner && (
-                <button type="button" className="cursor-pointer text-[11px] text-ink-faint underline" onClick={() => void post("/api/inbox", { action: "unsubscribe", id: d.id }).then(reload)}>
-                  remove
-                </button>
+            <div key={d.id} className="mt-1 text-[12px] text-ink-dim">
+              <div className="flex items-center gap-3">
+                <span className="min-w-0 flex-1 truncate">
+                  {d.label}
+                  {d.id === mineId ? " (this device)" : ""}
+                  {d.person ? ` · ${d.person}` : ""} · since {ago(d.at)} ago
+                </span>
+                {owner && (
+                  <button type="button" disabled={busy} className="min-h-[32px] cursor-pointer text-[12px] text-ink underline disabled:opacity-40" onClick={() => void onList({ action: "test-device", id: d.id })}>
+                    Test
+                  </button>
+                )}
+                {owner && (
+                  <button type="button" disabled={busy} className="min-h-[32px] cursor-pointer text-[12px] text-ink-faint underline disabled:opacity-40" onClick={() => void onList({ action: "unsubscribe", id: d.id }, `${d.label} was taken off the list.`)}>
+                    Remove
+                  </button>
+                )}
+              </div>
+              {owner && d.unsure && !d.person && (
+                <div className="mb-2 mt-1 rounded-xl border border-line p-3">
+                  <p className="leading-relaxed">Is this your iPad or iPhone? They say they are Macs, so Daedalus can&apos;t tell. Press Test and see what rings. Opening Daedalus on it settles it too.</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <Btn small kind="primary" disabled={busy} onClick={() => void onList({ action: "device-kind", id: d.id, kind: "phone" }, "It counts as your phone now.")}>
+                      Yes, my iPad or iPhone
+                    </Btn>
+                    <Btn small disabled={busy} onClick={() => void onList({ action: "device-kind", id: d.id, kind: "computer" }, "It stays a computer.")}>
+                      No, it is a Mac
+                    </Btn>
+                  </div>
+                </div>
               )}
             </div>
           ))}
+          {listMsg && <p className="mt-2 text-[12px]" style={{ color: listMsg.bad ? ACCENTS.rose.base : ACCENTS.lime.base }}>{listMsg.text}</p>}
         </div>
       )}
       {owner && view.alerts && !viaHome && <AlertsToChoice alerts={view.alerts} reload={reload} />}
@@ -568,7 +603,7 @@ export default function InboxSection() {
               )}
               <p className="text-[11px] text-ink-faint">
                 Machines: {b.machinesUp} of {b.machines} on{b.machinesDown.length ? ` (off: ${b.machinesDown.join(", ")})` : ""}
-                {b.upkeep ? ` · ${b.upkeep} update${b.upkeep === 1 ? "" : "s"} and checks went through` : ""}
+                {b.upkeep ? ` · ${b.upkeep} update${b.upkeep === 1 ? "" : "s"} and quick checks went through` : ""}
                 {b.yours ? ` · ${b.yours} of your own to-dos in Work` : ""}
               </p>
             </div>

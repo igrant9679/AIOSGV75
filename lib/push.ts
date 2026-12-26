@@ -26,6 +26,8 @@ interface Sub {
   at: number;
   /** what the browser called itself, shortened: "iPhone", "Android", "Windows" */
   label?: string;
+  /** rule 223: has it a touch screen, as its own page said (or the owner)? Unset = signed up before it was asked */
+  touch?: boolean;
   /** who asked, when not the owner: their name, and (devices signed up since 2026-12-21) their id */
   person?: string;
   pid?: string;
@@ -85,7 +87,7 @@ export async function pushPublicKey(): Promise<string> {
 }
 
 const MAX_SUBS = 40;
-export async function subscribePush(sub: unknown, label?: string, person?: { id: string; name: string }): Promise<{ id: string; count: number }> {
+export async function subscribePush(sub: unknown, label?: string, person?: { id: string; name: string }, touch?: unknown): Promise<{ id: string; count: number }> {
   const b = sub as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } };
   if (!pushEndpointOk(b?.endpoint)) throw new Error("That isn't a notification address from a browser this app knows (Chrome, Safari, Firefox, Edge).");
   const p256dh = typeof b.keys?.p256dh === "string" ? b.keys.p256dh : "";
@@ -95,7 +97,7 @@ export async function subscribePush(sub: unknown, label?: string, person?: { id:
   return mutate((s) => {
     s.keys ??= newVapidKeys();
     s.subs = s.subs.filter((x) => x.endpoint !== endpoint);
-    s.subs.push({ endpoint, p256dh, auth, at: Date.now(), label: label?.replace(/[^\w .,()-]/g, "").slice(0, 40) || undefined, person: person?.name.slice(0, 60) || undefined, pid: person?.id.slice(0, 40) || undefined });
+    s.subs.push({ endpoint, p256dh, auth, at: Date.now(), label: label?.replace(/[^\w .,()-]/g, "").slice(0, 40) || undefined, ...(typeof touch === "boolean" ? { touch } : {}), person: person?.name.slice(0, 60) || undefined, pid: person?.id.slice(0, 40) || undefined });
     s.subs = s.subs.slice(-MAX_SUBS);
     return { id: idOf(endpoint), count: s.subs.length };
   });
@@ -105,17 +107,38 @@ export async function subscribePush(sub: unknown, label?: string, person?: { id:
  * Is this browser's address on the list (rule 219)? Asked by the page before it says "On". A device filed under
  * another name gets the right one, if it is the same person's; one the owner removed is never put back by looking.
  */
-export async function knownPush(endpoint: unknown, label: unknown, pid?: string): Promise<{ known: boolean }> {
+export async function knownPush(endpoint: unknown, label: unknown, pid?: string, touch?: unknown): Promise<{ known: boolean; id?: string }> {
   if (typeof endpoint !== "string" || !endpoint) return { known: false };
   const have = (await readStore()).subs.find((x) => x.endpoint === endpoint);
   if (!have) return { known: false };
   const name = typeof label === "string" ? label.replace(/[^\w .,()-]/g, "").slice(0, 40) : "";
-  if (name && name !== have.label && (have.pid ?? "") === (pid ?? ""))
+  const says = typeof touch === "boolean" ? touch : have.touch;
+  if (name && (name !== have.label || says !== have.touch) && (have.pid ?? "") === (pid ?? ""))
     await mutate((s) => {
       const x = s.subs.find((y) => y.endpoint === endpoint);
-      if (x) x.label = name;
+      if (x) Object.assign(x, { label: name, touch: says });
     }).catch(() => {});
-  return { known: true };
+  return { known: true, id: idOf(endpoint) };
+}
+
+/** Rule 223: the owner says what a device on the list is, when its own page can't have said it yet. */
+export async function sayDevice(id: string, kind: "phone" | "computer"): Promise<{ label: string }> {
+  const { saidLabel } = await import("./alertRouteRules");
+  return mutate((s) => {
+    const x = s.subs.find((y) => idOf(y.endpoint) === id);
+    if (!x) throw new Error("That device is no longer on the list.");
+    x.label = saidLabel(x.label, kind);
+    x.touch = kind === "phone";
+    return { label: x.label };
+  });
+}
+
+/** Rule 223: ring one device from the list, saying which entry it is. */
+export async function testDevice(id: string): Promise<{ sent: number; failed: number; gone: number; label: string }> {
+  const x = (await readStore()).subs.find((y) => idOf(y.endpoint) === id);
+  if (!x) throw new Error("That device is no longer on the list.");
+  const { deviceTestNote } = await import("./alertRouteRules");
+  return { ...(await sendPush({ ...deviceTestNote(x), tag: "test", url: "/inbox" }, id)), label: x.label || "that browser" };
 }
 
 /** By the address itself (the browser unsubscribing) or its short id (the owner removing a device). */
@@ -128,10 +151,10 @@ export async function unsubscribePush(which: string): Promise<number> {
 }
 
 /** The owner's own devices: the ones alerts reach (Health asks whether any is a phone). */
-export async function ownerDevices(): Promise<{ label: string }[]> {
+export async function ownerDevices(): Promise<{ label: string; touch?: boolean; at: number }[]> {
   const s = await readStore();
   const people = readPeople();
-  return s.subs.filter((x) => audienceOf(x, people) === "owner").map((x) => ({ label: x.label || "A browser" }));
+  return s.subs.filter((x) => audienceOf(x, people) === "owner").map((x) => ({ label: x.label || "A browser", touch: x.touch, at: x.at }));
 }
 
 /**
@@ -145,9 +168,10 @@ export async function ownerPhones(): Promise<number> {
   return (await ownerDevices()).filter((d) => isPhoneLabel(d.label)).length;
 }
 
-export async function pushView(): Promise<{ publicKey: string | null; devices: { id: string; label: string; person?: string; at: number }[] }> {
+export async function pushView(): Promise<{ publicKey: string | null; devices: { id: string; label: string; person?: string; at: number; unsure?: boolean }[] }> {
   const s = await readStore();
-  return { publicKey: s.keys?.publicKey ?? null, devices: s.subs.map((x) => ({ id: idOf(x.endpoint), label: x.label || "A browser", person: x.person, at: x.at })) };
+  const { maybePhone } = await import("./alertRouteRules");
+  return { publicKey: s.keys?.publicKey ?? null, devices: s.subs.map((x) => ({ id: idOf(x.endpoint), label: x.label || "A browser", person: x.person, at: x.at, ...(maybePhone(x) ? { unsure: true } : {}) })) };
 }
 
 async function subject(): Promise<string> {

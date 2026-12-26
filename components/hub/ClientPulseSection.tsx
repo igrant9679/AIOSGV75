@@ -107,7 +107,8 @@ export default function ClientPulseSection() {
               </select>
             </label>
           </div>
-          <p className="font-semibold text-ink">Clients (none ticked = all)</p>
+          <p className="font-semibold text-ink">Clients</p>
+          <p className="text-[12px] text-ink-faint">{s.clients.length ? "Only the ticked ones get a draft." : `None ticked: ${(v?.clients ?? []).join(" and ")} ${(v?.clients ?? []).length === 1 ? "gets" : "get"} a draft here. A client that has a network of its own gets its draft there.`}</p>
           {(v?.known ?? []).map((c) => (
             <div key={c} className="flex flex-wrap items-center gap-3">
               <label className="flex w-48 items-center gap-2">

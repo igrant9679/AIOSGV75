@@ -1,8 +1,9 @@
 import { modelFor } from "./aiModels";
+import { isAuthExpired } from "./signInRules";
 import crypto from "crypto";
 import fsp from "fs/promises";
 import path from "path";
-import { cleanPulseSettings, parsePulse, PULSE_DEFAULTS, pulseDue, pulsePrompt, quietWeek, weekKey, type PulseFacts, type PulseSettings } from "./clientPulseRules";
+import { cleanPulseSettings, draftError, ownClients, parsePulse, pulseNote, PULSE_DEFAULTS, pulseDue, pulsePrompt, quietWeek, weekKey, type PulseFacts, type PulseSettings } from "./clientPulseRules";
 
 /**
  * Rule 146: client pulse. Once a week (the owner's day and hour, Friday 16:00 by default), on the agents' home (the
@@ -70,7 +71,20 @@ async function knownClients(): Promise<string[]> {
   const { areaNames } = await import("./levelup");
   return areaNames().filter((n) => n !== "Personal");
 }
-const chosen = async (s: PulseSettings) => (s.clients.length ? s.clients : await knownClients());
+/** Rule 226: the ticked clients, else the ones whose work this network has. */
+async function chosen(s: PulseSettings): Promise<string[]> {
+  const known = await knownClients();
+  if (s.clients.length) return s.clients.filter((c) => known.includes(c));
+  const [{ effectiveNetSettings }, { homeAskedAt }, { readEnvConfig }] = await Promise.all([import("./netSettings"), import("./netAlerts"), import("./environments")]);
+  const managed = (await homeAskedAt().catch(() => null)) !== null;
+  let others: string[] = [];
+  try {
+    others = readEnvConfig().envs.map((e) => e.name);
+  } catch {
+    /* no managed networks */
+  }
+  return ownClients(known, { networkName: effectiveNetSettings().networkName, managed, otherNetworks: others });
+}
 
 export async function factsFor(client: string, now = Date.now()): Promise<PulseFacts> {
   const since = now - DAYS * 86_400_000;
@@ -129,7 +143,7 @@ async function draftFor(client: string): Promise<PulseDraft> {
   const { claudeNoTools, extractJson } = await import("./githubReport");
   const r = await claudeNoTools(pulsePrompt(f), modelFor("clients"));
   const d = parsePulse(extractJson(r.text));
-  return d ? { ...base, ...d } : { ...base, error: r.error || "The draft didn't come back in the expected form." };
+  return d ? { ...base, ...d } : { ...base, error: draftError(r.error, isAuthExpired) };
 }
 
 let busy = false;
@@ -166,11 +180,10 @@ export async function clientPulseTick(): Promise<void> {
       x.asked = x.asked.filter((a) => a !== "all");
       if (weekly) x.lastWeek = weekKey(Date.now());
     });
-    const ready = made.filter((d) => d.text);
-    if (ready.length) {
-      const body = `${ready.map((d) => d.client).join(", ")}${made.length > ready.length ? ` (${made.length - ready.length} quiet or failed)` : ""}. Look them over before sending.`;
-      await import("./push").then((m) => m.sendPush({ title: ready.length === 1 ? "Client update ready" : `${ready.length} client updates ready`, body, tag: "client-pulse", url: "/pulse" })).catch(() => {});
-      await import("./telegram").then((m) => m.sendTelegram(`📰 Client updates ready: ${body}`, { pushed: true })).catch(() => {});
+    const note = pulseNote(made);
+    if (note) {
+      await import("./push").then((m) => m.sendPush({ ...note, tag: "client-pulse", url: "/pulse" })).catch(() => {});
+      await import("./telegram").then((m) => m.sendTelegram(`📰 ${note.title}: ${note.body}`, { pushed: true })).catch(() => {});
     }
   } finally {
     busy = false;

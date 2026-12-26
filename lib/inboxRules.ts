@@ -15,6 +15,8 @@ export interface InboxItem {
   at?: number;
   /** its own agent already told the owner (rule 147): no second notification */
   told?: boolean;
+  /** what was asked, when it was asked in words */
+  asked?: string;
 }
 export interface BriefLine {
   title: string;
@@ -43,6 +45,61 @@ export interface Brief {
   yours: number;
 }
 
+/**
+ * Rule 224: a session that only looked at something, or tried something out, for whoever is working on Daedalus. The
+ * names are the ones those sessions are given ("… (read only)", "A read-only look …", "Checking the Hub after an
+ * update"). On the evening of 25 Dec 2026 ten of the twelve lines under Finished were these, and the Inbox's own list
+ * was eleven update jobs: the two things the owner had asked for were not to be found. They are counted, not listed;
+ * one that FAILS is listed like any other.
+ */
+const LOOK_RE = /\(read[- ]only\)|(?:^|: )a read-only look\b|^checking the hub after\b|(?:^|: )a test for the owner\b/i;
+export function isLook(i: { kind: string; title: string; asked?: string }): boolean {
+  return i.kind === "job" && (LOOK_RE.test(i.title) || /^a (?:read-only look|test) for the owner\b/i.test(i.asked ?? ""));
+}
+
+/**
+ * Finished work as a person would list it: one line for an update however many machines took it, one for the same
+ * thing done several times, and no looks. Newest first; `items` hold only finished ones.
+ */
+export function foldFinished<T extends InboxItem>(items: T[]): { items: T[]; looks: number } {
+  const out: T[] = [];
+  const updates = new Map<string, { at: number; where: Set<string>; first: T }>();
+  const same = new Map<string, { n: number; where: Set<string>; index: number }>();
+  let looks = 0;
+  for (const i of [...items].sort((a, b) => (b.at ?? 0) - (a.at ?? 0))) {
+    if (isLook(i)) {
+      looks++;
+      continue;
+    }
+    if (i.kindLabel === "Update") {
+      const to = /(?:→|->)\s*([0-9a-f]{7,})\b/.exec(i.detail ?? "")?.[1] ?? "";
+      const u = updates.get(to);
+      if (u) u.where.add(i.machine ?? i.id);
+      else {
+        updates.set(to, { at: i.at ?? 0, where: new Set([i.machine ?? i.id]), first: i });
+        out.push(i); // its place; the words are put in below
+      }
+      continue;
+    }
+    const key = `${i.kindLabel}|${i.title.toLowerCase().replace(/\s+/g, " ").trim()}`;
+    const s = same.get(key);
+    if (s) {
+      s.n++;
+      if (i.machine) s.where.add(i.machine);
+      continue;
+    }
+    same.set(key, { n: 1, where: new Set(i.machine ? [i.machine] : []), index: out.length });
+    out.push(i);
+  }
+  for (const [to, u] of updates) {
+    const at = out.indexOf(u.first);
+    const n = u.where.size;
+    out[at] = { ...u.first, title: `Daedalus updated${to ? ` to ${to}` : ""}${n > 1 ? ` on ${n} machines` : ""}`, detail: [...u.where].join(", "), machine: n > 1 ? undefined : u.first.machine, href: "/fleet" };
+  }
+  for (const s of same.values()) if (s.n > 1) out[s.index] = { ...out[s.index], title: `${out[s.index].title} (${s.n} times)`, machine: s.where.size === 1 ? [...s.where][0] : undefined };
+  return { items: out, looks };
+}
+
 const BRIEF_HOURS = 16;
 /** housekeeping: it matters when it fails, not when it works */
 const UPKEEP = new Set(["Update", "Check", "Setup change"]);
@@ -56,8 +113,10 @@ export function briefFrom(board: { items: InboxItem[]; machines?: { label: strin
   const recent = (i: InboxItem) => typeof i.at === "number" && i.at >= since;
   // an offered next step sits with the finished work on the Board, but it isn't something that got done
   const allDone = board.items.filter((i) => i.state === "done" && recent(i) && !i.id.startsWith("next:")).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
-  const finished = allDone.filter((i) => !UPKEEP.has(i.kindLabel));
-  const upkeep = allDone.length - finished.length;
+  const upkeepOnes = allDone.filter((i) => UPKEEP.has(i.kindLabel));
+  // rule 224: looks are counted with the upkeep, and the same thing done several times is one line
+  const { items: finished, looks } = foldFinished(allDone.filter((i) => !UPKEEP.has(i.kindLabel)));
+  const upkeep = upkeepOnes.length + looks;
   const failed = board.items.filter((i) => i.state === "failed" && (recent(i) || i.at === undefined)).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
   const waiting = board.items.filter((i) => i.state === "waiting").length;
   const running = board.items.filter((i) => i.state === "running").length;

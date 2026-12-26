@@ -46,3 +46,21 @@ t("the prompt fences facts and keeps the client's name; drafts with keys are ref
   assert.equal(R.parsePulse({ subject: "x", text: "token ghp_abcdefghijklmnop" }), null);
   assert.equal(R.parsePulse({ text: "no subject" }), null);
 });
+t("rule 226: nobody ticked = the clients whose work this network has", () => {
+  const known = ["LSI Media", "CommunityForce", "MeYouSocial"];
+  assert.deepEqual(R.ownClients(known, { networkName: "CommunityForce", managed: true, otherNetworks: [] }), ["CommunityForce"]);
+  assert.deepEqual(R.ownClients(known, { networkName: "LSI Media", managed: false, otherNetworks: ["Community Force"] }), ["LSI Media", "MeYouSocial"]);
+  assert.deepEqual(R.ownClients(known, { networkName: "Home lab", managed: true, otherNetworks: [] }), known, "a name that is no client leaves everyone in");
+  assert.deepEqual(R.ownClients(["One"], { networkName: "", managed: false, otherNetworks: ["One"] }), ["One"], "never nobody");
+});
+t("rule 226: the message says who is ready, who had no news and what didn't work", () => {
+  assert.equal(R.pulseNote([{ client: "One", quiet: true }]), null);
+  assert.deepEqual(R.pulseNote([{ client: "One", text: "x" }, { client: "Two", quiet: true }]), { title: "Client update ready", body: "One: look it over before sending. No news this week: Two." });
+  assert.deepEqual(R.pulseNote([{ client: "One", text: "x" }, { client: "Two", text: "y" }]), { title: "2 client updates ready", body: "One, Two: look them over before sending." });
+  assert.deepEqual(R.pulseNote([{ client: "One", error: "It ran out." }]), { title: "A client update wasn't written", body: "Not written: One (It ran out)." });
+  const out = (s) => /failed to authenticate/i.test(s);
+  assert.match(R.draftError("Failed to authenticate. Run claude setup-token", out), /Sign in again card/);
+  assert.doesNotMatch(R.draftError("Failed to authenticate. Run claude setup-token", out), /setup-token/);
+  assert.equal(R.draftError("timed out", out), "timed out");
+  assert.match(R.draftError(undefined, out), /expected form/);
+});

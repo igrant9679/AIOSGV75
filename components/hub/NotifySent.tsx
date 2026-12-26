@@ -68,14 +68,14 @@ export function NotifySent() {
       {view && !view.entries.length && <p className="mt-2 text-[12px] text-ink-faint">Nothing was sent in this time.</p>}
       {shown.map((e, i) => (
         <div key={`${e.host}-${e.at}-${i}`} className="mt-2 flex gap-2 border-t border-line pt-2 text-[12px]">
-          <span className="shrink-0" style={{ color: e.ok ? ACCENTS.lime.base : ACCENTS.rose.base }} title={e.ok ? "got through" : "didn't get through"}>
-            {e.ok ? "✓" : "✕"}
+          <span className="shrink-0" style={{ color: e.ok || e.passed === "home" ? ACCENTS.lime.base : e.passed ? "var(--ink-faint)" : ACCENTS.rose.base }} title={e.ok ? "got through" : e.passed ? e.detail : "didn't get through"}>
+            {e.ok ? "✓" : e.passed === "home" ? "→" : e.passed ? "·" : "✕"}
           </span>
           <div className="min-w-0 flex-1">
             <p className="break-words text-ink">{e.what || "(no text)"}</p>
             <p className="mt-0.5 text-[11px] text-ink-faint">
-              {e.channel === "phone" ? "Phone" : "Telegram"} · from {e.label || e.host} · {new Date(e.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })} ({ago(e.at)} ago) ·{" "}
-              <span style={{ color: e.ok ? undefined : ACCENTS.rose.base }}>{e.detail}</span>
+              {e.passed ? "" : e.channel === "phone" ? "Phone · " : "Telegram · "}from {e.label || e.host} · {new Date(e.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })} ({ago(e.at)} ago) ·{" "}
+              <span style={{ color: e.ok || e.passed ? undefined : ACCENTS.rose.base }}>{e.detail}</span>
             </p>
           </div>
         </div>

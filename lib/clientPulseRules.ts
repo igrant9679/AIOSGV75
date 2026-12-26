@@ -66,6 +66,44 @@ export function pulseDue(s: PulseSettings, lastWeek: string | undefined, now = D
 export function factCount(f: PulseFacts): number {
   return f.repos.reduce((n, r) => n + r.commits.length + r.merged.length + r.issuesClosed.length + r.releases.length, 0) + f.work.done.length + f.work.doing.length + f.sessions.length;
 }
+/**
+ * Rule 226: whose weeks are drafted when the owner ticked nobody. Every network knows all three of the owner's names
+ * (Work's areas), so on 25 Dec 2026 CommunityForce's own Daedalus drafted for CommunityForce AND looked for LSI Media and
+ * MeYouSocial, whose work it never sees, while LSI Media's did the reverse; both alerts ended in "(2 quiet or
+ * failed)". A client that is a network of its own is drafted there: a managed network drafts its own name, and the
+ * owner's network leaves those out. Ticking clients on the page still decides outright.
+ */
+export function ownClients(known: string[], o: { networkName: string; managed: boolean; otherNetworks: string[] }): string[] {
+  const n = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+  if (o.managed) {
+    const own = known.filter((k) => n(k) === n(o.networkName));
+    return own.length ? own : known;
+  }
+  const other = new Set(o.otherNetworks.map(n));
+  const left = known.filter((k) => !other.has(n(k)));
+  return left.length ? left : known;
+}
+
+export interface MadeDraft { client: string; text?: string; quiet?: boolean; error?: string }
+/** What the owner is told when the week's drafts are made: who is ready, who had no news, who didn't work and why. */
+export function pulseNote(made: MadeDraft[]): { title: string; body: string } | null {
+  const ready = made.filter((d) => d.text).map((d) => d.client);
+  const failed = made.filter((d) => !d.text && !d.quiet);
+  const quiet = made.filter((d) => d.quiet).map((d) => d.client);
+  if (!ready.length && !failed.length) return null;
+  const parts = [ready.length ? `${ready.join(", ")}: look ${ready.length === 1 ? "it" : "them"} over before sending.` : ""];
+  if (failed.length) parts.push(`Not written: ${failed.map((d) => `${d.client} (${(d.error ?? "no reason given").replace(/\.$/, "").slice(0, 120)})`).join(", ")}.`);
+  if (quiet.length) parts.push(`No news this week: ${quiet.join(", ")}.`);
+  return { title: !ready.length ? "A client update wasn't written" : ready.length === 1 ? "Client update ready" : `${ready.length} client updates ready`, body: parts.filter(Boolean).join(" ") };
+}
+
+/** Why a draft didn't come, in words that say what to do about it (a sign-in that ran out has its own card). */
+export function draftError(error: string | undefined, signInRanOut: (s: string) => boolean): string {
+  if (!error) return "The draft didn't come back in the expected form.";
+  if (signInRanOut(error)) return "Claude's sign-in on this machine has run out. The Board has a Sign in again card for it; then press Draft now.";
+  return error.slice(0, 300);
+}
+
 /** Nothing happened worth telling a client. */
 export const quietWeek = (f: PulseFacts) => factCount(f) === 0;
 

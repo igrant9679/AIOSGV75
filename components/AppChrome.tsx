@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { pageShown } from "@/lib/peopleRules";
+import { sayWhichDevice } from "./deviceSelf";
 import { useMe } from "./hub/PeoplePanel";
 
 /**
@@ -55,6 +56,9 @@ export default function AppChrome() {
   useEffect(() => {
     // the same worker the Inbox's notifications use, so a phone that switched them on keeps its subscription
     if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("/inbox-sw.js").catch(() => {});
+    // rule 223: a phone or iPad on the list of devices puts its own name right, whatever page it opens
+    const t = setTimeout(() => void sayWhichDevice(), 4000);
+    return () => clearTimeout(t);
   }, []);
 
   const tabs = TABS.filter((t) => pageShown(me?.role, t.href === "/" ? "/hub" : t.href) || (t.href === "/" && (!me || me.role === "owner")));

@@ -10,7 +10,7 @@ import { keepAwakeState } from "./keepAwake";
 import type { WakeInfo } from "./wakeRules";
 import { readPowerInfo } from "./restarts";
 import type { PowerInfo } from "./restartRules";
-import { sweepConflictCopies } from "./conflictCopies";
+import { sweepConflictCopies, sweepStateCopies } from "./conflictCopies";
 import { readLoad, type MachineLoad } from "./machineLoad";
 import { renamedHosts, RENAMED_GAP_MS } from "./vaultSyncRules";
 import { yieldMaster } from "./masterWatchRules";
@@ -491,6 +491,10 @@ export async function clusterTick(): Promise<boolean> {
       lastLeaseSweep = Date.now();
       await sweepConflictCopies(clusterDir(), /^lease-.+\.json$/i).catch(() => 0);
       await sweepNodeCopies().catch(() => 0);
+      // rule 227: and of the state files next to it, made by machines of this network (the retired ones too)
+      const names = [...(await readNodes().catch(() => [])).map((x) => x.host), ...Object.keys(await readRetired().catch(() => ({})))];
+      const cleared = await sweepStateCopies(clusterDir(), names).catch(() => 0);
+      if (cleared) console.log(`[cluster] removed ${cleared} leftover OneDrive copies of state files (rule 227)`);
     }
     // every machine removes its own heartbeats left under a former computer name (renamed PC), hourly
     if (Date.now() - lastFormerSweep > 60 * 60 * 1000) {

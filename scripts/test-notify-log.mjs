@@ -1,6 +1,6 @@
 // node --experimental-strip-types scripts/test-notify-log.mjs
 import assert from "node:assert/strict";
-import { cleanEntry, cleanShared, cleanSpan, mergeNotify, notifyHealth, phoneDetail } from "../lib/notifyLogRules.ts";
+import { cleanEntry, cleanShared, cleanSpan, cutOffFailures, foldPassedOn, mergeNotify, notifyHealth, phoneDetail } from "../lib/notifyLogRules.ts";
 
 let n = 0;
 const t = (name, fn) => {
@@ -89,6 +89,57 @@ t("can alerts reach the owner", () => {
   assert.equal(v.level, "ok");
   // no Telegram chat for the network
   assert.equal(notifyHealth([{ label: "iPhone (Safari)" }], [], false).level, "info");
+});
+
+t("rule 225: what a machine without a connection couldn't send isn't held against Telegram or the phone", () => {
+  const min = 60_000;
+  const tg = (label, ok, at) => ({ at, channel: "telegram", what: "x", ok, detail: ok ? "accepted" : "openclaw send exited 1", host: label, label });
+  const lost = (label, at) => ({ at, channel: "phone", what: "x", ok: false, tag: "no-master", detail: "to 0 of 2 devices; the push service couldn't be reached for 2 (this machine's own connection)", host: label, label });
+  const phone = [{ label: "iPhone (Safari)", touch: true, at: 0 }];
+  const entries = [tg("Main", true, 100 * min), tg("Small", false, 50 * min), lost("Small", 50 * min), tg("Small", false, 60 * min), lost("Small", 61 * min)];
+  assert.equal(cutOffFailures(entries).size, 4);
+  let v = notifyHealth(phone, entries, true);
+  assert.equal(v.level, "ok");
+  assert.match(v.detail, /1 Telegram message got through\. 2 more were tried by Small while cut off from the internet/);
+  // the newest message being the cut-off machine's changes nothing
+  v = notifyHealth(phone, [...entries, tg("Small", false, 200 * min), lost("Small", 200 * min)], true);
+  assert.equal(v.level, "ok");
+  // a real failure is still one, and says whose
+  v = notifyHealth(phone, [...entries, tg("Main", false, 90 * min), tg("Back", false, 80 * min), tg("Back", false, 81 * min)], true);
+  assert.equal(v.level, "info");
+  assert.match(v.detail, /3 of 4 Telegram messages in the last day didn't get through, 2 from Back, 1 from Main \(the latest did\)/);
+  v = notifyHealth(phone, [tg("Main", true, 1 * min), tg("Main", false, 9 * min)], true);
+  assert.equal(v.level, "warn");
+  assert.equal(cutOffFailures([tg("Main", false, 5 * min), lost("Small", 5 * min)]).size, 1, "another machine's connection says nothing about this one's");
+});
+
+t("rule 223: Health asks about a Mac that may be an iPad", () => {
+  const v = notifyHealth([{ label: "Mac (Safari)", at: 1 }, { label: "Windows (Edge)", touch: false }], [], true);
+  assert.equal(v.level, "info");
+  assert.match(v.detail, /Mac \(Safari\) gets phone notifications and may be your iPad or iPhone/);
+  assert.match(v.fix, /press Test/);
+  assert.match(notifyHealth([{ label: "Mac (Safari)", touch: false }], [], true).detail, /no phone is signed up/);
+});
+
+t("rule 225: on a managed network one alert is one line, passed on", () => {
+  const e = (at, channel, what, detail, tag) => ({ at, channel, what, detail, tag, ok: false, host: "M", label: "M" });
+  const NOBODY = "nobody has phone notifications switched on";
+  const NOCHAT = "no chat ID set; alerts are set to go to the phone, but no phone is signed up, so Telegram stood in";
+  const list = [
+    e(1_000_002, "phone", "Update finished: Installed by itself. 4 machines now run abc.", "handed to your own network, which passes it on", "update"),
+    e(1_000_001, "telegram", "Update finished Installed by itself. 4 machines now run abc.", NOCHAT),
+    e(1_000_000, "phone", "Update finished: Installed by itself. 4 machines now run abc.", NOBODY, "update"),
+    e(500_001, "telegram", "📰 Client updates ready: One.", NOCHAT),
+    e(500_000, "phone", "Client update ready: One.", NOBODY, "client-pulse"),
+    e(100_000, "telegram", "☀️ Mission Control this morning", NOCHAT),
+    { ...e(50_000, "phone", "A test", "to 0 of 1 device; 1 refused by the push service", "test") },
+  ];
+  const out = foldPassedOn(list, (x) => x.channel === "phone" && x.tag !== "test");
+  assert.deepEqual(out.map((x) => [x.at, x.passed]), [[1_000_002, "home"], [500_001, "home"], [100_000, "own"], [50_000, undefined]]);
+  assert.match(out[0].detail, /passed on to you/);
+  assert.match(out[2].detail, /your own network sends its own/);
+  assert.equal("group" in out[0], false);
+  assert.equal(list[0].passed, undefined, "the records themselves stay as they are");
 });
 
 console.log(`${n} tests passed`);
