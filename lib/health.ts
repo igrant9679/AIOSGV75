@@ -282,19 +282,27 @@ function readHeadless(): HeadlessProof | null {
   }
 }
 
-async function probeHeadless(version: string): Promise<void> {
+/** One small unattended call with this version, now: rule 236 asks before any other machine gets it. */
+export async function proveHeadless(version: string): Promise<{ proof: "yes" | "no" | "unknown"; why?: string }> {
+  const kept = readHeadless();
+  if (kept?.version === version && kept.ok) return { proof: "yes" };
+  return probeHeadless(version);
+}
+
+async function probeHeadless(version: string): Promise<{ proof: "yes" | "no" | "unknown"; why?: string }> {
   const [{ claudeNoTools }, { isLimitError }] = await Promise.all([import("./githubReport"), import("./fallbackPlan")]);
   const r = await claudeNoTools("Reply with the single word: ok", "haiku");
   if (!r.error && r.text.trim()) {
     await fsp.writeFile(HEADLESS_FILE, JSON.stringify({ version, at: Date.now(), ok: true } satisfies HeadlessProof));
-    return;
+    return { proof: "yes" };
   }
   const error = (r.error || "no reply came back").slice(0, 300);
-  if (isLimitError(error)) return;
+  if (isLimitError(error)) return { proof: "unknown", why: "that sign-in is at its limit" };
   // a failure only counts while the CLI itself says it is signed in: otherwise the login check already says why
   const st = await run("claude", ["auth", "status", "--json"]);
-  if (!/"loggedIn"\s*:\s*true/.test(st.out)) return;
+  if (!/"loggedIn"\s*:\s*true/.test(st.out)) return { proof: "unknown", why: "Claude Code is signed out there" };
   await fsp.writeFile(HEADLESS_FILE, JSON.stringify({ version, at: Date.now(), ok: false, error } satisfies HeadlessProof));
+  return { proof: "no", why: error };
 }
 
 async function checkClaudeHeadless(): Promise<HealthCheck | null> {
@@ -311,7 +319,7 @@ async function checkClaudeHeadless(): Promise<HealthCheck | null> {
   if (current?.ok) return { ...base, level: "ok", detail: `Claude Code ${version} runs unattended with your sign-in (proved ${fmtAgo(current.at)}; proved again when Claude Code updates).` };
   if ((!current || Date.now() - current.at > HEADLESS_RETRY_MS) && !headlessProbe) {
     headlessProbe = probeHeadless(version)
-      .catch(() => {})
+      .then(() => {}, () => {})
       .finally(() => (headlessProbe = null));
   }
   if (current) {

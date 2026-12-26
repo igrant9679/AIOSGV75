@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 236, day: "2026-12-26", title: "Claude Code, Codex and Hermes at one version", say: "One press updates them on every machine. One machine tries a new version first; if Daedalus's own work fails with it, the others keep theirs.", href: "/settings?part=sessions#models-settings" },
   { rule: 235, day: "2026-12-26", title: "The main machine restarts its own OneDrive", say: "When its shared files stop moving for 20 minutes, Daedalus restarts OneDrive there too. Health says when, and you are told only if that didn't help.", href: "/selftest" },
   { rule: 234, day: "2026-12-26", title: "Hermes picks up new tools by itself", say: "After an update Hermes has the new Daedalus tools within a minute, without a restart. When it does need one, that waits until nobody is using it.", href: "/settings#models-settings" },
   { rule: 233, day: "2026-12-26", title: "No more \"it was cut off\"", say: "The Hub, Hermes, Telegram and Claude see every item of a long list, the newest end of a conversation, and can search the whole of it.", href: "/" },

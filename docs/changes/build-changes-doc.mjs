@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 26 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "26 December 2026",
-  version: "5.47",
+  version: "5.48",
 };
 
 const SUMMARY = [
@@ -47,6 +47,18 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Claude Code, Codex and Hermes at one version (26 Dec)",
+    intro: "Your machines ran eleven different versions of Claude Code, some of them months old, because each one had to be updated by hand. Settings → Models & settings → Claude & Codex now has **Update every machine** (rule 236). Built on 26 Dec; it waits for your word to release.",
+    items: [
+      { name: "One press for every machine", date: "26 Dec", what: "It updates Claude Code, Codex and Hermes on every machine of the network that is on. The page says where each tool stands, which machines are off and which don't allow it, and one message comes at the end. **Stop** sends no more." },
+      { name: "One machine tries it first", date: "26 Dec", what: "The others follow only when the new version works there. For Claude Code that includes a small test of the way Daedalus uses it by itself: if a new version broke that, it would stop your agents, schedules and notes everywhere. The other machines then keep theirs, and the page says how to go back on the one that has it." },
+      { name: "Nothing is cut off", date: "26 Dec", what: "A machine where Daedalus is running a session with a tool is left alone and asked again every ten minutes. Your main machine goes last. Sessions in your own windows keep the version they started with." },
+      { name: "By itself, if you want", date: "26 Dec", what: "**Do this by itself every night** does the same between 3 and 5 AM and only tells you when something changed. It is off until you tick it, once per network." },
+      { name: "\"Not found\" that lasted six hours", date: "26 Dec", what: "When a tool didn't answer once, for example because it was just being updated, Daedalus said it wasn't installed for the next six hours. It now looks again after five minutes." },
+      { name: "A mistake of mine on Raider18", date: "26 Dec", what: "While I tested this, my first attempt ran the real Codex update on Raider18, without your approval, and left Codex not starting. I repaired it the same hour: it works, is still signed in, and is now 0.180.0 instead of 0.144.1. The test can't start that way any more." },
+    ],
+  },
   {
     title: "Legion7 restarts its own OneDrive (26 Dec)",
     intro: "Legion7's OneDrive stopped at 1:00 PM on 26 Dec and stayed stopped. Daedalus restarts a stuck OneDrive on every other machine by itself, but that job is run by the main machine, and it left itself out. You asked for that gap to be closed. Released on 26 Dec at your word (8978d3c, rule 235); both networks install it by themselves.",
@@ -996,6 +1008,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Claude Code, Codex and Hermes at one version: press it once per network", status: "to do", why: "Built on 26 Dec (rule 236). Nothing is updated until you press, because new versions of other companies' programs are yours to start.", how: "After the release: Settings → Models & settings → Claude & Codex → **Update every machine**, with LSI Media selected and once more with CommunityForce. Tick **Do this by itself every night** there if you want it to stay that way." },
   { item: "The Google sign-in button: use it once", status: "to do", why: "Released on 25 Dec at your word (rule 222); 16c15fb; all six LSI Media machines installed it by themselves the same evening. Legion7's sign-in ends about 29 Dec. Everything but a real approval is tested: that has to be you.", how: "On one of your computers open Daedalus at localhost:3000 → Settings → Models & settings → **Sign in again** beside neon on Legion7, then on WINAI5. It says until when each is good." },
   { item: "Wi-Fi drops shared by several machines, and CommunityForce's Inbox: Update every network", status: "done", why: "Built on 25 Dec at your request (rules 220 and 221) and released at your word (32a8a82). It was the first release that installed itself: both networks started at 10:50 PM on 25 Dec and were done at 10:57 PM. WIN-04 and WIN-AI4 are off and update when back on.", how: "Nothing more." },
   { item: "The Wi-Fi dropped on several PCs at once on 25 Dec", status: "to do", why: "SabineDELL7740 and Raider18 lost it around 11:15, SabineDELL7740 and Idris-2 around 12:21. The same minutes on several PCs points to the router or the Wi-Fi itself.", how: "Restart the router once. Fleet and Health show whether it still happens." },
@@ -1095,6 +1108,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "26 Dec 2026", change: "5.48: Claude Code, Codex and Hermes at one version on every machine, with one press or by itself at night; one machine tries it first (rule 236)." },
   { date: "26 Dec 2026", change: "5.47: the main machine restarts its own OneDrive when it is stuck, and asks another machine whether its files arrive (rule 235). Released 8978d3c." },
   { date: "26 Dec 2026", change: "5.46: Hermes picks up an update's new tools by itself, and a restart it does need waits until nobody is using it (rule 234). Released 5284300." },
   { date: "26 Dec 2026", change: "5.45: a long answer is no longer cut off: every item is seen, the whole of it can be searched, and a conversation keeps its newest part (rule 233). Released 522aad0." },

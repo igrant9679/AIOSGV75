@@ -70,6 +70,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `projectHomes.ts` + `projectHomesRules.ts` (Projects → Project homes: the machine and folders a project lives on; Work, Incidents, the Hub and Hermes send its work there: rule 199),
   `hermesModelRules.ts` (which model Hermes and its Bots run on each machine, for Fleet → Setup; rule 202),
   `controls.ts` + `controlRules.ts` + `hermesControls.ts` + `aiModels.ts` + `settingsIndex.ts` (Settings → Models & settings: Hermes's settings on every machine, the model of each of Daedalus's own jobs, Claude / Codex defaults, where every other setting is; rule 204),
+  `toolLevel.ts` + `toolLevelRules.ts` (Claude Code, Codex and Hermes at one version on every machine, one machine first; rule 236),
   `hermesPush.ts` + `hermesPushRules.ts` (alerts to the Hermes phone app, what is left before Telegram can go; rule 206),
   `scripts/time-hub.mjs` (how long the Hub's Hermes takes on known questions at each thinking effort, run on the machine that answers; rule 209),
   `passageRules.ts` (how a note becomes search passages, which words count, and which passages are only echoes of the Hub; rules 207, 208),
@@ -3927,6 +3928,29 @@ pm: it works in Claude Code's
     - `restartOneDrive` never ends a client by force: one that doesn't close when asked is reported. OneDrive.exe is the
       part that syncs (it holds the connections and writes the SyncEngine logs); OneDrive.Sync.Service.exe has none and
       runs on through a restart, which is normal (checked on Raider18, 26.228).
+236. **One press brings Claude Code, Codex and Hermes to one version everywhere; one machine proves it first.** On 26 Dec
+    2026 the machines ran eleven different Claude Codes (2.1.209 to 2.1.357), Codex 0.144.1 to 0.177.4 and Hermes 0.23.6 to 1.0.6:
+    each was updated by hand on its own machine. lib/toolLevel.ts + the pure lib/toolLevelRules.ts (scripts/test-tool-level.mjs);
+    Settings → Models & settings → Claude & Codex. A run is ordinary "cli-update" setup jobs (rule 204), so a machine's
+    own settings and the logs apply, and it names no version: every tool's own `update` installs the newest there is.
+    - ORDER: per tool one machine first. The others follow when it has the new version, and for Claude Code when an
+      unattended `claude -p` works with it too (`proveHeadless`, rule 78: all of Daedalus's own work is that call). "no" =
+      the tool is HELD: the others keep theirs, and that machine alone goes first again next time (`again`), so a second
+      press can't break the next one. "unknown" (signed out, at its limit) = another machine tries first. The master and
+      the machine the Hub's Hermes runs on go last. One tool at a time per machine.
+    - NEVER UNDER A RUNNING SESSION: a machine using the tool is asked again every 10 min, 12 h at most. Target
+      "<tool>/level" makes that an ANSWER; a failed job would sit on the Board. It needs `controls` ≥ 3 in the machine's
+      summary (rule 25); older ones get the plain target, or "hermes-update". A machine that is off is named and taken
+      along when it is back in time; a tool Smart App Control blocked there is left alone.
+    - ONE DRIVER: the machine where it was pressed follows it (vault Cluster/tool-level-run.json, `levelTick` in the
+      scheduler's instance), saved BEFORE anything is sent: a restart loses a request, never sends it twice.
+    - "Do this by itself every night" (Cluster/tool-level.json; 3-5 AM, the master, not while paused) is OFF until the
+      owner switches it on; only a real change is told, after 8 AM.
+    - A version that couldn't be read was remembered as "not found" for 6 h; now it is read again after 5 min (rule 2).
+    - TESTING: never run a real `codex update`, `claude update`, `hermes update` or `npm -g` from a shell INSIDE the
+      Claude app. Its %APPDATA% is private (rule 39): npm deletes the real start files and writes the new ones where only
+      the app sees them, so the tool is gone for the server and the owner's terminal (Raider18's Codex, 26 Dec, put back
+      from a normal terminal). Use stand-in programs, and refuse to start unless `where <tool>` gives the stand-in.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

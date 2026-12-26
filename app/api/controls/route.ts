@@ -29,7 +29,10 @@ export async function GET(req: Request) {
  * { action: "hermes-restart", host }   restart Hermes there
  * { action: "hermes-door", host, bot }   connect that Bot to Daedalus: shared knowledge, sessions, routine work (rule 205)
  * { action: "hermes-signin", host, bot, here? }   that Bot's Google AI Ultra sign-in (7 days) renewed by Hermes there: Google's page opens on that machine's screen, or with here:true in the browser that asked (`open` = its address), which must be on one of the network's machines (rule 222). The approval is the owner's, at Google.
- * { action: "cli-update", host, tool: "claude" | "codex" }   that tool's own `update` command there
+ * { action: "cli-update", host, tool: "claude" | "codex" | "hermes" }   that tool's own `update` command there
+ * { action: "level" }   bring every machine's Claude Code, Codex and Hermes to one version (rule 236): one machine first, then the others, never while a machine uses the tool; GET's `level` says where it stands
+ * { action: "level-stop" }   send no more of them
+ * { action: "level-auto", value: true | false }   do that by itself every night (off unless the owner switches it on)
  * { action: "own-model", use, model: "haiku" | "sonnet" | "opus" }   the model of one of Daedalus's own jobs, network-wide
  * { action: "sessions", tool: "claude" | "codex", model?, effort? }   what sessions started from Daedalus run on when none is picked
  */

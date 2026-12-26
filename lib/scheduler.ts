@@ -163,6 +163,9 @@ export function startScheduler(): void {
   setInterval(() => void import("./selfTest").then((m) => m.selfTestTick()).catch((e: Error) => console.error(`[mission-control] self-test: ${e.message}`)), 30_000);
   // rule 218: a release installed by the network itself, when the owner switched that on (the master only)
   setInterval(() => void (async () => (await import("./autoUpdate")).autoUpdateTick(await (await import("./cluster")).isMasterNow().catch(() => false)))().catch((e: Error) => console.error(`[mission-control] releases by themselves: ${e.message}`)), 60_000);
+  // rule 236: the AI tools at one version: a run started here is followed here; at night by itself when switched on
+  setInterval(() => void import("./toolLevel").then((m) => m.levelTick()).catch((e: Error) => console.error(`[mission-control] AI tools: ${e.message}`)), 20_000);
+  setInterval(() => void (async () => (await import("./toolLevel")).autoLevelTick(await (await import("./cluster")).isMasterNow().catch(() => false)))().catch((e: Error) => console.error(`[mission-control] AI tools by night: ${e.message}`)), 60_000);
   // rule 173: self-healing (the master only; it checks that itself)
   setInterval(() => void import("./selfHeal").then((m) => m.selfHealTick()).catch((e: Error) => console.error(`[mission-control] self-healing: ${e.message}`)), 60_000);
   setInterval(() => void import("./masterWatch").then((m) => m.pruneSlots()).catch(() => {}), 24 * 60 * 60_000);

@@ -10,6 +10,7 @@ import { DOOR_EFFORT, DOOR_EFFORTS, type DoorSetting } from "@/lib/frontDoorRule
 import type { ProviderChoice } from "@/lib/hermesGatewayRules";
 import { noProviderPicked, providerName } from "@/lib/hermesModelRules";
 import { findSettings } from "@/lib/settingsIndex";
+import { LEVEL_TOOLS, TOOL_NAME, verNum } from "@/lib/toolLevelRules";
 import Panel from "../ui/Panel";
 import { SmallButton } from "../hub/SessionPanel";
 import { useMe } from "../hub/PeoplePanel";
@@ -40,6 +41,8 @@ interface View {
   codex: { model?: string; effort?: string };
   choices: { claude: { value: string; label: string }[]; claudeEfforts: string[]; codex: { id: string; name: string; efforts: string[] }[]; codexEfforts: string[] };
   jobs: Job[];
+  /** rule 236: the AI tools at one version; absent on a machine from before it */
+  level?: { auto: boolean; run: { state: string; by: string; auto: boolean; startedAt: number; at: number; lines: { tool: string; held: boolean; text: string }[] } | null };
   error?: string;
   say?: string;
 }
@@ -81,10 +84,11 @@ export default function ModelsSettings() {
   }, [load]);
   // while a machine is changing something, ask every few seconds
   const working = view?.jobs.some((j) => isActive(j) && Date.now() - j.at < 15 * 60_000) ?? false;
+  const levelling = view?.level?.run?.state === "running";
   useEffect(() => {
-    const t = setInterval(() => document.visibilityState === "visible" && void load(), working ? 3000 : 60_000);
+    const t = setInterval(() => document.visibilityState === "visible" && void load(), working ? 3000 : levelling ? 10_000 : 60_000);
     return () => clearInterval(t);
-  }, [working, load]);
+  }, [working, levelling, load]);
 
   const send: Send = useCallback(async (body, what) => {
     setBusy(what);
@@ -99,6 +103,11 @@ export default function ModelsSettings() {
     if (r.say) setSay(r.say);
     if (r.machines) setView(r);
     return true;
+  }, []);
+
+  // opened from a message about the AI tools: their part, not Hermes's
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("part") === "sessions") setTab("sessions");
   }, []);
 
   const found = useMemo(() => findSettings(q), [q]);
@@ -618,30 +627,54 @@ function SessionsTab({ view, send, busy }: { view: View; send: Send; busy: strin
   );
 }
 
-const verNum = (v?: string) => (v ?? "0").split(/[^\d]+/).slice(0, 3).reduce((n, x) => n * 10_000 + (Number(x) || 0), 0);
-
 function CliVersions({ view, send, busy }: { view: View; send: Send; busy: string | null }) {
-  const newest = { claude: Math.max(...view.machines.map((m) => verNum(m.clis.claude))), codex: Math.max(...view.machines.map((m) => verNum(m.clis.codex))) };
-  const last = (host: string, tool: string) => view.jobs.find((j) => j.host === host && j.action === "cli-update" && j.target === tool);
+  const newest = Object.fromEntries(LEVEL_TOOLS.map((t) => [t, Math.max(...view.machines.map((m) => verNum(m.clis[t])))]));
+  const last = (host: string, tool: string) => view.jobs.find((j) => j.host === host && (j.action === "cli-update" ? j.target.split("/")[0] : j.action === "hermes-update" ? "hermes" : "") === tool);
+  const behindOn = view.machines.filter((m) => m.online && m.can && LEVEL_TOOLS.some((t) => m.clis[t] && verNum(m.clis[t]) < newest[t]));
+  const run = view.level?.run;
+  const running = run?.state === "running";
   return (
     <section className="rounded-xl border border-line">
       <header className="border-b border-line px-3 py-2">
         <h3 className="text-[13px] font-semibold text-ink">Versions on each machine</h3>
         <p className="text-[11px] text-ink-faint">Update runs that tool&apos;s own update command there. Sessions already open keep the version they started with.</p>
+        {view.level && (
+          <div className="mt-2 flex flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <SmallButton accent={!running && behindOn.length > 0} disabled={!!busy || running || !behindOn.length} onClick={() => void send({ action: "level" }, "level")}>
+                {running ? "Under way…" : busy === "level" ? "Starting…" : behindOn.length ? "Update every machine" : "Every machine is level"}
+              </SmallButton>
+              {running && <SmallButton disabled={!!busy} title="Machines that are updating now finish; no other one is sent an update." onClick={() => void send({ action: "level-stop" }, "level-stop")}>Stop</SmallButton>}
+              <label className="flex cursor-pointer items-center gap-2 text-[12px] text-ink-dim">
+                <input type="checkbox" checked={view.level.auto} disabled={!!busy} onChange={(e) => void send({ action: "level-auto", value: e.target.checked }, "level-auto")} />
+                Do this by itself every night
+              </label>
+            </div>
+            <p className="text-[11px] leading-4 text-ink-faint">
+              {`${behindOn.length ? `Behind on at least one tool: ${behindOn.map((m) => m.label).join(", ")}. ` : ""}One machine gets the newest version first and proves that it works; then the others follow, your main machine last. A machine that is using a tool is left alone until it has finished.`}
+            </p>
+            {run && (
+              <div role="status" className="flex flex-col gap-1 rounded-lg border border-line px-3 py-2">
+                {run.state === "cancelled" && <span className="text-[12px] text-ink-dim">You stopped it. Where it stood:</span>}
+                {run.lines.map((l) => <span key={l.tool} className={`text-[12px] leading-5 ${l.held ? "text-neon-rose" : "text-ink-dim"}`}>{l.text}</span>)}
+              </div>
+            )}
+          </div>
+        )}
       </header>
       <div className="divide-y divide-line">
         {view.machines.map((m) => (
-          <div key={m.host} className="flex flex-wrap items-start gap-x-4 gap-y-2 px-3 py-2.5">
-            <span className="min-w-0 basis-36 text-[13px] text-ink">{m.label}{m.online ? "" : <span className="text-ink-faint"> (off)</span>}</span>
-            {(["claude", "codex"] as const).map((t) => {
+          <div key={m.host} className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13.5rem),1fr))] items-start gap-x-4 gap-y-1 px-3 py-2.5">
+            <span className="col-span-full min-w-0 text-[13px] text-ink">{m.label}{m.online ? "" : <span className="text-ink-faint"> (off)</span>}</span>
+            {LEVEL_TOOLS.map((t) => {
               const v = m.clis[t];
               const j = last(m.host, t);
               const active = j && isActive(j) && Date.now() - j.at < 15 * 60_000;
               const behind = verNum(v) < newest[t];
               return (
-                <span key={t} className="flex min-w-0 flex-1 basis-56 flex-col gap-1">
-                  <span className="flex flex-wrap items-center gap-2 text-[12px] text-ink-dim">
-                    {`${t === "claude" ? "Claude Code" : "Codex"} ${v ?? "not found"}`}
+                <span key={t} className="flex min-w-0 flex-col gap-1">
+                  <span className={`flex min-h-8 flex-wrap items-center gap-2 text-[12px] ${v ? "text-ink-dim" : "text-ink-faint"}`}>
+                    {`${TOOL_NAME[t]} ${v ?? "not found"}`}
                     {v && <SmallButton accent={behind} disabled={!m.can || !!busy || !!active} title={behind ? "Another machine has a newer one." : "Ask it whether there is a newer version."} onClick={() => void send({ action: "cli-update", host: m.host, tool: t }, `${m.host} ${t}`)}>{active ? "Updating…" : "Update"}</SmallButton>}
                   </span>
                   {j && !active && Date.now() - (j.finishedAt ?? j.at) < 60 * 60_000 && <span className={`text-[11px] leading-4 ${j.status === "error" ? "text-neon-rose" : "text-ink-faint"}`}>{j.status === "error" ? j.error : j.reply}</span>}

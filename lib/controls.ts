@@ -1,9 +1,10 @@
 import os from "os";
-import { SIGNIN_CONTROLS, CONTROL_BOT_RE, OWN_USES, changeTarget, CLAUDE_CHOICES, cleanAiSettings, codexModels, hermesSetting, isClaudeModel, ownUse, parseChange, CLAUDE_EFFORTS, CODEX_EFFORTS, CODEX_MODEL_RE } from "./controlRules";
+import { SIGNIN_CONTROLS, CONTROL_BOT_RE, CONTROLS, OWN_USES, changeTarget, CLAUDE_CHOICES, cleanAiSettings, codexModels, hermesSetting, isClaudeModel, ownUse, parseChange, CLAUDE_EFFORTS, CODEX_EFFORTS, CODEX_MODEL_RE } from "./controlRules";
 import { claudeName, modelFor, readAiSettings, saveAiSettings } from "./aiModels";
 import { cleanBots, hermesBots, type HermesBot } from "./hermesBots";
 import { cleanModelChoices, type ProviderChoice } from "./hermesGatewayRules";
 import { CONTROL_ACTIONS, sharedClis, type SetupAction } from "./machineSetup";
+import { LEVEL_CONTROLS, LEVEL_TOOLS, type LevelTool } from "./toolLevelRules";
 import { signInTarget, usesUltra } from "./hermesSignInRules";
 import { readConfig } from "./cluster";
 import { peerFetch } from "./peer";
@@ -21,6 +22,8 @@ export interface ControlMachine {
   /** changes from here are possible: it is this machine, or it allows edits and is new enough */
   can: boolean;
   why?: string;
+  /** the number of its settings contract (CONTROLS); absent = from before rule 204 */
+  controls?: number;
   /** rule 222: its Hermes Bots' Google sign-in can be renewed from here */
   signIns?: boolean;
   bots: (Pick<HermesBot, "name" | "title" | "model" | "provider" | "door" | "set" | "signIn"> & { ultra?: boolean })[];
@@ -39,11 +42,11 @@ export async function controlMachines(): Promise<ControlMachine[]> {
     return { hermes: v("Hermes"), claude: v("Claude Code"), codex: v("Codex") };
   };
   return [
-    { host: os.hostname(), label: cfg?.label || os.hostname(), self: true, online: true, can: true, signIns: true, bots: sorted(hermesBots()), clis: ver(os.hostname()) },
+    { host: os.hostname(), label: cfg?.label || os.hostname(), self: true, online: true, can: true, controls: CONTROLS, signIns: true, bots: sorted(hermesBots()), clis: ver(os.hostname()) },
     ...remote
       .map((m): ControlMachine => {
         const why = m.stale ? "It is off or can't be heard." : !m.controls ? "It runs an older version: update it in Fleet → Versions." : m.acceptsReplies !== "edit" ? "It doesn't let other machines change its setup (Fleet → Sharing there)." : undefined;
-        return { host: m.host, label: m.label, self: false, online: !m.stale, can: !why, ...(why ? { why } : {}), ...((m.controls ?? 0) >= SIGNIN_CONTROLS ? { signIns: true } : {}), bots: sorted(cleanBots(m.hermesBots) ?? []), clis: ver(m.host) };
+        return { host: m.host, label: m.label, self: false, online: !m.stale, can: !why, ...(why ? { why } : {}), ...(m.controls ? { controls: m.controls } : {}), ...((m.controls ?? 0) >= SIGNIN_CONTROLS ? { signIns: true } : {}), bots: sorted(cleanBots(m.hermesBots) ?? []), clis: ver(m.host) };
       })
       .sort((a, b) => a.label.localeCompare(b.label)),
   ];
@@ -68,14 +71,15 @@ export async function controlsView() {
   const ai = readAiSettings();
   return {
     machines,
+    level: (await import("./toolLevel")).levelView(),
     door: door ? { ready: door.ready, host: door.host, bot: door.bot, name: door.name, label: door.label } : null,
     own: OWN_USES.map((u) => ({ ...u, model: u.id === "session-notes" ? readNotesSettings().model : modelFor(u.id) })),
     claude: ai.claude,
     codex: ai.codex,
     choices: { claude: CLAUDE_CHOICES, claudeEfforts: CLAUDE_EFFORTS, codex, codexEfforts: CODEX_EFFORTS },
     jobs: jobs
-      .filter((j) => j.mode === "setup" && !j.requestedBy && CONTROL_ACTIONS.includes(j.setupAction as SetupAction))
-      .slice(0, 15)
+      .filter((j) => j.mode === "setup" && !j.requestedBy && (CONTROL_ACTIONS.includes(j.setupAction as SetupAction) || j.setupAction === "hermes-update"))
+      .slice(0, 40)
       .map((j) => ({ id: j.id, host: j.host, hostLabel: j.hostLabel, action: j.setupAction, target: j.setupTarget, title: j.title, status: j.status, reply: j.reply, error: j.error, at: j.createdAt, finishedAt: j.finishedAt })),
   };
 }
@@ -124,6 +128,14 @@ export async function controlsPost(b: ControlsPost, by: string): Promise<{ say?:
     await saveAiSettings((s) => cleanAiSettings({ ...s, [tool]: { model, effort } }), by);
     return { say: `${tool === "claude" ? "Claude Code" : "Codex"} sessions started from Daedalus now use ${model ?? "its own default model"}${effort ? `, ${effort} effort` : ""}, unless you pick another when you start one.` };
   }
+  // rule 236: one version everywhere
+  if (b.action === "level") return { say: await (await import("./toolLevel")).startLevel() };
+  if (b.action === "level-stop") return { say: await (await import("./toolLevel")).stopLevel() };
+  if (b.action === "level-auto") {
+    if (typeof b.value !== "boolean") throw bad("On or off?");
+    await (await import("./toolLevel")).setLevelAuto(b.value, by);
+    return { say: b.value ? "On. Every night between 3 and 5 the machines that are behind are updated, one first." : "Off. The versions change only when you press." };
+  }
   const setup: { setupAction: SetupAction; setupTarget: string } | null =
     b.action === "hermes" && typeof b.bot === "string" && hermesSetting(b.key) && ["string", "boolean", "number"].includes(typeof b.value)
       ? { setupAction: "hermes-set", setupTarget: changeTarget(b.bot, b.key!, String(b.value)) }
@@ -131,8 +143,8 @@ export async function controlsPost(b: ControlsPost, by: string): Promise<{ say?:
         ? { setupAction: "hermes-restart", setupTarget: "hermes" }
         : b.action === "hermes-door" && typeof b.bot === "string"
           ? { setupAction: "hermes-door", setupTarget: b.bot }
-          : b.action === "cli-update" && (b.tool === "claude" || b.tool === "codex")
-            ? { setupAction: "cli-update", setupTarget: b.tool }
+          : b.action === "cli-update" && LEVEL_TOOLS.includes(b.tool as LevelTool)
+            ? { setupAction: "cli-update", setupTarget: b.tool! }
             : b.action === "hermes-signin" && signInTarget(b.bot) && !String(b.bot).includes("/")
               ? { setupAction: "hermes-signin", setupTarget: String(b.bot) }
               : null;
@@ -143,6 +155,8 @@ export async function controlsPost(b: ControlsPost, by: string): Promise<{ say?:
     const label = (await controlMachines()).find((m) => m.host.toLowerCase() === b.host!.toLowerCase())?.label ?? b.host;
     return (await import("./hermesSignInHere")).signInFromHere(b.host, b.bot!, label);
   }
+  // a machine from before rule 236 updates Hermes under its own action only
+  if (setup.setupTarget === "hermes" && setup.setupAction === "cli-update" && ((await controlMachines()).find((m) => m.host.toLowerCase() === b.host!.toLowerCase())?.controls ?? 0) < LEVEL_CONTROLS) setup.setupAction = "hermes-update";
   const { startJob } = await import("./sessionActions");
   const job = await startJob({ mode: "setup", host: b.host, ...setup });
   if (job.status === "error") throw bad(job.error ?? "It couldn't be sent.");

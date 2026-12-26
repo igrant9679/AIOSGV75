@@ -62,6 +62,7 @@ export const SETTING_PLACES: SettingPlace[] = [
   p("LAN and web front links", "Which machines reach each other directly, and the firewall rule.", "Fleet → Network", "/fleet#network", "lan firewall connection"),
   p("Models added with a key", "GLM, DeepSeek, Kimi and others; their keys stay on your machines.", "Settings → LLM Connections", "/settings#llm-connections", "api key provider glm deepseek", true),
   p("Network name, Telegram bot, vault", "This network's name, owner, Telegram bot and vault folder.", "Settings", "/settings", "vault folder token name", true),
+  p("Versions of Claude Code, Codex and Hermes", "Update them on every machine with one press, or by themselves every night.", "Settings → Models & settings → Claude & Codex", "/settings?part=sessions#models-settings", "update upgrade cli version newest same every machine night"),
   p("Subscriptions and sign-ins", "What is signed in on which machine, and whose login it is.", "Connections", "/connections", "account login plan claude codex"),
   p("Look and menu", "Colours, fonts, sizes, the menu's order and names, and one look for every machine.", "Appearance", "/appearance", "theme dark light font colour color menu"),
   p("Features on or off", "Switch whole parts of the app off.", "Modules", "/modules", "module hide disable"),

@@ -12,6 +12,7 @@ import { listMcpServers } from "./mcp";
 import { skillHash } from "./skillCopy";
 import { CONTROL_BOT_RE, parseChange } from "./controlRules";
 import { signInTarget } from "./hermesSignInRules";
+import { blockedBy, busyText, cliTarget, provedBadText, TOOL_NAME, updatedText, type LevelTool } from "./toolLevelRules";
 
 /**
  * Fleet → Setup: what each machine's AI tools are set up with, side by side.
@@ -97,6 +98,7 @@ const CLAUDE_DIR = path.join(HOME, ".claude");
 const PARKED_FILE = path.join(process.cwd(), "data", "mcp-parked.json");
 const CLI_CACHE = path.join(process.cwd(), "data", "setup-clis.json");
 const CLI_TTL_MS = 6 * 60 * 60_000;
+const CLI_MISSED_MS = 5 * 60_000;
 const PUBLISH_EVERY_MS = 15 * 60_000;
 export const SETUP_NAME_RE = /^[\w@.:-]{1,100}$/;
 
@@ -189,8 +191,8 @@ const CLIS: { name: string; cmd: string; args: string[]; pattern?: RegExp }[] = 
 const CLI_READ = 3;
 async function cliVersions(force = false): Promise<MachineSetup["clis"]> {
   const key = `${CLI_READ}|${process.env.HERMES_BIN || "hermes"}`;
-  const cached = readJson<{ at: number; key?: string; clis: MachineSetup["clis"] }>(CLI_CACHE);
-  if (cached && !force && cached.key === key && Date.now() - cached.at < CLI_TTL_MS) return cached.clis;
+  const cached = readJson<{ at: number; key?: string; missed?: number; clis: MachineSetup["clis"] }>(CLI_CACHE);
+  if (cached && !force && cached.key === key && Date.now() - cached.at < (cached.missed ? CLI_MISSED_MS : CLI_TTL_MS)) return cached.clis;
   const clis = await Promise.all(
     CLIS.map(async (c) => {
       if (c.name === "Hermes" && /^(off|none|disabled|no)$/i.test((process.env.HERMES_BIN ?? "").trim())) return { name: c.name, version: undefined }; // rule 177
@@ -202,8 +204,12 @@ async function cliVersions(force = false): Promise<MachineSetup["clis"]> {
       return { name: c.name, version: own ?? (m ? m[0] : undefined) };
     }),
   );
+  // one that answered before and doesn't now is asked again soon (rule 2): a version read while Codex was being
+  // updated said "not found" for six hours (2026-12-26). A few times, then it is really gone.
+  const gone = cached?.key === key && clis.some((c) => !c.version && (cached.missed || cached.clis.some((o) => o.name === c.name && o.version)));
+  const missed = gone && (cached?.missed ?? 0) < 6 ? (cached?.missed ?? 0) + 1 : 0;
   try {
-    fs.writeFileSync(CLI_CACHE, JSON.stringify({ at: Date.now(), key, clis }), "utf8");
+    fs.writeFileSync(CLI_CACHE, JSON.stringify({ at: Date.now(), key, ...(missed ? { missed } : {}), clis }), "utf8");
   } catch {
     /* next time */
   }
@@ -380,6 +386,22 @@ export async function sharedClis(): Promise<Map<string, MachineSetup["clis"]>> {
   return out;
 }
 
+/** Rule 236: AI tools whose files Smart App Control blocked on a machine this week, by computer name. */
+export function blockedTools(): Map<string, LevelTool[]> {
+  const out = new Map<string, LevelTool[]>();
+  let files: string[] = [];
+  try {
+    files = fs.readdirSync(dir()).filter((n) => n.endsWith(".json"));
+  } catch {
+    return out;
+  }
+  for (const n of files) {
+    const s = readJson<MachineSetup>(path.join(dir(), n));
+    if (s?.host && s.winsec?.sac === 1) out.set(s.host.toLowerCase(), blockedBy(s.winsec.blocked.map((b) => b.file)));
+  }
+  return out;
+}
+
 // ─── changes (this machine only; another machine's request arrives as a job, lib/sessionActions.ts) ───
 
 /** "skill-install" carries a packed skill with it (lib/skillCopy.ts); the others name what to switch. */
@@ -396,7 +418,7 @@ export function setupTargetOk(action: SetupAction, target: unknown): target is s
   if (action === "hermes-restart") return target === "hermes";
   if (action === "hermes-door") return CONTROL_BOT_RE.test(target);
   if (action === "hermes-signin") return signInTarget(target) !== null;
-  if (action === "cli-update") return target === "claude" || target === "codex";
+  if (action === "cli-update") return cliTarget(target) !== null;
   return SETUP_NAME_RE.test(target);
 }
 /** The project actions: done by their job in lib/sessionActions.ts with lib/projectFolders.ts, never by applySetupAction. */
@@ -409,25 +431,35 @@ export const PANEL_ID = `daedalus@${PANEL_MARKET}`;
 /**
  * Setup action "cli-update" (rule 204): Claude Code or Codex updated by its own `update` command (which uses the package
  * manager when that is how it was installed). Not while a session Daedalus started runs in that tool here: its files
- * would change under it. Sessions in the owner's own windows keep the version they started with.
+ * would change under it. Sessions in the owner's own windows keep the version they started with. A new Claude Code is
+ * tried with one small unattended call (rule 236). Hermes goes through "hermes-update".
  */
-async function updateCli(tool: "claude" | "codex", label: string): Promise<string> {
-  const name = tool === "claude" ? "Claude Code" : "Codex";
+async function updateCli(target: string, label: string): Promise<string> {
+  const { tool, level } = cliTarget(target)!;
+  const name = TOOL_NAME[tool];
+  const { listJobs } = await import("./sessionActions");
+  const busy = (await listJobs()).filter((j) => j.tool === tool && j.status === "running" && ["new", "reply"].includes(j.mode) && j.host === os.hostname());
+  if (busy.length) {
+    // rule 236: the run that brings every machine level asks again later; that is not a failure to put on the Board
+    if (level) return busyText(label, busy.length, name);
+    throw new Error(busyText(label, busy.length, name));
+  }
+  if (tool === "hermes") return applySetupAction("hermes-update", "hermes");
   const bin = tool === "claude" ? claudeBin() : "codex";
   const version = async () => (await run(bin, ["--version"], 30_000)).out.match(/\d+\.\d+\.\d+(?:[-.\w]*)?/)?.[0];
   const before = await version();
   if (!before) throw new Error(`${name} isn't installed on ${label} (or doesn't answer).`);
-  const { listJobs } = await import("./sessionActions");
-  const busy = (await listJobs()).filter((j) => j.tool === tool && j.status === "running" && ["new", "reply"].includes(j.mode) && j.host === os.hostname());
-  if (busy.length) throw new Error(`${label} is running ${busy.length === 1 ? "a session" : `${busy.length} sessions`} with ${name} right now. Try again when ${busy.length === 1 ? "it has" : "they have"} finished.`);
   const r = await run(bin, ["update"], 10 * 60_000);
   const after = await version();
   void cliVersions(true).then(() => publishSetup(true)).catch(() => {});
   const words = r.out.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(-3).join(" · ").slice(0, 400);
   if (!after) throw new Error(`${name} on ${label} doesn't answer after the update: ${words}`);
-  if (after !== before) return `Updated ${name} on ${label} from ${before} to ${after}. New sessions use it.`;
-  if (r.code !== 0) throw new Error(`${name} on ${label} is still ${before}: ${words || `its update stopped with code ${r.code}`}`);
-  return `${name} on ${label} is up to date (${after}).`;
+  if (after === before && r.code !== 0) throw new Error(`${name} on ${label} is still ${before}: ${words || `its update stopped with code ${r.code}`}`);
+  if (tool !== "claude") return updatedText(label, name, before, after);
+  // rule 78: everything Daedalus does by itself is `claude -p`; Health would find out hours later, on every machine
+  const p = await (await import("./health")).proveHeadless(after.match(/\d+\.\d+\.\d+/)?.[0] ?? after).catch((e: Error) => ({ proof: "unknown" as const, why: e.message.slice(0, 160) }));
+  if (p.proof === "no") throw new Error(provedBadText(label, name, before, after, p.why ?? "no reason given"));
+  return updatedText(label, name, before, after, p);
 }
 
 /**
@@ -438,7 +470,7 @@ export async function applySetupAction(action: SetupAction, target: string): Pro
   if (!SETUP_ACTIONS.includes(action) || !setupTargetOk(action, target)) throw new Error("bad setup change");
   if (CONTROL_ACTIONS.includes(action)) {
     const label = (await readConfig().catch(() => null))?.label || os.hostname();
-    if (action === "cli-update") return updateCli(target as "claude" | "codex", label);
+    if (action === "cli-update") return updateCli(target, label);
     if (action === "hermes-signin") return (await import("./hermesSignIn")).runSignIn(target, label);
     const h = await import("./hermesControls");
     return action === "hermes-set" ? h.applyHermesChange(target, label) : action === "hermes-door" ? h.connectDoor(target, label) : h.restartHermes(label);
