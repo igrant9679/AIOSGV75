@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Eight improvements, chosen and released for you (26 Dec)",
-    intro: "You asked for the next five to eight improvements without being asked in between. These came from what got in your way over the last days. Released on 26 Dec at your word; both networks install it by themselves.",
+    intro: "You asked for the next five to eight improvements without being asked in between. These came from what got in your way over the last days. Released on 26 Dec at your word (80a7945); both networks install it by themselves.",
     items: [
       { name: "Left to set up", date: "26 Dec", what: "The top of **Settings** lists what Daedalus still needs from you: why, what to do, and a button to the right page. It is worked out from what is really set up, so a line closes by itself. What needs you now comes first; the rest waits under **When you like**. **Not for me** puts a line away. The Inbox shows one line when something needs you now, and the Hub answers \"what do you need from me?\" from the same list (rule 229)." },
       { name: "What's new", date: "26 Dec", what: "Releases install by themselves now, and all you heard was a version number. **Fleet → Versions** has a list of what each release brought, with links, and the message that an update has finished names the new things (rule 230)." },
@@ -1048,7 +1048,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "26 Dec 2026", change: "5.42: Left to set up (Settings), What's new (Fleet → Versions), the Inbox and Health open at once, a Test button per device, a shorter Finished list, an honest notification list, client pulse per network, leftover OneDrive copies cleared (rules 223 to 230)." },
+  { date: "26 Dec 2026", change: "5.42: Left to set up (Settings), What's new (Fleet → Versions), the Inbox and Health open at once, a Test button per device, a shorter Finished list, an honest notification list, client pulse per network, leftover OneDrive copies cleared (rules 223 to 230). Released 80a7945." },
   { date: "25 Dec 2026", change: "5.41: a Hermes Bot's weekly Google sign-in is renewed with a button, in your own browser, and Daedalus says until when it is good (rule 222)." },
   { date: "25 Dec 2026", change: "5.40: Daedalus says when several machines lose their Wi-Fi in the same minutes, which points to the router; a managed network's Inbox says that its alerts come through your own network (rules 220 and 221)." },
   { date: "25 Dec 2026", change: "5.39: a network can install releases by itself (off by default); an alert shows what is asked, opens the right page and comes once; the Inbox says On only when alerts really reach the phone (rules 218 and 219)." },
