@@ -76,7 +76,7 @@ export async function runTool(name, args = {}) {
   }
   if (plan.read) {
     const [path, host] = plan.read;
-    const { j, bad } = await call("POST", "/api/talos", { op: "get", path, ...(host ? { host } : {}), ...(plan.max ? { max: plan.max } : {}), from: "hermes" });
+    const { j, bad } = await call("POST", "/api/talos", { op: "get", path, ...(host ? { host } : {}), ...(plan.max ? { max: plan.max } : {}), ...(plan.find ? { find: plan.find } : {}), ...(plan.part ? { part: plan.part } : {}), from: "hermes" });
     return out(dataText(j), bad);
   }
   if (plan.act) {

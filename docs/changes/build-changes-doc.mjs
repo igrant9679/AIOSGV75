@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 26 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "26 December 2026",
-  version: "5.44",
+  version: "5.45",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "No more \"it was cut off\" (26 Dec)",
+    intro: "Of the last 38 questions asked on the Hub, at least eight came back with \"I can't tell, the text was cut off\". Long answers were simply cut at a fixed length: it saw 2 of your 31 repositories, about a tenth of Work, and never the newest end of a long conversation. Built on 26 Dec at your word (rule 233); it waits for the next release.",
+    items: [
+      { name: "Every item is seen", date: "26 Dec", what: "A long list now reaches the Hub, Hermes, JARVIS, Telegram and Claude with every item in it: the ones that matter most in full, the rest by name. Measured on your real data: all 31 repositories instead of 2, all 43 forum posts instead of 11." },
+      { name: "It can search the whole answer", date: "26 Dec", what: "They can look for words in all of it, however long it is, so \"nothing mentions that\" is now a real answer and not a guess. They can also read on where the first part stopped." },
+      { name: "Conversations keep their newest part", date: "26 Dec", what: "The opening and the latest messages stay whole. A search goes through every message, on the machine that has the conversation. If only a shared copy can be read, the answer says so." },
+      { name: "Tried on questions that had failed", date: "26 Dec", what: "One about three repositories, which on 23 Dec got \"can't confirm either way\", now got a clear and correct no in 17 seconds. The community agent finds the one forum post a question is about." },
+    ],
+  },
   {
     title: "Reports only about real projects (26 Dec)",
     intro: "Four of this morning's eight project reports were about \"projects\" that were really pieces of commands, such as **update.log -Pattern**. Each took a Claude call, a Word file and a place in your email. Released on 26 Dec at your word (4fabcb2, rule 232); the folders those reports had left in Fleet Outputs were removed, also at your word.",
@@ -1066,6 +1076,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "26 Dec 2026", change: "5.45: a long answer is no longer cut off: every item is seen, the whole of it can be searched, and a conversation keeps its newest part (rule 233)." },
   { date: "26 Dec 2026", change: "5.44: project reports are written only about real projects, two copies of a repository count as one, and a long session shows on every day it was open (rule 232). 5.43 released as 4b5e311." },
   { date: "26 Dec 2026", change: "5.43: Work clears finished and renumbered steps by itself, counts only what is really yours, and reads its sources every three hours (rule 231). Waiting on you: outdated rows closed, and the set-up steps now live in Settings → Left to set up." },
   { date: "26 Dec 2026", change: "5.42: Left to set up (Settings), What's new (Fleet → Versions), the Inbox and Health open at once, a Test button per device, a shorter Finished list, an honest notification list, client pulse per network, leftover OneDrive copies cleared (rules 223 to 230). Released 80a7945." },

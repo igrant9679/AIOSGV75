@@ -74,6 +74,11 @@ await t("the machine lets the connector ask, read anything the front may read, a
 await t("tools become reads, or proposals with a plain summary; bad arguments are refused", () => {
   assert.deepEqual(T.planTool("daedalus_health", { machine: "WINAI5" }), { read: ["/api/health", "WINAI5"] });
   assert.equal(T.planTool("daedalus_sessions", { words: "levelup", idle: "30d" }).read[0], "/api/inventory?q=levelup&idle=30d&limit=60&kind=sessions");
+  // rule 233: what a reader wants of a long answer goes along with every read, and only when asked
+  assert.deepEqual(T.planTool("daedalus_work", { find: " trial cap ", part: 3 }), { read: ["/api/work"], find: "trial cap", part: 3 });
+  assert.deepEqual(T.planTool("daedalus_session_thread", { key: "claude:x", find: "Dec 14", machine: "WINAI5", part: 1 }), { read: ["/api/hub/conversation?key=claude%3Ax", "WINAI5"], find: "Dec 14" });
+  assert.deepEqual(T.planTool("daedalus_read", { path: "/api/github", max: 9000, part: "2" }), { read: ["/api/github", undefined], max: 9000, part: 2 });
+  assert.deepEqual(T.planTool("daedalus_proposal", { id: "ab12cd34", find: "x" }), { direct: "/api/talos?what=card&id=ab12cd34" });
   assert.deepEqual(T.planTool("daedalus_proposal", { id: "ab12cd34" }), { direct: "/api/talos?what=card&id=ab12cd34" });
   assert.throws(() => T.planTool("daedalus_proposal", { id: "../x" }));
   assert.throws(() => T.planTool("daedalus_read", { path: "https://evil.com" }));

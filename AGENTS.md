@@ -73,6 +73,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `hermesPush.ts` + `hermesPushRules.ts` (alerts to the Hermes phone app, what is left before Telegram can go; rule 206),
   `scripts/time-hub.mjs` (how long the Hub's Hermes takes on known questions at each thinking effort, run on the machine that answers; rule 209),
   `passageRules.ts` (how a note becomes search passages, which words count, and which passages are only echoes of the Hub; rules 207, 208),
+  `answerFitRules.ts` (a long answer made shorter by its shape for whoever reads Daedalus for the owner: find, part; rule 233),
   `hermesGateway.ts` + `hermesGatewayRules.ts` (the open line to Hermes's gateway: fast front-door answers, a machine's model list, restarting an outdated gateway; rule 203),
   `signIns.ts` + `signInRules.ts` (a Claude sign-in that ran out on any machine, here or on a managed network: the "Sign in again" card; rule 200),
   `masterWatch.ts` + `masterWatchRules.ts` (nothing is master: tell the owner; the backup's copy of the master's schedules; slot claims; rule 95),
@@ -772,8 +773,8 @@ pm: it works in Claude Code's
     LAN (its own /api/inventory?local=1 through the peer read door), filters there (idle / active / before / after,
     machine, tool, words), falls back to the shared copy only for a machine it can't ask and says so in `coverage`, adds
     the vault's chats, and returns counts plus compact rows. commandFleet is told to use it for any session / chat
-    question; its reads are cut at 45,000 characters each and 90,000 together, and the cut says it is Mission Control's
-    (rule 18). The Hub asks with `screen: true`: Markdown lists up to 60 items instead of four spoken sentences.
+    question; its reads hold 45,000 characters each and 90,000 together, and a longer one is shortened by its shape, never
+    cut (rule 233). The Hub asks with `screen: true`: Markdown lists up to 60 items instead of four spoken sentences.
 
 65. **Each machine backs up its own sessions, Claude data and skills; sign-ins never travel.** The owner asked for it
     (2026-11-30). lib/machineBackup.ts (pure parts lib/machineBackupRules.ts, scripts/test-machine-backup.mjs): one
@@ -3862,6 +3863,27 @@ pm: it works in Claude Code's
       repository. They can still be asked for, and Schedule names them.
     - A session belongs to every day it was open (`sessionInPeriod`); one that only spans the period is marked
       `openAcross`, is background for the writer, and never causes a report. A day with 58 commits had said "0 sessions".
+
+233. **A long answer is made shorter by its shape, never cut at a character.** Whoever reads Daedalus for the owner (the
+    Hub, Hermes, JARVIS, Talos on Telegram, the Claude connector) takes 20,000 to 60,000 characters at a time, and
+    `trimResult` cut the JSON text wherever that fell. Measured 2026-12-26: Work is 338,000 characters, the GitHub report
+    302,000, the community agent's records 100,000. So two of 31 repositories were seen, and a conversation always lost its
+    END, its newest part. At least eight of the last 38 Hub questions ended in "I can't tell, it was cut off".
+    lib/answerFitRules.ts (pure, no imports, scripts/test-answer-fit.mjs, incl. random shapes) does it for `talosGet`:
+    - `fitAnswer`: every item of a list stays, the first ones with details (what is wrong, then unfinished, then newest
+      first), the rest by name; what isn't shown is counted. A conversation keeps its opening and its newest messages,
+      whole. The result starts with `_shortened`, which says in words what was done and how to get the rest.
+    - `find=<words>` ("quotes" and days like "Dec 14" stay together) searches the WHOLE answer before anything is left
+      out, so `found: 0` with "Nothing here has …, the whole answer was searched" is an answer. When nothing has all the
+      words it gives the closest ("have 2 of the 3"). `part=2` reads on. A reader that can't ask again (the result of a
+      change) isn't told how (`again: false`).
+    - `find` / `part` are on op "get" of /api/talos, in a daedalus_read path (`splitAsk`), and arguments of the tools that
+      can be long (`LONG`, front/connectorTools.mjs; `DOOR_LOOKUPS`, lib/frontDoorRules.ts: keep the two alike).
+    - A conversation's search runs on the session's OWN machine over every message (GET /api/hub/conversation?find=,
+      `foundMarkdown`); a vault digest holds only part of one, and a search there says so instead of "nothing".
+    - Several reads for one question share the room (`fitAll`), so the last one is no longer dropped.
+    - An agent asked about its records gets them whole-but-short AND the ones with the question's words (`askAgent`).
+    A new reader of long data uses `fitAnswer`; never `slice` JSON for a model.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

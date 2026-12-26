@@ -137,8 +137,8 @@ try {
     assert.match(r.text, /\/api\/cluster/);
     await door.tool("daedalus_health", { machine: "WINAI5" });
     assert.equal(last().body.host, "WINAI5");
-    await door.tool("daedalus_read", { path: "/api/hub/sessions?limit=5", max: 9000 });
-    assert.deepEqual({ op: last().body.op, path: last().body.path, max: last().body.max }, { op: "get", path: "/api/hub/sessions?limit=5", max: 9000 });
+    await door.tool("daedalus_read", { path: "/api/hub/sessions?limit=5", max: 9000, find: "usher", part: 2 });
+    assert.deepEqual({ op: last().body.op, path: last().body.path, max: last().body.max, find: last().body.find, part: last().body.part }, { op: "get", path: "/api/hub/sessions?limit=5", max: 9000, find: "usher", part: 2 });
     assert.ok(seen.every((s) => s.body.op === "get"));
   });
 

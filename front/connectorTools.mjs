@@ -3,6 +3,8 @@ const MACHINE = { type: "string", description: "A machine in that network, by co
 const ON = { type: "string", description: "The machine to do it on, by computer name or label (daedalus_machines lists them). Leave out to let Daedalus choose." };
 const str = (description) => ({ type: "string", description });
 const num = (description) => ({ type: "number", description });
+/** Rule 233: what every reader may ask of a long answer (the machine does it, lib/answerFitRules.ts). */
+const LONG = { find: { type: "string", description: "Only what has these words, in full; searched in the whole answer before anything is shortened." }, part: { type: "number", description: "2 reads on where a shortened answer stopped." } };
 const bool = (description) => ({ type: "boolean", description });
 const obj = (properties, required = []) => ({ type: "object", properties, ...(required.length ? { required } : {}) });
 const READ = { readOnlyHint: true, openWorldHint: false };
@@ -28,7 +30,7 @@ export const TOOL_DEFS = [
     inputSchema: obj({ network: NET }) },
   { name: "daedalus_health", title: "Health", annotations: READ,
     description: "A machine's health checks (sign-ins, vault sync, clock, memory, local models, backups, Hermes Bots…) with what to fix.",
-    inputSchema: obj({ network: NET, machine: MACHINE }) },
+    inputSchema: obj({ network: NET, machine: MACHINE, ...LONG }) },
   { name: "daedalus_board", title: "The Board", annotations: READ,
     description: "The Board: every item the network is doing or waiting on (Work, LevelUp, jobs, runs, missions, approvals, permission prompts, proposals) with its state and the buttons it offers.",
     inputSchema: obj({ network: NET }) },
@@ -37,25 +39,25 @@ export const TOOL_DEFS = [
     inputSchema: obj({ network: NET }) },
   { name: "daedalus_sessions", title: "Sessions across machines", annotations: READ,
     description: "Coding and chat sessions on every machine of a network (Claude, Codex, Hermes, GLM…), filtered. Each has a key (e.g. claude:<id>) for daedalus_session_thread and daedalus_reply_session.",
-    inputSchema: obj({ network: NET, words: str("Words in the title, folder or notes."), only_machine: str("Only this machine (computer name or label)."), tool: str("Only this tool: claude, codex, hermes, glm…"), active: str("Active within, e.g. 7d, 24h."), idle: str("Idle for at least, e.g. 30d, 6m."), open: bool("Only sessions whose notes list open items."), limit: num("At most this many (default 60).") }) },
+    inputSchema: obj({ network: NET, words: str("Words in the title, folder or notes."), only_machine: str("Only this machine (computer name or label)."), tool: str("Only this tool: claude, codex, hermes, glm…"), active: str("Active within, e.g. 7d, 24h."), idle: str("Idle for at least, e.g. 30d, 6m."), open: bool("Only sessions whose notes list open items."), limit: num("At most this many (default 60)."), part: LONG.part }) },
   { name: "daedalus_session_thread", title: "Read a session", annotations: READ,
-    description: "A session's conversation (messages, tool calls in brief) and Daedalus's note of it, by its key, from the machine that has it.",
-    inputSchema: obj({ network: NET, key: str("The session's key, e.g. claude:1234-abcd."), machine: MACHINE }, ["key"]) },
+    description: "A session's conversation (messages, tool calls in brief) and Daedalus's note of it, by its key, from the machine that has it. A long one gives its opening and its newest messages; `find` searches all of it, `part` goes back in time.",
+    inputSchema: obj({ network: NET, key: str("The session's key, e.g. claude:1234-abcd."), machine: MACHINE, find: str("Only the messages with these words, searched in the whole conversation; a day works too (Dec 14)."), part: LONG.part }, ["key"]) },
   { name: "daedalus_session_notes", title: "Search past work", annotations: READ,
     description: "Use this FIRST for any question about the owner's work, projects or earlier conversations (what was done, decided or left open, where something stands), before answering from your own memory. Searches the notes Daedalus keeps of every session (summary, what was done, what is open, files, commits) across all machines of a network.",
-    inputSchema: obj({ network: NET, words: str("What to look for."), only_machine: str("Only this machine."), open: bool("Only sessions with open items."), days: num("Only the last N days."), limit: num("At most this many.") }) },
+    inputSchema: obj({ network: NET, words: str("What to look for."), only_machine: str("Only this machine."), open: bool("Only sessions with open items."), days: num("Only the last N days."), limit: num("At most this many."), part: LONG.part }) },
   { name: "daedalus_work", title: "Work tasks", annotations: READ,
     description: "Work: the tasks the owner's GitHub repositories mention and LevelUp hand-offs, with status, assignee (owner, a machine, a Hermes Bot) and results. Kept on the network's Work home.",
-    inputSchema: obj({ network: NET, archived: bool("Also list archived tasks.") }) },
+    inputSchema: obj({ network: NET, archived: bool("Also list archived tasks."), ...LONG }) },
   { name: "daedalus_find_task", title: "Find a task", annotations: READ,
     description: "Find one Work task or LevelUp hand-off by words in its title, finished or not, with its result and where the output is.",
     inputSchema: obj({ network: NET, words: str("Words from the task's title.") }, ["words"]) },
   { name: "daedalus_runs", title: "Project runs", annotations: READ,
     description: "Project runs (a goal planned into tasks, done by workers across machines, checked and reviewed): their tasks, workers, picks and results.",
-    inputSchema: obj({ network: NET }) },
+    inputSchema: obj({ network: NET, ...LONG }) },
   { name: "daedalus_flow", title: "Request trails", annotations: READ,
     description: "Flow: every request in the network, where it is in the queue, which machine runs it and the result. `track` follows one (job:<id> or work:<id>).",
-    inputSchema: obj({ network: NET, track: str("job:<id> or work:<id> to follow one request."), upkeep: bool("Include updates, setup changes and checks.") }) },
+    inputSchema: obj({ network: NET, track: str("job:<id> or work:<id> to follow one request."), upkeep: bool("Include updates, setup changes and checks."), ...LONG }) },
   { name: "daedalus_schedules", title: "Schedules", annotations: READ,
     description: "The network's schedules (they run on its master): prompt, agents, when, last result. Change them with daedalus_schedule or daedalus_propose.",
     inputSchema: obj({ network: NET }) },
@@ -67,13 +69,13 @@ export const TOOL_DEFS = [
     inputSchema: obj({ network: NET, words: str("What to look for."), folder: str("Only one folder: history, sessions, notes, chats, missions, journal, reports…"), k: num("How many passages (1-20, default 8).") }, ["words"]) },
   { name: "daedalus_vault_note", title: "Read a vault note", annotations: READ,
     description: "Read one whole note of the vault by its path, exactly as daedalus_vault_search or the notes handed to you name it.",
-    inputSchema: obj({ network: NET, path: str("The note's path inside the vault.") }, ["path"]) },
+    inputSchema: obj({ network: NET, path: str("The note's path inside the vault."), ...LONG }, ["path"]) },
   { name: "daedalus_api", title: "Daedalus's API", annotations: READ,
     description: "Every Daedalus endpoint (generated from the code): path, methods, what it does, its body fields, actions and query parameters. Use it to find the endpoint for daedalus_read or daedalus_propose.",
     inputSchema: obj({ network: NET, search: str("Only endpoints whose path or description has these words.") }) },
   { name: "daedalus_read", title: "Read any endpoint", annotations: READ,
-    description: "Read any Daedalus GET endpoint (/api/…), on the network's main machine or on any machine of it. Everything the owner can see in Daedalus. Endpoints that hold keys or passwords are refused.",
-    inputSchema: obj({ network: NET, machine: MACHINE, path: str("The endpoint with its query, e.g. /api/hub/sessions?limit=20."), max: num("Characters to return (2,000-60,000, default 40,000).") }, ["path"]) },
+    description: "Read any Daedalus GET endpoint (/api/…), on the network's main machine or on any machine of it. Everything the owner can see in Daedalus. A long answer is shortened and says how in _shortened: use `find` for something named, `part` to read on. Endpoints that hold keys or passwords are refused.",
+    inputSchema: obj({ network: NET, machine: MACHINE, path: str("The endpoint with its query, e.g. /api/hub/sessions?limit=20."), max: num("Characters to return (2,000-60,000, default 40,000)."), ...LONG }, ["path"]) },
   { name: "daedalus_propose", title: "Propose any change", annotations: PROPOSE,
     description: "Propose ANY change Daedalus can make (POST, PUT, PATCH or DELETE on /api/…), on the network's main machine or a given machine." + PROPOSAL + " Changes that take keys or passwords, change a machine's own guard rails, need its own screen, or manage people are refused: those are done in Daedalus itself.",
     inputSchema: obj({ network: NET, machine: MACHINE, method: { type: "string", enum: ["POST", "PUT", "PATCH", "DELETE"] }, path: str("The endpoint, e.g. /api/hub/pause."), body: { type: "object", description: "The JSON body, as daedalus_api describes it." }, summary: str("What this will do, in plain words, for the owner's confirmation.") }, ["method", "path", "summary"]) },
@@ -120,6 +122,15 @@ const clip = (t, n = 140) => { const x = String(t ?? "").replace(/\s+/g, " ").tr
 
 /** What a tool call becomes. Pure: tested. Throws on bad arguments. */
 export function planTool(name, a = {}) {
+  const plan = planOf(name, a);
+  if (!plan?.read) return plan;
+  // rule 233: what the reader wants of a long answer; the machine searches or continues before anything is left out
+  const find = s(a.find, 300);
+  const part = Number(a.part) > 1 ? Math.min(50, Math.floor(Number(a.part))) : undefined;
+  return { ...plan, ...(find ? { find } : {}), ...(part ? { part } : {}) };
+}
+
+function planOf(name, a) {
   const machine = s(a.machine, 80);
   switch (name) {
     case "daedalus_machines": return { read: ["/api/cluster"] };

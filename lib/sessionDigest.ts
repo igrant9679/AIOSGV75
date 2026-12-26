@@ -10,6 +10,7 @@ import { toolShort, claudeTranscript } from "./sessionTools";
 import { launchSurface } from "./launchSurface";
 import { vaultInfo } from "./vault";
 import { HUB_DIGEST } from "./passageRules";
+import { aroundWords, pickMessages } from "./answerFitRules";
 
 /**
  * Conversation digests: the readable part of a Claude Code / Codex session —
@@ -210,6 +211,25 @@ export function digestMarkdown(s: SessionSummary, turns: Turn[], machine: string
   return `${fm.join("\n")}\n\n${[...body, ...head, ...tail].join("\n\n").replace(/\n{4,}/g, "\n\n\n")}\n`;
 }
 
+/**
+ * Rule 233: the messages of a WHOLE conversation that have these words, each with the one after it. The digest above
+ * keeps the opening and the newest 60,000 characters, so a search in it would miss the middle and say "nothing".
+ */
+export function foundMarkdown(s: SessionSummary, turns: Turn[], machine: string, find: string): { markdown: string; found: { messages: number; of: number; some?: boolean } } {
+  const toolName = toolShort(s.tool);
+  const heads = turns.map((t) => `### ${t.role === "user" ? "You" : toolName}${t.ts ? ` · ${when(t.ts)}` : ""}`);
+  const texts = turns.map((t) => redactSecrets(t.text));
+  const hit = pickMessages(texts.map((t, i) => `${heads[i]}\n${t}`), find);
+  const out = [`# ${s.title}`, `${toolName} session on **${machine}** · project **${s.project}** · ${when(s.startedAt)} → ${when(s.updatedAt)} · ${turns.length} messages`];
+  let last = -1;
+  for (const i of hit.keep) {
+    if (i > last + 1) out.push(`*… ${i - last - 1} message${i - last - 1 === 1 ? "" : "s"} without these words …*`);
+    out.push(`${heads[i]}\n\n${aroundWords(texts[i], find, MAX_TURN_CHARS)}`);
+    last = i;
+  }
+  return { markdown: hit.hits ? out.join("\n\n") : "", found: { messages: hit.hits, of: turns.length, ...(hit.some ? { some: true } : {}) } };
+}
+
 // ─── vault files ───
 
 export function digestRoot(): string {
@@ -280,10 +300,14 @@ export async function publishDigests(sessions: SessionSummary[], machine: string
  * A session's conversation as Markdown: built live from the session file when
  * it's on this machine, otherwise read from the digest its machine published.
  */
-export async function conversationFor(s: SessionSummary, machineLabel: string): Promise<{ markdown: string; source: "local" | "vault" | "backup" } | null> {
+export async function conversationFor(
+  s: SessionSummary,
+  machineLabel: string,
+  find?: string,
+): Promise<{ markdown: string; source: "local" | "vault" | "backup"; found?: { messages: number; of: number; some?: boolean } } | null> {
   if (s.host === os.hostname()) {
     const turns = await turnsOf(s);
-    if (turns) return { markdown: digestMarkdown(s, turns, machineLabel), source: "local" };
+    if (turns) return find ? { ...foundMarkdown(s, turns, machineLabel, find), source: "local" } : { markdown: digestMarkdown(s, turns, machineLabel), source: "local" };
   }
   const machines = await fsp.readdir(digestRoot()).catch(() => [] as string[]);
   for (const m of machines) {
@@ -294,7 +318,7 @@ export async function conversationFor(s: SessionSummary, machineLabel: string): 
   if (s.tool === "claude") {
     const file = await import("./machineBackup").then((m) => m.backupTranscriptFile(machineLabel, s.id)).catch(() => null);
     const turns = file ? await readTurns(file, "claude").catch(() => null) : null;
-    if (turns?.length) return { markdown: digestMarkdown(s, turns, machineLabel), source: "backup" };
+    if (turns?.length) return find ? { ...foundMarkdown(s, turns, machineLabel, find), source: "backup" } : { markdown: digestMarkdown(s, turns, machineLabel), source: "backup" };
   }
   return null;
 }

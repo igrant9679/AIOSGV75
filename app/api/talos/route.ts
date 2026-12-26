@@ -49,7 +49,8 @@ export const maxDuration = 300;
  * Asks and commands are kept in the Hub's history (rule 159), marked Telegram, JARVIS or Claude connector; the Hub sends from:"hub" and keeps its own.
  * POST { op: "hermes", text, waitSeconds? }   the same request in plain words, answered by the front door: Hermes with Daedalus's tools (rule 165; GET /api/hub/front-door says which). Routine work it does runs at once; anything else comes back as a confirm card in its answer. → { say, by, seconds, card? } (card: one that Hermes made and the owner still has to answer, confirmed like any other), or when Hermes can't answer within waitSeconds (default 180) the old answer { say, card?, by: "Daedalus", fellBack: why }. Only from a program on this machine.
  * POST { op: "command", text, history?, screen?, from? }                any request in plain words (screen: Markdown lists allowed) → { say } or { say, card } (JARVIS)
- * POST { op: "get", path, host? }                                read any GET endpoint (here or on another machine)
+ * POST { op: "get", path, host?, find?, part? }                  read any GET endpoint (here or on another machine). A long answer is shortened by
+ *        its shape and says so in _shortened (rule 233): find = only what has these words, searched in the whole answer; part: 2 carries on. Both may stand in the path too.
  * POST { op: "act", method, path, body?, host?, summary }        → a confirm card for the owner (nothing runs yet)
  * POST { op: "confirm", id, reply }                              the owner's reply: yes runs it once, anything else cancels
  * POST { op: "settings", … }                                     notifications / digest / failover (lib/talosNotify.ts)
@@ -137,7 +138,7 @@ export async function POST(req: Request) {
         // …and so does the local door (rule 163), believed only when the request is local
         const viaDoor = b.from === "hermes" && !localDoor((h) => req.headers.get(h));
         const max = viaConnector || viaDoor ? Math.max(2_000, Math.min(60_000, Number(b.max) || 40_000)) : 20_000;
-        return Response.json({ data: await talosGet(b.path, b.host, max) });
+        return Response.json({ data: await talosGet(b.path, b.host, max, { find: typeof b.find === "string" && b.find.trim() ? b.find.trim().slice(0, 300) : undefined, part: Number(b.part) > 0 ? Math.floor(Number(b.part)) : undefined }) });
       }
       case "act": {
         // a card Claude proposed says so, so the owner knows who asks (rule 162)

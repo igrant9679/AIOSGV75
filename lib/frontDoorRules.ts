@@ -213,7 +213,7 @@ const DOOR_PACE = "The owner is waiting at the screen, so answer a question as s
  */
 export const DOOR_LOOKUPS: Record<string, string[]> = {
   daedalus_vault_search: ["words!", "k"],
-  daedalus_vault_note: ["path!"],
+  daedalus_vault_note: ["path!", "find", "part"],
   daedalus_session_notes: ["words", "only_machine", "days", "limit"],
   daedalus_overview: [],
   daedalus_status: [],
@@ -222,12 +222,13 @@ export const DOOR_LOOKUPS: Record<string, string[]> = {
   daedalus_versions: [],
   daedalus_sessions: ["words", "only_machine", "active", "limit"],
   daedalus_board: [],
-  daedalus_work: [],
+  daedalus_work: ["find", "part"],
+  daedalus_session_thread: ["key!", "find", "part"],
   daedalus_schedules: [],
   daedalus_agents: [],
-  daedalus_read: ["path!", "machine"],
+  daedalus_read: ["path!", "machine", "find", "part"],
 };
-const DOOR_TOOLS = `Daedalus's look-up tools with their arguments (! = needed), so call them straight away, by the exact names your tool list gives them, without tool_describe or tool_search first: ${Object.entries(DOOR_LOOKUPS).map(([n, a]) => `${n}(${a.join(", ")})`).join(", ")}. Each also takes network. Look a tool up first only when it isn't in this list or a call is refused.`;
+const DOOR_TOOLS = `Daedalus's look-up tools with their arguments (! = needed), so call them straight away, by the exact names your tool list gives them, without tool_describe or tool_search first: ${Object.entries(DOOR_LOOKUPS).map(([n, a]) => `${n}(${a.join(", ")})`).join(", ")}. Each also takes network. Look a tool up first only when it isn't in this list or a call is refused. A long answer comes shortened and says so in _shortened: call it again with find=<words> for something named (the whole answer is searched, so "nothing has it" settles it) or part=2 to read on; don't tell the owner an answer was cut off instead.`;
 
 /** How every first front-door message starts: how the machine that runs it tells one from any other Hermes job. */
 export const DOOR_LEAD = "This message comes from the owner through the Hub of Daedalus";

@@ -234,7 +234,7 @@ export function makeConnector(h) {
           }
           if (plan.read) {
             const [path, host] = plan.read;
-            const { j, bad } = await call("POST", "/api/talos", { op: "get", path, ...(host ? { host } : {}), ...(plan.max ? { max: plan.max } : {}) });
+            const { j, bad } = await call("POST", "/api/talos", { op: "get", path, ...(host ? { host } : {}), ...(plan.max ? { max: plan.max } : {}), ...(plan.find ? { find: plan.find } : {}), ...(plan.part ? { part: plan.part } : {}) });
             return result(dataText(j), bad);
           }
           if (plan.act) {
