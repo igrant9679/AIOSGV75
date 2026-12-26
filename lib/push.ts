@@ -304,8 +304,8 @@ export async function inboxPushTick(): Promise<void> {
     const now = new Date();
     const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
     const quiet = inWindow(hhmm, settings.quietFrom, settings.quietTo);
-    const { boardFor, buildBoard } = await import("./board");
-    const board = await buildBoard();
+    const [{ boardFor }, { rebuildBoard }] = await Promise.all([import("./board"), import("./boardCache")]);
+    const board = await rebuildBoard(); // never an older one: an alert must not repeat what was settled
     // each device is told what its own Inbox shows: the owner everything; a member the Board without the owner's
     // agents (boardFor); a viewer, who can't answer, only the brief; a person switched off or removed nothing
     const memberView = boardFor(board, "member");

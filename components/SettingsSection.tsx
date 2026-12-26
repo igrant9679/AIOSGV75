@@ -20,6 +20,7 @@ import StatusOrb from "./ui/StatusOrb";
 import { IconCheck, IconPencil, IconPlus, IconTrash } from "./icons";
 import { useMission } from "./store";
 import ModelsSettings from "./settings/ModelsSettings";
+import SetupLeftPanel from "./SetupLeft";
 
 const ACCENT_CHOICES: Accent[] = ["cyan", "magenta", "amber", "lime", "violet", "rose"];
 
@@ -258,6 +259,8 @@ export default function SettingsSection() {
           {err}
         </div>
       )}
+
+      <SetupLeftPanel />
 
       <ModelsSettings />
 

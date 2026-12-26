@@ -22,6 +22,7 @@ import { hermesCommand, noProviderPicked } from "./hermesModelRules";
 import { isLocalEndpoint, readRegistry } from "./registry";
 import { MEM_FULL, MEM_WARN, linkProblem, memPressure, readLoad, topLine } from "./machineLoad";
 import { readPause } from "./fleetPause";
+import { REPORT_FRESH_MS, snapshotPlan } from "./healthRules";
 
 /**
  * Health checks — the things that, when broken, make Mission Control quietly
@@ -84,7 +85,6 @@ interface HealthFile {
 }
 
 const FILE = path.join(process.cwd(), "data", "health.json");
-const STALE_MS = 10 * 60_000;
 const RANK: Record<HealthLevel, number> = { skip: 0, info: 0, ok: 1, warn: 2, fail: 3 };
 
 export async function readHealthFile(): Promise<HealthFile> {
@@ -1090,7 +1090,8 @@ async function checkCompanions(): Promise<HealthCheck[]> {
   // OpenClaw: Telegram gateway + approvals. Primary machine only - two gateways steal each other's messages.
   const cfg = await readConfig().catch(() => null);
   const isPrimary = !cfg?.enabled || cfg.role === "primary";
-  const probe = await run("openclaw", ["--version"], 15_000);
+  // `openclaw --version` alone took 17 s of WINAI5's runs (2026-12-25): a good answer is kept, Re-check asks again
+  const probe = await keepGood("openclaw-version", OPENCLAW_VERSION_TTL_MS, (r) => !r.missing && r.code === 0, () => run("openclaw", ["--version"], 15_000));
   const installed = !probe.missing && probe.code === 0;
   if (installed) {
     // Installed is not running: ask the gateway itself which chat channels it has connected. Shared with the
@@ -1159,12 +1160,15 @@ async function checkCompanions(): Promise<HealthCheck[]> {
 let running: Promise<HealthReport> | null = null;
 /** a run the owner asked for (Re-check): nothing kept from earlier runs is reused */
 let freshRun = false;
+const OPENCLAW_VERSION_TTL_MS = 6 * 3_600_000;
 const OPENCLAW_STATUS_TTL_MS = 30 * 60_000;
 /** how long one check may take before the report goes out without it */
 const CHECK_BUDGET_MS = 90_000;
 
 export function runHealthChecks(opts: { fresh?: boolean } = {}): Promise<HealthReport> {
-  if (running) return running;
+  // Re-check pressed while a background run is at work (rule 228 starts one when the page opens): that one reuses
+  // kept answers, so the owner's own run follows it
+  if (running) return opts.fresh && !freshRun ? running.then(() => runHealthChecks(opts), () => runHealthChecks(opts)) : running;
   freshRun = Boolean(opts.fresh);
   running = (async () => {
     const started = Date.now();
@@ -1324,20 +1328,24 @@ async function machineGroupHealth(own: HealthReport): Promise<MachineHealth[]> {
   return out;
 }
 
-/** Latest report, re-running the checks when it's older than 10 minutes. */
+/**
+ * Latest report. One older than 10 minutes is shown as it is while the checks run again behind it (`checking`), so the
+ * page never waits for them (rule 228); only a machine with no usable report yet waits for its first run.
+ */
 export async function healthSnapshot(
   force = false,
-): Promise<{ report: HealthReport; settings: HealthFile["settings"]; lastAlertAt?: number; machines: MachineHealth[] }> {
+): Promise<{ report: HealthReport; settings: HealthFile["settings"]; lastAlertAt?: number; machines: MachineHealth[]; checking?: boolean }> {
   const f = await readHealthFile();
-  const fresh = f.report && f.report.host === os.hostname() && Date.now() - f.report.checkedAt < STALE_MS;
-  const report = !force && fresh ? f.report! : await runHealthChecks();
-  const after = await readHealthFile();
-  return { report, settings: after.settings, lastAlertAt: after.lastAlertAt, machines: await machineGroupHealth(report) };
+  const plan = snapshotPlan({ host: os.hostname(), report: f.report, now: Date.now(), force });
+  if (plan === "last") void runHealthChecks().catch(() => {}); // the next look shows it; a failed run is tried again then
+  const report = plan === "wait" ? await runHealthChecks() : f.report!;
+  const after = plan === "wait" ? await readHealthFile() : f;
+  return { report, settings: after.settings, lastAlertAt: after.lastAlertAt, machines: await machineGroupHealth(report), ...(plan === "last" || running ? { checking: true } : {}) };
 }
 
 /** Background tick (every machine, not master-gated): re-check when stale. */
 export async function maybeRunHealth(): Promise<void> {
   const f = await readHealthFile();
-  if (f.report && f.report.host === os.hostname() && Date.now() - f.report.checkedAt < STALE_MS) return;
+  if (f.report && f.report.host === os.hostname() && Date.now() - f.report.checkedAt < REPORT_FRESH_MS) return;
   await runHealthChecks();
 }

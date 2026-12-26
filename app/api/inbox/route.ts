@@ -1,4 +1,6 @@
-import { boardFor, buildBoard } from "@/lib/board";
+import { boardFor } from "@/lib/board";
+import { currentBoard, freshBoard } from "@/lib/boardCache";
+import { INBOX_SHOW_MS } from "@/lib/boardCacheRules";
 import { briefFrom, foldFinished } from "@/lib/inboxRules";
 import { actorOf } from "@/lib/people";
 import { knownPush, ownerDevices, ownerPhones, pushPublicKey, pushView, sayDevice, sendPush, subscribePush, testDevice, unsubscribePush } from "@/lib/push";
@@ -10,8 +12,9 @@ export const dynamic = "force-dynamic";
 
 /**
  * The Inbox (rule 86): what waits on you, made for a phone, and the morning brief.
- * GET [?since=<ms>]  → { at, me, waiting[], failed[], finished[] (newest 12 of the last day, an update as one line and without read-only looks: rule 224), running, brief, push: { publicKey, devices[] }, alerts?, notes[] }
+ * GET [?since=<ms>] [&fresh=1]  → { at, checking? (the list is a few minutes old and a new one is being made: ask again in a few seconds; rule 228), me, waiting[], failed[], finished[] (newest 12 of the last day, an update as one line and without read-only looks: rule 224), running, brief, push: { publicKey, devices[] }, alerts?, notes[] }
  *                      Items are the Board's own (same ids, same action buttons). `brief` covers the last 16 hours unless `since` says otherwise.
+ *                      `fresh=1` waits for a list made after this call (right after an action).
  *                      `alerts` { to: "both"|"phone"|"telegram"|"hermes", phones, hermes (the machine whose Hermes the phone app is paired with), viaHome (rule 221: the owner's own network passes this one's alerts on), say, retire[] (what is left before Telegram can go) } is the owner's only (rules 197, 206).
  * POST { action: "subscribe", subscription: { endpoint, keys: { p256dh, auth } }, label?, touch? }   this browser wants phone notifications (`touch`: it has a touch screen)
  * POST { action: "known", endpoint, label?, touch? }   is this browser's address on the list? → { known, id } (a wrong name is put right)
@@ -22,27 +25,32 @@ export const dynamic = "force-dynamic";
  * POST { action: "alerts-to", to: "both"|"phone"|"telegram"|"hermes" }   where the network's alerts go (the owner's; rule 197)
  * POST { action: "test-hermes" }                     send one test alert to the Hermes phone app (the owner's; rule 206)
  */
-let cache: { at: number; board: Awaited<ReturnType<typeof buildBoard>> } | null = null;
 const DAY = 24 * 3600e3;
 
 export async function GET(req: Request) {
   try {
-    if (!cache || Date.now() - cache.at > 4000) cache = { at: Date.now(), board: await buildBoard() };
-    const now = Date.now();
-    const since = Number(new URL(req.url).searchParams.get("since")) || undefined;
+    const q = new URL(req.url).searchParams;
+    const since = Number(q.get("since")) || undefined;
     const me = await actorOf(req);
-    const b = boardFor(cache.board, me.role);
-    const push = await pushView().catch(() => ({ publicKey: null, devices: [] }));
+    const [{ board, old }, push, agents, alerts] = await Promise.all([
+      q.get("fresh") === "1" ? freshBoard().then((board) => ({ board, old: false })) : currentBoard(INBOX_SHOW_MS),
+      pushView().catch(() => ({ publicKey: null, devices: [] })),
+      me.role === "owner" ? import("@/lib/agentWaiting").then((m) => m.agentDayView(true)).catch(() => null) : null,
+      me.role === "owner" ? alertsView() : undefined,
+    ]);
+    const now = Date.now();
+    const b = boardFor(board, me.role);
     return Response.json({
       at: b.at,
+      ...(old && now - b.at > 60_000 ? { checking: true } : {}),
       me: { name: me.name, role: me.role },
       waiting: b.items.filter((i) => i.state === "waiting").sort((x, y) => (y.at ?? 0) - (x.at ?? 0)),
       failed: b.items.filter((i) => i.state === "failed").slice(0, 20),
       finished: foldFinished(b.items.filter((i) => i.state === "done" && (i.at ?? 0) > now - DAY)).items.slice(0, 12),
       running: b.counts.running,
-      brief: { ...briefFrom(b, now, since), agents: me.role === "owner" ? await import("@/lib/agentWaiting").then((m) => m.agentDayView()).catch(() => null) : null },
+      brief: { ...briefFrom(b, now, since), agents },
       push: { publicKey: push.publicKey, devices: me.role === "owner" ? push.devices : push.devices.filter((d) => d.person === me.name) },
-      alerts: me.role === "owner" ? await alertsView() : undefined,
+      alerts,
       notes: b.notes,
     });
   } catch (e) {
@@ -52,9 +60,13 @@ export async function GET(req: Request) {
 
 // the page asks every ten seconds; who has the app and which Bots answer on Telegram changes rarely
 let alertsCache: { at: number; to: string; view: Awaited<ReturnType<typeof readAlerts>> } | null = null;
+let reading: Promise<unknown> | null = null;
 async function alertsView(fresh = false) {
   const to = effectiveNetSettings().alertsTo;
-  if (fresh || !alertsCache || alertsCache.to !== to || Date.now() - alertsCache.at > 20_000) alertsCache = { at: Date.now(), to, view: await readAlerts() };
+  const read = async () => (alertsCache = { at: Date.now(), to, view: await readAlerts() }).view;
+  if (fresh || !alertsCache || alertsCache.to !== to || Date.now() - alertsCache.at > INBOX_SHOW_MS) return read();
+  // read again behind the answer: it takes a second or two and rarely changes (rule 228)
+  if (Date.now() - alertsCache.at > 20_000) reading ??= read().catch(() => {}).finally(() => (reading = null));
   return alertsCache.view;
 }
 async function readAlerts() {
@@ -81,6 +93,7 @@ export async function POST(req: Request) {
   }
   try {
     const me = await actorOf(req);
+    if (b.action !== "key" && b.action !== "known") alertsCache = null; // what it says may change with this
     if (b.action === "key") return Response.json({ publicKey: await pushPublicKey() });
     if (b.action === "subscribe") {
       // anyone but the owner is named on the device, whatever their role today: what it is told follows the people

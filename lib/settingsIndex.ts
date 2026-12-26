@@ -21,6 +21,7 @@ export interface SettingPlace {
 const p = (label: string, what: string, where: string, href: string, words = "", atMachine?: true): SettingPlace => ({ label, what, where, href, ...(words ? { words } : {}), ...(atMachine ? { atMachine } : {}) });
 
 export const SETTING_PLACES: SettingPlace[] = [
+  p("Left to set up", "What Daedalus still needs from you, why, and where to do it.", "Settings → Left to set up", "/settings#left-to-set-up", "remaining todo missing setup checklist start"),
   p("Project homes", "The machine and folders each project or app lives on. Work, Incidents, the Hub and Hermes send its work there.", "Projects → Project homes", "/projects?homes=1", "folder path repository machine pin app where runs"),
   p("New project", "Make a project folder, empty or a copy of a GitHub repository, on the machine you pick.", "Projects → New project", "/projects", "create folder clone"),
   p("Who does Work's coding jobs", "The coding Bot, who picks for Smart assign, and your rules by repository, area or word.", "Work → Coding jobs", "/work", "assign rules route coder picker repository"),

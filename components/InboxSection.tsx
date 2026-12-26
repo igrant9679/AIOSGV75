@@ -12,6 +12,7 @@ import MicButton from "./MicButton";
 import { appendSpoken } from "@/lib/voiceRules";
 import { deviceBypassed, deviceState, isPhoneLabel, type AlertsTo } from "@/lib/alertRouteRules";
 import { deviceLabel, deviceTouch } from "./deviceSelf";
+import { SetupLeftLine } from "./SetupLeft";
 import type { RetireStep } from "@/lib/hermesPushRules";
 
 /**
@@ -21,6 +22,8 @@ import type { RetireStep } from "@/lib/hermesPushRules";
  */
 interface View {
   at: number;
+  /** an older list, shown while a new one is made (rule 228) */
+  checking?: boolean;
   me: { name: string; role: "owner" | "member" | "viewer" };
   waiting: BoardItem[];
   failed: BoardItem[];
@@ -396,11 +399,13 @@ function Notifications({ view, reload }: { view: View; reload: () => void }) {
     setBusy(false);
     reload();
   };
-  const onList = async (body: object, said?: string) => {
+  const [told, setTold] = useState<string[]>([]);
+  const onList = async (body: object, said?: string, id?: string) => {
     setBusy(true);
     setListMsg(null);
     const r = await post("/api/inbox", body);
     setListMsg(r.error ? { text: r.error, bad: true } : { text: said ?? r.said ?? "Done." });
+    if (id && !r.error) setTold((t) => [...t, id]);
     setBusy(false);
     reload();
   };
@@ -471,14 +476,14 @@ function Notifications({ view, reload }: { view: View; reload: () => void }) {
                   </button>
                 )}
               </div>
-              {owner && d.unsure && !d.person && (
+              {owner && d.unsure && !d.person && !told.includes(d.id) && (
                 <div className="mb-2 mt-1 rounded-xl border border-line p-3">
                   <p className="leading-relaxed">Is this your iPad or iPhone? They say they are Macs, so Daedalus can&apos;t tell. Press Test and see what rings. Opening Daedalus on it settles it too.</p>
                   <div className="mt-2 flex flex-wrap gap-2">
-                    <Btn small kind="primary" disabled={busy} onClick={() => void onList({ action: "device-kind", id: d.id, kind: "phone" }, "It counts as your phone now.")}>
+                    <Btn small kind="primary" disabled={busy} onClick={() => void onList({ action: "device-kind", id: d.id, kind: "phone" }, "It counts as your phone now.", d.id)}>
                       Yes, my iPad or iPhone
                     </Btn>
-                    <Btn small disabled={busy} onClick={() => void onList({ action: "device-kind", id: d.id, kind: "computer" }, "It stays a computer.")}>
+                    <Btn small disabled={busy} onClick={() => void onList({ action: "device-kind", id: d.id, kind: "computer" }, "It stays a computer.", d.id)}>
                       No, it is a Mac
                     </Btn>
                   </div>
@@ -514,9 +519,12 @@ export default function InboxSection() {
   const [openBrief, setOpenBrief] = useState(true);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const load = useCallback(async () => {
+  /** settled a moment ago: gone from the page at once, until a list made after it says so itself (rule 228) */
+  const [gone, setGone] = useState<string[]>([]);
+
+  const load = useCallback(async (fresh = false) => {
     try {
-      const r = await fetch("/api/inbox");
+      const r = await fetch(fresh ? "/api/inbox?fresh=1" : "/api/inbox");
       const j = (await r.json()) as View;
       if (j.error) setErr(j.error);
       else {
@@ -543,19 +551,29 @@ export default function InboxSection() {
     };
   }, [load]);
 
-  const done = (m: { text: string; bad?: boolean }) => {
+  // an older list was shown first: look again as soon as the new one can be there
+  useEffect(() => {
+    if (!view?.checking) return;
+    const t = setTimeout(() => void load(), 3_000);
+    return () => clearTimeout(t);
+  }, [view, load]);
+
+  const done = (m: { text: string; bad?: boolean }, id?: string) => {
     setMsg(m);
-    setTimeout(() => void load(), 700);
+    if (id && !m.bad) setGone((g) => [...g, id]);
+    setTimeout(() => void load(true).then(() => setGone((g) => g.filter((x) => x !== id))), 700);
   };
   if (!view) return <p className="py-10 text-center text-sm text-ink-faint">{err ?? "Reading what waits on you…"}</p>;
   const canAct = view.me.role !== "viewer";
   const b = view.brief;
+  const waiting = view.waiting.filter((i) => !gone.includes(i.id));
+  const failed = view.failed.filter((i) => !gone.includes(i.id));
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-3">
       <div className="flex items-baseline gap-2">
-        <h1 className="text-[20px] font-semibold text-ink">{view.waiting.length ? `${view.waiting.length} waiting on you` : "Nothing waits on you"}</h1>
+        <h1 className="text-[20px] font-semibold text-ink">{waiting.length ? `${waiting.length} waiting on you` : view.checking ? "Looking at what waits on you…" : "Nothing waits on you"}</h1>
         <span className="flex-1" />
-        <span className="text-[11px] text-ink-faint">{view.running} running</span>
+        <span className="text-[11px] text-ink-faint">{view.checking ? `from ${ago(view.at)} ago, looking again…` : `${view.running} running`}</span>
       </div>
       {err && <p className="text-[12px]" style={{ color: ACCENTS.rose.base }}>{err}</p>}
       {msg && <p className="text-[13px]" style={{ color: msg.bad ? ACCENTS.rose.base : ACCENTS.lime.base }}>{msg.text}</p>}
@@ -611,15 +629,15 @@ export default function InboxSection() {
         </Card>
       </div>
 
-      {view.waiting.map((i) => (
-        <Waiting key={i.id} item={i} canAct={canAct} onDone={done} />
+      {waiting.map((i) => (
+        <Waiting key={i.id} item={i} canAct={canAct} onDone={(m) => done(m, i.id)} />
       ))}
-      {view.waiting.length === 0 && <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-[13px] text-ink-dim">You&apos;re clear. Approvals, questions and permission requests from every machine show here as they come.</p>}
+      {waiting.length === 0 && !view.checking && <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-[13px] text-ink-dim">You&apos;re clear. Approvals, questions and permission requests from every machine show here as they come.</p>}
 
-      {view.failed.length > 0 && (
+      {failed.length > 0 && (
         <>
           <p className="mt-2 text-[12px] font-medium text-ink-dim">Didn&apos;t finish</p>
-          {view.failed.map((i) => (
+          {failed.map((i) => (
             <Card key={i.id} tone="rose">
               <div className="flex items-center gap-2 text-[11px] text-ink-faint">
                 <span>{i.kindLabel}</span>
@@ -630,7 +648,7 @@ export default function InboxSection() {
               {i.detail && <p className="mt-1 line-clamp-3 break-words text-[12px] text-ink-dim">{i.detail}</p>}
               <div className="mt-2 flex flex-wrap gap-2">
                 {(i.actions ?? []).map((a) => (
-                  <Btn key={a.label} small kind={a.style} disabled={!canAct} onClick={() => void post(a.path, a.body, a.method).then((r) => done(r.error ? { text: `${a.label}: ${r.error}`, bad: true } : { text: `${a.label}: done.` }))}>
+                  <Btn key={a.label} small kind={a.style} disabled={!canAct} onClick={() => void post(a.path, a.body, a.method).then((r) => done(r.error ? { text: `${a.label}: ${r.error}`, bad: true } : { text: `${a.label}: done.` }, i.id))}>
                     {a.label}
                   </Btn>
                 ))}
@@ -660,6 +678,7 @@ export default function InboxSection() {
         </>
       )}
 
+      {view.me.role === "owner" && <SetupLeftLine />}
       <div className="mt-2">
         <Notifications view={view} reload={() => void load()} />
       </div>

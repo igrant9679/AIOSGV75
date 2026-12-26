@@ -75,8 +75,8 @@ export function networkLine(v: UpdView): { text: string; state: "ok" | "behind" 
   return { text: `${on.length - current.length} of ${on.length} behind ${short}${offText}`, state: "behind" };
 }
 
-/** What the owner is told when a rollout ends. `updated`: how many run it; `failed`, `off`: by label. */
-export function rolloutNote(r: { commit: string; state: string; note?: string; auto?: boolean; rest: unknown[] }, o: { updated: number; failed: string[]; off: string[] }): { title: string; body: string } | null {
+/** What the owner is told when a rollout ends. `updated`: how many run it; `failed`, `off`: by label; `news`: what it brought (rule 230). */
+export function rolloutNote(r: { commit: string; state: string; note?: string; auto?: boolean; rest: unknown[] }, o: { updated: number; failed: string[]; off: string[]; news?: string }): { title: string; body: string } | null {
   const v = r.commit.slice(0, 7);
   if (r.state === "held") {
     return { title: "The update is stuck", body: `${r.note ?? "The first machine didn't update."} The other ${r.rest.length} keep the version they have. Fleet → Versions: send it to the rest anyway, or cancel.` };
@@ -86,5 +86,5 @@ export function rolloutNote(r: { commit: string; state: string; note?: string; a
   const parts = [`${r.auto ? "Installed by itself. " : ""}${o.updated} machine${o.updated === 1 ? "" : "s"} now run${o.updated === 1 ? "s" : ""} ${v}.`];
   if (o.failed.length) parts.push(`Didn't update: ${listOf(o.failed)}.`);
   if (o.off.length) parts.push(`${listOf(o.off)} ${o.off.length === 1 ? "is off and updates" : "are off and update"} when back on.`);
-  return { title: o.failed.length ? "Update finished, but not everywhere" : "Update finished", body: parts.join(" ") };
+  return { title: o.failed.length ? "Update finished, but not everywhere" : "Update finished", body: parts.join(" ") + (o.news ?? "") };
 }

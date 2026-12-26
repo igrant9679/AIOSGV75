@@ -1,0 +1,65 @@
+/**
+ * Rule 230: what is new, in the owner's words, with where to find it. Releases install by themselves now (rule 218), so
+ * "5 machines now run 16c15fb" was all the owner heard about work they had asked for. A release that changes something
+ * they can see gets a line here (newest first, one per numbered rule); each traces to its rule in AGENTS.md. Shown in
+ * Fleet → Versions; the "Update finished" message names the ones not told yet. Pure and client-safe; no names of
+ * customers, people or machines: the repository is public. scripts/test-whats-new.mjs.
+ */
+export interface NewThing {
+  /** its rule in AGENTS.md: also what "told already" counts by */
+  rule: number;
+  /** the day it was released, YYYY-MM-DD */
+  day: string;
+  /** a few words that also read well inside a sentence */
+  title: string;
+  say: string;
+  href: string;
+}
+
+export const WHATS_NEW: NewThing[] = [
+  { rule: 230, day: "2026-12-26", title: "What's new on the Versions page", say: "This list. The message that an update has finished names what it brought.", href: "/fleet#versions" },
+  { rule: 229, day: "2026-12-26", title: "One list of what is left to set up", say: "At the top of Settings, worked out from what is really set up. A line closes by itself, or put it away with Not for me.", href: "/settings#left-to-set-up" },
+  { rule: 228, day: "2026-12-26", title: "Health and the Inbox open at once", say: "They show what they knew last and look again behind it, instead of 12 to 18 seconds of waiting.", href: "/inbox" },
+  { rule: 226, day: "2026-12-26", title: "Client pulse keeps to its own clients", say: "Each network drafts only its own, and a draft that fails says what to do.", href: "/pulse" },
+  { rule: 225, day: "2026-12-26", title: "A notification list without false failures", say: "An alert that reached you another way no longer counts as failed, and real failures name the machine.", href: "/inbox" },
+  { rule: 224, day: "2026-12-26", title: "A shorter Finished list", say: "One line per update instead of one per machine; quick checks are only counted.", href: "/inbox" },
+  { rule: 223, day: "2026-12-26", title: "A Test button beside each device", say: "Find out which device is which, and tell an iPad from a Mac.", href: "/inbox" },
+  { rule: 222, day: "2026-12-25", title: "Sign in again for Google's plan", say: "The weekly sign-in of a Hermes Bot is a button that says whether it worked and until when.", href: "/settings#models-settings" },
+  { rule: 220, day: "2026-12-25", title: "Wi-Fi drops that point to the router", say: "When several machines lose their Wi-Fi in the same minute, Health says it is the network and not the machine.", href: "/command" },
+  { rule: 219, day: "2026-12-25", title: "Alerts that say what is asked", say: "Each one carries the question itself and opens the page where you answer.", href: "/inbox" },
+  { rule: 218, day: "2026-12-25", title: "Releases install by themselves", say: "A switch per network: one machine first, then the rest, and a message when it is done.", href: "/fleet#versions" },
+  { rule: 217, day: "2026-12-25", title: "Update every network at once", say: "One press for all of them, and it says what it started.", href: "/fleet#versions" },
+  { rule: 216, day: "2026-12-25", title: "Alerts from the networks you look after", say: "They reach you through your own network, without the private details.", href: "/inbox" },
+  { rule: 213, day: "2026-12-25", title: "The session and the machine in every alert", say: "The title says what is needed, which session it is and where it runs.", href: "/inbox" },
+  { rule: 210, day: "2026-12-25", title: "Quicker answers on the Hub", say: "Questions can have a faster model of their own, while Hermes keeps its own for coding.", href: "/settings#models-settings" },
+  { rule: 209, day: "2026-12-25", title: "How hard Hermes thinks about a question", say: "Quicker or more thorough answers on the Hub, set apart from its other work.", href: "/settings#models-settings" },
+  { rule: 204, day: "2026-12-24", title: "Models and settings without a command line", say: "Hermes, Claude and Codex on every machine, and a search over every other setting.", href: "/settings#models-settings" },
+];
+
+/** What the owner hasn't been told: everything above `told`; with nothing told yet, the newest day's. */
+export function newSince(told: number | null | undefined, list: NewThing[] = WHATS_NEW): NewThing[] {
+  if (typeof told === "number" && Number.isFinite(told)) return list.filter((x) => x.rule > told);
+  return list.filter((x) => x.day === list[0]?.day);
+}
+
+/** " New: a, b, c and 4 more (Fleet → Versions)." or "" */
+export function newLine(things: NewThing[], max = 3): string {
+  if (!things.length) return "";
+  const t = things.slice(0, max).map((x) => x.title);
+  const more = things.length - t.length;
+  const list = more ? `${t.join("; ")}; and ${more} more` : t.join("; ");
+  return ` New: ${list}. Fleet → Versions has the list.`;
+}
+
+export const newestRule = (list: NewThing[] = WHATS_NEW): number => Math.max(0, ...list.map((x) => x.rule));
+
+/** Grouped by day for the page, newest day first. */
+export function byDay(list: NewThing[]): { day: string; things: NewThing[] }[] {
+  const out: { day: string; things: NewThing[] }[] = [];
+  for (const x of list) {
+    const g = out.find((d) => d.day === x.day);
+    if (g) g.things.push(x);
+    else out.push({ day: x.day, things: [x] });
+  }
+  return out;
+}

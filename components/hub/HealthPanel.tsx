@@ -14,6 +14,8 @@ interface HealthView {
   lastAlertAt?: number;
   machines: MachineHealth[];
   error?: string;
+  /** the last report is shown while the checks run again (rule 228) */
+  checking?: boolean;
   /** a line about what a button just did (e.g. Windows is asking for approval) */
   note?: string;
 }
@@ -123,6 +125,12 @@ export default function HealthPanel() {
     const t = setInterval(() => load(), 60_000);
     return () => clearInterval(t);
   }, [load]);
+  // a run is at work behind the report shown: look again soon instead of at the next minute
+  useEffect(() => {
+    if (!view?.checking) return;
+    const t = setTimeout(() => void load(), 6_000);
+    return () => clearTimeout(t);
+  }, [view, load]);
 
   const post = async (body: object) => {
     setBusy(true);
@@ -153,7 +161,7 @@ export default function HealthPanel() {
   const actions = (
     <span className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-ink-faint">
       <span title={[new Date(report.checkedAt).toLocaleString(), `took ${Math.round(report.ms / 1000)} s`, ...(report.slowest ?? []).map((t) => `${t.id}: ${Math.round(t.ms / 1000)} s`)].join("\n")}>
-        checked {ago(report.checkedAt)} ago{report.ms > 60_000 ? ` · took ${Math.round(report.ms / 1000)} s` : ""}
+        checked {ago(report.checkedAt)} ago{view.checking ? " · checking again now" : report.ms > 60_000 ? ` · took ${Math.round(report.ms / 1000)} s` : ""}
       </span>
       <button
         type="button"

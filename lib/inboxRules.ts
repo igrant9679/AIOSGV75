@@ -94,7 +94,7 @@ export function foldFinished<T extends InboxItem>(items: T[]): { items: T[]; loo
   for (const [to, u] of updates) {
     const at = out.indexOf(u.first);
     const n = u.where.size;
-    out[at] = { ...u.first, title: `Daedalus updated${to ? ` to ${to}` : ""}${n > 1 ? ` on ${n} machines` : ""}`, detail: [...u.where].join(", "), machine: n > 1 ? undefined : u.first.machine, href: "/fleet" };
+    out[at] = { ...u.first, title: `Daedalus updated${to ? ` to ${to}` : ""}${n > 1 ? ` on ${n} machines` : ""}`, detail: [...u.where].join(", "), machine: n > 1 ? undefined : u.first.machine, href: "/fleet#versions" };
   }
   for (const s of same.values()) if (s.n > 1) out[s.index] = { ...out[s.index], title: `${out[s.index].title} (${s.n} times)`, machine: s.where.size === 1 ? [...s.where][0] : undefined };
   return { items: out, looks };

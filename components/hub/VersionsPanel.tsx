@@ -8,6 +8,7 @@ import { ago } from "./common";
 import { liveUpdateText, releaseNote } from "@/lib/versionRules";
 import { AUTO_HELP } from "@/lib/autoUpdateRules";
 import UpdateNetworks from "./UpdateNetworks";
+import WhatsNew from "./WhatsNew";
 
 interface Build {
   commit: string;
@@ -221,6 +222,7 @@ export default function VersionsPanel() {
             {release.text}
           </p>
         )}
+        <WhatsNew />
         {ro?.text && (
           <div className="flex flex-wrap items-center gap-2 text-[11px]" style={{ color: ACCENTS[ro.state === "held" ? "rose" : ro.state === "done" ? "lime" : "amber"].base }}>
             <span className="min-w-0 flex-1">{ro.text}</span>

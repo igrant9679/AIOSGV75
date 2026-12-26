@@ -12,6 +12,7 @@ import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { rolloutNote } from "./updateAllRules";
+import { vaultInfo } from "./vault";
 import { blocksNewRollout, planRollout, rolloutStep, type Rollout, type RolloutMachine } from "./rolloutRules";
 
 const FILE = path.join(process.cwd(), "data", "rollout.json");
@@ -137,16 +138,36 @@ async function tellEnd(r: Rollout): Promise<void> {
   // off when it was sent, or waiting since an earlier Update all
   const { listUpdateWaits } = await import("./updateWaits");
   const waits = (await listUpdateWaits().catch(() => [])).filter((w) => !w.jobId && !r.rest.some((m) => m.host === w.host && m.unsent)).map((w) => w.label);
-  const note = rolloutNote(r, { updated: done + (r.test ? 1 : 0), failed, off: [...new Set([...r.rest.filter((m) => m.off).map((m) => m.label), ...waits])] });
+  const news = r.state === "done" ? await untoldNews(r.commit, buildInfo()?.commit) : null;
+  const note = rolloutNote(r, { updated: done + (r.test ? 1 : 0), failed, off: [...new Set([...r.rest.filter((m) => m.off).map((m) => m.label), ...waits])], news: news?.line });
   if (!note) return;
   // written first, so a slow send isn't started twice; nobody reached = tried again, three times at most
   r.told = Date.now();
   r.tells = (r.tells ?? 0) + 1;
   await save(r);
   const { tellOwner } = await import("./steady");
-  if (!(await tellOwner(note, "update")).length && r.tells < 3) {
+  if ((await tellOwner(note, "update")).length) await news?.told();
+  else if (r.tells < 3) {
     r.told = undefined;
     await save(r);
+  }
+}
+
+const NEWS_TOLD = () => path.join(vaultInfo().base, "Cluster", "whats-new-told.json");
+/**
+ * Rule 230: what this version brought that the owner hasn't heard of yet. Only from a machine that runs it (an older
+ * one doesn't know), and only in the owner's own network: a managed one gets the same release minutes apart.
+ */
+async function untoldNews(commit: string, running: string | undefined): Promise<{ line: string; told: () => Promise<void> } | null> {
+  try {
+    if (running !== commit || (await (await import("./netAlerts")).homeAskedAt()) !== null) return null;
+    const { newLine, newSince, newestRule } = await import("./whatsNew");
+    const last = await fsp.readFile(NEWS_TOLD(), "utf8").then((t) => Number(JSON.parse(t)?.rule) || null, () => null);
+    const line = newLine(newSince(last));
+    if (!line) return null;
+    return { line, told: async () => (await import("./safeWrite")).replaceFile(NEWS_TOLD(), JSON.stringify({ rule: newestRule(), at: Date.now() })).catch(() => {}) };
+  } catch {
+    return null; // the update itself is told either way
   }
 }
 

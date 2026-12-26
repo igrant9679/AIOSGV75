@@ -3765,6 +3765,58 @@ pm: it works in Claude Code's
     - Python holds back what it prints to a pipe: PYTHONUNBUFFERED, or the address arrives when it is too late.
     - The Board's card carries `hrefLabel` and leads to that Bot's box, open (/settings?signin=<host>/<bot>); a machine on
       an older version still gets the command. The approval at Google is always the owner's.
+223. **An iPad says it is a Mac, so ask the device and not its name.** On 25 Dec 2026 the owner's alerts went to "Mac (Safari)";
+    no Mac exists in either network, and Safari on an iPad calls itself one, so rule 197 counted it as a computer.
+    `components/deviceSelf.ts` sends `touch` (a Mac has no touch screen) when a device signs up and, from any page, once a
+    day (`sayWhichDevice` → /api/inbox "known"), which also puts old entries right by themselves. Until then `maybePhone`
+    (lib/alertRouteRules.ts) marks it unsure: the Inbox asks "Is this your iPad or iPhone?" (`device-kind`), each device
+    has Test ("This is the one") and Remove, and the one in the owner's hands is marked. Never guess: unsure stays a
+    computer for "Alerts go to", so Telegram goes on standing in.
+224. **"Finished in the last day" is for work, not for upkeep.** One release put a line per machine there, and each Health look
+    another. `foldFinished` (lib/inboxRules.ts, pure) makes one line per update version ("on 6 machines"), one line of a
+    thing done several times "(3 times)", and only counts quick looks (`isLook`). The brief uses the same fold.
+225. **A notification that reached the owner another way didn't fail.** Health said "51 of 85 didn't get through" for a morning
+    on which one machine had no Wi-Fi and every alert it held was passed on. `lib/notifyLogRules.ts`: `foldPassedOn` joins a
+    managed network's tries with what its alerts became at home (rule 216; phone and Telegram word one alert differently, so
+    two records of one machine within 5 s are one), `cutOffFailures` leaves out a machine that was itself cut off, and what
+    is left names the machine. scripts/test-notify-log.mjs.
+226. **Client pulse drafts a network's own clients.** A managed network drafts its own name; the owner's own network drafts
+    everything that isn't a network it looks after (`ownClients`, lib/clientPulseRules.ts). "Drafted for 0 clients (1 failed)"
+    said nothing: `pulseNote` names who, `draftError` says what to do (a sign-in that ran out is a sign-in, not an error code).
+227. **OneDrive's copies of the machines' own state files are swept, never merged.** When two machines write one file OneDrive keeps
+    both, the second with the machine's name behind it: 68 of the 99 files in Agentic OS/Cluster were such copies.
+    `sweepStateCopies` (lib/conflictCopies.ts; the master, hourly) removes a copy only when the name behind it is a machine
+    this group knows or knew, the real file is there, the copy is over an hour old, and it is on the list of files that are
+    rewritten anyway. What a person wrote (settings, people, environments, what was dismissed on the Board) is never on it,
+    and a copy of the device list that knows a device the real one doesn't is kept (`losesDevice`).
+228. **Health opens at once.** Opening it waited for a whole run when the last was over ten minutes old: 18 s on Legion7, 17 s on
+    WINAI5. `healthSnapshot` now hands out the last report (up to 3 h old, this machine's own: `snapshotPlan`,
+    lib/healthRules.ts) with `checking: true` and runs behind it; the page looks again in 6 s. Only a machine without a
+    report waits. A Re-check pressed meanwhile FOLLOWS that run (`!freshRun` in `runHealthChecks`): the one behind the page
+    reuses kept answers, and Re-check promises fresh ones. `openclaw --version` is kept 6 h (`keepGood`).
+    - THE INBOX TOO. Its first look took 12 s on Raider18: it built a board of its own (about 9 s, every machine is asked) with
+      a 4-second cache under a page that asks every 10. One board now serves the Board, the Inbox, the top bar and the
+      Claude app's panel (lib/boardCache.ts, on globalThis; `boardPlan` says what is shown): the Inbox gets one up to 30 min
+      old at once, says its age while a new one is made, and asks again in 3 s. What was just answered leaves the page at
+      once and `?fresh=1` waits for a list made after it. Only alerts build their own (`rebuildBoard`): never from an old
+      one. Don't call `buildBoard()` from a route.
+229. **What is left for the owner is worked out, not remembered.** Asked for by hand on 22 and 24 Dec 2026, and out of date a day
+    later. GET /api/setup-left (`agentRoute`: read on the agents' home, where the mailboxes, calendars and test accounts are)
+    → lib/setupLeft.ts reads the facts, `setupItems` (lib/setupLeftRules.ts, pure, scripts/test-setup-left.mjs) turns them
+    into lines: Settings → Left to set up, one line in the Inbox when something needs them NOW, and the Hub's answer to
+    "what do you need from me?" (lib/talos.ts).
+    - `undefined` = doesn't apply (module off, or the owner's own thing on a managed network): no line. `null` = couldn't be
+      read: "couldn't be checked", never "to do".
+    - "now" = begun and not finished, or alerts or safety depend on it. Everything else is "when you like".
+    - "Not for me" is kept in the vault (Cluster/setup-skips.json). Something the owner decides against for a good reason
+      (Autologon) says its price in the line itself.
+    - A new thing to set up gets a line here, with a fact that closes it. Never a line that can't close by itself.
+230. **A release says what it brought.** Releases install by themselves (rule 218), and "5 machines now run 16c15fb" was all the
+    owner heard. `lib/whatsNew.ts` holds one line per change they can see, in plain words, newest first, each with its rule
+    and a link; Fleet → Versions shows it, and "Update finished" names the first three not told yet
+    (Cluster/whats-new-told.json; only from a machine that runs that commit, only in the owner's own network). **Add the line
+    in the same commit as the rule**; scripts/test-whats-new.mjs checks the order, the rule and the page. The repository is
+    public: no names of customers, people or machines.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

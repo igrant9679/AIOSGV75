@@ -3,7 +3,7 @@ import { healthSnapshot, runHealthChecks, setHealthSettings } from "@/lib/health
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-/** Latest health report for this machine (re-checks when older than 10 min). */
+/** Latest health report for this machine, at once. Older than 10 min: the checks run again behind it (`checking: true`; ask again in a few seconds, rule 228). */
 export async function GET() {
   try {
     return Response.json(await healthSnapshot());

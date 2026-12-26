@@ -114,12 +114,20 @@ export async function localAgentDay(): Promise<AgentDay> {
 
 const gd = globalThis as unknown as { __mcAgentDay?: { at: number; host: string; day: AgentDay | null } };
 
-export async function agentDayView(): Promise<AgentDay | null> {
-  const { agentHome, homeGet } = await import("./agentHome");
+/** `quick` (the Inbox, rule 228): the last answer at once, asked again behind it; nothing yet = without it after 1.5 s. */
+export async function agentDayView(quick = false): Promise<AgentDay | null> {
+  const { agentHome } = await import("./agentHome");
   const home = await agentHome();
   if (home.isThis) return localAgentDay();
   const c = gd.__mcAgentDay;
   if (c && c.host === home.host && Date.now() - c.at < 5 * 60_000) return c.day;
+  const asked = (dayAsked ??= askDay(home).finally(() => (dayAsked = null)));
+  if (!quick) return asked;
+  return c && c.host === home.host ? c.day : Promise.race([asked, new Promise<null>((r) => setTimeout(() => r(null), 1_500))]);
+}
+let dayAsked: Promise<AgentDay | null> | null = null;
+async function askDay(home: import("./agentHome").AgentHome): Promise<AgentDay | null> {
+  const { homeGet } = await import("./agentHome");
   let day: AgentDay | null = null;
   try {
     const r = await Promise.race([homeGet(home, "/api/agent-waiting?local=1&day=1"), new Promise<never>((_, no) => setTimeout(() => no(new Error("timeout")), 10_000))]);
