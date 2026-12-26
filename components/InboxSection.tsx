@@ -10,7 +10,7 @@ import { NotifySent } from "./hub/NotifySent";
 import { qrPath } from "@/lib/qr";
 import MicButton from "./MicButton";
 import { appendSpoken } from "@/lib/voiceRules";
-import { isPhoneLabel, type AlertsTo } from "@/lib/alertRouteRules";
+import { deviceBypassed, deviceName, deviceState, isPhoneLabel, type AlertsTo } from "@/lib/alertRouteRules";
 import type { RetireStep } from "@/lib/hermesPushRules";
 
 /**
@@ -36,7 +36,7 @@ interface View {
 const post = async (path: string, body: object, method = "POST") => {
   try {
     const r = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    return (await r.json()) as { ok?: boolean; error?: string; warning?: string; message?: string; publicKey?: string; said?: string };
+    return (await r.json()) as { ok?: boolean; error?: string; warning?: string; message?: string; publicKey?: string; said?: string; known?: boolean };
   } catch (e) {
     return { error: (e as Error).message };
   }
@@ -158,12 +158,7 @@ function Waiting({ item, canAct, onDone }: { item: BoardItem; canAct: boolean; o
 // ─── notifications on this device ───
 const keyBytes = (b64u: string) => Uint8Array.from(atob(b64u.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 const b64u = (buf: ArrayBuffer | null) => (buf ? btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") : "");
-function deviceLabel(): string {
-  const ua = navigator.userAgent;
-  const dev = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac/.test(ua) ? "Mac" : "A device";
-  const br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "";
-  return br ? `${dev} (${br})` : dev;
-}
+const deviceLabel = () => deviceName(navigator.userAgent, navigator.maxTouchPoints ?? 0, Math.min(window.screen?.width ?? 0, window.screen?.height ?? 0));
 
 /** A device that is a phone or tablet, by the label it signed up with (deviceLabel). */
 const isPhone = isPhoneLabel;
@@ -305,20 +300,24 @@ function RetireTelegram({ steps }: { steps: RetireStep[] }) {
 }
 
 function Notifications({ view, reload }: { view: View; reload: () => void }) {
-  const [state, setState] = useState<"checking" | "unsupported" | "ios-install" | "off" | "on" | "blocked">("checking");
+  const [state, setState] = useState<"checking" | "unsupported" | "ios-install" | "off" | "on" | "lost" | "elsewhere" | "blocked">("checking");
   const [endpoint, setEndpoint] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
 
+  const networkKey = view.push.publicKey;
   const check = useCallback(async () => {
-    const ios = /iPhone|iPad/.test(navigator.userAgent);
+    const ios = /^(iPhone|iPad)/.test(deviceLabel());
     if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return setState(ios ? "ios-install" : "unsupported");
     if (Notification.permission === "denied") return setState("blocked");
     const reg = await navigator.serviceWorker.getRegistration("/inbox-sw.js");
     const sub = reg ? await reg.pushManager.getSubscription() : null;
     setEndpoint(sub?.endpoint ?? null);
-    setState(sub && Notification.permission === "granted" ? "on" : "off");
-  }, []);
+    const mine = Boolean(sub) && Notification.permission === "granted";
+    // the browser's word isn't enough: Daedalus may have dropped this device, or it may follow another network
+    const r = sub && mine ? await post("/api/inbox", { action: "known", endpoint: sub.endpoint, label: deviceLabel() }) : null;
+    setState(deviceState({ mine, known: typeof r?.known === "boolean" ? r.known : null, sameNetwork: !sub || b64u(sub.options.applicationServerKey) === networkKey }));
+  }, [networkKey]);
   useEffect(() => {
     void check().catch(() => setState("unsupported"));
   }, [check]);
@@ -337,7 +336,8 @@ function Notifications({ view, reload }: { view: View; reload: () => void }) {
       }
       let sub = await reg.pushManager.getSubscription();
       // a subscription made for another network's key can't be reused: one browser follows one network
-      if (sub && b64u(sub.options.applicationServerKey) !== k.publicKey) {
+      // nor can one Daedalus dropped: the push service may have ended it, so a fresh one is made
+      if (sub && (state === "lost" || b64u(sub.options.applicationServerKey) !== k.publicKey)) {
         await sub.unsubscribe();
         sub = null;
       }
@@ -381,6 +381,14 @@ function Notifications({ view, reload }: { view: View; reload: () => void }) {
   const owner = view.me.role === "owner";
   // a viewer can't answer, so nothing "waits on" them: they get the brief only; nobody but the owner gets the owner's alerts
   const viewer = view.me.role === "viewer";
+  const bypassed = owner && state === "on" && view.alerts ? deviceBypassed(view.alerts.to, view.alerts.hermes) : null;
+  const sendHere = async () => {
+    setBusy(true);
+    const r = await post("/api/inbox", { action: "alerts-to", to: "phone" });
+    setMsg(r.error ? { text: r.error, bad: true } : { text: "Your alerts now come to this device." });
+    setBusy(false);
+    reload();
+  };
   return (
     <Card>
       <p className="text-[13px] font-medium text-ink">Notifications on this device</p>
@@ -388,19 +396,28 @@ function Notifications({ view, reload }: { view: View; reload: () => void }) {
         {state === "on" &&
           (viewer
             ? "On. Each morning you get the brief: what happened overnight and what waits."
-            : owner
+            : bypassed
+              ? bypassed
+              : owner
               ? "On. You are told when something starts waiting on you, and each morning what happened overnight. Quiet hours and the brief's time are the ones set for Talos (Fleet)."
               : "On. You are told when something starts waiting in your Inbox, and each morning what happened overnight.")}
         {state === "off" && (viewer ? "Off. Switch them on to get the morning brief." : "Off. Switch them on to be told when something starts waiting on you, and to get the morning brief.")}
+        {state === "lost" && "This device allows notifications, but Daedalus doesn't have it on its list, so nothing reaches it. Switch them on again."}
+        {state === "elsewhere" && "This device gets another of your networks' notifications. Switching on here moves it to this network."}
         {state === "checking" && "Checking…"}
         {state === "blocked" && "This browser has notifications blocked for this site. Allow them in the browser's site settings, then come back."}
         {state === "unsupported" && "This browser can't receive notifications from a web page."}
         {state === "ios-install" && "On an iPhone or iPad: tap Share, then Add to Home Screen, open Daedalus from the home screen, and switch notifications on there."}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
-        {state === "off" && (
-          <Btn kind="primary" disabled={busy} onClick={() => void on()}>
-            {busy ? "Switching on…" : "Switch on"}
+        {(state === "off" || state === "lost" || state === "elsewhere") && (
+          <Btn kind={state === "elsewhere" ? undefined : "primary"} disabled={busy} onClick={() => void on()}>
+            {busy ? "Switching on…" : state === "elsewhere" ? "Move it to this network" : "Switch on"}
+          </Btn>
+        )}
+        {bypassed && (
+          <Btn kind="primary" small disabled={busy} onClick={() => void sendHere()}>
+            Send my alerts here
           </Btn>
         )}
         {state === "on" && (

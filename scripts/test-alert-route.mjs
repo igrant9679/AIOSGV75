@@ -89,4 +89,29 @@ assert.equal(r.isPhoneLabel("iPhoneX"), false, "a whole word");
 assert.deepEqual(r.telegramPlan({ mode: "phone", pushed: false, test: false, phones: 0 }), { telegram: true, mirror: false, standIn: true });
 ok("only phones and tablets count, so computers alone never replace Telegram");
 
+// rule 219: a phone or tablet that says it is a Mac is told apart by its touch screen
+const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
+assert.equal(r.deviceName(MAC, 0, 900), "Mac (Safari)");
+assert.equal(r.deviceName(MAC, 5, 440), "iPhone (Safari)", "an iPhone asking for desktop sites");
+assert.equal(r.deviceName(MAC, 5, 834), "iPad (Safari)");
+assert.equal(r.deviceName(MAC, 5, 0), "iPad (Safari)", "no screen size: still not a Mac");
+assert.equal(r.deviceName("Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148", 5, 440), "iPhone", "opened from the home screen");
+assert.equal(r.deviceName("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36 Edg/140.0", 10, 1080), "Windows (Edge)", "a touch laptop is no phone");
+assert.equal(r.deviceName("Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36", 5, 412), "Android (Chrome)");
+for (const w of [440, 834]) assert.equal(r.isPhoneLabel(r.deviceName(MAC, 5, w)), true, "and counts as the owner's phone");
+ok("an iPhone or iPad that says it is a Mac gets its own name");
+
+// the page says On only when Daedalus has the device, and says when the alerts go elsewhere
+assert.equal(r.deviceState({ mine: false, known: null, sameNetwork: true }), "off");
+assert.equal(r.deviceState({ mine: true, known: true, sameNetwork: true }), "on");
+assert.equal(r.deviceState({ mine: true, known: null, sameNetwork: true }), "on", "couldn't ask: the browser's word stands");
+assert.equal(r.deviceState({ mine: true, known: false, sameNetwork: true }), "lost");
+assert.equal(r.deviceState({ mine: true, known: false, sameNetwork: false }), "elsewhere");
+assert.match(r.deviceBypassed("hermes", "Main PC"), /go to the Hermes app/);
+assert.match(r.deviceBypassed("telegram"), /go to Telegram/);
+assert.equal(r.deviceBypassed("hermes", null), null, "no app paired: the device does get them");
+assert.equal(r.deviceBypassed("phone", "Main PC"), null);
+assert.equal(r.deviceBypassed("both", null), null);
+ok("On means the alerts really come here");
+
 console.log("all alert-route tests passed");

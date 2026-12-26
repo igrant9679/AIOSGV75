@@ -1,7 +1,7 @@
 import { boardFor, buildBoard } from "@/lib/board";
 import { briefFrom } from "@/lib/inboxRules";
 import { actorOf } from "@/lib/people";
-import { ownerPhones, pushPublicKey, pushView, sendPush, subscribePush, unsubscribePush } from "@/lib/push";
+import { knownPush, ownerPhones, pushPublicKey, pushView, sendPush, subscribePush, unsubscribePush } from "@/lib/push";
 import { ALERTS_TO, alertsToSay, cleanAlertsTo } from "@/lib/alertRouteRules";
 import { telegramRetire } from "@/lib/hermesPushRules";
 import { effectiveNetSettings, writeNetSettings } from "@/lib/netSettings";
@@ -14,6 +14,7 @@ export const dynamic = "force-dynamic";
  *                      Items are the Board's own (same ids, same action buttons). `brief` covers the last 16 hours unless `since` says otherwise.
  *                      `alerts` { to: "both"|"phone"|"telegram"|"hermes", phones, hermes (the machine whose Hermes the phone app is paired with), say, retire[] (what is left before Telegram can go) } is the owner's only (rules 197, 206).
  * POST { action: "subscribe", subscription: { endpoint, keys: { p256dh, auth } }, label? }   this browser wants phone notifications
+ * POST { action: "known", endpoint, label? }        is this browser's address on the list? → { known } (a wrong name is put right)
  * POST { action: "unsubscribe", endpoint | id }      stop them for a browser (a device id from GET needs the owner)
  * POST { action: "test", endpoint }                  send this browser one test notification
  * POST { action: "alerts-to", to: "both"|"phone"|"telegram"|"hermes" }   where the network's alerts go (the owner's; rule 197)
@@ -82,6 +83,7 @@ export async function POST(req: Request) {
       const r = await subscribePush(b.subscription, b.label, me.id === "owner" ? undefined : { id: me.id, name: me.name });
       return Response.json({ ok: true, ...r });
     }
+    if (b.action === "known") return Response.json({ ok: true, ...(await knownPush(b.endpoint, b.label, me.id === "owner" ? undefined : me.id)) });
     if (b.action === "unsubscribe") {
       // a browser may always take itself off (it knows its own address); removing another device is the owner's
       if (!b.endpoint && me.role !== "owner") return Response.json({ error: "Removing someone else's device is the owner's." }, { status: 403 });

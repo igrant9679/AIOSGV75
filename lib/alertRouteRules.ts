@@ -40,6 +40,37 @@ export function isPhoneLabel(label: string | undefined): boolean {
   return /^(iPhone|iPad|Android)\b/.test(String(label ?? ""));
 }
 
+/**
+ * What a device is called on the list of those that get notifications. An iPad, and an iPhone set to ask for desktop
+ * sites, says it is a Mac; a Mac has no touch screen, so touch points tell them apart, and the screen's shorter side
+ * tells a phone from a tablet. A phone filed as a Mac would never count as the owner's phone (rule 219).
+ */
+export function deviceName(ua: string, touchPoints: number, shortSide: number): string {
+  const touchMac = /Macintosh/.test(ua) && touchPoints > 1;
+  const dev = /iPhone/.test(ua) || (touchMac && shortSide > 0 && shortSide < 500) ? "iPhone" : /iPad/.test(ua) || touchMac ? "iPad" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac/.test(ua) ? "Mac" : "A device";
+  const br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "";
+  return br ? `${dev} (${br})` : dev;
+}
+
+/**
+ * What the page says about the device it is open on (rule 219). `mine` = its browser has a notification address and
+ * the owner allowed it; `known` = Daedalus has that address on its list (null: it couldn't be asked); `sameNetwork` =
+ * the address was made for the network on the page. "On" on the browser's word alone was wrong twice over: a device
+ * dropped from the list still read as on, and so did one whose network sends its alerts somewhere else.
+ */
+export function deviceState(o: { mine: boolean; known: boolean | null; sameNetwork: boolean }): "off" | "on" | "lost" | "elsewhere" {
+  if (!o.mine) return "off";
+  if (o.known !== false) return "on";
+  return o.sameNetwork ? "lost" : "elsewhere";
+}
+
+/** The owner's alerts go somewhere other than the devices signed up here; null when they do reach them. */
+export function deviceBypassed(mode: AlertsTo, hermes?: string | null): string | null {
+  if (mode === "telegram") return "This device is signed up, but your alerts go to Telegram, so it only gets a test.";
+  if (mode === "hermes" && hermes) return "This device is signed up, but your alerts go to the Hermes app, so it gets one only when Hermes can't be reached.";
+  return null;
+}
+
 /** A phone notification other than an explicit test is sent unless alerts go to Telegram only. */
 export function pushAllowed(mode: AlertsTo, test: boolean): boolean {
   return test || mode !== "telegram";

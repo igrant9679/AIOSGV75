@@ -3721,6 +3721,11 @@ pm: it works in Claude Code's
       Daedalus there or to let Hermes copy their browser's logins: its AI could then press Yes for them.
     - replying in an alert's chat has not been proven to reach the session, so no alert promises it.
     - a managed network's alert still hands over only the kind (rule 216): the question stays there.
+    - "Notifications on this device" says On only when Daedalus has the device on its list (`deviceState`, POST
+      /api/inbox {action:"known"}), and says when alerts are set to go elsewhere (`deviceBypassed`). On 25 Dec the owner
+      had switched alerts on from their home screen, no phone was on the list and Alerts go to was the Hermes app; the
+      page went by the browser alone. An iPad, or an iPhone asking for desktop sites, says it is a Mac: `deviceName`
+      goes by the touch screen. Looking never puts back a device the owner removed.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

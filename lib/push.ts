@@ -101,6 +101,23 @@ export async function subscribePush(sub: unknown, label?: string, person?: { id:
   });
 }
 
+/**
+ * Is this browser's address on the list (rule 219)? Asked by the page before it says "On". A device filed under
+ * another name gets the right one, if it is the same person's; one the owner removed is never put back by looking.
+ */
+export async function knownPush(endpoint: unknown, label: unknown, pid?: string): Promise<{ known: boolean }> {
+  if (typeof endpoint !== "string" || !endpoint) return { known: false };
+  const have = (await readStore()).subs.find((x) => x.endpoint === endpoint);
+  if (!have) return { known: false };
+  const name = typeof label === "string" ? label.replace(/[^\w .,()-]/g, "").slice(0, 40) : "";
+  if (name && name !== have.label && (have.pid ?? "") === (pid ?? ""))
+    await mutate((s) => {
+      const x = s.subs.find((y) => y.endpoint === endpoint);
+      if (x) x.label = name;
+    }).catch(() => {});
+  return { known: true };
+}
+
 /** By the address itself (the browser unsubscribing) or its short id (the owner removing a device). */
 export async function unsubscribePush(which: string): Promise<number> {
   return mutate((s) => {
