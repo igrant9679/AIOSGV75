@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Hermes picks up new tools by itself (26 Dec)",
-    intro: "After an update Hermes kept offering the old Daedalus tools until somebody pressed Restart Hermes. You asked for that restart to happen by itself. Most of the time no restart is needed at all now. Built and tested on 26 Dec (rule 234); it goes out with the next release, at your word.",
+    intro: "After an update Hermes kept offering the old Daedalus tools until somebody pressed Restart Hermes. You asked for that restart to happen by itself. Most of the time no restart is needed at all now. Released on 26 Dec at your word (5284300, rule 234); both networks install it by themselves.",
     items: [
       { name: "New tools without a restart", date: "26 Dec", what: "The small program that gives Hermes its Daedalus tools notices an update, loads the new tools in place and tells Hermes. Questions being answered are finished, and your phone app stays connected. Tried with Hermes's own code: it had the new tools half a second later." },
       { name: "A restart only when nobody is using it", date: "26 Dec", what: "Now and then Hermes does have to be restarted for new tools, the first time included. Daedalus then does it by itself, on that machine, when Hermes says it is idle and no conversation has moved for ten minutes. Never twice for the same update once it worked." },
@@ -1085,7 +1085,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "26 Dec 2026", change: "5.46: Hermes picks up an update's new tools by itself, and a restart it does need waits until nobody is using it (rule 234). Not released yet." },
+  { date: "26 Dec 2026", change: "5.46: Hermes picks up an update's new tools by itself, and a restart it does need waits until nobody is using it (rule 234). Released 5284300." },
   { date: "26 Dec 2026", change: "5.45: a long answer is no longer cut off: every item is seen, the whole of it can be searched, and a conversation keeps its newest part (rule 233). Released 522aad0." },
   { date: "26 Dec 2026", change: "5.44: project reports are written only about real projects, two copies of a repository count as one, and a long session shows on every day it was open (rule 232). 5.43 released as 4b5e311." },
   { date: "26 Dec 2026", change: "5.43: Work clears finished and renumbered steps by itself, counts only what is really yours, and reads its sources every three hours (rule 231). Waiting on you: outdated rows closed, and the set-up steps now live in Settings → Left to set up." },
