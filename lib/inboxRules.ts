@@ -8,6 +8,8 @@ export interface InboxItem {
   kindLabel: string;
   title: string;
   detail?: string;
+  /** the page that shows it in full */
+  href?: string;
   state: "waiting" | "pending" | "running" | "done" | "failed";
   machine?: string;
   at?: number;
@@ -112,9 +114,13 @@ export function waitingNote(fresh: InboxItem[]): PushNote | null {
     const name = i.title.replace(/\s+/g, " ").trim();
     const where = whereOf(i);
     const short = cutTo(name, Math.max(20, ALERT_TITLE_MAX - [...`${lead}: ${where}`].length));
-    // under it: the whole name when it was shortened, else what the Board calls it
-    const body = short !== name ? clip(name, 180 - where.length) + where : lead !== i.kindLabel ? i.kindLabel : "Waiting on you";
-    return { title: `${lead}: ${short}${where}`, body, tag: `wait-${i.id}`.slice(0, 60), url: "/inbox" };
+    // under it: the whole name when it was shortened, then what it asks (rule 219), else what the Board calls it
+    const asks = (i.detail ?? "").replace(/\s+/g, " ").trim();
+    const whole = short !== name ? clip(name, (asks ? 100 : 180) - where.length) + where : "";
+    const body = [whole, asks ? clip(asks, whole ? 170 : 280) : ""].filter(Boolean).join(" · ") || (lead !== i.kindLabel ? i.kindLabel : "Waiting on you");
+    // a session opens itself, with its whole question and the box to answer in; anything with buttons, the Inbox
+    const url = i.kind === "session" && i.href?.startsWith("/") && !i.href.startsWith("//") ? i.href : "/inbox";
+    return { title: `${lead}: ${short}${where}`, body, tag: `wait-${i.id}`.slice(0, 60), url };
   }
   return { title: `${fresh.length} things are waiting on you`, body: fresh.slice(0, 3).map((i) => cutTo(i.title.replace(/\s+/g, " ").trim(), 60) + whereOf(i)).join(" · ") + (fresh.length > 3 ? ` · and ${fresh.length - 3} more` : ""), tag: "wait-many", url: "/inbox" };
 }

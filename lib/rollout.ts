@@ -43,7 +43,7 @@ async function send(m: { host: string; label: string; off?: boolean }, byLabel: 
 }
 
 /** Update all: start a rollout (or, with one machine or only machines that are off, just send it). */
-export async function startRollout(machines: RolloutMachine[], commit: string, byLabel: string): Promise<{ rollout?: Rollout; sent: number }> {
+export async function startRollout(machines: RolloutMachine[], commit: string, byLabel: string, auto = false): Promise<{ rollout?: Rollout; sent: number }> {
   const live = readRollout();
   if (blocksNewRollout(live)) throw new Error(`${live!.test?.label ?? "A machine"} is trying ${live!.commit.slice(0, 7)} first; Update all again once it runs it.`);
   const plan = planRollout(machines);
@@ -55,13 +55,22 @@ export async function startRollout(machines: RolloutMachine[], commit: string, b
     await save(live);
   }
   if ("all" in plan) {
-    for (const m of plan.all) await send({ host: m.host, label: m.label, off: !m.online }, byLabel);
-    return { sent: plan.all.length };
+    const one = plan.all.length === 1 && plan.all[0].online ? plan.all[0] : null;
+    if (!one) {
+      for (const m of plan.all) await send({ host: m.host, label: m.label, off: !m.online }, byLabel);
+      return { sent: plan.all.length };
+    }
+    // one machine: nothing to try it on first, but it is followed to its end so the owner hears how it went (rule 217)
+    const r: Rollout = { id: `ro-${Date.now().toString(36)}`, commit, by: byLabel, ...(auto ? { auto: true } : {}), startedAt: Date.now(), state: "rest", rest: [{ host: one.host, label: one.label }], at: Date.now() };
+    r.rest[0].jobId = await send(r.rest[0], byLabel);
+    await save(r);
+    return { rollout: r, sent: 1 };
   }
   const r: Rollout = {
     id: `ro-${Date.now().toString(36)}`,
     commit,
     by: byLabel,
+    ...(auto ? { auto: true } : {}),
     startedAt: Date.now(),
     state: "testing",
     test: { host: plan.test.host, label: plan.test.label },
@@ -128,7 +137,7 @@ async function tellEnd(r: Rollout): Promise<void> {
   // off when it was sent, or waiting since an earlier Update all
   const { listUpdateWaits } = await import("./updateWaits");
   const waits = (await listUpdateWaits().catch(() => [])).filter((w) => !w.jobId && !r.rest.some((m) => m.host === w.host && m.unsent)).map((w) => w.label);
-  const note = rolloutNote(r, { updated: done + 1, failed, off: [...new Set([...r.rest.filter((m) => m.off).map((m) => m.label), ...waits])] });
+  const note = rolloutNote(r, { updated: done + (r.test ? 1 : 0), failed, off: [...new Set([...r.rest.filter((m) => m.off).map((m) => m.label), ...waits])] });
   if (!note) return;
   // written first, so a slow send isn't started twice; nobody reached = tried again, three times at most
   r.told = Date.now();

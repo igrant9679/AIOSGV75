@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "25 December 2026",
-  version: "5.38",
+  version: "5.39",
 };
 
 const SUMMARY = [
@@ -47,6 +47,17 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Releases that install themselves, and alerts that say what they want (25 Dec)",
+    intro: "You asked for a switch to install releases without pressing Update all. You also opened the alerts in the Hermes app and couldn't tell what to do with them. Built and tested, not yet released.",
+    items: [
+      { name: "Installs releases by itself: on or off", date: "25 Dec", what: "**Fleet → Versions** has a switch, off unless you turn it on, one for each network. With it on, a network installs a release within about 10 minutes of it going out: its biggest machine first, the rest only if that one works. You are told when it is finished or stuck." },
+      { name: "Only real releases", date: "25 Dec", what: "It never installs a change that wasn't released, tries each release once, waits while your machines are paused, and leaves alone a release you started or stopped yourself." },
+      { name: "The alert shows the question", date: "25 Dec", what: "An alert used to say only \"Waiting for your answer\". Now it shows what the session asks, and its link opens that session instead of the whole Inbox." },
+      { name: "What to do is in the alert", date: "25 Dec", what: "In the Hermes app, an alert that waits for a Yes or an Allow says that you press it in Daedalus, and that a reply in Hermes doesn't count." },
+      { name: "One alert per permission request", date: "25 Dec", what: "The same request used to arrive twice, seconds apart." },
+    ],
+  },
   {
     title: "CommunityForce's alerts reach you, and one press updates every network (25 Dec)",
     intro: "Two gaps found on the evening of 25 December. Nothing in CommunityForce's notification log had reached you: no phone and no Telegram chat is set up on that network, so even \"WIN-AI3 went quiet\" went nowhere. And when you pressed Update all a few minutes before a release was out, nothing happened and nothing told you so. Released on 25 December at your word.",
@@ -898,6 +909,8 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "The switch to install releases by itself, and clearer alerts: release, then Update all", status: "to do", why: "Built on 25 Dec at your request (rules 218 and 219), not yet released.", how: "Say \"push the release now\", then press Fleet → Versions → **Update every network** on the web front. After that, set **Installs releases by itself** to on for each network you want." },
+  { item: "Where your alerts should go: Daedalus on your iPhone, or the Hermes app", status: "decision", why: "Hermes has no Yes or Allow buttons and its chat list fills up with alerts. Alerts sent by Daedalus itself open the Inbox, where the buttons are.", how: "On the iPhone: Daedalus from the home screen → Inbox → Switch on, then **Alerts go to → Phone**. Or leave it as it is." },
   { item: "CommunityForce's alerts on your phone, and Update every network: Update all", status: "done", why: "Released 25 Dec (ff2bf1d) at your word (rules 216 and 217). All six LSI Media machines run it, and four of six on CommunityForce; WIN-04 and WIN-AI4 were off and update when they are back on. The first message from CommunityForce reached your phone at 21:16.", how: "Nothing more. For the next release, one press on **Update every network** does both networks." },
   { item: "No false \"nothing is master\" alerts from a cut-off machine: Update all", status: "done", why: "Released 25 Dec (2d80c70) at your word. All six LSI Media machines run it since 25 Dec 20:14, and four of six on CommunityForce; WIN-04 and WIN-AI4 were off and update when they are back on.", how: "Nothing more." },
   { item: "Idris-2: a network cable", status: "to do", why: "Its Wi-Fi driver let go of the network about twice an hour on the morning of 25 Dec. It wasn't load: that was down by then. The cable port is free.", how: "Plug a network cable into Idris-2. If that isn't possible: Device Manager → its Wi-Fi card → Power Management → clear \"Allow the computer to turn off this device to save power\", and look for a newer Realtek driver." },
@@ -998,6 +1011,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "25 Dec 2026", change: "5.39: a network can install releases by itself (off by default); an alert shows what is asked, opens the right page and comes once (rules 218 and 219)." },
   { date: "25 Dec 2026", change: "5.38: a managed network's alerts reach you through your own network; one press updates every network, and an update says what it did and when it is finished (rules 216 and 217)." },
   { date: "25 Dec 2026", change: "5.37: a machine that is cut off no longer says that the others are gone, and an alert that reached nobody is sent again, by another machine if need be (rule 215)." },
   { date: "25 Dec 2026", change: "5.36: a reply that only reports what other sessions wait for no longer marks its own session as waiting (rule 214)." },

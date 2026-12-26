@@ -85,6 +85,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `closeIdle.ts` + `claudeLoadRules.ts` (a machine slowed by Claude sessions: the Board's "Close the idle sessions", the owner's tap; rules 98, 118),
   `buildShare.ts` + `buildShareRules.ts` (rule 124: small machines take the finished build from a big one),
   `rollout.ts` + `rolloutRules.ts` (rule 128: Update all as a staged rollout, the biggest machine first),
+  `autoUpdate.ts` + `autoUpdateRules.ts` (rule 218: a network installs releases by itself, when switched on),
   `updateAllRules.ts` (rule 217: what Update all says, one line per network, the message when it ends),
   `netAlerts.ts` + `netAlertRules.ts` (rule 216: a managed network's alerts reach the owner through their own network),
   `restarts.ts` + `restartRules.ts` (rule 131: why a machine was gone: restarts, crashes, sleep from its System log),
@@ -3699,6 +3700,27 @@ pm: it works in Claude Code's
     - the end is told (`tellEnd` in lib/rollout.ts, `rolloutNote`): finished with how many machines and which are off, or
       stuck and why. Marked told only when it got out.
     - a waiting update card closes when the owner starts the same update by hand (`overtakeCards` in lib/talos.ts).
+218. **A network may install releases by itself, when its owner says so.** Asked for on 25 Dec 2026, after eight releases in a day,
+    each needing Update all on two networks. Off unless switched on, per network (Cluster/auto-update.json, read as off when it
+    is missing or half-synced). lib/autoUpdateRules.ts (pure, scripts/test-auto-update.mjs) and lib/autoUpdate.ts:
+    - only a RELEASE: `originInfo().released` = the newest commit on main is the one scripts/release.mjs stamped (RELEASE), or
+      only documents came after it. A plain commit on main is never installed this way, so never loosen this test.
+    - five minutes after it went out; the master looks at GitHub every 5 minutes while the switch is on; not while the fleet is
+      paused or an update is going. It then calls the page's own `update-all` with `auto: true`: the same staged rollout.
+    - once per release, written before it starts (Cluster/auto-update-state.json, the master only), so a backup that takes over
+      doesn't start it again. One the owner started, stopped or that got stuck is left to the owner. A start that failed is
+      tried three times.
+    - never switch it on for the owner. The switch: Fleet → Versions, or per network under Every network on the web front.
+    - an update of one machine is now followed to its end as well (a rollout without a test machine), so it is told too.
+219. **An alert says what is asked and where to answer.** On 25 Dec 2026 the owner opened the alerts in the Hermes app and asked
+    what to do there: "Waiting for your answer" named no question, the link went to the whole Inbox, and one permission prompt
+    had come as two chats. Now `waitingNote` (lib/inboxRules.ts) puts the item's own text under the title and links a session to
+    itself; `howTo` (lib/hermesPushRules.ts) adds one line in the Hermes app for what waits for a press ("a reply here doesn't
+    count"); what the Inbox's alert tells already (`inInbox`, lib/talosNotify.ts) gets no second phone copy.
+    - Hermes's desktop app opens links in its own browser, which its AI also uses. Never tell the owner to sign in to
+      Daedalus there or to let Hermes copy their browser's logins: its AI could then press Yes for them.
+    - replying in an alert's chat has not been proven to reach the session, so no alert promises it.
+    - a managed network's alert still hands over only the kind (rule 216): the question stays there.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

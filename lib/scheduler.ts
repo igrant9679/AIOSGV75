@@ -161,6 +161,8 @@ export function startScheduler(): void {
   setInterval(() => void import("./masterWatch").then((m) => m.masterWatchTick()).catch((e: Error) => console.error(`[mission-control] master watch: ${e.message}`)), 60_000);
   // rule 167: the daily self-test of orchestration, shared memory, context and reporting (the master only)
   setInterval(() => void import("./selfTest").then((m) => m.selfTestTick()).catch((e: Error) => console.error(`[mission-control] self-test: ${e.message}`)), 30_000);
+  // rule 218: a release installed by the network itself, when the owner switched that on (the master only)
+  setInterval(() => void (async () => (await import("./autoUpdate")).autoUpdateTick(await (await import("./cluster")).isMasterNow().catch(() => false)))().catch((e: Error) => console.error(`[mission-control] releases by themselves: ${e.message}`)), 60_000);
   // rule 173: self-healing (the master only; it checks that itself)
   setInterval(() => void import("./selfHeal").then((m) => m.selfHealTick()).catch((e: Error) => console.error(`[mission-control] self-healing: ${e.message}`)), 60_000);
   setInterval(() => void import("./masterWatch").then((m) => m.pruneSlots()).catch(() => {}), 24 * 60 * 60_000);

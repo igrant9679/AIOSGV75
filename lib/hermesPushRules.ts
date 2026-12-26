@@ -19,6 +19,8 @@ export interface PushNoteText {
   title: string;
   body: string;
   url?: string;
+  /** what the owner can do about it (rule 219) */
+  how?: string;
 }
 
 const HOUR = 3_600_000;
@@ -57,12 +59,27 @@ export function cleanNote(v: unknown): PushNoteText | null {
   const body = line(o.body, 300);
   if (!title && !body) return null;
   const url = typeof o.url === "string" && /^https:\/\/[^\s]{3,300}$/.test(o.url) ? o.url : undefined;
-  return { title: title || body, body: title ? body : "", ...(url ? { url } : {}) };
+  const how = line(o.how, 160);
+  return { title: title || body, body: title ? body : "", ...(url ? { url } : {}), ...(how ? { how } : {}) };
 }
 
 /** The message Hermes is given: the title, the line under it, and where it opens. */
+/**
+ * Rule 219: an alert in the Hermes app is a chat with a box to type in, and the owner asked what to do there (2026-12-25).
+ * What waits for a press says so. Hermes can't press it, and on a PC its app opens links in its own browser, where the
+ * owner isn't signed in and shouldn't be: Hermes's AI uses that same browser.
+ */
+export function howTo(tag: string | undefined): string | undefined {
+  const t = String(tag ?? "");
+  const pc = "On a PC, open Daedalus in your own browser.";
+  if (/^wait-(perm|missed):/.test(t)) return `Press Allow or Deny in Daedalus: a reply here doesn't count. ${pc}`;
+  if (/^wait-(card|approval):/.test(t) || t === "teams-updates") return `Press Yes or No in Daedalus: a reply here doesn't count. ${pc}`;
+  if (/^wait-/.test(t)) return `${/^wait-needs:/.test(t) ? "Answer it" : t === "wait-many" ? "Answer them" : "Open it"} in Daedalus. ${pc}`;
+  return undefined;
+}
+
 export function noteText(n: PushNoteText): string {
-  return [n.title, n.body !== n.title ? n.body : "", n.url ?? ""].filter(Boolean).join("\n");
+  return [n.title, n.body !== n.title ? n.body : "", n.how ?? "", n.url ?? ""].filter(Boolean).join("\n");
 }
 
 /** Ask Hermes again? At once when a pairing file came, went or changed; else every 6 hours (a day when none is there). */

@@ -39,6 +39,7 @@ export const SETTING_PLACES: SettingPlace[] = [
   p("Standing agents", "Your own agents: what each does, its tool, machine and schedule.", "Agents", "/agents", "persona schedule prompt"),
   p("Schedules", "What runs by itself, and when.", "Schedule", "/schedule", "cron daily weekly"),
   p("Update Daedalus", "Update one machine or all of them, or put a machine on a wait list.", "Fleet → Versions", "/fleet#versions", "upgrade version release"),
+  p("Install releases by themselves", "Whether this network installs a new Daedalus release without Update all.", "Fleet → Versions", "/fleet#versions", "automatic auto update release switch"),
   p("Machine setup", "MCP servers, plugins, skills, Ollama models, Hermes updates and background work, per machine.", "Fleet → Setup", "/fleet#setup", "mcp plugin skill ollama light gentle voice llama", true),
   p("Local models", "Add a model, keep one loaded, test it.", "Fleet → Setup → Local AI", "/fleet#setup", "ollama qwen llama.cpp memory", true),
   p("Fallback order", "Which tool takes over when a plan hits its limit.", "Fleet → Agents & fallback", "/fleet#agents-fallback", "limit codex glm next tool", true),

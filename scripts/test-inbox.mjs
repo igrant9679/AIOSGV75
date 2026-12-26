@@ -79,6 +79,15 @@ n = wait(ASK_LABEL.question, longName, "IdrisMSIRaider18");
 assert.match(n.title, /^Answer needed: Move the member pages .+… \(IdrisMSIRaider18\)$/);
 assert.ok([...n.title].length <= ALERT_TITLE_MAX);
 assert.equal(n.body, `${longName} (IdrisMSIRaider18)`);
+// rule 219: what it asks is in the alert, and the link opens that session; a thing with buttons opens the Inbox
+const asks = (x) => waitingNote([{ id: "needs:x", kind: "session", kindLabel: ASK_LABEL.question, title: "Site", machine: "Legion7", state: "waiting", detail: "Shall I use the\n  blue logo or the green one?", href: "/projects?session=claude%3Aabc", ...x }]);
+assert.equal(asks({}).body, "Shall I use the blue logo or the green one?");
+assert.equal(asks({}).url, "/projects?session=claude%3Aabc");
+assert.equal(asks({ title: longName }).body, `${longName} (Legion7) · Shall I use the blue logo or the green one?`);
+assert.ok(asks({ title: "x".repeat(900), detail: "y".repeat(900) }).body.length <= 300);
+assert.equal(asks({ href: "//elsewhere.test" }).url, "/inbox");
+assert.equal(asks({ href: undefined }).url, "/inbox");
+assert.equal(asks({ kind: "permission", kindLabel: "AI asks permission" }).url, "/inbox");
 // the machine isn't said twice, and none is made up
 assert.equal(wait("Sign in again", "Claude on WIN-AI1 needs you", "WIN-AI1").title, "Sign in again: Claude on WIN-AI1 needs you");
 assert.equal(wait("Bill due", "Hosting").title, "Bill due: Hosting");

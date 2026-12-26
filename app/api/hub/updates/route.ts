@@ -6,6 +6,8 @@ import { readRemoteSessions, readShareSettings, shareNow, writeShareSettings } f
 import { buildInfo, compareToOrigin, diskBuild, originInfo, readUpdateStatus, SELF_UPDATE, updateBlockers, type BuildInfo } from "@/lib/selfUpdate";
 import { damageForSummary } from "@/lib/buildRepair";
 import { addUpdateWait, cancelUpdateWait, listUpdateWaits } from "@/lib/updateWaits";
+import { readAutoSettings, readAutoState, setAutoUpdate } from "@/lib/autoUpdate";
+import { autoLine } from "@/lib/autoUpdateRules";
 import { cancelRollout, continueRollout, readRollout, rolloutFailures, startRollout } from "@/lib/rollout";
 import { rolloutText } from "@/lib/rolloutRules";
 import { updateAllSaid } from "@/lib/updateAllRules";
@@ -110,6 +112,7 @@ async function view(fetch = false) {
     origin,
     machines: machines.map((m) => ({ ...m, memGb: memOf.get(m.host.toLowerCase()) ?? undefined, building: buildingOf.has(m.host.toLowerCase()) || undefined })),
     rollout: roShown ? { state: roShown.state, commit: roShown.commit, text: rolloutText(roShown, roShown.state === "done" ? await rolloutFailures(roShown, machines.filter((m) => m.build?.commit === roShown.commit).map((m) => m.host)) : []), test: roShown.test?.host, rest: roShown.rest.map((m) => m.host) } : null,
+    auto: ((s) => ({ on: s.on, line: autoLine(s, readAutoState(), now) }))(readAutoSettings()),
     self: {
       host: me,
       remoteUpdates: settings.remoteUpdates,
@@ -142,13 +145,15 @@ export async function GET(req: Request) {
  * { action: "update-all" }       rule 128: a staged rollout: the biggest machine that is behind first, the rest once it
  *                                 serves GitHub's commit; held when it fails. `said` = what it started, or why nothing
  *                                 (rule 217); the owner is told when it ends, and a waiting card for the same thing closes
+ *                                 (`auto`: the network starts it itself, rule 218)
+ * { action: "auto", value }       rule 218: this network installs releases by itself, or waits for Update all
  * { action: "rollout-continue" }  a held rollout: send it to the rest anyway
  * { action: "rollout-cancel" }    stop the rollout (updates already sent carry on)
  * { action: "allow", value }      this machine's "Updates from my other machines"
  * { action: "fetch" }             look at GitHub now
  */
 export async function POST(req: Request) {
-  let b: { action?: string; host?: string; value?: unknown };
+  let b: { action?: string; host?: string; value?: unknown; auto?: unknown };
   try {
     b = await req.json();
   } catch {
@@ -196,13 +201,18 @@ export async function POST(req: Request) {
       void shareNow().catch(() => {}); // the others learn it from this machine's summary
       return Response.json(await view());
     }
+    if (b.action === "auto" && typeof b.value === "boolean") {
+      const v = await view();
+      await setAutoUpdate(b.value, v.machines.find((x) => x.self)?.label ?? os.hostname());
+      return Response.json({ ...v, auto: { on: b.value, line: autoLine(readAutoSettings(), readAutoState(), Date.now()) } });
+    }
     if (b.action === "update-all") {
       const v = await view(true);
       if (!v.origin?.commit) return Response.json({ error: "GitHub's newest version isn't known here yet: press Check GitHub." }, { status: 400 });
       const me = v.machines.find((x) => x.self);
       const machines = v.machines.map((m) => ({ ...m, commit: m.build?.commit, updating: Boolean(m.job && ["queued", "sent", "running"].includes(m.job.status)) || Boolean(m.waiting && !m.online) || Boolean(m.building) }));
-      const r = await startRollout(machines, v.origin.commit, me?.label ?? os.hostname());
-      if (r.sent) await import("@/lib/talos").then((m) => m.overtakeCards("/api/hub/updates", "update-all", "Update all was started by hand.")).catch(() => {});
+      const r = await startRollout(machines, v.origin.commit, me?.label ?? os.hostname(), b.auto === true);
+      if (r.sent) await import("@/lib/talos").then((m) => m.overtakeCards("/api/hub/updates", "update-all", b.auto === true ? "The network started the update by itself." : "Update all was started by hand.")).catch(() => {});
       const after = await view();
       return Response.json({ sent: r.sent, said: updateAllSaid(v, r.sent, after), ...after });
     }

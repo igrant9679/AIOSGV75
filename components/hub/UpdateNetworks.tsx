@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import StatusOrb from "../ui/StatusOrb";
 import { ACCENTS, type Accent } from "@/lib/accents";
+import { AUTO_HELP } from "@/lib/autoUpdateRules";
 import { networkLine, type UpdView } from "@/lib/updateAllRules";
 
 /**
@@ -20,7 +21,7 @@ const ask = async (id: string, init?: RequestInit): Promise<UpdView & { said?: s
   return j;
 };
 
-export default function UpdateNetworks({ onStarted }: { onStarted?: () => void }) {
+export default function UpdateNetworks({ onStarted, onShown }: { onStarted?: () => void; onShown?: (shown: boolean) => void }) {
   const [nets, setNets] = useState<Net[] | null>(null);
   const [link, setLink] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -43,6 +44,22 @@ export default function UpdateNetworks({ onStarted }: { onStarted?: () => void }
     const t = setInterval(() => void load(), working ? 15_000 : 90_000);
     return () => clearInterval(t);
   }, [load, working]);
+
+  const shown = Boolean(nets?.length);
+  useEffect(() => onShown?.(shown), [shown, onShown]);
+
+  /** rule 218: each network has its own switch, kept in its own vault */
+  const setAuto = async (n: Net, on: boolean) => {
+    setBusy(true);
+    let next: Net;
+    try {
+      next = { ...n, view: await ask(n.id, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "auto", value: on }) }), error: undefined, said: on ? "Installs releases by itself from now on." : "Waits for Update all from now on." };
+    } catch (e) {
+      next = { ...n, said: `Not changed: ${(e as Error).message}` };
+    }
+    setNets((all) => all?.map((x) => (x.id === n.id ? next : x)) ?? null);
+    setBusy(false);
+  };
 
   const updateAll = async () => {
     setBusy(true);
@@ -94,12 +111,25 @@ export default function UpdateNetworks({ onStarted }: { onStarted?: () => void }
           <div key={n.id} className="flex flex-wrap items-baseline gap-x-2 text-[11px] leading-4">
             <StatusOrb accent={l ? ACCENT[l.state] : "rose"} size={6} pulsing={l?.state === "live"} />
             <span className="text-ink">{n.name}</span>
-            <span className="min-w-0 text-ink-dim">{l ? l.text : `Can't be reached: ${n.error}`}</span>
+            <span className="min-w-0 flex-1 text-ink-dim">{l ? l.text : `Can't be reached: ${n.error}`}</span>
+            {n.view?.auto && (
+              <button
+                type="button"
+                disabled={busy}
+                aria-pressed={n.view.auto.on}
+                onClick={() => void setAuto(n, !n.view?.auto?.on)}
+                className="cursor-pointer rounded-md border px-2 py-0.5 font-mono text-[10px] hover:bg-white/[0.06] disabled:opacity-50"
+                style={n.view.auto.on ? { borderColor: ACCENTS.lime.border, color: ACCENTS.lime.base } : { borderColor: "var(--color-line)", color: "var(--color-ink-dim)" }}
+              >
+                Installs releases by itself: {n.view.auto.on ? "on" : "off"}
+              </button>
+            )}
+            {n.view?.auto?.line && <span className="basis-full pl-4 text-ink-faint">{n.view.auto.line}</span>}
             {n.said && <span className="basis-full pl-4 text-ink">{n.said}</span>}
           </div>
         );
       })}
-      <span className="text-[10px] leading-4 text-ink-faint">You are told on your phone when each network has finished, or if one gets stuck.</span>
+      <span className="text-[10px] leading-4 text-ink-faint">{AUTO_HELP} You are told on your phone when each network has finished, or if one gets stuck.</span>
     </div>
   );
 }

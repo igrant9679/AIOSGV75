@@ -24,6 +24,8 @@ export interface UpdView {
   origin: { short: string; releaseAt?: number; error?: string } | null;
   machines: UpdRow[];
   rollout?: { state: string; text: string | null; test?: string; rest: string[] } | null;
+  /** rule 218: does it install releases by itself (absent: a version from before the switch) */
+  auto?: { on: boolean; line: string | null };
 }
 
 export const listOf = (names: string[]): string => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
@@ -38,7 +40,7 @@ export function updateAllSaid(before: UpdView, sent: number, after: UpdView = be
   const v = after.origin?.short ?? before.origin?.short ?? "the new version";
   if (sent > 0) {
     const ro = after.rollout;
-    if (ro?.state === "testing" && ro.text) return `Started. ${ro.text}`;
+    if (ro && (ro.state === "testing" || (ro.state === "rest" && !ro.test)) && ro.text) return `Started. ${ro.text}`;
     const off = before.machines.filter((m) => !m.online && isBehind(m) && !byHand(m) && !m.waiting);
     const on = before.machines.filter((m) => m.online && isBehind(m) && !byHand(m) && !isLive(m));
     return `Started: ${[on.length ? `${listOf(on.map((m) => m.label))} ${on.length === 1 ? "gets" : "get"} ${v} now` : "", off.length ? `${listOf(off.map((m) => m.label))} ${off.length === 1 ? "gets" : "get"} it when back on` : ""].filter(Boolean).join("; ") || `${sent} sent`}.`;
@@ -74,13 +76,14 @@ export function networkLine(v: UpdView): { text: string; state: "ok" | "behind" 
 }
 
 /** What the owner is told when a rollout ends. `updated`: how many run it; `failed`, `off`: by label. */
-export function rolloutNote(r: { commit: string; state: string; note?: string; rest: unknown[] }, o: { updated: number; failed: string[]; off: string[] }): { title: string; body: string } | null {
+export function rolloutNote(r: { commit: string; state: string; note?: string; auto?: boolean; rest: unknown[] }, o: { updated: number; failed: string[]; off: string[] }): { title: string; body: string } | null {
   const v = r.commit.slice(0, 7);
   if (r.state === "held") {
     return { title: "The update is stuck", body: `${r.note ?? "The first machine didn't update."} The other ${r.rest.length} keep the version they have. Fleet → Versions: send it to the rest anyway, or cancel.` };
   }
   if (r.state !== "done") return null;
-  const parts = [`${o.updated} machine${o.updated === 1 ? "" : "s"} now run${o.updated === 1 ? "s" : ""} ${v}.`];
+  if (!o.updated && o.failed.length) return { title: "The update didn't work", body: `${listOf(o.failed)} ${o.failed.length === 1 ? "keeps the version it" : "keep the version they"} had. Fleet → Versions says why.` };
+  const parts = [`${r.auto ? "Installed by itself. " : ""}${o.updated} machine${o.updated === 1 ? "" : "s"} now run${o.updated === 1 ? "s" : ""} ${v}.`];
   if (o.failed.length) parts.push(`Didn't update: ${listOf(o.failed)}.`);
   if (o.off.length) parts.push(`${listOf(o.off)} ${o.off.length === 1 ? "is off and updates" : "are off and update"} when back on.`);
   return { title: o.failed.length ? "Update finished, but not everywhere" : "Update finished", body: parts.join(" ") };

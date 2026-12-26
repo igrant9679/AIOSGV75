@@ -145,6 +145,8 @@ export interface OriginInfo {
   error?: string;
   /** rule 164: when the newest commit that changes more than documents was made */
   releaseAt?: number;
+  /** rule 218: the newest commit is a release (scripts/release.mjs stamped it), or only documents came after one */
+  released?: boolean;
 }
 
 let fetching: Promise<OriginInfo | null> | null = null;
@@ -159,7 +161,13 @@ async function readOrigin(branch: string, fetchedAt: number, error?: string): Pr
     return r.code === 0 && /^\d+$/.test(r.out) ? Number(r.out) * 1000 : undefined;
   };
   const releaseAt = commit ? ((await when("RELEASE")) ?? (await when(".", ":(exclude)docs"))) : undefined;
-  return { branch, commit, short: commit.slice(0, 7), subject: subject.slice(0, 160), at: Number(at) * 1000, fetchedAt, error, releaseAt };
+  const stamp = commit ? await run("git", ["log", "-1", "--format=%H", `origin/${branch}`, "--", "RELEASE"], 10_000) : null;
+  let released = Boolean(stamp && stamp.code === 0 && stamp.out === commit);
+  if (!released && stamp?.code === 0 && COMMIT_RE.test(stamp.out)) {
+    const d = await run("git", ["diff", "--name-only", stamp.out, commit], 15_000);
+    released = d.code === 0 && docsOnly(d.out.split(/\r?\n/).filter(Boolean));
+  }
+  return { branch, commit, short: commit.slice(0, 7), subject: subject.slice(0, 160), at: Number(at) * 1000, fetchedAt, error, releaseAt, released };
 }
 
 /** The newest commit on GitHub for this install's branch (git fetch at most every 30 minutes, or when asked). */

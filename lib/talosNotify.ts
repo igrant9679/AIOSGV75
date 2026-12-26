@@ -117,6 +117,9 @@ export function digestDue(o: { now: Date; lastDigest?: string; digestAt: string;
 export interface TalosEvent { key: string; text: string }
 /** OneDrive often runs a few minutes late on a busy machine and catches up by itself: tell the owner only past this. */
 export const SYNC_ALERT_MIN = 30;
+/** Events that are waiting items on the Board as well: the Inbox's alert (lib/push.ts inboxPushTick) tells a phone. */
+export const inInbox = (key: string) => /^(perm|review|lu):/.test(key);
+
 /** The events a snapshot holds (each with a stable key, so it is sent once). */
 export function eventsFrom(snap: Any, s: TalosSettings, now = Date.now()): TalosEvent[] {
   const out: TalosEvent[] = [];
@@ -223,8 +226,11 @@ export async function talosNotifyTick(): Promise<void> {
     if (state.seeded && settings.notify && fresh.length) {
       if (quiet) state.held.push(...fresh.map((f) => f.text));
       else {
-        const text = fresh.length > 6 ? `${fresh.slice(0, 6).map((f) => f.text).join("\n")}\n…and ${fresh.length - 6} more. Ask me for the rest.` : fresh.map((f) => f.text).join("\n");
-        await sendTelegram(text);
+        const say = (evs: TalosEvent[]) => (evs.length > 6 ? `${evs.slice(0, 6).map((f) => f.text).join("\n")}\n…and ${evs.length - 6} more. Ask me for the rest.` : evs.map((f) => f.text).join("\n"));
+        // rule 219: what the Inbox's own alert says too gets no second phone copy (each permission prompt came twice)
+        const [inbox, rest] = [fresh.filter((f) => inInbox(f.key)), fresh.filter((f) => !inInbox(f.key))];
+        if (rest.length) await sendTelegram(say(rest));
+        if (inbox.length) await sendTelegram(say(inbox), { pushed: true });
       }
     }
     state.seeded = true;

@@ -27,6 +27,8 @@ export interface Rollout {
   /** GitHub's commit when it began: what "updated" means */
   commit: string;
   by: string;
+  /** rule 218: started by the network itself */
+  auto?: boolean;
   startedAt: number;
   state: "testing" | "rest" | "held" | "done" | "cancelled";
   test?: { host: string; label: string; jobId?: string };
@@ -112,6 +114,7 @@ export function rolloutText(r: Rollout | null, failed: string[] = []): string | 
   const v = r.commit.slice(0, 7);
   if (r.state === "testing") return `Updating ${r.test?.label} to ${v} first; the other ${r.rest.length} follow once it is running it.`;
   if (r.state === "held") return `Held: ${r.note ?? "the test machine didn't update"} The other ${r.rest.length} keep the version they have.`;
+  if (!r.test && r.state === "rest") return `Updating ${r.rest[0]?.label ?? "a machine"} to ${v}.`;
   if (r.state === "rest") return `${r.test?.label} runs ${v}: sent to the other ${r.rest.length}.`;
   return failed.length ? `Rollout of ${v} finished; didn't update: ${failed.join(", ")}.` : `Rollout of ${v} finished.`;
 }

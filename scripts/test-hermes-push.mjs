@@ -33,6 +33,16 @@ assert.equal(r.cleanNote("x"), null);
 for (const url of ["http://x.example/a", "javascript:alert(1)", "https://x y", "/inbox"]) assert.equal(r.cleanNote({ title: "t", url }).url, undefined, url);
 assert.equal(r.cleanNote({ title: "t".repeat(500), body: "b".repeat(900) }).body.length, 300);
 assert.equal(r.noteText({ title: "A", body: "A" }), "A", "a one-line alert is said once");
+// rule 219: an alert that waits for a press says where to press; one that only tells something has no such line
+assert.match(r.howTo("wait-perm:PC-1:x"), /^Press Allow or Deny in Daedalus: a reply here doesn't count\./);
+assert.match(r.howTo("wait-missed:PC-1:x"), /^Press Allow or Deny/);
+assert.match(r.howTo("teams-updates"), /^Press Yes or No/);
+assert.match(r.howTo("wait-card:9"), /^Press Yes or No/);
+assert.match(r.howTo("wait-needs:ev-1"), /^Answer it in Daedalus\./);
+assert.match(r.howTo("wait-many"), /^Answer them in Daedalus\./);
+assert.match(r.howTo("wait-fleet:x"), /^Open it in Daedalus\./);
+for (const t of ["update", "machine-quiet", "net-acme", "brief", undefined]) assert.equal(r.howTo(t), undefined);
+assert.equal(r.noteText(r.cleanNote({ title: "A", body: "B", how: "C\nD", url: "https://x.example/inbox" })), "A\nB\nC D\nhttps://x.example/inbox");
 assert.equal(r.noteText({ title: "A", body: "B", url: "https://x.example/inbox" }), "A\nB\nhttps://x.example/inbox");
 ok("a note is a title, a line and a link");
 

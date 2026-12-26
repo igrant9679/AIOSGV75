@@ -6,6 +6,7 @@ import StatusOrb from "../ui/StatusOrb";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import { ago } from "./common";
 import { liveUpdateText, releaseNote } from "@/lib/versionRules";
+import { AUTO_HELP } from "@/lib/autoUpdateRules";
 import UpdateNetworks from "./UpdateNetworks";
 
 interface Build {
@@ -61,6 +62,8 @@ interface VersionsView {
   /** rule 128: the staged rollout started on this machine */
   rollout?: { state: "testing" | "rest" | "held" | "done"; commit: string; text: string | null; test?: string; rest: string[] } | null;
   self: { host: string; remoteUpdates: boolean; remoteReplies: string; pendingRestart: boolean; blockers: string[] };
+  /** rule 218: this network installs releases by itself */
+  auto?: { on: boolean; line: string | null };
   /** rule 217: what a press of Update all started, or why it started nothing */
   said?: string;
   error?: string;
@@ -112,6 +115,8 @@ export default function VersionsPanel() {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
+  // with every network shown, each one's switch is on its own line there
+  const [everyShown, setEveryShown] = useState(false);
 
   const load = useCallback(async (init?: RequestInit) => {
     try {
@@ -191,7 +196,26 @@ export default function VersionsPanel() {
       <div className="flex flex-col gap-2 p-4">
         {(err || view.origin?.error) && <p className="text-[11px]" style={{ color: ACCENTS.rose.base }}>{err ?? view.origin?.error}</p>}
         {said && <p className="text-[11px] text-ink" role="status">{said}</p>}
-        <UpdateNetworks onStarted={() => void load()} />
+        <UpdateNetworks onStarted={() => void load()} onShown={setEveryShown} />
+        {view.auto && !everyShown && (
+          <div className="flex flex-col gap-1.5 rounded-xl border px-3 py-2" style={{ borderColor: view.auto.on ? ACCENTS.lime.border : "var(--color-line)" }}>
+            <span className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-ink">Installs releases by itself</span>
+              <button
+                type="button"
+                disabled={busy !== null}
+                aria-pressed={view.auto.on}
+                onClick={() => post("auto", { action: "auto", value: !view.auto?.on })}
+                className="cursor-pointer rounded-md border px-2 py-0.5 font-mono text-[10px] hover:bg-white/[0.06] disabled:opacity-50"
+                style={view.auto.on ? { borderColor: ACCENTS.lime.border, color: ACCENTS.lime.base } : { borderColor: "var(--color-line)", color: "var(--color-ink-dim)" }}
+              >
+                {view.auto.on ? "on" : "off"}
+              </button>
+            </span>
+            {view.auto.line && <span className="text-[11px] text-ink-dim">{view.auto.line}</span>}
+            <span className="text-[10px] leading-4 text-ink-faint">{AUTO_HELP} You are told on your phone when it has finished or got stuck.</span>
+          </div>
+        )}
         {release && (
           <p className="text-[11px] text-ink-dim" title="Changes are built and tested on a branch and released to every machine at most once a day (a repair of that day's release excepted).">
             {release.text}
