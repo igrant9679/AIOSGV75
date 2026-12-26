@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Releases that install themselves, and alerts that say what they want (25 Dec)",
-    intro: "You asked for a switch to install releases without pressing Update all. You also opened the alerts in the Hermes app and couldn't tell what to do with them. Built and tested, not yet released.",
+    intro: "You asked for a switch to install releases without pressing Update all. You also opened the alerts in the Hermes app and couldn't tell what to do with them. Released on 25 Dec at your word.",
     items: [
       { name: "Installs releases by itself: on or off", date: "25 Dec", what: "**Fleet → Versions** has a switch, off unless you turn it on, one for each network. With it on, a network installs a release within about 10 minutes of it going out: its biggest machine first, the rest only if that one works. You are told when it is finished or stuck." },
       { name: "Only real releases", date: "25 Dec", what: "It never installs a change that wasn't released, tries each release once, waits while your machines are paused, and leaves alone a release you started or stopped yourself." },
@@ -910,7 +910,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "The switch to install releases by itself, and clearer alerts: release, then Update all", status: "to do", why: "Built on 25 Dec at your request (rules 218 and 219), not yet released.", how: "Say \"push the release now\", then press Fleet → Versions → **Update every network** on the web front. After that, set **Installs releases by itself** to on for each network you want." },
+  { item: "The switch to install releases by itself, and clearer alerts: Update every network", status: "to do", why: "Built on 25 Dec at your request (rules 218 and 219) and released at your word.", how: "Press Fleet → Versions → **Update every network** on the web front. After that, set **Installs releases by itself** to on for each network you want." },
   { item: "Where your alerts should go: Daedalus on your iPhone, or the Hermes app", status: "decision", why: "Hermes has no Yes or Allow buttons and its chat list fills up with alerts. Alerts sent by Daedalus itself open the Inbox, where the buttons are.", how: "You have put Daedalus on the home screen, but no iPhone is on its list yet and alerts still go to the Hermes app. On the iPhone: Daedalus from the home screen → Inbox → Notifications on this device → Switch on (if it says On: Switch off, then on), **Send a test**, then **Alerts go to → Phone**. Or leave it as it is." },
   { item: "CommunityForce's alerts on your phone, and Update every network: Update all", status: "done", why: "Released 25 Dec (ff2bf1d) at your word (rules 216 and 217). All six LSI Media machines run it, and four of six on CommunityForce; WIN-04 and WIN-AI4 were off and update when they are back on. The first message from CommunityForce reached your phone at 21:16.", how: "Nothing more. For the next release, one press on **Update every network** does both networks." },
   { item: "No false \"nothing is master\" alerts from a cut-off machine: Update all", status: "done", why: "Released 25 Dec (2d80c70) at your word. All six LSI Media machines run it since 25 Dec 20:14, and four of six on CommunityForce; WIN-04 and WIN-AI4 were off and update when they are back on.", how: "Nothing more." },
