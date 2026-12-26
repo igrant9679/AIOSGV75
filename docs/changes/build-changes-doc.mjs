@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "CommunityForce's alerts reach you, and one press updates every network (25 Dec)",
-    intro: "Two gaps found on the evening of 25 December. Nothing in CommunityForce's notification log had reached you: no phone and no Telegram chat is set up on that network, so even \"WIN-AI3 went quiet\" went nowhere. And when you pressed Update all a few minutes before a release was out, nothing happened and nothing told you so. Built and tested, not yet released.",
+    intro: "Two gaps found on the evening of 25 December. Nothing in CommunityForce's notification log had reached you: no phone and no Telegram chat is set up on that network, so even \"WIN-AI3 went quiet\" went nowhere. And when you pressed Update all a few minutes before a release was out, nothing happened and nothing told you so. Released on 25 December at your word.",
     items: [
       { name: "Another network's alerts come to your phone", date: "25 Dec", what: "Your own network asks each network you manage every two minutes for alerts that reached nobody there, and sends them to you with that network's name in front. Tapping one opens that network. The first time it only passes on the last half hour, so there is no flood of old ones." },
       { name: "Their data stays there", date: "25 Dec", what: "Alerts about machines come with their text. Of anything else you are told only the kind, such as \"something there waits for you\": names of sessions and clients stay on that network." },
@@ -898,7 +898,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "CommunityForce's alerts on your phone, and Update every network: release, then Update all", status: "to do", why: "Built on 25 Dec (rules 216 and 217), not yet released. CommunityForce needs the new version too: until then its alerts still reach nobody.", how: "Say \"push the release now\". Then Fleet → Versions → Update all on both networks; from the next release on, one press on **Update every network** does both." },
+  { item: "CommunityForce's alerts on your phone, and Update every network: Update all", status: "to do", why: "Released 25 Dec at your word (rules 216 and 217). CommunityForce needs the new version too: until then its alerts still reach nobody.", how: "Fleet → Versions → Update all on both networks; from the next release on, one press on **Update every network** does both." },
   { item: "No false \"nothing is master\" alerts from a cut-off machine: Update all", status: "done", why: "Released 25 Dec (2d80c70) at your word. All six LSI Media machines run it since 25 Dec 20:14, and four of six on CommunityForce; WIN-04 and WIN-AI4 were off and update when they are back on.", how: "Nothing more." },
   { item: "Idris-2: a network cable", status: "to do", why: "Its Wi-Fi driver let go of the network about twice an hour on the morning of 25 Dec. It wasn't load: that was down by then. The cable port is free.", how: "Plug a network cable into Idris-2. If that isn't possible: Device Manager → its Wi-Fi card → Power Management → clear \"Allow the computer to turn off this device to save power\", and look for a newer Realtek driver." },
   { item: "No alert for a report about other sessions: Update all", status: "done", why: "Released 25 Dec (1eef4d9) at your word. All six LSI Media machines run it since 25 Dec 16:27, and four of six on CommunityForce; WIN-04 and WIN-AI4 were off and update when they are back on.", how: "Nothing more." },
