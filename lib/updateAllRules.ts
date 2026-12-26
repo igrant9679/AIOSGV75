@@ -75,16 +75,55 @@ export function networkLine(v: UpdView): { text: string; state: "ok" | "behind" 
   return { text: `${on.length - current.length} of ${on.length} behind ${short}${offText}`, state: "behind" };
 }
 
-/** What the owner is told when a rollout ends. `updated`: how many run it; `failed`, `off`: by label; `news`: what it brought (rule 230). */
-export function rolloutNote(r: { commit: string; state: string; note?: string; auto?: boolean; rest: unknown[] }, o: { updated: number; failed: string[]; off: string[]; news?: string }): { title: string; body: string } | null {
+// ─── rule 237: one message for every network ───
+
+/**
+ * A release installs itself on every network within minutes, and each network told the owner by itself: four messages a
+ * release (two networks, phone and Telegram), 28 of the 51 alerts of 26 Dec 2026. The owner's own network now waits
+ * for the others, this long at most, and says it once.
+ */
+export const NETS_WAIT_MS = 15 * 60_000;
+export interface NetDone {
+  id: string;
+  name: string;
+  updated: number;
+  off: string[];
+}
+/** Another network's answer is data: only what is needed here, shortened. */
+export function cleanUpdView(x: unknown): UpdView | null {
+  const o = x as { machines?: unknown; rollout?: { state?: unknown } | null; auto?: { on?: unknown } } | null;
+  if (!o || !Array.isArray(o.machines)) return null;
+  const word = (v: unknown, n: number) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, n) : "");
+  const machines = (o.machines as (Partial<UpdRow> | null)[]).slice(0, 60).filter((m) => !!m && typeof m === "object").map((m) => ({
+    label: word(m!.label, 60) || "a machine",
+    online: m!.online === true,
+    build: { short: word(m!.build?.short, 12) },
+    job: m!.job && typeof m!.job === "object" ? { status: word(m!.job.status, 20) } : null,
+    building: m!.building === true,
+  }));
+  return { origin: null, machines, rollout: o.rollout && typeof o.rollout === "object" ? { state: word(o.rollout.state, 20), text: null, rest: [] } : null, auto: { on: o.auto?.on === true, line: null } };
+}
+/** Where another network stands with the version this one has just finished. null = it didn't answer just now. */
+export function netStands(v: UpdView | null, short: string): "same" | "updating" | "other" {
+  if (!v) return "updating";
+  if (v.rollout?.state === "held") return "other"; // stuck: that is a message of its own
+  const on = v.machines.filter((m) => m.online);
+  if (on.length && on.every((m) => m.build?.short === short)) return "same";
+  return on.some(isLive) || ["testing", "rest"].includes(v.rollout?.state ?? "") || v.auto?.on ? "updating" : "other";
+}
+export const netDone = (id: string, name: string, v: UpdView): NetDone => ({ id, name, updated: v.machines.filter((m) => m.online).length, off: v.machines.filter((m) => !m.online).map((m) => m.label) });
+
+/** What the owner is told when a rollout ends. `updated`: how many run it; `failed`, `off`: by label; `news`: what it brought (rule 230); `nets`: other networks that run it too (rule 237). */
+export function rolloutNote(r: { commit: string; state: string; note?: string; auto?: boolean; rest: unknown[] }, o: { updated: number; failed: string[]; off: string[]; news?: string; nets?: NetDone[] }): { title: string; body: string } | null {
   const v = r.commit.slice(0, 7);
   if (r.state === "held") {
     return { title: "The update is stuck", body: `${r.note ?? "The first machine didn't update."} The other ${r.rest.length} keep the version they have. Fleet → Versions: send it to the rest anyway, or cancel.` };
   }
   if (r.state !== "done") return null;
   if (!o.updated && o.failed.length) return { title: "The update didn't work", body: `${listOf(o.failed)} ${o.failed.length === 1 ? "keeps the version it" : "keep the version they"} had. Fleet → Versions says why.` };
-  const parts = [`${r.auto ? "Installed by itself. " : ""}${o.updated} machine${o.updated === 1 ? "" : "s"} now run${o.updated === 1 ? "s" : ""} ${v}.`];
+  const parts = [`${r.auto ? "Installed by itself. " : ""}${o.updated} machine${o.updated === 1 ? "" : "s"} now run${o.updated === 1 ? "s" : ""} ${v}${o.nets?.length ? `, and ${listOf(o.nets.map((n) => `${n.updated} at ${n.name}`))}` : ""}.`];
   if (o.failed.length) parts.push(`Didn't update: ${listOf(o.failed)}.`);
-  if (o.off.length) parts.push(`${listOf(o.off)} ${o.off.length === 1 ? "is off and updates" : "are off and update"} when back on.`);
+  const off = [...o.off, ...(o.nets ?? []).flatMap((n) => n.off)];
+  if (off.length) parts.push(`${listOf(off)} ${off.length === 1 ? "is off and updates" : "are off and update"} when back on.`);
   return { title: o.failed.length ? "Update finished, but not everywhere" : "Update finished", body: parts.join(" ") + (o.news ?? "") };
 }

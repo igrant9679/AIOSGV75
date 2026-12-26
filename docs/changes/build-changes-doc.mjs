@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 26 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "26 December 2026",
-  version: "5.48",
+  version: "5.49",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Fewer alerts, and only true ones (26 Dec)",
+    intro: "I read the list of everything you were told on 26 Dec: 51 messages by 5:24 PM. 28 of them were \"Update finished\", and some of the others were wrong. This change deals with both (rule 237). It is ready and tested, and goes out with the next release.",
+    items: [
+      { name: "One message per release", date: "26 Dec", what: "Every release told you four times: LSI Media and CommunityForce, each on the phone and in Telegram. Your own network now waits up to 15 minutes for CommunityForce and says it once: \"6 machines now run it, and 4 at CommunityForce\". An update that is stuck or didn't work is still told at once, by itself." },
+      { name: "\"Healthy again\" only when it is", date: "26 Dec", what: "At 5:20 PM you were told OneDrive was healthy again on Legion7. It wasn't: it had stood still since 1:00 PM and came back at 5:37 PM. The check had only changed from an error to a warning, because of the release I made that afternoon. A warning no longer counts as healthy, and a check that goes back and forth between the two is one problem, not a new one each time." },
+      { name: "Websites get a second look", date: "26 Dec", what: "At 5:24 PM you were told that five pages of lsi-media.com answered with an error. At the next look, half an hour later, they were fine. A page like that is now looked at again after 45 seconds and once more two and a half minutes later, and only counts when it stays bad. A page that doesn't exist is still reported at once." },
+      { name: "Nothing to do, nothing said", date: "26 Dec", what: "\"Start OneDrive there\" no longer comes while Daedalus is already restarting it by itself; it comes when two hours have passed and that didn't help. A site update that waits for your Yes is announced once, not again each time it grows." },
+    ],
+  },
   {
     title: "Claude Code, Codex and Hermes at one version (26 Dec)",
     intro: "Your machines ran eleven different versions of Claude Code, some of them months old, because each one had to be updated by hand. Settings → Models & settings → Claude & Codex now has **Update every machine** (rule 236). Released on 26 Dec at your word (fcdbb47); both networks install it by themselves.",
@@ -1108,6 +1118,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "26 Dec 2026", change: "5.49: one message per release for all networks, \"healthy again\" only when it is, a second look at web pages before an alert, and no alerts that need nothing done (rule 237)." },
   { date: "26 Dec 2026", change: "5.48: Claude Code, Codex and Hermes at one version on every machine, with one press or by itself at night; one machine tries it first (rule 236). Released fcdbb47." },
   { date: "26 Dec 2026", change: "5.47: the main machine restarts its own OneDrive when it is stuck, and asks another machine whether its files arrive (rule 235). Released 8978d3c." },
   { date: "26 Dec 2026", change: "5.46: Hermes picks up an update's new tools by itself, and a restart it does need waits until nobody is using it (rule 234). Released 5284300." },

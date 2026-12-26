@@ -9,6 +9,7 @@ import {
   emailOnlyProblem,
   type TuAsk,
   autoDue,
+  sayDraft,
   cleanAuto,
   cleanEmail,
   emailParts,
@@ -301,7 +302,7 @@ async function draftQuestion(run: TuRun, st: TuStream): Promise<TuRun | null> {
   return null;
 }
 
-async function draftRun(streamId: string, by: TuRun["by"], slot?: number, gist?: string, session?: { title: string; text: string }, ask: TuAsk = {}): Promise<TuRun | null> {
+async function draftRun(streamId: string, by: TuRun["by"], slot?: number, gist?: string, session?: { title: string; text: string }, ask: TuAsk = {}, replaces?: TuRun): Promise<TuRun | null> {
   const now = Date.now();
   const st = readSync().streams.find((s) => s.id === streamId);
   if (!st) return null;
@@ -337,10 +338,11 @@ async function draftRun(streamId: string, by: TuRun["by"], slot?: number, gist?:
       const text = redactSecrets(draftText(p.draft!));
       problems = await problemsOf(text, email ? { avoid: st.avoid, target: "teams" } : st);
       if (!problems.length || attempt === 1) {
-        const done = await patchRun(run.id, { state: "drafted", commits, docs, text, hash: textHash(text), problems: problems.length ? problems : undefined, dropped: p.dropped.length ? p.dropped : undefined, finishedAt: Date.now() });
+        const say = sayDraft(replaces, problems.length > 0, Date.now());
+        const done = await patchRun(run.id, { state: "drafted", toldAt: say ? Date.now() : (replaces?.toldAt ?? replaces?.ranAt), commits, docs, text, hash: textHash(text), problems: problems.length ? problems : undefined, dropped: p.dropped.length ? p.dropped : undefined, finishedAt: Date.now() });
         const n = run.emailTo?.length ?? 0;
         const where = email ? `By email only${n ? ` (${n} ticked)` : ": tick who gets it"}` : `For ${st.target === "site" ? st.chatName : `"${st.chatName}"`}`;
-        await notify(`${readyWords(run)}: ${st.name}`, `${where}, ${commits.length} commit${commits.length === 1 ? "" : "s"}. Nothing is ${email ? "sent" : "posted"} until you press Yes on the updates page.${problems.length ? ` Held: ${problems[0]}.` : ""}`);
+        if (say) await notify(`${readyWords(run)}: ${st.name}`, `${where}, ${commits.length} commit${commits.length === 1 ? "" : "s"}. Nothing is ${email ? "sent" : "posted"} until you press Yes on the updates page.${problems.length ? ` Held: ${problems[0]}.` : ""}`);
         return done;
       }
     }
@@ -533,7 +535,7 @@ async function autoTick(s: Store, now: number): Promise<boolean> {
     const act = autoDue(st, newest, runs, now);
     if (act === "none") continue;
     const old = act === "replace" ? runs.find((r) => r.state === "drafted" && r.kind !== "question") : undefined;
-    const made = await draftRun(st.id, "work");
+    const made = await draftRun(st.id, "work", undefined, undefined, undefined, {}, old);
     if (old && made?.state === "drafted") {
       await update((x) => {
         const y = x.runs.find((r) => r.id === old.id);

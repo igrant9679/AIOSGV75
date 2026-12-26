@@ -11,7 +11,8 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { rolloutNote } from "./updateAllRules";
+import { NETS_WAIT_MS, cleanUpdView, netDone, netStands, rolloutNote, type NetDone } from "./updateAllRules";
+import { cleanUpdatesTold, noteUpdateTold, type UpdatesTold } from "./netAlertRules";
 import { vaultInfo } from "./vault";
 import { blocksNewRollout, planRollout, rolloutStep, type Rollout, type RolloutMachine } from "./rolloutRules";
 
@@ -125,6 +126,47 @@ export async function rolloutFailures(r: Rollout, runningIt: string[] = []): Pro
   return r.rest.filter((m) => !runs.has(m.host.toLowerCase())).filter((m) => m.unsent || (m.jobId && ["error", "expired"].includes(jobs.find((j) => j.id === m.jobId)?.status ?? ""))).map((m) => (m.unsent ? `${m.label} (couldn't be sent; it is sent again by itself)` : m.label));
 }
 
+// ─── rule 237: one message for every network ───
+
+const UPDATES_TOLD = () => path.join(vaultInfo().base, "Cluster", "updates-told.json");
+export const readUpdatesTold = (): Promise<UpdatesTold> => fsp.readFile(UPDATES_TOLD(), "utf8").then((t) => cleanUpdatesTold(JSON.parse(t)), () => ({}));
+
+/** Will this network say something about that version itself, or has it just done so? Its other networks' messages wait. */
+export async function homeComing(): Promise<(short: string) => boolean> {
+  const { buildInfo } = await import("./selfUpdate");
+  const mine = buildInfo()?.commit?.slice(0, 7);
+  const r = readRollout();
+  return (short) => mine !== short || (!!r && r.commit.startsWith(short) && r.state !== "cancelled" && (!r.told || Date.now() - r.told < 3 * 60_000));
+}
+
+/** The networks managed from here and this version: the ones that run it, and whether one is still coming. */
+async function otherNetworks(short: string): Promise<{ wait: boolean; nets: NetDone[] }> {
+  const none = { wait: false, nets: [] };
+  try {
+    const [{ readEnvConfig }, front, { envIdOfKey }] = await Promise.all([import("./environments"), import("./webFront"), import("./environmentsRules")]);
+    const envs = readEnvConfig().envs.filter((e) => e.alerts !== false);
+    const c = await front.readFront().catch(() => null);
+    if (!envs.length || !c?.url || !c.key || c.mode === "off" || envIdOfKey(c.key)) return none;
+    const up = await front.frontEnvStatus().catch(() => null);
+    if (!up) return { wait: true, nets: [] }; // this machine restarted a moment ago: its line to the front isn't up yet
+    const nets: NetDone[] = [];
+    let wait = false;
+    await Promise.all(
+      envs
+        .filter((e) => (up.find((x) => x.id === e.id)?.machines ?? 0) > 0)
+        .map(async (e) => {
+          const v = await front.envFetch(e.id, "/api/hub/updates", 45_000).then((r) => (r.status === 200 ? cleanUpdView(r.json) : null), () => null);
+          const s = netStands(v, short);
+          if (s === "same") nets.push(netDone(e.id, e.name, v!));
+          else if (s === "updating") wait = true;
+        }),
+    );
+    return { wait, nets };
+  } catch {
+    return none;
+  }
+}
+
 /** Rule 217: tell the owner that the update is finished, or stuck and waiting for them. Said once. */
 async function tellEnd(r: Rollout): Promise<void> {
   if (r.told) return;
@@ -138,16 +180,21 @@ async function tellEnd(r: Rollout): Promise<void> {
   // off when it was sent, or waiting since an earlier Update all
   const { listUpdateWaits } = await import("./updateWaits");
   const waits = (await listUpdateWaits().catch(() => [])).filter((w) => !w.jobId && !r.rest.some((m) => m.host === w.host && m.unsent)).map((w) => w.label);
+  // rule 237: the other networks install the same release minutes apart, so a good end waits a little for them
+  const others = r.state === "done" && !failed.length ? await otherNetworks(r.commit.slice(0, 7)) : { wait: false, nets: [] };
+  if (others.wait && !r.tells && Date.now() - r.at < NETS_WAIT_MS) return;
   const news = r.state === "done" ? await untoldNews(r.commit, buildInfo()?.commit) : null;
-  const note = rolloutNote(r, { updated: done + (r.test ? 1 : 0), failed, off: [...new Set([...r.rest.filter((m) => m.off).map((m) => m.label), ...waits])], news: news?.line });
+  const note = rolloutNote(r, { updated: done + (r.test ? 1 : 0), failed, off: [...new Set([...r.rest.filter((m) => m.off).map((m) => m.label), ...waits])], news: news?.line, nets: others.nets });
   if (!note) return;
   // written first, so a slow send isn't started twice; nobody reached = tried again, three times at most
   r.told = Date.now();
   r.tells = (r.tells ?? 0) + 1;
   await save(r);
   const { tellOwner } = await import("./steady");
-  if ((await tellOwner(note, "update")).length) await news?.told();
-  else if (r.tells < 3) {
+  if ((await tellOwner(note, "update")).length) {
+    await news?.told();
+    if (r.state === "done" && !failed.length) await (await import("./safeWrite")).replaceFile(UPDATES_TOLD(), JSON.stringify(noteUpdateTold(await readUpdatesTold(), r.commit.slice(0, 7), others.nets.map((n) => n.id), Date.now()))).catch(() => {});
+  } else if (r.tells < 3) {
     r.told = undefined;
     await save(r);
   }

@@ -107,3 +107,10 @@ t("rule 153: Fix with Claude's request names the site, the problem and where; as
   assert.ok(!c.includes("Address:"), "no address line when there is none");
   assert.match(c, /AutoSSL/);
 });
+
+t("rule 237: an answer that may be over a moment later is looked at again", () => {
+  assert.deepEqual([500, 502, 503, 0].map((status) => R.mayPass({ status })), [true, true, true, true]);
+  assert.deepEqual([200, 301, 404, 410, 403].map((status) => R.mayPass({ status })), [false, false, false, false, false]);
+  assert.equal(R.mayPass({ status: 0, error: "no answer in 20 s" }), true);
+  assert.equal(R.mayPass({ status: 0, error: "too many redirects" }), false);
+});

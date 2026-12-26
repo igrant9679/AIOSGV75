@@ -212,6 +212,38 @@ export function freshAlerts(list: OwnerAlert[], state: NetAlertState | null, now
   return { say, skip };
 }
 
+/** Rule 237: versions the owner was told about, and the other networks that message named (vault, Cluster/updates-told.json). */
+export type UpdatesTold = Record<string, { at: number; nets: string[] }>;
+export function cleanUpdatesTold(v: unknown): UpdatesTold {
+  const out: UpdatesTold = {};
+  if (!v || typeof v !== "object" || Array.isArray(v)) return out;
+  for (const [k, x] of Object.entries(v as Record<string, { at?: unknown; nets?: unknown } | null>)) {
+    if (!/^[0-9a-f]{7}$/.test(k) || !x || typeof x.at !== "number") continue;
+    out[k] = { at: x.at, nets: Array.isArray(x.nets) ? x.nets.filter((n): n is string => typeof n === "string").slice(0, 20) : [] };
+  }
+  return out;
+}
+export const noteUpdateTold = (t: UpdatesTold, short: string, nets: string[], now: number): UpdatesTold => Object.fromEntries([...Object.entries(t).filter(([k]) => k !== short), [short, { at: now, nets }] as const].sort((a, b) => b[1].at - a[1].at).slice(0, 30));
+
+/** "Update finished", and nothing went wrong: the version. Anything else about an update is a message of its own. */
+export const updateIn = (a: OwnerAlert): string | null => (a.kind === "fleet" && a.title === "Update finished" ? (/\bnow runs? ([0-9a-f]{7})\b/.exec(a.body)?.[1] ?? null) : null);
+/** The owner's own network says a finished update for every network at once; another's own message waits this long for it. */
+export const UPDATE_HOLD_MS = 20 * MIN;
+/**
+ * Take the finished updates out of what is to be said: `skip` = the owner's message named this network already; one that
+ * still waits is in neither list, so it comes up again. `homeComing`: the owner's own network isn't done with that version.
+ */
+export function foldUpdates(say: OwnerAlert[], id: string, told: UpdatesTold, homeComing: (short: string) => boolean, now: number): { say: OwnerAlert[]; skip: string[] } {
+  const out: OwnerAlert[] = [];
+  const skip: string[] = [];
+  for (const a of say) {
+    const v = updateIn(a);
+    if (v && told[v]?.nets.includes(id)) skip.push(a.id);
+    else if (!v || told[v] || !homeComing(v) || now - a.at >= UPDATE_HOLD_MS) out.push(a);
+  }
+  return { say: out, skip };
+}
+
 /** One notification for what is new, the machines first. Null when today's limit is used up. */
 export function netNote(name: string, say: OwnerAlert[], state: NetAlertState | null, now: number): { title: string; body: string } | null {
   if (!say.length) return null;

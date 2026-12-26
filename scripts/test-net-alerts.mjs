@@ -149,6 +149,28 @@ assert.equal(takesAlerts(NOW - 20 * MIN, NOW), false, "nobody has asked for 20 m
 assert.equal(takesAlerts(undefined, NOW), false);
 console.log("ok - only known fields; and somebody must really be asking");
 
+// 9. rule 237: a finished update is in the owner's own network's message, for every network at once
+{
+  const { foldUpdates, updateIn, cleanUpdatesTold, noteUpdateTold, UPDATE_HOLD_MS } = R;
+  const up = (minAgo, what) => unheard([phone(minAgo, "update", what)], NOW)[0];
+  const ok = up(2, "Update finished: Installed by itself. 4 machines now run 8978d3c. PC-3 and PC-4 are off and update when back on.");
+  assert.equal(updateIn(ok), "8978d3c");
+  const part = up(2, "Update finished, but not everywhere: 3 machines now run 8978d3c. Didn't update: PC-2.");
+  const stuck = up(2, "The update is stuck: PC-1 couldn't update to 8978d3c. The other 3 keep the version they have.");
+  assert.deepEqual([updateIn(part), updateIn(stuck)], [null, null], "anything that went wrong is said at once");
+  const coming = () => true;
+  const there = () => false;
+  const ids = (x) => [x.say.length, x.skip.length];
+  assert.deepEqual(ids(foldUpdates([ok, part, stuck], "acme", {}, coming, NOW)), [2, 0], "it waits for the owner's own network");
+  assert.deepEqual(foldUpdates([ok], "acme", { "8978d3c": { at: NOW, nets: ["acme"] } }, there, NOW), { say: [], skip: [ok.id] }, "said already");
+  assert.deepEqual(ids(foldUpdates([ok], "acme", { "8978d3c": { at: NOW, nets: [] } }, there, NOW)), [1, 0], "that message couldn't wait: this one is said by itself");
+  assert.deepEqual(ids(foldUpdates([ok], "acme", {}, there, NOW)), [1, 0], "only that network was updated");
+  assert.deepEqual(ids(foldUpdates([ok], "acme", {}, coming, NOW - 2 * MIN + UPDATE_HOLD_MS)), [1, 0], "never lost: said after 20 minutes at the latest");
+  const told = noteUpdateTold(cleanUpdatesTold({ "1111111": { at: 1, nets: ["a", 5] }, "../x": { at: 1 }, "2222222": null }), "8978d3c", ["acme"], NOW);
+  assert.deepEqual(told, { "8978d3c": { at: NOW, nets: ["acme"] }, "1111111": { at: 1, nets: ["a"] } });
+}
+console.log("ok - a finished update is said once for every network");
+
 // 8. the switch works on the web front; making a key there still doesn't
 {
   const { frontAllows } = await import(pathToFileURL(path.join(here, "..", "lib", "webFrontRules.ts")).href);

@@ -88,7 +88,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `buildShare.ts` + `buildShareRules.ts` (rule 124: small machines take the finished build from a big one),
   `rollout.ts` + `rolloutRules.ts` (rule 128: Update all as a staged rollout, the biggest machine first),
   `autoUpdate.ts` + `autoUpdateRules.ts` (rule 218: a network installs releases by itself, when switched on),
-  `updateAllRules.ts` (rule 217: what Update all says, one line per network, the message when it ends),
+  `updateAllRules.ts` (rule 217: what Update all says, one line per network, the message when it ends; one for all networks, rule 237),
+  `healthAlertRules.ts` (when a health check is worth a message, and when "healthy again" is true; rule 237),
   `netAlerts.ts` + `netAlertRules.ts` (rule 216: a managed network's alerts reach the owner through their own network),
   `restarts.ts` + `restartRules.ts` (rule 131: why a machine was gone: restarts, crashes, sleep from its System log),
   `lightMode.ts` (rule 130: a small machine's optional background work off),
@@ -3951,6 +3952,27 @@ pm: it works in Claude Code's
       Claude app. Its %APPDATA% is private (rule 39): npm deletes the real start files and writes the new ones where only
       the app sees them, so the tool is gone for the server and the owner's terminal (Raider18's Codex, 26 Dec, put back
       from a normal terminal). Use stand-in programs, and refuse to start unless `where <tool>` gives the stand-in.
+237. **An alert is said once, and only when it is true.** Read from the notification log (rule 113), not guessed: on 26 Dec
+    2026 the owner had 51 messages by 5:24 PM; 28 were "Update finished" and several were wrong or needed nothing done.
+    - ONE MESSAGE PER RELEASE: each network told its own end, so a release was two messages on the phone and two in
+      Telegram. `tellEnd` (lib/rollout.ts) of the owner's network now asks the managed ones (`envFetch` /api/hub/updates,
+      `netStands`) and waits up to NETS_WAIT_MS (15 min) for them: "6 machines now run X, and 4 at <network>". It writes
+      down whom it spoke for (vault Cluster/updates-told.json), and `foldUpdates` (lib/netAlertRules.ts) drops that
+      network's own "Update finished" when it is handed over; one that comes first is held while ours is coming, 20 min at
+      most. Stuck, failed or "not everywhere" never waits and is never folded: `updateIn` knows only a good end.
+    - HEALTH (`healthAlerts`, lib/healthAlertRules.ts): "healthy again" only at ok / info. Any level but "fail" used to
+      count, so rule 235's own warning ("Daedalus restarts it at 5:35") was announced as OneDrive being well while it
+      stood still. fail ↔ warn is one problem; a failure after 6 h as a warning (`eased`) is news again.
+    - SITE HEALTH (`mayPass`, `AGAIN_MS`): a page that answered 5xx or not at all is looked at again after 45 s and
+      150 s, two at a time, before it counts; own links, files and forms once. A 404 is an answer: no second look. The
+      front page must stay `pages[0]` (`issuesFrom` judges "didn't load" by it): the first version put a re-read front
+      page last, and a site whose 500 page has links would have been called fine.
+    - ONEDRIVE LATE (lib/talosNotify.ts): where self-healing looks after it, "start OneDrive there" is said only from
+      SYNC_HEAL_MIN (120 min) and when self-healing itself said nothing.
+    - SITE UPDATE DRAFTS (`sayDraft`): a waiting draft that only grew isn't announced again; one that is now held back,
+      or a day later, is.
+    Tests: scripts/test-health-alerts.mjs, test-update-all, test-net-alerts, test-site-health, test-talos, test-teams-updates.
+    To judge an alert change, replay the log (vault Cluster/notify-log) and count what would have been sent.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

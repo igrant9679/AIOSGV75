@@ -62,6 +62,9 @@ t("events: one per thing, with stable keys; recent offline blips and switched-of
   const sync = N.eventsFrom(lagged, s).filter((e) => e.key.startsWith("sync:")); // rule 189: a 7-minute lag is not news; 45 minutes is, with the real time
   assert.equal(sync.length, 1);
   assert.ok(sync[0].text.includes("Area51") && sync[0].text.includes("45 minutes"));
+  // rule 237: while self-healing looks after OneDrive, only what it couldn't touch, and never what it told already
+  const late = (min, healing) => N.eventsFrom({ machines: [{ host: "A", label: "Area51", online: true, oneDriveNotSyncing: true, lastSeenMinutesAgo: 0, syncLagMinutes: min }] }, s, undefined, healing).length;
+  assert.deepEqual([late(45, { on: true, told: [] }), late(130, { on: true, told: [] }), late(130, { on: true, told: ["A"] }), late(45, { on: false, told: ["A"] })], [0, 1, 0, 1]);
   assert.ok(ev.find((e) => e.key.startsWith("off:")).text.includes("WINAI5")); // Sabine-1 (4 min) is not yet "offline"
   assert.deepEqual(N.eventsFrom(snap, s).map((e) => e.key), N.eventsFrom(snap, s).map((e) => e.key)); // stable
   const few = N.eventsFrom(snap, { events: { ...s.events, results: false, limits: false } }).map((e) => e.key.split(":")[0]);

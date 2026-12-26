@@ -117,11 +117,17 @@ export function digestDue(o: { now: Date; lastDigest?: string; digestAt: string;
 export interface TalosEvent { key: string; text: string }
 /** OneDrive often runs a few minutes late on a busy machine and catches up by itself: tell the owner only past this. */
 export const SYNC_ALERT_MIN = 30;
+/**
+ * Rule 237: where self-healing looks after OneDrive (rule 173: a restart after 20 minutes, judged 30 minutes later, and
+ * the owner is told when that didn't help), "start OneDrive there" half-way through is a job nobody has to do. Said only
+ * when it is this late and self-healing itself has said nothing (it couldn't restart it there).
+ */
+export const SYNC_HEAL_MIN = 120;
 /** Events that are waiting items on the Board as well: the Inbox's alert (lib/push.ts inboxPushTick) tells a phone. */
 export const inInbox = (key: string) => /^(perm|review|lu):/.test(key);
 
 /** The events a snapshot holds (each with a stable key, so it is sent once). */
-export function eventsFrom(snap: Any, s: TalosSettings, now = Date.now()): TalosEvent[] {
+export function eventsFrom(snap: Any, s: TalosSettings, now = Date.now(), healing: { on: boolean; told: string[] } = { on: false, told: [] }): TalosEvent[] {
   const out: TalosEvent[] = [];
   const e = s.events;
   for (const w of snap.work ?? []) {
@@ -134,7 +140,7 @@ export function eventsFrom(snap: Any, s: TalosSettings, now = Date.now()): Talos
     for (const m of snap.machines ?? []) {
       if (m.oneDriveNotSyncing) {
         // rule 189: only a real stop (its file SYNC_ALERT_MIN+ late), with the real time; a lag of a few minutes is not news
-        if ((m.syncLagMinutes ?? 0) >= SYNC_ALERT_MIN) out.push({ key: `sync:${m.host}:${new Date(now).toISOString().slice(0, 10)}`, text: `☁️ ${m.label} is on, but its OneDrive hasn't synced for ${m.syncLagMinutes} minutes. Start or resume OneDrive there.` });
+        if ((m.syncLagMinutes ?? 0) >= (healing.on ? SYNC_HEAL_MIN : SYNC_ALERT_MIN) && !(healing.on && healing.told.includes(m.host))) out.push({ key: `sync:${m.host}:${new Date(now).toISOString().slice(0, 10)}`, text: `☁️ ${m.label} is on, but its OneDrive hasn't synced for ${m.syncLagMinutes} minutes. Start or resume OneDrive there.` });
       }
       else if (!m.online && (m.lastSeenMinutesAgo ?? 0) >= 10) out.push({ key: `off:${m.host}:${Math.floor((now - (m.lastSeenMinutesAgo ?? 0) * 60000) / 3600000)}`, text: `📴 ${m.label} has been offline for ${m.lastSeenMinutesAgo} minutes.${m.whyOffline ? ` ${m.whyOffline}` : ""}` });
     }
@@ -196,6 +202,17 @@ async function writeState(s: NotifyState) {
   await fsp.writeFile(STATE, JSON.stringify(s), "utf8");
 }
 
+/** Does self-healing look after OneDrive, and about which machines has it told the owner in the last day? */
+async function healingOneDrive(now: number): Promise<{ on: boolean; told: string[] }> {
+  try {
+    const [{ readHealSettings, readHeal }, { healAllowed }] = await Promise.all([import("./selfHeal"), import("./selfHealRules")]);
+    const told = Object.entries(readHeal().track.told).filter(([k, t]) => k.startsWith("onedrive:") && now - t < 24 * 3_600_000).map(([k]) => k.slice(9));
+    return { on: healAllowed(readHealSettings(), "onedrive"), told };
+  } catch {
+    return { on: false, told: [] };
+  }
+}
+
 let busy = false;
 let lastRun = 0;
 export async function talosNotifyTick(): Promise<void> {
@@ -221,7 +238,7 @@ export async function talosNotifyTick(): Promise<void> {
     const [{ mayJudgeOthers }, { foldDrops }, { sentToday, noteSent }] = await Promise.all([import("./steady"), import("./steadyRules"), import("./morningOnce")]);
     const steady = !grouped || (await mayJudgeOthers());
     const names = Object.fromEntries((snap.machines ?? []).map((m: Any) => [m.host, m.label]));
-    const fresh = foldDrops(eventsFrom(snap, settings).filter((ev) => steady || !ev.key.startsWith("off:")), state.seen, names, localDay(now), now.getTime()).filter((ev) => !state.seen[ev.key]);
+    const fresh = foldDrops(eventsFrom(snap, settings, now.getTime(), await healingOneDrive(now.getTime())).filter((ev) => steady || !ev.key.startsWith("off:")), state.seen, names, localDay(now), now.getTime()).filter((ev) => !state.seen[ev.key]);
     for (const ev of fresh) state.seen[ev.key] = Date.now();
     if (state.seeded && settings.notify && fresh.length) {
       if (quiet) state.held.push(...fresh.map((f) => f.text));

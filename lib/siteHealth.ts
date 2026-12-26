@@ -2,7 +2,7 @@ import crypto from "crypto";
 import fsp from "fs/promises";
 import path from "path";
 import tls from "tls";
-import { cleanSite, diffIssues, headline, isDue, issuesFrom, normLink, pluginVersions, readPage, sameSite, wpVersion, type CheckResult, type Issue, type LinkResult, type PageResult, type Site } from "./siteHealthRules";
+import { AGAIN_MS, cleanSite, diffIssues, headline, isDue, issuesFrom, mayPass, normLink, pluginVersions, readPage, sameSite, wpVersion, type CheckResult, type Issue, type LinkResult, type PageResult, type Site } from "./siteHealthRules";
 
 /**
  * Rule 143: the site health agent. On the agents' home (lib/agentHome.ts) the scheduler's instance checks each site the
@@ -181,9 +181,20 @@ export async function crawl(site: Site, step: (s: string) => void = () => {}): P
   let wp: string | undefined;
   const plugins = new Map<string, string | undefined>();
   const NOT_PAGE = /\.(pdf|jpe?g|png|gif|webp|svg|zip|mp4|mp3|mov|docx?|xlsx?|pptx?|css|js|ico|woff2?|ttf|xml|txt)(\?|$)/i;
-  while (queue.length && pages.length < site.maxPages) {
-    const batch = queue.splice(0, Math.min(4, site.maxPages - pages.length));
-    step(`Reading pages (${pages.length + batch.length} of up to ${site.maxPages})`);
+  let looks = 0;
+  for (;;) {
+    if (!queue.length || pages.length >= site.maxPages) {
+      // rule 237: pages that answered with a server error, or not at all, are looked at again, gently, before they count
+      const bad = pages.filter(mayPass);
+      if (!bad.length || looks >= AGAIN_MS.length) break;
+      step(`Looking again at ${bad.length} page${bad.length === 1 ? "" : "s"} that didn't answer well`);
+      await new Promise((r) => setTimeout(r, AGAIN_MS[looks]));
+      looks++;
+      for (const p of bad) pages.splice(pages.indexOf(p), 1);
+      queue.unshift(...bad.map((p) => p.url));
+    }
+    const batch = queue.splice(0, Math.min(looks ? 2 : 4, site.maxPages - pages.length));
+    step(looks ? `Looking again (${batch[0]})` : `Reading pages (${pages.length + batch.length} of up to ${site.maxPages})`);
     const got = await pool(batch, 4, (u) => get(u, { body: true }));
     batch.forEach((u, i) => {
       const r = got[i];
@@ -193,7 +204,7 @@ export async function crawl(site: Site, step: (s: string) => void = () => {}): P
       const p = readPage(r.html, r.final);
       wp ??= wpVersion(r.html);
       for (const pl of pluginVersions(r.html)) if (!plugins.get(pl.slug)) plugins.set(pl.slug, pl.version);
-      for (const m of p.mixed) mixed.push({ url: m, on: u });
+      for (const m of p.mixed) if (!mixed.some((x) => x.url === m && x.on === u)) mixed.push({ url: m, on: u }); // a page may be read twice
       for (const f of p.forms) if (f.action !== u && f.action !== r.final && sameSite(f.action, start)) forms.set(f.action, u);
       for (const l of p.links) {
         if (sameSite(l, start) && !NOT_PAGE.test(l)) {
@@ -207,6 +218,9 @@ export async function crawl(site: Site, step: (s: string) => void = () => {}): P
       for (const a of p.assets) if (!linkOn.has(a)) linkOn.set(a, { on: u, asset: true });
     });
   }
+  // the front page is the first one (issuesFrom, homeMs), also when it had to be looked at again
+  const front = pages.findIndex((p) => p.url === start);
+  if (front > 0) pages.unshift(...pages.splice(front, 1));
   // same-site pages found but not read (over the page limit) are still checked as links
   for (const l of queue) if (!linkOn.has(l)) linkOn.set(l, { on: start, asset: false });
   const read = new Set(pages.map((p) => p.url));
@@ -216,11 +230,26 @@ export async function crawl(site: Site, step: (s: string) => void = () => {}): P
   step(`Checking ${internal.length + external.length + assetsOff.length} links and files`);
   const checkList = [...internal, ...external, ...assetsOff];
   const checked = await pool(checkList, 6, ([u]) => probe(u));
+  // the site's own links and files get the second look too (rule 237); other people's sites are only a minor note
+  const unsure = checkList.map((_, i) => i).filter((i) => i < internal.length && mayPass(checked[i])).slice(0, 25);
+  if (unsure.length) {
+    step(`Looking again at ${unsure.length} link${unsure.length === 1 ? "" : "s"}`);
+    await new Promise((r) => setTimeout(r, AGAIN_MS[0]));
+    const again = await pool(unsure, 2, (i) => probe(checkList[i][0]));
+    unsure.forEach((i, k) => (checked[i] = again[k]));
+  }
   const links: LinkResult[] = checkList.map(([u, v], i) => ({ url: u, status: checked[i].status, error: checked[i].error, on: v.on, external: !sameSite(u, start), asset: v.asset }));
   step("Checking the certificate, forms and versions");
   const host = new URL(start).hostname;
   const cert = start.startsWith("https:") ? await certOf(host) : undefined;
-  const formActions = await pool([...forms].slice(0, 15), 3, async ([action, on]) => ({ action, on, status: (await get(action)).status }));
+  const askForms = (list: [string, string][]) => pool(list, 3, async ([action, on]) => ({ action, on, status: (await get(action)).status }));
+  let formActions = await askForms([...forms].slice(0, 15));
+  if (formActions.some(mayPass)) {
+    step("Looking again at the forms");
+    await new Promise((r) => setTimeout(r, AGAIN_MS[0]));
+    const again = await askForms(formActions.filter(mayPass).map((f) => [f.action, f.on]));
+    formActions = formActions.map((f) => again.find((a) => a.action === f.action) ?? f);
+  }
   const latest = wp ? await latestWordpress() : undefined;
   const plist = [...plugins].slice(0, 15);
   const platest = wp ? await pool(plist, 3, ([slug]) => latestPlugin(slug)) : [];

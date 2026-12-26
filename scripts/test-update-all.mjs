@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 // Tests lib/updateAllRules.ts (rule 217): what Update all says, one line per network, and the message when it ends.
 // Run: node --experimental-strip-types scripts/test-update-all.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { updateAllSaid, networkLine, rolloutNote, listOf } = await import(pathToFileURL(path.join(here, "..", "lib", "updateAllRules.ts")).href);
+const { updateAllSaid, networkLine, rolloutNote, listOf, cleanUpdView, netStands, netDone } = await import(pathToFileURL(path.join(here, "..", "lib", "updateAllRules.ts")).href);
 
 const m = (label, behind = 0, extra = {}) => ({ label, online: true, selfUpdate: 2, acceptsReplies: "edit", updatesAllowed: true, compare: { behind, ahead: 0 }, job: { status: "done" }, ...extra });
 const origin = { short: "2d80c70", releaseAt: new Date(2026, 11, 25, 20, 3).getTime() };
@@ -43,3 +43,24 @@ assert.match(rolloutNote(r, { updated: 4, failed: [], off: [], news: " New: X. F
 assert.equal(rolloutNote({ ...r, state: "rest" }, { updated: 0, failed: [], off: [] }), null);
 assert.equal(listOf(["A", "B", "C"]), "A, B and C");
 console.log("ok - finished, not everywhere, or stuck");
+
+// 4. rule 237: one message for every network
+{
+  const row = (label, short, extra = {}) => ({ label, online: true, build: { short }, job: { status: "done" }, ...extra });
+  const net = (machines, extra = {}) => cleanUpdView({ machines, auto: { on: true }, rollout: { state: "done", text: "x" }, ...extra });
+  const done = net([row("P", "2d80c70"), row("Q", "2d80c70"), row("R", "90de2e5", { online: false })]);
+  assert.equal(netStands(done, "2d80c70"), "same");
+  assert.equal(netStands(done, "aaaaaaa"), "updating", "it installs releases by itself, so it is coming");
+  assert.equal(netStands(net([row("P", "2d80c70"), row("Q", "90de2e5", { job: { status: "running" } })], { auto: { on: false } }), "2d80c70"), "updating");
+  assert.equal(netStands(net([row("P", "90de2e5")], { auto: { on: false } }), "2d80c70"), "other", "it waits for its own press");
+  assert.equal(netStands(net([row("P", "90de2e5")], { rollout: { state: "held" } }), "2d80c70"), "other", "stuck is a message of its own");
+  assert.equal(netStands(null, "2d80c70"), "updating", "no answer just now");
+  assert.equal(netStands(net([row("P", "2d80c70", { online: false })], { auto: { on: false } }), "2d80c70"), "other");
+  assert.deepEqual(rolloutNote({ ...r, auto: true }, { updated: 6, failed: [], off: ["C"], nets: [netDone("acme", "Acme", done)], news: " New: X." }), { title: "Update finished", body: "Installed by itself. 6 machines now run 2d80c70, and 2 at Acme. C and R are off and update when back on. New: X." });
+  // what another network answers is data
+  assert.equal(cleanUpdView({ machines: "x" }), null);
+  assert.equal(cleanUpdView(null), null);
+  const odd = cleanUpdView({ machines: [null, { label: "A\nB" + "z".repeat(99), online: "yes", build: "x" }, 5], rollout: 7 });
+  assert.deepEqual([odd.machines.length, odd.machines[0].label.length, odd.machines[0].online, odd.rollout], [1, 60, false, null]);
+}
+console.log("ok - one message for every network");

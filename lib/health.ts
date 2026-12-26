@@ -23,6 +23,7 @@ import { isLocalEndpoint, readRegistry } from "./registry";
 import { MEM_FULL, MEM_WARN, linkProblem, memPressure, readLoad, topLine } from "./machineLoad";
 import { readPause } from "./fleetPause";
 import { REPORT_FRESH_MS, snapshotPlan } from "./healthRules";
+import { healthAlerts } from "./healthAlertRules";
 import { TOOL_TRIES } from "./hermesGatewayRules";
 
 /**
@@ -84,6 +85,8 @@ interface HealthFile {
   settings: { telegram: boolean };
   /** check id → level we last told you about on Telegram */
   notified: Record<string, HealthLevel>;
+  /** check id → since when a failure you were told about has been a warning only (rule 237) */
+  eased?: Record<string, number>;
   lastAlertAt?: number;
 }
 
@@ -93,7 +96,7 @@ const RANK: Record<HealthLevel, number> = { skip: 0, info: 0, ok: 1, warn: 2, fa
 export async function readHealthFile(): Promise<HealthFile> {
   try {
     const f = JSON.parse(await fsp.readFile(FILE, "utf8")) as Partial<HealthFile>;
-    return { settings: { telegram: false, ...(f.settings ?? {}) }, notified: f.notified ?? {}, report: f.report, lastAlertAt: f.lastAlertAt };
+    return { settings: { telegram: false, ...(f.settings ?? {}) }, notified: f.notified ?? {}, eased: f.eased ?? {}, report: f.report, lastAlertAt: f.lastAlertAt };
   } catch {
     return { settings: { telegram: false }, notified: {} };
   }
@@ -1289,21 +1292,8 @@ export function runHealthChecks(opts: { fresh?: boolean } = {}): Promise<HealthR
 /** One Telegram message per check that starts failing, one when it recovers. */
 async function alertTransitions(report: HealthReport): Promise<void> {
   const f = await readHealthFile();
-  const toSend: string[] = [];
-  const notified = { ...f.notified };
-  if (f.settings.telegram) {
-    for (const c of report.checks) {
-      const was = notified[c.id];
-      if (c.level === "fail" && was !== "fail" && c.told) notified[c.id] = "fail";
-      else if (c.level === "fail" && was !== "fail") {
-        toSend.push(`⚠️ ${c.label}: ${c.detail}${c.fix ? `\nFix: ${c.fix}` : ""}`);
-        notified[c.id] = "fail";
-      } else if (c.level !== "fail" && was === "fail" && c.level !== "skip") {
-        toSend.push(`✅ ${c.label} is healthy again.`);
-        delete notified[c.id];
-      }
-    }
-  }
+  // rule 237: said once, and "healthy again" only when it is
+  const { say: toSend, notified, eased } = f.settings.telegram ? healthAlerts(report.checks, f, Date.now()) : { say: [], notified: f.notified, eased: f.eased };
   let sent = false;
   if (toSend.length) {
     sent = await sendTelegram(`🩺 ${productName()} on ${report.host}\n\n${toSend.join("\n\n")}`, { url: "/command" }).catch(() => false);
@@ -1312,8 +1302,10 @@ async function alertTransitions(report: HealthReport): Promise<void> {
     h.report = report;
     if (sent || (h.settings.telegram && !toSend.length)) {
       h.notified = notified;
+      h.eased = eased;
       if (sent) h.lastAlertAt = Date.now();
     } else if (!h.settings.telegram) {
+      h.eased = {};
       h.notified = {}; // alerts off: next time they're turned on, current failures get reported once
     }
   });

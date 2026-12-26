@@ -114,6 +114,8 @@ export interface TuRun {
   emailTo?: string[];
   emailed?: { to: string; ok: boolean; error?: string; at: number }[];
   scheduledFor?: number;
+  /** rule 237: when the owner was last told that this stream has a draft waiting (kept when a newer draft replaces it) */
+  toldAt?: number;
   ranAt: number;
   /** the facts were read for since..until */
   since: number;
@@ -1259,6 +1261,14 @@ export function emailParts(text: string): { subject: string; body: string } {
   const subject = (lines[0] ?? "").replace(/\*\*/g, "").replace(/^#+\s*/, "").trim().slice(0, 200) || "Update";
   return { subject, body: text.replace(/\*\*(.+?)\*\*/g, "$1") };
 }
+
+/**
+ * Rule 237: a draft that only grew isn't news. More work lands while a draft waits for the Yes, it is written again,
+ * and each time the owner got "Site update ready" (5 commits, then 7). Said again when the newer one can't be approved
+ * as it stands, or a day later.
+ */
+export const DRAFT_SAID_MS = 24 * 3_600_000;
+export const sayDraft = (old: Pick<TuRun, "toldAt" | "ranAt" | "problems"> | undefined, held: boolean, now: number): boolean => !old || (held && !old.problems?.length) || now - (old.toldAt ?? old.ranAt) >= DRAFT_SAID_MS;
 
 /**
  * Should a stream draft by itself now? `newest` = the newest commit since its last post (null: none). A draft that

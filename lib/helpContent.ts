@@ -626,7 +626,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     useFor: ["Pages that are down, slow or redirect in circles", "Broken links and images, insecure (http) content on secure pages", "The security certificate running out, WordPress and plugin updates, a form whose address doesn't answer"],
     steps: [
       { title: "Sites", items: ["meyousocial.com and lsi-media.com are there to start with. **+ Add a site** for more: the address, how often (hours) and how many pages to read.", "**Check links to other sites too** also checks links that leave the site (slower).", "**Check now** reads one site; **Check all now** queues every site, one at a time."] },
-      { title: "Results", items: ["Each site shows its problems by how serious they are; **Details** lists them with the page they were found on.", "A new high or medium problem is a phone notification and a Telegram message, once; *Since last check* counts new and fixed ones."] },
+      { title: "Results", items: ["Each site shows its problems by how serious they are; **Details** lists them with the page they were found on.", "A new high or medium problem is a phone notification and a Telegram message, once; *Since last check* counts new and fixed ones.", "A page that answers with a server error, or not at all, is looked at again twice within about three minutes. Only one that stays bad is a problem."] },
     ],
     tips: ["Forms are never submitted: only whether the address they send to answers.", "A free certificate (Let's Encrypt, AutoSSL…) still under 25 days is flagged: those renew themselves at about 30, so its renewal may be failing.", "Checks run on one machine (the agents' home), so they keep going when this one is off."],
     guide: ["second-brain"],

@@ -441,4 +441,15 @@ t("Draft now with choices (rule 198): a recap of the last days, or email only", 
   assert.match(failed[0].title, /couldn't be emailed/);
 });
 
+t("rule 237: a draft that only grew is said once a day, or when it can't be approved", () => {
+  const at = Date.UTC(2026, 11, 26, 14, 49);
+  const old = { ranAt: at, toldAt: at };
+  assert.equal(R.sayDraft(undefined, false, at), true, "the first one");
+  assert.equal(R.sayDraft(old, false, at + 68 * 60_000), false, "5 commits, then 7");
+  assert.equal(R.sayDraft(old, true, at + 68 * 60_000), true, "the newer one is held");
+  assert.equal(R.sayDraft({ ...old, problems: ["a price"] }, true, at + 68 * 60_000), false, "held before and still");
+  assert.equal(R.sayDraft(old, false, at + 25 * 3_600_000), true, "a day later it is said again");
+  assert.equal(R.sayDraft({ ranAt: at }, false, at + 3_600_000), false, "a draft from before this rule");
+});
+
 console.log(`\n${n} tests passed`);

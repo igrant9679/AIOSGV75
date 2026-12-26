@@ -208,6 +208,15 @@ export function issuesFrom(site: Pick<Site, "url">, r: CheckResult, now = Date.n
   return out.filter((i) => (seen.has(i.key) ? false : (seen.add(i.key), true)));
 }
 
+/**
+ * Rule 237: an answer that may be over a moment later (the server was busy, restarting or slow): look again before calling
+ * it a problem. On 26 Dec 2026 five pages answered 500 for one moment and the owner was told of five serious problems;
+ * all five were fine when anybody looked. "Not found" and the like are answers, and stay.
+ */
+export const mayPass = (r: { status: number; error?: string }): boolean => (r.status >= 500 || r.status === 0 || !!r.error) && !/redirect|private/i.test(r.error ?? "");
+/** how long after the first look it looks again, and once more */
+export const AGAIN_MS = [45_000, 150_000];
+
 /** New since last time (to notify about) and fixed since last time. */
 export function diffIssues(prev: Issue[] | undefined, now: Issue[]): { added: Issue[]; fixed: Issue[] } {
   const p = new Map((prev ?? []).map((i) => [i.key, i]));

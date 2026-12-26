@@ -1,7 +1,7 @@
 import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
-import { cleanAlerts, cleanState, downNote, downStep, emptyState, freshAlerts, netNote, noteSeen, takesAlerts, unheard, upNote, type DownLook, type NetAlertState, type OwnerAlert } from "./netAlertRules";
+import { cleanAlerts, cleanState, downNote, downStep, emptyState, foldUpdates, freshAlerts, netNote, noteSeen, takesAlerts, unheard, upNote, type DownLook, type NetAlertState, type OwnerAlert } from "./netAlertRules";
 import { vaultInfo } from "./vault";
 
 /**
@@ -159,7 +159,11 @@ async function one(id: string, name: string, machines: number): Promise<void> {
   const s = await readTalosSettings();
   const d = new Date(now);
   const quiet = inWindow(`${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`, s.quietFrom, s.quietTo);
-  const { say: fresh, skip } = freshAlerts(cleanAlerts(r.json), state, now, quiet);
+  const news = freshAlerts(cleanAlerts(r.json), state, now, quiet);
+  // rule 237: a finished update is said once, for every network, by this one's own message
+  const ro = await import("./rollout");
+  const once = foldUpdates(news.say, id, await ro.readUpdatesTold(), await ro.homeComing(), now);
+  const [fresh, skip] = [once.say, [...news.skip, ...once.skip]];
   if (state?.asked && !fresh.length && !skip.length) return;
   let next = noteSeen(state, skip, now, false);
   const note = netNote(name, fresh, state, now);
