@@ -25,7 +25,7 @@ export async function sweepConflictCopies(dir: string, pattern: RegExp, opts: { 
 }
 
 /** State files of the shared folder that are rewritten from what is true now: a copy never holds anything of its own. */
-const STATE_FILES = "push|no-master|quiet|self-heal|self-test|vault-backup|morning|wifi-drops|auto-update-state|owner-relay|front-door";
+const STATE_FILES = "push|no-master|quiet|self-heal|self-test|vault-backup|morning|wifi-drops|auto-update-state|owner-relay";
 export function stateCopyOf(file: string, hosts: string[]): string | null {
   const m = new RegExp(`^(${STATE_FILES})-(.+)\\.json$`, "i").exec(file);
   if (!m) return null;
@@ -44,12 +44,20 @@ export function losesDevice(copy: unknown, list: unknown): boolean {
   return subs(copy).some((c) => !have.some((h) => h.endpoint === c.endpoint || (h.label === c.label && (h.pid ?? "") === (c.pid ?? "") && (h.at ?? 0) > (c.at ?? 0))));
 }
 
+/** vault-backup.json holds the owner's own choices beside the last run's result: a copy that differs in those is kept. */
+export function otherChoice(copy: unknown, real: unknown): boolean {
+  const c = (copy ?? {}) as Record<string, unknown>;
+  const r = (real ?? {}) as Record<string, unknown>;
+  return ["repo", "enabled", "hour"].some((k) => c[k] !== r[k]);
+}
+
 /**
  * Rule 227: 66 such copies lay in Agentic OS/Cluster on 2026-12-25 (Idris-2 alone left 30 that morning, each time its
  * Wi-Fi dropped and came back), beside the 40 files that count. The master removes them once an hour: only when the
  * real file is there, only an hour after the copy was made (OneDrive may still be sorting it out), and never one of
- * the devices' list that holds a device the list no longer has. Settings, people, networks and dismissed cards are
- * left alone: a copy of those can be the only place a change survives.
+ * the devices' list that holds a device the list no longer has, or of the backup's with another choice of the owner's.
+ * Settings, people, networks, the front door and dismissed cards are left alone: a copy of those can be the only place
+ * a change survives.
  */
 export async function sweepStateCopies(dir: string, hosts: string[], now = Date.now()): Promise<number> {
   let n = 0;
@@ -59,10 +67,10 @@ export async function sweepStateCopies(dir: string, hosts: string[], now = Date.
     if (!main || !files.includes(main)) continue;
     const st = await fsp.stat(path.join(dir, f)).catch(() => null);
     if (!st || now - st.mtimeMs < 3_600_000) continue;
-    if (main === "push.json") {
+    if (main === "push.json" || main === "vault-backup.json") {
       const read = async (x: string) => JSON.parse(await fsp.readFile(path.join(dir, x), "utf8")) as unknown;
       const [copy, list] = await Promise.all([read(f).catch(() => null), read(main).catch(() => null)]);
-      if (!copy || !list || losesDevice(copy, list)) continue;
+      if (!copy || !list || (main === "push.json" ? losesDevice(copy, list) : otherChoice(copy, list))) continue;
     }
     await fsp
       .unlink(path.join(dir, f))

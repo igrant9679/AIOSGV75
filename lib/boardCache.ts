@@ -11,19 +11,24 @@ import { boardPlan, BOARD_SHOW_MS } from "./boardCacheRules";
  * each route is a bundle of its own.
  */
 type Board = Awaited<ReturnType<typeof buildBoard>>;
-const g = globalThis as { __mcBoard?: { cache: { at: number; board: Board } | null; building: Promise<Board> | null } };
+const g = globalThis as { __mcBoard?: { cache: { at: number; from: number; board: Board } | null; building: { at: number; p: Promise<Board> } | null } };
 const m = (g.__mcBoard ??= { cache: null, building: null });
+/** a build that takes longer than this is no longer waited for by newcomers: the alerts share it too */
+const STUCK_MS = 90_000;
 
 export function rebuildBoard(): Promise<Board> {
-  m.building ??= buildBoard()
+  if (m.building && Date.now() - m.building.at < STUCK_MS) return m.building.p;
+  const at = Date.now();
+  const p = buildBoard()
     .then((board) => {
-      m.cache = { at: Date.now(), board };
+      if (!m.building || m.building.at === at) m.cache = { at: Date.now(), from: at, board }; // not over a newer one's
       return board;
     })
     .finally(() => {
-      m.building = null;
+      if (m.building?.at === at) m.building = null;
     });
-  return m.building;
+  m.building = { at, p };
+  return p;
 }
 
 /** `old`: shown while a new one is made. */
@@ -36,8 +41,10 @@ export async function currentBoard(showMs = BOARD_SHOW_MS): Promise<{ board: Boa
 
 /** Right after an action: a board whose build started after it. */
 export async function freshBoard(): Promise<Board> {
-  if (m.building) await m.building.catch(() => {});
-  return m.cache && Date.now() - m.cache.at <= 1_000 ? m.cache.board : rebuildBoard();
+  const asked = Date.now();
+  // the build at work began before the action, so what it says about it may be old: another one follows it
+  if (m.building && asked - m.building.at < STUCK_MS) await m.building.p.catch(() => {});
+  return m.cache && m.cache.from >= asked ? m.cache.board : rebuildBoard();
 }
 
 /** Something here changed what the board shows: the next look waits for a new one. */

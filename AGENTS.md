@@ -3787,8 +3787,9 @@ pm: it works in Claude Code's
     both, the second with the machine's name behind it: 68 of the 99 files in Agentic OS/Cluster were such copies.
     `sweepStateCopies` (lib/conflictCopies.ts; the master, hourly) removes a copy only when the name behind it is a machine
     this group knows or knew, the real file is there, the copy is over an hour old, and it is on the list of files that are
-    rewritten anyway. What a person wrote (settings, people, environments, what was dismissed on the Board) is never on it,
-    and a copy of the device list that knows a device the real one doesn't is kept (`losesDevice`).
+    rewritten anyway. What a person wrote (settings, people, environments, the front door, what was dismissed on the Board)
+    is never on it; a copy of the device list that knows a device the real one doesn't (`losesDevice`), or of the backup's
+    file with another choice in it (`otherChoice`), is kept.
 228. **Health opens at once.** Opening it waited for a whole run when the last was over ten minutes old: 18 s on Legion7, 17 s on
     WINAI5. `healthSnapshot` now hands out the last report (up to 3 h old, this machine's own: `snapshotPlan`,
     lib/healthRules.ts) with `checking: true` and runs behind it; the page looks again in 6 s. Only a machine without a

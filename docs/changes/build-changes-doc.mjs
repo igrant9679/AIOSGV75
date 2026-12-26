@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Eight improvements, chosen and released for you (26 Dec)",
-    intro: "You asked for the next five to eight improvements without being asked in between. These came from what got in your way over the last days.",
+    intro: "You asked for the next five to eight improvements without being asked in between. These came from what got in your way over the last days. Released on 26 Dec at your word; both networks install it by themselves.",
     items: [
       { name: "Left to set up", date: "26 Dec", what: "The top of **Settings** lists what Daedalus still needs from you: why, what to do, and a button to the right page. It is worked out from what is really set up, so a line closes by itself. What needs you now comes first; the rest waits under **When you like**. **Not for me** puts a line away. The Inbox shows one line when something needs you now, and the Hub answers \"what do you need from me?\" from the same list (rule 229)." },
       { name: "What's new", date: "26 Dec", what: "Releases install by themselves now, and all you heard was a version number. **Fleet → Versions** has a list of what each release brought, with links, and the message that an update has finished names the new things (rule 230)." },
@@ -58,7 +58,7 @@ const SECTIONS = [
       { name: "A shorter Finished list", date: "26 Dec", what: "The Inbox's list of finished work was mostly one line per machine per update, and quick checks. An update is one line now, repeats are counted, and quick checks are only a number (rule 224)." },
       { name: "A notification list you can believe", date: "26 Dec", what: "\"51 of 85 didn't get through\" was one machine without Wi-Fi, whose alerts were passed on. An alert that reached you another way no longer counts as failed, and real failures name the machine (rule 225)." },
       { name: "Client pulse keeps to its own clients", date: "26 Dec", what: "CommunityForce's Friday message said \"Drafted for 0 clients (1 failed)\". Each network now drafts only its own clients, and a draft that fails says what to do (rule 226)." },
-      { name: "Leftover OneDrive copies cleared", date: "26 Dec", what: "When two machines write one file at the same time OneDrive keeps both. 68 of the 99 files in the machines' shared folder were such leftovers. The main machine now removes them hourly: only copies of files the machines rewrite themselves, never settings, people or anything you wrote (rule 227)." },
+      { name: "Leftover OneDrive copies cleared", date: "26 Dec", what: "When two machines write one file at the same time OneDrive keeps both. 68 of the 99 files in the machines' shared folder were such leftovers. The main machine now removes them hourly: only copies of files the machines rewrite themselves, never settings, people or anything you chose or wrote (rule 227)." },
     ],
   },
   {
