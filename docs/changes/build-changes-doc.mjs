@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "The weekly Google sign-in is a button (25 Dec)",
-    intro: "Google signs the neon Bot out every 7 days, on Legion7 and on WINAI5. Renewing it took a command in PowerShell at each machine, and twice you couldn't tell whether it had worked. Built on 25 Dec, not released yet.",
+    intro: "Google signs the neon Bot out every 7 days, on Legion7 and on WINAI5. Renewing it took a command in PowerShell at each machine, and twice you couldn't tell whether it had worked. Released on 25 Dec at your word.",
     items: [
       { name: "Sign in again", date: "25 Dec", what: "**Settings → Models & settings** shows how long each Bot's Google sign-in has left, with a button beside it. The card you get two days before it ends has the same button." },
       { name: "In your own browser, for either machine", date: "25 Dec", what: "When Daedalus is open on one of your computers itself, Google's page opens right there, also when the Bot is on another machine: no remote desktop and no PowerShell. From the web front or your phone it opens on the Bot's machine, and you approve it there." },
@@ -931,7 +931,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "The Google sign-in button: release", status: "to do", why: "Built on 25 Dec at your request (rule 222) and tested, not released. Legion7's sign-in ends about 29 Dec, so releasing it before then means you can use the button for it.", how: "Say \"push the release now\" to the Daedalus session. Both networks then install it by themselves." },
+  { item: "The Google sign-in button: use it once", status: "to do", why: "Released on 25 Dec at your word (rule 222); both networks install it by themselves. Legion7's sign-in ends about 29 Dec. Everything but a real approval is tested: that has to be you.", how: "On one of your computers open Daedalus at localhost:3000 → Settings → Models & settings → **Sign in again** beside neon on Legion7, then on WINAI5. It says until when each is good." },
   { item: "Wi-Fi drops shared by several machines, and CommunityForce's Inbox: Update every network", status: "done", why: "Built on 25 Dec at your request (rules 220 and 221) and released at your word (32a8a82). It was the first release that installed itself: both networks started at 10:50 PM on 25 Dec and were done at 10:57 PM. WIN-04 and WIN-AI4 are off and update when back on.", how: "Nothing more." },
   { item: "The Wi-Fi dropped on several PCs at once on 25 Dec", status: "to do", why: "SabineDELL7740 and Raider18 lost it around 11:15, SabineDELL7740 and Idris-2 around 12:21. The same minutes on several PCs points to the router or the Wi-Fi itself.", how: "Restart the router once. After the next release, Fleet and Health show whether it still happens." },
   { item: "The switch to install releases by itself, and clearer alerts: Update every network", status: "done", why: "Built on 25 Dec at your request (rules 218 and 219) and released at your word (86c00b3). Both networks were updated by 22:11 on 25 Dec; WIN-04 and WIN-AI4 are off and update when back on.", how: "Press Fleet → Versions → **Update every network** on the web front. After that, set **Installs releases by itself** to on for each network you want." },
