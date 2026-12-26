@@ -210,8 +210,8 @@ function Card({ item, act, busy }: { item: BoardItem; act: (i: BoardItem, a: Boa
           </button>
         )}
         {item.href && (
-          <Link href={item.href} className={`${trackable ? "" : "ml-auto "}text-[11px] text-ink-faint underline`}>
-            Open
+          <Link href={item.href} className={`${trackable ? "" : "ml-auto "}text-[11px] ${item.hrefLabel ? "font-semibold text-ink" : "text-ink-faint"} underline`}>
+            {item.hrefLabel ?? "Open"}
           </Link>
         )}
       </div>

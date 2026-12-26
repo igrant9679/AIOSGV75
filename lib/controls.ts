@@ -1,9 +1,10 @@
 import os from "os";
-import { CONTROL_BOT_RE, OWN_USES, changeTarget, CLAUDE_CHOICES, cleanAiSettings, codexModels, hermesSetting, isClaudeModel, ownUse, parseChange, CLAUDE_EFFORTS, CODEX_EFFORTS, CODEX_MODEL_RE } from "./controlRules";
+import { SIGNIN_CONTROLS, CONTROL_BOT_RE, OWN_USES, changeTarget, CLAUDE_CHOICES, cleanAiSettings, codexModels, hermesSetting, isClaudeModel, ownUse, parseChange, CLAUDE_EFFORTS, CODEX_EFFORTS, CODEX_MODEL_RE } from "./controlRules";
 import { claudeName, modelFor, readAiSettings, saveAiSettings } from "./aiModels";
 import { cleanBots, hermesBots, type HermesBot } from "./hermesBots";
 import { cleanModelChoices, type ProviderChoice } from "./hermesGatewayRules";
 import { CONTROL_ACTIONS, sharedClis, type SetupAction } from "./machineSetup";
+import { signInTarget, usesUltra } from "./hermesSignInRules";
 import { readConfig } from "./cluster";
 import { peerFetch } from "./peer";
 
@@ -20,11 +21,13 @@ export interface ControlMachine {
   /** changes from here are possible: it is this machine, or it allows edits and is new enough */
   can: boolean;
   why?: string;
-  bots: Pick<HermesBot, "name" | "title" | "model" | "provider" | "door" | "set">[];
+  /** rule 222: its Hermes Bots' Google sign-in can be renewed from here */
+  signIns?: boolean;
+  bots: (Pick<HermesBot, "name" | "title" | "model" | "provider" | "door" | "set" | "signIn"> & { ultra?: boolean })[];
   clis: { hermes?: string; claude?: string; codex?: string };
 }
 
-const slim = (b: HermesBot) => ({ name: b.name, ...(b.title ? { title: b.title } : {}), ...(b.model ? { model: b.model } : {}), ...(b.provider ? { provider: b.provider } : {}), ...(b.door ? { door: true } : {}), ...(b.set ? { set: b.set } : {}) });
+const slim = (b: HermesBot) => ({ name: b.name, ...(b.title ? { title: b.title } : {}), ...(b.model ? { model: b.model } : {}), ...(b.provider ? { provider: b.provider } : {}), ...(b.door ? { door: true } : {}), ...(b.set ? { set: b.set } : {}), ...(b.name !== "default" && usesUltra(b) ? { ultra: true, ...(b.signIn ? { signIn: b.signIn } : {}) } : {}) });
 const sorted = (l: HermesBot[]) => l.map(slim).sort((a, b) => Number(b.name === "default") - Number(a.name === "default") || a.name.localeCompare(b.name));
 
 export async function controlMachines(): Promise<ControlMachine[]> {
@@ -36,11 +39,11 @@ export async function controlMachines(): Promise<ControlMachine[]> {
     return { hermes: v("Hermes"), claude: v("Claude Code"), codex: v("Codex") };
   };
   return [
-    { host: os.hostname(), label: cfg?.label || os.hostname(), self: true, online: true, can: true, bots: sorted(hermesBots()), clis: ver(os.hostname()) },
+    { host: os.hostname(), label: cfg?.label || os.hostname(), self: true, online: true, can: true, signIns: true, bots: sorted(hermesBots()), clis: ver(os.hostname()) },
     ...remote
       .map((m): ControlMachine => {
         const why = m.stale ? "It is off or can't be heard." : !m.controls ? "It runs an older version: update it in Fleet → Versions." : m.acceptsReplies !== "edit" ? "It doesn't let other machines change its setup (Fleet → Sharing there)." : undefined;
-        return { host: m.host, label: m.label, self: false, online: !m.stale, can: !why, ...(why ? { why } : {}), bots: sorted(cleanBots(m.hermesBots) ?? []), clis: ver(m.host) };
+        return { host: m.host, label: m.label, self: false, online: !m.stale, can: !why, ...(why ? { why } : {}), ...((m.controls ?? 0) >= SIGNIN_CONTROLS ? { signIns: true } : {}), bots: sorted(cleanBots(m.hermesBots) ?? []), clis: ver(m.host) };
       })
       .sort((a, b) => a.label.localeCompare(b.label)),
   ];
@@ -57,7 +60,8 @@ async function codexList() {
 }
 
 export async function controlsView() {
-  const { listJobs } = await import("./sessionActions");
+  const { listJobs, refreshLanJobs } = await import("./sessionActions");
+  await refreshLanJobs().catch(() => {}); // a change under way on another machine: where it stands now, not at the last tick
   const { frontDoor } = await import("./frontDoor");
   const { readNotesSettings } = await import("./sessionIndex");
   const [machines, jobs, door, codex] = await Promise.all([controlMachines(), listJobs(), frontDoor().catch(() => null), codexList()]);
@@ -96,10 +100,12 @@ export interface ControlsPost {
   use?: string;
   model?: string | null;
   effort?: string | null;
+  /** hermes-signin: Google's page opens in the browser that asked, not on that machine's screen */
+  here?: boolean;
 }
 const bad = (m: string) => Object.assign(new Error(m), { status: 400 });
 
-export async function controlsPost(b: ControlsPost, by: string): Promise<{ say?: string; job?: { id: string; status: string } }> {
+export async function controlsPost(b: ControlsPost, by: string): Promise<{ say?: string; open?: string; job?: { id: string; status: string } }> {
   if (b.action === "own-model") {
     const u = ownUse(b.use);
     if (!u || !isClaudeModel(b.model)) throw bad("Pick one of Daedalus's jobs and a model.");
@@ -127,10 +133,16 @@ export async function controlsPost(b: ControlsPost, by: string): Promise<{ say?:
           ? { setupAction: "hermes-door", setupTarget: b.bot }
           : b.action === "cli-update" && (b.tool === "claude" || b.tool === "codex")
             ? { setupAction: "cli-update", setupTarget: b.tool }
-            : null;
+            : b.action === "hermes-signin" && signInTarget(b.bot) && !String(b.bot).includes("/")
+              ? { setupAction: "hermes-signin", setupTarget: String(b.bot) }
+              : null;
   if (!setup) throw bad("That isn't a setting Daedalus changes.");
   if (setup.setupAction === "hermes-set" && !parseChange(setup.setupTarget)) throw bad(`${hermesSetting(b.key)?.label ?? "That setting"} doesn't take that value.`);
   if (typeof b.host !== "string" || !/^[\w.-]{1,80}$/.test(b.host)) throw bad("Pick a machine.");
+  if (b.action === "hermes-signin" && b.here === true && b.host.toLowerCase() !== os.hostname().toLowerCase()) {
+    const label = (await controlMachines()).find((m) => m.host.toLowerCase() === b.host!.toLowerCase())?.label ?? b.host;
+    return (await import("./hermesSignInHere")).signInFromHere(b.host, b.bot!, label);
+  }
   const { startJob } = await import("./sessionActions");
   const job = await startJob({ mode: "setup", host: b.host, ...setup });
   if (job.status === "error") throw bad(job.error ?? "It couldn't be sent.");

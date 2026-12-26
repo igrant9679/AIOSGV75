@@ -89,15 +89,121 @@ export function signInCommand(bot: string): string {
   return `& "$env:LOCALAPPDATA\\hermes\\bin\\hermes.exe" -p ${bot} auth add ${ULTRA_PROVIDER} --force-consent`;
 }
 
-/** What the Board, Inbox and Health say. null = nothing to say. */
-export function signInText(bot: string, machine: string, s: BotSignIn | undefined, now: number): { title: string; body: string; level: "warn" | "fail" } | null {
+/**
+ * What the Board, Inbox and Health say. null = nothing to say. `how`: "button" (the Board and the Inbox, whose card
+ * opens the page with the button), "both" (Health: the button, and the command for when Daedalus isn't at hand), or
+ * "command" (a machine on an older version, which has no button yet).
+ */
+export function signInText(bot: string, machine: string, s: BotSignIn | undefined, now: number, way: "button" | "both" | "command" = "both"): { title: string; body: string; level: "warn" | "fail" } | null {
   const st = currentState(s, now);
   const who = `Hermes · ${bot}`;
-  const how = `At ${machine}, in PowerShell, run: ${signInCommand(bot)} and approve in the browser that opens. It worked when it says "Signed in to Google AI Ultra plan".`;
+  const command = `in PowerShell on ${machine}, run: ${signInCommand(bot)} and approve in the browser that opens. It worked when it says "Signed in to Google AI Ultra plan".`;
+  const button = `Press "Sign in again" next to ${who} on ${machine} in Settings → Models & settings and approve at Google. Daedalus then says how long it lasts.`;
+  const how = way === "button" ? 'Press "Sign in again" and approve at Google: it takes a minute, and Daedalus then says how long it lasts.' : way === "command" ? command.replace(/^in/, "In") : `${button} Or ${command}`;
   if (st === "soon") return { level: "warn", title: `Google AI Ultra sign-in for ${who} on ${machine} ends soon`, body: `It has ${leftText(s, now) || "under 2 days"} left (Google's sign-in lasts 7 days and isn't renewed by itself). ${how}` };
   if (st === "expired") return { level: "fail", title: `Google AI Ultra sign-in for ${who} on ${machine} has run out`, body: `Jobs for ${who} there fail until you sign in again, and Work sends its coding jobs elsewhere meanwhile. ${how}` };
   if (st === "out") return { level: "fail", title: `${who} on ${machine} isn't signed in to Google AI Ultra`, body: `Its model is on the Google AI Ultra plan, but Hermes has no sign-in for it there, so its jobs fail. ${how}` };
   return null;
+}
+
+// ─── signing in from Daedalus (rule 222) ───
+
+/** The Google page Hermes prints and waits on: where Google sends the answer, and the word that answer must repeat. */
+export interface GooglePage {
+  url: string;
+  port: number;
+  path: string;
+  state: string;
+}
+
+/** Hermes gives a sign-in 10 minutes (its own default). */
+export const SIGNIN_MINUTES = 10;
+
+/**
+ * Is this Google's own sign-in page, answering to a port on the machine's own address? Checked where Hermes printed it
+ * and again where a browser is about to be sent to it, so nothing else can ever be opened or listened for.
+ */
+export function googlePage(raw: unknown): GooglePage | null {
+  if (typeof raw !== "string" || raw.length > 4000) return null;
+  let u: URL, back: URL;
+  try {
+    u = new URL(raw);
+    back = new URL(u.searchParams.get("redirect_uri") ?? "");
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:" || u.host !== "accounts.google.com" || u.username || u.password) return null;
+  const port = Number(back.port);
+  const state = u.searchParams.get("state") ?? "";
+  if (back.protocol !== "http:" || back.hostname !== "127.0.0.1" || !(port >= 1024 && port <= 65535)) return null;
+  if (!/^\/[\w/-]{1,60}$/.test(back.pathname) || back.search || back.hash || !/^[\w-]{16,200}$/.test(state)) return null;
+  return { url: u.href, port, path: back.pathname, state };
+}
+
+/** The page in what `hermes auth add` has printed so far. */
+export function pageFrom(out: string): GooglePage | null {
+  for (const m of String(out ?? "").matchAll(/https:\/\/accounts\.google\.com\/\S+/g)) {
+    const p = googlePage(m[0]);
+    if (p) return p;
+  }
+  return null;
+}
+
+/** Google's answer, reduced to the fields Hermes reads. null when it isn't an answer to this sign-in. */
+export function googleAnswer(q: URLSearchParams | Record<string, unknown>, state: string): Record<string, string> | null {
+  const get = (k: string) => {
+    const v = q instanceof URLSearchParams ? q.get(k) : q?.[k];
+    return typeof v === "string" && v.length <= 2000 ? v : undefined;
+  };
+  if (!state || get("state") !== state) return null;
+  const code = get("code");
+  const error = get("error");
+  if (error) return { error: /^[\w.-]{1,60}$/.test(error) ? error : "error", state };
+  return code ? { code, state } : null;
+}
+
+/** Which Bot, and where Google's page opens: on that machine's own screen, or ("/here") in the browser that asked. */
+export function signInTarget(t: unknown): { bot: string; here: boolean } | null {
+  const m = typeof t === "string" ? t.match(/^([a-z0-9][a-z0-9_-]{0,63})(\/here)?$/) : null;
+  return m && m[1] !== "default" ? { bot: m[1], here: Boolean(m[2]) } : null;
+}
+
+/** The last words of a sign-in that failed, without addresses, links or long codes. */
+export function plainTail(out: string): string {
+  return String(out ?? "")
+    .replace(/\x1b\[[0-9;]*[A-Za-z]/g, "")
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/[^\s@"'(<]+@[^\s@"')>]+/g, "your account")
+    .replace(/[A-Za-z0-9_\-./+=]{28,}/g, "…")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !/^(hint|cause):|pm doctor|\.whl|^Open this URL|^Waiting for callback/i.test(l))
+    .slice(-2)
+    .join(" · ")
+    .slice(0, 300);
+}
+
+/** "Fri, Jan 1" for a sign-in just made: 7 days when Hermes says "~6d" (it rounds down), else what it says. */
+export function lastsUntil(s: BotSignIn, now: number): string {
+  const h = s.hoursLeft ?? 0;
+  return new Date(now + (h >= 144 ? 168 : h) * 3_600_000).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+}
+
+/**
+ * Did it take? Hermes's own report after the sign-in decides, not the page Google showed: a sign-in that leaves the old
+ * end date in place says so (2026-12-23: two renewals looked done and had renewed nothing).
+ */
+export function signInOutcome(o: { bot: string; machine: string; code: number | null; out: string; stopped?: "again" | "time"; after?: BotSignIn; now: number }): { ok: boolean; say: string } {
+  const who = `Hermes · ${o.bot} on ${o.machine}`;
+  if (o.stopped === "again") return { ok: false, say: "Stopped: the sign-in was started again." };
+  if (/sign-in was cancell?ed|access_denied/i.test(o.out)) return { ok: false, say: `You pressed Cancel at Google, so nothing changed for ${who}.` };
+  if (o.stopped === "time" || /timed out waiting/i.test(o.out)) return { ok: false, say: `Nobody approved it within ${SIGNIN_MINUTES} minutes, so nothing changed for ${who}. Press "Sign in again" when you're ready.` };
+  if (o.code !== 0 || !/signed in to/i.test(o.out)) return { ok: false, say: `The sign-in for ${who} didn't work: ${plainTail(o.out) || `Hermes stopped with code ${o.code ?? "none"}`}` };
+  const a = o.after;
+  if (!a || a.state === "unknown") return { ok: true, say: `${who} is signed in to Google. Hermes couldn't be asked how long it lasts; it normally is 7 days.` };
+  if (a.state === "expired" || a.state === "out") return { ok: false, say: `Google said yes, but Hermes on ${o.machine} still says it isn't signed in. Press "Sign in again" once more.` };
+  if (typeof a.hoursLeft === "number" && a.hoursLeft < 120) return { ok: false, say: `Google said yes, but the sign-in for ${who} still ends on ${lastsUntil(a, o.now)}, so it wasn't renewed. Press "Sign in again" once more and approve every step Google shows.` };
+  return { ok: true, say: typeof a.hoursLeft === "number" ? `Signed in: ${who} is good until about ${lastsUntil(a, o.now)}.` : `${who} is signed in to Google.` };
 }
 
 /** Can a job be sent to this Bot? Only a sign-in Hermes said has run out, or never existed, stops it. */

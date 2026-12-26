@@ -71,6 +71,8 @@ export interface BoardItem {
   area?: string | null;
   at?: number;
   href?: string;
+  /** what the card's link says when it leads to the button that settles it (default "Open") */
+  hrefLabel?: string;
   actions?: BoardAction[];
   /** the session it is about, when a reply to it would settle it (the Inbox's quick reply) */
   sessionKey?: string;
@@ -137,21 +139,22 @@ export async function buildBoard(): Promise<Board> {
   for (const q of await import("./quietWatch").then((m) => m.quietNow()).catch(() => []))
     items.push({ id: `fleet:quiet:${q.host}:${q.since}`, kind: "fleet", kindLabel: "Fleet", title: q.text.title, detail: q.text.body, state: "waiting", machine: q.label, href: "/fleet", at: q.since });
 
-  // rule 72: a Hermes Bot's Google AI Ultra sign-in ends soon or has run out, on any machine (7 days, never renewed by itself)
+  // rule 72: a Hermes Bot's Google AI Ultra sign-in ends soon or has run out, on any machine (7 days, never renewed by
+  // itself). The card leads to the button that renews it (rule 222); an older version there has none: the command.
   try {
     const now = Date.now();
-    const [{ hermesBots }, { signInText, usesUltra }, { mergeRemoteSessions }, { readConfig }] = await Promise.all([import("./hermesBots"), import("./hermesSignInRules"), import("./sessionShare"), import("./cluster")]);
+    const [{ hermesBots }, { signInText, usesUltra }, { mergeRemoteSessions }, { readConfig }, { SIGNIN_CONTROLS }] = await Promise.all([import("./hermesBots"), import("./hermesSignInRules"), import("./sessionShare"), import("./cluster"), import("./controlRules")]);
     const mine = (await readConfig().catch(() => null))?.label || os.hostname();
     const { remote } = await mergeRemoteSessions([]);
-    const places: { host: string; label: string; bots: { name: string; provider?: string; model?: string; signIn?: Parameters<typeof signInText>[2] }[] }[] = [
-      { host: os.hostname(), label: mine, bots: hermesBots() },
-      ...remote.filter((m) => !m.stale).map((m) => ({ host: m.host, label: m.label, bots: m.hermesBots ?? [] })),
+    const places: { host: string; label: string; button: boolean; bots: { name: string; provider?: string; model?: string; signIn?: Parameters<typeof signInText>[2] }[] }[] = [
+      { host: os.hostname(), label: mine, button: true, bots: hermesBots() },
+      ...remote.filter((m) => !m.stale).map((m) => ({ host: m.host, label: m.label, button: (m.controls ?? 0) >= SIGNIN_CONTROLS, bots: m.hermesBots ?? [] })),
     ];
     for (const p of places)
       for (const b of p.bots) {
         if (b.name === "default" || !usesUltra(b)) continue;
-        const t = signInText(b.name, p.label, b.signIn, now);
-        if (t) items.push({ id: `fleet:ultra:${p.host}:${b.name}:${b.signIn?.state}:${b.signIn?.since ?? 0}`, kind: "fleet", kindLabel: "Sign in again", title: t.title, detail: t.body, state: "waiting", machine: p.label, href: "/work", at: b.signIn?.since ?? b.signIn?.at });
+        const t = signInText(b.name, p.label, b.signIn, now, p.button ? "button" : "command");
+        if (t) items.push({ id: `fleet:ultra:${p.host}:${b.name}:${b.signIn?.state}:${b.signIn?.since ?? 0}`, kind: "fleet", kindLabel: "Sign in again", title: t.title, detail: t.body, state: "waiting", machine: p.label, ...(p.button ? { href: `/settings?signin=${encodeURIComponent(`${p.host}/${b.name}`)}`, hrefLabel: "Sign in again" } : { href: "/work" }), at: b.signIn?.since ?? b.signIn?.at });
       }
   } catch (e) {
     notes.push(`hermes sign-in: ${(e as Error).message}`);

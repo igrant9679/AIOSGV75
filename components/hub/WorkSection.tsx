@@ -206,12 +206,12 @@ export default function WorkSection() {
                 </select>
               </label>
               {(() => {
-                // rule 72: the chosen Bot's Google AI Ultra sign-in on each machine (7 days, renewed at the machine)
+                // rule 72: the chosen Bot's Google AI Ultra sign-in on each machine (7 days, renewed in Settings: rule 222)
                 const ins = view.bots?.find((b) => b.name === view.settings.coder?.bot)?.signIns;
                 if (!ins?.length) return null;
-                const word = (x: { state: string; left: string }) => (x.state === "expired" ? "sign-in ran out: sign in again there" : x.state === "out" ? "not signed in" : x.state === "soon" ? `sign in again soon (${x.left || "under 2 days"} left)` : x.state === "unknown" ? "not checked yet" : `signed in${x.left ? `, ${x.left} left` : ""}`);
+                const word = (x: { state: string; left: string }) => (x.state === "expired" ? "sign-in ran out: sign in again" : x.state === "out" ? "not signed in" : x.state === "soon" ? `sign in again soon (${x.left || "under 2 days"} left)` : x.state === "unknown" ? "not checked yet" : `signed in${x.left ? `, ${x.left} left` : ""}`);
                 return (
-                  <span className="text-[10px] text-ink-faint" title="Google's sign-in lasts 7 days and isn't renewed by itself. Renew it at that machine: hermes -p <bot> auth add google-ai-ultra --force-consent, then approve in the browser. A machine whose sign-in ran out gets no coding jobs until then.">
+                  <span className="text-[10px] text-ink-faint" title="Google's sign-in lasts 7 days and isn't renewed by itself. Renew it in Settings → Models & settings: Sign in again. A machine whose sign-in ran out gets no coding jobs until then.">
                     {ins.map((x, i) => (
                       <span key={x.machine} className={x.state === "expired" || x.state === "out" ? "text-red-400" : x.state === "soon" ? "text-amber-400" : undefined}>
                         {`${i ? " · " : "Google sign-in: "}${x.machine} ${word(x)}`}

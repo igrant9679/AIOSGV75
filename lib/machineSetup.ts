@@ -11,6 +11,7 @@ import { cleanEnv } from "./runners";
 import { listMcpServers } from "./mcp";
 import { skillHash } from "./skillCopy";
 import { CONTROL_BOT_RE, parseChange } from "./controlRules";
+import { signInTarget } from "./hermesSignInRules";
 
 /**
  * Fleet → Setup: what each machine's AI tools are set up with, side by side.
@@ -382,18 +383,19 @@ export async function sharedClis(): Promise<Map<string, MachineSetup["clis"]>> {
 // ─── changes (this machine only; another machine's request arrives as a job, lib/sessionActions.ts) ───
 
 /** "skill-install" carries a packed skill with it (lib/skillCopy.ts); the others name what to switch. */
-export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update" | "hermes-bot-new" | "hermes-bot-model" | "winsec-allow" | "winsec-sac-off" | "project-new" | "project-remove" | "project-restore" | "project-purge" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "gentle-on" | "voice-setup" | "llamacpp-install" | "llamacpp-model" | "llamacpp-on" | "llamacpp-off" | "llamacpp-test" | "llamacpp-hermes" | "pi-install" | "hermes-glm" | "hermes-set" | "hermes-restart" | "hermes-door" | "cli-update";
-export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update", "hermes-bot-new", "hermes-bot-model", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "model-warm", "light-on", "light-off", "gentle-on", "voice-setup", "llamacpp-install", "llamacpp-model", "llamacpp-on", "llamacpp-off", "llamacpp-test", "llamacpp-hermes", "pi-install", "hermes-glm", "hermes-set", "hermes-restart", "hermes-door", "cli-update"];
+export type SetupAction = "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "skill-install" | "panel-on" | "panel-off" | "hermes-update" | "hermes-bot-new" | "hermes-bot-model" | "winsec-allow" | "winsec-sac-off" | "project-new" | "project-remove" | "project-restore" | "project-purge" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "gentle-on" | "voice-setup" | "llamacpp-install" | "llamacpp-model" | "llamacpp-on" | "llamacpp-off" | "llamacpp-test" | "llamacpp-hermes" | "pi-install" | "hermes-glm" | "hermes-set" | "hermes-restart" | "hermes-door" | "hermes-signin" | "cli-update";
+export const SETUP_ACTIONS: SetupAction[] = ["mcp-off", "mcp-on", "plugin-off", "plugin-on", "skill-install", "panel-on", "panel-off", "hermes-update", "hermes-bot-new", "hermes-bot-model", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "model-warm", "light-on", "light-off", "gentle-on", "voice-setup", "llamacpp-install", "llamacpp-model", "llamacpp-on", "llamacpp-off", "llamacpp-test", "llamacpp-hermes", "pi-install", "hermes-glm", "hermes-set", "hermes-restart", "hermes-door", "hermes-signin", "cli-update"];
 /** Setup changes that can take minutes (they wait for a CLI, or for someone to answer Windows' prompt there). */
-export const SLOW_SETUP_ACTIONS: SetupAction[] = ["hermes-update", "hermes-bot-new", "hermes-bot-model", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "voice-setup", "llamacpp-install", "llamacpp-model", "llamacpp-on", "llamacpp-test", "llamacpp-hermes", "pi-install", "hermes-glm", "hermes-set", "hermes-restart", "hermes-door", "cli-update"];
+export const SLOW_SETUP_ACTIONS: SetupAction[] = ["hermes-update", "hermes-bot-new", "hermes-bot-model", "winsec-allow", "winsec-sac-off", "project-new", "project-remove", "project-restore", "project-purge", "ollama-update", "model-add", "model-test", "voice-setup", "llamacpp-install", "llamacpp-model", "llamacpp-on", "llamacpp-test", "llamacpp-hermes", "pi-install", "hermes-glm", "hermes-set", "hermes-restart", "hermes-door", "hermes-signin", "cli-update"];
 /** Rule 204: the changes made from Settings → Models & settings; a machine without `controls` in its summary doesn't know them (rule 25). */
-export const CONTROL_ACTIONS: SetupAction[] = ["hermes-set", "hermes-restart", "hermes-door", "cli-update"];
+export const CONTROL_ACTIONS: SetupAction[] = ["hermes-set", "hermes-restart", "hermes-door", "hermes-signin", "cli-update"];
 /** What a setup request names, checked where it is asked for, where it arrives and where it is done. */
 export function setupTargetOk(action: SetupAction, target: unknown): target is string {
   if (typeof target !== "string") return false;
   if (action === "hermes-set") return parseChange(target) !== null;
   if (action === "hermes-restart") return target === "hermes";
   if (action === "hermes-door") return CONTROL_BOT_RE.test(target);
+  if (action === "hermes-signin") return signInTarget(target) !== null;
   if (action === "cli-update") return target === "claude" || target === "codex";
   return SETUP_NAME_RE.test(target);
 }
@@ -437,6 +439,7 @@ export async function applySetupAction(action: SetupAction, target: string): Pro
   if (CONTROL_ACTIONS.includes(action)) {
     const label = (await readConfig().catch(() => null))?.label || os.hostname();
     if (action === "cli-update") return updateCli(target as "claude" | "codex", label);
+    if (action === "hermes-signin") return (await import("./hermesSignIn")).runSignIn(target, label);
     const h = await import("./hermesControls");
     return action === "hermes-set" ? h.applyHermesChange(target, label) : action === "hermes-door" ? h.connectDoor(target, label) : h.restartHermes(label);
   }

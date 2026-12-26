@@ -28,6 +28,7 @@ export async function GET(req: Request) {
  * { action: "hermes", host, bot, key, value }   key: model ("<provider>:<model id>") | fallback (same, or "off") | effort (""|none|minimal|low|medium|high|xhigh|max) | turns (0 = no limit) | memory | profile | compression | reasoning | telegram (true/false) | approvals (smart|manual)
  * { action: "hermes-restart", host }   restart Hermes there
  * { action: "hermes-door", host, bot }   connect that Bot to Daedalus: shared knowledge, sessions, routine work (rule 205)
+ * { action: "hermes-signin", host, bot, here? }   that Bot's Google AI Ultra sign-in (7 days) renewed by Hermes there: Google's page opens on that machine's screen, or with here:true in the browser that asked (`open` = its address), which must be on one of the network's machines (rule 222). The approval is the owner's, at Google.
  * { action: "cli-update", host, tool: "claude" | "codex" }   that tool's own `update` command there
  * { action: "own-model", use, model: "haiku" | "sonnet" | "opus" }   the model of one of Daedalus's own jobs, network-wide
  * { action: "sessions", tool: "claude" | "codex", model?, effort? }   what sessions started from Daedalus run on when none is picked
@@ -42,6 +43,9 @@ export async function POST(req: Request) {
   try {
     const me = await actorOf(req);
     if (me.role !== "owner") return Response.json({ error: "Settings are the owner's." }, { status: 403 });
+    // rule 222: Google answers to the computer the browser is on, so only a page opened on a machine itself will do:
+    // not the web front's, and not a program (a confirmed card), which has no browser to open it in
+    if (b?.action === "hermes-signin" && b.here === true && (req.headers.get("x-mc-web-front") === "1" || req.headers.get("sec-fetch-site") !== "same-origin")) return Response.json({ error: "Google's page can only open in this browser when Daedalus is open on one of your computers itself (http://localhost:3000). Open it on that machine's screen instead." }, { status: 400 });
     const r = await controlsPost(b ?? {}, me.name || "owner");
     return Response.json({ ...r, ...(await controlsView()) });
   } catch (e) {

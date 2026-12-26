@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readAnswer } from "@/lib/apiAnswer";
+import { currentState, leftText, SIGNIN_MINUTES } from "@/lib/hermesSignInRules";
 import { HERMES_SETTINGS, splitModel, valueText, type HermesSetting } from "@/lib/controlRules";
 import type { ControlMachine } from "@/lib/controls";
 import { DOOR_EFFORT, DOOR_EFFORTS, type DoorSetting } from "@/lib/frontDoorRules";
@@ -138,7 +139,7 @@ function HermesTab({ view, send, busy, reload }: { view: View; send: Send; busy:
     <div className="flex flex-col gap-4">
       <FrontDoorPick view={view} reload={reload} />
       {withHermes.map((m) => (
-        <MachineCard key={m.host} m={m} view={view} send={send} busy={busy} />
+        <MachineCard key={m.host} m={m} view={view} send={send} busy={busy} reload={reload} />
       ))}
       {!withHermes.length && <p className="text-[12px] text-ink-faint">No machine of this network reports a Hermes yet.</p>}
       {without.length > 0 && <p className="text-[12px] text-ink-faint">{`No Hermes on ${without.map((m) => m.label).join(", ")}.`}</p>}
@@ -225,7 +226,7 @@ function FrontDoorPick({ view, reload }: { view: View; reload: () => Promise<voi
   );
 }
 
-function MachineCard({ m, view, send, busy }: { m: ControlMachine; view: View; send: Send; busy: string | null }) {
+function MachineCard({ m, view, send, busy, reload }: { m: ControlMachine; view: View; send: Send; busy: string | null; reload: () => Promise<void> }) {
   const jobs = view.jobs.filter((j) => j.host === m.host && j.action !== "cli-update" && (isActive(j) || Date.now() - (j.finishedAt ?? j.at) < 60 * 60_000)).slice(0, 3);
   return (
     <section className="rounded-xl border border-line">
@@ -240,14 +241,14 @@ function MachineCard({ m, view, send, busy }: { m: ControlMachine; view: View; s
       {m.why && <p className="px-3 pt-2 text-[11px] text-ink-faint">{`Shown as it last reported. ${m.why}`}</p>}
       <div className="divide-y divide-line">
         {m.bots.map((b) => (
-          <BotRow key={b.name} m={m} b={b} view={view} send={send} busy={busy} />
+          <BotRow key={b.name} m={m} b={b} view={view} send={send} busy={busy} reload={reload} />
         ))}
       </div>
       {jobs.length > 0 && (
         <ul className="border-t border-line px-3 py-2">
           {jobs.map((j) => (
             <li key={j.id} className={`text-[11px] leading-5 ${j.status === "error" ? "text-neon-rose" : "text-ink-dim"}`}>
-              {isActive(j) ? `${j.title}: ${j.status === "running" ? "being changed there…" : "sent, waiting for that machine…"}` : j.status === "error" ? `${j.title}: ${j.error ?? "it didn't work"}` : (j.reply ?? `${j.title}: done`)}
+              {isActive(j) && j.action === "hermes-signin" ? `${j.title}: ${j.reply ?? "sent, waiting for that machine…"}` : isActive(j) ? `${j.title}: ${j.status === "running" ? "being changed there…" : "sent, waiting for that machine…"}` : j.status === "error" ? `${j.title}: ${j.error ?? "it didn't work"}` : (j.reply ?? `${j.title}: done`)}
             </li>
           ))}
         </ul>
@@ -256,12 +257,30 @@ function MachineCard({ m, view, send, busy }: { m: ControlMachine; view: View; s
   );
 }
 
-function BotRow({ m, b, view, send, busy }: { m: ControlMachine; b: ControlMachine["bots"][number]; view: View; send: Send; busy: string | null }) {
-  const [open, setOpen] = useState<"model" | "settings" | null>(null);
+function BotRow({ m, b, view, send, busy, reload }: { m: ControlMachine; b: ControlMachine["bots"][number]; view: View; send: Send; busy: string | null; reload: () => Promise<void> }) {
+  const [open, setOpen] = useState<"model" | "settings" | "signin" | null>(null);
+  const google = b.ultra ? googleLine(b) : null;
+  // the Board's "Sign in again" card leads here: this Bot's box, open and in view
+  const row = useRef<HTMLDivElement>(null);
+  const asked = Boolean(b.ultra && m.signIns);
+  useEffect(() => {
+    if (!asked || new URLSearchParams(window.location.search).get("signin")?.toLowerCase() !== `${m.host}/${b.name}`.toLowerCase()) return;
+    setOpen("signin");
+    // again while the panels above fill in and push it down, until the owner scrolls or presses something
+    const go = () => row.current?.scrollIntoView({ block: "center" });
+    const again = [200, 800, 1600, 3000].map((ms) => setTimeout(go, ms));
+    const stop = () => again.forEach(clearTimeout);
+    const how = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    how.forEach((e) => window.addEventListener(e, stop, { once: true, passive: true }));
+    return () => {
+      stop();
+      how.forEach((e) => window.removeEventListener(e, stop));
+    };
+  }, [asked, m.host, b.name]);
   const none = !b.model || noProviderPicked(b.provider);
   const off = !m.can || !!busy;
   return (
-    <div className="flex flex-col gap-2 px-3 py-2.5">
+    <div ref={row} className="flex flex-col gap-2 px-3 py-2.5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <span className="min-w-0 flex-1 basis-56">
           <span className="block text-[13px] text-ink">{botName(b)}</span>
@@ -271,6 +290,7 @@ function BotRow({ m, b, view, send, busy }: { m: ControlMachine; b: ControlMachi
           <span className="block text-[11px] text-ink-faint">
             {b.door ? "Connected to Daedalus: it can search your shared knowledge" : "Not connected to Daedalus: it only knows its own notes"}
           </span>
+          {google && <span className={`block text-[11px] ${google.tone}`}>{google.text}</span>}
         </span>
         <span className="flex flex-wrap gap-1.5">
           {!b.door && (
@@ -278,12 +298,101 @@ function BotRow({ m, b, view, send, busy }: { m: ControlMachine; b: ControlMachi
               Connect
             </SmallButton>
           )}
+          {b.ultra && (
+            <SmallButton accent={google?.now} disabled={off || !m.signIns} onClick={() => setOpen(open === "signin" ? null : "signin")} title={m.signIns ? "Google's sign-in lasts 7 days. This renews it, and says how long the new one lasts." : `${m.label} runs an older version that can't do this yet: update it in Fleet → Versions.`}>
+              {open === "signin" ? "Close" : "Sign in again"}
+            </SmallButton>
+          )}
           <SmallButton disabled={off} onClick={() => setOpen(open === "model" ? null : "model")}>{open === "model" ? "Close" : "Change model"}</SmallButton>
           <SmallButton onClick={() => setOpen(open === "settings" ? null : "settings")}>{open === "settings" ? "Close" : "Settings"}</SmallButton>
         </span>
       </div>
+      {open === "signin" && <GoogleSignIn m={m} b={b} view={view} reload={reload} />}
       {open === "model" && <ModelChange m={m} b={b} view={view} send={send} busy={busy} done={() => setOpen(null)} />}
       {open === "settings" && <BotSettings m={m} b={b} send={send} busy={busy} />}
+    </div>
+  );
+}
+
+/** How long this Bot's Google sign-in has left (rule 72): the words, their colour, and whether it wants renewing now. */
+function googleLine(b: ControlMachine["bots"][number]): { text: string; tone: string; now: boolean } {
+  const now = Date.now();
+  const st = currentState(b.signIn, now);
+  const left = leftText(b.signIn, now);
+  if (st === "expired") return { text: "Google sign-in ran out: it can't answer until you sign in again", tone: "text-neon-rose", now: true };
+  if (st === "out") return { text: "Not signed in to Google: it can't answer until you sign in", tone: "text-neon-rose", now: true };
+  if (st === "soon") return { text: `Google sign-in ends soon: ${left || "under 2 days"} left`, tone: "text-neon-amber", now: true };
+  return { text: st === "unknown" ? "Google sign-in: not checked yet" : `Google sign-in: ${left ? `${left} left` : "signed in"}`, tone: "text-ink-faint", now: false };
+}
+
+/** Is this page open on one of the machines itself? Only then can Google's page answer from this browser. */
+const onMachine = () => typeof window !== "undefined" && /^(localhost|127\.0\.0\.1|\[::1\]|[\w-]+\.localhost)$/.test(window.location.hostname);
+
+/**
+ * Rule 222: renew a Bot's Google AI Ultra sign-in. Google's page opens in this browser when Daedalus is open on one of
+ * the owner's computers, else on that machine's screen; the approval is the owner's, at Google. How it ended is in the
+ * machine's list of changes below, and here.
+ */
+function GoogleSignIn({ m, b, view, reload }: { m: ControlMachine; b: ControlMachine["bots"][number]; view: View; reload: () => Promise<void> }) {
+  const here = onMachine() && !m.self;
+  const [asking, setAsking] = useState(false);
+  const [err, setErr] = useState("");
+  const [link, setLink] = useState("");
+  const [since, setSince] = useState(0);
+  // the newest sign-in of this Bot asked for from this box
+  const job = since ? view.jobs.find((j) => j.action === "hermes-signin" && j.host === m.host && j.target.split("/")[0] === b.name && j.at >= since - 2000) : undefined;
+  const waiting = asking || (job ? isActive(job) : false);
+
+  const start = async (inBrowser: boolean) => {
+    // a tab may only be opened by the press itself, before anything is waited for
+    const tab = inBrowser ? window.open("", "_blank") : null;
+    if (tab) {
+      tab.opener = null;
+      tab.document.title = "Google sign-in";
+      tab.document.body.textContent = `Asking Hermes on ${m.label} for Google's page…`;
+    }
+    setAsking(true);
+    setErr("");
+    setLink("");
+    setSince(Date.now());
+    const r = (await readAnswer(fetch("/api/controls", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "hermes-signin", host: m.host, bot: b.name, ...(inBrowser ? { here: true } : {}) }) }), "The sign-in")) as unknown as { error?: string; open?: string };
+    setAsking(false);
+    if (r.error) {
+      tab?.close();
+      setErr(r.error);
+    } else if (r.open) {
+      if (tab && !tab.closed) tab.location.href = r.open;
+      else setLink(r.open);
+    }
+    await reload();
+  };
+
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-line px-3 py-2.5">
+      <p className="text-[12px] leading-5 text-ink-dim">
+        {here
+          ? `Google's page opens in this browser. Pick the Google account with your AI Ultra plan and approve. ${m.label} is then signed in for 7 more days, and you see it here.`
+          : m.self
+            ? "Google's page opens on this computer. Pick the Google account with your AI Ultra plan and approve. It is then signed in for 7 more days, and you see it here."
+            : `Google's page opens on ${m.label}'s screen, so go there (or connect to it) and approve within ${SIGNIN_MINUTES} minutes. To approve in your own browser instead, open Daedalus on one of your computers itself (localhost:3000).`}
+      </p>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <SmallButton accent disabled={asking} onClick={() => void start(here)}>
+          {asking ? "Asking Hermes…" : here || m.self ? "Open Google's page" : `Open it on ${m.label}'s screen`}
+        </SmallButton>
+        {here && (
+          <SmallButton disabled={asking} onClick={() => void start(false)}>{`Open it on ${m.label}'s screen`}</SmallButton>
+        )}
+        {link && (
+          <a href={link} target="_blank" rel="noreferrer" className="text-[12px] text-ink underline">Your browser held the page back: open it here</a>
+        )}
+      </div>
+      {err && <p role="alert" className="text-[12px] text-neon-rose">{err}</p>}
+      {!err && job && (
+        <p role="status" className={`text-[12px] ${job.status === "error" ? "text-neon-rose" : "text-ink"}`}>
+          {waiting ? (job.reply ?? `Sent to ${m.label}…`) : job.status === "error" ? (job.error ?? "It didn't work.") : (job.reply ?? "Signed in.")}
+        </p>
+      )}
     </div>
   );
 }

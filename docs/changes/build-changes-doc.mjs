@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "25 December 2026",
-  version: "5.40",
+  version: "5.41",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "The weekly Google sign-in is a button (25 Dec)",
+    intro: "Google signs the neon Bot out every 7 days, on Legion7 and on WINAI5. Renewing it took a command in PowerShell at each machine, and twice you couldn't tell whether it had worked. Built on 25 Dec, not released yet.",
+    items: [
+      { name: "Sign in again", date: "25 Dec", what: "**Settings → Models & settings** shows how long each Bot's Google sign-in has left, with a button beside it. The card you get two days before it ends has the same button." },
+      { name: "In your own browser, for either machine", date: "25 Dec", what: "When Daedalus is open on one of your computers itself, Google's page opens right there, also when the Bot is on another machine: no remote desktop and no PowerShell. From the web front or your phone it opens on the Bot's machine, and you approve it there." },
+      { name: "It says whether it took", date: "25 Dec", what: "After you approve, Daedalus asks Hermes how long the new sign-in lasts: \"good until about Fri, Jan 1\". If Google said yes but nothing was renewed, it says that. Cancelling, or not approving within 10 minutes, changes nothing and says so." },
+      { name: "What stays private", date: "25 Dec", what: "You approve at Google yourself. Daedalus never sees or keeps your password, the sign-in or the Google account's name. Between two of your machines, Google's answer goes over your home network only." },
+    ],
+  },
   {
     title: "Whose fault a Wi-Fi drop is, and alerts that come through your own network (25 Dec)",
     intro: "Tonight it took questions to three PCs to find out that they all lost their Wi-Fi in the same minutes. Daedalus now works that out by itself. Released on 25 Dec at your word (32a8a82).",
@@ -921,7 +931,8 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "Wi-Fi drops shared by several machines, and CommunityForce's Inbox: Update every network", status: "to do", why: "Built on 25 Dec at your request (rules 220 and 221) and released at your word (32a8a82). Both networks need it before their machines report their drop times.", how: "Press Fleet → Versions → **Update every network** on the web front." },
+  { item: "The Google sign-in button: release", status: "to do", why: "Built on 25 Dec at your request (rule 222) and tested, not released. Legion7's sign-in ends about 29 Dec, so releasing it before then means you can use the button for it.", how: "Say \"push the release now\" to the Daedalus session. Both networks then install it by themselves." },
+  { item: "Wi-Fi drops shared by several machines, and CommunityForce's Inbox: Update every network", status: "done", why: "Built on 25 Dec at your request (rules 220 and 221) and released at your word (32a8a82). It was the first release that installed itself: both networks started at 10:50 PM on 25 Dec and were done at 10:57 PM. WIN-04 and WIN-AI4 are off and update when back on.", how: "Nothing more." },
   { item: "The Wi-Fi dropped on several PCs at once on 25 Dec", status: "to do", why: "SabineDELL7740 and Raider18 lost it around 11:15, SabineDELL7740 and Idris-2 around 12:21. The same minutes on several PCs points to the router or the Wi-Fi itself.", how: "Restart the router once. After the next release, Fleet and Health show whether it still happens." },
   { item: "The switch to install releases by itself, and clearer alerts: Update every network", status: "done", why: "Built on 25 Dec at your request (rules 218 and 219) and released at your word (86c00b3). Both networks were updated by 22:11 on 25 Dec; WIN-04 and WIN-AI4 are off and update when back on.", how: "Press Fleet → Versions → **Update every network** on the web front. After that, set **Installs releases by itself** to on for each network you want." },
   { item: "Where your alerts should go: Daedalus on your iPhone, or the Hermes app", status: "decision", why: "Hermes has no Yes or Allow buttons and its chat list fills up with alerts. Alerts sent by Daedalus itself open the Inbox, where the buttons are.", how: "You have put Daedalus on the home screen, but no iPhone is on its list yet and alerts still go to the Hermes app. On the iPhone: Daedalus from the home screen → Inbox → Notifications on this device → Switch on (if it says On: Switch off, then on), **Send a test**, then **Alerts go to → Phone**. Or leave it as it is." },
@@ -1025,6 +1036,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "25 Dec 2026", change: "5.41: a Hermes Bot's weekly Google sign-in is renewed with a button, in your own browser, and Daedalus says until when it is good (rule 222)." },
   { date: "25 Dec 2026", change: "5.40: Daedalus says when several machines lose their Wi-Fi in the same minutes, which points to the router; a managed network's Inbox says that its alerts come through your own network (rules 220 and 221)." },
   { date: "25 Dec 2026", change: "5.39: a network can install releases by itself (off by default); an alert shows what is asked, opens the right page and comes once; the Inbox says On only when alerts really reach the phone (rules 218 and 219)." },
   { date: "25 Dec 2026", change: "5.38: a managed network's alerts reach you through your own network; one press updates every network, and an update says what it did and when it is finished (rules 216 and 217)." },

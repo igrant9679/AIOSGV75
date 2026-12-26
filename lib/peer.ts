@@ -130,7 +130,7 @@ export class PeerUnavailable extends Error {}
  * every few seconds from every machine and are covered by the vault copy, so through the front they would only add
  * megabytes a minute; the front's address and key travel over the LAN only (rule 55).
  */
-const NOT_VIA_FRONT = new Set(["/peer/summary", "/peer/event", "/peer/web-front", "/peer/glm-key", "/peer/model-key"]);
+const NOT_VIA_FRONT = new Set(["/peer/summary", "/peer/event", "/peer/web-front", "/peer/glm-key", "/peer/model-key", "/peer/hermes-signin"]);
 
 /** The same call through the web front, when the target is connected to it; else the LAN's reason stands. */
 async function viaFront<T>(host: string, p: string, init: { method?: "GET" | "POST"; body?: unknown; timeoutMs?: number; lanOnly?: boolean }, why: string): Promise<T> {
@@ -460,6 +460,24 @@ async function routes(): Promise<Record<string, Handler>> {
       const r = await (await import("./hermesPush")).sendHermesHere(note);
       await logRemote({ id, dir: "in", host: os.hostname(), hostLabel: cfg.label || os.hostname(), from: from || "unknown", kind: "check", via: "lan", what: `Alert to the Hermes app: ${note.title}`, outcome: r.ok ? "accepted" : "failed", ...(r.ok ? {} : { reason: r.error }) });
       return r;
+    },
+    // rule 222: a Google AI Ultra sign-in that waits here for the owner, who approves it in another of their machines'
+    // browser. GET gives that machine Google's address; POST brings Google's answer, which Hermes checks. LAN only,
+    // never logged; the sign-in itself was started, checked and logged as a setup job.
+    "GET /peer/hermes-signin": async (q) => {
+      if ((await gate()).remoteReplies !== "edit") throw Object.assign(new Error("This machine doesn't allow changes from your other machines."), { status: 403 });
+      return { url: (await import("./hermesSignIn")).waitingPage(q.get("bot") ?? "")?.url };
+    },
+    "POST /peer/hermes-signin": async (_q, body) => {
+      if ((await gate()).remoteReplies !== "edit") throw Object.assign(new Error("This machine doesn't allow changes from your other machines."), { status: 403 });
+      const b = (body ?? {}) as { bot?: unknown; answer?: unknown; drop?: unknown };
+      const h = await import("./hermesSignIn");
+      const bot = typeof b.bot === "string" ? b.bot : "";
+      if (b.drop === true) {
+        h.dropSignIn(bot);
+        return { ok: true, say: "" };
+      }
+      return h.giveAnswer(bot, b.answer && typeof b.answer === "object" ? (b.answer as Record<string, unknown>) : {});
     },
     // Wake a machine that is off (rule 94): another of the owner's machines, on another network or the web front's,
     // asks this one to send the wake signal because it is on the target's network. The request names the machine

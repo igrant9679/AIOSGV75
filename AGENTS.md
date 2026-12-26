@@ -1030,7 +1030,7 @@ pm: it works in Claude Code's
     summary (cleaned on arrival), so: Health "Hermes Bots: Google AI Ultra sign-in" (warn under 2 days, fail when run out or
     signed out, so Telegram alerts), a Board / Inbox card "Sign in again" for any machine (so the phone is told), Work's
     line under "coding jobs go to", and `fleetPlaces` drops a Bot whose sign-in ran out (`signInUsable`) so its coding
-    jobs go elsewhere until the owner signs in again at that machine.
+    jobs go elsewhere until the owner signs in again (a button since rule 222).
 73. **A request can name its machines, and one request can run on several at once.** lib/machineTargets.ts (pure,
     scripts/test-machine-targets.mjs) reads "@legion7 …", a leading "on Legion7 and WINAI5: …" / "on all machines: …",
     or a trailing "… on Area51"; aliases come from each machine's label and computer name (Idris/Desktop/LSI/WIN
@@ -3743,6 +3743,28 @@ pm: it works in Claude Code's
     one it changes nothing (rule 216 passes its alerts on), and signing the phone up there would take it off their own
     network, since one browser follows one. `alerts.viaHome` (GET /api/inbox) makes the Inbox say that, with the switches
     folded under "Give this network notifications of its own instead".
+222. **The weekly Google sign-in of a Hermes Bot is a button, and "done" is what Hermes says afterwards.** The owner needed
+    a PowerShell command from a session every week, at two machines, and twice couldn't tell whether it had taken (rule
+    72). Settings → Models & settings → **Sign in again** (POST /api/controls "hermes-signin", owner only) runs Hermes's
+    own `auth add google-ai-ultra --force-consent` on the Bot's machine as a setup job of that name
+    (lib/hermesSignIn.ts `runSignIn`; needs CONTROLS 2 there, `SIGNIN_CONTROLS`). Pure parts: lib/hermesSignInRules.ts,
+    scripts/test-hermes-signin.mjs; end to end with a stand-in Hermes: scripts/test-hermes-signin-run.mjs.
+    - WHERE THE PAGE OPENS. Target "<bot>": on that machine's screen (Hermes opens the browser). Target "<bot>/here":
+      in the browser that asked. Google answers to 127.0.0.1:<port>, which is the BROWSER's machine, so that machine's
+      Daedalus listens on that port for one answer (lib/hermesSignInHere.ts, bound to 127.0.0.1, the state must match)
+      and passes it to the Bot's machine over the LAN only (/peer/hermes-signin, in NOT_VIA_FRONT), which gives it to the
+      Hermes that waits. So "here" is for a page opened on a machine itself: the route refuses it from the web front and
+      from anything without `sec-fetch-site: same-origin` (a confirmed card has no browser). A phone gets "on that
+      machine's screen".
+    - NOTHING IS KEPT. Google's address and answer live in memory for the 10 minutes; not in the job, the log or the
+      vault. The answer is useless without the other half, which only that Hermes holds. `googlePage` accepts
+      accounts.google.com answering to 127.0.0.1 and nothing else, at both ends. The account's address never shows
+      (`plainTail`).
+    - DID IT TAKE. `signInOutcome` asks Hermes again after Google's yes: under 5 days left means it wasn't renewed, and
+      it says that instead of "signed in". Cancel, 10 minutes without an answer and a second press each have their words.
+    - Python holds back what it prints to a pipe: PYTHONUNBUFFERED, or the address arrives when it is too late.
+    - The Board's card carries `hrefLabel` and leads to that Bot's box, open (/settings?signin=<host>/<bot>); a machine on
+      an older version still gets the command. The approval at Google is always the owner's.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"
