@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "No more \"it was cut off\" (26 Dec)",
-    intro: "Of the last 38 questions asked on the Hub, at least eight came back with \"I can't tell, the text was cut off\". Long answers were simply cut at a fixed length: it saw 2 of your 31 repositories, about a tenth of Work, and never the newest end of a long conversation. Built on 26 Dec at your word (rule 233); it waits for the next release.",
+    intro: "Of the last 38 questions asked on the Hub, at least eight came back with \"I can't tell, the text was cut off\". Long answers were simply cut at a fixed length: it saw 2 of your 31 repositories, about a tenth of Work, and never the newest end of a long conversation. Released on 26 Dec at your word (522aad0, rule 233); both networks install it by themselves.",
     items: [
       { name: "Every item is seen", date: "26 Dec", what: "A long list now reaches the Hub, Hermes, JARVIS, Telegram and Claude with every item in it: the ones that matter most in full, the rest by name. Measured on your real data: all 31 repositories instead of 2, all 43 forum posts instead of 11." },
       { name: "It can search the whole answer", date: "26 Dec", what: "They can look for words in all of it, however long it is, so \"nothing mentions that\" is now a real answer and not a guess. They can also read on where the first part stopped." },
@@ -1076,7 +1076,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "26 Dec 2026", change: "5.45: a long answer is no longer cut off: every item is seen, the whole of it can be searched, and a conversation keeps its newest part (rule 233)." },
+  { date: "26 Dec 2026", change: "5.45: a long answer is no longer cut off: every item is seen, the whole of it can be searched, and a conversation keeps its newest part (rule 233). Released 522aad0." },
   { date: "26 Dec 2026", change: "5.44: project reports are written only about real projects, two copies of a repository count as one, and a long session shows on every day it was open (rule 232). 5.43 released as 4b5e311." },
   { date: "26 Dec 2026", change: "5.43: Work clears finished and renumbered steps by itself, counts only what is really yours, and reads its sources every three hours (rule 231). Waiting on you: outdated rows closed, and the set-up steps now live in Settings → Left to set up." },
   { date: "26 Dec 2026", change: "5.42: Left to set up (Settings), What's new (Fleet → Versions), the Inbox and Health open at once, a Test button per device, a shorter Finished list, an honest notification list, client pulse per network, leftover OneDrive copies cleared (rules 223 to 230). Released 80a7945." },
