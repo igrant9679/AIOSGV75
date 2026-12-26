@@ -115,8 +115,10 @@ export async function factsFor(client: string, now = Date.now()): Promise<PulseF
       if (t.status === "dismissed") continue;
       if (t.area !== client && areaOfRepo(t.repo, map) !== client) continue;
       if (t.status === "done") {
-        if (t.updatedAt >= since) facts.work.done.push(t.title);
-      } else if (t.status === "doing") facts.work.doing.push(t.title);
+        // one that only left its document isn't known to be done: never told to a client as work done (rule 231)
+        if (t.updatedAt >= since && t.closedBy !== "source") facts.work.done.push(t.title);
+      } else if (t.goneFromSource && (t.status === "todo" || t.status === "inbox")) continue;
+      else if (t.status === "doing") facts.work.doing.push(t.title);
       else if (t.status === "review") facts.work.waiting.push(t.title);
       else facts.work.todo.push(t.title);
     }

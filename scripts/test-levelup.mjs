@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
+import { register } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 // Tests lib/levelupRules.ts: LevelUp hand-offs — where they run, what happens next, what LevelUp is told.
 // Run: node scripts/test-levelup.mjs
+// levelupRules imports workStepRules without an extension, as the app's compiler wants (see test-talos.mjs)
+register("data:text/javascript," + encodeURIComponent('export async function resolve(s, c, next) { try { return await next(s, c); } catch (e) { if (s.startsWith(".") && !/\\.[a-z]+$/.test(s)) return next(s + ".ts", c); throw e; } }'));
 const here = path.dirname(fileURLToPath(import.meta.url));
 const R = await import(pathToFileURL(path.join(here, "..", "lib", "levelupRules.ts")).href);
 

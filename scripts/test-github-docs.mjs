@@ -53,6 +53,18 @@ t("a hard-wrapped bullet keeps its continuation lines", () => {
   assert.ok(extractWaiting(md).every((x) => x.direct), "'Decisions needed' is addressed to the owner");
 });
 
+t("a long row keeps its id's 300 characters and carries the whole of it", () => {
+  const how = `Open the page and press the button. ${"Then look again. ".repeat(20)}Last, tell Sam.`;
+  const [w] = extractWaiting(["## Waiting on you", "| What | Status | Why | How |", "|---|---|---|---|", `| Pair the phone | to do | ${"It rings there. ".repeat(12)} | ${how} |`].join("\n"));
+  assert.equal(w.text.length, 298);
+  assert.ok(w.text.endsWith("…"));
+  assert.ok(w.full.endsWith("Last, tell Sam."), "what to do stands at the end");
+  const [wrapped] = extractWaiting(["## Next steps", `- ${"One line of it. ".repeat(18)}`, `  ${"And the next. ".repeat(10)}`, "  Then stop."].join("\n"));
+  assert.ok(wrapped.full.endsWith("Then stop."));
+  assert.equal(wrapped.text.length, 298);
+  assert.equal(extractWaiting("## Next steps\n- short")[0].full, undefined);
+});
+
 t("bold pseudo-headings and tables (header and done rows skipped)", () => {
   const md = ["**For you to do:**", "- Reply to Sabine", "", "## Next steps", "| Item | Status | How |", "|---|---|---|", "| Update machines | to do | update.cmd |", "| Old thing | done | - |"].join("\n");
   assert.deepEqual(extractWaiting(md).map((x) => x.text), ["Reply to Sabine", "Update machines — to do — update.cmd"]);

@@ -265,7 +265,7 @@ async function gather(e: CalEvent, others: Person[]): Promise<{ ctx: { label: st
     try {
       const [{ readTasks }, { readAreas }, { areaOfRepo }] = await Promise.all([import("./repoTasks"), import("./levelup"), import("./levelupRules")]);
       const map = readAreas().repos;
-      const tasks = (await readTasks()).filter((t) => t.status !== "dismissed" && (t.area === client || areaOfRepo(t.repo, map) === client) && (t.status !== "done" || t.updatedAt > Date.now() - 30 * 86_400_000));
+      const tasks = (await readTasks()).filter((t) => t.status !== "dismissed" && t.closedBy !== "source" && (t.area === client || areaOfRepo(t.repo, map) === client) && (t.status !== "done" || t.updatedAt > Date.now() - 30 * 86_400_000));
       const lines = tasks.slice(0, 25).map((t) => `${t.status}: ${t.title} (${t.repo})`);
       if (lines.length) {
         ctx.push({ label: `Work items for ${client}`, text: lines.join("\n") });

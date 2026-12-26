@@ -37,7 +37,8 @@ export const maxDuration = 120;
  * POST { action: "sync" }                     bring in the latest GitHub report's tasks
  * POST { action: "auto-assign" }              assign open tasks by rules
  * POST { action: "smart-assign" }             ask the picker (Claude, or the Hermes Bot set as picker; no tools) who does each task, where and on which model. With a Hermes picker it runs in the background: → { started, picker } and GET's smartLast says how it went
- * POST { action: "update", id, assignee?, status?, access?, notes? }
+ * POST { action: "update", id, assignee?, status?, access?, notes?, keep? }   keep: true = stays open though its source dropped it (rule 231)
+ * POST { action: "sync" }   read the documents and GitHub again now, then → { added, updated, reworded, gone, closed, back }
  * POST { action: "update-many", ids, status }   e.g. dismiss many tasks at once (the Board's Dismiss all)
  * GET  ?archived=1                              → { archived[] } the tasks put away
  * GET  ?picks=1                                 → { picks[] } what Smart assign picked and how it turned out (rule 175)
@@ -65,8 +66,12 @@ export async function GET(req: Request) {
     const wh = readWorkHome();
     const [tasks, settings, places, team, levelup] = await Promise.all([readTasks(), readWorkSettings(), placesForPage(), readTeam(), levelupForPage()]);
     const bots = await fleetBots().catch(() => []);
+    // opening Work looks at its sources again behind the page, at most every half hour (rule 231)
+    const gr = await import("@/lib/githubReport");
+    const rep = await gr.readGithubReport();
+    if (process.env.MC_NO_BACKGROUND !== "1") void gr.rereadSources().catch(() => null);
     // the prompt (brief) stays out of the page: it is the owner's own LevelUp text and only the worker needs it
-    return Response.json({ tasks: tasks.map(({ brief: _b, ...t }) => t), settings, places, teammates: team.members.map((m) => ({ id: m.id, name: m.name, host: m.hostLabel, folder: m.folder })), levelup, bots, smartLast: readSmartLast(), home: wh ? { host: wh.host, label: wh.label, here: wh.host === os.hostname() } : null });
+    return Response.json({ tasks: tasks.map(({ brief: _b, ...t }) => t), settings, places, teammates: team.members.map((m) => ({ id: m.id, name: m.name, host: m.hostLabel, folder: m.folder })), levelup, bots, smartLast: readSmartLast(), sourcesAt: rep && !rep.anonymous ? Date.parse(rep.docsAt ?? rep.generatedAt) : null, home: wh ? { host: wh.host, label: wh.label, here: wh.host === os.hostname() } : null });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });
   }
@@ -104,8 +109,11 @@ export async function POST(req: Request) {
         await writeWorkHome({ host: node.host, label: node.label ?? node.host, at: Date.now(), by: me });
         return Response.json({ ok: true, home: node.label ?? node.host, moved });
       }
-      case "sync":
-        return Response.json(await syncTasksFromReport());
+      case "sync": {
+        // the documents and GitHub as they are now where this machine can read them, else the latest report (rule 231)
+        const { rereadSources } = await import("@/lib/githubReport");
+        return Response.json((await rereadSources({ now: true })) ?? (await syncTasksFromReport()));
+      }
       case "auto-assign":
         return Response.json(await autoAssign());
       case "smart-assign": {
@@ -124,7 +132,7 @@ export async function POST(req: Request) {
         if (assignee?.kind === "machine" && assignee.model !== undefined && !(typeof assignee.model === "string" && MODEL_NAME_RE.test(assignee.model))) assignee = { ...assignee, model: undefined };
         const status = STATUSES.includes(b.status as TaskStatus) ? (b.status as TaskStatus) : undefined;
         const access = b.access === "edit" || b.access === "answer" ? b.access : undefined;
-        return Response.json({ task: await updateTask(b.id, { assignee, status, access, notes: typeof b.notes === "string" ? b.notes : undefined }) });
+        return Response.json({ task: await updateTask(b.id, { assignee, status, access, notes: typeof b.notes === "string" ? b.notes : undefined, keep: (b as { keep?: unknown }).keep === true }) });
       }
       case "update-many": {
         const ids = Array.isArray(b.ids) ? b.ids.filter((x: unknown): x is string => typeof x === "string") : [];

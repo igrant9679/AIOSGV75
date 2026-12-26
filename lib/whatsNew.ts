@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 231, day: "2026-12-26", title: "A Work list that clears itself", say: "Finished and renumbered steps no longer pile up, optional ones wait apart, and the count is what is really yours to do.", href: "/work" },
   { rule: 230, day: "2026-12-26", title: "What's new on the Versions page", say: "This list. The message that an update has finished names what it brought.", href: "/fleet#versions" },
   { rule: 229, day: "2026-12-26", title: "One list of what is left to set up", say: "At the top of Settings, worked out from what is really set up. A line closes by itself, or put it away with Not for me.", href: "/settings#left-to-set-up" },
   { rule: 228, day: "2026-12-26", title: "Health and the Inbox open at once", say: "They show what they knew last and look again behind it, instead of 12 to 18 seconds of waiting.", href: "/inbox" },

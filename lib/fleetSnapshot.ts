@@ -34,11 +34,14 @@ export async function localPart(): Promise<Any> {
     const { readTasks, assigneeLabel } = await import("./repoTasks");
     const tasks = await readTasks();
     if (!tasks.length) return null;
-    const open = tasks.filter((t) => !["done", "dismissed"].includes(t.status));
+    // rule 231: a step that left its document doesn't count, and what its document calls optional isn't "yours to do"
+    const { isLive, isOptional, ownersShare } = await import("./workStepRules");
+    const open = tasks.filter(isLive);
+    const mine = ownersShare(open);
     const count = (f: (t: Any) => boolean) => open.filter(f).length;
     const byWho: Record<string, number> = {};
     for (const t of open) {
-      const k = t.assignee.kind === "none" ? "nobody" : assigneeLabel(t.assignee);
+      const k = t.assignee.kind === "none" ? "nobody" : t.assignee.kind === "me" && isOptional(t) ? "you, when you like" : assigneeLabel(t.assignee);
       byWho[k] = (byWho[k] ?? 0) + 1;
     }
     const byRepo: Record<string, number> = {};
@@ -52,7 +55,7 @@ export async function localPart(): Promise<Any> {
       levelupWaitingApproval: open.filter((t) => t.origin?.kind === "levelup" && t.approval !== "approved").map(item),
       doing: open.filter((t) => t.status === "doing").map(item),
       review: open.filter((t) => t.status === "review").slice(0, 30).map(item),
-      yours: open.filter((t) => t.assignee.kind === "me").sort((a, b) => a.priority - b.priority).slice(0, 40).map(item),
+      yours: [...mine.now.sort((a, b) => a.priority - b.priority), ...mine.later].slice(0, 40).map((t) => ({ ...item(t), ...(isOptional(t) ? { optional: true } : {}) })),
       fleetReady: open.filter((t) => t.status === "todo" && (t.assignee.kind === "machine" || t.assignee.kind === "teammate") && !t.origin).slice(0, 40).map(item),
     };
   }, "work", errors);
@@ -63,7 +66,9 @@ export async function localPart(): Promise<Any> {
     if (!r || r.anonymous) return null;
     // "waiting on you" lives per repository (GitHub's signals + the status documents' items)
     const waiting: Any[] = (r.repos ?? []).flatMap((x: Any) => (x.waiting ?? []).map((w: Any) => ({ ...w, repo: x.id }))).sort((a: Any, b: Any) => (a.priority ?? 3) - (b.priority ?? 3));
-    return { at: r.generatedAt, repos: (r.repos ?? []).length, headline: r.overall?.headline, waiting: waiting.length, topWaiting: waiting.slice(0, 15).map((w: Any) => ({ title: String(w.title ?? w.text ?? "").slice(0, 160), repo: w.repo, kind: w.kind })) };
+    // the documents' steps are Work tasks already: counted there, not a second time as GitHub's (rule 231)
+    const signals = waiting.filter((w) => w.kind !== "doc");
+    return { at: r.docsAt ?? r.generatedAt, repos: (r.repos ?? []).length, headline: r.overall?.headline, waiting: signals.length, inDocuments: waiting.length - signals.length, topWaiting: [...signals, ...waiting.filter((w) => w.kind === "doc")].slice(0, 15).map((w: Any) => ({ title: String(w.title ?? w.text ?? "").slice(0, 160), repo: w.repo, kind: w.kind })) };
   }, "github", errors);
   if (gh) out.github = gh;
   const lu = await safe(async () => {

@@ -112,8 +112,15 @@ const WAITING_RE =
 /** A section that names the owner ("waiting on you", "for you", "decisions needed"), not just a to-do list. */
 const DIRECT_RE = /waiting on (you|me|idris|sabine|the owner)|for you\b|needs? (you|your)|decisions?|blocked on (you|me)|your (move|turn)|what i need from you|open questions/i;
 
+const MAX_ITEM = 300;
+const MAX_FULL = 1200;
+/** `text` is the item cut at 300 characters: a task's id is made from it, so that length never changes. `full` = all of it. */
+const cutItem = (s: string): { text: string; full?: string } => (s.length > MAX_ITEM ? { text: `${s.slice(0, MAX_ITEM - 3)}…`, full: s.length > MAX_FULL ? `${s.slice(0, MAX_FULL - 1)}…` : s } : { text: s });
+
 export interface WaitingItem {
   text: string;
+  /** the whole item, when `text` had to be cut: what to do often stands at its end */
+  full?: string;
   /** the heading it was found under */
   section: string;
   /** true when the section is addressed to the owner; false for a generic to-do / next-steps list */
@@ -136,8 +143,7 @@ export function extractWaiting(text: string, max = 25): WaitingItem[] {
     const line = raw.trim();
     if (!line) lastItem = null;
     else if (lastItem && /^(\s{2,}|\t)/.test(raw) && !/^([-*•]\s|\d+[.)]\s|\||#)/.test(line)) {
-      const joined = `${lastItem.text} ${line.replace(/\*\*/g, "")}`.replace(/\s+/g, " ");
-      lastItem.text = joined.length > 300 ? `${joined.slice(0, 297)}…` : joined;
+      Object.assign(lastItem, cutItem(`${lastItem.full ?? lastItem.text} ${line.replace(/\*\*/g, "")}`.replace(/\s+/g, " ")));
       continue;
     }
     const h = line.match(/^(#{1,6})\s+(.*)$/);
@@ -167,7 +173,7 @@ export function extractWaiting(text: string, max = 25): WaitingItem[] {
     else continue; // prose under the heading: not an item
     item = item.replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
     if (item.length < 3) continue;
-    lastItem = { text: item.length > 300 ? `${item.slice(0, 297)}…` : item, section: section.title, direct: DIRECT_RE.test(section.title) };
+    lastItem = { ...cutItem(item), section: section.title, direct: DIRECT_RE.test(section.title) };
     out.push(lastItem);
     if (out.length >= max) break;
   }

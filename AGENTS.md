@@ -3823,6 +3823,25 @@ pm: it works in Claude Code's
     (Cluster/whats-new-told.json; only from a machine that runs that commit, only in the owner's own network). **Add the line
     in the same commit as the rule**; scripts/test-whats-new.mjs checks the order, the rule and the page. The repository is
     public: no names of customers, people or machines.
+231. **Work follows its sources, and "yours" means yours to do.** On 26 Dec 2026 Work said 70 things were the owner's: 19 had
+    left the document they came from, 5 were second copies of a renumbered step, two pull requests were merged, a dozen were
+    called "optional" by their own document, and the morning digest counted the same documents again as "GitHub waiting on
+    you: 61". `lib/workStepRules.ts` (pure, scripts/test-work-steps.mjs) decides; `applySources` is the only thing that
+    merges a read into the list.
+    - A step is known by its NAME (`stepKey`: no number, no explanation). An open one that comes back in new words keeps its
+      assignee, notes and age. One the owner dismissed stays dismissed; one the owner marked done stays done when only its
+      number changed, and is a new step when its words did.
+    - A step that left its document stops counting at once and closes after 12 hours away (three days when the whole list
+      emptied or the document itself is gone: probably a rename). **Never** one being worked on, handed to a machine by the
+      owner, or kept (`kept`: the Keep button, or reopened). It closes with `closedBy: "source"`, opens again by itself when
+      it is listed again, and is NEVER reported as work done (client pulse, reports, meetings: `reallyDone`'s meaning).
+    - Absent means nothing when the list was cut off (`DocInfo.cut`) or couldn't be read.
+    - `ownersShare`: now = the owner's, live, not optional; later = optional by the document's own word. Every count (digest,
+      Board, LevelUp overview, All networks, Work) uses `isLive` / `ownersShare`; GitHub's count leaves the documents out.
+    - Sources are read again every three hours, when Work is opened (at most every half hour) and on **Read the sources now**
+      (`rereadSources`: no AI, unchanged documents skipped, Work home only), and the stored report is updated with it, so a
+      later sync can't bring an old list back. A task's id comes from the item cut at 300 characters: never change that length;
+      `full` carries the whole text for people and workers.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

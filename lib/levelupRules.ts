@@ -7,6 +7,8 @@
  * server/_core/fleet.ts. Nothing starts before the owner approves (in LevelUp, or here in Work).
  */
 
+import { isLive, ownersShare } from "./workStepRules";
+
 export type LuState = "requested" | "proposed" | "approved" | "running" | "review" | "done" | "failed" | "cancelled";
 export interface LuArea { type: "client" | "personal"; name: string; goalId?: string | null; goalTitle?: string | null }
 export interface LuItem {
@@ -176,7 +178,7 @@ export function nextStep(item: LuItem, task: WorkLike | undefined, me: string, t
 }
 
 export interface OutboxItem { id: string; title: string; detail?: string; kind: "yours" | "review" | "waiting"; area?: string | null; project?: string | null; due?: string | null; at?: string | null }
-type OutTask = { id: string; repo: string; title: string; status: string; assignee: { kind: string }; source: { kind: string; label: string }; origin?: { kind: string }; priority: number; updatedAt: number };
+type OutTask = { id: string; repo: string; title: string; status: string; assignee: { kind: string }; source: { kind: string; label: string }; origin?: { kind: string }; priority: number; updatedAt: number; goneFromSource?: boolean };
 /**
  * What Mission Control tells LevelUp is waiting on the owner: Work tasks assigned to them, and fleet
  * results waiting for review here. LevelUp's own hand-offs aren't repeated (LevelUp shows those itself).
@@ -184,7 +186,7 @@ type OutTask = { id: string; repo: string; title: string; status: string; assign
 export function outboxFrom(tasks: OutTask[], areaMap: Record<string, string> = {}, max = 150): OutboxItem[] {
   const out: OutboxItem[] = [];
   const open = tasks.filter((t) => t.origin?.kind !== "levelup");
-  for (const t of open.filter((x) => x.assignee.kind === "me" && (x.status === "todo" || x.status === "inbox")).sort((a, b) => a.priority - b.priority || b.updatedAt - a.updatedAt))
+  for (const t of open.filter((x) => x.assignee.kind === "me" && (x.status === "todo" || x.status === "inbox") && isLive(x)).sort((a, b) => a.priority - b.priority || b.updatedAt - a.updatedAt))
     out.push({ id: t.id, title: t.title, detail: t.source.label, kind: "yours", area: areaOfRepo(t.repo, areaMap), project: t.repo, at: new Date(t.updatedAt).toISOString() });
   for (const t of open.filter((x) => x.status === "review").sort((a, b) => b.updatedAt - a.updatedAt))
     out.push({ id: t.id, title: t.title, detail: "The fleet finished this: review it in Mission Control → Work", kind: "review", area: areaOfRepo(t.repo, areaMap), project: t.repo, at: new Date(t.updatedAt).toISOString() });
@@ -295,8 +297,8 @@ export function overviewFrom(snap: Any, x: { from: string; work?: Any; handoffs?
 }
 
 /** Work counts for the overview, from the Work home's own tasks. */
-export function workCounts(tasks: { status: string; assignee: { kind: string }; area?: string | null; repo: string; origin?: { kind: string } }[], areaMap: Record<string, string> = {}): Any {
-  const open = tasks.filter((t) => !["done", "dismissed"].includes(t.status));
+export function workCounts(tasks: { title?: string; source?: { kind: string }; status: string; assignee: { kind: string }; area?: string | null; repo: string; origin?: { kind: string }; goneFromSource?: boolean }[], areaMap: Record<string, string> = {}): Any {
+  const open = tasks.map((t) => ({ ...t, title: t.title ?? "", source: t.source ?? { kind: "" } })).filter(isLive);
   const byArea = new Map<string, number>();
   for (const t of open) {
     const a = t.area ?? areaOfRepo(t.repo, areaMap) ?? "No area";
@@ -305,7 +307,7 @@ export function workCounts(tasks: { status: string; assignee: { kind: string }; 
   const c = (s: string) => open.filter((t) => t.status === s).length;
   return {
     open: open.length, inbox: c("inbox"), todo: c("todo"), doing: c("doing"), review: c("review"),
-    yours: open.filter((t) => t.assignee.kind === "me").length,
+    yours: ownersShare(open).now.length,
     byArea: [...byArea].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count).slice(0, 12),
   };
 }

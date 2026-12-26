@@ -14,7 +14,7 @@ import { maybeShare } from "./sessionShare";
 import { bridgeTick } from "./bridge";
 import { sessionJobsTick } from "./sessionActions";
 import { teamTick } from "./team";
-import { githubDailyTick } from "./githubReport";
+import { githubDailyTick, sourcesTick } from "./githubReport";
 import { workTick } from "./repoTasks";
 import { levelupTick } from "./levelup";
 import { borrowGithubReport } from "./workHome";
@@ -187,7 +187,7 @@ export function startScheduler(): void {
   setTimeout(() => void vaultBackupTick().catch(() => {}), 90_000);
   setInterval(() => void vaultBackupTick().catch((e: Error) => console.error(`[mission-control] vault backup: ${e.message}`)), 30 * 60_000);
   // GitHub dashboard: a fresh report once a day where the GitHub CLI is signed in (held by the fleet pause)
-  setInterval(() => void (isPaused() ? Promise.resolve() : githubDailyTick()).catch(() => {}), 30 * 60_000);
+  setInterval(() => void (isPaused() ? Promise.resolve() : githubDailyTick().then(sourcesTick)).catch(() => {}), 30 * 60_000);
   // Command -> Team: settle teammates' replies and send their hand-offs (only this instance does, rule 1)
   setInterval(() => void teamTick().catch((e: Error) => console.error(`[mission-control] team: ${e.message}`)), 15_000);
   // Project runs this machine drives: plan, hand tasks to sessions, review, deliver.

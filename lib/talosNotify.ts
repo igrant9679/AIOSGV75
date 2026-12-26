@@ -166,7 +166,7 @@ export function digestText(snap: Any, agents: string[] = []): string {
   if (badSched.length) lines.push(`Schedules with a problem: ${badSched.map((x: Any) => `${x.title} (${x.lastStatus})`).join("; ")}`);
   const limited = ms.flatMap((m: Any) => (m.subscriptions ?? []).filter((x: Any) => x.status === "limited").map((x: Any) => `${x.tool} on ${m.label}`));
   if (limited.length) lines.push(`At their limit: ${limited.join(", ")}`);
-  if (snap.github?.waiting) lines.push(`GitHub waiting on you: ${snap.github.waiting}`);
+  if (snap.github?.waiting) lines.push(`GitHub waiting on you: ${snap.github.waiting} (reviews, pull requests, failing checks)`);
   if (snap.notReachedOverLan?.length) lines.push(`Couldn't reach over the LAN: ${snap.notReachedOverLan.join(", ")}`);
   // rule 150: today from the owner's standing agents (meetings, money, sites, what waits)
   if (agents.length) lines.push("", "Today from your agents:", ...agents);

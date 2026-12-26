@@ -9,6 +9,7 @@ import Panel from "../ui/Panel";
 import Markdown from "../Markdown";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import type { Assignee, FleetBot, Place, RepoTask, TaskStatus, WorkSettings } from "@/lib/repoTasks";
+import { isLive, isOptional, ownersShare, splitStep } from "@/lib/workStepRules";
 import { WorkRouting } from "./WorkRouting";
 import { Chip, ago } from "./common";
 import { SmallButton } from "./SessionPanel";
@@ -32,6 +33,8 @@ interface View {
   };
   /** the Work home (lib/workHome.ts): Work is kept on one machine; elsewhere this page shows its list */
   home?: { host: string; label: string; here: boolean; unreachable?: boolean } | null;
+  /** when the documents and GitHub were last looked at (rule 231) */
+  sourcesAt?: number | null;
   error?: string;
 }
 
@@ -125,23 +128,32 @@ export default function WorkSection() {
     if (who === "none" && t.assignee.kind !== "none") return false;
     if (source && t.source.kind !== source) return false;
     if (area && areaOf(t) !== area) return false;
-    if (q && !`${t.title} ${t.repo} ${t.source.label} ${t.notes ?? ""}`.toLowerCase().includes(q.toLowerCase())) return false;
+    if (q && !`${t.full ?? t.title} ${t.repo} ${t.source.label} ${t.notes ?? ""}`.toLowerCase().includes(q.toLowerCase())) return false;
     return true;
   });
-  const open = tasks.filter((t) => !["done", "dismissed"].includes(t.status));
+  // a step that left its document doesn't count while it waits to close (rule 231)
+  const open = tasks.filter(isLive);
   const count = (f: (t: RepoTask) => boolean) => open.filter(f).length;
+  const mine = ownersShare(tasks);
 
   return (
     <div className="flex flex-col gap-4">
-      <Panel title="Work" right={<span className="font-mono text-[10px] text-ink-faint">{open.length} open across {new Set(open.map((t) => t.repo)).size} projects</span>}>
+      <Panel title="Work" right={<span className="font-mono text-[10px] text-ink-faint">{view ? `${open.length} open across ${new Set(open.map((t) => t.repo)).size} projects` : "reading the list…"}</span>}>
         <div className="flex flex-col gap-3 p-4">
           <p className="text-[11px] leading-4 text-ink-faint">
             Every task your repositories mention (to-do lists, next steps, “waiting on you” sections, open issues) plus what GitHub says needs you, in one place. Assign each to yourself, a Team teammate, or a machine and tool in the fleet that has the project&apos;s folder, or let <Product />{" "}assign them. <b>Start</b> hands a task to its AI and follows it here.
           </p>
           <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-ink-dim">
+            {view ? (
+            <>
             <span>
-              yours <b className="text-ink">{count((t) => t.assignee.kind === "me")}</b>
+              yours <b className="text-ink">{mine.now.length}</b>
             </span>
+            {mine.later.length > 0 && (
+              <span title="Their own document calls these optional: they are never counted as yours to do">
+                when you like <b className="text-ink">{mine.later.length}</b>
+              </span>
+            )}
             <span>
               fleet <b className="text-ink">{count((t) => t.assignee.kind === "machine" || t.assignee.kind === "teammate")}</b>
             </span>
@@ -154,9 +166,12 @@ export default function WorkSection() {
             <span>
               to review <b style={{ color: ACCENTS.magenta.base }}>{count((t) => t.status === "review")}</b>
             </span>
+            </>
+            ) : null}
             <span className="flex-1" />
-            <SmallButton onClick={() => void act("sync", { action: "sync" }, (r) => `From the latest GitHub report: ${r.added} new, ${r.updated} updated, ${r.gone} no longer in their source, ${r.closed} closed.`)} disabled={!!busy} title="Bring in the tasks from the latest GitHub report (it also happens after every report)">
-              {busy === "sync" ? "Syncing…" : "Sync from GitHub"}
+            {view?.sourcesAt ? <span className="text-ink-faint">sources read {ago(view.sourcesAt)} ago</span> : null}
+            <SmallButton onClick={() => void act("sync", { action: "sync" }, (r) => `Read the documents and GitHub: ${[`${r.added} new`, r.reworded ? `${r.reworded} reworded` : "", `${r.closed} closed`, r.back ? `${r.back} open again` : "", r.gone ? `${r.gone} just left their document (they close by themselves if they stay away)` : ""].filter(Boolean).join(", ")}.`)} disabled={!!busy} title="Read the documents and GitHub again now. It also happens every three hours and when you open this page">
+              {busy === "sync" ? "Reading…" : "Read the sources now"}
             </SmallButton>
             <SmallButton onClick={() => void act("auto", { action: "auto-assign" }, (r) => `Assigned ${r.me} to you and ${r.ai} to the fleet${r.nobody ? `; ${r.nobody} have nowhere to go (no machine has that repository)` : ""}.`)} disabled={!!busy} title="Mission Control assigns every unassigned task by rules">
               {busy === "auto" ? "Assigning…" : "Assign for me"}
@@ -274,7 +289,7 @@ export default function WorkSection() {
             </label>
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="search tasks" aria-label="Search tasks" className="ml-auto rounded-md border border-line bg-transparent px-2 py-1 font-mono text-[10px] text-ink outline-none" />
           </div>
-          {view && !tasks.length && <p className="text-[12px] text-ink-faint">No tasks yet. Make a GitHub report (GitHub → Refresh); its tasks come in here, or press Sync from GitHub.</p>}
+          {view && !tasks.length && <p className="text-[12px] text-ink-faint">No tasks yet. Make a GitHub report (GitHub → Refresh); its tasks come in here, or press Read the sources now.</p>}
         </div>
       </Panel>
 
@@ -287,7 +302,7 @@ export default function WorkSection() {
           {[...COLUMNS, ...(showClosed ? [{ status: "dismissed" as TaskStatus, label: "Dismissed", accent: "cyan" as Accent, hint: "" }] : [])].map((c) => {
             const list = shown.filter((t) => t.status === c.status).sort((a, b) => a.priority - b.priority || b.updatedAt - a.updatedAt);
             return (
-              <Panel key={c.status} title={`${c.label} · ${list.length}`}>
+              <Panel key={c.status} title={`${c.label} · ${list.filter((t) => !aside(t)).length}`}>
                 <div className="flex max-h-[75vh] flex-col gap-2 overflow-y-auto p-3">
                   {c.hint && <p className="font-mono text-[9px] text-ink-faint">{c.hint}</p>}
                   {(c.status === "dismissed" || c.status === "done") && list.length > 0 && (
@@ -311,9 +326,28 @@ export default function WorkSection() {
                       {(repo || who || source || area || q) && <span>(the ones shown)</span>}
                     </div>
                   )}
-                  {list.slice(0, 150).map((t) => (
+                  {list.filter((t) => !aside(t)).slice(0, 150).map((t) => (
                     <TaskCard key={t.id} t={t} places={placesFor(t)} act={act} busy={busy} area={areaOf(t)} />
                   ))}
+                  {(
+                    [
+                      ["when you like", "their document calls these optional", list.filter((t) => aside(t) && isLive(t))],
+                      ["left their document", "done or removed there; each closes by itself if it stays away, unless you press Keep", list.filter((t) => aside(t) && !isLive(t))],
+                    ] as const
+                  )
+                    .filter(([, , l]) => l.length > 0)
+                    .map(([label, why, l]) => (
+                      <details key={label} className="rounded-lg border border-line px-2.5 py-2">
+                        <summary className="cursor-pointer font-mono text-[10px] text-ink-dim">
+                          {label} · {l.length} <span className="text-ink-faint">({why})</span>
+                        </summary>
+                        <div className="mt-2 flex flex-col gap-2">
+                          {l.slice(0, 150).map((t) => (
+                            <TaskCard key={t.id} t={t} places={placesFor(t)} act={act} busy={busy} area={areaOf(t)} />
+                          ))}
+                        </div>
+                      </details>
+                    ))}
                   {list.length > 150 && <p className="font-mono text-[10px] text-ink-faint">+ {list.length - 150} more: narrow it with the filters</p>}
                 </div>
               </Panel>
@@ -326,6 +360,9 @@ export default function WorkSection() {
     </div>
   );
 }
+
+/** Kept out of the way in To do and Inbox: optional ones, and ones whose document dropped them (rule 231). */
+const aside = (t: RepoTask) => ["inbox", "todo"].includes(t.status) && (isOptional(t) || !isLive(t));
 
 type Act = (name: string, body: object, done: (r: Record<string, unknown>) => string) => Promise<void>;
 
@@ -385,19 +422,19 @@ function ArchivePanel({ act, busy }: { act: Act; busy: string | null }) {
 function ByProject({ tasks, places, allPlaces, act, busy }: { tasks: RepoTask[]; places: Record<string, Place[]>; allPlaces: Place[]; act: Act; busy: string | null }) {
   const [open, setOpen] = useState<string | null>(null);
   const groups = [...new Set(tasks.map((t) => t.repo))].map((repo) => ({ repo, list: tasks.filter((t) => t.repo === repo) }));
-  groups.sort((a, b) => b.list.filter((t) => !["done", "dismissed"].includes(t.status)).length - a.list.filter((t) => !["done", "dismissed"].includes(t.status)).length);
+  groups.sort((a, b) => b.list.filter(isLive).length - a.list.filter(isLive).length);
   return (
     <Panel title="By project">
       <div className="flex flex-col gap-2 p-4">
         {groups.map(({ repo, list }) => {
-          const o = list.filter((t) => !["done", "dismissed"].includes(t.status));
+          const o = list.filter(isLive);
           const where = places[repo.toLowerCase()] ?? [];
           return (
             <div key={repo} className="rounded-xl border border-line">
               <button type="button" onClick={() => setOpen(open === repo ? null : repo)} className="flex w-full cursor-pointer flex-wrap items-center gap-3 px-3 py-2 text-left">
                 <span className="text-[13px] font-semibold text-ink">{repo}</span>
                 <span className="font-mono text-[10px] text-ink-dim">
-                  {o.length} open · yours {o.filter((t) => t.assignee.kind === "me").length} · fleet {o.filter((t) => t.assignee.kind === "machine" || t.assignee.kind === "teammate").length} · in progress {o.filter((t) => t.status === "doing").length} · review {o.filter((t) => t.status === "review").length} · done {list.filter((t) => t.status === "done").length}
+                  {o.length} open · yours {ownersShare(o).now.length} · fleet {o.filter((t) => t.assignee.kind === "machine" || t.assignee.kind === "teammate").length} · in progress {o.filter((t) => t.status === "doing").length} · review {o.filter((t) => t.status === "review").length} · done {list.filter((t) => t.status === "done").length}
                 </span>
                 <span className="flex-1" />
                 <span className="font-mono text-[10px] text-ink-faint">{where.length ? `in the fleet: ${[...new Set(where.map((p) => p.hostLabel))].join(", ")}` : "no machine has its folder"}</span>
@@ -439,11 +476,25 @@ function TaskCard({ t, places, act, busy, showStatus, area }: { t: RepoTask; pla
   };
   const status = (s: TaskStatus, label: string) => void act(`s-${t.id}`, { action: "update", id: t.id, status: s }, () => label);
   const place = places.find((p) => `place:${p.key}` === value);
+  // a document's row is a name, a tag, and why and how; anything else is all name
+  const step = t.source.kind === "doc" ? splitStep(t.full ?? t.title) : { name: t.title };
   return (
     <div className="flex flex-col gap-1.5 rounded-lg border border-line p-2.5">
       <div className="flex items-start gap-2">
         <span className="mt-1.5 inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: PRIORITY_COLOR[t.priority] }} title={t.priority === 1 ? "do soon" : t.priority === 2 ? "this week" : "when you can"} />
-        <p className="min-w-0 flex-1 text-[12px] leading-5 text-ink">{t.title}</p>
+        <p className="min-w-0 flex-1 text-[12px] leading-5 text-ink">
+          <span className={step.detail ? "font-semibold" : undefined}>{step.name}</span>
+          {step.tag && (
+            <span className="ml-1.5 rounded border border-line px-1 py-px font-mono text-[9px]" style={{ color: step.tag === "decision" ? ACCENTS.magenta.base : ACCENTS.cyan.base }}>
+              {step.tag === "decision" ? "your decision" : "optional"}
+            </span>
+          )}
+          {step.detail?.split(" — ").map((d, i) => (
+            <span key={i} className="mt-0.5 block text-[11px] leading-4 text-ink-dim">
+              {d}
+            </span>
+          ))}
+        </p>
       </div>
       <p className="font-mono text-[10px] leading-4 text-ink-faint">
         {area && <span style={{ color: ACCENTS.cyan.base }}>{t.area ?? area} · </span>}
@@ -460,7 +511,11 @@ function TaskCard({ t, places, act, busy, showStatus, area }: { t: RepoTask; pla
           t.source.label
         )}
         {showStatus ? ` · ${COLUMNS.find((c) => c.status === t.status)?.label ?? t.status}` : ""}
-        {t.goneFromSource && <span style={{ color: ACCENTS.amber.base }}> · no longer in its source: done there?</span>}
+        {t.status === "done" && t.closedBy === "source" ? (
+          <span> · closed by itself: its source stopped listing it</span>
+        ) : (
+          t.goneFromSource && t.status !== "done" && t.status !== "dismissed" && <span style={{ color: ACCENTS.amber.base }}> · no longer in its source{t.kept ? " (kept open by you)" : ": done there?"}</span>
+        )}
         {lu && t.when && t.status === "todo" && <span> · starts {t.when}</span>}
       </p>
       {waiting && (
@@ -503,6 +558,11 @@ function TaskCard({ t, places, act, busy, showStatus, area }: { t: RepoTask; pla
           <span className="flex items-center gap-1 font-mono text-[10px]" style={{ color: ACCENTS.amber.base }}>
             <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full" style={{ background: ACCENTS.amber.base }} /> {assigneeText(t.assignee)} on it{t.job ? ` · ${ago(t.job.startedAt)}` : ""}
           </span>
+        )}
+        {!isLive(t) && t.status !== "done" && t.status !== "dismissed" && (
+          <SmallButton onClick={() => void act(`k-${t.id}`, { action: "update", id: t.id, keep: true }, () => "Kept: it stays open until you close it.")} title="Its source no longer lists it, but it is still needed">
+            Keep
+          </SmallButton>
         )}
         {t.status !== "done" && t.status !== "doing" && (
           <SmallButton onClick={() => status("done", "Marked done.")} title="Mark done">

@@ -7,6 +7,7 @@ import path from "path";
 import { GitHubError, ghAccounts, ghToken, graphql, rest } from "./github";
 import { docScore, docxText, extractWaiting } from "./githubDocs";
 import { runClaudeText } from "./runners";
+import type { SyncCount } from "./workStepRules";
 
 /**
  * The GitHub dashboard (/github): every repository the owner's GitHub accounts own or belong to,
@@ -45,7 +46,11 @@ export interface DocInfo {
   path: string;
   url: string;
   updatedAt?: string;
-  waiting: { text: string; section: string; direct: boolean }[];
+  waiting: { text: string; full?: string; section: string; direct: boolean }[];
+  /** how it was read: one read an older way is read again even when it hasn't changed */
+  v?: number;
+  /** it holds more steps than were read: one that isn't in `waiting` may still be in the document */
+  cut?: boolean;
   excerpt: string;
   error?: string;
 }
@@ -108,6 +113,9 @@ export interface GithubReport {
   overallError?: string;
   errors: string[];
   tookMs: number;
+  /** when the documents were last read again between two reports (rereadSources), and what GitHub settled since: task id → how */
+  docsAt?: string;
+  settled?: Record<string, string>;
 }
 
 export interface GithubProgress {
@@ -349,12 +357,24 @@ function docCandidates(r: Any): string[] {
     .map((d) => d.path);
 }
 
-/** Read the documents: text files through GraphQL (with their last change), .docx through the contents API. */
-async function readDocs(token: string, repo: RepoReport, paths: string[]): Promise<DocInfo[]> {
+const READ_AS = 2;
+const MAX_STEPS = 60;
+const MAX_TEXT = 80_000;
+
+/** The documents' steps as "waiting on you" lines of their repository. */
+function docWaiting(docs: DocInfo[]): Waiting[] {
+  return docs.flatMap((d) => [...d.waiting.filter((w) => w.direct).slice(0, 12), ...d.waiting.filter((w) => !w.direct).slice(0, 5)].map((w) => ({ kind: "doc" as const, priority: (w.direct ? 2 : 3) as 2 | 3, title: w.text, detail: `${d.path} · ${w.section}${d.updatedAt ? ` · updated ${d.updatedAt.slice(0, 10)}` : ""}`, url: d.url, since: d.updatedAt })));
+}
+
+/**
+ * Read the documents: text files through GraphQL (with their last change), .docx through the contents API. One that
+ * hasn't changed since `known` was read is not read again.
+ */
+async function readDocs(token: string, repo: RepoReport, paths: string[], known: DocInfo[] = []): Promise<DocInfo[]> {
   if (!paths.length) return [];
   const esc = (s: string) => JSON.stringify(s);
   const q = `query($owner:String!, $name:String!) { repository(owner:$owner, name:$name) {
-    ${paths.map((p, i) => `b${i}: object(expression:${esc(`HEAD:${p}`)}) { ... on Blob { text isBinary byteSize } }`).join("\n")}
+    ${paths.map((p, i) => `b${i}: object(expression:${esc(`HEAD:${p}`)}) { ... on Blob { text isBinary isTruncated byteSize } }`).join("\n")}
     defaultBranchRef { target { ... on Commit { ${paths.map((p, i) => `h${i}: history(first:1, path:${esc(p)}) { nodes { committedDate } }`).join("\n")} } } }
   } }`;
   let data: Any = {};
@@ -368,7 +388,12 @@ async function readDocs(token: string, repo: RepoReport, paths: string[]): Promi
     const p = paths[i];
     const blob = data[`b${i}`];
     const updatedAt = data.defaultBranchRef?.target?.[`h${i}`]?.nodes?.[0]?.committedDate;
-    const info: DocInfo = { path: p, url: `${repo.url}/blob/HEAD/${p}`, updatedAt, waiting: [], excerpt: "" };
+    const info: DocInfo = { path: p, url: `${repo.url}/blob/HEAD/${p}`, updatedAt, v: READ_AS, waiting: [], excerpt: "" };
+    const had = known.find((d) => d.path === p);
+    if (had && had.v === READ_AS && !had.error && updatedAt && had.updatedAt === updatedAt) {
+      out.push(had);
+      continue;
+    }
     try {
       let text = "";
       if (/\.docx$/i.test(p)) {
@@ -376,8 +401,10 @@ async function readDocs(token: string, repo: RepoReport, paths: string[]): Promi
         const buf = await rest<Buffer>(`/repos/${repo.owner}/${repo.name}/contents/${p.split("/").map(encodeURIComponent).join("/")}`, token, { raw: true });
         text = docxText(buf);
       } else if (blob && !blob.isBinary) text = String(blob.text ?? "");
-      text = text.slice(0, 80_000);
-      info.waiting = extractWaiting(text, 60);
+      const all = extractWaiting(text, 400).length;
+      text = text.slice(0, MAX_TEXT);
+      info.waiting = extractWaiting(text, MAX_STEPS);
+      if (all > info.waiting.length || blob?.isTruncated) info.cut = true;
       info.excerpt = text.replace(/\n{3,}/g, "\n\n").slice(0, 1800);
     } catch (e) {
       info.error = (e as Error).message;
@@ -649,11 +676,7 @@ export async function refreshGithubReport(days = 7): Promise<void> {
           if (!raw) throw new GitHubError("not found");
           const rep = shapeRepo(raw, meta, mine, since, repoErrors);
           rep.docs = await readDocs(token, rep, docCandidates(raw)).catch(() => []);
-          for (const d of rep.docs) {
-            const direct = d.waiting.filter((w) => w.direct).slice(0, 12);
-            const generic = d.waiting.filter((w) => !w.direct).slice(0, 5);
-            for (const w of [...direct, ...generic]) rep.waiting.push({ kind: "doc", priority: w.direct ? 2 : 3, title: w.text, detail: `${d.path} · ${w.section}${d.updatedAt ? ` · updated ${d.updatedAt.slice(0, 10)}` : ""}`, url: d.url, since: d.updatedAt });
-          }
+          rep.waiting.push(...docWaiting(rep.docs));
           return rep;
         } catch (e) {
           errors.push(`${id}: ${(e as Error).message}`);
@@ -732,6 +755,83 @@ export async function refreshGithubReport(days = 7): Promise<void> {
     setProgress({ running: false, step: "Failed", error: (e as Error).message, finishedAt: Date.now() });
     throw e;
   }
+}
+
+let rereading: Promise<SyncCount | null> | null = null;
+let rereadAt = 0;
+const REREAD_EVERY = 3 * 3_600_000;
+const REREAD_GAP = 30 * 60_000;
+
+/**
+ * Between two daily reports: read the status documents again, and ask GitHub whether the pull requests and issues Work
+ * still lists are closed (rule 231). No AI, a few small requests, unchanged documents skipped. The stored report gets what
+ * was read, so a later sync can't bring yesterday's list back. Only on the Work home, and only with a GitHub sign-in there.
+ * `now` = the owner pressed it; otherwise at most every half hour. Null = nothing to read with (no sign-in, no report yet).
+ */
+export async function rereadSources({ now = false }: { now?: boolean } = {}): Promise<SyncCount | null> {
+  if (rereading) return rereading;
+  if (Date.now() - rereadAt < (now ? 20_000 : REREAD_GAP)) return null;
+  rereading = reread().finally(() => {
+    rereading = null;
+    rereadAt = Date.now();
+  });
+  return rereading;
+}
+
+async function reread(): Promise<SyncCount | null> {
+  if (!(await import("./workHome")).isWorkHome() || readGithubProgress()?.running) return null;
+  const report = await readGithubReport();
+  if (!report || report.anonymous) return null;
+  const { readTasks, syncTasksFromReport, readWorkSettings, autoAssign } = await import("./repoTasks");
+  const open = (await readTasks()).filter((t) => (t.status === "inbox" || t.status === "todo") && (t.source.kind === "github" || t.source.kind === "issue") && t.source.url);
+  const repos = report.repos.filter((r) => r.docs.length || open.some((t) => t.repo === r.id));
+  if (!repos.length || !ghAccounts().accounts.length) return null;
+  const tokens = new Map<string, string | null>();
+  const settled: Record<string, string> = { ...(report.settled ?? {}) };
+  await pool(repos, 3, async (r) => {
+    if (!tokens.has(r.account)) tokens.set(r.account, ghToken(r.account));
+    const token = tokens.get(r.account);
+    if (!token) return;
+    if (r.docs.length) {
+      const read = await readDocs(token, r, r.docs.map((d) => d.path), r.docs).catch(() => [] as DocInfo[]);
+      // one that couldn't be read keeps what was known
+      if (read.length) r.docs = read.map((d, i) => (d.error ? r.docs[i] : d));
+      r.waiting = [...r.waiting.filter((w) => w.kind !== "doc"), ...docWaiting(r.docs)];
+    }
+    const asked = open.filter((t) => t.repo === r.id).map((t) => ({ t, n: Number(t.source.url!.match(/\/(?:pull|issues)\/(\d+)(?:[/?#]|$)/)?.[1]) })).filter((x) => x.n > 0).slice(0, 40);
+    if (!asked.length) return;
+    try {
+      const q = `query($owner:String!, $name:String!) { repository(owner:$owner, name:$name) { ${[...new Set(asked.map((x) => x.n))].map((n) => `n${n}: issueOrPullRequest(number:${n}) { ... on PullRequest { state } ... on Issue { state } }`).join("\n")} } }`;
+      const data = (await graphql<Any>(token, q, { owner: r.owner, name: r.name })).data?.repository ?? {};
+      for (const { t, n } of asked) {
+        const state = data[`n${n}`]?.state;
+        if (state === "MERGED") settled[t.id] = "merged on GitHub";
+        else if (state === "CLOSED") settled[t.id] = "closed on GitHub";
+        else continue;
+        r.waiting = r.waiting.filter((w) => w.url !== t.source.url);
+      }
+    } catch {
+      /* the next look, or the daily report, settles them */
+    }
+  });
+  // a full report that finished meanwhile knows more than this did
+  const latest = await readGithubReport();
+  if (readGithubProgress()?.running || latest?.generatedAt !== report.generatedAt) return null;
+  report.docsAt = new Date().toISOString();
+  report.settled = settled;
+  writeJson(REPORT, report);
+  const count = await syncTasksFromReport(report, { signals: false });
+  if (count.added && (await readWorkSettings()).autoAssign) await autoAssign();
+  return count;
+}
+
+/** The scheduler's half-hourly look: due every three hours. */
+export async function sourcesTick(): Promise<void> {
+  if (!(await import("./modules")).moduleOn("github")) return;
+  if (!(await import("./workHome")).isWorkHome()) return;
+  const r = await readGithubReport();
+  if (!r || Date.now() - Date.parse(r.docsAt ?? r.generatedAt) < REREAD_EVERY) return;
+  await rereadSources().catch((e: Error) => console.error(`[mission-control] work sources: ${e.message}`));
 }
 
 /**

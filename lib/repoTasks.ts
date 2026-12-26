@@ -7,6 +7,7 @@ import path from "path";
 import { readGithubReport, claudeNoTools, extractJson, type GithubReport } from "./githubReport";
 import { taskId, repoOfRemote, suggestAssignee, pickPlace, preferCoder, cleanCoder, cleanRoutes, cleanPicker, applyRoutes, routeBots, routeTools, meterUsable, checkPick, modelMenu, MODEL_NAME_RE, type Coder, type Route, type Picker } from "./repoTaskRules";
 import { choiceOf, type WorkPick } from "./pickTrackRules";
+import { applySources, splitStep, type SyncCount } from "./workStepRules";
 import { sessionsSnapshot } from "./sessions";
 import { mergeRemoteSessions } from "./sessionShare";
 import { readConfig } from "./cluster";
@@ -28,7 +29,8 @@ import { freshenFolder } from "./gitFresh";
  *     failing checks, security alerts, issues waiting for a reply
  *   - open issues in their repositories
  * A task's id is stable (repository + source + its words, lib/repoTaskRules.ts), so a re-sync updates
- * instead of duplicating, and one that disappears from its document is flagged, not deleted.
+ * instead of duplicating; a step that was only reworded or renumbered stays the same task, and one that
+ * disappears from its document is flagged, then closed once it has stayed away (lib/workStepRules.ts, rule 231).
  *
  * Who does it: the owner, a Team teammate (lib/team.ts), or a machine + tool in the fleet that has the
  * repository's folder (found from each local folder's git remote, or a matching folder name on the
@@ -53,6 +55,8 @@ export interface RepoTask {
   id: string;
   repo: string;
   title: string;
+  /** the whole step, when `title` had to be cut (its document's own words) */
+  full?: string;
   source: { kind: "doc" | "github" | "issue" | "levelup" | "community" | "incident"; label: string; url?: string; path?: string; section?: string; number?: number };
   /** the source addressed it to the owner */
   owner: boolean;
@@ -70,8 +74,13 @@ export interface RepoTask {
   firstSeen: number;
   lastSeen: number;
   updatedAt: number;
-  /** no longer in its document (it may have been done or removed there) */
+  /** no longer in its document (it may have been done or removed there), and since when */
   goneFromSource?: boolean;
+  goneAt?: number;
+  /** "source": closed because it left its document or GitHub (rule 231), not because anyone said it was done */
+  closedBy?: "source";
+  /** the owner said it is still needed (Keep, or reopened after that): never closed by itself */
+  kept?: boolean;
   /** a hand-off from LevelUp (lib/levelup.ts): never started before the owner approves */
   origin?: { kind: "levelup"; id: number } | { kind: "community"; id: number } | { kind: "incident"; id: string };
   /** client or personal area (LevelUp hand-offs; repository tasks get theirs from data/areas.json) */
@@ -292,16 +301,22 @@ export async function saveWorkSettings(v: Partial<WorkSettings>): Promise<WorkSe
 
 type Incoming = Omit<RepoTask, "status" | "assignee" | "access" | "firstSeen" | "lastSeen" | "updatedAt" | "history">;
 
-function incomingFrom(report: GithubReport): { items: Incoming[]; readDocs: Set<string>; closedIssues: Set<string> } {
+function incomingFrom(report: GithubReport): { items: Incoming[]; docs: Map<string, { steps: number; cut?: boolean }>; repos: Set<string>; settled: Map<string, string> } {
   const items: Incoming[] = [];
-  const readDocs = new Set<string>();
-  const closedIssues = new Set<string>();
+  const docs = new Map<string, { steps: number; cut?: boolean }>();
+  const repos = new Set<string>();
+  const settled = new Map<string, string>(Object.entries(report.settled ?? {}));
   for (const r of report.repos) {
+    // a repository whose documents all failed to read (or gave none) says nothing about the ones it had
+    if (r.docs.some((d) => !d.error)) repos.add(r.id);
     for (const d of r.docs) {
-      if (d.error) continue;
-      readDocs.add(`${r.id}|${d.path}`);
+      if (d.error) {
+        docs.set(`${r.id}|${d.path}`, { steps: 0, cut: true });
+        continue;
+      }
+      docs.set(`${r.id}|${d.path}`, { steps: d.waiting.length, cut: d.cut || d.waiting.length >= 60 });
       for (const w of d.waiting) {
-        items.push({ id: taskId(r.id, d.path, w.text), repo: r.id, title: w.text, source: { kind: "doc", label: `${d.path} · ${w.section}`, url: d.url, path: d.path, section: w.section }, owner: !!w.direct, priority: w.direct ? 2 : 3 });
+        items.push({ id: taskId(r.id, d.path, w.text), repo: r.id, title: w.text, ...(w.full ? { full: w.full } : {}), source: { kind: "doc", label: `${d.path} · ${w.section}`, url: d.url, path: d.path, section: w.section }, owner: !!w.direct, priority: w.direct && splitStep(w.text).tag !== "optional" ? 2 : 3 });
       }
     }
     for (const w of r.waiting) {
@@ -312,61 +327,27 @@ function incomingFrom(report: GithubReport): { items: Incoming[]; readDocs: Set<
       const replyOwed = r.waiting.some((w) => w.kind === "awaiting-reply" && w.url === i.url);
       items.push({ id: taskId(r.id, `issue:${i.number}`, "issue"), repo: r.id, title: `#${i.number} ${i.title}`, source: { kind: "issue", label: `issue #${i.number}${i.labels.length ? ` · ${i.labels.join(", ")}` : ""}${replyOwed ? " · waiting for your reply" : ""}`, url: i.url, number: i.number }, owner: replyOwed, priority: replyOwed ? 2 : 3 });
     }
-    for (const i of r.issues.closed) closedIssues.add(taskId(r.id, `issue:${i.number}`, "issue"));
+    for (const i of r.issues.closed) settled.set(taskId(r.id, `issue:${i.number}`, "issue"), "the issue was closed on GitHub");
   }
-  return { items, readDocs, closedIssues };
+  // the same words twice in one document are one step
+  return { items: [...new Map(items.map((i) => [i.id, i])).values()], docs, repos, settled };
 }
 
-/** Merge the latest report into the task list. Returns counts for the page. */
-export async function syncTasksFromReport(report?: GithubReport | null): Promise<{ added: number; updated: number; gone: number; closed: number }> {
+/**
+ * Merge the latest report into the task list (lib/workStepRules.ts applySources). Returns counts for the page.
+ * `signals: false` = only the documents were read again (lib/githubReport.ts rereadSources), so GitHub's own signals
+ * in the report are from earlier and one missing there says nothing.
+ */
+export async function syncTasksFromReport(report?: GithubReport | null, { signals = true }: { signals?: boolean } = {}): Promise<SyncCount> {
   report ??= await readGithubReport();
   if (!report || report.anonymous) throw new Error("No signed-in GitHub report yet: open GitHub and press Refresh first.");
-  const { items, readDocs, closedIssues } = incomingFrom(report);
+  const { items, docs, repos, settled } = incomingFrom(report);
   const now = Date.now();
-  const seen = new Set(items.map((i) => i.id));
   return mutate(async (tasks) => {
-    let added = 0;
-    let updated = 0;
-    let gone = 0;
-    let closed = 0;
-    const byId = new Map(tasks.map((t) => [t.id, t]));
-    // put away by the owner: archived (restorable) or deleted for good. Neither comes back with a sync
-    const putAway = new Set([...(await readArchive()).map((a) => a.id), ...Object.keys(await readDeleted())]);
-    for (const inc of items) {
-      const t = byId.get(inc.id);
-      if (!t && putAway.has(inc.id)) continue;
-      if (!t) {
-        const fresh: RepoTask = { ...inc, status: "inbox", assignee: { kind: "none" }, access: "answer", firstSeen: now, lastSeen: now, updatedAt: now, history: [{ at: now, what: `found in ${inc.source.label}` }] };
-        tasks.push(fresh);
-        byId.set(fresh.id, fresh);
-        added++;
-        continue;
-      }
-      // the source's words and links may have changed; your status, assignee and notes stay
-      Object.assign(t, { title: inc.title, source: inc.source, owner: inc.owner, priority: Math.min(t.priority, inc.priority) as 1 | 2 | 3, lastSeen: now });
-      if (t.goneFromSource) {
-        t.goneFromSource = false;
-        note(t, "back in its source");
-      }
-      updated++;
-    }
-    for (const t of tasks) {
-      if (seen.has(t.id) || t.status === "done" || t.status === "dismissed") continue;
-      if (t.source.kind === "issue" && closedIssues.has(t.id)) {
-        t.status = "done";
-        note(t, "the issue was closed on GitHub");
-        closed++;
-      } else if (t.source.kind === "doc" && readDocs.has(`${t.repo}|${t.source.path}`) && !t.goneFromSource) {
-        t.goneFromSource = true;
-        note(t, `no longer in ${t.source.path}: done or removed there?`);
-        gone++;
-      } else if (t.source.kind === "github" && !t.goneFromSource) {
-        t.goneFromSource = true;
-        note(t, "GitHub no longer shows it as waiting");
-        gone++;
-      }
-    }
-    return { added, updated, gone, closed };
+    // put away by the owner: archived (restorable) or deleted for good. Neither comes back with a sync; one that only
+    // left its document and was then archived may, because its document asks for it again
+    const putAway = new Set([...(await readArchive()).filter((a) => a.closedBy !== "source").map((a) => a.id), ...Object.keys(await readDeleted())]);
+    return applySources(tasks, items, { now, putAway, docs, repos, signals, settled }, (inc): RepoTask => ({ ...inc, status: "inbox", assignee: { kind: "none" }, access: "answer", firstSeen: now, lastSeen: now, updatedAt: now, history: [{ at: now, what: `found in ${inc.source.label}` }] }));
   });
 }
 
@@ -707,8 +688,16 @@ export function assigneeLabel(a: Assignee): string {
   return a.kind === "me" ? "you" : a.kind === "teammate" ? a.name : a.kind === "machine" ? `${a.hostLabel} · ${a.agentLabel ?? toolName(a.tool)}${a.model ? ` (${a.model})` : ""}` : "nobody";
 }
 
+/** The owner's word on a task: a step reopened after its document dropped it stays open (rule 231). */
+function setStatus(t: RepoTask, status: TaskStatus): void {
+  note(t, `${t.status} → ${status}`);
+  if ((status === "todo" || status === "inbox") && (t.closedBy === "source" || t.goneFromSource)) t.kept = true;
+  t.closedBy = undefined;
+  t.status = status;
+}
+
 /** You change a task: assignee, status, access, notes. */
-export async function updateTask(id: string, patch: { assignee?: Assignee; status?: TaskStatus; access?: "answer" | "edit"; notes?: string }): Promise<RepoTask> {
+export async function updateTask(id: string, patch: { assignee?: Assignee; status?: TaskStatus; access?: "answer" | "edit"; notes?: string; keep?: boolean }): Promise<RepoTask> {
   return mutate((tasks) => {
     const t = tasks.find((x) => x.id === id);
     if (!t) throw new Error("That task isn't in the list any more.");
@@ -719,9 +708,10 @@ export async function updateTask(id: string, patch: { assignee?: Assignee; statu
       if (t.status === "inbox" && patch.assignee.kind !== "none") t.status = "todo";
       note(t, `assigned to ${assigneeLabel(patch.assignee)}`);
     }
-    if (patch.status && patch.status !== t.status) {
-      note(t, `${t.status} → ${patch.status}`);
-      t.status = patch.status;
+    if (patch.status && patch.status !== t.status) setStatus(t, patch.status);
+    if (patch.keep && !t.kept) {
+      t.kept = true;
+      note(t, "you keep it: it stays open though its source no longer lists it");
     }
     if (patch.access) t.access = patch.access;
     if (typeof patch.notes === "string") t.notes = patch.notes.slice(0, 4000);
@@ -737,9 +727,7 @@ export async function updateMany(ids: string[], status: TaskStatus): Promise<{ c
     let changed = 0;
     for (const t of tasks) {
       if (!want.has(t.id) || t.status === status) continue;
-      note(t, `${t.status} → ${status}`);
-      t.status = status;
-      t.updatedAt = Date.now();
+      setStatus(t, status);
       changed++;
     }
     return { changed };
@@ -753,7 +741,7 @@ function taskPrompt(t: RepoTask, stale?: string): string {
   if (t.origin?.kind === "levelup" && t.brief) return [t.brief, stale && t.repo !== "levelup" ? `Note: this folder may not have the latest code (${stale}). Say if that limits your answer.` : ""].filter(Boolean).join("\n\n");
   return [
     `A task from the ${t.repo} repository, tracked in Mission Control's Work page.`,
-    `Task: ${t.title}`,
+    `Task: ${t.full ?? t.title}`,
     `Where it comes from: ${t.source.label}${t.source.url ? ` (${t.source.url})` : ""}.`,
     t.notes ? `The owner's notes: ${t.notes}` : "",
     stale ? `Note: this folder may not have the latest code (${stale}). Say if that limits your answer.` : "",

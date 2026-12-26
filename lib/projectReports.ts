@@ -297,7 +297,7 @@ async function commitsFromGithub(repo: string, account: string | undefined, p: P
   return { list, note: list.length > 60 ? `Files and lines are shown for the first 60.` : undefined };
 }
 
-async function workTasks(): Promise<{ repo: string; title: string; status: string; owner: boolean; assignee?: { kind: string }; updatedAt: number; history?: { at: number; what: string }[] }[]> {
+async function workTasks(): Promise<{ repo: string; title: string; status: string; owner: boolean; assignee?: { kind: string }; updatedAt: number; closedBy?: string; goneFromSource?: boolean; history?: { at: number; what: string }[] }[]> {
   const { isWorkHome, readWorkHome } = await import("./workHome");
   if (!readWorkHome() || isWorkHome()) {
     const { readTasks } = await import("./repoTasks");
@@ -360,6 +360,7 @@ export async function gatherFacts(project: ProjectInfo, period: Period): Promise
     const tasks = await workTasks();
     for (const t of tasks) {
       if (t.repo !== project.repo) continue;
+      if (t.closedBy === "source" || (t.goneFromSource && t.status !== "review")) continue; // left its document: neither done nor waiting (rule 231)
       if (t.status === "done" && (t.history ?? []).some((h) => inP(h.at) && /done|accepted/i.test(h.what))) f.workDone.push(t.title);
       else if ((t.status === "todo" || t.status === "inbox" || t.status === "review") && (t.owner || t.assignee?.kind === "me")) f.waiting.push({ item: t.title, why: t.status === "review" ? "finished by the fleet, waiting for your review in Work" : "assigned to you in Work" });
     }
