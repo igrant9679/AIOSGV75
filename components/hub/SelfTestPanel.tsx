@@ -126,7 +126,7 @@ export default function SelfTestPanel({ full = false }: { full?: boolean }) {
           {v.paused && <span style={{ color: "var(--ac-amber)" }}>The fleet is paused, so the test waits until the pause is lifted.</span>}
           {run?.healing && (
             <span className="text-ink-dim">
-              {`Self-healing ${run.healing.done ? "tried" : "is trying"}: ${run.healing.steps.map((s) => `${s.label} (${s.part === "memory" ? "shared memory" : "reporting"}): ${s.state === "healed" ? "fixed" : s.state === "not-healed" ? "not fixed" : s.state === "tried" ? "OneDrive restarted, looking again" : "about to restart OneDrive"}`).join("; ")}.`}
+              {`Self-healing ${run.healing.done ? "tried" : "is trying"}: ${run.healing.steps.map((s) => `${s.label} (${s.part === "memory" ? "shared memory" : "reporting"}): ${s.state === "healed" ? "fixed" : s.state === "not-healed" ? "not fixed" : s.state === "tried" ? `OneDrive restarted${s.fixLabel ? ` on ${s.fixLabel}` : ""}, looking again` : `about to restart OneDrive${s.fixLabel ? ` on ${s.fixLabel}` : ""}`}`).join("; ")}.`}
             </span>
           )}
           {!v.master && <span style={{ color: "var(--ac-amber)" }}>No machine is the master right now, so nothing runs the test.</span>}
@@ -212,7 +212,7 @@ export default function SelfTestPanel({ full = false }: { full?: boolean }) {
         <Panel title="Self-healing">
           <div className="flex flex-col gap-3 p-4 text-[11px]">
             <p className="text-ink-faint">
-              {v.masterLabel ?? "The master"} fixes two problems by itself: a machine whose OneDrive has fallen behind gets its OneDrive restarted, and a machine left on an older version than the master gets that version. A failed self-test tries the OneDrive fix first and tells you only what is still broken. Nothing newer than what the master runs is ever installed.
+              {v.masterLabel ?? "The master"} fixes two problems by itself: a machine whose OneDrive has fallen behind (its own included) gets its OneDrive restarted, and a machine left on an older version than the master gets that version. A failed self-test tries the OneDrive fix first and tells you only what is still broken. Nothing newer than what the master runs is ever installed.
             </p>
             <span className="text-[12px]" style={{ color: v.heal.summary.level === "warn" ? "var(--ac-rose)" : v.heal.summary.level === "ok" ? "var(--ac-lime)" : "var(--color-ink-dim)" }}>
               {v.heal.summary.text}

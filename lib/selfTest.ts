@@ -284,8 +284,8 @@ async function finish(f: SelfTestFile, run: SelfTestRun): Promise<void> {
   // rule 173: a daily run that failed because OneDrive was late on a machine first tries to fix that, and tells the
   // owner only what is still broken afterwards (healTick below)
   if (note && run.asked === "daily") {
-    const steps = healSteps(run);
-    const { readHealSettings } = await import("./selfHeal");
+    const { masterBehind, readHealSettings } = await import("./selfHeal");
+    const steps = healSteps(run, await masterBehind().catch(() => false));
     const { healAllowed } = await import("./selfHealRules");
     if (steps.length && healAllowed(readHealSettings(), "onedrive")) {
       const healing = { until: Date.now() + HEAL_MS, steps };
@@ -310,7 +310,8 @@ async function finish(f: SelfTestFile, run: SelfTestRun): Promise<void> {
 const heal = (G as { __mcSelfTestHeal?: { last: number } }).__mcSelfTestHeal ?? ((G as { __mcSelfTestHeal?: { last: number } }).__mcSelfTestHeal = { last: 0 });
 
 /**
- * Rule 173: carry a failed daily run's self-healing on. Each waiting step gets its machine's OneDrive restarted; each
+ * Rule 173: carry a failed daily run's self-healing on. Each waiting step gets its machine's OneDrive restarted (or the
+ * master's own, once for all of them, when that is the one that stopped: rule 235); each
  * restarted one is looked at again (the marker note for shared memory, fresh figures for reporting) every two minutes
  * from three minutes after; when all are judged or the time is up, the owner is told what is still failing (with what
  * was tried), or nothing when all of it was fixed.
@@ -322,9 +323,12 @@ async function healTick(f: SelfTestFile): Promise<void> {
   let run = f.last!;
   const { selfTestOneDrive, logHeal } = await import("./selfHeal");
   const { talosGet } = await import("./talos");
+  const restarted = new Map<string, { ok: boolean; detail: string }>();
   for (const s of run.healing!.steps) {
     if (s.state === "waiting") {
-      const r = await selfTestOneDrive(s.host, s.label);
+      const fix = s.fix ?? s.host;
+      const r = restarted.get(fix) ?? (await selfTestOneDrive(fix, s.fixLabel ?? s.label));
+      restarted.set(fix, r);
       run = { ...run, healing: { ...run.healing!, steps: run.healing!.steps.map((x) => (x === s ? { ...x, state: "tried" as const, triedAt: Date.now(), detail: r.ok ? "OneDrive restarted." : r.detail } : x)) } };
       continue;
     }
@@ -348,7 +352,10 @@ async function healTick(f: SelfTestFile): Promise<void> {
     return;
   }
   run = closeHealing(run);
-  for (const s of run.healing!.steps) await logHeal({ host: s.host, label: s.label, problem: "onedrive", action: `Looked again (self-test, ${s.part === "memory" ? "shared memory" : "reporting"})`, outcome: s.state === "healed" ? "healed" : "not-healed", detail: s.state === "healed" ? "It passed after the OneDrive restart." : s.detail || "Still failing." }).catch(() => {});
+  // steps that share one restart (the master's) are one line: it helped only when all of them passed
+  const shared = run.healing!.steps.filter((s) => s.fix);
+  const lines = [...run.healing!.steps.filter((s) => !s.fix), ...(shared.length ? [{ ...(shared.find((s) => s.state !== "healed") ?? shared[0]), host: shared[0].fix!, label: shared[0].fixLabel ?? shared[0].fix! }] : [])];
+  for (const s of lines) await logHeal({ host: s.host, label: s.label, problem: "onedrive", action: `Looked again (self-test, ${s.part === "memory" ? "shared memory" : "reporting"})`, outcome: s.state === "healed" ? "healed" : "not-healed", detail: s.state === "healed" ? "It passed after the OneDrive restart." : s.detail || "Still failing." }).catch(() => {});
   const note = failureNote(run);
   if (note) {
     const said = await tell(note);

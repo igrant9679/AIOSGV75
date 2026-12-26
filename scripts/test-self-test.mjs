@@ -229,6 +229,26 @@ test("self-healing steps: memory/reporting failures that read like OneDrive, nev
   assert.deepEqual(healSteps({ ...failedRun(), healing: { until: T, steps: [] } }), [], "once");
 });
 
+// 21 Dec 2026: Legion7's own OneDrive had stopped, its note reached nobody, and the other five were restarted for it
+test("self-healing: a note that reached nobody is the master's OneDrive, not everyone else's", () => {
+  const late = (h) => ({ host: h, label: h, ok: false, detail: "The note had not arrived after 20 minutes (OneDrive)." });
+  const r = (machines, by = "M") => run({ by, byLabel: "Main", parts: [{ id: "memory", state: "failed", detail: "x", machines }, { id: "reporting", state: "failed", detail: "y", machines: [{ host: "A", label: "A", ok: false, detail: "Its report is 3 hours old." }] }] });
+  const own = { host: "M", label: "Main", ok: true, detail: "Wrote the note." };
+  let steps = healSteps(r([own, late("A"), late("B"), late("C")]));
+  assert.deepEqual(steps.map((s) => [s.host, s.part, s.fix, s.fixLabel]), [["A", "memory", "M", "Main"], ["B", "memory", "M", "Main"], ["C", "memory", "M", "Main"], ["A", "reporting", "M", "Main"]]);
+  steps = healSteps(r([own, late("A"), { host: "B", label: "B", ok: true, detail: "Read it back." }]));
+  assert.ok(steps.every((s) => s.fix === undefined), "one of them got it: the master uploads");
+  assert.ok(healSteps(r([own, late("A")])).every((s) => s.fix === undefined), "one other machine alone: can't tell");
+  assert.ok(healSteps(r([own, late("A")]), true).every((s) => s.fix === "M"), "known to be behind");
+  assert.deepEqual(healSteps(r([own, late("A"), { host: "B", label: "B", ok: false, detail: "It could not be asked: off." }])).map((s) => s.fix), [undefined, undefined], "a machine that is off says nothing");
+  // kept by cleanFile, and the owner hears the right machine
+  const base = r([own, late("A"), late("B")]);
+  let h = { ...base, healing: { until: T, steps: healSteps(base) } };
+  assert.equal(cleanFile({ settings: {}, last: h }).last.healing.steps[0].fixLabel, "Main");
+  h = closeHealing(h);
+  assert.match(failureNote(h).body, /Self-healing restarted OneDrive on Main; it didn't help\./);
+});
+
 test("self-healing: a step that passes on the second look settles its part", () => {
   let r = { ...failedRun(), healing: { until: T + 40 * 60_000, steps: healSteps(failedRun()) } };
   r = applyHeal(r, "B", "reporting", true, "Its report is fresh now.", T + 10 * 60_000);

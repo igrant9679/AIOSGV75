@@ -2876,7 +2876,7 @@ pm: it works in Claude Code's
 173. **Self-healing fixes two things by itself, on the master, and tells the owner only what it couldn't.** The owner
     chose it (LevelUp "Daedalus Tasks" #18, 2026-12-15): "resolve OneDrive sync issues, hung process, updates to local
     instances". lib/selfHeal.ts (`selfHealTick`, scheduler instance, every 2 min, MASTER only, nothing while an update
-    holds work or this machine's own OneDrive has stopped) with the pure rules in lib/selfHealRules.ts
+    holds work; while the master's own OneDrive has stopped it heals only that, rule 235) with the pure rules in lib/selfHealRules.ts
     (scripts/test-self-heal.mjs):
     - ONEDRIVE: a machine that answers on the LAN while its heartbeat stopped arriving through the vault
       (`syncStalled`, rule 56) for 20 minutes gets its OneDrive restarted (`restartOneDrive`, lib/machineUpkeep.ts:
@@ -2891,7 +2891,7 @@ pm: it works in Claude Code's
       by docs, already updating or that can't be updated from the fleet. Judged after 3 hours. This is the owner's
       standing yes for catch-up updates; a NEW release still goes out only by Update all / release.mjs.
     - THE SELF-TEST (rule 167): a failed daily run whose shared-memory or reporting failures read like OneDrive
-      (`healSteps`, never the master's own line, never "could not be asked") is held for 40 minutes (`healing`) instead
+      (`healSteps`, never the master's own line, never "could not be asked"; whose OneDrive is restarted: rule 235) is held for 40 minutes (`healing`) instead
       of telling the owner: each such machine gets a restart, then the part is looked at again (the marker note
       arrived; the report is fresh). If everything passes the run is marked `healed` and nobody is bothered;
       otherwise the owner gets the usual failure note plus "Self-healing restarted OneDrive on X; it didn't help."
@@ -3907,6 +3907,26 @@ pm: it works in Claude Code's
       one worked. Windows only; elsewhere it isn't known and nothing is restarted. Health says it while it waits.
     - Ending the door's process instead is worse than it looks: Hermes notices a dead one only at the next call, which fails.
       Its `reload.mcp` leaves a server alone that still answers, so it doesn't bring new tools either.
+235. **The master restarts its own OneDrive too, and asks another machine whether its files arrive.** Self-healing (rule
+    173) returned at once while the master's own OneDrive was stopped, because a blind master can't judge the OTHERS, and
+    nobody else heals the master: Legion7 stood still from 13:00 on 26 Dec 2026 until somebody looked (also 17 and 20-21
+    Dec). lib/selfHeal.ts + lib/selfHealRules.ts (scripts/test-self-heal.mjs):
+    - BLIND (`selfSyncStalled`: nothing arrives): `selfHealTick` handles this machine alone, by the ordinary rules (20 min,
+      2 h apart, 3 a day, judged after 30 min). The others' checks wait (`onedriveVerdicts`' `only`); no catch-up updates.
+    - UPLOADS ONLY (17 Dec: everything looked current on Legion7 while nothing left it): no machine can see that about
+      itself. `seenBehind` reads /api/cluster of up to three others, the backup first, every 6 min (every pass while
+      something is wrong), and `outsideVerdict` believes one only when a THIRD machine's fresh file proves that its own
+      OneDrive works. With two machines nobody can tell whose fault an old file is, so nothing is done.
+    - THE SELF-TEST restarted the OneDrive of five machines on 21 Dec for a note that Legion7 had never sent. When the
+      note reached none of two or more machines, or the master is known to be behind (`masterBehind`), the steps carry
+      `fix` = the master: one restart, there, and then the others are looked at again.
+    - HEALTH on the master (`ownSync`, `ownSyncView`): a warning that says when it is or was restarted; a failure only once
+      that didn't help, and it stays one until the files move, so no "healthy again" goes out between two tries.
+      `told` on a check = the owner heard it from another duty: `alertTransitions` then sends only the recovery. The 2 AM
+      backup makes OneDrive late for ~12 minutes; that used to be a message and a second one that all was well.
+    - `restartOneDrive` never ends a client by force: one that doesn't close when asked is reported. OneDrive.exe is the
+      part that syncs (it holds the connections and writes the SyncEngine logs); OneDrive.Sync.Service.exe has none and
+      runs on through a restart, which is normal (checked on Raider18, 26.228).
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

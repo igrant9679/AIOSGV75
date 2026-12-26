@@ -14,6 +14,7 @@
  * Hung processes were already handled before this rule: a job's CLI is stopped at its time limit (runCli) and one an
  * earlier server left behind is stopped at the next start (rule 29); nothing more was needed.
  * The owner hears only what healing couldn't fix: once per machine and problem a day.
+ * The master is a machine like the others here (rule 235): when its own OneDrive stops it restarts that one too.
  */
 
 export type HealProblem = "onedrive" | "behind";
@@ -128,12 +129,13 @@ export function cleanHealFile(v: unknown, now: number): HealFile {
 /**
  * Note which machines' OneDrive looks behind now, and which of them are due a restart. A machine stalled for under
  * STALL_MS isn't touched yet (a large upload can hold heartbeats back for a while); one that caught up is forgotten.
+ * The master itself counts too (rule 235): it is only marked `syncStalled` when it was found to be behind.
  */
 export function onedriveDue(nodes: { host: string; online?: boolean; syncStalled?: boolean; self?: boolean }[], track: HealTrack, now: number): { track: HealTrack; due: string[] } {
   const stalledSince: Record<string, number> = {};
   const due: string[] = [];
   for (const n of nodes) {
-    if (!HOST_RE.test(n.host) || n.self || !n.online || !n.syncStalled) continue;
+    if (!HOST_RE.test(n.host) || !n.online || !n.syncStalled) continue;
     const since = track.stalledSince[n.host] ?? now;
     stalledSince[n.host] = since;
     if (now - since >= STALL_MS && mayTry(track, n.host, now)) due.push(n.host);
@@ -152,20 +154,81 @@ export const noteTry = (track: HealTrack, host: string, now: number): HealTrack 
 
 /**
  * SETTLE_MS after a restart: is that machine's OneDrive still behind? Caught up = healed; still behind = not healed;
- * off or not seen = no verdict (dropped). Judged once each.
+ * off or not seen = no verdict (dropped). Judged once each. `only`: judge this machine alone and leave the others' checks
+ * for later (a master whose own OneDrive has stopped can't tell how the others are doing).
  */
-export function onedriveVerdicts(nodes: { host: string; online?: boolean; syncStalled?: boolean }[], track: HealTrack, now: number): { healed: string[]; notHealed: string[]; track: HealTrack } {
+export function onedriveVerdicts(nodes: { host: string; online?: boolean; syncStalled?: boolean }[], track: HealTrack, now: number, only?: string): { healed: string[]; notHealed: string[]; track: HealTrack } {
   const healed: string[] = [];
   const notHealed: string[] = [];
   const checks = { ...track.checks };
   for (const [host, at] of Object.entries(track.checks)) {
-    if (now - at < SETTLE_MS) continue;
+    if (now - at < SETTLE_MS || (only && host !== only)) continue;
     delete checks[host];
     const n = nodes.find((x) => x.host === host);
     if (!n || !n.online) continue;
     (n.syncStalled ? notHealed : healed).push(host);
   }
   return { healed, notHealed, track: { ...track, checks } };
+}
+
+// ─── rule 235: the master's own OneDrive ───
+
+/** a heartbeat file this fresh on another machine proves that machine's own OneDrive works */
+export const OUTSIDE_FRESH_MS = 10 * 60_000;
+
+/**
+ * Are this machine's files reaching the others? Only another machine can tell: with uploads stopped and downloads fine,
+ * everything looks current here (Legion7, the master, for 4.5 hours on 17 Dec 2026). `there` is another machine's cluster
+ * status. Its word counts only when its own OneDrive is proved to work by a third machine's fresh file: with two machines
+ * nobody can say whose fault an old file is. true = behind, false = arriving, null = it can't tell.
+ */
+export function outsideVerdict(there: unknown, me: string, now: number): boolean | null {
+  const o = obj(there);
+  if (o.selfSyncStalled === true || !Array.isArray(o.nodes)) return null;
+  const nodes = o.nodes.map(obj);
+  const mine = nodes.find((n) => n.host === me);
+  if (!mine || mine.online !== true) return null;
+  const fileTs = (n: Record<string, unknown>) => num(n.vaultTs) ?? (n.viaFront ? undefined : num(n.ts));
+  const proof = nodes.some((n) => n.host !== me && n.host !== o.self && n.self !== true && n.syncStalled !== true && fileTs(n) !== undefined && now - fileTs(n)! < OUTSIDE_FRESH_MS);
+  return proof ? mine.syncStalled === true : null;
+}
+
+export interface OwnSync {
+  level: "warn" | "fail";
+  phase: "waiting" | "restarted" | "failed" | "spent" | "off";
+  say: string;
+  fix: string;
+  /** self-healing has told the owner already: Health needn't send the same thing again */
+  told?: boolean;
+}
+
+/** a restart nobody judged (the self-test's own) counts as one that didn't help this long after its look was due */
+const LOOK_LATE_MS = 15 * 60_000;
+
+/**
+ * What Health says on the master while its own OneDrive is behind: a warning while Daedalus is at it (it usually
+ * catches up or is restarted within minutes, and 2 AM is no time for a message), a failure once that didn't help.
+ */
+export function ownSync(s: HealSettings, f: HealFile, host: string, now: number): OwnSync {
+  const at = (t: number) => new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  const look = "Look at the OneDrive icon near the clock on this machine: it may want you to sign in, the disk may be full, or it names a file it can't sync.";
+  if (!healAllowed(s, "onedrive")) return { level: "fail", phase: "off", say: "Restarting it by itself is switched off.", fix: "Start or resume OneDrive on this machine (the cloud icon near the clock; sign in if it asks)." };
+  const since = f.track.stalledSince[host] ?? now;
+  const tries = (f.track.tries[host] ?? []).filter((t) => now - t < DAY);
+  const last = tries.length ? Math.max(...tries) : 0;
+  const spent = tries.length >= MAX_TRIES_DAY;
+  const next = Math.max(since + STALL_MS, last ? last + TRY_GAP_MS : 0, spent ? Math.min(...tries) + DAY : 0);
+  const again = spent ? `It has done that ${tries.length} times in a day and leaves it alone until ${at(next)}.` : `It tries again at ${at(Math.max(next, now))}.`;
+  const judged = f.log.some((e) => e.host === host && e.problem === "onedrive" && e.outcome === "not-healed" && e.at >= since);
+  if (judged || (last >= since && now - last >= SETTLE_MS + LOOK_LATE_MS)) {
+    const told = f.track.told[`onedrive:${host}`];
+    // a further try whose look is still to come: don't say yet that it didn't help
+    const trying = last >= since && now - last < SETTLE_MS;
+    return { level: "fail", phase: "failed", say: trying ? `Restarting it didn't help the first time. Daedalus restarted it again at ${at(last)} and looks again at ${at(last + SETTLE_MS)}.` : `Daedalus restarted it${last ? ` at ${at(last)}` : ""} and that didn't help. ${again}`, fix: look, ...(told && now - told < DAY ? { told: true } : {}) };
+  }
+  if (last && last >= since) return { level: "warn", phase: "restarted", say: `Daedalus restarted it at ${at(last)} and looks again at ${at(last + SETTLE_MS)}.`, fix: "Nothing yet: you are told if that didn't help." };
+  if (spent) return { level: "fail", phase: "spent", say: `It keeps stopping. ${again}`, fix: look };
+  return { level: "warn", phase: "waiting", say: `If it hasn't caught up by ${at(Math.max(next, now))}, Daedalus restarts it.`, fix: "Nothing yet: it often catches up by itself, and you are told if a restart doesn't help." };
 }
 
 /** Tell the owner about this machine and problem? Once a day each. */

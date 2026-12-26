@@ -75,6 +75,9 @@ export interface HealStep {
   state: "waiting" | "tried" | "healed" | "not-healed";
   triedAt?: number;
   detail?: string;
+  /** rule 235: the machine whose OneDrive is restarted for it, when that isn't `host` (the master's own had stopped) */
+  fix?: string;
+  fixLabel?: string;
 }
 
 export interface SelfTestSettings {
@@ -158,7 +161,7 @@ function cleanHealing(v: unknown): SelfTestRun["healing"] | undefined {
       const s = (x ?? {}) as Record<string, unknown>;
       if (!HOST_RE.test(String(s.host ?? "")) || (s.part !== "memory" && s.part !== "reporting")) return null;
       const state = ["waiting", "tried", "healed", "not-healed"].includes(String(s.state)) ? (s.state as HealStep["state"]) : "waiting";
-      return { host: String(s.host), label: txt(s.label || s.host, 80), part: s.part, state, ...(num(s.triedAt) !== undefined ? { triedAt: num(s.triedAt) } : {}), ...(s.detail ? { detail: txt(s.detail, 300) } : {}) };
+      return { host: String(s.host), label: txt(s.label || s.host, 80), part: s.part, state, ...(num(s.triedAt) !== undefined ? { triedAt: num(s.triedAt) } : {}), ...(s.detail ? { detail: txt(s.detail, 300) } : {}), ...(HOST_RE.test(String(s.fix ?? "")) ? { fix: String(s.fix), fixLabel: txt(s.fixLabel || s.fix, 80) } : {}) };
     })
     .filter((x): x is HealStep => !!x)
     .slice(0, 32);
@@ -365,7 +368,7 @@ export function failureNote(run: SelfTestRun): { title: string; body: string } |
     return `${name(p.id)}: ${first ? `${first.label}: ${first.detail}` : p.detail}${p.machines.filter((m) => m.ok === false).length > 1 ? ` (+${p.machines.filter((m) => m.ok === false).length - 1} more)` : ""}`;
   });
   const tried = (run.healing?.steps ?? []).filter((s) => s.state === "not-healed");
-  if (tried.length) lines.push(`Self-healing restarted OneDrive on ${[...new Set(tried.map((s) => s.label))].join(", ")}; it didn't help.`);
+  if (tried.length) lines.push(`Self-healing restarted OneDrive on ${[...new Set(tried.map((s) => s.fixLabel ?? s.label))].join(", ")}; it didn't help.`);
   return { title: `Daedalus self-test: ${bad.length} of ${PARTS.length} failed`, body: lines.join("\n").slice(0, 900) };
 }
 
@@ -445,15 +448,21 @@ const ONEDRIVE_RE = /OneDrive|had not arrived|not fresh|old|stale/i;
 /**
  * The machines self-healing can try to fix in a finished daily run: a shared-memory or reporting failure that reads like
  * a late OneDrive. Nothing for a run the owner asked for (they are looking at it) or one already told.
+ * Whose OneDrive (rule 235): the master writes the note the others read, so when it reached NONE of two or more machines
+ * (or the master is known to be behind) the master's own is restarted, not theirs. On 21 Dec 2026 five machines had
+ * theirs restarted for Legion7's.
  */
-export function healSteps(run: SelfTestRun): HealStep[] {
+export function healSteps(run: SelfTestRun, masterStalled = false): HealStep[] {
   if (run.asked !== "daily" || run.toldAt || run.healing) return [];
   const steps: HealStep[] = [];
+  const read = (run.parts.find((p) => p.id === "memory" && p.state === "failed")?.machines ?? []).filter((m) => m.host !== run.by && !/could not be asked/i.test(m.detail));
+  const mine = masterStalled || (read.length >= 2 && read.every((m) => m.ok === false && ONEDRIVE_RE.test(m.detail)));
+  const fix = mine && HOST_RE.test(run.by) ? { fix: run.by, fixLabel: run.byLabel || run.by } : {};
   for (const p of run.parts) {
     if ((p.id !== "memory" && p.id !== "reporting") || p.state !== "failed") continue;
     for (const m of p.machines) {
       if (m.ok !== false || m.host === run.by || /could not be asked/i.test(m.detail) || !ONEDRIVE_RE.test(m.detail)) continue;
-      steps.push({ host: m.host, label: m.label, part: p.id, state: "waiting" });
+      steps.push({ host: m.host, label: m.label, part: p.id, state: "waiting", ...fix });
     }
   }
   return steps;

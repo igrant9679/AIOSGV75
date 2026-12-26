@@ -63,6 +63,8 @@ export interface HealthCheck {
   account?: string;
   /** rule 200: the sign-in error its tasks got ("failing" only) */
   signInError?: string;
+  /** rule 235: another duty has told the owner about this failure, so Health sends only that it is healthy again */
+  told?: boolean;
 }
 
 export interface HealthReport {
@@ -473,6 +475,15 @@ async function checkVaultSync(): Promise<HealthCheck | null> {
     return { ...base, level: "warn", detail: `OneDrive for ${od.name} had stopped on this machine; Daedalus started it again at ${new Date(od.restartedAt).toLocaleTimeString()}. Shared files catch up over the next minutes.`, fix: "Nothing, unless it stops again." };
   }
   if (!c || !c.config.enabled || c.nodes.length < 2) return null;
+  // rule 235: on the master, say what Daedalus is doing about its own OneDrive; it fails only once that didn't help
+  if (c.masterIsSelf) {
+    const own = (await import("./selfHeal")).ownSyncView(!!c.selfSyncStalled);
+    if (own) {
+      const since = own.since ? ` (noticed at ${new Date(own.since).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })})` : "";
+      const what = c.selfSyncStalled ? `OneDrive on this machine isn't syncing${since}: your other machines answer over the network, but their shared files here are old.` : `OneDrive on this machine isn't uploading${since}: your other machines get nothing new from it.`;
+      return { ...base, level: own.level, detail: `${what} ${own.say}`, fix: own.fix, ...(own.told ? { told: true } : {}) };
+    }
+  }
   if (c.selfSyncStalled) {
     return { ...base, level: "fail", detail: "OneDrive on this machine isn't syncing: your other machines answer over the network, but their shared files here are old.", fix: "Start or resume OneDrive on this machine (the cloud icon near the clock; sign in if it asks)." };
   }
@@ -1275,7 +1286,8 @@ async function alertTransitions(report: HealthReport): Promise<void> {
   if (f.settings.telegram) {
     for (const c of report.checks) {
       const was = notified[c.id];
-      if (c.level === "fail" && was !== "fail") {
+      if (c.level === "fail" && was !== "fail" && c.told) notified[c.id] = "fail";
+      else if (c.level === "fail" && was !== "fail") {
         toSend.push(`⚠️ ${c.label}: ${c.detail}${c.fix ? `\nFix: ${c.fix}` : ""}`);
         notified[c.id] = "fail";
       } else if (c.level !== "fail" && was === "fail" && c.level !== "skip") {
@@ -1290,9 +1302,9 @@ async function alertTransitions(report: HealthReport): Promise<void> {
   }
   await writeHealthFile((h) => {
     h.report = report;
-    if (sent) {
+    if (sent || (h.settings.telegram && !toSend.length)) {
       h.notified = notified;
-      h.lastAlertAt = Date.now();
+      if (sent) h.lastAlertAt = Date.now();
     } else if (!h.settings.telegram) {
       h.notified = {}; // alerts off: next time they're turned on, current failures get reported once
     }

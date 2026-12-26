@@ -18,11 +18,14 @@ import {
   noteTry,
   onedriveDue,
   onedriveVerdicts,
+  outsideVerdict,
+  ownSync,
   shouldTell,
   type HealEntry,
   type HealFile,
   type HealProblem,
   type HealSettings,
+  type OwnSync,
   type VersionRow,
 } from "./selfHealRules";
 
@@ -31,7 +34,7 @@ import {
  * to fix and fixes them: a machine whose OneDrive is far behind gets its OneDrive restarted (on that machine, by that
  * machine: POST /peer/self-heal names the problem only), and a machine left on an older build than the master gets the
  * ordinary "update when back" wait (rule 88). The daily self-test (rule 167) uses the same OneDrive remedy before it tells
- * the owner anything. Settings: vault Cluster/self-heal-settings.json (the page writes it); what was done: vault
+ * the owner anything. The master's own OneDrive is healed the same way (rule 235). Settings: vault Cluster/self-heal-settings.json (the page writes it); what was done: vault
  * Cluster/self-heal.json (only the master writes it). Pure rules: lib/selfHealRules.ts.
  */
 const cluster = () => path.join(vaultInfo().base, "Cluster");
@@ -122,6 +125,59 @@ export async function restartOneDriveOn(host: string, label: string): Promise<{ 
 
 const shortC = (c?: string) => (c ?? "").slice(0, 7);
 
+// ─── rule 235: the master's own OneDrive ───
+
+const O = globalThis as { __mcHealOutside?: { at: number; behind: boolean | null; good: number } };
+const outside = (O.__mcHealOutside ??= { at: 0, behind: null, good: 0 });
+/** how often another machine is asked while nothing looks wrong */
+const OUTSIDE_EVERY_MS = 6 * 60_000;
+/** an answer is used this long when nobody can be asked again */
+const OUTSIDE_KEEP_MS = 15 * 60_000;
+
+/**
+ * Do the other machines get this machine's files? Asked of up to three of them, the backup first, until one can tell
+ * (`outsideVerdict`). Read only: their ordinary cluster status, over the LAN or the web front.
+ */
+async function seenBehind(nodes: { host: string; online?: boolean; syncStalled?: boolean; role?: string }[], me: string, watching: boolean): Promise<boolean> {
+  const now = Date.now();
+  if (watching || now - outside.at >= OUTSIDE_EVERY_MS) {
+    outside.at = now;
+    const { talosGet } = await import("./talos");
+    const ask = nodes
+      .filter((n) => n.host !== me && n.online && !n.syncStalled)
+      .sort((a, b) => Number(b.role === "backup") - Number(a.role === "backup"))
+      .slice(0, 3);
+    for (const n of ask) {
+      const v = await talosGet("/api/cluster", n.host, 60_000).then((r) => outsideVerdict(r, me, Date.now())).catch(() => null);
+      if (v === null) continue;
+      outside.behind = v;
+      outside.good = Date.now();
+      break;
+    }
+  }
+  return outside.behind === true && Date.now() - outside.good < OUTSIDE_KEEP_MS;
+}
+
+/** Is this machine, the master, known to be behind right now? For the self-test: whose OneDrive to restart. */
+export async function masterBehind(): Promise<boolean> {
+  const st = await (await import("./cluster")).clusterStatus().catch(() => null);
+  return !!st?.selfSyncStalled || readHeal().track.stalledSince[os.hostname()] !== undefined;
+}
+
+/**
+ * What Health says about this machine's own OneDrive when it is the master and behind: what Daedalus is doing about it.
+ * `here` = it looks stopped from this machine (nothing arrives); otherwise only self-healing's record says so (nothing
+ * leaves: the others told it). Null when neither.
+ */
+export function ownSyncView(here: boolean): (OwnSync & { since?: number }) | null {
+  const settings = readHealSettings();
+  const f = readHeal();
+  const me = os.hostname();
+  const since = f.track.stalledSince[me];
+  if (!here && (since === undefined || !healAllowed(settings, "onedrive"))) return null;
+  return { ...ownSync(settings, f, me, Date.now()), ...(since !== undefined ? { since } : {}) };
+}
+
 /** The master's scheduler instance, every two minutes. */
 export async function selfHealTick(): Promise<void> {
   if (mem.busy || Date.now() - mem.last < 2 * 60_000) return;
@@ -135,25 +191,29 @@ export async function selfHealTick(): Promise<void> {
     const settings = readHealSettings();
     if (!settings.on) return;
     const st = await c.clusterStatus();
-    // a master whose own OneDrive stopped can't tell who is behind (rule 56): it does nothing
-    if ((st as { selfSyncStalled?: boolean }).selfSyncStalled) return;
     const now = Date.now();
-    const nodes = st.nodes.map((n) => ({ host: n.host, label: String((n as { label?: string }).label || n.host), online: n.online, syncStalled: (n as { syncStalled?: boolean }).syncStalled, self: n.host === os.hostname() }));
-    const labelOf = (h: string) => nodes.find((n) => n.host === h)?.label ?? h;
+    const me = os.hostname();
     let f = readHeal();
+    // A master whose own OneDrive stopped can't tell who else is behind (rule 56): it looks after its own only. Before
+    // rule 235 it did nothing at all then, and nobody else restarts the master's: Legion7 stood still for hours.
+    const blind = !!st.selfSyncStalled;
+    const mine = blind || (healAllowed(settings, "onedrive") && (await seenBehind(st.nodes, me, f.track.stalledSince[me] !== undefined || f.track.checks[me] !== undefined)));
+    const all = st.nodes.map((n) => ({ host: n.host, label: String((n as { label?: string }).label || n.host), online: n.online, syncStalled: n.host === me ? mine : n.syncStalled, self: n.host === me }));
+    const labelOf = (h: string) => all.find((n) => n.host === h)?.label ?? h;
+    const nodes = blind ? all.filter((n) => n.self) : all;
     const log = (e: Omit<HealEntry, "id" | "at">) => {
       f = addEntry(f, { ...e, at: Date.now() }, crypto.randomBytes(3).toString("hex"));
     };
 
     // OneDrive: judge earlier restarts, then restart where it is due
     if (healAllowed(settings, "onedrive")) {
-      const v = onedriveVerdicts(nodes, f.track, now);
+      const v = onedriveVerdicts(nodes, f.track, now, blind ? me : undefined);
       f = { ...f, track: v.track };
       for (const h of v.healed) log({ host: h, label: labelOf(h), problem: "onedrive", action: "Checked after the restart", outcome: "healed", detail: "Its OneDrive caught up." });
       for (const h of v.notHealed) {
         log({ host: h, label: labelOf(h), problem: "onedrive", action: "Checked after the restart", outcome: "not-healed", detail: "Its OneDrive is still behind 30 minutes after the restart." });
         if (shouldTell(f.track, "onedrive", h, now)) {
-          await tellOwner(`Daedalus: ${labelOf(h)}'s OneDrive is stuck`, `Self-healing restarted OneDrive on ${labelOf(h)} and it is still behind 30 minutes later, so the vault isn't reaching that machine. Look at the OneDrive icon there (sign-in, a full disk, or a file it can't sync).`);
+          await tellOwner(`Daedalus: ${labelOf(h)}'s OneDrive is stuck`, `Self-healing restarted OneDrive on ${labelOf(h)} and it is still behind 30 minutes later, so ${h === me ? "what it writes isn't reaching your other machines" : "the vault isn't reaching that machine"}. Look at the OneDrive icon there (sign-in, a full disk, or a file it can't sync).`);
           f = { ...f, track: noteTold(f.track, "onedrive", h, now) };
         }
       }
@@ -162,12 +222,13 @@ export async function selfHealTick(): Promise<void> {
       for (const h of d.due) {
         const r = await restartOneDriveOn(h, labelOf(h));
         f = { ...f, track: noteTry(f.track, h, now) };
-        log({ host: h, label: labelOf(h), problem: "onedrive", action: "Restarted OneDrive", outcome: r.ok ? "tried" : "refused", detail: r.ok ? "Its heartbeat had stopped arriving through the vault for 20 minutes while it answered on the network." : r.detail });
+        const why = h !== me ? "Its heartbeat had stopped arriving through the vault for 20 minutes while it answered on the network." : blind ? "It is the main machine, and the other machines' files had stopped arriving here for 20 minutes while they answered." : "It is the main machine, and the other machines had got nothing new from it for 20 minutes.";
+        log({ host: h, label: labelOf(h), problem: "onedrive", action: "Restarted OneDrive", outcome: r.ok ? "tried" : "refused", detail: r.ok ? why : r.detail });
       }
     } else f = { ...f, track: { ...f.track, stalledSince: {}, checks: {} } };
 
-    // catch-up updates: only up to what the master itself has served for two hours
-    if (healAllowed(settings, "behind")) {
+    // catch-up updates: only up to what the master itself has served for two hours (a blind master's list may be old)
+    if (!blind && healAllowed(settings, "behind")) {
       const rows = await versionRows().catch(() => null);
       if (rows) {
         const v = behindVerdicts(rows.rows, f.track, now);

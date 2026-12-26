@@ -207,7 +207,8 @@ export async function oneDriveTick(): Promise<void> {
  * Rule 173: restart this machine's OneDrive, because self-healing (or the owner) found its sync far behind while it runs.
  * Microsoft's own remedy: `OneDrive.exe /shutdown`, wait for it to close, start it again in the background; the vault's
  * account is started by name too (rule 56: it may be a client of its own). Changes no files and no settings. Refused within
- * 30 minutes of the last restart, so two requests can't take turns closing it.
+ * 30 minutes of the last restart, so two requests can't take turns closing it. A client that doesn't close when asked is
+ * never ended by force: that is said instead (rule 235), because starting it again then changes nothing.
  */
 export async function restartOneDrive(): Promise<{ ok: boolean; detail: string }> {
   if (process.platform !== "win32") return { ok: false, detail: "Only Windows machines run OneDrive." };
@@ -229,8 +230,9 @@ export async function restartOneDrive(): Promise<{ ok: boolean; detail: string }
     });
   });
   // it closes in the background after /shutdown returns: wait until no OneDrive.exe is left (60 s at most)
+  let left: number | null = null;
   for (let i = 0; i < 20; i++) {
-    const left = (await psJson("@(Get-Process OneDrive -ErrorAction SilentlyContinue).Count | ConvertTo-Json")) as number | null;
+    left = (await psJson("@(Get-Process OneDrive -ErrorAction SilentlyContinue).Count | ConvertTo-Json")) as number | null;
     if (!left) break;
     await new Promise((r) => setTimeout(r, 3000));
   }
@@ -239,6 +241,10 @@ export async function restartOneDrive(): Promise<{ ok: boolean; detail: string }
   if (acct && /^[\w-]{1,40}$/.test(acct)) {
     await new Promise((r) => setTimeout(r, 8000));
     spawn(exe, [`/client=${acct}`, "/background"], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+  }
+  if (left) {
+    console.warn("[mission-control] self-healing: OneDrive didn't close when asked, so it wasn't restarted");
+    return { ok: false, detail: "OneDrive didn't close within a minute when asked, so it wasn't restarted. Restart the PC, or end OneDrive in Task Manager and start it again." };
   }
   fs.writeFileSync(OD_FILE, JSON.stringify({ ...prev, healedAt: Date.now(), heals: (prev.heals ?? 0) + 1 }));
   console.log("[mission-control] self-healing: restarted OneDrive on this machine");

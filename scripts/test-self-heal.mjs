@@ -26,11 +26,10 @@ t("settings: defaults on, switches respected", () => {
   assert.equal(R.healAllowed({ ...s, on: false }, "behind"), false);
 });
 
-t("onedrive: due only after 20 minutes stalled, never self or offline", () => {
+t("onedrive: due only after 20 minutes stalled, never offline", () => {
   const nodes = [
     { host: "A", online: true, syncStalled: true },
     { host: "B", online: false, syncStalled: true },
-    { host: "C", online: true, syncStalled: true, self: true },
     { host: "D", online: true, syncStalled: false },
   ];
   let r = R.onedriveDue(nodes, empty(), now);
@@ -74,6 +73,92 @@ t("onedrive verdicts: judged 30 min after the restart, once", () => {
   assert.deepEqual(v.track.checks, {}, "C is off: dropped without a verdict");
   const again = R.onedriveVerdicts(nodes, v.track, now + 40 * MIN);
   assert.deepEqual([again.healed, again.notHealed], [[], []]);
+});
+
+// ─── rule 235: the master's own OneDrive ───
+
+t("the master's own OneDrive is due like any other machine's", () => {
+  const me = (stalled) => [{ host: "M", online: true, syncStalled: stalled, self: true }];
+  let r = R.onedriveDue(me(true), empty(), now);
+  assert.deepEqual(r.due, []);
+  r = R.onedriveDue(me(true), r.track, now + 20 * MIN);
+  assert.deepEqual(r.due, ["M"]);
+  r = R.onedriveDue(me(false), r.track, now + 22 * MIN);
+  assert.deepEqual([r.due, r.track.stalledSince], [[], {}]);
+});
+
+t("a blind master judges only itself; the others' checks wait", () => {
+  const tr = R.noteTry(R.noteTry(empty(), "M", now), "A", now);
+  const v = R.onedriveVerdicts([{ host: "M", online: true, syncStalled: true }], tr, now + 31 * MIN, "M");
+  assert.deepEqual([v.healed, v.notHealed], [[], ["M"]]);
+  assert.deepEqual(v.track.checks, { A: now }, "A is judged when the master can see again");
+});
+
+// what Raider18's cluster status said at 16:48 on 26 Dec 2026, with Legion7 (master) stuck since 13:00
+const seen = (mine, over = {}) => ({
+  self: "W",
+  selfSyncStalled: false,
+  nodes: [
+    { host: "W", self: true, online: true, ts: now, vaultTs: now },
+    { host: "A", online: true, ts: now, vaultTs: now - MIN, viaFront: true },
+    { host: "M", online: true, ts: now, vaultTs: mine ? now - 228 * MIN : now - MIN, viaFront: true, ...(mine ? { syncStalled: true } : {}) },
+  ],
+  ...over,
+});
+t("another machine tells the master that nothing arrives from it", () => {
+  assert.equal(R.outsideVerdict(seen(true), "M", now), true);
+  assert.equal(R.outsideVerdict(seen(false), "M", now), false);
+});
+t("its word counts only when its own OneDrive is proved to work", () => {
+  assert.equal(R.outsideVerdict(seen(true, { selfSyncStalled: true }), "M", now), null);
+  const two = seen(true);
+  two.nodes = two.nodes.filter((n) => n.host !== "A");
+  assert.equal(R.outsideVerdict(two, "M", now), null, "two machines: nobody can say whose fault it is");
+  const old = seen(true);
+  old.nodes[1].vaultTs = now - H;
+  assert.equal(R.outsideVerdict(old, "M", now), null, "the third machine's file is old too");
+  const front = seen(true);
+  delete front.nodes[1].vaultTs;
+  assert.equal(R.outsideVerdict(front, "M", now), null, "heard on the front proves nothing about files");
+  for (const bad of [null, {}, { nodes: "x" }, { nodes: [null, 3] }, seen(true, { nodes: [] })]) assert.equal(R.outsideVerdict(bad, "M", now), null);
+  const off = seen(true);
+  off.nodes[2].online = false;
+  assert.equal(R.outsideVerdict(off, "M", now), null);
+});
+
+t("Health on the master: a warning while Daedalus is at it, a failure only when that didn't help", () => {
+  const on = R.cleanHealSettings({});
+  const f = (track, log = []) => ({ log, track: { ...empty(), ...track } });
+  const not = (at) => ({ id: "heal-x-1", at, host: "M", label: "M", problem: "onedrive", action: "Checked after the restart", outcome: "not-healed", detail: "" });
+  let s = R.ownSync(on, f({ stalledSince: { M: now - 5 * MIN } }), "M", now);
+  assert.deepEqual([s.level, s.phase], ["warn", "waiting"]);
+  assert.match(s.say, /^If it hasn't caught up by \d+:\d\d [AP]M, Daedalus restarts it\.$/);
+  s = R.ownSync(on, f({}), "M", now);
+  assert.equal(s.phase, "waiting", "seen by Health before the first look");
+  s = R.ownSync(on, f({ stalledSince: { M: now - 25 * MIN }, tries: { M: [now - 5 * MIN] } }), "M", now);
+  assert.deepEqual([s.level, s.phase], ["warn", "restarted"]);
+  // judged: it didn't help; still a failure when the next try is made, so no "healthy again" goes out in between
+  s = R.ownSync(on, f({ stalledSince: { M: now - H }, tries: { M: [now - 40 * MIN] }, told: { "onedrive:M": now - 9 * MIN } }, [not(now - 9 * MIN)]), "M", now);
+  assert.deepEqual([s.level, s.phase, s.told], ["fail", "failed", true]);
+  assert.match(s.say, /didn't help\. It tries again at/);
+  s = R.ownSync(on, f({ stalledSince: { M: now - 3 * H }, tries: { M: [now - 160 * MIN, now - 5 * MIN] } }, [not(now - 130 * MIN)]), "M", now);
+  assert.deepEqual([s.level, s.told], ["fail", undefined]);
+  assert.match(s.say, /didn't help the first time\. Daedalus restarted it again at/);
+  // an old failure from before this stop doesn't count
+  s = R.ownSync(on, f({ stalledSince: { M: now - 5 * MIN } }, [not(now - 5 * H)]), "M", now);
+  assert.equal(s.phase, "waiting");
+  // the self-test restarted it and nobody judged that
+  s = R.ownSync(on, f({ stalledSince: { M: now - 2 * H }, tries: { M: [now - 50 * MIN] } }), "M", now);
+  assert.equal(s.phase, "failed");
+  // stopped again soon after a restart that worked: the next one waits its two hours, and says so
+  s = R.ownSync(on, f({ stalledSince: { M: now - 25 * MIN }, tries: { M: [now - H] } }), "M", now);
+  assert.equal(s.phase, "waiting");
+  // three times in a day
+  s = R.ownSync(on, f({ stalledSince: { M: now - 25 * MIN }, tries: { M: [now - 9 * H, now - 6 * H, now - 3 * H] } }), "M", now);
+  assert.deepEqual([s.level, s.phase], ["fail", "spent"]);
+  assert.match(s.say, /3 times in a day/);
+  s = R.ownSync({ ...on, onedrive: false }, f({ stalledSince: { M: now - H } }), "M", now);
+  assert.deepEqual([s.level, s.phase], ["fail", "off"]);
 });
 
 t("tell the owner once a day per machine and problem", () => {

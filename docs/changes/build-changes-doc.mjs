@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 26 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "26 December 2026",
-  version: "5.46",
+  version: "5.47",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Legion7 restarts its own OneDrive (26 Dec)",
+    intro: "Legion7's OneDrive stopped at 1:00 PM on 26 Dec and stayed stopped. Daedalus restarts a stuck OneDrive on every other machine by itself, but that job is run by the main machine, and it left itself out. You asked for that gap to be closed. Built on 26 Dec (rule 235). Not released yet.",
+    items: [
+      { name: "The main machine looks after itself too", date: "26 Dec", what: "When Legion7's shared files have not moved for 20 minutes, it restarts its own OneDrive, like it does for the others: at most every 2 hours and 3 times a day, and it looks again half an hour later. CommunityForce's main machine does the same." },
+      { name: "It asks another machine", date: "26 Dec", what: "On 17 Dec Legion7 still received everything, but nothing it wrote left it, so it looked fine to itself for 4.5 hours. It now asks another machine every few minutes whether its files arrive." },
+      { name: "The daily self-test restarts the right one", date: "26 Dec", what: "On 21 Dec the self-test restarted OneDrive on five machines because a note hadn't reached them. The note had never left Legion7. When it reaches nobody, Legion7's OneDrive is the one that is restarted." },
+      { name: "Fewer messages", date: "26 Dec", what: "Health first says when OneDrive is going to be restarted, as a warning. You are told only when the restart didn't help. The nightly backup makes OneDrive a few minutes late around 2 AM; that used to send two messages." },
+    ],
+  },
   {
     title: "Hermes picks up new tools by itself (26 Dec)",
     intro: "After an update Hermes kept offering the old Daedalus tools until somebody pressed Restart Hermes. You asked for that restart to happen by itself. Most of the time no restart is needed at all now. Released on 26 Dec at your word (5284300, rule 234); both networks install it by themselves.",
@@ -1085,6 +1095,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "26 Dec 2026", change: "5.47: the main machine restarts its own OneDrive when it is stuck, and asks another machine whether its files arrive (rule 235). Not released yet." },
   { date: "26 Dec 2026", change: "5.46: Hermes picks up an update's new tools by itself, and a restart it does need waits until nobody is using it (rule 234). Released 5284300." },
   { date: "26 Dec 2026", change: "5.45: a long answer is no longer cut off: every item is seen, the whole of it can be searched, and a conversation keeps its newest part (rule 233). Released 522aad0." },
   { date: "26 Dec 2026", change: "5.44: project reports are written only about real projects, two copies of a repository count as one, and a long session shows on every day it was open (rule 232). 5.43 released as 4b5e311." },
