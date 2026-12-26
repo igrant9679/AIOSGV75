@@ -175,6 +175,20 @@ function aboveOf(pars: string[]): string {
   return last !== undefined && ITEM.test(last) && /:\s*$/.test(up) ? (sentences(flat(up)).pop() ?? "") : "";
 }
 
+// ─── a session that waits for its own work, not for the owner (rule 214) ───
+
+const WORK = "machines?|builds?|releases?|rollouts?|updates?|tests?|checks?|runs?|jobs?|tasks?|renders?|rendering|exports?|uploads?|downloads?|deploys?|deployments?|agents?|subagents?|workers?|watchers?|monitors?|commands?|scripts?|suite|pipeline|CI";
+const OWN_WORK = new RegExp(`\\b(?:once|when|after|as soon as)\\s+(?:[\\w-]+\\s+){0,4}?(?:${WORK})\\s+(?:(?:has|have|is|are|all|both|each)\\s+){0,2}(?:reports?|reported|finish(?:es|ed)?|completes?|completed|ends?|ended|pass(?:es|ed)?|done|through)\\b`, "i");
+// what only a person does, so the wait may be the owner's after all
+const BY_HAND = /\b(?:you|your|approv\w*|confirm\w*|accept\w*|allow\w*|grant\w*|sign\w*|answer\w*|review\w*|press\w*|click\w*)\b/i;
+const DO_IT = /^(?:(?:so|then|now|first|next|just|also)[,:]?\s+)*(?:press|run|open|click|tap|go to|sign|log|paste|send|upload|install|restart|reboot|choose|pick|select|enter|type|plug|allow|approve|connect|start|turn|switch|scan|download)\b/i;
+/**
+ * "I'll carry on when the machines report they're updated" waits for a job the session started, and it goes on by
+ * itself (2026-12-26: it stood in the Inbox as "your step needed"). Only when the sentence names such work and how it
+ * ends, and nothing in it is a person's to do: "once it's done", "once the update is approved" stay an ask.
+ */
+const onItsOwnWork = (s: string) => OWN_WORK.test(s) && !BY_HAND.test(s);
+
 /**
  * What the reply asks of the owner, judged from its last paragraph (and the one before when the last is short), or
  * null when it doesn't ask anything that blocks the work.
@@ -223,7 +237,8 @@ export function asksOwner(reply: string | null | undefined): OwnerAsk | null {
   if (approve) return { reason: "approve", text: clip(approve) };
   const action = sents.find((s) => ACTION.test(s) && !OFFER.test(s));
   if (action) return { reason: "action", text: clip(action) };
-  const waits = sents.find((s) => /\b(waiting (?:for|on) you|i(?:'ll| will) (?:wait|continue|carry on|resume) (?:once|when|after|as soon as)|over to you)\b/i.test(s));
+  const told = sents.some((s) => DO_IT.test(s)); // "Press Update all. I'll carry on when the update is done."
+  const waits = sents.find((s) => /\b(waiting (?:for|on) you|i(?:'ll| will) (?:wait|continue|carry on|resume) (?:once|when|after|as soon as)|over to you)\b/i.test(s) && (told || !onItsOwnWork(s)));
   if (waits) return { reason: "action", text: clip(waits) };
   return null;
 }

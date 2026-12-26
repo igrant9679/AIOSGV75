@@ -35,6 +35,9 @@ assert.equal(by({ alerts: { ...empty.alerts, app: true } }).phone.state, "todo",
 // begun but not finished is "now"
 assert.equal(by({ streams: { total: 2, on: 0 } }).updates.when, "now");
 assert.match(by({ streams: { total: 2, on: 0 } }).updates.how, /^The 2 you made are off/);
+assert.equal(by({ streams: { total: 9, on: 4 } }).updates.state, "done");
+assert.match(by({ streams: { total: 9, on: 4 } }).updates.how, /^4 of the 9 you made are on\./, "never says they are off when some are on");
+assert.equal(by({ streams: { total: 2, on: 2 } }).updates.how, "Every one you made is on.");
 assert.equal(by({ streams: { total: 0, on: 0 } }).updates.when, "later");
 assert.deepEqual(todo({ mail: [{ label: "Work", signedIn: false, trial: true }, { label: "Home", signedIn: true, trial: true }] }), ["mail-sign-in", "mail-trial"]);
 assert.match(by({ mail: [{ label: "Work", signedIn: true, trial: true }, { label: "Home", signedIn: true, trial: true }] })["mail-trial"].title, /Work and Home/);

@@ -59,6 +59,7 @@ const SECTIONS = [
       { name: "A notification list you can believe", date: "26 Dec", what: "\"51 of 85 didn't get through\" was one machine without Wi-Fi, whose alerts were passed on. An alert that reached you another way no longer counts as failed, and real failures name the machine (rule 225)." },
       { name: "Client pulse keeps to its own clients", date: "26 Dec", what: "CommunityForce's Friday message said \"Drafted for 0 clients (1 failed)\". Each network now drafts only its own clients, and a draft that fails says what to do (rule 226)." },
       { name: "Leftover OneDrive copies cleared", date: "26 Dec", what: "When two machines write one file at the same time OneDrive keeps both. 68 of the 99 files in the machines' shared folder were such leftovers. The main machine now removes them hourly: only copies of files the machines rewrite themselves, never settings, people or anything you chose or wrote (rule 227)." },
+      { name: "Two corrections from the check afterwards", date: "26 Dec", what: "Found when checking the release on your machines, and **waiting for the next release**: a session that is only waiting for its own work (\"I'll carry on when the machines report they're updated\") no longer stands in the Inbox as your step; and the setup list no longer says your updates are all off when some are on." },
     ],
   },
   {

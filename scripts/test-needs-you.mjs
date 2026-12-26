@@ -96,6 +96,29 @@ t("a real ask that mentions a session is still a wait", () => {
   assert.equal(above.reason, "sign-in");
   assert.match(above.text, /sign-in page is open/);
 });
+t("a session that waits for its own work goes on by itself: not a wait (2026-12-26)", () => {
+  for (const s of [
+    "The new release is going onto the machines now. I'll carry on when the machines report they're updated.",
+    "I counted the files first, so I can compare. I'll continue once the build has finished.",
+    "I'll resume after the test suite passes.",
+    "Two agents are still reading the logs. I will continue as soon as both agents are done.",
+    "I'll wait until then, and I'll carry on when the last render job completes.",
+  ])
+    assert.equal(asksOwner(s), null, s);
+  // the owner may be the one who does it: still an ask
+  for (const s of [
+    "I'll carry on when it's done.",
+    "Press Update all on Fleet. I'll carry on when the update is done.",
+    "I'll continue once the update is approved.",
+    "I'll continue once you've run the tests and the tests are done.",
+    "I'll carry on when the machine is back on.",
+    "I'll continue once the file is there.",
+    "Open PowerShell on the laptop and start the script. I'll continue when the script has finished.",
+    "I'll carry on when the checks are done and the plan is confirmed.",
+  ])
+    assert.ok(asksOwner(s), s);
+  assert.equal(asksOwner("Please restart the router. I'll carry on when the machines report they're updated.")?.reason, "action", "asked first, then waiting: still an ask");
+});
 t("a CLI whose login expired needs a sign-in", () => {
   assert.equal(r("Failed to authenticate: OAuth session expired and could not be refreshed"), "sign-in");
 });

@@ -3648,6 +3648,11 @@ pm: it works in Claude Code's
     with nothing asked directly ("please", "tell me", "so that I can") and no plain web sign-in; everything else still
     counts. Checked on the 3,803 turn endings of this PC's own sessions: four differ, all reports, one of them now the real
     ask above it. Before changing this rule again, compare old and new on real endings, not only on the test's.
+    A session that waits for its OWN work isn't waiting for the owner either ("I'll carry on when the machines report
+    they're updated", 2026-12-26, stood in the Inbox as "your step needed"): `onItsOwnWork` wants the work named (machines,
+    build, tests, job…) and how it ends, with nothing in the sentence a person does and no plain instruction beside it
+    ("Press Update all. I'll carry on when the update is done." stays an ask). 3,827 real endings: three differ, all of
+    them a session's own background work.
 215. **A machine that is cut off doesn't judge the others, and "told" means somebody was told.** On 25 Dec 2026 Idris-2's
     Wi-Fi driver let go of the network about twice an hour, 25 minutes at a time. From its own stale copy of the vault
     everyone looked gone, so from 2:46 AM to noon it made 100 sends (all failed: it had no connection) saying Legion7 and

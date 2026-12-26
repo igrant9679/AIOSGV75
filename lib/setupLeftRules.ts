@@ -78,7 +78,7 @@ export function setupItems(f: SetupFacts, skips: string[] = [], now = Date.now()
     id: "updates", when: st && st.total > 0 ? "now" : "later", done: Boolean(st && st.on > 0),
     title: st && st.total > 0 ? "Switch your Teams and site updates on" : "Teams and site updates",
     why: "What's new and how-to posts for your groups and members, drafted from the work that was really done. Each one waits for your Yes.",
-    how: st && st.total > 0 ? `${st.total === 1 ? "The one you made is" : `The ${st.total} you made are`} off. Open one, check where it posts, then switch it on.` : "Say which chat or forum gets which app's updates, and on which days.",
+    how: st && st.on > 0 ? (st.on >= st.total ? "Every one you made is on." : `${st.on} of the ${st.total} you made ${st.on === 1 ? "is" : "are"} on. Switch the others on when you want them on a schedule; until then you can draft one by hand.`) : st && st.total > 0 ? `${st.total === 1 ? "The one you made is" : `The ${st.total} you made are`} off. Open one, check where it posts, then switch it on.` : "Say which chat or forum gets which app's updates, and on which days.",
     href: "/teams-updates", link: "Open the updates",
   });
 
