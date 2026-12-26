@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Whose fault a Wi-Fi drop is, and alerts that come through your own network (25 Dec)",
-    intro: "Tonight it took questions to three PCs to find out that they all lost their Wi-Fi in the same minutes. Daedalus now works that out by itself. Released on 25 Dec at your word.",
+    intro: "Tonight it took questions to three PCs to find out that they all lost their Wi-Fi in the same minutes. Daedalus now works that out by itself. Released on 25 Dec at your word (32a8a82).",
     items: [
       { name: "The PC or the router", date: "25 Dec", what: "Every machine now reports when its Wi-Fi was gone. When several on your network lost it in the same minutes, **Health** and **Fleet** say when, on which machines, and that it points to the router and not the PCs." },
       { name: "One alert when it keeps happening", date: "25 Dec", what: "If it happens twice or more within a day, you get one message with the times and what to do. A single time only shows in Health and Fleet." },
@@ -921,7 +921,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "Wi-Fi drops shared by several machines, and CommunityForce's Inbox: Update every network", status: "to do", why: "Built on 25 Dec at your request (rules 220 and 221) and released at your word. Both networks need it before their machines report their drop times.", how: "Press Fleet → Versions → **Update every network** on the web front." },
+  { item: "Wi-Fi drops shared by several machines, and CommunityForce's Inbox: Update every network", status: "to do", why: "Built on 25 Dec at your request (rules 220 and 221) and released at your word (32a8a82). Both networks need it before their machines report their drop times.", how: "Press Fleet → Versions → **Update every network** on the web front." },
   { item: "The Wi-Fi dropped on several PCs at once on 25 Dec", status: "to do", why: "SabineDELL7740 and Raider18 lost it around 11:15, SabineDELL7740 and Idris-2 around 12:21. The same minutes on several PCs points to the router or the Wi-Fi itself.", how: "Restart the router once. After the next release, Fleet and Health show whether it still happens." },
   { item: "The switch to install releases by itself, and clearer alerts: Update every network", status: "done", why: "Built on 25 Dec at your request (rules 218 and 219) and released at your word (86c00b3). Both networks were updated by 22:11 on 25 Dec; WIN-04 and WIN-AI4 are off and update when back on.", how: "Press Fleet → Versions → **Update every network** on the web front. After that, set **Installs releases by itself** to on for each network you want." },
   { item: "Where your alerts should go: Daedalus on your iPhone, or the Hermes app", status: "decision", why: "Hermes has no Yes or Allow buttons and its chat list fills up with alerts. Alerts sent by Daedalus itself open the Inbox, where the buttons are.", how: "You have put Daedalus on the home screen, but no iPhone is on its list yet and alerts still go to the Hermes app. On the iPhone: Daedalus from the home screen → Inbox → Notifications on this device → Switch on (if it says On: Switch off, then on), **Send a test**, then **Alerts go to → Phone**. Or leave it as it is." },
