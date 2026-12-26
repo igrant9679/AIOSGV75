@@ -175,6 +175,9 @@ export interface CommitFact {
 }
 export interface SessionFact {
   date: number;
+  /** it was open before the period and used after it: "5 Sep to 26 Dec". Its note covers all of that time, so it
+   * explains the period's commits but is no proof of work in the period (rule 232) */
+  openAcross?: string;
   machine: string;
   title: string;
   summary?: string;
@@ -204,8 +207,20 @@ export interface Facts {
   page?: string;
 }
 
+/**
+ * How a session belongs to a period: `date` to show, and `openAcross` when it only spans it (started before, last used
+ * after). Null when it doesn't touch the period. A long session used to vanish from every day between its first and
+ * its last: a day with 58 commits said "0 sessions".
+ */
+export function sessionInPeriod(startedAt: number, updatedAt: number, p: Pick<Period, "from" | "to">): { date: number; openAcross?: string } | null {
+  if (!(startedAt < p.to && updatedAt >= p.from)) return null;
+  if (updatedAt < p.to) return { date: updatedAt };
+  if (startedAt >= p.from) return { date: startedAt };
+  return { date: p.to - 1, openAcross: `${shortDate(startedAt)} to ${shortDate(updatedAt)}` };
+}
+
 /** True when the period had any work in it: a report of nothing is not written. */
-export const hasActivity = (f: Facts) => f.commits.length + f.sessions.length + f.merged.length + f.releases.length + f.issuesClosed.length + f.workDone.length > 0;
+export const hasActivity = (f: Facts) => f.commits.length + f.sessions.filter((s) => !s.openAcross).length + f.merged.length + f.releases.length + f.issuesClosed.length + f.workDone.length > 0;
 
 const clip = (s: string | undefined, n: number) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 
@@ -221,7 +236,7 @@ export function reportPrompt(f: Facts, owner = "the owner"): string {
     pullRequestsMerged: f.merged.map((m) => ({ title: clip(m.title, 160), date: shortDate(m.at) })),
     releases: f.releases.map((r) => ({ name: clip(r.name, 120), date: shortDate(r.at) })),
     issuesClosed: f.issuesClosed.slice(0, 40).map((t) => clip(t, 160)),
-    sessions: f.sessions.slice(0, 40).map((s) => ({ date: shortDate(s.date), machine: s.machine, title: clip(s.title, 140), summary: clip(s.summary, 700), done: (s.done ?? []).slice(0, 8).map((x) => clip(x, 200)), open: (s.open ?? []).slice(0, 6).map((x) => clip(x, 200)), outcome: s.outcome, commits: (s.commits ?? []).slice(0, 8) })),
+    sessions: f.sessions.slice(0, 40).map((s) => ({ date: shortDate(s.date), ...(s.openAcross ? { openAcross: s.openAcross } : {}), machine: s.machine, title: clip(s.title, 140), summary: clip(s.summary, 700), done: (s.done ?? []).slice(0, 8).map((x) => clip(x, 200)), open: (s.open ?? []).slice(0, 6).map((x) => clip(x, 200)), outcome: s.outcome, commits: (s.commits ?? []).slice(0, 8) })),
     workTasksFinished: f.workDone.slice(0, 30).map((t) => clip(t, 160)),
     waitingSignals: f.waiting.slice(0, 30).map((w) => ({ item: clip(w.item, 200), why: clip(w.why, 200) })),
     statusDocuments: (f.docExcerpts ?? []).slice(0, 4).map((d) => ({ path: d.path, start: String(d.text).slice(0, 3000) })),
@@ -235,6 +250,7 @@ export function reportPrompt(f: Facts, owner = "the owner"): string {
     "- Short sentences in plain words. Say what each change does for the people who use the app, then the detail. No code, no function names, no marketing words.",
     "- Group the work into a few changes (a release, a phase, a fix, a feature), newest last, each with the date it went live or was done. A change may cover several commits; name their short ids.",
     "- For each change: what changed (bullets), what the owner will notice (bullets, only real effects), and what was not changed (bullets, only where it matters: data kept, settings untouched).",
+    "- A session with openAcross ran for longer than this period and its notes cover all of that time: use them only to explain what the commits show, never as work done in this period.",
     "- commitCount is the exact number of commits in the period: use that number when you say how many.",
     "- Only what the data supports. If something is unknown (for example whether a commit is live), say so plainly. Never invent figures, dates, names or test counts.",
     "- Waiting on you: only things that need the owner (a decision, a sign-in, a setting, a confirmation) found in the data, each with what to do and why it matters. Empty if none.",
@@ -330,7 +346,7 @@ export function reportBlocks(f: Facts, w: Written, o: { preparedAt: number; prod
   }
   if (f.sessions.length) {
     appendix("the sessions that did the work");
-    b.push({ t: "table", head: ["Date", "Machine", "Session", "Outcome"], rows: [...f.sessions].sort((a, b2) => a.date - b2.date).map((s) => [shortDate(s.date), s.machine, s.title.slice(0, 140), s.outcome ?? ""]), widths: [1, 1.6, 5.4, 1.2] });
+    b.push({ t: "table", head: ["Date", "Machine", "Session", "Outcome"], rows: [...f.sessions].sort((a, b2) => a.date - b2.date).map((s) => [shortDate(s.date), s.machine, `${s.title.slice(0, 140)}${s.openAcross ? ` (open ${s.openAcross})` : ""}`, s.outcome ?? ""]), widths: [1, 1.6, 5.4, 1.2] });
   }
   const kept = [...f.docs.map((d) => `${d} in the repository.`), ...(f.page ? [`Agentic OS/Project Pages: the living page for ${f.project}.`] : []), ...(f.sessions.length ? ["Agentic OS/Session Notes: a note of each session above, by machine and month."] : [])];
   if (kept.length) {

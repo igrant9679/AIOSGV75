@@ -1,5 +1,6 @@
 import { modelFor } from "./aiModels";
-import { spawnSync } from "child_process";
+import { repoOfFolder } from "./folderRepo";
+import { isTestProject, looksLikeCommand, notAProjectName } from "./folderRules";
 import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
@@ -29,6 +30,7 @@ import {
   reportMarkdown,
   reportSubject,
   reportPrompt,
+  sessionInPeriod,
   type CommitFact,
   type Facts,
   type Period,
@@ -139,7 +141,8 @@ const ENTRY_ID = /^[a-z0-9-]{6,80}$/;
  * names; rule 44) and cleaned here.
  */
 export async function allRecentReports(limit = 40): Promise<(ReportEntry & { host?: string; hostLabel?: string })[]> {
-  const mine = recentReports(limit);
+  // reports made before rule 232 about a piece of a command aren't shown again (their files stay where they are)
+  const mine = recentReports(limit).filter((e) => !looksLikeCommand(e.project));
   const other = await reporterElsewhere().catch(() => null);
   if (!other) return mine;
   const { peerFetch } = await import("./peer");
@@ -147,7 +150,7 @@ export async function allRecentReports(limit = 40): Promise<(ReportEntry & { hos
   const { clusterStatus } = await import("./cluster");
   const label = ((await clusterStatus().catch(() => null))?.nodes.find((n) => n.host === other) as { label?: string } | undefined)?.label || other;
   const theirs = (Array.isArray(r?.recent) ? (r!.recent as ReportEntry[]) : [])
-    .filter((e) => e && typeof e.id === "string" && ENTRY_ID.test(e.id) && typeof e.at === "number" && typeof e.project === "string")
+    .filter((e) => e && typeof e.id === "string" && ENTRY_ID.test(e.id) && typeof e.at === "number" && typeof e.project === "string" && !looksLikeCommand(e.project))
     .map((e) => ({ ...e, project: e.project.slice(0, 120), label: String(e.label ?? "").slice(0, 80), host: other, hostLabel: label }));
   const seen = new Set(mine.map((e) => e.id));
   return [...mine, ...theirs.filter((e) => !seen.has(e.id))].sort((a, b) => b.at - a.at).slice(0, limit);
@@ -178,6 +181,8 @@ export interface ProjectInfo {
   client?: string;
   lastActive?: number;
   sessions90: number;
+  /** why the schedule leaves it out by itself (it can still be asked for): a test folder, the nightly notes backup */
+  leftOut?: string;
 }
 
 async function noteRows() {
@@ -187,8 +192,9 @@ async function noteRows() {
 }
 const base = (folder?: string) => (folder ? path.basename(folder.replace(/[\\/]+$/, "")) : "");
 
-/** Not a project: a tool's own hidden folder (claude-mem's observer sessions), or the vault itself. */
-function notAProject(folder?: string): boolean {
+/** Not a project: a name that isn't one (rule 232), a tool's own hidden folder (claude-mem's observer sessions), or the vault itself. */
+function notAProject(folder?: string, name?: string): boolean {
+  if (name !== undefined && notAProjectName(name)) return true;
   if (!folder) return false;
   if (/[\\/]\.[^\\/]+[\\/]/.test(folder + "/")) return true;
   const v = path.resolve(vaultInfo().root).toLowerCase();
@@ -196,36 +202,30 @@ function notAProject(folder?: string): boolean {
   return f === v || f.startsWith(v + path.sep) || /[\\/]ai mission control[\\/]/i.test(folder);
 }
 
-/**
- * A folder's GitHub repository, read from its own git remote where the folder is on this machine; then every
- * machine's folder of the same name counts as that repository ("mission-control" is igrant9679/AIOSGV75).
- */
-function folderRepos(folders: string[]): Map<string, string> {
-  const out = new Map<string, string>();
-  let asked = 0;
-  for (const folder of folders) {
-    const k = projectKey(base(folder));
-    if (!k || out.has(k) || asked >= 80 || !fs.existsSync(path.join(folder, ".git"))) continue;
-    asked++;
-    const r = spawnSync("git", ["-C", folder, "remote", "get-url", "origin"], { encoding: "utf8", windowsHide: true, timeout: 5_000 });
-    const m = String(r.stdout ?? "").trim().match(/github\.com[:/]([\w.-]+)\/([\w.-]+?)(?:\.git)?$/i);
-    if (m) out.set(k, `${m[1]}/${m[2]}`);
-  }
-  return out;
-}
-
+type RepoRow = { r: { project: string; folder?: string; repo?: string } };
 let aliasCache: { at: number; map: Map<string, string> } | null = null;
-async function repoAliases(rows: { r: { folder?: string } }[]): Promise<Map<string, string>> {
+/**
+ * Folder name -> repository. Each machine writes the repository of a session's folder in its record, so a folder that
+ * is only on another machine is known too; then every machine's folder of the same name counts as that repository
+ * ("mission-control" is igrant9679/AIOSGV75).
+ */
+function repoAliases(rows: RepoRow[]): Map<string, string> {
   if (aliasCache && Date.now() - aliasCache.at < 30 * 60_000) return aliasCache.map;
-  const folders = [...new Set(rows.map((x) => x.r.folder).filter((f): f is string => !!f && !notAProject(f)))];
-  aliasCache = { at: Date.now(), map: folderRepos(folders) };
-  return aliasCache.map;
+  const map = new Map<string, string>();
+  for (const { r } of rows) {
+    const k = projectKey(base(r.folder));
+    if (!k || map.has(k) || notAProject(r.folder, r.project)) continue;
+    const repo = r.repo ?? repoOfFolder(r.folder);
+    if (repo) map.set(k, repo);
+  }
+  aliasCache = { at: Date.now(), map };
+  return map;
 }
 
-/** The keys a session row answers to: its project, its folder's name, and that folder's repository. */
-function rowKeys(r: { project: string; folder?: string }, aliases?: Map<string, string>): string[] {
+/** The keys a session row answers to: its repository, its project and its folder's name. */
+function rowKeys(r: { project: string; folder?: string; repo?: string }, aliases?: Map<string, string>): string[] {
   const k = [projectKey(r.project), projectKey(base(r.folder))].filter(Boolean);
-  const repo = aliases?.get(projectKey(base(r.folder)));
+  const repo = r.repo ?? aliases?.get(projectKey(base(r.folder)));
   if (repo) k.unshift(projectKey(repo.split("/")[1]));
   return k;
 }
@@ -242,19 +242,32 @@ export async function listProjects(now = Date.now()): Promise<ProjectInfo[]> {
     by.set(key, { key, name: r.name, repo: r.id, lastActive: r.pushedAt ? Date.parse(r.pushedAt) : undefined, sessions90: 0 });
   }
   const rows = await noteRows().catch(() => []);
-  const aliases = await repoAliases(rows);
+  const aliases = repoAliases(rows);
+  const names = new Map<string, Map<string, number>>(); // what the owner's sessions call each repository
   for (const { r } of rows) {
-    if (r.updatedAt < now - 90 * DAY || r.userTurns < 1 || notAProject(r.folder)) continue;
-    const name = r.project?.trim();
-    if (!name || /^(unsorted|scratch|temp|tmp|home|desktop|downloads)$/i.test(name) || /^\d+$/.test(name)) continue;
+    if (r.updatedAt < now - 90 * DAY || r.userTurns < 1 || notAProject(r.folder, r.project)) continue;
+    const name = r.project.trim();
     const key = rowKeys(r, aliases).find((k) => by.has(k)) ?? projectKey(name);
     if (!key) continue;
     const p = by.get(key) ?? { key, name, sessions90: 0 };
-    // a repository's sessions name it as the owner knows it ("Mission Control" for AIOSGV75)
-    if (p.repo && p.name === p.repo.split("/")[1] && projectKey(name) !== key && !p.alias) p.alias = name;
+    if (p.repo) {
+      const m = names.get(key) ?? new Map<string, number>();
+      m.set(name, (m.get(name) ?? 0) + 1);
+      names.set(key, m);
+    }
     p.sessions90++;
     p.lastActive = Math.max(p.lastActive ?? 0, r.updatedAt);
     by.set(key, p);
+  }
+  // a repository's sessions name it as the owner knows it ("Mission Control" for AIOSGV75): the name most of them use
+  for (const [key, m] of names) {
+    const top = [...m.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    if (projectKey(top) !== key) by.get(key)!.alias = top;
+  }
+  const backup = await import("./vaultBackup").then((v) => v.readBackupConfig()?.repo.toLowerCase()).catch(() => undefined);
+  for (const p of by.values()) {
+    if (backup && p.repo?.toLowerCase() === backup) p.leftOut = "the nightly copy of the notes";
+    else if (isTestProject(p.name)) p.leftOut = "a test folder";
   }
   const { readAreas } = await import("./levelup");
   const { areaOfRepo } = await import("./levelupRules");
@@ -346,13 +359,13 @@ export async function gatherFacts(project: ProjectInfo, period: Period): Promise
     }
   }
   const rows = await noteRows().catch(() => []);
-  const aliases = await repoAliases(rows);
+  const aliases = repoAliases(rows);
   for (const { machine, r: row } of rows) {
-    if (notAProject(row.folder) || !rowKeys(row, aliases).includes(project.key)) continue;
-    if (!inP(row.updatedAt) && !inP(row.startedAt)) continue;
-    if (row.userTurns < 1) continue;
+    if (row.userTurns < 1 || notAProject(row.folder, row.project) || !rowKeys(row, aliases).includes(project.key)) continue;
+    const when = sessionInPeriod(row.startedAt, row.updatedAt, period);
+    if (!when) continue;
     const n = row.note;
-    const s: SessionFact = { date: row.updatedAt, machine, title: row.title || row.firstPrompt || "(untitled)", summary: n?.summary, done: n?.done, open: n?.open, outcome: n?.outcome, commits: n?.commits, files: n?.files?.slice(0, 12) };
+    const s: SessionFact = { ...when, machine, title: row.title || row.firstPrompt || "(untitled)", summary: n?.summary, done: n?.done, open: n?.open, outcome: n?.outcome, commits: n?.commits, files: n?.files?.slice(0, 12) };
     f.sessions.push(s);
   }
   f.sessions.sort((a, b) => a.date - b.date);
@@ -486,7 +499,7 @@ const writeDigest = (d: DigestState) => fsp.writeFile(DIGEST_FILE, JSON.stringif
 /** The day's one email: every finished report not emailed yet (last 3 days), a summary of each, the Word files attached. */
 export async function sendDigest(now = Date.now()): Promise<{ ok: boolean; count: number; error?: string }> {
   const s = readSettings();
-  const list = emailDue(readLog(), now + 60 * 60_000).sort((a, b) => a.at - b.at);
+  const list = emailDue(readLog(), now + 60 * 60_000).filter((e) => !looksLikeCommand(e.project)).sort((a, b) => a.at - b.at);
   if (!list.length) return { ok: true, count: 0 };
   const items: DigestItem[] = [];
   const files: { name: string; type: string; data: Buffer }[] = [];
@@ -522,7 +535,7 @@ export async function sendDigest(now = Date.now()): Promise<{ ok: boolean; count
 async function digestTick(now: number, allWritten: boolean): Promise<void> {
   const s = readSettings();
   if (!s.email.on || s.email.mode !== "digest") return;
-  const waiting = emailDue(readLog(), now + 60 * 60_000).length;
+  const waiting = emailDue(readLog(), now + 60 * 60_000).filter((e) => !looksLikeCommand(e.project)).length;
   if (digestNow({ now, hour: s.hour, allWritten, waiting, state: readDigest() })) await sendDigest(now);
 }
 
@@ -574,7 +587,7 @@ export async function projectReportsTick(now = Date.now()): Promise<void> {
   const log = readLog();
   const todayStart = new Date(now).setHours(0, 0, 0, 0);
   if (log.filter((x) => x.by === "schedule" && x.at >= todayStart && x.state !== "empty").length >= s.perDay) return void (await allWritten());
-  const projects = (await listProjects(now)).filter((p) => !s.skip.includes(p.key));
+  const projects = (await listProjects(now)).filter((p) => !p.leftOut && !s.skip.includes(p.key));
   for (const period of due) {
     for (const p of projects) {
       if ((p.lastActive ?? 0) < period.from) continue; // nothing since the period began

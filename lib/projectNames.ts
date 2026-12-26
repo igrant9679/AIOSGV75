@@ -2,6 +2,9 @@ import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
+import { baseName as base, cleanFolder, normPath as norm, parentOf as parent, pathsIn, plainContainer, prettyProject } from "./folderRules";
+
+export { pathsIn, prettyProject };
 
 /**
  * Descriptive names for sessions and projects.
@@ -31,41 +34,8 @@ export const JOBS_PROJECT = "Mission Control jobs";
 
 // ─── folder classification ───
 
-/** Folders that hold projects but are never a project themselves. */
-const CONTAINER_NAMES = new Set([
-  "users", "home", "documents", "desktop", "downloads", "pictures", "videos", "music",
-  "source", "repos", "code", "projects", "dev", "github", "git", "workspace", "workspaces",
-  "sites", "work", "onedrive", "dropbox", "google drive", "icloud drive",
-  "outputs", "output", "exports", "screenshots",
-]);
-
-/** Sub-folders that are part of a project, not the project. */
-const GENERIC_SUB = new Set([
-  "src", "lib", "app", "components", "docs", "doc", "scripts", "data", "assets", "public",
-  "test", "tests", "__tests__", "out", "dist", "build", "styles", "pages", "utils", "config",
-  "bin", ".vscode", "images", "img", "static", "server", "client", "api", "hooks", "notes",
-]);
-
 /** Files that mark a folder as a project root. */
 const MARKERS = [".git", "package.json", "pyproject.toml", "CLAUDE.md", "AGENTS.md", "Cargo.toml", "go.mod", "requirements.txt", ".obsidian"];
-
-function norm(p: string): string {
-  // Git-Bash style /c/Users/x → C:\Users\x
-  const msys = p.match(/^[\\/]([a-zA-Z])([\\/].*)?$/);
-  const s = msys ? `${msys[1].toUpperCase()}:${msys[2] ?? ""}` : p;
-  return s.replace(/\//g, "\\").replace(/\\+$/, "");
-}
-
-function base(p: string): string {
-  const parts = norm(p).split("\\");
-  return parts[parts.length - 1] ?? "";
-}
-
-function parent(p: string): string | null {
-  const n = norm(p);
-  const i = n.lastIndexOf("\\");
-  return i > 0 ? n.slice(0, i) : null;
-}
 
 /** Paths that say nothing about which project you were in. */
 function isIgnored(p: string): boolean {
@@ -78,18 +48,13 @@ export function isScratchDir(p: string): boolean {
   return /scratch-workspaces/i.test(p) || /\\Documents\\Codex\\\d{4}-\d{2}-\d{2}(\\|$)/i.test(norm(p)) || /\\\.codex\\visualizations/i.test(norm(p));
 }
 
-function isContainer(p: string): boolean {
-  const n = norm(p);
-  if (/^[A-Z]:$/i.test(n) || n === "") return true; // drive root
-  if (/^[A-Z]:\\(Users|home)(\\[^\\]+)?$/i.test(n) || /^\/(Users|home)(\/[^/]+)?$/.test(p)) return true; // home folders
-  const b = base(n).toLowerCase();
-  return CONTAINER_NAMES.has(b) || /^onedrive\b/.test(b) || / - documents$/.test(b) || isCatchAllFolder(n);
-}
+const isContainer = (p: string): boolean => plainContainer(p) || isCatchAllFolder(norm(p));
 
 const catchAllMemo = new Map<string, boolean>();
 /**
  * A folder on this disk with no project marker and lots of sub-folders is a
- * place projects live ("AI Projects and Training"), not a project itself.
+ * place projects live ("AI Projects and Training"), not a project itself. A folder INSIDE a project never is one,
+ * however many it holds: Daedalus's own data folder passed 15 and its files became projects (rule 232).
  */
 function isCatchAllFolder(dir: string): boolean {
   const k = dir.toLowerCase();
@@ -99,7 +64,7 @@ function isCatchAllFolder(dir: string): boolean {
   try {
     if (!hasMarker(dir)) {
       const subdirs = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith(".")).length;
-      result = subdirs >= 15;
+      result = subdirs >= 15 && !insideProject(dir);
     }
   } catch {
     /* not on this machine */
@@ -107,6 +72,12 @@ function isCatchAllFolder(dir: string): boolean {
   if (catchAllMemo.size > 5000) catchAllMemo.clear();
   catchAllMemo.set(k, result);
   return result;
+}
+
+/** Is a folder above this one (below the places projects live) a project? */
+function insideProject(dir: string): boolean {
+  for (let d = parent(dir); d && !plainContainer(d); d = parent(d)) if (hasMarker(d)) return true;
+  return false;
 }
 
 const markerMemo = new Map<string, boolean>();
@@ -183,7 +154,7 @@ export function inferWorkDir(dirs: [string, number][] | undefined): string | und
   const votes = new Map<string, [string, number]>();
   let total = 0;
   for (const [d, n] of dirs ?? []) {
-    const root = projectRootOf(d, true);
+    const root = projectRootOf(cleanFolder(d), true); // the parse cache holds folders read before rule 232
     if (!root) continue;
     total += n;
     const k = root.toLowerCase();
@@ -192,30 +163,6 @@ export function inferWorkDir(dirs: [string, number][] | undefined): string | und
   if (!total) return undefined;
   const [root, n] = [...votes.values()].sort((a, b) => b[1] - a[1])[0];
   return n / total >= 0.25 ? root : undefined;
-}
-
-/** Absolute Windows / POSIX paths mentioned in a command or tool input. */
-export function pathsIn(text: string): string[] {
-  const out: string[] = [];
-  const t = text.replace(/\\\\/g, "\\");
-  // Upper-case drive letter, no second colon: skips regex text like \d\d:\d\d.
-  for (const m of t.matchAll(/\b[A-Z]:\\[^"'`<>|*?:\r\n]+/g)) {
-    const v = m[0].replace(/[\s.,;)\]}]+$/, "");
-    if (/[A-Za-z]{2}/.test(v.slice(3)) && !/\\[dswbDSWB][\\+*?{]/.test(v)) out.push(v);
-  }
-  for (const m of t.matchAll(/(?:^|[\s"'=])(\/(?:Users|home)\/[^\s"'`<>|*?]+)/g)) out.push(m[1]);
-  return out;
-}
-
-/** "mission-control" → "Mission Control"; names with spaces or capitals stay as typed. */
-export function prettyProject(dir: string): string {
-  const b = base(dir);
-  if (/[A-Z ]/.test(b)) return b;
-  return b
-    .split(/[-_.]+/)
-    .filter(Boolean)
-    .map((w) => (w.length <= 3 && /^(ai|ui|os|api|sdk|cli|llm|mcp|seo|crm|daf|idm)$/.test(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1)))
-    .join(" ");
 }
 
 /** The project a session's start folder names, if that folder is a real project. */

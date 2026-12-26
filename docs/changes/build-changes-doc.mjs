@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 26 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "26 December 2026",
-  version: "5.43",
+  version: "5.44",
 };
 
 const SUMMARY = [
@@ -48,8 +48,18 @@ const SUMMARY = [
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
   {
+    title: "Reports only about real projects (26 Dec)",
+    intro: "Three of this morning's seven project reports were about \"projects\" that were really pieces of commands, such as **update.log -Pattern**. Each took a Claude call, a Word file and a place in your email. Built and tested, **waiting for the next release** (rule 232).",
+    items: [
+      { name: "A project is a real folder", date: "26 Dec", what: "Daedalus works out a session's project from the folders it used, and read too far: the rest of the command became part of the name. It now stops where the folder's name ends, and mends the names already recorded. Of 5,289 sessions on record, the 11 broken ones changed and nothing else. The Projects page, project pages, reports and Project outputs all use the same names." },
+      { name: "No reports about test folders or the nightly backup", date: "26 Dec", what: "The schedule leaves them out by itself and says so under Reports → Project reports → Schedule. You can still ask for one." },
+      { name: "Two copies of a project count as one", date: "26 Dec", what: "Each machine now notes which GitHub repository a folder belongs to, so a second copy under another name goes into the same report." },
+      { name: "Long sessions no longer disappear", date: "26 Dec", what: "A session counted only on the day it started or was last used, so a day with 58 commits said \"0 sessions\". It now shows on every day it was open, with its dates. A long session alone never causes a report." },
+    ],
+  },
+  {
     title: "A Work list you can trust (26 Dec)",
-    intro: "Work said 70 things were yours. Many weren't: finished steps stayed open, a renumbered list came in a second time, and ideas marked optional counted like things that must be done. On a copy of your real list the count went from 70 to 38, with 12 more under **when you like**. Built and tested, **waiting for the next release** (rule 231).",
+    intro: "Work said 70 things were yours. Many weren't: finished steps stayed open, a renumbered list came in a second time, and ideas marked optional counted like things that must be done. On a copy of your real list the count went from 70 to 38, with 12 more under **when you like**. Released on 26 Dec at your word (4b5e311, rule 231).",
     items: [
       { name: "It clears itself", date: "26 Dec", what: "A step that leaves its document stops counting at once, and closes by itself if it stays away for 12 hours. It opens again if it is listed again. **Keep** holds it open. A merged pull request or closed issue closes its task. Nothing being worked on, or that you gave to a machine, closes by itself." },
       { name: "A step keeps its place when a list is renumbered", date: "26 Dec", what: "The same step under a new number or in new words stays the same task, with your notes and its age. One you dismissed no longer comes back." },
@@ -1056,6 +1066,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "26 Dec 2026", change: "5.44: project reports are written only about real projects, two copies of a repository count as one, and a long session shows on every day it was open (rule 232). 5.43 released as 4b5e311." },
   { date: "26 Dec 2026", change: "5.43: Work clears finished and renumbered steps by itself, counts only what is really yours, and reads its sources every three hours (rule 231). Waiting on you: outdated rows closed, and the set-up steps now live in Settings → Left to set up." },
   { date: "26 Dec 2026", change: "5.42: Left to set up (Settings), What's new (Fleet → Versions), the Inbox and Health open at once, a Test button per device, a shorter Finished list, an honest notification list, client pulse per network, leftover OneDrive copies cleared (rules 223 to 230). Released 80a7945." },
   { date: "25 Dec 2026", change: "5.41: a Hermes Bot's weekly Google sign-in is renewed with a button, in your own browser, and Daedalus says until when it is good (rule 222)." },

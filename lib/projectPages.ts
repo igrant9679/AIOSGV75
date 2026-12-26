@@ -42,11 +42,12 @@ const writeState = (s: State) => {
 };
 const today = () => new Date().toISOString().slice(0, 10);
 
-/** Every machine's noted sessions, a copy counted once. */
+/** Every machine's noted sessions, a copy counted once; none whose project isn't one (rule 232). */
 async function allRows(): Promise<PRow[]> {
   const { readAllIndexes } = await import("./sessionIndex");
+  const { isTestProject, notAProjectName } = await import("./folderRules");
   const { dedupeRows } = await import("./sessionReportRules");
-  return dedupeRows((await readAllIndexes()).flatMap((m) => Object.values(m.rows).map((r) => ({ machine: m.label, r }))));
+  return dedupeRows((await readAllIndexes()).flatMap((m) => Object.values(m.rows).filter((r) => !notAProjectName(r.project) && !isTestProject(r.project)).map((r) => ({ machine: m.label, r }))));
 }
 
 async function readPage(project: string): Promise<string | null> {

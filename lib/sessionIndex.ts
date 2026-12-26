@@ -33,6 +33,8 @@ import type { SessionSummary } from "./sessions";
 import { claudeTranscript } from "./sessionTools";
 import { isSelfTestJob } from "./selfTestRules";
 import { ownerWords } from "./frontDoorRules";
+import { tidyRow } from "./folderRules";
+import { repoOfFolder } from "./folderRepo";
 
 /**
  * The fleet's session record and session notes (rule 66; pure parts in lib/sessionIndexRules.ts).
@@ -130,7 +132,8 @@ export async function readIndex(host: string, withBackup = true): Promise<Machin
   for (const f of files) {
     const m = await readMonth(path.join(hostDir(host), f));
     if (!m || m === "bad") continue;
-    Object.assign(rows, m.sessions);
+    // a record written by an older version, or by a machine that is off, can hold a command for a folder (rule 232)
+    for (const [k, r] of Object.entries(m.sessions)) rows[k] = tidyRow(r);
     if (m.updatedAt > updatedAt) [updatedAt, label] = [m.updatedAt, m.label || label];
   }
   if (withBackup) {
@@ -217,11 +220,12 @@ export function publishIndex(local: SessionSummary[], label: string, complete: b
       /* no job list: the marks already in the record stay */
     }
     const current = local.filter((s) => s.host === host && !s.indexing).map((s) => {
-      const r = rowFrom(s);
+      const r = rowFrom({ ...s, repo: repoOfFolder(s.folder) });
       const t = viaJob.get(s.key);
       return t ? { ...r, viaJob: t } : r;
     });
     const next = mergeRows(prev, current, complete, now);
+    for (const [k, r] of Object.entries(next)) next[k] = tidyRow(r);
     let written = 0;
     for (const [month, sessions] of Object.entries(byMonth(next))) {
       if (await writeMonth(host, label, month, sessions, prevMonths[month] ?? null).catch(() => false)) written++;

@@ -3843,6 +3843,26 @@ pm: it works in Claude Code's
       later sync can't bring an old list back. A task's id comes from the item cut at 300 characters: never change that length;
       `full` carries the whole text for people and workers.
 
+232. **A project is a real folder of the owner's, never a piece of a command.** Three of the seven project reports of
+    2026-12-26 were about "projects" called `my-app; git status --short` and `update.log -Pattern`: each a Claude call, a
+    Word file in Project outputs and a place in the owner's email. Two causes, both in how a session's folder is read out
+    of what it ran (lib/projectNames.ts): `pathsIn` took everything after a drive letter up to a quote, and a folder with
+    15 sub-folders counted as "a place projects live" even INSIDE a project, so Daedalus's own data folder was one.
+    lib/folderRules.ts (pure, scripts/test-folder-rules.mjs, with the real names):
+    - `pathsIn` stops at `;`, `&&`, a flag, a variable and, without quotes, at the first space (unless plain words carry
+      the path on). `cleanFolder` / `tidyRow` mend what is already recorded: the parse cache (`inferWorkDir`) and every
+      machine's session record as it is read (`readIndex`), because machines that are off or retired never rewrite theirs.
+      Checked on 5,289 real records: the 11 broken ones changed, nothing else.
+    - `notAProjectName` (a piece of a command, no name, Daedalus's jobs) is asked by project reports and project pages. A
+      session started in this app's own data folder is one of its jobs, not a project.
+    - A record carries `repo` ("owner/name"), read from the folder's .git files on the machine that HAS the folder
+      (lib/folderRepo.ts, no process started), so two copies of one repository under different names are one project
+      everywhere. A repository's shown name is the one most of its sessions use.
+    - The schedule leaves out `leftOut` projects by itself: a test folder (`isTestProject`) and the vault's nightly backup
+      repository. They can still be asked for, and Schedule names them.
+    - A session belongs to every day it was open (`sessionInPeriod`); one that only spans the period is marked
+      `openAcross`, is background for the writer, and never causes a report. A day with 58 commits had said "0 sessions".
+
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"
   Scheduled Task (`conhost --headless` → `watchdog.ps1` → `server.cmd` →

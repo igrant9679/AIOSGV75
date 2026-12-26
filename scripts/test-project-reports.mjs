@@ -101,6 +101,24 @@ t("the prompt fences the data and gives the exact commit count", () => {
   assert.ok(i > 0 && p.lastIndexOf("DATA") > i);
 });
 
+t("a session counts on the days it was open, but one that only spans a day proves no work on it (rule 232)", () => {
+  const day = { from: at("2026-12-25T00:00:00"), to: at("2026-12-26T00:00:00") };
+  const s = (a, b) => R.sessionInPeriod(at(a), at(b), day);
+  assert.deepEqual(s("2026-12-24T22:00:00", "2026-12-25T09:00:00"), { date: at("2026-12-25T09:00:00") }, "last used in it");
+  assert.deepEqual(s("2026-12-25T20:00:00", "2026-12-26T02:00:00"), { date: at("2026-12-25T20:00:00") }, "started in it, used after: the day it started");
+  assert.deepEqual(s("2026-09-05T08:00:00", "2026-12-26T08:00:00"), { date: day.to - 1, openAcross: "5 Sep to 26 Dec" });
+  assert.equal(s("2026-12-20T08:00:00", "2026-12-24T23:59:00"), null);
+  assert.equal(s("2026-12-26T00:00:00", "2026-12-26T08:00:00"), null);
+  const long = { date: day.to - 1, openAcross: "5 Sep to 26 Dec", machine: "M", title: "Setup", summary: "Months of work." };
+  assert.equal(R.hasActivity(facts({ commits: [], sessions: [long] })), false, "no report from a long session alone");
+  assert.equal(R.hasActivity(facts({ sessions: [long] })), true);
+  const p = R.reportPrompt(facts({ sessions: [long] }));
+  assert.match(p, /"openAcross":"5 Sep to 26 Dec"/);
+  assert.match(p, /never as work done in this period/);
+  const table = R.reportBlocks(facts({ sessions: [long] }), { inShort: ["x"], releases: [], sections: [], liveChanges: [], waiting: [] }, { preparedAt: day.to, product: "Daedalus" }).find((b) => b.t === "table" && b.head.includes("Session"));
+  assert.match(table.rows[0][2], /Setup \(open 5 Sep to 26 Dec\)/);
+});
+
 t("the writer's JSON is cleaned; anything else is refused", () => {
   assert.equal(R.parseWritten("no json here"), null);
   assert.equal(R.parseWritten("{not json}"), null);

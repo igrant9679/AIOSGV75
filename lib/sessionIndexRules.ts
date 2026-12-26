@@ -61,6 +61,8 @@ export interface IndexRow {
    * title. Such sessions are headless ("background" launch point) but they are the owner's work, so they are noted.
    */
   viaJob?: string;
+  /** "owner/name" of the folder's GitHub repository, read on the machine that has the folder (rule 232) */
+  repo?: string;
   /** a front-door conversation, asked in the Hub: search ranks its note after the notes it was answered from (rule 208) */
   hub?: boolean;
   note?: SessionNote;
@@ -108,7 +110,7 @@ export function cleanNotesSettings(v: unknown): NotesSettings {
 export const monthOf = (ts: number) => new Date(ts > 0 ? ts : 0).toISOString().slice(0, 7);
 
 /** The fields of a live session the record keeps (no status: it changes every minute and says nothing later). */
-export function rowFrom(s: { key: string; id: string; tool: string; title?: string; project?: string; folder?: string; cwd?: string; startedAt?: number; updatedAt?: number; userTurns?: number; tokensIn?: number; tokensOut?: number; model?: string; origin?: string; firstPrompt?: string; hub?: boolean }): IndexRow {
+export function rowFrom(s: { key: string; id: string; tool: string; title?: string; project?: string; folder?: string; cwd?: string; startedAt?: number; updatedAt?: number; userTurns?: number; tokensIn?: number; tokensOut?: number; model?: string; origin?: string; firstPrompt?: string; hub?: boolean; repo?: string }): IndexRow {
   const r: IndexRow = {
     key: s.key,
     id: s.id,
@@ -127,6 +129,7 @@ export function rowFrom(s: { key: string; id: string; tool: string; title?: stri
   if (s.origin) r.origin = String(s.origin).slice(0, 40);
   if (s.firstPrompt) r.firstPrompt = s.firstPrompt.replace(/\s+/g, " ").slice(0, 300);
   if (s.hub) r.hub = true;
+  if (s.repo) r.repo = s.repo.slice(0, 140);
   return r;
 }
 
@@ -139,7 +142,7 @@ export function mergeRows(prev: Record<string, IndexRow>, current: IndexRow[], c
   const next: Record<string, IndexRow> = {};
   for (const c of current) {
     const p = prev[c.key];
-    next[c.key] = { ...c, ...(p?.note ? { note: p.note } : {}), ...(p?.noteError ? { noteError: p.noteError } : {}), ...(p?.viaJob && !c.viaJob ? { viaJob: p.viaJob } : {}) };
+    next[c.key] = { ...c, ...(p?.note ? { note: p.note } : {}), ...(p?.noteError ? { noteError: p.noteError } : {}), ...(p?.viaJob && !c.viaJob ? { viaJob: p.viaJob } : {}), ...(p?.repo && !c.repo && p.folder === c.folder ? { repo: p.repo } : {}) };
   }
   for (const [k, p] of Object.entries(prev)) {
     if (next[k]) continue;

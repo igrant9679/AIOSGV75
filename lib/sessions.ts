@@ -934,14 +934,16 @@ function resolveNames(
   ];
   const [title, titleSource] = titles.find(([t]) => t && t.trim()) ?? ["Untitled session", "prompt"];
 
-  const folderDir = folderProject(s.cwd);
+  // a run started in this app's own data folder (drafting an update, a report) is its own work, not a project (rule 232)
+  const ownWork = !!s.cwd && s.cwd.toLowerCase().startsWith((path.join(process.cwd(), "data") + path.sep).toLowerCase());
+  const folderDir = ownWork ? undefined : folderProject(s.cwd);
   const workDir = inferWorkDir(s.touchedDirs);
   let project: string;
   let projectSource: ProjectSource;
   let folder: string | undefined;
   if (userO?.project) [project, projectSource] = [userO.project, "user"];
   else if (folderDir) [project, projectSource, folder] = [prettyProject(folderDir), "folder", folderDir];
-  else if (ev.job) [project, projectSource] = [`${productName()} jobs`, "job"];
+  else if (ev.job || ownWork) [project, projectSource] = [`${productName()} jobs`, "job"];
   else if (workDir) [project, projectSource, folder] = [prettyProject(workDir), "files", workDir];
   else if (aiO?.project) [project, projectSource] = [aiO.project, "ai"];
   else [project, projectSource] = [UNSORTED, "unsorted"];

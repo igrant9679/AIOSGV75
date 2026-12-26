@@ -35,6 +35,11 @@ const ok = (msg) => (n++, console.log(`ok - ${msg}`));
   const partial = R.mergeRows(prev, [], false, now);
   assert.equal(partial["claude:old"].goneAt, undefined, "a list still being read marks nothing gone");
   assert.deepEqual(Object.keys(R.byMonth(next)), ["2026-11"]);
+  // the folder's repository (rule 232) stays when the folder is gone from the disk, not when the session moved folder
+  const withRepo = R.rowFrom(s({ repo: "acme/my-app" }));
+  assert.equal(withRepo.repo, "acme/my-app");
+  assert.equal(R.mergeRows({ "claude:a1": withRepo }, [R.rowFrom(s())], true, now)["claude:a1"].repo, "acme/my-app");
+  assert.equal(R.mergeRows({ "claude:a1": withRepo }, [R.rowFrom(s({ folder: "C:/Users/me/other" }))], true, now)["claude:a1"].repo, undefined);
   ok("notes survive a pass; a deleted session stays in the record, marked gone once, and only from a complete list");
 }
 
