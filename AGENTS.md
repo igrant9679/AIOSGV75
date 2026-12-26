@@ -78,7 +78,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `masterWatch.ts` + `masterWatchRules.ts` (nothing is master: tell the owner; the backup's copy of the master's schedules; slot claims; rule 95),
   `quietWatch.ts` + `quietRules.ts` (a watched machine went quiet: master, backup, or struggling when last heard; rule 100),
   `updateWaits.ts` `noteOwedUpdate` + `selfPull` (an update sent by the vault is owed; the machine starts it itself; rule 102),
-  `netLinkRules.ts` (cable or Wi-Fi, signal, drops a day: Health "Network connection", Fleet, the quiet alert; rule 101),
+  `netLinkRules.ts` (cable or Wi-Fi, signal, drops a day: Health "Network connection", Fleet, the quiet alert; rule 101; whose fault a drop is, rule 220), `wifiWatch.ts`,
   `cluster.ts` `clusterStatus` (one shared answer to who is in the group, its reads together; rule 107),
   `notifyLog.ts` + `notifyLogRules.ts` (every phone notification and Telegram message, and whether it got through; rule 113),
   `autoMove.ts` + `hubFollowRules.ts` + `stuckRequests.ts` (a request a machine hasn't started: moved on, or waiting on the owner fleet-wide; rules 115-117),
@@ -3726,6 +3726,23 @@ pm: it works in Claude Code's
       had switched alerts on from their home screen, no phone was on the list and Alerts go to was the Hermes app; the
       page went by the browser alone. An iPad, or an iPhone asking for desktop sites, says it is a Mac: `deviceName`
       goes by the touch screen. Looking never puts back a device the owner removed.
+220. **Drops at the same minute are the network's, not the machine's.** On 25 Dec 2026 finding out that three PCs lost their
+    Wi-Fi together took questions to each of them (one raised a permission prompt and three alerts). Now each machine's
+    connection reading (every 5 min, and at once when its connection is back) carries `outages`: when its Wi-Fi was gone and
+    for how long, from Windows' own log (8003 until 8001). `sharedDrops` (lib/netLinkRules.ts, pure) lays them side by side;
+    lib/wifiWatch.ts asks for the machines on this machine's own network only (`networkOf`: a laptop elsewhere has another router).
+    - an outage is not an event: gone-and-back within 3 s is a change of band, several within 2 min are one, and the Wi-Fi
+      going off with a sleep or restart (rule 131) or on a Wi-Fi Direct adapter is none. `drops24h` now counts outages.
+    - together = they WENT within 3 min of each other, not that they overlap. A pair counts only when chance is under one in
+      ten at the rate each drops; three always do.
+    - Health and Fleet's colour don't hold shared drops against the PC. One alert a day at most (`dropAlert`, announcer
+      only, Cluster/wifi-drops.json), and only from the second time. "Points to the router", never "is the router".
+    - "is back" (rule 100) says "its Wi-Fi was gone from … to …" when the machine's log covers the silence (`wifiGap`).
+    - a machine's log text never leaves it: only times. Don't ask other machines by session for what a reading can carry.
+221. **A managed network doesn't ask for a phone of its own.** The owner set Alerts go to: Phone on both networks; on the managed
+    one it changes nothing (rule 216 passes its alerts on), and signing the phone up there would take it off their own
+    network, since one browser follows one. `alerts.viaHome` (GET /api/inbox) makes the Inbox say that, with the switches
+    folded under "Give this network notifications of its own instead".
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

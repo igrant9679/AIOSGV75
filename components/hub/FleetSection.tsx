@@ -9,7 +9,7 @@ import { ACCENTS, type Accent } from "@/lib/accents";
 import type { SessionSummary, SubscriptionMeter } from "@/lib/sessions";
 import type { MachineLoad } from "@/lib/machineLoad";
 import { MEM_FULL, MEM_WARN } from "@/lib/runPlacement";
-import { linkLine, linkVerdict } from "@/lib/netLinkRules";
+import { dropLine, linkLine, linkVerdict, ROUTER_FIX, sharedWith, type SharedDrop } from "@/lib/netLinkRules";
 import { quietLine, quietReason } from "@/lib/cpuRules";
 import { useSort } from "./SortControl";
 import { SESSION_SORTS } from "./sorts";
@@ -55,8 +55,10 @@ interface ClusterView {
   config: { enabled: boolean; label: string; role: string };
   master: string | null;
   nodes: ClusterNode[];
+  wifiDrops?: SharedDrop[];
 }
 
+const NO_DROPS: SharedDrop[] = [];
 const TOOLS: SubscriptionMeter["tool"][] = ["claude", "codex", "gemini", "abacus", "hermes", "kimi"];
 
 /**
@@ -149,9 +151,15 @@ export default function FleetSection() {
               </span>
             ))}
             {machines.map((m) => (
-              <FleetRow key={m.host} m={m} cell={cell} selected={selected} onPick={setPick} />
+              <FleetRow key={m.host} m={m} cell={cell} selected={selected} onPick={setPick} drops={cluster?.wifiDrops ?? NO_DROPS} />
             ))}
           </div>
+          {!!cluster?.wifiDrops?.length && (
+            <p className="pt-3 text-[11px] leading-4 text-ink-dim">
+              <span style={{ color: ACCENTS.amber.base }}>{`The Wi-Fi dropped on several machines at once: ${cluster.wifiDrops.map((d) => dropLine(d, Date.now())).join("; ")}.`}</span>
+              {` That points to the router or the Wi-Fi itself, not the PCs. ${ROUTER_FIX}`}
+            </p>
+          )}
           {!cluster?.config.enabled && (
             <p className="pt-3 text-[11px] text-ink-faint">
               Only this machine is shown. Turn on the machine group in{" "}
@@ -244,12 +252,12 @@ export default function FleetSection() {
 }
 
 /** CPU · memory · GPU under a machine's name; memory turns amber / rose as it nears the limit that crashes it. */
-function LoadLine({ load }: { load?: MachineLoad }) {
+function LoadLine({ load, host, drops }: { load?: MachineLoad; host: string; drops: SharedDrop[] }) {
   if (!load || Date.now() - load.at > 5 * 60_000) return null;
   const mem = typeof load.commitUsed === "number" ? load.commitUsed : load.memUsed;
   const accent: Accent | null = mem >= MEM_FULL ? "rose" : mem >= MEM_WARN ? "amber" : null;
   const gpu = load.gpus?.[0];
-  const link = linkVerdict(load.link);
+  const link = linkVerdict(load.link, sharedWith(drops, host, Date.now()));
   const title = [
     `RAM ${load.memUsed}% of ${load.memTotalGb} GB`,
     typeof load.commitUsed === "number" ? `Commit ${load.commitUsed}% of ${load.commitLimitGb} GB (RAM + page file; Windows refuses memory at 100%)` : "",
@@ -290,7 +298,9 @@ function FleetRow({
   cell,
   selected,
   onPick,
+  drops,
 }: {
+  drops: SharedDrop[];
   m: { host: string; label: string; online: boolean; noSync?: boolean; self: boolean; role?: string; seen?: number; master?: boolean; shares: boolean; publishedAt?: number; loading?: boolean; load?: MachineLoad };
   cell: (host: string, tool: SubscriptionMeter["tool"]) => { meter?: SubscriptionMeter; sessions: unknown[]; open: unknown[] };
   selected: { host: string; tool: SubscriptionMeter["tool"] } | null;
@@ -317,7 +327,7 @@ function FleetRow({
               .filter(Boolean)
               .join(" · ") || "standalone"}
           </span>
-          <LoadLine load={m.online ? m.load : undefined} />
+          <LoadLine load={m.online ? m.load : undefined} host={m.host} drops={drops} />
           {!m.online && !m.self && !m.noSync ? <QuietLine load={m.load} /> : null}
         </span>
       </span>

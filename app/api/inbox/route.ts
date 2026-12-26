@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
  * The Inbox (rule 86): what waits on you, made for a phone, and the morning brief.
  * GET [?since=<ms>]  → { at, me, waiting[], failed[], finished[] (newest 12 of the last day), running, brief, push: { publicKey, devices[] }, alerts?, notes[] }
  *                      Items are the Board's own (same ids, same action buttons). `brief` covers the last 16 hours unless `since` says otherwise.
- *                      `alerts` { to: "both"|"phone"|"telegram"|"hermes", phones, hermes (the machine whose Hermes the phone app is paired with), say, retire[] (what is left before Telegram can go) } is the owner's only (rules 197, 206).
+ *                      `alerts` { to: "both"|"phone"|"telegram"|"hermes", phones, hermes (the machine whose Hermes the phone app is paired with), viaHome (rule 221: the owner's own network passes this one's alerts on), say, retire[] (what is left before Telegram can go) } is the owner's only (rules 197, 206).
  * POST { action: "subscribe", subscription: { endpoint, keys: { p256dh, auth } }, label? }   this browser wants phone notifications
  * POST { action: "known", endpoint, label? }        is this browser's address on the list? → { known } (a wrong name is put right)
  * POST { action: "unsubscribe", endpoint | id }      stop them for a browser (a device id from GET needs the owner)
@@ -57,14 +57,15 @@ async function alertsView(fresh = false) {
 }
 async function readAlerts() {
   const { alertsTo: to, chatId, botToken } = effectiveNetSettings();
-  const [phones, app, machines] = await Promise.all([
+  const [viaHome, phones, app, machines] = await Promise.all([
+    import("@/lib/netAlerts").then((m) => m.onlyHomeTells()).catch(() => false),
     ownerPhones().catch(() => 0),
     import("@/lib/hermesPush").then((m) => m.hermesPushMachines()).catch(() => []),
     import("@/lib/controls").then((m) => m.controlMachines()).catch(() => []),
   ]);
   const hermes = app[0]?.label ?? null;
   const bots = machines.filter((m) => m.online).flatMap((m) => m.bots.filter((b) => b.name === "default").map((b) => ({ label: m.label, telegram: b.set?.telegram })));
-  return { to, phones, hermes, say: alertsToSay(to, phones, hermes), retire: telegramRetire({ telegramSet: Boolean(chatId || botToken), to, phones, hermes, bots }) };
+  return { to, phones, hermes, viaHome, say: alertsToSay(to, phones, hermes, viaHome), retire: telegramRetire({ telegramSet: Boolean(chatId || botToken), to, phones, hermes, bots }) };
 }
 
 export async function POST(req: Request) {

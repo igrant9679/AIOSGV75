@@ -1,7 +1,7 @@
 import { unloadText } from "./modelMemoryRules";
 import { claudeLoad } from "./claudeLoadRules";
 import { cpuVerdict, quietLine } from "./cpuRules";
-import { linkVerdict } from "./netLinkRules";
+import { linkVerdict, sharedWith } from "./netLinkRules";
 import { spawn } from "child_process";
 import fs from "fs";
 import { exeExists } from "./exeExists";
@@ -904,8 +904,11 @@ function checkCpu(): HealthCheck | null {
 }
 
 /** Cable or Wi-Fi, and whether the Wi-Fi is steady (rule 101): a machine that drops off can't be reached or updated. */
-function checkNetLink(): HealthCheck | null {
-  const v = linkVerdict(readLoad()?.link);
+async function checkNetLink(): Promise<HealthCheck | null> {
+  const link = readLoad()?.link;
+  // rule 220: drops the other machines had in the same minutes are the network's, not this PC's
+  const shared = link?.kind === "wifi" && link.outages?.length ? await import("./wifiWatch").then((m) => m.sharedDropsNow()).catch(() => []) : [];
+  const v = linkVerdict(link, sharedWith(shared, os.hostname(), Date.now()));
   const base = { id: "net-link", label: "Network connection", impact: "While the connection drops, the other machines can't reach this one: updates and remote requests wait, and it can look switched off." };
   if (!v) {
     const why = linkProblem();
@@ -1229,7 +1232,7 @@ export function runHealthChecks(opts: { fresh?: boolean } = {}): Promise<HealthR
     checks.push(checkMemory());
     const cpu = checkCpu();
     if (cpu) checks.push(cpu);
-    const link = checkNetLink();
+    const link = await checkNetLink();
     if (link) checks.push(link);
     checks.push(checkFleetPause());
     checks.push(checkAlertsTransport(settings.telegram));

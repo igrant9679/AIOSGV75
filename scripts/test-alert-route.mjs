@@ -114,4 +114,10 @@ assert.equal(r.deviceBypassed("phone", "Main PC"), null);
 assert.equal(r.deviceBypassed("both", null), null);
 ok("On means the alerts really come here");
 
+// rule 221: a managed network says that its alerts come through the owner's own one, whatever the setting says
+for (const mode of ["phone", "hermes", "telegram", "both"]) assert.equal(r.alertsToSay(mode, 0, null, true), r.VIA_HOME);
+assert.match(r.VIA_HOME, /through your own network.*nothing to switch on here.*a device follows one network/);
+assert.doesNotMatch(r.alertsToSay("phone", 0, null, false), /your own network/);
+ok("a managed network doesn't ask for a phone of its own");
+
 console.log("all alert-route tests passed");

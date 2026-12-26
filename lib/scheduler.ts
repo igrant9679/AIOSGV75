@@ -168,6 +168,8 @@ export function startScheduler(): void {
   setInterval(() => void import("./masterWatch").then((m) => m.pruneSlots()).catch(() => {}), 24 * 60 * 60_000);
   // rule 100: a watched machine (master, backup, or struggling when last heard) silent 15 minutes: tell the owner
   setInterval(() => void import("./quietWatch").then((m) => m.quietWatchTick()).catch((e: Error) => console.error(`[mission-control] quiet watch: ${e.message}`)), 60_000);
+  // rule 220: Wi-Fi drops several machines had together point to the router; said once a day at most
+  setInterval(() => void import("./wifiWatch").then((m) => m.wifiWatchTick()).catch((e: Error) => console.error(`[mission-control] Wi-Fi watch: ${e.message}`)), 5 * 60_000);
   // rule 131: this machine's restarts, shutdowns, crashes and sleep from its System log, carried by the heartbeat
   setTimeout(() => void import("./restarts").then((m) => m.powerTick()).catch(() => {}), 3_000);
   setInterval(() => void import("./restarts").then((m) => m.powerTick()).catch(() => {}), 60_000);

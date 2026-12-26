@@ -28,7 +28,7 @@ interface View {
   brief: Brief;
   push: { publicKey: string | null; devices: { id: string; label: string; person?: string; at: number }[] };
   /** rule 197, the owner's only */
-  alerts?: { to: AlertsTo; phones: number; hermes?: string | null; say: string; retire?: RetireStep[] };
+  alerts?: { to: AlertsTo; phones: number; hermes?: string | null; viaHome?: boolean; say: string; retire?: RetireStep[] };
   notes: string[];
   error?: string;
 }
@@ -381,6 +381,8 @@ function Notifications({ view, reload }: { view: View; reload: () => void }) {
   const owner = view.me.role === "owner";
   // a viewer can't answer, so nothing "waits on" them: they get the brief only; nobody but the owner gets the owner's alerts
   const viewer = view.me.role === "viewer";
+  // rule 221: the owner's own network passes this one's alerts on, so the switches here would only take a phone away from it
+  const viaHome = owner && Boolean(view.alerts?.viaHome) && state !== "on";
   const bypassed = owner && state === "on" && view.alerts ? deviceBypassed(view.alerts.to, view.alerts.hermes) : null;
   const sendHere = async () => {
     setBusy(true);
@@ -393,7 +395,8 @@ function Notifications({ view, reload }: { view: View; reload: () => void }) {
     <Card>
       <p className="text-[13px] font-medium text-ink">Notifications on this device</p>
       <p className="mt-1 text-[12px] leading-relaxed text-ink-dim">
-        {state === "on" &&
+        {viaHome && view.alerts?.say}
+        {!viaHome && state === "on" &&
           (viewer
             ? "On. Each morning you get the brief: what happened overnight and what waits."
             : bypassed
@@ -401,16 +404,16 @@ function Notifications({ view, reload }: { view: View; reload: () => void }) {
               : owner
               ? "On. You are told when something starts waiting on you, and each morning what happened overnight. Quiet hours and the brief's time are the ones set for Talos (Fleet)."
               : "On. You are told when something starts waiting in your Inbox, and each morning what happened overnight.")}
-        {state === "off" && (viewer ? "Off. Switch them on to get the morning brief." : "Off. Switch them on to be told when something starts waiting on you, and to get the morning brief.")}
-        {state === "lost" && "This device allows notifications, but Daedalus doesn't have it on its list, so nothing reaches it. Switch them on again."}
-        {state === "elsewhere" && "This device gets another of your networks' notifications. Switching on here moves it to this network."}
-        {state === "checking" && "Checking…"}
-        {state === "blocked" && "This browser has notifications blocked for this site. Allow them in the browser's site settings, then come back."}
-        {state === "unsupported" && "This browser can't receive notifications from a web page."}
-        {state === "ios-install" && "On an iPhone or iPad: tap Share, then Add to Home Screen, open Daedalus from the home screen, and switch notifications on there."}
+        {!viaHome && state === "off" && (viewer ? "Off. Switch them on to get the morning brief." : "Off. Switch them on to be told when something starts waiting on you, and to get the morning brief.")}
+        {!viaHome && state === "lost" && "This device allows notifications, but Daedalus doesn't have it on its list, so nothing reaches it. Switch them on again."}
+        {!viaHome && state === "elsewhere" && "This device gets another of your networks' notifications. Switching on here moves it to this network."}
+        {!viaHome && state === "checking" && "Checking…"}
+        {!viaHome && state === "blocked" && "This browser has notifications blocked for this site. Allow them in the browser's site settings, then come back."}
+        {!viaHome && state === "unsupported" && "This browser can't receive notifications from a web page."}
+        {!viaHome && state === "ios-install" && "On an iPhone or iPad: tap Share, then Add to Home Screen, open Daedalus from the home screen, and switch notifications on there."}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
-        {(state === "off" || state === "lost" || state === "elsewhere") && (
+        {!viaHome && (state === "off" || state === "lost" || state === "elsewhere") && (
           <Btn kind={state === "elsewhere" ? undefined : "primary"} disabled={busy} onClick={() => void on()}>
             {busy ? "Switching on…" : state === "elsewhere" ? "Move it to this network" : "Switch on"}
           </Btn>
@@ -432,7 +435,7 @@ function Notifications({ view, reload }: { view: View; reload: () => void }) {
         )}
       </div>
       {msg && <p className="mt-2 text-[12px]" style={{ color: msg.bad ? ACCENTS.rose.base : ACCENTS.lime.base }}>{msg.text}</p>}
-      {owner && !view.push.devices.some((d) => isPhone(d.label)) && <AddPhone />}
+      {owner && !viaHome && !view.push.devices.some((d) => isPhone(d.label)) && <AddPhone />}
       {view.push.devices.length > 0 && (
         <div className="mt-3 border-t border-line pt-2">
           <p className="text-[11px] text-ink-faint">{owner ? "Devices that get notifications" : "Your devices"}</p>
@@ -451,7 +454,19 @@ function Notifications({ view, reload }: { view: View; reload: () => void }) {
           ))}
         </div>
       )}
-      {owner && view.alerts && <AlertsToChoice alerts={view.alerts} reload={reload} />}
+      {owner && view.alerts && !viaHome && <AlertsToChoice alerts={view.alerts} reload={reload} />}
+      {viaHome && view.alerts && (
+        <details className="mt-3 border-t border-line pt-2">
+          <summary className="cursor-pointer text-[12px] font-medium text-ink">Give this network notifications of its own instead</summary>
+          <p className="mt-1 text-[12px] leading-relaxed text-ink-dim">A device signed up here gets this network&apos;s alerts only, and no longer your own network&apos;s.</p>
+          <div className="mt-2">
+            <Btn small disabled={busy || state === "unsupported" || state === "ios-install" || state === "blocked"} onClick={() => void on()}>
+              {busy ? "Switching on…" : "Sign this device up here"}
+            </Btn>
+          </div>
+          <AddPhone />
+        </details>
+      )}
       {owner && !!view.alerts?.retire?.length && <RetireTelegram steps={view.alerts.retire} />}
     </Card>
   );

@@ -37,7 +37,7 @@ const META = {
   period: "24–27 November 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "25 December 2026",
-  version: "5.39",
+  version: "5.40",
 };
 
 const SUMMARY = [
@@ -47,6 +47,17 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Whose fault a Wi-Fi drop is, and alerts that come through your own network (25 Dec)",
+    intro: "Tonight it took questions to three PCs to find out that they all lost their Wi-Fi in the same minutes. Daedalus now works that out by itself. Built and tested, not yet released.",
+    items: [
+      { name: "The PC or the router", date: "25 Dec", what: "Every machine now reports when its Wi-Fi was gone. When several on your network lost it in the same minutes, **Health** and **Fleet** say when, on which machines, and that it points to the router and not the PCs." },
+      { name: "One alert when it keeps happening", date: "25 Dec", what: "If it happens twice or more within a day, you get one message with the times and what to do. A single time only shows in Health and Fleet." },
+      { name: "A fair count", date: "25 Dec", what: "Raider18's four hiccups between 11:15 and 11:18 on 25 Dec were one outage, and are now counted as one. Changing to another Wi-Fi band, sleep and restarts no longer count as drops." },
+      { name: "\"Is back\" says why", date: "25 Dec", what: "When a machine went quiet because its Wi-Fi was gone, the message says from when to when, instead of \"its network or Daedalus stopped answering\"." },
+      { name: "CommunityForce's Inbox no longer asks for your phone", date: "25 Dec", what: "Its alerts already come to you through LSI Media, so there is nothing to switch on there. The page now says so. Signing your phone up there would have stopped LSI Media's alerts on it." },
+    ],
+  },
   {
     title: "Releases that install themselves, and alerts that say what they want (25 Dec)",
     intro: "You asked for a switch to install releases without pressing Update all. You also opened the alerts in the Hermes app and couldn't tell what to do with them. Released on 25 Dec at your word (86c00b3).",
@@ -910,6 +921,8 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Wi-Fi drops shared by several machines, and CommunityForce's Inbox: release, then Update every network", status: "to do", why: "Built on 25 Dec at your request (rules 220 and 221), not yet released. Both networks need it before their machines report their drop times.", how: "Say \"push the release now\", then press Fleet → Versions → **Update every network** on the web front." },
+  { item: "The Wi-Fi dropped on several PCs at once on 25 Dec", status: "to do", why: "SabineDELL7740 and Raider18 lost it around 11:15, SabineDELL7740 and Idris-2 around 12:21. The same minutes on several PCs points to the router or the Wi-Fi itself.", how: "Restart the router once. After the next release, Fleet and Health show whether it still happens." },
   { item: "The switch to install releases by itself, and clearer alerts: Update every network", status: "done", why: "Built on 25 Dec at your request (rules 218 and 219) and released at your word (86c00b3). Both networks were updated by 22:11 on 25 Dec; WIN-04 and WIN-AI4 are off and update when back on.", how: "Press Fleet → Versions → **Update every network** on the web front. After that, set **Installs releases by itself** to on for each network you want." },
   { item: "Where your alerts should go: Daedalus on your iPhone, or the Hermes app", status: "decision", why: "Hermes has no Yes or Allow buttons and its chat list fills up with alerts. Alerts sent by Daedalus itself open the Inbox, where the buttons are.", how: "You have put Daedalus on the home screen, but no iPhone is on its list yet and alerts still go to the Hermes app. On the iPhone: Daedalus from the home screen → Inbox → Notifications on this device → Switch on (if it says On: Switch off, then on), **Send a test**, then **Alerts go to → Phone**. Or leave it as it is." },
   { item: "CommunityForce's alerts on your phone, and Update every network: Update all", status: "done", why: "Released 25 Dec (ff2bf1d) at your word (rules 216 and 217). All six LSI Media machines run it, and four of six on CommunityForce; WIN-04 and WIN-AI4 were off and update when they are back on. The first message from CommunityForce reached your phone at 21:16.", how: "Nothing more. For the next release, one press on **Update every network** does both networks." },
@@ -1012,6 +1025,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "25 Dec 2026", change: "5.40: Daedalus says when several machines lose their Wi-Fi in the same minutes, which points to the router; a managed network's Inbox says that its alerts come through your own network (rules 220 and 221)." },
   { date: "25 Dec 2026", change: "5.39: a network can install releases by itself (off by default); an alert shows what is asked, opens the right page and comes once; the Inbox says On only when alerts really reach the phone (rules 218 and 219)." },
   { date: "25 Dec 2026", change: "5.38: a managed network's alerts reach you through your own network; one press updates every network, and an update says what it did and when it is finished (rules 216 and 217)." },
   { date: "25 Dec 2026", change: "5.37: a machine that is cut off no longer says that the others are gone, and an alert that reached nobody is sent again, by another machine if need be (rule 215)." },

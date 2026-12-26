@@ -2,7 +2,7 @@ import { spawn } from "child_process";
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { parseNetsh, type NetLink } from "./netLinkRules";
+import { outagesFrom, parseNetsh, type NetLink } from "./netLinkRules";
 import { idleOf, isClaudeDesktop, type IdleClaude } from "./claudeLoadRules";
 import { busySince, cpuShares, type CpuShare, type ProcCpu } from "./cpuRules";
 
@@ -208,11 +208,13 @@ const LINK_PS = [
   "$fu = @($wifi | Where-Object { ([string]$_.Status) -eq 'Up' }) | Select-Object -First 1",
   "$o = @{ wired = [bool]$wu; wifi = [bool]$fu; free = (@($wired | Where-Object { ([string]$_.Status) -eq 'Disconnected' }).Count -gt 0) }",
   "if ($wu) { $o.speed = [double]$wu.Speed }",
-  "if ($fu -and -not $wu) { $o.netsh = (netsh wlan show interfaces | Out-String); $o.drops = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-WLAN-AutoConfig/Operational'; Id = 8003; StartTime = (Get-Date).AddDays(-1) } -ErrorAction SilentlyContinue).Count }",
+  "if ($fu -and -not $wu) { $o.netsh = (netsh wlan show interfaces | Out-String); $o.ev = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-WLAN-AutoConfig/Operational'; Id = 8001,8003; StartTime = (Get-Date).AddDays(-1) } -MaxEvents 400 -ErrorAction SilentlyContinue | Where-Object { ([string]$_.Properties[1].Value) -notmatch 'Direct' } | ForEach-Object { '{0}|{1}' -f ([DateTimeOffset]$_.TimeCreated).ToUnixTimeMilliseconds(), $_.Id }) }",
   "$o | ConvertTo-Json -Compress",
 ].join("; ");
 const LINK_EVERY_MS = 5 * 60_000;
 let lastLink: { at: number; link?: NetLink } | null = null;
+/** no address at the last look: the connection is gone, so read it again as soon as it is back (rule 220) */
+let wasGone = false;
 
 let linkWhy: string | undefined;
 /** Why the last connection reading failed (Health shows it; never the probe's output, which can name the network). */
@@ -243,14 +245,22 @@ function runPs(script: string, timeoutMs: number): Promise<{ out: string; err: s
 
 async function sampleLink(): Promise<NetLink | undefined> {
   if (process.platform !== "win32") return undefined;
-  if (lastLink && Date.now() - lastLink.at < LINK_EVERY_MS) return lastLink.link;
+  const gone = await import("./netAddrs").then((m) => !m.localNetworks().length).catch(() => false);
+  const justBack = wasGone && !gone;
+  wasGone = gone;
+  if (lastLink && !justBack && Date.now() - lastLink.at < LINK_EVERY_MS) return lastLink.link;
   const r = await runPs(LINK_PS, 30_000);
   let link: NetLink | undefined;
   try {
     const line = r.out.trim().split(/\r?\n/).filter((l) => l.trim().startsWith("{")).pop() ?? "";
-    const j = JSON.parse(line) as { wired?: boolean; wifi?: boolean; free?: boolean; speed?: number; netsh?: string; drops?: number };
+    const j = JSON.parse(line) as { wired?: boolean; wifi?: boolean; free?: boolean; speed?: number; netsh?: string; ev?: string[] };
     if (j.wired) link = { kind: "wired", rateMbps: j.speed ? Math.round(j.speed / 1e6) : undefined };
-    else if (j.wifi) link = { kind: "wifi", ...parseNetsh(j.netsh ?? ""), drops24h: typeof j.drops === "number" ? j.drops : undefined, cableFree: !!j.free };
+    else if (j.wifi) {
+      const downs = await import("./restarts").then((m) => m.readPowerInfo()?.downs ?? []).catch(() => []);
+      const events = (Array.isArray(j.ev) ? j.ev : []).map((x) => String(x).split("|")).map(([t, id]) => ({ t: Number(t), up: id === "8001" }));
+      const outages = outagesFrom(events, downs);
+      link = { kind: "wifi", ...parseNetsh(j.netsh ?? ""), drops24h: outages.length, outages, cableFree: !!j.free, at: Date.now() };
+    }
     else link = { kind: "none", cableFree: !!j.free };
     linkWhy = undefined;
   } catch {

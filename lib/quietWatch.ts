@@ -5,6 +5,7 @@ import os from "os";
 import path from "path";
 import { backText, quietStep, quietText, type QuietEntry, type QuietFacts, type QuietNode, type QuietState } from "./quietRules";
 import { BACK_TRIES, claim, mayTell, mayTry, settle, type Tried } from "./steadyRules";
+import { wifiGap } from "./netLinkRules";
 import { cleanPower, explainGap, type PowerInfo } from "./restartRules";
 
 const BACK_WAIT_MS = 5 * 60_000;
@@ -134,6 +135,17 @@ export async function quietWatchTick(): Promise<void> {
     }
     const power = g.nodes.find((n) => n.host === b.node.host)?.power;
     const gap = explainGap(power, was.since, now, now);
+    // rule 220: Windows ran on, and its own Wi-Fi log says the connection was gone. That log is read within a minute
+    // or two of the return, so a reading from before it is worth waiting for, like the System log's account.
+    const link = b.node.load?.link;
+    if (gap?.kind === "running") {
+      const wifi = wifiGap(link, was.since, now);
+      if (wifi) gap.text = wifi;
+      else if (link?.kind === "wifi" && link.at && link.at < (was.backSeenAt ?? now) && now - (was.backSeenAt ?? now) < BACK_WAIT_MS) {
+        step.state[b.node.host] = { ...was, backSeenAt: was.backSeenAt ?? now };
+        return false;
+      }
+    }
     if (gap) {
       why[b.node.host] = gap.text;
       return true;

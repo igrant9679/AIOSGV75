@@ -87,9 +87,17 @@ export function mirrorNote(text: string): { title: string; body: string } {
   return { title, body: (rest || title).slice(0, 280) };
 }
 
+/**
+ * Rule 221: a network managed from the owner's own one, with nothing set up on it (rule 216). On 25 Dec the owner set
+ * Alerts go to: Phone on both networks; here it changes nothing, and signing the phone up here would take it off
+ * their own network, because one browser follows one network.
+ */
+export const VIA_HOME = "This network's alerts already come to you through your own network, so there is nothing to switch on here. To get them on this device, pick your own network at the top left and switch notifications on there: a device follows one network.";
+
 /** What the setting does, in the owner's words, for the Inbox and Health. `phones` = the owner's phones and tablets;
  *  `hermes` = the machine whose Hermes the phone app is paired with. */
-export function alertsToSay(mode: AlertsTo, phones: number, hermes?: string | null): string {
+export function alertsToSay(mode: AlertsTo, phones: number, hermes?: string | null, viaHome = false): string {
+  if (viaHome) return VIA_HOME;
   if (mode === "telegram") return "Alerts go to Telegram only: your own devices signed up here get nothing but a test.";
   const n = phones === 1 ? "1 phone" : `${phones} phones`;
   if (mode === "hermes") {

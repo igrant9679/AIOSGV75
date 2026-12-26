@@ -3,7 +3,9 @@ import { clusterStatus, writeConfig, claimMaster, releaseMaster, retireNode, clu
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  return Response.json(await clusterStatus());
+  // `wifiDrops` (rule 220): Wi-Fi drops several machines on this network had in the same minutes, last 24 hours
+  const [status, wifiDrops] = await Promise.all([clusterStatus(), import("@/lib/wifiWatch").then((m) => m.sharedDropsNow()).catch(() => [])]);
+  return Response.json({ ...status, wifiDrops });
 }
 
 export async function POST(request: Request) {
