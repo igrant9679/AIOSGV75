@@ -3843,7 +3843,7 @@ pm: it works in Claude Code's
       later sync can't bring an old list back. A task's id comes from the item cut at 300 characters: never change that length;
       `full` carries the whole text for people and workers.
 
-232. **A project is a real folder of the owner's, never a piece of a command.** Three of the seven project reports of
+232. **A project is a real folder of the owner's, never a piece of a command.** Four of the eight project reports of
     2026-12-26 were about "projects" called `my-app; git status --short` and `update.log -Pattern`: each a Claude call, a
     Word file in Project outputs and a place in the owner's email. Two causes, both in how a session's folder is read out
     of what it ran (lib/projectNames.ts): `pathsIn` took everything after a drive letter up to a quote, and a folder with

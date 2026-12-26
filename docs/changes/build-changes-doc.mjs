@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Reports only about real projects (26 Dec)",
-    intro: "Three of this morning's seven project reports were about \"projects\" that were really pieces of commands, such as **update.log -Pattern**. Each took a Claude call, a Word file and a place in your email. Built and tested, **waiting for the next release** (rule 232).",
+    intro: "Four of this morning's eight project reports were about \"projects\" that were really pieces of commands, such as **update.log -Pattern**. Each took a Claude call, a Word file and a place in your email. Built and tested, **waiting for the next release** (rule 232).",
     items: [
       { name: "A project is a real folder", date: "26 Dec", what: "Daedalus works out a session's project from the folders it used, and read too far: the rest of the command became part of the name. It now stops where the folder's name ends, and mends the names already recorded. Of 5,289 sessions on record, the 11 broken ones changed and nothing else. The Projects page, project pages, reports and Project outputs all use the same names." },
       { name: "No reports about test folders or the nightly backup", date: "26 Dec", what: "The schedule leaves them out by itself and says so under Reports → Project reports → Schedule. You can still ask for one." },
@@ -59,7 +59,7 @@ const SECTIONS = [
   },
   {
     title: "A Work list you can trust (26 Dec)",
-    intro: "Work said 70 things were yours. Many weren't: finished steps stayed open, a renumbered list came in a second time, and ideas marked optional counted like things that must be done. On a copy of your real list the count went from 70 to 38, with 12 more under **when you like**. Released on 26 Dec at your word (4b5e311, rule 231).",
+    intro: "Work said 70 things were yours. Many weren't: finished steps stayed open, a renumbered list came in a second time, and ideas marked optional counted like things that must be done. On a copy of your real list the count went from 70 to 38, with 12 more under **when you like**. Released on 26 Dec at your word (4b5e311, rule 231); on your real list the count is now 28, with 14 more under when you like.",
     items: [
       { name: "It clears itself", date: "26 Dec", what: "A step that leaves its document stops counting at once, and closes by itself if it stays away for 12 hours. It opens again if it is listed again. **Keep** holds it open. A merged pull request or closed issue closes its task. Nothing being worked on, or that you gave to a machine, closes by itself." },
       { name: "A step keeps its place when a list is renumbered", date: "26 Dec", what: "The same step under a new number or in new words stays the same task, with your notes and its age. One you dismissed no longer comes back." },
