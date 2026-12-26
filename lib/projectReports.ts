@@ -30,6 +30,7 @@ import {
   reportMarkdown,
   reportSubject,
   reportPrompt,
+  safeName,
   sessionInPeriod,
   type CommitFact,
   type Facts,
@@ -394,7 +395,7 @@ async function saveToOutputs(project: ProjectInfo, fileName: string, data: Buffe
   const root = outputsFolderHere(cfg);
   if (!cfg?.enabled || !root || !fs.existsSync(root)) return null;
   const k = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, "");
-  const safe = (s: string) => s.replace(/[\\/:*?"<>|#%~&{}\u0000-\u001f]+/g, " ").trim().slice(0, 80) || "Project";
+  const safe = (s: string) => safeName(s) || "Project";
   const shown = project.alias ?? project.name;
   const wanted = safe(project.client ?? shown);
   const group = fs.readdirSync(root, { withFileTypes: true }).find((d) => d.isDirectory() && k(d.name) === k(wanted))?.name ?? wanted;

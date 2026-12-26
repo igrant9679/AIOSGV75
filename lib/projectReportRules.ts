@@ -475,9 +475,11 @@ export function digestText(items: DigestItem[], o: { now: number }): string {
 }
 
 /** "MissionCommand - Weekly report - 8 to 14 December 2026.docx", safe on Windows and SharePoint. */
+/** A name Windows and OneDrive both take: no reserved characters, and no space or dot at the end, also after it is
+ * cut to 80 (a folder that ended in a space stayed on one machine: OneDrive never carries those). */
+export const safeName = (s: string): string => s.replace(/[\\/:*?"<>|#%~&{}\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80).replace(/[\s.]+$/, "");
 export function reportFileName(project: string, period: Period): string {
-  const safe = (s: string) => s.replace(/[\\/:*?"<>|#%~&{}\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
-  return `${safe(project)} - ${KIND_WORD[period.kind]} - ${safe(period.label)}.docx`;
+  return `${safeName(project)} - ${KIND_WORD[period.kind]} - ${safeName(period.label)}.docx`;
 }
 
 // ─── telling the owner (the Board, the Inbox brief) ───

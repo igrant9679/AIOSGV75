@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Reports only about real projects (26 Dec)",
-    intro: "Four of this morning's eight project reports were about \"projects\" that were really pieces of commands, such as **update.log -Pattern**. Each took a Claude call, a Word file and a place in your email. Built and tested, **waiting for the next release** (rule 232).",
+    intro: "Four of this morning's eight project reports were about \"projects\" that were really pieces of commands, such as **update.log -Pattern**. Each took a Claude call, a Word file and a place in your email. Released on 26 Dec at your word (4fabcb2, rule 232); the folders those reports had left in Fleet Outputs were removed, also at your word.",
     items: [
       { name: "A project is a real folder", date: "26 Dec", what: "Daedalus works out a session's project from the folders it used, and read too far: the rest of the command became part of the name. It now stops where the folder's name ends, and mends the names already recorded. Of 5,289 sessions on record, the 11 broken ones changed and nothing else. The Projects page, project pages, reports and Project outputs all use the same names." },
       { name: "No reports about test folders or the nightly backup", date: "26 Dec", what: "The schedule leaves them out by itself and says so under Reports → Project reports → Schedule. You can still ask for one." },

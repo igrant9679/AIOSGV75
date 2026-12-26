@@ -101,6 +101,13 @@ t("the prompt fences the data and gives the exact commit count", () => {
   assert.ok(i > 0 && p.lastIndexOf("DATA") > i);
 });
 
+t("a folder or file name never ends in a space or a dot, also after it is cut", () => {
+  assert.equal(R.safeName(`${"a".repeat(79)} and more`), "a".repeat(79));
+  assert.equal(R.safeName("Acme Inc."), "Acme Inc");
+  assert.equal(R.safeName('My: "app" / test'), "My app test");
+  assert.equal(R.safeName("..."), "");
+});
+
 t("a session counts on the days it was open, but one that only spans a day proves no work on it (rule 232)", () => {
   const day = { from: at("2026-12-25T00:00:00"), to: at("2026-12-26T00:00:00") };
   const s = (a, b) => R.sessionInPeriod(at(a), at(b), day);
