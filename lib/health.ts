@@ -23,6 +23,7 @@ import { isLocalEndpoint, readRegistry } from "./registry";
 import { MEM_FULL, MEM_WARN, linkProblem, memPressure, readLoad, topLine } from "./machineLoad";
 import { readPause } from "./fleetPause";
 import { REPORT_FRESH_MS, snapshotPlan } from "./healthRules";
+import { TOOL_TRIES } from "./hermesGatewayRules";
 
 /**
  * Health checks — the things that, when broken, make Mission Control quietly
@@ -1059,10 +1060,11 @@ async function checkCompanions(): Promise<HealthCheck[]> {
         : moved?.state === "failed"
           ? `its old dashboard starts with ${productName()}; moving it to the Webapp didn't work yet (${(moved.error ?? "").slice(0, 160)}), tried again in 6 hours`
           : `its dashboard starts with ${productName()}`;
-    out.push({ id: "hermes", label: "Hermes (companion)", level: "ok", detail: `Installed - ${how}.` });
+    const gw = (await import("./hermesGateway")).readGatewayState();
+    const restarted = gw?.restarted?.ok && gw.lastRestart && Date.now() - gw.lastRestart < 24 * 60 * 60_000 ? ` ${gw.restarted.say.replace(/\.$/, "")} at ${new Date(gw.lastRestart).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.` : "";
+    out.push({ id: "hermes", label: "Hermes (companion)", level: "ok", detail: `Installed - ${how}.${restarted}` });
     out.push(await checkHermesLogin(hermesBin));
     // rule 203: a gateway still running the code from before an update can't open new sessions; Daedalus restarts it
-    const gw = (await import("./hermesGateway")).readGatewayState();
     if (gw && (gw.outdated || (gw.brokenAt ?? 0) > (gw.lastRestart ?? 0)))
       out.push({
         id: "hermes-gateway",
@@ -1072,6 +1074,19 @@ async function checkCompanions(): Promise<HealthCheck[]> {
         detail: `${gw.outdated ? "It is still running the version from before Hermes was updated." : "It couldn't open a new session."} Daedalus restarts it by itself, once an hour at most and never over work in progress.${gw.restarted && !gw.restarted.ok ? ` Last try: ${gw.restarted.say}` : ""}`,
         fix: "Settings → Models & settings → this machine → Restart Hermes.",
       });
+    else if (gw?.tools?.old) {
+      // rule 234: it works, with the tools of before the last update; Daedalus restarts it when nobody is using it
+      const stuck = gw.tools.done || (gw.tools.tries ?? 0) >= TOOL_TRIES;
+      out.push({
+        id: "hermes-gateway",
+        label: "Hermes's tools",
+        level: stuck ? "warn" : "info",
+        detail: stuck
+          ? `Hermes still runs the Daedalus tools from before an update, and ${gw.tools.done ? "restarting it didn't change that" : "restarting it didn't work"}.${gw.restarted ? ` ${gw.restarted.say}` : ""}`
+          : "Hermes still runs the Daedalus tools from before an update. Daedalus restarts it by itself once nobody has used it for ten minutes.",
+        ...(stuck ? { impact: "Hermes works, but it can't use what the update brought.", fix: "Settings → Models & settings → this machine → Restart Hermes." } : {}),
+      });
+    }
   } else {
     out.push({
       id: "hermes",

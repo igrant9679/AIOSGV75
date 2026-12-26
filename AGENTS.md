@@ -74,7 +74,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `scripts/time-hub.mjs` (how long the Hub's Hermes takes on known questions at each thinking effort, run on the machine that answers; rule 209),
   `passageRules.ts` (how a note becomes search passages, which words count, and which passages are only echoes of the Hub; rules 207, 208),
   `answerFitRules.ts` (a long answer made shorter by its shape for whoever reads Daedalus for the owner: find, part; rule 233),
-  `hermesGateway.ts` + `hermesGatewayRules.ts` (the open line to Hermes's gateway: fast front-door answers, a machine's model list, restarting an outdated gateway; rule 203),
+  `hermesGateway.ts` + `hermesGatewayRules.ts` (the open line to Hermes's gateway: fast front-door answers, a machine's model list, restarting an outdated gateway; rule 203; one that runs the old tools, rule 234),
   `signIns.ts` + `signInRules.ts` (a Claude sign-in that ran out on any machine, here or on a managed network: the "Sign in again" card; rule 200),
   `masterWatch.ts` + `masterWatchRules.ts` (nothing is master: tell the owner; the backup's copy of the master's schedules; slot claims; rule 95),
   `quietWatch.ts` + `quietRules.ts` (a watched machine went quiet: master, backup, or struggling when last heard; rule 100),
@@ -2576,7 +2576,8 @@ pm: it works in Claude Code's
     the fleet layer under it, and that routine work needs no confirm. scripts/daedalus-mcp.mjs is an MCP server over
     stdio with no packages, added to Hermes through Hermes's own CLI (rule 33: `hermes mcp add daedalus -- node
     <folder>/scripts/daedalus-mcp.mjs`). Its tools ARE the Claude connector's: it imports TOOL_DEFS and planTool from
-    front/connectorTools.mjs (and the result texts from front/connector.mjs), so the two doors can't drift. It talks only
+    front/connectorTools.mjs (and the result texts from front/connector.mjs), so the two doors can't drift. (Since rule
+    234 the tools are in scripts/daedalus-door.mjs, which that program runs and reloads after an update.) It talks only
     to 127.0.0.1 (DAEDALUS_PORT for tests) and has no tool that confirms a card. Reads → POST /api/talos {op:"get"};
     a change → {op:"do"} first, and when the MACHINE answers 409 {card: true} → {op:"act"}: a confirm card ("Hermes
     asks: …") and the tool result says a confirmation is waiting. The script holds no list of its own: lib/routineRules.ts
@@ -3884,6 +3885,28 @@ pm: it works in Claude Code's
     - Several reads for one question share the room (`fitAll`), so the last one is no longer dropped.
     - An agent asked about its records gets them whole-but-short AND the ones with the question's words (`askAgent`).
     A new reader of long data uses `fitAnswer`; never `slice` JSON for a model.
+
+234. **Hermes gets an update's new tools without being restarted; when it must be restarted, Daedalus waits for a quiet
+    moment.** Hermes starts the local door (rule 163) with its gateway and keeps it for weeks, so after rule 233's release
+    Hermes on Legion7 still offered the old tools ("daedalus_work does not accept a find argument", 2026-12-26) until
+    somebody pressed Restart Hermes. The owner asked for the restart to happen by itself; mostly none is needed:
+    - scripts/daedalus-mcp.mjs is now only what Hermes starts and what carries the lines. The tools are
+      scripts/daedalus-door.mjs, run in a WORKER (a worker has its own module cache, so a new one reads every file again).
+      Every 30 s it compares the door's files (found by following the imports) with what it loaded. New files count only
+      once Daedalus was started after them (data/running-build.json): an update's files arrive minutes before its server.
+      Then a new worker takes over, calls under way finish in the old one, and `notifications/tools/list_changed` goes
+      out when the tools differ; Hermes reads the list again by itself. Files that don't load leave the old tools working.
+      Tests: scripts/test-door-reload.mjs. Checked with Hermes 0.23.6's own code in a throwaway HERMES_HOME: the new
+      argument was there 0.5 s later, in the same process.
+    - Nothing but answers may reach the program's stdout (a worker's own output is caught). Keep it small: a change to
+      THAT file is the one thing that still needs a restart.
+    - `lookAtTools` (lib/hermesGateway.ts; rules in hermesGatewayRules.ts, scripts/test-hermes-gateway.mjs): a few minutes
+      after a start, hourly, and after any restart, is a door of the GATEWAY's (by parent processes, not a one-off `hermes
+      chat`'s) older than the file? Then `toolsRestart` restarts Hermes with its own command, only when Hermes says it is
+      idle and no conversation moved for ten minutes, an hour apart, three tries, never again for the same version once
+      one worked. Windows only; elsewhere it isn't known and nothing is restarted. Health says it while it waits.
+    - Ending the door's process instead is worse than it looks: Hermes notices a dead one only at the next call, which fails.
+      Its `reload.mcp` leaves a server alone that still answers, so it doesn't bring new tools either.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

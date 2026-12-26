@@ -7,22 +7,29 @@ import { chatName, datedName, revisionOf } from "./chatNameRules";
 import { exeExists } from "./exeExists";
 import { hermesSwitchedOff } from "./hermesBin";
 import { tail } from "./hermesWebappRules";
+import { runningSince } from "./selfUpdate";
 import {
   cleanModelChoices,
   deltaOf,
   finishOf,
   gatewayBroken,
   gatewayOutdated,
+  gatewayWork,
   launchTools,
+  nextTools,
   openRefused,
   parseAttach,
+  parseProcs,
   readFrame,
   refusal,
   restartDue,
+  runsOldTools,
   sameTools,
   stepOf,
+  toolsRestart,
   type Frame,
   type ProviderChoice,
+  type ToolsState,
 } from "./hermesGatewayRules";
 
 /**
@@ -68,6 +75,8 @@ export interface GatewayState {
   brokenAt?: number;
   lastRestart?: number;
   restarted?: { ok: boolean; say: string };
+  /** rule 234: does it still run the program for Daedalus's tools from before an update? */
+  tools?: ToolsState;
 }
 export function readGatewayState(): GatewayState | null {
   try {
@@ -430,14 +439,61 @@ export async function restartGateway(why: string): Promise<{ ok: boolean; say: s
   }
 }
 
+const TOOLS_PROGRAM = path.join(process.cwd(), "scripts", "daedalus-mcp.mjs");
+/** This PC's processes as `parseProcs` reads them; the command line only of the ones that run our program. */
+function procList(): Promise<string> {
+  const ps =
+    "Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,CreationDate,CommandLine | Where-Object { $_.CreationDate } | ForEach-Object { " +
+    "$c = [string]$_.CommandLine; if ($c -notmatch 'daedalus-mcp\\.mjs') { $c = '' }; " +
+    "'{0}|{1}|{2}|{3}' -f $_.ProcessId, $_.ParentProcessId, ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds(), ($c -replace '[\\r\\n]', ' ') }";
+  return new Promise((resolve) => {
+    let out = "";
+    const c = spawn("powershell", ["-NoProfile", "-NonInteractive", "-Command", ps], { windowsHide: true, env: cleanEnv() });
+    const t = setTimeout(() => c.kill(), 30_000);
+    c.stdout.on("data", (b) => (out += b));
+    c.on("error", () => (clearTimeout(t), resolve("")));
+    c.on("close", (code) => (clearTimeout(t), resolve(code === 0 ? out : "")));
+  });
+}
+
+/** Hermes's own word on its gateway here: which process it is, and whether it is at work. */
+async function workNow() {
+  const { hermesHome } = await import("./hermesSessions");
+  try {
+    return gatewayWork(JSON.parse(fs.readFileSync(path.join(hermesHome(), "gateway_state.json"), "utf8")));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Rule 234: does the gateway still run the tools program of before an update? Windows only (elsewhere it is not known
+ * and nothing is restarted). Not judged while an update is on its way: the new file is there, its server isn't yet.
+ */
+async function lookAtTools(): Promise<void> {
+  const { hermesBots } = await import("./hermesBots");
+  if (process.platform !== "win32" || !hermesBots().some((b) => b.door)) {
+    if (readGatewayState()?.tools) saveState({ tools: undefined });
+    return;
+  }
+  const changedAt = Math.floor(fs.statSync(TOOLS_PROGRAM).mtimeMs);
+  if ((runningSince() ?? 0) < changedAt) return;
+  const work = await workNow();
+  const procs = work ? parseProcs(await procList()) : [];
+  if (work && procs.length) saveState({ tools: nextTools(readGatewayState()?.tools, changedAt, runsOldTools(procs, work.pid, TOOLS_PROGRAM, changedAt)) });
+}
+
 const CHECK_MS = 60 * 60_000;
 const IDLE_MS = 10 * 60_000;
 let lastCheck = 0;
+/** first a few minutes after a start, when an update has settled; then hourly, and soon after every restart */
+let lastTools = Date.now() - CHECK_MS + 3 * 60_000;
 let ticking = false;
 /**
  * The scheduler's pass, each minute: keep the line open on the machine that is the front door (so the first message is
  * quick too), let go of idle ones elsewhere, and once an hour ask whether the gateway runs old code. An outdated or
- * broken gateway is restarted, at most once an hour, never while it is answering something of ours.
+ * broken gateway is restarted, at most once an hour, never while it is answering something of ours. One that only runs
+ * the old program for Daedalus's tools (rule 234) works, so its restart waits until nobody has used Hermes for a while.
  */
 export async function hermesGatewayTick(): Promise<void> {
   if (ticking || restarting || !hermesReady()) return;
@@ -462,9 +518,25 @@ export async function hermesGatewayTick(): Promise<void> {
       const a = parseAttach((await hermesCli(["-p", "default", "gateway", "attach", "--json"], 60_000)).out);
       if (a) saveState({ outdated: gatewayOutdated(a) });
     }
+    // a restart asked for in Settings runs in another module instance (rule 1): the state file tells
+    const restartedAt = readGatewayState()?.lastRestart ?? 0;
+    if (Date.now() - lastTools > CHECK_MS || (restartedAt > lastTools && Date.now() - restartedAt > 2 * 60_000)) {
+      lastTools = Date.now();
+      await lookAtTools().catch(() => {});
+    }
     const st = readGatewayState();
     if (st && !jobs.size && restartDue({ outdated: st.outdated === true, brokenAt: st.brokenAt, lastRestart: st.lastRestart, now: Date.now() })) {
       await restartGateway(st.outdated ? "it was still running the version from before Hermes updated" : "it couldn't open new sessions");
+    } else if (st?.tools?.old && !jobs.size) {
+      const { hermesSessions } = await import("./hermesSessions");
+      const work = await workNow();
+      const lastTalk = hermesSessions().reduce((at, s) => Math.max(at, s.updatedAt), 0);
+      if (toolsRestart({ tools: st.tools, lastRestart: st.lastRestart, busy: work?.busy ?? true, lastTalk, now: Date.now() }) === "go") {
+        const tools = { ...st.tools, tries: (st.tools.tries ?? 0) + 1 };
+        saveState({ tools });
+        const r = await restartGateway("Daedalus was updated and Hermes needed its new tools");
+        if (r.ok) saveState({ tools: { ...tools, old: false, done: true } });
+      }
     }
   } finally {
     ticking = false;

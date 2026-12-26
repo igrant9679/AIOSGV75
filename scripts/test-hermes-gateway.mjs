@@ -86,4 +86,39 @@ assert.deepEqual(c[1].models, [{ id: "claude-sonnet-5-6" }]);
 assert.ok(!JSON.stringify(c).includes("never") && !JSON.stringify(c).includes("<"));
 assert.deepEqual(r.cleanModelChoices(null), []);
 
+// 9. rule 234: the gateway still runs the program for Daedalus's tools from before an update
+const GW = 100, SCRIPT = "C:\\Users\\me\\Mission Control\\scripts\\daedalus-mcp.mjs";
+const list = (rows) => r.parseProcs(rows.map((x) => x.join("|")).join("\r\n") + "\r\nnoise\r\n");
+const run = `"C:\\Program Files\\nodejs\\node.exe" c:/users/me/mission control/scripts/daedalus-mcp.mjs`;
+const changed = 5_000;
+assert.deepEqual(list([[7, 1, 10, ""], [8, 7, 20, run]]), [{ pid: 7, parent: 1, started: 10 }, { pid: 8, parent: 7, started: 20, command: run }]);
+const old = (rows) => r.runsOldTools(list(rows), GW, SCRIPT, changed);
+assert.equal(old([[GW, 1, 1000, ""], [200, GW, 2000, run]]), true);
+assert.equal(old([[GW, 1, 1000, ""], [150, GW, 1500, ""], [200, 150, 2000, run]]), true, "through a launcher in between");
+assert.equal(old([[GW, 1, 1000, ""], [200, GW, 6000, run]]), false, "started after the file changed: the new one");
+assert.equal(old([[GW, 1, 1000, ""], [300, 1, 1200, ""], [200, 300, 2000, run]]), false, "somebody else's (a one-off hermes chat): a restart wouldn't touch it");
+assert.equal(old([[GW, 1, 3000, ""], [200, GW, 2000, run]]), false, "a parent younger than its child is another program with a reused number");
+assert.equal(old([[GW, 1, 1000, ""], [200, GW, 2000, run.replace("mission control", "elsewhere")]]), false, "another copy of Daedalus");
+assert.equal(old([[200, 201, 2000, run], [201, 200, 2000, ""]]), false, "a circle ends");
+assert.equal(old([]), false);
+
+assert.deepEqual(r.gatewayWork({ pid: 5, active_agents: 0, active_work: null }), { pid: 5, busy: false });
+assert.equal(r.gatewayWork({ pid: 5, active_agents: 1 }).busy, true);
+assert.equal(r.gatewayWork({ pid: 5, active_agents: 0, active_work: [{}] }).busy, true);
+assert.equal(r.gatewayWork({ pid: 5 }).busy, false);
+for (const x of [null, [], {}, { pid: "5" }, { pid: 0 }]) assert.equal(r.gatewayWork(x), null);
+
+const quiet = { busy: false, lastTalk: now - r.QUIET_MS, now };
+const tools = { changedAt: changed, old: true };
+assert.equal(r.toolsRestart({ ...quiet, tools }), "go");
+assert.equal(r.toolsRestart({ ...quiet, tools: undefined }), "no");
+assert.equal(r.toolsRestart({ ...quiet, tools: { ...tools, old: false } }), "no");
+assert.equal(r.toolsRestart({ ...quiet, tools, busy: true }), "wait");
+assert.equal(r.toolsRestart({ ...quiet, tools, lastTalk: now - r.QUIET_MS + 1 }), "wait", "somebody wrote a moment ago");
+assert.equal(r.toolsRestart({ ...quiet, tools, lastRestart: now - 60_000 }), "wait");
+assert.equal(r.toolsRestart({ ...quiet, tools: { ...tools, done: true } }), "no", "one that worked is never repeated");
+assert.equal(r.toolsRestart({ ...quiet, tools: { ...tools, tries: r.TOOL_TRIES } }), "no");
+assert.deepEqual(r.nextTools({ changedAt: changed, old: true, tries: 2, done: true }, changed, true), { changedAt: changed, old: true, tries: 2, done: true });
+assert.deepEqual(r.nextTools({ changedAt: changed, old: false, tries: 2, done: true }, changed + 1, true), { changedAt: changed + 1, old: true }, "the next version starts afresh");
+
 console.log("hermes gateway: ok");

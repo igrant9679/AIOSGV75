@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 234, day: "2026-12-26", title: "Hermes picks up new tools by itself", say: "After an update Hermes has the new Daedalus tools within a minute, without a restart. When it does need one, that waits until nobody is using it.", href: "/settings#models-settings" },
   { rule: 233, day: "2026-12-26", title: "No more \"it was cut off\"", say: "The Hub, Hermes, Telegram and Claude see every item of a long list, the newest end of a conversation, and can search the whole of it.", href: "/" },
   { rule: 232, day: "2026-12-26", title: "Reports only about real projects", say: "No more reports named after a piece of a command, a test folder or the nightly backup, and a long session shows on every day it was open.", href: "/reports" },
   { rule: 231, day: "2026-12-26", title: "A Work list that clears itself", say: "Finished and renumbered steps no longer pile up, optional ones wait apart, and the count is what is really yours to do.", href: "/work" },

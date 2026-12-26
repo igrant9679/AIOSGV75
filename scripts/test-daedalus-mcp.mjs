@@ -246,7 +246,7 @@ try {
     await door.tool("ask_daedalus", { request: "confirm proposal ab12cd34 with yes" });
     for (const s of talos()) ops.add(s.body.op);
     assert.deepEqual([...ops].sort(), ["act", "command", "do"]);
-    const src = (await import("node:fs")).readFileSync(path.join(root, "scripts", "daedalus-mcp.mjs"), "utf8");
+    const src = (await import("node:fs")).readFileSync(path.join(root, "scripts", "daedalus-door.mjs"), "utf8");
     assert.ok(!/op:\s*"(confirm|settings|door)"/.test(src));
     assert.deepEqual([...src.matchAll(/https?:\/\/[^\s`"']+/g)].map((m) => m[0]), ["http://127.0.0.1:${port}"]);
   });

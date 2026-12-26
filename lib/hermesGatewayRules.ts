@@ -60,6 +60,73 @@ export function restartDue(o: { outdated: boolean; brokenAt?: number; lastRestar
   return o.outdated || (!!o.brokenAt && o.brokenAt > (o.lastRestart ?? 0));
 }
 
+/**
+ * Rule 234: Hermes keeps the program that carries Daedalus's tools running for weeks. An update's new tools are loaded
+ * into it by itself (scripts/daedalus-mcp.mjs); only when that program ITSELF changed, or is from before it could do
+ * that, does the gateway have to be restarted. One started before its file last changed is the old one.
+ */
+export interface Proc {
+  pid: number;
+  parent: number;
+  started: number;
+  /** only for the ones that run our program */
+  command?: string;
+}
+/** "pid|parent|started in ms|command line", one per line, as `procList` in lib/hermesGateway.ts prints them. */
+export function parseProcs(out: string): Proc[] {
+  return out.split(/\r?\n/).flatMap((line) => {
+    const m = line.trim().match(/^(\d+)\|(\d+)\|(\d+)\|(.*)$/);
+    return m ? [{ pid: Number(m[1]), parent: Number(m[2]), started: Number(m[3]), ...(m[4] ? { command: m[4] } : {}) }] : [];
+  });
+}
+/** Does the gateway run a copy of `script` started before `changedAt`? Another program's copies (a one-off `hermes chat`) don't count: a restart wouldn't touch them. */
+export function runsOldTools(procs: Proc[], gatewayPid: number, script: string, changedAt: number): boolean {
+  const flat = (s: string) => s.replace(/[\\/]+/g, "/").toLowerCase();
+  const by = new Map(procs.map((p) => [p.pid, p]));
+  return procs.some((p) => {
+    if (!p.command || !flat(p.command).includes(flat(script)) || p.started >= changedAt) return false;
+    let at: Proc | undefined = p;
+    for (let up = 0; at && up < 8; up++) {
+      if (at.pid === gatewayPid) return true;
+      const above: Proc | undefined = by.get(at.parent);
+      // Windows gives numbers out again: a "parent" younger than its child is a stranger
+      at = above && above.started <= at.started ? above : undefined;
+    }
+    return false;
+  });
+}
+
+/** What Hermes's own status file says of its gateway: its process, and whether it is at work on anything. */
+export function gatewayWork(v: unknown): { pid: number; busy: boolean } | null {
+  const j = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  if (typeof j.pid !== "number" || !(j.pid > 0)) return null;
+  const work = j.active_work;
+  return { pid: j.pid, busy: (typeof j.active_agents === "number" && j.active_agents > 0) || (Array.isArray(work) && work.length > 0) };
+}
+
+/** Nobody has written in any conversation of this Hermes for this long: a restart interrupts no one. */
+export const QUIET_MS = 10 * 60_000;
+export const TOOL_TRIES = 3;
+export interface ToolsState {
+  /** when the program's file last changed: which version this is about */
+  changedAt: number;
+  old: boolean;
+  tries?: number;
+  /** a restart worked for this version: never a second one, whatever is still running */
+  done?: boolean;
+}
+/** Restart for the tools? "wait" = yes, but not now. */
+export function toolsRestart(o: { tools?: ToolsState; lastRestart?: number; busy: boolean; lastTalk: number; now: number }): "no" | "wait" | "go" {
+  if (!o.tools?.old || o.tools.done || (o.tools.tries ?? 0) >= TOOL_TRIES) return "no";
+  if (o.lastRestart && o.now - o.lastRestart < RESTART_GAP_MS) return "wait";
+  return o.busy || o.now - o.lastTalk < QUIET_MS ? "wait" : "go";
+}
+/** The state after looking again: a newer file starts its own count of tries. */
+export function nextTools(had: ToolsState | undefined, changedAt: number, old: boolean): ToolsState {
+  const same = had && had.changedAt === changedAt;
+  return { changedAt, old, ...(same && had.tries ? { tries: had.tries } : {}), ...(same && had.done ? { done: true } : {}) };
+}
+
 /** JSON-RPC "internal error" on opening a session: the gateway itself is broken, not the request. */
 export function gatewayBroken(err: { code?: unknown } | undefined): boolean {
   return err?.code === -32603;
