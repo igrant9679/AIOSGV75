@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "The Board and alerts say what you need to know (27 Dec)",
-    intro: "I looked at the Board, your alerts and Health on both networks the way you see them. Much of it was true but didn't help you: long lists of updates, answers that weren't answers, and questions without what they were about (rule 241). It is ready and tested, and goes out with the next release.",
+    intro: "I looked at the Board, your alerts and Health on both networks the way you see them. Much of it was true but didn't help you: long lists of updates, answers that weren't answers, and questions without what they were about (rule 241). Released on 27 December at your word (28c9951); every machine that is on installs it by itself.",
     items: [
       { name: "Done shows what got done", date: "27 Dec", what: "On 27 December 36 of the 52 cards under Done on LSI Media were updates of single machines, and on CommunityForce all 28 were. An update is now one line per release. Several replies to one session are one card. Sessions that only looked something up are counted under the heading and not listed. Flow still lists every request." },
       { name: "A reply shows its answer", date: "27 Dec", what: "When you reply to a session that is open, the card used to say \"Sent into the open session\" for good. Now it is under Running while the session works on it, and then under Done with what the session answered or asked. Flow shows the same. I tried it on the five replies of this kind still on Raider18's list: all five now show the session's own words." },
@@ -1165,7 +1165,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "27 Dec 2026", change: "5.53: the Board's Done list has one line per update, a reply into an open session shows its answer, alerts say what a question is about, and a false Health warning on CommunityForce is gone (rule 241)." },
+  { date: "27 Dec 2026", change: "5.53: the Board's Done list has one line per update, a reply into an open session shows its answer, alerts say what a question is about, and a false Health warning on CommunityForce is gone (rule 241). Released 28c9951." },
   { date: "27 Dec 2026", change: "5.52: one machine prepares a release and the others copy the finished version from it; a busy machine isn't picked to go first (rule 240). Released 56d4071." },
   { date: "26 Dec 2026", change: "5.51: every machine prepares a new version with the lighter build tool (webpack): 3 to 5 GB of memory instead of 17 to 48, and quicker; old build files cleared (rule 239). Released 2f9ba31." },
   { date: "26 Dec 2026", change: "5.50: one morning message with the written brief on top, written from the sessions' last words; better facts for the weekly reports; numbers and bullets back in lists (rule 238). Released 0b194a8." },
