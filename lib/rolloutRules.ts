@@ -5,7 +5,12 @@
  * Legion7 together, and the rollback failed too. Now one machine goes first (the test machine: the biggest that is
  * behind, so it builds in a minute and small machines can take its build, rule 124), and the rest are sent the update
  * only once it SERVES the new commit. When it fails, the rest keep the version they have and the owner is told why.
+ *
+ * Rule 240: the others take that machine's build, so everything waits on it: one whose processor is full goes first only
+ * when every big machine's is, and one too small to give its build only when there is no other.
  */
+import { TAKE_BELOW_GB } from "./buildShareRules";
+import { BUSY_AT } from "./cpuRules";
 
 export interface RolloutMachine {
   host: string;
@@ -18,6 +23,8 @@ export interface RolloutMachine {
   commit?: string;
   compare?: { behind: number; ahead: number; docsOnly?: boolean } | null;
   memGb?: number;
+  /** % of its processor in use, from its last heartbeat */
+  cpu?: number;
   /** an update for it is under way already */
   updating?: boolean;
 }
@@ -62,7 +69,8 @@ export function planRollout(machines: RolloutMachine[]): { test: RolloutMachine;
   const on = todo.filter((m) => m.online);
   if (!on.length) return todo.length ? { all: todo } : null; // only machines that are off: they wait for themselves
   if (todo.length === 1) return { all: todo };
-  const test = [...on].sort((a, b) => (b.memGb ?? 0) - (a.memGb ?? 0) || Number(a.self) - Number(b.self))[0];
+  const rank = (m: RolloutMachine) => ((m.memGb ?? 0) < TAKE_BELOW_GB ? 2 : (m.cpu ?? 0) >= BUSY_AT ? 1 : 0);
+  const test = [...on].sort((a, b) => rank(a) - rank(b) || (b.memGb ?? 0) - (a.memGb ?? 0) || Number(a.self) - Number(b.self))[0];
   const rest = todo
     .filter((m) => m !== test)
     .sort((a, b) => Number(b.online) - Number(a.online) || Number(a.self) - Number(b.self) || (b.memGb ?? 0) - (a.memGb ?? 0));

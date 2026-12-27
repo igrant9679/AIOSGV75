@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 240, day: "2026-12-27", title: "One machine prepares an update, the others copy it", say: "Your machines no longer each prepare the same version again: one does, and the rest copy it in seconds. A busy machine isn't picked to go first.", href: "/fleet#versions" },
   { rule: 239, day: "2026-12-26", title: "Updates that leave your machines free", say: "Preparing a new version takes 3 to 5 GB of memory instead of up to 48, and is done sooner. Several GB of old build files are cleared from each machine.", href: "/fleet#versions" },
   { rule: 238, day: "2026-12-26", title: "One morning message, with the right facts", say: "Your written brief, what waits, today's meetings, bills and email come as one. The brief is written from what each session said last, and the Inbox has all of it.", href: "/inbox#brief" },
   { rule: 237, day: "2026-12-26", title: "Fewer alerts, and only true ones", say: "One message per release for all your networks. \"Healthy again\" only when it is, and a web page is looked at again before it counts as down.", href: "/inbox" },

@@ -7,9 +7,10 @@
 #      self-healing pull update.cmd uses: install.ps1 -RepairOnly)
 #   2. npm install, only when package.json / package-lock.json changed
 #   3. npm run build  (the build stamps the commit, scripts/stamp-build.mjs)
-#      - a machine with little memory first tries to take the finished build from a
-#        bigger machine on the LAN (rule 124), and builds only when none can give it
-#      - on such a machine a build of its own is stopped after MC_BUILD_CAP_MIN minutes
+#      - it first tries to take the finished build from a machine on the LAN that already
+#        runs it (rules 124 and 240), and builds only when none can give it; a machine with
+#        little memory also waits for one that is still updating
+#      - on such a small machine a build of its own is stopped after MC_BUILD_CAP_MIN minutes
 #        (45; 0 = no limit) and the build is asked for again: a 16 GB machine short of
 #        memory once built for 100+ minutes and held up the whole rollout
 #      - a failed build goes back to the commit it came from and rebuilds that,
@@ -203,10 +204,9 @@ function Set-Quiet([bool]$on) {
   } catch { Log ("couldn't change priority: {0}" -f $_.Exception.Message) }
 }
 
-# Rule 124: a machine with little memory takes the finished build from a bigger machine on the LAN that already serves
-# the new commit (the running server fetches, checks and puts it in place: POST /api/build-take) and builds only when
-# none can give it. Anything but ok with a matching stamp afterwards means: build here as before. MC_PEER_BUILD=0 in
-# the server's environment turns it off; MC_PEER_BUILD=1 turns it on for a big machine.
+# Rules 124 and 240: take the finished build from a machine on the LAN that already serves the new commit (the running
+# server fetches, checks and puts it in place: POST /api/build-take) and build only when none can give it. Anything but
+# ok with a matching stamp afterwards means: build here as before. MC_PEER_BUILD=0 in the server's environment turns it off; MC_PEER_BUILD=1 makes a big machine wait for one, as a small one does.
 # A line in the update's steps (shown in Fleet -> Versions) without changing the step: why it does what it does.
 function Note([string]$text) {
   $status.steps = @($status.steps) + ("{0} {1}" -f (Get-Date -Format 'HH:mm:ss'), $text)
@@ -230,15 +230,16 @@ function Take-Build([string]$commit) {
     }
   }
   if (-not $c) { Note ("Building here: the server didn't answer the build hand-over check ({0})" -f $err); return $false }
-  $script:TakesBuilds = [bool]$c.take
+  # only a small machine's own build is time-limited; a server from before rule 240 doesn't say, and takes only when small
+  if ($null -ne $c.limit) { $script:TakesBuilds = [bool]$c.limit } else { $script:TakesBuilds = [bool]$c.take }
   if (-not $c.take) { Log ("take: {0}" -f $c.said); return $false }
-  Step 'take' ("Looking for a machine that has built {0} ({1})" -f $commit.Substring(0, 7), $c.said)
+  if ($c.step) { Step 'take' ([string]$c.step) } else { Step 'take' ("Looking for a machine that has built {0} ({1})" -f $commit.Substring(0, 7), $c.said) }
   try {
     $r = Invoke-RestMethod -Method Post -Uri $uri -ContentType 'application/json' -TimeoutSec 1800 -Body (@{ commit = $commit; jobId = $JobId } | ConvertTo-Json -Compress)
   } catch { Note ("Building here: taking the build failed ({0})" -f $_.Exception.Message); return $false }
   Log ("take: {0}" -f $r.said)
   if ($r.ok -and (BuiltCommit) -eq $commit) { Step 'took' $r.said; return $true }
-  Note $r.said
+  if ($r.ok) { Note ("Building here: what was put in place isn't {0}" -f $commit.Substring(0, 7)) } else { Note $r.said }
   return $false
 }
 

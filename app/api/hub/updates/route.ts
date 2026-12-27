@@ -104,13 +104,13 @@ async function view(fetch = false) {
   // rule 128: the staged rollout started here (a finished one is shown for a day)
   const ro = readRollout();
   const roShown = ro && ro.state !== "cancelled" && (ro.state !== "done" || now - ro.at < 86_400_000) ? ro : null;
-  const memOf = new Map((st?.nodes ?? []).map((n) => [n.host.toLowerCase(), n.load?.memTotalGb]));
+  const loadOf = new Map((st?.nodes ?? []).map((n) => [n.host.toLowerCase(), n.load]));
   // a build it is visibly running (its heartbeat's busiest programs): an older version can mark a live build failed
   const buildingOf = new Set((st?.nodes ?? []).filter((n) => (n.load?.cpuTop ?? []).some((p) => p.name === "Daedalus build")).map((n) => n.host.toLowerCase()));
   return {
     product: productName(),
     origin,
-    machines: machines.map((m) => ({ ...m, memGb: memOf.get(m.host.toLowerCase()) ?? undefined, building: buildingOf.has(m.host.toLowerCase()) || undefined })),
+    machines: machines.map((m) => ({ ...m, memGb: loadOf.get(m.host.toLowerCase())?.memTotalGb ?? undefined, cpu: loadOf.get(m.host.toLowerCase())?.cpu ?? undefined, building: buildingOf.has(m.host.toLowerCase()) || undefined })),
     rollout: roShown ? { state: roShown.state, commit: roShown.commit, text: rolloutText(roShown, roShown.state === "done" ? await rolloutFailures(roShown, machines.filter((m) => m.build?.commit === roShown.commit).map((m) => m.host)) : []), test: roShown.test?.host, rest: roShown.rest.map((m) => m.host) } : null,
     auto: ((s) => ({ on: s.on, line: autoLine(s, readAutoState(), now) }))(readAutoSettings()),
     self: {

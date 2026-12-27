@@ -34,10 +34,10 @@ const { Document, Packer, Paragraph, TextRun, HeadingLevel, Table, TableRow, Tab
 
 const META = {
   title: "Mission Control: what changed this week",
-  period: "24 November to 26 December 2026",
+  period: "24 November to 27 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
-  updated: "26 December 2026",
-  version: "5.51",
+  updated: "27 December 2026",
+  version: "5.52",
 };
 
 const SUMMARY = [
@@ -47,6 +47,17 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "One machine prepares an update, the others copy it (27 Dec)",
+    intro: "In the last release every machine still prepared the same version for itself, and WINAI5 needed more than 11 minutes for it. The finished version is now so small that this isn't needed: one machine prepares it and the others copy it. It is ready and tested, and goes out with the next release. The release that brings it is still prepared on each machine; the one after that is the first to be copied.",
+    items: [
+      { name: "Seconds instead of minutes", date: "27 Dec", what: "The finished version is 14 MB. Idris-2, which already worked this way, copied the last one in 12 seconds. The other machines took between one and three minutes for preparing it, and WINAI5 more than 11." },
+      { name: "Only a version that works is copied", date: "27 Dec", what: "One machine goes first, as before. The others are sent the update once that machine runs the new version, so what they copy has already started and answered. Each copy is checked before it is put in place, and a machine that can't get it prepares its own." },
+      { name: "A busy machine doesn't go first", date: "27 Dec", what: "All the others wait for the first machine. So a machine whose processor is full is now only picked when every other big one is full too." },
+      { name: "Changes made by hand stay on their machine", date: "27 Dec", what: "A machine whose app files were changed by hand never passes its version on. A machine that doesn't allow changes from your other machines keeps preparing its own." },
+      { name: "What I tried it with", date: "27 Dec", what: "A version made in one folder was copied to another by the app's own code, in 3 seconds. All 198 pages and addresses then answered the same as in a version made on the spot. I also tried a damaged copy, a version changed by hand, and a first machine that isn't finished: each time the machine prepared its own. Not yet seen in a real update." },
+    ],
+  },
   {
     title: "Updates that leave your machines free (26 Dec)",
     intro: "To install a release, each machine prepares the new version itself. On 26 December that took Raider18 to 99% of its memory limit in the middle of an ordinary update, and running into that limit is what crashed it in November. Every machine now prepares it with a lighter tool, the one Idris-2 has used for its own builds since 11 December (rule 239). Released on 26 December at your word (2f9ba31); every machine that is on installs it by itself.",
@@ -1142,6 +1153,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "27 Dec 2026", change: "5.52: one machine prepares a release and the others copy the finished version from it; a busy machine isn't picked to go first (rule 240)." },
   { date: "26 Dec 2026", change: "5.51: every machine prepares a new version with the lighter build tool (webpack): 3 to 5 GB of memory instead of 17 to 48, and quicker; old build files cleared (rule 239). Released 2f9ba31." },
   { date: "26 Dec 2026", change: "5.50: one morning message with the written brief on top, written from the sessions' last words; better facts for the weekly reports; numbers and bullets back in lists (rule 238). Released 0b194a8." },
   { date: "26 Dec 2026", change: "5.49: one message per release for all networks, \"healthy again\" only when it is, a second look at web pages before an alert, and no alerts that need nothing done (rule 237). Released b77018f." },

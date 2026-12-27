@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+registerHooks({ resolve: (s, c, next) => next(/^\.{1,2}\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c) });
 
 // Tests lib/rolloutRules.ts (rule 128): Update all as a staged rollout.
 // Run: node --experimental-strip-types scripts/test-rollout.mjs
@@ -31,7 +33,14 @@ assert.deepEqual(planRollout([m("a", 8), m("b", 8, { compare: { behind: 0, ahead
 assert.equal(planRollout([m("a", 8, { compare: { behind: 0, ahead: 0 } })]), null);
 assert.deepEqual(planRollout([m("a", 8, { online: false }), m("b", 8, { online: false })]).all.length, 2, "only machines that are off: each waits for itself");
 assert.equal(planRollout([m("a", 63, { updating: true }), m("b", 8), m("c", 6)]).test.host, "b", "one already updating is left out");
-console.log("ok - the test machine is the biggest that is behind; this machine goes last");
+// rule 240: the others take its build, so a machine whose processor is full doesn't go first
+{
+  const p = planRollout([m("Legion7", 64, { cpu: 100 }), m("WINAI5", 46, { cpu: 37 }), m("Idris-2", 16, { cpu: 5 })]);
+  assert.deepEqual([p.test.host, ...p.rest.map((x) => x.host)], ["WINAI5", "Legion7", "Idris-2"], "the biggest that has room");
+}
+assert.equal(planRollout([m("Legion7", 64, { cpu: 95 }), m("WINAI5", 46, { cpu: 99 }), m("Idris-2", 16, { cpu: 5 })]).test.host, "Legion7", "all big ones busy: still a big one, a small one can't give its build");
+assert.equal(planRollout([m("a", 64), m("b", 46, { cpu: 5 })]).test.host, "a", "no figure isn't busy");
+console.log("ok - the test machine is the biggest that is behind and has room; this machine goes last");
 
 // 3. following it
 const r = { id: "ro-1", commit: C, by: "x", startedAt: 0, state: "testing", test: { host: "Area51", label: "Area51", jobId: "sj-1" }, rest: [{ host: "b", label: "b", jobId: undefined }], at: 0 };

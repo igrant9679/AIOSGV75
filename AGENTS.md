@@ -85,7 +85,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `notifyLog.ts` + `notifyLogRules.ts` (every phone notification and Telegram message, and whether it got through; rule 113),
   `autoMove.ts` + `hubFollowRules.ts` + `stuckRequests.ts` (a request a machine hasn't started: moved on, or waiting on the owner fleet-wide; rules 115-117),
   `closeIdle.ts` + `claudeLoadRules.ts` (a machine slowed by Claude sessions: the Board's "Close the idle sessions", the owner's tap; rules 98, 118),
-  `buildShare.ts` + `buildShareRules.ts` (rule 124: small machines take the finished build from a big one),
+  `buildShare.ts` + `buildShareRules.ts` (rules 124, 240: a machine takes the finished build from one that runs it already),
   `rollout.ts` + `rolloutRules.ts` (rule 128: Update all as a staged rollout, the biggest machine first),
   `autoUpdate.ts` + `autoUpdateRules.ts` (rule 218: a network installs releases by itself, when switched on),
   `updateAllRules.ts` (rule 217: what Update all says, one line per network, the message when it ends; one for all networks, rule 237),
@@ -1914,9 +1914,10 @@ pm: it works in Claude Code's
     on every machine: Raider18 (63 GB) in about a minute, Sabine-1 (6 GB) in 30-45 minutes at 92% commit even after rule
     110, Idris-2 (16 GB) at 100% CPU for 20+ minutes, unreachable meanwhile (2026-12-08). The output is the same
     everywhere (same commit + package-lock) and holds no machine's name or folder: Raider18's .next copied into another
-    folder started in 96 ms and served every page, in a browser with no console errors (only required-server-files.json
-    names the build folder, and `next start` doesn't use it). lib/buildShareRules.ts (pure, scripts/test-build-share.mjs):
-    under `TAKE_BELOW_GB` (24) a machine takes; MC_PEER_BUILD=0 never, =1 always. lib/buildShare.ts: the GIVER packs only
+    folder started in 96 ms and served every page, in a browser with no console errors (with Turbopack only
+    required-server-files.json named the build folder; with webpack the pages' manifests do too, as labels: rule 240). lib/buildShareRules.ts (pure, scripts/test-build-share.mjs):
+    under `TAKE_BELOW_GB` (24) a machine takes and waits for one (bigger ones take too since rule 240); MC_PEER_BUILD=0
+    never, =1 the way a small one does. lib/buildShare.ts: the GIVER packs only
     the build it serves and never mid-update (`giveProblem`), once per commit, with Windows' tar at below-normal priority
     into data/build-share/<commit>.tgz (excluding `PACK_EXCLUDE`: the 20 GB cache, dev, traces, types; 116 MB, 12 s on
     Raider18), and streams it with its SHA-256 from the peer listener's one non-JSON endpoint, GET /peer/build-pack
@@ -4009,7 +4010,7 @@ pm: it works in Claude Code's
     the memory; MC_BUILD_BUNDLER=turbopack asks for the other by name. It is also what every test before a release uses
     (`next dev --webpack`, `next build --webpack`), so what is tested is what runs, on the web front too (same script).
     - CACHES: `cachePlan` clears the other bundler's cache and webpack's own past 3 GB (it grew 938 -> 955 MB over six
-      releases); a machine that takes its build (rule 124, unchanged) drops Turbopack's leftover in lib/buildShare.ts.
+      releases); a machine that takes its build (rule 124) drops Turbopack's leftover in lib/buildShare.ts.
     - SERVER PARTS ARE NAMED BY CONTENT (next.config.ts `webpack`). An update builds in place under the running server
       (rule 90). Next names a webpack build's server chunks by number only and the next build reuses the numbers, so a part
       the old server hadn't loaded would come from the NEW version and run among the old ones, silently. With the content
@@ -4021,6 +4022,23 @@ pm: it works in Claude Code's
     To check a build for real: copy the working tree and .next (without cache) to a scratch folder with node_modules linked,
     start it with its own VAULT_DIR and USERPROFILE, MC_NO_PEER=1, MC_NO_PROCDUMP=1 and the fleet paused in that vault, and
     open every page and GET every route. Background duties can then run without touching the real machine.
+240. **One machine builds a release, the others take it from there.** With webpack (rule 239) a build is 14 MB packed and
+    seconds away, against 1 to 3 minutes and 3 to 5 GB of building it again on every machine; WINAI5, its processor full of
+    the owner's sessions, took 11:27 (2026-12-26). `takesBuilds` (lib/buildShareRules.ts, tested): a machine of 24 GB or more
+    takes one that is READY and never waits for one that is still building (`waits` false: it builds, as before); all its
+    trying is capped at `QUICK_TAKE_MS` (5 min) and its own build has no time limit (`limit` in the check's answer; small
+    machines keep rule 124's 45 minutes). It takes only where the fleet may change things (remoteReplies "edit"), because a
+    build is code that then runs there. In a rollout (rule 128) the first machine finds nobody and builds; the rest are sent
+    the update once it SERVES the version, so they all take a build that has proved it starts.
+    - A BUILD WITH LOCAL CHANGES STAYS WHERE IT WAS MADE: `ownChanges(stamp)`, asked by the giver, by the taker before it picks
+      one and again on what arrived (an older giver doesn't check). Folders that are never built (.claude, docs, front…)
+      don't count: Raider18 and Area51 always show .claude/launch.json as changed.
+    - WHO GOES FIRST: everyone waits on that machine, so `planRollout` takes the biggest with room: one at `BUSY_AT` (90%) only
+      when every big one is, a small one only when there is no other (it can't give its build).
+    - Webpack writes the build folder into the pages' manifests and page files (406 files), both halves of one lookup from the
+      same build: labels, never opened. Checked: a build made in one folder, taken by the app's own code into another
+      with a space in its name, gave the same answers on all 198 pages and addresses as one built on the spot.
+    - The server that is RUNNING decides, so the update that brings this still builds everywhere; the one after takes.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

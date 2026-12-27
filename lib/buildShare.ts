@@ -5,17 +5,17 @@ import fsp from "fs/promises";
 import type http from "http";
 import os from "os";
 import path from "path";
-import { FULL_COMMIT_RE, KEEP_ON_SWAP, PACK_EXCLUDE, WAIT_FOR_PEER_MS, giveProblem, packProblem, peerOrder, takesBuilds, tookText, type BuildPeer } from "./buildShareRules";
+import { FULL_COMMIT_RE, KEEP_ON_SWAP, PACK_EXCLUDE, QUICK_STALL_MS, QUICK_TAKE_MS, WAIT_FOR_PEER_MS, giveProblem, lookText, ownChanges, packProblem, peerOrder, takesBuilds, tookText, type BuildPeer } from "./buildShareRules";
 import { buildInfo, diskBuild, readUpdateStatus } from "./selfUpdate";
 
 /**
- * Rule 124: give and take finished builds over the LAN (the rules and the why: lib/buildShareRules.ts).
+ * Rules 124 and 240: give and take finished builds over the LAN (the rules and the why: lib/buildShareRules.ts).
  *
  * Giving (a big machine, peer endpoint GET /peer/build-pack?commit=): only the build this machine serves, never while it
  * is updating; packed once per commit with Windows' own tar into data/build-share/<commit>.tgz (12 s, 116 MB on
  * Raider18), below normal priority, and streamed with its SHA-256 and size.
- * Taking (a small machine, mid-update, asked by scripts/self-update.ps1 through POST /api/build-take): find a bigger
- * machine that serves the new commit (or wait for one that is updating), download over the LAN only (never through the
+ * Taking (mid-update, asked by scripts/self-update.ps1 through POST /api/build-take): find a big machine that serves the
+ * new commit (a small machine also waits for one that is updating), download over the LAN only (never through the
  * web front), check the hash, unpack beside .next, check the stamp, then put it in place keeping .next/cache. Anything
  * that goes wrong returns ok:false and the update builds here as before.
  */
@@ -34,8 +34,8 @@ function updatingHere(): boolean {
 }
 
 /** What /peer/build-has answers: what this machine serves and whether it could give it. */
-export function buildHas(): { host: string; serving?: string; disk?: string; updating: boolean; memGb: number } {
-  return { host: me(), serving: buildInfo()?.commit, disk: diskBuild()?.commit, updating: updatingHere(), memGb: Math.round(memGb()) };
+export function buildHas(): { host: string; serving?: string; disk?: string; updating: boolean; memGb: number; changed?: boolean; platform?: string } {
+  return { host: me(), serving: buildInfo()?.commit, disk: diskBuild()?.commit, updating: updatingHere(), memGb: Math.round(memGb()), changed: ownChanges(diskBuild()).length > 0, platform: process.platform };
 }
 
 function run(exe: string, args: string[], cwd: string, low = true): Promise<number> {
@@ -69,7 +69,7 @@ const packing = globalThis as { __mcPacking?: Map<string, Promise<Pack>> };
 /** The pack of this machine's build of `commit`, made once. */
 export function packBuild(commit: string): Promise<Pack> {
   if (!FULL_COMMIT_RE.test(commit)) return Promise.reject(Object.assign(new Error("bad commit"), { status: 400 }));
-  const why = giveProblem({ running: buildInfo()?.commit, disk: diskBuild()?.commit, updating: updatingHere() }, commit);
+  const why = giveProblem({ running: buildInfo()?.commit, disk: diskBuild()?.commit, updating: updatingHere(), changed: ownChanges(diskBuild()) }, commit);
   if (why) return Promise.reject(Object.assign(new Error(`This machine can't give that build: ${why}.`), { status: 409 }));
   const m = (packing.__mcPacking ??= new Map());
   const had = m.get(commit);
@@ -160,7 +160,7 @@ async function askPeers(): Promise<BuildPeer[]> {
       const base: BuildPeer = { host: n.host, label: n.label || n.host, online: true, memGb: n.load?.memTotalGb };
       try {
         const r = await peerFetch<ReturnType<typeof buildHas>>(n.host, "/peer/build-has", { timeoutMs: 6_000, force: true, lanOnly: true });
-        return { ...base, reached: true, serving: r.serving, updating: !!r.updating, memGb: r.memGb ?? base.memGb };
+        return { ...base, reached: true, serving: r.serving, updating: !!r.updating, memGb: r.memGb ?? base.memGb, changed: r.changed === true, platform: r.platform };
       } catch {
         return { ...base, reached: false };
       }
@@ -175,7 +175,7 @@ async function exists(p: string) {
 const BUILD_RID_RE = /^build-[0-9a-f]{7}-[a-z0-9]{6,12}$/;
 
 /** Download, check, unpack and put in place. Throws with the reason. */
-async function takeFrom(peer: BuildPeer, commit: string): Promise<{ bytes: number }> {
+async function takeFrom(peer: BuildPeer, commit: string, limits: { stallMs: number; maxMs: number }): Promise<{ bytes: number }> {
   const { peerDownload } = await import("./peer");
   const { logRemote } = await import("./remoteLog");
   await fsp.mkdir(SHARE, { recursive: true });
@@ -184,7 +184,7 @@ async function takeFrom(peer: BuildPeer, commit: string): Promise<{ bytes: numbe
   const rid = `build-${commit.slice(0, 7)}-${Date.now().toString(36)}`;
   const out = { id: rid, dir: "out" as const, host: peer.host, hostLabel: peer.label, from: me(), kind: "update" as const, via: "lan" as const, what: `give the build of ${commit.slice(0, 7)}` };
   try {
-    const got = await peerDownload(peer.host, `/peer/build-pack?commit=${commit}&rid=${rid}`, file, { stallMs: 3 * 60_000, maxMs: 60 * 60_000 }).catch(async (e) => {
+    const got = await peerDownload(peer.host, `/peer/build-pack?commit=${commit}&rid=${rid}`, file, limits).catch(async (e) => {
       await logRemote({ ...out, outcome: "refused", reason: (e as Error).message }).catch(() => {});
       throw e;
     });
@@ -195,7 +195,7 @@ async function takeFrom(peer: BuildPeer, commit: string): Promise<{ bytes: numbe
     await fsp.mkdir(INCOMING, { recursive: true });
     const code = await run(TAR, ["-xzf", file, "-C", INCOMING], REPO);
     if (code !== 0) throw new Error(`unpacking failed (tar exit ${code})`);
-    const stamp = JSON.parse(await fsp.readFile(path.join(INCOMING, "mc-build.json"), "utf8").catch(() => "null")) as { commit?: string } | null;
+    const stamp = JSON.parse(await fsp.readFile(path.join(INCOMING, "mc-build.json"), "utf8").catch(() => "null")) as { commit?: string; dirty?: boolean; dirtyFiles?: string[]; dirtyCount?: number } | null;
     const bad = packProblem(stamp, commit, {
       buildId: await exists(path.join(INCOMING, "BUILD_ID")),
       server: await exists(path.join(INCOMING, "server", "app")),
@@ -219,34 +219,42 @@ async function takeFrom(peer: BuildPeer, commit: string): Promise<{ bytes: numbe
 }
 
 /**
- * Mid-update on this machine: take the build of `commit` from a bigger machine. ok:false (with why) means "build it
+ * Mid-update on this machine: take the build of `commit` from another machine. ok:false (with why) means "build it
  * here". Only the update that is running here may ask (its job id), so nothing else can swap the build under the server.
+ * `check` answers at once: whether it takes one (a big machine only when one is ready now), the line to show (`step`),
+ * and whether a build of its own gets the small machines' time limit (`limit`).
  */
-export async function takeBuild(commit: string, jobId: string, check = false): Promise<TakeResult & { take?: boolean }> {
+export async function takeBuild(commit: string, jobId: string, check = false): Promise<TakeResult & { take?: boolean; limit?: boolean; step?: string }> {
   if (!FULL_COMMIT_RE.test(commit)) return { ok: false, said: "bad commit" };
   const u = readUpdateStatus();
   if (!jobId || u?.state !== "running" || u.jobId !== jobId) return { ok: false, said: "only the update running on this machine can ask for a build" };
-  const t = takesBuilds(memGb(), process.env.MC_PEER_BUILD);
-  // check: only say whether this machine takes builds, so the update shows "looking" only where it looks
-  if (check || !t.take) return { ok: false, take: t.take, said: t.take ? t.why : `Building here (${t.why})` };
-  const started = Date.now();
+  const { readShareSettings } = await import("./sessionShare");
+  const t = takesBuilds(memGb(), process.env.MC_PEER_BUILD, (await readShareSettings().catch(() => null))?.remoteReplies === "edit");
+  if (!t.take) return { ok: false, take: false, limit: false, said: `Building here (${t.why})` };
+  if (check) {
+    // a big machine looks now, so the update of the first machine doesn't show a search that can't find anything
+    const from = t.waits ? undefined : peerOrder(await askPeers(), commit, process.platform).ready[0]?.label;
+    if (!t.waits && !from) return { ok: false, take: false, limit: false, said: "Building here (no other machine has it ready)" };
+    return { ok: false, take: true, limit: t.waits, said: t.why, step: lookText(commit, t, from) };
+  }
+  const until = Date.now() + (t.waits ? WAIT_FOR_PEER_MS : QUICK_TAKE_MS);
   const tried = new Set<string>();
   const why: string[] = [];
-  while (Date.now() - started < WAIT_FOR_PEER_MS) {
-    const { ready, coming } = peerOrder(await askPeers(), commit);
+  while (Date.now() < until) {
+    const { ready, coming } = peerOrder(await askPeers(), commit, process.platform);
     const next = ready.find((p) => !tried.has(p.host));
     if (next) {
       tried.add(next.host);
       const t0 = Date.now();
       try {
-        const { bytes } = await takeFrom(next, commit);
+        const { bytes } = await takeFrom(next, commit, t.waits ? { stallMs: 3 * 60_000, maxMs: 60 * 60_000 } : { stallMs: QUICK_STALL_MS, maxMs: Math.max(1000, until - t0) });
         return { ok: true, said: tookText(next.label, bytes, Date.now() - t0), from: next.host, bytes, ms: Date.now() - t0 };
       } catch (e) {
         why.push(`${next.label}: ${(e as Error).message}`);
         continue;
       }
     }
-    if (!coming.length) break; // nobody has it and nobody is on the way
+    if (!t.waits || !coming.length) break; // nobody has it and nobody is on the way; a big machine doesn't wait
     await sleep(30_000);
   }
   return { ok: false, said: `No other machine could give the build${why.length ? ` (${why.join("; ")})` : " (none serves it yet)"}, so it is built here` };
