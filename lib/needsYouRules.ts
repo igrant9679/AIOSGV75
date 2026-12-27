@@ -59,7 +59,7 @@ export function checkFixPrompt(message: string): string {
 }
 
 /** Plain text of a reply's end: no code blocks, no markdown marks, whitespace squeezed. */
-function plain(s: string): string {
+export function plain(s: string): string {
   return s
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/`([^`]*)`/g, "$1")
@@ -67,6 +67,14 @@ function plain(s: string): string {
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/[ \t]+/g, " ")
     .trim();
+}
+
+/** A reply's opening words on one line, for a card or an alert: no markdown marks, cut at a word. */
+export function opening(s: string, max: number): string {
+  // a heading is a sentence of its own ("Done. The numbers are in…"); list items keep a mark between them: "Three things: the header · the footer"
+  const headed = s.replace(/^#{1,6}[ \t]+(.*?)[ \t]*$/gm, (_, h: string) => (/[.!?:]$/.test(h) ? h : `${h}.`));
+  const t = (plain(headed) || s).replace(/([:;])?\s*\n+\s*[-*•]\s+/g, (_, c?: string) => (c ? `${c} ` : " · ")).replace(/\s+/g, " ").trim();
+  return t.length > max ? `${t.slice(0, max - 1).replace(/\s+\S*$/, "")}…` : t;
 }
 
 function sentences(par: string): string[] {
@@ -175,10 +183,104 @@ function aboveOf(pars: string[]): string {
   return last !== undefined && ITEM.test(last) && /:\s*$/.test(up) ? (sentences(flat(up)).pop() ?? "") : "";
 }
 
+// ─── an ask that can be answered from a phone (rule 241) ───
+
+/** An ask shorter than this rarely says what it is about: "Shall I?", "Which next?", "Should I block those days there too?" */
+const ALONE = 75;
+/** ask and what stands before it, together */
+const ASK_MAX = 240;
+/** "Still waiting on you 1.": a list's number ends like a sentence does */
+const AT_NUMBER = /(?:^|[\s:])\(?\d{1,2}[.)]$/;
+const WAITING_LEAD = /^(?:(?:and|also|still)\s+)*waiting (?:on|for) you(?: from before)?\s*[-–—:]\s*/i;
+/** a question that picks from a list */
+const CHOICE = /^(?:so,? )?(?:which|what)\b|\b(?:either|one of (?:these|them|those)|these|those|any of (?:these|them|those))\b/i;
+
+/** What a list item is about: up to its first colon, dash or full stop. */
+function itemHead(item: string): string {
+  const t = item.replace(ITEM, "").replace(/\s*\n\s*/g, " ").trim();
+  const head = /^(.{3,}?)(?:[:;.?!](?:\s|$)|\s[-–—]\s|\s\(|$)/.exec(t)?.[1] ?? t;
+  return head.length > 48 ? `${head.slice(0, 47).replace(/\s+\S*$/, "")}…` : head;
+}
+
+/** A paragraph as its list items and the text between them, each on one line. */
+function blocksOf(par: string): { text: string; item: boolean }[] {
+  const out: { text: string; item: boolean }[] = [];
+  for (const l of par.split("\n")) {
+    const prev = out[out.length - 1];
+    if (ITEM.test(l)) out.push({ text: l.trim(), item: true });
+    else if (prev && (!prev.item || /^\s/.test(l))) prev.text += ` ${l.trim()}`;
+    else out.push({ text: l.trim(), item: false });
+  }
+  return out;
+}
+
+/**
+ * The ask as it reads on a phone, where nothing of the reply stands above it. 163 of 394 real asks were under 75
+ * characters ("Shall I build it?", "Do you want it?"), and one that opened a list ended at its number ("Still waiting
+ * on you 1."; 2026-12-27). A short one gets the sentence or two before it, a choice the names of what is offered, a
+ * cut one the first thing of its list. Only the words change: what counts as an ask is decided before this.
+ */
+function telling(ask: string, pars: string[]): string {
+  let p = -1;
+  for (let k = pars.length - 1; k >= Math.max(0, pars.length - 3) && p < 0; k--) if (flat(pars[k]).includes(ask)) p = k;
+  if (p < 0) return clip(ask);
+  if (AT_NUMBER.test(ask)) {
+    const all = flat(pars[p]);
+    const next = sentences(all.slice(all.indexOf(ask) + ask.length))[0];
+    if (next) ask = `${ask.replace(AT_NUMBER, "").replace(/[\s:,]+$/, "")}: ${next}`;
+  }
+  const bare = ask.replace(WAITING_LEAD, "");
+  if (bare !== ask && bare.length >= 20) ask = bare.charAt(0).toUpperCase() + bare.slice(1);
+  ask = ask.replace(/^[-*•]\s+/, "").replace(/([;:])\s[-*•]\s+(?=\S)/g, "$1 ").replace(/([.?!])\s[-*•]\s+(?=\S)/g, "$1 · ");
+  if (ask.length >= ALONE) return clip(ask);
+
+  let before = "";
+  const own = blocksOf(pars[p]);
+  let at = -1;
+  for (let k = own.length - 1; k >= 0 && at < 0; k--) if (own[k].text.includes(ask)) at = k;
+  if (at < 0) return clip(ask);
+  const said = sentences(own[at].text.replace(ITEM, ""));
+  const mine = said.findIndex((s) => s.includes(ask) || ask.includes(s));
+  const up = said.slice(0, Math.max(0, mine)).filter((s) => !AT_NUMBER.test(s));
+  if (up.length) {
+    before = up[up.length - 1];
+    if (up.length > 1 && before.length + ask.length < ALONE + 15) before = `${up[up.length - 2]} ${before}`;
+  } else if (!own[at].item) {
+    // first in its own paragraph: the list it picks from, or the end of the text above it
+    let above = own.slice(0, at);
+    for (let k = p - 1; k >= Math.max(0, p - 3) && !above.length; k--) {
+      const b = blocksOf(pars[k]).filter((x) => x.text && !x.text.startsWith("|"));
+      const heading = b.length === 1 && !b[0].item && b[0].text.length < 60 && !/[.!?:)"]$/.test(b[0].text);
+      if (!heading) above = b;
+    }
+    const items: string[] = [];
+    for (let k = above.length - 1; k >= 0 && above[k].item; k--) items.unshift(above[k].text);
+    if (items.length > 1) {
+      if (CHOICE.test(ask) || ask.length < 25) before = `${items.slice(0, 4).map(itemHead).join(" / ")}${items.length > 4 ? " / …" : ""}`.replace(/([^.…])$/, "$1.");
+    } else if (above.length) {
+      const s = sentences(above[above.length - 1].text.replace(ITEM, ""));
+      before = s[s.length - 1] ?? "";
+      if (s.length > 1 && before.length + ask.length < ALONE + 15) before = `${s[s.length - 2]} ${before}`;
+    }
+  }
+  if (!before) return clip(ask);
+  const room = ASK_MAX - ask.length - 1;
+  return `${before.length > room ? `${before.slice(0, room - 1).replace(/\s+\S*$/, "")}…` : before} ${ask}`;
+}
+
 // ─── a session that waits for its own work, not for the owner (rule 214) ───
 
 const WORK = "machines?|builds?|releases?|rollouts?|updates?|tests?|checks?|runs?|jobs?|tasks?|renders?|rendering|exports?|uploads?|downloads?|deploys?|deployments?|agents?|subagents?|workers?|watchers?|monitors?|commands?|scripts?|suite|pipeline|CI";
-const OWN_WORK = new RegExp(`\\b(?:once|when|after|as soon as)\\s+(?:[\\w-]+\\s+){0,4}?(?:${WORK})\\s+(?:(?:has|have|is|are|all|both|each)\\s+){0,2}(?:reports?|reported|finish(?:es|ed)?|completes?|completed|ends?|ended|pass(?:es|ed)?|done|through)\\b`, "i");
+const OWN_WORK = new RegExp(
+  `\\b(?:once|when|after|as soon as)\\s+(?:[\\w-]+\\s+){0,4}?(?:${WORK})\\s+(?:(?:has|have|is|are|all|both|each)\\s+){0,2}(?:reports?|reported|finish(?:es|ed)?|completes?|completed|ends?|ended|pass(?:es|ed)?|done|through)\\b` +
+    `|\\bwhen the (?:[\\w-]+ )?notification (?:arrives|comes)\\b`,
+  "i",
+);
+// "Waiting for the build to finish. I'll resume when it's ready.": said outright, in this sentence or the one before
+const WAITS_FOR_WORK = new RegExp(`\\bwaiting (?:for|on) (?:the|its|my|both|all) (?:[\\w-]+\\s+){0,4}?(?:${WORK}) to (?:finish|complete|end|pass|come back)\\b`, "i");
+// "The release checks are running. I'll carry on as soon as they finish.": the sentence before says what "they" are
+const RUNNING = new RegExp(`\\b(?:${WORK}|reports?|research)\\b[^.?!]*\\b(?:running|under way|in progress)\\b|\\bwaiting (?:on|for) the (?:[\\w-]+\\s+){0,4}?(?:${WORK})\\b`, "i");
+const THEY_END = /\b(?:once|when|after|as soon as)\s+(?:it|they|these|those|both|all)\s+(?:(?:has|have|is|are|all|both)\s+){0,2}(?:finish(?:es|ed)?|completes?|completed|comes? back|lands?|landed|ends?|ended|done|through)\b/i;
 // what only a person does, so the wait may be the owner's after all
 const BY_HAND = /\b(?:you|your|approv\w*|confirm\w*|accept\w*|allow\w*|grant\w*|sign\w*|answer\w*|review\w*|press\w*|click\w*)\b/i;
 const DO_IT = /^(?:(?:so|then|now|first|next|just|also)[,:]?\s+)*(?:press|run|open|click|tap|go to|sign|log|paste|send|upload|install|restart|reboot|choose|pick|select|enter|type|plug|allow|approve|connect|start|turn|switch|scan|download)\b/i;
@@ -187,7 +289,7 @@ const DO_IT = /^(?:(?:so|then|now|first|next|just|also)[,:]?\s+)*(?:press|run|op
  * itself (2026-12-26: it stood in the Inbox as "your step needed"). Only when the sentence names such work and how it
  * ends, and nothing in it is a person's to do: "once it's done", "once the update is approved" stay an ask.
  */
-const onItsOwnWork = (s: string) => OWN_WORK.test(s) && !BY_HAND.test(s);
+const onItsOwnWork = (s: string, before = "") => !BY_HAND.test(s) && (OWN_WORK.test(s) || WAITS_FOR_WORK.test(s) || (!BY_HAND.test(before) && (WAITS_FOR_WORK.test(before) || (THEY_END.test(s) && RUNNING.test(before)))));
 
 /**
  * What the reply asks of the owner, judged from its last paragraph (and the one before when the last is short), or
@@ -226,20 +328,20 @@ export function asksOwner(reply: string | null | undefined): OwnerAsk | null {
   if (!sents.length) return null;
 
   const signIn = sents.find((s) => SIGN_IN.test(s) && (TO_YOU.test(s) || /\bexpired\b/i.test(s) || /\bsign-in page\b/i.test(s)));
-  if (signIn) return { reason: "sign-in", text: clip(signIn) };
+  if (signIn) return { reason: "sign-in", text: telling(signIn, pars) };
 
   // a real question at the very end (not an optional offer)
   const last = sents[sents.length - 1];
   if (/\?\s*$/.test(last) && !OFFER.test(last) && !/\balso\b/i.test(last)) {
-    return { reason: APPROVE.test(last) || /^(?:should|shall|can|may) i\b/i.test(last) ? "approve" : "question", text: clip(last) };
+    return { reason: APPROVE.test(last) || /^(?:should|shall|can|may) i\b/i.test(last) ? "approve" : "question", text: telling(last, pars) };
   }
   const approve = sents.find((s) => APPROVE.test(s) && (TO_YOU.test(s) || /^(?:confirm|approve|say yes|reply yes)\b/i.test(s)) && !OFFER.test(s));
-  if (approve) return { reason: "approve", text: clip(approve) };
+  if (approve) return { reason: "approve", text: telling(approve, pars) };
   const action = sents.find((s) => ACTION.test(s) && !OFFER.test(s));
-  if (action) return { reason: "action", text: clip(action) };
+  if (action) return { reason: "action", text: telling(action, pars) };
   const told = sents.some((s) => DO_IT.test(s)); // "Press Update all. I'll carry on when the update is done."
-  const waits = sents.find((s) => /\b(waiting (?:for|on) you|i(?:'ll| will) (?:wait|continue|carry on|resume) (?:once|when|after|as soon as)|over to you)\b/i.test(s) && (told || !onItsOwnWork(s)));
-  if (waits) return { reason: "action", text: clip(waits) };
+  const waits = sents.find((s, k) => /\b(waiting (?:for|on) you|i(?:'ll| will) (?:wait|continue|carry on|resume) (?:once|when|after|as soon as)|(?<!hand (?:it|this|them) )over to you)\b/i.test(s) && (told || !onItsOwnWork(s, sents[k - 1])));
+  if (waits) return { reason: "action", text: telling(waits, pars) };
   return null;
 }
 

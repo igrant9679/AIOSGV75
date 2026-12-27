@@ -1,7 +1,7 @@
 // node --experimental-strip-types scripts/test-inbox.mjs : the Inbox's brief and notifications (lib/inboxRules.ts, lib/pushCrypto.ts)
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-const { briefFrom, foldFinished, isLook, waitingNote, briefNote, freshWaiting, inWindow, audienceOf, mayTell, ALERT_TITLE_MAX, waitingLine } = await import("../lib/inboxRules.ts");
+const { briefFrom, clipAsk, foldBoard, foldFinished, isLook, waitingNote, briefNote, freshWaiting, inWindow, audienceOf, mayTell, ALERT_TITLE_MAX, waitingLine } = await import("../lib/inboxRules.ts");
 const { ASK_LABEL } = await import("../lib/needsYouRules.ts");
 const { chatName, datedName } = await import("../lib/chatNameRules.ts");
 const { newVapidKeys, vapidHeader, encryptPush, pushEndpointOk } = await import("../lib/pushCrypto.ts");
@@ -269,7 +269,7 @@ assert.notDeepEqual(encryptPush(text, ua.getPublicKey().toString("base64url"), a
   ];
   const f = foldFinished(list);
   assert.equal(f.looks, 4);
-  assert.deepEqual(f.items.map((i) => i.title), ["Daedalus updated to 32a8a82 on 3 machines", "Publisher app session (2 times)", "Write the read-only mode of the editor", "Daedalus updated to 86c00b3"]);
+  assert.deepEqual(f.items.map((i) => i.title), ["Daedalus updated to 32a8a82 on 3 machines", "Publisher app session (2 replies)", "Write the read-only mode of the editor", "Daedalus updated to 86c00b3"]);
   assert.equal(f.items[0].machine, undefined);
   assert.equal(f.items[0].detail, "Legion7, WINAI5, Raider18");
   assert.equal(f.items[1].machine, "WINAI5");
@@ -284,6 +284,30 @@ assert.notDeepEqual(encryptPush(text, ua.getPublicKey().toString("base64url"), a
   // a look that fails is listed like anything else
   assert.equal(briefFrom({ items: [{ ...list[4], state: "failed" }], machines: [], yours: 0 }, now).failedCount, 1);
   assert.deepEqual(foldFinished([]), { items: [], looks: 0 });
+  // rule 241: the Board shows the same shorter list, says what stands behind it, and keeps every other state as it is
+  const made = (id, kindLabel, title, machine, x = {}) => ({ id, kind: "job", kindLabel, title, machine, state: "done", at: now - h, ...x });
+  const all = [...list, { id: "job:w", kind: "job", kindLabel: "Reply", title: "Publisher app session", state: "waiting" }, { id: "job:f", kind: "job", kindLabel: "Update", title: "Update Daedalus", state: "failed", at: now }];
+  const board = foldBoard({ items: all, counts: { waiting: 1, pending: 0, running: 0, done: list.length, failed: 1 }, notes: ["kept"] });
+  assert.equal(board.counts.done, f.items.length);
+  assert.deepEqual([board.counts.waiting, board.counts.failed, board.notes[0]], [1, 1, "kept"]);
+  assert.deepEqual(board.items.filter((i) => i.state !== "done").map((i) => i.id), ["job:w", "job:f"]);
+  assert.deepEqual(board.folded, { updates: list.filter((i) => i.kindLabel === "Update").length, lines: 2, looks: f.looks });
+  // one request on several machines; an update line keeps no machine's own answer; the names stay searchable
+  const many = foldFinished([made("a", "New session", "Read the logs", "Legion7"), made("b", "New session", "Read the logs", "WINAI5"), made("c", "Update", "Update Daedalus", "Legion7", { detail: "abc1234 -> 32a8a82", answer: "abc1234 -> 32a8a82" }), made("d", "Update", "Update Daedalus", "WINAI5", { detail: "abc1234 -> 32a8a82" })]).items;
+  assert.deepEqual(many.map((i) => i.title), ["Read the logs (on 2 machines)", "Daedalus updated to 32a8a82 on 2 machines"]);
+  assert.deepEqual(many.map((i) => i.machines), [["Legion7", "WINAI5"], ["Legion7", "WINAI5"]]);
+  assert.equal(many[1].answer, undefined);
+  // a card with a button of its own is never folded into another: its Dismiss is for itself
+  const next = (id) => ({ id, kind: "session", kindLabel: "Suggested next", title: "Site", state: "done", at: now, actions: [{ label: "Dismiss" }] });
+  assert.equal(foldFinished([next("next:1"), next("next:2")]).items.length, 2);
+  // a long ask is cut before its question, not in it
+  const long = `${"The plan has a lot of parts that were looked at one after the other. ".repeat(5)}Shall I publish the new page now?`;
+  assert.match(clipAsk(long, 160), /^The plan has .+… Shall I publish the new page now\?$/);
+  assert.ok(clipAsk(long, 160).length <= 160);
+  assert.equal(clipAsk("Short. Shall I?", 160), "Short. Shall I?");
+  assert.match(clipAsk(`${"x ".repeat(200)}. Which one? (Blue / Green)`, 100), /… Which one\? \(Blue \/ Green\)$/);
+  assert.equal(clipAsk("y".repeat(300), 100).length, 100);
+  assert.ok(waitingLine({ id: "x", kind: "session", kindLabel: "Waiting for your answer", title: "Site", state: "waiting", detail: long }).endsWith("Shall I publish the new page now?"));
 }
 
 console.log("inbox: all tests pass");

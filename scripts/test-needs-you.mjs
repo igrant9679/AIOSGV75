@@ -237,4 +237,62 @@ t("a question's choices become one-tap answers, said exactly as sent", () => {
   assert.deepEqual(answerOptions("Build Inbox"), []);
   assert.deepEqual(answerOptions(undefined), []);
 });
+
+// ─── rule 241: an ask that can be answered from a phone, and what "they" are ───
+const { opening } = await import("../lib/needsYouRules.ts");
+t("a short ask brings the sentence before it", () => {
+  const a = asksOwner("I checked every form on the site.\n\nThe contact form loses the phone number when it is sent from a tablet. Shall I fix it?");
+  assert.equal(a?.reason, "approve");
+  assert.equal(a?.text, "The contact form loses the phone number when it is sent from a tablet. Shall I fix it?");
+  // in a paragraph of its own: the end of the one above
+  assert.equal(asksOwner("The logo on the start page is the old one.\n\nShould I put the new one there?")?.text, "The logo on the start page is the old one. Should I put the new one there?");
+  // one that says it all stays as it is
+  const long = "Do you want the new price list on the start page, or only on the page with the prices?";
+  assert.equal(asksOwner(`The list is ready.\n\n${long}`)?.text, long);
+});
+t("a choice names what is offered", () => {
+  const a = asksOwner("Three things are left:\n\n1. The menu on a phone: it covers the logo.\n2. The search page - no results show.\n3. The footer.\n\nWhich one first?");
+  assert.equal(a?.reason, "question");
+  assert.equal(a?.text, "The menu on a phone / The search page / The footer. Which one first?");
+});
+t("an ask that opens a list isn't cut at its number", () => {
+  const a = asksOwner("The page is online.\n\nStill waiting on you:\n1. Sign in to the mail account again so the form can send.\n2. Pick a photo.");
+  assert.ok(a);
+  assert.doesNotMatch(a.text, /\b\d[.)]$/);
+  assert.match(a.text, /Sign in to the mail account again/);
+  assert.doesNotMatch(asksOwner("Waiting on you:\n- Please run the installer on the laptop.")?.text ?? "", /^(?:waiting|-)/i);
+});
+t("it never grows past what an alert holds", () => {
+  for (const s of [`${"The first part of the plan is done and the second one is nearly there, with all its pages. ".repeat(9)}Shall I go on?`, `${"word ".repeat(200)}. Shall I go on?`]) {
+    const a = asksOwner(s);
+    assert.ok(a.text.length <= 240, String(a.text.length));
+    assert.match(a.text, /Shall I go on\?$/);
+  }
+});
+t("'as soon as they finish' is the session's own work when the sentence before says what runs", () => {
+  for (const s of [
+    "The release checks are running. I'll carry on as soon as they finish.",
+    "The plan needs the two research reports, which are still running. I'll continue as soon as they come back.",
+    "I'm waiting on the check of the new address. I'll continue as soon as it lands.",
+    "Waiting for the build to finish. I'll resume when it's ready.",
+    "Waiting for the build to finish — I'll resume when it's ready.",
+    "Nothing else can start until then. I'll continue when the notification arrives.",
+    "One last check in 4 minutes, then I'll hand it over to you.",
+  ])
+    assert.equal(asksOwner(s), null, s);
+  for (const s of [
+    "The sign-in page is open on the laptop. I'll carry on as soon as it is done.",
+    "The installer is running and asks for your approval. I'll carry on as soon as it finishes.",
+    "Press Update all, then the checks are running. I'll carry on as soon as they finish.",
+    "The two photos are still missing. I'll carry on as soon as they come back.",
+    "It's over to you.",
+  ])
+    assert.ok(asksOwner(s), s);
+});
+t("a reply's opening words on one line", () => {
+  assert.equal(opening("## Done\n\nThe **header** is fixed in `head.html`:\n- the logo\n- the menu", 300), "Done. The header is fixed in head.html: the logo · the menu");
+  assert.equal(opening("one two three four", 12), "one two…");
+  assert.equal(opening("```\nonly code\n```", 40), "``` only code ```");
+  assert.equal(opening("", 40), "");
+});
 console.log(`${n} passed`);

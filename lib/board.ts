@@ -15,6 +15,8 @@ import { vaultAvailable, vaultInfo } from "./vault";
 import { ownerWords } from "./frontDoorRules";
 import { stuckForOwner } from "./hubFollowRules";
 import { isSelfTestJob } from "./selfTestRules";
+import { handedOver, settleHanded, type HandedJob } from "./liveReplyRules";
+import { opening } from "./needsYouRules";
 
 type Any = any;
 
@@ -81,6 +83,8 @@ export interface BoardItem {
   /** a reply or new session: what was asked, and (when done) the start of the answer */
   asked?: string;
   answer?: string;
+  /** one line for several machines (rule 241): their names */
+  machines?: string[];
   /** rule 147: its own agent already notified the owner (the Inbox's push skips it) */
   told?: boolean;
 }
@@ -92,6 +96,8 @@ export interface Board {
   /** the owner's own to-dos in Work (not on the board: they aren't the fleet's) */
   yours: number;
   notes: string[];
+  /** GET /api/board only (rule 241): what stands behind the shorter Done list */
+  folded?: { updates: number; lines: number; looks: number };
 }
 
 const DAY = 24 * 3600e3;
@@ -167,7 +173,7 @@ export async function buildBoard(): Promise<Board> {
     const [{ signInsHere, signInsElsewhere }, { cardText, cardId }] = await Promise.all([import("./signIns"), import("./signInRules")]);
     for (const m of (await signInsHere()).machines) {
       const t = cardText(m, null, now);
-      items.push({ id: cardId(m, null), kind: "fleet", kindLabel: "Sign in again", title: t.title, detail: t.body, state: "waiting", machine: m.label, href: "/health", at: m.since ?? m.checkedAt });
+      items.push({ id: cardId(m, null), kind: "fleet", kindLabel: "Sign in again", title: t.title, detail: t.body, state: "waiting", machine: m.label, href: "/command", at: m.since ?? m.checkedAt });
     }
     for (const n of signInsElsewhere())
       for (const m of n.machines) {
@@ -246,7 +252,7 @@ export async function buildBoard(): Promise<Board> {
   // session jobs: this machine's list (what it started and what it was asked to run)
   try {
     const { listJobs } = await import("./sessionActions");
-    const jobs: Any[] = await listJobs();
+    const jobs: Any[] = await settledReplies(await listJobs());
     const workJobIds = new Set<string>();
     // a failure a later job put right (the update that did reach the machine, the check that passes again) is not
     // something that "didn't finish" any more; nor is a check in a project folder this machine no longer has
@@ -287,7 +293,7 @@ export async function buildBoard(): Promise<Board> {
       // rule 116: a request nothing is going to start is listed from every machine's answer below (rule 117)
       if (stuckForOwner(j, Date.now())) continue;
       const title = String(j.dispatch ? `${j.dispatch}: ` : "") + String(j.title ?? (j.prompt ? ownerWords(j.prompt) : j.mode)).replace(/\s+/g, " ").slice(0, 140) + (j.mode === "check" && j.project ? ` · ${j.project}` : "");
-      items.push({ id: `job:${j.id}`, kind: "job", kindLabel: j.mode === "update" ? "Update" : j.mode === "new" ? "New session" : j.mode === "reply" ? "Reply" : j.mode === "local" ? "Local model task" : j.mode === "check" ? "Check" : j.mode === "setup" ? "Setup change" : "Job", title, detail: state === "failed" ? String(j.error ?? "").slice(0, 200) : j.waitReason || (state === "done" ? String(j.reply ?? "").replace(/\s+/g, " ").slice(0, 200) : undefined), state, machine: j.hostLabel, engine: j.agentLabel ?? engineName(j.tool), at: j.finishedAt ?? j.createdAt, asked: (j.mode === "reply" || j.mode === "new") && j.prompt ? ownerWords(j.prompt).replace(/\s+/g, " ").slice(0, 300) : undefined, answer: state === "done" && j.reply ? String(j.reply).replace(/\s+/g, " ").slice(0, 700) : undefined, href: j.mode === "check" && j.cwd ? `/workbench?folder=${encodeURIComponent(j.cwd)}&host=${encodeURIComponent(j.host)}` : j.resultKey ? `/projects?session=${encodeURIComponent(j.resultKey)}` : "/projects", actions: (state === "running" || state === "pending") && !(j.mode === "update" && state === "running" && !stopsUpdates.has(j.host)) ? [{ label: j.mode === "update" && state === "running" ? "Stop update" : "Stop", style: "danger", method: "POST", path: "/api/hub/sessions", body: { action: "stop", jobId: j.id } }] : undefined });
+      items.push({ id: `job:${j.id}`, kind: "job", kindLabel: j.mode === "update" ? "Update" : j.mode === "new" ? "New session" : j.mode === "reply" ? "Reply" : j.mode === "local" ? "Local model task" : j.mode === "check" ? "Check" : j.mode === "setup" ? "Setup change" : "Job", title, detail: state === "failed" ? String(j.error ?? "").slice(0, 200) : j.waitReason || (state === "done" ? opening(String(j.reply ?? ""), 200) : j.step), state, machine: j.hostLabel, engine: ["update", "setup", "check"].includes(j.mode) ? undefined : j.agentLabel ?? engineName(j.tool), at: j.finishedAt ?? j.createdAt, asked: (j.mode === "reply" || j.mode === "new") && j.prompt ? ownerWords(j.prompt).replace(/\s+/g, " ").slice(0, 300) : undefined, answer: state === "done" && j.reply ? opening(String(j.reply), 700) : undefined, href: j.mode === "check" && j.cwd ? `/workbench?folder=${encodeURIComponent(j.cwd)}&host=${encodeURIComponent(j.host)}` : j.resultKey ? `/projects?session=${encodeURIComponent(j.resultKey)}` : "/projects", actions: (state === "running" || state === "pending") && !j.handed && !(j.mode === "update" && state === "running" && !stopsUpdates.has(j.host)) ? [{ label: j.mode === "update" && state === "running" ? "Stop update" : "Stop", style: "danger", method: "POST", path: "/api/hub/sessions", body: { action: "stop", jobId: j.id } }] : undefined });
     }
   } catch (e) {
     notes.push(`jobs: ${(e as Error).message}`);
@@ -335,6 +341,19 @@ export async function buildBoard(): Promise<Board> {
     yours,
     notes,
   };
+}
+
+/** Rule 241: a reply that went into a session's open window, with what the session answered (or that it is still at it). */
+export async function settledReplies<J extends HandedJob>(jobs: J[]): Promise<J[]> {
+  const now = Date.now();
+  const recent = jobs.filter((j) => handedOver(j) && now - (j.finishedAt ?? j.createdAt ?? 0) < DAY);
+  if (!recent.length) return jobs;
+  const from = Math.min(...recent.map((j) => j.finishedAt ?? j.createdAt ?? now)) - 60_000;
+  const [events, open] = await Promise.all([
+    import("./sessionEvents").then((m) => m.eventsBetween(from, now + 60_000)).catch(() => []),
+    import("./fleetLive").then((m) => m.fleetLive()).then((x) => x.live).catch(() => []),
+  ]);
+  return jobs.map((j) => (recent.includes(j) ? settleHanded(j, events, open, now) : j));
 }
 
 /** Rule 147: the agents' items are the owner's (mail subjects, client drafts): a member or viewer gets the board without them. */

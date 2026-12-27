@@ -1,12 +1,15 @@
 import { boardFor, dismissItems } from "@/lib/board";
 import { currentBoard, dropBoard, freshBoard, rebuildBoard } from "@/lib/boardCache";
 import { actorOf } from "@/lib/people";
+import { foldBoard } from "@/lib/inboxRules";
 
 export const dynamic = "force-dynamic";
 
 /**
  * The live board (lib/board.ts): everything the fleet is doing or waiting on, as one list.
- * GET            → { at, items[], counts{waiting,pending,running,done,failed}, machines[], yours, notes[] }
+ * GET            → { at, items[], counts{waiting,pending,running,done,failed}, machines[], yours, notes[], folded{updates,lines,looks} }
+ *                  Done items are folded for reading (rule 241): an update is one line per release, several replies to one
+ *                  session are one, read-only looks are counted in `folded` and not listed. GET /api/flow has every request.
  * GET ?count=1   → { waiting, running }  (the top bar's chip)
  * GET ?fresh=1   → waits for a board built after this call (the Board page, right after an action)
  * Each item carries its own action buttons (calls to the API its page already uses).
@@ -19,7 +22,7 @@ export async function GET(req: Request) {
     const board = new URL(req.url).searchParams.get("fresh") === "1" ? await freshBoard() : (await currentBoard()).board;
     const b = boardFor(board, (await actorOf(req)).role);
     if (new URL(req.url).searchParams.get("count") === "1") return Response.json({ waiting: b.counts.waiting, running: b.counts.running });
-    return Response.json(b);
+    return Response.json(foldBoard(b));
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });
   }

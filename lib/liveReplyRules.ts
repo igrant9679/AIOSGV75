@@ -1,0 +1,88 @@
+/**
+ * A reply handed to an OPEN session (rule 59) and what came of it (rule 241). Pure, no imports:
+ * scripts/test-live-reply.mjs.
+ *
+ * Such a reply is settled the moment the window takes it, with "Sent into the open session, as if you had typed it
+ * there…" as its answer: the Board, the Claude app's panel and Flow showed that sentence for good, never what the session
+ * said (2026-12-27: every reply on the Done list). The session's own hook does report the turn, so the answer is there:
+ * the end of the first turn that began after the reply was handed over.
+ */
+
+export interface HandedJob {
+  mode: string;
+  status: string;
+  key?: string;
+  resultKey?: string;
+  live?: boolean;
+  reply?: string;
+  createdAt?: number;
+  finishedAt?: number;
+}
+
+export interface TurnEvent {
+  key: string;
+  kind: string;
+  ts: number;
+  message?: string;
+  /** a turn that ended by asking: how its reply began */
+  said?: string;
+  turnMs?: number;
+  toolCalls?: number;
+  windowOnly?: boolean;
+}
+
+export interface OpenSession {
+  key: string;
+  status: string;
+  step?: string;
+  /** when its current turn began */
+  since?: number;
+}
+
+/** the two machines' clocks, and the seconds between handing over and typing in */
+const SLACK_MS = 5_000;
+/** the window asks for its messages every few seconds */
+const TAKING_MS = 90_000;
+/** a turn that is still going after this long is not this reply's any more */
+const LONGEST_MS = 12 * 3600_000;
+
+const SENT = "Sent into the open session, as if you had typed it";
+
+/** Was this reply given to a session's own window? (`live` stays on the machine that has the session; its words travel.) */
+export function handedOver(j: HandedJob): boolean {
+  return j.mode === "reply" && j.status === "done" && (j.live === true || String(j.reply ?? "").startsWith(SENT));
+}
+
+export type Settled<J> = J & {
+  /** it went into a window: nothing here can stop it */
+  handed?: true;
+  /** what the session is doing with it now */
+  step?: string;
+};
+
+/**
+ * The reply as it stands: running while the session works on it, then done with what the session said. `events` are the
+ * sessions' own reports (lib/sessionEvents.ts), `open` the sessions open now. Any other job comes back as it was.
+ */
+export function settleHanded<J extends HandedJob>(j: J, events: TurnEvent[], open: OpenSession[], now: number): Settled<J> {
+  if (!handedOver(j)) return j;
+  const key = j.key ?? j.resultKey;
+  const sent = j.finishedAt ?? j.createdAt ?? 0;
+  const later = events.filter((e) => e.key === key && e.ts >= sent - SLACK_MS).sort((a, b) => a.ts - b.ts);
+  // the end of a turn, told by the session itself (a failed check or a note of Daedalus's own has no turn)
+  const ends = later.filter((e) => !e.windowOnly && (e.kind === "finished" || e.kind === "waiting") && (e.turnMs !== undefined || e.toolCalls !== undefined));
+  // a turn that was already going when the reply came is not its answer; one whose start is unknown is, once another ended before it
+  const answer = ends.find((e, k) => (e.turnMs !== undefined ? e.ts - e.turnMs >= sent - SLACK_MS : k > 0));
+  if (answer) {
+    const asks = answer.kind === "waiting" ? `It asks: ${answer.message ?? ""}`.trim() : "";
+    const reply = answer.kind === "waiting" ? [answer.said, asks].filter(Boolean).join(" ") : answer.message || "It finished without a word. Its thread shows what it did.";
+    return { ...j, handed: true, reply, finishedAt: answer.ts };
+  }
+  if (later.some((e) => e.kind === "ended")) return { ...j, handed: true, reply: "Its window was closed before it answered. The session's thread shows how far it got." };
+  const s = open.find((x) => x.key === key);
+  const busy = !!s && (s.status === "running" || s.status === "waiting") && now - sent < LONGEST_MS;
+  if (busy && s.since !== undefined && s.since < sent - SLACK_MS) return { ...j, handed: true, status: "running", reply: undefined, step: "In line in its open window: the session is still on what it was doing" };
+  if (busy) return { ...j, handed: true, status: "running", reply: undefined, step: s.step ? `In its open window: ${s.step}` : "Working on it in its open window" };
+  if (now - sent < TAKING_MS) return { ...j, handed: true, status: "running", reply: undefined, step: "Handed to its open window" };
+  return { ...j, handed: true, reply: "Handed to its open window. The answer is in its thread." };
+}

@@ -21,6 +21,15 @@ const STATES: { key: BoardState; label: string; hint: string; color: string }[] 
 ];
 const colorOf = (s: BoardState) => STATES.find((x) => x.key === s)!.color;
 
+/** Rule 241: what stands behind the shorter Done list, when anything does. */
+function foldedSay(f: Board["folded"]): string {
+  if (!f) return "";
+  const parts: string[] = [];
+  if (f.updates > f.lines) parts.push(`${f.updates} machine updates are ${f.lines === 1 ? "one line" : `${f.lines} lines`} here.`);
+  if (f.looks) parts.push(`${f.looks} read-only ${f.looks === 1 ? "look is" : "looks are"} left out.`);
+  return parts.join(" ");
+}
+
 export default function CitySection() {
   const [board, setBoard] = useState<Board | null>(null);
   const [view, setView] = useState<"office" | "board">("office");
@@ -92,7 +101,7 @@ export default function CitySection() {
     setTimeout(() => load(true), 600);
   };
 
-  const items = useMemo(() => (board?.items ?? []).filter((i) => (!machine || i.machine === machine) && (!q || `${i.title} ${i.kindLabel} ${i.machine ?? ""} ${i.engine ?? ""} ${i.area ?? ""}`.toLowerCase().includes(q.toLowerCase()))), [board, q, machine]);
+  const items = useMemo(() => (board?.items ?? []).filter((i) => (!machine || i.machine === machine || i.machines?.includes(machine)) && (!q || `${i.title} ${i.kindLabel} ${i.machine ?? i.machines?.join(" ") ?? ""} ${i.engine ?? ""} ${i.area ?? ""}`.toLowerCase().includes(q.toLowerCase()))), [board, q, machine]);
   const c = board?.counts ?? { waiting: 0, pending: 0, running: 0, done: 0, failed: 0 };
   const selected = board?.items.find((i) => i.id === sel) ?? null;
 
@@ -149,6 +158,11 @@ export default function CitySection() {
                     <span className="inline-block h-2 w-2 rounded-full" style={{ background: s.color }} /> {s.label} <span className="ml-auto text-ink-faint">{list.length}</span>
                   </p>
                   <p className="text-[11px] text-ink-faint">{s.hint}</p>
+                  {s.key === "done" && foldedSay(board?.folded) && (
+                    <p className="text-[11px] text-ink-faint">
+                      {foldedSay(board?.folded)} <Link href="/flow" className="underline">Flow lists every request</Link>
+                    </p>
+                  )}
                   {canGo.length > 1 &&
                     (askAll === s.key ? (
                       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line p-2 text-[11px] text-ink-dim">
@@ -178,7 +192,8 @@ export default function CitySection() {
 
 function Card({ item, act, busy }: { item: BoardItem; act: (i: BoardItem, a: BoardAction) => void; busy: string | null }) {
   // a fleet request (a job, a Work task, a LevelUp hand-off): its trail, from Flow
-  const trackable = /^(?:job|work):/.test(item.id);
+  // (one line for several machines has no single trail)
+  const trackable = /^(?:job|work):/.test(item.id) && !item.machines;
   const [track, setTrack] = useState(false);
   return (
     <div className="flex flex-col gap-1.5 rounded-xl border border-line p-2.5" style={item.state === "waiting" ? { borderColor: "color-mix(in srgb, var(--ac-amber) 45%, transparent)" } : undefined}>
@@ -190,7 +205,7 @@ function Card({ item, act, busy }: { item: BoardItem; act: (i: BoardItem, a: Boa
       <p className="text-[13px] font-semibold leading-5 text-ink">{item.title}</p>
       {item.asked && <p className="line-clamp-2 text-[12px] leading-4 text-ink"><span className="text-ink-faint">You asked: </span>{item.asked}</p>}
       {item.answer ? <p className="line-clamp-4 text-[12px] leading-4 text-ink-dim"><span className="text-ink-faint">Answer: </span>{item.answer}</p> : item.detail && <p className="line-clamp-3 text-[12px] leading-4 text-ink-dim">{item.detail}</p>}
-      {(item.machine || item.engine) && <p className="text-[11px] text-ink-faint">{[item.machine, item.engine].filter(Boolean).join(" · ")}</p>}
+      {(item.machine || item.engine || item.machines) && <p className="text-[11px] text-ink-faint">{[item.machine ?? (item.kindLabel === "Update" ? undefined : item.machines?.join(", ")), item.engine].filter(Boolean).join(" · ")}</p>}
       <div className="flex flex-wrap items-center gap-1.5">
         {(item.actions ?? []).map((a) => (
           <button

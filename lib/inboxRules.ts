@@ -17,6 +17,12 @@ export interface InboxItem {
   told?: boolean;
   /** what was asked, when it was asked in words */
   asked?: string;
+  /** and the start of the answer */
+  answer?: string;
+  /** its buttons: one that has any stands for itself */
+  actions?: unknown[];
+  /** one line for several machines: their names */
+  machines?: string[];
 }
 export interface BriefLine {
   title: string;
@@ -73,6 +79,11 @@ export function foldFinished<T extends InboxItem>(items: T[]): { items: T[]; loo
       looks++;
       continue;
     }
+    // "Suggested next" with its Dismiss: the button is for this one alone
+    if (i.actions?.length) {
+      out.push(i);
+      continue;
+    }
     if (i.kindLabel === "Update") {
       const to = /(?:→|->)\s*([0-9a-f]{7,})\b/.exec(i.detail ?? "")?.[1] ?? "";
       const u = updates.get(to);
@@ -96,10 +107,29 @@ export function foldFinished<T extends InboxItem>(items: T[]): { items: T[]; loo
   for (const [to, u] of updates) {
     const at = out.indexOf(u.first);
     const n = u.where.size;
-    out[at] = { ...u.first, title: `Daedalus updated${to ? ` to ${to}` : ""}${n > 1 ? ` on ${n} machines` : ""}`, detail: [...u.where].join(", "), machine: n > 1 ? undefined : u.first.machine, href: "/fleet#versions" };
+    out[at] = { ...u.first, title: `Daedalus updated${to ? ` to ${to}` : ""}${n > 1 ? ` on ${n} machines` : ""}`, detail: [...u.where].join(", "), answer: undefined, machine: n > 1 ? undefined : u.first.machine, ...(n > 1 ? { machines: [...u.where] } : {}), href: "/fleet#versions" };
   }
-  for (const s of same.values()) if (s.n > 1) out[s.index] = { ...out[s.index], title: `${out[s.index].title} (${s.n} times)`, machine: s.where.size === 1 ? [...s.where][0] : undefined };
+  for (const s of same.values()) {
+    if (s.n < 2) continue;
+    const i = out[s.index];
+    const n = s.where.size;
+    // several replies to one session, one request on several machines, or the same thing again
+    const count = i.kindLabel === "Reply" ? `${s.n} replies` : n === s.n ? `on ${n} machines` : `${s.n} times`;
+    out[s.index] = { ...i, title: `${i.title} (${count})`, machine: n === 1 ? [...s.where][0] : undefined, ...(n > 1 ? { machines: [...s.where] } : {}) };
+  }
   return { items: out, looks };
+}
+
+/**
+ * The Board with its Done list as a person would read it (rule 241). After a day of releases LSI Media's held 52 cards,
+ * 36 of them "Update Daedalus", and CommunityForce's nothing else (2026-12-27). Only what is shown changes: the brief and
+ * the alerts read the whole list. `folded` says what stands behind the shorter one.
+ */
+export function foldBoard<B extends { items: InboxItem[]; counts: Record<InboxItem["state"], number> }>(b: B): B & { folded: { updates: number; lines: number; looks: number } } {
+  const done = b.items.filter((i) => i.state === "done");
+  const f = foldFinished(done);
+  const updates = done.filter((i) => i.kindLabel === "Update").length;
+  return { ...b, items: [...b.items.filter((i) => i.state !== "done"), ...f.items], counts: { ...b.counts, done: f.items.length }, folded: { updates, lines: f.items.filter((i) => i.kindLabel === "Update").length, looks: f.looks } };
 }
 
 const BRIEF_HOURS = 16;
@@ -141,6 +171,15 @@ export interface PushNote {
   front?: string;
 }
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+/** What it asks, cut to fit: the question it ends with stays whole and what stands before it gives way (rule 241). */
+export function clipAsk(s: string, n: number): string {
+  if (s.length <= n) return s;
+  const ask = s.split(/(?<=[.!?…])\s+(?=[A-Z0-9"'])/).pop() ?? "";
+  const room = n - ask.length - 2;
+  if (!/\?(?:\s*\([^()]*\))?$/.test(ask) || room < 0) return clip(s, n);
+  const before = s.slice(0, s.length - ask.length).trim();
+  return room < 20 ? ask : `${before.slice(0, room).replace(/[\s.…]+\S*$/, "")}… ${ask}`;
+}
 
 /**
  * What is needed, in the words an alert starts with (rule 213): a phone's list shows only the start of a line. Keys are
@@ -165,7 +204,7 @@ const whereOf = (i: InboxItem) => (i.machine && !i.title.toLowerCase().includes(
 /** One waiting item on one line, for the morning message (rule 238): "Go-ahead needed: Producer app (Legion7): Shall I …?" */
 export function waitingLine(i: InboxItem, max = 160): string {
   const asks = (i.detail ?? "").replace(/\s+/g, " ").trim();
-  return `${LEAD[i.kindLabel] ?? i.kindLabel}: ${cutTo(i.title.replace(/\s+/g, " ").trim(), 90)}${whereOf(i)}${asks ? `: ${clip(asks, max)}` : ""}`;
+  return `${LEAD[i.kindLabel] ?? i.kindLabel}: ${cutTo(i.title.replace(/\s+/g, " ").trim(), 90)}${whereOf(i)}${asks ? `: ${clipAsk(asks, max)}` : ""}`;
 }
 
 /**
@@ -184,7 +223,7 @@ export function waitingNote(fresh: InboxItem[]): PushNote | null {
     // under it: the whole name when it was shortened, then what it asks (rule 219), else what the Board calls it
     const asks = (i.detail ?? "").replace(/\s+/g, " ").trim();
     const whole = short !== name ? clip(name, (asks ? 100 : 180) - where.length) + where : "";
-    const body = [whole, asks ? clip(asks, whole ? 170 : 280) : ""].filter(Boolean).join(" · ") || (lead !== i.kindLabel ? i.kindLabel : "Waiting on you");
+    const body = [whole, asks ? clipAsk(asks, whole ? 170 : 280) : ""].filter(Boolean).join(" · ") || (lead !== i.kindLabel ? i.kindLabel : "Waiting on you");
     // a session opens itself, with its whole question and the box to answer in; anything with buttons, the Inbox
     const url = i.kind === "session" && i.href?.startsWith("/") && !i.href.startsWith("//") ? i.href : "/inbox";
     return { title: `${lead}: ${short}${where}`, body, tag: `wait-${i.id}`.slice(0, 60), url };

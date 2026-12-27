@@ -31,6 +31,10 @@ export interface FlowJob {
   key?: string;
   liveKey?: string;
   resultKey?: string;
+  /** a reply that went into the session's own open window (rule 59) */
+  live?: boolean;
+  /** what such a session is doing with it (rule 241) */
+  step?: string;
   reply?: string;
   error?: string;
   agentLabel?: string;
@@ -274,7 +278,7 @@ export function toRequest(j: FlowJob | undefined, t: FlowTask | undefined, live:
   }
 
   const needsYou = stage === "running" && l?.status === "waiting";
-  const liveStep = l ? clip(typeof l.stuck === "string" ? `stuck: ${l.stuck}` : typeof l.looping === "string" ? `looping: ${l.looping}` : l.step, 160) || undefined : undefined;
+  const liveStep = l ? clip(typeof l.stuck === "string" ? `stuck: ${l.stuck}` : typeof l.looping === "string" ? `looping: ${l.looping}` : l.step, 160) || undefined : j?.step;
 
   const neverRan = !j && t?.status === "done";
   const resText = clip(t?.result?.text ?? j?.reply, 1500) || undefined;

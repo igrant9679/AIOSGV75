@@ -693,7 +693,10 @@ export default function InboxSection() {
             {view.finished.map((i) => (
               <Link key={i.id} href={i.href ?? "/city"} className="flex items-center gap-2 border-b border-line py-2 text-[13px] last:border-b-0">
                 <span style={{ color: ACCENTS.lime.base }}>✓</span>
-                <span className="min-w-0 flex-1 truncate text-ink-dim">{i.title}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-ink-dim">{i.title}</span>
+                  {(i.answer ?? i.detail) && <span className="block truncate text-[11px] text-ink-faint">{i.answer ?? i.detail}</span>}
+                </span>
                 <span className="shrink-0 text-[11px] text-ink-faint">{i.at ? ago(i.at) : ""}</span>
               </Link>
             ))}

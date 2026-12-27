@@ -891,9 +891,13 @@ async function checkWebFront(): Promise<HealthCheck | null> {
     };
   }
   if (c.mode === "off") return { ...base, level: "skip", detail: "Turned off on this machine (Fleet → Web front)." };
-  const envKey = /^mce_/.test(c.key);
-  const asOther = envKey ? " It uses a network key (mce_…), so it joins as a machine of a network you manage, not as one of yours: paste your own machines' key instead if it belongs to this fleet." : "";
-  if (st.connected) return { ...base, level: envKey ? "warn" : "ok", detail: `Connected to ${c.url.replace(/^https?:\/\//, "")} (${c.mode === "view" ? "view only" : "full"}).${asOther}` };
+  // rule 241: a network key is right on that network's own machines; the group is what the vault knows (a machine heard
+  // only on the front may be another network's), and the first minutes after a start hear nobody yet
+  const nodes = (await clusterStatus().catch(() => null))?.nodes ?? [];
+  const { networkKeyNote } = await import("./webFrontRules");
+  const key = networkKeyNote({ networkKey: /^mce_/.test(c.key), others: nodes.filter((n) => n.host !== os.hostname() && (n.vaultTs ?? 0) > 0).map((n) => ({ online: Boolean(n.online), viaFront: Boolean(n.viaFront) })), settled: process.uptime() > 300 });
+  const asOther = key.note;
+  if (st.connected) return { ...base, level: key.warn ? "warn" : "ok", detail: `Connected to ${c.url.replace(/^https?:\/\//, "")} (${c.mode === "view" ? "view only" : "full"}).${asOther}` };
   const since = st.at ? ` (last change ${fmtAgo(st.at)})` : "";
   // a failed try writes "disconnected: <reason>" and retries within a minute: only a try still under way is "connecting"
   const failed = /^disconnected/.test(st.note ?? "");

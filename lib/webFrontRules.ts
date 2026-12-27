@@ -126,6 +126,22 @@ export function connectorAllows(method: string, rawPath: string, body?: unknown)
   return "The Claude connector can ask, read and propose; only the owner confirms, in Daedalus.";
 }
 
+/**
+ * A machine on the web front with a NETWORK key (mce_…): is that right? (rule 241) A managed network's own machines all
+ * use theirs, and Health warned on every one of them, always, that they had joined as somebody else's (2026-12-27: five
+ * CommunityForce machines). It is wrong only when the machines of its own group, known from their shared vault, are on
+ * and none of them is heard under that key.
+ */
+export function networkKeyNote(x: { networkKey: boolean; others: { online: boolean; viaFront: boolean }[]; settled: boolean }): { warn: boolean; note: string } {
+  if (!x.networkKey) return { warn: false, note: "" };
+  const on = x.others.filter((o) => o.online);
+  if (x.settled && on.length && !on.some((o) => o.viaFront)) {
+    const n = on.length === 1 ? "the one other machine of its group that is on is not heard under that key" : `none of the ${on.length} other machines of its group that are on is heard under that key`;
+    return { warn: true, note: ` It uses a network key (mce_…), but ${n}: it probably belongs to another network. Paste the key your other machines use.` };
+  }
+  return { warn: false, note: " It uses its network's own key." };
+}
+
 /** One line for the log: what a changing request was. */
 export function describeRequest(method: string, rawPath: string, body?: unknown): string {
   const b = body && typeof body === "object" ? (body as Record<string, unknown>) : {};

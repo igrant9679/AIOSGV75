@@ -8,8 +8,9 @@ import { vaultAvailable, vaultInfo } from "./vault";
 import { sessionsSnapshot, cleanPromptText, textOf, type SessionSummary, type SessionTool } from "./sessions";
 import { broadcastPeers } from "./peer";
 import { sendTelegram } from "./telegram";
+import { redactSecrets } from "./sessionDigest";
 import { hookStatus, installHooks, removeHooks } from "./hooks";
-import { answeredByResult, answerOptions, askFromTool, asksOwner, ASK_LABEL, checkFailureText, suggestsNext, type AskReason, type NextStep, type ToolAsk } from "./needsYouRules";
+import { answeredByResult, answerOptions, askFromTool, asksOwner, ASK_LABEL, checkFailureText, opening, suggestsNext, type AskReason, type NextStep, type ToolAsk } from "./needsYouRules";
 
 /**
  * Session events from Claude Code hooks and Codex's notify program
@@ -48,6 +49,8 @@ export interface SessionEvent {
   long?: boolean;
   /** waiting because the turn ENDED by asking the owner for something (rule 68), not at a permission prompt */
   ask?: AskReason;
+  /** the turn ended by asking (`message` is the ask): how its reply began, so a reply's card can show both (rule 241) */
+  said?: string;
   /** finished: the next step the reply offered ("Want me to also update the docs?"), as a prompt to send; never a wait */
   suggest?: NextStep;
   /**
@@ -253,6 +256,7 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
   let message = "";
   let stats: TurnStats | undefined;
   let ask: AskReason | undefined;
+  let said = "";
   let suggest: NextStep | null = null;
   let options: string[] = [];
   let windowOnly = false;
@@ -292,6 +296,9 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
         const offered = stats?.toolAsk === asked ? stats.toolAsk.options : [];
         const opts = offered.length ? ` (${offered.join(" / ")})` : "";
         message = asked.text + opts;
+        // the reply's own opening, unless the ask is all it said
+        const start = opening(stats?.lastText ?? "", 300);
+        if (start && !message.startsWith(start.replace(/…$/, ""))) said = start;
         // the turn is over, so the answer is the next message: the choices can be tapped (rule 68)
         if (stats?.toolAsk === asked && !answeredByResult(stats.toolAsk.tool)) options = answerOptions(offered);
       } else suggest = suggestsNext(message || (typeof p.last_assistant_message === "string" ? p.last_assistant_message : ""));
@@ -321,12 +328,13 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
     title: s?.title ?? (cwd ? path.basename(cwd) : "Session"),
     project: s?.project ?? (cwd ? path.basename(cwd) : ""),
     cwd: cwd || s?.cwd || "",
-    message: clip(message.replace(/\s+/g, " ").trim(), 400),
+    message: redactSecrets(opening(message, 400)),
     ts: at,
     turnMs: stats?.turnMs,
     filesChanged: stats?.filesChanged,
     toolCalls: stats?.toolCalls,
     ...(ask ? { ask } : {}),
+    ...(said ? { said: redactSecrets(said) } : {}),
     ...(suggest ? { suggest } : {}),
     ...(options.length ? { options } : {}),
     ...(windowOnly ? { windowOnly } : {}),

@@ -44,6 +44,7 @@ export async function localFlowJobs(): Promise<FlowJob[]> {
       key: j.key,
       liveKey: j.liveKey,
       resultKey: j.resultKey,
+      live: j.live,
       reply: j.reply ? String(j.reply).slice(0, 1500) : undefined,
       error: j.error ? String(j.error).slice(0, 400) : undefined,
       agentLabel: j.agentLabel,
@@ -85,7 +86,9 @@ export async function gatherFlow(opts: { keepAll?: boolean; upkeep?: boolean } =
       .then((x) => x.live as unknown as FlowLive[])
       .catch(() => [] as FlowLive[]),
   ]);
-  const view = buildFlow({ jobs: [...mine, ...theirs.flat()], tasks: work.tasks ?? [], live, machines, keepAll: opts.keepAll, upkeep: opts.upkeep });
+  // rule 241: a reply that went into an open window shows what the session answered, or that it is still working on it
+  const jobs = await import("./board").then((m) => m.settledReplies([...mine, ...theirs.flat()]));
+  const view = buildFlow({ jobs, tasks: work.tasks ?? [], live, machines, keepAll: opts.keepAll, upkeep: opts.upkeep });
   return { view, unread };
 }
 

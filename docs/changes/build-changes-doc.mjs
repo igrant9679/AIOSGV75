@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 27 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "27 December 2026",
-  version: "5.52",
+  version: "5.53",
 };
 
 const SUMMARY = [
@@ -47,6 +47,18 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "The Board and alerts say what you need to know (27 Dec)",
+    intro: "I looked at the Board, your alerts and Health on both networks the way you see them. Much of it was true but didn't help you: long lists of updates, answers that weren't answers, and questions without what they were about (rule 241). It is ready and tested, and goes out with the next release.",
+    items: [
+      { name: "Done shows what got done", date: "27 Dec", what: "On 27 December 36 of the 52 cards under Done on LSI Media were updates of single machines, and on CommunityForce all 28 were. An update is now one line per release. Several replies to one session are one card. Sessions that only looked something up are counted under the heading and not listed. Flow still lists every request." },
+      { name: "A reply shows its answer", date: "27 Dec", what: "When you reply to a session that is open, the card used to say \"Sent into the open session\" for good. Now it is under Running while the session works on it, and then under Done with what the session answered or asked. Flow shows the same. I tried it on the five replies of this kind still on Raider18's list: all five now show the session's own words." },
+      { name: "Alerts say what the question is about", date: "27 Dec", what: "An alert could say no more than \"Shall I build it?\" or \"Still waiting on you 1.\". On Raider18, sessions have ended 394 times by asking you something, and 163 of those were that short. A short question now brings the sentence before it, and a choice names what is offered. When an alert has to be shortened, the question itself stays whole." },
+      { name: "Fewer false \"Your step needed\"", date: "27 Dec", what: "\"The release checks are running. I'll carry on as soon as they finish.\" needs nothing from you, but it did alert you. Six of the 394 were like that and no longer count as waiting on you. All the others still do." },
+      { name: "Health: no more warning about a correct key", date: "27 Dec", what: "Every CommunityForce machine always warned that it uses a network key for the web front. That key is the right one there. The warning now comes only when a machine is alone under its key while other machines of its group are on." },
+      { name: "Sign in again: the link works", date: "27 Dec", what: "The card that says a machine's Claude sign-in ran out had a link to a page that doesn't exist, and so did two answers in Help. They now open Health. A new test checks every link in the app." },
+    ],
+  },
   {
     title: "One machine prepares an update, the others copy it (27 Dec)",
     intro: "In the last release every machine still prepared the same version for itself, and WINAI5 needed more than 11 minutes for it. The finished version is now so small that this isn't needed: one machine prepares it and the others copy it. Released on 27 December at your word (56d4071); every machine that is on installs it by itself. The release that brings it is still prepared on each machine; the one after that is the first to be copied.",
@@ -1153,6 +1165,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "27 Dec 2026", change: "5.53: the Board's Done list has one line per update, a reply into an open session shows its answer, alerts say what a question is about, and a false Health warning on CommunityForce is gone (rule 241)." },
   { date: "27 Dec 2026", change: "5.52: one machine prepares a release and the others copy the finished version from it; a busy machine isn't picked to go first (rule 240). Released 56d4071." },
   { date: "26 Dec 2026", change: "5.51: every machine prepares a new version with the lighter build tool (webpack): 3 to 5 GB of memory instead of 17 to 48, and quicker; old build files cleared (rule 239). Released 2f9ba31." },
   { date: "26 Dec 2026", change: "5.50: one morning message with the written brief on top, written from the sessions' last words; better facts for the weekly reports; numbers and bullets back in lists (rule 238). Released 0b194a8." },

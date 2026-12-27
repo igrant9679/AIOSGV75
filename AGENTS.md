@@ -90,6 +90,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `autoUpdate.ts` + `autoUpdateRules.ts` (rule 218: a network installs releases by itself, when switched on),
   `updateAllRules.ts` (rule 217: what Update all says, one line per network, the message when it ends; one for all networks, rule 237),
   `morning.ts` + `morningRules.ts` + `morningOnce.ts` (one morning message with the written brief on top; what a brief and a weekly schedule are told; rule 238),
+  `liveReplyRules.ts` (what a session answered to a reply that went into its open window; rule 241),
   `healthAlertRules.ts` (when a health check is worth a message, and when "healthy again" is true; rule 237),
   `netAlerts.ts` + `netAlertRules.ts` (rule 216: a managed network's alerts reach the owner through their own network),
   `restarts.ts` + `restartRules.ts` (rule 131: why a machine was gone: restarts, crashes, sleep from its System log),
@@ -4039,6 +4040,30 @@ pm: it works in Claude Code's
       same build: labels, never opened. Checked: a build made in one folder, taken by the app's own code into another
       with a space in its name, gave the same answers on all 198 pages and addresses as one built on the spot.
     - The server that is RUNNING decides, so the update that brings this still builds everywhere; the one after takes.
+241. **What the owner reads must stand on its own.** Looked at on 2026-12-27 the way the owner sees it: 36 of LSI Media's 52
+    Done cards were "Update Daedalus" (all 28 of CommunityForce's), every reply showed "Sent into the open session, as if
+    you had typed it there" as its answer, alerts read "Still waiting on you 1." or "Shall I build it?", and Health warned
+    on every CommunityForce machine about a key that is right.
+    - THE BOARD FOLDS FOR READING ONLY: `foldBoard` (lib/inboxRules.ts, the rule 224 list) runs in GET /api/board, never in
+      `buildBoard`: the brief counts raw updates (`upkeep`) and push reads raw items. `folded` {updates, lines, looks} is said
+      under Done. An item with `actions` is never folded: its Dismiss is for itself.
+    - A REPLY IN AN OPEN WINDOW HAS AN ANSWER (`settleHanded`, lib/liveReplyRules.ts, scripts/test-live-reply.mjs; used by the
+      Board and Flow through `settledReplies` in lib/board.ts): the end of the first turn that BEGAN after the hand-over
+      (event ts - turnMs), so a turn already going is never taken for it. The stored job is untouched (rule 59 still
+      settles it at once, and `rerunUnclaimed` still reads it). `live` stays on the machine that has the session, so other
+      machines know such a reply by its first words: change that sentence in sessionActions.ts and `SENT` together. No Stop
+      button on one: nothing here can stop a window. A waiting Stop event also carries `said`, how its reply began.
+    - AN ASK FOR A PHONE (`telling`, lib/needsYouRules.ts): 163 of 394 real asks were under 75 characters. A short one gets
+      the sentence before it, a choice the names on its list, one cut at a list number the first item. It changes the words
+      only. Before touching it, compare old and new on real session endings (0 of 394 reasons changed). `clipAsk` cuts what
+      stands BEFORE the closing question, never the question.
+    - "I'll carry on as soon as they finish" is the session's own work (rule 214) when the sentence before says what is
+      running; "as soon as it's done" alone stays an ask, because a miss costs more than a false alarm.
+    - A NETWORK KEY IS JUDGED BY THE GROUP (`networkKeyNote`, lib/webFrontRules.ts): a warning only when machines with a
+      heartbeat FILE in this vault are on and none is heard on the front. A machine heard only there may be another
+      network's, so it proves nothing.
+    - LINKS: rule 200's cards led to /health, which never was a page (Health is at the top of /command).
+      scripts/test-links.mjs checks every link written in lib, components and app against the pages that exist.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

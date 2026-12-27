@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 // Tests lib/webFrontRules.ts: what the hosted web front may ask a machine to do. Run: node scripts/test-web-front.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { frontAllows, cleanPath, describeRequest, looksLikeSetupCode } = await import(pathToFileURL(path.join(here, "..", "lib", "webFrontRules.ts")).href);
+const { frontAllows, cleanPath, describeRequest, looksLikeSetupCode, networkKeyNote } = await import(pathToFileURL(path.join(here, "..", "lib", "webFrontRules.ts")).href);
 const ok = (...a) => assert.equal(frontAllows(...a), null, JSON.stringify(a));
 const no = (...a) => assert.equal(typeof frontAllows(...a), "string", JSON.stringify(a));
 
@@ -55,4 +55,18 @@ assert.equal(describeRequest("POST", "/api/work?x=1", { action: "start" }), "POS
 assert.equal(looksLikeSetupCode("ABCDEFGH"), true);
 assert.equal(looksLikeSetupCode("ABCDEFG1"), false); // 1 and 0, I, L, O are not in the alphabet
 assert.equal(looksLikeSetupCode("abcdefgh"), false);
-console.log("4 tests passed");
+
+// 5. rule 241: a network's own key on its own machines is right; a wrong one is said
+const on = (viaFront) => ({ online: true, viaFront });
+const note = (others, settled = true, networkKey = true) => networkKeyNote({ networkKey, others, settled });
+assert.deepEqual(note([on(false)], true, false), { warn: false, note: "" });
+assert.equal(note([]).warn, false); // a network of one machine
+assert.equal(note([on(true), on(true), on(false)]).warn, false);
+assert.match(note([on(true)]).note, /its network's own key/);
+assert.equal(note([{ online: false, viaFront: false }]).warn, false); // the others are off: nothing to judge by
+assert.equal(note([on(false), on(false)]).warn, true);
+assert.match(note([on(false), on(false)]).note, /none of the 2 other machines .* Paste the key/);
+assert.match(note([on(false)]).note, /the one other machine/);
+assert.equal(note([on(false)], false).warn, false); // just started: nobody is heard yet
+console.log("ok - a network key is judged by the machine's own group");
+console.log("5 tests passed");
