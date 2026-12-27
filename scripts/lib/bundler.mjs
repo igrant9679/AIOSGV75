@@ -5,7 +5,7 @@
 export function pickBundler(override) {
   const o = String(override ?? "").trim().toLowerCase();
   if (o === "webpack" || o === "turbopack") return { name: o, why: "MC_BUILD_BUNDLER" };
-  return { name: "webpack", why: "about 3 GB of memory; Turbopack takes 17 to 48" };
+  return { name: "webpack", why: "3 to 5 GB of memory; Turbopack takes 17 to 48" };
 }
 
 /** The bundlers' caches under .next/cache, and the size in GB past which one is cleared (rules 125 and 239). */

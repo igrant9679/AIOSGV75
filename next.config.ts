@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 
-// Builds run on every machine during an update (rule 30), with webpack (rule 239, scripts/next-build.mjs): about 3 GB of
+// Builds run on every machine during an update (rule 30), with webpack (rule 239, scripts/next-build.mjs): 3 to 5 GB of
 // memory where Turbopack took 17 to 48. The two Turbopack settings below count only for a build asked for by name
 // (MC_BUILD_BUNDLER=turbopack), where the cache keeps its work between builds (rule 110; MC_BUILD_CACHE=0 switches that
 // off), and for `next dev`.

@@ -51,8 +51,9 @@ const SECTIONS = [
     title: "Updates that leave your machines free (26 Dec)",
     intro: "To install a release, each machine prepares the new version itself. On 26 December that took Raider18 to 99% of its memory limit in the middle of an ordinary update, and running into that limit is what crashed it in November. Every machine now prepares it with a lighter tool, the one Idris-2 has used for its own builds since 11 December (rule 239). Released on 26 December at your word (2f9ba31); every machine that is on installs it by itself.",
     items: [
-      { name: "About 3 GB instead of up to 48", date: "26 Dec", what: "During one release that evening the preparing took 41 GB on Raider18, 48 GB on Legion7, 18 GB on WINAI5 and 17 GB on Area51. With the lighter tool it takes 2.3 to 2.6 GB, measured on Raider18 the way an update runs it." },
-      { name: "Sooner done", date: "26 Dec", what: "That step took Raider18 between 115 and 156 seconds that evening; it now takes 40 to 47. The other machines have not been measured yet." },
+      { name: "3 to 5 GB instead of up to 48", date: "26 Dec", what: "During one release that evening the preparing took 41 GB on Raider18, 48 GB on Legion7, 18 GB on WINAI5 and 17 GB on Area51. In this release it took 4.5 GB on Raider18 and 3.8 GB on Legion7." },
+      { name: "Sooner done", date: "26 Dec", what: "In this release Raider18 took 89 seconds for that step, after 115 to 156 earlier that evening. WIN-06 went from 4 min 37 s to 1 min 29 s, WIN-AI3 from 5 min 31 s to 3 min 10 s, and Legion7 from 5 min 36 s to 3 min 9 s. Area51 stayed the same, just over a minute. WINAI5 took 11 minutes, because another session's tests were using all of its processor and an update lets your work go first." },
+      { name: "Idris-2 gets it in seconds", date: "26 Dec", what: "Idris-2 takes the finished version from a bigger machine. That is now 14 MB in 12 seconds; an earlier release was 141 MB and took almost three minutes." },
       { name: "Disk space back", date: "26 Dec", what: "The old tool kept its working files, 11 GB of them on Raider18. They are cleared at the first update. The new ones take about 1 GB and are cleared when they pass 3 GB." },
       { name: "A clean break during an update", date: "26 Dec", what: "For some seconds a running Daedalus and the new version share one folder. With the lighter tool a part of the new version could have ended up running inside the old one. Its parts now have names of their own, so the old one can't pick them up, and a request that comes in at that moment is told the machine is updating." },
       { name: "What I tried it with", date: "26 Dec", what: "All 198 pages and addresses, all 1,525 parts of the server and the background work, in a separate copy with its own data, and the web front with its pages. No fault found. A garbled character in the message \"Loading the new version…\" is fixed as well." },
@@ -1141,7 +1142,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "26 Dec 2026", change: "5.51: every machine prepares a new version with the lighter build tool (webpack): about 3 GB of memory instead of 17 to 48, and quicker; old build files cleared (rule 239). Released 2f9ba31." },
+  { date: "26 Dec 2026", change: "5.51: every machine prepares a new version with the lighter build tool (webpack): 3 to 5 GB of memory instead of 17 to 48, and quicker; old build files cleared (rule 239). Released 2f9ba31." },
   { date: "26 Dec 2026", change: "5.50: one morning message with the written brief on top, written from the sessions' last words; better facts for the weekly reports; numbers and bullets back in lists (rule 238). Released 0b194a8." },
   { date: "26 Dec 2026", change: "5.49: one message per release for all networks, \"healthy again\" only when it is, a second look at web pages before an alert, and no alerts that need nothing done (rule 237). Released b77018f." },
   { date: "26 Dec 2026", change: "5.48: Claude Code, Codex and Hermes at one version on every machine, with one press or by itself at night; one machine tries it first (rule 236). Released fcdbb47." },

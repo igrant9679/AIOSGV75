@@ -4001,7 +4001,11 @@ pm: it works in Claude Code's
     release (26 Dec 2026, from Health's "Daedalus build"), and put Raider18 (63 GB) at 99% of its commit limit, which is what
     crashed it before (rule 31); its cache held 11 GB on disk. Webpack, run on Raider18 the way an update runs it (TURBOPACK=1
     and NODE_ENV=production in the environment): 47 s and 2.3 GB from nothing, 40 s and 2.6 GB after a release's changes,
-    where the same evening's Turbopack builds there took 115-156 s. scripts/lib/bundler.mjs `pickBundler`: webpack whatever
+    where the same evening's Turbopack builds there took 115-156 s. In its first real rollout (2f9ba31): 89 s and 4.5 GB on
+    Raider18, 3.8 GB on Legion7 when Health looked; update builds of 1:07 to 3:10 where they had been 1:06 to 5:36; the
+    build handed to a small machine (rule 124) 14 MB instead of 141. WINAI5 took 11:27: another session's tests held its
+    processor at 100% and a build runs below normal priority (rule 120), so read Health's Processor line before blaming
+    the build. scripts/lib/bundler.mjs `pickBundler`: webpack whatever
     the memory; MC_BUILD_BUNDLER=turbopack asks for the other by name. It is also what every test before a release uses
     (`next dev --webpack`, `next build --webpack`), so what is tested is what runs, on the web front too (same script).
     - CACHES: `cachePlan` clears the other bundler's cache and webpack's own past 3 GB (it grew 938 -> 955 MB over six

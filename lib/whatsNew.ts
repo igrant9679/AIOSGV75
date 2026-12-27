@@ -17,7 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
-  { rule: 239, day: "2026-12-26", title: "Updates that leave your machines free", say: "Preparing a new version takes about 3 GB of memory instead of up to 48, and is done sooner. Several GB of old build files are cleared from each machine.", href: "/fleet#versions" },
+  { rule: 239, day: "2026-12-26", title: "Updates that leave your machines free", say: "Preparing a new version takes 3 to 5 GB of memory instead of up to 48, and is done sooner. Several GB of old build files are cleared from each machine.", href: "/fleet#versions" },
   { rule: 238, day: "2026-12-26", title: "One morning message, with the right facts", say: "Your written brief, what waits, today's meetings, bills and email come as one. The brief is written from what each session said last, and the Inbox has all of it.", href: "/inbox#brief" },
   { rule: 237, day: "2026-12-26", title: "Fewer alerts, and only true ones", say: "One message per release for all your networks. \"Healthy again\" only when it is, and a web page is looked at again before it counts as down.", href: "/inbox" },
   { rule: 236, day: "2026-12-26", title: "Claude Code, Codex and Hermes at one version", say: "One press updates them on every machine. One machine tries a new version first; if Daedalus's own work fails with it, the others keep theirs.", href: "/settings?part=sessions#models-settings" },
