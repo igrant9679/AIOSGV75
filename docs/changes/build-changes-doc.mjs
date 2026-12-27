@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "One machine prepares an update, the others copy it (27 Dec)",
-    intro: "In the last release every machine still prepared the same version for itself, and WINAI5 needed more than 11 minutes for it. The finished version is now so small that this isn't needed: one machine prepares it and the others copy it. It is ready and tested, and goes out with the next release. The release that brings it is still prepared on each machine; the one after that is the first to be copied.",
+    intro: "In the last release every machine still prepared the same version for itself, and WINAI5 needed more than 11 minutes for it. The finished version is now so small that this isn't needed: one machine prepares it and the others copy it. Released on 27 December at your word (56d4071); every machine that is on installs it by itself. The release that brings it is still prepared on each machine; the one after that is the first to be copied.",
     items: [
       { name: "Seconds instead of minutes", date: "27 Dec", what: "The finished version is 14 MB. Idris-2, which already worked this way, copied the last one in 12 seconds. The other machines took between one and three minutes for preparing it, and WINAI5 more than 11." },
       { name: "Only a version that works is copied", date: "27 Dec", what: "One machine goes first, as before. The others are sent the update once that machine runs the new version, so what they copy has already started and answered. Each copy is checked before it is put in place, and a machine that can't get it prepares its own." },
@@ -1153,7 +1153,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "27 Dec 2026", change: "5.52: one machine prepares a release and the others copy the finished version from it; a busy machine isn't picked to go first (rule 240)." },
+  { date: "27 Dec 2026", change: "5.52: one machine prepares a release and the others copy the finished version from it; a busy machine isn't picked to go first (rule 240). Released 56d4071." },
   { date: "26 Dec 2026", change: "5.51: every machine prepares a new version with the lighter build tool (webpack): 3 to 5 GB of memory instead of 17 to 48, and quicker; old build files cleared (rule 239). Released 2f9ba31." },
   { date: "26 Dec 2026", change: "5.50: one morning message with the written brief on top, written from the sessions' last words; better facts for the weekly reports; numbers and bullets back in lists (rule 238). Released 0b194a8." },
   { date: "26 Dec 2026", change: "5.49: one message per release for all networks, \"healthy again\" only when it is, a second look at web pages before an alert, and no alerts that need nothing done (rule 237). Released b77018f." },
