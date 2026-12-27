@@ -209,6 +209,8 @@ async function takeFrom(peer: BuildPeer, commit: string): Promise<{ bytes: numbe
     for (const f of await fsp.readdir(NEXT)) if (!KEEP_ON_SWAP.includes(f)) await fsp.rm(path.join(NEXT, f), { recursive: true, force: true });
     for (const f of await fsp.readdir(INCOMING)) if (f !== "mc-build.json") await fsp.rename(path.join(INCOMING, f), path.join(NEXT, f));
     await fsp.rename(path.join(INCOMING, "mc-build.json"), path.join(NEXT, "mc-build.json"));
+    // rule 239: a machine that takes its builds never runs scripts/trim-build-cache.mjs, which clears what Turbopack left
+    if (process.env.MC_BUILD_BUNDLER?.trim().toLowerCase() !== "turbopack") await fsp.rm(path.join(NEXT, "cache", "turbopack"), { recursive: true, force: true }).catch(() => {});
     return { bytes };
   } finally {
     await fsp.rm(INCOMING, { recursive: true, force: true }).catch(() => {});

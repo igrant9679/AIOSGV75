@@ -1,3 +1,4 @@
+import { spawn } from "child_process";
 import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
@@ -301,7 +302,6 @@ let onlineOnlyAt = 0;
 async function keepOnlineOnly(root: string, force = false): Promise<void> {
   if (process.platform !== "win32" || (!force && Date.now() - onlineOnlyAt < 3600_000)) return;
   onlineOnlyAt = Date.now();
-  const { spawn } = await import("child_process");
   const run = (args: string[]) =>
     new Promise<void>((resolve) => {
       const c = spawn("attrib.exe", args, { windowsHide: true, stdio: "ignore" });

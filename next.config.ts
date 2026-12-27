@@ -1,12 +1,19 @@
 import type { NextConfig } from "next";
 
-// Builds run on every machine during an update (rule 30). Sabine-1 (6 GB) took 31 to 45 minutes where Raider18
-// takes one, because the build pushes a small machine into its page file (2026-12-07, rule 110):
-// - the build cache keeps Turbopack's work in .next between builds, so an update rebuilds what changed;
-//   MC_BUILD_CACHE=0 in the environment switches it off on a machine;
-// - a machine with under 24 GB builds with webpack (scripts/next-build.mjs): Turbopack's build takes ~20 GB.
+// Builds run on every machine during an update (rule 30), with webpack (rule 239, scripts/next-build.mjs): about 3 GB of
+// memory where Turbopack took 17 to 48. The two Turbopack settings below count only for a build asked for by name
+// (MC_BUILD_BUNDLER=turbopack), where the cache keeps its work between builds (rule 110; MC_BUILD_CACHE=0 switches that
+// off), and for `next dev`.
 
 const nextConfig: NextConfig = {
+  // An update builds in place while the old server still runs (rule 90). Next names a webpack build's server parts by
+  // number only (chunks/7691.js), and a new build uses the same numbers: a part the old server hadn't loaded yet would
+  // then come from the NEW version and run inside the old one. With their content in the name the old server doesn't
+  // find it and says so, as it did with Turbopack's names, until the restart a few seconds later.
+  webpack: (config, { isServer, dev, nextRuntime }) => {
+    if (isServer && !dev && nextRuntime !== "edge") config.output.chunkFilename = "[name].[contenthash].js";
+    return config;
+  },
   // Pin the workspace root to the project dir so Next never mis-infers it from
   // a stray package-lock.json in a parent directory (e.g. Documents\). The app
   // is always started from this folder (npm scripts / server.cmd cd here).
@@ -18,8 +25,7 @@ const nextConfig: NextConfig = {
   outputFileTracingExcludes: { "*": [".next/**", ".git/**", "data/**", "dist/**", "docs/**", "installer/**", "claude-mods/**", "front/**", "scripts/**"] },
   experimental: {
     turbopackFileSystemCacheForBuild: process.env.MC_BUILD_CACHE !== "0",
-    // turbopackMemoryLimit was a third of memory under 12 GB; measured, it changed nothing (rule 110), and machines
-    // under 24 GB build with webpack now (scripts/next-build.mjs)
+    // turbopackMemoryLimit was a third of memory under 12 GB; measured, it changed nothing (rule 110)
   },
 };
 

@@ -1,4 +1,5 @@
 import fs from "fs/promises";
+import os from "os";
 import path from "path";
 import { startMission } from "./missions";
 import { sendTelegram } from "./telegram";
@@ -126,7 +127,7 @@ export async function createApproval(input: {
     source: input.source.slice(0, 40),
     ts: Date.now(),
     status: "pending",
-    origin: (await import("os")).hostname(),
+    origin: os.hostname(),
     ...(input.handler ? { handler: input.handler } : {}),
     // A machine still on older code launches every approved item whose handler isn't
     // "bridge" as a mission - it would run a plan's summary as a prompt. Marking it

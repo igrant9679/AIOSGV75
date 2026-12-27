@@ -1,4 +1,6 @@
+import fs from "fs";
 import os from "os";
+import path from "path";
 import { SIGNIN_CONTROLS, CONTROL_BOT_RE, CONTROLS, OWN_USES, changeTarget, CLAUDE_CHOICES, cleanAiSettings, codexModels, hermesSetting, isClaudeModel, ownUse, parseChange, CLAUDE_EFFORTS, CODEX_EFFORTS, CODEX_MODEL_RE } from "./controlRules";
 import { claudeName, modelFor, readAiSettings, saveAiSettings } from "./aiModels";
 import { cleanBots, hermesBots, type HermesBot } from "./hermesBots";
@@ -54,8 +56,6 @@ export async function controlMachines(): Promise<ControlMachine[]> {
 
 async function codexList() {
   try {
-    const fs = await import("fs");
-    const path = await import("path");
     return codexModels(JSON.parse(fs.readFileSync(path.join(process.env.CODEX_HOME || path.join(os.homedir(), ".codex"), "models_cache.json"), "utf8")));
   } catch {
     return [];

@@ -1,12 +1,32 @@
-// Which bundler builds Daedalus on this machine (scripts/next-build.mjs). Pure: scripts/test-bundler.mjs.
-export const WEBPACK_BELOW_GB = 24;
+// Which bundler builds Daedalus (scripts/next-build.mjs), and what becomes of the build caches before a build
+// (scripts/trim-build-cache.mjs). Pure: scripts/test-bundler.mjs.
 
-export function pickBundler(totalBytes, override) {
+/** Rule 239: webpack on every machine. Turbopack only where MC_BUILD_BUNDLER=turbopack asks for it by name. */
+export function pickBundler(override) {
   const o = String(override ?? "").trim().toLowerCase();
   if (o === "webpack" || o === "turbopack") return { name: o, why: "MC_BUILD_BUNDLER" };
-  const gb = totalBytes / 1024 ** 3;
-  if (gb > 0 && gb < WEBPACK_BELOW_GB) return { name: "webpack", why: `${Math.round(gb)} GB: Turbopack's build needs about 20 GB` };
-  return { name: "turbopack", why: gb > 0 ? `${Math.round(gb)} GB` : "memory unknown" };
+  return { name: "webpack", why: "about 3 GB of memory; Turbopack takes 17 to 48" };
+}
+
+/** The bundlers' caches under .next/cache, and the size in GB past which one is cleared (rules 125 and 239). */
+export const CACHE_LIMIT_GB = { webpack: 3, turbopack: 6 };
+
+/**
+ * What to do with each cache before a build. `sizes`: bytes by name (missing or 0 = not there). The other bundler's
+ * cache is of no use to this build and is cleared whatever its size: Turbopack's held 11 GB on one machine.
+ */
+export function cachePlan(bundler, sizes, limitGb) {
+  const own = Number(limitGb) > 0 ? Number(limitGb) : undefined;
+  return Object.entries(CACHE_LIMIT_GB)
+    .filter(([name]) => (sizes[name] ?? 0) > 0)
+    .map(([name, limit]) => {
+      const gb = sizes[name] / 1024 ** 3;
+      const max = own ?? limit;
+      const size = `${name} build cache ${gb.toFixed(1)} GB`;
+      if (name !== bundler) return { name, clear: true, say: `${size}: cleared, this machine builds with ${bundler}` };
+      if (gb > max) return { name, clear: true, say: `${size} (over ${max}): cleared, so this build starts fresh` };
+      return { name, clear: false, say: `${size} (cleared over ${max})` };
+    });
 }
 
 // The variables through which Next also picks a bundler. The running Daedalus server sets TURBOPACK in its own

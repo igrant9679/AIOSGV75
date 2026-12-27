@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { actorOf } from "@/lib/people";
 import { homeError } from "@/lib/agentHome";
 import { addAppPasswordAccount, answerInvite, removeRule, saveRule, sendToLevelup, cleanoutApply, cleanoutPutBack, cleanoutScan, decidePending, setImportant, putBack, trustAccount, finishMicrosoft, mailHome, mailView, removeAccount, runMail, saveSettings, setAccountEnabled, setFollowUp, startMicrosoft } from "@/lib/mailAgent";
@@ -64,7 +65,7 @@ export async function POST(req: Request) {
   const home = await mailHome();
   try {
     if (!q.get("local") && !home.isThis) {
-      const [{ peerFetch }, crypto] = await Promise.all([import("@/lib/peer"), import("crypto")]);
+      const { peerFetch } = await import("@/lib/peer");
       const id = crypto.randomBytes(6).toString("hex");
       // LAN only: a password must not go through the web front's relay
       return Response.json(await peerFetch(home.host, "/peer/talos-call", { body: { id, method: "POST", path: "/api/mail?local=1", body: b, summary: `Email: ${String(b.action ?? "?")}` }, timeoutMs: 120_000, force: true, lanOnly: true }));

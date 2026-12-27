@@ -91,6 +91,10 @@ console.log("ok - on the web front: reload after a redeploy, no talk of updates"
 assert.match(midUpdateError("Failed to load chunk server/chunks/[root-of-the-server]__0206wns._.js from module 379992"), /updating Daedalus/);
 assert.match(midUpdateError("Invariant: The client reference manifest for route \"/fleet\" does not exist. This is a bug in Next.js."), /updating Daedalus/);
 assert.match(midUpdateError("Cannot find module 'C:\\Users\\x\\mission-control\\.next\\server\\app\\api\\x\\route.js'"), /updating Daedalus/);
+// a webpack build (rule 239) words it by the part's own name, from the runtime or from a page's file
+assert.match(midUpdateError("Cannot find module './chunks/7691.0c1f9a2b.js'\nRequire stack:\n- C:\\Users\\x\\mission-control\\.next\\server\\webpack-runtime.js"), /updating Daedalus/);
+assert.match(midUpdateError("Cannot find module '../../../chunks/48009.js'"), /updating Daedalus/);
+assert.equal(midUpdateError("Cannot find module './chunkstore'"), null, "only the build's own parts");
 assert.equal(midUpdateError("Off-LAN or no LAN address known"), null);
 assert.equal(midUpdateError("Cannot find module 'sharp'"), null, "a missing package is a real fault, not an update");
 assert.equal(midUpdateError(undefined), null);

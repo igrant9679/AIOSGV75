@@ -1,4 +1,5 @@
 import fsp from "fs/promises";
+import { hostname } from "os";
 import path from "path";
 
 /**
@@ -54,13 +55,11 @@ export async function sentToday(kind: Kind, day: string): Promise<boolean> {
 }
 
 export async function noteSent(kind: Kind, day: string): Promise<void> {
-  const { hostname } = await import("os");
   // no vault: its own record is kept as before
   await put({ [kind]: { day, by: hostname(), at: Date.now() } }).catch(() => {});
 }
 
 /** Rule 238: today's written brief. Throws when it can't be kept, so its schedule sends it the ordinary way. */
 export async function noteWritten(day: string, text: string): Promise<void> {
-  const { hostname } = await import("os");
   await put({ written: { day, by: hostname(), at: Date.now(), text: text.slice(0, 6_000) } });
 }

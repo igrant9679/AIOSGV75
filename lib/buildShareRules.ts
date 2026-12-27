@@ -13,7 +13,7 @@
 export const TAKE_BELOW_GB = 24;
 /** How long a small machine waits for a bigger one that is still updating to the same commit. */
 export const WAIT_FOR_PEER_MS = 12 * 60_000;
-/** What stays out of the pack: the build cache (20 GB on Raider18), the dev server's files, traces and type stubs. */
+/** What stays out of the pack: the build cache (Turbopack's was 20 GB), the dev server's files, traces and type stubs. */
 export const PACK_EXCLUDE = ["cache", "dev", "trace", "diagnostics", "types"];
 /** What a machine keeps of its own .next when it puts a taken build in place. */
 export const KEEP_ON_SWAP = ["cache", "dev"];

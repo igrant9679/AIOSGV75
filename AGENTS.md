@@ -1724,6 +1724,7 @@ pm: it works in Claude Code's
     a one-file change); under 12 GB of memory `turbopackMemoryLimit` is a third of it. scripts/self-update.ps1 deletes
     that folder before its one retry, so a damaged cache can't fail both attempts and strand a machine. The 31 build
     warnings ("whole project was traced", from process.cwd() file paths) were there before and are unrelated.
+    (Since rule 239 EVERY machine builds with webpack; what follows is how that began.)
     A machine with under 24 GB builds with WEBPACK (2026-12-11, scripts/next-build.mjs + scripts/lib/bundler.mjs, tested by
     scripts/test-bundler.mjs; MC_BUILD_BUNDLER=webpack|turbopack decides by hand). Measured on Raider18, cold: Turbopack's
     `next build` process peaks at 19.4-20.3 GB whatever it is told: turbopackMemoryLimit 6 GB or unset, cache on or off,
@@ -1968,7 +1969,7 @@ pm: it works in Claude Code's
     left (and 5.5 s after a one-line change, +0.1 GB). scripts/trim-build-cache.mjs runs first in `npm run build`
     (package.json), so every build is covered, by hand or by an update: over MC_BUILD_CACHE_MAX_GB (default 6) it deletes
     .next/cache/turbopack and says so in the build output; that one build starts fresh. It never fails a build. Machines
-    that take their builds (rule 124) don't grow one.
+    that take their builds (rule 124) don't grow one. Since rule 239 the cache is webpack's: cleared past 3 GB.
 126. **No devDependencies: every machine builds, so everything the build needs is a dependency.** The update script
     inherits the server's NODE_ENV=production (`next start` sets it; cleanEnv keeps it), and `npm install` under it
     leaves out devDependencies. Rule 125's package.json change was the first to make updates run npm install since that
@@ -3996,6 +3997,26 @@ pm: it works in Claude Code's
     - .md-body lists had lost their numbers and bullets to the CSS reset, in every reply in the app; they are back.
     Tests: scripts/test-morning.mjs. To judge a change, run the pure rules over the real session record (read only) and read
     what the writer would get.
+239. **Every machine builds with webpack.** Turbopack's build took 17, 18, 41 and 48 GB on four machines in the middle of one
+    release (26 Dec 2026, from Health's "Daedalus build"), and put Raider18 (63 GB) at 99% of its commit limit, which is what
+    crashed it before (rule 31); its cache held 11 GB on disk. Webpack, run on Raider18 the way an update runs it (TURBOPACK=1
+    and NODE_ENV=production in the environment): 47 s and 2.3 GB from nothing, 40 s and 2.6 GB after a release's changes,
+    where the same evening's Turbopack builds there took 115-156 s. scripts/lib/bundler.mjs `pickBundler`: webpack whatever
+    the memory; MC_BUILD_BUNDLER=turbopack asks for the other by name. It is also what every test before a release uses
+    (`next dev --webpack`, `next build --webpack`), so what is tested is what runs, on the web front too (same script).
+    - CACHES: `cachePlan` clears the other bundler's cache and webpack's own past 3 GB (it grew 938 -> 955 MB over six
+      releases); a machine that takes its build (rule 124, unchanged) drops Turbopack's leftover in lib/buildShare.ts.
+    - SERVER PARTS ARE NAMED BY CONTENT (next.config.ts `webpack`). An update builds in place under the running server
+      (rule 90). Next names a webpack build's server chunks by number only and the next build reuses the numbers, so a part
+      the old server hadn't loaded would come from the NEW version and run among the old ones, silently. With the content
+      in the name it is "Cannot find module './chunks/…'", which `midUpdateError` knows. Don't take that setting out.
+    - NODE'S OWN MODULES ARE IMPORTED AT THE TOP OF A FILE: `await import("stream")` gave an object without its classes in a
+      webpack build (rule 124). scripts/test-bundler.mjs fails on a new one in lib, app or components.
+    - Route handlers and the scheduler are still separate module instances (rule 1): checked in the built output, no module of
+      ours is shared between them.
+    To check a build for real: copy the working tree and .next (without cache) to a scratch folder with node_modules linked,
+    start it with its own VAULT_DIR and USERPROFILE, MC_NO_PEER=1, MC_NO_PROCDUMP=1 and the fleet paused in that vault, and
+    open every page and GET every route. Background duties can then run without touching the real machine.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

@@ -334,8 +334,8 @@ export function scriptAlive(s: { pid?: unknown } | null | undefined): boolean | 
  * Stop this machine's update while it builds (Fleet → Versions → Stop update; `stoppableStep`). The script and its
  * build are ended (the script's own process id, rule 127, and everything it started), the report says why, and the
  * watchdog's hold is lifted. The server that runs is untouched: it keeps serving the version it had, and if the
- * build folder was left part-written, rule 127 repairs it with a new update (a small machine then builds with webpack
- * or takes the build, rules 110 and 124). `jobId`: the update job being stopped; another job's update isn't touched.
+ * build folder was left part-written, rule 127 repairs it with a new update (a small machine then takes
+ * the build when it can, rule 124). `jobId`: the update job being stopped; another job's update isn't touched.
  */
 export async function stopUpdateHere(jobId: string, byLabel?: string): Promise<string> {
   const { stoppableStep } = await import("./versionRules");

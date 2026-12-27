@@ -89,12 +89,12 @@ export function versionSay(first: BuildPoint | null, now: BuildPoint | null, mis
 /**
  * What a request fails with while this machine builds an update in place: code that wasn't loaded yet can't be,
  * because its file was replaced ("Failed to load chunk server/chunks/…", "…client reference manifest… does not
- * exist"). Another machine that asked gets that sentence verbatim, which says nothing to the owner. Null when the
+ * exist"; in a webpack build, every machine's since rule 239, "Cannot find module './chunks/…'"). Another machine that asked gets that sentence verbatim, which says nothing to the owner. Null when the
  * message is about something else.
  */
 export function midUpdateError(message: unknown, atWork = true): string | null {
   const m = typeof message === "string" ? message : "";
-  if (!/Failed to load chunk|client reference manifest|Cannot find module '[^']*[\\/]\.next[\\/]/i.test(m)) return null;
+  if (!/Failed to load chunk|client reference manifest|Cannot find module '(?:[^']*[\\/]\.next[\\/]|(?:\.{1,2}\/)*chunks\/)/i.test(m)) return null;
   // rule 127: with no update at work, the build was left half-replaced by one that died ("a few minutes" lasted 8 hours)
   if (!atWork)
     return "That machine's Daedalus build was left incomplete by an update that didn't finish, so it can't answer this. It repairs itself with an update within minutes (or press Update in Fleet → Versions).";
@@ -143,7 +143,7 @@ export function crashSay(o: { message: unknown; first: BuildPoint | null; now: B
   // a different build, or the same one started again, since this page loaded
   const changed = !!a && !!b && (buildKey(o.first) !== key || (!!a.startedAt && !!b.startedAt && a.startedAt !== b.startedAt));
   // after a wait, whatever it was waiting for is over: that is the moment to load the page again
-  if ((changed || o.waited || staleFileError(o.message)) && !looping) return { kind: "reload", text: "Daedalus was updated while this page was open. Loading the new versionâ€¦", key };
+  if ((changed || o.waited || staleFileError(o.message)) && !looping) return { kind: "reload", text: "Daedalus was updated while this page was open. Loading the new version…", key };
   return { kind: "stay" };
 }
 
