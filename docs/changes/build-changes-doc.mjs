@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "One morning message, with the right facts (26 Dec)",
-    intro: "Every weekday around 8 you got a list of counts, a phone note and the written brief of your Chief of Staff schedule, after an email report at 7. The written brief was often wrong. It is now one message, and the brief is written from what is true at that minute (rule 238). It is ready and tested, and goes out with the next release.",
+    intro: "Every weekday around 8 you got a list of counts, a phone note and the written brief of your Chief of Staff schedule, after an email report at 7. The written brief was often wrong. It is now one message, and the brief is written from what is true at that minute (rule 238). Released on 26 December at your word (0b194a8); every machine that is on installs it by itself. The first new brief comes on Monday 28 December.",
     items: [
       { name: "Why the brief was wrong", date: "26 Dec", what: "It was given the beginnings of the eight notes that happened to be saved last. So a sign-in problem of 21 December came back on four mornings, Idris-2 was reported as two machines, and \"couldn't read the watchdog task\" became \"if it crashes nothing restarts it\", which wasn't true." },
       { name: "What it is told now", date: "26 Dec", what: "Every session you worked in since the last brief, with the last thing each one said, what waits on you, machines with a real problem, and what didn't finish. Your own instructions for the brief are unchanged. Tried with today's real sessions, it named the Google sign-in that ends in three days, a finished step that waits for your go-ahead and the trial sign-ups nobody has tested, and raised no false alarm." },
@@ -1130,7 +1130,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "26 Dec 2026", change: "5.50: one morning message with the written brief on top, written from the sessions' last words; better facts for the weekly reports; numbers and bullets back in lists (rule 238)." },
+  { date: "26 Dec 2026", change: "5.50: one morning message with the written brief on top, written from the sessions' last words; better facts for the weekly reports; numbers and bullets back in lists (rule 238). Released 0b194a8." },
   { date: "26 Dec 2026", change: "5.49: one message per release for all networks, \"healthy again\" only when it is, a second look at web pages before an alert, and no alerts that need nothing done (rule 237). Released b77018f." },
   { date: "26 Dec 2026", change: "5.48: Claude Code, Codex and Hermes at one version on every machine, with one press or by itself at night; one machine tries it first (rule 236). Released fcdbb47." },
   { date: "26 Dec 2026", change: "5.47: the main machine restarts its own OneDrive when it is stuck, and asks another machine whether its files arrive (rule 235). Released 8978d3c." },
