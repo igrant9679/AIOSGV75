@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Updates that leave your machines free (26 Dec)",
-    intro: "To install a release, each machine prepares the new version itself. On 26 December that took Raider18 to 99% of its memory limit in the middle of an ordinary update, and running into that limit is what crashed it in November. Every machine now prepares it with a lighter tool, the one Idris-2 has used for its own builds since 11 December (rule 239). It is ready and tested, and goes out with the next release.",
+    intro: "To install a release, each machine prepares the new version itself. On 26 December that took Raider18 to 99% of its memory limit in the middle of an ordinary update, and running into that limit is what crashed it in November. Every machine now prepares it with a lighter tool, the one Idris-2 has used for its own builds since 11 December (rule 239). Released on 26 December at your word (2f9ba31); every machine that is on installs it by itself.",
     items: [
       { name: "About 3 GB instead of up to 48", date: "26 Dec", what: "During one release that evening the preparing took 41 GB on Raider18, 48 GB on Legion7, 18 GB on WINAI5 and 17 GB on Area51. With the lighter tool it takes 2.3 to 2.6 GB, measured on Raider18 the way an update runs it." },
       { name: "Sooner done", date: "26 Dec", what: "That step took Raider18 between 115 and 156 seconds that evening; it now takes 40 to 47. The other machines have not been measured yet." },
@@ -1141,7 +1141,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "26 Dec 2026", change: "5.51: every machine prepares a new version with the lighter build tool (webpack): about 3 GB of memory instead of 17 to 48, and quicker; old build files cleared (rule 239)." },
+  { date: "26 Dec 2026", change: "5.51: every machine prepares a new version with the lighter build tool (webpack): about 3 GB of memory instead of 17 to 48, and quicker; old build files cleared (rule 239). Released 2f9ba31." },
   { date: "26 Dec 2026", change: "5.50: one morning message with the written brief on top, written from the sessions' last words; better facts for the weekly reports; numbers and bullets back in lists (rule 238). Released 0b194a8." },
   { date: "26 Dec 2026", change: "5.49: one message per release for all networks, \"healthy again\" only when it is, a second look at web pages before an alert, and no alerts that need nothing done (rule 237). Released b77018f." },
   { date: "26 Dec 2026", change: "5.48: Claude Code, Codex and Hermes at one version on every machine, with one press or by itself at night; one machine tries it first (rule 236). Released fcdbb47." },
