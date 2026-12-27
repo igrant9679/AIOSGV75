@@ -167,6 +167,7 @@ export async function POST(req: Request) {
           door: doorAsked,
           resume: doorAsked && typeof (b as { resume?: unknown }).resume === "string" ? String((b as { resume: string }).resume) : undefined,
           whenFree: b.whenFree === true,
+          answers: typeof (b as { answers?: unknown }).answers === "number" ? (b as { answers: number }).answers : undefined,
           permit: (b as { permit?: string }).permit === "plan" ? "plan" : (b as { permit?: string }).permit === "auto" ? "auto" : undefined,
           attachments: Array.isArray((b as { attachments?: unknown }).attachments) ? ((b as { attachments: unknown[] }).attachments.filter((x) => typeof x === "string") as string[]) : undefined,
           by: actor.role === "owner" ? undefined : actor.name,

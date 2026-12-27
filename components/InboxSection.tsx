@@ -85,7 +85,9 @@ function Waiting({ item, canAct, onDone }: { item: BoardItem; canAct: boolean; o
   const send = async () => {
     if (!item.sessionKey || !reply.trim()) return;
     setBusy("reply");
-    const r = await post("/api/hub/sessions", { action: "reply", key: item.sessionKey, prompt: reply.trim(), access: answerOnly ? "answer" : "edit", fork: false, same: true, whenFree: true });
+    // a word or two ("yes", "the second one") means nothing away from its question: not delivered if the session went on (rule 242)
+    const said = reply.trim();
+    const r = await post("/api/hub/sessions", { action: "reply", key: item.sessionKey, prompt: said, ...(item.at && said.length <= 40 ? { answers: item.at } : {}), access: answerOnly ? "answer" : "edit", fork: false, same: true, whenFree: true });
     setBusy(null);
     if (r.error) return onDone({ text: r.error, bad: true });
     setReply("");

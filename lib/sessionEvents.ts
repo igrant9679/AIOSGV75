@@ -10,7 +10,7 @@ import { broadcastPeers } from "./peer";
 import { sendTelegram } from "./telegram";
 import { redactSecrets } from "./sessionDigest";
 import { hookStatus, installHooks, removeHooks } from "./hooks";
-import { answeredByResult, answerOptions, askFromTool, asksOwner, ASK_LABEL, checkFailureText, opening, suggestsNext, type AskReason, type NextStep, type ToolAsk } from "./needsYouRules";
+import { answeredByResult, askFromTool, asksOwner, ASK_LABEL, checkFailureText, opening, suggestsNext, tapAnswers, type AskReason, type NextStep, type ToolAsk } from "./needsYouRules";
 
 /**
  * Session events from Claude Code hooks and Codex's notify program
@@ -55,7 +55,7 @@ export interface SessionEvent {
   suggest?: NextStep;
   /**
    * waiting: the choices the question offered, when the answer is simply the owner's next message (the Claude app's
-   * wrap-up card). Each becomes a one-tap answer on the Inbox and Board. Not set for a card asked MID-turn (a tool
+   * wrap-up card; Yes / No for a plain "Shall I …?", rule 242). Each becomes a one-tap answer on the Inbox and Board. Not set for a card asked MID-turn (a tool
    * waiting for its own result): a message can't answer that one.
    */
   options?: string[];
@@ -299,8 +299,9 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
         // the reply's own opening, unless the ask is all it said
         const start = opening(stats?.lastText ?? "", 300);
         if (start && !message.startsWith(start.replace(/…$/, ""))) said = start;
-        // the turn is over, so the answer is the next message: the choices can be tapped (rule 68)
-        if (stats?.toolAsk === asked && !answeredByResult(stats.toolAsk.tool)) options = answerOptions(offered);
+        // the turn is over, so the answer is the next message: the choices can be tapped (rule 68), and a plain
+        // "Shall I commit and push it?" gets Yes and No (rule 242)
+        options = tapAnswers(asked);
       } else suggest = suggestsNext(message || (typeof p.last_assistant_message === "string" ? p.last_assistant_message : ""));
     } else if (ev === "SessionEnd") {
       kind = "ended";

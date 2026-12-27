@@ -16,6 +16,10 @@ const t = (name, fn) => {
 const yes = (m, p, b) => assert.equal(R.routineAllows(m, p, b), null, `${m} ${p} ${JSON.stringify(b)}`);
 const no = (m, p, b) => assert.equal(typeof R.routineAllows(m, p, b), "string", `${m} ${p} ${JSON.stringify(b)}`);
 
+t("a session's question is the owner's to answer: the Board's ready Yes is not a routine reply (rule 242)", () => {
+  assert.match(R.routineAllows("POST", "/api/hub/sessions", { action: "reply", key: "claude:abc", prompt: "Yes", answers: 1_800_000_000_000 }), /owner's own answer/);
+  assert.equal(R.routineAllows("POST", "/api/hub/sessions", { action: "reply", key: "claude:abc", prompt: "Carry on with step 2" }), null);
+});
 t("sessions: new, reply, stop, fanout, withdraw, relocate are routine", () => {
   for (const action of ["new", "reply", "stop", "fanout", "withdraw", "relocate"]) yes("POST", "/api/hub/sessions", { action, prompt: "x" });
   yes("post", "/api/hub/sessions", { action: "new", access: "edit", permit: "auto", host: "WINAI5", folder: "~" });

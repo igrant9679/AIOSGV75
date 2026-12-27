@@ -239,7 +239,7 @@ t("a question's choices become one-tap answers, said exactly as sent", () => {
 });
 
 // ─── rule 241: an ask that can be answered from a phone, and what "they" are ───
-const { opening } = await import("../lib/needsYouRules.ts");
+const { opening, tapAnswers } = await import("../lib/needsYouRules.ts");
 t("a short ask brings the sentence before it", () => {
   const a = asksOwner("I checked every form on the site.\n\nThe contact form loses the phone number when it is sent from a tablet. Shall I fix it?");
   assert.equal(a?.reason, "approve");
@@ -294,5 +294,54 @@ t("a reply's opening words on one line", () => {
   assert.equal(opening("one two three four", 12), "one two…");
   assert.equal(opening("```\nonly code\n```", 40), "``` only code ```");
   assert.equal(opening("", 40), "");
+});
+t("a plain yes / no question gets Yes and No (rule 242)", () => {
+  const yes = (s) => assert.deepEqual(tapAnswers(asksOwner(`The fix is ready and tested.\n\n${s}`)), ["Yes", "No"], s);
+  yes("Shall I commit this change and deploy it to producerstudio.app?");
+  yes("Should I add a warning on the step?");
+  yes("Close it and reopen it normally when convenient. Should I commit and push this to main so it goes live?");
+  yes("Items 1 and 2 can go into today's page. Shall I build those two now?");
+  yes("This fits the page from my last message. Shall I build it?");
+  yes("Do you want it in the next release?");
+  yes("Is that OK?");
+  yes("Does that sound right?");
+  yes("The plan stands: shall I start?");
+});
+t("no buttons when a yes could mean more than one thing", () => {
+  const box = (s) => {
+    const a = asksOwner(`The fix is ready and tested.\n\n${s}`);
+    assert.ok(a, `still an ask: ${s}`);
+    assert.deepEqual(tapAnswers(a), [], s);
+  };
+  box("Should I use the blue logo or the green one?");
+  box("Which one shall I build first?");
+  box("Shall I commit and push, and do I have your go-ahead for the checks?");
+  box("1. Is the address right?\n2. Shall I publish it?");
+  box("Which machine is that?\n\nAnd to be sure: shall I remove Hermes there?");
+  box("Could you paste the log here?");
+  box("What would you like next?");
+  box("Confirm and I'll go ahead.");
+  box("Please sign in to the site, then I'll carry on.");
+});
+t("no one-tap yes for what can't be taken back, costs money or reaches people", () => {
+  for (const s of ["Should I delete them?", "Shall I send the note to the client?", "Shall I turn off the backup?", "It removes the 26 accounts for good. Shall I go ahead?", "Shall I score it on the live server, for about 40 cents?", "Shall I buy the domain?", "Shall I force-push it?"]) {
+    const a = asksOwner(`The fix is ready.\n\n${s}`);
+    assert.ok(a, s);
+    assert.deepEqual(tapAnswers(a), [], s);
+  }
+});
+t("a question cut short has no buttons: a yes to what isn't shown is no answer", () => {
+  const long = `Shall I ${"change the header on every page and the footer below it and ".repeat(5)}publish it?`;
+  const a = asksOwner(`Ready.\n\n${long}`);
+  assert.ok(a && !a.text.endsWith("?"));
+  assert.deepEqual(tapAnswers(a), []);
+});
+t("a card's own choices are tapped only when the turn is over", () => {
+  const card = askFromTool("mcp__ccd_turn__wrap_up", { recap: "Done", ask: "Which next?", actions: [{ label: "Build Inbox" }, { label: "Build Settings" }] });
+  assert.deepEqual(tapAnswers(card), ["Build Inbox", "Build Settings"]);
+  assert.deepEqual(tapAnswers(askFromTool("AskUserQuestion", { questions: [{ question: "Which?", options: [{ label: "A" }, { label: "B" }] }] })), []);
+  assert.deepEqual(tapAnswers({ reason: "check", text: "The check failed", yesNo: true }), []);
+  assert.deepEqual(tapAnswers(null), []);
+  assert.deepEqual(tapAnswers(turnAsk([{ kind: "user", text: "go" }, { kind: "assistant", text: "Built.\n\nShall I commit it?" }])), ["Yes", "No"]);
 });
 console.log(`${n} passed`);

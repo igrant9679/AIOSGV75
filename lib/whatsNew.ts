@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 242, day: "2026-12-27", title: "Answer a session with one tap", say: "A question like \"Shall I commit it?\" now has Yes and No buttons, in the Inbox, on the Board and on the session's page. A tap that comes too late is not sent.", href: "/inbox" },
   { rule: 241, day: "2026-12-27", title: "The Board and alerts say what you need to know", say: "Done has one line per update, a reply you sent shows what the session answered, and an alert says what its question is about.", href: "/city" },
   { rule: 240, day: "2026-12-27", title: "One machine prepares an update, the others copy it", say: "Your machines no longer each prepare the same version again: one does, and the rest copy it in seconds. A busy machine isn't picked to go first.", href: "/fleet#versions" },
   { rule: 239, day: "2026-12-26", title: "Updates that leave your machines free", say: "Preparing a new version takes 3 to 5 GB of memory instead of up to 48, and is done sooner. Several GB of old build files are cleared from each machine.", href: "/fleet#versions" },

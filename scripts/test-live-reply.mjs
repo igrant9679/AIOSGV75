@@ -1,6 +1,6 @@
 /** A reply handed to an open session shows what the session answered (rule 241; lib/liveReplyRules.ts). node --experimental-strip-types scripts/test-live-reply.mjs */
 import assert from "node:assert/strict";
-const { handedOver, settleHanded } = await import("../lib/liveReplyRules.ts");
+const { answeredAlready, handedOver, movedOn, settleHanded } = await import("../lib/liveReplyRules.ts");
 
 let n = 0;
 const ok = (name, fn) => {
@@ -69,5 +69,28 @@ ok("no word from it: say where to look, never the note about being sent", () => 
   assert.equal(settleHanded(job, [], [{ key, status: "running", since: T + 10 * min }], T + 13 * 60 * min).status, "done");
   assert.match(settleHanded(job, [{ key, kind: "ended", ts: T + min }], [], T + 5 * min).reply, /closed before it answered/);
   assert.match(settleHanded(job, [turn(1_000, min, { message: "" })], [], T + 5 * min).reply, /^It finished without a word/);
+});
+const line = (type, at, x = {}) => JSON.stringify({ type, timestamp: new Date(T + at).toISOString(), message: { content: [{ type: "text", text: "x" }] }, ...x });
+ok("has the session gone on since it asked? (rule 242)", () => {
+  const asked = [line("user", -5 * min), line("assistant", -1_000)];
+  assert.equal(movedOn(asked, T), false, "its question is the last thing in it");
+  assert.equal(movedOn([...asked, line("user", 20_000)], T), true, "answered in its own window");
+  assert.equal(movedOn([...asked, line("user", 20_000), line("assistant", min)], T), true);
+  assert.equal(movedOn([...asked, line("user", 1_000, { isMeta: true }), line("assistant", 1_000, { isSidechain: true })], T), false, "notes and helpers are not the conversation");
+  assert.equal(movedOn([...asked, line("user", 1_000, { message: { content: "<command-name>/cost</command-name>" } })], T), false, "a local command");
+  assert.equal(movedOn([...asked, JSON.stringify({ type: "system", timestamp: new Date(T + min).toISOString() })], T), false);
+  assert.equal(movedOn(['56789"}}', ...asked], T), false, "a first line cut in half");
+  assert.equal(movedOn(['"type":"user" half a line'], T), null, "nothing dated: read more");
+  assert.equal(movedOn([], T), null);
+});
+ok("one question takes one answer (rule 242)", () => {
+  const first = { id: "a", mode: "reply", key, answers: T, status: "queued" };
+  const tap = { id: "b", key, answers: T };
+  for (const status of ["queued", "sent", "running", "done"]) assert.equal(answeredAlready([{ ...first, status }], tap), true, status);
+  for (const status of ["error", "expired"]) assert.equal(answeredAlready([{ ...first, status }], tap), false, `${status}: it may be tried again`);
+  assert.equal(answeredAlready([first], { ...tap, answers: T + min }), false, "its next question");
+  assert.equal(answeredAlready([first], { ...tap, key: "claude:other" }), false);
+  assert.equal(answeredAlready([first], { id: "b", key }), false, "an ordinary reply is never held back");
+  assert.equal(answeredAlready([first], { ...tap, id: "a" }), false, "the same request arriving twice is one job");
 });
 console.log(`${n} passed`);

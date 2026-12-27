@@ -53,6 +53,52 @@ export function handedOver(j: HandedJob): boolean {
   return j.mode === "reply" && j.status === "done" && (j.live === true || String(j.reply ?? "").startsWith(SENT));
 }
 
+/** What an answer that came too late says, at the tap or on the job (rule 242). */
+export const TOO_LATE = "Not sent: that session has carried on since it asked this, so your answer could have landed on a different question. Open the session to see where it is now.";
+
+/**
+ * Has the session gone on since `since` (ms), when it asked its question? A tapped "Yes" answers the question it stood
+ * under and no other: the owner may have answered in the session's own window meanwhile, and a message left for a busy
+ * window is typed in when that turn ENDS, under whatever it asks then (rule 242). `lines` = the end of its transcript.
+ * Any later message or reply counts; notes, side conversations and local commands don't. null = nothing dated in there
+ * (read more of the file).
+ */
+export function movedOn(lines: string[], since: number): boolean | null {
+  let dated = false;
+  for (let k = lines.length - 1; k >= 0; k--) {
+    const l = lines[k];
+    if (!l.includes('"type":"user"') && !l.includes('"type":"assistant"')) continue;
+    let o: { type?: string; isMeta?: boolean; isSidechain?: boolean; timestamp?: string; message?: { content?: unknown } };
+    try {
+      o = JSON.parse(l);
+    } catch {
+      continue; // the cut first line, or one being written
+    }
+    if ((o.type !== "user" && o.type !== "assistant") || o.isMeta || o.isSidechain || !o.timestamp) continue;
+    const c = o.message?.content;
+    if (o.type === "user" && /^\s*<(?:local-command|command-)/.test(typeof c === "string" ? c : "")) continue;
+    const at = Date.parse(o.timestamp);
+    if (!Number.isFinite(at)) continue;
+    dated = true;
+    if (at > since) return true;
+    if (at < since - 60_000) return false; // in order: nothing later stands above it
+  }
+  return dated ? false : null;
+}
+
+export const ANSWERED = "Not sent: this question already has your answer, from a moment ago or from another device.";
+
+/**
+ * Does the question this reply answers have an answer already? (rule 242.) The session's transcript shows an answer only
+ * once its window has typed it in, so two taps within those seconds (a phone and a tablet) would both be handed over,
+ * and the second "Yes" would answer whatever the session asks next. One question takes one answer; one that failed
+ * doesn't count. Compared by the question's own time, never by the clocks of the machines that sent them.
+ */
+export function answeredAlready(jobs: (HandedJob & { id: string; answers?: number })[], j: { id: string; key?: string; answers?: number }): boolean {
+  if (!j.answers || !j.key) return false;
+  return jobs.some((x) => x.id !== j.id && x.mode === "reply" && x.key === j.key && x.answers === j.answers && x.status !== "error" && x.status !== "expired");
+}
+
 export type Settled<J> = J & {
   /** it went into a window: nothing here can stop it */
   handed?: true;

@@ -22,7 +22,7 @@ import MicButton from "../MicButton";
 import { appendSpoken } from "@/lib/voiceRules";
 import { ago, stamp } from "./common";
 import { ConversationView } from "./Conversation";
-import { answeredByResult, askFromTool, ASK_LABEL, turnAsk } from "@/lib/needsYouRules";
+import { answeredByResult, askFromTool, ASK_LABEL, tapAnswers, turnAsk } from "@/lib/needsYouRules";
 import { SESSION_TOOLS, SESSION_TOOL_IDS, isSessionTool, resumeCommand, toolLabel, toolRunsOn, toolShort, type SessionTool } from "@/lib/sessionTools";
 
 /**
@@ -209,25 +209,58 @@ function ToolEntry({ e, onAnswer, imgBase }: { e: Extract<ThreadEntry, { kind: "
 
 /**
  * The end of a thread whose last reply asks the owner to sign in, approve, answer or do something (rule 68): shown
- * like a TOOL row, in amber, so a session that is idle but waiting on you says so where you read it.
+ * like a TOOL row, in amber, so a session that is idle but waiting on you says so where you read it. A question that
+ * one word answers has its answers here, each sent in one tap (rule 242): an alert opens this page.
  */
-function WaitingEntry({ label, text }: { label: string; text: string }) {
+function WaitingEntry({ label, text, taps, onTap }: { label: string; text: string; taps?: string[]; onTap?: (answer: string) => Promise<string | undefined> }) {
+  const [sent, setSent] = useState<{ text: string; bad?: boolean; busy?: boolean } | null>(null);
+  const tap = async (answer: string) => {
+    if (!onTap || sent?.busy) return;
+    setSent({ text: `Sending "${answer}"…`, busy: true });
+    const err = await onTap(answer);
+    setSent(err ? { text: err, bad: true } : { text: `Sent "${answer}". The session carries on with your answer.` });
+  };
   return (
-    <div className="flex items-center gap-2 rounded-lg border px-2.5 py-1.5 font-mono text-[10.5px]" style={{ borderColor: ACCENTS.amber.border, background: ACCENTS.amber.soft }}>
-      <span className="shrink-0 rounded px-1 py-px text-[9px] font-bold" style={{ background: ACCENTS.amber.soft, color: ACCENTS.amber.base }}>
-        WAITING
-      </span>
-      <span className="shrink-0 font-semibold" style={{ color: ACCENTS.amber.base }}>{label}</span>
-      <span className="min-w-0 flex-1 truncate text-ink-dim" title={text}>{text}</span>
+    <div className="rounded-lg border px-2.5 py-1.5 text-[10.5px]" style={{ borderColor: ACCENTS.amber.border, background: ACCENTS.amber.soft }}>
+      <div className="flex flex-wrap items-center gap-2 font-mono">
+        <span className="shrink-0 rounded px-1 py-px text-[9px] font-bold" style={{ background: ACCENTS.amber.soft, color: ACCENTS.amber.base }}>
+          WAITING
+        </span>
+        <span className="shrink-0 font-semibold" style={{ color: ACCENTS.amber.base }}>{label}</span>
+        <span className="min-w-[12rem] flex-1 break-words text-ink-dim">{text}</span>
+      </div>
+      {onTap && taps?.length && (!sent || sent.bad || sent.busy) ? (
+        <div className="flex flex-wrap gap-2 pb-1 pt-2">
+          {taps.map((o) => (
+            <button
+              key={o}
+              type="button"
+              disabled={sent?.busy}
+              onClick={() => void tap(o)}
+              className="min-h-[44px] min-w-[5.5rem] cursor-pointer rounded-xl border px-4 py-2 text-[14px] font-medium leading-snug transition-opacity disabled:cursor-default disabled:opacity-40"
+              style={{ borderColor: ACCENTS.lime.border, background: ACCENTS.lime.soft, color: ACCENTS.lime.base }}
+            >
+              {o}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {sent && <p className="pt-1 text-[12px] leading-snug" style={{ color: sent.bad ? ACCENTS.rose.base : "var(--color-ink-dim)" }}>{sent.text}</p>}
     </div>
   );
 }
 
-function ThreadEntries({ thread, tool, showTools, running, onAnswer, imgBase }: { thread: Thread; tool: string; showTools: boolean; running?: boolean; onAnswer?: (text: string) => void; imgBase?: string | null }) {
+/** Send a one-tap answer to the question asked at `askedAt` (rule 242); resolves to what went wrong, if anything. */
+type TapAnswer = (answer: string, askedAt: number) => Promise<string | undefined>;
+
+function ThreadEntries({ thread, tool, showTools, running, onAnswer, onTap, imgBase }: { thread: Thread; tool: string; showTools: boolean; running?: boolean; onAnswer?: (text: string) => void; onTap?: TapAnswer; imgBase?: string | null }) {
   const name = toolShort(tool);
   const shown = showTools ? thread.entries : thread.entries.filter((e) => e.kind !== "tool" || askFromTool(e.name, e.input));
   // the turn ended with Claude's words (nothing after them but notes) and they ask something of the owner
   const ask = useMemo(() => (running ? null : turnAsk(thread.entries)), [thread.entries, running]);
+  // everything this page has seen: an answer goes to the question at its end, so anything newer refuses it (a reply's
+  // last lines are written within the same second or two)
+  const seenTo = useMemo(() => Math.max(0, ...thread.entries.map((e) => e.ts || 0)) + 2_000, [thread.entries]);
   return (
     <div className="flex flex-col gap-2">
       {shown.map((e, i) => {
@@ -265,7 +298,7 @@ function ThreadEntries({ thread, tool, showTools, running, onAnswer, imgBase }: 
           </p>
         );
       })}
-      {ask && <WaitingEntry label={ASK_LABEL[ask.reason]} text={ask.options?.length ? `${ask.text} (${ask.options.join(" / ")})` : ask.text} />}
+      {ask && <WaitingEntry key={seenTo} label={ASK_LABEL[ask.reason]} text={ask.options?.length ? `${ask.text} (${ask.options.join(" / ")})` : ask.text} taps={tapAnswers(ask)} onTap={onTap && seenTo > 2_000 ? (a) => onTap(a, seenTo) : undefined} />}
     </div>
   );
 }
@@ -275,8 +308,9 @@ function ThreadEntries({ thread, tool, showTools, running, onAnswer, imgBase }: 
  * is active); for another machine's session it shows the shared conversation
  * and can fetch the full thread through the vault.
  */
-function ThreadView({ s, local, level, machineLabel, refresh, jobs, reloadJobs, onAnswer }: {
+function ThreadView({ s, local, level, machineLabel, refresh, jobs, reloadJobs, onAnswer, onTap }: {
   onAnswer?: (text: string) => void;
+  onTap?: TapAnswer;
   s: SessionSummary;
   local: boolean;
   level: Level;
@@ -422,7 +456,7 @@ function ThreadView({ s, local, level, machineLabel, refresh, jobs, reloadJobs, 
       {live && s.status !== "idle" && <LatestImageStrip thread={thread} base={imgBase} when={when} />}
       {thread ? (
         <div ref={box} className="max-h-[62vh] overflow-y-auto rounded-xl border border-line bg-black/[0.04] p-3">
-          {thread.entries.length === 0 ? <p className="text-[11px] text-ink-faint">Nothing in this session yet.</p> : <ThreadEntries thread={thread} tool={s.tool} showTools={showTools} running={s.status === "running"} onAnswer={onAnswer} imgBase={imgBase} />}
+          {thread.entries.length === 0 ? <p className="text-[11px] text-ink-faint">Nothing in this session yet.</p> : <ThreadEntries thread={thread} tool={s.tool} showTools={showTools} running={s.status === "running"} onAnswer={onAnswer} onTap={onTap} imgBase={imgBase} />}
         </div>
       ) : (
         !local && (
@@ -747,7 +781,7 @@ function Composer({
           {busy ? "Sending…" : held ? "Send when free" : `Send to ${toolName ?? toolShort(tool)}`}
         </button>
       </div>
-      <p className="text-[10px] leading-4 text-ink-faint">{hint}</p>
+      <p className="break-words text-[10px] leading-4 text-ink-faint">{hint}</p>
       {err && (
         <p className="text-[11px]" style={{ color: ACCENTS.rose.base }}>
           {err}
@@ -902,6 +936,13 @@ export function SessionDetail({
     return r;
   };
 
+  // a tapped Yes / No goes in as the owner's next message, like the reply box's own default (rule 242)
+  const tapAnswer: TapAnswer = async (prompt, askedAt) => {
+    const r = await sessionsPost({ action: "reply", key: s.key, prompt, answers: askedAt, access: m.local || m.level === "edit" ? "edit" : "answer", fork: false, same: true, whenFree: m.local || m.queue });
+    reloadJobs();
+    return r.error;
+  };
+
   const busy = s.status !== "ended";
   return (
     <div className="flex flex-col gap-3 pb-4 pt-1" onClick={(e) => e.stopPropagation()}>
@@ -1004,7 +1045,7 @@ export function SessionDetail({
         {s.cwd}
       </p>
 
-      <ThreadView s={s} local={m.local} level={m.level} machineLabel={m.label} refresh={refresh} jobs={jobs} reloadJobs={reloadJobs} onAnswer={setAnswer} />
+      <ThreadView s={s} local={m.local} level={m.level} machineLabel={m.label} refresh={refresh} jobs={jobs} reloadJobs={reloadJobs} onAnswer={setAnswer} onTap={s.tool === "claude" && (m.local || m.level !== "off") ? tapAnswer : undefined} />
 
       {showJobs.map((j) => (
         <JobBubble key={j.id} job={j} onOpenSession={onOpenSession} knownKeys={knownKeys} />

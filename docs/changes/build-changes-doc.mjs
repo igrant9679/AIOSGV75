@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 27 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "27 December 2026",
-  version: "5.53",
+  version: "5.54",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Answer a session with one tap (27 Dec)",
+    intro: "Many of your alerts are a session asking for your go-ahead: \"Shall I commit this and deploy it?\". On 26 and 27 December fifteen questions reached your phone. For each one you had to type \"yes\". Now the answer is a button (rule 242). It is ready and tested, and goes out with the next release.",
+    items: [
+      { name: "Yes and No", date: "27 Dec", what: "A plain question has two buttons, in the Inbox, on the Board, in the Claude app's panel and on the session's own page, which is what an alert opens. One tap sends that word and the session carries on. The box for your own words is still there." },
+      { name: "Only when a yes is clear", date: "27 Dec", what: "There are no buttons when a yes could mean more than one thing (a choice, two questions at once) or when the question is shown shortened. The same goes for deleting, paying, writing to other people and switching something off: that answer you still type. Of the fifteen questions from 26 and 27 December, eleven would have had the buttons. Of the other four, two asked to spend a few dollars, one asked whether a report had arrived, and one was a plan with several parts." },
+      { name: "A late tap is not sent", date: "27 Dec", what: "While building this I found a gap that the choice buttons already had. If you answered at the PC and then tapped the older card on your phone, that answer waited until the session was free and could land on its next question. Now each tap belongs to the question it stood under. If the session has carried on since, it is not sent, and you are told so. Two quick taps, say on your phone and your iPad, count as one answer." },
+      { name: "The tap stays yours", date: "27 Dec", what: "Hermes may send ordinary replies to your sessions without asking you. It can't use these buttons." },
+    ],
+  },
   {
     title: "The Board and alerts say what you need to know (27 Dec)",
     intro: "I looked at the Board, your alerts and Health on both networks the way you see them. Much of it was true but didn't help you: long lists of updates, answers that weren't answers, and questions without what they were about (rule 241). Released on 27 December at your word (28c9951); every machine that is on installs it by itself.",
@@ -1165,6 +1175,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "27 Dec 2026", change: "5.54: a session's plain yes / no question has Yes and No buttons in the Inbox, on the Board, in the Claude app's panel and on its own page; an answer that comes too late is not sent (rule 242)." },
   { date: "27 Dec 2026", change: "5.53: the Board's Done list has one line per update, a reply into an open session shows its answer, alerts say what a question is about, and a false Health warning on CommunityForce is gone (rule 241). Released 28c9951." },
   { date: "27 Dec 2026", change: "5.52: one machine prepares a release and the others copy the finished version from it; a busy machine isn't picked to go first (rule 240). Released 56d4071." },
   { date: "26 Dec 2026", change: "5.51: every machine prepares a new version with the lighter build tool (webpack): 3 to 5 GB of memory instead of 17 to 48, and quicker; old build files cleared (rule 239). Released 2f9ba31." },

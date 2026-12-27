@@ -41,6 +41,7 @@ import { ULTRA_PROVIDER, usesUltra } from "./hermesSignInRules";
 import { runAcpTurn } from "./acpClient";
 import { readAcpSession, writeAcpSession, forgetAcpListing, type AcpSessionRecord } from "./acpStore";
 import { splitAcpId } from "./sessionTools";
+import { ANSWERED, answeredAlready, TOO_LATE } from "./liveReplyRules";
 import { handoffPrompt, isLimitError, nextSteps, type CarryEntry } from "./fallbackPlan";
 import { readFallback, stepLabels, stepReady } from "./fallback";
 import { localChoice, localModelFits, servedLocalModel, servedQwen } from "./localModel";
@@ -210,6 +211,11 @@ export interface SessionJob {
    * session itself instead of a new branch. Gives up after WAIT_MAX_MS.
    */
   whenFree?: boolean;
+  /**
+   * reply: a one-tap answer (or a word or two) to the question the session asked at this moment (its event's time, on
+   * its own machine's clock). Not delivered when the session has gone on since (rule 242, `sessionMovedOn`).
+   */
+  answers?: number;
   /** while it waits: what for, in words */
   waitReason?: string;
   /** don't move to another tool when the plan hits its limit (lib/fallback.ts) */
@@ -535,6 +541,8 @@ export interface StartInput {
   groupTitle?: string;
   /** reply: wait until the session is free (see SessionJob.whenFree) */
   whenFree?: boolean;
+  /** reply: when the question it answers was asked (see SessionJob.answers) */
+  answers?: number;
   noFallback?: boolean;
   /**
    * A job id chosen by the caller. A project run writes the id into its own
@@ -553,6 +561,18 @@ const cleanGroup = (r: { group?: unknown; groupSize?: unknown; groupTitle?: unkn
         groupTitle: typeof r.groupTitle === "string" ? r.groupTitle.slice(0, 120) : undefined,
       }
     : {};
+
+const askedAt = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) && v > 1.7e12 && v < Date.now() + 3600_000 ? Math.round(v) : undefined);
+
+/** Is this an answer to a question its session (here) has left behind? (rule 242) */
+async function answersOldQuestion(j: Pick<SessionJob, "mode" | "tool" | "sessionId" | "answers">): Promise<boolean> {
+  return j.mode === "reply" && j.tool === "claude" && !!j.sessionId && !!j.answers && (await (await import("./sessionInbox")).sessionMovedOn(j.sessionId, j.answers));
+}
+
+/** An answer left for a window that had gone on by the time it asked for its messages: settled as not sent. */
+export async function answerCameLate(jobId: string): Promise<void> {
+  await patchJob(jobId, { status: "error", error: TOO_LATE, live: undefined, reply: undefined, finishedAt: Date.now() });
+}
 
 const turnCap = (v: unknown): number | undefined => (typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 90 ? v : undefined);
 
@@ -648,6 +668,7 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
         same: input.mode === "reply" && input.same === true ? true : undefined,
         forkAsked: input.mode === "reply" && input.fork === true ? true : undefined,
         whenFree: input.mode === "reply" && input.whenFree === true ? true : undefined,
+        ...(input.mode === "reply" && askedAt(input.answers) ? { answers: askedAt(input.answers) } : {}),
         ...(s.tool === "acp" ? { agent: splitAcpId(s.id)?.agent, agentLabel: s.model } : {}),
         ...(s.tool === "hermes" && s.bot ? { bot: s.bot } : {}),
       };
@@ -851,7 +872,11 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
   // ── on this machine ──
   if (job.host === me()) {
     if (attachIds) job.attachments = uploadPaths(attachIds);
-    await mutate((jobs) => void jobs.unshift(job));
+    if (await answersOldQuestion(job)) throw new Error(TOO_LATE); // said at the tap, where the owner is looking
+    await mutate((jobs) => {
+      if (answeredAlready(jobs, job)) throw new Error(ANSWERED); // in here, so that two taps at once can't both pass
+      jobs.unshift(job);
+    });
     if (job.mode === "stop") return finishInline(job, () => stopLocal(job));
     if (job.mode === "setup") return finishSetup(job, input.skillPackage);
     void pump();
@@ -1134,6 +1159,10 @@ async function acceptRequestInner(r: SessionJob, via: "lan" | "vault", content?:
       if (r.mode === "reply" && r.forkAsked === true) job.forkAsked = true;
       job.fork = SESSION_TOOLS[s.tool].canFork && r.mode === "reply" && (Boolean(r.fork) || (!job.whenFree && (s.status === "running" || (r.same !== true && s.status !== "ended"))));
       if (r.mode === "reply" && !job.prompt.trim()) throw new Error("Empty message.");
+      if (r.mode === "reply" && askedAt(r.answers)) {
+        job.answers = askedAt(r.answers);
+        if (await answersOldQuestion(job)) throw Object.assign(new Error(TOO_LATE), { status: 409 });
+      }
       break;
     }
     case "new": {
@@ -1242,7 +1271,9 @@ async function acceptRequestInner(r: SessionJob, via: "lan" | "vault", content?:
   }
 
   await mutate((jobs) => {
-    if (!jobs.some((j) => j.id === job.id)) jobs.unshift(job);
+    if (jobs.some((j) => j.id === job.id)) return;
+    if (answeredAlready(jobs, job)) throw Object.assign(new Error(ANSWERED), { status: 409 });
+    jobs.unshift(job);
   });
 
   // quick ones run right away; AI runs wait for a slot
@@ -1569,10 +1600,11 @@ async function runToolInner(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Pa
   // answers there, in the one conversation, instead of a second Claude continuing its history unseen.
   // Only an explicit "as a new branch" makes a copy; a fork forced because the session is busy is not needed,
   // because the window takes the message when its current reply ends.
+  if (await answersOldQuestion(job)) return done({ status: "error", error: TOO_LATE });
   if (job.mode === "reply" && job.tool === "claude" && job.sessionId && !job.forkAsked && !job.isolated && !job.noWindow) {
     const inbox = await import("./sessionInbox");
     if (await inbox.listening(job.sessionId)) {
-      await inbox.enqueue(job.sessionId, job.prompt, job.id);
+      await inbox.enqueue(job.sessionId, job.prompt, job.id, job.answers);
       return done({ status: "done", live: true, fork: false, resultKey: job.key, reply: "Sent into the open session, as if you had typed it there. It answers in that window, and the answer appears in this thread as it is written. What it may do is that window's own setting, not the choice made here." });
     }
   }

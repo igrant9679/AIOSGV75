@@ -90,7 +90,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `autoUpdate.ts` + `autoUpdateRules.ts` (rule 218: a network installs releases by itself, when switched on),
   `updateAllRules.ts` (rule 217: what Update all says, one line per network, the message when it ends; one for all networks, rule 237),
   `morning.ts` + `morningRules.ts` + `morningOnce.ts` (one morning message with the written brief on top; what a brief and a weekly schedule are told; rule 238),
-  `liveReplyRules.ts` (what a session answered to a reply that went into its open window; rule 241),
+  `liveReplyRules.ts` (what a session answered to a reply that went into its open window, rule 241; whether it has gone on
+  since it asked, so a tapped answer comes too late, rule 242),
   `healthAlertRules.ts` (when a health check is worth a message, and when "healthy again" is true; rule 237),
   `netAlerts.ts` + `netAlertRules.ts` (rule 216: a managed network's alerts reach the owner through their own network),
   `restarts.ts` + `restartRules.ts` (rule 131: why a machine was gone: restarts, crashes, sleep from its System log),
@@ -4064,6 +4065,29 @@ pm: it works in Claude Code's
       network's, so it proves nothing.
     - LINKS: rule 200's cards led to /health, which never was a page (Health is at the top of /command).
       scripts/test-links.mjs checks every link written in lib, components and app against the pages that exist.
+242. **A question one word answers has that word as a button, and a tap answers only the question it stood under.** On 26 and
+    27 Dec 2026 fifteen questions from sessions reached the owner's phone, most of them "Shall I commit and deploy it?"; each
+    needed typing "yes" (on Raider18's own record: a yes 15 times out of 19, never a no). Eleven of the fifteen now have the
+    buttons (not the two that cost money, a "did it arrive?", or a plan in several parts). `asksOwner` (lib/needsYouRules.ts) now
+    marks such an ask `yesNo` and `tapAnswers` turns it into Yes / No, which travel as the event's `options` (rule 68): the
+    Inbox, the Board, the Claude app's panel, and now also the WAITING row on the session's own page, where alerts lead.
+    - ONLY WHEN A YES MEANS ONE THING (`plainYesNo`): it asks "may I" / "is that OK" / "do you want it", it is the only
+      question near the end of the reply, holds no choice ("or", "which", a second question) and is shown whole. And never for
+      what can't be taken back, costs money, reaches other people or switches something off (`HEAVY`): that answer is typed.
+      A miss costs a few keystrokes, a wrong yes costs more, so leave doubtful ones out. What counts as an ask did not
+      change (0 of 3,870 real endings); before touching the rule, look at the questions it picks from real endings.
+    - TOO LATE IS NOT SENT: a message left for a busy window is typed in when that turn ENDS. Answered at the PC and tapped on
+      the phone, "Yes" would have landed on the NEXT question; rule 68's choices had the same hole. A one-tap answer (and a
+      typed one of 40 characters or fewer from the Inbox) carries `answers`, the time its question was asked, and
+      `sessionMovedOn` (lib/sessionInbox.ts, over the pure `movedOn` in lib/liveReplyRules.ts) reads the end of the
+      transcript on the session's own machine: at the tap (the owner is told there and then), before it is run or handed
+      over, and once more when the window asks for its messages. Any later message or reply means not sent, said as `TOO_LATE`.
+    - ONE QUESTION, ONE ANSWER (`answeredAlready`): the transcript shows an answer only once the window has typed it in, so
+      taps on a phone and a tablet within those seconds would both have gone in, the second onto the next question. It is
+      judged inside the job store's lock on the session's machine, by the question's time, not by clocks; an answer that
+      failed can be given again. A new way to answer a question in one tap must send `answers`.
+    - THE TAP IS THE OWNER'S: Hermes's local door makes ordinary replies without asking (rule 163), so `routineAllows`
+      refuses a reply that carries `answers`.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

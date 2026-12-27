@@ -15,6 +15,8 @@ export interface OwnerAsk {
   reason: AskReason;
   /** the sentence that asks, cleaned and clipped */
   text: string;
+  /** one plain yes / no question, shown whole: "Yes" or "No" by itself is a full answer (rule 242) */
+  yesNo?: true;
 }
 
 export const ASK_LABEL: Record<AskReason, string> = {
@@ -291,6 +293,32 @@ const DO_IT = /^(?:(?:so|then|now|first|next|just|also)[,:]?\s+)*(?:press|run|op
  */
 const onItsOwnWork = (s: string, before = "") => !BY_HAND.test(s) && (OWN_WORK.test(s) || WAITS_FOR_WORK.test(s) || (!BY_HAND.test(before) && (WAITS_FOR_WORK.test(before) || (THEY_END.test(s) && RUNNING.test(before)))));
 
+// ─── a question that "Yes" answers (rule 242) ───
+
+/** What the buttons under a plain yes / no question say, which is exactly what they send. */
+export const YES_NO = ["Yes", "No"];
+/** "Shall I …?", "…, should I …?", "Is that OK?", "Do you want it in the next release?": the start, or after a pause */
+const MAY_I =
+  /(?:^|[,;:]\s+|\s[-–—]\s+)(?:so,?\s+|then,?\s+|and\s+)?(?:(?:shall|should|may|can) i\b|(?:is|are|would) (?:it|that|this|these|those|you) (?:be )?(?:ok|okay|all right|alright|fine|happy|good)\b|ok(?:ay)? (?:to|if)\b|do you (?:still )?want (?:it|that|this|these|those|them|all|both)\b|(?:does (?:it|that|this) )?(?:sounds?|looks?) (?:good|right|ok|okay|fine)\b)/i;
+/** a choice, or a second question in the same sentence: "Yes" would leave open which */
+const MORE_THAN_YES = /\bor\b|\beither\b|\bwhich\b|\binstead of asking\b|(?:,|\band) (?:is|are|do|does|did|should|shall|may|can|what|how|when|where|who|will|would)\b/i;
+/** can't be taken back, costs money or reaches other people: the owner types that answer */
+const HEAVY =
+  /\b(?:delet\w*|eras(?:e|es|ing)|wip(?:e|es|ing)|purg\w+|destroy\w*|drop(?:ping)? the|overwrit\w+|reset\w*|reformat\w*|factory|force[- ]push\w*|for good|permanent\w*|irreversibl\w*|can(?:'t|not) be undone|pay|pays|paying|payments?|buy\w*|purchas\w*|refund\w*|charg(?:e|es|ing)|spend\w*|transfer\w*|invoice\w*|subscri\w+|send|sends|sending|e-?mails?|emailing|messag(?:e|ing) (?:them|him|her|the|your|every)\b|text (?:them|him|her)|invit(?:e|es|ing)|unsubscrib\w*|password\w*|(?:switch|turn)(?:ing)? off|disabl\w+|uninstall\w*|cents?|dollars?)\b|[$€£]\s?\d/i;
+
+/**
+ * Can this closing question be answered by "Yes" or "No" and nothing else? "Shall I commit and push it?" got a typed
+ * yes 15 times out of 19 on Raider18, never a no (2026-12-27). Buttons only when a yes can mean ONE thing: the only
+ * question at the end of the reply, no choice in it, shown whole, and nothing in it that can't be taken back, costs
+ * money or goes to other people. Anything else keeps the reply box alone.
+ */
+function plainYesNo(question: string, pars: string[], shown: string): boolean {
+  if (!shown.endsWith("?") || !MAY_I.test(question) || MORE_THAN_YES.test(question) || HEAVY.test(shown) || HEAVY.test(question)) return false;
+  // another question near it ("1. … ? 2. … ?", "Two decisions: …?") would leave open which one was answered
+  const near = pars.slice(-4).flatMap((p) => p.split("\n")).join(" ").replace(/["“][^"”]*["”]/g, "");
+  return (near.match(/\?(?=\s|$|[)*])/g) ?? []).length === 1;
+}
+
 /**
  * What the reply asks of the owner, judged from its last paragraph (and the one before when the last is short), or
  * null when it doesn't ask anything that blocks the work.
@@ -333,7 +361,8 @@ export function asksOwner(reply: string | null | undefined): OwnerAsk | null {
   // a real question at the very end (not an optional offer)
   const last = sents[sents.length - 1];
   if (/\?\s*$/.test(last) && !OFFER.test(last) && !/\balso\b/i.test(last)) {
-    return { reason: APPROVE.test(last) || /^(?:should|shall|can|may) i\b/i.test(last) ? "approve" : "question", text: telling(last, pars) };
+    const text = telling(last, pars);
+    return { reason: APPROVE.test(last) || /^(?:should|shall|can|may) i\b/i.test(last) ? "approve" : "question", text, ...(plainYesNo(last, pars, text) ? { yesNo: true as const } : {}) };
   }
   const approve = sents.find((s) => APPROVE.test(s) && (TO_YOU.test(s) || /^(?:confirm|approve|say yes|reply yes)\b/i.test(s)) && !OFFER.test(s));
   if (approve) return { reason: "approve", text: telling(approve, pars) };
@@ -444,6 +473,16 @@ export function answerOptions(raw: unknown): string[] {
   return out;
 }
 
+/**
+ * The one-tap answers under an ask at the END of a turn, where the owner's next message is the answer (rules 68, 242):
+ * the choices its card offered, or Yes / No for a plain question. None for a card asked mid-turn.
+ */
+export function tapAnswers(ask: (OwnerAsk & { options?: string[]; tool?: string }) | null | undefined): string[] {
+  if (!ask || ask.reason === "check") return [];
+  if (ask.tool) return answeredByResult(ask.tool) ? [] : answerOptions(ask.options);
+  return ask.yesNo ? [...YES_NO] : [];
+}
+
 /** An ask carried by a tool call, with the answer buttons it offered. */
 export interface ToolAsk extends OwnerAsk {
   options: string[];
@@ -526,7 +565,7 @@ export interface AskEntry {
  * What the LAST turn of a thread leaves waiting on the owner: a question asked through a tool since their last
  * message, else the reply's own words when the thread ends with them. Null when the owner has the last word.
  */
-export function turnAsk(entries: AskEntry[]): (OwnerAsk & { options?: string[] }) | null {
+export function turnAsk(entries: AskEntry[]): (OwnerAsk & { options?: string[]; tool?: string }) | null {
   let from = 0;
   for (let k = entries.length - 1; k >= 0; k--)
     if (entries[k].kind === "user") {

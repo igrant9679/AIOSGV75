@@ -74,14 +74,52 @@ export async function listening(sessionId?: string): Promise<boolean> {
   }
 }
 
-/** Leave a message for an open session; it types it into itself within a few seconds. */
-export async function enqueue(sessionId: string, text: string, jobId?: string): Promise<string> {
+const PROJECTS = path.join(os.homedir(), ".claude", "projects");
+
+/**
+ * Has this session (on this machine) gone on since it asked something at `since`? (rule 242, `movedOn` in
+ * lib/liveReplyRules.ts.) Read from the end of its transcript; one that can't be found or read is not known to have.
+ */
+export async function sessionMovedOn(sessionId: string, since: number): Promise<boolean> {
+  if (!SESSION_ID_RE.test(sessionId)) return false;
+  const { movedOn } = await import("./liveReplyRules");
+  try {
+    let file = "";
+    let newest = 0;
+    for (const d of await fsp.readdir(PROJECTS)) {
+      const f = path.join(PROJECTS, d, `${sessionId}.jsonl`);
+      const st = await fsp.stat(f).catch(() => null);
+      if (st && st.mtimeMs > newest) [file, newest] = [f, st.mtimeMs];
+    }
+    if (!file || newest <= since) return false; // nothing written since it asked
+    const fh = await fsp.open(file, "r");
+    try {
+      const { size } = await fh.stat();
+      // the last line can be a picture of several megabytes: read further back until a dated line is whole
+      for (const take of [256 * 1024, 4 * 1024 * 1024, 32 * 1024 * 1024]) {
+        const len = Math.min(size, take);
+        const buf = Buffer.alloc(len);
+        await fh.read(buf, 0, len, size - len);
+        const said = movedOn(buf.toString("utf8").split("\n"), since);
+        if (said !== null || len === size) return said === true;
+      }
+    } finally {
+      await fh.close();
+    }
+  } catch {
+    /* unreadable: deliver as before */
+  }
+  return false;
+}
+
+/** Leave a message for an open session; it types it into itself within a few seconds. `answers`: see SessionJob.answers. */
+export async function enqueue(sessionId: string, text: string, jobId?: string, answers?: number): Promise<string> {
   if (!SESSION_ID_RE.test(sessionId)) throw new Error("bad session");
   const id = crypto.randomBytes(6).toString("hex");
   const dir = path.join(DIR, sessionId);
   await fsp.mkdir(dir, { recursive: true });
   const file = path.join(dir, `${Date.now()}-${id}.json`);
-  await fsp.writeFile(`${file}.tmp`, JSON.stringify({ id, text: String(text).slice(0, 60_000), at: Date.now(), jobId }), "utf8");
+  await fsp.writeFile(`${file}.tmp`, JSON.stringify({ id, text: String(text).slice(0, 60_000), at: Date.now(), jobId, ...(answers ? { answers } : {}) }), "utf8");
   await fsp.rename(`${file}.tmp`, file); // appears whole or not at all
   return id;
 }
@@ -108,6 +146,11 @@ export async function claim(sessionId: string): Promise<{ id: string; text: stri
       await fsp.rename(f, taken); // whoever renames it first has it: handed over once
       const m = JSON.parse(await fsp.readFile(taken, "utf8"));
       await fsp.unlink(taken).catch(() => {});
+      // answered in its window in the seconds since: this answer would land on what it asks next (rule 242)
+      if (typeof m.answers === "number" && (await sessionMovedOn(sessionId, m.answers))) {
+        if (typeof m.jobId === "string") await import("./sessionActions").then((a) => a.answerCameLate(m.jobId)).catch(() => {});
+        continue;
+      }
       if (typeof m.text === "string" && Date.now() - (Number(m.at) || 0) < 24 * 3600e3) out.push({ id: String(m.id), text: m.text });
     } catch {
       /* taken by another ask, or unreadable */

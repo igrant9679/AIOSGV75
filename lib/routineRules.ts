@@ -30,6 +30,8 @@ export function routineAllows(method: unknown, rawPath: unknown, body?: unknown)
     if (typeof b.action !== "string" || !(ROUTINE_SESSION_ACTIONS as readonly string[]).includes(b.action)) return NOT_ROUTINE;
     // opening a terminal window on the machine's screen is not something to do unasked
     if (b.openTerminal === true) return "Opening a window on the machine's screen needs the owner's confirmation.";
+    // rule 242: the Board's ready "Yes" / "No" (and a card's choices) carry the time of the question they answer
+    if (b.answers !== undefined) return "That button is the owner's own answer to a session's question: they press it, on the Inbox, the Board or the session's page.";
     return null;
   }
   if (m === "POST" && p === "/api/work") {
