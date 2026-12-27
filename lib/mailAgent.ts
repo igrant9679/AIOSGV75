@@ -1179,6 +1179,8 @@ export async function mailTick(): Promise<void> {
     st.lastReport = Date.now();
     st.reports.unshift({ at: Date.now(), text });
     await saveState(st);
+    // rule 238: made shortly before the morning message, its first line is in that message (lib/agentWaiting.ts)
+    if (await import("./morning").then((m) => m.inMorningMessage(s.reportHour * 60)).catch(() => false)) return;
     const first = text.split("\n")[0];
     await import("./push").then((m) => m.sendPush({ title: "Your email report", body: first.slice(0, 280), tag: "mail-report", url: "/mail" })).catch(() => {});
     await import("./telegram").then((m) => m.sendTelegram(`📬 ${text.slice(0, 3500)}`, { pushed: true })).catch(() => {});

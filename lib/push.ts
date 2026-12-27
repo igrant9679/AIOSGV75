@@ -2,6 +2,7 @@ import crypto from "crypto";
 import fsp from "fs/promises";
 import path from "path";
 import { audienceOf, briefFrom, briefNote, freshWaiting, inWindow, mayTell, waitingNote, type Audience, type PushNote } from "./inboxRules";
+import { firstPoints } from "./morningRules";
 import { readPeople } from "./people";
 import { encryptPush, newVapidKeys, pushEndpointOk, vapidHeader, type VapidKeys } from "./pushCrypto";
 import { vaultAvailable, vaultInfo } from "./vault";
@@ -341,14 +342,16 @@ export async function inboxPushTick(): Promise<void> {
     // the morning brief, once a day, within three hours of its time (a machine switched on at five isn't "this morning")
     const { sentToday, noteSent } = await import("./morningOnce");
     if (settings.digest && !quiet && st.lastBrief !== today && sinceBrief >= 0 && sinceBrief < 180 && (await sentToday("brief", today))) st.lastBrief = today; // rule 215: another machine was master this morning
-    else if (settings.digest && !quiet && st.lastBrief !== today && sinceBrief >= 0 && sinceBrief < 180) {
+    else if (settings.digest && !quiet && st.lastBrief !== today && sinceBrief >= 0 && sinceBrief < 180 && !(await import("./morning").then((m) => m.briefComing(now, settings.digestAt)).catch(() => false))) {
       st.lastBrief = today;
       await noteSent("brief", today);
       // the owner's own network has its own brief; this one's isn't passed on
       if (present.has("owner") && !viaHome) {
         const brief = briefFrom(board, t);
         brief.agents = await import("./agentWaiting").then((m) => m.agentDayView()).catch(() => null);
-        await sendPush(briefNote(brief));
+        // rule 238: with a written brief, the first things it says stand on the phone; the Inbox shows it whole
+        const written = await import("./morning").then((m) => m.todaysBrief()).catch(() => null);
+        await sendPush(briefNote(brief, written ? firstPoints(written.text) : []));
       }
       // a member's and a viewer's brief is their own Inbox's: no agents, which are the owner's (rule 147)
       const others = (["member", "viewer"] as const).filter((a) => present.has(a));

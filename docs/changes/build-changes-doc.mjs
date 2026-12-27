@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 26 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "26 December 2026",
-  version: "5.49",
+  version: "5.50",
 };
 
 const SUMMARY = [
@@ -47,6 +47,18 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "One morning message, with the right facts (26 Dec)",
+    intro: "Every weekday around 8 you got a list of counts, a phone note and the written brief of your Chief of Staff schedule, after an email report at 7. The written brief was often wrong. It is now one message, and the brief is written from what is true at that minute (rule 238). It is ready and tested, and goes out with the next release.",
+    items: [
+      { name: "Why the brief was wrong", date: "26 Dec", what: "It was given the beginnings of the eight notes that happened to be saved last. So a sign-in problem of 21 December came back on four mornings, Idris-2 was reported as two machines, and \"couldn't read the watchdog task\" became \"if it crashes nothing restarts it\", which wasn't true." },
+      { name: "What it is told now", date: "26 Dec", what: "Every session you worked in since the last brief, with the last thing each one said, what waits on you, machines with a real problem, and what didn't finish. Your own instructions for the brief are unchanged. Tried with today's real sessions, it named the Google sign-in that ends in three days, a finished step that waits for your go-ahead and the trial sign-ups nobody has tested, and raised no false alarm." },
+      { name: "One message", date: "26 Dec", what: "The brief is on top, then what waits on you, today's meetings, bills, sites and email, and the machines. The 7 AM email report is a line in it instead of an alert of its own; the full report stays on the Email page. At the weekend, when no brief is written, the message lists the sessions themselves." },
+      { name: "On the phone and in the Inbox", date: "26 Dec", what: "The phone's morning note says the first two points of the brief instead of counts. The Inbox shows the whole brief, to you only. **Hide** folds it away until the next one." },
+      { name: "Your weekly reports get better facts too", date: "26 Dec", what: "The Vault Librarian and the Monday status report are now given the week's sessions, project by project, and the notes that people and agents wrote. Before, they saw about seven notes, mostly ones Daedalus had saved by itself." },
+      { name: "Lists have their numbers back", date: "26 Dec", what: "Numbered and bulleted lists in replies, notes and reports were shown without numbers or bullets everywhere in the app." },
+    ],
+  },
   {
     title: "Fewer alerts, and only true ones (26 Dec)",
     intro: "I read the list of everything you were told on 26 Dec: 51 messages by 5:24 PM. 28 of them were \"Update finished\", and some of the others were wrong. This change deals with both (rule 237). Released on 26 December at your word (b77018f); every machine that is on installs it by itself.",
@@ -1118,6 +1130,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "26 Dec 2026", change: "5.50: one morning message with the written brief on top, written from the sessions' last words; better facts for the weekly reports; numbers and bullets back in lists (rule 238)." },
   { date: "26 Dec 2026", change: "5.49: one message per release for all networks, \"healthy again\" only when it is, a second look at web pages before an alert, and no alerts that need nothing done (rule 237). Released b77018f." },
   { date: "26 Dec 2026", change: "5.48: Claude Code, Codex and Hermes at one version on every machine, with one press or by itself at night; one machine tries it first (rule 236). Released fcdbb47." },
   { date: "26 Dec 2026", change: "5.47: the main machine restarts its own OneDrive when it is stuck, and asks another machine whether its files arrive (rule 235). Released 8978d3c." },

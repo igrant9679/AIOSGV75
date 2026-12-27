@@ -294,9 +294,13 @@ export async function appendMemory(entry: string, source: string): Promise<void>
   await fs.appendFile(file, `${header}${line}\n`, "utf8");
 }
 
-/** Digest of recently modified vault notes — fuel for the librarian mission. */
-export async function recentNotesDigest(days = 7, maxChars = 9000): Promise<string> {
-  const { collectVaultFiles } = await import("./vaultSearch");
+/**
+ * The last days' work: the sessions worked in, then the notes people and agents wrote. Fuel for the weekly schedules.
+ * It used to be the first 1,200 characters of the notes SAVED last, which were nearly all this app's own (session
+ * notes, the self-test, daily summaries): a week's report saw about seven files of that and little else (rule 238).
+ */
+export async function recentNotesDigest(days = 7, maxChars = 17_000): Promise<string> {
+  const [{ collectVaultFiles }, { isWrittenNote, noteExcerpt }] = await Promise.all([import("./vaultSearch"), import("./morningRules")]);
   const files = await collectVaultFiles(VAULT_ROOT).catch(() => [] as string[]);
   const cutoff = Date.now() - days * 86_400_000;
   const recent: { file: string; mtime: number }[] = [];
@@ -306,14 +310,25 @@ export async function recentNotesDigest(days = 7, maxChars = 9000): Promise<stri
   }
   recent.sort((a, b) => b.mtime - a.mtime);
 
-  let out = "";
+  let out = await import("./morning").then((m) => m.weekWorked(days)).catch(() => "");
+  out += `\n\nNOTES CHANGED IN THE LAST ${days} DAYS, newest first:\n`;
+  let shown = 0;
+  let left = 0;
   for (const { file } of recent) {
-    if (out.length >= maxChars) break;
     const rel = path.relative(VAULT_ROOT, file).replace(/\\/g, "/");
-    const content = (await fs.readFile(file, "utf8").catch(() => "")).slice(0, 1200);
-    out += `\n===== ${rel} =====\n${content.trim()}\n`;
+    if (!isWrittenNote(rel)) continue;
+    const content = await fs.readFile(file, "utf8").catch(() => "");
+    if (!content.trim() || !isWrittenNote(rel, content)) continue;
+    const part = `\n===== ${rel} =====\n${noteExcerpt(rel, content, 1200)}\n`;
+    if (out.length + part.length > maxChars) left++;
+    else {
+      out += part;
+      shown++;
+    }
   }
-  return out.slice(0, maxChars) || "(no notes were modified in this period)";
+  if (!shown && !left) out += "(no notes were changed in this period)";
+  if (left) out += `\n(${left} more changed note${left === 1 ? "" : "s"} left out here by Daedalus to keep this short.)`;
+  return out;
 }
 
 /** Append a timestamped, agent-attributed entry to today's journal. */

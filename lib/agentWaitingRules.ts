@@ -36,6 +36,8 @@ export interface AgentFacts {
     invites?: { id: string; at: number; from: string; title: string; when: string; organizer?: string; location?: string }[];
     /** LevelUp is connected where the agent runs (Add to LevelUp buttons only then) */
     levelup?: boolean;
+    /** rule 238: the newest daily report's first line; today's is a line of the morning message */
+    report?: { at: number; line: string };
   };
   watch?: { id: string; at: number; watchName: string; summary: string; draft: { kind: "email" | "message"; to: string; subject?: string } }[];
   meetings?: { key: string; title: string; end: number; to: string; subject: string; text: string }[];
@@ -245,6 +247,8 @@ export function agentDay(f: AgentFacts, now = Date.now()): AgentDay {
     lines.push(`🚨 ${many(inc.length, "incident waits", "incidents wait")} on you: ${inc.slice(0, 3).map((i) => i.title.slice(0, 90)).join("; ")}${inc.length > 3 ? `; and ${inc.length - 3} more` : ""}`);
     short.push(many(inc.length, "incident", "incidents"));
   }
+  const report = f.mail?.report;
+  if (report && new Date(report.at).toDateString() === new Date(now).toDateString()) lines.push(`📬 ${report.line.slice(0, 260)}`);
   const asks: string[] = [];
   const imp = f.mail?.important?.length ?? 0;
   if (imp) asks.push(`${many(imp, "important email", "important emails")} open`);

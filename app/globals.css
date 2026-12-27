@@ -358,6 +358,11 @@ body {
 .md-body h3 { font-size: 1.05em; }
 .md-body h4 { font-size: 1em; color: var(--color-ink-dim); }
 .md-body ul, .md-body ol { margin: 0.4em 0; padding-left: 1.4em; }
+/* the CSS reset takes every list's marks away: a numbered list in a reply had no numbers (rule 238) */
+.md-body ul { list-style: disc; }
+.md-body ol { list-style: decimal; }
+.md-body ul.contains-task-list { list-style: none; padding-left: 0.2em; }
+.md-body li::marker { color: var(--color-ink-faint); }
 .md-body li { margin: 0.15em 0; }
 .md-body li > input[type="checkbox"] { margin-right: 0.45em; accent-color: var(--color-neon-lime); }
 .md-body a {

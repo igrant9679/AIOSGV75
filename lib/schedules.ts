@@ -7,11 +7,17 @@ import { recentNotesDigest, todayStamp } from "./vault";
 /**
  * Prompt variables, expanded at run time:
  *   {{today}}        → YYYY-MM-DD
- *   {{recent_notes}} → digest of vault notes modified in the last 7 days
+ *   {{recent_notes}} → the week's sessions and the notes changed in the last 7 days
  *   {{ops_digest}}   → usage/arena/evals/schedules/watchers operations summary
+ * In a morning brief (`brief`, rule 238) the last two are how things stand this minute and what was worked on since the
+ * last brief: a week's usage and the notes saved last told it nothing about today.
  */
-export async function expandPromptVars(prompt: string): Promise<string> {
+export async function expandPromptVars(prompt: string, brief = false): Promise<string> {
   let out = prompt.replace(/\{\{today\}\}/g, todayStamp());
+  if (brief && /\{\{(?:recent_notes|ops_digest)\}\}/.test(out)) {
+    const facts = await import("./morning").then((m) => m.briefFacts()).catch((e: Error) => (console.warn(`[schedules] morning facts: ${e.message}`), null));
+    if (facts) out = out.replace("{{ops_digest}}", () => facts.ops).replace("{{recent_notes}}", () => facts.notes);
+  }
   if (out.includes("{{recent_notes}}")) {
     const digest = await recentNotesDigest();
     out = out.replace("{{recent_notes}}", () => digest);
@@ -187,13 +193,15 @@ async function patchSchedule(id: string, patch: Partial<Schedule>): Promise<void
 /** a scheduled report may take 10 minutes, not the usual 5: one Monday status went from 19 s to over 5 minutes in a week */
 const SCHEDULE_TIMEOUT_MS = 10 * 60_000;
 
-async function executeSchedule(s: Schedule): Promise<void> {
+/** `due`: at its own time, not by Run now (which always answers by itself). */
+async function executeSchedule(s: Schedule, due = false): Promise<void> {
   if (inFlight.has(s.id)) return;
   inFlight.add(s.id);
   try {
+    const brief = await import("./morning").then((m) => m.writesBrief(s)).catch(() => false);
     const mission = await startMissionAwaited({
       title: `⏰ ${s.title}`,
-      prompt: await expandPromptVars(s.prompt),
+      prompt: await expandPromptVars(s.prompt, brief),
       strategy: s.strategy,
       agentIds: s.agentIds,
       synthesizerId: s.synthesizerId,
@@ -210,6 +218,8 @@ async function executeSchedule(s: Schedule): Promise<void> {
       // keep the reason — "mission failed" alone hid an expired CLI login for days
       const why = mission.synthesisError ?? mission.results.find((r) => r.error)?.error;
       lastStatus = why ? `mission failed: ${why.replace(/\s+/g, " ").slice(0, 140)}` : "mission failed";
+    } else if (brief && due && (await handOver(finalText))) {
+      lastStatus = "in the morning message";
     } else if (s.deliver === "telegram") {
       const header = `🛰 Scheduled mission: ${s.title}\n\n`;
       const body = finalText.length > 3500 ? finalText.slice(0, 3500) + "\n…(full result in your vault)" : finalText;
@@ -224,6 +234,19 @@ async function executeSchedule(s: Schedule): Promise<void> {
     await patchSchedule(s.id, { lastRun: Date.now(), lastStatus: `error: ${(e as Error).message.slice(0, 120)}` });
   } finally {
     inFlight.delete(s.id);
+  }
+}
+
+/** Rule 238: today's brief goes out as the top of the morning message, unless that has gone out already. */
+async function handOver(text: string): Promise<boolean> {
+  try {
+    const [{ noteWritten, readMorning }, { localDay }] = await Promise.all([import("./morningOnce"), import("./talosNotify")]);
+    const today = localDay(new Date());
+    const sent = (await readMorning()).digest?.day === today;
+    await noteWritten(today, text); // the Inbox shows it either way
+    return !sent;
+  } catch {
+    return false; // it can't be kept (no vault): the ordinary way
   }
 }
 
@@ -245,7 +268,7 @@ export async function checkDueSchedules(): Promise<void> {
   const { claimSlot } = await import("./masterWatch");
   for (const { s, slot } of due) {
     const claim = await claimSlot(s.id, slot, s.title).catch(() => ({ ok: true as boolean, by: undefined as string | undefined }));
-    if (claim.ok) void executeSchedule(s);
+    if (claim.ok) void executeSchedule(s, true);
     else await patchSchedule(s.id, { lastRun: Date.now(), lastStatus: (await import("./bridgeRules")).backupRanText(claim.by) });
   }
 }

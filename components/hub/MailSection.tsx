@@ -117,7 +117,7 @@ export default function MailSection() {
     <div className="flex flex-col gap-4">
       <div className="panel flex flex-col gap-2 p-4 text-[13px] text-ink-dim">
         <p className="max-w-3xl leading-relaxed">
-          Connect your mailboxes and Daedalus reads new mail every {s?.everyMinutes ?? 15} minutes: it files it into folders, moves obvious junk to the mailbox&apos;s own Trash (never a permanent delete), unsubscribes you from bulk mail, and keeps lists of what was <b>paid</b>, what is <b>due</b> and what you were <b>asked</b>. Each morning at {s?.reportHour ?? 7}:00 it reports everything it did. Mail is only sorted by Claude with no tools: nothing written in an email can make it act. {v?.home && !v.home.isThis ? `It runs on ${v.home.label}, which keeps the sign-ins.` : ""}
+          Connect your mailboxes and Daedalus reads new mail every {s?.everyMinutes ?? 15} minutes: it files it into folders, moves obvious junk to the mailbox&apos;s own Trash (never a permanent delete), unsubscribes you from bulk mail, and keeps lists of what was <b>paid</b>, what is <b>due</b> and what you were <b>asked</b>. Each day at {s?.reportHour ?? 7}:00 it reports everything it did, in the morning message when that follows within two hours. Mail is only sorted by Claude with no tools: nothing written in an email can make it act. {v?.home && !v.home.isThis ? `It runs on ${v.home.label}, which keeps the sign-ins.` : ""}
         </p>
         <div className="flex flex-wrap items-center gap-2">
           {(["today", "activity", "cleanout", "settings"] as const).map((t) => (

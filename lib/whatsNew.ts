@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 238, day: "2026-12-26", title: "One morning message, with the right facts", say: "Your written brief, what waits, today's meetings, bills and email come as one. The brief is written from what each session said last, and the Inbox has all of it.", href: "/inbox#brief" },
   { rule: 237, day: "2026-12-26", title: "Fewer alerts, and only true ones", say: "One message per release for all your networks. \"Healthy again\" only when it is, and a web page is looked at again before it counts as down.", href: "/inbox" },
   { rule: 236, day: "2026-12-26", title: "Claude Code, Codex and Hermes at one version", say: "One press updates them on every machine. One machine tries a new version first; if Daedalus's own work fails with it, the others keep theirs.", href: "/settings?part=sessions#models-settings" },
   { rule: 235, day: "2026-12-26", title: "The main machine restarts its own OneDrive", say: "When its shared files stop moving for 20 minutes, Daedalus restarts OneDrive there too. Health says when, and you are told only if that didn't help.", href: "/selftest" },

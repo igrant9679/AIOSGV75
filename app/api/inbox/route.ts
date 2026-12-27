@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 /**
  * The Inbox (rule 86): what waits on you, made for a phone, and the morning brief.
  * GET [?since=<ms>] [&fresh=1]  → { at, checking? (the list is a few minutes old and a new one is being made: ask again in a few seconds; rule 228), me, waiting[], failed[], finished[] (newest 12 of the last day, an update as one line and without read-only looks: rule 224), running, brief, push: { publicKey, devices[] }, alerts?, notes[] }
- *                      Items are the Board's own (same ids, same action buttons). `brief` covers the last 16 hours unless `since` says otherwise.
+ *                      Items are the Board's own (same ids, same action buttons). `brief` covers the last 16 hours unless `since` says otherwise; brief.written { text (Markdown), at } is today's written brief, the owner's only (rule 238).
  *                      `fresh=1` waits for a list made after this call (right after an action).
  *                      `alerts` { to: "both"|"phone"|"telegram"|"hermes", phones, hermes (the machine whose Hermes the phone app is paired with), viaHome (rule 221: the owner's own network passes this one's alerts on), say, retire[] (what is left before Telegram can go) } is the owner's only (rules 197, 206).
  * POST { action: "subscribe", subscription: { endpoint, keys: { p256dh, auth } }, label?, touch? }   this browser wants phone notifications (`touch`: it has a touch screen)
@@ -32,11 +32,12 @@ export async function GET(req: Request) {
     const q = new URL(req.url).searchParams;
     const since = Number(q.get("since")) || undefined;
     const me = await actorOf(req);
-    const [{ board, old }, push, agents, alerts] = await Promise.all([
+    const [{ board, old }, push, agents, alerts, written] = await Promise.all([
       q.get("fresh") === "1" ? freshBoard().then((board) => ({ board, old: false })) : currentBoard(INBOX_SHOW_MS),
       pushView().catch(() => ({ publicKey: null, devices: [] })),
       me.role === "owner" ? import("@/lib/agentWaiting").then((m) => m.agentDayView(true)).catch(() => null) : null,
       me.role === "owner" ? alertsView() : undefined,
+      me.role === "owner" ? import("@/lib/morning").then((m) => m.todaysBrief()).catch(() => null) : null,
     ]);
     const now = Date.now();
     const b = boardFor(board, me.role);
@@ -48,7 +49,7 @@ export async function GET(req: Request) {
       failed: b.items.filter((i) => i.state === "failed").slice(0, 20),
       finished: foldFinished(b.items.filter((i) => i.state === "done" && (i.at ?? 0) > now - DAY)).items.slice(0, 12),
       running: b.counts.running,
-      brief: { ...briefFrom(b, now, since), agents },
+      brief: { ...briefFrom(b, now, since), agents, written },
       push: { publicKey: push.publicKey, devices: me.role === "owner" ? push.devices : push.devices.filter((d) => d.person === me.name) },
       alerts,
       notes: b.notes,

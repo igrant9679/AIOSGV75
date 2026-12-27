@@ -1,7 +1,7 @@
 // node --experimental-strip-types scripts/test-inbox.mjs : the Inbox's brief and notifications (lib/inboxRules.ts, lib/pushCrypto.ts)
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-const { briefFrom, foldFinished, isLook, waitingNote, briefNote, freshWaiting, inWindow, audienceOf, mayTell, ALERT_TITLE_MAX } = await import("../lib/inboxRules.ts");
+const { briefFrom, foldFinished, isLook, waitingNote, briefNote, freshWaiting, inWindow, audienceOf, mayTell, ALERT_TITLE_MAX, waitingLine } = await import("../lib/inboxRules.ts");
 const { ASK_LABEL } = await import("../lib/needsYouRules.ts");
 const { chatName, datedName } = await import("../lib/chatNameRules.ts");
 const { newVapidKeys, vapidHeader, encryptPush, pushEndpointOk } = await import("../lib/pushCrypto.ts");
@@ -99,6 +99,11 @@ for (const t of ["Publisher app session", longName, "📣".repeat(90)]) {
   assert.ok([...chat].length <= 100);
 }
 assert.equal(briefNote(b).title, "Morning brief");
+// rule 238: the written brief's first points stand in for the counts, except what waits
+assert.equal(briefNote({ ...b, waiting: 2 }, ["Neon ends on Tuesday.", "Approve step 5."]).body, "2 waiting on you · Neon ends on Tuesday. · Approve step 5.");
+assert.equal(briefNote({ ...b, waiting: 0 }, ["One."]).body, "One.");
+assert.ok(briefNote({ ...b, waiting: 9 }, ["x".repeat(400), "y".repeat(400)]).body.length <= 281);
+assert.equal(waitingLine({ id: "q", kind: "session", kindLabel: ASK_LABEL.question, title: "Site", machine: "Legion7", state: "waiting", detail: "Blue\n or green?" }), "Answer needed: Site (Legion7): Blue or green?");
 
 // each waiting item is told once; what stopped waiting is forgotten after two weeks
 const seen = {};

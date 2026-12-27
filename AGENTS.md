@@ -89,6 +89,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `rollout.ts` + `rolloutRules.ts` (rule 128: Update all as a staged rollout, the biggest machine first),
   `autoUpdate.ts` + `autoUpdateRules.ts` (rule 218: a network installs releases by itself, when switched on),
   `updateAllRules.ts` (rule 217: what Update all says, one line per network, the message when it ends; one for all networks, rule 237),
+  `morning.ts` + `morningRules.ts` + `morningOnce.ts` (one morning message with the written brief on top; what a brief and a weekly schedule are told; rule 238),
   `healthAlertRules.ts` (when a health check is worth a message, and when "healthy again" is true; rule 237),
   `netAlerts.ts` + `netAlertRules.ts` (rule 216: a managed network's alerts reach the owner through their own network),
   `restarts.ts` + `restartRules.ts` (rule 131: why a machine was gone: restarts, crashes, sleep from its System log),
@@ -3973,6 +3974,28 @@ pm: it works in Claude Code's
       or a day later, is.
     Tests: scripts/test-health-alerts.mjs, test-update-all, test-net-alerts, test-site-health, test-talos, test-teams-updates.
     To judge an alert change, replay the log (vault Cluster/notify-log) and count what would have been sent.
+238. **One morning message, written from what is true now.** Around 8 the owner got a digest of counts, a phone note and the
+    brief written by a schedule ("Chief of Staff"), after an email report at 7. The written one was the worst informed:
+    {{recent_notes}} was the first 1,200 characters of the eight notes SAVED last, and session notes are saved all day. It
+    repeated a sign-in problem of 21 Dec on four mornings, reported one PC as two (label and computer name), and turned
+    "Couldn't read the watchdog task" into "if it crashes nothing restarts it".
+    - WHICH SCHEDULE: `isMorningBrief` (enabled, Telegram, daily / weekdays, "morning brief" in its title or prompt, from an
+      hour before the digest's time to half an hour after). The owner's prompt is never changed, only what its variables
+      hold: {{ops_digest}} = `standing` (what waits, real problems, what didn't finish), {{recent_notes}} = `workNotes` (the
+      sessions gone on with since the last brief, each with the LAST thing it said, then its note, then the last brief).
+    - ITS RESULT IS HANDED OVER, not sent: vault Cluster/morning.json `written`; status "in the morning message". The message
+      and the phone's note wait for it (`waitForBrief`, 12 min at most, never for one that failed). Late = sent by itself.
+      Run now always answers by itself. The Inbox's Brief shows it whole, to the owner only (brief.written).
+    - A mission note keeps the prompt in the vault, so Work, LevelUp and agent items stay out of the writer's facts
+      (`PRIVATE`; rule 44); the message lists them itself.
+    - A CHECK THAT COULDN'T LOOK IS NO PROBLEM (`isUnknown`), nor is memory used by a Daedalus build; a computer name in a
+      sentence becomes the owner's label (`byLabel`). Same for anything new that turns health into sentences.
+    - The email report made within two hours before the message is a line of it (`inMorningMessage`), not an alert of its own.
+    - WEEKLY schedules ({{recent_notes}}, lib/vault.ts recentNotesDigest) get the week's sessions by project, each project its
+      share, then the notes people and agents wrote; what the app saves by itself is left out (`isWrittenNote`).
+    - .md-body lists had lost their numbers and bullets to the CSS reset, in every reply in the app; they are back.
+    Tests: scripts/test-morning.mjs. To judge a change, run the pure rules over the real session record (read only) and read
+    what the writer would get.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

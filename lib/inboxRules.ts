@@ -26,6 +26,8 @@ export interface BriefLine {
 export interface Brief {
   /** rule 150: today from the owner's standing agents (owner only; added by the route) */
   agents?: { lines: string[]; short: string } | null;
+  /** rule 238: today's written brief, in Markdown (owner only; added by the route) */
+  written?: { text: string; at: number } | null;
   /** what "since" means for this brief */
   since: number;
   /** one sentence: the whole brief */
@@ -160,6 +162,12 @@ const cutTo = (s: string, n: number) => {
 /** " (machine)" after a waiting item's name, unless the name says it already */
 const whereOf = (i: InboxItem) => (i.machine && !i.title.toLowerCase().includes(i.machine.toLowerCase()) ? ` (${i.machine})` : "");
 
+/** One waiting item on one line, for the morning message (rule 238): "Go-ahead needed: Producer app (Legion7): Shall I …?" */
+export function waitingLine(i: InboxItem, max = 160): string {
+  const asks = (i.detail ?? "").replace(/\s+/g, " ").trim();
+  return `${LEAD[i.kindLabel] ?? i.kindLabel}: ${cutTo(i.title.replace(/\s+/g, " ").trim(), 90)}${whereOf(i)}${asks ? `: ${clip(asks, max)}` : ""}`;
+}
+
 /**
  * The notification for things that just started waiting. One item: what it needs, its name and its machine, all in the
  * title (rule 213: the Hermes app lists alerts by title alone); a long name is shortened, never the machine. Several
@@ -184,8 +192,11 @@ export function waitingNote(fresh: InboxItem[]): PushNote | null {
   return { title: `${fresh.length} things are waiting on you`, body: fresh.slice(0, 3).map((i) => cutTo(i.title.replace(/\s+/g, " ").trim(), 60) + whereOf(i)).join(" · ") + (fresh.length > 3 ? ` · and ${fresh.length - 3} more` : ""), tag: "wait-many", url: "/inbox" };
 }
 
-export function briefNote(b: Brief): PushNote {
-  return { title: "Morning brief", body: clip(b.agents?.short ? `${b.line} Today: ${b.agents.short}.` : b.line, 240), tag: "brief", url: "/inbox#brief" };
+/** `points`: the first things the written brief says (rule 238); they stand in for the counts, except what waits. */
+export function briefNote(b: Brief, points: string[] = []): PushNote {
+  const counts = b.agents?.short ? `${b.line} Today: ${b.agents.short}.` : b.line;
+  const said = points.length ? [b.waiting ? `${b.waiting} waiting on you` : "", ...points.map((p) => clip(p, 130))].filter(Boolean).join(" · ") : counts;
+  return { title: "Morning brief", body: clip(said, 280), tag: "brief", url: "/inbox#brief" };
 }
 
 /** Which waiting items are new since the ids already told about. `seen` gains them. Items that left are forgotten after two weeks. */

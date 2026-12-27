@@ -151,35 +151,6 @@ export function eventsFrom(snap: Any, s: TalosSettings, now = Date.now(), healin
   return out;
 }
 
-/** The morning digest (plain text, no AI). */
-export function digestText(snap: Any, agents: string[] = []): string {
-  const ms = snap.machines ?? [];
-  const up = ms.filter((m: Any) => m.online).length;
-  const down = ms.filter((m: Any) => !m.online).map((m: Any) => m.label);
-  const lines = [`☀️ Mission Control this morning`, `Machines: ${up} of ${ms.length} up${down.length ? ` (down: ${down.join(", ")})` : ""}${snap.pause?.paused ? " · the fleet is PAUSED" : ""}`];
-  for (const w of snap.work ?? []) {
-    const who = Object.entries(w.byWho ?? {}).sort((a: Any, b: Any) => b[1] - a[1]).slice(0, 5).map(([k, v]) => `${k} ${v}`).join(", ");
-    lines.push(`Work${w.copies ? "" : ` (${w.heldBy})`}: ${w.open} open — ${who}; ${w.byStatus?.review ?? 0} to review, ${w.byStatus?.doing ?? 0} in progress${w.levelupWaitingApproval?.length ? `; ${w.levelupWaitingApproval.length} LevelUp hand-off(s) waiting for approval` : ""}`);
-  }
-  if (snap.approvals?.length) lines.push(`Approvals waiting: ${snap.approvals.length}`);
-  if (snap.permissionPrompts?.length) lines.push(`Permission prompts waiting: ${snap.permissionPrompts.length}`);
-  const runs = (snap.runs ?? []).filter((r: Any) => !["done", "failed", "stopped"].includes(r.status));
-  if (runs.length) lines.push(`Runs going: ${runs.map((r: Any) => `${r.title} (${r.status}, ${r.done}/${r.tasks})`).join("; ")}`);
-  const failed = snap.jobs?.failedLast24h?.length ?? 0;
-  if (failed) lines.push(`Didn't finish in the last 24 h: ${failed}`);
-  // only real problems: "saved to vault" / "delivered to Telegram" are how a good run ends
-  const badSched = (snap.schedules ?? []).filter((x: Any) => x.enabled && x.lastStatus && /fail|error|timed? ?out|refused|cancel|stopped|no agent|not (found|available)/i.test(x.lastStatus));
-  if (badSched.length) lines.push(`Schedules with a problem: ${badSched.map((x: Any) => `${x.title} (${x.lastStatus})`).join("; ")}`);
-  const limited = ms.flatMap((m: Any) => (m.subscriptions ?? []).filter((x: Any) => x.status === "limited").map((x: Any) => `${x.tool} on ${m.label}`));
-  if (limited.length) lines.push(`At their limit: ${limited.join(", ")}`);
-  if (snap.github?.waiting) lines.push(`GitHub waiting on you: ${snap.github.waiting} (reviews, pull requests, failing checks)`);
-  if (snap.notReachedOverLan?.length) lines.push(`Couldn't reach over the LAN: ${snap.notReachedOverLan.join(", ")}`);
-  // rule 150: today from the owner's standing agents (meetings, money, sites, what waits)
-  if (agents.length) lines.push("", "Today from your agents:", ...agents);
-  lines.push(`Ask me anything about it, or tell me what to do.`);
-  return lines.join("\n");
-}
-
 // ─── the tick (master only, scheduler instance) ───
 
 interface NotifyState { seeded: boolean; seen: Record<string, number>; held: string[]; lastDigest?: string; localDays?: boolean; digestTries?: DigestTries }
@@ -211,6 +182,19 @@ async function healingOneDrive(now: number): Promise<{ on: boolean; told: string
   } catch {
     return { on: false, told: [] };
   }
+}
+
+/**
+ * Rule 238: the morning message. The phone's copy is the Inbox's own brief note (lib/push.ts, the same minute), so this
+ * is the Telegram one; with alerts on a phone there is no Telegram copy, and the whole text is in the Inbox.
+ */
+async function sendMorning(snap: Any, held: string[]): Promise<boolean> {
+  const [{ telegramTakes, sendTelegram }, morning, { morningMessage }, { readMorning }] = await Promise.all([import("./telegram"), import("./morning"), import("./morningRules"), import("./morningOnce")]);
+  // what was held through the quiet hours isn't in the Inbox's brief: it still has to be said
+  if (!(await telegramTakes({ pushed: true }))) return held.length ? sendTelegram(`While it was quiet:\n${held.slice(-10).join("\n")}`) : true;
+  const { facts, yours } = await morning.morningNow(morning.sinceLast((await readMorning()).digest?.at, Date.now()), snap);
+  const agents = (await import("./agentWaiting").then((m) => m.agentDayView()).catch(() => null))?.lines ?? [];
+  return sendTelegram(morningMessage({ ...facts, written: (await morning.todaysBrief())?.text, agents, yours, held }), { pushed: true });
 }
 
 let busy = false;
@@ -259,15 +243,15 @@ export async function talosNotifyTick(): Promise<void> {
       state.lastDigest = today;
       state.held = [];
     }
+    const morning = await import("./morning");
     if (settings.digest && digestDue({ now, lastDigest: state.lastDigest, digestAt: settings.digestAt, quiet, machines: grouped ? (snap.machines ?? []).length : 1, tries: state.digestTries })) {
-      const held = state.held.length ? `\n\nWhile it was quiet:\n${state.held.slice(-10).join("\n")}${state.held.length > 10 ? `\n…and ${state.held.length - 10} more` : ""}` : "";
-      const agents = (await import("./agentWaiting").then((m) => m.agentDayView()).catch(() => null))?.lines ?? [];
-      // rule 197: its phone copy carries the Inbox brief's tag, so the phone shows one morning summary, not two
-      if (await sendTelegram(digestText(snap, agents) + held, { tag: "brief", url: "/inbox#brief" })) {
+      // rule 238: one message, with the brief a schedule is writing at this very moment at its top
+      if (await morning.briefComing(now, settings.digestAt)) return void (await writeState(state));
+      if (await sendMorning(snap, state.held)) {
         state.lastDigest = today;
         state.held = [];
         state.digestTries = undefined;
-        if (grouped) await noteSent("digest", today);
+        await noteSent("digest", today); // a lone machine too: a brief written later must not wait for it (lib/schedules.ts handOver)
       } else {
         const n = state.digestTries?.day === today ? state.digestTries.n + 1 : 1;
         state.digestTries = { day: today, n, at: Date.now() };

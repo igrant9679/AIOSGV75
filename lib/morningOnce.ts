@@ -4,9 +4,16 @@ import path from "path";
 /**
  * Rule 215: the morning summary goes out once a day from the whole network, not once from each machine that is
  * master that day. On 25 Dec 2026 Legion7 sent it at 8:01 and WINAI5, taking over during an update, again at 11:19:
- * each kept "sent today" in its own data folder. Vault Cluster/morning.json keeps it for all of them.
+ * each kept "sent today" in its own data folder. Vault Cluster/morning.json keeps it for all of them, and (rule 238)
+ * the day's written brief with it: the message, the phone's note and every machine's Inbox show the same one. The text
+ * is no more private than the mission note the vault already keeps of it.
  */
 type Kind = "digest" | "brief";
+interface Morning {
+  digest?: { day?: string; by?: string; at?: number };
+  brief?: { day?: string; by?: string; at?: number };
+  written?: { day: string; by: string; at: number; text: string };
+}
 
 async function file(): Promise<string | null> {
   try {
@@ -17,28 +24,43 @@ async function file(): Promise<string | null> {
   }
 }
 
-async function read(): Promise<Partial<Record<Kind, { day?: string; by?: string; at?: number }>>> {
+export async function readMorning(): Promise<Morning> {
   try {
     const f = await file();
     const j = f ? JSON.parse(await fsp.readFile(f, "utf8")) : null;
-    return j && typeof j === "object" && !Array.isArray(j) ? j : {};
+    if (!j || typeof j !== "object" || Array.isArray(j)) return {};
+    const w = j.written;
+    return { ...j, written: w && typeof w.day === "string" && typeof w.text === "string" && typeof w.at === "number" ? w : undefined };
   } catch {
     return {};
   }
 }
 
+// the message, the phone's note and the schedule write within the same minute: one after the other, in one process
+const g = globalThis as unknown as { __mcMorning?: Promise<unknown> };
+function put(patch: Morning): Promise<void> {
+  const run = (g.__mcMorning ?? Promise.resolve()).then(async () => {
+    const f = await file();
+    if (!f) throw new Error("no vault");
+    await fsp.writeFile(f, JSON.stringify({ ...(await readMorning()), ...patch }, null, 2));
+  });
+  g.__mcMorning = run.catch(() => {});
+  return run;
+}
+
 /** Was today's already sent, by any machine? Can't tell (no vault) = no: the machine's own record still holds. */
 export async function sentToday(kind: Kind, day: string): Promise<boolean> {
-  return (await read())[kind]?.day === day;
+  return (await readMorning())[kind]?.day === day;
 }
 
 export async function noteSent(kind: Kind, day: string): Promise<void> {
-  try {
-    const f = await file();
-    if (!f) return;
-    const { hostname } = await import("os");
-    await fsp.writeFile(f, JSON.stringify({ ...(await read()), [kind]: { day, by: hostname(), at: Date.now() } }, null, 2));
-  } catch {
-    /* its own record is kept as before */
-  }
+  const { hostname } = await import("os");
+  // no vault: its own record is kept as before
+  await put({ [kind]: { day, by: hostname(), at: Date.now() } }).catch(() => {});
+}
+
+/** Rule 238: today's written brief. Throws when it can't be kept, so its schedule sends it the ordinary way. */
+export async function noteWritten(day: string, text: string): Promise<void> {
+  const { hostname } = await import("os");
+  await put({ written: { day, by: hostname(), at: Date.now(), text: text.slice(0, 6_000) } });
 }

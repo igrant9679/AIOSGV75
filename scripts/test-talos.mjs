@@ -71,11 +71,6 @@ t("events: one per thing, with stable keys; recent offline blips and switched-of
   assert.ok(!few.includes("review") && !few.includes("limit"));
 });
 
-t("the digest has the real numbers", () => {
-  const d = N.digestText(snap);
-  for (const s of ["Machines: 1 of 3 up", "down: WINAI5, Sabine-1", "153 open", "you 42", "1 to review", "1 LevelUp hand-off", "Approvals waiting: 1", "Permission prompts waiting: 1", "Site audit (running, 2/5)", "LSI Monday Status", "claude on Legion7", "GitHub waiting on you: 9"]) assert.ok(d.includes(s), s);
-});
-
 t("failover: takes over only after the primary is quiet long enough, hands back as soon as it returns", () => {
   const base = { enabled: true, active: false, primaryAgeMin: 3, minutes: 10, isPrimary: false };
   assert.equal(F.failoverDecision(base), "none");
@@ -106,14 +101,6 @@ t("Work kept on several machines is one picture, not three", () => {
   assert.equal(m[0].review.length, 1);
   assert.match(m[0].note, /2 machines/);
   assert.equal(S.mergeWork([a]).length, 1);
-  const d = N.digestText({ ...snap, work: m });
-  assert.equal(d.split("\n").filter((l) => l.startsWith("Work")).length, 1);
-});
-
-t("schedules: only real problems are listed in the digest", () => {
-  const d = N.digestText({ ...snap, schedules: [{ title: "Vault Librarian", enabled: true, lastStatus: "saved to vault" }, { title: "Ops Tuner", enabled: true, lastStatus: "delivered to Telegram" }, { title: "LSI Monday Status", enabled: true, lastStatus: "mission failed: timed out" }] });
-  assert.match(d, /LSI Monday Status/);
-  assert.doesNotMatch(d, /Vault Librarian|Ops Tuner/);
 });
 
 t("rule 176: the morning digest is due on the LOCAL day, once, after its time", () => {

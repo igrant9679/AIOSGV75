@@ -66,6 +66,11 @@ t("spend, site health and client pulse", () => {
 
 // rule 150: today from your agents (the morning brief). Local time: build "now" from local parts so any zone works.
 const at = (h, m = 0, dayOffset = 0) => new Date(2026, 11, 10 + dayOffset, h, m).getTime();
+t("agent day: today's email report is a line, yesterday's is not (rule 238)", () => {
+  const m = (d) => ({ mail: { pending: [], asked: [], report: { at: at(8) - d * 86_400_000 - 3_600_000, line: "Email, the last 24 hours: 2 filed." } } });
+  assert.deepEqual(R.agentDay(m(0), at(8)).lines, ["📬 Email, the last 24 hours: 2 filed."]);
+  assert.deepEqual(R.agentDay(m(1), at(8)).lines, []);
+});
 t("agent day: nothing connected says nothing", () => assert.deepEqual(R.agentDay({}, at(8)), { lines: [], short: "" }));
 t("agent day: today's meetings still to come, sorted, with others", () => {
   const d = R.agentDay({ calendar: [

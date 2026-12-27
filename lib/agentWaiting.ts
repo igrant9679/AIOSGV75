@@ -21,6 +21,7 @@ export async function gatherAgentFacts(): Promise<AgentFacts> {
         important: m.important.map((x) => ({ id: x.id, at: x.at, from: x.from, subject: x.subject, why: x.why, levelup: x.levelup })),
         invites: m.invites.filter((x) => x.status === "open").map((x) => ({ id: x.id, at: x.at, from: x.from, title: x.title, when: x.when, organizer: x.organizer?.name || x.organizer?.email, location: x.location })),
         levelup: m.levelup.connected,
+        report: m.reports[0] ? { at: m.reports[0].at, line: m.reports[0].text.split("\n")[0] } : undefined,
       };
     } catch {}
   }
@@ -132,7 +133,7 @@ async function askDay(home: import("./agentHome").AgentHome): Promise<AgentDay |
   try {
     const r = await Promise.race([homeGet(home, "/api/agent-waiting?local=1&day=1"), new Promise<never>((_, no) => setTimeout(() => no(new Error("timeout")), 10_000))]);
     const d = r?.day as AgentDay | undefined;
-    if (d && Array.isArray(d.lines)) day = { lines: d.lines.filter((l) => typeof l === "string").slice(0, 8).map((l) => l.slice(0, 600)), short: typeof d.short === "string" ? d.short.slice(0, 200) : "" };
+    if (d && Array.isArray(d.lines)) day = { lines: d.lines.filter((l) => typeof l === "string").slice(0, 12).map((l) => l.slice(0, 600)), short: typeof d.short === "string" ? d.short.slice(0, 200) : "" };
   } catch {
     // an older home has no such answer: the brief goes without it
   }

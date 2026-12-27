@@ -126,6 +126,18 @@ function sendViaOpenClaw(text: string): Promise<boolean> {
   });
 }
 
+type SendOpts = { pushed?: boolean; test?: boolean; standIn?: boolean };
+/** Telegram, a phone copy, or both, for one alert under the network's setting as it is now. */
+async function planFor(opts: SendOpts): Promise<{ telegram: boolean; mirror: boolean; standIn: boolean }> {
+  if (opts.standIn) return { telegram: true, mirror: false, standIn: true };
+  const { alertsTo } = effectiveNetSettings();
+  let phones = alertsTo === "telegram" || opts.test ? 0 : await import("./push").then((m) => m.ownerPhones()).catch(() => 0);
+  if (alertsTo === "hermes" && !opts.test) phones += (await import("./hermesPush").then((m) => m.hermesPushMachines()).catch(() => [])).length ? 1 : 0;
+  return telegramPlan({ mode: alertsTo, pushed: opts.pushed === true, test: opts.test === true, phones });
+}
+/** Would this alert have a Telegram copy at all? For a text that is worth making only then (rule 238). */
+export const telegramTakes = async (opts: SendOpts): Promise<boolean> => (await planFor(opts)).telegram;
+
 /**
  * An alert's Telegram copy. Rule 197: by the network's "Alerts go to" setting it goes to Telegram, to the owner's
  * phone, or both (`telegramPlan`, lib/alertRouteRules.ts). `pushed`: the caller sends its own phone notification, so
@@ -135,9 +147,7 @@ function sendViaOpenClaw(text: string): Promise<boolean> {
 export async function sendTelegram(text: string, opts: { pushed?: boolean; test?: boolean; url?: string; tag?: string; /** the Hermes app and the phone both failed: Telegram stands in (rule 206) */ standIn?: boolean } = {}): Promise<boolean> {
   const { botToken, chatId, alertsTo } = effectiveNetSettings();
   const push = await import("./push");
-  let phones = alertsTo === "telegram" || opts.test || opts.standIn ? 0 : await push.ownerPhones().catch(() => 0);
-  if (alertsTo === "hermes" && !opts.test && !opts.standIn) phones += (await import("./hermesPush").then((m) => m.hermesPushMachines()).catch(() => [])).length ? 1 : 0;
-  const plan = opts.standIn ? { telegram: true, mirror: false, standIn: true } : telegramPlan({ mode: alertsTo, pushed: opts.pushed === true, test: opts.test === true, phones });
+  const plan = await planFor(opts);
   let mirrored = false;
   if (plan.mirror) {
     const n = mirrorNote(text);

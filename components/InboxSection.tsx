@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
 import type { BoardAction, BoardItem } from "@/lib/board";
 import type { Brief } from "@/lib/inboxRules";
+import { firstPoints } from "@/lib/morningRules";
+import Markdown from "./Markdown";
 import { ago } from "./hub/common";
 import { NotifySent } from "./hub/NotifySent";
 import { qrPath } from "@/lib/qr";
@@ -517,6 +519,22 @@ export default function InboxSection() {
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
   const [openBrief, setOpenBrief] = useState(true);
+  // today's written brief is long on a phone: once hidden it stays hidden on this device, the next one opens again
+  const briefId = view?.brief.written ? String(view.brief.written.at) : null;
+  useEffect(() => {
+    if (!briefId) return;
+    try {
+      setOpenBrief(localStorage.getItem("mc-brief-hidden") !== briefId);
+    } catch {}
+  }, [briefId]);
+  const toggleBrief = () => {
+    if (briefId)
+      try {
+        if (openBrief) localStorage.setItem("mc-brief-hidden", briefId);
+        else localStorage.removeItem("mc-brief-hidden");
+      } catch {}
+    setOpenBrief(!openBrief);
+  };
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   /** settled a moment ago: gone from the page at once, until a list made after it says so itself (rule 228) */
@@ -581,12 +599,17 @@ export default function InboxSection() {
 
       <div id="brief">
         <Card>
-          <button type="button" className="flex w-full cursor-pointer items-center gap-2 text-left" onClick={() => setOpenBrief((v) => !v)} aria-expanded={openBrief}>
+          <button type="button" className="flex w-full cursor-pointer items-center gap-2 text-left" onClick={toggleBrief} aria-expanded={openBrief}>
             <span className="text-[13px] font-medium text-ink">Brief</span>
-            <span className="text-[11px] text-ink-faint">since {ago(b.since)} ago</span>
+            <span className="text-[11px] text-ink-faint">{b.written ? `written ${new Date(b.written.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : `since ${ago(b.since)} ago`}</span>
             <span className="flex-1" />
             <span className="text-[11px] text-ink-faint">{openBrief ? "hide" : "show"}</span>
           </button>
+          {b.written && (
+            <div className="mt-1 mb-2 border-b border-line pb-2 text-[14px] leading-relaxed text-ink">
+              {openBrief ? <Markdown>{b.written.text}</Markdown> : <p className="line-clamp-2">{firstPoints(b.written.text).join(" · ")}</p>}
+            </div>
+          )}
           <p className="mt-1 text-[14px] leading-relaxed text-ink-dim">{b.line}</p>
           {b.agents && b.agents.lines.length > 0 && (
             <div className="mt-2 flex flex-col gap-1 border-t border-line pt-2 text-[13px] leading-relaxed text-ink-dim">
