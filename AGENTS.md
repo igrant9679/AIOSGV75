@@ -4003,7 +4003,7 @@ pm: it works in Claude Code's
     and NODE_ENV=production in the environment): 47 s and 2.3 GB from nothing, 40 s and 2.6 GB after a release's changes,
     where the same evening's Turbopack builds there took 115-156 s. In its first real rollout (2f9ba31): 89 s and 4.5 GB on
     Raider18, 3.8 GB on Legion7 when Health looked; update builds of 1:07 to 3:10 where they had been 1:06 to 5:36; the
-    build handed to a small machine (rule 124) 14 MB instead of 141. WINAI5 took 11:27: another session's tests held its
+    build handed to a small machine (rule 124) 14 MB instead of 141. WINAI5 took 11:27, most likely (not proven) because coding sessions' tests held its
     processor at 100% and a build runs below normal priority (rule 120), so read Health's Processor line before blaming
     the build. scripts/lib/bundler.mjs `pickBundler`: webpack whatever
     the memory; MC_BUILD_BUNDLER=turbopack asks for the other by name. It is also what every test before a release uses
