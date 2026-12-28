@@ -89,6 +89,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `buildShare.ts` + `buildShareRules.ts` (rules 124, 240: a machine takes the finished build from one that runs it already),
   `rollout.ts` + `rolloutRules.ts` (rule 128: Update all as a staged rollout, the biggest machine first),
   `mailFilterRules.ts` (the owner's own rules for their mail: sender, recipient, subject, words; rule 243; what stays, what is listed and what is told: `mailRules.ts`, rule 244),
+  `mailFolderRules.ts` (every mailbox's folders to pick one from: which are offered, found, or new; rule 253),
   `mailHabits.ts` + `mailHabitRules.ts` (rules suggested from how the owner sorts their mail: the weekly look, and the counting; rule 245; many senders taken as one rule, rule 246),
   `drafts.ts` + `draftRules.ts` (words that go out in the owner's name: read whole, then Yes / Change it / No, in the Inbox's `DraftCard`; rule 247),
   `autoUpdate.ts` + `autoUpdateRules.ts` (rule 218: a network installs releases by itself, when switched on),
@@ -4346,6 +4347,25 @@ pm: it works in Claude Code's
       the first answer to the owner said "Norton" for Legion7 too, and its picture (upper left, see-through) said otherwise.
     Tests: scripts/test-window-watch.mjs, scripts/test-hub.mjs. Tried on Raider18 with the real Norton box and a stand-in box
     shown twice. Not verified here: another machine.
+253. **A mail folder is picked from all there are.** (2026-12-28: the owner chose "Move it to a folder in the Inbox", typed a
+    name, and the drop-down stayed empty.) Two causes. The field was an `<input list>`: the browser shows no arrow and hides every
+    folder that doesn't match what stands in it, so an unknown name reads as "you have no folders". And the list was cut
+    without a word: 200 folders a level, 300 a mailbox, 600 in all, names with an unusual sign left out (rule 14 again).
+    - `components/hub/FolderPicker.tsx` + the pure `lib/mailFolderRules.ts`: ▾ shows the whole list whatever is typed; typing
+      narrows it; a name that isn't there is offered as "+ New folder", and the field says where it will be made. A folder on the
+      other side of the Inbox is offered too. "Clients" and "Inbox/Clients" are two places: one never stands for the other.
+      Used by the rule form, Mailboxes & settings → Folders, and "Another folder…". Don't use `<datalist>` to choose from a list.
+    - `mailFolders` (lib/mailAgent.ts) answers per mailbox: { boxes: [{ id, label, folders, odd }], extra } (extra = the ones
+      Daedalus files into, which may not exist yet). `odd` = names a path can't hold ("/", quotes, * %): said, never dropped.
+      Read at most every 10 minutes per mailbox; "Read them again" (`fresh`) reads now. A page on an older home gets one list.
+    - `foldersBelow` (lib/mailGraph.ts) follows Microsoft's next pages. `folderId` had the same limit of 200: mail for the 201st
+      folder failed, because making a folder that exists is refused. At most three reads at once (Microsoft allows four).
+    - "Another folder…" on a waiting email or a group: `decidePending(…, folder)` / `decideMany(…, folder)`. It works on a COPY of
+      the question, so a move that fails keeps what was asked first. With "From now on" the rule is for the picked folder. The
+      page shows the button only when the view says `otherFolder`: an older home would ignore the folder and file it where it
+      had suggested (rule 25).
+    Tests: scripts/test-mail-folders.mjs (incl. a stand-in Microsoft server with 450 folders in one place). Tried end to end
+    against stand-in mail servers, never on a real mailbox.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

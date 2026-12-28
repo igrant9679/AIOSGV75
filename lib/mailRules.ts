@@ -570,7 +570,8 @@ export function planFor(v: MailVerdict, policy: MailPolicy, opts: { protectedSen
 export function cleanFolder(s: unknown): string {
   const t = typeof s === "string" ? s.trim() : "";
   if (!t) return "";
-  if (t.includes("..") || /^[\\/]/.test(t) || !/^[\p{L}\p{N} &'()_.,+\-/]{1,80}$/u.test(t)) return "";
+  // the signs people do put in a folder's name; quotes, backslashes, < > * % and control characters stay out
+  if (t.includes("..") || /^[\\/]/.test(t) || !/^[\p{L}\p{M}\p{N} &'()_.,+\-/#@!:;=$~|[\]’‘“”–—•·°®™]{1,200}$/u.test(t)) return "";
   const f = t.replace(/\/+/g, "/").replace(/\/$/, "").replace(/^inbox(?=\/|$)/i, "Inbox");
   return f === "Inbox" ? "" : f; // the inbox itself is where it is already
 }

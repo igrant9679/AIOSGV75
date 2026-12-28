@@ -22,10 +22,10 @@ const said = (e: unknown, home: { label: string } | null) => homeError(e, home ?
  *        to that mailbox again
  * POST { action: "settings", clientId?, policy?: { file, trashJunk, unsubscribe: "auto"|"ask"|"off", minSure }, folders?,
  *        protectedSenders?, reportHour?, everyMinutes?, enabled?, vips?, tellFailed?: [senders whose failure notices are told at once], alerts?, money?: { levelup }, suggest? }
- * POST { action: "decide", id, yes, remember?: "always"|"never" }   a waiting email: yes does it; remember "always" also
+ * POST { action: "decide", id, yes, remember?: "always"|"never", folder?: file it here instead of where it was suggested }   a waiting email: yes does it; remember "always" also
  *        saves a rule so that sender's mail is handled that way from now on without asking, "never" leaves it and never
  *        asks about that sender again
- * POST { action: "decide-many", ids: [waiting emails], yes }   one answer for up to 100 of them → { said, done, gone, failed }
+ * POST { action: "decide-many", ids: [waiting emails], yes, folder? }   one answer for up to 100 of them → { said, done, gone, failed }
  * POST { action: "look-done", ids: [...] }   mail that may need a look (a failure notice, an important one from a stranger,
  *        one that couldn't be sorted) leaves the list; the email stays in the inbox
  * POST { action: "look-tell", id }   tell the owner at once when that sender reports a failure again
@@ -44,7 +44,8 @@ const said = (e: unknown, home: { label: string } | null) => homeError(e, home ?
  *        once: one rule per place for all those senders · { action: "suggest-no", id } never suggest it again ("suggest-back": offer the
  *        ones turned down again) · { action: "suggest-look" }
  *        look through the mailboxes' folders now (headers only; by itself once a week, off with settings suggest: false)
- * POST { action: "folders" }   the folders a rule can move mail to (the mailboxes' own and Daedalus's)
+ * POST { action: "folders", fresh? }   the folders mail can go to: { boxes: [{ id, label, folders, odd? }] per mailbox,
+ *        extra: the ones Daedalus files into }; "Inbox/…" is inside the inbox. fresh: read them now, not from memory
  * POST { action: "invite", id, answer: "accept"|"decline"|"dismiss"|"levelup", levelup? }   a meeting invite: accept or
  *        decline sends the answer to the organizer (the owner's tap only); accept also puts it on the LevelUp calendar
  *        unless levelup is false; "levelup" only adds it to LevelUp's calendar
@@ -109,9 +110,9 @@ export async function POST(req: Request) {
         return Response.json({ settings: await saveSettings(patch) });
       }
       case "decide":
-        return Response.json({ said: await decidePending(String(b.id ?? ""), b.yes === true, b.remember === "always" || b.remember === "never" ? b.remember : undefined) });
+        return Response.json({ said: await decidePending(String(b.id ?? ""), b.yes === true, b.remember === "always" || b.remember === "never" ? b.remember : undefined, typeof b.folder === "string" ? b.folder : undefined) });
       case "decide-many":
-        return Response.json(await decideMany(idsOf(b.ids), b.yes === true));
+        return Response.json(await decideMany(idsOf(b.ids), b.yes === true, typeof b.folder === "string" ? b.folder : undefined));
       case "look-done":
         return Response.json({ said: await lookDone(idsOf(b.ids)) });
       case "look-tell":
@@ -147,7 +148,7 @@ export async function POST(req: Request) {
       case "suggest-look":
         return Response.json({ said: await (await habits()).lookNow() });
       case "folders":
-        return Response.json(await mailFolders());
+        return Response.json(await mailFolders(b.fresh === true));
       case "invite": {
         const answer = b.answer === "accept" || b.answer === "decline" || b.answer === "dismiss" || b.answer === "levelup" ? b.answer : null;
         if (!answer) return Response.json({ error: "answer is accept, decline, dismiss or levelup." }, { status: 400 });

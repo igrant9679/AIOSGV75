@@ -214,6 +214,27 @@ export function forgetFolders(account: string): void {
   for (const k of folderCache.keys()) if (k.startsWith(`${account}|`)) folderCache.delete(k);
 }
 
+interface GraphFolder {
+  id: string;
+  displayName: string;
+  childFolderCount?: number;
+}
+
+/**
+ * Every folder right below one (null: the top of the mailbox), page after page. Microsoft gives 200 at a time, and an
+ * inbox can hold more: the 201st wasn't offered for a rule, and wasn't found when mail had to go there (rule 253).
+ */
+async function foldersBelow(token: string, parent: string | null): Promise<GraphFolder[]> {
+  const out: GraphFolder[] = [];
+  let url: string | undefined = `/me/mailFolders${parent ? `/${parent}/childFolders` : ""}?$top=200&$select=id,displayName,childFolderCount`;
+  for (let page = 0; url && page < 50; page++) {
+    const j: { value?: GraphFolder[]; "@odata.nextLink"?: string } = await g(token, url);
+    out.push(...(j.value ?? []));
+    url = j["@odata.nextLink"];
+  }
+  return out;
+}
+
 /** The id of a folder by path ("Daedalus/Receipts & Paid", "Inbox/Clients"), made where missing. */
 export async function folderId(token: string, account: string, pathName: string): Promise<string> {
   const key = `${account}|${pathName.toLowerCase()}`;
@@ -223,8 +244,7 @@ export async function folderId(token: string, account: string, pathName: string)
   // the inbox by Microsoft's own name for it: a mailbox in another language calls it something else
   let parent: string | null = parts.length > 1 && /^inbox$/i.test(parts[0]) ? (parts.shift(), "inbox") : null;
   for (const part of parts) {
-    const list: { value?: { id: string; displayName: string }[] } = await g(token, parent ? `/me/mailFolders/${parent}/childFolders?$top=200&$select=id,displayName` : `/me/mailFolders?$top=200&$select=id,displayName`);
-    const found: { id: string } | undefined = (list.value ?? []).find((f) => f.displayName.toLowerCase() === part.toLowerCase());
+    const found = (await foldersBelow(token, parent)).find((f) => f.displayName.toLowerCase() === part.toLowerCase());
     if (found) parent = found.id;
     else {
       const made: { id: string } = await g(token, parent ? `/me/mailFolders/${parent}/childFolders` : "/me/mailFolders", { method: "POST", body: JSON.stringify({ displayName: part }) });
@@ -246,20 +266,27 @@ export async function markRead(token: string, id: string): Promise<void> {
   await g(token, `/me/messages/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ isRead: true }) });
 }
 
-/** The mailbox's folders as paths ("Clients/Acme", "Inbox/Clients"), three levels deep, for choosing one. */
-export const folderNames = async (token: string, max = 300): Promise<string[]> => (await folderTree(token, max)).map((f) => f.path);
-export async function folderTree(token: string, max = 300): Promise<{ id: string; path: string }[]> {
+/**
+ * The mailbox's folders as paths ("Clients/Acme", "Inbox/Clients"), three levels deep, for choosing one. A name with a
+ * "/" in it can't be written as a path: `odd` gets those. The cap is only there so that nothing can run for ever.
+ */
+export async function folderTree(token: string, odd: string[] = [], max = 5_000): Promise<{ id: string; path: string }[]> {
   const out: { id: string; path: string }[] = [];
-  type F = { id: string; displayName: string; childFolderCount?: number };
   const inbox = (await g<{ id?: string }>(token, "/me/mailFolders/inbox?$select=id")).id;
   const walk = async (parent: string | null, prefix: string, depth: number): Promise<void> => {
-    const j: { value?: F[] } = await g(token, `/me/mailFolders${parent ? `/${parent}/childFolders` : ""}?$top=200&$select=id,displayName,childFolderCount`);
-    for (const f of j.value ?? []) {
-      if (out.length >= max || f.displayName.includes("/")) continue;
+    const deeper: { id: string; prefix: string }[] = [];
+    for (const f of await foldersBelow(token, parent)) {
+      if (out.length >= max) return;
       const name = f.id === inbox ? "Inbox" : f.displayName;
+      if (name.includes("/")) {
+        odd.push(prefix + name);
+        continue;
+      }
       out.push({ id: f.id, path: prefix + name });
-      if (f.childFolderCount && depth < (prefix.startsWith("Inbox/") ? 4 : 3)) await walk(f.id, `${prefix}${name}/`, depth + 1);
+      if (f.childFolderCount && depth < (prefix.startsWith("Inbox/") ? 4 : 3)) deeper.push({ id: f.id, prefix: `${prefix}${name}/` });
     }
+    // three at a time: Microsoft allows four requests at once per mailbox, and a pass may be reading it
+    for (let i = 0; i < deeper.length; i += 3) await Promise.all(deeper.slice(i, i + 3).map((d) => walk(d.id, d.prefix, depth + 1)));
   };
   await walk(null, "", 1);
   return out;

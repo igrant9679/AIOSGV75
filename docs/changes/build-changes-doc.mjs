@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 28 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "28 December 2026",
-  version: "5.63",
+  version: "5.64",
 };
 
 const SUMMARY = [
@@ -47,6 +47,18 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Pick a mail folder from all you have (28 Dec)",
+    intro: "You chose \"Move it to a folder in the Inbox\" for a mail rule, and the drop-down showed no folders. There were two causes: the field only suggested names that matched what was already typed, and the list behind it was cut off at 200 folders in one place and 300 in a mailbox. Both are fixed (rule 253). Built on 28 December; not released yet.",
+    items: [
+      { name: "A real drop-down", date: "28 Dec", what: "**▾** shows every folder you have, folders inside folders indented, whatever is in the field. Typing narrows the list. With more than one mailbox, a folder that only one of them has says which." },
+      { name: "New folders are called new", date: "28 Dec", what: "A name you don't have yet is offered as **+ New folder**, and the field says where it will be made. If the folder does exist on the other side of the Inbox, it offers that one. **Read them again** picks up a folder you just made in Outlook or Gmail." },
+      { name: "Another folder…", date: "28 Dec", what: "On **Email → Today**, an email that waits with \"File in Daedalus/Notices\" can now go to a folder you pick instead: one email or the whole line. Tick **From now on** and that sender's mail always goes there." },
+      { name: "Mailboxes with very many folders", date: "28 Dec", what: "With more than 200 folders in one place, mail for the later ones couldn't be filed at all. It now finds them." },
+      { name: "What it leaves out, and says", date: "28 Dec", what: "A folder with a slash, a quote mark, * or % in its name can't be used in a rule. It is now named under the list instead of missing without a word." },
+      { name: "What I tried it with", date: "28 Dec", what: "Made-up mailboxes with up to 450 folders in one place, from picking a folder to the email being in it, and the page on a phone upright and sideways. Your own mail wasn't touched. Not tried: your real mailboxes, because they are read on Legion7, which gets this with the release." },
+    ],
+  },
   {
     title: "What is this box on my screen? (28 Dec)",
     intro: "You sent a picture of an empty box that keeps coming up on Legion7. Daedalus's window recorder couldn't say whose it was: it described only terminal windows and message boxes. Now it can name any box, on any machine (rule 252). Built on 28 December; not released yet.",
@@ -1196,6 +1208,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Pick a mail folder from all you have: release the new version", status: "to do", why: "Built on 28 Dec (rule 253), together with the one below.", how: "Say **push the release now**. Then Email → Rules → + New rule → **▾** beside the folder. Until then, type the folder's exact name: a name that doesn't exist makes a new folder." },
   { item: "Name the empty box on Legion7: release the new version", status: "to do", why: "Built on 28 Dec (rule 252). Legion7 can only be asked once it runs this version.", how: "Say **push the release now**. When Legion7 has it and the box shows: Fleet → Windows popping up? → Legion7 → **What is on screen now**." },
   { item: "\"Yes, and keep going\" and clearer alerts: release them", status: "done", why: "Built on 28 Dec (rules 250 and 251) and released the same day at your word (3a63c0e).", how: "Nothing more. The tick is under a session's next question, in the Inbox." },
   { item: "Drafts read and answered in the Inbox: release it", status: "done", why: "Built on 28 Dec (rule 247) and released the same day at your word (626352d).", how: "Nothing more. The updates that wait for you are in the Inbox: press **Read and answer**." },
@@ -1300,6 +1313,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "28 Dec 2026", change: "5.64: a mail folder is picked from a real list with every folder, and a waiting email can go to another folder than the one suggested (rule 253). Not released yet." },
   { date: "28 Dec 2026", change: "5.63: one press names the program behind any box on any machine's screen, and a recording lists the boxes that come and go (rule 252). Not released yet." },
   { date: "28 Dec 2026", change: "5.62: \"Yes, and keep going\": one tick lets a session take its next steps by itself, on its PC or live too, and it still stops for what only you can decide (rule 250). A repeated question rings once an hour at most, and a managed network's alert says what kind of thing waits (rule 251). Released 3a63c0e." },
   { date: "28 Dec 2026", change: "5.61: a change you didn't answer in time stays in the Inbox with Do it now, a failed request has Try again, and a card shows the whole message it will send (rule 249). Released 3206f5e." },

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cleanRule, cleanRuleList, doText, ruleLabel, shortWhen, subjectCore, whenText, type MailRule } from "@/lib/mailFilterRules";
+import FolderPicker, { useMailFolders } from "./FolderPicker";
 import MailSuggestions, { type SuggestView } from "./MailSuggestions";
 import { SmallButton } from "./SessionPanel";
 
@@ -41,7 +42,6 @@ export default function MailRulesTab(p: { rules: unknown; accounts: { id: string
   const [days, setDays] = useState(30);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [folders, setFolders] = useState<string[]>([]);
   /** the subject of the email a rule is being made from */
   const [made, setMade] = useState<string | null>(null);
   const top = useRef<HTMLDivElement>(null);
@@ -60,10 +60,7 @@ export default function MailRulesTab(p: { rules: unknown; accounts: { id: string
     open({ ...EMPTY, from: seed.from ?? "", subject: subjectCore(seed.subject ?? ""), inside: !seed.folder || /^Inbox\//.test(seed.folder), folder: (seed.folder ?? "").replace(/^Inbox\//, "") }, seed.subject || null);
     clearSeed();
   }, [seed, clearSeed]);
-  const editing = !!form;
-  useEffect(() => {
-    if (editing) post({ action: "folders" }).then((j) => setFolders(Array.isArray(j.folders) ? j.folders : [])).catch(() => {});
-  }, [editing, post]);
+  const lists = useMailFolders(post, !!form);
 
   const act = async (key: string, fn: () => Promise<string | null>) => {
     setBusy(key);
@@ -91,7 +88,6 @@ export default function MailRulesTab(p: { rules: unknown; accounts: { id: string
   const live = !!run && !run.finished;
   // which kinds of mailbox the rule being written covers: they differ in what "inside the inbox" can mean
   const covers = (kind: string) => p.accounts.some((a) => a.provider === kind && (!f.accounts.length || f.accounts.includes(a.id)));
-  const offered = folders.filter((x) => x.startsWith("Inbox/") === f.inside).map((x) => x.replace(/^Inbox\//, ""));
 
   const useNow = (r: MailRule) =>
     act(`use-${r.id}`, async () => {
@@ -190,9 +186,9 @@ export default function MailRulesTab(p: { rules: unknown; accounts: { id: string
           <p className="text-[12px] text-ink-faint">{`A word also finds longer ones that start with it: bill finds Billing. For the exact word only, put it in quotes: "bill".`}</p>
 
           <div className="flex flex-col gap-2 border-t border-line pt-3">
-            <div className="grid grid-cols-1 gap-1 text-[13px] text-ink sm:grid-cols-[170px_1fr] sm:items-center">
-              <span>Then</span>
-              <div className="flex flex-wrap items-center gap-2">
+            <div className="grid grid-cols-1 gap-1 text-[13px] text-ink sm:grid-cols-[170px_1fr] sm:items-start">
+              <span className="sm:py-1.5">Then</span>
+              <div className="flex flex-wrap items-start gap-2">
                 <select className={pick} value={f.action === "file" ? (f.inside ? "in" : "out") : f.action} onChange={(e) => set(e.target.value === "in" || e.target.value === "out" ? { action: "file", inside: e.target.value === "in" } : { action: e.target.value as MailRule["action"] })} aria-label="What to do">
                   <option value="in">Move it to a folder in the Inbox</option>
                   <option value="out">Move it to a folder beside the Inbox</option>
@@ -200,14 +196,15 @@ export default function MailRulesTab(p: { rules: unknown; accounts: { id: string
                   <option value="leave">Keep it in the inbox</option>
                 </select>
                 {f.action === "file" && (
-                  <>
-                    <input className={`${input} max-w-xs`} list="mail-rule-folders" placeholder={f.inside ? "folder in the Inbox, e.g. Clients" : "folder, e.g. Clients/Acme"} value={f.folder} onChange={(e) => set({ folder: e.target.value })} aria-label="Folder" />
-                    <datalist id="mail-rule-folders">
-                      {offered.map((x) => (
-                        <option key={x} value={x} />
-                      ))}
-                    </datalist>
-                  </>
+                  <FolderPicker
+                    value={f.folder}
+                    onChange={(folder) => set({ folder })}
+                    place={f.inside ? "in" : "out"}
+                    accounts={f.accounts}
+                    lists={lists}
+                    placeholder={f.inside ? "pick a folder in the Inbox, or type a new one" : "pick a folder, or type a new one"}
+                    onSwitch={() => set({ inside: !f.inside })}
+                  />
                 )}
               </div>
             </div>
@@ -217,7 +214,7 @@ export default function MailRulesTab(p: { rules: unknown; accounts: { id: string
               {f.action !== "leave" && tick("security", "Move sign-in codes and security alerts too (they stay in the inbox otherwise)")}
               {f.action === "file" && (
                 <p className="text-[12px] text-ink-faint">
-                  {`A folder that doesn't exist yet is made the first time; use / for one inside another.${f.inside && covers("gmail") ? " Gmail has labels instead of folders: there it is the label Inbox/…." : ""}${f.inside && covers("icloud") ? " Apple's mailbox has no folders inside the Inbox: there it sits beside it." : ""}`}
+                  {`Press ▾ for all your folders, or type to find one. A new name makes a new folder; use / for one inside another.${f.inside && covers("gmail") ? " Gmail has labels instead of folders: there it is the label Inbox/…." : ""}${f.inside && covers("icloud") ? " Apple's mailbox has no folders inside the Inbox: there it sits beside it." : ""}`}
                 </p>
               )}
             </div>

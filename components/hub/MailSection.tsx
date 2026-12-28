@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { readAnswer } from "@/lib/apiAnswer";
+import FolderPicker, { useMailFolders, type FolderLists } from "./FolderPicker";
 import MailRulesTab, { type RuleRun, type RuleSeed } from "./MailRulesTab";
 import type { SuggestView } from "./MailSuggestions";
 import { howMany } from "@/lib/mailHabitRules";
@@ -36,6 +37,8 @@ type View = {
   levelup?: { connected: boolean; moneySent: { hash: string; at: number; error?: string } | null };
   cleanout?: Cleanout;
   ruleRun?: RuleRun;
+  /** a Yes may name another folder there (rule 253) */
+  otherFolder?: boolean;
   suggest?: SuggestView;
   activity?: Activity[];
   reports?: { at: number; text: string }[];
@@ -55,6 +58,13 @@ async function post(body: unknown) {
   return j as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 
+/** where one kind of mail goes: saved when a folder is picked or the field is left */
+function KindFolder({ value, lists, save }: { value: string; lists: FolderLists; save: (to: string) => void }) {
+  const [now, setNow] = useState(value);
+  const sent = useRef(value);
+  return <FolderPicker value={now} onChange={setNow} onDone={(to) => to.trim() !== sent.current && ((sent.current = to.trim()), save(to.trim()))} place="any" lists={lists} placeholder="stays in the inbox" quiet />;
+}
+
 export default function MailSection() {
   const [v, setV] = useState<View | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -68,6 +78,7 @@ export default function MailSection() {
   const [only, setOnly] = useState("");
   const [seed, setSeed] = useState<RuleSeed | null>(null);
   const clearSeed = useCallback(() => setSeed(null), []);
+  const lists = useMailFolders(post, tab === "settings");
   const makeRule = (from: string, subject: string, folder?: string) => {
     setSeed({ from: addr(from), subject, folder });
     setTab("rules");
@@ -145,7 +156,7 @@ export default function MailSection() {
           <SmallButton disabled={busy === "run" || !v?.accounts?.length} onClick={() => void run("run", { action: "run" }, (j) => `Read ${j.read}, did ${j.acted}, ${j.important ? `${j.important} important, ` : ""}${j.looks ? `${j.looks} to look at, ` : ""}${j.asked} waiting for you.${j.more ? " There is more new mail: the next passes go on from there." : ""}${(j.errors as string[])?.length ? ` ${(j.errors as string[]).join("; ")}` : ""}`)}>
             {busy === "run" ? "Reading…" : "Check now"}
           </SmallButton>
-          {msg && <span className="text-[12px] text-ink">{msg}</span>}
+          {msg && <span className="min-w-0 text-[12px] text-ink [overflow-wrap:anywhere]">{msg}</span>}
         </div>
         {v?.error && <p className="text-[12px]" style={{ color: "var(--ac-rose)" }}>{v.error}</p>}
       </div>
@@ -248,7 +259,7 @@ export default function MailSection() {
             </div>
           )}
           <MailTrials list={(v?.accounts ?? []).filter((a) => a.trial)} busy={busy} run={run} />
-          <MailPending list={v?.pending ?? []} busy={busy} run={run} name={name} makeRule={makeRule} post={post} reload={load} say={setMsg} />
+          <MailPending list={v?.pending ?? []} busy={busy} run={run} name={name} makeRule={makeRule} post={post} reload={load} say={setMsg} otherFolder={v?.otherFolder} />
           {(["due", "asked", "paid"] as const).map((k) => {
             const list = (v?.followups ?? []).filter((f) => f.kind === k);
             return (
@@ -548,10 +559,10 @@ export default function MailSection() {
               <SmallButton disabled={busy === "place" || !kinds.length} onClick={() => kinds.some(([, f]) => f.startsWith("Inbox/")) && placeFolders(false)}>{kinds.length > 0 && !kinds.some(([, f]) => f.startsWith("Inbox/")) ? "● " : ""}Beside the Inbox</SmallButton>
             </div>
             {Object.entries(s.folders).map(([k, f]) => (
-              <label key={`${k}-${f}`} className="grid grid-cols-[110px_1fr] items-center gap-2 text-[13px] text-ink">
-                <span className="capitalize">{k}</span>
-                <input className={input} defaultValue={f} onBlur={(e) => e.target.value !== f && void run(`fold${k}`, { action: "settings", folders: { [k]: e.target.value } }, () => "Saved.")} />
-              </label>
+              <div key={`${k}-${f}`} className="grid grid-cols-[110px_1fr] items-start gap-2 text-[13px] text-ink">
+                <span className="py-1.5 capitalize">{k}</span>
+                <KindFolder value={f} lists={lists} save={(to) => void run(`fold${k}`, { action: "settings", folders: { [k]: to } }, () => "Saved.")} />
+              </div>
             ))}
           </div>
         </>

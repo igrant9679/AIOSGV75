@@ -79,7 +79,9 @@ t("folder names are checked: no paths out, no odd characters", () => {
   assert.deepEqual(R.imapPlaces("gmail", "Inbox/Clients"), ["INBOX/Clients", "Clients"]);
   assert.deepEqual(R.imapPlaces("icloud", "Inbox/Clients"), ["Clients"]);
   assert.deepEqual(R.imapPlaces("gmail", "Clients"), ["Clients"]);
-  for (const bad of ["../x", "/root", "a\b", "x<y>", "a".repeat(81)]) assert.equal(R.cleanFolder(bad), "", bad);
+  for (const bad of ["../x", "/root", "a\b", "x<y>", "a".repeat(201), 'a"b', "100%", "a*"]) assert.equal(R.cleanFolder(bad), "", bad);
+  // the owner's own folders carry more than letters: each must be one a rule can use (rule 253)
+  for (const ok of ["Inbox/#1 Clients", "Bids: 2026", "Joe’s mail", "A | B", "Inbox/[old] R&D", "x@y"]) assert.equal(R.cleanFolder(ok), ok);
 });
 
 // rule 151: Put back

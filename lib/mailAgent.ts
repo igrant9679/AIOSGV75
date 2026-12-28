@@ -4,7 +4,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { Imap, IMAP_SERVERS, RCPT_HEADERS } from "./mailImap";
-import { GRAPH_SCOPES, answerEvent, createDraft, messageText, folderId, forgetFolders, inInbox, inboxHeaders, inboxIds, inboxSince, inviteEvent, messagesFrom, sendGraphMime, sentRecipients, folderNames, markRead, me as graphMe, moveTo, pollDeviceSignIn, refreshTokens, sendGraphMail, startDeviceSignIn } from "./mailGraph";
+import { GRAPH_SCOPES, answerEvent, createDraft, messageText, folderId, forgetFolders, inInbox, inboxHeaders, inboxIds, inboxSince, inviteEvent, messagesFrom, sendGraphMime, sentRecipients, folderTree, markRead, me as graphMe, moveTo, pollDeviceSignIn, refreshTokens, sendGraphMail, startDeviceSignIn } from "./mailGraph";
 import { findCalendar, localParts, parseIcs, replyIcs, whenText, type Invite } from "./inviteRules";
 import { buildMime } from "./mimeRules";
 import { replaceFile } from "./safeWrite";
@@ -51,6 +51,7 @@ import {
   type MoneyRow,
 } from "./mailRules";
 import { howMany } from "./mailHabitRules";
+import { byPath, type FolderBox } from "./mailFolderRules";
 import { MAX_RULES, cleanRule, cleanRuleList, firstRule, isSenderRule, looksSecurity, mergeSaved, movedRule, needsText, ruleLabel, ruleMatches, ruleOutcome, withSenderRule, type MailRule, type RuleMail } from "./mailFilterRules";
 
 /**
@@ -1201,34 +1202,61 @@ export async function setRuleOn(id: string, on: boolean): Promise<MailRule[]> {
   return (await saveSettings({ rules: s.rules.map((r) => (r.id === id ? { ...r, on } : r)) })).rules;
 }
 
-/** The folders to choose from: the ones in use here, and the mailboxes' own (asked at most every 10 minutes). */
-const folderLists = new Map<string, { at: number; names: string[] }>();
-const NOT_A_PLACE = /^(inbox|deleted items|deleted messages|drafts|outbox|sent items|sent messages|sent|junk( email)?|spam|trash|conversation history|sync issues.*|rss feeds|search folders)$/i;
-export async function mailFolders(): Promise<{ folders: string[]; errors: string[] }> {
-  const s = await readSettings();
-  const all = new Set<string>([...Object.values(s.folders), ...s.rules.map((r) => r.folder ?? "")].filter(Boolean));
-  const errors: string[] = [];
-  for (const a of (await readAccounts()).filter((x) => x.enabled && (x.secret || x.refresh))) {
-    const had = folderLists.get(a.id);
-    let names = had && Date.now() - had.at < 600_000 ? had.names : null;
-    if (!names)
+/**
+ * The folders to choose from (rule 253): every mailbox's own, and the ones Daedalus files into. A mailbox is asked at
+ * most every 10 minutes: an older list answers at once and is read again behind it; `fresh` waits for a new one.
+ */
+const folderLists = new Map<string, { at: number; names: string[]; odd: string[] }>();
+const folderReads = new Map<string, Promise<{ names: string[]; odd: string[] }>>();
+function readFolderList(a: MailAccount): Promise<{ names: string[]; odd: string[] }> {
+  const under = folderReads.get(a.id);
+  if (under) return under;
+  const read = (async () => {
+    const odd: string[] = [];
+    let names: string[];
+    if (a.provider === "microsoft") names = (await folderTree(await graphToken(a), odd)).map((f) => f.path);
+    else {
+      const c = await imapFor(a);
       try {
-        if (a.provider === "microsoft") names = await folderNames(await graphToken(a));
-        else {
-          const c = await imapFor(a);
-          try {
-            names = (await c.folders()).filter((f) => !f.flags.some((x) => /^\\(noselect|trash|sent|drafts|junk|all|flagged|important)$/i.test(x))).map((f) => f.name);
-          } finally {
-            await c.close().catch(() => {});
-          }
-        }
-        folderLists.set(a.id, { at: Date.now(), names });
-      } catch (e) {
-        errors.push(`${a.label}: ${(e as Error).message}`.slice(0, 200));
+        names = (await c.folders()).filter((f) => !f.flags.some((x) => /^\\(noselect|trash|sent|drafts|junk|all|flagged|important)$/i.test(x))).map((f) => f.name);
+      } finally {
+        await c.close().catch(() => {});
       }
-    for (const n of (names ?? []).map(shownFolder)) if ((insideInbox(n) !== null || !NOT_A_PLACE.test(n.split("/")[0])) && cleanFolder(n) === n) all.add(n);
-  }
-  return { folders: [...all].sort((x, y) => x.localeCompare(y)).slice(0, 600), errors };
+    }
+    const l = { names, odd };
+    folderLists.set(a.id, { at: Date.now(), ...l });
+    return l;
+  })().finally(() => folderReads.delete(a.id));
+  folderReads.set(a.id, read);
+  return read;
+}
+const NOT_A_PLACE = /^(inbox|deleted items|deleted messages|drafts|outbox|sent items|sent messages|sent|junk( email)?|spam|trash|conversation history|sync issues.*|rss feeds|search folders)$/i;
+export async function mailFolders(fresh = false): Promise<{ folders: string[]; extra: string[]; boxes: FolderBox[]; errors: string[] }> {
+  const s = await readSettings();
+  const extra = [...new Set([...Object.values(s.folders), ...s.rules.map((r) => r.folder ?? "")].filter(Boolean))];
+  const errors: string[] = [];
+  const boxes = await Promise.all(
+    (await readAccounts())
+      .filter((x) => x.enabled && (x.secret || x.refresh))
+      .map(async (a): Promise<FolderBox | null> => {
+        const had = folderLists.get(a.id);
+        let l: { names: string[]; odd: string[] } | undefined = fresh ? undefined : had;
+        if (l && Date.now() - had!.at > 600_000) void readFolderList(a).catch(() => {});
+        try {
+          l ??= await readFolderList(a);
+        } catch (e) {
+          errors.push(`${a.label}: ${(e as Error).message}`.slice(0, 200));
+          l = had;
+          if (!l) return null;
+        }
+        const own = l.names.map(shownFolder).filter((n) => !/^inbox$/i.test(n) && (insideInbox(n) !== null || !NOT_A_PLACE.test(n.split("/")[0])));
+        const odd = [...own.filter((n) => cleanFolder(n) !== n), ...l.odd.filter((n) => insideInbox(n) !== null || !NOT_A_PLACE.test(n.split("/")[0]))];
+        return { id: a.id, label: a.label, folders: own.filter((n) => cleanFolder(n) === n), ...(odd.length ? { odd: odd.slice(0, 50) } : {}) };
+      }),
+  );
+  const own = boxes.filter((b): b is FolderBox => !!b);
+  // `folders` is what a page from before rule 253 reads
+  return { folders: [...new Set([...extra, ...own.flatMap((b) => b.folders)])].sort(byPath), extra, boxes: own, errors };
 }
 
 const patchAccount = (id: string, p: Partial<MailAccount>): Promise<void> => changeAccounts((list) => ({ list: list.map((a) => (a.id === id ? { ...a, ...p } : a)), out: undefined }));
@@ -1346,8 +1374,10 @@ async function carryOut(st: State, a: MailAccount, list: Pending[]): Promise<{ d
  * The owner's answer to a waiting email. remember (2026-12-20): "always" does it now AND saves a rule, so mail from
  * this sender is handled the same way from then on without asking (and the other waiting emails from this sender
  * in the same mailbox are done now too); "never" leaves it and saves a rule to never touch or ask about this sender.
+ * folder (rule 253): yes, but into this folder instead of the one that was suggested.
  */
-export async function decidePending(id: string, yes: boolean, remember?: "always" | "never"): Promise<string> {
+export async function decidePending(id: string, yes: boolean, remember?: "always" | "never", folder?: string): Promise<string> {
+  const into = yes ? otherFolder(folder) : null;
   const st = await readState();
   const p = st.pending.find((x) => x.id === id);
   if (!p) throw Object.assign(new Error("That is no longer waiting."), { status: 404 });
@@ -1369,7 +1399,8 @@ export async function decidePending(id: string, yes: boolean, remember?: "always
   if (remember === "always" && sender) {
     const s = await readSettings();
     // an unsubscribe can't repeat: "always" then files what still comes from them with the promotions
-    const rule: Parameters<typeof saveRule>[0] = p.action.kind === "trash" ? { sender, action: "trash", at: Date.now() } : { sender, action: "file", folder: p.action.kind === "file" ? p.action.folder : s.folders.promo, at: Date.now() };
+    const does = into ? into(p).action : p.action;
+    const rule: Parameters<typeof saveRule>[0] = does.kind === "trash" ? { sender, action: "trash", at: Date.now() } : { sender, action: "file", folder: does.kind === "file" ? does.folder : s.folders.promo, at: Date.now() };
     await saveRule(rule);
     always = ` From now on, mail from ${sender} ${rule.action === "trash" ? "goes to Trash" : `is filed in ${rule.folder}`} without asking (the Rules tab to change it).`;
   }
@@ -1377,18 +1408,28 @@ export async function decidePending(id: string, yes: boolean, remember?: "always
   const batch = remember === "always" ? st.pending.filter((x) => x.account === p.account && addressOf(x.from) === sender && x.action.kind === p.action.kind) : [p];
   let r: Awaited<ReturnType<typeof carryOut>>;
   try {
-    r = await carryOut(st, a, batch);
+    r = await carryOut(st, a, into ? batch.map(into) : batch);
   } catch (e) {
     throw new Error(`${(e as Error).message}${always && ` The rule is saved.${always}`}`);
   }
   await saveState(st);
   if (r.failed.has(p.id)) throw new Error(`${r.failed.get(p.id)} It is still waiting: try again, or press No.${always && ` The rule is saved.${always}`}`);
-  const first = r.gone.has(p.id) ? "You already moved or deleted that email: nothing left to do." : r.link ? `This sender only unsubscribes on its own page: ${r.link}` : batch.length > 1 ? `Done (${r.done.size} emails).` : "Done.";
+  const first = r.gone.has(p.id) ? "You already moved or deleted that email: nothing left to do." : r.link ? `This sender only unsubscribes on its own page: ${r.link}` : into ? `Moved to ${st.activity.find((x) => x.ref === p.ref)?.folder ?? folder!.trim()}${batch.length > 1 ? ` (${r.done.size} emails)` : ""}.` : batch.length > 1 ? `Done (${r.done.size} emails).` : "Done.";
   return first + always;
 }
 
+/** The waiting email as the owner wants it: filed in the folder they picked. Null when they picked none. */
+function otherFolder(folder?: string): ((q: Pending) => Pending) | null {
+  if (!folder?.trim()) return null;
+  const to = cleanFolder(folder);
+  if (!to) throw Object.assign(new Error("That folder can't be used: pick another, or leave quotes and signs like < > * % out of its name."), { status: 400 });
+  // a copy: what couldn't be moved keeps its own question
+  return (q) => ({ ...q, action: { ...q.action, kind: "file", folder: to } });
+}
+
 /** One answer for several waiting emails ("File in Newsletters, 38 emails: Yes to all"), at most 100 at a time. */
-export async function decideMany(ids: string[], yes: boolean): Promise<{ said: string; done: number; gone: number; failed: number }> {
+export async function decideMany(ids: string[], yes: boolean, folder?: string): Promise<{ said: string; done: number; gone: number; failed: number }> {
+  const into = yes ? otherFolder(folder) : null;
   const st = await readState();
   const want = new Set(ids);
   const list = st.pending.filter((p) => want.has(p.id)).slice(0, 100);
@@ -1407,7 +1448,7 @@ export async function decideMany(ids: string[], yes: boolean): Promise<{ said: s
     const a = accounts.find((x) => x.id === id);
     try {
       if (!a) throw new Error("that mailbox was removed");
-      const r = await carryOut(st, a, mine);
+      const r = await carryOut(st, a, into ? mine.map(into) : mine);
       out.done += r.done.size;
       out.gone += r.gone.size;
       out.failed += r.failed.size;
@@ -1914,6 +1955,8 @@ export async function mailView() {
     levelup: { connected: await import("./levelup").then((m) => m.levelupConnected()).catch(() => false), moneySent: st.moneySent ?? null },
     cleanout: await cleanoutView(),
     ruleRun: await ruleRunView(),
+    /** a Yes may name another folder (rule 253): a page only offers it when the machine that does it knows how */
+    otherFolder: true,
     activity: st.activity.slice(0, 300).map((x) => ({ ...x, canPutBack: canPutBack(x) })),
     reports: st.reports.slice(0, 7),
     signIn: st.signIn ? { label: st.signIn.label, again: !!st.signIn.again, userCode: st.signIn.userCode, url: st.signIn.url, expiresAt: st.signIn.expiresAt } : null,
