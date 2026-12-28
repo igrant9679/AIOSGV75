@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Yes, and keep going (28 Dec)",
-    intro: "Four of your sessions had asked you 95 times \"Shall I …?\", and you practically never said no. Together they waited about 210 hours for those answers, most of it overnight. Now one tick lets a session take its next steps by itself (rule 250). Built on 28 December; not released yet.",
+    intro: "Four of your sessions had asked you 95 times \"Shall I …?\", and you practically never said no. Together they waited about 210 hours for those answers, most of it overnight. Now one tick lets a session take its next steps by itself (rule 250). Released on 28 December at your word (3a63c0e); every machine that is on installs it by itself.",
     items: [
       { name: "One tick under the question", date: "28 Dec", what: "In the Inbox and on the session's page: **Keep going after this, without asking me each time**. The button then reads **Yes, and keep going**. It works with your own typed answer too, and the reply box has it as a list." },
       { name: "You choose how far", date: "28 Dec", what: "**On its PC**: it builds, tests, fixes and commits, and asks before anything goes live. **Live too**: it also puts each step live once every check has passed, one at a time, and looks at the result. Only you can choose Live too, not an assistant." },
@@ -61,7 +61,7 @@ const SECTIONS = [
   },
   {
     title: "Fewer, clearer alerts (28 Dec)",
-    intro: "Your phone got 110 alerts in a little over two days. This makes them fewer and says more in each (rule 251). Built on 28 December; not released yet.",
+    intro: "Your phone got 110 alerts in a little over two days. This makes them fewer and says more in each (rule 251). Released on 28 December at your word (3a63c0e).",
     items: [
       { name: "One question rings once", date: "28 Dec", what: "One session rang three times in eleven minutes with the same question, because a background job of its own had ended each time. Now the same kind of question from a session you haven't written to rings once an hour at most. In the Inbox it shows at once." },
       { name: "Alerts from CommunityForce say what waits", date: "28 Dec", what: "16 of the alerts said only \"Something there waits for you\". They now say what kind of thing it is: a session needs your go-ahead, has a question, needs a sign-in, or an AI asks your permission. No names or texts from there, as before." },
@@ -1185,7 +1185,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "\"Yes, and keep going\" and clearer alerts: release them", status: "to do", why: "Built on 28 Dec (rules 250 and 251) and tested, also with a real Claude. Your machines install a release by themselves.", how: "Say \"push the release now\"." },
+  { item: "\"Yes, and keep going\" and clearer alerts: release them", status: "done", why: "Built on 28 Dec (rules 250 and 251) and released the same day at your word (3a63c0e).", how: "Nothing more. The tick is under a session's next question, in the Inbox." },
   { item: "Drafts read and answered in the Inbox: release it", status: "done", why: "Built on 28 Dec (rule 247) and released the same day at your word (626352d).", how: "Nothing more. The updates that wait for you are in the Inbox: press **Read and answer**." },
   { item: "Email rules suggested from how you sort: look at them", status: "to do", why: "Released on 27 Dec (rule 245, 752884b, repaired in 3367b8e). One suggestion is sure to be there: your rule for your own LSI address also files your notes to yourself.", how: "Email → **Rules**, and press Use it, Edit first or Not this one. The 35 senders for Trash and two of your folders are three lists: press **Choose which**, untick the ones you want to keep, and take the rest with one press (rule 246, cf52d3f)." },
   { item: "Claude Code, Codex and Hermes at one version: press it once per network", status: "to do", why: "Released on 26 Dec (rule 236, fcdbb47). Nothing is updated until you press, because new versions of other companies' programs are yours to start.", how: "Settings → Models & settings → Claude & Codex → **Update every machine**, with LSI Media selected and once more with CommunityForce. Tick **Do this by itself every night** there if you want it to stay that way." },
@@ -1288,7 +1288,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "28 Dec 2026", change: "5.62: \"Yes, and keep going\": one tick lets a session take its next steps by itself, on its PC or live too, and it still stops for what only you can decide (rule 250). A repeated question rings once an hour at most, and a managed network's alert says what kind of thing waits (rule 251). Built, not released yet." },
+  { date: "28 Dec 2026", change: "5.62: \"Yes, and keep going\": one tick lets a session take its next steps by itself, on its PC or live too, and it still stops for what only you can decide (rule 250). A repeated question rings once an hour at most, and a managed network's alert says what kind of thing waits (rule 251). Released 3a63c0e." },
   { date: "28 Dec 2026", change: "5.61: a change you didn't answer in time stays in the Inbox with Do it now, a failed request has Try again, and a card shows the whole message it will send (rule 249). Released 3206f5e." },
   { date: "28 Dec 2026", change: "5.60: a reply continues a session in the folder it works in now, not the one it began in (rule 248). A reply to a session that had moved failed with \"The folder doesn't exist\". Released 626352d." },
   { date: "28 Dec 2026", change: "5.59: what goes out in your name is read whole and answered in the Inbox: Yes, Change it or No (rule 247). A No on an update can keep its changes from coming back. A watcher's email that failed is no longer called sent. Released 626352d." },
