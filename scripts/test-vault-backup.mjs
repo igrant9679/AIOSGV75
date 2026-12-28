@@ -10,7 +10,7 @@ const src = fs.readFileSync(new URL("../lib/vaultBackupRules.ts", import.meta.ur
 const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 const f = path.join(os.tmpdir(), `vbr-${process.pid}.cjs`);
 fs.writeFileSync(f, js);
-const { secretIn, BACKUP_EXCLUDE } = createRequire(import.meta.url)(f);
+const { secretIn, BACKUP_EXCLUDE, copySince } = createRequire(import.meta.url)(f);
 fs.unlinkSync(f);
 
 let n = 0;
@@ -41,4 +41,11 @@ t("ordinary notes pass", () => {
   assert.equal(secretIn("Meeting at 10:30, ticket 12345678:abc"), false);
 });
 t("the Cluster folder is never copied", () => assert.ok(BACKUP_EXCLUDE.includes("/Agentic OS/Cluster/")));
+t("the repository says whether tonight's copy is made", () => {
+  const due = Date.parse("2026-12-28T07:00:00Z"), at = due + 14 * 60_000;
+  assert.deepEqual(copySince(`${at / 1000}\tVault backup 2026-12-28 07:14 from Desk PC\n`, due), { at, by: "Desk PC" });
+  assert.equal(copySince(`${due / 1000 - 1}\tVault backup 2026-12-27 08:00 from Desk PC`, due), null, "last night's");
+  assert.deepEqual(copySince(`${at / 1000}\tInitial commit`, due), { at, by: "" });
+  for (const x of ["", "fatal: ambiguous argument", "\t"]) assert.equal(copySince(x, due), null);
+});
 console.log(`${n} tests passed`);

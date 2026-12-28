@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 28 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "28 December 2026",
-  version: "5.64",
+  version: "5.65",
 };
 
 const SUMMARY = [
@@ -47,6 +47,17 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "No sign-in windows from the nightly backup (28 Dec)",
+    intro: "While looking for the empty box on Legion7 I found three other things, one of them a mistake in that day's release. All are put right (rule 254). Built on 28 December; not released yet.",
+    items: [
+      { name: "GitHub sign-in windows", date: "28 Dec", what: "Eight of them stood open on Idris-2. The nightly backup of your notes signs in by itself, but Windows' own GitHub sign-in was asked first, and that one opens a window. It isn't asked any more. That these eight came from the backup is likely, not proven: a recording saw no new one. You can close them with **Cancel**." },
+      { name: "One copy a night", date: "28 Dec", what: "Until 26 December the backup was made once a night. On the 27th it was made 34 times and on the 28th 24 times, because a try that failed put back an older note about when the last copy was made. Now the backup itself is looked at first. Nothing was lost: there are only more copies than needed." },
+      { name: "My mistake: older recordings", date: "28 Dec", what: "**Fleet → Windows popping up?** showed an error for a machine whose last recording was made before the new version. A new recording clears it; with this fix the old ones open as well." },
+      { name: "The empty box on Legion7", date: "28 Dec", what: "Nothing came up there in 15 minutes of recording. When you see it again, press **What is on screen now** for Legion7 and for the PC you are watching it from: a remote picture can show the other PC's box." },
+      { name: "What I tried it with", date: "28 Dec", what: "A stand-in backup and a stand-in for Windows' sign-in: the first copy is made, an old note coming back makes no second one, **Back up now** always copies, and Windows' sign-in is never asked. Not tried: Idris-2 itself, which gets this with the release." },
+    ],
+  },
   {
     title: "Pick a mail folder from all you have (28 Dec)",
     intro: "You chose \"Move it to a folder in the Inbox\" for a mail rule, and the drop-down showed no folders. There were two causes: the field only suggested names that matched what was already typed, and the list behind it was cut off at 200 folders in one place and 300 in a mailbox. Both are fixed (rule 253). Released on 28 December at your word (b507d48); every machine that is on installs it by itself.",
@@ -1208,6 +1219,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "One backup a night, and no sign-in windows: release it", status: "to do", why: "Built and tested on 28 Dec (rule 254). It also repairs the error with older recordings.", how: "Say “push the release now”. Then close the GitHub sign-in windows on Idris-2 with Cancel." },
   { item: "Pick a mail folder from all you have: release the new version", status: "done", why: "Built on 28 Dec (rule 253) and released the same day at your word (b507d48).", how: "Nothing more. Email → Rules → + New rule → **▾** beside the folder; **Another folder…** is on the waiting emails under Today." },
   { item: "Name the empty box on Legion7", status: "to do", why: "The release that can do it is out (b507d48, rule 252).", how: "When the box shows: Fleet → Windows popping up? → Legion7 → **What is on screen now**." },
   { item: "\"Yes, and keep going\" and clearer alerts: release them", status: "done", why: "Built on 28 Dec (rules 250 and 251) and released the same day at your word (3a63c0e).", how: "Nothing more. The tick is under a session's next question, in the Inbox." },
@@ -1313,6 +1325,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "28 Dec 2026", change: "5.65: the nightly backup is made once a night and opens no sign-in window, and recordings made by an older version open again (rule 254). Not released yet." },
   { date: "28 Dec 2026", change: "5.64: a mail folder is picked from a real list with every folder, and a waiting email can go to another folder than the one suggested (rule 253). Released b507d48." },
   { date: "28 Dec 2026", change: "5.63: one press names the program behind any box on any machine's screen, and a recording lists the boxes that come and go (rule 252). Released b507d48." },
   { date: "28 Dec 2026", change: "5.62: \"Yes, and keep going\": one tick lets a session take its next steps by itself, on its PC or live too, and it still stops for what only you can decide (rule 250). A repeated question rings once an hour at most, and a managed network's alert says what kind of thing waits (rule 251). Released 3a63c0e." },

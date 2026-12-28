@@ -32,3 +32,10 @@ const PATTERNS: RegExp[] = [
 export function secretIn(text: string): boolean {
   return PATTERNS.some((p) => p.test(String(text ?? "")));
 }
+
+/** The newest copy in the repository ("<unix seconds>\t<subject>") when it was made since `due`: when, and by which machine. */
+export function copySince(line: string, due: number): { at: number; by: string } | null {
+  const m = /^(\d{9,11})\t(.*)$/.exec(line.trim());
+  const at = m ? Number(m[1]) * 1000 : 0;
+  return m && at >= due ? { at, by: /^Vault backup .* from (.{1,60})$/.exec(m[2])?.[1] ?? "" } : null;
+}

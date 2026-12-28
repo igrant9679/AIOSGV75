@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 // Tests lib/windowWatchRules.ts: the window recorder's report, cleaned and put into plain words (rule 89).
 // Run: node --experimental-strip-types scripts/test-window-watch.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { boxLine, cleanLook, cleanReport, cleanSeconds, knownBox, lookSay, placeWords, verdict, watchPhase, WATCH_DEFAULT } = await import(pathToFileURL(path.join(here, "..", "lib", "windowWatchRules.ts")).href);
+const { boxLine, cleanLook, cleanReport, cleanSeconds, knownBox, lookSay, placeWords, storedWatch, verdict, watchPhase, WATCH_DEFAULT } = await import(pathToFileURL(path.join(here, "..", "lib", "windowWatchRules.ts")).href);
 
 // how long: a whole number of seconds, half a minute to fifteen minutes
 assert.equal(cleanSeconds(180), 180);
@@ -116,6 +116,11 @@ const toaster = { at: "14:48:58", owner: "NortonUI.exe", about: "Norton 360, Gen
 const base = { seconds: 240, windows: 6, programs: 197, terminals: 0, boxes: 0, noted: [], others: [{ name: "msedge.exe", count: 6 }], blamed: [], waiting: [] };
 assert.deepEqual(cleanReport(base).popups, [], "a machine on an older version says nothing about boxes, and its report still reads");
 assert.equal(verdict(cleanReport(base)).boxes, undefined);
+// a recording kept since an older version is read as it was written then
+const kept = storedWatch({ startedAt: 1, seconds: 240, finishedAt: 2, report: base });
+assert.equal(verdict(kept.report).headline, verdict(cleanReport(base)).headline);
+assert.deepEqual(storedWatch({ startedAt: 1, report: { ...base, popups: [toaster] } }).report.popups, [toaster], "what is there stays as it is");
+assert.deepEqual([storedWatch(null), storedWatch([]), storedWatch({ startedAt: 5 })], [{}, {}, { startedAt: 5 }]);
 const there = verdict(cleanReport({ ...base, popups: [toaster] }));
 assert.equal(there.level, "found");
 assert.equal(there.headline, "Nothing new came up in 4 minutes, but 1 box was on screen already.");

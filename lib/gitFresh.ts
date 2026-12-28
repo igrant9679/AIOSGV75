@@ -8,7 +8,7 @@ import path from "path";
  * nothing local can be lost: no uncommitted changes to tracked files and no commits GitHub doesn't have.
  */
 export function freshenFolder(folder: string): { behind: number; updated: boolean; note?: string } {
-  const git = (args: string[], timeout = 60_000) => spawnSync("git", ["-C", folder, ...args], { encoding: "utf8", windowsHide: true, timeout, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
+  const git = (args: string[], timeout = 60_000) => spawnSync("git", ["-C", folder, ...args], { encoding: "utf8", windowsHide: true, timeout, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" } });
   if (!fs.existsSync(path.join(folder, ".git"))) return { behind: 0, updated: false };
   const f = git(["fetch", "-q", "origin"]);
   if (f.status !== 0) return { behind: 0, updated: false, note: `couldn't check GitHub for newer code (${(f.stderr || "fetch failed").trim().split("\n")[0].slice(0, 120)})` };

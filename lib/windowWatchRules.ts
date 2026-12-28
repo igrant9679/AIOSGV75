@@ -295,6 +295,17 @@ export interface WatchState {
   error?: string;
 }
 
+/**
+ * A recording kept on this machine, made by whichever version ran then: a list it didn't have yet is an empty one.
+ * (Rule 252 added `popups`, and every recording from before it answered "popups is not iterable", 2026-12-28.)
+ */
+export function storedWatch(raw: unknown): WatchState {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const s = raw as WatchState;
+  if (!s.report || typeof s.report !== "object") return s;
+  return { ...s, report: { ...s.report, noted: s.report.noted ?? [], others: s.report.others ?? [], blamed: s.report.blamed ?? [], waiting: s.report.waiting ?? [], popups: s.report.popups ?? [] } };
+}
+
 /** Still recording? A recording whose time passed a minute ago without a result did not finish (a restart ends it). */
 export function watchPhase(s: WatchState, now: number): "idle" | "running" | "lost" | "done" | "failed" {
   if (!s.startedAt) return "idle";

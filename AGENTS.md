@@ -732,7 +732,8 @@ pm: it works in Claude Code's
     named in the result. Setup refuses a PUBLIC repository. Pushing uses the GitHub CLI's own sign-in as the
     repository's owner (credential helper `gh auth token --user <owner>`, nothing stored); any machine where
     that works may make the night's copy, the first one on after the hour (Cluster/vault-backup.json: repo,
-    hour, last copy; a try is claimed for 20 minutes so two machines don't race). Not master-only: Raider18 was
+    hour, last copy; a try is claimed for 20 minutes so two machines don't race; since rule 254 the repository itself says
+    whether the night's copy exists). Not master-only: Raider18 was
     the only machine signed in to GitHub when it was built.
 62. **Other fleets are managed through the web front, and their data stays theirs.** The owner wants to run
     CommunityForce's machines from here without mixing data. An environment is a separate fleet (its own install,
@@ -4366,7 +4367,25 @@ pm: it works in Claude Code's
       had suggested (rule 25).
     Tests: scripts/test-mail-folders.mjs (incl. a stand-in Microsoft server with 450 folders in one place). Tried end to end
     against stand-in mail servers, never on a real mailbox.
+254. **Background git never asks anyone, and the repository says whether tonight's copy is made.** (2026-12-28, found while
+    looking for an empty box: eight Git Credential Manager windows open on one machine, and 24 vault backups in one night
+    from another.)
+    - `credential.helper` is a LIST: `["credential.helper", ""]` followed by `--replace-all` left only our helper in the
+      repository's settings, so git asked the PC's own helper (`manager`) first, and that one opens a sign-in window. Now
+      `--unset-all`, then an empty entry (it drops everything set outside), then ours. Every git the app runs in the
+      background that talks to GitHub has GIT_TERMINAL_PROMPT=0 and GCM_INTERACTIVE=never: it fails with words instead. A
+      new one must have both.
+    - Whether the night's copy exists was read from Cluster/vault-backup.json. That is a synced file: a machine whose try
+      failed wrote back what IT had read, an older `lastAt`, and the others copied again every half hour. The scheduled copy
+      now fetches first and asks the repository (`copySince`, lib/vaultBackupRules.ts): made since the hour = no copy, and the
+      note is put right. "Back up now" always copies. Harm done: extra commits, nothing lost.
+    - A stored report from an older version is read through `storedWatch` (lib/windowWatchRules.ts), which fills in lists that
+      version didn't have. Rule 252 added `popups`, and Fleet → Windows popping up? said "a.popups is not iterable" for every
+      machine whose last recording was older. Anything read from data/ may be from an older version: test with one.
+    Tests: scripts/test-vault-backup.mjs, scripts/test-window-watch.mjs. Tried end to end with a stand-in repository and a
+    stand-in for the PC's own helper. Not proven: that the eight windows came from the backup (they fit in time and place).
 
+## Dev cycle (production server auto-starts at login)
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"
   Scheduled Task (`conhost --headless` → `watchdog.ps1` → `server.cmd` →

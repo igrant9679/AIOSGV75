@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 254, day: "2026-12-28", title: "The nightly backup asks for nothing", say: "The backup of your notes could open a GitHub sign-in window with nobody there to answer, and made a copy every half hour some nights. It is one copy a night now, and no window.", href: "/fleet" },
   { rule: 253, day: "2026-12-28", title: "Pick a mail folder from all you have", say: "The folder field in a mail rule now has a real list with every folder. A waiting email also has Another folder: say yes, but choose where it goes, once or from now on.", href: "/mail" },
   { rule: 252, day: "2026-12-28", title: "What is this box on my screen?", say: "One press names the program behind any box on any of your machines, an empty one too. If it comes and goes, a recording says how often and for how long. You can also just ask the Hub.", href: "/fleet" },
   { rule: 251, day: "2026-12-28", title: "Fewer, clearer alerts", say: "A session that repeats its question while you're away rings once an hour at most, not each time. An alert from a network you manage says what waits there: a go-ahead, a question, a sign-in.", href: "/inbox" },

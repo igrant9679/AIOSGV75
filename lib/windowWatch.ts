@@ -3,7 +3,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { cleanEnv } from "./runners";
-import { cleanLook, cleanReport, cleanSeconds, lookSay, verdict, watchPhase, type Verdict, type WatchLook, type WatchState } from "./windowWatchRules";
+import { cleanLook, cleanReport, cleanSeconds, lookSay, storedWatch, verdict, watchPhase, type Verdict, type WatchLook, type WatchState } from "./windowWatchRules";
 
 /**
  * Fleet -> "Windows popping up?" (rule 89). Runs scripts/window-watch.ps1 on THIS machine for a few minutes and
@@ -24,8 +24,7 @@ const RESULT = () => path.join(dataDir(), "window-watch-result.json");
 
 export function readWatch(): WatchState {
   try {
-    const s = JSON.parse(fs.readFileSync(STATE(), "utf8")) as WatchState;
-    return s && typeof s === "object" ? s : {};
+    return storedWatch(JSON.parse(fs.readFileSync(STATE(), "utf8")));
   } catch {
     return {};
   }

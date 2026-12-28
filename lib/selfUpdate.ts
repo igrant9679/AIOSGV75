@@ -116,7 +116,7 @@ function run(cmd: string, args: string[], timeoutMs: number): Promise<{ code: nu
   return new Promise((resolve) => {
     let out = "";
     let done = false;
-    const child = spawn(cmd, args, { cwd: REPO, windowsHide: true, env: cleanEnv() });
+    const child = spawn(cmd, args, { cwd: REPO, windowsHide: true, env: { ...cleanEnv(), GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" } });
     const t = setTimeout(() => {
       if (!done) child.kill();
     }, timeoutMs);

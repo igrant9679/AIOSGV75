@@ -5,7 +5,7 @@ import os from "os";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { cleanEnv } from "./runners";
-import { BACKUP_EXCLUDE, secretIn } from "./vaultBackupRules";
+import { BACKUP_EXCLUDE, copySince, secretIn } from "./vaultBackupRules";
 
 /**
  * A nightly backup of the vault (the shared brain) to a PRIVATE GitHub repository (rule 61). OneDrive /
@@ -45,7 +45,8 @@ async function writeConfig(c: VaultBackupConfig): Promise<void> {
 
 function run(cmd: string, args: string[], opts: { timeoutMs?: number; input?: string } = {}): Promise<{ code: number; out: string; err: string }> {
   return new Promise((resolve) => {
-    const p = spawn(cmd, args, { env: cleanEnv(), windowsHide: true, shell: false });
+    // nobody watches this: git and its sign-in helper fail with words, they never open a window (rule 254)
+    const p = spawn(cmd, args, { env: { ...cleanEnv(), GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" }, windowsHide: true, shell: false });
     let out = "", err = "";
     const t = setTimeout(() => p.kill(), opts.timeoutMs ?? 120_000);
     p.stdout.on("data", (d) => (out += d));
@@ -96,8 +97,8 @@ export async function setBackupEnabled(enabled: boolean): Promise<VaultBackupCon
 }
 
 let running = false;
-/** Make one copy now, from this machine. */
-export async function runBackup(): Promise<string> {
+/** Make one copy now, from this machine. `due`: only when the repository has none since then. */
+export async function runBackup(due?: number): Promise<string> {
   const c = readBackupConfig();
   if (!c) throw new Error("The vault backup isn't set up.");
   if (running) return "A copy is already being made here.";
@@ -118,9 +119,11 @@ export async function runBackup(): Promise<string> {
       ["core.longpaths", "true"],
       ["user.name", "Daedalus vault backup"],
       ["user.email", "vault-backup@daedalus.local"],
-      ["credential.helper", ""],
     ]) await git(["config", k, v]);
-    await git(["config", "--replace-all", "credential.helper", `!f() { test "$1" = get || exit 0; echo username=${owner}; echo "password=$(gh auth token --hostname github.com --user ${owner})"; }; f`]);
+    // the empty one first: it drops the PC's own helper, which git would ask before ours (and it opens a sign-in window)
+    await git(["config", "--unset-all", "credential.helper"]);
+    await git(["config", "--add", "credential.helper", ""]);
+    await git(["config", "--add", "credential.helper", `!f() { test "$1" = get || exit 0; echo username=${owner}; echo "password=$(gh auth token --hostname github.com --user ${owner})"; }; f`]);
     const url = `https://github.com/${c.repo}.git`;
     if ((await git(["remote", "get-url", "origin"])).code !== 0) await git(["remote", "add", "origin", url]);
     else await git(["remote", "set-url", "origin", url]);
@@ -129,6 +132,13 @@ export async function runBackup(): Promise<string> {
     // one history across machines: start from the repository's latest copy (the working tree is untouched)
     const f = await git(["fetch", "origin", "main"], 300_000);
     if (f.code === 0) await git(["reset", "--mixed", "origin/main"]);
+    // the repository knows whether tonight's copy is made; the note about it may be an older one that came back
+    const made = due !== undefined && f.code === 0 ? copySince((await git(["log", "-1", "--format=%ct%x09%s", "origin/main"])).out, due) : null;
+    if (made) {
+      const msg = `Tonight's copy is there already${made.by ? `, made by ${made.by}` : ""}.`;
+      await writeConfig({ ...(readBackupConfig() ?? c), lastAt: made.at, lastBy: made.by || undefined, lastResult: msg });
+      return msg;
+    }
     const add = await git(["add", "-A"], 600_000);
     if (add.code !== 0) throw new Error(`git add: ${add.err.trim().slice(0, 200)}`);
     // anything that looks like a key or token stays out of GitHub
@@ -177,5 +187,5 @@ export async function vaultBackupTick(): Promise<void> {
   const { readConfig } = await import("./cluster");
   const me = (await readConfig().catch(() => null))?.label || os.hostname();
   await writeConfig({ ...c, lastTryAt: Date.now(), lastTryBy: me }); // claim the night, so a second machine waits
-  await runBackup().catch((e: Error) => console.error(`[vault-backup] ${e.message}`));
+  await runBackup(due).catch((e: Error) => console.error(`[vault-backup] ${e.message}`));
 }
