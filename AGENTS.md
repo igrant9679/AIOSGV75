@@ -57,7 +57,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `nousModels.ts` (cheapest Nous model for a Hermes run),
   `updateWaits.ts` + `versionRules.ts` (an update for a machine that is off waits for it; rule 88),
   `daemons.ts` + `daemonRules.ts` (Ollama and the Hermes dashboard started in a console with no window; rule 89),
-  `windowWatch.ts` + `windowWatchRules.ts` (Fleet -> Windows popping up?: scripts/window-watch.ps1 run on a machine; rule 89),
+  `windowWatch.ts` + `windowWatchRules.ts` (Fleet -> Windows popping up?: scripts/window-watch.ps1 run on a machine; rule 89;
+  which boxes are on its screen now, rule 252),
   `versionWatchRules.ts` (what an open page says while its machine updates, and when it reloads; rule 90),
   `scheduleHome.ts` + `scheduleRules.ts` (schedules run on the master: every other machine shows and changes the master's list; rule 91),
   `ollamaAdmin.ts` (Fleet -> Setup -> Local AI: add a model from Ollama's library, update Ollama through winget; rule 93),
@@ -4324,6 +4325,27 @@ pm: it works in Claude Code's
     - Compared old with new on 3,915 real endings before it went in: 10 changed, each read and right. Do that again before
       touching these rules.
     Tests: scripts/test-needs-you.mjs, scripts/test-inbox.mjs, scripts/test-net-alerts.mjs. Not verified here: a real phone.
+
+252. **A box on a screen can be named, whoever's it is.** (2026-12-28: the owner sent a picture of an empty box that kept coming
+    up on Legion7. The recorder of rule 89 said "6 ordinary app windows did, which is normal": it described only terminals and
+    message boxes, and left out whatever was on screen before it began or was the same window hidden and shown again.)
+    - A BOX (`Box()` in scripts/window-watch.ps1): a visible window with no title bar that is topmost, a tool window or has no
+      title; not see-through to clicks, not filling the screen, not parked off it. Windows calls a window "visible" that nobody
+      can see: `Unseen` leaves out cloaked ones and layered ones with alpha 0 (NVIDIA's overlay).
+    - NOW: `-Look` (1-2 s) → `lookNow` (lib/windowWatch.ts) → GET /api/window-watch?look=1[&host=|&all=1], GET /peer/window-look.
+      It is a GET, so the Hub, Talos and the Claude connector answer "what is this box on X?" without a confirm card; the
+      owner's alone, like the recordings. One script at a time, nothing kept. An older machine answers 404 and says so.
+    - RECORDED: `popups`, one line per program and kind of window: how often it showed, the longest it stayed, there from the
+      start / still there. Gone for under 0.7 s is the same appearance. Some programs put a new number in every window's class.
+    - `own` = it belongs to the app in front (its menus and panels). It never makes a recording "found", but it is always
+      listed, last: an app's empty panel may be exactly what the owner asks about.
+    - Names, sizes and places only, never what is in a window: no screenshots, no window text (a test keeps those calls out).
+      So the app can't see that a box is EMPTY; it says "with no title".
+    - `KNOWN` explains a window only when it was really seen: on Raider18 Norton's notification window (NortonUI.exe,
+      class GeniumToaster) stood in the lower right corner with nothing in it. DON'T name another machine's box from this one:
+      the first answer to the owner said "Norton" for Legion7 too, and its picture (upper left, see-through) said otherwise.
+    Tests: scripts/test-window-watch.mjs, scripts/test-hub.mjs. Tried on Raider18 with the real Norton box and a stand-in box
+    shown twice. Not verified here: another machine.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

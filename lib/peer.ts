@@ -439,6 +439,11 @@ async function routes(): Promise<Record<string, Handler>> {
       await gate();
       return (await import("./windowWatch")).watchView();
     },
+    // rule 252: which boxes are on this machine's screen now, and whose they are. A read: names, sizes and places, nothing kept.
+    "GET /peer/window-look": async () => {
+      await gate();
+      return (await import("./windowWatch")).lookNow();
+    },
     "POST /peer/window-watch": async (_q, body, from) => {
       await gate();
       const { cleanSeconds } = await import("./windowWatchRules");

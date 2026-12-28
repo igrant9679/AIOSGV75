@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 28 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "28 December 2026",
-  version: "5.61",
+  version: "5.63",
 };
 
 const SUMMARY = [
@@ -47,6 +47,17 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "What is this box on my screen? (28 Dec)",
+    intro: "You sent a picture of an empty box that keeps coming up on Legion7. Daedalus's window recorder couldn't say whose it was: it described only terminal windows and message boxes. Now it can name any box, on any machine (rule 252). Built on 28 December; not released yet.",
+    items: [
+      { name: "What is on screen now", date: "28 Dec", what: "A button in **Fleet → Windows popping up?**. Pick the machine, or all of them, and a few seconds later you read which program each box belongs to, its size and where it stands. You can also ask the Hub: \"what is this box on Legion7?\"" },
+      { name: "Boxes that come and go", date: "28 Dec", what: "**Record** now lists every box too: how often it came up, how long it stayed, and whether it was there before the recording began. Before, a box that hid and came back wasn't counted." },
+      { name: "It looks at names, not at your screen", date: "28 Dec", what: "It reads a window's program, title, size and place, never what is in it, and takes no pictures. Only you can ask." },
+      { name: "What it found so far", date: "28 Dec", what: "On Raider18 an empty box stood in the lower right corner: Norton's own notification window with nothing drawn in it. The one on Legion7 looks different and stands at the upper left, so it still has to be named, on Legion7 itself." },
+      { name: "What I tried it with", date: "28 Dec", what: "The real Norton box on Raider18, and a stand-in box that showed twice while it recorded. Not tried: another machine, because the others get it with the release." },
+    ],
+  },
   {
     title: "Yes, and keep going (28 Dec)",
     intro: "Four of your sessions had asked you 95 times \"Shall I …?\", and you practically never said no. Together they waited about 210 hours for those answers, most of it overnight. Now one tick lets a session take its next steps by itself (rule 250). Released on 28 December at your word (3a63c0e); every machine that is on installs it by itself.",
@@ -1185,6 +1196,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Name the empty box on Legion7: release the new version", status: "to do", why: "Built on 28 Dec (rule 252). Legion7 can only be asked once it runs this version.", how: "Say **push the release now**. When Legion7 has it and the box shows: Fleet → Windows popping up? → Legion7 → **What is on screen now**." },
   { item: "\"Yes, and keep going\" and clearer alerts: release them", status: "done", why: "Built on 28 Dec (rules 250 and 251) and released the same day at your word (3a63c0e).", how: "Nothing more. The tick is under a session's next question, in the Inbox." },
   { item: "Drafts read and answered in the Inbox: release it", status: "done", why: "Built on 28 Dec (rule 247) and released the same day at your word (626352d).", how: "Nothing more. The updates that wait for you are in the Inbox: press **Read and answer**." },
   { item: "Email rules suggested from how you sort: look at them", status: "to do", why: "Released on 27 Dec (rule 245, 752884b, repaired in 3367b8e). One suggestion is sure to be there: your rule for your own LSI address also files your notes to yourself.", how: "Email → **Rules**, and press Use it, Edit first or Not this one. The 35 senders for Trash and two of your folders are three lists: press **Choose which**, untick the ones you want to keep, and take the rest with one press (rule 246, cf52d3f)." },
@@ -1288,6 +1300,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "28 Dec 2026", change: "5.63: one press names the program behind any box on any machine's screen, and a recording lists the boxes that come and go (rule 252). Not released yet." },
   { date: "28 Dec 2026", change: "5.62: \"Yes, and keep going\": one tick lets a session take its next steps by itself, on its PC or live too, and it still stops for what only you can decide (rule 250). A repeated question rings once an hour at most, and a managed network's alert says what kind of thing waits (rule 251). Released 3a63c0e." },
   { date: "28 Dec 2026", change: "5.61: a change you didn't answer in time stays in the Inbox with Do it now, a failed request has Try again, and a card shows the whole message it will send (rule 249). Released 3206f5e." },
   { date: "28 Dec 2026", change: "5.60: a reply continues a session in the folder it works in now, not the one it began in (rule 248). A reply to a session that had moved failed with \"The folder doesn't exist\". Released 626352d." },

@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 // Tests lib/windowWatchRules.ts: the window recorder's report, cleaned and put into plain words (rule 89).
 // Run: node --experimental-strip-types scripts/test-window-watch.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { cleanReport, cleanSeconds, verdict, watchPhase, WATCH_DEFAULT } = await import(pathToFileURL(path.join(here, "..", "lib", "windowWatchRules.ts")).href);
+const { boxLine, cleanLook, cleanReport, cleanSeconds, knownBox, lookSay, placeWords, verdict, watchPhase, WATCH_DEFAULT } = await import(pathToFileURL(path.join(here, "..", "lib", "windowWatchRules.ts")).href);
 
 // how long: a whole number of seconds, half a minute to fifteen minutes
 assert.equal(cleanSeconds(180), 180);
@@ -110,6 +110,66 @@ assert.deepEqual(odd.others, [{ name: "ok.exe", count: 3 }]);
 assert.deepEqual(odd.blamed, [{ chain: "a.exe", count: 100000 }]);
 assert.deepEqual(odd.waiting, []);
 console.log("ok - a report is checked field by field");
+
+// rule 252: a box on screen is named, whoever's it is
+const toaster = { at: "14:48:58", owner: "NortonUI.exe", about: "Norton 360, Gen Digital Inc.", class: "GeniumToaster", title: null, size: "448x310", place: "lower right", chain: "NortonUI.exe", times: 1, longest: 25, here: true, still: true, own: false };
+const base = { seconds: 240, windows: 6, programs: 197, terminals: 0, boxes: 0, noted: [], others: [{ name: "msedge.exe", count: 6 }], blamed: [], waiting: [] };
+assert.deepEqual(cleanReport(base).popups, [], "a machine on an older version says nothing about boxes, and its report still reads");
+assert.equal(verdict(cleanReport(base)).boxes, undefined);
+const there = verdict(cleanReport({ ...base, popups: [toaster] }));
+assert.equal(there.level, "found");
+assert.equal(there.headline, "Nothing new came up in 4 minutes, but 1 box was on screen already.");
+assert.equal(there.boxes[0].text, "NortonUI.exe (Norton 360, Gen Digital Inc.): a box with no title, 448x310, lower right corner: there the whole time.");
+assert.match(there.boxes[0].note, /^Norton's own notification window/);
+const again = verdict(cleanReport({ ...base, popups: [{ ...toaster, here: false, still: false, times: 3, longest: 12, at: "14:43:50" }, { ...toaster, owner: "other.exe", about: "", class: "X", title: "Tips", here: true, still: false, place: "upper middle other" }] }));
+assert.equal(again.headline, "A box came up 3 times in 4 minutes, and 1 was there already.");
+assert.equal(again.boxes[0].text, "NortonUI.exe (Norton 360, Gen Digital Inc.): a box with no title, 448x310, lower right corner: 3 times, first at 14:43:50, up to 12 seconds.");
+assert.equal(again.boxes[1].text, 'other.exe: a box titled "Tips", 448x310, top of the screen, on another screen: there when the recording began, for 25 seconds.');
+assert.equal(again.boxes[1].note, "", "nothing is said about a program nobody has looked into");
+assert.equal(verdict(cleanReport({ ...base, popups: [{ ...toaster, here: false, times: 1 }] })).headline, "A box came up once in 4 minutes.");
+// the app in front opens menus all the time: normal, but still named, last, because an empty one may be what was asked about
+const menu = { ...toaster, owner: "msedge.exe", about: "Microsoft Edge, Microsoft Corporation", class: "Chrome_WidgetWin_1", here: false, still: false, times: 4, longest: 1, own: true, place: "upper left" };
+const mine = verdict(cleanReport({ ...base, popups: [menu] }));
+assert.equal(mine.level, "quiet");
+assert.equal(mine.headline, "No terminal window or message box opened in 4 minutes (6 ordinary app windows did, and the app in front showed 4 boxes of its own, which is normal).");
+assert.match(mine.boxes[0].text, /^msedge\.exe .*upper left corner: 4 times, first at 14:48:58, up to 1 second\. It belongs to the app that was in front/);
+assert.equal(verdict(cleanReport({ ...base, popups: [menu, toaster] })).boxes[0].text.startsWith("NortonUI.exe"), true, "the app in front comes last");
+const named = verdict(cleanReport({ ...base, popups: [{ ...toaster, owner: "notes.exe", title: "Notes", times: 9 }, toaster] }));
+assert.equal(named.boxes[0].text.startsWith("NortonUI.exe"), true, "a box with no title comes before one that says what it is");
+// Start and search open because someone pressed something
+assert.equal(verdict(cleanReport({ ...base, others: [], popups: [{ ...toaster, owner: "StartMenuExperienceHost.exe", here: false }] })).headline, "No terminal window or message box opened in 4 minutes.");
+assert.match(verdict(cleanReport({ ...raw, popups: [{ ...toaster, here: false, times: 2 }] })).headline, /^2 terminal windows, a box came up 2 times in 3 minutes\.$/);
+console.log("ok - boxes in a recording");
+
+const look = cleanLook({ look: true, at: "14:48:44", boxes: [{ ...menu, kind: "popup" }, { ...toaster, kind: "popup" }, { ...toaster, kind: "box", owner: "cmd.exe", about: "", class: "#32770", title: "ollama", place: "" }], windows: [{ name: "claude.exe", count: 1 }] });
+const say = lookSay(look);
+assert.equal(say.headline, "3 boxes on screen at 14:48:44, besides 1 ordinary window.");
+assert.equal(say.lines[0].text, "NortonUI.exe (Norton 360, Gen Digital Inc.): a box with no title, 448x310, lower right corner.");
+assert.equal(say.windows, "Ordinary windows: 1 × claude.exe");
+assert.equal(say.lines[1].text, 'cmd.exe: a message box titled "ollama", 448x310.');
+assert.match(say.lines[2].text, /It belongs to the app in front, so it may just be its menu or panel\.$/);
+assert.equal(lookSay(cleanLook({ at: "10:00:00", boxes: [], windows: [] })).headline, "No box is on screen at 10:00:00. If it comes and goes, record instead.");
+assert.equal(lookSay(cleanLook({ boxes: [], windows: [{ name: "a.exe", count: 2 }] })).headline, "No box is on screen, only 2 ordinary windows. If it comes and goes, record instead.");
+assert.equal(lookSay(cleanLook({ boxes: [], windows: [] })).windows, "");
+assert.equal(cleanLook(null), null);
+assert.equal(cleanLook({ windows: 3, seconds: 5 }), null, "a recording is not a look");
+const strange = cleanLook({ at: "<b>", boxes: [{ owner: "a.exe", kind: "x", title: "t\u0007" + "y".repeat(300), size: "9x9;", place: "nowhere", about: 4, own: "yes", times: -2 }, { title: "no program" }, 7], windows: "no" });
+assert.equal(strange, null, "the list of ordinary windows is missing: not an answer");
+const odd2 = cleanLook({ at: "<b>", boxes: [{ owner: "a.exe", kind: "x", title: "t\u0007" + "y".repeat(300), size: "9x9;", place: "nowhere", about: 4, own: "yes", times: -2 }, { title: "no program" }, 7], windows: [] });
+assert.equal(odd2.boxes.length, 1);
+assert.deepEqual([odd2.at, odd2.boxes[0].kind, odd2.boxes[0].title.length, odd2.boxes[0].size, odd2.boxes[0].place, odd2.boxes[0].about, odd2.boxes[0].own, odd2.boxes[0].times], ["", "popup", 80, "", "", "", false, 1]);
+assert.equal(placeWords({ place: "middle middle", other: false }), "middle of the screen");
+assert.equal(placeWords({ place: "", other: true }), "");
+assert.equal(knownBox({ owner: "NortonUI.exe", cls: "SomethingElse" }), "", "only the window that was seen is explained");
+assert.equal(boxLine({ ...odd2.boxes[0], title: "" }), "a.exe: a box with no title");
+console.log("ok - what is on screen now");
+
+// the script: what it calls a box, and that it never reads what is in a window
+const { readFileSync } = await import("node:fs");
+const ps = readFileSync(path.join(here, "window-watch.ps1"), "utf8");
+for (const banned of [/PrintWindow/i, /CopyFromScreen/i, /BitBlt/i, /WM_GETTEXT/i, /UIAutomation/i]) assert.doesNotMatch(ps, banned, `the recorder must not read a window's contents: ${banned}`);
+assert.match(ps, /\[switch\]\$Look/);
+console.log("ok - the script looks at names, sizes and places only");
 
 // is a recording still running?
 const T = 1_000_000_000;
