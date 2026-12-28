@@ -1,5 +1,5 @@
 import tls from "tls";
-import { copyUids, decodeWords, mailText } from "./mailRules";
+import { copyUidMap, copyUids, decodeWords, fromImapName, mailText, toImapName, trashAmong } from "./mailRules";
 
 /**
  * Rule 141: a small IMAP client (RFC 3501 + MOVE, UIDPLUS) for the owner's Gmail and Apple accounts, which accept an
@@ -39,6 +39,8 @@ type Resp = { lines: string[]; literals: Buffer[] };
 /** The headers that say who a message was sent to; the last four are how an alias or a forwarded address shows. */
 export const RCPT_HEADERS = ["to", "cc", "delivered-to", "x-original-to", "x-forwarded-to", "envelope-to"];
 
+/** a folder as the server wants it: in IMAP's own alphabet, quoted */
+const box = (folder: string) => q(toImapName(folder));
 const q = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 export const imapDate = (ts: number) => {
@@ -53,6 +55,9 @@ export class Imap {
   private waiting: { tag: string; resolve: (r: Resp) => void; reject: (e: Error) => void; lines: string[]; literals: Buffer[]; cont?: () => void } | null = null;
   private greeting: ((ok: boolean) => void) | null = null;
   caps: string[] = [];
+  /** folders made or found on this connection already */
+  made = new Set<string>();
+  private trashName: string | null = null;
 
   constructor(private cfg: ImapConfig) {}
 
@@ -177,13 +182,36 @@ export class Imap {
       const lit = /^\{#(\d+)\}$/.exec(name);
       if (lit) name = r.literals[Number(lit[1])]?.toString("utf8") ?? name;
       else if (name.startsWith('"')) name = name.slice(1, -1).replace(/\\(.)/g, "$1");
-      out.push({ name, flags: m[1].split(" ").filter(Boolean) });
+      out.push({ name: fromImapName(name), flags: m[1].split(" ").filter(Boolean) });
     }
     return out;
   }
 
   async select(folder: string): Promise<void> {
-    await this.cmd(`SELECT ${q(folder)}`);
+    await this.cmd(`SELECT ${box(folder)}`);
+  }
+
+  /** The mailbox's own Trash by the server's own mark (Gmail calls it Bin in some countries), else its usual name. */
+  async trashFolder(usual: string): Promise<string> {
+    return (this.trashName ??= trashAmong(await this.folders(), usual));
+  }
+
+  /**
+   * Which of these messages are still in the selected folder, with their Message-IDs. A UID alone proves little hours
+   * later: moving one that is gone answers OK, and a server that renumbers its messages gives it to another one.
+   */
+  async messageIds(uids: number[]): Promise<Map<number, string>> {
+    const out = new Map<number, string>();
+    for (let i = 0; i < uids.length; i += 400) {
+      const r = await this.cmd(`UID FETCH ${uids.slice(i, i + 400).join(",")} (UID BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])`, 120_000);
+      for (const line of r.lines) {
+        if (!/^\* \d+ FETCH/i.test(line)) continue;
+        const uid = Number(/UID (\d+)/i.exec(line)?.[1]);
+        const lit = /\{#(\d+)\}/.exec(line);
+        if (Number.isFinite(uid)) out.set(uid, parseHeaders(lit ? r.literals[Number(lit[1])]?.toString("utf8") ?? "" : "")["message-id"] ?? "");
+      }
+    }
+    return out;
   }
 
   async searchSince(ts: number): Promise<number[]> {
@@ -285,19 +313,28 @@ export class Imap {
   }
 
   async create(folder: string): Promise<void> {
-    await this.cmd(`CREATE ${q(folder)}`).catch((e: Error) => {
+    if (this.made.has(folder)) return;
+    await this.cmd(`CREATE ${box(folder)}`).catch((e: Error) => {
       if (!/ALREADYEXISTS|already exists/i.test(e.message)) throw e;
     });
+    this.made.add(folder);
   }
 
   /** Move to another folder: MOVE where the server has it, else copy + delete flag + expunge of those messages only. */
   async move(uids: number[], to: string): Promise<number[]> {
-    if (!uids.length) return [];
-    if (this.caps.includes("MOVE")) return copyUids((await this.cmd(`UID MOVE ${uids.join(",")} ${q(to)}`)).lines);
-    const moved = copyUids((await this.cmd(`UID COPY ${uids.join(",")} ${q(to)}`)).lines);
-    await this.cmd(`UID STORE ${uids.join(",")} +FLAGS.SILENT (\\Deleted)`);
-    if (this.caps.includes("UIDPLUS")) await this.cmd(`UID EXPUNGE ${uids.join(",")}`);
-    return moved;
+    return uids.length ? copyUids(await this.moveLines(uids, to)) : [];
+  }
+  /** The same for several, saying where each one went (nothing for a server that doesn't tell). */
+  async moveEach(uids: number[], to: string): Promise<Map<number, number>> {
+    return uids.length ? copyUidMap(await this.moveLines(uids, to)) : new Map();
+  }
+  private async moveLines(uids: number[], to: string): Promise<string[]> {
+    const set = uids.join(",");
+    if (this.caps.includes("MOVE")) return (await this.cmd(`UID MOVE ${set} ${box(to)}`, 120_000)).lines;
+    const lines = (await this.cmd(`UID COPY ${set} ${box(to)}`, 120_000)).lines;
+    await this.cmd(`UID STORE ${set} +FLAGS.SILENT (\\Deleted)`);
+    if (this.caps.includes("UIDPLUS")) await this.cmd(`UID EXPUNGE ${set}`);
+    return lines;
   }
 
   /** Marks messages in the selected folder as read. */
@@ -322,7 +359,7 @@ export class Imap {
 
   /** Add a whole message to a folder (a draft: flagged \\Draft and \\Seen). */
   async append(folder: string, raw: string, flags = "(\\Draft \\Seen)"): Promise<void> {
-    await this.cmd(`APPEND ${q(folder)} ${flags}`, 60_000, Buffer.from(raw.replace(/\r?\n/g, "\r\n"), "utf8"));
+    await this.cmd(`APPEND ${box(folder)} ${flags}`, 60_000, Buffer.from(raw.replace(/\r?\n/g, "\r\n"), "utf8"));
   }
 
   async close(): Promise<void> {

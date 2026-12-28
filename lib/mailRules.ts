@@ -215,7 +215,9 @@ export interface MailVerdict {
   junk?: boolean;
   /** worth telling the owner about now (deadlines, money owed, contracts, account trouble, a person who needs them) */
   important?: boolean;
-  /** why it matters, one short line (only with important) */
+  /** an automated message that says something of the owner's own failed, stopped or is down (rule 244) */
+  failed?: boolean;
+  /** why it matters, one short line (only with important or failed) */
   why?: string;
 }
 
@@ -254,13 +256,14 @@ export function classifyPrompt(items: MailInput[], folders: Record<MailKind, str
     "- junk: obvious spam, scams or phishing only. A newsletter or promotion the owner signed up for is NOT junk.",
     "- unsubscribe: true only for a newsletter or promotion that has an unsubscribe header and looks like bulk marketing.",
     "- important: true only when the owner would want to know NOW, not at the end of the day: a deadline within days, money owed or a payment that failed, a contract, legal or tax matter, an account problem (suspended, locked, a charge they don't recognise), or a client or person they deal with who needs them urgently. Give why: one short line saying what to do. Never for marketing, newsletters, cold pitches, routine receipts or ordinary notices. Most messages are not important.",
+    "- failed: true when an automated message says that something of the owner's OWN didn't work, stopped or is down: a nightly job, a backup or sync, a build or deployment, a website or server, an export, a scheduled report, a payment run. Give why: what failed, one short line. Never for marketing, news, a sign-in code, a delivery that is late, or a message that something works again.",
     "",
     "The owner's folders by kind (empty = stays in the inbox):",
     ...KINDS.map((k) => `- ${k}: ${folders[k] || "(inbox)"}`),
     "",
     fence,
     "",
-    'Answer with JSON only: {"mail": [{"ref": "…", "kind": "…", "sure": 0.0-1.0, "summary": "one short line", "paid": {…}?, "due": {…}?, "asked": {…}?, "cold": true?, "unsubscribe": true?, "junk": true?, "important": true?, "why": "…"?}]}',
+    'Answer with JSON only: {"mail": [{"ref": "…", "kind": "…", "sure": 0.0-1.0, "summary": "one short line", "paid": {…}?, "due": {…}?, "asked": {…}?, "cold": true?, "unsubscribe": true?, "junk": true?, "important": true?, "failed": true?, "why": "…"?}]}',
   ].join("\n");
 }
 
@@ -286,6 +289,7 @@ export function parseVerdicts(j: unknown, refs: string[], folders: Record<MailKi
     const p = obj(o.paid);
     const d = obj(o.due);
     const a = obj(o.asked);
+    const fails = o.failed === true && !cold && !NEVER_IMPORTANT.has(kind) && kind !== "security";
     out.push({
       ref,
       kind,
@@ -298,7 +302,9 @@ export function parseVerdicts(j: unknown, refs: string[], folders: Record<MailKi
       ...(cold ? { cold: true } : {}),
       unsubscribe: o.unsubscribe === true && (kind === "newsletter" || kind === "promo"),
       junk: kind === "junk" || o.junk === true,
-      ...(important(o, kind, cold) ? { important: true, why: str(o.why, 160) ?? str(o.summary, 160) ?? "" } : {}),
+      ...(important(o, kind, cold) ? { important: true } : {}),
+      ...(fails ? { failed: true } : {}),
+      ...(fails || important(o, kind, cold) ? { why: str(o.why, 160) ?? str(o.summary, 160) ?? "" } : {}),
     });
   }
   return out;
@@ -334,14 +340,110 @@ export function isVip(from: string, vips: string[]): boolean {
 /**
  * Whether a message raises an alert. A VIP always does (unless it is junk); otherwise the classifier must call it
  * important AND the sender must be someone the owner writes to, or it must be a security notice (account trouble comes
- * from automated senders). A stranger's "urgent" is how scams are worded, so it never alerts on its own.
+ * from automated senders). A stranger's "urgent" is how scams are worded, so it never alerts on its own. `tellFailed`:
+ * the owner asked to be told when this sender reports a failure (rule 244).
  */
-export function alertFor(v: MailVerdict, o: { vip: boolean; known: boolean; protectedSender: boolean }): { alert: boolean; why: string } {
+export function alertFor(v: MailVerdict, o: { vip: boolean; known: boolean; protectedSender: boolean; tellFailed?: boolean }): { alert: boolean; why: string } {
   if (v.kind === "junk" || v.junk) return { alert: false, why: "" };
   if (o.vip) return { alert: true, why: v.why || v.summary || "From someone on your important list" };
+  if (v.failed && o.tellFailed) return { alert: true, why: v.why || v.summary };
   if (!v.important) return { alert: false, why: "" };
   if (o.known || o.protectedSender || v.kind === "security") return { alert: true, why: v.why || v.summary };
   return { alert: false, why: "" };
+}
+
+// ─── mail that may need a look (rule 244) ───
+
+/**
+ * Mail nobody rings about, but that must not be tidied away either. failed: an automated notice that something of the
+ * owner's own broke. unknown: it calls itself important, from someone the owner never wrote to (which is also how a
+ * scam reads, so it never alerts). unsorted: the classifier gave no answer for it.
+ */
+export type LookKind = "failed" | "unknown" | "unsorted";
+/** After this a notice is old news: sorting the last 30 days files it by its kind and lists nothing. */
+export const LOOK_FRESH = 3 * 86_400_000;
+
+/** Whether a message stays in the inbox to be looked at, once no alert and no rule of the owner's took it. */
+export function lookFor(v: MailVerdict, o: { alert: boolean; at: number; now?: number }): { kind: LookKind; why: string; list: boolean } | null {
+  if (o.alert || v.junk || v.kind === "junk") return null;
+  const list = (o.now ?? Date.now()) - o.at < LOOK_FRESH;
+  if (v.failed) return list ? { kind: "failed", why: v.why || v.summary, list } : null;
+  // whoever calls it important, the owner decides: it stays, and an old one just isn't listed
+  if (v.important) return { kind: "unknown", why: v.why || v.summary, list };
+  return null;
+}
+
+/**
+ * Asks for a verdict on every message, and again for the ones the answer left out or garbled: twenty at a time, then
+ * five, then one by one. `left` are the ones without a verdict after that; `silent` means no answer could be read at
+ * all, so it is the classifier and not the messages. Three unreadable answers in a row are enough to stop.
+ */
+export async function sortAll<T extends { ref: string }>(items: T[], ask: (part: T[]) => Promise<MailVerdict[]>): Promise<{ verdicts: MailVerdict[]; left: T[]; silent: boolean }> {
+  const got = new Map<string, MailVerdict>();
+  let left = items;
+  let empty = 0;
+  for (const size of [20, 5, 1]) {
+    for (let i = 0; i < left.length; i += size) {
+      const v = await ask(left.slice(i, i + size));
+      for (const x of v) got.set(x.ref, x);
+      if (!got.size && ++empty >= 3) return { verdicts: [], left: items, silent: true };
+    }
+    left = left.filter((x) => !got.has(x.ref));
+    if (!left.length) break;
+  }
+  return { verdicts: items.flatMap((x) => got.get(x.ref) ?? []), left, silent: !got.size && items.length > 0 };
+}
+
+// ─── a mailbox that isn't being read (rule 244) ───
+
+/** The owner has to sign in again: waiting doesn't help. */
+export const signInTrouble = (error: string) => /refused the sign-in|expired or was withdrawn|isn't signed in|administrator's consent|\bAADSTS\d+|Microsoft Graph 401/i.test(error);
+/** A server that doesn't answer for a while is ordinary; this long isn't. */
+export const TROUBLE_AFTER = 2 * 3600_000;
+/** The mail was read but Claude couldn't sort it: usually a plan limit, which ends by itself within hours. */
+export const SORTING_TROUBLE_AFTER = 8 * 3600_000;
+const SORTING = /^Claude('s answer| couldn't sort)/i;
+
+export interface MailTrouble {
+  id: string;
+  label: string;
+  since: number;
+  error: string;
+  signIn: boolean;
+}
+/** The mailboxes worth telling the owner about: a sign-in that ended at once, no answer after two hours, no sorting after eight. */
+export function mailTroubles(accounts: { id: string; label: string; enabled: boolean; lastError?: string; errorSince?: number }[], now = Date.now()): MailTrouble[] {
+  return accounts
+    .filter((a) => a.enabled && a.lastError && a.errorSince)
+    .map((a) => {
+      const sorting = SORTING.test(a.lastError!); // Claude's trouble, whatever it says: the mailbox itself answers
+      return { t: { id: a.id, label: a.label, since: a.errorSince!, error: a.lastError!, signIn: !sorting && signInTrouble(a.lastError!) }, after: sorting ? SORTING_TROUBLE_AFTER : TROUBLE_AFTER };
+    })
+    .filter(({ t, after }) => t.signIn || now - t.since >= after)
+    .map(({ t }) => t);
+}
+
+// ─── questions of one kind together (rule 244) ───
+
+export interface PendingGroup<T> {
+  key: string;
+  account: string;
+  kind: ActionKind;
+  folder?: string;
+  items: T[];
+}
+/** Waiting emails that ask the same thing (the same mailbox, step and folder), three or more, as one question. */
+export function groupPending<T extends { account: string; action: { kind: string; folder?: string } }>(list: T[], min = 3): { groups: PendingGroup<T>[]; single: T[] } {
+  const by = new Map<string, PendingGroup<T>>();
+  for (const p of list) {
+    const key = `${p.account}|${p.action.kind}|${p.action.kind === "file" ? p.action.folder ?? "" : ""}`;
+    const g = by.get(key) ?? { key, account: p.account, kind: p.action.kind as ActionKind, ...(p.action.kind === "file" ? { folder: p.action.folder } : {}), items: [] };
+    g.items.push(p);
+    by.set(key, g);
+  }
+  const groups = [...by.values()].filter((g) => g.items.length >= min).sort((a, b) => b.items.length - a.items.length);
+  const inGroup = new Set(groups.flatMap((g) => g.items));
+  return { groups, single: list.filter((p) => !inGroup.has(p)) };
 }
 
 // ─── marketing clear-out ───
@@ -488,6 +590,43 @@ export function imapPlaces(provider: string, folder: string): string[] {
 /** What a server's folder is called on screen: IMAP spells its inbox INBOX. */
 export const shownFolder = (name: string) => name.replace(/^INBOX\//i, "Inbox/");
 
+// ─── folder names on an IMAP server (rule 244) ───
+
+/**
+ * IMAP writes folder names in its own alphabet (RFC 3501, modified UTF-7): plain ASCII as it is, "&" as "&-", and
+ * everything else as base64 between "&" and "-". Sent as it is, "Receipts & Paid" is refused by some servers and
+ * garbled by others.
+ */
+export function toImapName(name: string): string {
+  return name.replace(/&|[^\x20-\x7e]+/g, (s) => {
+    if (s === "&") return "&-";
+    const b = Buffer.alloc(s.length * 2);
+    for (let i = 0; i < s.length; i++) b.writeUInt16BE(s.charCodeAt(i), i * 2);
+    return `&${b.toString("base64").replace(/=+$/, "").replace(/\//g, ",")}-`;
+  });
+}
+/** Back to ordinary letters. A stretch that isn't that alphabet (a server that sends names as they are) stays as it is. */
+export function fromImapName(name: string): string {
+  return name.replace(/&([A-Za-z0-9+,]*)-/g, (all, b64: string) => {
+    if (!b64) return "&";
+    const b = Buffer.from(b64.replace(/,/g, "/"), "base64");
+    if (b.length < 2 || b.length % 2) return all;
+    let out = "";
+    for (let i = 0; i < b.length; i += 2) out += String.fromCharCode(b.readUInt16BE(i));
+    return toImapName(out) === all ? out : all;
+  });
+}
+
+/** The mailbox's own Trash: the folder the server marks as it, whatever it is called there ("[Gmail]/Bin", "Papierkorb"). */
+export function trashAmong(list: { name: string; flags: string[] }[], usual: string): string {
+  return (
+    list.find((f) => f.flags.some((x) => /^\\Trash$/i.test(x)))?.name ??
+    list.find((f) => f.name.toLowerCase() === usual.toLowerCase())?.name ??
+    list.find((f) => /^(\[g(oogle )?mail\]\/)?(trash|bin|deleted (messages|items))$/i.test(f.name))?.name ??
+    usual
+  );
+}
+
 /**
  * Rule 151: Put back. The UIDs a MOVE / COPY gave the messages in the folder they went to, from the server's
  * COPYUID answer (UIDPLUS: "OK [COPYUID <validity> <from set> <to set>]", untagged for MOVE, tagged for COPY).
@@ -507,6 +646,29 @@ export function copyUids(lines: string[]): number[] {
     return out;
   }
   return [];
+}
+
+const uidSet = (s: string): number[] => {
+  const out: number[] = [];
+  for (const part of s.split(",")) {
+    const [a, b] = part.split(":").map(Number);
+    if (!Number.isFinite(a)) continue;
+    // "9:7" is the same set as "7:9", in that order: the server lists both sets in step
+    const hi = Number.isFinite(b) ? b : a;
+    for (let n = Math.min(a, hi); n <= Math.max(a, hi) && out.length < 1000; n++) out.push(n);
+  }
+  return out;
+};
+/** Several messages moved at once: where each one went (its UID in the inbox → its UID in the folder), as far as told. */
+export function copyUidMap(lines: string[]): Map<number, number> {
+  for (const l of lines) {
+    const m = /\[COPYUID \d+ ([\d:,]+) ([\d:,]+)\]/i.exec(l);
+    if (!m) continue;
+    const from = uidSet(m[1]);
+    const to = uidSet(m[2]);
+    return from.length === to.length ? new Map(from.map((x, i) => [x, to[i]])) : new Map();
+  }
+  return new Map();
 }
 
 /** How long after a move Put back is offered (the mailbox's own Trash empties itself after about 30 days). */

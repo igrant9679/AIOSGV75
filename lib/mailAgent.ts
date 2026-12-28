@@ -4,7 +4,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { Imap, IMAP_SERVERS, RCPT_HEADERS } from "./mailImap";
-import { GRAPH_SCOPES, answerEvent, createDraft, messageText, folderId, inboxHeaders, inboxSince, inviteEvent, messagesFrom, sendGraphMime, sentRecipients, folderNames, markRead, me as graphMe, moveTo, pollDeviceSignIn, refreshTokens, sendGraphMail, startDeviceSignIn, trash as graphTrash, type GraphMessage } from "./mailGraph";
+import { GRAPH_SCOPES, answerEvent, createDraft, messageText, folderId, forgetFolders, inInbox, inboxHeaders, inboxIds, inboxSince, inviteEvent, messagesFrom, sendGraphMime, sentRecipients, folderNames, markRead, me as graphMe, moveTo, pollDeviceSignIn, refreshTokens, sendGraphMail, startDeviceSignIn } from "./mailGraph";
 import { findCalendar, localParts, parseIcs, replyIcs, whenText, type Invite } from "./inviteRules";
 import { buildMime } from "./mimeRules";
 import { smtpSend } from "./mailSmtp";
@@ -14,6 +14,7 @@ import {
   addressOf,
   alertFor,
   bulkSenders,
+  LOOK_FRESH,
   classifyPrompt,
   cleanVips,
   isVip,
@@ -27,8 +28,13 @@ import {
   knownSender,
   parseUnsub,
   recipientsOf,
+  groupPending,
+  lookFor,
+  mailTroubles,
   parseVerdicts,
   planFor,
+  sortAll,
+  type LookKind,
   type MailInput,
   type MailKind,
   type MailPolicy,
@@ -76,8 +82,13 @@ export interface MailAccount {
   enabled: boolean;
   lastRun?: number;
   lastError?: string;
+  /** rule 244: since when it can't be read, and when the owner was told so */
+  errorSince?: number;
+  errorTold?: number;
   /** newest message time already read */
   seenUntil?: number;
+  /** more new mail than one pass takes: the next ones go on from there */
+  behind?: boolean;
   /** rule 151: a new mailbox only proposes (every action waits for the owner's OK) until the owner trusts it */
   trial?: boolean;
   /** Microsoft: 2 = signed in with Calendars.ReadWrite (2026-12-20: invites are answered in its own calendar) */
@@ -97,6 +108,8 @@ export interface MailSettings {
   everyMinutes: number;
   /** senders (addresses or @domains) whose mail is always important */
   vips: string[];
+  /** rule 244: senders (addresses or @domains) whose failure notices are told at once, like important mail */
+  tellFailed: string[];
   /** tell the owner (phone + Telegram) when important mail arrives */
   alerts: boolean;
   /** rule 243: the owner's rules (sender, recipient, subject, words, mailbox), the first that fits counts */
@@ -127,6 +140,8 @@ export interface Activity {
 export interface Pending {
   id: string;
   at: number;
+  /** the mail's own date (older ones don't have it) */
+  date?: number;
   account: string;
   ref: string;
   from: string;
@@ -213,6 +228,21 @@ export interface MailInvite {
   error?: string;
 }
 
+/** Rule 244: mail that may need the owner's eye. It stays in the inbox and is listed; it leaves the list with the mail. */
+export interface Look {
+  id: string;
+  /** the mail's date */
+  at: number;
+  account: string;
+  ref: string;
+  messageId?: string;
+  from: string;
+  subject: string;
+  kind: LookKind;
+  why: string;
+  status: "open" | "done" | "gone";
+}
+
 /** Rule 145: every payment the classifier saw (the spend agent's ledger), kept two years. */
 export interface Payment {
   id: string;
@@ -242,6 +272,9 @@ interface State {
   followups: FollowUp[];
   important?: Important[];
   invites?: MailInvite[];
+  looks?: Look[];
+  /** messages Claude gave no answer about, and how many passes tried */
+  tries?: Record<string, number>;
   /** the last money list sent to LevelUp (a hash of it, so an unchanged list isn't sent again) */
   moneySent?: { hash: string; at: number; error?: string };
   /** refs already classified (account:id) */
@@ -254,7 +287,7 @@ interface State {
   signIn?: { label: string; /** the mailbox being signed in to again */ again?: string; deviceCode: string; userCode: string; url: string; expiresAt: number; interval: number };
 }
 
-const DEFAULTS: MailSettings = { enabled: true, policy: cleanPolicy({}), folders: { ...DEFAULT_FOLDERS }, protectedSenders: [], reportHour: 7, everyMinutes: 15, vips: [], alerts: true, rules: [], money: { levelup: true } };
+const DEFAULTS: MailSettings = { enabled: true, policy: cleanPolicy({}), folders: { ...DEFAULT_FOLDERS }, protectedSenders: [], reportHour: 7, everyMinutes: 15, vips: [], tellFailed: [], alerts: true, rules: [], money: { levelup: true } };
 
 async function readJson<T>(file: string, fallback: T): Promise<T> {
   try {
@@ -285,6 +318,7 @@ export async function readSettings(): Promise<MailSettings> {
     reportHour: typeof s.reportHour === "number" && s.reportHour >= 0 && s.reportHour <= 23 ? Math.round(s.reportHour) : DEFAULTS.reportHour,
     everyMinutes: typeof s.everyMinutes === "number" ? Math.max(5, Math.min(240, Math.round(s.everyMinutes))) : DEFAULTS.everyMinutes,
     vips: cleanVips(s.vips),
+    tellFailed: cleanVips(s.tellFailed),
     alerts: s.alerts !== false,
     rules: cleanRuleList(s.rules),
     money: { levelup: (s.money as { levelup?: boolean } | undefined)?.levelup !== false },
@@ -362,10 +396,10 @@ async function saveState(s: State): Promise<void> {
   return next;
 }
 const writeState = (s: State): Promise<string> =>
-  writeJson(STATE, { ...s, payments: (s.payments ?? []).filter((p) => p.at > Date.now() - 730 * 86_400_000).slice(0, 6000), domains: pruneDomains(s.domains ?? {}), ledgerSeen: (s.ledgerSeen ?? []).slice(-20000), activity: s.activity.slice(0, 3000), pending: s.pending.slice(0, 500), followups: s.followups.slice(0, 1000), important: (s.important ?? []).slice(0, 500), invites: (s.invites ?? []).slice(0, 300), seen: s.seen.slice(-8000), reports: s.reports.slice(0, 30) });
+  writeJson(STATE, { ...s, payments: (s.payments ?? []).filter((p) => p.at > Date.now() - 730 * 86_400_000).slice(0, 6000), domains: pruneDomains(s.domains ?? {}), ledgerSeen: (s.ledgerSeen ?? []).slice(-20000), activity: s.activity.slice(0, 3000), pending: s.pending.slice(0, 500), followups: s.followups.slice(0, 1000), important: (s.important ?? []).slice(0, 500), invites: (s.invites ?? []).slice(0, 300), looks: (s.looks ?? []).filter((x) => x.status === "open" || x.at > Date.now() - 30 * 86_400_000).slice(0, 500), tries: Object.fromEntries(Object.entries(s.tries ?? {}).slice(-1000)), seen: s.seen.slice(-8000), reports: s.reports.slice(0, 30) });
 
 /** Accounts as the page may see them: never a secret or a token. */
-export const publicAccount = (a: MailAccount) => ({ id: a.id, label: a.label, provider: a.provider, address: a.address, enabled: a.enabled, addedAt: a.addedAt, lastRun: a.lastRun, lastError: a.lastError, signedIn: a.provider === "microsoft" ? !!a.refresh : !!a.secret, trial: a.trial === true, ...(a.provider === "microsoft" ? { calendar: a.scopes === 2 } : {}) });
+export const publicAccount = (a: MailAccount) => ({ id: a.id, label: a.label, provider: a.provider, address: a.address, enabled: a.enabled, addedAt: a.addedAt, lastRun: a.lastRun, lastError: a.lastError, errorSince: a.errorSince, behind: a.behind === true, signedIn: a.provider === "microsoft" ? !!a.refresh : !!a.secret, trial: a.trial === true, ...(a.provider === "microsoft" ? { calendar: a.scopes === 2 } : {}) });
 
 export async function mailHome(): Promise<{ host: string; label: string; isThis: boolean }> {
   const k = await (await import("./keyHome")).keyHome().catch(() => null);
@@ -478,27 +512,33 @@ export async function graphToken(a: MailAccount): Promise<string> {
   return t.access;
 }
 
-/** The mailbox's new inbox mail (at most `max`), oldest first; `text` = with the messages themselves. */
-async function readNew(a: MailAccount, since: number, max: number, text = false): Promise<{ msgs: Msg[]; close: () => Promise<void>; imap?: Imap }> {
+/**
+ * A mailbox's inbox mail since a time, in the order it came. Of more than `max`: the newest, or with `oldest` the
+ * oldest, so that nothing in between is passed over; `more` says there are others. `skip` leaves out what was read
+ * before (it doesn't count for `max`); `text` = with the messages themselves.
+ */
+async function readNew(a: MailAccount, o: { since: number; max: number; text?: boolean; oldest?: boolean; skip?: (ref: string) => boolean }): Promise<{ msgs: Msg[]; more: boolean; close: () => Promise<void>; imap?: Imap }> {
+  const { since, max, text = false } = o;
+  const skip = (id: string | number) => !!o.skip?.(`${a.id}:${id}`);
   if (a.provider === "microsoft") {
     const token = await graphToken(a);
-    const list: GraphMessage[] = await inboxSince(token, since, max, text);
+    const { list, more } = await inboxSince(token, since, { max, text, oldest: o.oldest, skip });
     const msgs = list.map((m): Msg => {
       const h = (n: string) => m.internetMessageHeaders?.find((x) => x.name.toLowerCase() === n)?.value;
       // Outlook shows an alias as the mailbox's main address: the headers still have the one the sender wrote to
       const rcpt = [...[...(m.toRecipients ?? []), ...(m.ccRecipients ?? [])].map((r) => `${r.emailAddress?.name ?? ""} <${r.emailAddress?.address ?? ""}>`), ...RCPT_HEADERS.map((n) => decodeWords(h(n) ?? ""))].filter(Boolean).join(", ");
       return { ref: `${a.id}:${m.id}`, id: m.id, rcpt, ...(text ? { text: (m.body?.content ?? "").slice(0, 40_000) } : {}), from: `${m.from?.emailAddress?.name ?? ""} <${m.from?.emailAddress?.address ?? ""}>`, to: (m.toRecipients ?? []).map((r) => r.emailAddress?.address).join(", "), subject: m.subject ?? "", date: Date.parse(m.receivedDateTime) || Date.now(), snippet: m.bodyPreview ?? "", unsub: parseUnsub(h("list-unsubscribe"), h("list-unsubscribe-post")), messageId: m.internetMessageId, graphType: m["@odata.type"] };
     });
-    return { msgs: msgs.reverse(), close: async () => {} };
+    return { msgs: o.oldest ? msgs : msgs.reverse(), more, close: async () => {} };
   }
   const srv = IMAP_SERVERS[a.provider];
   const c = new Imap({ host: srv.imap, user: a.address, pass: a.secret ?? "" });
   await c.connect();
   await c.select("INBOX");
-  const uids = (await c.searchSince(since)).slice(-max);
-  const got = await c.fetch("INBOX", uids, text);
-  const msgs = got.filter((m) => m.date >= since - 86_400_000).map((m): Msg => ({ ref: `${a.id}:${m.uid}`, id: String(m.uid), rcpt: m.rcpt, text: m.text, from: m.from, to: m.to, subject: m.subject, date: m.date, snippet: m.snippet, unsub: parseUnsub(m.listUnsubscribe, m.listUnsubscribePost), messageId: m.messageId, calendarHint: m.calendarHint }));
-  return { msgs, close: () => c.close(), imap: c };
+  const all = (await c.searchSince(since)).filter((uid) => !skip(uid)).sort((x, y) => x - y);
+  const got = await c.fetch("INBOX", o.oldest ? all.slice(0, max) : all.slice(-max), text);
+  const msgs = got.map((m): Msg => ({ ref: `${a.id}:${m.uid}`, id: String(m.uid), rcpt: m.rcpt, text: m.text, from: m.from, to: m.to, subject: m.subject, date: m.date, snippet: m.snippet, unsub: parseUnsub(m.listUnsubscribe, m.listUnsubscribePost), messageId: m.messageId, calendarHint: m.calendarHint }));
+  return { msgs, more: all.length > max, close: () => c.close(), imap: c };
 }
 
 /** mailboxes whose server refused a folder inside the inbox */
@@ -518,22 +558,72 @@ async function imapFolder(a: MailAccount, imap: Imap, folder: string): Promise<s
   }
 }
 
-async function doAction(a: MailAccount, imap: Imap | undefined, m: { id: string; from: string; subject: string; unsub?: ReturnType<typeof parseUnsub> }, act: PlannedAction): Promise<{ kind: Activity["kind"]; detail?: string; folder?: string; where?: Activity["where"] }> {
+/** A message that isn't in the inbox any more: the owner moved or deleted it themselves, so there is nothing to do. */
+const goneError = () => Object.assign(new Error("you already moved or deleted it"), { gone: true });
+const isGone = (e: unknown) => (e as { gone?: boolean }).gone === true;
+const mailId = (ref: string) => ref.slice(ref.indexOf(":") + 1);
+
+/** Moves one Outlook message, wherever its id went; a folder that was deleted meanwhile is made again. */
+async function graphMove(a: MailAccount, m: { id: string; messageId?: string }, dest: (token: string) => Promise<string>): Promise<string | undefined> {
+  const token = await graphToken(a);
+  try {
+    return await moveTo(token, m.id, await dest(token));
+  } catch (e) {
+    // 404 is said of the message and of the folder alike
+    if ((e as { graphStatus?: number }).graphStatus !== 404) throw e;
+    const now = await inInbox(token, m);
+    if (!now) throw goneError();
+    forgetFolders(a.id);
+    return moveTo(token, now, await dest(token));
+  }
+}
+
+/**
+ * Which of these messages are in the selected folder, and under which UID: by UID and Message-ID together, else found by
+ * the Message-ID (`search` at most so many). `unsure` weren't looked for.
+ */
+async function stillHere(imap: Imap, list: { id: string; messageId?: string }[], search = 40): Promise<{ at: Map<string, number>; unsure: Set<string> }> {
+  const has = await imap.messageIds(list.map((x) => Number(x.id)).filter((n) => Number.isInteger(n) && n > 0));
+  const at = new Map<string, number>();
+  const unsure = new Set<string>();
+  for (const x of list) {
+    const uid = Number(x.id);
+    const mid = has.get(uid);
+    if (mid !== undefined && (!mid || !x.messageId || mid.trim() === x.messageId.trim())) at.set(x.id, uid);
+    else if (x.messageId) {
+      if (search-- <= 0) unsure.add(x.id);
+      else {
+        const found = (await imap.searchMessageId(x.messageId)).pop();
+        if (found) at.set(x.id, found);
+      }
+    }
+  }
+  return { at, unsure };
+}
+const uidNow = async (imap: Imap, m: { id: string; messageId?: string }): Promise<number> => {
+  const uid = (await stillHere(imap, [m])).at.get(m.id);
+  if (!uid) throw goneError();
+  return uid;
+};
+
+async function doAction(a: MailAccount, imap: Imap | undefined, m: { id: string; messageId?: string; from: string; subject: string; unsub?: ReturnType<typeof parseUnsub> }, act: PlannedAction): Promise<{ kind: Activity["kind"]; detail?: string; folder?: string; where?: Activity["where"] }> {
   // rule 151: a move remembers where the message went (its new id / UID), so Put back can find it again
   if (act.kind === "file" && act.folder) {
     if (a.provider === "microsoft") {
-      const token = await graphToken(a);
-      const graphId = await moveTo(token, m.id, await folderId(token, a.id, act.folder));
+      const graphId = await graphMove(a, m, (token) => folderId(token, a.id, act.folder!));
       return { kind: "filed", folder: act.folder, where: { folder: act.folder, graphId } };
     }
+    const from = await uidNow(imap!, m);
     const folder = await imapFolder(a, imap!, act.folder);
-    const [uid] = await imap!.move([Number(m.id)], folder);
+    const [uid] = await imap!.move([from], folder);
     return { kind: "filed", folder: shownFolder(folder), where: { folder, uid } };
   }
   if (act.kind === "trash") {
-    if (a.provider === "microsoft") return { kind: "trashed", folder: "Trash", where: { folder: "Deleted Items", graphId: await graphTrash(await graphToken(a), m.id) } };
-    const [uid] = await imap!.move([Number(m.id)], IMAP_SERVERS[a.provider].trash);
-    return { kind: "trashed", folder: "Trash", where: { folder: IMAP_SERVERS[a.provider].trash, uid } };
+    if (a.provider === "microsoft") return { kind: "trashed", folder: "Trash", where: { folder: "Deleted Items", graphId: await graphMove(a, m, async () => "deleteditems") } };
+    const from = await uidNow(imap!, m);
+    const folder = await imap!.trashFolder(IMAP_SERVERS[a.provider].trash);
+    const [uid] = await imap!.move([from], folder);
+    return { kind: "trashed", folder: "Trash", where: { folder, uid } };
   }
   // unsubscribe: only through the List-Unsubscribe header (never a link in the body)
   const u = m.unsub;
@@ -625,125 +715,281 @@ function noteSpend(st: State, a: MailAccount, m: Msg, v: MailVerdict): void {
 /** Mail that looks like money (receipts, invoices, renewals), for the ledger-only look-back: only these are classified. */
 const MONEY_RE = /receipt|invoice|payment|paid|order|subscription|renew|charged|charge|billing|bill\b|statement|purchase|your plan|membership|trial|refund|thank you for your/i;
 
+/** Read again from a little earlier each time: a message can turn up a few minutes after the time it carries. */
+const OVERLAP = 10 * 60_000;
+/** New mail in one go, and how many goes a mailbox gets in one pass when it is behind (the next pass carries on). */
+const PART = 120;
+const PARTS = 2;
+const row = (x: Omit<Activity, "id" | "at">): Activity => ({ id: crypto.randomBytes(5).toString("hex"), at: Date.now(), ...x });
+
+interface Pass {
+  o: { force?: boolean; backlogDays?: number; ledgerOnly?: boolean };
+  s: MailSettings;
+  st: State;
+  seen: Set<string>;
+  out: { read: number; acted: number; asked: number; important: number; invites: number; looks: number; more: boolean; errors: string[] };
+  ask: (part: Msg[]) => Promise<MailVerdict[]>;
+}
+
 /** One pass over every mailbox. */
-export async function runMail(o: { force?: boolean; backlogDays?: number; ledgerOnly?: boolean } = {}): Promise<{ read: number; acted: number; asked: number; important: number; invites: number; errors: string[] }> {
+export async function runMail(o: Pass["o"] = {}): Promise<Pass["out"]> {
   const b = busy();
-  if (b.pass || b.rule) return { read: 0, acted: 0, asked: 0, important: 0, invites: 0, errors: [b.rule ? "one of your rules is being used on the inbox: try again in a minute" : "a pass is already running"] };
+  const out: Pass["out"] = { read: 0, acted: 0, asked: 0, important: 0, invites: 0, looks: 0, more: false, errors: [] };
+  if (b.pass || b.rule) return { ...out, errors: [b.rule ? "one of your rules is being used on the inbox: try again in a minute" : "a pass is already running"] };
   b.pass = true;
-  const out = { read: 0, acted: 0, asked: 0, important: 0, invites: 0, errors: [] as string[] };
   try {
     const s = await readSettings();
     const accounts = (await readAccounts()).filter((a) => a.enabled && (a.secret || a.refresh));
     const st = await readState();
     const seen = new Set(o.ledgerOnly ? [...st.seen, ...(st.ledgerSeen ?? [])] : st.seen);
     const { claudeNoTools, extractJson } = await import("./githubReport");
+    const ask = async (part: Msg[]) => {
+      const items: MailInput[] = part.map((m) => ({ ref: m.ref, from: m.from, to: m.to, subject: m.subject, date: m.date, snippet: m.snippet, hasUnsub: !!m.unsub }));
+      const r = await claudeNoTools(classifyPrompt(items, s.folders), modelFor("email"));
+      if (r.error) throw new Error(`Claude couldn't sort the new mail: ${r.error}`); // a limit or a sign-in, not an answer: the mail is read at the next pass
+      let j: unknown = null;
+      try {
+        j = extractJson(r.text);
+      } catch {
+        /* not readable: asked again in smaller parts */
+      }
+      return parseVerdicts(j, part.map((m) => m.ref), s.folders);
+    };
+    const pass: Pass = { o, s, st, seen, out, ask };
     for (const a of accounts) {
       if (!o.force && a.lastRun && Date.now() - a.lastRun < s.everyMinutes * 60_000) continue;
-      const since = o.backlogDays ? Date.now() - o.backlogDays * 86_400_000 : (a.seenUntil ?? Date.now() - 2 * 86_400_000);
-      let conn: Awaited<ReturnType<typeof readNew>> | null = null;
       try {
-        if (!o.ledgerOnly) await refreshWroteTo(a, st);
-        conn = await readNew(a, since, o.ledgerOnly ? 2000 : o.backlogDays ? 400 : 120, !o.ledgerOnly && needsText(s.rules));
-        const keep = new Set(st.keep ?? []);
-        for (const m of conn.msgs) if (m.messageId && keep.has(m.messageId) && !seen.has(m.ref)) {
-          seen.add(m.ref);
-          st.seen.push(m.ref); // put back by the owner (rule 151): never classified or moved again
-        }
-        let fresh = conn.msgs.filter((m) => !seen.has(m.ref) && (!o.ledgerOnly || MONEY_RE.test(`${m.subject} ${m.from}`)));
-        out.read += fresh.length;
-        // meeting invites (2026-12-20): listed and told, left in the inbox, never classified or moved
-        if (!o.ledgerOnly) {
-          const took = new Set<string>();
-          for (const m of fresh) {
-            if (!(m.calendarHint || (m.graphType ?? "").startsWith("#microsoft.graph.eventMessage"))) continue;
-            const got = await noteInvite(st, a, conn.imap, m, !!o.backlogDays).catch(() => false);
-            if (got) {
-              took.add(m.ref);
-              seen.add(m.ref);
-              st.seen.push(m.ref);
-              out.invites++;
-            }
-          }
-          if (took.size) fresh = fresh.filter((m) => !took.has(m.ref));
-        }
-        // rule 191: an app's failure alert becomes an incident and stays in the inbox, never classified or moved
-        if (!o.ledgerOnly && !o.backlogDays) {
-          const took = new Set<string>();
-          const inc = await import("./incidents");
-          for (const m of fresh) {
-            const got = await inc.takeMailAlert({ account: a.id, ref: m.ref, from: m.from, subject: m.subject, snippet: m.snippet, date: m.date }, () => fullTextOf(a, conn!.imap, m)).catch(() => false);
-            if (got) {
-              took.add(m.ref);
-              seen.add(m.ref);
-              st.seen.push(m.ref);
-            }
-          }
-          if (took.size) fresh = fresh.filter((m) => !took.has(m.ref));
-        }
-        for (let i = 0; i < fresh.length; i += 20) {
-          const batch = fresh.slice(i, i + 20);
-          const items: MailInput[] = batch.map((m) => ({ ref: m.ref, from: m.from, to: m.to, subject: m.subject, date: m.date, snippet: m.snippet, hasUnsub: !!m.unsub }));
-          const r = await claudeNoTools(classifyPrompt(items, s.folders), modelFor("email"));
-          if (r.error && !r.text) throw new Error(`classifying: ${r.error}`);
-          const verdicts = parseVerdicts(extractJson(r.text), batch.map((m) => m.ref), s.folders);
-          for (const v of verdicts) {
-            const m = batch.find((x) => x.ref === v.ref)!;
-            seen.add(m.ref);
-            noteSpend(st, a, m, v);
-            if (o.ledgerOnly) {
-              (st.ledgerSeen ??= []).push(m.ref);
-              continue; // a look-back for the ledger: nothing is moved, asked or listed
-            }
-            st.seen.push(m.ref);
-            const known = knownSender(m.from, { wroteTo: st.wroteTo?.[a.id]?.addrs ?? null, own: [a.address], protectedSenders: s.protectedSenders });
-            noteFollowUp(st, a, m, v, !known);
-            const vip = isVip(m.from, s.vips);
-            const alert = alertFor(v, { vip, known, protectedSender: isProtected(m.from, s.protectedSenders) });
-            // rule 243: the owner's own rule for it, the first that fits
-            const rule = firstRule(s.rules, ruleMail(a, m));
-            if (alert.alert || rule?.tell) {
-              if (!alert.alert) alert.why = `your rule: ${ruleLabel(rule!)}`;
-              (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: m.subject.slice(0, 200), why: alert.why.slice(0, 200), ...(vip ? { vip: true } : {}), status: "open", messageId: m.messageId, ...(o.backlogDays ? { toldAt: 0 } : {}) });
-              out.important++;
-            }
-            // what the owner set comes first, on a mailbox on trial too: it goes where the rule says and is never asked about
-            if (rule) {
-              if (await doRule(st, s, a, conn.imap, m, rule, { security: v.kind === "security", important: alert.alert && v.important === true, kindFolder: v.folder || s.folders.promo })) out.acted++;
-              continue;
-            }
-            // without a rule, important mail stays in the inbox, whatever its kind: nothing below moves it
-            if (alert.alert) continue;
-            for (const act of planFor(v, s.policy, { protectedSender: isProtected(m.from, s.protectedSenders), hasUnsub: !!m.unsub })) {
-              if (act.mode === "ask" || a.trial) {
-                st.pending.unshift({ id: `p-${crypto.randomBytes(4).toString("hex")}`, at: Date.now(), account: a.id, ref: m.ref, from: m.from, subject: m.subject, action: act, unsub: m.unsub, messageId: m.messageId, ...(act.mode !== "ask" ? { trial: true } : {}) });
-                out.asked++;
-                continue;
-              }
-              try {
-                const done = await doAction(a, conn.imap, m, act);
-                st.activity.unshift({ id: crypto.randomBytes(5).toString("hex"), at: Date.now(), account: a.id, ref: m.ref, from: m.from, subject: m.subject, kind: done.kind, folder: done.folder, detail: done.detail, how: "auto", where: done.where, messageId: m.messageId });
-                out.acted++;
-                if (act.kind === "trash" || act.kind === "file") break; // the message has left the inbox
-              } catch (e) {
-                st.activity.unshift({ id: crypto.randomBytes(5).toString("hex"), at: Date.now(), account: a.id, ref: m.ref, from: m.from, subject: m.subject, kind: "failed", detail: `${act.kind}: ${(e as Error).message}`.slice(0, 300), how: "auto" });
-              }
-            }
-          }
-        }
-        const newest = Math.max(since, ...conn.msgs.map((m) => m.date));
-        await patchAccount(a.id, { lastRun: Date.now(), lastError: undefined, seenUntil: o.backlogDays || o.ledgerOnly ? a.seenUntil ?? newest : newest });
+        await readMailbox(pass, a);
       } catch (e) {
         out.errors.push(`${a.label}: ${(e as Error).message}`);
-        await patchAccount(a.id, { lastRun: Date.now(), lastError: (e as Error).message.slice(0, 300) });
-      } finally {
-        await conn?.close().catch(() => {});
+        await patchAccount(a.id, { lastRun: Date.now(), lastError: (e as Error).message.slice(0, 300), errorSince: a.errorSince ?? Date.now() });
       }
+      await saveState(st); // after each one: a restart (every update) must not forget what was moved
     }
-    await saveState(st);
   } finally {
     b.pass = false;
   }
   return out;
+}
+
+async function readMailbox(p: Pass, a: MailAccount): Promise<void> {
+  const { o, st } = p;
+  const fine = () => ({ lastRun: Date.now(), lastError: undefined, errorSince: undefined });
+  const start = a.seenUntil ?? Date.now() - 2 * 86_400_000;
+  if (!o.ledgerOnly) {
+    await refreshWroteTo(a, st);
+    await dropGone(p, a).catch(() => {}); // tidying the lists must not keep the mail from being read
+  }
+  if (o.backlogDays) {
+    const r = await readPart(p, a, Date.now() - o.backlogDays * 86_400_000);
+    if (r.more && !o.ledgerOnly) p.out.more = true;
+    return patchAccount(a.id, { ...fine(), seenUntil: a.seenUntil ?? start });
+  }
+  let until = start;
+  let more = true;
+  for (let i = 0; more && i < PARTS; i++) {
+    ({ until, more } = await readPart(p, a, until));
+    await saveState(st);
+    await patchAccount(a.id, { ...fine(), seenUntil: until, behind: more || undefined });
+  }
+  if (more) p.out.more = true;
+}
+
+/**
+ * Reads and handles one part of a mailbox's mail. New mail oldest first, so after days away nothing is passed over: what
+ * isn't reached is still ahead of `until`. Sorting past days: the newest that weren't sorted yet.
+ */
+async function readPart(p: Pass, a: MailAccount, since: number): Promise<{ until: number; more: boolean }> {
+  const { o, s, st, seen, out } = p;
+  const isNew = !o.backlogDays;
+  const conn = await readNew(a, {
+    since: isNew ? since - OVERLAP : since,
+    max: o.ledgerOnly ? 2000 : isNew ? PART : 400,
+    text: !o.ledgerOnly && needsText(s.rules),
+    oldest: isNew,
+    ...(o.ledgerOnly ? {} : { skip: (ref: string) => seen.has(ref) }),
+  });
+  const take = (m: Msg) => {
+    seen.add(m.ref);
+    (o.ledgerOnly ? (st.ledgerSeen ??= []) : st.seen).push(m.ref);
+  };
+  try {
+    if (!o.ledgerOnly) {
+      const keep = new Set(st.keep ?? []);
+      for (const m of conn.msgs) {
+        if (!m.messageId) continue;
+        // it was moved, and is in the inbox again: the owner dragged it back. That says the same as Put back (rule 151).
+        // (Older than the move, or it is a new email from a sender that repeats its Message-IDs.)
+        const was = st.activity.find((x) => x.messageId === m.messageId && x.account === a.id && (x.kind === "filed" || x.kind === "trashed") && !x.undone && m.date <= x.at);
+        if (was) {
+          was.undone = Date.now();
+          keep.add(m.messageId);
+          st.keep = [...(st.keep ?? []).filter((k) => k !== m.messageId), m.messageId].slice(-2000);
+          st.activity.unshift(row({ account: a.id, ref: m.ref, from: m.from, subject: m.subject, kind: "restored", folder: "Inbox", detail: "you moved it back yourself: it stays there", how: "owner" }));
+        }
+        if (keep.has(m.messageId)) take(m); // never classified or moved again
+      }
+    }
+    let fresh = conn.msgs.filter((m) => !seen.has(m.ref) && (!o.ledgerOnly || MONEY_RE.test(`${m.subject} ${m.from}`)));
+    out.read += fresh.length;
+    // meeting invites (2026-12-20): listed and told, left in the inbox, never classified or moved
+    if (!o.ledgerOnly) {
+      for (const m of fresh) {
+        if (!(m.calendarHint || (m.graphType ?? "").startsWith("#microsoft.graph.eventMessage"))) continue;
+        if (await noteInvite(st, a, conn.imap, m, !isNew).catch(() => false)) {
+          take(m);
+          out.invites++;
+        }
+      }
+      fresh = fresh.filter((m) => !seen.has(m.ref));
+    }
+    // rule 191: an app's failure alert becomes an incident and stays in the inbox, never classified or moved
+    if (isNew && !o.ledgerOnly) {
+      const inc = await import("./incidents");
+      for (const m of fresh) if (await inc.takeMailAlert({ account: a.id, ref: m.ref, from: m.from, subject: m.subject, snippet: m.snippet, date: m.date }, () => fullTextOf(a, conn.imap, m)).catch(() => false)) take(m);
+      fresh = fresh.filter((m) => !seen.has(m.ref));
+    }
+    for (let i = 0; i < fresh.length; i += 20) {
+      const batch = fresh.slice(i, i + 20);
+      const r = await sortAll(batch, p.ask);
+      for (const v of r.verdicts) {
+        const m = batch.find((x) => x.ref === v.ref)!;
+        take(m);
+        noteSpend(st, a, m, v);
+        if (!o.ledgerOnly) await handle(p, a, conn.imap, m, v); // a look-back for the ledger moves, asks and lists nothing
+      }
+      // no answer at all: Claude, not the mail. It is tried at the next passes, and given up on after the third.
+      const tries = (st.tries ??= {});
+      const given = r.silent ? r.left.filter((m) => (tries[m.ref] = (tries[m.ref] ?? 0) + 1) >= 3) : r.left;
+      for (const m of given) {
+        take(m);
+        if (!o.ledgerOnly) await handleUnsorted(p, a, conn.imap, m);
+      }
+      for (const m of batch) if (seen.has(m.ref)) delete tries[m.ref];
+      await saveState(st);
+      if (given.length < r.left.length) throw new Error("Claude's answer about the new mail couldn't be read; it is asked again at the next pass.");
+    }
+    const newest = Math.min(Date.now(), Math.max(since, ...conn.msgs.map((m) => m.date)));
+    // an IMAP server lists by day, not by time: until the last part is read it stays where it was, and `seen` does the rest
+    return { until: conn.more && a.provider !== "microsoft" ? since : newest, more: conn.more };
+  } finally {
+    await conn.close().catch(() => {});
+  }
+}
+
+/** What happens with one sorted message: lists and alerts, then the owner's rule, then what stays, then the policy. */
+async function handle(p: Pass, a: MailAccount, imap: Imap | undefined, m: Msg, v: MailVerdict): Promise<void> {
+  const { o, s, st, out } = p;
+  const known = knownSender(m.from, { wroteTo: st.wroteTo?.[a.id]?.addrs ?? null, own: [a.address], protectedSenders: s.protectedSenders });
+  noteFollowUp(st, a, m, v, !known);
+  const vip = isVip(m.from, s.vips);
+  const alert = alertFor(v, { vip, known, protectedSender: isProtected(m.from, s.protectedSenders), tellFailed: isVip(m.from, s.tellFailed) });
+  // rule 243: the owner's own rule for it, the first that fits
+  const rule = firstRule(s.rules, ruleMail(a, m));
+  if (alert.alert || rule?.tell) {
+    if (!alert.alert) alert.why = `your rule: ${ruleLabel(rule!)}`;
+    (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: m.subject.slice(0, 200), why: alert.why.slice(0, 200), ...(vip ? { vip: true } : {}), status: "open", messageId: m.messageId, ...(o.backlogDays ? { toldAt: 0 } : {}) });
+    out.important++;
+  }
+  // what the owner set comes first, on a mailbox on trial too: it goes where the rule says and is never asked about
+  if (rule) {
+    if (await doRule(st, s, a, imap, m, rule, { security: v.kind === "security", important: alert.alert && v.important === true, kindFolder: v.folder || s.folders.promo })) out.acted++;
+    return;
+  }
+  // without a rule, important mail stays in the inbox, whatever its kind: nothing below moves it
+  if (alert.alert) return;
+  // rule 244: nor does a notice that something broke, or an important one from a stranger. Listed, not rung about.
+  const look = lookFor(v, { alert: false, at: m.date });
+  if (look) {
+    if (look.list) noteLook(p, a, m, look.kind, look.why);
+    return;
+  }
+  for (const act of planFor(v, s.policy, { protectedSender: isProtected(m.from, s.protectedSenders), hasUnsub: !!m.unsub })) {
+    if (act.mode === "ask" || a.trial) {
+      st.pending.unshift({ id: `p-${crypto.randomBytes(4).toString("hex")}`, at: Date.now(), date: m.date, account: a.id, ref: m.ref, from: m.from, subject: m.subject, action: act, unsub: m.unsub, messageId: m.messageId, ...(act.mode !== "ask" ? { trial: true } : {}) });
+      out.asked++;
+      continue;
+    }
+    try {
+      const done = await doAction(a, imap, m, act);
+      st.activity.unshift(row({ account: a.id, ref: m.ref, from: m.from, subject: m.subject, kind: done.kind, folder: done.folder, detail: done.detail, how: "auto", where: done.where, messageId: m.messageId }));
+      out.acted++;
+      if (act.kind === "trash" || act.kind === "file") break; // the message has left the inbox
+    } catch (e) {
+      if (isGone(e)) break; // the owner was quicker
+      st.activity.unshift(row({ account: a.id, ref: m.ref, from: m.from, subject: m.subject, kind: "failed", detail: `${act.kind}: ${(e as Error).message}`.slice(0, 300), how: "auto" }));
+    }
+  }
+}
+
+/** A message Claude gave no answer for: the owner's rules still count (they need no model), else it stays and is listed. */
+async function handleUnsorted(p: Pass, a: MailAccount, imap: Imap | undefined, m: Msg): Promise<void> {
+  const rule = firstRule(p.s.rules, ruleMail(a, m));
+  if (!rule) {
+    if (Date.now() - m.date < LOOK_FRESH) noteLook(p, a, m, "unsorted", "");
+    return;
+  }
+  if (rule.tell) {
+    (p.st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: m.subject.slice(0, 200), why: `your rule: ${ruleLabel(rule)}`.slice(0, 200), status: "open", messageId: m.messageId, ...(p.o.backlogDays ? { toldAt: 0 } : {}) });
+    p.out.important++;
+  }
+  if (await doRule(p.st, p.s, a, imap, m, rule, { security: looksSecurity(m.subject), kindFolder: p.s.folders.promo })) p.out.acted++;
+}
+
+function noteLook(p: Pass, a: MailAccount, m: Msg, kind: LookKind, why: string): void {
+  (p.st.looks ??= []).unshift({ id: `l-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, messageId: m.messageId, from: m.from, subject: m.subject.slice(0, 200), kind, why: why.slice(0, 200), status: "open" });
+  p.out.looks++;
+}
+
+/**
+ * Questions and "may need a look" about mail the owner has moved or deleted meanwhile answer themselves: they leave the
+ * lists. One that was moved out and back has a new id: it is followed.
+ */
+async function dropGone(p: Pass, a: MailAccount): Promise<void> {
+  const { st, seen } = p;
+  const list = [...st.pending.filter((q) => q.account === a.id && q.action.kind !== "unsubscribe").map((x) => ({ x, date: x.date ?? x.at - 95 * 86_400_000 })), ...(st.looks ?? []).filter((l) => l.account === a.id && l.status === "open").map((x) => ({ x, date: x.at }))];
+  if (!list.length) return;
+  const now = new Map<string, string>(); // the ref a message has now
+  const unsure = new Set<string>();
+  if (a.provider === "microsoft") {
+    const token = await graphToken(a);
+    const ids = await inboxIds(token, Math.min(...list.map((y) => y.date)) - 60_000);
+    if (!ids) return;
+    let look = 40;
+    for (const { x } of list) {
+      if (ids.has(mailId(x.ref))) now.set(x.ref, x.ref);
+      else if (now.has(x.ref) || !x.messageId) continue;
+      else if (look-- <= 0) unsure.add(x.ref);
+      else {
+        const id = await inInbox(token, { id: mailId(x.ref), messageId: x.messageId });
+        if (id) now.set(x.ref, `${a.id}:${id}`);
+      }
+    }
+  } else {
+    const imap = await imapFor(a);
+    try {
+      await imap.select("INBOX");
+      const r = await stillHere(imap, list.map(({ x }) => ({ id: mailId(x.ref), messageId: x.messageId })));
+      for (const { x } of list) {
+        const uid = r.at.get(mailId(x.ref));
+        if (uid) now.set(x.ref, `${a.id}:${uid}`);
+        else if (r.unsure.has(mailId(x.ref))) unsure.add(x.ref);
+      }
+    } finally {
+      await imap.close().catch(() => {});
+    }
+  }
+  const mine = new Set(list.map(({ x }) => x.ref));
+  st.pending = st.pending.filter((q) => !mine.has(q.ref) || q.action.kind === "unsubscribe" || now.has(q.ref) || unsure.has(q.ref));
+  for (const l of st.looks ?? []) if (mine.has(l.ref) && l.status === "open" && !now.has(l.ref) && !unsure.has(l.ref)) l.status = "gone";
+  for (const x of [...st.pending, ...(st.looks ?? [])]) {
+    const to = now.get(x.ref);
+    if (to && to !== x.ref) {
+      x.ref = to;
+      st.seen.push(to);
+      seen.add(to); // or this same pass reads it as new mail and asks again
+    }
+  }
 }
 
 // ─── the owner's rules (rule 243) ───
@@ -754,10 +1000,10 @@ const ruleMail = (a: MailAccount, m: Msg): RuleMail => ({ account: a.id, from: m
 async function doRule(st: State, s: MailSettings, a: MailAccount, imap: Imap | undefined, m: Msg, r: MailRule, o: { security?: boolean; important?: boolean; kindFolder?: string }): Promise<boolean> {
   const protectedSender = isProtected(m.from, s.protectedSenders);
   const out = ruleOutcome(r, { protectedSender, vip: isVip(m.from, s.vips), security: o.security, important: o.important });
-  const row = (x: Pick<Activity, "kind"> & Partial<Activity>) => st.activity.unshift({ id: crypto.randomBytes(5).toString("hex"), at: Date.now(), account: a.id, ref: m.ref, from: m.from, subject: m.subject, how: "rule", messageId: m.messageId, ...x });
+  const did = (x: Pick<Activity, "kind"> & Partial<Activity>) => st.activity.unshift(row({ account: a.id, ref: m.ref, from: m.from, subject: m.subject, how: "rule", messageId: m.messageId, ...x }));
   const name = `your rule: ${ruleLabel(r)}`;
   if (out.kept) {
-    row({ kind: "kept", detail: `${name}, but ${out.kept}` });
+    did({ kind: "kept", detail: `${name}, but ${out.kept}` });
     return false;
   }
   try {
@@ -770,14 +1016,15 @@ async function doRule(st: State, s: MailSettings, a: MailAccount, imap: Imap | u
     // whatever was still being asked about this email is settled by the rule
     st.pending = st.pending.filter((p) => p.ref !== m.ref);
     if (!act) {
-      if (r.read && !protectedSender) row({ kind: "read", detail: name });
+      if (r.read && !protectedSender) did({ kind: "read", detail: name });
       return !!r.read && !protectedSender;
     }
     const done = await doAction(a, imap, m, act);
-    row({ kind: done.kind, folder: done.folder, detail: name, where: done.where });
+    did({ kind: done.kind, folder: done.folder, detail: name, where: done.where });
     return true;
   } catch (e) {
-    row({ kind: "failed", detail: `${name}: ${(e as Error).message}`.slice(0, 300) });
+    if (isGone(e) || (e as { graphStatus?: number }).graphStatus === 404) return false; // the owner moved or deleted it first
+    did({ kind: "failed", detail: `${name}: ${(e as Error).message}`.slice(0, 300) });
     return false;
   }
 }
@@ -820,10 +1067,10 @@ export async function tryRule(input: unknown, days?: number): Promise<RuleTry> {
   for (const a of await ruleMailboxes(rule)) {
     let conn: Awaited<ReturnType<typeof readNew>> | null = null;
     try {
-      conn = await readNew(a, since, RULE_READ, needsText([...above, rule]));
+      conn = await readNew(a, { since, max: RULE_READ, text: needsText([...above, rule]) });
       const msgs = conn.msgs.filter((m) => m.date >= since);
       out.scanned += msgs.length;
-      if (conn.msgs.length >= RULE_READ) out.partial = true;
+      if (conn.more) out.partial = true;
       for (const m of msgs) {
         const mail = ruleMail(a, m);
         if (!ruleMatches(rule, mail)) continue;
@@ -882,7 +1129,8 @@ export async function runRule(id: string, days?: number): Promise<string> {
         const st = await readState();
         const failedBefore = st.activity.filter((x) => x.kind === "failed").length;
         try {
-          conn = await readNew(a, since, RULE_READ, needsText(s.rules));
+          conn = await readNew(a, { since, max: RULE_READ, text: needsText(s.rules) });
+          if (conn.more) errors.push(`${a.label}: only the newest ${RULE_READ} emails were looked at`);
           const list = conn.msgs.filter((m) => m.date >= since && firstRule(s.rules, ruleMail(a, m))?.id === rule.id && !keptBack(st, m) && !ruleOutcome(rule, outcomeOf(st, s, m)).kept);
           run.total += list.length;
           for (const m of list) {
@@ -1036,6 +1284,57 @@ function noteFollowUp(st: State, a: MailAccount, m: Msg, v: MailVerdict, strange
 // ─── the owner's taps ───
 
 /**
+ * Does what these waiting emails of one mailbox ask, on one connection. Each leaves the list when it is done or when the
+ * owner had moved the mail already; one that couldn't be done stays, to be answered again.
+ */
+async function carryOut(st: State, a: MailAccount, list: Pending[]): Promise<{ done: Set<string>; gone: Set<string>; failed: Map<string, string>; link?: string }> {
+  const out: Awaited<ReturnType<typeof carryOut>> = { done: new Set(), gone: new Set(), failed: new Map() };
+  const did = (q: Pending, r: { kind: Activity["kind"]; detail?: string; folder?: string; where?: Activity["where"] }) => {
+    out.done.add(q.id);
+    if (r.kind === "unsubscribe-link") out.link = r.detail;
+    st.activity.unshift(row({ account: a.id, ref: q.ref, from: q.from, subject: q.subject, kind: r.kind, folder: r.folder, detail: r.detail, how: "owner", where: r.where, messageId: q.messageId }));
+  };
+  const couldnt = (q: Pending, e: unknown) => {
+    if (isGone(e)) return void out.gone.add(q.id);
+    const why = (e as Error).message;
+    out.failed.set(q.id, why);
+    st.activity.unshift(row({ account: a.id, ref: q.ref, from: q.from, subject: q.subject, kind: "failed", detail: `${q.action.kind}: ${why}`.slice(0, 300), how: "owner" }));
+  };
+  const imap = a.provider === "microsoft" ? undefined : await imapFor(a);
+  try {
+    let one = list;
+    if (imap) {
+      await imap.select("INBOX");
+      // moves on an IMAP server go together, one per folder
+      const moves = list.filter((q) => q.action.kind !== "unsubscribe");
+      one = list.filter((q) => q.action.kind === "unsubscribe");
+      const here = await stillHere(imap, moves.map((q) => ({ id: mailId(q.ref), messageId: q.messageId })), moves.length);
+      for (const g of groupPending(moves, 1).groups) {
+        const there = g.items.filter((q) => here.at.has(mailId(q.ref)) || (couldnt(q, goneError()), false));
+        if (!there.length) continue;
+        try {
+          const folder = g.kind === "trash" ? await imap.trashFolder(IMAP_SERVERS[a.provider as "gmail" | "icloud"].trash) : await imapFolder(a, imap, g.folder!);
+          const went = await imap.moveEach([...new Set(there.map((q) => here.at.get(mailId(q.ref))!))].sort((x, y) => x - y), folder);
+          for (const q of there) did(q, { kind: g.kind === "trash" ? "trashed" : "filed", folder: g.kind === "trash" ? "Trash" : shownFolder(folder), where: { folder, uid: went.get(here.at.get(mailId(q.ref))!) } });
+        } catch (e) {
+          for (const q of there) couldnt(q, e);
+        }
+      }
+    }
+    for (const q of one)
+      try {
+        did(q, await doAction(a, imap, { id: mailId(q.ref), messageId: q.messageId, from: q.from, subject: q.subject, unsub: q.unsub }, q.action));
+      } catch (e) {
+        couldnt(q, e);
+      }
+  } finally {
+    await imap?.close().catch(() => {});
+  }
+  st.pending = st.pending.filter((x) => !out.done.has(x.id) && !out.gone.has(x.id));
+  return out;
+}
+
+/**
  * The owner's answer to a waiting email. remember (2026-12-20): "always" does it now AND saves a rule, so mail from
  * this sender is handled the same way from then on without asking (and the other waiting emails from this sender
  * in the same mailbox are done now too); "never" leaves it and saves a rule to never touch or ask about this sender.
@@ -1056,44 +1355,86 @@ export async function decidePending(id: string, yes: boolean, remember?: "always
   }
   const a = (await readAccounts()).find((x) => x.id === p.account);
   if (!a) throw new Error("That mailbox was removed.");
-  // with "always", the other emails waiting from this sender in this mailbox, for the same kind of step, go too
-  const batch = remember === "always" ? st.pending.filter((x) => x.account === p.account && addressOf(x.from) === sender && x.action.kind === p.action.kind) : [p];
-  if (!batch.includes(p)) batch.unshift(p);
-  let imap: Imap | undefined;
-  let note = "Done.";
-  try {
-    if (a.provider !== "microsoft") {
-      imap = new Imap({ host: IMAP_SERVERS[a.provider].imap, user: a.address, pass: a.secret ?? "" });
-      await imap.connect();
-      await imap.select("INBOX");
-    }
-    for (const q of batch) {
-      st.pending = st.pending.filter((x) => x.id !== q.id);
-      try {
-        const done = await doAction(a, imap, { id: q.ref.slice(q.ref.indexOf(":") + 1), from: q.from, subject: q.subject, unsub: q.unsub }, q.action);
-        st.activity.unshift({ id: crypto.randomBytes(5).toString("hex"), at: Date.now(), account: a.id, ref: q.ref, from: q.from, subject: q.subject, kind: done.kind, folder: done.folder, detail: done.detail, how: "owner", where: done.where, messageId: q.messageId });
-        if (q === p && done.kind === "unsubscribe-link") note = `This sender only unsubscribes on its own page: ${done.detail}`;
-      } catch (e) {
-        st.activity.unshift({ id: crypto.randomBytes(5).toString("hex"), at: Date.now(), account: a.id, ref: q.ref, from: q.from, subject: q.subject, kind: "failed", detail: `${q.action.kind}: ${(e as Error).message}`.slice(0, 300), how: "owner" });
-        if (q === p) {
-          await saveState(st);
-          throw e;
-        }
-      }
-    }
-    await saveState(st);
-  } finally {
-    await imap?.close().catch(() => {});
-  }
+  // the rule first: whatever becomes of this email, "from now on" was said
+  let always = "";
   if (remember === "always" && sender) {
     const s = await readSettings();
     // an unsubscribe can't repeat: "always" then files what still comes from them with the promotions
     const rule: Parameters<typeof saveRule>[0] = p.action.kind === "trash" ? { sender, action: "trash", at: Date.now() } : { sender, action: "file", folder: p.action.kind === "file" ? p.action.folder : s.folders.promo, at: Date.now() };
     await saveRule(rule);
-    const what = rule.action === "trash" ? "goes to Trash" : `is filed in ${rule.folder}`;
-    return `${note === "Done." ? "Done" : note}${batch.length > 1 ? ` (${batch.length} emails)` : ""}. From now on, mail from ${sender} ${what} without asking (the Rules tab to change it).`;
+    always = ` From now on, mail from ${sender} ${rule.action === "trash" ? "goes to Trash" : `is filed in ${rule.folder}`} without asking (the Rules tab to change it).`;
   }
-  return note;
+  // with "always", the other emails waiting from this sender in this mailbox, for the same kind of step, go too
+  const batch = remember === "always" ? st.pending.filter((x) => x.account === p.account && addressOf(x.from) === sender && x.action.kind === p.action.kind) : [p];
+  let r: Awaited<ReturnType<typeof carryOut>>;
+  try {
+    r = await carryOut(st, a, batch);
+  } catch (e) {
+    throw new Error(`${(e as Error).message}${always && ` The rule is saved.${always}`}`);
+  }
+  await saveState(st);
+  if (r.failed.has(p.id)) throw new Error(`${r.failed.get(p.id)} It is still waiting: try again, or press No.${always && ` The rule is saved.${always}`}`);
+  const first = r.gone.has(p.id) ? "You already moved or deleted that email: nothing left to do." : r.link ? `This sender only unsubscribes on its own page: ${r.link}` : batch.length > 1 ? `Done (${r.done.size} emails).` : "Done.";
+  return first + always;
+}
+
+/** One answer for several waiting emails ("File in Newsletters, 38 emails: Yes to all"), at most 100 at a time. */
+export async function decideMany(ids: string[], yes: boolean): Promise<{ said: string; done: number; gone: number; failed: number }> {
+  const st = await readState();
+  const want = new Set(ids);
+  const list = st.pending.filter((p) => want.has(p.id)).slice(0, 100);
+  const out = { said: "", done: 0, gone: 0, failed: 0 };
+  if (!list.length) return { ...out, said: "Those are no longer waiting." };
+  const emails = (n: number) => `${n} email${n === 1 ? "" : "s"}`;
+  if (!yes) {
+    st.pending = st.pending.filter((p) => !list.includes(p));
+    await saveState(st);
+    return { ...out, done: list.length, said: `Left ${emails(list.length)} as ${list.length === 1 ? "it is" : "they are"}.` };
+  }
+  const accounts = await readAccounts();
+  const why = new Set<string>();
+  for (const id of new Set(list.map((p) => p.account))) {
+    const mine = list.filter((p) => p.account === id);
+    const a = accounts.find((x) => x.id === id);
+    try {
+      if (!a) throw new Error("that mailbox was removed");
+      const r = await carryOut(st, a, mine);
+      out.done += r.done.size;
+      out.gone += r.gone.size;
+      out.failed += r.failed.size;
+      for (const w of r.failed.values()) why.add(w);
+    } catch (e) {
+      out.failed += mine.length;
+      why.add(`${a?.label ?? "A mailbox"}: ${(e as Error).message}`);
+    }
+    await saveState(st);
+  }
+  out.said = [`${emails(out.done)} done.`, ...(out.gone ? [`${emails(out.gone)} you had already moved or deleted.`] : []), ...(out.failed ? [`${emails(out.failed)} couldn't be done and still wait${out.failed === 1 ? "s" : ""}: ${[...why].slice(0, 2).join("; ")}`] : [])].join(" ");
+  return out;
+}
+
+// ─── mail that may need a look (rule 244) ───
+
+/** The owner has looked: these leave the list (the emails stay where they are). */
+export async function lookDone(ids: string[]): Promise<string> {
+  const st = await readState();
+  const mine = (st.looks ?? []).filter((x) => x.status === "open" && ids.includes(x.id));
+  for (const x of mine) x.status = "done";
+  await saveState(st);
+  return "Off the list. The email stays in your inbox.";
+}
+
+/** "Tell me next time": this sender's failure notices ring at once from now on; the ones listed are settled. */
+export async function tellNextTime(id: string): Promise<string> {
+  const st = await readState();
+  const x = (st.looks ?? []).find((y) => y.id === id);
+  if (!x) throw Object.assign(new Error("That email is no longer listed."), { status: 404 });
+  const sender = addressOf(x.from);
+  const s = await readSettings();
+  if (!isVip(x.from, s.tellFailed)) await saveSettings({ tellFailed: [...s.tellFailed, sender] });
+  for (const y of st.looks ?? []) if (y.status === "open" && y.kind === "failed" && addressOf(y.from) === sender) y.status = "done";
+  await saveState(st);
+  return `From now on you're told at once when ${sender} writes that something failed (Mailboxes & settings to change it).`;
 }
 
 /** Adds or replaces the owner's rule for one sender (Always and Never). */
@@ -1194,6 +1535,28 @@ async function tellImportant(st: State, s: MailSettings, accounts: MailAccount[]
   await import("./telegram").then((m) => m.sendTelegram([`❗ ${title}`, ...tell.slice(0, 8).map((x) => `- ${line(x)}`), ...(tell.length > 8 ? [`- and ${tell.length - 8} more: open Email in Daedalus`] : [])].join("\n"), { pushed: true })).catch(() => {});
   for (const x of tell) x.toldAt = Date.now();
   return true;
+}
+
+/**
+ * Rule 244: a mailbox that can't be read any more is a silence nobody notices. Told once (a sign-in that ended at once,
+ * a server that doesn't answer after two hours), and again only when it starts anew at least a day later.
+ */
+async function tellTrouble(s: MailSettings, accounts: MailAccount[]): Promise<void> {
+  if (!s.alerts) return;
+  const told = (id: string) => accounts.find((a) => a.id === id)?.errorTold;
+  const tell = mailTroubles(accounts).filter((t) => {
+    const at = told(t.id);
+    return at === undefined || (at < t.since && Date.now() - at > 86_400_000);
+  });
+  if (!tell.length) return;
+  const { readTalosSettings, inQuiet } = await import("./talosNotify");
+  const q = await readTalosSettings().catch(() => null);
+  if (q && inQuiet(new Date(), q.quietFrom, q.quietTo)) return;
+  for (const t of tell) await patchAccount(t.id, { errorTold: Date.now() });
+  const title = tell.length === 1 ? `${tell[0].label} isn't being read` : `${tell.length} mailboxes aren't being read`;
+  const line = (t: (typeof tell)[number]) => `${tell.length > 1 ? `${t.label}: ` : ""}${t.signIn ? "its sign-in ended. Sign in again under Email, Mailboxes & settings." : t.error.slice(0, 200)}`;
+  await import("./push").then((m) => m.sendPush({ title, body: line(tell[0]).slice(0, 280) + (tell.length > 1 ? ` (and ${tell.length - 1} more)` : ""), tag: "mail-trouble", url: "/mail" })).catch(() => {});
+  await import("./telegram").then((m) => m.sendTelegram([`📭 ${title}`, ...tell.slice(0, 8).map((t) => `- ${line(t)}`)].join("\n"), { pushed: true })).catch(() => {});
 }
 
 export async function setFollowUp(id: string, status: FollowUp["status"]): Promise<void> {
@@ -1440,7 +1803,7 @@ async function syncLevelupMoney(st: State, s: MailSettings, accounts: MailAccoun
 
 // ─── the daily report ───
 
-export function reportText(st: Pick<State, "activity" | "pending" | "followups" | "important">, accounts: { id: string; label: string }[], since: number): string {
+export function reportText(st: Pick<State, "activity" | "pending" | "followups" | "important" | "looks">, accounts: (Pick<MailAccount, "id" | "label"> & Partial<MailAccount>)[], since: number): string {
   const name = (id: string) => accounts.find((a) => a.id === id)?.label ?? "a removed mailbox";
   const recent = st.activity.filter((x) => x.at >= since);
   const count = (k: Activity["kind"]) => recent.filter((x) => x.kind === k);
@@ -1451,8 +1814,12 @@ export function reportText(st: Pick<State, "activity" | "pending" | "followups" 
   const open = st.followups.filter((f) => f.status === "open");
   const newPaid = st.followups.filter((f) => f.kind === "paid" && f.at >= since);
   const important = (st.important ?? []).filter((x) => x.status === "open");
-  const lines: string[] = [`Email, the last ${Math.round((Date.now() - since) / 3_600_000)} hours: ${important.length ? `${important.length} important, ` : ""}${filed.length} filed, ${trashed.length} moved to Trash, ${unsub.length} unsubscribed, ${st.pending.length} waiting for you.`];
+  const looks = (st.looks ?? []).filter((x) => x.status === "open");
+  const unread = mailTroubles(accounts.map((a) => ({ ...a, enabled: a.enabled !== false })));
+  const lines: string[] = [`Email, the last ${Math.round((Date.now() - since) / 3_600_000)} hours: ${unread.length ? `${unread.map((t) => t.label).join(", ")} not read (${unread.some((t) => t.signIn) ? "sign in again" : "no answer"}), ` : ""}${important.length ? `${important.length} important, ` : ""}${looks.length ? `${looks.length} to look at, ` : ""}${filed.length} filed, ${trashed.length} moved to Trash, ${unsub.length} unsubscribed, ${st.pending.length} waiting for you.`];
   if (important.length) lines.push("", "Important:", ...important.slice(0, 15).map((x) => `- ${name(x.account)}: ${addressOf(x.from)}: "${x.subject.slice(0, 80)}"${x.why ? `: ${x.why.slice(0, 120)}` : ""}`), ...(important.length > 15 ? [`- and ${important.length - 15} more`] : []));
+  if (unread.length) lines.push("", "Not being read:", ...unread.map((t) => `- ${t.label}, since ${new Date(t.since).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}: ${t.error.slice(0, 160)}`));
+  if (looks.length) lines.push("", "May need a look (left in the inbox):", ...looks.slice(0, 15).map((x) => `- ${name(x.account)}: ${addressOf(x.from)}: "${x.subject.slice(0, 80)}"${x.kind === "failed" ? `: ${x.why.slice(0, 120)}` : x.kind === "unknown" ? ": says it is important, from someone you never wrote to" : ": couldn't be sorted"}`), ...(looks.length > 15 ? [`- and ${looks.length - 15} more`] : []));
   if (trashed.length) lines.push("", "Moved to Trash (recoverable for about 30 days):", ...trashed.slice(0, 40).map((x) => `- ${name(x.account)}: ${addressOf(x.from)}: "${x.subject.slice(0, 80)}"`), ...(trashed.length > 40 ? [`- and ${trashed.length - 40} more`] : []));
   if (unsub.length) lines.push("", "Unsubscribed:", ...unsub.map((x) => `- ${addressOf(x.from)} (${x.detail ?? ""})`));
   if (newPaid.length) lines.push("", "Paid:", ...newPaid.map((f) => `- ${f.text}${f.amount ? `: ${f.amount}` : ""}`));
@@ -1476,6 +1843,7 @@ export async function mailTick(): Promise<void> {
   if (!paused) await runMail().catch((e: Error) => console.error(`[mission-control] mail: ${e.message}`));
   const st = await readState();
   const accs = await readAccounts();
+  if (!paused) await tellTrouble(s, accs).catch(() => {});
   const told = await tellImportant(st, s, accs).catch(() => false);
   const toldInv = await tellInvites(st, s, accs).catch(() => false);
   const money = paused ? false : await syncLevelupMoney(st, s, accs).catch((e: Error) => (console.error(`[mission-control] mail → LevelUp: ${e.message}`), false));
@@ -1517,6 +1885,8 @@ export async function mailView() {
     pending: st.pending.slice(0, 200),
     followups: st.followups.filter((f) => f.status === "open").slice(0, 200),
     important: (st.important ?? []).filter((x) => x.status === "open").slice(0, 100),
+    looks: (st.looks ?? []).filter((x) => x.status === "open").slice(0, 100).map((x) => ({ id: x.id, at: x.at, account: x.account, from: x.from, subject: x.subject, kind: x.kind, why: x.why })),
+    troubles: mailTroubles(accounts),
     invites: liveInvites(st).slice(0, 50).map((x) => ({ id: x.id, at: x.at, account: x.account, from: x.from, subject: x.subject, title: x.title, start: x.start, end: x.end, allDay: x.allDay, day: x.day, location: x.location, organizer: x.organizer, when: whenText(x), status: x.status, levelup: x.levelup, error: x.error, unknownZone: x.unknownZone, inCalendar: !!x.eventId })),
     answeredInvites: (st.invites ?? []).filter((x) => x.status === "accepted" || x.status === "declined").slice(0, 10).map((x) => ({ id: x.id, title: x.title, when: whenText(x), status: x.status, how: x.how, levelup: x.levelup })),
     levelup: { connected: await import("./levelup").then((m) => m.levelupConnected()).catch(() => false), moneySent: st.moneySent ?? null },

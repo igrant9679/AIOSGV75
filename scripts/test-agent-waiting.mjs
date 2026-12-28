@@ -151,6 +151,23 @@ t("2026-12-20: a meeting invite is an item with Accept (+ LevelUp) / Decline / D
   assert.deepEqual(off.actions.map((a) => a.label), ["Accept", "Decline", "Dismiss"]);
   assert.ok(R.agentDay({ mail: { pending: [], asked: [], invites: [inv, { ...inv, id: "v2" }] } }, NOW).lines.join(" ").includes("2 meeting invites to answer"));
 });
+t("rule 244: failure notices are one item per sender, the newest five senders; a mailbox that isn't read is one too", () => {
+  const f = (id, from, at, subject = `Export ${id}`) => ({ id, at, from, subject, why: "The export stopped" });
+  const failed = [f("l1", "App <a@app.com>", NOW - 3), f("l2", "App <a@app.com>", NOW - 1), ...[1, 2, 3, 4, 5].map((n) => f(`x${n}`, `s${n}@x.com`, NOW - 10 * n))];
+  const it = R.agentItems({ mail: { pending: [], asked: [], failed } }, NOW);
+  assert.equal(it.length, 5);
+  assert.equal(it[0].id, "agent:mail:failed:l2");
+  assert.ok(it.every((x) => x.told), "listed, never a phone note of its own");
+  assert.equal(it[0].title, "App: Export l2");
+  assert.match(it[0].detail, /and 1 more from there/);
+  assert.deepEqual(it[0].actions.map((a) => [a.label, a.body]), [["Done", { action: "look-done", ids: ["l2", "l1"] }], ["Tell me next time", { action: "look-tell", id: "l2" }]]);
+  assert.match(R.agentDay({ mail: { pending: [], asked: [], failed } }, NOW).lines.join(" "), /7 failure notices in your mail/);
+  const tr = (signIn) => R.agentItems({ mail: { pending: [], asked: [], troubles: [{ id: "m1", label: "Personal", since: NOW - H, error: "no answer", signIn }] } }, NOW)[0];
+  assert.equal(tr(true).id, `agent:mail:trouble:m1:${NOW - H}`);
+  assert.equal(tr(true).title, "Personal isn't being read");
+  assert.match(tr(true).detail, /sign in again/);
+  assert.equal(tr(false).detail, "no answer");
+});
 t("rule 191: incidents pass through as shaped, and the brief counts them", () => {
   const inc = { id: "agent:incident:i1:review", kindLabel: "Incident: fix ready", title: "App: Portal is failing", detail: "d", at: NOW, href: "/incidents?open=i1", actions: [{ label: "Ship it (pull request)", method: "POST", path: "/api/incidents", body: { action: "ship", id: "i1" } }] };
   const items = R.agentItems({ incidents: [inc] }, NOW);

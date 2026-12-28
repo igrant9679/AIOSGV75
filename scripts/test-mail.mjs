@@ -226,3 +226,88 @@ t("verdicts: a due payment keeps who, how often and autopay; anything else is dr
   assert.equal(v[1].due.autopay, undefined);
 });
 
+// ─── rule 244 ───
+const FOLD = R.DEFAULT_FOLDERS;
+const say = (o) => R.parseVerdicts({ mail: [{ ref: "a", kind: "notice", summary: "s", ...o }] }, ["a"], FOLD)[0];
+t("rule 244: a failure notice is marked with what failed; never marketing, a cold pitch or a sign-in code", () => {
+  assert.deepEqual([say({ failed: true, why: "The nightly export stopped" }).failed, say({ failed: true, why: "The nightly export stopped" }).why], [true, "The nightly export stopped"]);
+  assert.equal(say({ failed: true }).why, "s", "without a why, the summary");
+  for (const x of [{ kind: "promo" }, { kind: "newsletter" }, { kind: "social" }, { kind: "junk" }, { kind: "security" }, { cold: true }]) assert.equal(say({ failed: true, ...x }).failed, undefined, JSON.stringify(x));
+  assert.equal(say({ failed: "yes" }).failed, undefined);
+  assert.match(R.classifyPrompt([], FOLD), /- failed: true when/);
+});
+t("rule 244: it rings only for senders the owner named; it stays and is listed while it is news", () => {
+  const v = say({ failed: true, why: "w" });
+  const who = { vip: false, known: false, protectedSender: false };
+  assert.equal(R.alertFor(v, who).alert, false);
+  assert.deepEqual(R.alertFor(v, { ...who, tellFailed: true }), { alert: true, why: "w" });
+  assert.equal(R.alertFor(say({}), { ...who, tellFailed: true }).alert, false, "their other mail doesn't ring");
+  const now = 1e12;
+  assert.deepEqual(R.lookFor(v, { alert: false, at: now - 1000, now }), { kind: "failed", why: "w", list: true });
+  assert.equal(R.lookFor(v, { alert: true, at: now, now }), null);
+  assert.equal(R.lookFor(v, { alert: false, at: now - 4 * 86400e3, now }), null, "old news is filed by its kind");
+  const s = say({ kind: "work", important: true, why: "sign it" });
+  assert.deepEqual(R.lookFor(s, { alert: false, at: now, now }), { kind: "unknown", why: "sign it", list: true });
+  assert.equal(R.lookFor(s, { alert: false, at: now - 9 * 86400e3, now }).list, false, "an old one stays too, unlisted");
+  assert.equal(R.lookFor({ ...s, junk: true }, { alert: false, at: now, now }), null);
+  assert.equal(R.lookFor(say({}), { alert: false, at: now, now }), null);
+});
+await (async () => {
+  const items = Array.from({ length: 12 }, (_, i) => ({ ref: `r${i}` }));
+  const sizes = [];
+  const some = await R.sortAll(items, async (p) => (sizes.push(p.length), p.filter((x) => (p.length < 6 || x.ref !== "r3") && x.ref !== "r7").map((x) => ({ ref: x.ref }))));
+  const dead = [];
+  const silent = await R.sortAll(items, async (p) => (dead.push(p.length), []));
+  t("rule 244: what an answer leaves out is asked again, smaller; no answer at all stops soon", () => {
+    assert.deepEqual([sizes, some.verdicts.length, some.left.map((x) => x.ref), some.silent], [[12, 2, 1], 11, ["r7"], false]);
+    assert.deepEqual([dead, silent.left.length, silent.silent], [[12, 5, 5], 12, true]);
+  });
+  await assert.rejects(R.sortAll(items, async () => { throw new Error("limit"); }), /limit/);
+})();
+t("rule 244: a mailbox that isn't read: a sign-in at once, a silent server after 2 h, Claude's own trouble after 8 h", () => {
+  const now = 1e12, H = 3600e3;
+  const list = (lastError, h, enabled = true) => R.mailTroubles([{ id: "m", label: "L", enabled, lastError, errorSince: now - h * H }], now);
+  assert.equal(list("The mail server refused the sign-in: Invalid credentials", 0)[0].signIn, true);
+  assert.equal(list("The sign-in for this mailbox has expired or was withdrawn: sign in to it again.", 0)[0].signIn, true);
+  assert.equal(list("Microsoft Graph 401: token", 0)[0].signIn, true);
+  assert.deepEqual([list("connect ETIMEDOUT", 1).length, list("connect ETIMEDOUT", 2).length], [0, 1]);
+  assert.deepEqual([list("Claude couldn't sort the new mail: You've hit your limit", 7).length, list("Claude couldn't sort the new mail: You've hit your limit", 8).length], [0, 1]);
+  assert.equal(list("Claude couldn't sort the new mail: Claude isn't signed in", 9)[0].signIn, false, "that is Claude's sign-in, not the mailbox's");
+  assert.equal(list("Microsoft Graph 401: token", 5, false).length, 0, "a paused mailbox");
+  assert.equal(R.mailTroubles([{ id: "m", label: "L", enabled: true }], now).length, 0);
+});
+t("rule 244: waiting emails that ask the same thing are one question", () => {
+  const p = (id, account, kind, folder) => ({ id, account, action: { kind, folder } });
+  const g = R.groupPending([p(1, "a", "file", "N"), p(2, "a", "file", "N"), p(3, "b", "file", "N"), p(4, "a", "file", "N"), p(5, "a", "trash"), p(6, "a", "file", "P")]);
+  assert.deepEqual(g.groups.map((x) => [x.account, x.kind, x.folder, x.items.map((y) => y.id)]), [["a", "file", "N", [1, 2, 4]]]);
+  assert.deepEqual(g.single.map((x) => x.id), [3, 5, 6]);
+  assert.equal(R.groupPending(g.single, 1).groups.length, 3);
+});
+t("rule 244: folder names go to an IMAP server in its own alphabet and come back", () => {
+  assert.equal(R.toImapName("Daedalus/Receipts & Paid"), "Daedalus/Receipts &- Paid");
+  assert.equal(R.toImapName("~peter/mail/台北/日本語"), "~peter/mail/&U,BTFw-/&ZeVnLIqe-", "the standard's own example");
+  assert.equal(R.toImapName("Entwürfe"), "Entw&APw-rfe");
+  for (const x of ["INBOX", "A & B && C", "Entwürfe", "📬 Post", "ärger & öl", "x-y"]) assert.equal(R.fromImapName(R.toImapName(x)), x);
+  assert.equal(R.fromImapName("Tom & Jerry"), "Tom & Jerry", "a server that sends names as they are");
+  assert.equal(R.fromImapName("R&D-team"), "R&D-team");
+});
+t("rule 244: Trash is the folder the server marks, then the usual name", () => {
+  const f = (name, ...flags) => ({ name, flags });
+  assert.equal(R.trashAmong([f("Trash"), f("[Gmail]/Bin", "\\HasNoChildren", "\\Trash")], "[Gmail]/Trash"), "[Gmail]/Bin");
+  assert.equal(R.trashAmong([f("INBOX"), f("Deleted Messages")], "Deleted Messages"), "Deleted Messages");
+  assert.equal(R.trashAmong([f("INBOX"), f("Deleted Items")], "Deleted Messages"), "Deleted Items");
+  assert.equal(R.trashAmong([f("INBOX"), f("Project trash")], "Deleted Messages"), "Deleted Messages");
+});
+t("rule 244: several moved at once: where each one went", () => {
+  assert.deepEqual([...R.copyUidMap(["* OK [COPYUID 7 4,6:8 21:24] moved", "A1 OK done"])], [[4, 21], [6, 22], [7, 23], [8, 24]]);
+  assert.equal(R.copyUidMap(["A1 OK [COPYUID 7 4:6 21:22] odd"]).size, 0, "sets that don't match say nothing");
+  assert.equal(R.copyUidMap(["A1 OK done"]).size, 0);
+});
+const G = await import(pathToFileURL(path.join(here, "..", "lib", "mailGraph.ts")).href);
+t("rule 244: Microsoft's 'not now' is waited out, never so that a move is done twice", () => {
+  assert.equal(G.retryAfter(429, "3", "POST", 0), 3000);
+  assert.equal(G.retryAfter(429, null, "POST", 1), 4000);
+  assert.equal(G.retryAfter(503, "2", "POST", 0), 2000);
+  assert.equal(G.retryAfter(503, null, "GET", 0), 2000);
+  for (const [s, h, m, n] of [[503, null, "POST", 0], [504, null, "POST", 0], [429, "120", "GET", 0], [429, "3", "GET", 2], [404, null, "GET", 0], [500, null, "GET", 0]]) assert.equal(G.retryAfter(s, h, m, n), null, `${s} ${h} ${m} ${n}`);
+});

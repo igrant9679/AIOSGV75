@@ -34,6 +34,10 @@ export interface AgentFacts {
     important?: { id: string; at: number; from: string; subject: string; why: string; levelup?: string }[];
     /** 2026-12-20: meeting invites still open (the meeting hasn't ended) */
     invites?: { id: string; at: number; from: string; title: string; when: string; organizer?: string; location?: string }[];
+    /** rule 244: automated mail that says something of the owner's broke, left in the inbox and not rung about */
+    failed?: { id: string; at: number; from: string; subject: string; why: string }[];
+    /** rule 244: mailboxes that can't be read (the owner was told once) */
+    troubles?: { id: string; label: string; since: number; error: string; signIn: boolean }[];
     /** LevelUp is connected where the agent runs (Add to LevelUp buttons only then) */
     levelup?: boolean;
     /** rule 238: the newest daily report's first line; today's is a line of the morning message */
@@ -85,6 +89,33 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
           : [],
     });
   }
+  // email: a mailbox that isn't being read
+  for (const t of f.mail?.troubles ?? [])
+    push({
+      id: `agent:mail:trouble:${t.id}:${t.since}`,
+      kindLabel: "Email agent",
+      title: `${t.label.slice(0, 80)} isn't being read`,
+      detail: t.signIn ? "Its sign-in ended: open Email, Mailboxes & settings, and sign in again. New mail there isn't sorted or watched until then." : t.error.slice(0, 200),
+      at: t.since,
+      href: "/mail",
+      actions: [],
+    });
+  // email: something of the owner's reported a failure (one item per sender, the newest five)
+  const broke = new Map<string, NonNullable<NonNullable<AgentFacts["mail"]>["failed"]>>();
+  for (const x of [...(f.mail?.failed ?? [])].sort((a, b) => b.at - a.at)) broke.set(x.from.toLowerCase(), [...(broke.get(x.from.toLowerCase()) ?? []), x]);
+  for (const l of [...broke.values()].slice(0, 5))
+    push({
+      id: `agent:mail:failed:${l[0].id}`,
+      kindLabel: "Failure notice (email)",
+      title: `${nameOf(l[0].from)}: ${l[0].subject.slice(0, 110) || "(no subject)"}`,
+      detail: `${l[0].why.slice(0, 160)}${l.length > 1 ? `${l[0].why ? " · " : ""}and ${l.length - 1} more from there` : ""}` || undefined,
+      at: l[0].at,
+      href: "/mail",
+      actions: [
+        { label: "Done", style: "primary", method: "POST", path: "/api/mail", body: { action: "look-done", ids: l.map((x) => x.id).slice(0, 100) }, said: "Off the list. The email stays in your inbox." },
+        { label: "Tell me next time", method: "POST", path: "/api/mail", body: { action: "look-tell", id: l[0].id } },
+      ],
+    });
   // email: important mail (the newest eight), left in the inbox
   for (const x of [...(f.mail?.important ?? [])].sort((a, b) => b.at - a.at).slice(0, 8))
     push({
@@ -252,6 +283,8 @@ export function agentDay(f: AgentFacts, now = Date.now()): AgentDay {
   const asks: string[] = [];
   const imp = f.mail?.important?.length ?? 0;
   if (imp) asks.push(`${many(imp, "important email", "important emails")} open`);
+  const broke = f.mail?.failed?.length ?? 0;
+  if (broke) asks.push(`${many(broke, "failure notice", "failure notices")} in your mail`);
   const inv = f.mail?.invites?.length ?? 0;
   if (inv) asks.push(`${many(inv, "meeting invite", "meeting invites")} to answer`);
   const pend = f.mail?.pending.length ?? 0;
@@ -268,7 +301,7 @@ export function agentDay(f: AgentFacts, now = Date.now()): AgentDay {
   if (teams.length) asks.push(`Update${teams.length === 1 ? "" : "s"} for ${[...new Set(teams.map((t) => t.title.split(":")[0]))].join(", ")} waiting for your Yes`);
   if (asks.length) {
     lines.push(`✉️ ${asks.join("; ")}`);
-    short.push(many(imp + pend + asked + watch + follow + pulse.length + teams.length, "agent item for you", "agent items for you"));
+    short.push(many(imp + broke + pend + asked + watch + follow + pulse.length + teams.length, "agent item for you", "agent items for you"));
   }
   return { lines, short: short.join(" · ") };
 }

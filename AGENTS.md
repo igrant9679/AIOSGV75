@@ -87,7 +87,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `closeIdle.ts` + `claudeLoadRules.ts` (a machine slowed by Claude sessions: the Board's "Close the idle sessions", the owner's tap; rules 98, 118),
   `buildShare.ts` + `buildShareRules.ts` (rules 124, 240: a machine takes the finished build from one that runs it already),
   `rollout.ts` + `rolloutRules.ts` (rule 128: Update all as a staged rollout, the biggest machine first),
-  `mailFilterRules.ts` (the owner's own rules for their mail: sender, recipient, subject, words; rule 243),
+  `mailFilterRules.ts` (the owner's own rules for their mail: sender, recipient, subject, words; rule 243; what stays, what is listed and what is told: `mailRules.ts`, rule 244),
   `autoUpdate.ts` + `autoUpdateRules.ts` (rule 218: a network installs releases by itself, when switched on),
   `updateAllRules.ts` (rule 217: what Update all says, one line per network, the message when it ends; one for all networks, rule 237),
   `morning.ts` + `morningRules.ts` + `morningOnce.ts` (one morning message with the written brief on top; what a brief and a weekly schedule are told; rule 238),
@@ -2190,7 +2190,7 @@ pm: it works in Claude Code's
     993; LOGIN, LIST, SELECT, UID SEARCH/FETCH with BODY.PEEK so nothing is marked read, CREATE, MOVE or COPY+EXPUNGE),
     lib/mailSmtp.ts sends (465 TLS / 587 STARTTLS), lib/mailGraph.ts is Microsoft Graph with a device-code sign-in
     through the owner's own free Entra app (public client; Microsoft refuses passwords from apps). Each pass (every
-    `everyMinutes`, 15) reads new inbox mail since the last one (first time: 2 days; "Sort the last 30 days" on
+    `everyMinutes`, 15) reads new inbox mail since the last one, oldest first (rule 244; first time: 2 days; "Sort the last 30 days" on
     request), classifies batches of 20 with Claude Haiku, every tool off, the mail fenced as DATA (`classifyPrompt`,
     `parseVerdicts` drops anything unknown), and `planFor` decides per message from the policy (file / trashJunk /
     unsubscribe: auto | ask | off; DEFAULT_POLICY file+junk auto, unsubscribe ask; below `minSure` 0.8 always asked;
@@ -2214,7 +2214,7 @@ pm: it works in Claude Code's
     message `important` + `why` (deadline, money owed, contract / legal / tax, account trouble, a person who needs the
     owner); `parseVerdicts` drops it for newsletter / promo / social / junk and cold pitches. `alertFor` (pure, tested)
     alerts for a VIP (settings `vips`, addresses or @domains, `cleanVips`) unless junk, else only an important message
-    from a KNOWN sender, a protected sender or a security notice: a stranger's "urgent" is how scams are worded. An
+    from a KNOWN sender, a protected sender or a security notice: a stranger's "urgent" is how scams are worded (it stays in the inbox and is listed: rule 244). An
     alert is kept in state `important` and the message is NOT filed, trashed or unsubscribed (one of the owner's own rules may file it: rule 243). `tellImportant` (in
     mailTick, after the pass) sends one push + one Telegram for every untold one, held through Talos's quiet hours,
     never for mail over a day old or found by a look-back (`toldAt: 0`), and only while `alerts` is on. Board items
@@ -4122,6 +4122,35 @@ pm: it works in Claude Code's
       label INBOX/Clients, or beside the inbox when the server REFUSES (`refused`, not a timeout). iCloud always beside it:
       its server keeps none there. The activity row and Put back use the folder it really went to. Folder ids are kept 10
       minutes: a folder deleted in Outlook keeps its id in Deleted Items, and mail would follow it.
+244. **Nothing in the owner's mail is tidied away silently, skipped, or answered one by one.** (2026-12-27, before the owner
+    connects several mailboxes.) Found in the live record: four notices that an export or a check had FAILED were filed
+    into Daedalus/Notices without a word, and two of the owner's taps ended in "Microsoft Graph 404", one of them an Always.
+    - FAILED: the classifier marks an automated message that something of the owner's own broke (`failed` + `why`; never
+      for bulk, a cold pitch or a code). No list of subject words: "0 errors" and "is UP again" have the same ones.
+      `lookFor` (lib/mailRules.ts) keeps it in the inbox and lists it under "May need a look" with two other kinds: important mail
+      from a stranger (`unknown`; until now it neither rang NOR stayed) and mail Claude gave no answer about
+      (`unsorted`). It never rings (`told` on the Board items); **Tell me next time** puts the sender on `tellFailed`, whose
+      failure notices ring like important mail. Older than `LOOK_FRESH` (3 days) it is filed by its kind. The owner's own
+      rule still comes first. `dropGone` takes questions and looks off the lists once the owner moved or deleted the mail,
+      and follows one that came back under a new id (into `seen` too, or the same pass asks twice).
+    - NOTHING IS PASSED OVER: `readPart` reads oldest first, 120 at a time and two parts a pass, from ten minutes before where it
+      stopped; it used to take the newest 120 and move on. State is saved after every batch. IMAP's SINCE goes by the day,
+      so there the mark stays put until the last part is read and `seen` does the rest. `sortAll` asks again for what an answer left
+      out (20, 5, 1); no readable answer at all is Claude's trouble, retried by the next passes and listed after the third. A limit throws
+      before anything is marked as read.
+    - A MOVE IS ONLY SAID WHEN IT HAPPENED: an IMAP MOVE of a UID that is gone answers OK, so `stillHere` checks UID AND
+      Message-ID first; Graph's 404 is the message's or the folder's (`graphMove` tells them apart and makes a deleted
+      folder again). Gone mail settles its question. Always saves its rule BEFORE it moves anything. Mail the owner
+      drags back to the inbox counts as Put back. 429, and 503 with Retry-After, are waited out (`retryAfter`); a bare 503 / 504
+      only for a read, or a move could be done twice.
+    - IMAP NAMES go out in modified UTF-7 (`toImapName`): "Receipts & Paid" is "Receipts &- Paid" there, and a strict server
+      refuses the plain one. Trash is the folder flagged \Trash (`trashAmong`; Gmail's is "Bin" in some countries).
+    - NOT BEING READ: `errorSince` on the mailbox. `mailTroubles`: a refused sign-in at once, a server that doesn't answer after 2 h, Claude's
+      own trouble after 8 h. Told once (`tellTrouble`, quiet hours), then on the page, the Board, the report and Left to set up.
+    - ONE QUESTION FOR MANY: `groupPending` (mailbox + step + folder, from three) and `decideMany` (≤ 100: one connection and one
+      MOVE per folder). A new mailbox on trial used to list over a hundred questions, each with its own request.
+    Tests: scripts/test-mail.mjs, scripts/test-agent-waiting.mjs. The agent itself was run against imitated servers that refuse
+    what real ones refuse (an unencoded "&", a UID that is gone); the wording of `failed` against the real model.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

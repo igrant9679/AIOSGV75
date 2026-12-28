@@ -67,12 +67,30 @@ export function explainMsError(code?: string, desc?: string): string {
   return d || code || "Microsoft refused the sign-in.";
 }
 
+/** How long to wait before asking again (429 "too many", 503 / 504 "not now"), as Microsoft says it, 30 s at most; null = don't. */
+export function retryAfter(status: number, header: string | null, method: string, tried: number): number | null {
+  if (tried >= 2) return null;
+  // 429 and a 503 that names a time were not carried out; a bare 503 / 504 may have been, so only a read is asked again
+  const again = status === 429 || (status === 503 && header) || ((status === 503 || status === 504) && method === "GET");
+  if (!again) return null;
+  const s = Number(header);
+  if (header && Number.isFinite(s) && s > 30) return null;
+  return header && Number.isFinite(s) ? Math.max(1, s) * 1000 : 2000 * (tried + 1);
+}
+
 async function g<T>(token: string, path: string, init: RequestInit = {}): Promise<T> {
-  const r = await fetch(path.startsWith("http") ? path : `${GRAPH}${path}`, { ...init, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(init.headers ?? {}) }, signal: AbortSignal.timeout(45_000) });
-  if (r.status === 204 || r.status === 202) return undefined as T;
-  const j = (await r.json().catch(() => ({}))) as T & { error?: { code?: string; message?: string } };
-  if (!r.ok) throw new Error(`Microsoft Graph ${r.status}: ${j.error?.message?.slice(0, 200) ?? j.error?.code ?? "error"}`);
-  return j;
+  for (let tried = 0; ; tried++) {
+    const r = await fetch(path.startsWith("http") ? path : `${GRAPH}${path}`, { ...init, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(init.headers ?? {}) }, signal: AbortSignal.timeout(45_000) });
+    if (r.status === 204 || r.status === 202) return undefined as T;
+    const wait = r.ok ? null : retryAfter(r.status, r.headers.get("retry-after"), init.method ?? "GET", tried);
+    if (wait !== null) {
+      await new Promise((f) => setTimeout(f, wait));
+      continue;
+    }
+    const j = (await r.json().catch(() => ({}))) as T & { error?: { code?: string; message?: string } };
+    if (!r.ok) throw Object.assign(new Error(`Microsoft Graph ${r.status}: ${j.error?.message?.slice(0, 200) ?? j.error?.code ?? "error"}`), { graphStatus: r.status });
+    return j;
+  }
 }
 
 export async function me(token: string): Promise<{ mail: string; name: string }> {
@@ -98,17 +116,53 @@ export interface GraphMessage {
   parentFolderId?: string;
 }
 
-/** Inbox messages received since a time, newest first, with their headers; `text` = the whole message too, as plain text. */
-export async function inboxSince(token: string, since: number, max = 100, text = false): Promise<GraphMessage[]> {
+/**
+ * Inbox messages received since a time, with their headers: the newest first, or the oldest first so a long gap is
+ * caught up in order. `skip` leaves out the ones already read (they don't count for `max`); `more` = there are others.
+ * `text` = the whole message too, as plain text.
+ */
+export async function inboxSince(token: string, since: number, o: { max: number; text?: boolean; oldest?: boolean; skip?: (id: string) => boolean }): Promise<{ list: GraphMessage[]; more: boolean }> {
+  const { max, text } = o;
   const sel = `id,internetMessageId,receivedDateTime,subject,from,toRecipients,ccRecipients,bodyPreview,isRead,internetMessageHeaders,parentFolderId${text ? ",body" : ""}`;
-  let url: string | undefined = `/me/mailFolders/inbox/messages?$select=${sel}&$filter=receivedDateTime ge ${new Date(since).toISOString()}&$orderby=receivedDateTime desc&$top=50`;
+  let url: string | undefined = `/me/mailFolders/inbox/messages?$select=${sel}&$filter=receivedDateTime ge ${new Date(since).toISOString()}&$orderby=receivedDateTime ${o.oldest ? "asc" : "desc"}&$top=50`;
   const out: GraphMessage[] = [];
-  while (url && out.length < max) {
+  let looked = 0;
+  // one more than asked for: whether there is another is known then
+  while (url && out.length <= max && looked < 10_000) {
     const j: { value?: GraphMessage[]; "@odata.nextLink"?: string } = await g(token, url, text ? { headers: { Prefer: 'outlook.body-content-type="text"' } } : {});
-    out.push(...(j.value ?? []));
+    looked += j.value?.length ?? 0;
+    out.push(...(j.value ?? []).filter((m) => !o.skip?.(m.id)));
     url = j["@odata.nextLink"];
   }
-  return out.slice(0, max);
+  return { list: out.slice(0, max), more: out.length > max || !!url };
+}
+
+/** The ids of everything in the inbox since a time, or null when that is too much to be sure of. */
+export async function inboxIds(token: string, since: number): Promise<Set<string> | null> {
+  let url: string | undefined = `/me/mailFolders/inbox/messages?$select=id&$filter=receivedDateTime ge ${new Date(since).toISOString()}&$orderby=receivedDateTime desc&$top=500`;
+  const out = new Set<string>();
+  for (let page = 0; url; page++) {
+    if (page >= 40) return null;
+    const j: { value?: { id: string }[]; "@odata.nextLink"?: string } = await g(token, url);
+    for (const m of j.value ?? []) out.add(m.id);
+    url = j["@odata.nextLink"];
+  }
+  return out;
+}
+
+/** Where a message is in the inbox now (its id changes when it is moved out and back), or null when it isn't there. */
+export async function inInbox(token: string, m: { id: string; messageId?: string }): Promise<string | null> {
+  if (m.messageId) {
+    const j = await g<{ value?: { id: string }[] }>(token, `/me/mailFolders/inbox/messages?$select=id&$filter=internetMessageId eq '${encodeURIComponent(m.messageId.replace(/'/g, "''"))}'&$top=5`);
+    const ids = (j.value ?? []).map((x) => x.id);
+    return ids.includes(m.id) ? m.id : ids[0] ?? null;
+  }
+  try {
+    return (await g<{ id: string }>(token, `/me/messages/${encodeURIComponent(m.id)}?$select=id`)).id;
+  } catch (e) {
+    if ((e as { graphStatus?: number }).graphStatus === 404) return null;
+    throw e;
+  }
 }
 
 /** The clear-out's scan: sender, subject, date and headers of the inbox since a time (no body), newest first. */
@@ -154,6 +208,11 @@ export async function sentRecipients(token: string, since: number, max = 1000): 
 
 /** Kept 10 minutes only: a folder the owner deletes goes to Deleted Items with its id, and mail would follow it there. */
 const folderCache = new Map<string, { id: string; at: number }>();
+
+/** The folders' ids of one mailbox are asked for again (one was deleted since). */
+export function forgetFolders(account: string): void {
+  for (const k of folderCache.keys()) if (k.startsWith(`${account}|`)) folderCache.delete(k);
+}
 
 /** The id of a folder by path ("Daedalus/Receipts & Paid", "Inbox/Clients"), made where missing. */
 export async function folderId(token: string, account: string, pathName: string): Promise<string> {

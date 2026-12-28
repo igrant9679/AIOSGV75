@@ -1,0 +1,235 @@
+"use client";
+
+import { useState } from "react";
+import { groupPending, type PendingGroup } from "@/lib/mailRules";
+import { SmallButton } from "./SessionPanel";
+
+/** The Email page's Today lists of rule 244: mailboxes that aren't read, mail that may need a look, questions in groups. */
+
+export type MailTroubleRow = { id: string; label: string; since: number; error: string; signIn: boolean };
+export type Look = { id: string; at: number; account: string; from: string; subject: string; kind: "failed" | "unknown" | "unsorted"; why: string };
+export type Pending = { id: string; at: number; account: string; from: string; subject: string; action: { kind: string; folder?: string; why: string }; trial?: boolean };
+type Run = (key: string, body: unknown, done?: (j: Record<string, unknown>) => string) => Promise<Record<string, unknown> | undefined>;
+interface Common {
+  busy: string | null;
+  run: Run;
+  name: (id: string) => string;
+  makeRule: (from: string, subject: string, folder?: string) => void;
+}
+
+const when = (t: number) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+const addr = (from: string) => (/<([^>]+)>/.exec(from)?.[1] ?? from).trim();
+const said = (j: Record<string, unknown>) => String(j.said ?? "Done.");
+const emails = (n: number) => `${n} email${n === 1 ? "" : "s"}`;
+
+export function MailTroubles({ list, open }: { list: MailTroubleRow[]; open: () => void }) {
+  return (
+    <>
+      {list.map((t) => (
+        <div key={t.id} className="panel flex flex-wrap items-center gap-2 p-4" style={{ borderColor: "var(--ac-rose)" }}>
+          <p className="min-w-0 flex-1 basis-64 text-[13px] text-ink-dim">
+            <b className="text-ink">{t.label} isn&apos;t being read.</b>{" "}
+            {t.signIn ? "Its sign-in ended, so new mail there isn't sorted or watched. Nothing is lost: once you sign in again it carries on from where it stopped." : "It is tried again every few minutes and carries on from where it stopped."}{" "}
+            <span className="text-ink-faint">{`Since ${when(t.since)}: ${t.error}`}</span>
+          </p>
+          <SmallButton onClick={open}>{t.signIn ? "Sign in again" : "Open its settings"}</SmallButton>
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** Mailboxes on trial, in one box however many: what the questions below it are, and the way out per mailbox. */
+export function MailTrials({ list, busy, run }: Pick<Common, "busy" | "run"> & { list: { id: string; label: string }[] }) {
+  if (!list.length) return null;
+  const one = list.length === 1;
+  const names = one ? list[0].label : `${list.slice(0, -1).map((a) => a.label).join(", ")} and ${list[list.length - 1].label}`;
+  return (
+    <div className="panel flex flex-col gap-3 p-4" style={{ borderColor: "var(--ac-amber)" }}>
+      <p className="text-[13px] text-ink-dim">
+        <b className="text-ink">{`${names} ${one ? "is" : "are"} on trial.`}</b>
+        {` Everything it would do there by itself (filing, junk to Trash) waits below for your Yes or No first. When its choices look right, let it act on its own: you can still put back anything it moves.`}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {list.map((a) => (
+          <SmallButton key={a.id} disabled={busy === `trust-${a.id}`} onClick={() => void run(`trust-${a.id}`, { action: "trust", id: a.id }, said)}>
+            {one ? "Let it act on its own" : `Let it act on its own in ${a.label}`}
+          </SmallButton>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const LOOK = {
+  failed: { label: "Something failed", color: "var(--ac-amber)" },
+  unknown: { label: "New sender", color: undefined },
+  unsorted: { label: "Not sorted", color: undefined },
+} as const;
+
+export function MailLooks({ list, busy, run, name, makeRule }: Common & { list: Look[] }) {
+  if (!list.length) return null;
+  return (
+    <div className="panel flex flex-col p-0" style={{ borderColor: "var(--ac-amber)" }}>
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
+        <p className="min-w-0 flex-1 basis-64 text-sm font-semibold text-ink">May need a look</p>
+        {list.length > 2 && (
+          <SmallButton disabled={busy === "looks"} onClick={() => void run("looks", { action: "look-done", ids: list.map((x) => x.id) }, () => "All off the list. The emails stay in your inbox.")}>
+            {`Done with all ${list.length}`}
+          </SmallButton>
+        )}
+      </div>
+      {list.map((x) => (
+        <div key={x.id} className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 last:border-b-0">
+          <div className="min-w-0 flex-1 basis-64">
+            <p className="text-[13px] text-ink">
+              <span className="mr-2 rounded border border-line px-1.5 py-0.5 text-[11px]" style={{ color: LOOK[x.kind].color ?? "var(--color-ink-faint)" }}>{LOOK[x.kind].label}</span>
+              <b>{x.subject || "(no subject)"}</b>
+              {x.why ? ` · ${x.why}` : ""}
+            </p>
+            <p className="truncate font-mono text-[11px] text-ink-faint">
+              {when(x.at)} · {addr(x.from)} · {name(x.account)}
+            </p>
+            {x.kind === "unknown" && <p className="text-[12px] text-ink-faint">It says it is important, but you have never written to this sender: check the address before you act on it.</p>}
+            {x.kind === "unsorted" && <p className="text-[12px] text-ink-faint">Claude gave no answer for this one, so it stayed where it is.</p>}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <SmallButton disabled={busy === `l${x.id}`} onClick={() => void run(`l${x.id}`, { action: "look-done", ids: [x.id] }, said)}>Done</SmallButton>
+            {x.kind === "failed" && (
+              <SmallButton disabled={busy === `lt${x.id}`} title={`Phone and Telegram, as soon as ${addr(x.from)} reports a failure again`} onClick={() => void run(`lt${x.id}`, { action: "look-tell", id: x.id }, said)}>
+                Tell me next time
+              </SmallButton>
+            )}
+            <SmallButton title="Make a rule by sender, subject, recipient or words" onClick={() => makeRule(x.from, x.subject)}>
+              Make a rule
+            </SmallButton>
+          </div>
+        </div>
+      ))}
+      <p className="border-t border-line px-4 py-2 text-[12px] text-ink-faint">These stay in your inbox and never ring. An email you move or delete leaves this list by itself.</p>
+    </div>
+  );
+}
+
+const what = (a: { kind: string; folder?: string }) => (a.kind === "unsubscribe" ? "Unsubscribe" : a.kind === "trash" ? "Move to Trash" : `File in ${a.folder}`);
+
+export function MailPending({ list, busy, run, name, makeRule, post, reload, say }: Common & { list: Pending[]; post: (body: unknown) => Promise<Record<string, unknown>>; reload: () => void; say: (s: string) => void }) {
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const [doing, setDoing] = useState<string | null>(null);
+  const { groups, single } = groupPending(list);
+
+  /** one answer for many: 25 at a time, so a big group shows how far it is */
+  const answer = async (key: string, items: Pending[], yes: boolean) => {
+    let done = 0, gone = 0, failed = 0, last = "";
+    try {
+      for (let i = 0; i < items.length; i += 25) {
+        setDoing(`${key}|${i} of ${items.length}`);
+        const j = await post({ action: "decide-many", ids: items.slice(i, i + 25).map((p) => p.id), yes });
+        done += Number(j.done ?? 0);
+        gone += Number(j.gone ?? 0);
+        failed += Number(j.failed ?? 0);
+        if (Number(j.failed ?? 0)) last = String(j.said ?? "");
+      }
+      say(!yes ? `Left ${emails(done)} in the inbox.` : `${emails(done)} done.${gone ? ` ${emails(gone)} you had already moved or deleted.` : ""}${failed ? ` ${failed} still wait: ${last}` : ""}`);
+    } catch (e) {
+      say(`${done ? `${emails(done)} done, then: ` : ""}${(e as Error).message}`);
+    } finally {
+      setDoing(null);
+      reload();
+    }
+  };
+  const working = (key: string) => (doing?.startsWith(`${key}|`) ? doing.slice(key.length + 1) : null);
+
+  const one = (p: Pending) => (
+    <div key={p.id} className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 last:border-b-0">
+      <div className="min-w-0 flex-1 basis-64">
+        <p className="truncate text-[13px] text-ink">
+          <b>{what(p.action)}</b> · {p.subject || "(no subject)"}
+        </p>
+        <p className="truncate font-mono text-[11px] text-ink-faint">
+          {addr(p.from)} · {name(p.account)} · {p.action.why}
+          {p.trial ? " · trial: it would have done this by itself" : ""}
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <SmallButton disabled={busy === p.id} title="Do it for this email only" onClick={() => void run(p.id, { action: "decide", id: p.id, yes: true }, said)}>
+          Yes
+        </SmallButton>
+        <SmallButton disabled={busy === `a${p.id}`} title={`Do it now, and from now on do the same with mail from ${addr(p.from)} without asking`} onClick={() => void run(`a${p.id}`, { action: "decide", id: p.id, yes: true, remember: "always" }, said)}>
+          Always
+        </SmallButton>
+        <SmallButton onClick={() => void run(`n${p.id}`, { action: "decide", id: p.id, yes: false }, () => "Left as it is.")}>No</SmallButton>
+        <SmallButton title="Make a rule by sender, subject, recipient or words" onClick={() => makeRule(p.from, p.subject, p.action.folder)}>
+          Make a rule
+        </SmallButton>
+        <SmallButton title={`Leave mail from ${addr(p.from)} alone from now on, and stop asking`} onClick={() => void run(`nv${p.id}`, { action: "decide", id: p.id, yes: false, remember: "never" }, said)}>
+          Never
+        </SmallButton>
+      </div>
+    </div>
+  );
+
+  const group = (g: PendingGroup<Pending>) => {
+    const shown = open.has(g.key);
+    const senders = [...new Set(g.items.map((p) => addr(p.from)))];
+    const now = working(g.key);
+    return (
+      <div key={g.key} className="border-b border-line last:border-b-0">
+        <div className="flex flex-wrap items-center gap-2 px-4 py-2.5">
+          <div className="min-w-0 flex-1 basis-64">
+            <p className="text-[13px] text-ink">
+              <b>{what({ kind: g.kind, folder: g.folder })}</b> · {emails(g.items.length)}
+            </p>
+            <p className="truncate font-mono text-[11px] text-ink-faint">
+              {name(g.account)} · {senders.slice(0, 3).join(", ")}
+              {senders.length > 3 ? ` and ${senders.length - 3} more` : ""}
+            </p>
+          </div>
+          {now ? (
+            <span className="font-mono text-[11px] text-ink-faint">{now}</span>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <SmallButton disabled={!!doing} onClick={() => void answer(g.key, g.items, true)}>{`Yes to all ${g.items.length}`}</SmallButton>
+              <SmallButton disabled={!!doing} onClick={() => void answer(g.key, g.items, false)}>No to all</SmallButton>
+              <SmallButton
+                onClick={() => {
+                  const n = new Set(open);
+                  if (shown) n.delete(g.key);
+                  else n.add(g.key);
+                  setOpen(n);
+                }}
+              >
+                {shown ? "Hide them" : "Show them"}
+              </SmallButton>
+            </div>
+          )}
+        </div>
+        {shown && <div className="border-t border-line pl-3">{g.items.map(one)}</div>}
+      </div>
+    );
+  };
+
+  return (
+    <div className="panel flex flex-col p-0">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
+        <p className="min-w-0 flex-1 basis-40 text-sm font-semibold text-ink">{`Waiting for your OK${list.length ? ` · ${list.length}` : ""}`}</p>
+        {list.length > 1 &&
+          (working("all") ? (
+            <span className="font-mono text-[11px] text-ink-faint">{working("all")}</span>
+          ) : (
+            <SmallButton disabled={!!doing} onClick={() => confirm(`Say Yes to all ${list.length} of these?`) && void answer("all", list, true)}>
+              {`Yes to all ${list.length}`}
+            </SmallButton>
+          ))}
+      </div>
+      {!list.length ? (
+        <p className="px-4 py-3 text-[13px] text-ink-faint">Nothing waits for you.</p>
+      ) : (
+        <>
+          {groups.map(group)}
+          {single.map(one)}
+        </>
+      )}
+    </div>
+  );
+}

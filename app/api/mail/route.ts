@@ -1,9 +1,11 @@
 import crypto from "crypto";
 import { actorOf } from "@/lib/people";
 import { homeError } from "@/lib/agentHome";
-import { addAppPasswordAccount, answerInvite, mailFolders, moveRule, putRule, removeRule, runRule, saveRule, sendToLevelup, setRuleOn, tryRule, cleanoutApply, cleanoutPutBack, cleanoutScan, decidePending, setImportant, putBack, trustAccount, finishMicrosoft, mailHome, mailView, removeAccount, runMail, saveSettings, renameAccount, setAccountEnabled, setFollowUp, startMicrosoft } from "@/lib/mailAgent";
+import { addAppPasswordAccount, answerInvite, mailFolders, moveRule, putRule, removeRule, runRule, saveRule, sendToLevelup, setRuleOn, tryRule, cleanoutApply, cleanoutPutBack, cleanoutScan, decideMany, decidePending, lookDone, tellNextTime, setImportant, putBack, trustAccount, finishMicrosoft, mailHome, mailView, removeAccount, runMail, saveSettings, renameAccount, setAccountEnabled, setFollowUp, startMicrosoft } from "@/lib/mailAgent";
 
 export const dynamic = "force-dynamic";
+
+const idsOf = (v: unknown) => (Array.isArray(v) ? v : []).filter((x): x is string => typeof x === "string").slice(0, 100);
 
 /** The home on older code answers 404 with a whole HTML page: say what it means instead (homeError). */
 const said = (e: unknown, home: { label: string } | null) => homeError(e, home ?? { label: "The agents' home" }, "the email agent");
@@ -18,10 +20,14 @@ const said = (e: unknown, home: { label: string } | null) => homeError(e, home ?
  * POST { action: "ms-start", label, id? } → { userCode, url } · { action: "ms-poll" } → { done, account?, said? }   id = sign in
  *        to that mailbox again
  * POST { action: "settings", clientId?, policy?: { file, trashJunk, unsubscribe: "auto"|"ask"|"off", minSure }, folders?,
- *        protectedSenders?, reportHour?, everyMinutes?, enabled?, vips?, alerts?, money?: { levelup } }
+ *        protectedSenders?, reportHour?, everyMinutes?, enabled?, vips?, tellFailed?: [senders whose failure notices are told at once], alerts?, money?: { levelup } }
  * POST { action: "decide", id, yes, remember?: "always"|"never" }   a waiting email: yes does it; remember "always" also
  *        saves a rule so that sender's mail is handled that way from now on without asking, "never" leaves it and never
  *        asks about that sender again
+ * POST { action: "decide-many", ids: [waiting emails], yes }   one answer for up to 100 of them → { said, done, gone, failed }
+ * POST { action: "look-done", ids: [...] }   mail that may need a look (a failure notice, an important one from a stranger,
+ *        one that couldn't be sorted) leaves the list; the email stays in the inbox
+ * POST { action: "look-tell", id }   tell the owner at once when that sender reports a failure again
  * POST { action: "rule-save", rule: { id?, name?, on?, accounts?: [mailbox ids], from?, to?, subject?, words?, not?, action: "file"|"trash"|"leave",
  *        folder?, read?, tell?, security? } }   the owner's rules for mail (rule 243): a new one goes to the top of the list, one
  *        with an id is changed where it stands. from / to: addresses, @domains or words of a name; subject / words (anywhere in
@@ -92,11 +98,17 @@ export async function POST(req: Request) {
         return Response.json(await finishMicrosoft());
       case "settings": {
         const patch: Record<string, unknown> = {};
-        for (const k of ["clientId", "policy", "folders", "protectedSenders", "reportHour", "everyMinutes", "enabled", "vips", "alerts", "money"]) if (k in b) patch[k] = b[k];
+        for (const k of ["clientId", "policy", "folders", "protectedSenders", "reportHour", "everyMinutes", "enabled", "vips", "tellFailed", "alerts", "money"]) if (k in b) patch[k] = b[k];
         return Response.json({ settings: await saveSettings(patch) });
       }
       case "decide":
         return Response.json({ said: await decidePending(String(b.id ?? ""), b.yes === true, b.remember === "always" || b.remember === "never" ? b.remember : undefined) });
+      case "decide-many":
+        return Response.json(await decideMany(idsOf(b.ids), b.yes === true));
+      case "look-done":
+        return Response.json({ said: await lookDone(idsOf(b.ids)) });
+      case "look-tell":
+        return Response.json({ said: await tellNextTime(String(b.id ?? "")) });
       case "rule-add": {
         const rule = b.rule === "file" || b.rule === "trash" || b.rule === "leave" ? b.rule : null;
         if (!rule) return Response.json({ error: "rule is file, trash or leave." }, { status: 400 });

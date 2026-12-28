@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { readAnswer } from "@/lib/apiAnswer";
 import MailRulesTab, { type RuleRun, type RuleSeed } from "./MailRulesTab";
+import { MailLooks, MailPending, MailTrials, MailTroubles, type Look, type MailTroubleRow, type Pending } from "./MailToday";
 import { SmallButton } from "./SessionPanel";
 
 type Policy = "auto" | "ask" | "off";
-type Account = { id: string; label: string; provider: "gmail" | "icloud" | "microsoft"; address: string; enabled: boolean; lastRun?: number; lastError?: string; signedIn: boolean; trial?: boolean; calendar?: boolean };
+type Account = { id: string; label: string; provider: "gmail" | "icloud" | "microsoft"; address: string; enabled: boolean; lastRun?: number; lastError?: string; signedIn: boolean; trial?: boolean; calendar?: boolean; behind?: boolean };
 type Activity = { id: string; at: number; account: string; from: string; subject: string; kind: string; folder?: string; detail?: string; how: string; canPutBack?: boolean };
-type Pending = { id: string; at: number; account: string; from: string; subject: string; action: { kind: string; folder?: string; why: string }; trial?: boolean };
 type FollowUp = { id: string; at: number; account: string; kind: "paid" | "due" | "asked"; from: string; subject: string; text: string; amount?: string; by?: string; stranger?: boolean; repeats?: string; autopay?: boolean; levelup?: string; levelupError?: string };
 type Important = { id: string; at: number; account: string; from: string; subject: string; why: string; vip?: boolean; levelup?: string };
 type Invite = { id: string; at: number; account: string; from: string; subject: string; title: string; when: string; location: string; organizer: { email: string; name: string } | null; levelup?: string; error?: string; unknownZone?: string; inCalendar?: boolean };
@@ -22,11 +22,13 @@ type Cleanout = {
 type View = {
   error?: string;
   home?: { label: string; isThis: boolean };
-  settings?: { enabled: boolean; clientId?: string; policy: { file: Policy; trashJunk: Policy; unsubscribe: Policy; minSure: number }; folders: Record<string, string>; protectedSenders: string[]; reportHour: number; everyMinutes: number; vips: string[]; alerts: boolean; rules?: unknown; money?: { levelup: boolean } };
+  settings?: { enabled: boolean; clientId?: string; policy: { file: Policy; trashJunk: Policy; unsubscribe: Policy; minSure: number }; folders: Record<string, string>; protectedSenders: string[]; reportHour: number; everyMinutes: number; vips: string[]; tellFailed?: string[]; alerts: boolean; rules?: unknown; money?: { levelup: boolean } };
   accounts?: Account[];
   pending?: Pending[];
   followups?: FollowUp[];
   important?: Important[];
+  looks?: Look[];
+  troubles?: MailTroubleRow[];
   invites?: Invite[];
   answeredInvites?: { id: string; title: string; when: string; status: string; how?: string; levelup?: string }[];
   levelup?: { connected: boolean; moneySent: { hash: string; at: number; error?: string } | null };
@@ -134,10 +136,10 @@ export default function MailSection() {
           {(["today", "rules", "activity", "cleanout", "settings"] as const).map((t) => (
             <SmallButton key={t} onClick={() => setTab(t)}>
               {tab === t ? "● " : ""}
-              {t === "today" ? `Today${v?.important?.length ? ` · ${v.important.length} important` : ""}${v?.invites?.length ? ` · ${v.invites.length} invite${v.invites.length === 1 ? "" : "s"}` : ""}${v?.pending?.length ? ` · ${v.pending.length} waiting` : ""}` : t === "rules" ? "Rules" : t === "activity" ? "What it did" : t === "cleanout" ? "Clear out marketing" : "Mailboxes & settings"}
+              {t === "today" ? `Today${v?.important?.length ? ` · ${v.important.length} important` : ""}${v?.invites?.length ? ` · ${v.invites.length} invite${v.invites.length === 1 ? "" : "s"}` : ""}${v?.looks?.length ? ` · ${v.looks.length} to look at` : ""}${v?.pending?.length ? ` · ${v.pending.length} waiting` : ""}` : t === "rules" ? "Rules" : t === "activity" ? "What it did" : t === "cleanout" ? "Clear out marketing" : "Mailboxes & settings"}
             </SmallButton>
           ))}
-          <SmallButton disabled={busy === "run" || !v?.accounts?.length} onClick={() => void run("run", { action: "run" }, (j) => `Read ${j.read}, did ${j.acted}, ${j.important ? `${j.important} important, ` : ""}${j.asked} waiting for you.${(j.errors as string[])?.length ? ` ${(j.errors as string[]).join("; ")}` : ""}`)}>
+          <SmallButton disabled={busy === "run" || !v?.accounts?.length} onClick={() => void run("run", { action: "run" }, (j) => `Read ${j.read}, did ${j.acted}, ${j.important ? `${j.important} important, ` : ""}${j.looks ? `${j.looks} to look at, ` : ""}${j.asked} waiting for you.${j.more ? " There is more new mail: the next passes go on from there." : ""}${(j.errors as string[])?.length ? ` ${(j.errors as string[]).join("; ")}` : ""}`)}>
             {busy === "run" ? "Reading…" : "Check now"}
           </SmallButton>
           {msg && <span className="text-[12px] text-ink">{msg}</span>}
@@ -164,16 +166,7 @@ export default function MailSection() {
 
       {tab === "today" && (
         <>
-          {(v?.accounts ?? []).filter((a) => a.trial).map((a) => (
-            <div key={a.id} className="panel flex flex-wrap items-center gap-2 p-4" style={{ borderColor: "var(--ac-amber)" }}>
-              <p className="min-w-0 flex-1 text-[13px] text-ink-dim">
-                <b className="text-ink">{a.label} is on trial.</b> Everything it would do by itself (filing, junk to Trash) waits below for your Yes or No first. When its choices look right, let it act on its own: you can still put back anything it moves.
-              </p>
-              <SmallButton disabled={busy === `trust-${a.id}`} onClick={() => void run(`trust-${a.id}`, { action: "trust", id: a.id }, (j) => String(j.said ?? "Done."))}>
-                Let it act on its own
-              </SmallButton>
-            </div>
-          ))}
+          <MailTroubles list={v?.troubles ?? []} open={() => setTab("settings")} />
           <div className="panel flex flex-col p-0" style={v?.important?.length ? { borderColor: "var(--ac-rose)" } : undefined}>
             <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">Important</p>
             {!v?.important?.length ? (
@@ -181,7 +174,7 @@ export default function MailSection() {
             ) : (
               v.important.map((x) => (
                 <div key={x.id} className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 last:border-b-0">
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 basis-64">
                     <p className="text-[13px] text-ink">
                       <b>{x.subject || "(no subject)"}</b>
                       {x.why ? ` · ${x.why}` : ""}
@@ -203,6 +196,7 @@ export default function MailSection() {
               ))
             )}
           </div>
+          <MailLooks list={v?.looks ?? []} busy={busy} run={run} name={name} makeRule={makeRule} />
           {(!!v?.invites?.length || !!v?.answeredInvites?.length) && (
             <div className="panel flex flex-col p-0" style={v?.invites?.length ? { borderColor: "var(--page-accent, var(--ac-cyan))" } : undefined}>
               <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">Meeting invites</p>
@@ -250,45 +244,8 @@ export default function MailSection() {
               <p className="border-t border-line px-4 py-2 text-[12px] text-ink-faint">Accept and Decline send your answer to the organizer, only when you press them. Dismiss tells nobody.</p>
             </div>
           )}
-          <div className="panel flex flex-col p-0">
-            <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">Waiting for your OK</p>
-            {!v?.pending?.length ? (
-              <p className="px-4 py-3 text-[13px] text-ink-faint">Nothing waits for you.</p>
-            ) : (
-              <>
-                <div className="flex flex-wrap gap-2 border-b border-line px-4 py-2">
-                  <SmallButton disabled={!!busy} onClick={() => void (async () => { for (const p of v.pending ?? []) await post({ action: "decide", id: p.id, yes: true }).catch(() => {}); load(); setMsg("All done."); })()}>
-                    Yes to all {v.pending.length}
-                  </SmallButton>
-                </div>
-                {v.pending.map((p) => (
-                  <div key={p.id} className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 last:border-b-0">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] text-ink">
-                        <b>{p.action.kind === "unsubscribe" ? "Unsubscribe" : p.action.kind === "trash" ? "Move to Trash" : `File in ${p.action.folder}`}</b> · {p.subject || "(no subject)"}
-                      </p>
-                      <p className="truncate font-mono text-[11px] text-ink-faint">
-                        {addr(p.from)} · {name(p.account)} · {p.action.why}{p.trial ? " · trial: it would have done this by itself" : ""}
-                      </p>
-                    </div>
-                    <SmallButton disabled={busy === p.id} title="Do it for this email only" onClick={() => void run(p.id, { action: "decide", id: p.id, yes: true }, (j) => String(j.said ?? "Done."))}>
-                      Yes
-                    </SmallButton>
-                    <SmallButton disabled={busy === `a${p.id}`} title={`Do it now, and from now on do the same with mail from ${addr(p.from)} without asking`} onClick={() => void run(`a${p.id}`, { action: "decide", id: p.id, yes: true, remember: "always" }, (j) => String(j.said ?? "Done."))}>
-                      Always
-                    </SmallButton>
-                    <SmallButton onClick={() => void run(`n${p.id}`, { action: "decide", id: p.id, yes: false }, () => "Left as it is.")}>No</SmallButton>
-                    <SmallButton title="Make a rule by sender, subject, recipient or words" onClick={() => makeRule(p.from, p.subject, p.action.folder)}>
-                      Make a rule
-                    </SmallButton>
-                    <SmallButton title={`Leave mail from ${addr(p.from)} alone from now on, and stop asking`} onClick={() => void run(`nv${p.id}`, { action: "decide", id: p.id, yes: false, remember: "never" }, (j) => String(j.said ?? "Never again."))}>
-                      Never
-                    </SmallButton>
-                  </div>
-                ))}
-              </>
-            )}
-          </div>
+          <MailTrials list={(v?.accounts ?? []).filter((a) => a.trial)} busy={busy} run={run} />
+          <MailPending list={v?.pending ?? []} busy={busy} run={run} name={name} makeRule={makeRule} post={post} reload={load} say={setMsg} />
           {(["due", "asked", "paid"] as const).map((k) => {
             const list = (v?.followups ?? []).filter((f) => f.kind === k);
             return (
@@ -299,7 +256,7 @@ export default function MailSection() {
                 ) : (
                   list.slice(0, 40).map((f) => (
                     <div key={f.id} className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 last:border-b-0">
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0 flex-1 basis-64">
                         <p className="text-[13px] text-ink">
                           {f.text}
                           {f.amount ? ` · ${f.amount}` : ""}
@@ -402,6 +359,7 @@ export default function MailSection() {
                   <p className="font-mono text-[11px]" style={{ color: a.lastError ? "var(--ac-rose)" : "var(--color-ink-faint)" }}>
                     {a.lastError ? a.lastError : a.lastRun ? `read ${when(a.lastRun)}` : "not read yet"}
                     {!a.enabled ? " · paused" : ""}
+                    {a.behind ? " · catching up on older mail, oldest first" : ""}
                     {a.trial ? " · on trial: it asks before it moves anything" : ""}
                     {a.provider === "microsoft" && a.signedIn && a.calendar === false ? " · sign in again to answer invites in Outlook's calendar (until then, by email)" : ""}
                   </p>
@@ -524,7 +482,12 @@ export default function MailSection() {
               <SmallButton onClick={() => void run("alerts", { action: "settings", alerts: true }, () => "Saved.")}>{s.alerts ? "● " : ""}On my phone and Telegram</SmallButton>
               <SmallButton onClick={() => void run("alerts", { action: "settings", alerts: false }, () => "Saved.")}>{!s.alerts ? "● " : ""}Only list it here</SmallButton>
             </div>
-            <p className="text-[12px] text-ink-faint">Important means a deadline, money owed, a contract or legal matter, an account problem, or someone you deal with who needs you. From a sender you have never written to it is listed but never rings (that is how scams are worded). Alerts wait through your quiet hours.</p>
+            <p className="text-[12px] text-ink-faint">Important means a deadline, money owed, a contract or legal matter, an account problem, or someone you deal with who needs you. From a sender you have never written to it is listed under May need a look and never rings (that is how scams are worded). Alerts wait through your quiet hours.</p>
+            <label className="flex flex-col gap-1 text-[12px] text-ink-faint">
+              Tell me at once when these report that something failed (addresses or @domains, comma separated)
+              <input key={(s.tellFailed ?? []).join()} className={input} defaultValue={(s.tellFailed ?? []).join(", ")} onBlur={(e) => e.target.value !== (s.tellFailed ?? []).join(", ") && void run("tellf", { action: "settings", tellFailed: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) }, () => "Saved.")} />
+            </label>
+            <p className="text-[12px] text-ink-faint">A notice that a backup, a nightly job, a website or a deployment of yours failed stays in the inbox (unless a rule of yours files it) and is listed under May need a look. For the senders named here it rings too.</p>
             <label className="flex flex-col gap-1 text-[12px] text-ink-faint">
               Never touch mail from (addresses or @domains, comma separated)
               <input className={input} defaultValue={s.protectedSenders.join(", ")} onBlur={(e) => void run("prot", { action: "settings", protectedSenders: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) }, () => "Saved.")} />
@@ -538,7 +501,7 @@ export default function MailSection() {
                   </option>
                 ))}
               </select>
-              <SmallButton disabled={busy === "back"} onClick={() => confirm("Sort the last 30 days of every connected mailbox now, by the rules above?") && void run("back", { action: "run", backlogDays: 30 }, (j) => `Read ${j.read}, did ${j.acted}, ${j.asked} waiting for you.`)}>
+              <SmallButton disabled={busy === "back"} onClick={() => confirm("Sort the last 30 days of every connected mailbox now, by the rules above?") && void run("back", { action: "run", backlogDays: 30 }, (j) => `Read ${j.read}, did ${j.acted}, ${j.asked} waiting for you.${j.more ? " There is more: press it again to go on." : ""}${(j.errors as string[])?.length ? ` ${(j.errors as string[]).join("; ")}` : ""}`)}>
                 Sort the last 30 days
               </SmallButton>
             </div>
@@ -661,7 +624,7 @@ function CleanoutTab(p: { v: View | null; busy: string | null; run: RunFn; clean
             scan.senders.map((x) => (
               <label key={x.key} className="flex cursor-pointer items-start gap-3 border-b border-line px-4 py-2 last:border-b-0">
                 <input type="checkbox" className="mt-1" checked={ticked.has(x.key)} onChange={() => toggle(x.key)} />
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-64">
                   <p className="truncate text-[13px] text-ink">
                     <b>{x.name}</b> · {x.count} message{x.count === 1 ? "" : "s"}
                     {!x.hasUnsub && <span className="ml-2 text-[11px] text-ink-faint">no unsubscribe: filed only</span>}
@@ -682,7 +645,7 @@ function CleanoutTab(p: { v: View | null; busy: string | null; run: RunFn; clean
           <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">Cleared out</p>
           {c.done.slice(0, 100).map((d) => (
             <div key={d.id} className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2 last:border-b-0">
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 basis-64">
                 <p className="truncate text-[13px] text-ink">
                   <b>{d.name}</b> · {d.undone ? "put back" : `${d.moved} moved to ${d.folder}`}
                   {d.unsubscribed ? " · unsubscribed" : ""}

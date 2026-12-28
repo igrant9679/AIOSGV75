@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 244, day: "2026-12-27", title: "Email that loses nothing", say: "A notice that something of yours failed stays in the inbox and is listed under May need a look. A mailbox that stops being read tells you. One Yes answers all emails that ask the same.", href: "/mail" },
   { rule: 243, day: "2026-12-27", title: "Your own rules for email", say: "By sender, recipient, subject or any word, for all your mailboxes or some: move it to a folder in the Inbox, to Trash, keep it, or tell you. Try a rule first to see which mail it would take.", href: "/mail" },
   { rule: 242, day: "2026-12-27", title: "Answer a session with one tap", say: "A question like \"Shall I commit it?\" now has Yes and No buttons, in the Inbox, on the Board and on the session's page. A tap that comes too late is not sent.", href: "/inbox" },
   { rule: 241, day: "2026-12-27", title: "The Board and alerts say what you need to know", say: "Done has one line per update, a reply you sent shows what the session answered, and an alert says what its question is about.", href: "/city" },

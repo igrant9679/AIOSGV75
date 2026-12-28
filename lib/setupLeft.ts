@@ -42,7 +42,11 @@ async function facts(): Promise<SetupFacts> {
       const [{ ownerPhones, ownerDevices }, { maybePhone }, { effectiveNetSettings }, { telegramTransport }, { hermesPushMachines }] = await Promise.all([import("./push"), import("./alertRouteRules"), import("./netSettings"), import("./telegram"), import("./hermesPush")]);
       return { to: String(effectiveNetSettings().alertsTo), phones: await ownerPhones(), app: (await hermesPushMachines()).length > 0, unsure: (await ownerDevices()).find((d) => maybePhone(d))?.label ?? null, telegram: telegramTransport() === "bot" };
     }),
-    fact(mine && moduleOn("mail"), async () => (await (await import("./mailAgent")).mailView()).accounts.filter((x) => x.enabled).map((x) => ({ label: x.label, signedIn: x.signedIn, trial: x.trial }))),
+    fact(mine && moduleOn("mail"), async () => {
+      const v = await (await import("./mailAgent")).mailView();
+      const ended = new Set(v.troubles.filter((t) => t.signIn).map((t) => t.id)); // it has a sign-in, and the server refuses it
+      return v.accounts.filter((x) => x.enabled).map((x) => ({ label: x.label, signedIn: x.signedIn && !ended.has(x.id), trial: x.trial }));
+    }),
     fact(mine && moduleOn("meetings"), async () => {
       const [m, a] = await Promise.all([(await import("./meetings")).meetingsView(), (await import("./mailAgent")).mailView()]);
       return m.calendars.filter((c) => c.enabled).length + a.accounts.filter((x) => (x as { calendar?: boolean }).calendar === true).length;
