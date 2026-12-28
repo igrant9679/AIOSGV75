@@ -590,6 +590,8 @@ export interface IncidentItem {
   at?: number;
   href: string;
   actions: IncidentAction[];
+  /** rule 247: the draft its card opens ("note:<id>"): read whole, then answered */
+  draft?: string;
 }
 
 const act = (label: string, body: Record<string, unknown>, extra: Partial<IncidentAction> = {}): IncidentAction => ({ label, method: "POST", path: "/api/incidents", body, ...extra });
@@ -639,9 +641,8 @@ export function incidentItems(list: Incident[], apps: App[], o: { now: number; n
       case "live": {
         const n = i.note;
         if (n && !n.sentAt) {
-          const send = n.to ? [act(`Send to ${n.to.split(",")[0]}`, { action: "note-send", id: i.id }, { style: "primary", said: "Sent from your mailbox." })] : [];
           const drafts = n.inDrafts ? [] : [act("Put in my Drafts", { action: "note-drafts", id: i.id }, { said: "It's in that mailbox's Drafts folder: add the address and send it there." })];
-          out.push({ ...base, id: `agent:incident:${i.id}:note`, kindLabel: "Incident: tell them", title: `Note to ${i.affected.slice(0, 2).join(", ") || "the people it hit"}: ${n.subject}`, detail: `${n.text.slice(0, 600)}${app?.markFixed ? ` · Also mark it fixed in ${app.name}: ${app.markFixed}` : ""}`, actions: [...send, ...drafts, act("Done", { action: "note-done", id: i.id })] });
+          out.push({ ...base, id: `agent:incident:${i.id}:note`, kindLabel: "Incident: tell them", title: `Note to ${i.affected.slice(0, 2).join(", ") || "the people it hit"}: ${n.subject}`, detail: `${n.to ? `To ${n.to}` : "Nobody to send it to yet: open it and add the address"}${app?.markFixed ? ` · Also mark it fixed in ${app.name}: ${app.markFixed}` : ""}`, draft: `note:${i.id}`, actions: [...drafts, act("Done", { action: "note-done", id: i.id })] });
         }
         break;
       }

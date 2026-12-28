@@ -136,6 +136,8 @@ export interface TuRun {
   declinedBy?: string;
   declinedAt?: number;
   reason?: string;
+  /** rule 247: turned down for good: the stream reads on from here, so these changes aren't drafted again */
+  skipped?: boolean;
   route?: "connector" | "chrome" | "site" | "email";
   /** the site: one topic per forum */
   posts?: TuSitePost[];
@@ -780,6 +782,8 @@ export interface TuFlag {
   detail?: string;
   at: number;
   runId: string;
+  /** a failed post the owner had said Yes to: it can be tried again as it is */
+  retry?: boolean;
 }
 
 /** "a Teams update", "a site update", "a question for members" */
@@ -798,7 +802,7 @@ export function flagsFrom(runs: TuRun[], now: number): TuFlag[] {
   }
   for (const r of newest.values()) {
     if (r.state !== "failed" || now - (r.finishedAt ?? r.ranAt) > 7 * DAY) continue;
-    out.push({ id: `failed:${r.id}`, kind: "failed", title: `${r.streamName}: ${what(r).replace(/^an? /, "the ")} ${r.approvedAt ? (r.via === "email" ? "couldn't be emailed" : "couldn't be posted") : "couldn't be drafted"}`, detail: (r.error ?? "").slice(0, 200), at: r.finishedAt ?? r.ranAt, runId: r.id });
+    out.push({ id: `failed:${r.id}`, kind: "failed", title: `${r.streamName}: ${what(r).replace(/^an? /, "the ")} ${r.approvedAt ? (r.via === "email" ? "couldn't be emailed" : "couldn't be posted") : "couldn't be drafted"}`, detail: (r.error ?? "").slice(0, 200), at: r.finishedAt ?? r.ranAt, runId: r.id, ...(r.approvedAt ? { retry: true } : {}) });
   }
   return out;
 }
@@ -1274,11 +1278,12 @@ export const sayDraft = (old: Pick<TuRun, "toldAt" | "ranAt" | "problems"> | und
  * Should a stream draft by itself now? `newest` = the newest commit since its last post (null: none). A draft that
  * waits for the owner's Yes is replaced only by newer work; otherwise one automatic draft per `gapHours`, and never
  * for commits a run already looked at (`until`). Held by the fleet pause, decided by the caller.
+ * A draft the OWNER turned down counts as looked at too (rule 247): it came back a day later with the same commits.
  */
 export function autoDue(
   st: Pick<TuStream, "auto" | "enabled">,
   newest: number | null,
-  runs: Pick<TuRun, "state" | "until" | "ranAt" | "by" | "kind" | "via">[],
+  runs: Pick<TuRun, "state" | "until" | "ranAt" | "by" | "kind" | "via" | "declinedBy">[],
   now: number,
 ): "none" | "draft" | "replace" {
   const a = st.auto;
@@ -1289,7 +1294,7 @@ export function autoDue(
   if (updates.some((r) => r.state === "drafting" || r.state === "approved" || r.state === "posting")) return "none";
   const waiting = updates.find((r) => r.state === "drafted");
   if (waiting) return newest > (waiting.until ?? waiting.ranAt) ? "replace" : "none";
-  if (updates.some((r) => (r.state === "nothing" || r.state === "posted") && (r.until ?? r.ranAt) >= newest)) return "none";
+  if (updates.some((r) => (r.state === "nothing" || r.state === "posted" || (r.state === "declined" && r.declinedBy !== "Daedalus")) && (r.until ?? r.ranAt) >= newest)) return "none";
   const lastAuto = Math.max(0, ...updates.filter((r) => r.by === "work").map((r) => r.ranAt));
   if (now - lastAuto < a.gapHours * 3_600_000) return "none";
   return "draft";

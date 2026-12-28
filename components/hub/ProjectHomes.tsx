@@ -122,7 +122,7 @@ export function ProjectHomesPanel({ suggest, onClose }: { suggest?: { name?: str
       </p>
 
       {msg && (
-        <p className="rounded-lg border px-3 py-2 text-xs leading-5" style={{ borderColor: msg.bad ? "var(--ac-amber, #f5a524)" : "var(--line)", color: msg.bad ? "var(--ac-amber, #f5a524)" : undefined }}>
+        <p className="rounded-lg border px-3 py-2 text-xs leading-5" style={{ borderColor: msg.bad ? "var(--ac-amber, #f5a524)" : "var(--color-line)", color: msg.bad ? "var(--ac-amber, #f5a524)" : undefined }}>
           {msg.text}
         </p>
       )}
@@ -189,7 +189,7 @@ export function ProjectHomesPanel({ suggest, onClose }: { suggest?: { name?: str
 
       {homes && homes.length === 0 && !form && <p className="text-xs text-ink-faint">No project has a home yet.</p>}
       {homes && homes.length > 0 && (
-        <div className="flex flex-col divide-y divide-[var(--line)]">
+        <div className="flex flex-col divide-y divide-[var(--color-line)]">
           {homes.map((h) => (
             <div key={h.id} className="flex min-w-0 flex-col gap-1 py-2.5">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

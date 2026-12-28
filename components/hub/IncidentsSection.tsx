@@ -111,7 +111,7 @@ export default function IncidentsSection() {
     const cf = causeAndFix(i.fix?.summary ?? "");
     const n = note[i.id] ?? (i.note ? { subject: i.note.subject, text: i.note.text, to: i.note.to ?? "", account: i.note.account ?? "" } : null);
     const k = (s: string) => `${s}:${i.id}`;
-    const tone = i.state === "stuck" || i.back ? ROSE : i.state === "review" || i.state === "unplaced" || i.state === "elsewhere" ? AMBER : i.state === "live" || i.state === "closed" ? GREEN : { color: "var(--ink-dim)" };
+    const tone = i.state === "stuck" || i.back ? ROSE : i.state === "review" || i.state === "unplaced" || i.state === "elsewhere" ? AMBER : i.state === "live" || i.state === "closed" ? GREEN : { color: "var(--color-ink-dim)" };
     return (
       <div key={i.id} className="panel flex flex-col p-0" style={isOpen ? { borderColor: "var(--page-accent)" } : undefined}>
         <button type="button" className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2.5 text-left" onClick={() => setOpen(isOpen ? null : i.id)}>
@@ -136,7 +136,7 @@ export default function IncidentsSection() {
           <div className="flex flex-col gap-3 px-4 py-3 text-[13px] text-ink-dim">
             <div className="flex flex-wrap items-center gap-1 text-[11px]">
               {STEPS.map((s, n2) => (
-                <span key={s.key} className="rounded-full border px-2 py-0.5" style={n2 < stepsDone(i) ? { borderColor: "var(--ac-lime)", color: "var(--ac-lime)" } : { borderColor: "var(--color-line)", color: "var(--ink-faint)" }}>
+                <span key={s.key} className="rounded-full border px-2 py-0.5" style={n2 < stepsDone(i) ? { borderColor: "var(--ac-lime)", color: "var(--ac-lime)" } : { borderColor: "var(--color-line)", color: "var(--color-ink-faint)" }}>
                   {n2 < stepsDone(i) ? "✓ " : ""}
                   {s.label}
                 </span>

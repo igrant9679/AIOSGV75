@@ -1,6 +1,6 @@
 import { actorOf } from "@/lib/people";
 import { homeError } from "@/lib/agentHome";
-import { checkWatch, decideDraft, homeCall, homeGet, lastText, listWatches, removeWatch, saveWatch, watchHome, watchView } from "@/lib/webWatch";
+import { checkWatch, decideDraft, editDraft, homeCall, homeGet, lastText, listWatches, removeWatch, saveWatch, watchHome, watchView } from "@/lib/webWatch";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +13,9 @@ const said = (e: unknown, home: { label: string } | null) => homeError(e, home ?
  * GET [?text=<watch id>]                                → { home, watches (with state), changes, browser } | { text }
  * POST { action: "save", watch: { id?, name, url, every, render: "fast"|"browser", focus?, notifyWhen?, enabled?,
  *        action?: { kind: "email"|"message", to, brief, policy: "ask"|"auto" } } }
- * POST { action: "remove", id } | { action: "check", id } (read it now) | { action: "draft", change, decision: "send"|"dismiss" }
+ * POST { action: "remove", id } | { action: "check", id } (read it now) | { action: "draft", change, decision: "send"|"dismiss", hash? }
+ *      (an email that didn't go out answers with the reason and stays waiting; `hash` names the words the owner saw: rule 247)
+ * POST { action: "draft-edit", change, subject?, text } (the words of a waiting draft)
  * Changes are the owner's (a member or viewer may look).
  */
 export async function GET(req: Request) {
@@ -55,7 +57,9 @@ export async function POST(req: Request) {
         return Response.json({ result: await checkWatch(w) });
       }
       case "draft":
-        return Response.json({ change: await decideDraft(String(b.change ?? ""), b.decision === "send" ? "send" : "dismiss") });
+        return Response.json({ change: await decideDraft(String(b.change ?? ""), b.decision === "send" ? "send" : "dismiss", "owner", b.hash), said: b.decision === "send" ? "Sent from your mailbox." : "Dismissed." });
+      case "draft-edit":
+        return Response.json({ change: await editDraft(String(b.change ?? ""), b), said: "Saved." });
       default:
         return Response.json({ error: "Unknown action." }, { status: 400 });
     }

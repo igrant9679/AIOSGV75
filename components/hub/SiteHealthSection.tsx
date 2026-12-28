@@ -18,7 +18,7 @@ type View = {
   running?: { id: string; at: number; step?: string } | null;
   history?: { id: string; at: number; headline: string; issues: number }[];
 };
-const SEV = { high: ROSE, medium: AMBER, low: { color: "var(--ink-faint)" } };
+const SEV = { high: ROSE, medium: AMBER, low: { color: "var(--color-ink-faint)" } };
 const blank = { id: "", name: "", url: "", everyHours: 24, maxPages: 40, external: false, enabled: true };
 
 export default function SiteHealthSection() {

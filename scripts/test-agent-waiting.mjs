@@ -34,21 +34,23 @@ t("asked-of-you mail: newest five, Done and Dismiss", () => {
   assert.equal(it[0].title, "Question 0");
   assert.deepEqual(it[0].actions.map((a) => a.body.status), ["done", "dismissed"]);
 });
-t("watcher drafts: email can be sent from the item, a site message can't; old ones drop", () => {
+t("watcher drafts: read whole before anything is sent (rule 247); old ones drop", () => {
   const it = R.agentItems({ watch: [
     { id: "c1", at: NOW, watchName: "Auction", summary: "New lot", draft: { kind: "email", to: "s@x.com", subject: "Bid?" } },
     { id: "c2", at: NOW, watchName: "Forum", summary: "Reply", draft: { kind: "message", to: "" } },
     { id: "c3", at: NOW - 8 * 24 * H, watchName: "Old", summary: "x", draft: { kind: "email", to: "a@b.com" } },
   ] }, NOW);
   assert.equal(it.length, 2);
-  assert.deepEqual(it[0].actions.map((a) => a.label), ["Send the email", "Dismiss"]);
+  assert.deepEqual(it[0].actions.map((a) => a.label), ["Dismiss"]);
+  assert.equal(it[0].draft, "watch:c1");
+  assert.equal(it[0].hrefLabel, "Read and answer");
   assert.deepEqual(it[1].actions.map((a) => a.label), ["Dismiss"]);
 });
-t("meeting follow-ups: no Send while placeholders remain or no recipient", () => {
+t("meeting follow-ups: opened whole, with what is missing said; no button here sends one", () => {
   const base = { key: "k1", title: "Kickoff", end: NOW - H, to: "a@b.com", subject: "Thanks", text: "Great to meet." };
-  assert.equal(R.agentItems({ meetings: [base] }, NOW)[0].actions[0].label, "Send");
-  assert.equal(R.agentItems({ meetings: [{ ...base, text: "We agreed [what we agreed]." }] }, NOW)[0].actions[0].label, "Dismiss");
-  assert.equal(R.agentItems({ meetings: [{ ...base, to: "" }] }, NOW)[0].actions[0].label, "Dismiss");
+  assert.deepEqual(R.agentItems({ meetings: [base] }, NOW)[0].actions.map((a) => a.label), ["Dismiss"]);
+  assert.match(R.agentItems({ meetings: [{ ...base, text: "We agreed [what we agreed]." }] }, NOW)[0].detail, /gaps/);
+  assert.match(R.agentItems({ meetings: [{ ...base, to: "" }] }, NOW)[0].detail, /^To nobody yet/);
   assert.equal(R.agentItems({ meetings: [{ ...base, end: NOW - 4 * 24 * H }] }, NOW).length, 0);
 });
 t("spend, site health and client pulse", () => {
@@ -59,9 +61,36 @@ t("spend, site health and client pulse", () => {
   }, NOW);
   assert.deepEqual(it.map((i) => i.kindLabel), ["Renewal soon", "Site health", "Client update", "Client update"]);
   assert.equal(it[1].title, "LSI: 2 serious problems");
-  assert.equal(it[2].actions[0].label, "Email it");
-  assert.equal(it[3].actions[0].label, "Dismiss", "no recipient: no Email it");
+  assert.deepEqual(it.slice(2).map((i) => [i.draft, i.actions.map((a) => a.label).join()]), [["pulse:d1", "Dismiss"], ["pulse:d2", "Dismiss"]]);
+  assert.match(it[3].detail, /nobody to send it to yet/);
   assert.ok(it.every((i) => i.kind === "agent" && i.state === "waiting" && i.told === true));
+});
+
+t("rule 247: no waiting card sends words to anyone by itself; updates open whole, a failed post can be tried again", () => {
+  const teams = [
+    { id: "draft:r1", kind: "draft", title: "App: a Teams update is ready for your Yes", at: NOW, runId: "r1" },
+    { id: "stale:r2", kind: "stale", title: "App: a Teams update has waited 3 days", at: NOW, runId: "r2" },
+    { id: "failed:r3", kind: "failed", title: "App: the Teams update couldn't be posted", at: NOW, runId: "r3", retry: true },
+    { id: "failed:r4", kind: "failed", title: "App: the Teams update couldn't be drafted", at: NOW, runId: "r4" },
+    { id: "replies:r5", kind: "replies", title: "Members answered", at: NOW, runId: "r5" },
+  ];
+  const it = R.agentItems({
+    teams,
+    watch: [{ id: "c1", at: NOW, watchName: "W", summary: "s", draft: { kind: "email", to: "a@b.com" } }],
+    meetings: [{ key: "k1", title: "K", end: NOW - H, to: "a@b.com", subject: "S", text: "t" }],
+    pulse: [{ id: "d1", client: "C", at: NOW - H, subject: "S", to: "c@d.com" }],
+    incidents: [{ id: "agent:incident:i1:note", kindLabel: "Incident: tell them", title: "Note", href: "/incidents?open=i1", draft: "note:i1", actions: [] }],
+  }, NOW);
+  const by = (id) => it.find((i) => i.id === `agent:teams:${id}`);
+  assert.equal(by("draft:r1").draft, "update:r1");
+  assert.equal(by("draft:r1").href, "/inbox?draft=update%3Ar1");
+  assert.equal(by("stale:r2").draft, "update:r2");
+  assert.deepEqual(by("failed:r3").actions[0].body, { action: "retry", id: "r3" });
+  assert.deepEqual(by("failed:r4").actions.map((a) => a.label), ["Dismiss"], "it was never approved: nothing to try again");
+  assert.equal(by("replies:r5").draft, undefined);
+  assert.equal(by("replies:r5").href, "/teams-updates");
+  assert.equal(it.filter((i) => i.draft).length, 6);
+  for (const i of it) for (const a of i.actions) assert.ok(!/^(send|note-send|approve)$/.test(String(a.body.action)) && a.body.decision !== "send", `${i.id}: ${a.label}`);
 });
 
 // rule 150: today from your agents (the morning brief). Local time: build "now" from local parts so any zone works.

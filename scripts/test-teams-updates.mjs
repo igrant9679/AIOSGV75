@@ -402,6 +402,11 @@ t("rule 193: ongoing drafts: after the work goes quiet, once per gap, replacing 
   assert.equal(R.autoDue(st, now - 2 * H, [{ state: "nothing", until: now - H, ranAt: now - H, by: "work" }], now), "none", "already looked at");
   assert.equal(R.autoDue(st, now - 2 * H, [{ state: "failed", until: now - H, ranAt: now - 5 * H, by: "work" }], now), "none", "one automatic try per gap");
   assert.equal(R.autoDue(st, now - 2 * H, [{ state: "failed", until: now - 25 * H, ranAt: now - 25 * H, by: "work" }], now), "draft");
+  // rule 247: the owner's No is about those changes (2026-12-23: the same three came back a day later and were posted again)
+  const no = { state: "declined", declinedBy: "Pat", until: now - 25 * H, ranAt: now - 25 * H, by: "work" };
+  assert.equal(R.autoDue(st, now - 26 * H, [no], now), "none", "what the owner turned down doesn't come back by itself");
+  assert.equal(R.autoDue(st, now - 2 * H, [no], now), "draft", "newer work does");
+  assert.equal(R.autoDue(st, now - 26 * H, [{ ...no, declinedBy: "Daedalus" }], now), "draft", "one Daedalus replaced says nothing about the changes");
   assert.equal(R.autoDue(st, now - 2 * H, [{ state: "drafted", until: now - H, ranAt: now - H, by: "you", kind: "question" }], now), "draft", "a question isn't an update");
 });
 

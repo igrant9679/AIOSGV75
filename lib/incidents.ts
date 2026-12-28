@@ -79,6 +79,7 @@ function change<T>(fn: (s: Store) => T | Promise<T>): Promise<T> {
 }
 const newId = () => `inc-${Date.now().toString(36)}${crypto.randomBytes(2).toString("hex")}`;
 const fail = (msg: string, status = 400) => Object.assign(new Error(msg), { status });
+const mailTo = (v: string) => v.split(/[,;\s]+/).filter((a) => /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(a)).slice(0, 10).join(", ") || undefined;
 const log = (i: Incident, text: string) => {
   i.log.unshift({ at: Date.now(), text: text.slice(0, 400) });
   i.log = i.log.slice(0, 60);
@@ -456,6 +457,13 @@ export async function incidentBoard() {
   const s = await read();
   return incidentItems(s.incidents, s.apps, { now: Date.now(), networks: await networks(), handoff: handoffLink(await frontUrl()) });
 }
+/** The note to the people an incident hit, for the Inbox's card (rule 247). */
+export async function incidentNote(id: string) {
+  const s = await read();
+  const i = s.incidents.find((x) => x.id === id);
+  if (!i?.note || (i.state !== "live" && !i.note.sentAt)) return null;
+  return { id: i.id, title: i.title, appName: s.apps.find((a) => a.id === i.app)?.name ?? i.appName, affected: i.affected, note: i.note };
+}
 export async function incidentLines(): Promise<string[]> {
   return (await import("./incidentRules")).incidentDay((await read()).incidents);
 }
@@ -546,7 +554,7 @@ export async function incidentsPost(b: Record<string, unknown>): Promise<unknown
         if (!i?.note) throw fail("There's no note to change.");
         if (typeof b.subject === "string" && b.subject.trim()) i.note.subject = b.subject.trim().slice(0, 140);
         if (typeof b.text === "string" && b.text.trim()) i.note.text = b.text.replace(/\r\n/g, "\n").trim().slice(0, 3000);
-        if (typeof b.to === "string") i.note.to = b.to.split(/[,;\s]+/).filter((a) => /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(a)).slice(0, 10).join(", ") || undefined;
+        if (typeof b.to === "string") i.note.to = mailTo(b.to);
         if (typeof b.account === "string") i.note.account = b.account.slice(0, 40) || undefined;
       });
       return { said: "Saved." };
@@ -563,15 +571,25 @@ export async function incidentsPost(b: Record<string, unknown>): Promise<unknown
       return { said: `It's in ${r.label}'s Drafts folder${inc.note.to ? "" : ": add the address there and send it"}.` };
     }
     case "note-send": {
-      const { inc } = await one();
-      if (!inc.note?.to) throw fail("Add who it goes to first.");
-      const r = await (await import("./mailAgent")).sendAsOwner({ to: inc.note.to, subject: inc.note.subject, text: inc.note.text, account: inc.note.account });
-      await change((x) => {
-        const i = x.incidents.find((y) => y.id === id)!;
-        i.note!.sentAt = Date.now();
-        log(i, `You sent the note to ${inc.note!.to} from ${r.from}.`);
+      const { sameWords, sendOnce } = await import("./drafts");
+      return sendOnce(`note:${id}`, async () => {
+        const { inc } = await one();
+        const n = inc.note;
+        if (!n) throw fail("There's no note yet.");
+        // rule 247: a card's Yes names the words it showed, and may carry the address typed there
+        if (b.hash !== undefined && n.sentAt) throw fail("That note was dealt with already.", 409);
+        sameWords(b.hash, n.subject, n.text);
+        const to = typeof b.to === "string" ? mailTo(b.to) : n.to;
+        if (!to) throw fail("Add who it goes to first.");
+        const r = await (await import("./mailAgent")).sendAsOwner({ to, subject: n.subject, text: n.text, account: n.account });
+        await change((x) => {
+          const i = x.incidents.find((y) => y.id === id)!;
+          i.note!.to = to;
+          i.note!.sentAt = Date.now();
+          log(i, `You sent the note to ${to} from ${r.from}.`);
+        });
+        return { said: `Sent to ${to} from ${r.from}.` };
       });
-      return { said: `Sent from ${r.from}.` };
     }
     case "note-done":
       await change((x) => {

@@ -73,7 +73,7 @@ export function howTo(tag: string | undefined): string | undefined {
   const t = String(tag ?? "");
   const pc = "On a PC, open Daedalus in your own browser.";
   if (/^wait-(perm|missed):/.test(t)) return `Press Allow or Deny in Daedalus: a reply here doesn't count. ${pc}`;
-  if (/^wait-(card|approval):/.test(t) || t === "teams-updates") return `Press Yes or No in Daedalus: a reply here doesn't count. ${pc}`;
+  if (/^wait-(card|approval):/.test(t) || /^(?:teams-updates$|client-pulse$|meeting-fu-)/.test(t)) return `Press Yes or No in Daedalus: a reply here doesn't count. ${pc}`;
   if (/^wait-/.test(t)) return `${/^wait-needs:/.test(t) ? "Answer it" : t === "wait-many" ? "Answer them" : "Open it"} in Daedalus. ${pc}`;
   return undefined;
 }

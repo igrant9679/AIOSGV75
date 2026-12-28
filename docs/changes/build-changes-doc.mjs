@@ -34,10 +34,10 @@ const { Document, Packer, Paragraph, TextRun, HeadingLevel, Table, TableRow, Tab
 
 const META = {
   title: "Mission Control: what changed this week",
-  period: "24 November to 27 December 2026",
+  period: "24 November to 28 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
-  updated: "27 December 2026",
-  version: "5.58",
+  updated: "28 December 2026",
+  version: "5.59",
 };
 
 const SUMMARY = [
@@ -47,6 +47,19 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Read it, then say Yes, in the Inbox (28 Dec)",
+    intro: "Five drafted updates were waiting for you in the Inbox, and each card showed only a title and a link to a long page. Cards for emails were worse the other way round: one tap sent the email, and you saw only its subject. Now everything that goes out in your name is read whole and answered in one place (rule 247). Built on 28 December; not released yet.",
+    items: [
+      { name: "Read and answer", date: "28 Dec", what: "Press **Read and answer** on a card in the Inbox. You see who it goes to, the changes it covers and every word, the way it will look in Teams or in the email. Under it are **Yes**, **Change it** and **No**. It works for Teams and site updates, client updates, meeting follow-ups, emails a website watcher drafted, and the note to people after an incident." },
+      { name: "An alert opens its draft", date: "28 Dec", what: "Tap the alert on your phone and that draft is on top of the Inbox, already open." },
+      { name: "Your No counts now", date: "28 Dec", what: "On 22 December you turned an update down because it was already posted. The same three changes were drafted again the next day and posted a second time on the 24th, because a No only closed that one draft. Now No asks why. **Already posted** and **Not worth a post**: its changes don't come back. **Not now**: they come along in the next draft, once there is newer work." },
+      { name: "No more sending from one line", date: "28 Dec", what: "The cards for emails to other people no longer have a button that sends them at once, not on the Board and not in the Claude app's panel either. They open the draft." },
+      { name: "Exactly those words, once", date: "28 Dec", what: "Yes sends the words you were shown. If the draft changed in the meantime, nothing goes out and you are asked to read it again. Two quick taps, or one on the phone and one at the PC, send it once." },
+      { name: "Fixed along the way", date: "28 Dec", what: "When a website watcher's email couldn't be sent, the page still said \"Sent from your mailbox\" and the draft was gone. Now it stays and says why. A watch that sends by itself no longer tells you the email is waiting for you. And on six panels some borders were black instead of light grey." },
+      { name: "What I tried it with", date: "28 Dec", what: "14 new checks, 11 of the whole path with an imitated mailbox, the 132 earlier test files, and every button with made-up drafts on a computer and at phone size, light and dark. No real post or email was sent." },
+    ],
+  },
   {
     title: "Many senders, one press (27 Dec)",
     intro: "Your first real list of suggested email rules had 39 of them, each with its own button. 35 were about senders whose mail goes to only three places: Trash and two of your folders. Suggestions for the same place are one list now, taken with one press (rule 246). Released on 27 December at your word (cf52d3f); every machine that is on installs it by itself.",
@@ -1129,6 +1142,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Drafts read and answered in the Inbox: release it", status: "to do", why: "Built on 28 Dec (rule 247) and tested with made-up drafts. The updates waiting in your Inbox can then be read and answered there.", how: "Say \"push the release now\"." },
   { item: "Email rules suggested from how you sort: look at them", status: "to do", why: "Released on 27 Dec (rule 245, 752884b, repaired in 3367b8e). One suggestion is sure to be there: your rule for your own LSI address also files your notes to yourself.", how: "Email → **Rules**, and press Use it, Edit first or Not this one. The 35 senders for Trash and two of your folders are three lists: press **Choose which**, untick the ones you want to keep, and take the rest with one press (rule 246, cf52d3f)." },
   { item: "Claude Code, Codex and Hermes at one version: press it once per network", status: "to do", why: "Released on 26 Dec (rule 236, fcdbb47). Nothing is updated until you press, because new versions of other companies' programs are yours to start.", how: "Settings → Models & settings → Claude & Codex → **Update every machine**, with LSI Media selected and once more with CommunityForce. Tick **Do this by itself every night** there if you want it to stay that way." },
   { item: "The Google sign-in button: use it once", status: "to do", why: "Released on 25 Dec at your word (rule 222); 16c15fb; all six LSI Media machines installed it by themselves the same evening. Legion7's sign-in ends about 29 Dec. Everything but a real approval is tested: that has to be you.", how: "On one of your computers open Daedalus at localhost:3000 → Settings → Models & settings → **Sign in again** beside neon on Legion7, then on WINAI5. It says until when each is good." },
@@ -1230,6 +1244,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "28 Dec 2026", change: "5.59: what goes out in your name is read whole and answered in the Inbox: Yes, Change it or No (rule 247). A No on an update can keep its changes from coming back. A watcher's email that failed is no longer called sent." },
   { date: "27 Dec 2026", change: "5.58: suggested email rules for the same place are one list with ticks and become one rule (rule 246, released cf52d3f). The Clutter / Conversation History repair released (3367b8e)." },
   { date: "27 Dec 2026", change: "5.57: email rules suggested from how you sort your mail, with the count behind each, and a word when a rule you have takes too much (rule 245). A lost note on a busy computer fixed. Released 752884b." },
   { date: "27 Dec 2026", change: "5.56: email that loses nothing: failure notices and important mail from strangers stay in the inbox and are listed, new mail is read oldest first, a mailbox that isn't being read tells you, one answer for emails that ask the same, and folder names Gmail and Apple accept (rule 244). Released bcd7276." },

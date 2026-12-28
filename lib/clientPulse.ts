@@ -1,3 +1,4 @@
+import { draftHref } from "./draftRules";
 import { modelFor } from "./aiModels";
 import { isAuthExpired } from "./signInRules";
 import crypto from "crypto";
@@ -183,8 +184,9 @@ export async function clientPulseTick(): Promise<void> {
       if (weekly) x.lastWeek = weekKey(Date.now());
     });
     const note = pulseNote(made);
+    const ready = made.filter((d) => d.text);
     if (note) {
-      await import("./push").then((m) => m.sendPush({ ...note, tag: "client-pulse", url: "/pulse" })).catch(() => {});
+      await import("./push").then((m) => m.sendPush({ ...note, tag: ready.length ? "client-pulse" : "client-pulse-none", url: ready.length === 1 ? draftHref(`pulse:${ready[0].id}`) : ready.length ? "/inbox" : "/pulse" })).catch(() => {});
       await import("./telegram").then((m) => m.sendTelegram(`📰 ${note.title}: ${note.body}`, { pushed: true })).catch(() => {});
     }
   } finally {
@@ -214,33 +216,40 @@ export async function clientPulsePost(b: Record<string, unknown>): Promise<unkno
     case "edit":
       await update((s) => {
         const d = s.drafts.find((x) => x.id === b.id);
-        if (!d) return;
-        if (typeof b.subject === "string") d.subject = b.subject.slice(0, 200);
-        if (typeof b.text === "string") d.text = b.text.slice(0, 8000);
+        if (!d) throw Object.assign(new Error("No such draft."), { status: 404 });
+        if (d.sentAt) throw Object.assign(new Error("It was sent already."), { status: 409 });
+        if (typeof b.subject === "string") d.subject = b.subject.trim().slice(0, 200);
+        if (typeof b.text === "string") d.text = b.text.replace(/\r\n?/g, "\n").slice(0, 8000);
         d.edited = true;
       });
-      return { ok: true };
+      return { ok: true, said: "Saved." };
     case "remove":
       await update((s) => void (s.drafts = s.drafts.filter((x) => x.id !== b.id)));
       return { ok: true };
-    case "send": {
-      const s = await read();
-      const d = s.drafts.find((x) => x.id === b.id);
-      if (!d) throw Object.assign(new Error("No such draft."), { status: 404 });
-      const to = String(b.to ?? s.settings.recipients[d.client] ?? "").split(",").map((x) => x.trim()).filter((x) => /^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/.test(x)).slice(0, 10).join(", ");
-      const subject = String(b.subject ?? d.subject ?? "").trim().slice(0, 200);
-      const text = String(b.text ?? d.text ?? "").trim().slice(0, 8000);
-      if (!to || !subject || !text) throw Object.assign(new Error("A recipient, a subject and the text are all needed."), { status: 400 });
-      const { sendAsOwner } = await import("./mailAgent");
-      await sendAsOwner({ to, subject, text: text.replace(/\*\*(.+?)\*\*/g, "$1") });
-      await update((x) => {
-        const y = x.drafts.find((z) => z.id === d.id);
-        if (y) Object.assign(y, { sentAt: Date.now(), sentTo: to, subject, text });
-        // 2026-12-20, the owner: don't make me type the address every week. What was sent to is that client's from now on.
-        if (b.remember !== false) x.settings.recipients = { ...x.settings.recipients, [d.client]: to };
+    case "send":
+      return (await import("./drafts")).sendOnce(`pulse:${String(b.id)}`, async () => {
+        const s = await read();
+        const d = s.drafts.find((x) => x.id === b.id);
+        if (!d) throw Object.assign(new Error("No such draft."), { status: 404 });
+        // rule 247: a card's Yes names the words it showed; the page sends the words themselves
+        if (b.hash !== undefined) {
+          if (d.sentAt) throw Object.assign(new Error("It was sent already."), { status: 409 });
+          (await import("./drafts")).sameWords(b.hash, d.subject, d.text);
+        }
+        const to = String(b.to ?? s.settings.recipients[d.client] ?? "").split(",").map((x) => x.trim()).filter((x) => /^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/.test(x)).slice(0, 10).join(", ");
+        const subject = String(b.subject ?? d.subject ?? "").trim().slice(0, 200);
+        const text = String(b.text ?? d.text ?? "").trim().slice(0, 8000);
+        if (!to || !subject || !text) throw Object.assign(new Error("A recipient, a subject and the text are all needed."), { status: 400 });
+        const { sendAsOwner } = await import("./mailAgent");
+        await sendAsOwner({ to, subject, text: text.replace(/\*\*(.+?)\*\*/g, "$1") });
+        await update((x) => {
+          const y = x.drafts.find((z) => z.id === d.id);
+          if (y) Object.assign(y, { sentAt: Date.now(), sentTo: to, subject, text });
+          // 2026-12-20, the owner: don't make me type the address every week. What was sent to is that client's from now on.
+          if (b.remember !== false) x.settings.recipients = { ...x.settings.recipients, [d.client]: to };
+        });
+        return { ok: true, said: `Sent to ${to}.` };
       });
-      return { ok: true };
-    }
   }
   throw Object.assign(new Error("Unknown action."), { status: 400 });
 }

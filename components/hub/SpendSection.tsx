@@ -96,7 +96,7 @@ export default function SpendSection() {
             return (
               <div key={m.month} className="flex items-center gap-3 text-[12px]">
                 <span className="w-16 shrink-0 text-ink-faint">{m.month}</span>
-                <div className="h-2 min-w-0 flex-1 rounded-full" style={{ background: "var(--line)" }}>
+                <div className="h-2 min-w-0 flex-1 rounded-full" style={{ background: "var(--color-line)" }}>
                   <div className="h-2 rounded-full" style={{ width: `${(sum / top) * 100}%`, background: "var(--page-accent, var(--ac-cyan))" }} />
                 </div>
                 <span className="w-48 shrink-0 text-right text-ink-dim">{m.count ? `${fmt(m.totals)} · ${m.count}` : "—"}</span>

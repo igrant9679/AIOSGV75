@@ -44,6 +44,8 @@ export async function freshBoard(): Promise<Board> {
   const asked = Date.now();
   // the build at work began before the action, so what it says about it may be old: another one follows it
   if (m.building && asked - m.building.at < STUCK_MS) await m.building.p.catch(() => {});
+  // nor from the agents' items as they were up to a minute before it: an answered card came back until then (rule 247)
+  (globalThis as { __mcAgentWaiting?: unknown }).__mcAgentWaiting = undefined;
   return m.cache && m.cache.from >= asked ? m.cache.board : rebuildBoard();
 }
 

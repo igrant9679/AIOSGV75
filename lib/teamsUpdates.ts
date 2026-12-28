@@ -1,3 +1,4 @@
+import { draftHref, updateDraft } from "./draftRules";
 import { modelFor } from "./aiModels";
 import crypto from "crypto";
 import fs from "fs";
@@ -258,8 +259,9 @@ async function gather(st: TuStream, since: number, until: number): Promise<{ fac
 
 // ─── a run: draft ───
 
-async function notify(title: string, body: string): Promise<void> {
-  await import("./push").then((m) => m.sendPush({ title, body, tag: "teams-updates", url: "/teams-updates" })).catch(() => {});
+/** `draft`: the run that waits for the Yes, so the alert's tap opens it whole (rule 247). */
+async function notify(title: string, body: string, draft?: string): Promise<void> {
+  await import("./push").then((m) => m.sendPush({ title, body, tag: "teams-updates", url: draft ? draftHref(`update:${draft}`) : "/teams-updates" })).catch(() => {});
   await import("./telegram").then((m) => m.sendTelegram(`📣 ${title}: ${body}`, { pushed: true })).catch(() => {});
 }
 
@@ -295,7 +297,7 @@ async function draftQuestion(run: TuRun, st: TuStream): Promise<TuRun | null> {
     problems = await problemsOf(text, st);
     if (!problems.length || attempt === 1) {
       const done = await patchRun(run.id, { state: "drafted", text, hash: textHash(text), problems: problems.length ? problems : undefined, finishedAt: Date.now() });
-      await notify(`${readyWords(run)}: ${st.name}`, `For ${st.chatName}. Nothing is posted until you press Yes on the updates page.${problems.length ? ` Held: ${problems[0]}.` : ""}`);
+      await notify(`${readyWords(run)}: ${st.name}`, `For ${st.chatName}. Nothing is posted until you press Yes.${problems.length ? ` Held: ${problems[0]}.` : ""}`, run.id);
       return done;
     }
   }
@@ -342,7 +344,7 @@ async function draftRun(streamId: string, by: TuRun["by"], slot?: number, gist?:
         const done = await patchRun(run.id, { state: "drafted", toldAt: say ? Date.now() : (replaces?.toldAt ?? replaces?.ranAt), commits, docs, text, hash: textHash(text), problems: problems.length ? problems : undefined, dropped: p.dropped.length ? p.dropped : undefined, finishedAt: Date.now() });
         const n = run.emailTo?.length ?? 0;
         const where = email ? `By email only${n ? ` (${n} ticked)` : ": tick who gets it"}` : `For ${st.target === "site" ? st.chatName : `"${st.chatName}"`}`;
-        if (say) await notify(`${readyWords(run)}: ${st.name}`, `${where}, ${commits.length} commit${commits.length === 1 ? "" : "s"}. Nothing is ${email ? "sent" : "posted"} until you press Yes on the updates page.${problems.length ? ` Held: ${problems[0]}.` : ""}`);
+        if (say) await notify(`${readyWords(run)}: ${st.name}`, `${where}, ${commits.length} commit${commits.length === 1 ? "" : "s"}. Nothing is ${email ? "sent" : "posted"} until you press Yes.${problems.length ? ` Held: ${problems[0]}.` : ""}`, run.id);
         return done;
       }
     }
@@ -1021,8 +1023,17 @@ export async function teamsUpdatesPost(b: Record<string, unknown>, actor: { name
         const r = s.runs.find((x) => x.id === id);
         if (!r) throw err("No such draft.", 404);
         if (r.state !== "drafted" && r.state !== "failed") throw err(`It is ${r.state}: nothing to decline.`, 409);
-        Object.assign(r, { state: "declined", declinedBy: actor.name, declinedAt: Date.now(), reason, finishedAt: Date.now() });
-        return { said: "Declined: nothing was posted." };
+        // rule 247: "already posted" / "not worth a post" is about the changes, not only this draft: read on from here
+        const st = s.streams.find((x) => x.id === r.stream);
+        const skip = b.skip === true && r.kind !== "question" && r.commits.length > 0 && !!st;
+        Object.assign(r, { state: "declined", declinedBy: actor.name, declinedAt: Date.now(), reason, finishedAt: Date.now(), ...(skip ? { skipped: true } : {}) });
+        if (skip) {
+          const upTo = r.until ?? r.ranAt;
+          if (r.via === "email") st.emailCoveredTo = Math.max(st.emailCoveredTo ?? 0, upTo);
+          else st.coveredTo = Math.max(st.coveredTo ?? 0, upTo);
+        }
+        const n = r.commits.length;
+        return { said: skip ? `Declined: nothing was posted, and ${n === 1 ? "this change won't" : `these ${n} changes won't`} be brought up again.` : r.kind === "question" || !n ? "Declined: nothing was posted." : "Declined: nothing was posted. Its changes come along in the next draft." };
       });
     }
     case "email-to": {
@@ -1062,6 +1073,23 @@ export async function teamsUpdatesPost(b: Record<string, unknown>, actor: { name
 /** The forums site streams post in: the Community agent reads them too, so members' replies there are triaged and answered. */
 export function siteStreamForums(): string[] {
   return [...new Set(readSync().streams.flatMap((st) => (st.target === "site" ? (st.forums ?? []) : [])))];
+}
+
+/** One draft, whole, for the Inbox's card (rule 247); one that isn't waiting any more says what became of it. */
+export function teamsDraft(id: string): import("./drafts").DraftAnswer {
+  const s = readSync();
+  const r = s.runs.find((x) => x.id === id);
+  if (!r) return { gone: "That draft isn't in the register any more.", unknown: true };
+  if (r.state === "drafted" && r.text) return { draft: updateDraft(r, s.streams.find((x) => x.id === r.stream)?.email?.people ?? []) };
+  const on = (t?: number) => (t ? ` on ${new Date(t).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "");
+  if (r.state === "declined" && r.declinedBy === "Daedalus") {
+    const next = s.runs.find((x) => x.stream === r.stream && x.state === "drafted" && x.ranAt > r.ranAt && x.via === r.via && x.kind === r.kind);
+    return { gone: next ? "A newer draft took its place, with the work that landed since." : "A newer draft took its place.", ...(next ? { newer: `update:${next.id}` } : {}) };
+  }
+  if (r.state === "declined") return { gone: `You said No to it${on(r.declinedAt)}${r.reason ? `: ${r.reason}` : ""}.` };
+  if (r.state === "posted") return { gone: `It was ${r.via === "email" ? "emailed" : "posted"}${on(r.postedAt)}.` };
+  if (r.state === "approved" || r.state === "posting") return { gone: "You said Yes to it: it goes out within a minute." };
+  return { gone: r.state === "failed" ? `It couldn't be ${r.approvedAt ? (r.via === "email" ? "emailed" : "posted") : "drafted"}: ${(r.error ?? "").slice(0, 200)}` : "That draft isn't waiting any more." };
 }
 
 /** Board items (rule 147's agent items) on the home: drafts waiting, drafts waiting over 2 days, a failed run. */

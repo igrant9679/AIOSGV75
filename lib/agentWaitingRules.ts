@@ -22,6 +22,12 @@ export interface AgentItem {
   state: "waiting";
   at?: number;
   href: string;
+  /** what the link says when it leads to the place where it is answered (default "Open") */
+  hrefLabel?: string;
+  /** rule 247: words drafted to go out in the owner's name ("update:<run>", "pulse:<id>", "meeting:<key>",
+   *  "watch:<change>", "note:<incident>"; lib/draftRules.ts): the card opens the whole draft, and only there is its Yes.
+   *  Never a button here that sends it: three of these used to send an email of which only the subject was shown. */
+  draft?: string;
   actions: AgentAction[];
   told: true;
 }
@@ -49,9 +55,9 @@ export interface AgentFacts {
   sites?: { id: string; name: string; at: number; high: number; medium: number; first: string; cert?: string }[];
   pulse?: { id: string; client: string; at: number; subject: string; to?: string }[];
   /** rule 185: Teams and site updates waiting on the owner (lib/teamsUpdatesRules.ts flagsFrom + replyFlags) */
-  teams?: { id: string; kind: "draft" | "stale" | "failed" | "replies"; title: string; detail?: string; at: number; runId: string }[];
+  teams?: { id: string; kind: "draft" | "stale" | "failed" | "replies"; title: string; detail?: string; at: number; runId: string; retry?: boolean }[];
   /** rule 191: incidents waiting on the owner, already shaped by lib/incidentRules.ts */
-  incidents?: { id: string; kindLabel: string; title: string; detail?: string; at?: number; href: string; actions: AgentAction[] }[];
+  incidents?: { id: string; kindLabel: string; title: string; detail?: string; at?: number; href: string; draft?: string; actions: AgentAction[] }[];
   /** rule 156: MeYouSocial items, already shaped by lib/communityRules.ts */
   community?: { id: string; kindLabel: string; title: string; detail?: string; at?: number; href: string; actions: AgentAction[] }[];
   /** rule 150: the calendar's coming events (cancelled ones left out), for the morning brief */
@@ -61,11 +67,14 @@ export interface AgentFacts {
 const DAY = 86_400_000;
 const PLACEHOLDER = /\[(what we agreed|next steps)\]/i;
 const nameOf = (from: string) => (/^\s*"?([^"<]+?)"?\s*</.exec(from)?.[1] ?? from).trim().slice(0, 60);
+/** draftHref in lib/draftRules.ts, written out: this file imports nothing (scripts/test-drafts.mjs keeps them the same) */
+const toDraft = (ref: string) => ((u) => (u.length > 200 ? "/inbox" : u))(`/inbox?draft=${encodeURIComponent(ref)}`);
 const board = (id: string): AgentAction => ({ label: "Dismiss", method: "POST", path: "/api/board", body: { action: "dismiss", ids: [id] } });
 
 export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
   const out: AgentItem[] = [];
-  const push = (i: Omit<AgentItem, "kind" | "state" | "told">) => out.push({ ...i, kind: "agent", state: "waiting", told: true });
+  const push = (i: Omit<AgentItem, "kind" | "state" | "told" | "hrefLabel">) =>
+    out.push({ ...i, ...(i.draft ? { href: toDraft(i.draft), hrefLabel: "Read and answer" } : {}), kind: "agent", state: "waiting", told: true });
 
   // email: messages it wouldn't move without the owner's OK (one item, they are decided together on /mail)
   const pend = f.mail?.pending ?? [];
@@ -162,17 +171,18 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
         { label: "Dismiss", method: "POST", path: "/api/mail", body: { action: "followup", id: a.id, status: "dismissed" } },
       ],
     });
-  // watcher: drafts waiting for Send
+  // watcher: drafts waiting for the owner (an email's Yes is under the whole text; a site message is theirs to send)
   for (const c of f.watch ?? []) {
     if (now - c.at > 7 * DAY) continue;
     push({
       id: `agent:watch:${c.id}`,
       kindLabel: "Website watcher",
       title: `${c.watchName}: ${c.summary.slice(0, 120)}`,
-      detail: c.draft.kind === "email" ? `A drafted email to ${c.draft.to}${c.draft.subject ? `: ${c.draft.subject}` : ""}` : `A drafted message for ${c.draft.to || "the site"}: copy it on the Watcher page and send it there yourself.`,
+      detail: c.draft.kind === "email" ? `A drafted email to ${c.draft.to}${c.draft.subject ? `: ${c.draft.subject}` : ""}` : `A drafted message for ${c.draft.to || "the site"}: copy it and send it there yourself.`,
       at: c.at,
       href: "/watch",
-      actions: [...(c.draft.kind === "email" ? [{ label: "Send the email", style: "primary" as const, method: "POST" as const, path: "/api/web-watch", body: { action: "draft", change: c.id, decision: "send" }, said: "Sent from your mailbox." }] : []), { label: "Dismiss", method: "POST", path: "/api/web-watch", body: { action: "draft", change: c.id, decision: "dismiss" } }],
+      draft: `watch:${c.id}`,
+      actions: [{ label: "Dismiss", method: "POST", path: "/api/web-watch", body: { action: "draft", change: c.id, decision: "dismiss" } }],
     });
   }
   // meetings: follow-ups drafted and not sent (three days)
@@ -183,10 +193,11 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
       id: `agent:meeting:${m.key}`,
       kindLabel: "Meeting follow-up",
       title: `Follow-up for ${m.title.slice(0, 100)}`,
-      detail: gaps ? "Drafted with gaps for what was agreed: fill them in on the Meetings page, then send." : `To ${m.to}: ${m.subject}`,
+      detail: gaps ? "Drafted with gaps for what was agreed: open it, fill them in, then send." : `To ${m.to || "nobody yet"}: ${m.subject}`,
       at: m.end,
       href: "/meetings",
-      actions: [...(gaps || !m.to ? [] : [{ label: "Send", style: "primary" as const, method: "POST" as const, path: "/api/meetings", body: { action: "send", key: m.key, to: m.to, subject: m.subject, text: m.text }, said: "Sent from your mailbox." }]), { label: "Dismiss", method: "POST", path: "/api/meetings", body: { action: "dismiss", key: m.key } }],
+      draft: `meeting:${m.key}`,
+      actions: [{ label: "Dismiss", method: "POST", path: "/api/meetings", body: { action: "dismiss", key: m.key } }],
     });
   }
   // spend: what it is warning about now (renewals, price rises, bills due, unused)
@@ -209,13 +220,14 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
   for (const p of f.pulse ?? []) {
     if (now - p.at > 6 * DAY) continue;
     const id = `agent:pulse:${p.id}`;
-    push({ id, kindLabel: "Client update", title: `${p.client}: this week's update is drafted`, detail: p.to ? `${p.subject} · to ${p.to}` : `${p.subject} · no recipient saved yet: edit and email it from the Client pulse page.`, at: p.at, href: "/pulse", actions: [...(p.to ? [{ label: "Email it", style: "primary" as const, method: "POST" as const, path: "/api/client-pulse", body: { action: "send", id: p.id }, said: `Sent to ${p.to}.` }] : []), board(id)] });
+    push({ id, kindLabel: "Client update", title: `${p.client}: this week's update is drafted`, detail: p.to ? `${p.subject} · to ${p.to}` : `${p.subject} · nobody to send it to yet: open it and add the address.`, at: p.at, href: "/pulse", draft: `pulse:${p.id}`, actions: [board(id)] });
   }
-  // rule 185: Teams updates: a draft for the owner's Yes (on the page that shows it whole: no Yes button here), one
-  // waiting over two days, or a run that failed
+  // rule 185: Teams and site updates: a draft for the owner's Yes (given where it is read whole: `draft`), one waiting
+  // over two days, a run that failed (a post the owner had said Yes to can be tried again), or members' answers
   for (const t of f.teams ?? []) {
     const id = `agent:teams:${t.id}`;
-    push({ id, kindLabel: t.kind === "failed" ? "Update failed" : t.kind === "replies" ? "Members answered" : "Update", title: t.title, detail: t.detail, at: t.at, href: "/teams-updates", actions: [board(id)] });
+    const again: AgentAction[] = t.kind === "failed" && t.retry ? [{ label: "Try again", style: "primary", method: "POST", path: "/api/teams-updates", body: { action: "retry", id: t.runId } }] : [];
+    push({ id, kindLabel: t.kind === "failed" ? "Update failed" : t.kind === "replies" ? "Members answered" : "Update", title: t.title, detail: t.detail, at: t.at, href: "/teams-updates", ...(t.kind === "draft" || t.kind === "stale" ? { draft: `update:${t.runId}` } : {}), actions: [...again, board(id)] });
   }
   // rule 191: incidents (shaped by incidentRules: each state's own buttons)
   for (const c of (f.incidents ?? []).slice(0, 25)) push(c);

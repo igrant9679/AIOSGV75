@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { WhyNot } from "./DraftCard";
 import { SmallButton } from "./SessionPanel";
 import { agentInput, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
 
@@ -12,7 +13,7 @@ type Run = {
   state: "drafting" | "nothing" | "drafted" | "approved" | "posting" | "posted" | "failed" | "declined"; afterSession?: string;
   emailTo?: string[]; emailed?: { to: string; ok: boolean; error?: string; at: number }[];
   commits: { sha: string; title: string; date: number }[]; docs?: string[]; text?: string; html?: string; hash?: string; problems?: string[]; dropped?: string[]; why?: string; edited?: boolean;
-  approvedBy?: string; approvedAt?: number; declinedBy?: string; reason?: string; route?: string; postedAt?: number; link?: string; sessionId?: string; error?: string; tries?: number; finishedAt?: number;
+  approvedBy?: string; approvedAt?: number; declinedBy?: string; reason?: string; skipped?: boolean; route?: string; postedAt?: number; link?: string; sessionId?: string; error?: string; tries?: number; finishedAt?: number;
   posts?: { forum: string; url?: string; already?: boolean; held?: boolean; error?: string }[];
   answers?: { at: number; count: number; text: string }; answersAsked?: boolean; seenReplies?: number;
   replyCount?: number; replies?: { link: string; author: string; title: string; text: string; at: number }[];
@@ -42,6 +43,7 @@ function Approval({ r, busy, run, people }: { r: Run; busy: string | null; run: 
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(r.text ?? "");
   const [showCommits, setShowCommits] = useState(false);
+  const [no, setNo] = useState(false);
   const held = !!r.problems?.length;
   const site = isSite(r);
   const email = byEmail(r);
@@ -94,9 +96,14 @@ function Approval({ r, busy, run, people }: { r: Run; busy: string | null; run: 
         ) : (
           <SmallButton accent disabled={!!busy || held || editing} onClick={() => { if (confirm(`Post this as ${dest(r)} now?${to.length ? ` It will also be emailed to ${to.length} ${to.length === 1 ? "person" : "people"}.` : ""}`)) void run(`ok${r.id}`, { action: "approve", id: r.id, hash: r.hash, to }, (j) => String(j.said ?? "Approved.")); }}>{to.length ? "Yes, post and email it" : "Yes, post it"}</SmallButton>
         )}
-        <SmallButton disabled={!!busy} onClick={() => { const reason = prompt("Why not? (kept in the register)"); if (reason?.trim()) void run(`no${r.id}`, { action: "decline", id: r.id, reason }, (j) => String(j.said ?? "Declined.")); }}>No</SmallButton>
+        <SmallButton disabled={!!busy} onClick={() => setNo(!no)}>No</SmallButton>
         <span className="text-[12px] text-ink-faint">{email ? (to.length ? "Nothing is sent until you press Yes." : "Tick who gets it, then Yes.") : "Nothing is posted until you press Yes."}</span>
       </div>
+      {no && (
+        <div className="max-w-xl px-4 pb-3">
+          <WhyNot ask={r.kind === "question" ? "reason" : "update"} busy={!!busy} onBack={() => setNo(false)} onNo={(reason, skip) => void run(`no${r.id}`, { action: "decline", id: r.id, reason, ...(skip ? { skip: true } : {}) }, (j) => String(j.said ?? "Declined."))} />
+        </div>
+      )}
     </div>
   );
 }
@@ -477,7 +484,7 @@ export default function TeamsUpdatesSection() {
                 <td className="px-3 py-2">{r.scheduledFor ? when(r.scheduledFor) : r.by === "session" ? `When \u201c${r.afterSession ?? "a session"}\u201d finished` : r.by === "work" ? "When new work landed" : byEmail(r) ? "Draft now (email only)" : "Draft now"}</td>
                 <td className="px-3 py-2">{when(r.ranAt)}</td>
                 <td className="px-3 py-2" style={r.state === "failed" ? ROSE : r.state === "drafted" || r.state === "approved" || r.state === "posting" ? AMBER : undefined}>{stateText(r)}{r.route && r.route !== "email" ? ` (${r.route === "chrome" ? "Chrome" : r.route === "site" ? "MeYouSocial" : "connector"})` : ""}</td>
-                <td className="px-3 py-2">{r.approvedBy ? `${r.approvedBy}, ${when(r.approvedAt!)}` : r.declinedBy ? `declined by ${r.declinedBy}` : ""}</td>
+                <td className="px-3 py-2">{r.approvedBy ? `${r.approvedBy}, ${when(r.approvedAt!)}` : r.declinedBy ? `declined by ${r.declinedBy}${r.skipped ? " (its changes won\u2019t come back)" : ""}` : ""}</td>
                 <td className="px-3 py-2" title={r.commits.map((c) => `${c.sha.slice(0, 7)} ${c.title}`).join("\n")}>{r.kind === "question" ? "" : r.commits.length}</td>
                 <td className="px-3 py-2">{isSite(r) ? (r.posts ?? []).filter((p) => p.url).map((p, i) => <span key={p.forum}>{i ? " · " : ""}<a href={p.url} target="_blank" rel="noopener noreferrer" className="underline">{p.forum}</a></span>) : r.link ? <a href={r.link} target="_blank" rel="noopener noreferrer" className="underline">Open in Teams</a> : r.postedAt ? when(r.postedAt) : ""}{isSite(r) && (r.replyCount ?? 0) > 0 ? ` · ${r.replyCount} repl${r.replyCount === 1 ? "y" : "ies"}` : ""}{r.sessionId ? <> · <a className="underline" href={`/projects?session=${encodeURIComponent(`claude:${r.sessionId}`)}`}>poster&apos;s session</a></> : null}{r.emailed?.length ? ` · emailed ${r.emailed.filter((e) => e.ok).length} of ${r.emailed.length}` : ""}{r.emailed?.some((e) => !e.ok) && <span className="ml-2"><SmallButton disabled={!!busy} onClick={() => void run(`er${r.id}`, { action: "email-retry", id: r.id }, (j) => String(j.said ?? "Sent."))}>Send the emails again</SmallButton></span>}</td>
                 <td className="px-3 py-2">

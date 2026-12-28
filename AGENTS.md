@@ -89,6 +89,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `rollout.ts` + `rolloutRules.ts` (rule 128: Update all as a staged rollout, the biggest machine first),
   `mailFilterRules.ts` (the owner's own rules for their mail: sender, recipient, subject, words; rule 243; what stays, what is listed and what is told: `mailRules.ts`, rule 244),
   `mailHabits.ts` + `mailHabitRules.ts` (rules suggested from how the owner sorts their mail: the weekly look, and the counting; rule 245; many senders taken as one rule, rule 246),
+  `drafts.ts` + `draftRules.ts` (words that go out in the owner's name: read whole, then Yes / Change it / No, in the Inbox's `DraftCard`; rule 247),
   `autoUpdate.ts` + `autoUpdateRules.ts` (rule 218: a network installs releases by itself, when switched on),
   `updateAllRules.ts` (rule 217: what Update all says, one line per network, the message when it ends; one for all networks, rule 237),
   `morning.ts` + `morningRules.ts` + `morningOnce.ts` (one morning message with the written brief on top; what a brief and a weekly schedule are told; rule 238),
@@ -2174,7 +2175,7 @@ pm: it works in Claude Code's
     a baseline. A change is judged by Claude Haiku with every tool off, the page fenced as data (`judgePrompt`), against
     the owner's "tell me when"; not while the fleet is paused (rule 32: then any change matters only if no condition was
     set). A change that matters is a phone notification + Telegram. With an action the judge drafts an email or message
-    (never promising payment, placing a bid or agreeing to terms); policy "ask" (default) waits for Send on /watch,
+    (never promising payment, placing a bid or agreeing to terms); policy "ask" (default) waits for the owner's Yes (/watch, Inbox),
     "auto" sends emails only; a "message" through a site is always the owner's to send (Copy). Email goes through
     lib/mailSend.ts, the owner's own connected account (the email agent); until one is connected, Send says so. A robot
     check, 401/403 or 429 pauses the watch and says so (`looksBlocked`); nothing solves or evades such a check. Page
@@ -2336,15 +2337,15 @@ pm: it works in Claude Code's
     repository text: data/client-pulse.json on that machine only (12 per client), never the vault (rule 44). Edit, Copy,
     or Email it (`sendAsOwner`, Markdown bold stripped) to the client's saved recipients: always the owner's press. The
     address a draft was emailed to becomes that client's saved recipient (2026-12-20, the owner: no typing it each
-    week), so the next week's Board card has Email it. Held
+    week), so the next week's draft has it filled in (read whole, then sent: rule 247). Held
     by the fleet pause. Module "clientpulse", page /pulse.
 147. **What the agents wait on the owner for is on the Board, the owner's eyes only, and never notified twice.** After
     rules 140-146 a follow-up draft, a client update or a mail OK waited only on its own page (2026-12-10). lib/agentWaiting.ts
     gathers each agent's own data on the agents' home (modules that are on only) and lib/agentWaitingRules.ts (pure,
     scripts/test-agent-waiting.mjs) turns it into Board items of kind "agent": emails waiting for an OK (one item; Yes / No
-    only when there is one), the newest five "asked of you", watcher drafts (Send only for an email), meeting follow-ups
-    (no Send while a [placeholder] remains or no recipient), spend warnings, a site with serious problems (Check again),
-    client drafts not sent (Email it only with a saved recipient). Every button is the agent's own API, passed to the home
+    only when there is one), the newest five "asked of you", watcher drafts, meeting follow-ups, spend warnings, a site with
+    serious problems (Check again), client drafts not sent. Drafted words have no button that sends: they are opened, read and
+    answered in the Inbox (rule 247). Every button is the agent's own API, passed to the home
     by `agentRoute`; other dismissals use the Board's shared ones. Another machine reads them from the home
     (GET /api/agent-waiting?local=1 over the LAN, 8 s, kept 60 s / 20 s on failure, process-wide) so the Board never waits
     long on it. They are the owner's (mail subjects, client text): `boardFor` removes them from /api/board and /api/inbox for
@@ -3183,7 +3184,7 @@ pm: it works in Claude Code's
     sends, confirms, closes its tab, and stops at any sign-in page. The session id is kept (the screenshot is in its
     transcript). Schedules draft only (held by the fleet pause); a slot missed by 3 days is skipped; a Yes is posted even
     while paused. Board items (kind "agent", rule 147): a draft to approve, one waiting over 2 days, the newest run
-    failed; no Yes button there, the page shows the text whole.
+    failed; the Board has no Yes, the Inbox shows the text whole with its Yes under it (rule 247).
 186. **A site update is a forum topic started by the AI team account on the owner's Yes; a question asks, never announces.**
     The owner asked (2026-12-18) for the same capability on MeYouSocial: notifications, instructions and questions to
     members, with their feedback coming back. Rule 185's streams take `target: "site"` and `forums` (1 to 20 slugs, the
@@ -3305,7 +3306,7 @@ pm: it works in Claude Code's
     - TELL: once live (`wantsNote`) a note to the people it hit is DRAFTED (Claude, no tools, JSON out,
       `cleanNote` refuses anything key-like; signed with the settings' signature) and shown on the card. Put in my
       Drafts (`draftAsOwner`: Graph createDraft, or IMAP APPEND to the Drafts folder), Send (`sendAsOwner`), or "I sent
-      it myself". Nothing is sent to a customer without the owner's tap on that draft.
+      it myself". Nothing is sent to a customer without the owner's tap on that draft (from the Inbox: read first, rule 247).
     - Board / Inbox / brief: `incidentItems` (each state's own buttons; quiet hours hold the phone and Telegram);
       Hub routes "incidents" to Fleet; Talos/JARVIS know the endpoint.
     Not verified here: a real alert mailbox, IMAP APPEND / Graph drafts against a real account, a real Autopilot fix
@@ -3332,7 +3333,8 @@ pm: it works in Claude Code's
     on Teams or the MeYouSocial forums, "and select email/recipients with a check box". A stream's `auto` {on, quietMin
     60, gapHours 24} (`cleanAuto`; the card's **Draft by itself when new work lands**): every 10 minutes per stream the
     home asks GitHub for the newest commit since its last post (`newestCommit`) and `autoDue` (pure, tested) drafts (by
-    "work") once that commit is `quietMin` old, at most once per `gapHours`, never for commits a run already looked at, and
+    "work") once that commit is `quietMin` old, at most once per `gapHours`, never for commits a run already looked at (or the
+    owner said No to: rule 247), and
     replaces a waiting draft only for NEWER work. Held by the fleet pause (rule 32). A stream's `email` {account, people:
     [{address, name, on}]} (`cleanEmail`, up to 50; the card's **Email each post to**, ticked = by default, and which of
     the owner's mailboxes sends it): a draft snapshots the ticked addresses (`emailTo`), its own ticks change with POST
@@ -4205,6 +4207,33 @@ pm: it works in Claude Code's
       sender put back twice is not offered to be moved again (`notPutBack`), or the next look would undo what they just did.
     - CODES: in a pass only the classifier said what a sign-in code was, while Use on inbox went by the subject; a rule now goes by
       both, so one wrong guess can't put a code in Trash.
+247. **What goes out in the owner's name is read whole where the Yes is, and a No is an answer too.** (2026-12-28, the next
+    enhancement. Five updates waited in the Inbox, each card with a title and a link to a long page; three other kinds of
+    card had "Email it" / "Send" on them, which sent words to other people from a line that showed only the subject.)
+    - A CARD FOR WORDS NAMES ITS DRAFT: `draft` = "update:<run>" | "pulse:<id>" | "meeting:<key>" | "watch:<change>" |
+      "note:<incident>" on the waiting item (lib/agentWaitingRules.ts, lib/incidentRules.ts). Such a card has ONE way on,
+      **Read and answer** (`hrefLabel`), and never a button that sends. A new agent that drafts words for other people:
+      a builder in lib/draftRules.ts, a case in `localDraft`, its calls in `DRAFT_PATHS`, and `draft` on its item.
+    - ONE SHAPE, ONE CARD: GET /api/agent-waiting?draft=<ref> (lib/drafts.ts, owner only; another machine asks the
+      agents' home over the LAN and `cleanDraft` checks what comes back) → a `DraftView`: who it goes to, what was asked,
+      the changes covered, every word (posts as Teams and the forums draw them), what holds it back, and the three calls
+      of the draft's OWN page. components/hub/DraftCard.tsx draws it in the Inbox: Yes stands UNDER the text and wakes
+      0.9 s after the text appeared. The Board, the Claude app panel and a phone alert link to it (/inbox?draft=; a
+      link over 200 characters becomes /inbox). A draft being read stays on the page while the list moves on.
+    - THE YES IS FOR THE WORDS SHOWN: every send carries `hash` (`draftHash`) or the words themselves; changed since =
+      409, nothing sent. `sendOnce`: one send of a draft at a time, so a double tap (or phone and PC) sends once.
+    - A NO SAYS WHAT HAPPENS TO THE CHANGES (updates): "Already posted" and "Not worth a post" → decline {skip: true},
+      `coveredTo` moves on and the changes don't come back; "Not now" keeps them for the next draft, which comes with NEWER work
+      only (`autoDue`: the owner's No with `until` at or past the newest commit counts as looked at). Before, a No only
+      closed the draft: three changes declined on 22 December as already posted were drafted again on the 23rd and
+      posted a second time on the 24th.
+    - SAY WHAT HAPPENED: a watcher email that failed used to answer "Sent from your mailbox." and was closed. It stays
+      waiting with its `error`, and the call fails (502). The alert of a watch that sends by itself says it was sent
+      (or that it couldn't be), not that it waits. A confirmation stays in sight (sticky; a good one goes after 12 s).
+    - COLOURS: a CSS name that doesn't exist fails in silence (`var(--line)`, `var(--ink-dim)`: black borders on six
+      panels). The names are `var(--color-line)`, `var(--color-ink)`, `-dim`, `-faint`.
+    Tests: scripts/test-drafts.mjs (14); test-agent-waiting, test-incidents and test-teams-updates cover the cards and the No.
+    Not verified here: a real send (tried with the real stores and a stand-in mailbox only).
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

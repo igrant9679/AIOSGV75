@@ -251,7 +251,7 @@ export default function WebWatchSection() {
                   {c.draft.error && <p className="text-[12px]" style={{ color: "var(--ac-amber)" }}>{c.draft.error}</p>}
                   <div className="flex flex-wrap gap-1.5">
                     {c.draft.status === "waiting" && c.draft.kind === "email" && (
-                      <SmallButton disabled={busy === `s${c.id}`} onClick={() => void run(`s${c.id}`, { action: "draft", change: c.id, decision: "send" }, "Done.")}>
+                      <SmallButton disabled={busy === `s${c.id}`} onClick={() => void run(`s${c.id}`, { action: "draft", change: c.id, decision: "send" }, "Sent from your mailbox.")}>
                         Send
                       </SmallButton>
                     )}

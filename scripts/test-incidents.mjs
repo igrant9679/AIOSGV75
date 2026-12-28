@@ -193,7 +193,9 @@ t("the Board: each state's buttons", () => {
   assert.deepEqual(items()[0].actions.map((a) => a.label), ["Put in my Drafts", "Done"]);
   incident.note.to = "pat@example.org";
   incident.note.inDrafts = NOW;
-  assert.deepEqual(items()[0].actions.map((a) => a.label), ["Send to pat@example.org", "Done"]);
+  assert.deepEqual(items()[0].actions.map((a) => a.label), ["Done"], "sent only from the card that shows it whole (rule 247)");
+  assert.equal(items()[0].draft, `note:${incident.id}`);
+  assert.match(items()[0].detail, /^To pat@example.org/);
   incident.state = "closed";
   assert.equal(items().length, 0);
 });

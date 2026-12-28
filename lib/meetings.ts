@@ -1,4 +1,5 @@
 import { modelFor } from "./aiModels";
+import { draftHref } from "./draftRules";
 import crypto from "crypto";
 import fsp from "fs/promises";
 import path from "path";
@@ -276,8 +277,8 @@ async function gather(e: CalEvent, others: Person[]): Promise<{ ctx: { label: st
   return { ctx, client, sources };
 }
 
-async function tell(title: string, body: string, tag: string): Promise<void> {
-  await import("./push").then((m) => m.sendPush({ title, body: body.slice(0, 280), tag, url: "/meetings" })).catch(() => {});
+async function tell(title: string, body: string, tag: string, url = "/meetings"): Promise<void> {
+  await import("./push").then((m) => m.sendPush({ title, body: body.slice(0, 280), tag, url })).catch(() => {});
   await import("./telegram").then((m) => m.sendTelegram(`📅 ${title}\n\n${body}`.slice(0, 3800), { pushed: true })).catch(() => {});
 }
 
@@ -311,7 +312,7 @@ async function makeFollowUp(b: Brief): Promise<void> {
     x.followUp = d ? { to, subject: d.subject, text: d.text, at: Date.now() } : { to, subject: `Following up: ${b.title}`, text: "", at: Date.now(), error: r.error || "The draft didn't come back in the expected form." };
     s.redraft = s.redraft.filter((k) => k !== b.key);
   });
-  if (d && !b.followUp) await tell(`Follow-up ready: ${b.title}`, `A draft to ${to || "the attendees"} is waiting for you to look over and send.`, `meeting-fu-${b.key.slice(-20)}`);
+  if (d && !b.followUp) await tell(`Follow-up ready: ${b.title}`, `A draft to ${to || "the attendees"} is waiting for you to look over and send.`, `meeting-fu-${b.key.slice(-20)}`, draftHref(`meeting:${b.key}`));
 }
 
 let busy = false;
@@ -437,6 +438,16 @@ export async function meetingsPost(b: Record<string, unknown>): Promise<unknown>
         if (x && !s.redraft.includes(key)) s.redraft.push(key);
       });
       return { ok: true };
+    case "followup-edit":
+      // rule 247: the words of a drafted follow-up, changed from the Inbox's card
+      await update((s) => {
+        const x = s.briefs.find((y) => y.key === key);
+        if (!x?.followUp) throw Object.assign(new Error("No such follow-up."), { status: 404 });
+        if (x.followUp.sentAt) throw Object.assign(new Error("It was sent already."), { status: 409 });
+        if (typeof b.subject === "string") x.followUp.subject = b.subject.trim().slice(0, 200);
+        if (typeof b.text === "string" && b.text.trim()) x.followUp.text = b.text.replace(/\r\n?/g, "\n").trim().slice(0, 8000);
+      });
+      return { ok: true, said: "Saved." };
     case "dismiss":
       await update((s) => {
         const x = s.briefs.find((y) => y.key === key);
@@ -452,13 +463,16 @@ export async function meetingsPost(b: Record<string, unknown>): Promise<unknown>
       const text = String(b.text ?? "").trim().slice(0, 8000);
       if (!to || !subject || !text) throw Object.assign(new Error("A recipient, a subject and the text are all needed."), { status: 400 });
       if (/\[(what we agreed|next steps)\]/i.test(text)) throw Object.assign(new Error("Fill in the [placeholders] first."), { status: 400 });
-      const { sendAsOwner } = await import("./mailAgent");
-      const r = await sendAsOwner({ to, subject, text });
-      await update((st) => {
-        const y = st.briefs.find((z) => z.key === key);
-        if (y) y.followUp = { ...(y.followUp ?? { at: Date.now() }), to, subject, text, sentAt: Date.now(), sentFrom: r.from, error: undefined };
+      return (await import("./drafts")).sendOnce(`meeting:${key}`, async () => {
+        if ((await read()).briefs.find((y) => y.key === key)?.followUp?.sentAt) throw Object.assign(new Error("It was sent already."), { status: 409 });
+        const { sendAsOwner } = await import("./mailAgent");
+        const r = await sendAsOwner({ to, subject, text });
+        await update((st) => {
+          const y = st.briefs.find((z) => z.key === key);
+          if (y) y.followUp = { ...(y.followUp ?? { at: Date.now() }), to, subject, text, sentAt: Date.now(), sentFrom: r.from, error: undefined };
+        });
+        return { ok: true, from: r.from, said: `Sent to ${to}.` };
       });
-      return { ok: true, from: r.from };
     }
   }
   throw Object.assign(new Error("Unknown action."), { status: 400 });

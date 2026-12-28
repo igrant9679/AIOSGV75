@@ -75,6 +75,8 @@ export interface BoardItem {
   href?: string;
   /** what the card's link says when it leads to the button that settles it (default "Open") */
   hrefLabel?: string;
+  /** rule 247: words drafted to go out in the owner's name: the Inbox's card opens the whole draft (lib/draftRules.ts) */
+  draft?: string;
   actions?: BoardAction[];
   /** the session it is about, when a reply to it would settle it (the Inbox's quick reply) */
   sessionKey?: string;

@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 247, day: "2026-12-28", title: "Read it, then say Yes, in the Inbox", say: "Updates, client emails, meeting follow-ups and other drafts open in the Inbox with every word and who gets it. Yes, Change it and No are right there. A No can also stop the same changes from coming back.", href: "/inbox" },
   { rule: 246, day: "2026-12-27", title: "Many senders, one press", say: "Suggested email rules that send mail to the same place are one list now: untick the senders you want to keep, press once, and one rule does it for all the others.", href: "/mail" },
   { rule: 245, day: "2026-12-27", title: "Email rules suggested from how you sort", say: "Daedalus notices where you put each sender's mail and offers a ready-made rule: Use it, Edit first or Not this one. It also says when a rule you have takes too much.", href: "/mail" },
   { rule: 244, day: "2026-12-27", title: "Email that loses nothing", say: "A notice that something of yours failed stays in the inbox and is listed under May need a look. A mailbox that stops being read tells you. One Yes answers all emails that ask the same.", href: "/mail" },

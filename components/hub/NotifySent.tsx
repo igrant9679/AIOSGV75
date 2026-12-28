@@ -68,7 +68,7 @@ export function NotifySent() {
       {view && !view.entries.length && <p className="mt-2 text-[12px] text-ink-faint">Nothing was sent in this time.</p>}
       {shown.map((e, i) => (
         <div key={`${e.host}-${e.at}-${i}`} className="mt-2 flex gap-2 border-t border-line pt-2 text-[12px]">
-          <span className="shrink-0" style={{ color: e.ok || e.passed === "home" ? ACCENTS.lime.base : e.passed ? "var(--ink-faint)" : ACCENTS.rose.base }} title={e.ok ? "got through" : e.passed ? e.detail : "didn't get through"}>
+          <span className="shrink-0" style={{ color: e.ok || e.passed === "home" ? ACCENTS.lime.base : e.passed ? "var(--color-ink-faint)" : ACCENTS.rose.base }} title={e.ok ? "got through" : e.passed ? e.detail : "didn't get through"}>
             {e.ok ? "✓" : e.passed === "home" ? "→" : e.passed ? "·" : "✕"}
           </span>
           <div className="min-w-0 flex-1">

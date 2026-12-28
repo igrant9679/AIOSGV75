@@ -1,4 +1,5 @@
 import { modelFor } from "./aiModels";
+import { draftHref } from "./draftRules";
 import crypto from "crypto";
 import fs from "fs";
 import fsp from "fs/promises";
@@ -11,6 +12,7 @@ import {
   TEXT_KEEP,
   cleanWatch,
   diffLines,
+  draftNote,
   focusText,
   isDue,
   judgePrompt,
@@ -219,15 +221,19 @@ export async function checkWatch(w: WebWatch, opts: { judge?: boolean } = {}): P
   const all = await listChanges();
   await writeJson(CHANGES, [change, ...all].slice(0, 300));
   if (change.matters) {
-    const draftNote = change.draft ? ` A ${change.draft.kind} to ${change.draft.to} is drafted and waits for your OK.` : "";
-    await notify(`${w.name} changed`, `${change.summary}${draftNote}`, `webwatch-${w.id}`).catch(() => {});
-    if (change.draft && w.action?.policy === "auto") await decideDraft(change.id, "send", "auto").catch(() => {});
+    // sent by itself (the watch says so) before the owner is told, so the alert says what happened to it (rule 247)
+    if (change.draft?.kind === "email" && w.action?.policy === "auto") {
+      await decideDraft(change.id, "send", "auto").catch(() => {});
+      change.draft = (await listChanges()).find((x) => x.id === change.id)?.draft ?? change.draft;
+    }
+    const waits = change.draft?.status === "waiting";
+    await notify(`${w.name} changed`, `${change.summary}${draftNote(change.draft)}`, `webwatch-${w.id}`, waits ? draftHref(`watch:${change.id}`) : undefined).catch(() => {});
   }
   return { changed: true, change, lines: lines.length };
 }
 
-async function notify(title: string, body: string, tag: string): Promise<void> {
-  await import("./push").then((m) => m.sendPush({ title, body: body.slice(0, 300), tag, url: "/watch" })).catch(() => {});
+async function notify(title: string, body: string, tag: string, url = "/watch"): Promise<void> {
+  await import("./push").then((m) => m.sendPush({ title, body: body.slice(0, 300), tag, url })).catch(() => {});
   await import("./telegram").then((m) => m.sendTelegram(`🔎 ${title}\n${body}`, { pushed: true })).catch(() => {});
 }
 
@@ -287,27 +293,49 @@ export async function removeWatch(id: string): Promise<void> {
 /**
  * A drafted message or email: send it (the owner's tap, or policy "auto") or dismiss it. Email goes out through the
  * owner's own mail account once the email agent has one connected; a "message" (through a site) is the owner's to send,
- * so it is only ever copied, never sent by Daedalus.
+ * so it is only ever copied, never sent by Daedalus. An email that didn't go out stays waiting with the reason and the
+ * call fails (rule 247): it used to be marked failed while the answer said it was sent. `hash` = the words the owner saw.
  */
-export async function decideDraft(changeId: string, decision: "send" | "dismiss", how: "owner" | "auto" = "owner"): Promise<WatchChange> {
+export async function decideDraft(changeId: string, decision: "send" | "dismiss", how: "owner" | "auto" = "owner", hash?: unknown): Promise<WatchChange> {
+  const { sameWords, sendOnce } = await import("./drafts");
+  return sendOnce(`watch:${changeId}`, async () => {
+    const d = await waitingDraft(changeId);
+    if (decision === "dismiss") return patchDraft(changeId, { status: "dismissed", decidedAt: Date.now() });
+    sameWords(hash, d.subject, d.text);
+    if (d.kind === "message") throw Object.assign(new Error("A message through a website is yours to send: copy the draft and send it there."), { status: 400 });
+    try {
+      await (await import("./mailSend")).sendMail({ to: d.to, subject: d.subject || "(no subject)", text: d.text, why: `website watch ${how === "auto" ? "(sent automatically)" : "(you pressed Send)"}` });
+    } catch (e) {
+      const why = (e as Error).message.slice(0, 300);
+      await patchDraft(changeId, { error: why });
+      throw Object.assign(new Error(`It didn't go out: ${why}`), { status: 502 });
+    }
+    return patchDraft(changeId, { status: "sent", decidedAt: Date.now(), error: undefined });
+  });
+}
+
+type Draft = NonNullable<WatchChange["draft"]>;
+async function waitingDraft(changeId: string): Promise<Draft> {
+  const d = (await listChanges()).find((x) => x.id === changeId)?.draft;
+  if (!d) throw Object.assign(new Error("No such draft."), { status: 404 });
+  if (d.status !== "waiting") throw Object.assign(new Error(`That draft was already ${d.status}.`), { status: 409 });
+  return d;
+}
+/** Read again right before writing: sending takes seconds, and a watch may have added a change meanwhile. */
+async function patchDraft(changeId: string, p: Partial<Draft>): Promise<WatchChange> {
   const all = await listChanges();
   const c = all.find((x) => x.id === changeId);
   if (!c?.draft) throw Object.assign(new Error("No such draft."), { status: 404 });
-  if (c.draft.status !== "waiting") throw Object.assign(new Error(`That draft was already ${c.draft.status}.`), { status: 409 });
-  if (decision === "dismiss") Object.assign(c.draft, { status: "dismissed", decidedAt: Date.now() });
-  else if (c.draft.kind === "message") Object.assign(c.draft, { status: "failed", error: "A message through a website is yours to send: copy the draft and send it there.", decidedAt: Date.now() });
-  else {
-    {
-      try {
-        await (await import("./mailSend")).sendMail({ to: c.draft.to, subject: c.draft.subject || "(no subject)", text: c.draft.text, why: `website watch ${how === "auto" ? "(sent automatically)" : "(you pressed Send)"}` });
-        Object.assign(c.draft, { status: "sent", decidedAt: Date.now() });
-      } catch (e) {
-        Object.assign(c.draft, { status: "failed", error: (e as Error).message.slice(0, 300), decidedAt: Date.now() });
-      }
-    }
-  }
+  Object.assign(c.draft, p);
   await writeJson(CHANGES, all);
   return c;
+}
+/** The words of a waiting draft, changed by the owner (rule 247). */
+export async function editDraft(changeId: string, b: { subject?: unknown; text?: unknown }): Promise<WatchChange> {
+  const d = await waitingDraft(changeId);
+  const text = typeof b.text === "string" ? b.text.replace(/\r\n?/g, "\n").trim().slice(0, 8000) : d.text;
+  if (!text) throw Object.assign(new Error("A draft needs some text."), { status: 400 });
+  return patchDraft(changeId, { text, ...(typeof b.subject === "string" ? { subject: b.subject.trim().slice(0, 200) } : {}) });
 }
 
 export async function watchView(): Promise<{ watches: (WebWatch & { state?: WatchState })[]; changes: WatchChange[]; browser: boolean }> {

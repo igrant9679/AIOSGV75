@@ -11,6 +11,9 @@ import { ago } from "./hub/common";
 import { NotifySent } from "./hub/NotifySent";
 import { qrPath } from "@/lib/qr";
 import MicButton from "./MicButton";
+import { Btn, Card, post } from "./InboxParts";
+import { DraftCard } from "./hub/DraftCard";
+import { parseRef } from "@/lib/draftRules";
 import { appendSpoken } from "@/lib/voiceRules";
 import { deviceBypassed, deviceState, isPhoneLabel, type AlertsTo } from "@/lib/alertRouteRules";
 import { deviceLabel, deviceTouch } from "./deviceSelf";
@@ -37,38 +40,6 @@ interface View {
   alerts?: { to: AlertsTo; phones: number; hermes?: string | null; viaHome?: boolean; say: string; retire?: RetireStep[] };
   notes: string[];
   error?: string;
-}
-
-const post = async (path: string, body: object, method = "POST") => {
-  try {
-    const r = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    return (await r.json()) as { ok?: boolean; error?: string; warning?: string; message?: string; publicKey?: string; said?: string; known?: boolean; id?: string; label?: string };
-  } catch (e) {
-    return { error: (e as Error).message };
-  }
-};
-
-function Btn({ children, onClick, kind, disabled, small }: { children: React.ReactNode; onClick: () => void; kind?: "primary" | "danger"; disabled?: boolean; small?: boolean }) {
-  const c = kind === "primary" ? ACCENTS.lime : kind === "danger" ? ACCENTS.rose : null;
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className={`${small ? "min-h-[36px] px-3 text-[12px]" : "min-h-[44px] flex-1 px-4 text-[14px]"} cursor-pointer rounded-xl border font-medium transition-opacity disabled:cursor-default disabled:opacity-40`}
-      style={c ? { borderColor: c.border, background: c.soft, color: c.base } : { borderColor: "var(--line)", color: "var(--ink-dim)" }}
-    >
-      {children}
-    </button>
-  );
-}
-
-function Card({ children, tone }: { children: React.ReactNode; tone?: "amber" | "rose" }) {
-  return (
-    <div className="rounded-2xl border bg-panel p-4" style={{ borderColor: tone ? ACCENTS[tone].border : "var(--line)" }}>
-      {children}
-    </div>
-  );
 }
 
 /** A waiting item: what it is, where, and the buttons that settle it. A session that asked something also takes a reply. */
@@ -537,7 +508,21 @@ export default function InboxSection() {
       } catch {}
     setOpenBrief(!openBrief);
   };
+  // what an answer did is read in a moment; what went wrong stays until it is tapped or something else is answered
+  useEffect(() => {
+    if (!msg || msg.bad) return;
+    const t = setTimeout(() => setMsg(null), 12_000);
+    return () => clearTimeout(t);
+  }, [msg]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** the draft an alert's tap (or a link on the Board) asked for: on top, open (rule 247) */
+  const [focus, setFocus] = useState<string | null>(null);
+  useEffect(() => {
+    const ref = new URLSearchParams(window.location.search).get("draft");
+    if (!ref) return;
+    if (parseRef(ref)) setFocus(ref);
+    window.history.replaceState(null, "", "/inbox");
+  }, []);
 
   /** settled a moment ago: gone from the page at once, until a list made after it says so itself (rule 228) */
   const [gone, setGone] = useState<string[]>([]);
@@ -578,8 +563,12 @@ export default function InboxSection() {
     return () => clearTimeout(t);
   }, [view, load]);
 
+  /** drafts open here: they stay while they are read, though the list may move on (a newer draft takes one's place) */
+  const [reading, setReading] = useState<BoardItem[]>([]);
+
   const done = (m: { text: string; bad?: boolean }, id?: string) => {
-    setMsg(m);
+    setMsg(m.text ? m : null);
+    if (id && !m.bad) setReading((l) => l.filter((x) => x.id !== id));
     if (id && !m.bad) setGone((g) => [...g, id]);
     setTimeout(() => void load(true).then(() => setGone((g) => g.filter((x) => x !== id))), 700);
   };
@@ -587,6 +576,9 @@ export default function InboxSection() {
   const canAct = view.me.role !== "viewer";
   const b = view.brief;
   const waiting = view.waiting.filter((i) => !gone.includes(i.id));
+  const shown = [...waiting, ...reading.filter((r) => !view.waiting.some((i) => i.id === r.id))].sort((x, y) => (y.at ?? 0) - (x.at ?? 0));
+  const asked = focus && view.me.role === "owner" ? focus : null;
+  const askedItem = asked ? view.waiting.find((i) => i.draft === asked) : undefined;
   const failed = view.failed.filter((i) => !gone.includes(i.id));
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-3">
@@ -596,8 +588,28 @@ export default function InboxSection() {
         <span className="text-[11px] text-ink-faint">{view.checking ? `from ${ago(view.at)} ago, looking again…` : `${view.running} running`}</span>
       </div>
       {err && <p className="text-[12px]" style={{ color: ACCENTS.rose.base }}>{err}</p>}
-      {msg && <p className="text-[13px]" style={{ color: msg.bad ? ACCENTS.rose.base : ACCENTS.lime.base }}>{msg.text}</p>}
+      {/* it stays in sight wherever the answered card was: a long draft closes and leaves you halfway down the page */}
+      {msg && (
+        <button type="button" onClick={() => setMsg(null)} aria-label={`${msg.text} (tap to hide)`} className="sticky top-[64px] z-20 w-full cursor-pointer rounded-xl border bg-panel px-3 py-2 text-left text-[13px] shadow-sm" style={{ borderColor: ACCENTS[msg.bad ? "rose" : "lime"].border, color: ACCENTS[msg.bad ? "rose" : "lime"].base }}>
+          <span role="status">{msg.text}</span>
+        </button>
+      )}
       {!canAct && <p className="text-[12px] text-ink-dim">You are signed in as {view.me.name} (viewer): you can read this, and the owner or a member answers.</p>}
+
+      {asked && (
+        <DraftCard
+          key={asked}
+          id={asked}
+          item={askedItem}
+          startOpen
+          canAct={canAct}
+          onClose={() => setFocus(null)}
+          onDone={(m) => {
+            if (!m.bad) setFocus(null);
+            done(m, askedItem?.id);
+          }}
+        />
+      )}
 
       <div id="brief">
         <Card>
@@ -654,9 +666,9 @@ export default function InboxSection() {
         </Card>
       </div>
 
-      {waiting.map((i) => (
-        <Waiting key={i.id} item={i} canAct={canAct} onDone={(m) => done(m, i.id)} />
-      ))}
+      {shown.filter((i) => !asked || i.draft !== asked).map((i) =>
+        i.draft && parseRef(i.draft) ? <DraftCard key={i.id} id={i.draft} item={i} canAct={canAct} onOpen={(o) => setReading((l) => [...l.filter((x) => x.id !== i.id), ...(o ? [i] : [])])} onDone={(m) => done(m, i.id)} /> : <Waiting key={i.id} item={i} canAct={canAct} onDone={(m) => done(m, i.id)} />,
+      )}
       {waiting.length === 0 && !view.checking && <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-[13px] text-ink-dim">You&apos;re clear. Approvals, questions and permission requests from every machine show here as they come.</p>}
 
       {failed.length > 0 && (

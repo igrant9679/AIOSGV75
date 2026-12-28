@@ -16,7 +16,7 @@ const EMPTY: FleetBoard = { at: 0, counts: { waiting: 0, pending: 0, running: 0,
 const board = atom({ plugin: 'daedalus', key: 'board' } as const, EMPTY, { shape: 'board-3' })
 
 type RawAction = { label?: string; style?: string; method?: string; path?: string; body?: unknown }
-type RawItem = { id?: string; kind?: string; kindLabel?: string; title?: string; detail?: string; state?: string; machine?: string; engine?: string; actions?: RawAction[]; asked?: string; answer?: string; href?: string; at?: number }
+type RawItem = { id?: string; kind?: string; kindLabel?: string; title?: string; detail?: string; state?: string; machine?: string; engine?: string; actions?: RawAction[]; asked?: string; answer?: string; href?: string; hrefLabel?: string; at?: number }
 
 const clip = (s: unknown, n: number) => {
   const t = String(s ?? '').replace(/\s+/g, ' ').trim()
@@ -33,6 +33,7 @@ const item = (r: RawItem): FleetItem => ({
   answer: r.answer ? clip(r.answer, 420) : undefined,
   // a page of Daedalus itself, never an address an item names
   href: typeof r.href === 'string' && r.href.startsWith('/') && !r.href.startsWith('//') ? r.href : undefined,
+  hrefLabel: r.hrefLabel ? clip(r.hrefLabel, 24) : undefined,
   // only calls to Daedalus's own API on this machine, never an address an item names
   actions: (r.actions ?? [])
     .filter(a => typeof a.path === 'string' && a.path.startsWith('/api/') && typeof a.label === 'string')
@@ -164,6 +165,8 @@ export const register: Register = on => {
         {it.asked && <Text>You asked: {it.asked}</Text>}
         {it.answer && <Text dimColor>Answer: {it.answer}</Text>}
         {it.answer && it.href && <Link href={`http://localhost:3000${it.href}`}>Read the whole answer</Link>}
+        {/* rule 247: words to other people are read on the page it opens, never sent from here */}
+        {withActions && !it.answer && it.hrefLabel && it.href && <Link href={`http://localhost:3000${it.href}`}>{it.hrefLabel}</Link>}
         {withActions && it.actions.length > 0 && (
           <Box flexDirection="row" gap="sm">
             {it.actions.map(a => (

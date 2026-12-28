@@ -12,6 +12,7 @@ export const maxDuration = 120;
  * POST { action: "ship", id }                           push the fix's branch and open a pull request
  * POST { action: "live", id }                           the fix is live (also noticed by itself when the pull request merges)
  * POST { action: "note-draft" | "note-drafts" | "note-send" | "note-done", id }   the note to the people it hit
+ *      (note-send also takes to?, and hash? = the words the owner saw: refused when the note changed since; rule 247)
  * POST { action: "note-save", id, subject?, text?, to?, account? }
  * POST { action: "mute", id, hours } | { action: "close", id } | { action: "reopen", id }
  * POST { action: "app-save", app: { id?, name, network, repo?, senders?, words?, sites?, auto?, mailbox?, markFixed? } }

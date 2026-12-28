@@ -65,6 +65,15 @@ export interface WatchChange {
   draft?: { kind: "email" | "message"; to: string; subject?: string; text: string; status: "waiting" | "sent" | "dismissed" | "failed"; error?: string; decidedAt?: number };
 }
 
+/** What a change's alert says about the message drafted for it: sent by itself, not sent, or waiting (rule 247). */
+export function draftNote(d: WatchChange["draft"]): string {
+  if (!d || (d.status !== "sent" && d.status !== "waiting")) return "";
+  const what = d.kind === "email" ? `email to ${d.to}` : `message for ${d.to || "the site"}`;
+  if (d.status === "sent") return ` The ${what} went out by itself, as this watch is set to.`;
+  if (d.error) return ` The ${what} didn't go out (${d.error.slice(0, 100)}): it waits for your Yes.`;
+  return d.kind === "email" ? ` An ${what} is drafted and waits for your Yes.` : ` A ${what} is drafted: copy it and send it there.`;
+}
+
 export const MIN_EVERY = 5;
 export const MAX_EVERY = 7 * 24 * 60;
 export const MAX_WATCHES = 60;

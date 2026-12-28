@@ -25,11 +25,13 @@ export const maxDuration = 60;
  * quietMin? (10-240, default 30), machine?, title? } drafts the stream once that session has been quiet that long (rule
  * 192; one watch per stream, 3 days at most; the draft still waits for the Yes) | { action: "unwatch", id } |
  * { action: "live", env? } (the sessions open on that network now, for picking one)
- * POST { action: "edit", id, text } | { action: "decline", id, reason } | { action: "retry", id } (a failed post or email)
+ * POST { action: "edit", id, text } | { action: "decline", id, reason, skip? } (skip: true = its changes are never drafted
+ * again, e.g. already posted; without it they come along in the next draft: rule 247) | { action: "retry", id } (a failed post or email)
  * POST { action: "email-to", id, to: [addresses on the stream's list] } (who a draft is emailed to) |
  * { action: "email-retry", id } (send a posted update's failed emails again)
- * POST { action: "approve", id, hash } posts that exact draft: only from the Teams & site updates page, never from Hermes's
- * local door or the Claude connector (the owner's Yes on the text they read; `hash` names that text).
+ * POST { action: "approve", id, hash } posts that exact draft: only from where the whole text is shown (the Teams & site
+ * updates page, the Inbox's card), never from Hermes's local door or the Claude connector (the owner's Yes on the text
+ * they read; `hash` names that text).
  */
 const r = agentRoute({
   api: "/api/teams-updates",
@@ -44,9 +46,9 @@ export const GET = r.GET;
 
 export async function POST(req: Request) {
   const b = (await req.clone().json().catch(() => ({}))) as Record<string, unknown>;
-  // a Yes is the owner's, on the page that shows the text: not Hermes's routine door (no confirm), not the Claude connector
+  // a Yes is the owner's, where the whole text is shown (the page, the Inbox's card): not Hermes's routine door (no confirm), not the Claude connector
   if (b.action === "approve" && (req.headers.get("x-mc-origin") === "hermes" || req.headers.get("x-mc-connector") === "1"))
-    return Response.json({ error: "A post is approved only by pressing Yes on the Teams & site updates page." }, { status: 403 });
+    return Response.json({ error: "A post is approved only by the owner pressing Yes under its text, in the Inbox or on the Teams & site updates page." }, { status: 403 });
   // a development server runs no background work (MC_NO_BACKGROUND): this is how a trial there moves a run on
   if (b.action === "tick" && process.env.MC_NO_BACKGROUND === "1") {
     await (await import("@/lib/teamsUpdates")).teamsUpdatesTick();
