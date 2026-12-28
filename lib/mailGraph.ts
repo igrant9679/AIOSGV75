@@ -247,8 +247,9 @@ export async function markRead(token: string, id: string): Promise<void> {
 }
 
 /** The mailbox's folders as paths ("Clients/Acme", "Inbox/Clients"), three levels deep, for choosing one. */
-export async function folderNames(token: string, max = 300): Promise<string[]> {
-  const out: string[] = [];
+export const folderNames = async (token: string, max = 300): Promise<string[]> => (await folderTree(token, max)).map((f) => f.path);
+export async function folderTree(token: string, max = 300): Promise<{ id: string; path: string }[]> {
+  const out: { id: string; path: string }[] = [];
   type F = { id: string; displayName: string; childFolderCount?: number };
   const inbox = (await g<{ id?: string }>(token, "/me/mailFolders/inbox?$select=id")).id;
   const walk = async (parent: string | null, prefix: string, depth: number): Promise<void> => {
@@ -256,12 +257,36 @@ export async function folderNames(token: string, max = 300): Promise<string[]> {
     for (const f of j.value ?? []) {
       if (out.length >= max || f.displayName.includes("/")) continue;
       const name = f.id === inbox ? "Inbox" : f.displayName;
-      out.push(prefix + name);
+      out.push({ id: f.id, path: prefix + name });
       if (f.childFolderCount && depth < (prefix.startsWith("Inbox/") ? 4 : 3)) await walk(f.id, `${prefix}${name}/`, depth + 1);
     }
   };
   await walk(null, "", 1);
   return out;
+}
+
+/** The mailbox's own folders by id, whatever it calls them in its language. */
+export async function wellKnownFolders(token: string): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (const name of ["inbox", "deleteditems", "archive", "sentitems", "drafts", "junkemail", "outbox"])
+    try {
+      out.set((await g<{ id: string }>(token, `/me/mailFolders/${name}?$select=id`)).id, name);
+    } catch (e) {
+      if ((e as { graphStatus?: number }).graphStatus !== 404) throw e; // not every mailbox has an archive
+    }
+  return out;
+}
+
+/** Rule 245: sender, recipients, subject and place of all the mail since a time, in every folder (no text), newest first. */
+export async function allSince(token: string, since: number, max: number): Promise<(GraphMessage & { isDraft?: boolean })[]> {
+  let url: string | undefined = `/me/messages?$select=id,internetMessageId,receivedDateTime,subject,from,toRecipients,ccRecipients,isRead,isDraft,parentFolderId&$filter=receivedDateTime ge ${new Date(since).toISOString()}&$orderby=receivedDateTime desc&$top=500`;
+  const out: GraphMessage[] = [];
+  while (url && out.length < max) {
+    const j: { value?: GraphMessage[]; "@odata.nextLink"?: string } = await g(token, url);
+    out.push(...(j.value ?? []));
+    url = j["@odata.nextLink"];
+  }
+  return out.slice(0, max);
 }
 
 /** "deleteditems" is the mailbox's own Deleted Items: recoverable, never a permanent delete. */

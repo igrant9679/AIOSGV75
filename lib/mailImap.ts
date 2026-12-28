@@ -303,6 +303,21 @@ export class Imap {
     return out;
   }
 
+  /** Rule 245: who, to whom, what and whether it was opened, for these messages in the selected folder. No text. */
+  async briefs(uids: number[]): Promise<{ from: string; rcpt: string; subject: string; date: number; seen: boolean; messageId?: string }[]> {
+    const out: Awaited<ReturnType<Imap["briefs"]>> = [];
+    for (let i = 0; i < uids.length; i += 400) {
+      const r = await this.cmd(`UID FETCH ${uids.slice(i, i + 400).join(",")} (UID FLAGS INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM ${RCPT_HEADERS.join(" ").toUpperCase()} SUBJECT MESSAGE-ID)])`, 120_000);
+      for (const line of r.lines) {
+        if (!/^\* \d+ FETCH/i.test(line)) continue;
+        const lit = /\{#(\d+)\}/.exec(line);
+        const h = parseHeaders(lit ? r.literals[Number(lit[1])]?.toString("utf8") ?? "" : "");
+        out.push({ from: decodeWords(h["from"] ?? ""), rcpt: RCPT_HEADERS.map((k) => h[k]).filter(Boolean).map((x) => decodeWords(x)).join(", "), subject: decodeWords(h["subject"] ?? ""), date: Date.parse(/INTERNALDATE "([^"]+)"/i.exec(line)?.[1] ?? "") || 0, seen: /\\Seen/i.test(/FLAGS \(([^)]*)\)/i.exec(line)?.[1] ?? ""), messageId: h["message-id"] });
+      }
+    }
+    return out;
+  }
+
   /** UIDs in the selected folder whose From contains this address (the server matches a substring: check the answer). */
   async searchFrom(address: string): Promise<number[]> {
     const a = address.replace(/["\\\r\n]/g, "").slice(0, 200);

@@ -7,6 +7,7 @@ import { Imap, IMAP_SERVERS, RCPT_HEADERS } from "./mailImap";
 import { GRAPH_SCOPES, answerEvent, createDraft, messageText, folderId, forgetFolders, inInbox, inboxHeaders, inboxIds, inboxSince, inviteEvent, messagesFrom, sendGraphMime, sentRecipients, folderNames, markRead, me as graphMe, moveTo, pollDeviceSignIn, refreshTokens, sendGraphMail, startDeviceSignIn } from "./mailGraph";
 import { findCalendar, localParts, parseIcs, replyIcs, whenText, type Invite } from "./inviteRules";
 import { buildMime } from "./mimeRules";
+import { replaceFile } from "./safeWrite";
 import { smtpSend } from "./mailSmtp";
 import {
   DEFAULT_FOLDERS,
@@ -116,6 +117,8 @@ export interface MailSettings {
   rules: MailRule[];
   /** 2026-12-20: payments in the mail go to LevelUp (a reminder task for one that is due; Money → "From your email") */
   money: { levelup: boolean };
+  /** rule 245: suggest rules from how the owner sorts their mail (a weekly look at the headers in every folder) */
+  suggest: boolean;
 }
 
 export interface Activity {
@@ -135,6 +138,8 @@ export interface Activity {
   messageId?: string;
   /** when it was put back */
   undone?: number;
+  /** a Yes to a question asked only because the mailbox was on trial */
+  trial?: boolean;
 }
 
 export interface Pending {
@@ -277,6 +282,8 @@ interface State {
   tries?: Record<string, number>;
   /** the last money list sent to LevelUp (a hash of it, so an unchanged list isn't sent again) */
   moneySent?: { hash: string; at: number; error?: string };
+  /** rule 245: the questions the owner said No to (the email itself is not kept) */
+  noes?: { at: number; account: string; from: string }[];
   /** refs already classified (account:id) */
   seen: string[];
   /** rule 151: Message-IDs the owner put back: never moved again */
@@ -287,7 +294,7 @@ interface State {
   signIn?: { label: string; /** the mailbox being signed in to again */ again?: string; deviceCode: string; userCode: string; url: string; expiresAt: number; interval: number };
 }
 
-const DEFAULTS: MailSettings = { enabled: true, policy: cleanPolicy({}), folders: { ...DEFAULT_FOLDERS }, protectedSenders: [], reportHour: 7, everyMinutes: 15, vips: [], tellFailed: [], alerts: true, rules: [], money: { levelup: true } };
+const DEFAULTS: MailSettings = { enabled: true, policy: cleanPolicy({}), folders: { ...DEFAULT_FOLDERS }, protectedSenders: [], reportHour: 7, everyMinutes: 15, vips: [], tellFailed: [], alerts: true, rules: [], money: { levelup: true }, suggest: true };
 
 async function readJson<T>(file: string, fallback: T): Promise<T> {
   try {
@@ -296,12 +303,11 @@ async function readJson<T>(file: string, fallback: T): Promise<T> {
     return fallback;
   }
 }
+/** replaceFile waits while Windows has the file open elsewhere: a lost save here is mail moved with no Put back. */
 async function writeJson(file: string, v: unknown): Promise<string> {
   await fsp.mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 6)}.tmp`;
   const text = JSON.stringify(v, null, 1);
-  await fsp.writeFile(tmp, text);
-  await fsp.rename(tmp, file);
+  await replaceFile(file, text);
   return text;
 }
 
@@ -322,6 +328,7 @@ export async function readSettings(): Promise<MailSettings> {
     alerts: s.alerts !== false,
     rules: cleanRuleList(s.rules),
     money: { levelup: (s.money as { levelup?: boolean } | undefined)?.levelup !== false },
+    suggest: s.suggest !== false,
   };
 }
 export async function saveSettings(patch: Partial<MailSettings>): Promise<MailSettings> {
@@ -396,7 +403,7 @@ async function saveState(s: State): Promise<void> {
   return next;
 }
 const writeState = (s: State): Promise<string> =>
-  writeJson(STATE, { ...s, payments: (s.payments ?? []).filter((p) => p.at > Date.now() - 730 * 86_400_000).slice(0, 6000), domains: pruneDomains(s.domains ?? {}), ledgerSeen: (s.ledgerSeen ?? []).slice(-20000), activity: s.activity.slice(0, 3000), pending: s.pending.slice(0, 500), followups: s.followups.slice(0, 1000), important: (s.important ?? []).slice(0, 500), invites: (s.invites ?? []).slice(0, 300), looks: (s.looks ?? []).filter((x) => x.status === "open" || x.at > Date.now() - 30 * 86_400_000).slice(0, 500), tries: Object.fromEntries(Object.entries(s.tries ?? {}).slice(-1000)), seen: s.seen.slice(-8000), reports: s.reports.slice(0, 30) });
+  writeJson(STATE, { ...s, payments: (s.payments ?? []).filter((p) => p.at > Date.now() - 730 * 86_400_000).slice(0, 6000), domains: pruneDomains(s.domains ?? {}), ledgerSeen: (s.ledgerSeen ?? []).slice(-20000), activity: s.activity.slice(0, 3000), pending: s.pending.slice(0, 500), followups: s.followups.slice(0, 1000), important: (s.important ?? []).slice(0, 500), invites: (s.invites ?? []).slice(0, 300), looks: (s.looks ?? []).filter((x) => x.status === "open" || x.at > Date.now() - 30 * 86_400_000).slice(0, 500), tries: Object.fromEntries(Object.entries(s.tries ?? {}).slice(-1000)), noes: (s.noes ?? []).slice(0, 1000), seen: s.seen.slice(-8000), reports: s.reports.slice(0, 30) });
 
 /** Accounts as the page may see them: never a secret or a token. */
 export const publicAccount = (a: MailAccount) => ({ id: a.id, label: a.label, provider: a.provider, address: a.address, enabled: a.enabled, addedAt: a.addedAt, lastRun: a.lastRun, lastError: a.lastError, errorSince: a.errorSince, behind: a.behind === true, signedIn: a.provider === "microsoft" ? !!a.refresh : !!a.secret, trial: a.trial === true, ...(a.provider === "microsoft" ? { calendar: a.scopes === 2 } : {}) });
@@ -1292,7 +1299,7 @@ async function carryOut(st: State, a: MailAccount, list: Pending[]): Promise<{ d
   const did = (q: Pending, r: { kind: Activity["kind"]; detail?: string; folder?: string; where?: Activity["where"] }) => {
     out.done.add(q.id);
     if (r.kind === "unsubscribe-link") out.link = r.detail;
-    st.activity.unshift(row({ account: a.id, ref: q.ref, from: q.from, subject: q.subject, kind: r.kind, folder: r.folder, detail: r.detail, how: "owner", where: r.where, messageId: q.messageId }));
+    st.activity.unshift(row({ account: a.id, ref: q.ref, from: q.from, subject: q.subject, kind: r.kind, folder: r.folder, detail: r.detail, how: "owner", where: r.where, messageId: q.messageId, ...(q.trial ? { trial: true } : {}) }));
   };
   const couldnt = (q: Pending, e: unknown) => {
     if (isGone(e)) return void out.gone.add(q.id);
@@ -1346,6 +1353,7 @@ export async function decidePending(id: string, yes: boolean, remember?: "always
   const sender = addressOf(p.from);
   if (remember === "never" || (!yes && !remember)) {
     st.pending = st.pending.filter((x) => (remember === "never" ? !(addressOf(x.from) === sender && x.account === p.account) : x.id !== id));
+    if (!remember) st.noes = [{ at: Date.now(), account: p.account, from: p.from }, ...(st.noes ?? [])];
     await saveState(st);
     if (remember === "never" && sender) {
       await saveRule({ sender, action: "leave", at: Date.now() });
@@ -1803,7 +1811,7 @@ async function syncLevelupMoney(st: State, s: MailSettings, accounts: MailAccoun
 
 // ─── the daily report ───
 
-export function reportText(st: Pick<State, "activity" | "pending" | "followups" | "important" | "looks">, accounts: (Pick<MailAccount, "id" | "label"> & Partial<MailAccount>)[], since: number): string {
+export function reportText(st: Pick<State, "activity" | "pending" | "followups" | "important" | "looks">, accounts: (Pick<MailAccount, "id" | "label"> & Partial<MailAccount>)[], since: number, suggested = 0): string {
   const name = (id: string) => accounts.find((a) => a.id === id)?.label ?? "a removed mailbox";
   const recent = st.activity.filter((x) => x.at >= since);
   const count = (k: Activity["kind"]) => recent.filter((x) => x.kind === k);
@@ -1828,6 +1836,7 @@ export function reportText(st: Pick<State, "activity" | "pending" | "followups" 
   const asked = open.filter((f) => f.kind === "asked" && !f.stranger);
   if (asked.length) lines.push("", "Asked of you:", ...asked.slice(0, 20).map((f) => `- ${f.text}${f.by ? ` (by ${f.by})` : ""}`));
   if (st.pending.length) lines.push("", `Waiting for your OK: ${st.pending.length} (unsubscribes and anything it wasn't sure of). Open Email in Daedalus.`);
+  if (suggested) lines.push("", `${suggested === 1 ? "One new rule" : `${suggested} new rules`} suggested from how you sort your mail: Email → Rules.`);
   if (failed.length) lines.push("", `Couldn't do ${failed.length}: ${failed.slice(0, 3).map((x) => x.detail).join("; ")}`);
   return lines.join("\n");
 }
@@ -1844,6 +1853,8 @@ export async function mailTick(): Promise<void> {
   const st = await readState();
   const accs = await readAccounts();
   if (!paused) await tellTrouble(s, accs).catch(() => {});
+  const habits = await import("./mailHabits");
+  if (!paused) await habits.habitsTick().catch((e: Error) => console.error(`[mission-control] mail suggestions: ${e.message}`));
   const told = await tellImportant(st, s, accs).catch(() => false);
   const toldInv = await tellInvites(st, s, accs).catch(() => false);
   const money = paused ? false : await syncLevelupMoney(st, s, accs).catch((e: Error) => (console.error(`[mission-control] mail → LevelUp: ${e.message}`), false));
@@ -1852,7 +1863,9 @@ export async function mailTick(): Promise<void> {
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), s.reportHour).getTime();
   if (now.getTime() >= today && (st.lastReport ?? 0) < today && (await readAccounts()).length) {
-    const text = reportText(st, await readAccounts(), Math.max(st.lastReport ?? 0, today - 86_400_000));
+    const since = Math.max(st.lastReport ?? 0, today - 86_400_000);
+    const suggested = await habits.habitsView(habitsOf(s, accs, st)).then((x) => x.items.filter((i) => (i.at ?? 0) >= since).length).catch(() => 0);
+    const text = reportText(st, await readAccounts(), since, suggested);
     st.lastReport = Date.now();
     st.reports.unshift({ at: Date.now(), text });
     await saveState(st);
@@ -1877,10 +1890,18 @@ export async function mailAbout(addresses: string[]): Promise<{ followups: Follo
   return { followups: st.followups.filter((f) => f.status === "open" && hit(f.from)).slice(0, 15), activity: st.activity.filter((x) => hit(x.from)).slice(0, 15) };
 }
 
+/** Rule 245: what suggestions are made from (lib/mailHabits.ts). */
+const habitsOf = (settings: MailSettings, accounts: MailAccount[], st: State) => ({ settings, accounts, activity: st.activity, noes: st.noes ?? [], wroteTo: st.wroteTo });
+export async function habitState() {
+  const [s, accounts, st] = await Promise.all([readSettings(), readAccounts(), readState()]);
+  return habitsOf(s, accounts, st);
+}
+
 export async function mailView() {
   const [s, accounts, st] = await Promise.all([readSettings(), readAccounts(), readState()]);
   return {
     settings: s,
+    suggest: await import("./mailHabits").then((m) => m.habitsView(habitsOf(s, accounts, st))),
     accounts: accounts.map(publicAccount),
     pending: st.pending.slice(0, 200),
     followups: st.followups.filter((f) => f.status === "open").slice(0, 200),
@@ -1977,7 +1998,7 @@ async function cleanAccount(id: string): Promise<MailAccount> {
   if (!a) throw Object.assign(new Error("No such connected mailbox."), { status: 404 });
   return a;
 }
-const imapFor = async (a: MailAccount) => {
+export const imapFor = async (a: MailAccount) => {
   const c = new Imap({ host: IMAP_SERVERS[a.provider as "gmail" | "icloud"].imap, user: a.address, pass: a.secret ?? "" });
   await c.connect();
   return c;

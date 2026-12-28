@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 27 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "27 December 2026",
-  version: "5.56",
+  version: "5.57",
 };
 
 const SUMMARY = [
@@ -47,6 +47,18 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Email rules suggested from how you sort your mail (27 Dec)",
+    intro: "Since this evening you can write your own rules for email. Most people know what they do with their mail better than they can write it down, so Daedalus now works the rules out from what you do and offers them ready-made (rule 245). Not released yet: say **push the release now**.",
+    items: [
+      { name: "What it notices", date: "27 Dec", what: "Which folder you keep putting a sender's mail in, what you delete without opening, and how you answered its questions. For example: \"From @client.com → Move to Clients. 9 of 10 emails went to Clients.\" It can also find a rule for a whole company, for one kind of subject, or for one of your aliases." },
+      { name: "You decide", date: "27 Dec", what: "The suggestions stand above your rules on the Email page → **Rules**, each with the count behind it. **Use it** makes the rule, **Edit first** opens it so you can change and try it, and **Not this one** drops it (**Bring back** undoes that). Nothing changes until you press." },
+      { name: "It also looks at the rules you have", date: "27 Dec", what: "It says when a rule takes more than it was made for, or when you keep putting back what it moves. One of yours does the first: it files everything you send from your own LSI address into Notices, notes to yourself included, though every email it filed was a project report. **Change it** makes the rule take only those." },
+      { name: "What it reads", date: "27 Dec", what: "Once a week, the sender, recipients, subject and date of the last 180 days in every folder, and whether you opened the email. It never reads the text, uses no AI, moves nothing, and leaves out what Daedalus moved itself. It can't tell your hand from a rule you set up in Outlook or Gmail: for mail those sort already, press **Not this one**. You can switch the whole thing off under Mailboxes & settings → **Suggest rules**." },
+      { name: "Fixed along the way", date: "27 Dec", what: "On a busy computer Windows can refuse to replace a file for a moment. The email agent gave up at once, so a pass could move mail and then fail to note it down, which would have left that mail without a Put back. Now it waits and tries again." },
+      { name: "What I tried it with", date: "27 Dec", what: "22 checks of the counting and 15 of the whole path against an imitated Outlook, Gmail and Apple mailbox with made-up mail, one of them out of order at first. Nothing was moved or marked as read, and no message text was asked for. The 56 earlier email checks still pass. None of your own mail was read, so the first real suggestions come about a minute after the release reaches Legion7." },
+    ],
+  },
   {
     title: "Email that loses nothing (27 Dec)",
     intro: "You are about to connect several mailboxes, so I went through what the email agent had really done in your LSI Media mailbox. Four notices that a video export or a check had failed (20, 22, 23 and 25 December) were filed into a folder without a word. Two of your taps on a suggestion had failed. And after a few days away the agent would have skipped the older part of your new mail. All of that is fixed (rule 244). Released on 27 December at your word (bcd7276); every machine that is on installs it by itself.",
@@ -1104,6 +1116,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Email rules suggested from how you sort: release, then look at them", status: "to do", why: "Built on 27 Dec (rule 245), tested with made-up mail only. One suggestion is sure to be there: your rule for your own LSI address also files your notes to yourself.", how: "Say push the release now. A few minutes after it reaches Legion7: Email → **Rules**, and press Use it, Edit first or Not this one." },
   { item: "Claude Code, Codex and Hermes at one version: press it once per network", status: "to do", why: "Released on 26 Dec (rule 236, fcdbb47). Nothing is updated until you press, because new versions of other companies' programs are yours to start.", how: "Settings → Models & settings → Claude & Codex → **Update every machine**, with LSI Media selected and once more with CommunityForce. Tick **Do this by itself every night** there if you want it to stay that way." },
   { item: "The Google sign-in button: use it once", status: "to do", why: "Released on 25 Dec at your word (rule 222); 16c15fb; all six LSI Media machines installed it by themselves the same evening. Legion7's sign-in ends about 29 Dec. Everything but a real approval is tested: that has to be you.", how: "On one of your computers open Daedalus at localhost:3000 → Settings → Models & settings → **Sign in again** beside neon on Legion7, then on WINAI5. It says until when each is good." },
   { item: "Wi-Fi drops shared by several machines, and CommunityForce's Inbox: Update every network", status: "done", why: "Built on 25 Dec at your request (rules 220 and 221) and released at your word (32a8a82). It was the first release that installed itself: both networks started at 10:50 PM on 25 Dec and were done at 10:57 PM. WIN-04 and WIN-AI4 are off and update when back on.", how: "Nothing more." },
@@ -1204,6 +1217,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "27 Dec 2026", change: "5.57: email rules suggested from how you sort your mail, with the count behind each, and a word when a rule you have takes too much (rule 245). A lost note on a busy computer fixed." },
   { date: "27 Dec 2026", change: "5.56: email that loses nothing: failure notices and important mail from strangers stay in the inbox and are listed, new mail is read oldest first, a mailbox that isn't being read tells you, one answer for emails that ask the same, and folder names Gmail and Apple accept (rule 244). Released bcd7276." },
   { date: "27 Dec 2026", change: "5.55: your own rules for email, by sender, recipient, subject, words or mailbox, with a try-out, an order and use on the inbox; folders inside the Inbox; several mailboxes of one kind, each renamed or signed in again without losing its settings; faults in the email agent fixed (rule 243). Released 75d93a6." },
   { date: "27 Dec 2026", change: "5.54: a session's plain yes / no question has Yes and No buttons in the Inbox, on the Board, in the Claude app's panel and on its own page; an answer that comes too late is not sent (rule 242). Released 75d93a6." },

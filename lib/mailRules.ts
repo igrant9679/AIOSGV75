@@ -119,7 +119,7 @@ export function addressOf(from: string): string {
 export const domainOf = (addr: string) => addr.split("@")[1] ?? "";
 
 /** Webmail and other shared domains: writing to one person there says nothing about anyone else there. */
-const SHARED_DOMAINS = /^(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|icloud|me|mac|aol|proton|protonmail|pm|gmx|mail|zoho|yandex|comcast|verizon|att|sbcglobal)\./i;
+export const SHARED_DOMAINS = /^(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|icloud|me|mac|aol|proton|protonmail|pm|gmx|mail|zoho|yandex|comcast|verizon|att|sbcglobal)\./i;
 
 /**
  * Every address in To / Cc lines of the owner's sent mail (2026-12-20: "Asked of you" only for people the owner

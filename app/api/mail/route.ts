@@ -5,6 +5,7 @@ import { addAppPasswordAccount, answerInvite, mailFolders, moveRule, putRule, re
 
 export const dynamic = "force-dynamic";
 
+const habits = () => import("@/lib/mailHabits");
 const idsOf = (v: unknown) => (Array.isArray(v) ? v : []).filter((x): x is string => typeof x === "string").slice(0, 100);
 
 /** The home on older code answers 404 with a whole HTML page: say what it means instead (homeError). */
@@ -20,7 +21,7 @@ const said = (e: unknown, home: { label: string } | null) => homeError(e, home ?
  * POST { action: "ms-start", label, id? } → { userCode, url } · { action: "ms-poll" } → { done, account?, said? }   id = sign in
  *        to that mailbox again
  * POST { action: "settings", clientId?, policy?: { file, trashJunk, unsubscribe: "auto"|"ask"|"off", minSure }, folders?,
- *        protectedSenders?, reportHour?, everyMinutes?, enabled?, vips?, tellFailed?: [senders whose failure notices are told at once], alerts?, money?: { levelup } }
+ *        protectedSenders?, reportHour?, everyMinutes?, enabled?, vips?, tellFailed?: [senders whose failure notices are told at once], alerts?, money?: { levelup }, suggest? }
  * POST { action: "decide", id, yes, remember?: "always"|"never" }   a waiting email: yes does it; remember "always" also
  *        saves a rule so that sender's mail is handled that way from now on without asking, "never" leaves it and never
  *        asks about that sender again
@@ -37,6 +38,11 @@ const said = (e: unknown, home: { label: string } | null) => homeError(e, home ?
  * POST { action: "rule-run", id, days? }   use a saved rule on the mail already in the inbox (runs on; GET shows `ruleRun`)
  * POST { action: "rule-on", id, on } · { action: "rule-move", id, dir: "up"|"down"|"top" } · { action: "rule-remove", id }
  * POST { action: "rule-add", sender: address|"@domain", rule: "file"|"trash"|"leave", folder? }   the short form for one sender
+ * POST { action: "suggest-use", id }   take one of the rules suggested from how the owner sorts their mail (GET shows them as
+ *        `suggest.items`: { id, kind: "file"|"trash"|"always"|"keep"|"narrow"|"off", rule, why, count }): it becomes the last rule,
+ *        or changes the rule it is about · { action: "suggest-no", id } never suggest it again ("suggest-back": offer the
+ *        ones turned down again) · { action: "suggest-look" }
+ *        look through the mailboxes' folders now (headers only; by itself once a week, off with settings suggest: false)
  * POST { action: "folders" }   the folders a rule can move mail to (the mailboxes' own and Daedalus's)
  * POST { action: "invite", id, answer: "accept"|"decline"|"dismiss"|"levelup", levelup? }   a meeting invite: accept or
  *        decline sends the answer to the organizer (the owner's tap only); accept also puts it on the LevelUp calendar
@@ -98,7 +104,7 @@ export async function POST(req: Request) {
         return Response.json(await finishMicrosoft());
       case "settings": {
         const patch: Record<string, unknown> = {};
-        for (const k of ["clientId", "policy", "folders", "protectedSenders", "reportHour", "everyMinutes", "enabled", "vips", "tellFailed", "alerts", "money"]) if (k in b) patch[k] = b[k];
+        for (const k of ["clientId", "policy", "folders", "protectedSenders", "reportHour", "everyMinutes", "enabled", "vips", "tellFailed", "alerts", "money", "suggest"]) if (k in b) patch[k] = b[k];
         return Response.json({ settings: await saveSettings(patch) });
       }
       case "decide":
@@ -129,6 +135,14 @@ export async function POST(req: Request) {
         if (!dir) return Response.json({ error: "dir is up, down or top." }, { status: 400 });
         return Response.json({ rules: await moveRule(String(b.id ?? ""), dir) });
       }
+      case "suggest-use":
+        return Response.json(await (await habits()).takeSuggestion(String(b.id ?? "")));
+      case "suggest-no":
+        return Response.json({ said: await (await habits()).dismissSuggestion(String(b.id ?? "")) });
+      case "suggest-back":
+        return Response.json({ said: await (await habits()).bringBack() });
+      case "suggest-look":
+        return Response.json({ said: await (await habits()).lookNow() });
       case "folders":
         return Response.json(await mailFolders());
       case "invite": {

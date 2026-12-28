@@ -1,0 +1,240 @@
+import { randomBytes } from "crypto";
+import fsp from "fs/promises";
+import path from "path";
+import { connectedAccounts, graphToken, imapFor, readSettings, saveSettings, type Activity, type MailAccount, type MailSettings } from "./mailAgent";
+import { allSince, folderTree, wellKnownFolders } from "./mailGraph";
+import { MAX_RULES, doText, whenText, type MailRule } from "./mailFilterRules";
+import { DEFAULT_FOLDERS, shownFolder } from "./mailRules";
+import { replaceFile } from "./safeWrite";
+import { HABIT_DAYS, fromAnswers, fromFolders, joinBoxes, openMail, stillOpen, withSuggestion, type HabitMail, type HabitWorld, type Suggestion } from "./mailHabitRules";
+
+/**
+ * Rule 245: the look through the owner's mailboxes that rule suggestions come from. On the agents' home only, once a
+ * week per mailbox (and when the owner asks): the HEADERS of the last 180 days in every folder, never a message's text,
+ * no model, nothing moved. The headers are counted and forgotten; data/mail-habits.json keeps only the suggestions.
+ */
+const FILE = path.join(process.cwd(), "data", "mail-habits.json");
+const WEEK = 7 * 86_400_000;
+const TRY_AGAIN = 6 * 3600_000;
+/** the most mail looked at in one mailbox, in one folder, and in a server's "everything" folder */
+const MOST = 8000;
+const PER_FOLDER = 500;
+const PER_ALL = 3000;
+
+interface Box {
+  /** the last look that worked, and the last one started */
+  at?: number;
+  tried: number;
+  error?: string;
+  read?: number;
+  list: Suggestion[];
+}
+interface HabitFile {
+  boxes: Record<string, Box>;
+  /** "Not this one": their ids */
+  no: string[];
+}
+const shared = globalThis as unknown as { __mcHabits?: { looking: boolean; write: Promise<void> } };
+const busy = () => (shared.__mcHabits ??= { looking: false, write: Promise.resolve() });
+
+async function read(): Promise<HabitFile> {
+  try {
+    return { boxes: {}, no: [], ...(JSON.parse(await fsp.readFile(FILE, "utf8")) as Partial<HabitFile>) };
+  } catch {
+    return { boxes: {}, no: [] };
+  }
+}
+/** One change at a time: the look runs in the scheduler's copy of this file, the owner's taps in the pages'. */
+function change(fn: (f: HabitFile) => void): Promise<void> {
+  const b = busy();
+  const next = b.write.then(async () => {
+    const f = await read();
+    fn(f);
+    await fsp.mkdir(path.dirname(FILE), { recursive: true });
+    await replaceFile(FILE, JSON.stringify({ ...f, no: f.no.slice(-1000) }, null, 1));
+  });
+  b.write = next.catch(() => {});
+  return next;
+}
+
+export interface HabitState {
+  settings: MailSettings;
+  accounts: Pick<MailAccount, "id" | "address" | "label">[];
+  activity: Activity[];
+  noes: { at: number; from: string }[];
+  wroteTo?: Record<string, { addrs?: string[] }>;
+}
+const worldOf = (o: HabitState): HabitWorld => ({ accounts: o.accounts.map((a) => ({ id: a.id, address: a.address.toLowerCase() })), rules: o.settings.rules, protectedSenders: o.settings.protectedSenders, vips: o.settings.vips, wroteTo: Object.fromEntries(o.accounts.map((a) => [a.id, o.wroteTo?.[a.id]?.addrs ?? null])), now: Date.now() });
+
+/** What the Rules tab shows. The part from the owner's answers is worked out now, the rest at the last look. */
+export async function habitsView(o: HabitState): Promise<{ on: boolean; items: Suggestion[]; /** turned down, and would be offered otherwise */ no: number; at: number | null; looking: boolean; read: number; errors: string[] }> {
+  const f = await read();
+  const w = worldOf(o);
+  const boxes = o.accounts.flatMap((a) => (f.boxes[a.id] ? [{ ...f.boxes[a.id], label: a.label }] : []));
+  const looks = boxes.flatMap((b) => (b.at ? [b.at] : []));
+  const all = o.settings.suggest ? [...fromAnswers({ activity: o.activity, noes: o.noes }, w), ...joinBoxes(boxes.flatMap((b) => b.list))] : [];
+  const items = stillOpen(all, w, f.no);
+  const no = new Set(f.no);
+  return {
+    on: o.settings.suggest,
+    items: items.slice(0, 40),
+    no: f.no.length ? stillOpen(all.filter((s) => no.has(s.id)), w, []).length : 0,
+    at: looks.length ? Math.max(...looks) : null,
+    looking: busy().looking,
+    read: boxes.reduce((n, b) => n + (b.read ?? 0), 0),
+    errors: boxes.flatMap((b) => (b.error ? [`${b.label}: ${b.error}`] : [])),
+  };
+}
+const stateNow = async () => (await import("./mailAgent")).habitState();
+
+/** The owner takes one: it becomes a rule, or changes the rule it is about. */
+export async function takeSuggestion(id: string): Promise<{ said: string; rules: MailRule[] }> {
+  const st = await stateNow();
+  const s = (await habitsView(st)).items.find((x) => x.id === id);
+  if (!s) throw Object.assign(new Error("That suggestion is no longer there: a rule may cover it already."), { status: 404 });
+  if (!s.change && st.settings.rules.length >= MAX_RULES) throw Object.assign(new Error(`That is ${MAX_RULES} rules already: remove some first.`), { status: 400 });
+  const { rules } = await saveSettings({ rules: withSuggestion(st.settings.rules, s, `r-${randomBytes(4).toString("hex")}`, Date.now()) });
+  const said =
+    s.kind === "off" ? "Switched off. You can switch it on again in the list."
+    : s.kind === "narrow" ? `Changed: the rule only takes mail with ${s.rule.subject!.map((x) => `"${x}"`).join(" or ")} in the subject now.`
+    : `Saved. ${whenText(s.rule)} → ${doText(s.rule)}, for new mail from now on.${s.rule.action === "leave" ? "" : " For what is in the inbox already, press Use on inbox next to the rule."}`;
+  return { said, rules };
+}
+export async function dismissSuggestion(id: string): Promise<string> {
+  if (!/^h-[a-z0-9]{1,30}$/.test(id)) throw Object.assign(new Error("No such suggestion."), { status: 400 });
+  await change((f) => void (f.no.includes(id) || f.no.push(id)));
+  return "It won't be suggested again.";
+}
+
+/** The ones turned down are offered again. */
+export async function bringBack(): Promise<string> {
+  await change((f) => void (f.no = []));
+  return "They are in the list again.";
+}
+
+/** Once a week per mailbox, by itself. Never waits for the look: it can take a minute. */
+export async function habitsTick(): Promise<void> {
+  if (busy().looking || !(await readSettings()).suggest) return;
+  const f = await read();
+  const now = Date.now();
+  const due = (await connectedAccounts()).filter((a) => {
+    const b = f.boxes[a.id];
+    // a new mailbox first has its new mail read
+    return a.lastRun && now - a.addedAt > 1800_000 && now - (b?.at ?? 0) > WEEK && now - (b?.tried ?? 0) > TRY_AGAIN;
+  });
+  if (due.length) void look(due).catch((e: Error) => console.error(`[mission-control] mail suggestions: ${e.message}`));
+}
+/** "Look again": every mailbox, now. */
+export async function lookNow(): Promise<string> {
+  if (busy().looking) return "It is looking already: the list changes when it is done.";
+  const all = await connectedAccounts();
+  if (!all.length) throw Object.assign(new Error("No mailbox is connected yet: add one under Mailboxes & settings."), { status: 400 });
+  void look(all).catch((e: Error) => console.error(`[mission-control] mail suggestions: ${e.message}`));
+  return "Looking through your folders: the list changes when it is done, in a minute or two.";
+}
+
+async function look(accounts: MailAccount[]): Promise<void> {
+  const b = busy();
+  if (b.looking) return;
+  b.looking = true;
+  try {
+    for (const a of accounts) {
+      const tried = Date.now();
+      try {
+        const mails = await readPlaces(a, tried - HABIT_DAYS * 86_400_000);
+        const st = await stateNow();
+        const w = worldOf(st);
+        const theirs = await withoutAgents(mails, st);
+        const open: HabitMail[] = [];
+        // in parts: hundreds of rules and thousands of emails must not hold up everything else here
+        for (let i = 0; i < theirs.length; i += 400) {
+          open.push(...openMail(theirs.slice(i, i + 400), w));
+          await new Promise((f) => setImmediate(f));
+        }
+        const list = fromFolders(open, w);
+        await change((f) => {
+          const had = new Map((f.boxes[a.id]?.list ?? []).map((s) => [s.id, s.at]));
+          f.boxes[a.id] = { at: Date.now(), tried, read: mails.length, list: list.slice(0, 60).map((s) => ({ ...s, at: had.get(s.id) ?? Date.now() })) };
+        });
+      } catch (e) {
+        await change((f) => void (f.boxes[a.id] = { ...(f.boxes[a.id] ?? { list: [] }), tried, error: (e as Error).message.slice(0, 200) }));
+      }
+    }
+    const still = new Set((await stateNow()).accounts.map((a) => a.id));
+    await change((f) => void (f.boxes = Object.fromEntries(Object.entries(f.boxes).filter(([id]) => still.has(id)))));
+  } finally {
+    b.looking = false;
+  }
+}
+
+type Found = HabitMail & { messageId?: string };
+
+/** Without the mail the agent moved, and without the folders it sorts into: they say nothing about the owner. */
+async function withoutAgents(mails: Found[], st: HabitState): Promise<HabitMail[]> {
+  const its = new Set([...Object.values(st.settings.folders), ...Object.values(DEFAULT_FOLDERS)].filter(Boolean).map((x) => x.toLowerCase()));
+  const moved = new Set(st.activity.filter((x) => (x.kind === "filed" || x.kind === "trashed") && !x.undone && x.messageId).map((x) => `${x.account}|${x.messageId!.trim()}`));
+  return mails.filter((m) => m.place === "inbox" || (!its.has(m.place.toLowerCase()) && !(m.messageId && moved.has(`${m.account}|${m.messageId.trim()}`))));
+}
+
+/** Where every message of the last months is: sender, recipients, subject, date and whether it was opened. */
+async function readPlaces(a: MailAccount, since: number): Promise<Found[]> {
+  return a.provider === "microsoft" ? readOutlook(a, since) : readImap(a, since);
+}
+
+async function readOutlook(a: MailAccount, since: number): Promise<Found[]> {
+  const token = await graphToken(a);
+  const known = await wellKnownFolders(token);
+  const tree = await folderTree(token);
+  const pathOf = new Map(tree.map((f) => [f.id, f.path]));
+  const bin = tree.find((f) => known.get(f.id) === "deleteditems")?.path;
+  const placeOf = (id: string): string | null => {
+    const k = known.get(id);
+    if (k === "inbox" || k === "archive") return k;
+    if (k === "deleteditems") return "trash";
+    if (k) return null; // sent, drafts, junk, outbox
+    const p = pathOf.get(id);
+    if (!p) return "elsewhere";
+    return bin && p.startsWith(`${bin}/`) ? "trash" : p;
+  };
+  const line = (l?: { emailAddress?: { name?: string; address?: string } }[]) => (l ?? []).map((r) => r.emailAddress?.address ?? "").filter(Boolean);
+  return (await allSince(token, since, MOST)).flatMap((m) => {
+    const place = m.isDraft ? null : placeOf(m.parentFolderId ?? "");
+    return place === null ? [] : [{ account: a.id, from: `${m.from?.emailAddress?.name ?? ""} <${m.from?.emailAddress?.address ?? ""}>`, to: [...line(m.toRecipients), ...line(m.ccRecipients)].join(", "), subject: m.subject ?? "", date: Date.parse(m.receivedDateTime) || 0, read: m.isRead === true, place, messageId: m.internetMessageId }];
+  });
+}
+
+const NOT_THEIRS = /^(sent|sent (mail|items|messages)|drafts|outbox|junk|junk e?-?mail|spam|notes|conversation history|chats|starred|important|\[g(oogle )?mail\])$/i;
+async function readImap(a: MailAccount, since: number): Promise<Found[]> {
+  const imap = await imapFor(a);
+  try {
+    const usual = await imap.trashFolder("Trash");
+    const list = (await imap.folders()).flatMap((f) => {
+      const has = (x: string) => f.flags.some((y) => y.toLowerCase() === `\\${x}`);
+      const leaf = f.name.replace(/^\[g(oogle )?mail\]\//i, "");
+      if (/^inbox$/i.test(f.name)) return [{ name: f.name, place: "inbox", rank: 0 }];
+      if (f.name === usual || f.name.startsWith(`${usual}/`)) return [{ name: f.name, place: "trash", rank: 2 }];
+      // Gmail keeps everything in "All Mail" too: what is nowhere else was archived
+      if (has("all") || has("archive") || /^(archive|all mail)$/i.test(leaf)) return has("noselect") ? [] : [{ name: f.name, place: "archive", rank: 3 }];
+      if (["noselect", "sent", "drafts", "junk", "flagged", "important"].some(has) || NOT_THEIRS.test(leaf) || leaf !== f.name) return [];
+      return [{ name: f.name, place: shownFolder(f.name), rank: 1 }];
+    });
+    // a message with two labels is one message: the inbox counts first, then the deepest folder
+    list.sort((x, y) => x.rank - y.rank || y.name.split("/").length - x.name.split("/").length || x.name.localeCompare(y.name));
+    const out: Found[] = [];
+    const seen = new Set<string>();
+    for (const f of list.slice(0, 120)) {
+      if (out.length >= MOST) break;
+      await imap.select(f.name);
+      const uids = (await imap.searchSince(since)).sort((x, y) => x - y).slice(-(f.place === "archive" ? PER_ALL : PER_FOLDER));
+      for (const m of await imap.briefs(uids)) {
+        const mid = m.messageId?.trim();
+        if (mid && seen.has(mid)) continue;
+        if (mid) seen.add(mid);
+        out.push({ account: a.id, from: m.from, to: m.rcpt, subject: m.subject, date: m.date, read: m.seen, place: f.place, messageId: mid });
+      }
+    }
+    return out;
+  } finally {
+    await imap.close().catch(() => {});
+  }
+}

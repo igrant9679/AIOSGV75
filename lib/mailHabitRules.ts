@@ -1,0 +1,307 @@
+/**
+ * Rule 245: rules Daedalus suggests from what the owner does with their mail. Pure and client-safe:
+ * scripts/test-mail-habits.mjs.
+ *
+ * Plain counting, no model: where each sender's mail is now (the owner's own folders, Trash, the inbox), what they
+ * answered to the agent's questions, and what they put back. Only headers are looked at. A suggestion says how many
+ * emails it is based on, and does nothing until the owner takes it.
+ */
+import { SHARED_DOMAINS, addressOf, cleanFolder, domainOf, isVip } from "./mailRules";
+import { firstRule, hasAddress, hasTerm, isSenderRule, looksSecurity, ruleLabel, subjectCore, type MailRule, type RuleMail } from "./mailFilterRules";
+
+/** One email's headers and where it is. Mail the agent itself moved is left out before this. */
+export interface HabitMail {
+  account: string;
+  from: string;
+  /** everyone it was sent to */
+  to: string;
+  subject: string;
+  date: number;
+  read: boolean;
+  /** "inbox", "trash", "archive", "elsewhere", or the owner's own folder as Daedalus writes it ("Clients/Acme") */
+  place: string;
+}
+export type NewRule = Omit<MailRule, "id" | "at">;
+
+export interface Suggestion {
+  /** the same for the same suggestion, so a "Not this one" is remembered */
+  id: string;
+  /** file / trash: from where the mail is; always / keep: from the owner's answers; narrow / off: about a rule they have */
+  kind: "file" | "trash" | "always" | "keep" | "narrow" | "off";
+  rule: NewRule;
+  /** the rule it would change (narrow, off) */
+  change?: string;
+  why: string;
+  note?: string;
+  examples: { account: string; from: string; to: string; subject: string }[];
+  /** the emails it is based on */
+  count: number;
+  /** when it was first found */
+  at?: number;
+}
+
+const DAY = 86_400_000;
+export const HABIT_DAYS = 180;
+/** the fewest emails that make a habit, and how much of a sender's mail must agree */
+const FILE_MIN = 4;
+const FILE_SHARE = 0.8;
+const TRASH_MIN = 5;
+const TRASH_SHARE = 0.9;
+/** mail younger than this may simply not be sorted yet */
+const SETTLED = 3 * DAY;
+export const NOT_FOLDERS = new Set(["inbox", "trash", "archive", "elsewhere"]);
+
+const plural = (n: number, w = "email") => `${n} ${w}${n === 1 ? "" : "s"}`;
+const hash = (s: string) => {
+  let a = 2166136261, b = 5381;
+  for (let i = 0; i < s.length; i++) {
+    a = Math.imul(a ^ s.charCodeAt(i), 16777619);
+    b = (Math.imul(b, 33) + s.charCodeAt(i)) | 0;
+  }
+  return (a >>> 0).toString(36) + (b >>> 0).toString(36);
+};
+/** Without the mailbox: "Not this one" is said of the rule, wherever it was learned. */
+const idOf = (kind: string, r: NewRule, change = "") => `h-${hash(JSON.stringify([kind, change, r.from ?? [], r.to ?? [], r.subject ?? [], r.action, r.folder ?? ""]))}`;
+const addressesIn = (s: string) => [...new Set([...s.toLowerCase().matchAll(/[a-z0-9._%+'=&~#-]+@[a-z0-9.-]+\.[a-z]{2,}/g)].map((m) => m[0]))];
+/** receipts, bills and confirmations are never suggested for Trash, however often they were deleted unread */
+const PAPERS = /\b(receipt|invoice|statement|payment|paid|refund|your order|order (number|confirm\w*)|confirmation|contract|tax|ticket|booking|reservation|appointment)\b/i;
+
+export interface HabitWorld {
+  accounts: { id: string; address: string }[];
+  rules: MailRule[];
+  protectedSenders: string[];
+  vips: string[];
+  /** per mailbox: the addresses the owner has written to (null = not known) */
+  wroteTo: Record<string, string[] | null | undefined>;
+  now: number;
+}
+
+const protects = (from: string, list: string[]) => {
+  const a = addressOf(from);
+  const d = domainOf(a);
+  return list.some((p) => p === a || p === d || p === `@${d}`);
+};
+/** Rules that are switched off count too: the owner had that rule and decided against it. */
+const allOn = (rules: MailRule[]) => rules.map((r) => (r.on ? r : { ...r, on: true }));
+
+/** The mail a suggestion may be made from: no rule of the owner's is about it, and its sender may be moved at all. */
+export function openMail(mails: HabitMail[], w: Pick<HabitWorld, "rules" | "protectedSenders" | "vips">): HabitMail[] {
+  const rules = allOn(w.rules);
+  return mails.filter((m) => addressOf(m.from).includes("@") && !protects(m.from, w.protectedSenders) && !isVip(m.from, w.vips) && !(rules.length && firstRule(rules, mailOf(m))));
+}
+const mailOf = (m: Pick<HabitMail, "account" | "from" | "to" | "subject">): RuleMail => ({ account: m.account, from: m.from, to: m.to, subject: m.subject, text: "" });
+
+interface Known extends HabitMail {
+  addr: string;
+  rcpt: string[];
+}
+interface Cand {
+  /** narrowest first: at equal reach the narrower rule is the better one */
+  rank: number;
+  cond: Pick<NewRule, "from" | "to" | "subject">;
+  mails: Known[];
+  fits: Known[];
+}
+
+/** From where the mail is now. `mails`: what `openMail` left, of any number of mailboxes. One per mailbox (`joinBoxes`). */
+export function fromFolders(mails: HabitMail[], w: HabitWorld): Suggestion[] {
+  const own = new Set(w.accounts.map((a) => a.address.toLowerCase()));
+  const found: Suggestion[] = [];
+  for (const box of w.accounts) {
+    const all: Known[] = mails.filter((m) => m.account === box.id).map((m) => ({ ...m, addr: addressOf(m.from), rcpt: addressesIn(m.to) }));
+    const mine = all
+      .filter((m) => (m.place !== "inbox" || w.now - m.date > SETTLED) && (!own.has(m.addr) || m.rcpt.some((x) => own.has(x)))) // Outlook keeps an answer beside the mail it answers
+      .sort((x, y) => y.date - x.date);
+    const bySender = group(mine, (m) => [m.addr]);
+    const byRcpt = group(mine, (m) => m.rcpt);
+    const wrote = new Set(w.wroteTo[box.id] ?? []);
+    const taken = new Set<Known>();
+    const folders = group(mine.filter((m) => !NOT_FOLDERS.has(m.place) && cleanFolder(m.place) === m.place), (m) => [m.place]);
+    for (const [folder, list] of [...folders].sort((x, y) => y[1].length - x[1].length)) {
+      if (list.length < FILE_MIN) continue;
+      const cands: Cand[] = [];
+      const add = (rank: number, cond: Cand["cond"], those: Known[]) => {
+        const fits = those.filter((m) => m.place === folder);
+        if (fits.length < FILE_MIN || fits.length < those.length * FILE_SHARE) return;
+        // still the habit: two of the newest three went there, and one of them not long ago
+        if (those.slice(0, 3).filter((m) => m.place === folder).length < 2 || w.now - fits[0].date > 120 * DAY) return;
+        // a rule for several people must be right for each of them, not only on the whole
+        if (rank > 1 && [...group(those, (m) => [m.addr]).values()].some((l) => l.length > 1 && l.filter((m) => m.place === folder).length * 2 <= l.length)) return;
+        cands.push({ rank, cond, mails: those, fits });
+      };
+      const here = group(list, (m) => [m.addr]);
+      for (const [addr, l] of here) {
+        const theirs = bySender.get(addr)!;
+        // everything one sends to oneself is never one kind of mail
+        if (!own.has(addr)) add(0, { from: [addr] }, theirs);
+        for (const [core, k] of group(l, (m) => [subjectCore(m.subject)])) if (core && k.length >= FILE_MIN) add(1, { from: [addr], subject: [core] }, theirs.filter((m) => hasTerm(m.subject, core)));
+      }
+      for (const [d, l] of group(list, (m) => [domainOf(m.addr)])) {
+        if (SHARED_DOMAINS.test(d) || new Set(l.map((m) => m.addr)).size < 2 || [...own].some((x) => domainOf(x) === d)) continue;
+        add(2, { from: [`@${d}`] }, mine.filter((m) => domainOf(m.addr) === d || domainOf(m.addr).endsWith(`.${d}`)));
+      }
+      // an alias or a list: an address that never writes itself, or a colleague in Cc would do
+      for (const [to, l] of group(list, (m) => m.rcpt)) if (!own.has(to) && !bySender.has(to) && !wrote.has(to) && new Set(l.map((m) => m.addr)).size > 1) add(3, { to: [to] }, byRcpt.get(to)!);
+      // the rule that covers most first, then what is still left over
+      for (;;) {
+        const fresh = (c: Cand) => c.fits.filter((m) => !taken.has(m)).length;
+        const best = cands.filter((c) => fresh(c) >= FILE_MIN).sort((x, y) => fresh(y) - fresh(x) || x.rank - y.rank)[0];
+        if (!best) break;
+        for (const m of best.mails) taken.add(m);
+        const rule: NewRule = { on: true, accounts: [box.id], ...best.cond, action: "file", folder };
+        const others = best.mails.length - best.fits.length;
+        const people = [...new Set(best.fits.map((m) => m.addr))].filter((a) => wrote.has(a));
+        found.push({
+          id: idOf("file", rule),
+          kind: "file",
+          rule,
+          count: best.fits.length,
+          why: others ? `${best.fits.length} of ${plural(best.mails.length)} went to ${folder}.` : `All ${plural(best.mails.length)} went to ${folder}.`,
+          ...(people.length ? { note: "You write with them: a rule moves their mail before you have read it. Important ones are still told to you." } : {}),
+          examples: best.fits.slice(0, 4).map(example),
+        });
+      }
+    }
+    found.push(...deletedUnread(mine, bySender, box.id, own, wrote, w.now));
+  }
+  return found.sort((x, y) => y.count - x.count);
+}
+
+/** Senders whose mail the owner deletes without opening it. */
+function deletedUnread(mine: Known[], bySender: Map<string, Known[]>, box: string, own: Set<string>, wrote: Set<string>, now: number): Suggestion[] {
+  const out: Suggestion[] = [];
+  // a mailbox empties its Trash by age: only the time it still covers can be compared
+  const oldest = Math.min(...mine.filter((m) => m.place === "trash").map((m) => m.date));
+  for (const [addr, l] of bySender) {
+    if (own.has(addr) || wrote.has(addr)) continue;
+    const theirs = l.filter((m) => m.date >= oldest);
+    const gone = theirs.filter((m) => m.place === "trash");
+    const unread = gone.filter((m) => !m.read);
+    if (gone.length < TRASH_MIN || gone.length < theirs.length * TRASH_SHARE || unread.length < gone.length * FILE_SHARE || now - gone[0].date > 45 * DAY) continue;
+    if (theirs.some((m) => looksSecurity(m.subject) || PAPERS.test(m.subject))) continue;
+    const rule: NewRule = { on: true, accounts: [box], from: [addr], action: "trash" };
+    out.push({ id: idOf("trash", rule), kind: "trash", rule, count: gone.length, why: `You deleted ${gone.length === theirs.length ? `all ${gone.length}` : `${gone.length} of ${theirs.length}`}, ${unread.length === gone.length ? "none of them opened" : `${unread.length} of them unopened`}.`, examples: gone.slice(0, 4).map(example) });
+  }
+  return out;
+}
+const example = (m: HabitMail) => ({ account: m.account, from: m.from.slice(0, 200), to: m.to.slice(0, 300), subject: m.subject.slice(0, 160) });
+
+function group<T, K>(list: T[], keys: (x: T) => K[]): Map<K, T[]> {
+  const out = new Map<K, T[]>();
+  for (const x of list) for (const k of keys(x)) out.get(k)?.push(x) ?? out.set(k, [x]);
+  return out;
+}
+
+/** The same rule learned in several mailboxes is one suggestion for those mailboxes. */
+export function joinBoxes(list: Suggestion[]): Suggestion[] {
+  const out = new Map<string, Suggestion>();
+  for (const s of list) {
+    const had = out.get(s.id);
+    if (!had) out.set(s.id, s);
+    else
+      out.set(s.id, {
+        ...had,
+        rule: { ...had.rule, accounts: [...new Set([...(had.rule.accounts ?? []), ...(s.rule.accounts ?? [])])].sort() },
+        why: `${had.why} ${s.why}`,
+        count: had.count + s.count,
+        examples: [...had.examples.slice(0, 2), ...s.examples.slice(0, 2)],
+        ...(had.note || s.note ? { note: had.note ?? s.note } : {}),
+        ...(had.at && s.at ? { at: Math.min(had.at, s.at) } : {}),
+      });
+  }
+  return [...out.values()].sort((x, y) => y.count - x.count);
+}
+
+// ─── from the owner's answers, and about the rules they have ───
+
+/** The part of the agent's activity list this looks at. */
+export interface HabitActivity {
+  at: number;
+  account: string;
+  from: string;
+  subject: string;
+  kind: string;
+  folder?: string;
+  detail?: string;
+  how: string;
+  undone?: number;
+  /** asked only because the mailbox was on trial: the agent does it by itself afterwards */
+  trial?: boolean;
+}
+
+/** From Yes, No and Put back, and rules that take more than was meant. Needs no mailbox. */
+export function fromAnswers(o: { activity: HabitActivity[]; noes: { at: number; from: string }[] }, w: HabitWorld): Suggestion[] {
+  const out: Suggestion[] = [];
+  const own = new Set(w.accounts.map((a) => a.address.toLowerCase()));
+  const since = w.now - HABIT_DAYS * DAY;
+  const moved = o.activity.filter((x) => (x.kind === "filed" || x.kind === "trashed") && x.at >= since);
+  const push = (kind: Suggestion["kind"], rule: NewRule, from: HabitActivity[], why: string, change?: string) =>
+    out.push({ id: idOf(kind, rule, change), kind, rule, ...(change ? { change } : {}), why, count: from.length, examples: from.slice(0, 4).map((x) => ({ account: x.account, from: x.from, to: "", subject: x.subject.slice(0, 160) })) });
+
+  for (const r of w.rules) {
+    if (!r.on || r.action === "leave") continue;
+    // a rule for one's own address takes every note to oneself: what it was made for is usually one kind of mail
+    if (isSenderRule(r) && r.from!.length === 1 && own.has(r.from![0])) {
+      const took = moved.filter((x) => !x.undone && addressOf(x.from) === r.from![0] && (r.action === "trash" ? x.kind === "trashed" : x.kind === "filed" && (!r.folder || x.folder === r.folder)));
+      const [core, l] = [...group(took, (x) => [subjectCore(x.subject)])].sort((x, y) => y[1].length - x[1].length)[0] ?? ["", []];
+      if (core && l.length >= 3 && l.length >= took.length * 0.9) {
+        const { id: _i, at: _a, ...rest } = r;
+        push("narrow", { ...rest, subject: [core] }, l, `This rule takes everything you send from your own address, notes to yourself too. ${l.length === took.length ? `All ${plural(l.length)}` : `${l.length} of ${plural(took.length)}`} that went ${r.action === "trash" ? "to Trash" : "there"} had "${core}" in the subject.`, r.id);
+        continue;
+      }
+    }
+    const did = moved.filter((x) => x.how === "rule" && x.at >= r.at && x.detail === `your rule: ${ruleLabel(r)}`);
+    const back = did.filter((x) => x.undone);
+    if (back.length >= 2 && back.length * 3 >= did.length) {
+      const { id: _i, at: _a, ...rest } = r;
+      push("off", { ...rest, on: false }, back, `You put back ${back.length === did.length ? `all ${plural(did.length)}` : `${back.length} of the ${plural(did.length)}`} this rule moved.`, r.id);
+    }
+  }
+
+  const covered = (from: string) => protects(from, w.protectedSenders) || isVip(from, w.vips) || allOn(w.rules).some((r) => isSenderRule(r) && r.from!.some((f) => hasAddress(from, f)));
+  const byAddr = (l: HabitActivity[]): [string, HabitActivity[]][] => [...group(l, (x) => [addressOf(x.from)])].filter(([a]) => a.includes("@") && !own.has(a) && !covered(a));
+  const noes = group(o.noes.filter((x) => x.at >= since), (x) => [addressOf(x.from)]);
+  const theirs = new Map(byAddr(moved.filter((x) => x.how !== "rule")));
+  const kept = new Set<string>();
+  for (const a of new Set([...theirs.keys(), ...noes.keys()])) {
+    if (!a.includes("@") || own.has(a) || covered(a)) continue;
+    const l = theirs.get(a) ?? [];
+    const back = l.filter((x) => x.undone);
+    const no = noes.get(a) ?? [];
+    if ((back.length < 2 && no.length < 3) || back.length + no.length <= l.length - back.length) continue;
+    kept.add(a);
+    const rule: NewRule = { on: true, from: [a], action: "leave" };
+    const did = [...(back.length ? [`put ${plural(back.length)} from them back in the inbox`] : []), ...(no.length ? [`said No ${no.length === 1 ? "once" : `${no.length} times`}`] : [])];
+    out.push({ id: idOf("keep", rule), kind: "keep", rule, why: `You ${did.join(" and ")}${back.length ? "" : " when asked to move their mail"}.`, count: back.length + no.length, examples: back.length ? back.slice(0, 4).map((x) => ({ account: x.account, from: x.from, to: "", subject: x.subject.slice(0, 160) })) : [{ account: "", from: no[0].from, to: "", subject: "" }] });
+  }
+  for (const [a, l] of byAddr(moved.filter((x) => x.how === "owner" && !x.trial && !x.undone)))
+    for (const [where, k] of group(l, (x) => [x.kind === "trashed" ? "" : x.folder ?? ""])) {
+      if (k.length < 3 || k.length < l.length || kept.has(a) || noes.has(a) || (k[0].kind === "filed" && cleanFolder(where) !== where)) continue;
+      push("always", { on: true, from: [a], ...(k[0].kind === "trashed" ? { action: "trash" as const } : { action: "file" as const, folder: where }) }, k, `You said Yes ${k.length} times, and never No.`);
+    }
+  return out;
+}
+
+/** The ones still worth showing: not turned down, not covered by a rule made since, the rule they are about unchanged. */
+export function stillOpen(list: Suggestion[], w: Pick<HabitWorld, "rules" | "protectedSenders" | "vips">, no: string[]): Suggestion[] {
+  const rules = allOn(w.rules);
+  const seen = new Set(no);
+  const keep = new Set(list.filter((s) => s.kind === "keep" && !seen.has(s.id)).flatMap((s) => s.rule.from ?? []));
+  return list.filter((s) => {
+    if (seen.has(s.id)) return false;
+    seen.add(s.id);
+    // they said No to moving this sender's mail: not both
+    if (s.kind !== "keep" && !s.change && s.rule.from?.some((f) => keep.has(f))) return false;
+    if (s.change) {
+      const r = w.rules.find((x) => x.id === s.change);
+      return !!r?.on && JSON.stringify([r.from, r.to, r.words, r.not, r.action, r.folder]) === JSON.stringify([s.rule.from, s.rule.to, s.rule.words, s.rule.not, s.rule.action, s.rule.folder]) && !(s.kind === "narrow" && r.subject?.length);
+    }
+    return s.examples.some((e) => !protects(e.from, w.protectedSenders) && !isVip(e.from, w.vips) && !firstRule(rules, mailOf(e)));
+  });
+}
+
+/** Taking one: a new rule goes last, because it was worked out for mail that no rule of the owner's takes. */
+export function withSuggestion(rules: MailRule[], s: Suggestion, id: string, at: number): MailRule[] {
+  if (s.change) return rules.map((r) => (r.id === s.change ? { ...r, ...(s.kind === "off" ? { on: false } : { subject: s.rule.subject }), at } : r));
+  return [...rules, { ...s.rule, id, at }];
+}

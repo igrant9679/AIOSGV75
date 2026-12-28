@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { readAnswer } from "@/lib/apiAnswer";
 import MailRulesTab, { type RuleRun, type RuleSeed } from "./MailRulesTab";
+import type { SuggestView } from "./MailSuggestions";
 import { MailLooks, MailPending, MailTrials, MailTroubles, type Look, type MailTroubleRow, type Pending } from "./MailToday";
 import { SmallButton } from "./SessionPanel";
 
@@ -22,7 +23,7 @@ type Cleanout = {
 type View = {
   error?: string;
   home?: { label: string; isThis: boolean };
-  settings?: { enabled: boolean; clientId?: string; policy: { file: Policy; trashJunk: Policy; unsubscribe: Policy; minSure: number }; folders: Record<string, string>; protectedSenders: string[]; reportHour: number; everyMinutes: number; vips: string[]; tellFailed?: string[]; alerts: boolean; rules?: unknown; money?: { levelup: boolean } };
+  settings?: { enabled: boolean; clientId?: string; policy: { file: Policy; trashJunk: Policy; unsubscribe: Policy; minSure: number }; folders: Record<string, string>; protectedSenders: string[]; reportHour: number; everyMinutes: number; vips: string[]; tellFailed?: string[]; alerts: boolean; rules?: unknown; money?: { levelup: boolean }; suggest?: boolean };
   accounts?: Account[];
   pending?: Pending[];
   followups?: FollowUp[];
@@ -34,6 +35,7 @@ type View = {
   levelup?: { connected: boolean; moneySent: { hash: string; at: number; error?: string } | null };
   cleanout?: Cleanout;
   ruleRun?: RuleRun;
+  suggest?: SuggestView;
   activity?: Activity[];
   reports?: { at: number; text: string }[];
   signIn?: { label: string; again?: boolean; userCode: string; url: string; expiresAt: number } | null;
@@ -73,7 +75,7 @@ export default function MailSection() {
   const load = useCallback(() => {
     void readAnswer(fetch("/api/mail"), "the email agent").then((j) => setV(j as View));
   }, []);
-  const jobRunning = (!!v?.cleanout?.job && !v.cleanout.job.finished) || (!!v?.ruleRun && !v.ruleRun.finished);
+  const jobRunning = (!!v?.cleanout?.job && !v.cleanout.job.finished) || (!!v?.ruleRun && !v.ruleRun.finished) || !!v?.suggest?.looking;
   useEffect(() => {
     load();
     const t = setInterval(load, jobRunning ? 4_000 : 15_000);
@@ -136,7 +138,7 @@ export default function MailSection() {
           {(["today", "rules", "activity", "cleanout", "settings"] as const).map((t) => (
             <SmallButton key={t} onClick={() => setTab(t)}>
               {tab === t ? "● " : ""}
-              {t === "today" ? `Today${v?.important?.length ? ` · ${v.important.length} important` : ""}${v?.invites?.length ? ` · ${v.invites.length} invite${v.invites.length === 1 ? "" : "s"}` : ""}${v?.looks?.length ? ` · ${v.looks.length} to look at` : ""}${v?.pending?.length ? ` · ${v.pending.length} waiting` : ""}` : t === "rules" ? "Rules" : t === "activity" ? "What it did" : t === "cleanout" ? "Clear out marketing" : "Mailboxes & settings"}
+              {t === "today" ? `Today${v?.important?.length ? ` · ${v.important.length} important` : ""}${v?.invites?.length ? ` · ${v.invites.length} invite${v.invites.length === 1 ? "" : "s"}` : ""}${v?.looks?.length ? ` · ${v.looks.length} to look at` : ""}${v?.pending?.length ? ` · ${v.pending.length} waiting` : ""}` : t === "rules" ? `Rules${v?.suggest?.items.length ? ` · ${v.suggest.items.length} suggested` : ""}` : t === "activity" ? "What it did" : t === "cleanout" ? "Clear out marketing" : "Mailboxes & settings"}
             </SmallButton>
           ))}
           <SmallButton disabled={busy === "run" || !v?.accounts?.length} onClick={() => void run("run", { action: "run" }, (j) => `Read ${j.read}, did ${j.acted}, ${j.important ? `${j.important} important, ` : ""}${j.looks ? `${j.looks} to look at, ` : ""}${j.asked} waiting for you.${j.more ? " There is more new mail: the next passes go on from there." : ""}${(j.errors as string[])?.length ? ` ${(j.errors as string[]).join("; ")}` : ""}`)}>
@@ -342,7 +344,7 @@ export default function MailSection() {
         </div>
       )}
 
-      {tab === "rules" && s && <MailRulesTab rules={s.rules} accounts={v?.accounts ?? []} ruleRun={v?.ruleRun} seed={seed} clearSeed={clearSeed} post={post} reload={load} say={setMsg} />}
+      {tab === "rules" && s && <MailRulesTab rules={s.rules} accounts={v?.accounts ?? []} ruleRun={v?.ruleRun} suggest={v?.suggest} seed={seed} clearSeed={clearSeed} post={post} reload={load} say={setMsg} />}
 
       {tab === "cleanout" && <CleanoutTab v={v} busy={busy} run={run} cleanAcc={cleanAcc || v?.accounts?.[0]?.id || ""} setCleanAcc={(id) => (setCleanAcc(id), setTicked(new Set()))} cleanDays={cleanDays} setCleanDays={setCleanDays} ticked={ticked} setTicked={setTicked} name={name} />}
 
@@ -492,6 +494,16 @@ export default function MailSection() {
               Never touch mail from (addresses or @domains, comma separated)
               <input className={input} defaultValue={s.protectedSenders.join(", ")} onBlur={(e) => void run("prot", { action: "settings", protectedSenders: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) }, () => "Saved.")} />
             </label>
+            {s.suggest !== undefined && (
+              <>
+                <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink">
+                  <span className="w-56">Suggest rules</span>
+                  <SmallButton onClick={() => void run("suggest", { action: "settings", suggest: true }, () => "Saved.")}>{s.suggest ? "● " : ""}From how I sort my mail</SmallButton>
+                  <SmallButton onClick={() => void run("suggest", { action: "settings", suggest: false }, () => "Saved.")}>{!s.suggest ? "● " : ""}Never</SmallButton>
+                </div>
+                <p className="text-[12px] text-ink-faint">Once a week it counts which folders you put each sender&apos;s mail in (sender, recipients, subject and date only) and offers rules under Rules. None is used until you say so.</p>
+              </>
+            )}
             <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink">
               <span>Daily report at</span>
               <select className="rounded-md border border-line bg-transparent px-2 py-1 text-[13px] text-ink" value={s.reportHour} onChange={(e) => void run("hour", { action: "settings", reportHour: Number(e.target.value) }, () => "Saved.")}>

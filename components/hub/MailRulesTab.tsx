@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cleanRule, cleanRuleList, doText, ruleLabel, subjectCore, whenText, type MailRule } from "@/lib/mailFilterRules";
+import MailSuggestions, { type SuggestView } from "./MailSuggestions";
 import { SmallButton } from "./SessionPanel";
 
 /** Rule 243: the owner's rules for their mail: make, try, order, switch off, use on what is already in the inbox. */
@@ -32,7 +33,7 @@ const formOf = (r: MailRule): Form => ({ id: r.id, on: r.on, name: r.name ?? "",
 const ruleOf = (f: Form) => ({ ...f, folder: f.folder.trim() && f.inside ? `Inbox/${f.folder.trim().replace(/^inbox\//i, "")}` : f.folder });
 const emails = (n: number) => `${n} email${n === 1 ? "" : "s"}`;
 
-export default function MailRulesTab(p: { rules: unknown; accounts: { id: string; label: string; provider: string }[]; ruleRun?: RuleRun; seed: RuleSeed | null; clearSeed: () => void; post: Post; reload: () => void; say: (s: string | null) => void }) {
+export default function MailRulesTab(p: { rules: unknown; accounts: { id: string; label: string; provider: string }[]; ruleRun?: RuleRun; suggest?: SuggestView; seed: RuleSeed | null; clearSeed: () => void; post: Post; reload: () => void; say: (s: string | null) => void }) {
   const { post, reload, say, seed, clearSeed } = p;
   const rules = useMemo(() => cleanRuleList(p.rules), [p.rules]);
   const [form, setForm] = useState<Form | null>(null);
@@ -99,6 +100,8 @@ export default function MailRulesTab(p: { rules: unknown; accounts: { id: string
       if (!confirm(`${doText(r)}: do it now with ${emails(t.takes)} from the last ${t.days} days? Anything it moves can be put back for 30 days.`)) return null;
       return String((await post({ action: "rule-run", id: r.id, days })).said ?? "Started.");
     });
+
+  const suggested = (key: string, id: string) => act(`${key}-${id}`, async () => String((await post({ action: key, ...(id ? { id } : {}) })).said ?? "Done."));
 
   const field = (k: "from" | "to" | "subject" | "words" | "not", label: string, hint: string) => (
     <label className="grid grid-cols-1 gap-1 text-[13px] text-ink sm:grid-cols-[170px_1fr] sm:items-center">
@@ -260,6 +263,19 @@ export default function MailRulesTab(p: { rules: unknown; accounts: { id: string
             </div>
           )}
         </div>
+      )}
+
+      {!form && (
+        <MailSuggestions
+          view={p.suggest}
+          busy={!!busy}
+          labels={boxes}
+          use={(s) => void suggested("suggest-use", s.id)}
+          no={(s) => void suggested("suggest-no", s.id)}
+          look={() => void suggested("suggest-look", "")}
+          back={() => void suggested("suggest-back", "")}
+          edit={(s) => open({ ...formOf({ ...s.rule, id: "", at: 0 }), id: s.change, on: true })}
+        />
       )}
 
       <div className="panel flex flex-col p-0">

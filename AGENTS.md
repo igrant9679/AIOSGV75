@@ -88,6 +88,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `buildShare.ts` + `buildShareRules.ts` (rules 124, 240: a machine takes the finished build from one that runs it already),
   `rollout.ts` + `rolloutRules.ts` (rule 128: Update all as a staged rollout, the biggest machine first),
   `mailFilterRules.ts` (the owner's own rules for their mail: sender, recipient, subject, words; rule 243; what stays, what is listed and what is told: `mailRules.ts`, rule 244),
+  `mailHabits.ts` + `mailHabitRules.ts` (rules suggested from how the owner sorts their mail: the weekly look, and the counting; rule 245),
   `autoUpdate.ts` + `autoUpdateRules.ts` (rule 218: a network installs releases by itself, when switched on),
   `updateAllRules.ts` (rule 217: what Update all says, one line per network, the message when it ends; one for all networks, rule 237),
   `morning.ts` + `morningRules.ts` + `morningOnce.ts` (one morning message with the written brief on top; what a brief and a weekly schedule are told; rule 238),
@@ -4151,6 +4152,35 @@ pm: it works in Claude Code's
       MOVE per folder). A new mailbox on trial used to list over a hundred questions, each with its own request.
     Tests: scripts/test-mail.mjs, scripts/test-agent-waiting.mjs. The agent itself was run against imitated servers that refuse
     what real ones refuse (an unencoded "&", a UID that is gone); the wording of `failed` against the real model.
+245. **A suggested mail rule is counted, not guessed, says what it was counted from, and does nothing until the owner takes it.**
+    (2026-12-27, the next enhancement; from the live record: a rule for the owner's own address filed every note to
+    themselves, though all it had ever been meant for was the project reports.) lib/mailHabitRules.ts (pure,
+    client-safe, scripts/test-mail-habits.mjs) decides, lib/mailHabits.ts reads the mailboxes, components/hub/
+    MailSuggestions.tsx shows them above the rules on the Rules tab.
+    - WHAT IT READS: headers only (sender, recipients, subject, date, read or not, folder) of the last 180 days in every folder,
+      once a week per mailbox (`habitsTick`, on the agents' home, held by the fleet pause; **Look again** does it now). No text,
+      no model, nothing moved or marked as read. data/mail-habits.json keeps the suggestions, never the list of mail.
+      One mailbox that fails keeps its error and its last list; the others go on.
+    - NOT ITS OWN WORK: mail the agent moved (by Message-ID in the activity list) and the folders it sorts into are left out, or it
+      would suggest its own habits back. A mailbox's own server-side rules can't be told from the owner's hand; the page says so.
+    - A HABIT (`fromFolders`): at least 4 emails and 80% of that sender's, two of the newest three, the last one within 120
+      days; mail under 3 days old in the inbox isn't sorted yet and doesn't count. Candidates are a sender, a sender with
+      a subject (`subjectCore`), a whole company, or an alias of the owner's; the one that covers most wins, then what is
+      left. One for several people must be right for each of them. Never a company rule for webmail (`SHARED_DOMAINS`), never
+      everything from the owner's own address. Trash: 5 deleted, 90% of that sender's, four in five of them UNOPENED, compared only over the time that mailbox's
+      Trash still covers, never for someone the owner writes to, a security mail or anything like a receipt.
+    - FROM THE ANSWERS (`fromAnswers`, worked out on each read): three times Yes and never No = always; two put back or three
+      No = keep it in the inbox (`State.noes`; before, a plain No left no trace). A question asked only because the
+      mailbox is on trial proves nothing (`trial`).
+    - ABOUT A RULE THEY HAVE: `narrow` (the owner's own address, all of it one kind of mail) and `off` (a third of what it moved
+      was put back). Those change the rule where it stands; a new one goes LAST, because it was worked out for mail no rule takes.
+    - `stillOpen` on every read: turned down (the id leaves the mailbox out, so it holds for all of them; **Bring back** undoes it),
+      covered by a rule made since, or a sender now protected: gone. A rule that is switched OFF counts as covered: the
+      owner had it and decided against it.
+    - FOUND ON THE WAY: `writeJson` in the mail agent renamed once, and Windows refuses that for a moment while a virus scan has
+      the file open. The pass then died after moving mail and before saying so: no row, no Put back. It uses `replaceFile`
+      (lib/safeWrite.ts) now. Two of six runs of the older kit side by side failed before, none of twelve after: run a kit
+      several times at once before calling a failure a fluke.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"
