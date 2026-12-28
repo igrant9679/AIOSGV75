@@ -6,6 +6,7 @@ import { buildSnapshot } from "@/lib/fleetSnapshot";
 import { readTalosSettings, saveTalosSettings } from "@/lib/talosNotify";
 import { keepAsked, noteCardState } from "@/lib/hubHistory";
 import { actorOf } from "@/lib/people";
+import { cardStands, pressUntil } from "@/lib/cardRules";
 
 /**
  * Rule 159: where a question came from, to keep it in the Hub's history. The Hub keeps its own (from:"hub"); JARVIS says
@@ -52,7 +53,8 @@ export const maxDuration = 300;
  * POST { op: "get", path, host?, find?, part? }                  read any GET endpoint (here or on another machine). A long answer is shortened by
  *        its shape and says so in _shortened (rule 233): find = only what has these words, searched in the whole answer; part: 2 carries on. Both may stand in the path too.
  * POST { op: "act", method, path, body?, host?, summary }        → a confirm card for the owner (nothing runs yet)
- * POST { op: "confirm", id, reply }                              the owner's reply: yes runs it once, anything else cancels
+ * POST { op: "confirm", id, reply, late? }                       the owner's reply: yes runs it once, anything else cancels. late: true = pressed on the card itself, on a page:
+ *        it still counts after the ten minutes a spoken yes has (a day for a message or a new session, an hour for the rest), and tries a request again that couldn't be handed over (rule 249)
  * POST { op: "settings", … }                                     notifications / digest / failover (lib/talosNotify.ts)
  * POST { op: "do", method, path, body?, host?, summary? }        rule 163, the local door (scripts/daedalus-mcp.mjs, Hermes): a ROUTINE
  *        change (lib/routineRules.ts) runs at once, no card. Only from a program on this machine (never the web front, the Claude
@@ -69,7 +71,7 @@ export async function GET(req: Request) {
     if (what === "card") {
       const c = await findCard(String(new URL(req.url).searchParams.get("id") ?? ""));
       if (!c) return Response.json({ error: "No such card (cards are kept for 7 days)" }, { status: 404 });
-      return Response.json({ card: { id: c.id, status: c.status, summary: c.summary, method: c.method, path: c.path, host: c.hostLabel, createdAt: c.createdAt, expiresAt: c.expiresAt, decidedAt: c.decidedAt, error: c.error, result: c.result } });
+      return Response.json({ card: { id: c.id, status: c.status, summary: c.summary, method: c.method, path: c.path, host: c.hostLabel, createdAt: c.createdAt, expiresAt: c.expiresAt, decidedAt: c.decidedAt, error: c.error, result: c.result, ...(cardStands(c, Date.now()) === "late" ? { note: `Its ten minutes are over, but it still waits in the owner's Inbox with "Do it now" until ${new Date(pressUntil(c)).toISOString()}. Don't propose it again: ask them to press it.` } : {}) } });
     }
     if (what === "settings") return Response.json({ settings: await readTalosSettings() });
     if (what === "door") return Response.json({ door: await readLocalDoor() });
@@ -147,7 +149,11 @@ export async function POST(req: Request) {
         return Response.json({ card: { id: card.id, expiresAt: card.expiresAt, host: card.hostLabel }, text: cardText(card) });
       }
       case "confirm": {
-        const card = await confirmCard(String(b.id ?? ""), String(b.reply ?? ""));
+        // rule 249: a press on the card itself, on a page, still counts after the ten minutes a spoken yes has. A program
+        // on this machine (Talos on Telegram, a session's tool) can't say it was one.
+        const late = b.late === true;
+        if (late && !localDoor((h) => req.headers.get(h))) return Response.json({ error: "Do it now is pressed in Daedalus itself (Inbox or Board)." }, { status: 403 });
+        const card = await confirmCard(String(b.id ?? ""), String(b.reply ?? ""), late);
         await noteCardState(card.id, card.status === "done" ? "done" : card.status === "failed" ? `failed: ${card.error ?? ""}` : String(card.status)).catch(() => {});
         return Response.json({ status: card.status, result: card.result, error: card.error });
       }

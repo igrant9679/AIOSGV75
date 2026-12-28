@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 28 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "28 December 2026",
-  version: "5.60",
+  version: "5.61",
 };
 
 const SUMMARY = [
@@ -47,6 +47,17 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "What you ask for isn't lost (28 Dec)",
+    intro: "Your LevelUp request of this morning was lost twice: first it failed and offered only **Dismiss**, then the card I made for it ran out after ten minutes and was gone (rule 249). Built on 28 December; not released yet.",
+    items: [
+      { name: "A card you answer late", date: "28 Dec", what: "It stays in the Inbox and on the Board with **Do it now** and **Dismiss**. A message to a session or a new session waits there for a day, any other change (an update, a setting) for an hour. A yes by Telegram or voice still counts for ten minutes only, so it can't run something you no longer have in mind." },
+      { name: "Read before you say yes", date: "28 Dec", what: "The card names the session and the machine, says whether it may change files, and has the whole message to read. It is made from what will really be sent, not from the summary an AI wrote. For other changes, **Exactly what it sends** is folded under it." },
+      { name: "A request that failed", date: "28 Dec", what: "It shows the reason and what you asked. **Try again** sends exactly the same once more, to the same session and with the same permissions; a double tap sends it once. **Change it first** opens the session with your words in the box." },
+      { name: "No doubles left behind", date: "28 Dec", what: "When the same is asked again, the older card closes, and a failed request whose words went out later leaves the list. This morning's failed one still stood there after the request was running." },
+      { name: "What I tried it with", date: "28 Dec", what: "The whole path with made-up sessions and an imitated Claude: a late press, a double tap, a yes that came too late, a missing folder that came back, and a session deleted meanwhile. Not tried: a late card for another machine." },
+    ],
+  },
   {
     title: "Replies find a session that moved (28 Dec)",
     intro: "This morning you sent LevelUp work to a session on Legion7, and it failed at once: \"The folder doesn't exist\". The folder with LevelUp was fine and nothing had been changed. Daedalus was looking in the wrong place (rule 248). Released on 28 December at your word (626352d); every machine that is on installs it by itself.",
@@ -1254,6 +1265,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "28 Dec 2026", change: "5.61: a change you didn't answer in time stays in the Inbox with Do it now, a failed request has Try again, and a card shows the whole message it will send (rule 249)." },
   { date: "28 Dec 2026", change: "5.60: a reply continues a session in the folder it works in now, not the one it began in (rule 248). A reply to a session that had moved failed with \"The folder doesn't exist\". Released 626352d." },
   { date: "28 Dec 2026", change: "5.59: what goes out in your name is read whole and answered in the Inbox: Yes, Change it or No (rule 247). A No on an update can keep its changes from coming back. A watcher's email that failed is no longer called sent. Released 626352d." },
   { date: "27 Dec 2026", change: "5.58: suggested email rules for the same place are one list with ticks and become one rule (rule 246, released cf52d3f). The Clutter / Conversation History repair released (3367b8e)." },

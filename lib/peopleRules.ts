@@ -117,6 +117,7 @@ const OWNER_ACTIONS: [string, string, string][] = [
   ["/api/work", "action", "levelup-connect"],
   ["/api/work", "action", "move-home"],
   ["/api/hub/sessions", "action", "open"],
+  ["/api/hub/sessions", "action", "again"],
 ];
 /** POSTs that only read or ask, which a viewer may make. */
 const VIEWER_OK = ["/api/vault/search", "/api/help/ask", "/api/hub/search"];

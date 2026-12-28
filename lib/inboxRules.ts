@@ -19,6 +19,8 @@ export interface InboxItem {
   asked?: string;
   /** and the start of the answer */
   answer?: string;
+  /** rule 249: a card's whole message */
+  words?: { label: string; text: string; quiet?: boolean };
   /** its buttons: one that has any stands for itself */
   actions?: unknown[];
   /** one line for several machines: their names */
@@ -221,7 +223,9 @@ export function waitingNote(fresh: InboxItem[]): PushNote | null {
     const where = whereOf(i);
     const short = cutTo(name, Math.max(20, ALERT_TITLE_MAX - [...`${lead}: ${where}`].length));
     // under it: the whole name when it was shortened, then what it asks (rule 219), else what the Board calls it
-    const asks = (i.detail ?? "").replace(/\s+/g, " ").trim();
+    // …and of a card that sends a message, the message itself: that is what a yes is for (rule 249)
+    const says = i.kind === "card" && i.words && !i.words.quiet ? `“${i.words.text.replace(/\s+/g, " ").trim()}”` : "";
+    const asks = (says || (i.detail ?? "")).replace(/\s+/g, " ").trim();
     const whole = short !== name ? clip(name, (asks ? 100 : 180) - where.length) + where : "";
     const body = [whole, asks ? clipAsk(asks, whole ? 170 : 280) : ""].filter(Boolean).join(" · ") || (lead !== i.kindLabel ? i.kindLabel : "Waiting on you");
     // a session opens itself, with its whole question and the box to answer in; anything with buttons, the Inbox

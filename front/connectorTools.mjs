@@ -9,7 +9,7 @@ const bool = (description) => ({ type: "boolean", description });
 const obj = (properties, required = []) => ({ type: "object", properties, ...(required.length ? { required } : {}) });
 const READ = { readOnlyHint: true, openWorldHint: false };
 const PROPOSE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
-const PROPOSAL = " Nothing runs yet: this makes a proposal that waits for the owner's own Yes in Daedalus (Inbox, Board or phone notification) within 10 minutes. Follow it with daedalus_proposal.";
+const PROPOSAL = " Nothing runs yet: this makes a proposal that waits for the owner's own Yes in Daedalus (Inbox, Board or phone notification). Follow it with daedalus_proposal. A spoken yes counts for 10 minutes; after that it still waits in their Inbox (a message or a new session for a day, anything else for an hour), so don't propose the same thing again: ask them to press Do it now.";
 
 /** Tool name → { def, run(args) → { read: [path, machine?] } | { direct: path } | { act: {method, path, body?, machine?, summary} } | { text } }. */
 export const TOOL_DEFS = [

@@ -4,7 +4,7 @@ import { sessionsSnapshot } from "@/lib/sessions";
 import { readThread } from "@/lib/sessionThread";
 import { readShareSettings } from "@/lib/sessionShare";
 import { renameSessions, setHidden } from "@/lib/sessionNaming";
-import { dismissJob, listJobs, openLocal, readJobThread, refreshLanJobs, sessionJobsTick, startJob, type JobAccess, type JobMode, type OpenWhat } from "@/lib/sessionActions";
+import { dismissJob, listJobs, openLocal, readJobThread, refreshLanJobs, sendAgain, sessionJobsTick, startJob, type JobAccess, type JobMode, type OpenWhat } from "@/lib/sessionActions";
 import { SESSION_KEY_RE, asSessionTool } from "@/lib/sessionTools";
 import { startFanout } from "@/lib/fanout";
 import { actorOf } from "@/lib/people";
@@ -73,6 +73,7 @@ export async function GET(req: Request) {
  * { action: "hide", keys, hidden }
  * { action: "move", keys, project }             ("" = automatic project)
  * { action: "dismiss", id }
+ * { action: "again", id }                       send a reply / new session / local task that didn't finish once more, exactly as it was asked (the owner; once per request)
  * { action: "sync" }                            (exchange with other machines now)
  * { action: "stop", key | jobId }               (asks first in the UI for interactive sessions)
  * { action: "import", key, host, folder, openTerminal?, hideSource? }   move a session here → there
@@ -274,6 +275,10 @@ export async function POST(req: Request) {
         if (!keys.length) return Response.json({ error: "no sessions" }, { status: 400 });
         await renameSessions(keys, { project: typeof b.project === "string" ? b.project : "" });
         return Response.json({ ok: true });
+      case "again":
+        // rule 249: a request that didn't finish, sent again as it was asked (the owner's: it may be one of theirs)
+        if (typeof b.id !== "string") return Response.json({ error: "id required" }, { status: 400 });
+        return Response.json({ job: await sendAgain(b.id) });
       case "dismiss":
         if (b.id) await dismissJob(b.id);
         return Response.json({ ok: true });

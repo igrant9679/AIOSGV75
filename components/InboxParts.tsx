@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { ACCENTS } from "@/lib/accents";
+import type { FullText } from "@/lib/cardRules";
 
 /** What the Inbox's cards are made of (components/InboxSection.tsx, components/hub/DraftCard.tsx): sized for a thumb. */
 
@@ -25,6 +27,28 @@ export function Btn({ children, onClick, kind, disabled, small }: { children: Re
     >
       {children}
     </button>
+  );
+}
+
+/**
+ * Rule 249: words to read whole before pressing anything: the message a card sends, or what was asked and didn't
+ * finish. A long one shows its start; what a technical change sends is folded until asked for.
+ */
+export function FullWords({ words, small }: { words: FullText; small?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const long = words.quiet || words.text.length > 420;
+  return (
+    <div className="mt-2 rounded-xl border border-line px-3 py-2">
+      <div className="flex min-h-[24px] items-center gap-2">
+        <p className="min-w-0 flex-1 text-[11px] text-ink-faint">{words.label}</p>
+        {long && (
+          <button type="button" aria-expanded={open} onClick={() => setOpen((x) => !x)} className="-my-1 min-h-[32px] cursor-pointer px-1 text-[12px] text-ink underline">
+            {open ? "Show less" : words.quiet ? "Read it" : "Read all of it"}
+          </button>
+        )}
+      </div>
+      {(open || !words.quiet) && <p className={`whitespace-pre-wrap break-words leading-relaxed text-ink ${small ? "text-[12px]" : "text-[13px]"} ${long && !open ? "line-clamp-5" : ""}`}>{words.text}</p>}
+    </div>
   );
 }
 

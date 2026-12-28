@@ -17,6 +17,7 @@ import { stuckForOwner } from "./hubFollowRules";
 import { isSelfTestJob } from "./selfTestRules";
 import { handedOver, settleHanded, type HandedJob } from "./liveReplyRules";
 import { opening } from "./needsYouRules";
+import { againBody, askedAgain, askedSince, cardAsk, cardCanRetry, cardStands, cardView, changeItHref, nothingDone, type FullText } from "./cardRules";
 
 type Any = any;
 
@@ -85,6 +86,8 @@ export interface BoardItem {
   /** a reply or new session: what was asked, and (when done) the start of the answer */
   asked?: string;
   answer?: string;
+  /** rule 249: words to read whole before a button is pressed: a card's message, or what was asked and didn't finish */
+  words?: FullText;
   /** one line for several machines (rule 241): their names */
   machines?: string[];
   /** rule 147: its own agent already notified the owner (the Inbox's push skips it) */
@@ -274,6 +277,7 @@ export async function buildBoard(): Promise<Board> {
       for (const w of await listUpdateWaits().catch(() => [])) if (w.host) owed.add(String(w.host).toLowerCase());
     }
     const settled = supersededFailures(jobs, builtAt, owed);
+    const again = askedAgain(jobs); // rule 249: the same words, sent once more since
     // Stop on an update works only where the machine can stop its own update (update contract 2, lib/selfUpdate.ts):
     // on an older one the stop would hit the launcher and mark the job stopped while the script carried on
     const stopsUpdates = new Set<string>([os.hostname()]);
@@ -288,14 +292,17 @@ export async function buildBoard(): Promise<Board> {
       const age = Date.now() - (j.finishedAt ?? j.createdAt ?? 0);
       const state: BoardState | null = ["queued", "sent", "waiting"].includes(j.status) ? "pending" : j.status === "running" ? "running" : j.status === "done" ? (age < DAY ? "done" : null) : j.status === "error" || j.status === "expired" ? (age < DAY && !/^(stopped|cancelled)\b/i.test(String(j.error ?? "")) ? "failed" : null) : null;
       if (!state || workJobIds.has(j.id)) continue;
-      if (j.movedTo) continue; // moved to another machine (rule 115): its copy there is the request now
+      if (j.movedTo || j.againAs) continue; // moved to another machine (rule 115) or sent again (rule 249): that one is the request now
+      if (state === "failed" && again.has(j.id)) continue;
       if (state === "failed" && (settled.has(j.id) || folderGone(j))) continue;
       // a check that failed after a session's own turn is listed once, as that session waiting on you (rule 83)
       if (j.mode === "check" && state === "failed" && j.follows && items.some((i) => i.kind === "session" && i.sessionKey === j.follows && i.state === "waiting")) continue;
       // rule 116: a request nothing is going to start is listed from every machine's answer below (rule 117)
       if (stuckForOwner(j, Date.now())) continue;
       const title = String(j.dispatch ? `${j.dispatch}: ` : "") + String(j.title ?? (j.prompt ? ownerWords(j.prompt) : j.mode)).replace(/\s+/g, " ").slice(0, 140) + (j.mode === "check" && j.project ? ` · ${j.project}` : "");
-      items.push({ id: `job:${j.id}`, kind: "job", kindLabel: j.mode === "update" ? "Update" : j.mode === "new" ? "New session" : j.mode === "reply" ? "Reply" : j.mode === "local" ? "Local model task" : j.mode === "check" ? "Check" : j.mode === "setup" ? "Setup change" : "Job", title, detail: state === "failed" ? String(j.error ?? "").slice(0, 200) : j.waitReason || (state === "done" ? opening(String(j.reply ?? ""), 200) : j.step), state, machine: j.hostLabel, engine: ["update", "setup", "check"].includes(j.mode) ? undefined : j.agentLabel ?? engineName(j.tool), at: j.finishedAt ?? j.createdAt, asked: (j.mode === "reply" || j.mode === "new") && j.prompt ? ownerWords(j.prompt).replace(/\s+/g, " ").slice(0, 300) : undefined, answer: state === "done" && j.reply ? opening(String(j.reply), 700) : undefined, href: j.mode === "check" && j.cwd ? `/workbench?folder=${encodeURIComponent(j.cwd)}&host=${encodeURIComponent(j.host)}` : j.resultKey ? `/projects?session=${encodeURIComponent(j.resultKey)}` : "/projects", actions: (state === "running" || state === "pending") && !j.handed && !(j.mode === "update" && state === "running" && !stopsUpdates.has(j.host)) ? [{ label: j.mode === "update" && state === "running" ? "Stop update" : "Stop", style: "danger", method: "POST", path: "/api/hub/sessions", body: { action: "stop", jobId: j.id } }] : undefined });
+      const asked = ["reply", "new", "local"].includes(j.mode) && j.prompt ? ownerWords(String(j.prompt)).trim() : "";
+      const change = state === "failed" && againBody(j) ? changeItHref(j) : null;
+      items.push({ id: `job:${j.id}`, kind: "job", kindLabel: j.mode === "update" ? "Update" : j.mode === "new" ? "New session" : j.mode === "reply" ? "Reply" : j.mode === "local" ? "Local model task" : j.mode === "check" ? "Check" : j.mode === "setup" ? "Setup change" : "Job", title, detail: state === "failed" ? `${String(j.error ?? "").slice(0, 300)}${asked && nothingDone(j) ? " Nothing was changed." : ""}` : j.waitReason || (state === "done" ? opening(String(j.reply ?? ""), 200) : j.step), state, machine: j.hostLabel, engine: ["update", "setup", "check"].includes(j.mode) ? undefined : j.agentLabel ?? engineName(j.tool), at: j.finishedAt ?? j.createdAt, asked: (j.mode === "reply" || j.mode === "new") && j.prompt ? ownerWords(j.prompt).replace(/\s+/g, " ").slice(0, 300) : undefined, answer: state === "done" && j.reply ? opening(String(j.reply), 700) : undefined, ...(state === "failed" && asked ? { words: { label: "What you asked", text: asked, quiet: true } } : {}), ...(change ? { hrefLabel: "Change it first" } : {}), href: j.mode === "check" && j.cwd ? `/workbench?folder=${encodeURIComponent(j.cwd)}&host=${encodeURIComponent(j.host)}` : change ? change : j.resultKey ? `/projects?session=${encodeURIComponent(j.resultKey)}` : "/projects", actions: (state === "running" || state === "pending") && !j.handed && !(j.mode === "update" && state === "running" && !stopsUpdates.has(j.host)) ? [{ label: j.mode === "update" && state === "running" ? "Stop update" : "Stop", style: "danger", method: "POST", path: "/api/hub/sessions", body: { action: "stop", jobId: j.id } }] : state === "failed" && againBody(j) ? [{ label: "Try again", style: "primary", method: "POST", path: "/api/hub/sessions", body: { action: "again", id: j.id }, said: "Sent again." }] : undefined });
     }
   } catch (e) {
     notes.push(`jobs: ${(e as Error).message}`);
@@ -313,7 +320,21 @@ export async function buildBoard(): Promise<Board> {
   }
   try {
     const { recentCards } = await import("./talos");
-    for (const c of await recentCards(20)) if (c.status === "waiting" && c.expiresAt > Date.now()) items.push({ id: `card:${c.id}`, kind: "card", kindLabel: c.summary.startsWith("Claude asks:") ? "Confirm (Claude)" : "Confirm (Talos / JARVIS)", title: c.summary, detail: `${c.method} ${c.path}`, state: "waiting", machine: c.hostLabel, at: c.createdAt, actions: [{ label: "Yes, run it", style: "primary", method: "POST", path: "/api/talos", body: { op: "confirm", id: c.id, reply: "yes" } }, { label: "Cancel", style: "danger", method: "POST", path: "/api/talos", body: { op: "confirm", id: c.id, reply: "no" } }] });
+    const now = Date.now();
+    const sent: Any[] = await (await import("./sessionActions")).listJobs().catch(() => []);
+    for (const c of await recentCards(60)) {
+      const stands = cardStands(c, now);
+      const retry = cardCanRetry(c, now);
+      if (stands === "over" && !retry) continue;
+      const ask = cardAsk(c);
+      // rule 249: the owner sent the same words another way since: doing this one too would do it twice
+      if (ask && stands !== "open" && askedSince(ask, c.createdAt, sent)) continue;
+      const v = cardView(c, now);
+      const press = (label: string, reply: "yes" | "no", said: string, style?: BoardAction["style"]): BoardAction => ({ label, style, method: "POST", path: "/api/talos", body: { op: "confirm", id: c.id, reply, ...(reply === "yes" && stands !== "open" ? { late: true } : {}) }, said });
+      const did = ask ? "Sent." : "Done.";
+      const actions = retry ? [press("Try again", "yes", did, "primary")] : stands === "open" ? [press("Yes, run it", "yes", did, "primary"), press("Cancel", "no", "Cancelled.", "danger")] : [press("Do it now", "yes", did, "primary"), press("Dismiss", "no", "Dismissed. Nothing was done.")];
+      items.push({ id: `card:${c.id}`, kind: "card", kindLabel: v.kindLabel, title: v.title, detail: v.detail || undefined, words: v.words, state: retry ? "failed" : "waiting", machine: v.machine, at: c.createdAt, actions });
+    }
   } catch {
     /* none */
   }
@@ -365,5 +386,6 @@ export function boardFor(b: Board, role: string): Board {
   const items = b.items.filter((i) => i.kind !== "agent" && !i.id.startsWith("fleet:signin-net:"));
   const counts: Record<BoardState, number> = { waiting: 0, pending: 0, running: 0, done: 0, failed: 0 };
   for (const i of items) counts[i.state]++;
-  return { ...b, items, counts };
+  // what was asked in full, and sending it again, are the owner's (rule 249)
+  return { ...b, items: items.map((i) => (i.words ? { ...i, words: undefined, actions: i.actions?.filter((a) => a.body.action !== "again") } : i)), counts };
 }

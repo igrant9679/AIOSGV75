@@ -77,11 +77,13 @@ export default function CitySection() {
 
   // "Dismiss all" for a column: only what the list shows now (search and machine filter apply), after a second click
   const [askAll, setAskAll] = useState<BoardState | null>(null);
+  // a change that still waits for a yes is decided one at a time (rule 249): its Dismiss is a No, not a "seen it"
+  const inBulk = (a: BoardAction) => a.label === "Dismiss" && (a.path === "/api/work" || a.path === "/api/board");
   const dismissAll = async (list: BoardItem[]) => {
     const work: string[] = [];
     const board: string[] = [];
     for (const i of list) {
-      const a = i.actions?.find((x) => x.label === "Dismiss");
+      const a = i.actions?.find(inBulk);
       if (!a) continue;
       if (a.path === "/api/work" && typeof a.body.id === "string") work.push(a.body.id);
       else if (a.path === "/api/board" && Array.isArray(a.body.ids)) board.push(...(a.body.ids as string[]));
@@ -151,7 +153,7 @@ export default function CitySection() {
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
             {STATES.map((s) => {
               const list = items.filter((i) => i.state === s.key).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
-              const canGo = list.filter((i) => i.actions?.some((a) => a.label === "Dismiss"));
+              const canGo = list.filter((i) => i.actions?.some(inBulk));
               return (
                 <div key={s.key} className="panel flex max-h-[72vh] flex-col gap-2 overflow-y-auto p-3">
                   <p className="flex items-center gap-2 text-[13px] font-semibold text-ink">
@@ -205,6 +207,12 @@ function Card({ item, act, busy }: { item: BoardItem; act: (i: BoardItem, a: Boa
       <p className="text-[13px] font-semibold leading-5 text-ink">{item.title}</p>
       {item.asked && <p className="line-clamp-2 text-[12px] leading-4 text-ink"><span className="text-ink-faint">You asked: </span>{item.asked}</p>}
       {item.answer ? <p className="line-clamp-4 text-[12px] leading-4 text-ink-dim"><span className="text-ink-faint">Answer: </span>{item.answer}</p> : item.detail && <p className="line-clamp-3 text-[12px] leading-4 text-ink-dim">{item.detail}</p>}
+      {item.words && (
+        <details className="text-[12px] leading-4 text-ink-dim">
+          <summary className="cursor-pointer text-ink underline">{item.words.label === "The message" ? "Read the message" : item.words.label === "What you asked" ? "Read what you asked" : "See exactly what it sends"}</summary>
+          <p className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-line p-2 text-ink">{item.words.text}</p>
+        </details>
+      )}
       {(item.machine || item.engine || item.machines) && <p className="text-[11px] text-ink-faint">{[item.machine ?? (item.kindLabel === "Update" ? undefined : item.machines?.join(", ")), item.engine].filter(Boolean).join(" · ")}</p>}
       <div className="flex flex-wrap items-center gap-1.5">
         {(item.actions ?? []).map((a) => (

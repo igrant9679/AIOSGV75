@@ -426,7 +426,8 @@ export default function HubSection() {
     }
   };
   const answerCard = async (id: string, reply: "yes" | "no") => {
-    const r = await post("/api/talos", { op: "confirm", id, reply });
+    // a press on the card itself, which shows what it does: it counts after ten minutes too (rule 249)
+    const r = await post("/api/talos", { op: "confirm", id, reply, ...(reply === "yes" ? { late: true } : {}) });
     setTurns((x) => x.map((t) => (t.card?.id === id ? { ...t, card: { ...t.card, state: r.error ? `failed: ${r.error}` : r.status === "done" ? "done" : r.status === "failed" ? `failed: ${r.error ?? ""}` : (r.status ?? "cancelled") } } : t)));
   };
   void patchLast;

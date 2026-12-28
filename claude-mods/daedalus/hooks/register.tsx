@@ -16,17 +16,21 @@ const EMPTY: FleetBoard = { at: 0, counts: { waiting: 0, pending: 0, running: 0,
 const board = atom({ plugin: 'daedalus', key: 'board' } as const, EMPTY, { shape: 'board-3' })
 
 type RawAction = { label?: string; style?: string; method?: string; path?: string; body?: unknown }
-type RawItem = { id?: string; kind?: string; kindLabel?: string; title?: string; detail?: string; state?: string; machine?: string; engine?: string; actions?: RawAction[]; asked?: string; answer?: string; href?: string; hrefLabel?: string; at?: number }
+type RawItem = { id?: string; kind?: string; kindLabel?: string; title?: string; detail?: string; state?: string; machine?: string; engine?: string; actions?: RawAction[]; asked?: string; answer?: string; href?: string; hrefLabel?: string; at?: number; words?: { text?: string; quiet?: boolean } }
 
 const clip = (s: unknown, n: number) => {
   const t = String(s ?? '').replace(/\s+/g, ' ').trim()
   return t.length > n ? `${t.slice(0, n - 1)}…` : t
 }
-const item = (r: RawItem): FleetItem => ({
+// rule 249: a card whose ten minutes are over is pressed on Daedalus's own page, which shows its whole message
+const late = (r: RawItem) => (r.actions ?? []).some(a => (a.body as { late?: unknown } | undefined)?.late === true)
+const item = (raw: RawItem): FleetItem => fleetItem(late(raw) ? { ...raw, href: '/inbox', hrefLabel: 'Read and answer', actions: [] } : raw)
+const fleetItem = (r: RawItem): FleetItem => ({
   id: String(r.id ?? ''),
   kind: clip(r.kindLabel ?? r.kind, 24),
   title: clip(r.title, 110),
-  detail: r.detail ? clip(r.detail, 140) : undefined,
+  // a card that sends a message: how it starts, so the person sees what a yes is for (rule 249)
+  detail: r.kind === 'card' && r.words?.text && !r.words.quiet ? clip(`“${clip(r.words.text, 220)}” ${r.detail ?? ''}`, 340) : r.detail ? clip(r.detail, 140) : undefined,
   machine: r.machine,
   engine: r.engine,
   asked: r.asked ? clip(r.asked, 220) : undefined,

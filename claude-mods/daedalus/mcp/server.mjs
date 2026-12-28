@@ -36,7 +36,7 @@ async function run(name, args) {
     const text = clip(args?.text, 2000);
     if (!text) throw new Error("Say what to ask Daedalus.");
     const j = await call("/api/talos", { op: "command", text });
-    return j.card ? `${j.say ?? ""}\n\nProposed change (nothing has run). The owner approves or cancels it with the Yes / No buttons in the Daedalus panel or on Daedalus's Board, within 10 minutes:\n${j.card.text ?? ""}` : String(j.say ?? "");
+    return j.card ? `${j.say ?? ""}\n\nProposed change (nothing has run). The owner approves or cancels it with the Yes / No buttons in the Daedalus panel within 10 minutes, or later in Daedalus's Inbox:\n${j.card.text ?? ""}` : String(j.say ?? "");
   }
   if (name === "status") {
     const b = await call("/api/board");

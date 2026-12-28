@@ -11,7 +11,7 @@ import { ago } from "./hub/common";
 import { NotifySent } from "./hub/NotifySent";
 import { qrPath } from "@/lib/qr";
 import MicButton from "./MicButton";
-import { Btn, Card, post } from "./InboxParts";
+import { Btn, Card, FullWords, post } from "./InboxParts";
 import { DraftCard } from "./hub/DraftCard";
 import { parseRef } from "@/lib/draftRules";
 import { appendSpoken } from "@/lib/voiceRules";
@@ -83,6 +83,7 @@ function Waiting({ item, canAct, onDone }: { item: BoardItem; canAct: boolean; o
       </div>
       <p className="mt-2 break-words text-[15px] font-medium leading-snug text-ink">{item.title}</p>
       {item.detail && <p className="mt-1 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-ink-dim">{item.detail}</p>}
+      {item.words && <FullWords words={item.words} />}
       {item.windowOnly && (
         <p className="mt-2 rounded-lg border border-line px-3 py-2 text-[12px] leading-relaxed text-ink-dim">
           It stopped in the middle of its turn, so this one is answered in the session&apos;s own window{item.machine ? ` on ${item.machine}` : ""}. A message sent from here would only arrive afterwards.
@@ -682,16 +683,17 @@ export default function InboxSection() {
                 {i.at ? <span>{ago(i.at)}</span> : null}
               </div>
               <p className="mt-1 break-words text-[14px] text-ink">{i.title}</p>
-              {i.detail && <p className="mt-1 line-clamp-3 break-words text-[12px] text-ink-dim">{i.detail}</p>}
+              {i.detail && <p className="mt-1 line-clamp-4 break-words text-[12px] text-ink-dim">{i.detail}</p>}
+              {i.words && <FullWords words={i.words} small />}
               <div className="mt-2 flex flex-wrap gap-2">
                 {(i.actions ?? []).map((a) => (
-                  <Btn key={a.label} small kind={a.style} disabled={!canAct} onClick={() => void post(a.path, a.body, a.method).then((r) => done(r.error ? { text: `${a.label}: ${r.error}`, bad: true } : { text: `${a.label}: done.` }, i.id))}>
+                  <Btn key={a.label} small kind={a.style} disabled={!canAct} onClick={() => void post(a.path, a.body, a.method).then((r) => done(r.error ? { text: `${a.label}: ${r.error}`, bad: true } : { text: a.said ?? `${a.label}: done.` }, i.id))}>
                     {a.label}
                   </Btn>
                 ))}
                 {i.href && (
                   <Link href={i.href} className="flex min-h-[36px] items-center rounded-xl border border-line px-3 text-[12px] text-ink-dim">
-                    Open
+                    {i.hrefLabel ?? "Open"}
                   </Link>
                 )}
               </div>

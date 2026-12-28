@@ -9,6 +9,7 @@ import { brokenForGood } from "./jobListRules";
 import { cleanEnv } from "./runners";
 import { liveClaudeProcesses, sessionsSnapshot, type SessionSummary, type SessionTool } from "./sessions";
 import { folderToContinueIn } from "./projectNames";
+import { againBody } from "./cardRules";
 import { mergeRemoteSessions, readShareSettings, type RemoteReplies } from "./sessionShare";
 import { readConfig } from "./cluster";
 import { vaultAvailable, vaultInfo } from "./vault";
@@ -155,6 +156,8 @@ export interface SessionJob {
   movedTo?: string;
   movedToLabel?: string;
   movedFrom?: string;
+  /** rule 249: it didn't finish and was sent again as this job, which stands for it now */
+  againAs?: string;
   /** files it wrote (Claude: from its tool calls), for that copy */
   written?: string[];
   /** where its outputs were copied (or why not) */
@@ -384,6 +387,30 @@ export async function abandonRemoteJob(id: string, why: string): Promise<void> {
     const j = jobs.find((x) => x.id === id);
     if (j && j.host !== me() && !j.requestedBy && isActive(j)) Object.assign(j, { status: "error", error: why, finishedAt: Date.now() });
   });
+}
+
+/**
+ * Rule 249: a request that didn't finish, sent again exactly as it was asked (the Board's and the Inbox's "Try again").
+ * Claimed on the old one first, so two taps send it once; given back when it can't be sent.
+ */
+export async function sendAgain(id: string): Promise<SessionJob> {
+  const next = newId();
+  const old = await mutate((jobs) => {
+    const j = jobs.find((x) => x.id === id);
+    const was = j ? { ...j } : undefined;
+    if (j && againBody(j)) j.againAs = next;
+    return was;
+  });
+  if (!old) throw Object.assign(new Error("That request isn't in the list any more."), { status: 404 });
+  if (old.againAs) throw Object.assign(new Error("It was already sent again."), { status: 409 });
+  const body = againBody(old);
+  if (!body) throw Object.assign(new Error("This one can't be sent again from here: open it where it was asked."), { status: 409 });
+  try {
+    return await startJob({ ...(body as unknown as StartInput), id: next, origin: old.origin ?? "you", ...(old.by ? { by: old.by } : {}) });
+  } catch (e) {
+    await patchJob(id, { againAs: undefined }).catch(() => {});
+    throw e;
+  }
 }
 
 export async function dismissJob(id: string): Promise<void> {

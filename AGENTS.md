@@ -4255,6 +4255,31 @@ pm: it works in Claude Code's
     Tests: scripts/test-folder-rules.mjs. The whole path was run with a stand-in Claude in a made-up home folder, the old
     code beside the new. Not verified here: the owner's own session on the main machine.
 
+249. **What the owner asks for isn't lost when it runs out or fails.** (2026-12-28: one LevelUp request was lost twice in a
+    morning. The reply that failed offered only Dismiss. The card made for it ran out after ten minutes and was gone;
+    cards that were answered in those days had taken up to 7.8 of them. Its text stopped at "From a...", so what a yes would
+    send could not be read. And the failed request still stood under Didn't finish after the same words ran.)
+    lib/cardRules.ts (pure, client-safe) holds all of it.
+    - A yes RELAYED from somewhere else (Telegram, JARVIS, the Claude app's panel) counts for `YES_MS` = 10 minutes: what
+      it answers must be fresh. After that the card is `late` (`cardStands`) and only a press on the card itself, on a
+      page that shows what it does, runs it: **Do it now** (`late: true`, refused with 403 for a program on the machine;
+      the connector can't confirm at all). A message, a new session or a local task waits a day; any other change an hour,
+      because the world moves on (`pressUntil`).
+    - A card is worded from what will REALLY be sent (`cardView`), never from the summary an AI wrote for it: the session
+      by its name (`TalosCard.about`, looked up when the card is made), its machine, whether it may change files, and the
+      message itself. Other changes keep the summary and show "Exactly what it sends", folded.
+    - The same request again closes the older card (`sameCard`), and a card or a failed request whose words went out later
+      leaves the list (`askedSince`, `askedAgain`). `sameAsk` compares the first 400 characters: two of the fleet's own
+      prompts may share their first lines. A bare "yes" is the same only in the same session.
+    - A failed reply, new session or local task has **Try again** (POST /api/hub/sessions {action:"again", id}): exactly
+      what was asked, to the same session, with the same permissions (`againBody` lists what is left out: runs, teams,
+      Work tasks, attachments, anything another machine asked for). `againAs` is claimed first, so a double tap sends once,
+      and given back when it couldn't start. **Change it first** opens the session with the words in its box (only when
+      they fit whole: `PREFILL_MAX`). "Nothing was changed" is said only when that is known (`nothingDone`).
+    - Owner only: `again` (OWNER_ACTIONS), and the words themselves (`boardFor`). "Dismiss all" leaves late cards alone.
+    Tests: scripts/test-cards.mjs. The whole path was run with made-up sessions and a stand-in Claude. Not verified here:
+    a card confirmed late on another machine.
+
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"
   Scheduled Task (`conhost --headless` → `watchdog.ps1` → `server.cmd` →

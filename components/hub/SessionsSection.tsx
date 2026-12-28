@@ -9,6 +9,7 @@ import type { EventsView, NeedsItem, SessionEvent } from "@/lib/sessionEvents";
 import { ASK_LABEL, type NextStep } from "@/lib/needsYouRules";
 import { BANDS, WINDOWS, bandOf, inWindow, type BandId } from "@/lib/sessionBands";
 import { launchSurface } from "@/lib/launchSurface";
+import { PREFILL_MAX } from "@/lib/cardRules";
 import { useHub, SourcePill, ViaTag, StatusDot, HubError, IndexingNote, ago, fmtTokens, timesTitle } from "./common";
 import { SessionDetail, useSessionJobs } from "./SessionPanel";
 import { FleetSearch, useSessionFilter } from "./ProjectTools";
@@ -79,7 +80,7 @@ export default function SessionsSection() {
       setOpenKey(k);
       setWin("all");
       const pr = new URLSearchParams(window.location.search).get("prompt");
-      if (pr) setPrefill({ key: k, text: pr.slice(0, 2000) });
+      if (pr) setPrefill({ key: k, text: pr.slice(0, PREFILL_MAX) });
     }
   }, []);
   const pickWindow = (id: string) => {
