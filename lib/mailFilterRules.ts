@@ -12,8 +12,8 @@ export interface MailRule {
   id: string;
   on: boolean;
   name?: string;
-  /** one mailbox (its id); left out = every mailbox */
-  account?: string;
+  /** only these mailboxes (their ids); left out = every mailbox */
+  accounts?: string[];
   /** sender: an address, @domain, or a word of the name or address */
   from?: string[];
   /** anyone it was sent to (To, Cc, and the address it was delivered to) */
@@ -111,7 +111,7 @@ export function hasAddress(line: string, term: string): boolean {
 
 export function ruleMatches(r: MailRule, m: RuleMail): boolean {
   if (!r.on || !hasCondition(r)) return false;
-  if (r.account && r.account !== m.account) return false;
+  if (r.accounts?.length && !r.accounts.includes(m.account)) return false;
   if (r.from?.length && !r.from.some((x) => hasAddress(m.from, x))) return false;
   if (r.to?.length && !r.to.some((x) => hasAddress(m.to, x))) return false;
   if (r.subject?.length && !r.subject.some((x) => hasTerm(m.subject, x))) return false;
@@ -193,16 +193,16 @@ export function cleanRule(v: unknown): { rule?: MailRule; error?: string } {
   if (!hasCondition(terms)) return { error: "Give it something to look for: a sender, a recipient, words in the subject or words in the email (two letters at least)." };
   const typed = typeof o.folder === "string" ? o.folder.trim() : "";
   const folder = action === "file" ? cleanFolder(typed) : "";
-  if (action === "file" && !typed) return { error: "Name the folder it should go to." };
+  if (action === "file" && (!typed || /^inbox\/*$/i.test(typed))) return { error: typed ? "Name the folder in the Inbox, or choose Keep it in the inbox." : "Name the folder it should go to." };
   if (action === "file" && !folder) return { error: "That folder name can't be used: letters, numbers, spaces and - _ & ' ( ) . , + only, with / for a folder inside another." };
   const name = typeof o.name === "string" ? o.name.replace(/\s+/g, " ").trim().slice(0, 80) : "";
-  const account = typeof o.account === "string" && /^[\w-]{1,40}$/.test(o.account) ? o.account : "";
+  const accounts = [...new Set((Array.isArray(o.accounts) ? o.accounts : [o.account]).filter((x): x is string => typeof x === "string" && /^[\w-]{1,40}$/.test(x)))].slice(0, 50);
   return {
     rule: {
       id: typeof o.id === "string" && ID.test(o.id) ? o.id : "",
       on: o.on !== false,
       ...(name ? { name } : {}),
-      ...(account ? { account } : {}),
+      ...(accounts.length ? { accounts } : {}),
       ...terms,
       action,
       ...(folder ? { folder } : {}),
@@ -235,7 +235,7 @@ export function cleanRuleList(v: unknown): MailRule[] {
     const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
     const r = typeof o.sender === "string" ? fromSenderRule(o) : cleanRule(o).rule ?? senderOnly(o);
     if (!r) continue;
-    r.id ||= idOf(JSON.stringify([r.account, r.from, r.to, r.subject, r.words, r.not]));
+    r.id ||= idOf(JSON.stringify([r.accounts, r.from, r.to, r.subject, r.words, r.not]));
     if (seen.has(r.id)) continue;
     seen.add(r.id);
     (typeof o.sender === "string" ? old : out).push(r);
@@ -253,7 +253,7 @@ function senderOnly(o: Record<string, unknown>): MailRule | null {
 }
 
 /** Whether a rule looks at nothing but the sender (what Always and Never make). */
-export const isSenderRule = (r: MailRule) => !!r.from?.length && !r.to?.length && !r.subject?.length && !r.words?.length && !r.not?.length && !r.account;
+export const isSenderRule = (r: MailRule) => !!r.from?.length && !r.to?.length && !r.subject?.length && !r.words?.length && !r.not?.length && !r.accounts?.length;
 
 /**
  * Puts the rule a tap made (Always / Never) in the list: in place of the same sender's own rule, else ahead of a
@@ -286,15 +286,15 @@ export function movedRule(rules: MailRule[], id: string, dir: "up" | "down" | "t
 
 const orList = (l: string[]) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} or ${l[l.length - 1]}`);
 
-/** "Sent to info@x.com, subject has invoice or receipt" */
-export function whenText(r: Partial<MailRule>, mailbox?: string): string {
+/** "Sent to info@x.com, subject has invoice or receipt"; `mailboxes` = the names of the ones it is only for */
+export function whenText(r: Partial<MailRule>, mailboxes?: string[]): string {
   const p: string[] = [];
   if (r.from?.length) p.push(`from ${orList(r.from)}`);
   if (r.to?.length) p.push(`sent to ${orList(r.to)}`);
   if (r.subject?.length) p.push(`subject has ${orList(r.subject)}`);
   if (r.words?.length) p.push(`mentions ${orList(r.words)}`);
   if (r.not?.length) p.push(`but not ${orList(r.not)}`);
-  if (mailbox) p.push(`in ${mailbox}`);
+  if (mailboxes?.length) p.push(`in ${orList(mailboxes)}`);
   const s = p.join(", ").replace(", but not", " but not");
   return s.charAt(0).toUpperCase() + s.slice(1);
 }

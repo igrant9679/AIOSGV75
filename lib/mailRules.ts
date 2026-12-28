@@ -469,8 +469,24 @@ export function cleanFolder(s: unknown): string {
   const t = typeof s === "string" ? s.trim() : "";
   if (!t) return "";
   if (t.includes("..") || /^[\\/]/.test(t) || !/^[\p{L}\p{N} &'()_.,+\-/]{1,80}$/u.test(t)) return "";
-  return t.replace(/\/+/g, "/").replace(/\/$/, "");
+  const f = t.replace(/\/+/g, "/").replace(/\/$/, "").replace(/^inbox(?=\/|$)/i, "Inbox");
+  return f === "Inbox" ? "" : f; // the inbox itself is where it is already
 }
+
+/** "Inbox/Clients" is a folder INSIDE the inbox (the owner, 2026-12-27); its part below the inbox, or null. */
+export const insideInbox = (folder: string): string | null => (folder.startsWith("Inbox/") ? folder.slice(6) : null);
+
+/**
+ * Where a folder path is on an IMAP server, best first. Gmail has labels and takes "INBOX/Clients" as one. iCloud keeps
+ * no folders under its inbox (one forced there has hidden mail in Apple's own app), so there it sits beside it.
+ */
+export function imapPlaces(provider: string, folder: string): string[] {
+  const below = insideInbox(folder);
+  if (below === null) return [folder];
+  return provider === "icloud" ? [below] : [`INBOX/${below}`, below];
+}
+/** What a server's folder is called on screen: IMAP spells its inbox INBOX. */
+export const shownFolder = (name: string) => name.replace(/^INBOX\//i, "Inbox/");
 
 /**
  * Rule 151: Put back. The UIDs a MOVE / COPY gave the messages in the folder they went to, from the server's

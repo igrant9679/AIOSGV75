@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { actorOf } from "@/lib/people";
 import { homeError } from "@/lib/agentHome";
-import { addAppPasswordAccount, answerInvite, mailFolders, moveRule, putRule, removeRule, runRule, saveRule, sendToLevelup, setRuleOn, tryRule, cleanoutApply, cleanoutPutBack, cleanoutScan, decidePending, setImportant, putBack, trustAccount, finishMicrosoft, mailHome, mailView, removeAccount, runMail, saveSettings, setAccountEnabled, setFollowUp, startMicrosoft } from "@/lib/mailAgent";
+import { addAppPasswordAccount, answerInvite, mailFolders, moveRule, putRule, removeRule, runRule, saveRule, sendToLevelup, setRuleOn, tryRule, cleanoutApply, cleanoutPutBack, cleanoutScan, decidePending, setImportant, putBack, trustAccount, finishMicrosoft, mailHome, mailView, removeAccount, runMail, saveSettings, renameAccount, setAccountEnabled, setFollowUp, startMicrosoft } from "@/lib/mailAgent";
 
 export const dynamic = "force-dynamic";
 
@@ -13,17 +13,20 @@ const said = (e: unknown, home: { label: string } | null) => homeError(e, home ?
  * GET → { home, settings, accounts (no secrets), pending, followups, activity, reports, signIn }
  * POST { action: "add-app-password", provider: "gmail"|"icloud", address, secret, label? }   (at a machine only: never
  *        through the web front; another machine passes it to the home over the LAN only)
- * POST { action: "ms-start", label } → { userCode, url } · { action: "ms-poll" } → { done, account? }
+ *        Any number of mailboxes, also several of one kind; an address that is connected already keeps its name, rules and
+ *        settings and only gets the new sign-in
+ * POST { action: "ms-start", label, id? } → { userCode, url } · { action: "ms-poll" } → { done, account?, said? }   id = sign in
+ *        to that mailbox again
  * POST { action: "settings", clientId?, policy?: { file, trashJunk, unsubscribe: "auto"|"ask"|"off", minSure }, folders?,
  *        protectedSenders?, reportHour?, everyMinutes?, enabled?, vips?, alerts?, money?: { levelup } }
  * POST { action: "decide", id, yes, remember?: "always"|"never" }   a waiting email: yes does it; remember "always" also
  *        saves a rule so that sender's mail is handled that way from now on without asking, "never" leaves it and never
  *        asks about that sender again
- * POST { action: "rule-save", rule: { id?, name?, on?, account?, from?, to?, subject?, words?, not?, action: "file"|"trash"|"leave",
+ * POST { action: "rule-save", rule: { id?, name?, on?, accounts?: [mailbox ids], from?, to?, subject?, words?, not?, action: "file"|"trash"|"leave",
  *        folder?, read?, tell?, security? } }   the owner's rules for mail (rule 243): a new one goes to the top of the list, one
  *        with an id is changed where it stands. from / to: addresses, @domains or words of a name; subject / words (anywhere in
  *        the email) / not (none of these): words or phrases, "in quotes" for the exact word; each a list, or text with
- *        commas. Every condition that is given must fit, any word inside one will do; the first rule that fits counts
+ *        commas; folder "Inbox/Clients" is a folder inside the inbox. Every condition that is given must fit, any word inside one will do; the first rule that fits counts
  * POST { action: "rule-try", rule, days? }   which mail in the inbox a rule would take; changes nothing
  * POST { action: "rule-run", id, days? }   use a saved rule on the mail already in the inbox (runs on; GET shows `ruleRun`)
  * POST { action: "rule-on", id, on } · { action: "rule-move", id, dir: "up"|"down"|"top" } · { action: "rule-remove", id }
@@ -43,6 +46,7 @@ const said = (e: unknown, home: { label: string } | null) => homeError(e, home ?
  *        unsubscribe } unsubscribe from and file every inbox message of the ticked senders into Promotions (never deleted)
  *      · { action: "cleanout-put-back", id } one sender's cleared mail back to the inbox
  * POST { action: "run", backlogDays? } · { action: "remove-account", id } · { action: "account-on", id, on }
+ * POST { action: "account-label", id, label }   what the owner calls a mailbox
  * Everything is the owner's alone.
  */
 export async function GET(req: Request) {
@@ -81,9 +85,9 @@ export async function POST(req: Request) {
     }
     switch (b.action) {
       case "add-app-password":
-        return Response.json({ account: await addAppPasswordAccount({ provider: b.provider === "icloud" ? "icloud" : "gmail", address: String(b.address ?? ""), secret: String(b.secret ?? ""), label: typeof b.label === "string" ? b.label : undefined }) });
+        return Response.json(await addAppPasswordAccount({ provider: b.provider === "icloud" ? "icloud" : "gmail", address: String(b.address ?? ""), secret: String(b.secret ?? ""), label: typeof b.label === "string" ? b.label : undefined }));
       case "ms-start":
-        return Response.json(await startMicrosoft(String(b.label ?? "")));
+        return Response.json(await startMicrosoft(String(b.label ?? ""), typeof b.id === "string" ? b.id : undefined));
       case "ms-poll":
         return Response.json(await finishMicrosoft());
       case "settings": {
@@ -146,6 +150,8 @@ export async function POST(req: Request) {
       case "remove-account":
         await removeAccount(String(b.id ?? ""));
         return Response.json({ ok: true });
+      case "account-label":
+        return Response.json({ said: await renameAccount(String(b.id ?? ""), b.label) });
       case "account-on":
         await setAccountEnabled(String(b.id ?? ""), b.on === true);
         return Response.json({ ok: true });

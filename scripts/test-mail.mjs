@@ -74,6 +74,11 @@ t("a promotion with an unsubscribe header: unsubscribe asked, filed by itself", 
 });
 t("folder names are checked: no paths out, no odd characters", () => {
   assert.equal(R.cleanFolder("Daedalus/Bills & Due/"), "Daedalus/Bills & Due");
+  assert.deepEqual(["inbox/Clients", "INBOX/Clients/A", "Inbox", "Inboxes/A"].map(R.cleanFolder), ["Inbox/Clients", "Inbox/Clients/A", "", "Inboxes/A"]);
+  // inside the inbox: a label at Gmail (beside it if Gmail says no), always beside it at Apple
+  assert.deepEqual(R.imapPlaces("gmail", "Inbox/Clients"), ["INBOX/Clients", "Clients"]);
+  assert.deepEqual(R.imapPlaces("icloud", "Inbox/Clients"), ["Clients"]);
+  assert.deepEqual(R.imapPlaces("gmail", "Clients"), ["Clients"]);
   for (const bad of ["../x", "/root", "a\b", "x<y>", "a".repeat(81)]) assert.equal(R.cleanFolder(bad), "", bad);
 });
 

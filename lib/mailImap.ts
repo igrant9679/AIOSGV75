@@ -135,7 +135,7 @@ export class Imap {
     if (line.startsWith(`${w.tag} `)) {
       this.waiting = null;
       if (/^\S+ OK/i.test(line)) w.resolve({ lines: [...w.lines, line], literals: w.literals });
-      else w.reject(new Error(line.replace(/^\S+ (NO|BAD) /i, "").slice(0, 300)));
+      else w.reject(Object.assign(new Error(line.replace(/^\S+ (NO|BAD) /i, "").slice(0, 300)), { refused: true })); // the server said no, as opposed to not answering
     } else w.lines.push(line);
   }
 

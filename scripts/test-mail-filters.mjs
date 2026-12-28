@@ -51,8 +51,9 @@ t("every condition has to fit, any word inside one will do, and a \"not\" rules 
   assert.equal(fits({ subject: "invoice", not: "attached" }), false);
   assert.equal(fits({ subject: "invoice", not: "@client.com" }), false, "a not can name a sender");
   assert.equal(fits({ subject: "invoice", not: "overdue" }), true);
-  assert.equal(fits({ subject: "invoice", account: "m-2" }), false);
-  assert.equal(fits({ subject: "invoice", account: "m-1" }), true);
+  assert.equal(fits({ subject: "invoice", accounts: ["m-2", "m-3"] }), false);
+  assert.equal(fits({ subject: "invoice", accounts: ["m-2", "m-1"] }), true);
+  assert.equal(fits({ subject: "invoice", account: "m-2" }), false, "one mailbox, said the short way");
   assert.equal(R.ruleMatches({ ...rule({ subject: "invoice" }), on: false }, mail()), false);
 });
 t("typed text: commas part choices, quotes keep a phrase whole, too short or repeated ones are dropped", () => {
@@ -137,9 +138,15 @@ t("order: up, down, to the top, and never off the ends", () => {
 t("in words", () => {
   const r = rule({ from: "@client.com", to: "info@studio.com", subject: "invoice, receipt", not: "draft", action: "file", folder: "Bills", read: true, tell: true });
   assert.equal(R.whenText(r), "From @client.com, sent to info@studio.com, subject has invoice or receipt but not draft");
-  assert.equal(R.whenText(rule({ words: "a1, b2, c3" }), "Gmail"), "Mentions a1, b2 or c3, in Gmail");
+  assert.equal(R.whenText(rule({ words: "a1, b2, c3" }), ["Gmail"]), "Mentions a1, b2 or c3, in Gmail");
   assert.equal(R.doText(r), "Move to Bills, mark as read, tell me");
   assert.equal(R.ruleLabel({ ...r, name: "Bills" }), "Bills");
+});
+t("a folder inside the inbox, spelled one way; the inbox itself is not a folder to move to", () => {
+  assert.equal(rule({ words: "bill", action: "file", folder: "INBOX/Clients/Acme" }).folder, "Inbox/Clients/Acme");
+  assert.match(R.cleanRule({ words: "bill", action: "file", folder: "inbox" }).error, /Keep it in the inbox/);
+  assert.equal(R.doText(rule({ words: "bill", action: "file", folder: "inbox/Clients" })), "Move to Inbox/Clients");
+  assert.equal(R.whenText(rule({ words: "bill", accounts: ["m-1", "m-2"] }), ["Studio", "Office"]), "Mentions bill, in Studio or Office");
 });
 t("a rule made from an email offers the words that come back, not that email's own number or date", () => {
   for (const [s, want] of [

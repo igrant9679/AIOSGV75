@@ -34,7 +34,7 @@ type View = {
   ruleRun?: RuleRun;
   activity?: Activity[];
   reports?: { at: number; text: string }[];
-  signIn?: { label: string; userCode: string; url: string; expiresAt: number } | null;
+  signIn?: { label: string; again?: boolean; userCode: string; url: string; expiresAt: number } | null;
   running?: boolean;
 };
 
@@ -60,6 +60,7 @@ export default function MailSection() {
   const [cleanAcc, setCleanAcc] = useState("");
   const [cleanDays, setCleanDays] = useState(180);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
+  const [only, setOnly] = useState("");
   const [seed, setSeed] = useState<RuleSeed | null>(null);
   const clearSeed = useCallback(() => setSeed(null), []);
   const makeRule = (from: string, subject: string, folder?: string) => {
@@ -84,7 +85,7 @@ export default function MailSection() {
       post({ action: "ms-poll" })
         .then((j) => {
           if (j.done) {
-            setMsg(`Signed in: ${j.account?.address}.`);
+            setMsg(String(j.said ?? `Signed in: ${j.account?.address}.`));
             load();
           } else if (j.error) {
             setMsg(j.error);
@@ -112,6 +113,11 @@ export default function MailSection() {
   };
 
   const s = v?.settings;
+  const did = (v?.activity ?? []).filter((a) => !only || a.account === only);
+  const kinds = Object.entries(s?.folders ?? {}).filter(([, f]) => f);
+  const inside = kinds.length > 0 && kinds.every(([, f]) => f.startsWith("Inbox/"));
+  /** the sorting folders inside or beside the inbox, their names kept */
+  const placeFolders = (into: boolean) => void run("place", { action: "settings", folders: Object.fromEntries(kinds.map(([k, f]) => [k, `${into ? "Inbox/" : ""}${f.replace(/^Inbox\//, "")}`])) }, () => "Saved. Mail that was filed before stays where it is.");
   const name = (id: string) => v?.accounts?.find((a) => a.id === id)?.label ?? "removed mailbox";
   const lu = !!v?.levelup?.connected;
   const atFront = typeof document !== "undefined" && document.documentElement.dataset.where === "front";
@@ -150,6 +156,9 @@ export default function MailSection() {
             and enter this code, then sign in with that mailbox&apos;s account. This page notices when you&apos;re done.
           </p>
           <p className="font-mono text-2xl tracking-widest text-ink">{v.signIn.userCode}</p>
+          <p className="max-w-3xl text-[12px] text-ink-faint">
+            If Microsoft offers an account you are signed in to already and it isn&apos;t this mailbox, choose <b>Use another account</b>. If it says a personal account can&apos;t be used here (Hotmail, Outlook.com), your app was made for work accounts only: at entra.microsoft.com open the app, and under Authentication set the supported accounts to <i>any organizational directory and personal Microsoft accounts</i>.
+          </p>
         </div>
       )}
 
@@ -329,11 +338,21 @@ export default function MailSection() {
 
       {tab === "activity" && (
         <div className="panel flex flex-col p-0">
-          <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">What it did (newest first)</p>
-          {!v?.activity?.length ? (
+          <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
+            <p className="min-w-0 flex-1 text-sm font-semibold text-ink">What it did (newest first)</p>
+            {(v?.accounts?.length ?? 0) > 1 && (
+              <select className="rounded-md border border-line bg-transparent px-2 py-1.5 text-[13px] text-ink" value={only} onChange={(e) => setOnly(e.target.value)} aria-label="Which mailbox">
+                <option value="">Every mailbox</option>
+                {v!.accounts!.map((a) => (
+                  <option key={a.id} value={a.id}>{a.label}</option>
+                ))}
+              </select>
+            )}
+          </div>
+          {!did.length ? (
             <p className="px-4 py-3 text-[13px] text-ink-faint">Nothing yet.</p>
           ) : (
-            v.activity.slice(0, 200).map((a) => (
+            did.slice(0, 200).map((a) => (
               <div key={a.id} className="flex flex-col border-b border-line px-4 py-2 last:border-b-0">
                 <p className="truncate text-[13px] text-ink">
                   <b style={{ color: a.kind === "failed" ? "var(--ac-rose)" : a.kind === "trashed" ? "var(--ac-amber)" : undefined }}>{KIND_LABEL[a.kind] ?? a.kind}</b>
@@ -373,33 +392,55 @@ export default function MailSection() {
       {tab === "settings" && s && (
         <>
           <div className="panel flex flex-col p-0">
-            <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">Mailboxes</p>
+            <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">{v?.accounts?.length ? `Mailboxes · ${v.accounts.length}` : "Mailboxes"}</p>
             {(v?.accounts ?? []).map((a) => (
               <div key={a.id} className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-64">
                   <p className="text-[13px] text-ink">
                     <b>{a.label}</b> · {a.address} · {PROVIDER[a.provider]}
                   </p>
                   <p className="font-mono text-[11px]" style={{ color: a.lastError ? "var(--ac-rose)" : "var(--color-ink-faint)" }}>
                     {a.lastError ? a.lastError : a.lastRun ? `read ${when(a.lastRun)}` : "not read yet"}
                     {!a.enabled ? " · paused" : ""}
+                    {a.trial ? " · on trial: it asks before it moves anything" : ""}
                     {a.provider === "microsoft" && a.signedIn && a.calendar === false ? " · sign in again to answer invites in Outlook's calendar (until then, by email)" : ""}
                   </p>
                 </div>
+                {a.trial && (
+                  <SmallButton disabled={busy === `trust-${a.id}`} onClick={() => void run(`trust-${a.id}`, { action: "trust", id: a.id }, (j) => String(j.said ?? "Done."))}>
+                    Let it act on its own
+                  </SmallButton>
+                )}
+                <SmallButton
+                  onClick={() => {
+                    const to = prompt(`What to call ${a.address}`, a.label)?.trim();
+                    if (to && to !== a.label) void run(`nm${a.id}`, { action: "account-label", id: a.id, label: to }, (j) => String(j.said ?? "Renamed."));
+                  }}
+                >
+                  Rename
+                </SmallButton>
+                {a.provider === "microsoft" ? (
+                  <SmallButton disabled={busy === "ms"} onClick={() => void run("ms", { action: "ms-start", id: a.id, label: a.label }, () => "Open the address above and enter the code.")}>Sign in again</SmallButton>
+                ) : (
+                  <SmallButton onClick={() => (setAdding(a.provider), setForm({ address: a.address, secret: "", label: "" }))}>New app password</SmallButton>
+                )}
                 <SmallButton onClick={() => void run(`on${a.id}`, { action: "account-on", id: a.id, on: !a.enabled }, () => (a.enabled ? "Paused." : "Resumed."))}>{a.enabled ? "Pause" : "Resume"}</SmallButton>
                 <SmallButton onClick={() => confirm(`Disconnect ${a.address}? Daedalus forgets its sign-in; nothing in the mailbox changes.`) && void run(`rm${a.id}`, { action: "remove-account", id: a.id }, () => "Disconnected.")}>Disconnect</SmallButton>
               </div>
             ))}
             <div className="flex flex-wrap gap-2 px-4 py-3">
-              <SmallButton onClick={() => setAdding("gmail")}>+ Gmail</SmallButton>
-              <SmallButton onClick={() => setAdding("icloud")}>+ Apple (iCloud)</SmallButton>
-              <SmallButton onClick={() => setAdding("microsoft")}>+ Microsoft (Hotmail, Outlook, Office 365)</SmallButton>
+              {(["gmail", "icloud", "microsoft"] as const).map((k) => (
+                <SmallButton key={k} onClick={() => (setAdding(k), setForm({ address: "", secret: "", label: "" }))}>
+                  {k === "gmail" ? "+ Gmail" : k === "icloud" ? "+ Apple (iCloud)" : "+ Microsoft (Hotmail, Outlook, Office 365)"}
+                </SmallButton>
+              ))}
             </div>
+            {!adding && <p className="px-4 pb-3 text-[12px] text-ink-faint">Add as many as you like, also several of one kind: press the button once for each.</p>}
             {adding && adding !== "microsoft" && (
               <div className="flex flex-col gap-2 border-t border-line px-4 py-3">
                 <p className="text-[13px] text-ink-dim">
                   {adding === "gmail" ? (
-                    <>Gmail needs an <b>app password</b>: turn on 2-Step Verification in your Google Account, then Security → App passwords → make one named Daedalus, and paste its 16 letters here.</>
+                    <>Each Gmail address needs an <b>app password</b> of its own: signed in to that address, turn on 2-Step Verification in your Google Account, then Security → App passwords → make one named Daedalus, and paste its 16 letters here.</>
                   ) : (
                     <>Apple needs an <b>app-specific password</b>: account.apple.com → Sign-In and Security → App-Specific Passwords → make one named Daedalus, and paste it here.</>
                   )}{" "}
@@ -418,7 +459,7 @@ export default function MailSection() {
                 )}
                 <div className="flex gap-2">
                   {!atFront && (
-                    <SmallButton disabled={busy === "add"} onClick={() => void run("add", { action: "add-app-password", provider: adding, ...form }, () => "Connected.").then((j) => j && (setAdding(null), setForm({ address: "", secret: "", label: "" })))}>
+                    <SmallButton disabled={busy === "add"} onClick={() => void run("add", { action: "add-app-password", provider: adding, ...form }, (j) => String(j.said ?? "Connected.")).then((j) => j && (setAdding(null), setForm({ address: "", secret: "", label: "" })))}>
                       {busy === "add" ? "Checking…" : "Connect"}
                     </SmallButton>
                   )}
@@ -443,7 +484,7 @@ export default function MailSection() {
                     <p className="text-[13px] text-ink-dim">Give the mailbox a name, then sign in to it on Microsoft&apos;s own page. Do this once for each of your Microsoft mailboxes.</p>
                     <div className="flex gap-2">
                       <input className={input} placeholder="name, e.g. Work O365" value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} />
-                      <SmallButton disabled={busy === "ms"} onClick={() => void run("ms", { action: "ms-start", label: form.label }, () => "Open the address below and enter the code.").then(() => setAdding(null))}>
+                      <SmallButton disabled={busy === "ms"} onClick={() => void run("ms", { action: "ms-start", label: form.label }, () => "Open the address above and enter the code.").then(() => setAdding(null))}>
                         Sign in
                       </SmallButton>
                     </div>
@@ -524,9 +565,14 @@ export default function MailSection() {
 
           <div className="panel flex flex-col gap-2 p-4">
             <p className="text-sm font-semibold text-ink">Folders</p>
-            <p className="text-[12px] text-ink-faint">Where each kind of mail goes (empty: it stays in the inbox). Folders are made in each mailbox the first time they are needed.</p>
+            <p className="text-[12px] text-ink-faint">Where each kind of mail goes when no rule of yours fits (empty: it stays in the inbox). Folders are made in each mailbox the first time they are needed. Start a name with Inbox/ for a folder inside the Inbox.</p>
+            <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink">
+              <span>These folders are</span>
+              <SmallButton disabled={busy === "place" || !kinds.length} onClick={() => !inside && placeFolders(true)}>{inside ? "● " : ""}Inside the Inbox</SmallButton>
+              <SmallButton disabled={busy === "place" || !kinds.length} onClick={() => kinds.some(([, f]) => f.startsWith("Inbox/")) && placeFolders(false)}>{kinds.length > 0 && !kinds.some(([, f]) => f.startsWith("Inbox/")) ? "● " : ""}Beside the Inbox</SmallButton>
+            </div>
             {Object.entries(s.folders).map(([k, f]) => (
-              <label key={k} className="grid grid-cols-[110px_1fr] items-center gap-2 text-[13px] text-ink">
+              <label key={`${k}-${f}`} className="grid grid-cols-[110px_1fr] items-center gap-2 text-[13px] text-ink">
                 <span className="capitalize">{k}</span>
                 <input className={input} defaultValue={f} onBlur={(e) => e.target.value !== f && void run(`fold${k}`, { action: "settings", folders: { [k]: e.target.value } }, () => "Saved.")} />
               </label>

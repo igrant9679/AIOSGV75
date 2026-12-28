@@ -18,19 +18,21 @@ type Tried = {
   filed: { count: number; items: { at: number; from: string; subject: string; folder?: string }[] } | null;
   errors: string[];
 };
-type Form = { id?: string; on: boolean; name: string; account: string; from: string; to: string; subject: string; words: string; not: string; action: MailRule["action"]; folder: string; read: boolean; tell: boolean; security: boolean };
+type Form = { id?: string; on: boolean; name: string; accounts: string[]; /** the folder is inside the inbox */ inside: boolean; from: string; to: string; subject: string; words: string; not: string; action: MailRule["action"]; folder: string; read: boolean; tell: boolean; security: boolean };
 type Post = (body: unknown) => Promise<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-const EMPTY: Form = { on: true, name: "", account: "", from: "", to: "", subject: "", words: "", not: "", action: "file", folder: "", read: false, tell: false, security: false };
+const EMPTY: Form = { on: true, name: "", accounts: [], inside: true, from: "", to: "", subject: "", words: "", not: "", action: "file", folder: "", read: false, tell: false, security: false };
 const input = "w-full rounded-md border border-line bg-transparent px-2 py-1.5 text-[13px] text-ink";
 const pick = "rounded-md border border-line bg-transparent px-2 py-1.5 text-[13px] text-ink";
 const when = (t: number) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const who = (from: string) => (/<([^>]+)>/.exec(from)?.[1] ?? from).trim();
 const text = (l?: string[]) => (l ?? []).join(", ");
-const formOf = (r: MailRule): Form => ({ id: r.id, on: r.on, name: r.name ?? "", account: r.account ?? "", from: text(r.from), to: text(r.to), subject: text(r.subject), words: text(r.words), not: text(r.not), action: r.action, folder: r.folder ?? "", read: !!r.read, tell: !!r.tell, security: !!r.security });
+const formOf = (r: MailRule): Form => ({ id: r.id, on: r.on, name: r.name ?? "", accounts: r.accounts ?? [], inside: /^Inbox\//.test(r.folder ?? ""), from: text(r.from), to: text(r.to), subject: text(r.subject), words: text(r.words), not: text(r.not), action: r.action, folder: (r.folder ?? "").replace(/^Inbox\//, ""), read: !!r.read, tell: !!r.tell, security: !!r.security });
+/** the rule a form stands for: "Inbox/Clients" is a folder inside the inbox */
+const ruleOf = (f: Form) => ({ ...f, folder: f.folder.trim() && f.inside ? `Inbox/${f.folder.trim().replace(/^inbox\//i, "")}` : f.folder });
 const emails = (n: number) => `${n} email${n === 1 ? "" : "s"}`;
 
-export default function MailRulesTab(p: { rules: unknown; accounts: { id: string; label: string }[]; ruleRun?: RuleRun; seed: RuleSeed | null; clearSeed: () => void; post: Post; reload: () => void; say: (s: string | null) => void }) {
+export default function MailRulesTab(p: { rules: unknown; accounts: { id: string; label: string; provider: string }[]; ruleRun?: RuleRun; seed: RuleSeed | null; clearSeed: () => void; post: Post; reload: () => void; say: (s: string | null) => void }) {
   const { post, reload, say, seed, clearSeed } = p;
   const rules = useMemo(() => cleanRuleList(p.rules), [p.rules]);
   const [form, setForm] = useState<Form | null>(null);
@@ -54,7 +56,7 @@ export default function MailRulesTab(p: { rules: unknown; accounts: { id: string
   };
   useEffect(() => {
     if (!seed) return;
-    open({ ...EMPTY, from: seed.from ?? "", subject: subjectCore(seed.subject ?? ""), folder: seed.folder ?? "" }, seed.subject || null);
+    open({ ...EMPTY, from: seed.from ?? "", subject: subjectCore(seed.subject ?? ""), inside: !seed.folder || /^Inbox\//.test(seed.folder), folder: (seed.folder ?? "").replace(/^Inbox\//, "") }, seed.subject || null);
     clearSeed();
   }, [seed, clearSeed]);
   const editing = !!form;
@@ -77,8 +79,8 @@ export default function MailRulesTab(p: { rules: unknown; accounts: { id: string
     }
   };
 
-  const box = (id?: string) => (id ? p.accounts.find((a) => a.id === id)?.label ?? "a removed mailbox" : undefined);
-  const draft = form ? cleanRule(form) : null;
+  const boxes = (ids?: string[]) => ids?.map((id) => p.accounts.find((a) => a.id === id)?.label ?? "a removed mailbox");
+  const draft = form ? cleanRule(ruleOf(form)) : null;
   const f = form ?? EMPTY;
   const set = (x: Partial<Form>) => {
     setForm({ ...f, ...x });
@@ -86,6 +88,9 @@ export default function MailRulesTab(p: { rules: unknown; accounts: { id: string
   };
   const run = p.ruleRun;
   const live = !!run && !run.finished;
+  // which kinds of mailbox the rule being written covers: they differ in what "inside the inbox" can mean
+  const covers = (kind: string) => p.accounts.some((a) => a.provider === kind && (!f.accounts.length || f.accounts.includes(a.id)));
+  const offered = folders.filter((x) => x.startsWith("Inbox/") === f.inside).map((x) => x.replace(/^Inbox\//, ""));
 
   const useNow = (r: MailRule) =>
     act(`use-${r.id}`, async () => {
@@ -147,34 +152,40 @@ export default function MailRulesTab(p: { rules: unknown; accounts: { id: string
           {made && <p className="-mt-1 break-words text-[12px] text-ink-faint sm:pl-[178px]">{`Its subject was "${made}". Keep the words that come back each time, or clear this for everything from this sender.`}</p>}
           {field("words", "Mentions", "words anywhere in the subject or the email")}
           {field("not", "But not", "leave the email alone if it has any of these")}
-          <label className="grid grid-cols-1 gap-1 text-[13px] text-ink sm:grid-cols-[170px_1fr] sm:items-center">
-            <span>Mailbox</span>
-            <select className={`${pick} w-full`} value={f.account} onChange={(e) => set({ account: e.target.value })}>
-              <option value="">Every mailbox</option>
-              {p.accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.label}
-                </option>
-              ))}
-              {f.account && !p.accounts.some((a) => a.id === f.account) && <option value={f.account}>a removed mailbox</option>}
-            </select>
-          </label>
+          {(p.accounts.length > 1 || f.accounts.length > 0) && (
+            <div className="grid grid-cols-1 gap-1 text-[13px] text-ink sm:grid-cols-[170px_1fr] sm:items-start">
+              <span>Mailbox</span>
+              <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={!f.accounts.length} onChange={() => set({ accounts: [] })} />
+                  Every mailbox
+                </label>
+                {[...p.accounts, ...f.accounts.filter((id) => !p.accounts.some((a) => a.id === id)).map((id) => ({ id, label: "a removed mailbox" }))].map((a) => (
+                  <label key={a.id} className="flex items-center gap-2">
+                    <input type="checkbox" checked={f.accounts.includes(a.id)} onChange={(e) => set({ accounts: e.target.checked ? [...f.accounts, a.id] : f.accounts.filter((x) => x !== a.id) })} />
+                    {a.label}
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
           <p className="text-[12px] text-ink-faint">{`A word also finds longer ones that start with it: bill finds Billing. For the exact word only, put it in quotes: "bill".`}</p>
 
           <div className="flex flex-col gap-2 border-t border-line pt-3">
             <div className="grid grid-cols-1 gap-1 text-[13px] text-ink sm:grid-cols-[170px_1fr] sm:items-center">
               <span>Then</span>
               <div className="flex flex-wrap items-center gap-2">
-                <select className={pick} value={f.action} onChange={(e) => set({ action: e.target.value as MailRule["action"] })} aria-label="What to do">
-                  <option value="file">Move it to a folder</option>
+                <select className={pick} value={f.action === "file" ? (f.inside ? "in" : "out") : f.action} onChange={(e) => set(e.target.value === "in" || e.target.value === "out" ? { action: "file", inside: e.target.value === "in" } : { action: e.target.value as MailRule["action"] })} aria-label="What to do">
+                  <option value="in">Move it to a folder in the Inbox</option>
+                  <option value="out">Move it to a folder beside the Inbox</option>
                   <option value="trash">Move it to Trash</option>
                   <option value="leave">Keep it in the inbox</option>
                 </select>
                 {f.action === "file" && (
                   <>
-                    <input className={`${input} max-w-xs`} list="mail-rule-folders" placeholder="folder, e.g. Clients/Acme" value={f.folder} onChange={(e) => set({ folder: e.target.value })} aria-label="Folder" />
+                    <input className={`${input} max-w-xs`} list="mail-rule-folders" placeholder={f.inside ? "folder in the Inbox, e.g. Clients" : "folder, e.g. Clients/Acme"} value={f.folder} onChange={(e) => set({ folder: e.target.value })} aria-label="Folder" />
                     <datalist id="mail-rule-folders">
-                      {folders.map((x) => (
+                      {offered.map((x) => (
                         <option key={x} value={x} />
                       ))}
                     </datalist>
@@ -186,7 +197,11 @@ export default function MailRulesTab(p: { rules: unknown; accounts: { id: string
               {tick("read", "Mark it as read")}
               {tick("tell", "Tell me: on my phone or Telegram, and under Important")}
               {f.action !== "leave" && tick("security", "Move sign-in codes and security alerts too (they stay in the inbox otherwise)")}
-              {f.action === "file" && <p className="text-[12px] text-ink-faint">A folder that doesn&apos;t exist yet is made the first time.</p>}
+              {f.action === "file" && (
+                <p className="text-[12px] text-ink-faint">
+                  {`A folder that doesn't exist yet is made the first time; use / for one inside another.${f.inside && covers("gmail") ? " Gmail has labels instead of folders: there it is the label Inbox/…." : ""}${f.inside && covers("icloud") ? " Apple's mailbox has no folders inside the Inbox: there it sits beside it." : ""}`}
+                </p>
+              )}
             </div>
           </div>
           <label className="grid grid-cols-1 gap-1 text-[13px] text-ink sm:grid-cols-[170px_1fr] sm:items-center">
@@ -194,17 +209,17 @@ export default function MailRulesTab(p: { rules: unknown; accounts: { id: string
             <input className={input} placeholder="e.g. Client invoices" value={f.name} maxLength={80} onChange={(e) => set({ name: e.target.value })} />
           </label>
 
-          {draft?.rule && <p className="text-[13px] text-ink">{`${whenText(draft.rule, box(draft.rule.account))} → ${doText(draft.rule)}`}</p>}
+          {draft?.rule && <p className="text-[13px] text-ink">{`${whenText(draft.rule, boxes(draft.rule.accounts))} → ${doText(draft.rule)}`}</p>}
           <div className="flex flex-wrap items-center gap-2">
             <SmallButton accent disabled={!!busy || !draft?.rule} onClick={() => void act("save", async () => {
-              const j = await post({ action: "rule-save", rule: form });
+              const j = await post({ action: "rule-save", rule: ruleOf(form) });
               open(null);
               return `Saved. It is used on new mail from now on${(j.rule as MailRule)?.on === false ? " once you switch it on" : ""}.`;
             })}>
               {busy === "save" ? "Saving…" : "Save rule"}
             </SmallButton>
             <SmallButton disabled={!!busy || !draft?.rule} title="Shows which mail it would take; nothing is moved" onClick={() => void act("try", async () => {
-              setTried((await post({ action: "rule-try", rule: form, days })).tried as Tried);
+              setTried((await post({ action: "rule-try", rule: ruleOf(form), days })).tried as Tried);
               return null;
             })}>
               {busy === "try" ? "Looking…" : "Try it first"}
@@ -263,11 +278,11 @@ export default function MailRulesTab(p: { rules: unknown; accounts: { id: string
             <span className="w-5 font-mono text-[12px] text-ink-faint">{i + 1}</span>
             <div className="min-w-[220px] flex-1">
               <p className="break-words text-[13px] text-ink">
-                <b>{r.name || whenText(r, box(r.account))}</b>
+                <b>{r.name || whenText(r, boxes(r.accounts))}</b>
                 {r.on ? "" : " · off"}
               </p>
               <p className="break-words text-[12px] text-ink-faint">
-                {r.name ? `${whenText(r, box(r.account))} → ` : "→ "}
+                {r.name ? `${whenText(r, boxes(r.accounts))} → ` : "→ "}
                 {doText(r)}
               </p>
             </div>

@@ -4089,7 +4089,7 @@ pm: it works in Claude Code's
     (2026-12-27) to "set/manage/adjust rules for what happens to emails based on recipient, subject, keywords, etc."; until
     then a rule knew one sender. lib/mailFilterRules.ts (pure, client-safe, scripts/test-mail-filters.mjs) + the Rules tab
     (components/hub/MailRulesTab.tsx) + `putRule` / `tryRule` / `runRule` in lib/mailAgent.ts.
-    - A RULE: from, to, subject, words (subject + body), not, one mailbox or all → file | trash | leave, plus read, tell,
+    - A RULE: from, to, subject, words (subject + body), not, some mailboxes or all (`accounts`) → file | trash | leave, plus read, tell,
       security. Every filled field must fit; inside one, any term. A term starts where a word starts ("bill" finds
       Billing, never handbill), "in quotes" it is the whole word; a bare domain is everyone there. `to` is To, Cc AND the
       delivered-to headers, so an alias counts. No model decides: the classifier still sees 900 characters and never the
@@ -4111,6 +4111,17 @@ pm: it works in Claude Code's
       globalThis (`__mcMail`). And `searchMessageId` stripped every letter r from a Message-ID, and `(\Deleted)` went out
       as `(Deleted)`: Put back on Gmail / Apple had leaned on the UID alone, and a server without MOVE kept a copy.
       To test the agent end to end, fake the servers (tls and fetch), never a real mailbox.
+    - MANY MAILBOXES (the owner, the same day: several Gmail, Hotmail and Office 365 accounts). Any number of each, told apart
+      by address. `putAccount`: an address that is connected already stays the SAME mailbox (id, name, trust, where it had
+      read to) and only gets the new sign-in; before, signing in again made a new one on trial, and a rule for one mailbox
+      would have lost it. New ids are a hash of the address, so they outlive a disconnect. Microsoft's page may sign in the
+      account it already knows: `finishMicrosoft` says which one it was and never renames it. Every change to the list goes
+      through `changeAccounts` (one at a time: a token is renewed while another mailbox is added).
+    - INSIDE THE INBOX (asked the same day): "Inbox/Clients" is a folder in the inbox, in rules and in the sorting folders.
+      Microsoft by its well-known name `inbox` (a German mailbox calls it Posteingang), never by display name. Gmail as the
+      label INBOX/Clients, or beside the inbox when the server REFUSES (`refused`, not a timeout). iCloud always beside it:
+      its server keeps none there. The activity row and Put back use the folder it really went to. Folder ids are kept 10
+      minutes: a folder deleted in Outlook keeps its id in Deleted Items, and mail would follow it.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

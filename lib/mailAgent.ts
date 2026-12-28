@@ -19,6 +19,9 @@ import {
   isVip,
   looksBulk,
   cleanFolder,
+  imapPlaces,
+  insideInbox,
+  shownFolder,
   cleanPolicy,
   domainOf,
   knownSender,
@@ -248,7 +251,7 @@ interface State {
   lastReport?: number;
   reports: { at: number; text: string }[];
   /** a Microsoft sign-in waiting for the owner on Microsoft's page */
-  signIn?: { label: string; deviceCode: string; userCode: string; url: string; expiresAt: number; interval: number };
+  signIn?: { label: string; /** the mailbox being signed in to again */ again?: string; deviceCode: string; userCode: string; url: string; expiresAt: number; interval: number };
 }
 
 const DEFAULTS: MailSettings = { enabled: true, policy: cleanPolicy({}), folders: { ...DEFAULT_FOLDERS }, protectedSenders: [], reportHour: 7, everyMinutes: 15, vips: [], alerts: true, rules: [], money: { levelup: true } };
@@ -295,7 +298,32 @@ export async function saveSettings(patch: Partial<MailSettings>): Promise<MailSe
 }
 
 const readAccounts = () => readJson<MailAccount[]>(ACCOUNTS, []);
-const saveAccounts = (a: MailAccount[]) => writeJson(ACCOUNTS, a);
+/** Changes the list of mailboxes, one change at a time: with several, sign-ins are renewed while others are added. */
+async function changeAccounts<T>(fn: (list: MailAccount[]) => { list: MailAccount[]; out: T }): Promise<T> {
+  const b = busy();
+  const next = (b.accounts ?? Promise.resolve()).then(async () => {
+    const r = fn(await readAccounts());
+    await writeJson(ACCOUNTS, r.list);
+    return r.out;
+  });
+  b.accounts = next.then(() => {}, () => {});
+  return next;
+}
+/**
+ * Adds a mailbox, or renews the sign-in of one that is connected already: it stays the same mailbox, with its name,
+ * its id (rules can be for one mailbox), what it may do by itself and where it had read to.
+ */
+const putAccount = (acc: MailAccount, typedLabel: string) =>
+  changeAccounts((list) => {
+    const old = list.find((a) => a.address === acc.address);
+    if (!old) return { list: [...list, acc], out: { account: acc, again: false } };
+    const { id, addedAt, trial, seenUntil, lastRun } = old;
+    const kept: MailAccount = { ...acc, id, addedAt, trial, seenUntil, lastRun, label: typedLabel || old.label };
+    return { list: list.map((a) => (a === old ? kept : a)), out: { account: kept, again: true } };
+  });
+/** The same id whenever the same address is connected, so a rule for one mailbox outlives a disconnect. */
+const accountId = (address: string) => `m-${crypto.createHash("sha256").update(address).digest("hex").slice(0, 8)}`;
+const typedName = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
 const whole = (j: Partial<State>): State => ({ activity: [], pending: [], followups: [], seen: [], reports: [], ...j });
 /** what the file held when a state was read: saving it keeps what others changed in the file since (`mergeSaved`) */
 const readFrom = new WeakMap<State, string>();
@@ -312,7 +340,7 @@ async function readState(): Promise<State> {
   return st;
 }
 /** One writer at a time in this process: the pass runs in the scheduler's copy of this file, the owner's taps in the pages'. */
-const shared = globalThis as unknown as { __mcMail?: { write: Promise<void>; pass?: boolean; rule?: boolean } };
+const shared = globalThis as unknown as { __mcMail?: { write: Promise<void>; accounts?: Promise<void>; pass?: boolean; rule?: boolean } };
 const busy = () => (shared.__mcMail ??= { write: Promise.resolve() });
 async function saveState(s: State): Promise<void> {
   const b = busy();
@@ -346,7 +374,7 @@ export async function mailHome(): Promise<{ host: string; label: string; isThis:
 
 // ─── adding accounts ───
 
-export async function addAppPasswordAccount(o: { provider: "gmail" | "icloud"; label?: string; address: string; secret: string }): Promise<ReturnType<typeof publicAccount>> {
+export async function addAppPasswordAccount(o: { provider: "gmail" | "icloud"; label?: string; address: string; secret: string }): Promise<{ account: ReturnType<typeof publicAccount>; said: string }> {
   const address = String(o.address ?? "").trim().toLowerCase();
   const secret = String(o.secret ?? "").replace(/\s+/g, "");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw Object.assign(new Error("That isn't an email address."), { status: 400 });
@@ -355,24 +383,24 @@ export async function addAppPasswordAccount(o: { provider: "gmail" | "icloud"; l
   const c = new Imap({ host: srv.imap, user: address, pass: secret });
   await c.connect();
   await c.close();
-  const list = await readAccounts();
-  const acc: MailAccount = { id: `m-${crypto.randomBytes(4).toString("hex")}`, label: String(o.label ?? "").trim().slice(0, 60) || address, provider: o.provider, address, secret, addedAt: Date.now(), enabled: true, seenUntil: Date.now() - 2 * 86_400_000, trial: true };
-  await saveAccounts([...list.filter((a) => a.address !== address), acc]);
-  return publicAccount(acc);
+  const typed = typedName(o.label);
+  const r = await putAccount({ id: accountId(address), label: typed || address, provider: o.provider, address, secret, addedAt: Date.now(), enabled: true, seenUntil: Date.now() - 2 * 86_400_000, trial: true }, typed);
+  return { account: publicAccount(r.account), said: r.again ? `${r.account.label} was connected already: its new password is saved and nothing else changed.` : `${r.account.label} is connected. It starts on trial: what it would do waits for your Yes. Add the next mailbox the same way.` };
 }
 
-export async function startMicrosoft(label: string): Promise<{ userCode: string; url: string; expiresAt: number }> {
+export async function startMicrosoft(label: string, again?: string): Promise<{ userCode: string; url: string; expiresAt: number }> {
   const s = await readSettings();
   if (!s.clientId) throw Object.assign(new Error("Paste the Application (client) ID of your Microsoft app first (Settings on this page)."), { status: 400 });
   const d = await startDeviceSignIn(s.clientId);
   const st = await readState();
-  st.signIn = { label: String(label ?? "").trim().slice(0, 60), deviceCode: d.device_code, userCode: d.user_code, url: d.verification_uri, expiresAt: Date.now() + d.expires_in * 1000, interval: d.interval };
+  const same = again ? (await readAccounts()).find((a) => a.id === again) : undefined;
+  st.signIn = { label: same?.label ?? typedName(label), ...(same ? { again: same.id } : {}), deviceCode: d.device_code, userCode: d.user_code, url: d.verification_uri, expiresAt: Date.now() + d.expires_in * 1000, interval: d.interval };
   await saveState(st);
   return { userCode: d.user_code, url: d.verification_uri, expiresAt: st.signIn.expiresAt };
 }
 
 /** Polled by the page while the owner signs in on Microsoft's page. */
-export async function finishMicrosoft(): Promise<{ done: boolean; account?: ReturnType<typeof publicAccount>; error?: string }> {
+export async function finishMicrosoft(): Promise<{ done: boolean; account?: ReturnType<typeof publicAccount>; said?: string; error?: string }> {
   const s = await readSettings();
   const st = await readState();
   const p = st.signIn;
@@ -385,23 +413,32 @@ export async function finishMicrosoft(): Promise<{ done: boolean; account?: Retu
   const t = await pollDeviceSignIn(s.clientId, p.deviceCode);
   if (!t) return { done: false };
   const who = await graphMe(t.access);
-  const list = await readAccounts();
   const address = who.mail.toLowerCase();
-  const acc: MailAccount = { id: `m-${crypto.randomBytes(4).toString("hex")}`, label: p.label || address, provider: "microsoft", address, refresh: t.refresh, access: { token: t.access, expiresAt: t.expiresAt }, addedAt: Date.now(), enabled: true, seenUntil: Date.now() - 2 * 86_400_000, trial: true, scopes: 2 };
-  await saveAccounts([...list.filter((a) => a.address !== address), acc]);
+  const meant = p.again ? (await readAccounts()).find((a) => a.id === p.again) : undefined;
+  const other = !!meant && meant.address !== address; // another account was picked on Microsoft's page
+  const r = await putAccount({ id: accountId(address), label: (!other && p.label) || address, provider: "microsoft", address, refresh: t.refresh, access: { token: t.access, expiresAt: t.expiresAt }, addedAt: Date.now(), enabled: true, seenUntil: Date.now() - 2 * 86_400_000, trial: true, scopes: 2 }, ""); // one that was connected already keeps its name: the typed one was meant for another
   st.signIn = undefined;
   await saveState(st);
-  return { done: true, account: publicAccount(acc) };
+  const a = r.account;
+  const said = other
+    ? `You signed in as ${address}, not ${meant!.address}${r.again ? "" : ", so it was added as a mailbox of its own"}. For ${meant!.label}, press Sign in again and choose "Use another account" on Microsoft's page.`
+    : r.again
+      ? `Signed in again: ${a.label} (${address}).${meant ? "" : ` That mailbox was connected already. To add another one, choose "Use another account" on Microsoft's page.`}`
+      : `${a.label} (${address}) is connected. It starts on trial: what it would do waits for your Yes. Add the next mailbox the same way.`;
+  return { done: true, account: publicAccount(a), said };
 }
 
 export async function removeAccount(id: string): Promise<void> {
-  await saveAccounts((await readAccounts()).filter((a) => a.id !== id));
+  await changeAccounts((list) => ({ list: list.filter((a) => a.id !== id), out: undefined }));
 }
-export async function setAccountEnabled(id: string, on: boolean): Promise<void> {
-  const list = await readAccounts();
-  const a = list.find((x) => x.id === id);
-  if (a) a.enabled = on;
-  await saveAccounts(list);
+export const setAccountEnabled = (id: string, on: boolean) => patchAccount(id, { enabled: on });
+/** What the owner calls a mailbox: in lists, rules, alerts and the report. */
+export async function renameAccount(id: string, label: unknown): Promise<string> {
+  const name = typedName(label);
+  if (!name) throw Object.assign(new Error("Type a name."), { status: 400 });
+  if (!(await readAccounts()).some((a) => a.id === id)) throw Object.assign(new Error("No such mailbox."), { status: 404 });
+  await patchAccount(id, { label: name });
+  return `Now called ${name}.`;
 }
 
 // ─── one mailbox ───
@@ -435,13 +472,7 @@ export async function graphToken(a: MailAccount): Promise<string> {
   const s = await readSettings();
   if (!s.clientId || !a.refresh) throw new Error("This mailbox isn't signed in.");
   const t = await refreshTokens(s.clientId, a.refresh, a.scopes === 2 ? GRAPH_SCOPES : undefined);
-  const list = await readAccounts();
-  const x = list.find((y) => y.id === a.id);
-  if (x) {
-    x.refresh = t.refresh;
-    x.access = { token: t.access, expiresAt: t.expiresAt };
-    await saveAccounts(list);
-  }
+  await patchAccount(a.id, { refresh: t.refresh, access: { token: t.access, expiresAt: t.expiresAt } });
   a.refresh = t.refresh;
   a.access = { token: t.access, expiresAt: t.expiresAt };
   return t.access;
@@ -470,6 +501,23 @@ async function readNew(a: MailAccount, since: number, max: number, text = false)
   return { msgs, close: () => c.close(), imap: c };
 }
 
+/** mailboxes whose server refused a folder inside the inbox */
+const noInside = new Set<string>();
+/** The server's own name for a folder path, made if it is missing. "Inbox/Clients" goes beside the inbox where it can't be in it. */
+async function imapFolder(a: MailAccount, imap: Imap, folder: string): Promise<string> {
+  const places = imapPlaces(a.provider, folder);
+  const [first, beside] = noInside.has(a.id) ? places.slice(-1) : places;
+  try {
+    await imap.create(first);
+    return first;
+  } catch (e) {
+    if (!beside || !(e as { refused?: boolean }).refused) throw e;
+    await imap.create(beside);
+    noInside.add(a.id);
+    return beside;
+  }
+}
+
 async function doAction(a: MailAccount, imap: Imap | undefined, m: { id: string; from: string; subject: string; unsub?: ReturnType<typeof parseUnsub> }, act: PlannedAction): Promise<{ kind: Activity["kind"]; detail?: string; folder?: string; where?: Activity["where"] }> {
   // rule 151: a move remembers where the message went (its new id / UID), so Put back can find it again
   if (act.kind === "file" && act.folder) {
@@ -478,9 +526,9 @@ async function doAction(a: MailAccount, imap: Imap | undefined, m: { id: string;
       const graphId = await moveTo(token, m.id, await folderId(token, a.id, act.folder));
       return { kind: "filed", folder: act.folder, where: { folder: act.folder, graphId } };
     }
-    await imap!.create(act.folder);
-    const [uid] = await imap!.move([Number(m.id)], act.folder);
-    return { kind: "filed", folder: act.folder, where: { folder: act.folder, uid } };
+    const folder = await imapFolder(a, imap!, act.folder);
+    const [uid] = await imap!.move([Number(m.id)], folder);
+    return { kind: "filed", folder: shownFolder(folder), where: { folder, uid } };
   }
   if (act.kind === "trash") {
     if (a.provider === "microsoft") return { kind: "trashed", folder: "Trash", where: { folder: "Deleted Items", graphId: await graphTrash(await graphToken(a), m.id) } };
@@ -735,10 +783,10 @@ async function doRule(st: State, s: MailSettings, a: MailAccount, imap: Imap | u
 }
 
 /** The mailboxes a rule covers, or why there is none to look in. */
-async function ruleMailboxes(r: Pick<MailRule, "account">): Promise<MailAccount[]> {
+async function ruleMailboxes(r: Pick<MailRule, "accounts">): Promise<MailAccount[]> {
   const all = (await readAccounts()).filter((a) => a.enabled && (a.secret || a.refresh));
-  const list = r.account ? all.filter((a) => a.id === r.account) : all;
-  if (!list.length) throw Object.assign(new Error(r.account ? "That mailbox isn't connected, or it is paused." : "No mailbox is connected yet: add one under Mailboxes & settings."), { status: 400 });
+  const list = r.accounts?.length ? all.filter((a) => r.accounts!.includes(a.id)) : all;
+  if (!list.length) throw Object.assign(new Error(r.accounts?.length ? "That mailbox isn't connected, or it is paused." : "No mailbox is connected yet: add one under Mailboxes & settings."), { status: 400 });
   return list;
 }
 const RULE_READ = 300;
@@ -875,7 +923,8 @@ export async function putRule(input: unknown): Promise<{ rule: MailRule; rules: 
   const c = cleanRule(input);
   if (!c.rule) throw Object.assign(new Error(c.error), { status: 400 });
   const s = await readSettings();
-  if (c.rule.account && !(await readAccounts()).some((a) => a.id === c.rule!.account)) throw Object.assign(new Error("That mailbox isn't connected."), { status: 400 });
+  const ids = c.rule.accounts?.length ? new Set((await readAccounts()).map((a) => a.id)) : null;
+  if (ids && !c.rule.accounts!.some((x) => ids.has(x))) throw Object.assign(new Error("That mailbox isn't connected."), { status: 400 });
   const i = c.rule.id ? s.rules.findIndex((r) => r.id === c.rule!.id) : -1;
   if (i < 0 && s.rules.length >= MAX_RULES) throw Object.assign(new Error(`That is ${MAX_RULES} rules already: remove some first.`), { status: 400 });
   const rule: MailRule = { ...c.rule, id: i >= 0 ? c.rule.id : `r-${crypto.randomBytes(4).toString("hex")}`, at: Date.now() };
@@ -921,17 +970,12 @@ export async function mailFolders(): Promise<{ folders: string[]; errors: string
       } catch (e) {
         errors.push(`${a.label}: ${(e as Error).message}`.slice(0, 200));
       }
-    for (const n of names ?? []) if (!NOT_A_PLACE.test(n.split("/")[0]) && cleanFolder(n) === n) all.add(n);
+    for (const n of (names ?? []).map(shownFolder)) if ((insideInbox(n) !== null || !NOT_A_PLACE.test(n.split("/")[0])) && cleanFolder(n) === n) all.add(n);
   }
   return { folders: [...all].sort((x, y) => x.localeCompare(y)).slice(0, 600), errors };
 }
 
-async function patchAccount(id: string, p: Partial<MailAccount>): Promise<void> {
-  const list = await readAccounts();
-  const a = list.find((x) => x.id === id);
-  if (a) Object.assign(a, p);
-  await saveAccounts(list);
-}
+const patchAccount = (id: string, p: Partial<MailAccount>): Promise<void> => changeAccounts((list) => ({ list: list.map((a) => (a.id === id ? { ...a, ...p } : a)), out: undefined }));
 
 const WROTE_EVERY = 6 * 3600_000;
 const WROTE_BACK = 365 * 86_400_000;
@@ -1110,11 +1154,9 @@ export async function putBack(id: string, keepSender = false): Promise<string> {
 
 /** Ends a mailbox's trial: from now on it acts by the owner's policy (new mailboxes start on trial). */
 export async function trustAccount(id: string): Promise<string> {
-  const list = await readAccounts();
-  const a = list.find((x) => x.id === id);
+  const a = (await readAccounts()).find((x) => x.id === id);
   if (!a) throw Object.assign(new Error("No such mailbox."), { status: 404 });
-  a.trial = false;
-  await saveAccounts(list);
+  await patchAccount(id, { trial: false });
   return `${a.label} now acts on its own by your settings. Everything it does is under What it did, each with Put back.`;
 }
 
@@ -1482,7 +1524,7 @@ export async function mailView() {
     ruleRun: await ruleRunView(),
     activity: st.activity.slice(0, 300).map((x) => ({ ...x, canPutBack: canPutBack(x) })),
     reports: st.reports.slice(0, 7),
-    signIn: st.signIn ? { label: st.signIn.label, userCode: st.signIn.userCode, url: st.signIn.url, expiresAt: st.signIn.expiresAt } : null,
+    signIn: st.signIn ? { label: st.signIn.label, again: !!st.signIn.again, userCode: st.signIn.userCode, url: st.signIn.url, expiresAt: st.signIn.expiresAt } : null,
     running: !!busy().pass,
   };
 }
@@ -1618,14 +1660,15 @@ export async function cleanoutApply(account: string, keys: string[], unsubscribe
   const pick = scan.senders.filter((x) => keys.includes(x.key));
   if (!pick.length) throw Object.assign(new Error("Tick at least one sender."), { status: 400 });
   const s = await readSettings();
-  const folder = s.folders.promo || DEFAULT_FOLDERS.promo;
+  const wanted = s.folders.promo || DEFAULT_FOLDERS.promo;
   return startClean("clear", a.id, pick.length, async (c, step) => {
     let moved = 0;
     let unsubbed = 0;
     const imap = a.provider === "microsoft" ? undefined : await imapFor(a);
+    let folder = wanted;
     try {
       if (imap) {
-        await imap.create(folder);
+        folder = await imapFolder(a, imap, wanted);
         await imap.select("INBOX");
       }
       const token = a.provider === "microsoft" ? await graphToken(a) : "";
@@ -1665,7 +1708,7 @@ export async function cleanoutApply(account: string, keys: string[], unsubscribe
     }
     const sc = c.scans[a.id];
     if (sc) sc.senders = sc.senders.filter((x) => !keys.includes(x.key));
-    return `Moved ${moved} messages from ${pick.length} sender${pick.length === 1 ? "" : "s"} to ${folder}${unsubscribe ? `, unsubscribed from ${unsubbed}` : ""}.`;
+    return `Moved ${moved} messages from ${pick.length} sender${pick.length === 1 ? "" : "s"} to ${shownFolder(folder)}${unsubscribe ? `, unsubscribed from ${unsubbed}` : ""}.`;
   });
 }
 

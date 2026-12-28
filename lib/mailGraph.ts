@@ -152,15 +152,18 @@ export async function sentRecipients(token: string, since: number, max = 1000): 
   return out;
 }
 
-const folderCache = new Map<string, string>();
+/** Kept 10 minutes only: a folder the owner deletes goes to Deleted Items with its id, and mail would follow it there. */
+const folderCache = new Map<string, { id: string; at: number }>();
 
-/** The id of a folder by path ("Daedalus/Receipts & Paid"), made where missing. */
+/** The id of a folder by path ("Daedalus/Receipts & Paid", "Inbox/Clients"), made where missing. */
 export async function folderId(token: string, account: string, pathName: string): Promise<string> {
   const key = `${account}|${pathName.toLowerCase()}`;
   const hit = folderCache.get(key);
-  if (hit) return hit;
-  let parent: string | null = null;
-  for (const part of pathName.split("/").filter(Boolean)) {
+  if (hit && Date.now() - hit.at < 600_000) return hit.id;
+  const parts = pathName.split("/").filter(Boolean);
+  // the inbox by Microsoft's own name for it: a mailbox in another language calls it something else
+  let parent: string | null = parts.length > 1 && /^inbox$/i.test(parts[0]) ? (parts.shift(), "inbox") : null;
+  for (const part of parts) {
     const list: { value?: { id: string; displayName: string }[] } = await g(token, parent ? `/me/mailFolders/${parent}/childFolders?$top=200&$select=id,displayName` : `/me/mailFolders?$top=200&$select=id,displayName`);
     const found: { id: string } | undefined = (list.value ?? []).find((f) => f.displayName.toLowerCase() === part.toLowerCase());
     if (found) parent = found.id;
@@ -170,7 +173,7 @@ export async function folderId(token: string, account: string, pathName: string)
     }
   }
   if (!parent) throw new Error("bad folder");
-  folderCache.set(key, parent);
+  folderCache.set(key, { id: parent, at: Date.now() });
   return parent;
 }
 
@@ -184,16 +187,18 @@ export async function markRead(token: string, id: string): Promise<void> {
   await g(token, `/me/messages/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ isRead: true }) });
 }
 
-/** The mailbox's folders as paths ("Clients/Acme"), three levels deep, for choosing one. */
+/** The mailbox's folders as paths ("Clients/Acme", "Inbox/Clients"), three levels deep, for choosing one. */
 export async function folderNames(token: string, max = 300): Promise<string[]> {
   const out: string[] = [];
   type F = { id: string; displayName: string; childFolderCount?: number };
+  const inbox = (await g<{ id?: string }>(token, "/me/mailFolders/inbox?$select=id")).id;
   const walk = async (parent: string | null, prefix: string, depth: number): Promise<void> => {
     const j: { value?: F[] } = await g(token, `/me/mailFolders${parent ? `/${parent}/childFolders` : ""}?$top=200&$select=id,displayName,childFolderCount`);
     for (const f of j.value ?? []) {
       if (out.length >= max || f.displayName.includes("/")) continue;
-      out.push(prefix + f.displayName);
-      if (f.childFolderCount && depth < 3) await walk(f.id, `${prefix}${f.displayName}/`, depth + 1);
+      const name = f.id === inbox ? "Inbox" : f.displayName;
+      out.push(prefix + name);
+      if (f.childFolderCount && depth < (prefix.startsWith("Inbox/") ? 4 : 3)) await walk(f.id, `${prefix}${name}/`, depth + 1);
     }
   };
   await walk(null, "", 1);
