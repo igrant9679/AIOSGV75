@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 27 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "27 December 2026",
-  version: "5.54",
+  version: "5.55",
 };
 
 const SUMMARY = [
@@ -47,6 +47,19 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Your own rules for email (27 Dec)",
+    intro: "You asked to set, manage and adjust rules for what happens to emails by recipient, subject, keywords and so on. Until now a rule could only go by the sender. The Email page now has a **Rules** tab (rule 243). It is ready and tested, and goes out with the next release.",
+    items: [
+      { name: "What a rule looks at", date: "27 Dec", what: "The sender, who it was sent to (To, Cc or an alias of yours), words in the subject, words anywhere in the email, words that must not be in it, and which mailbox. Fill in only what you need; everything you fill in has to fit. Several choices go in one box with commas between them." },
+      { name: "What it does", date: "27 Dec", what: "Move the email to a folder, move it to Trash, or keep it in the inbox. It can also mark it as read, or tell you on your phone or Telegram. A rule never forwards, answers or deletes for good, and what it moves has **Put back** for 30 days." },
+      { name: "Try it first", date: "27 Dec", what: "**Try it first** lists the mail of the last 7, 30 or 90 days that the rule would take, and moves nothing. A rule works on new mail; **Use on inbox** does it once for the mail that is already there, after telling you how many." },
+      { name: "Manage and adjust", date: "27 Dec", what: "The list is read from the top and the first rule that fits is the one used. Arrows change the order, and each rule has Edit, Switch off and Remove. **Make a rule** on any email starts one from its sender and subject. The rules you made with Always and Never are in the same list." },
+      { name: "What stays put", date: "27 Dec", what: "Senders under Never touch and Always important are never moved. Sign-in codes and security alerts stay unless you tick a box in that rule. Trash never takes an email that looks important. When a rule is held back, **What it did** says why. New: a rule that files into a folder now also files important mail; you are still told about it." },
+      { name: "Fixed along the way", date: "27 Dec", what: "A Yes you tapped while new mail was being read could be undone a few minutes later. And on Gmail and Apple mailboxes, Put back searched for a damaged email id, so it could miss an email that had been moved again since." },
+      { name: "What I tried it with", date: "27 Dec", what: "The real agent ran against an imitated Gmail, Apple and Outlook mailbox with made-up mail: 18 steps, among them recipients known only by an alias, a word far down in a long email, and a rule used on a full inbox. None of your own mail was read or moved, so the first use on a real mailbox is yours: press Try it first." },
+    ],
+  },
   {
     title: "Answer a session with one tap (27 Dec)",
     intro: "Many of your alerts are a session asking for your go-ahead: \"Shall I commit this and deploy it?\". On 26 and 27 December fifteen questions reached your phone. For each one you had to type \"yes\". Now the answer is a button (rule 242). It is ready and tested, and goes out with the next release.",
@@ -1124,7 +1137,7 @@ const WAITING = [
   { item: "CommunityForce: connect Hermes on WIN-AI3", status: "done", why: "Done 23 Dec: Hermes on WIN-AI3 is connected and answers the Hub on CommunityForce; WIN-06 stands by. The connect script went quiet for minutes while it worked, so it now says to leave the window open (next release). Before: The update part is done (all six run d4f33b1, 23 Dec). You asked for Hermes as the front door on CommunityForce too. From LSI Media that network can only be read, so its update is yours to press, and Hermes's sign-in there is yours to give (use a CommunityForce account, not an LSI Media one). 23 Dec: Hermes is signed in on both and WIN-06 (the standby) is connected, so the Hub there already answers through WIN-06; WIN-AI3 is what is left.", how: "On WIN-AI3, in PowerShell: powershell -ExecutionPolicy Bypass -File \"$env:USERPROFILE\\Documents\\mission-control\\scripts\\connect-hermes.ps1\"" },
   { item: "Hermes's local door: release, then add it to Hermes on Legion7", status: "done", why: "Stage 1 of the re-architecture is built on the branch 'rearchitecture' and tested, but not released. After it is released, Hermes has to be told about it once, with Hermes's own command, and then proved live.", how: "After the release reaches Legion7: there, add the local door to the Hermes profile you talk to (neon) with Hermes's own 'mcp add' command, naming it daedalus and pointing it at node and the Daedalus folder's scripts/daedalus-mcp.mjs. Then ask Hermes in one message to list the machines, start an answer-only session on WINAI5 that says which machine it is, and report the answer." },
   { item: "Spend: look back 12 months", status: "optional", why: "Spend starts from the receipts the email agent sees from now on. A look-back fills in the past year so subscriptions and totals show at once.", how: "After a mailbox is connected: Spend → Look back 12 months. It reads only mail that looks like money and moves nothing." },
-  { item: "Email: make Gmail and Apple app passwords", status: "optional", why: "Your mail is connected and sorted. A Gmail or Apple mailbox you want added needs an app password, because Google and Apple don't let apps use your normal one.", how: "Gmail: myaccount.google.com → Security → 2-Step Verification on → App passwords → make one called Daedalus. Apple: account.apple.com → Sign-In and Security → App-Specific Passwords. Then Email → Mailboxes & settings → + Gmail / + Apple, at one of your machines (not through the web front)." },
+  { item: "Email: connect your other mailboxes", status: "to do", why: "Daedalus can only manage a mailbox that is connected, and one is: your LSI Media Office 365. Gmail and Apple need an app password, because Google and Apple don't let apps use your normal one; Hotmail needs a sign-in on Microsoft's page. The CommunityForce mailbox belongs on the CommunityForce network.", how: "Hotmail: Email → Mailboxes & settings → + Microsoft → Sign in. Gmail: myaccount.google.com → Security → 2-Step Verification on → App passwords → make one called Daedalus. Apple: account.apple.com → Sign-In and Security → App-Specific Passwords. Then Email → Mailboxes & settings → + Gmail / + Apple, at one of your machines (not through the web front)." },
   { item: "LevelUp in Claude", status: "done", why: "LevelUp's owner-only connector is connected to your Claude account (checked 12 Dec: projects listed, nothing changed).", how: "Nothing. Email → LevelUp tasks is mine to build once mailboxes are connected." },
   { item: "MeYouSocial MCP", status: "done", why: "Not needed: the site's own plugin took its place. The Community agent reads the queue and forums and answers as the AI team account through it (rules 156 and 169).", how: "Nothing more." },
   { item: "Optional: allow the terminal from your phone", status: "optional", why: "It is off until you switch it on at a machine. Even then it is only for you and needs a passkey confirmation in the last 10 minutes.", how: "At the machine: Workbench → a project → Terminal → Allow from my phone (web front)." },
@@ -1175,6 +1188,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "27 Dec 2026", change: "5.55: your own rules for email, by sender, recipient, subject, words or mailbox, with a try-out, an order and use on the inbox; two faults in the email agent fixed (rule 243)." },
   { date: "27 Dec 2026", change: "5.54: a session's plain yes / no question has Yes and No buttons in the Inbox, on the Board, in the Claude app's panel and on its own page; an answer that comes too late is not sent (rule 242)." },
   { date: "27 Dec 2026", change: "5.53: the Board's Done list has one line per update, a reply into an open session shows its answer, alerts say what a question is about, and a false Health warning on CommunityForce is gone (rule 241). Released 28c9951." },
   { date: "27 Dec 2026", change: "5.52: one machine prepares a release and the others copy the finished version from it; a busy machine isn't picked to go first (rule 240). Released 56d4071." },

@@ -25,12 +25,19 @@ export interface ImapMessage {
   listUnsubscribe?: string;
   listUnsubscribePost?: string;
   snippet: string;
+  /** everyone it was sent to, as the headers say: To, Cc and the address it was delivered to (an alias, a forward) */
+  rcpt: string;
+  /** the message as plain text, when asked for (the owner's rules look for words in it) */
+  text?: string;
   seen: boolean;
   /** the headers or the first 8 KB mention a calendar part: worth reading the whole message for an invite */
   calendarHint?: boolean;
 }
 
 type Resp = { lines: string[]; literals: Buffer[] };
+
+/** The headers that say who a message was sent to; the last four are how an alias or a forwarded address shows. */
+export const RCPT_HEADERS = ["to", "cc", "delivered-to", "x-original-to", "x-forwarded-to", "envelope-to"];
 
 const q = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -185,10 +192,10 @@ export class Imap {
     return l ? l.slice(8).trim().split(/\s+/).filter(Boolean).map(Number).filter(Number.isFinite) : [];
   }
 
-  /** Headers and the first few KB of the body, without marking anything read. */
-  async fetch(folder: string, uids: number[]): Promise<ImapMessage[]> {
+  /** Headers and the first few KB of the body (30 KB with `text`), without marking anything read. */
+  async fetch(folder: string, uids: number[], text = false): Promise<ImapMessage[]> {
     if (!uids.length) return [];
-    const r = await this.cmd(`UID FETCH ${uids.join(",")} (UID FLAGS INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE MESSAGE-ID LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST CONTENT-TYPE CONTENT-TRANSFER-ENCODING)] BODY.PEEK[TEXT]<0.8000>)`, 120_000);
+    const r = await this.cmd(`UID FETCH ${uids.join(",")} (UID FLAGS INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM TO CC DELIVERED-TO X-ORIGINAL-TO X-FORWARDED-TO ENVELOPE-TO SUBJECT DATE MESSAGE-ID LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST CONTENT-TYPE CONTENT-TRANSFER-ENCODING)] BODY.PEEK[TEXT]<0.${text ? 30000 : 8000}>)`, 120_000);
     const out: ImapMessage[] = [];
     for (const line of r.lines) {
       if (!/^\* \d+ FETCH/i.test(line)) continue;
@@ -199,6 +206,7 @@ export class Imap {
       const head = lits[0] ?? "";
       const body = lits[1] ?? "";
       const h = parseHeaders(head);
+      const plain = mailText(body, h["content-type"] ?? "", h["content-transfer-encoding"] ?? "");
       out.push({
         uid,
         folder,
@@ -209,7 +217,9 @@ export class Imap {
         messageId: h["message-id"],
         listUnsubscribe: h["list-unsubscribe"],
         listUnsubscribePost: h["list-unsubscribe-post"],
-        snippet: mailText(body, h["content-type"] ?? "", h["content-transfer-encoding"] ?? "").slice(0, 1200),
+        rcpt: RCPT_HEADERS.map((k) => h[k]).filter(Boolean).map((x) => decodeWords(x)).join(", "),
+        snippet: plain.slice(0, 1200),
+        ...(text ? { text: plain } : {}),
         seen: /\\Seen/i.test(flags),
         calendarHint: /text\/calendar|application\/ics|method=request|BEGIN:VCALENDAR|\.ics\b/i.test(`${h["content-type"] ?? ""}\n${body}`),
       });
@@ -285,14 +295,19 @@ export class Imap {
     if (!uids.length) return [];
     if (this.caps.includes("MOVE")) return copyUids((await this.cmd(`UID MOVE ${uids.join(",")} ${q(to)}`)).lines);
     const moved = copyUids((await this.cmd(`UID COPY ${uids.join(",")} ${q(to)}`)).lines);
-    await this.cmd(`UID STORE ${uids.join(",")} +FLAGS.SILENT (\Deleted)`);
+    await this.cmd(`UID STORE ${uids.join(",")} +FLAGS.SILENT (\\Deleted)`);
     if (this.caps.includes("UIDPLUS")) await this.cmd(`UID EXPUNGE ${uids.join(",")}`);
     return moved;
   }
 
+  /** Marks messages in the selected folder as read. */
+  async markSeen(uids: number[]): Promise<void> {
+    if (uids.length) await this.cmd(`UID STORE ${uids.join(",")} +FLAGS.SILENT (\\Seen)`);
+  }
+
   /** Rule 151: the message with this Message-ID in the selected folder (how Put back finds it again). */
   async searchMessageId(messageId: string): Promise<number[]> {
-    const id = messageId.replace(/["\\r\n]/g, "").slice(0, 400);
+    const id = messageId.replace(/["\\\r\n]/g, "").slice(0, 400);
     if (!id) return [];
     const r = await this.cmd(`UID SEARCH HEADER Message-ID "${id}"`);
     const l = r.lines.find((x) => x.startsWith("* SEARCH"));

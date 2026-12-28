@@ -174,25 +174,7 @@ t("clear-out: bulk senders by count, never one the owner writes to, protects or 
   assert.equal(R.looksBulk("From: a\r\nSubject: b\r\n"), false);
 });
 
-// ─── 2026-12-20: sender rules, money from the mail, LevelUp reminders ───
-t("sender rules: cleaned, one per sender, exact address before the longest domain", () => {
-  const rules = R.cleanRules([
-    { sender: " Deals@Shop.com ", action: "trash", at: 1 },
-    { sender: "deals@shop.com", action: "file", at: 2 },
-    { sender: "@shop.com", action: "file", folder: "Promotions", at: 3 },
-    { sender: "@mail.shop.com", action: "leave", at: 4 },
-    { sender: "not an address", action: "file" },
-    { sender: "@x.com", action: "delete" },
-    { sender: "a@b.com", action: "trash", folder: "ignored" },
-  ]);
-  assert.deepEqual(rules.map((r) => r.sender), ["deals@shop.com", "@shop.com", "@mail.shop.com", "a@b.com"]);
-  assert.equal(rules[0].action, "trash", "the first rule for a sender wins");
-  assert.equal(rules[3].folder, undefined, "only a file rule keeps a folder");
-  assert.equal(R.ruleFor('"Shop" <deals@shop.com>', rules).action, "trash");
-  assert.equal(R.ruleFor("other@shop.com", rules).folder, "Promotions");
-  assert.equal(R.ruleFor("x@news.mail.shop.com", rules).action, "leave", "the longest matching domain wins");
-  assert.equal(R.ruleFor("x@notshop.com", rules), null, "a domain is matched whole, not as a suffix of a word");
-});
+// ─── 2026-12-20: money from the mail, LevelUp reminders ───
 t("money: amounts and currencies, days seen from the mail's own date", () => {
   assert.deepEqual(R.moneyOf("$1,234.50"), { amount: 1234.5, currency: "USD" });
   assert.deepEqual(R.moneyOf("20.00 EUR"), { amount: 20, currency: "EUR" });

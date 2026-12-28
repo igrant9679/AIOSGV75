@@ -86,8 +86,11 @@ export interface GraphMessage {
   receivedDateTime: string;
   subject?: string;
   from?: { emailAddress?: { name?: string; address?: string } };
-  toRecipients?: { emailAddress?: { address?: string } }[];
+  toRecipients?: { emailAddress?: { address?: string; name?: string } }[];
+  ccRecipients?: { emailAddress?: { address?: string; name?: string } }[];
   bodyPreview?: string;
+  /** the whole message as plain text, when asked for */
+  body?: { content?: string };
   /** "#microsoft.graph.eventMessageRequest" for a meeting invite */
   "@odata.type"?: string;
   isRead?: boolean;
@@ -95,13 +98,13 @@ export interface GraphMessage {
   parentFolderId?: string;
 }
 
-/** Inbox messages received since a time, newest first, with the List-Unsubscribe headers. */
-export async function inboxSince(token: string, since: number, max = 100): Promise<GraphMessage[]> {
-  const sel = "id,internetMessageId,receivedDateTime,subject,from,toRecipients,bodyPreview,isRead,internetMessageHeaders,parentFolderId";
+/** Inbox messages received since a time, newest first, with their headers; `text` = the whole message too, as plain text. */
+export async function inboxSince(token: string, since: number, max = 100, text = false): Promise<GraphMessage[]> {
+  const sel = `id,internetMessageId,receivedDateTime,subject,from,toRecipients,ccRecipients,bodyPreview,isRead,internetMessageHeaders,parentFolderId${text ? ",body" : ""}`;
   let url: string | undefined = `/me/mailFolders/inbox/messages?$select=${sel}&$filter=receivedDateTime ge ${new Date(since).toISOString()}&$orderby=receivedDateTime desc&$top=50`;
   const out: GraphMessage[] = [];
   while (url && out.length < max) {
-    const j: { value?: GraphMessage[]; "@odata.nextLink"?: string } = await g(token, url);
+    const j: { value?: GraphMessage[]; "@odata.nextLink"?: string } = await g(token, url, text ? { headers: { Prefer: 'outlook.body-content-type="text"' } } : {});
     out.push(...(j.value ?? []));
     url = j["@odata.nextLink"];
   }
@@ -175,6 +178,26 @@ export async function folderId(token: string, account: string, pathName: string)
 export async function moveTo(token: string, id: string, destinationId: string): Promise<string | undefined> {
   const r = await g<{ id?: string } | undefined>(token, `/me/messages/${encodeURIComponent(id)}/move`, { method: "POST", body: JSON.stringify({ destinationId }) });
   return typeof r?.id === "string" ? r.id : undefined;
+}
+
+export async function markRead(token: string, id: string): Promise<void> {
+  await g(token, `/me/messages/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ isRead: true }) });
+}
+
+/** The mailbox's folders as paths ("Clients/Acme"), three levels deep, for choosing one. */
+export async function folderNames(token: string, max = 300): Promise<string[]> {
+  const out: string[] = [];
+  type F = { id: string; displayName: string; childFolderCount?: number };
+  const walk = async (parent: string | null, prefix: string, depth: number): Promise<void> => {
+    const j: { value?: F[] } = await g(token, `/me/mailFolders${parent ? `/${parent}/childFolders` : ""}?$top=200&$select=id,displayName,childFolderCount`);
+    for (const f of j.value ?? []) {
+      if (out.length >= max || f.displayName.includes("/")) continue;
+      out.push(prefix + f.displayName);
+      if (f.childFolderCount && depth < 3) await walk(f.id, `${prefix}${f.displayName}/`, depth + 1);
+    }
+  };
+  await walk(null, "", 1);
+  return out;
 }
 
 /** "deleteditems" is the mailbox's own Deleted Items: recoverable, never a permanent delete. */

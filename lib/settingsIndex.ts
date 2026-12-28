@@ -29,7 +29,7 @@ export const SETTING_PLACES: SettingPlace[] = [
   p("Where Work lives", "The one machine that keeps the task list and hands out shared keys.", "Work → move Work to…", "/work", "primary home legion7", true),
   p("Alerts go to", "Important alerts on your phone, Telegram, the Hermes app or email, and quiet hours.", "Inbox → Notifications", "/inbox", "notification push telegram phone hermes email quiet"),
   p("Add your phone", "Scan a code to get notifications on a phone.", "Inbox", "/inbox", "qr push iphone android"),
-  p("Email agent", "Mailboxes, what counts as important, Always and Never rules, folders.", "Agents → Email", "/mail", "gmail outlook mailbox sort rules"),
+  p("Email agent", "Mailboxes, your rules by sender, recipient, subject or word, what counts as important, folders.", "Agents → Email", "/mail", "gmail outlook mailbox sort rules filter keyword recipient alias inbox"),
   p("Teams and site updates", "Which chat or forum gets which app's updates, when they are drafted.", "Agents → Teams & site updates", "/teams-updates", "microsoft teams chat stream schedule post"),
   p("Incidents", "The apps whose failures are fixed, and who is told.", "Incidents", "/incidents", "errors alert autopilot"),
   p("The tester", "The apps it tries in a browser, its model, minutes and runs a day.", "Agents → Tester", "/tester", "browser test qa model"),

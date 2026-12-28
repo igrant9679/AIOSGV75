@@ -3,8 +3,8 @@ import crypto from "crypto";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
-import { Imap, IMAP_SERVERS } from "./mailImap";
-import { GRAPH_SCOPES, answerEvent, createDraft, messageText, folderId, inboxHeaders, inboxSince, inviteEvent, messagesFrom, sendGraphMime, sentRecipients, me as graphMe, moveTo, pollDeviceSignIn, refreshTokens, sendGraphMail, startDeviceSignIn, trash as graphTrash, type GraphMessage } from "./mailGraph";
+import { Imap, IMAP_SERVERS, RCPT_HEADERS } from "./mailImap";
+import { GRAPH_SCOPES, answerEvent, createDraft, messageText, folderId, inboxHeaders, inboxSince, inviteEvent, messagesFrom, sendGraphMime, sentRecipients, folderNames, markRead, me as graphMe, moveTo, pollDeviceSignIn, refreshTokens, sendGraphMail, startDeviceSignIn, trash as graphTrash, type GraphMessage } from "./mailGraph";
 import { findCalendar, localParts, parseIcs, replyIcs, whenText, type Invite } from "./inviteRules";
 import { buildMime } from "./mimeRules";
 import { smtpSend } from "./mailSmtp";
@@ -34,14 +34,13 @@ import {
   type BulkSender,
   type PlannedAction,
   canPutBack,
-  cleanRules,
-  ruleFor,
+  decodeWords,
   dueRow,
   paidRow,
   paymentTask,
-  type SenderRule,
   type MoneyRow,
 } from "./mailRules";
+import { MAX_RULES, cleanRule, cleanRuleList, firstRule, isSenderRule, looksSecurity, mergeSaved, movedRule, needsText, ruleLabel, ruleMatches, ruleOutcome, withSenderRule, type MailRule, type RuleMail } from "./mailFilterRules";
 
 /**
  * Rule 141: the email agent. It runs on the agents' home (`keyHome`: the Work home, Legion7), which alone holds the
@@ -56,6 +55,8 @@ const SETTINGS = path.join(DATA, "mail-agent.json");
 const STATE = path.join(DATA, "mail-agent-state.json");
 /** the marketing clear-out keeps its own file: a scan or a clear-out runs beside the 15-minute pass, which rewrites STATE */
 const CLEANOUT = path.join(DATA, "mail-cleanout.json");
+/** rule 243: one of the owner's rules being used on mail already in the inbox */
+const RULERUN = path.join(DATA, "mail-rule-run.json");
 
 export type Provider = "gmail" | "icloud" | "microsoft";
 export interface MailAccount {
@@ -95,8 +96,8 @@ export interface MailSettings {
   vips: string[];
   /** tell the owner (phone + Telegram) when important mail arrives */
   alerts: boolean;
-  /** 2026-12-20: the owner's rules for one sender ("always file", "never ask"), from a tap or Settings */
-  rules: SenderRule[];
+  /** rule 243: the owner's rules (sender, recipient, subject, words, mailbox), the first that fits counts */
+  rules: MailRule[];
   /** 2026-12-20: payments in the mail go to LevelUp (a reminder task for one that is due; Money → "From your email") */
   money: { levelup: boolean };
 }
@@ -108,7 +109,8 @@ export interface Activity {
   ref: string;
   from: string;
   subject: string;
-  kind: "filed" | "trashed" | "unsubscribed" | "unsubscribe-link" | "failed" | "restored";
+  /** read / kept: one of the owner's rules only marked it as read, or had to leave it in the inbox (detail says why) */
+  kind: "filed" | "trashed" | "unsubscribed" | "unsubscribe-link" | "failed" | "restored" | "read" | "kept";
   folder?: string;
   detail?: string;
   how: "auto" | "owner" | "rule";
@@ -258,11 +260,13 @@ async function readJson<T>(file: string, fallback: T): Promise<T> {
     return fallback;
   }
 }
-async function writeJson(file: string, v: unknown): Promise<void> {
+async function writeJson(file: string, v: unknown): Promise<string> {
   await fsp.mkdir(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 6)}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(v, null, 1));
+  const text = JSON.stringify(v, null, 1);
+  await fsp.writeFile(tmp, text);
   await fsp.rename(tmp, file);
+  return text;
 }
 
 export async function readSettings(): Promise<MailSettings> {
@@ -279,7 +283,7 @@ export async function readSettings(): Promise<MailSettings> {
     everyMinutes: typeof s.everyMinutes === "number" ? Math.max(5, Math.min(240, Math.round(s.everyMinutes))) : DEFAULTS.everyMinutes,
     vips: cleanVips(s.vips),
     alerts: s.alerts !== false,
-    rules: cleanRules(s.rules),
+    rules: cleanRuleList(s.rules),
     money: { levelup: (s.money as { levelup?: boolean } | undefined)?.levelup !== false },
   };
 }
@@ -292,8 +296,44 @@ export async function saveSettings(patch: Partial<MailSettings>): Promise<MailSe
 
 const readAccounts = () => readJson<MailAccount[]>(ACCOUNTS, []);
 const saveAccounts = (a: MailAccount[]) => writeJson(ACCOUNTS, a);
-const readState = async (): Promise<State> => ({ activity: [], pending: [], followups: [], seen: [], reports: [], ...(await readJson<Partial<State>>(STATE, {})) });
-const saveState = (s: State) =>
+const whole = (j: Partial<State>): State => ({ activity: [], pending: [], followups: [], seen: [], reports: [], ...j });
+/** what the file held when a state was read: saving it keeps what others changed in the file since (`mergeSaved`) */
+const readFrom = new WeakMap<State, string>();
+async function readState(): Promise<State> {
+  const raw = await fsp.readFile(STATE, "utf8").catch(() => "{}");
+  let j: Partial<State> = {};
+  try {
+    j = JSON.parse(raw) as Partial<State>;
+  } catch {
+    /* unreadable: the empty state */
+  }
+  const st = whole(j);
+  readFrom.set(st, raw);
+  return st;
+}
+/** One writer at a time in this process: the pass runs in the scheduler's copy of this file, the owner's taps in the pages'. */
+const shared = globalThis as unknown as { __mcMail?: { write: Promise<void>; pass?: boolean; rule?: boolean } };
+const busy = () => (shared.__mcMail ??= { write: Promise.resolve() });
+async function saveState(s: State): Promise<void> {
+  const b = busy();
+  const next = b.write.then(async () => {
+    const base = readFrom.get(s);
+    const now = await fsp.readFile(STATE, "utf8").catch(() => null);
+    if (base !== undefined && now !== null && now !== base) {
+      try {
+        const m = mergeSaved(whole(JSON.parse(base) as Partial<State>), s, whole(JSON.parse(now) as Partial<State>));
+        for (const k of Object.keys(s)) if (!(k in m)) delete (s as unknown as Record<string, unknown>)[k];
+        Object.assign(s, m);
+      } catch {
+        /* one of the two isn't readable: save as it is */
+      }
+    }
+    readFrom.set(s, await writeState(s));
+  });
+  b.write = next.catch(() => {});
+  return next;
+}
+const writeState = (s: State): Promise<string> =>
   writeJson(STATE, { ...s, payments: (s.payments ?? []).filter((p) => p.at > Date.now() - 730 * 86_400_000).slice(0, 6000), domains: pruneDomains(s.domains ?? {}), ledgerSeen: (s.ledgerSeen ?? []).slice(-20000), activity: s.activity.slice(0, 3000), pending: s.pending.slice(0, 500), followups: s.followups.slice(0, 1000), important: (s.important ?? []).slice(0, 500), invites: (s.invites ?? []).slice(0, 300), seen: s.seen.slice(-8000), reports: s.reports.slice(0, 30) });
 
 /** Accounts as the page may see them: never a secret or a token. */
@@ -371,9 +411,13 @@ interface Msg {
   id: string;
   from: string;
   to: string;
+  /** everyone it was sent to, aliases included (To, Cc and the delivered-to headers) */
+  rcpt: string;
   subject: string;
   date: number;
   snippet: string;
+  /** the message itself, read only when one of the owner's rules looks for words in it */
+  text?: string;
   unsub: ReturnType<typeof parseUnsub>;
   messageId?: string;
   /** IMAP: a calendar part is mentioned (read the whole message for an invite) */
@@ -403,14 +447,16 @@ export async function graphToken(a: MailAccount): Promise<string> {
   return t.access;
 }
 
-/** The mailbox's new inbox mail (at most `max`), oldest first. */
-async function readNew(a: MailAccount, since: number, max: number): Promise<{ msgs: Msg[]; close: () => Promise<void>; imap?: Imap }> {
+/** The mailbox's new inbox mail (at most `max`), oldest first; `text` = with the messages themselves. */
+async function readNew(a: MailAccount, since: number, max: number, text = false): Promise<{ msgs: Msg[]; close: () => Promise<void>; imap?: Imap }> {
   if (a.provider === "microsoft") {
     const token = await graphToken(a);
-    const list: GraphMessage[] = await inboxSince(token, since, max);
+    const list: GraphMessage[] = await inboxSince(token, since, max, text);
     const msgs = list.map((m): Msg => {
       const h = (n: string) => m.internetMessageHeaders?.find((x) => x.name.toLowerCase() === n)?.value;
-      return { ref: `${a.id}:${m.id}`, id: m.id, from: `${m.from?.emailAddress?.name ?? ""} <${m.from?.emailAddress?.address ?? ""}>`, to: (m.toRecipients ?? []).map((r) => r.emailAddress?.address).join(", "), subject: m.subject ?? "", date: Date.parse(m.receivedDateTime) || Date.now(), snippet: m.bodyPreview ?? "", unsub: parseUnsub(h("list-unsubscribe"), h("list-unsubscribe-post")), messageId: m.internetMessageId, graphType: m["@odata.type"] };
+      // Outlook shows an alias as the mailbox's main address: the headers still have the one the sender wrote to
+      const rcpt = [...[...(m.toRecipients ?? []), ...(m.ccRecipients ?? [])].map((r) => `${r.emailAddress?.name ?? ""} <${r.emailAddress?.address ?? ""}>`), ...RCPT_HEADERS.map((n) => decodeWords(h(n) ?? ""))].filter(Boolean).join(", ");
+      return { ref: `${a.id}:${m.id}`, id: m.id, rcpt, ...(text ? { text: (m.body?.content ?? "").slice(0, 40_000) } : {}), from: `${m.from?.emailAddress?.name ?? ""} <${m.from?.emailAddress?.address ?? ""}>`, to: (m.toRecipients ?? []).map((r) => r.emailAddress?.address).join(", "), subject: m.subject ?? "", date: Date.parse(m.receivedDateTime) || Date.now(), snippet: m.bodyPreview ?? "", unsub: parseUnsub(h("list-unsubscribe"), h("list-unsubscribe-post")), messageId: m.internetMessageId, graphType: m["@odata.type"] };
     });
     return { msgs: msgs.reverse(), close: async () => {} };
   }
@@ -419,8 +465,8 @@ async function readNew(a: MailAccount, since: number, max: number): Promise<{ ms
   await c.connect();
   await c.select("INBOX");
   const uids = (await c.searchSince(since)).slice(-max);
-  const got = await c.fetch("INBOX", uids);
-  const msgs = got.filter((m) => m.date >= since - 86_400_000).map((m): Msg => ({ ref: `${a.id}:${m.uid}`, id: String(m.uid), from: m.from, to: m.to, subject: m.subject, date: m.date, snippet: m.snippet, unsub: parseUnsub(m.listUnsubscribe, m.listUnsubscribePost), messageId: m.messageId, calendarHint: m.calendarHint }));
+  const got = await c.fetch("INBOX", uids, text);
+  const msgs = got.filter((m) => m.date >= since - 86_400_000).map((m): Msg => ({ ref: `${a.id}:${m.uid}`, id: String(m.uid), rcpt: m.rcpt, text: m.text, from: m.from, to: m.to, subject: m.subject, date: m.date, snippet: m.snippet, unsub: parseUnsub(m.listUnsubscribe, m.listUnsubscribePost), messageId: m.messageId, calendarHint: m.calendarHint }));
   return { msgs, close: () => c.close(), imap: c };
 }
 
@@ -511,9 +557,6 @@ const isProtected = (from: string, list: string[]) => {
   return list.some((p) => (p.startsWith("@") ? addr.endsWith(p) : addr === p));
 };
 
-let running = false;
-
-/** One pass over every mailbox. */
 function pruneDomains(d: DomainSeen): DomainSeen {
   const keep = Object.entries(d).filter(([, v]) => Math.max(v.paid ?? 0, v.other ?? 0) > Date.now() - 400 * 86_400_000);
   return Object.fromEntries(keep.sort((a, b) => Math.max(b[1].paid ?? 0, b[1].other ?? 0) - Math.max(a[1].paid ?? 0, a[1].other ?? 0)).slice(0, 4000));
@@ -534,9 +577,11 @@ function noteSpend(st: State, a: MailAccount, m: Msg, v: MailVerdict): void {
 /** Mail that looks like money (receipts, invoices, renewals), for the ledger-only look-back: only these are classified. */
 const MONEY_RE = /receipt|invoice|payment|paid|order|subscription|renew|charged|charge|billing|bill\b|statement|purchase|your plan|membership|trial|refund|thank you for your/i;
 
+/** One pass over every mailbox. */
 export async function runMail(o: { force?: boolean; backlogDays?: number; ledgerOnly?: boolean } = {}): Promise<{ read: number; acted: number; asked: number; important: number; invites: number; errors: string[] }> {
-  if (running) return { read: 0, acted: 0, asked: 0, important: 0, invites: 0, errors: ["a pass is already running"] };
-  running = true;
+  const b = busy();
+  if (b.pass || b.rule) return { read: 0, acted: 0, asked: 0, important: 0, invites: 0, errors: [b.rule ? "one of your rules is being used on the inbox: try again in a minute" : "a pass is already running"] };
+  b.pass = true;
   const out = { read: 0, acted: 0, asked: 0, important: 0, invites: 0, errors: [] as string[] };
   try {
     const s = await readSettings();
@@ -550,7 +595,7 @@ export async function runMail(o: { force?: boolean; backlogDays?: number; ledger
       let conn: Awaited<ReturnType<typeof readNew>> | null = null;
       try {
         if (!o.ledgerOnly) await refreshWroteTo(a, st);
-        conn = await readNew(a, since, o.ledgerOnly ? 2000 : o.backlogDays ? 400 : 120);
+        conn = await readNew(a, since, o.ledgerOnly ? 2000 : o.backlogDays ? 400 : 120, !o.ledgerOnly && needsText(s.rules));
         const keep = new Set(st.keep ?? []);
         for (const m of conn.msgs) if (m.messageId && keep.has(m.messageId) && !seen.has(m.ref)) {
           seen.add(m.ref);
@@ -606,27 +651,20 @@ export async function runMail(o: { force?: boolean; backlogDays?: number; ledger
             noteFollowUp(st, a, m, v, !known);
             const vip = isVip(m.from, s.vips);
             const alert = alertFor(v, { vip, known, protectedSender: isProtected(m.from, s.protectedSenders) });
-            if (alert.alert) {
-              // important mail stays in the inbox, whatever its kind: nothing below moves it
+            // rule 243: the owner's own rule for it, the first that fits
+            const rule = firstRule(s.rules, ruleMail(a, m));
+            if (alert.alert || rule?.tell) {
+              if (!alert.alert) alert.why = `your rule: ${ruleLabel(rule!)}`;
               (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: m.subject.slice(0, 200), why: alert.why.slice(0, 200), ...(vip ? { vip: true } : {}), status: "open", messageId: m.messageId, ...(o.backlogDays ? { toldAt: 0 } : {}) });
               out.important++;
+            }
+            // what the owner set comes first, on a mailbox on trial too: it goes where the rule says and is never asked about
+            if (rule) {
+              if (await doRule(st, s, a, conn.imap, m, rule, { security: v.kind === "security", important: alert.alert && v.important === true, kindFolder: v.folder || s.folders.promo })) out.acted++;
               continue;
             }
-            // the owner's rule for this sender (2026-12-20): it acts even on a mailbox on trial, never on security mail
-            const rule = ruleFor(m.from, s.rules);
-            if (rule && v.kind !== "security" && !isProtected(m.from, s.protectedSenders)) {
-              if (rule.action === "leave") continue;
-              const act: PlannedAction = rule.action === "trash" ? { ref: m.ref, kind: "trash", mode: "auto", why: `your rule for ${rule.sender}` } : { ref: m.ref, kind: "file", folder: rule.folder || v.folder || s.folders.promo, mode: "auto", why: `your rule for ${rule.sender}` };
-              if (act.kind === "file" && !act.folder) continue;
-              try {
-                const done = await doAction(a, conn.imap, m, act);
-                st.activity.unshift({ id: crypto.randomBytes(5).toString("hex"), at: Date.now(), account: a.id, ref: m.ref, from: m.from, subject: m.subject, kind: done.kind, folder: done.folder, detail: `your rule for ${rule.sender}`, how: "rule", where: done.where, messageId: m.messageId });
-                out.acted++;
-              } catch (e) {
-                st.activity.unshift({ id: crypto.randomBytes(5).toString("hex"), at: Date.now(), account: a.id, ref: m.ref, from: m.from, subject: m.subject, kind: "failed", detail: `rule ${rule.sender}: ${(e as Error).message}`.slice(0, 300), how: "rule" });
-              }
-              continue;
-            }
+            // without a rule, important mail stays in the inbox, whatever its kind: nothing below moves it
+            if (alert.alert) continue;
             for (const act of planFor(v, s.policy, { protectedSender: isProtected(m.from, s.protectedSenders), hasUnsub: !!m.unsub })) {
               if (act.mode === "ask" || a.trial) {
                 st.pending.unshift({ id: `p-${crypto.randomBytes(4).toString("hex")}`, at: Date.now(), account: a.id, ref: m.ref, from: m.from, subject: m.subject, action: act, unsub: m.unsub, messageId: m.messageId, ...(act.mode !== "ask" ? { trial: true } : {}) });
@@ -655,9 +693,237 @@ export async function runMail(o: { force?: boolean; backlogDays?: number; ledger
     }
     await saveState(st);
   } finally {
-    running = false;
+    b.pass = false;
   }
   return out;
+}
+
+// ─── the owner's rules (rule 243) ───
+
+const ruleMail = (a: MailAccount, m: Msg): RuleMail => ({ account: a.id, from: m.from, to: m.rcpt || m.to, subject: m.subject, text: m.text ?? m.snippet });
+
+/** Does what a rule says with one message, and lists it under What it did. True when something was done to it. */
+async function doRule(st: State, s: MailSettings, a: MailAccount, imap: Imap | undefined, m: Msg, r: MailRule, o: { security?: boolean; important?: boolean; kindFolder?: string }): Promise<boolean> {
+  const protectedSender = isProtected(m.from, s.protectedSenders);
+  const out = ruleOutcome(r, { protectedSender, vip: isVip(m.from, s.vips), security: o.security, important: o.important });
+  const row = (x: Pick<Activity, "kind"> & Partial<Activity>) => st.activity.unshift({ id: crypto.randomBytes(5).toString("hex"), at: Date.now(), account: a.id, ref: m.ref, from: m.from, subject: m.subject, how: "rule", messageId: m.messageId, ...x });
+  const name = `your rule: ${ruleLabel(r)}`;
+  if (out.kept) {
+    row({ kind: "kept", detail: `${name}, but ${out.kept}` });
+    return false;
+  }
+  try {
+    if (r.read && !protectedSender) {
+      if (a.provider === "microsoft") await markRead(await graphToken(a), m.id);
+      else await imap!.markSeen([Number(m.id)]);
+    }
+    const folder = r.folder || o.kindFolder;
+    const act: PlannedAction | null = out.action === "trash" ? { ref: m.ref, kind: "trash", mode: "auto", why: name } : out.action === "file" && folder ? { ref: m.ref, kind: "file", folder, mode: "auto", why: name } : null;
+    // whatever was still being asked about this email is settled by the rule
+    st.pending = st.pending.filter((p) => p.ref !== m.ref);
+    if (!act) {
+      if (r.read && !protectedSender) row({ kind: "read", detail: name });
+      return !!r.read && !protectedSender;
+    }
+    const done = await doAction(a, imap, m, act);
+    row({ kind: done.kind, folder: done.folder, detail: name, where: done.where });
+    return true;
+  } catch (e) {
+    row({ kind: "failed", detail: `${name}: ${(e as Error).message}`.slice(0, 300) });
+    return false;
+  }
+}
+
+/** The mailboxes a rule covers, or why there is none to look in. */
+async function ruleMailboxes(r: Pick<MailRule, "account">): Promise<MailAccount[]> {
+  const all = (await readAccounts()).filter((a) => a.enabled && (a.secret || a.refresh));
+  const list = r.account ? all.filter((a) => a.id === r.account) : all;
+  if (!list.length) throw Object.assign(new Error(r.account ? "That mailbox isn't connected, or it is paused." : "No mailbox is connected yet: add one under Mailboxes & settings."), { status: 400 });
+  return list;
+}
+const RULE_READ = 300;
+const cleanRuleDays = (d: unknown) => (typeof d === "number" && Number.isFinite(d) ? Math.max(1, Math.min(90, Math.round(d))) : 30);
+
+export interface RuleTry {
+  days: number;
+  scanned: number;
+  /** a mailbox had more mail than was read: the newest were looked at */
+  partial: boolean;
+  matched: number;
+  /** how many it would act on (not taken by a rule above it, not kept in the inbox) */
+  takes: number;
+  items: { at: number; account: string; from: string; subject: string; takenBy?: string; kept?: string }[];
+  /** mail the agent already filed or trashed that fits; null when that can't be told (its text and recipients aren't kept) */
+  filed: { count: number; items: { at: number; from: string; subject: string; folder?: string }[] } | null;
+  errors: string[];
+}
+/** Which mail a rule would take, from the inbox as it is now. Nothing is changed, and no model is asked. */
+export async function tryRule(input: unknown, days?: number): Promise<RuleTry> {
+  const c = cleanRule({ ...(input && typeof input === "object" ? input : {}), on: true });
+  if (!c.rule) throw Object.assign(new Error(c.error), { status: 400 });
+  const rule = c.rule;
+  const s = await readSettings();
+  const st = await readState();
+  const at = rule.id ? s.rules.findIndex((r) => r.id === rule.id) : -1;
+  const above = at > 0 ? s.rules.slice(0, at) : [];
+  const d = cleanRuleDays(days);
+  const since = Date.now() - d * 86_400_000;
+  const out: RuleTry = { days: d, scanned: 0, partial: false, matched: 0, takes: 0, items: [], filed: null, errors: [] };
+  for (const a of await ruleMailboxes(rule)) {
+    let conn: Awaited<ReturnType<typeof readNew>> | null = null;
+    try {
+      conn = await readNew(a, since, RULE_READ, needsText([...above, rule]));
+      const msgs = conn.msgs.filter((m) => m.date >= since);
+      out.scanned += msgs.length;
+      if (conn.msgs.length >= RULE_READ) out.partial = true;
+      for (const m of msgs) {
+        const mail = ruleMail(a, m);
+        if (!ruleMatches(rule, mail)) continue;
+        out.matched++;
+        const first = firstRule(above, mail);
+        const kept = first ? undefined : keptBack(st, m) ?? ruleOutcome(rule, outcomeOf(st, s, m)).kept;
+        if (!first && !kept) out.takes++;
+        out.items.push({ at: m.date, account: a.id, from: m.from, subject: m.subject.slice(0, 200), ...(first ? { takenBy: ruleLabel(first) } : {}), ...(kept ? { kept } : {}) });
+      }
+    } catch (e) {
+      out.errors.push(`${a.label}: ${(e as Error).message}`.slice(0, 300));
+    } finally {
+      await conn?.close().catch(() => {});
+    }
+  }
+  out.items = out.items.sort((x, y) => y.at - x.at).slice(0, 100);
+  if (!rule.to && !rule.words && !rule.not) {
+    const hits = st.activity.filter((x) => (x.kind === "filed" || x.kind === "trashed") && !x.undone && x.at >= since && ruleMatches(rule, { account: x.account, from: x.from, to: "", subject: x.subject, text: "" }));
+    out.filed = { count: hits.length, items: hits.slice(0, 20).map((x) => ({ at: x.at, from: x.from, subject: x.subject.slice(0, 200), folder: x.folder })) };
+  }
+  return out;
+}
+/** What is known, without asking a model, about a message already in the inbox. */
+const outcomeOf = (st: State, s: MailSettings, m: Msg) => ({ protectedSender: isProtected(m.from, s.protectedSenders), vip: isVip(m.from, s.vips), security: looksSecurity(m.subject), important: (st.important ?? []).some((x) => x.status === "open" && x.ref === m.ref && !x.why.startsWith("your rule: ")) });
+const keptBack = (st: State, m: Msg) => (m.messageId && (st.keep ?? []).includes(m.messageId) ? "you put it back in the inbox" : undefined);
+
+interface RuleRun {
+  id: string;
+  name: string;
+  at: number;
+  total: number;
+  done: number;
+  finished?: number;
+  said?: string;
+  error?: string;
+}
+/** Uses one saved rule on the mail already in the inbox (the owner's press). In the background: the page shows how far. */
+export async function runRule(id: string, days?: number): Promise<string> {
+  const s = await readSettings();
+  const rule = s.rules.find((r) => r.id === id);
+  if (!rule) throw Object.assign(new Error("That rule is no longer there."), { status: 404 });
+  if (!rule.on) throw Object.assign(new Error("That rule is switched off: switch it on first."), { status: 400 });
+  const boxes = await ruleMailboxes(rule);
+  const b = busy();
+  if (b.pass || b.rule) throw Object.assign(new Error(b.rule ? "A rule is already being used on the inbox: wait for it to finish." : "Your mail is being read right now: try again in a minute."), { status: 409 });
+  b.rule = true;
+  const run: RuleRun = { id, name: ruleLabel(rule), at: Date.now(), total: 0, done: 0 };
+  await writeJson(RULERUN, run).catch(() => {});
+  void (async () => {
+    const since = run.at - cleanRuleDays(days) * 86_400_000;
+    let moved = 0;
+    const errors: string[] = [];
+    try {
+      for (const a of boxes) {
+        let conn: Awaited<ReturnType<typeof readNew>> | null = null;
+        const st = await readState();
+        const failedBefore = st.activity.filter((x) => x.kind === "failed").length;
+        try {
+          conn = await readNew(a, since, RULE_READ, needsText(s.rules));
+          const list = conn.msgs.filter((m) => m.date >= since && firstRule(s.rules, ruleMail(a, m))?.id === rule.id && !keptBack(st, m) && !ruleOutcome(rule, outcomeOf(st, s, m)).kept);
+          run.total += list.length;
+          for (const m of list) {
+            if (await doRule(st, s, a, conn.imap, m, rule, outcomeOf(st, s, m))) moved++;
+            if (++run.done % 10 === 0) {
+              await saveState(st);
+              await writeJson(RULERUN, run).catch(() => {});
+            }
+          }
+          const failed = st.activity.filter((x) => x.kind === "failed").length - failedBefore;
+          if (failed > 0) errors.push(`${a.label}: ${failed} couldn't be done (see What it did)`);
+        } catch (e) {
+          errors.push(`${a.label}: ${(e as Error).message}`.slice(0, 200));
+        } finally {
+          await saveState(st).catch(() => {});
+          await conn?.close().catch(() => {});
+        }
+      }
+      run.said = `${moved} email${moved === 1 ? "" : "s"} done.`;
+      if (errors.length) run.error = errors.join("; ");
+    } finally {
+      run.finished = Date.now();
+      b.rule = false;
+      await writeJson(RULERUN, run).catch(() => {});
+    }
+  })();
+  return "Started: how far it is shows here.";
+}
+async function ruleRunView(): Promise<RuleRun | null> {
+  const r = await readJson<RuleRun | null>(RULERUN, null);
+  if (!r?.at) return null;
+  if (!r.finished && !busy().rule) return { ...r, finished: r.at, error: "It stopped (the server restarted): use the rule again." };
+  return r;
+}
+
+/** Adds a rule at the top of the list, or changes the one with its id where it stands. */
+export async function putRule(input: unknown): Promise<{ rule: MailRule; rules: MailRule[] }> {
+  const c = cleanRule(input);
+  if (!c.rule) throw Object.assign(new Error(c.error), { status: 400 });
+  const s = await readSettings();
+  if (c.rule.account && !(await readAccounts()).some((a) => a.id === c.rule!.account)) throw Object.assign(new Error("That mailbox isn't connected."), { status: 400 });
+  const i = c.rule.id ? s.rules.findIndex((r) => r.id === c.rule!.id) : -1;
+  if (i < 0 && s.rules.length >= MAX_RULES) throw Object.assign(new Error(`That is ${MAX_RULES} rules already: remove some first.`), { status: 400 });
+  const rule: MailRule = { ...c.rule, id: i >= 0 ? c.rule.id : `r-${crypto.randomBytes(4).toString("hex")}`, at: Date.now() };
+  const rules = i >= 0 ? s.rules.map((r, k) => (k === i ? rule : r)) : [rule, ...s.rules];
+  return { rule, rules: (await saveSettings({ rules })).rules };
+}
+const hasRule = (rules: MailRule[], id: string) => {
+  if (!rules.some((r) => r.id === id)) throw Object.assign(new Error("That rule is no longer there."), { status: 404 });
+};
+export async function moveRule(id: string, dir: "up" | "down" | "top"): Promise<MailRule[]> {
+  const s = await readSettings();
+  hasRule(s.rules, id);
+  return (await saveSettings({ rules: movedRule(s.rules, id, dir) })).rules;
+}
+export async function setRuleOn(id: string, on: boolean): Promise<MailRule[]> {
+  const s = await readSettings();
+  hasRule(s.rules, id);
+  return (await saveSettings({ rules: s.rules.map((r) => (r.id === id ? { ...r, on } : r)) })).rules;
+}
+
+/** The folders to choose from: the ones in use here, and the mailboxes' own (asked at most every 10 minutes). */
+const folderLists = new Map<string, { at: number; names: string[] }>();
+const NOT_A_PLACE = /^(inbox|deleted items|deleted messages|drafts|outbox|sent items|sent messages|sent|junk( email)?|spam|trash|conversation history|sync issues.*|rss feeds|search folders)$/i;
+export async function mailFolders(): Promise<{ folders: string[]; errors: string[] }> {
+  const s = await readSettings();
+  const all = new Set<string>([...Object.values(s.folders), ...s.rules.map((r) => r.folder ?? "")].filter(Boolean));
+  const errors: string[] = [];
+  for (const a of (await readAccounts()).filter((x) => x.enabled && (x.secret || x.refresh))) {
+    const had = folderLists.get(a.id);
+    let names = had && Date.now() - had.at < 600_000 ? had.names : null;
+    if (!names)
+      try {
+        if (a.provider === "microsoft") names = await folderNames(await graphToken(a));
+        else {
+          const c = await imapFor(a);
+          try {
+            names = (await c.folders()).filter((f) => !f.flags.some((x) => /^\\(noselect|trash|sent|drafts|junk|all|flagged|important)$/i.test(x))).map((f) => f.name);
+          } finally {
+            await c.close().catch(() => {});
+          }
+        }
+        folderLists.set(a.id, { at: Date.now(), names });
+      } catch (e) {
+        errors.push(`${a.label}: ${(e as Error).message}`.slice(0, 200));
+      }
+    for (const n of names ?? []) if (!NOT_A_PLACE.test(n.split("/")[0]) && cleanFolder(n) === n) all.add(n);
+  }
+  return { folders: [...all].sort((x, y) => x.localeCompare(y)).slice(0, 600), errors };
 }
 
 async function patchAccount(id: string, p: Partial<MailAccount>): Promise<void> {
@@ -740,7 +1006,7 @@ export async function decidePending(id: string, yes: boolean, remember?: "always
     await saveState(st);
     if (remember === "never" && sender) {
       await saveRule({ sender, action: "leave", at: Date.now() });
-      return `Left as it is. Nothing from ${sender} will be moved or asked about again (Settings → Your rules to change it).`;
+      return `Left as it is. Nothing from ${sender} will be moved or asked about again (the Rules tab to change it).`;
     }
     return "Left as it is.";
   }
@@ -778,27 +1044,28 @@ export async function decidePending(id: string, yes: boolean, remember?: "always
   if (remember === "always" && sender) {
     const s = await readSettings();
     // an unsubscribe can't repeat: "always" then files what still comes from them with the promotions
-    const rule: SenderRule = p.action.kind === "trash" ? { sender, action: "trash", at: Date.now() } : { sender, action: "file", folder: p.action.kind === "file" ? p.action.folder : s.folders.promo, at: Date.now() };
+    const rule: Parameters<typeof saveRule>[0] = p.action.kind === "trash" ? { sender, action: "trash", at: Date.now() } : { sender, action: "file", folder: p.action.kind === "file" ? p.action.folder : s.folders.promo, at: Date.now() };
     await saveRule(rule);
     const what = rule.action === "trash" ? "goes to Trash" : `is filed in ${rule.folder}`;
-    return `${note === "Done." ? "Done" : note}${batch.length > 1 ? ` (${batch.length} emails)` : ""}. From now on, mail from ${sender} ${what} without asking (Settings → Your rules to change it).`;
+    return `${note === "Done." ? "Done" : note}${batch.length > 1 ? ` (${batch.length} emails)` : ""}. From now on, mail from ${sender} ${what} without asking (the Rules tab to change it).`;
   }
   return note;
 }
 
-/** Adds or replaces the owner's rule for one sender. */
-export async function saveRule(r: SenderRule): Promise<SenderRule[]> {
+/** Adds or replaces the owner's rule for one sender (Always and Never). */
+export async function saveRule(r: { sender: string; action: MailRule["action"]; folder?: string; at: number }): Promise<MailRule[]> {
   const s = await readSettings();
-  const next = cleanRules([r, ...s.rules.filter((x) => x.sender !== r.sender.trim().toLowerCase())]);
-  if (!next.some((x) => x.sender === r.sender.trim().toLowerCase())) throw Object.assign(new Error("That isn't an address or @domain, or the rule isn't file, trash or leave."), { status: 400 });
-  await saveSettings({ rules: next });
-  return next;
+  const next = withSenderRule(s.rules, r, `r-${crypto.randomBytes(4).toString("hex")}`);
+  if (!next) throw Object.assign(new Error("That isn't an address or @domain, or the rule isn't file, trash or leave."), { status: 400 });
+  return (await saveSettings({ rules: next })).rules;
 }
-export async function removeRule(sender: string): Promise<SenderRule[]> {
+/** By its id, or a one-sender rule by its sender. */
+export async function removeRule(which: { id?: string; sender?: string }): Promise<MailRule[]> {
   const s = await readSettings();
-  const next = s.rules.filter((x) => x.sender !== String(sender).trim().toLowerCase());
-  await saveSettings({ rules: next });
-  return next;
+  const sender = String(which.sender ?? "").trim().toLowerCase();
+  const gone = (r: MailRule) => (which.id ? r.id === which.id : !!sender && isSenderRule(r) && r.from!.length === 1 && r.from![0] === sender);
+  if (!s.rules.some(gone)) throw Object.assign(new Error("That rule is no longer there."), { status: 404 });
+  return (await saveSettings({ rules: s.rules.filter((r) => !gone(r)) })).rules;
 }
 
 // ─── rule 151: Put back and the trial ───
@@ -1143,7 +1410,7 @@ export function reportText(st: Pick<State, "activity" | "pending" | "followups" 
   const newPaid = st.followups.filter((f) => f.kind === "paid" && f.at >= since);
   const important = (st.important ?? []).filter((x) => x.status === "open");
   const lines: string[] = [`Email, the last ${Math.round((Date.now() - since) / 3_600_000)} hours: ${important.length ? `${important.length} important, ` : ""}${filed.length} filed, ${trashed.length} moved to Trash, ${unsub.length} unsubscribed, ${st.pending.length} waiting for you.`];
-  if (important.length) lines.push("", "Important (left in the inbox):", ...important.slice(0, 15).map((x) => `- ${name(x.account)}: ${addressOf(x.from)}: "${x.subject.slice(0, 80)}"${x.why ? `: ${x.why.slice(0, 120)}` : ""}`), ...(important.length > 15 ? [`- and ${important.length - 15} more`] : []));
+  if (important.length) lines.push("", "Important:", ...important.slice(0, 15).map((x) => `- ${name(x.account)}: ${addressOf(x.from)}: "${x.subject.slice(0, 80)}"${x.why ? `: ${x.why.slice(0, 120)}` : ""}`), ...(important.length > 15 ? [`- and ${important.length - 15} more`] : []));
   if (trashed.length) lines.push("", "Moved to Trash (recoverable for about 30 days):", ...trashed.slice(0, 40).map((x) => `- ${name(x.account)}: ${addressOf(x.from)}: "${x.subject.slice(0, 80)}"`), ...(trashed.length > 40 ? [`- and ${trashed.length - 40} more`] : []));
   if (unsub.length) lines.push("", "Unsubscribed:", ...unsub.map((x) => `- ${addressOf(x.from)} (${x.detail ?? ""})`));
   if (newPaid.length) lines.push("", "Paid:", ...newPaid.map((f) => `- ${f.text}${f.amount ? `: ${f.amount}` : ""}`));
@@ -1212,10 +1479,11 @@ export async function mailView() {
     answeredInvites: (st.invites ?? []).filter((x) => x.status === "accepted" || x.status === "declined").slice(0, 10).map((x) => ({ id: x.id, title: x.title, when: whenText(x), status: x.status, how: x.how, levelup: x.levelup })),
     levelup: { connected: await import("./levelup").then((m) => m.levelupConnected()).catch(() => false), moneySent: st.moneySent ?? null },
     cleanout: await cleanoutView(),
+    ruleRun: await ruleRunView(),
     activity: st.activity.slice(0, 300).map((x) => ({ ...x, canPutBack: canPutBack(x) })),
     reports: st.reports.slice(0, 7),
     signIn: st.signIn ? { label: st.signIn.label, userCode: st.signIn.userCode, url: st.signIn.url, expiresAt: st.signIn.expiresAt } : null,
-    running,
+    running: !!busy().pass,
   };
 }
 

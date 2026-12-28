@@ -87,6 +87,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `closeIdle.ts` + `claudeLoadRules.ts` (a machine slowed by Claude sessions: the Board's "Close the idle sessions", the owner's tap; rules 98, 118),
   `buildShare.ts` + `buildShareRules.ts` (rules 124, 240: a machine takes the finished build from one that runs it already),
   `rollout.ts` + `rolloutRules.ts` (rule 128: Update all as a staged rollout, the biggest machine first),
+  `mailFilterRules.ts` (the owner's own rules for their mail: sender, recipient, subject, words; rule 243),
   `autoUpdate.ts` + `autoUpdateRules.ts` (rule 218: a network installs releases by itself, when switched on),
   `updateAllRules.ts` (rule 217: what Update all says, one line per network, the message when it ends; one for all networks, rule 237),
   `morning.ts` + `morningRules.ts` + `morningOnce.ts` (one morning message with the written brief on top; what a brief and a weekly schedule are told; rule 238),
@@ -2214,7 +2215,7 @@ pm: it works in Claude Code's
     owner); `parseVerdicts` drops it for newsletter / promo / social / junk and cold pitches. `alertFor` (pure, tested)
     alerts for a VIP (settings `vips`, addresses or @domains, `cleanVips`) unless junk, else only an important message
     from a KNOWN sender, a protected sender or a security notice: a stranger's "urgent" is how scams are worded. An
-    alert is kept in state `important` and the message is NOT filed, trashed or unsubscribed. `tellImportant` (in
+    alert is kept in state `important` and the message is NOT filed, trashed or unsubscribed (one of the owner's own rules may file it: rule 243). `tellImportant` (in
     mailTick, after the pass) sends one push + one Telegram for every untold one, held through Talos's quiet hours,
     never for mail over a day old or found by a look-back (`toldAt: 0`), and only while `alerts` is on. Board items
     "Important email" (Done / Dismiss → action "important"), the brief counts them, the report leads with them.
@@ -2229,12 +2230,8 @@ pm: it works in Claude Code's
     pass holds and rewrites the state file for its whole run (rule 1's reasoning applies to two writers of one file).
     SENDER RULES (2026-12-20, the owner: "can I specify this when I give my consent?"): a suggestion is answered Yes
     (this email only), Always (do it now, do the same to that sender's other waiting mail of the same kind in that
-    mailbox, and save a rule), No, or Never (drop that sender's waiting mail and save a "leave" rule). Rules are settings
-    `rules` {sender: address | @domain, action file | trash | leave, folder?} (`cleanRules`, one per sender, 500 max;
-    `ruleFor`: the exact address first, then the longest matching domain, whole labels only). In runMail a rule is used
-    AFTER the important check and before the policy, and acts even on a mailbox on trial (the owner made it); "leave"
-    means never touched and never asked. /mail → Settings → "Your rules" lists, adds and removes them (rule-add /
-    rule-remove). An "Always" to unsubscribe saves a file-to-Promotions rule: an unsubscribe is per message, not a rule.
+    mailbox, and save a rule), No, or Never (drop that sender's waiting mail and save a "leave" rule). "leave" means never
+    touched and never asked. Since rule 243 these are ordinary rules in the owner's list (/mail → Rules). An "Always" to unsubscribe saves a file-to-Promotions rule: an unsubscribe is per message, not a rule.
     MEETING INVITES: an iTIP REQUEST / CANCEL is read before classification (IMAP: `calendarHint` from the content type
     and first 8 KB, then `fetchRaw` and `findCalendar`; Graph: `@odata.type` eventMessageRequest, `inviteEvent` with
     Prefer UTC). lib/inviteRules.ts (pure, scripts/test-invites.mjs) parses it (TZID through `WIN_ZONES` / IANA, an
@@ -4088,6 +4085,32 @@ pm: it works in Claude Code's
       failed can be given again. A new way to answer a question in one tap must send `answers`.
     - THE TAP IS THE OWNER'S: Hermes's local door makes ordinary replies without asking (rule 163), so `routineAllows`
       refuses a reply that carries `answers`.
+243. **The owner's mail rules are matched by code, in the owner's order, and hold back only what would hurt.** The owner asked
+    (2026-12-27) to "set/manage/adjust rules for what happens to emails based on recipient, subject, keywords, etc."; until
+    then a rule knew one sender. lib/mailFilterRules.ts (pure, client-safe, scripts/test-mail-filters.mjs) + the Rules tab
+    (components/hub/MailRulesTab.tsx) + `putRule` / `tryRule` / `runRule` in lib/mailAgent.ts.
+    - A RULE: from, to, subject, words (subject + body), not, one mailbox or all → file | trash | leave, plus read, tell,
+      security. Every filled field must fit; inside one, any term. A term starts where a word starts ("bill" finds
+      Billing, never handbill), "in quotes" it is the whole word; a bare domain is everyone there. `to` is To, Cc AND the
+      delivered-to headers, so an alias counts. No model decides: the classifier still sees 900 characters and never the
+      rules, and no mail can talk its way past one.
+    - THE FIRST RULE THAT FITS, top down, is the only one used. New ones go on top; Always / Never from a suggestion
+      replace that sender's own rule or go last, so a tap never outranks a rule the owner wrote.
+    - ORDER IN `runMail`: invites, incident alerts, classification, follow-ups and spend, the important alert, THEN the
+      rule (on a trial mailbox too, never asked), then the policy. So a rule may file important mail (new: the owner asked
+      for it by name, and is still told), but Trash never takes it. "Important" is `alertFor`'s: a stranger who writes
+      URGENT doesn't dodge a Trash rule. `ruleOutcome` also keeps back Never touch, Always important, and codes / security
+      mail (unless the rule's own tick says so); each is a "Left in the inbox" row with the reason, never silence.
+    - TRY and USE read up to 300 messages per mailbox over 1-90 days without a model (`looksSecurity` stands in for the
+      classifier); Use runs in the background (data/mail-rule-run.json) and never beside a pass. Nothing a rule does
+      forwards, answers or deletes for good, and everything it moves has Put back (a put-back message is skipped for good).
+    - A rule saved before this ({sender, action, folder}) is read as a new one with a STABLE id (`idOf`), or Edit and Remove
+      would miss it. Make a rule from an email offers `subjectCore` (the words that come back, not "Invoice 2041").
+    - FOUND ON THE WAY: a pass kept its copy of the state for minutes and wrote it whole at the end, so a Yes tapped
+      meanwhile came undone. `saveState` now merges three ways (`mergeSaved`: base, mine, on disk) behind one lock on
+      globalThis (`__mcMail`). And `searchMessageId` stripped every letter r from a Message-ID, and `(\Deleted)` went out
+      as `(Deleted)`: Put back on Gmail / Apple had leaned on the UID alone, and a server without MOVE kept a copy.
+      To test the agent end to end, fake the servers (tls and fetch), never a real mailbox.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

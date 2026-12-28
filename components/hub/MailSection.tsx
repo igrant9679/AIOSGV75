@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { readAnswer } from "@/lib/apiAnswer";
+import MailRulesTab, { type RuleRun, type RuleSeed } from "./MailRulesTab";
 import { SmallButton } from "./SessionPanel";
 
 type Policy = "auto" | "ask" | "off";
@@ -11,7 +12,6 @@ type Pending = { id: string; at: number; account: string; from: string; subject:
 type FollowUp = { id: string; at: number; account: string; kind: "paid" | "due" | "asked"; from: string; subject: string; text: string; amount?: string; by?: string; stranger?: boolean; repeats?: string; autopay?: boolean; levelup?: string; levelupError?: string };
 type Important = { id: string; at: number; account: string; from: string; subject: string; why: string; vip?: boolean; levelup?: string };
 type Invite = { id: string; at: number; account: string; from: string; subject: string; title: string; when: string; location: string; organizer: { email: string; name: string } | null; levelup?: string; error?: string; unknownZone?: string; inCalendar?: boolean };
-type Rule = { sender: string; action: "file" | "trash" | "leave"; folder?: string; at: number };
 type Sender = { key: string; name: string; count: number; last: number; subjects: string[]; hasUnsub: boolean };
 type Cleanout = {
   scans: Record<string, { at: number; days: number; scanned: number; senders: Sender[]; error?: string }>;
@@ -22,7 +22,7 @@ type Cleanout = {
 type View = {
   error?: string;
   home?: { label: string; isThis: boolean };
-  settings?: { enabled: boolean; clientId?: string; policy: { file: Policy; trashJunk: Policy; unsubscribe: Policy; minSure: number }; folders: Record<string, string>; protectedSenders: string[]; reportHour: number; everyMinutes: number; vips: string[]; alerts: boolean; rules?: Rule[]; money?: { levelup: boolean } };
+  settings?: { enabled: boolean; clientId?: string; policy: { file: Policy; trashJunk: Policy; unsubscribe: Policy; minSure: number }; folders: Record<string, string>; protectedSenders: string[]; reportHour: number; everyMinutes: number; vips: string[]; alerts: boolean; rules?: unknown; money?: { levelup: boolean } };
   accounts?: Account[];
   pending?: Pending[];
   followups?: FollowUp[];
@@ -31,6 +31,7 @@ type View = {
   answeredInvites?: { id: string; title: string; when: string; status: string; how?: string; levelup?: string }[];
   levelup?: { connected: boolean; moneySent: { hash: string; at: number; error?: string } | null };
   cleanout?: Cleanout;
+  ruleRun?: RuleRun;
   activity?: Activity[];
   reports?: { at: number; text: string }[];
   signIn?: { label: string; userCode: string; url: string; expiresAt: number } | null;
@@ -41,8 +42,7 @@ const input = "w-full rounded-md border border-line bg-transparent px-2 py-1.5 t
 const when = (t: number) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const addr = (from: string) => (/<([^>]+)>/.exec(from)?.[1] ?? from).trim();
 const PROVIDER = { gmail: "Gmail", icloud: "Apple (iCloud)", microsoft: "Microsoft (Outlook, Hotmail, Office 365)" };
-const RULE_LABEL = { file: "File it", trash: "Move to Trash", leave: "Leave it alone" } as const;
-const KIND_LABEL: Record<string, string> = { filed: "Filed", trashed: "Moved to Trash", unsubscribed: "Unsubscribed", "unsubscribe-link": "Unsubscribe needs you", failed: "Couldn't", restored: "Put back" };
+const KIND_LABEL: Record<string, string> = { filed: "Filed", trashed: "Moved to Trash", unsubscribed: "Unsubscribed", "unsubscribe-link": "Unsubscribe needs you", failed: "Couldn't", restored: "Put back", read: "Marked as read", kept: "Left in the inbox" };
 
 async function post(body: unknown) {
   const j = await readAnswer(fetch("/api/mail", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }), "the email agent");
@@ -56,16 +56,21 @@ export default function MailSection() {
   const [busy, setBusy] = useState<string | null>(null);
   const [adding, setAdding] = useState<null | "gmail" | "icloud" | "microsoft">(null);
   const [form, setForm] = useState({ address: "", secret: "", label: "" });
-  const [tab, setTab] = useState<"today" | "activity" | "cleanout" | "settings">("today");
+  const [tab, setTab] = useState<"today" | "rules" | "activity" | "cleanout" | "settings">("today");
   const [cleanAcc, setCleanAcc] = useState("");
   const [cleanDays, setCleanDays] = useState(180);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
-  const [ruleForm, setRuleForm] = useState<{ sender: string; rule: "file" | "trash" | "leave"; folder: string }>({ sender: "", rule: "file", folder: "" });
+  const [seed, setSeed] = useState<RuleSeed | null>(null);
+  const clearSeed = useCallback(() => setSeed(null), []);
+  const makeRule = (from: string, subject: string, folder?: string) => {
+    setSeed({ from: addr(from), subject, folder });
+    setTab("rules");
+  };
 
   const load = useCallback(() => {
     void readAnswer(fetch("/api/mail"), "the email agent").then((j) => setV(j as View));
   }, []);
-  const jobRunning = !!v?.cleanout?.job && !v.cleanout.job.finished;
+  const jobRunning = (!!v?.cleanout?.job && !v.cleanout.job.finished) || (!!v?.ruleRun && !v.ruleRun.finished);
   useEffect(() => {
     load();
     const t = setInterval(load, jobRunning ? 4_000 : 15_000);
@@ -120,10 +125,10 @@ export default function MailSection() {
           Connect your mailboxes and Daedalus reads new mail every {s?.everyMinutes ?? 15} minutes: it files it into folders, moves obvious junk to the mailbox&apos;s own Trash (never a permanent delete), unsubscribes you from bulk mail, and keeps lists of what was <b>paid</b>, what is <b>due</b> and what you were <b>asked</b>. Each day at {s?.reportHour ?? 7}:00 it reports everything it did, in the morning message when that follows within two hours. Mail is only sorted by Claude with no tools: nothing written in an email can make it act. {v?.home && !v.home.isThis ? `It runs on ${v.home.label}, which keeps the sign-ins.` : ""}
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          {(["today", "activity", "cleanout", "settings"] as const).map((t) => (
+          {(["today", "rules", "activity", "cleanout", "settings"] as const).map((t) => (
             <SmallButton key={t} onClick={() => setTab(t)}>
               {tab === t ? "● " : ""}
-              {t === "today" ? `Today${v?.important?.length ? ` · ${v.important.length} important` : ""}${v?.invites?.length ? ` · ${v.invites.length} invite${v.invites.length === 1 ? "" : "s"}` : ""}${v?.pending?.length ? ` · ${v.pending.length} waiting` : ""}` : t === "activity" ? "What it did" : t === "cleanout" ? "Clear out marketing" : "Mailboxes & settings"}
+              {t === "today" ? `Today${v?.important?.length ? ` · ${v.important.length} important` : ""}${v?.invites?.length ? ` · ${v.invites.length} invite${v.invites.length === 1 ? "" : "s"}` : ""}${v?.pending?.length ? ` · ${v.pending.length} waiting` : ""}` : t === "rules" ? "Rules" : t === "activity" ? "What it did" : t === "cleanout" ? "Clear out marketing" : "Mailboxes & settings"}
             </SmallButton>
           ))}
           <SmallButton disabled={busy === "run" || !v?.accounts?.length} onClick={() => void run("run", { action: "run" }, (j) => `Read ${j.read}, did ${j.acted}, ${j.important ? `${j.important} important, ` : ""}${j.asked} waiting for you.${(j.errors as string[])?.length ? ` ${(j.errors as string[]).join("; ")}` : ""}`)}>
@@ -163,7 +168,7 @@ export default function MailSection() {
           <div className="panel flex flex-col p-0" style={v?.important?.length ? { borderColor: "var(--ac-rose)" } : undefined}>
             <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">Important</p>
             {!v?.important?.length ? (
-              <p className="px-4 py-3 text-[13px] text-ink-faint">Nothing important is open. Important mail stays in your inbox and you&apos;re told on your phone and Telegram{s && !s.alerts ? " (alerts are off in Settings)" : ""}.</p>
+              <p className="px-4 py-3 text-[13px] text-ink-faint">Nothing important is open. Important mail stays in your inbox (unless a rule of yours files it) and you&apos;re told on your phone and Telegram{s && !s.alerts ? " (alerts are off in Settings)" : ""}.</p>
             ) : (
               v.important.map((x) => (
                 <div key={x.id} className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 last:border-b-0">
@@ -264,6 +269,9 @@ export default function MailSection() {
                       Always
                     </SmallButton>
                     <SmallButton onClick={() => void run(`n${p.id}`, { action: "decide", id: p.id, yes: false }, () => "Left as it is.")}>No</SmallButton>
+                    <SmallButton title="Make a rule by sender, subject, recipient or words" onClick={() => makeRule(p.from, p.subject, p.action.folder)}>
+                      Make a rule
+                    </SmallButton>
                     <SmallButton title={`Leave mail from ${addr(p.from)} alone from now on, and stop asking`} onClick={() => void run(`nv${p.id}`, { action: "decide", id: p.id, yes: false, remember: "never" }, (j) => String(j.said ?? "Never again."))}>
                       Never
                     </SmallButton>
@@ -332,16 +340,23 @@ export default function MailSection() {
                   {a.folder && a.kind === "filed" ? ` → ${a.folder}` : ""} · {a.subject || "(no subject)"}
                 </p>
                 <p className="truncate font-mono text-[11px] text-ink-faint">
-                  {when(a.at)} · {addr(a.from)} · {name(a.account)} · {a.how === "auto" ? "by itself" : "you said yes"}
-                  {a.detail ? ` · ${a.detail}` : ""}
+                  {when(a.at)} · {addr(a.from)} · {name(a.account)} · {a.how === "auto" ? "by itself" : a.how === "rule" ? "by your rule" : "you said yes"}
+                  {a.detail ? ` · ${a.detail.replace(/^your rule: /, "")}` : ""}
                 </p>
-                {a.canPutBack && (
+                {a.kind !== "restored" && (
                   <div className="mt-1 flex flex-wrap gap-2">
-                    <SmallButton disabled={busy === `pb-${a.id}`} onClick={() => void run(`pb-${a.id}`, { action: "put-back", id: a.id }, (j) => String(j.said ?? "Put back."))}>
-                      Put back
-                    </SmallButton>
-                    <SmallButton disabled={busy === `pbk-${a.id}`} onClick={() => void run(`pbk-${a.id}`, { action: "put-back", id: a.id, keepSender: true }, (j) => String(j.said ?? "Put back."))}>
-                      Put back, never move {addr(a.from)}
+                    {a.canPutBack && (
+                      <>
+                        <SmallButton disabled={busy === `pb-${a.id}`} onClick={() => void run(`pb-${a.id}`, { action: "put-back", id: a.id }, (j) => String(j.said ?? "Put back."))}>
+                          Put back
+                        </SmallButton>
+                        <SmallButton disabled={busy === `pbk-${a.id}`} onClick={() => void run(`pbk-${a.id}`, { action: "put-back", id: a.id, keepSender: true }, (j) => String(j.said ?? "Put back."))}>
+                          Put back, never move {addr(a.from)}
+                        </SmallButton>
+                      </>
+                    )}
+                    <SmallButton title="Make a rule by sender, subject, recipient or words" onClick={() => makeRule(a.from, a.subject, a.kind === "filed" ? a.folder : undefined)}>
+                      Make a rule
                     </SmallButton>
                   </div>
                 )}
@@ -350,6 +365,8 @@ export default function MailSection() {
           )}
         </div>
       )}
+
+      {tab === "rules" && s && <MailRulesTab rules={s.rules} accounts={v?.accounts ?? []} ruleRun={v?.ruleRun} seed={seed} clearSeed={clearSeed} post={post} reload={load} say={setMsg} />}
 
       {tab === "cleanout" && <CleanoutTab v={v} busy={busy} run={run} cleanAcc={cleanAcc || v?.accounts?.[0]?.id || ""} setCleanAcc={(id) => (setCleanAcc(id), setTicked(new Set()))} cleanDays={cleanDays} setCleanDays={setCleanDays} ticked={ticked} setTicked={setTicked} name={name} />}
 
@@ -482,40 +499,6 @@ export default function MailSection() {
               </select>
               <SmallButton disabled={busy === "back"} onClick={() => confirm("Sort the last 30 days of every connected mailbox now, by the rules above?") && void run("back", { action: "run", backlogDays: 30 }, (j) => `Read ${j.read}, did ${j.acted}, ${j.asked} waiting for you.`)}>
                 Sort the last 30 days
-              </SmallButton>
-            </div>
-          </div>
-
-          <div className="panel flex flex-col p-0">
-            <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">Your rules</p>
-            <p className="border-b border-line px-4 py-2 text-[12px] text-ink-faint">Made when you press Always or Never on a suggestion, or added here. A rule is used before anything else, so that sender is never asked about again (important and security mail still stay in the inbox).</p>
-            {!(s.rules ?? []).length ? (
-              <p className="px-4 py-3 text-[13px] text-ink-faint">No rules yet.</p>
-            ) : (
-              (s.rules ?? []).map((r) => (
-                <div key={r.sender} className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">
-                  <p className="min-w-0 flex-1 truncate text-[13px] text-ink">
-                    <b>{r.sender}</b> · {r.action === "file" ? `File it${r.folder ? ` in ${r.folder}` : ""}` : RULE_LABEL[r.action]}
-                    <span className="ml-2 font-mono text-[11px] text-ink-faint">{when(r.at)}</span>
-                  </p>
-                  <SmallButton disabled={busy === `rr${r.sender}`} onClick={() => void run(`rr${r.sender}`, { action: "rule-remove", sender: r.sender }, () => "Rule removed: it asks again.")}>
-                    Remove
-                  </SmallButton>
-                </div>
-              ))
-            )}
-            <div className="flex flex-wrap items-center gap-2 px-4 py-3">
-              <input className={`${input} max-w-xs`} placeholder="address or @domain" value={ruleForm.sender} onChange={(e) => setRuleForm({ ...ruleForm, sender: e.target.value })} />
-              <select className="rounded-md border border-line bg-transparent px-2 py-1.5 text-[13px] text-ink" value={ruleForm.rule} onChange={(e) => setRuleForm({ ...ruleForm, rule: e.target.value as "file" | "trash" | "leave" })}>
-                {(["file", "trash", "leave"] as const).map((k) => (
-                  <option key={k} value={k}>
-                    {RULE_LABEL[k]}
-                  </option>
-                ))}
-              </select>
-              {ruleForm.rule === "file" && <input className={`${input} max-w-[12rem]`} placeholder="folder (optional)" value={ruleForm.folder} onChange={(e) => setRuleForm({ ...ruleForm, folder: e.target.value })} />}
-              <SmallButton disabled={busy === "radd" || !ruleForm.sender.trim()} onClick={() => void run("radd", { action: "rule-add", sender: ruleForm.sender.trim(), rule: ruleForm.rule, ...(ruleForm.rule === "file" && ruleForm.folder.trim() ? { folder: ruleForm.folder.trim() } : {}) }, () => "Rule added.").then((j) => j && setRuleForm({ sender: "", rule: "file", folder: "" }))}>
-                Add rule
               </SmallButton>
             </div>
           </div>

@@ -503,42 +503,6 @@ export function canPutBack(a: { kind: string; at: number; where?: { folder?: str
   return Boolean(a.where?.graphId || (a.where?.folder && (a.where.uid || a.messageId)));
 }
 
-// ─── the owner's rules for one sender (2026-12-20) ───
-
-/** "Always do this for this sender" / "never ask about this sender", set by a tap on a waiting email or in Settings. */
-export interface SenderRule {
-  /** an address, or "@domain" for everyone there */
-  sender: string;
-  /** file: into folder (or the kind's own folder); trash: to the mailbox's Trash; leave: never touch it or ask */
-  action: "file" | "trash" | "leave";
-  folder?: string;
-  at: number;
-}
-export function cleanRules(v: unknown): SenderRule[] {
-  const out: SenderRule[] = [];
-  const seen = new Set<string>();
-  for (const x of Array.isArray(v) ? v : []) {
-    const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
-    const sender = String(o.sender ?? "").trim().toLowerCase();
-    const okSender = /^[^\s@<>"]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(sender) || /^@[a-z0-9.-]+\.[a-z]{2,}$/.test(sender);
-    const action = o.action === "file" || o.action === "trash" || o.action === "leave" ? o.action : null;
-    if (!okSender || !action || seen.has(sender)) continue;
-    seen.add(sender);
-    const folder = action === "file" && typeof o.folder === "string" && o.folder.trim() ? cleanFolder(o.folder) : "";
-    out.push({ sender, action, ...(folder ? { folder } : {}), at: typeof o.at === "number" && Number.isFinite(o.at) ? o.at : 0 });
-  }
-  return out.slice(0, 500);
-}
-/** The rule for this sender: its own address first, then its domain (or a parent domain). */
-export function ruleFor(from: string, rules: SenderRule[]): SenderRule | null {
-  const a = addressOf(from);
-  if (!a) return null;
-  const exact = rules.find((r) => r.sender === a);
-  if (exact) return exact;
-  const d = domainOf(a);
-  return rules.filter((r) => r.sender.startsWith("@") && (d === r.sender.slice(1) || d.endsWith(`.${r.sender.slice(1)}`))).sort((x, y) => y.sender.length - x.sender.length)[0] ?? null;
-}
-
 // ─── money from the mail, for LevelUp (2026-12-20) ───
 
 const CUR: Record<string, string> = { $: "USD", "US$": "USD", "€": "EUR", "£": "GBP", "¥": "JPY", "C$": "CAD", "A$": "AUD", "₹": "INR" };

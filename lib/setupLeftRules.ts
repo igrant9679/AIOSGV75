@@ -101,7 +101,7 @@ export function setupItems(f: SetupFacts, skips: string[] = [], now = Date.now()
   });
   const trial = (mail ?? []).filter((m) => m.signedIn && m.trial).map((m) => m.label);
   if (trial.length)
-    add(mail, { id: "mail-trial", done: false, title: `Let the Email agent sort ${names(trial)}`, why: "It is on trial: it shows what it would do and moves nothing.", how: "Look over its choices on the Email page. When they are right, press Let it act on its own.", href: "/mail", link: "Open Email" });
+    add(mail, { id: "mail-trial", done: false, title: `Let the Email agent sort ${names(trial)}`, why: "It is on trial: it shows what it would do and moves nothing, except by your own rules.", how: "Look over its choices on the Email page. When they are right, press Let it act on its own.", href: "/mail", link: "Open Email" });
 
   const c = own(f.calendars);
   add(c, { id: "calendars", done: Boolean(c), title: "Your calendars", why: "A brief before each meeting, and the follow-ups after it.", how: "On the Meetings page add a calendar's private address, or sign a Microsoft mailbox in again with its calendar.", href: "/meetings", link: "Open Meetings", atMachine: true });

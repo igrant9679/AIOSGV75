@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { actorOf } from "@/lib/people";
 import { homeError } from "@/lib/agentHome";
-import { addAppPasswordAccount, answerInvite, removeRule, saveRule, sendToLevelup, cleanoutApply, cleanoutPutBack, cleanoutScan, decidePending, setImportant, putBack, trustAccount, finishMicrosoft, mailHome, mailView, removeAccount, runMail, saveSettings, setAccountEnabled, setFollowUp, startMicrosoft } from "@/lib/mailAgent";
+import { addAppPasswordAccount, answerInvite, mailFolders, moveRule, putRule, removeRule, runRule, saveRule, sendToLevelup, setRuleOn, tryRule, cleanoutApply, cleanoutPutBack, cleanoutScan, decidePending, setImportant, putBack, trustAccount, finishMicrosoft, mailHome, mailView, removeAccount, runMail, saveSettings, setAccountEnabled, setFollowUp, startMicrosoft } from "@/lib/mailAgent";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +19,16 @@ const said = (e: unknown, home: { label: string } | null) => homeError(e, home ?
  * POST { action: "decide", id, yes, remember?: "always"|"never" }   a waiting email: yes does it; remember "always" also
  *        saves a rule so that sender's mail is handled that way from now on without asking, "never" leaves it and never
  *        asks about that sender again
- * POST { action: "rule-add", sender: address|"@domain", rule: "file"|"trash"|"leave", folder? } · { action: "rule-remove", sender }
+ * POST { action: "rule-save", rule: { id?, name?, on?, account?, from?, to?, subject?, words?, not?, action: "file"|"trash"|"leave",
+ *        folder?, read?, tell?, security? } }   the owner's rules for mail (rule 243): a new one goes to the top of the list, one
+ *        with an id is changed where it stands. from / to: addresses, @domains or words of a name; subject / words (anywhere in
+ *        the email) / not (none of these): words or phrases, "in quotes" for the exact word; each a list, or text with
+ *        commas. Every condition that is given must fit, any word inside one will do; the first rule that fits counts
+ * POST { action: "rule-try", rule, days? }   which mail in the inbox a rule would take; changes nothing
+ * POST { action: "rule-run", id, days? }   use a saved rule on the mail already in the inbox (runs on; GET shows `ruleRun`)
+ * POST { action: "rule-on", id, on } · { action: "rule-move", id, dir: "up"|"down"|"top" } · { action: "rule-remove", id }
+ * POST { action: "rule-add", sender: address|"@domain", rule: "file"|"trash"|"leave", folder? }   the short form for one sender
+ * POST { action: "folders" }   the folders a rule can move mail to (the mailboxes' own and Daedalus's)
  * POST { action: "invite", id, answer: "accept"|"decline"|"dismiss"|"levelup", levelup? }   a meeting invite: accept or
  *        decline sends the answer to the organizer (the owner's tap only); accept also puts it on the LevelUp calendar
  *        unless levelup is false; "levelup" only adds it to LevelUp's calendar
@@ -90,7 +99,22 @@ export async function POST(req: Request) {
         return Response.json({ rules: await saveRule({ sender: String(b.sender ?? ""), action: rule, ...(typeof b.folder === "string" && b.folder ? { folder: b.folder } : {}), at: Date.now() }) });
       }
       case "rule-remove":
-        return Response.json({ rules: await removeRule(String(b.sender ?? "")) });
+        return Response.json({ rules: await removeRule({ id: typeof b.id === "string" ? b.id : undefined, sender: typeof b.sender === "string" ? b.sender : undefined }) });
+      case "rule-save":
+        return Response.json(await putRule(b.rule));
+      case "rule-try":
+        return Response.json({ tried: await tryRule(b.rule, typeof b.days === "number" ? b.days : undefined) });
+      case "rule-run":
+        return Response.json({ said: await runRule(String(b.id ?? ""), typeof b.days === "number" ? b.days : undefined) });
+      case "rule-on":
+        return Response.json({ rules: await setRuleOn(String(b.id ?? ""), b.on === true) });
+      case "rule-move": {
+        const dir = b.dir === "up" || b.dir === "down" || b.dir === "top" ? b.dir : null;
+        if (!dir) return Response.json({ error: "dir is up, down or top." }, { status: 400 });
+        return Response.json({ rules: await moveRule(String(b.id ?? ""), dir) });
+      }
+      case "folders":
+        return Response.json(await mailFolders());
       case "invite": {
         const answer = b.answer === "accept" || b.answer === "decline" || b.answer === "dismiss" || b.answer === "levelup" ? b.answer : null;
         if (!answer) return Response.json({ error: "answer is accept, decline, dismiss or levelup." }, { status: 400 });
