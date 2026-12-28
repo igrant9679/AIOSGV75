@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Pick a mail folder from all you have (28 Dec)",
-    intro: "You chose \"Move it to a folder in the Inbox\" for a mail rule, and the drop-down showed no folders. There were two causes: the field only suggested names that matched what was already typed, and the list behind it was cut off at 200 folders in one place and 300 in a mailbox. Both are fixed (rule 253). Built on 28 December; not released yet.",
+    intro: "You chose \"Move it to a folder in the Inbox\" for a mail rule, and the drop-down showed no folders. There were two causes: the field only suggested names that matched what was already typed, and the list behind it was cut off at 200 folders in one place and 300 in a mailbox. Both are fixed (rule 253). Released on 28 December at your word (b507d48); every machine that is on installs it by itself.",
     items: [
       { name: "A real drop-down", date: "28 Dec", what: "**▾** shows every folder you have, folders inside folders indented, whatever is in the field. Typing narrows the list. With more than one mailbox, a folder that only one of them has says which." },
       { name: "New folders are called new", date: "28 Dec", what: "A name you don't have yet is offered as **+ New folder**, and the field says where it will be made. If the folder does exist on the other side of the Inbox, it offers that one. **Read them again** picks up a folder you just made in Outlook or Gmail." },
@@ -61,7 +61,7 @@ const SECTIONS = [
   },
   {
     title: "What is this box on my screen? (28 Dec)",
-    intro: "You sent a picture of an empty box that keeps coming up on Legion7. Daedalus's window recorder couldn't say whose it was: it described only terminal windows and message boxes. Now it can name any box, on any machine (rule 252). Built on 28 December; not released yet.",
+    intro: "You sent a picture of an empty box that keeps coming up on Legion7. Daedalus's window recorder couldn't say whose it was: it described only terminal windows and message boxes. Now it can name any box, on any machine (rule 252). Released on 28 December at your word (b507d48).",
     items: [
       { name: "What is on screen now", date: "28 Dec", what: "A button in **Fleet → Windows popping up?**. Pick the machine, or all of them, and a few seconds later you read which program each box belongs to, its size and where it stands. You can also ask the Hub: \"what is this box on Legion7?\"" },
       { name: "Boxes that come and go", date: "28 Dec", what: "**Record** now lists every box too: how often it came up, how long it stayed, and whether it was there before the recording began. Before, a box that hid and came back wasn't counted." },
@@ -1208,8 +1208,8 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "Pick a mail folder from all you have: release the new version", status: "to do", why: "Built on 28 Dec (rule 253), together with the one below.", how: "Say **push the release now**. Then Email → Rules → + New rule → **▾** beside the folder. Until then, type the folder's exact name: a name that doesn't exist makes a new folder." },
-  { item: "Name the empty box on Legion7: release the new version", status: "to do", why: "Built on 28 Dec (rule 252). Legion7 can only be asked once it runs this version.", how: "Say **push the release now**. When Legion7 has it and the box shows: Fleet → Windows popping up? → Legion7 → **What is on screen now**." },
+  { item: "Pick a mail folder from all you have: release the new version", status: "done", why: "Built on 28 Dec (rule 253) and released the same day at your word (b507d48).", how: "Nothing more. Email → Rules → + New rule → **▾** beside the folder; **Another folder…** is on the waiting emails under Today." },
+  { item: "Name the empty box on Legion7", status: "to do", why: "The release that can do it is out (b507d48, rule 252).", how: "When the box shows: Fleet → Windows popping up? → Legion7 → **What is on screen now**." },
   { item: "\"Yes, and keep going\" and clearer alerts: release them", status: "done", why: "Built on 28 Dec (rules 250 and 251) and released the same day at your word (3a63c0e).", how: "Nothing more. The tick is under a session's next question, in the Inbox." },
   { item: "Drafts read and answered in the Inbox: release it", status: "done", why: "Built on 28 Dec (rule 247) and released the same day at your word (626352d).", how: "Nothing more. The updates that wait for you are in the Inbox: press **Read and answer**." },
   { item: "Email rules suggested from how you sort: look at them", status: "to do", why: "Released on 27 Dec (rule 245, 752884b, repaired in 3367b8e). One suggestion is sure to be there: your rule for your own LSI address also files your notes to yourself.", how: "Email → **Rules**, and press Use it, Edit first or Not this one. The 35 senders for Trash and two of your folders are three lists: press **Choose which**, untick the ones you want to keep, and take the rest with one press (rule 246, cf52d3f)." },
@@ -1313,8 +1313,8 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "28 Dec 2026", change: "5.64: a mail folder is picked from a real list with every folder, and a waiting email can go to another folder than the one suggested (rule 253). Not released yet." },
-  { date: "28 Dec 2026", change: "5.63: one press names the program behind any box on any machine's screen, and a recording lists the boxes that come and go (rule 252). Not released yet." },
+  { date: "28 Dec 2026", change: "5.64: a mail folder is picked from a real list with every folder, and a waiting email can go to another folder than the one suggested (rule 253). Released b507d48." },
+  { date: "28 Dec 2026", change: "5.63: one press names the program behind any box on any machine's screen, and a recording lists the boxes that come and go (rule 252). Released b507d48." },
   { date: "28 Dec 2026", change: "5.62: \"Yes, and keep going\": one tick lets a session take its next steps by itself, on its PC or live too, and it still stops for what only you can decide (rule 250). A repeated question rings once an hour at most, and a managed network's alert says what kind of thing waits (rule 251). Released 3a63c0e." },
   { date: "28 Dec 2026", change: "5.61: a change you didn't answer in time stays in the Inbox with Do it now, a failed request has Try again, and a card shows the whole message it will send (rule 249). Released 3206f5e." },
   { date: "28 Dec 2026", change: "5.60: a reply continues a session in the folder it works in now, not the one it began in (rule 248). A reply to a session that had moved failed with \"The folder doesn't exist\". Released 626352d." },
