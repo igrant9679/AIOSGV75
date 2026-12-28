@@ -33,7 +33,7 @@ t("Codex / Gemini / overload messages count", () => {
   assert.ok(isLimitError("API Error: 529 Overloaded"));
 });
 t("ordinary failures do not", () => {
-  assert.equal(isLimitError("The folder C:\\x doesn't exist on Raider18 any more."), false);
+  assert.equal(isLimitError("The folder C:\\x isn't on Raider18 any more. Start a new session in the project's folder instead."), false);
   assert.equal(isLimitError("Stopped after 20 minutes."), false);
   assert.equal(isLimitError("claude exited with code 1"), false);
   assert.equal(isLimitError(undefined), false);

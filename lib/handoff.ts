@@ -2,6 +2,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { findSessionFile, sessionsSnapshot, type SessionTool } from "./sessions";
+import { encodeProjectDir } from "./folderRules";
 
 /**
  * Hand a Claude Code session to another machine: copy its transcript into the
@@ -24,9 +25,6 @@ export interface HandoffPackage {
   project: string;
   content: string;
 }
-
-/** Claude Code's folder naming under ~/.claude/projects (C:\a\b-c → C--a-b-c). */
-export const encodeProjectDir = (cwd: string) => cwd.replace(/[^a-zA-Z0-9]/g, "-");
 
 export async function exportSession(key: string): Promise<HandoffPackage> {
   const snap = await sessionsSnapshot();

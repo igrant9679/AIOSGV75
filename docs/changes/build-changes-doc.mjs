@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 28 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "28 December 2026",
-  version: "5.59",
+  version: "5.60",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Replies find a session that moved (28 Dec)",
+    intro: "This morning you sent LevelUp work to a session on Legion7, and it failed at once: \"The folder doesn't exist\". The folder with LevelUp was fine and nothing had been changed. Daedalus was looking in the wrong place (rule 248). Built on 28 December; not released yet.",
+    items: [
+      { name: "What went wrong", date: "28 Dec", what: "That session began on 19 December in a throwaway folder of the Claude app and moved to LevelUp's own folder 13 minutes later. The app removed the empty throwaway folder. Daedalus still had the first folder on record and tried to continue the session there." },
+      { name: "What it does now", date: "28 Dec", what: "Daedalus records the folder a session works in today. A reply, a move to another machine and Autopilot all use that one." },
+      { name: "If a folder is gone", date: "28 Dec", what: "When only a throwaway folder was cleaned away, your reply goes on in the project that session worked on. When a real project folder is gone, nothing runs, and the message says to start a new session in the project's folder. It never picks another folder by guessing." },
+      { name: "What I tried it with", date: "28 Dec", what: "The old and the new version side by side, with made-up sessions and an imitated Claude: the old one failed exactly as yours did, the new one carried on in the right folder. A real Claude session that was moved also remembered its conversation. On Raider18, 57 of 263 sessions got the right folder, and none changed project." },
+    ],
+  },
   {
     title: "Read it, then say Yes, in the Inbox (28 Dec)",
     intro: "Five drafted updates were waiting for you in the Inbox, and each card showed only a title and a link to a long page. Cards for emails were worse the other way round: one tap sent the email, and you saw only its subject. Now everything that goes out in your name is read whole and answered in one place (rule 247). Built on 28 December; not released yet.",
@@ -1244,6 +1254,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "28 Dec 2026", change: "5.60: a reply continues a session in the folder it works in now, not the one it began in (rule 248). A reply to a session that had moved failed with \"The folder doesn't exist\"." },
   { date: "28 Dec 2026", change: "5.59: what goes out in your name is read whole and answered in the Inbox: Yes, Change it or No (rule 247). A No on an update can keep its changes from coming back. A watcher's email that failed is no longer called sent." },
   { date: "27 Dec 2026", change: "5.58: suggested email rules for the same place are one list with ticks and become one rule (rule 246, released cf52d3f). The Clutter / Conversation History repair released (3367b8e)." },
   { date: "27 Dec 2026", change: "5.57: email rules suggested from how you sort your mail, with the count behind each, and a word when a rule you have takes too much (rule 245). A lost note on a busy computer fixed. Released 752884b." },

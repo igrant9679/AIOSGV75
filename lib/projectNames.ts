@@ -171,6 +171,16 @@ export function folderProject(cwd: string): string | undefined {
   return projectRootOf(cwd, true);
 }
 
+/**
+ * The folder to continue a session in when the one on its job isn't there (rule 248): where the session lives now, else,
+ * for a throwaway folder only, the project it worked on. Null: nowhere; never a guess for a real folder that is gone.
+ */
+export function folderToContinueIn(cwd: string, s: { cwd?: string; folder?: string } | undefined, exists: (p: string) => boolean): string | null {
+  if (exists(cwd)) return cwd;
+  if (s?.cwd && exists(s.cwd)) return s.cwd;
+  return s?.folder && isScratchDir(cwd) && exists(s.folder) ? s.folder : null;
+}
+
 // ─── Claude desktop app titles ───
 
 export interface AppTitle {

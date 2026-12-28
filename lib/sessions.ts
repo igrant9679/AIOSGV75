@@ -20,6 +20,7 @@ import {
   type ProjectSource,
   type TitleSource,
 } from "./projectNames";
+import { isProjectDirOf, livesIn } from "./folderRules";
 import { readNames } from "./sessionNaming";
 import type { SessionTool } from "./sessionTools";
 import { hermesHasModel, hermesInstalled, hermesSessions } from "./hermesSessions";
@@ -142,6 +143,8 @@ interface CachedEntry {
   openTurn?: boolean;
   /** usage samples for trailing-window meters: [ts, tokens] */
   samples?: [number, number][];
+  /** claude / glm: read since rule 248, so `summary.cwd` is where the session lives now, not where it began */
+  lives?: true;
   /** claude only: the newest "you've hit your limit" line in this file */
   limitHit?: ClaudeLimitHit;
 }
@@ -340,7 +343,7 @@ const CLAUDE_WANTED = ['"type":"user"', '"type":"assistant"', '"type":"ai-title"
 
 async function parseClaude(file: string, tool: SessionTool = "claude"): Promise<CachedEntry["summary"] & { samples: [number, number][]; limitHit?: ClaudeLimitHit }> {
   const id = idFromFile(file);
-  let cwd = "";
+  const cwds = new Set<string>();
   let firstPrompt = "";
   let aiTitle = "";
   let customTitle = "";
@@ -384,7 +387,7 @@ async function parseClaude(file: string, tool: SessionTool = "claude"): Promise<
       if (!startedAt || ts < startedAt) startedAt = ts;
       if (ts > updatedAt) updatedAt = ts;
     }
-    if (!cwd && typeof o.cwd === "string") cwd = o.cwd;
+    if (typeof o.cwd === "string" && o.cwd) cwds.add(o.cwd);
     if (!origin && typeof o.entrypoint === "string") origin = o.entrypoint;
     const msg = o.message as { role?: string; content?: unknown; usage?: Record<string, number>; model?: string; id?: string } | undefined;
     // "You've hit your session limit · resets 6:10pm (America/New_York)": the only limit Claude Code records
@@ -431,6 +434,7 @@ async function parseClaude(file: string, tool: SessionTool = "claude"): Promise<
   const st = await statSig(file);
   if (!updatedAt && st) updatedAt = st.mtimeMs;
   if (!startedAt) startedAt = updatedAt;
+  const cwd = livesIn(path.basename(path.dirname(file)), [...cwds], HOME);
   return {
     key: `${tool}:${id}`,
     id,
@@ -694,7 +698,12 @@ export async function sessionsSnapshot(): Promise<SessionsSnapshot> {
   const found = [...(await findClaudeFiles()), ...(await findClaudeFiles(GLM_PROJECTS, "glm")), ...(await findCodexFiles())].sort((a, b) => b.mtimeMs - a.mtimeMs);
   const cache = await readCache();
 
-  const pending = found.filter((f) => cache.entries[f.file]?.sig !== f.sig);
+  // read before rule 248 and filed under another folder than its first: read once more (the others are right as they are)
+  const movedSince = (f: { file: string; tool: SessionTool }) => {
+    const e = cache.entries[f.file];
+    return !e.lives && (f.tool === "claude" || f.tool === "glm") && !isProjectDirOf(path.basename(path.dirname(f.file)), e.summary.cwd);
+  };
+  const pending = found.filter((f) => cache.entries[f.file]?.sig !== f.sig || movedSince(f));
   if (pending.length > 0) {
     if (!parsing) {
       parsing = (async () => {
@@ -706,7 +715,7 @@ export async function sessionsSnapshot(): Promise<SessionsSnapshot> {
           try {
             if (f.tool === "claude" || f.tool === "glm") {
               const { samples, limitHit, ...summary } = await parseClaude(f.file, f.tool);
-                          updates[f.file] = { sig: f.sig, summary, samples, limitHit };
+                          updates[f.file] = { sig: f.sig, summary, samples, limitHit, lives: true };
             } else {
               const r = await parseCodex(f.file);
               updates[f.file] = { sig: f.sig, summary: r.summary, rateLimits: r.rateLimits, openTurn: r.openTurn, samples: r.samples };

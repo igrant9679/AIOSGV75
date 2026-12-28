@@ -8,6 +8,7 @@ import { replaceFile } from "./safeWrite";
 import { brokenForGood } from "./jobListRules";
 import { cleanEnv } from "./runners";
 import { liveClaudeProcesses, sessionsSnapshot, type SessionSummary, type SessionTool } from "./sessions";
+import { folderToContinueIn } from "./projectNames";
 import { mergeRemoteSessions, readShareSettings, type RemoteReplies } from "./sessionShare";
 import { readConfig } from "./cluster";
 import { vaultAvailable, vaultInfo } from "./vault";
@@ -1561,12 +1562,24 @@ function cleanDenyTools(v: unknown): string[] | undefined {
   return out.length ? out : undefined;
 }
 
+/** Rule 248: a reply whose folder is gone goes on where the session lives now, or in the project it worked on. */
+async function inItsFolder(job: SessionJob): Promise<SessionJob> {
+  const there = (p: string) => fs.statSync(homeOr(p), { throwIfNoEntry: false })?.isDirectory() ?? false;
+  if (job.mode !== "reply" || !job.cwd || there(job.cwd)) return job;
+  const s = (await sessionsSnapshot()).sessions.find((x) => x.key === job.key);
+  const cwd = folderToContinueIn(job.cwd, s, there);
+  if (!cwd) return job;
+  await patchJob(job.id, { cwd }).catch(() => {});
+  return { ...job, cwd };
+}
+
 /**
  * Before a turn that may edit files: remember the folder as it is (an undo point, lib/codeOps.ts rule 82), and add
  * the attached files to the message. Then the turn itself. A folder without git, or the home folder, has no
  * checkpoint: that never stops the turn.
  */
-async function runTool(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Partial<SessionJob>> {
+async function runTool(asked: SessionJob, maxPrompt = MAX_PROMPT): Promise<Partial<SessionJob>> {
+  const job = await inItsFolder(asked);
   if (job.access === "edit" && !job.isolated && (job.mode === "reply" || job.mode === "new") && job.cwd && job.cwd !== "~") {
     const cp = await import("./codeOps")
       .then((m) => m.codeCheckpoint(job.cwd, `before: ${job.prompt.split("\n")[0].slice(0, 100)}`))
@@ -1624,7 +1637,7 @@ async function runToolInner(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Pa
   }
   const cwd = homeOr(job.cwd);
   const st = await fsp.stat(cwd).catch(() => null);
-  if (!st?.isDirectory()) return done({ status: "error", error: `The folder ${cwd} doesn't exist on ${job.hostLabel} any more.` });
+  if (!st?.isDirectory()) return done({ status: "error", error: `The folder ${cwd} isn't on ${job.hostLabel} any more.${job.mode === "reply" ? " Start a new session in the project's folder instead." : ""}` });
   const setPid = (pid?: number) => void patchJob(job.id, { pid }).catch(() => {});
 
   if (job.mode === "check") {

@@ -120,4 +120,37 @@ t("the most used folder wins, read from records made before the rule too", () =>
   assert.equal(P.inferWorkDir([["C:\\Users\\nobody\\$n", 3]]), undefined);
 });
 
+t("a session is where its file lives, not where it began (rule 248)", () => {
+  const scratch = "C:\\Users\\me\\AppData\\Roaming\\Claude\\scratch-workspaces\\a1\\scratch-2026-12-20-6d17bd";
+  const app = "C:\\Users\\me\\Documents\\second-app";
+  const at = F.encodeProjectDir;
+  assert.equal(at(app), "C--Users-me-Documents-second-app");
+  // began in a scratch folder, moved to the project; commands in it changed folder and wrote it the Git Bash way
+  const seen = [scratch, scratch.replaceAll("\\", "/"), app, "/c/Users/me/Documents/second-app", `${app}\\server`];
+  assert.equal(F.livesIn(at(app), seen), app);
+  assert.equal(F.livesIn(at(app).toLowerCase(), seen), app);
+  // never moved: a command's "cd" doesn't move the session
+  assert.equal(F.livesIn(at(scratch), seen), scratch);
+  // brought from another PC: its file is under this one's home folder
+  assert.equal(F.livesIn("C--Users-me", ["C:\\Users\\Old", "C:\\Users\\Old\\code"], "C:\\Users\\me"), "C:\\Users\\me");
+  // nothing fits: the first, as before; nothing at all: nothing
+  assert.equal(F.livesIn("somewhere-else", seen, "C:\\Users\\me"), scratch);
+  assert.equal(F.livesIn("C--Users-me", [], ""), "");
+  // a very long name is cut and ends in a hash
+  const long = `C:\\${"deep\\".repeat(60)}app`;
+  assert.equal(F.livesIn(`${at(long).slice(0, 200)}-1x9k2`, [scratch, long]), long);
+  assert.equal(F.isProjectDirOf("", ""), false);
+});
+
+t("a reply whose folder is gone goes on where the session lives, never in a guess (rule 248)", () => {
+  const scratch = "C:\\Users\\me\\AppData\\Roaming\\Claude\\scratch-workspaces\\a1\\scratch-1";
+  const app = "C:\\Users\\me\\Documents\\second-app";
+  const on = (...l) => (p) => l.includes(p);
+  assert.equal(P.folderToContinueIn(scratch, { cwd: app, folder: app }, on(scratch, app)), scratch);
+  assert.equal(P.folderToContinueIn(scratch, { cwd: app }, on(app)), app);
+  assert.equal(P.folderToContinueIn(scratch, { cwd: scratch, folder: app }, on(app)), app);
+  assert.equal(P.folderToContinueIn("C:\\code\\gone", { cwd: "C:\\code\\gone", folder: app }, on(app)), null, "a real folder that is gone is said, not replaced");
+  assert.equal(P.folderToContinueIn(scratch, undefined, on(app)), null);
+});
+
 console.log(`\n${n} tests passed`);

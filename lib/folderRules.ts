@@ -41,6 +41,26 @@ export function parentOf(p: string): string | null {
   return i > 0 ? n.slice(0, i) : null;
 }
 
+/** Claude Code's folder naming under ~/.claude/projects (C:\a\b-c → C--a-b-c). */
+export const encodeProjectDir = (cwd: string) => cwd.replace(/[^a-zA-Z0-9]/g, "-");
+
+/** Is `dir` (a folder's name under ~/.claude/projects) the one for `cwd`? A very long name is cut and ends in a hash. */
+export function isProjectDirOf(dir: string, cwd: string): boolean {
+  const name = encodeProjectDir(cwd).toLowerCase();
+  const d = dir.toLowerCase();
+  return name !== "" && (d === name || (name.length > 200 && d.startsWith(name.slice(0, 200))));
+}
+
+/**
+ * The folder a Claude session works in NOW (rule 248). A session can change its folder: the Claude app then moves its
+ * file to the new folder's place under ~/.claude/projects and removes the empty scratch folder it began in, while the
+ * file's first lines go on naming that one. So: of the folders the file names (`seen`, in order), the one its own place
+ * belongs to; else `home` when it lives there (a session brought from another PC); else the first, as before.
+ */
+export function livesIn(dir: string, seen: string[], home = ""): string {
+  return seen.find((c) => isProjectDirOf(dir, c)) ?? (home && isProjectDirOf(dir, home) ? home : seen[0] ?? "");
+}
+
 /** A drive, a home folder, or a folder named like a place projects live (no look at the disk). */
 export function plainContainer(p: string): boolean {
   const n = normPath(p);

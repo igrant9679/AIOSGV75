@@ -4235,6 +4235,26 @@ pm: it works in Claude Code's
     Tests: scripts/test-drafts.mjs (14); test-agent-waiting, test-incidents and test-teams-updates cover the cards and the No.
     Not verified here: a real send (tried with the real stores and a stand-in mailbox only).
 
+248. **A session works where it lives now, not where it began.** (2026-12-28: the owner sent LevelUp work to a session on
+    the main machine and it failed within a second: "The folder ...scratch-2026-12-20-... doesn't exist". The session had
+    begun in one of the Claude app's throwaway folders on 19 December and moved to the project's folder 13 minutes later.
+    The app then moves the transcript to the new folder's place under ~/.claude/projects and removes the empty scratch
+    folder, but the file's first lines go on naming it, and `parseClaude` kept the FIRST `cwd` it saw.)
+    - `livesIn(dir, seen, home)` (lib/folderRules.ts, pure): of the folders a transcript names, the one its own place
+      belongs to; else the home folder when it lives there (a session brought from another PC); else the first, as before.
+      A `cd` inside a session never moves it: its place doesn't change. `encodeProjectDir` / `isProjectDirOf` are the one
+      way to compare a folder with its name under ~/.claude/projects (a name over 200 characters is cut and hashed).
+    - The parse cache is not thrown away for this: `movedSince` reads once more only the files whose place doesn't match
+      the folder on record (`lives: true` marks the ones read since). On the machine it was tried on, 57 of 263 sessions
+      got their right folder and no session changed project.
+    - A reply whose folder isn't there when it runs (`inItsFolder`, lib/sessionActions.ts) looks the session up again and
+      goes on where it lives now or, for a throwaway folder only, in the project it worked on (`folderToContinueIn`,
+      lib/projectNames.ts). A REAL folder that is gone is said, never replaced by a guess.
+    - Claude Code finds a session by its id from any folder (checked with 2.1.332): the folder decides where it works, so
+      a wrong one that exists is worse than a missing one.
+    Tests: scripts/test-folder-rules.mjs. The whole path was run with a stand-in Claude in a made-up home folder, the old
+    code beside the new. Not verified here: the owner's own session on the main machine.
+
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"
   Scheduled Task (`conhost --headless` → `watchdog.ps1` → `server.cmd` →
