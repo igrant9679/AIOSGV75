@@ -8,6 +8,7 @@ import { dismissJob, listJobs, openLocal, readJobThread, refreshLanJobs, sendAga
 import { SESSION_KEY_RE, asSessionTool } from "@/lib/sessionTools";
 import { startFanout } from "@/lib/fanout";
 import { actorOf } from "@/lib/people";
+import { goingOf } from "@/lib/keepGoingRules";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -125,6 +126,8 @@ export async function POST(req: Request) {
         if (needsKey && (!b.key || !KEY_RE.test(b.key))) return Response.json({ error: "bad key" }, { status: 400 });
         const doorAsked = b.action === "new" && (b as { door?: unknown }).door === true;
         if (doorAsked && actor.role !== "owner") return Response.json({ error: "Talking to Hermes through the Hub is the owner's." }, { status: 403 });
+        // rule 250: letting a session put its work live by itself is the owner's word, as pushing the main branch is (rule 82)
+        if (actor.role !== "owner" && goingOf(typeof b.prompt === "string" ? b.prompt : "") === "live") return Response.json({ error: "Letting a session put its work live by itself is the owner's. Choose \"On its PC\"." }, { status: 403 });
         // rule 199: a request that names a project with a home starts on its machine, in its code folder
         const homeAsked = b.action === "new" ? (b as { home?: unknown }).home : undefined;
         if (typeof homeAsked === "string" && homeAsked.trim()) {

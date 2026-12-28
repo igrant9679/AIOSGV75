@@ -18,6 +18,9 @@ import type { Thread, ThreadEntry } from "@/lib/sessionThread";
 import type { HubSnapshot } from "@/lib/activity";
 import { ACCENTS } from "@/lib/accents";
 import { ownerWords } from "@/lib/frontDoorRules";
+import { GOING_WORDS, goingIn, goingLabel, goingWordsOf, sentLine, shortGoing, toldLine, withGoing, type GoingPick, type GoingTold } from "@/lib/keepGoingRules";
+import { KeepGoing } from "./KeepGoing";
+import { useMe } from "./PeoplePanel";
 import MicButton from "../MicButton";
 import { appendSpoken } from "@/lib/voiceRules";
 import { ago, stamp } from "./common";
@@ -212,13 +215,17 @@ function ToolEntry({ e, onAnswer, imgBase }: { e: Extract<ThreadEntry, { kind: "
  * like a TOOL row, in amber, so a session that is idle but waiting on you says so where you read it. A question that
  * one word answers has its answers here, each sent in one tap (rule 242): an alert opens this page.
  */
-function WaitingEntry({ label, text, taps, onTap }: { label: string; text: string; taps?: string[]; onTap?: (answer: string) => Promise<string | undefined> }) {
+function WaitingEntry({ label, text, taps, told, onTap }: { label: string; text: string; taps?: string[]; told?: GoingTold | null; onTap?: (answer: string, going: GoingPick, told?: GoingTold | null) => Promise<string | undefined> }) {
+  const me = useMe();
+  const owner = !me || me.role === "owner"; // until it answers, the owner is the usual case (rule 84); the words are shown either way
+  const [picked, setPicked] = useState<GoingPick | null>(null);
+  const going: GoingPick = picked ?? (told && (owner || told.level === "pc") ? told.level : "ask"); // rule 250
   const [sent, setSent] = useState<{ text: string; bad?: boolean; busy?: boolean } | null>(null);
   const tap = async (answer: string) => {
     if (!onTap || sent?.busy) return;
     setSent({ text: `Sending "${answer}"…`, busy: true });
-    const err = await onTap(answer);
-    setSent(err ? { text: err, bad: true } : { text: `Sent "${answer}". The session carries on with your answer.` });
+    const err = await onTap(answer, going, told);
+    setSent(err ? { text: err, bad: true } : { text: sentLine(answer, going, told) });
   };
   return (
     <div className="rounded-lg border px-2.5 py-1.5 text-[10.5px]" style={{ borderColor: ACCENTS.amber.border, background: ACCENTS.amber.soft }}>
@@ -229,6 +236,12 @@ function WaitingEntry({ label, text, taps, onTap }: { label: string; text: strin
         <span className="shrink-0 font-semibold" style={{ color: ACCENTS.amber.base }}>{label}</span>
         <span className="min-w-[12rem] flex-1 break-words text-ink-dim">{text}</span>
       </div>
+      {told && !(onTap && taps?.length) && <p className="pt-1 text-[12px] leading-snug text-ink-dim">{toldLine(told, ago(told.at))}</p>}
+      {onTap && taps?.length && (!sent || sent.bad || sent.busy) ? (
+        <div className="pt-2">
+          <KeepGoing pick={going} onPick={setPicked} told={told} owner={owner} disabled={sent?.busy} />
+        </div>
+      ) : null}
       {onTap && taps?.length && (!sent || sent.bad || sent.busy) ? (
         <div className="flex flex-wrap gap-2 pb-1 pt-2">
           {taps.map((o) => (
@@ -240,7 +253,7 @@ function WaitingEntry({ label, text, taps, onTap }: { label: string; text: strin
               className="min-h-[44px] min-w-[5.5rem] cursor-pointer rounded-xl border px-4 py-2 text-[14px] font-medium leading-snug transition-opacity disabled:cursor-default disabled:opacity-40"
               style={{ borderColor: ACCENTS.lime.border, background: ACCENTS.lime.soft, color: ACCENTS.lime.base }}
             >
-              {o}
+              {goingLabel(o, going)}
             </button>
           ))}
         </div>
@@ -251,13 +264,15 @@ function WaitingEntry({ label, text, taps, onTap }: { label: string; text: strin
 }
 
 /** Send a one-tap answer to the question asked at `askedAt` (rule 242); resolves to what went wrong, if anything. */
-type TapAnswer = (answer: string, askedAt: number) => Promise<string | undefined>;
+type TapAnswer = (answer: string, askedAt: number, going: GoingPick, told?: GoingTold | null) => Promise<string | undefined>;
 
 function ThreadEntries({ thread, tool, showTools, running, onAnswer, onTap, imgBase }: { thread: Thread; tool: string; showTools: boolean; running?: boolean; onAnswer?: (text: string) => void; onTap?: TapAnswer; imgBase?: string | null }) {
   const name = toolShort(tool);
   const shown = showTools ? thread.entries : thread.entries.filter((e) => e.kind !== "tool" || askFromTool(e.name, e.input));
+  // rule 250: told to keep going, and not taken back since
+  const told = useMemo(() => goingIn(thread.entries.filter((e) => e.kind === "user")), [thread.entries]);
   // the turn ended with Claude's words (nothing after them but notes) and they ask something of the owner
-  const ask = useMemo(() => (running ? null : turnAsk(thread.entries)), [thread.entries, running]);
+  const ask = useMemo(() => (running ? null : turnAsk(thread.entries, Boolean(told))), [thread.entries, running, told]);
   // everything this page has seen: an answer goes to the question at its end, so anything newer refuses it (a reply's
   // last lines are written within the same second or two)
   const seenTo = useMemo(() => Math.max(0, ...thread.entries.map((e) => e.ts || 0)) + 2_000, [thread.entries]);
@@ -272,8 +287,15 @@ function ThreadEntries({ thread, tool, showTools, running, onAnswer, onTap, imgB
               </p>
               {e.text && (
                 <div className="text-xs">
-                  <Markdown>{e.text}</Markdown>
+                  <Markdown>{shortGoing(e.text)}</Markdown>
                 </div>
+              )}
+              {goingWordsOf(e.text) && (
+                // rule 250: the added words are the same each time: folded, there to read
+                <details className="pt-1 text-[11px] text-ink-dim">
+                  <summary className="cursor-pointer">The words it got</summary>
+                  <p className="whitespace-pre-wrap break-words pt-1 leading-relaxed">{goingWordsOf(e.text)}</p>
+                </details>
               )}
               {e.images?.length ? <ThreadImages refs={e.images} base={imgBase} caption="You attached it" /> : null}
             </div>
@@ -298,7 +320,7 @@ function ThreadEntries({ thread, tool, showTools, running, onAnswer, onTap, imgB
           </p>
         );
       })}
-      {ask && <WaitingEntry key={seenTo} label={ASK_LABEL[ask.reason]} text={ask.options?.length ? `${ask.text} (${ask.options.join(" / ")})` : ask.text} taps={tapAnswers(ask)} onTap={onTap && seenTo > 2_000 ? (a) => onTap(a, seenTo) : undefined} />}
+      {ask && <WaitingEntry key={seenTo} label={ASK_LABEL[ask.reason]} text={ask.options?.length ? `${ask.text} (${ask.options.join(" / ")})` : ask.text} taps={tapAnswers(ask)} told={told} onTap={onTap && seenTo > 2_000 ? (a, g, t) => onTap(a, seenTo, g, t) : undefined} />}
     </div>
   );
 }
@@ -559,7 +581,7 @@ export function JobBubble({ job, onOpenSession, knownKeys }: { job: SessionJob; 
         )}
       </div>
       <p className="whitespace-pre-wrap text-xs text-ink">
-        {ownerWords(job.prompt ?? "") ||
+        {shortGoing(ownerWords(job.prompt ?? "")) ||
           (job.mode === "import"
             ? `Move "${job.title ?? "this session"}" to ${job.hostLabel}`
             : job.mode === "export"
@@ -629,6 +651,7 @@ function Composer({
   whenFree,
   prefill,
   host,
+  going,
 }: {
   placeholder: string;
   tool: string;
@@ -650,7 +673,10 @@ function Composer({
   whenFree?: { available: boolean; busy: boolean };
   /** text to start the box with (a "Suggested next" prompt), replaced when it changes */
   prefill?: string;
+  /** rule 250: offer to let it keep going after this message; `owner` may also let it put things live */
+  going?: { owner: boolean };
 }) {
+  const [then, setThen] = useState<GoingPick | "">("");
   const [text, setText] = useState(prefill ?? "");
   useEffect(() => {
     if (prefill) setText(prefill);
@@ -675,11 +701,16 @@ function Composer({
     if (!text.trim() || busy || disabledReason || files.busy) return;
     setBusy(true);
     setErr(null);
-    const e = await onSend(text.trim(), access, fork, held, { permit: level === "plan" ? "plan" : level === "auto" ? "auto" : undefined, model: claudeLike && model ? model : undefined, attachments: files.ids.length ? files.ids : undefined });
+    // rule 250: what was picked goes under the message, in the owner's name. Going on by itself takes commands (tests, commits)
+    const said = text.trim();
+    const full = then && access === "edit" ? withGoing(said, then, { level: "pc", at: 0 }) : said;
+    const runs = level === "auto" || (levelPick === null && level === "edit" && claudeLike && full !== said && then !== "ask");
+    const e = await onSend(full, access, fork, held, { permit: level === "plan" ? "plan" : runs ? "auto" : undefined, model: claudeLike && model ? model : undefined, attachments: files.ids.length ? files.ids : undefined });
     setBusy(false);
     if (e) setErr(e);
     else {
       setText("");
+      setThen("");
       files.clear();
     }
   };
@@ -748,6 +779,24 @@ function Composer({
             ))}
           </select>
         )}
+        {going && access === "edit" && (
+          <select value={then} onChange={(e) => setThen(e.target.value as GoingPick | "")} aria-label="What it does after this" className="rounded-md border border-line bg-transparent px-1.5 py-1 text-[10px] text-ink" title="What the session does after this message. Keep going: it takes the next steps by itself instead of asking before each one. The words that are added show below.">
+            <option value="" style={{ background: "var(--color-panel)" }}>
+              Then: as before
+            </option>
+            <option value="pc" style={{ background: "var(--color-panel)" }}>
+              Then keep going on its PC
+            </option>
+            {going.owner && (
+              <option value="live" style={{ background: "var(--color-panel)" }}>
+                Then keep going, live too
+              </option>
+            )}
+            <option value="ask" style={{ background: "var(--color-panel)" }}>
+              Then ask me before each step
+            </option>
+          </select>
+        )}
         <AttachButton onFiles={(f) => void files.add(f)} disabled={Boolean(disabledReason)} />
         {claudeLike && <SkillPicker host={host} disabled={Boolean(disabledReason)} onPick={(sk) => setText((t) => `/${sk} ${t.replace(/^\/[\w:.-]+\s*/, "")}`)} />}
         {whenFree && (
@@ -781,6 +830,7 @@ function Composer({
           {busy ? "Sending…" : held ? "Send when free" : `Send to ${toolName ?? toolShort(tool)}`}
         </button>
       </div>
+      {then && access === "edit" && <p className="whitespace-pre-wrap break-words rounded-lg border border-line px-2 py-1.5 text-[11px] leading-4 text-ink-dim">{`Added under your message:\n${GOING_WORDS[then]}`}</p>}
       <p className="break-words text-[10px] leading-4 text-ink-faint">{hint}</p>
       {err && (
         <p className="text-[11px]" style={{ color: ACCENTS.rose.base }}>
@@ -897,6 +947,7 @@ export function SessionDetail({
   prefill?: string;
 }) {
   const m = machineInfo(hub, s.host);
+  const me = useMe();
   const [msg, setMsg] = useState<string | null>(null);
   // an answer picked on a QUESTION row in the thread, put into the reply box
   const [answer, setAnswer] = useState<string | undefined>(undefined);
@@ -937,8 +988,10 @@ export function SessionDetail({
   };
 
   // a tapped Yes / No goes in as the owner's next message, like the reply box's own default (rule 242)
-  const tapAnswer: TapAnswer = async (prompt, askedAt) => {
-    const r = await sessionsPost({ action: "reply", key: s.key, prompt, answers: askedAt, access: m.local || m.level === "edit" ? "edit" : "answer", fork: false, same: true, whenFree: m.local || m.queue });
+  const tapAnswer: TapAnswer = async (answer, askedAt, going, told) => {
+    const prompt = withGoing(answer, going, told);
+    const edit = m.local || m.level === "edit";
+    const r = await sessionsPost({ action: "reply", key: s.key, prompt, answers: askedAt, access: edit ? "edit" : "answer", ...(edit && going !== "ask" && prompt !== answer && (s.tool === "claude" || s.tool === "glm") ? { permit: "auto" } : {}), fork: false, same: true, whenFree: m.local || m.queue });
     reloadJobs();
     return r.error;
   };
@@ -1053,6 +1106,7 @@ export function SessionDetail({
 
       <Composer
         placeholder={`Reply to this session…`}
+        going={{ owner: !me || me.role === "owner" }}
         prefill={answer ?? prefill}
         tool={s.tool}
         toolName={s.tool === "acp" ? s.model : undefined}

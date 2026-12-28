@@ -344,4 +344,29 @@ t("a card's own choices are tapped only when the turn is over", () => {
   assert.deepEqual(tapAnswers(null), []);
   assert.deepEqual(tapAnswers(turnAsk([{ kind: "user", text: "go" }, { kind: "assistant", text: "Built.\n\nShall I commit it?" }])), ["Yes", "No"]);
 });
+t("rule 251: an offer of new work is a suggestion, not a wait", () => {
+  for (const s of ['When you want the next improvement, say "go ahead with the next one".', 'When you\'re ready for another, just say "next".', "If you want something new built, tell me what."]) assert.equal(asksOwner(`Both networks run it.\n\n${s}`), null, s);
+  assert.deepEqual(suggestsNext('Both networks run it.\n\nWhen you want the next improvement, say "go ahead with the next improvement".').prompt, "Go ahead with the next improvement");
+  assert.equal(suggestsNext('It is built and tested.\n\nFor you:\n1. Say "push the release now" when you want this live.').prompt, "Push the release now");
+  assert.equal(suggestsNext('Built.\n\nReply "yes" when you like.'), null, "a bare yes says nothing by itself");
+  assert.equal(suggestsNext('Done.\n\nCards without a figure now say "Not enough data".'), null, "what a screen says is no order");
+  assert.ok(asksOwner('It is built and tested.\n\nWhen you want this live, say "push it" and please confirm the time.'));
+  assert.ok(asksOwner("Built.\n\nWhen you're ready, press Update all. I'll carry on when you have."));
+});
+t("rule 251: what a screen or a list says about waiting is a report", () => {
+  assert.equal(asksOwner('Its report shows up as one line ("1 filed, 0 waiting for you"), and the schedule is set for Monday.'), null);
+  assert.equal(asksOwner('The write-up is updated, with the update listed under "Waiting on you".'), null);
+  assert.equal(asksOwner("Seven are filed and 0 are waiting for you."), null);
+  assert.ok(asksOwner("Seven are filed and two are waiting for you."));
+});
+t("rule 251: its own recording is work, and another session's question is that session's", () => {
+  assert.equal(asksOwner("The first recording is under way.\n\nI'll carry on when the first recording is done."), null);
+  assert.equal(asksOwner("The three checks are running. I'll carry on as soon as they finish."), null);
+  assert.equal(asksOwner('Still open:\n- **Acme session on PC-06:** it asks "Push the sign-in fix live?" The buttons are in that network\'s Inbox.'), null);
+  const a = asksOwner('**Waiting on you**\n- **Acme session on PC-06:** it asks "Push the fix live?" The buttons are in its Inbox.\n- **The mail sign-in on PC-1:** it runs out tomorrow. Press **Sign in again** on its card.');
+  assert.equal(a.reason, "sign-in");
+  assert.match(a.text, /^The mail sign-in on PC-1/);
+  // a session that is named without its machine, for a web sign-in, still counts
+  assert.ok(asksOwner("The Acme session needs you to log in to the site."));
+});
 console.log(`${n} passed`);

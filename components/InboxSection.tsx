@@ -14,7 +14,10 @@ import MicButton from "./MicButton";
 import { Btn, Card, FullWords, post } from "./InboxParts";
 import { DraftCard } from "./hub/DraftCard";
 import { parseRef } from "@/lib/draftRules";
+import { ASK_LABEL } from "@/lib/needsYouRules";
 import { appendSpoken } from "@/lib/voiceRules";
+import { KeepGoing } from "./hub/KeepGoing";
+import { goingLabel, saysNo, sentLine, withGoing, type GoingPick } from "@/lib/keepGoingRules";
 import { deviceBypassed, deviceState, isPhoneLabel, type AlertsTo } from "@/lib/alertRouteRules";
 import { deviceLabel, deviceTouch } from "./deviceSelf";
 import { SetupLeftLine } from "./SetupLeft";
@@ -43,26 +46,34 @@ interface View {
 }
 
 /** A waiting item: what it is, where, and the buttons that settle it. A session that asked something also takes a reply. */
-function Waiting({ item, canAct, onDone }: { item: BoardItem; canAct: boolean; onDone: (msg: { text: string; bad?: boolean }) => void }) {
+function Waiting({ item, canAct, owner, onDone }: { item: BoardItem; canAct: boolean; owner: boolean; onDone: (msg: { text: string; bad?: boolean }) => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [reply, setReply] = useState("");
   const [answerOnly, setAnswerOnly] = useState(false);
-  const act = async (a: BoardAction) => {
+  // rule 250: "…, and keep going". Untouched, it stands as the session was told last
+  const [picked, setPicked] = useState<GoingPick | null>(null);
+  const going: GoingPick = answerOnly ? "ask" : (picked ?? (item.going && (owner || item.going.level === "pc") ? item.going.level : "ask"));
+  const told = answerOnly ? undefined : item.going;
+  // going on by itself takes commands (tests, commits): asked for a session that is run from here; an open window has its own mode
+  const mayRun = (item.sessionKey?.startsWith("claude:") || item.sessionKey?.startsWith("glm:")) && going !== "ask" ? { permit: "auto" } : {};
+  const act = async (a: BoardAction, choice = false) => {
     setBusy(a.label);
-    const r = await post(a.path, a.body, a.method);
+    const r = await post(a.path, choice ? { ...a.body, prompt: withGoing(a.label, going, told), ...(saysNo(a.label) ? {} : mayRun) } : a.body, a.method);
     setBusy(null);
-    onDone(r.error ? { text: `${a.label}: ${r.error}`, bad: true } : { text: r.warning ?? (typeof r.said === "string" ? r.said : undefined) ?? a.said ?? `${a.label}: done.`, bad: Boolean(r.warning) });
+    onDone(r.error ? { text: `${a.label}: ${r.error}`, bad: true } : { text: r.warning ?? (typeof r.said === "string" ? r.said : undefined) ?? (choice ? sentLine(a.label, going, told) : a.said) ?? `${a.label}: done.`, bad: Boolean(r.warning) });
   };
   const send = async () => {
     if (!item.sessionKey || !reply.trim()) return;
     setBusy("reply");
     // a word or two ("yes", "the second one") means nothing away from its question: not delivered if the session went on (rule 242)
+    // …and "keep going" is a yes to where it stands now, never to what it asks later
     const said = reply.trim();
-    const r = await post("/api/hub/sessions", { action: "reply", key: item.sessionKey, prompt: said, ...(item.at && said.length <= 40 ? { answers: item.at } : {}), access: answerOnly ? "answer" : "edit", fork: false, same: true, whenFree: true });
+    const full = withGoing(said, going, told);
+    const r = await post("/api/hub/sessions", { action: "reply", key: item.sessionKey, prompt: full, ...(item.at && (said.length <= 40 || full !== said) ? { answers: item.at } : {}), access: answerOnly ? "answer" : "edit", ...(full !== said ? mayRun : {}), fork: false, same: true, whenFree: true });
     setBusy(null);
     if (r.error) return onDone({ text: r.error, bad: true });
     setReply("");
-    onDone({ text: "Sent. The session carries on with your answer." });
+    onDone({ text: full !== said ? sentLine(said.length > 60 ? `${said.slice(0, 59)}…` : said, going, told) : "Sent. The session carries on with your answer." });
   };
   const question = item.kind === "session" && Boolean(item.sessionKey) && !item.windowOnly;
   // the choices its question offered: a reply that says exactly what the button says (rule 68). Drawn on their own
@@ -89,6 +100,11 @@ function Waiting({ item, canAct, onDone }: { item: BoardItem; canAct: boolean; o
           It stopped in the middle of its turn, so this one is answered in the session&apos;s own window{item.machine ? ` on ${item.machine}` : ""}. A message sent from here would only arrive afterwards.
         </p>
       )}
+      {question && canAct && !answerOnly && item.kindLabel !== ASK_LABEL.check && (
+        <div className="mt-3">
+          <KeepGoing pick={going} onPick={setPicked} told={item.going} owner={owner} disabled={busy !== null} />
+        </div>
+      )}
       {choices.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">
           {choices.map((a) => (
@@ -96,11 +112,11 @@ function Waiting({ item, canAct, onDone }: { item: BoardItem; canAct: boolean; o
               key={a.label}
               type="button"
               disabled={!canAct || busy !== null}
-              onClick={() => void act(a)}
+              onClick={() => void act(a, true)}
               className={`min-h-[44px] cursor-pointer rounded-xl border px-3 py-2 text-left text-[14px] font-medium leading-snug transition-opacity disabled:cursor-default disabled:opacity-40 ${a.label.length > 18 ? "w-full" : "min-w-[45%] flex-1"}`}
               style={{ borderColor: ACCENTS.lime.border, background: ACCENTS.lime.soft, color: ACCENTS.lime.base }}
             >
-              {busy === a.label ? "Sending…" : a.label}
+              {busy === a.label ? "Sending…" : goingLabel(a.label, going)}
             </button>
           ))}
         </div>
@@ -668,7 +684,7 @@ export default function InboxSection() {
       </div>
 
       {shown.filter((i) => !asked || i.draft !== asked).map((i) =>
-        i.draft && parseRef(i.draft) ? <DraftCard key={i.id} id={i.draft} item={i} canAct={canAct} onOpen={(o) => setReading((l) => [...l.filter((x) => x.id !== i.id), ...(o ? [i] : [])])} onDone={(m) => done(m, i.id)} /> : <Waiting key={i.id} item={i} canAct={canAct} onDone={(m) => done(m, i.id)} />,
+        i.draft && parseRef(i.draft) ? <DraftCard key={i.id} id={i.draft} item={i} canAct={canAct} onOpen={(o) => setReading((l) => [...l.filter((x) => x.id !== i.id), ...(o ? [i] : [])])} onDone={(m) => done(m, i.id)} /> : <Waiting key={i.id} item={i} canAct={canAct} owner={view.me.role === "owner"} onDone={(m) => done(m, i.id)} />,
       )}
       {waiting.length === 0 && !view.checking && <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-[13px] text-ink-dim">You&apos;re clear. Approvals, questions and permission requests from every machine show here as they come.</p>}
 

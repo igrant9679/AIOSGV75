@@ -44,6 +44,7 @@ import { runAcpTurn } from "./acpClient";
 import { readAcpSession, writeAcpSession, forgetAcpListing, type AcpSessionRecord } from "./acpStore";
 import { splitAcpId } from "./sessionTools";
 import { ANSWERED, answeredAlready, TOO_LATE } from "./liveReplyRules";
+import { goingOf } from "./keepGoingRules";
 import { handoffPrompt, isLimitError, nextSteps, type CarryEntry } from "./fallbackPlan";
 import { readFallback, stepLabels, stepReady } from "./fallback";
 import { localChoice, localModelFits, servedLocalModel, servedQwen } from "./localModel";
@@ -1165,7 +1166,9 @@ async function acceptRequestInner(r: SessionJob, via: "lan" | "vault", content?:
   if (r.access === "edit" && job.access !== "edit") throw Object.assign(new Error(`${myLabel} only allows answers (no file edits) from other machines.`), { status: 403 });
   // "plan" only ever narrows; "auto" (run commands by itself) needs edit access here AND this machine's own switch
   if (r.permit === "plan") Object.assign(job, { permit: "plan", access: "answer" });
-  else if (r.permit === "auto") {
+  else if (r.permit === "auto" && job.access === "edit" && !readLimits().commands && goingOf(job.prompt)) {
+    // rule 250: "keep going" asks for commands where they are allowed; here they aren't, so it goes on with file edits
+  } else if (r.permit === "auto") {
     if (job.access !== "edit" || !readLimits().commands) throw Object.assign(new Error(`${myLabel} doesn't let jobs run commands by themselves (Fleet → Sharing → Coding sessions there). Send it with "Can edit files" instead.`), { status: 403 });
     job.permit = "auto";
   }

@@ -93,6 +93,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `autoUpdate.ts` + `autoUpdateRules.ts` (rule 218: a network installs releases by itself, when switched on),
   `updateAllRules.ts` (rule 217: what Update all says, one line per network, the message when it ends; one for all networks, rule 237),
   `morning.ts` + `morningRules.ts` + `morningOnce.ts` (one morning message with the written brief on top; what a brief and a weekly schedule are told; rule 238),
+  `keepGoingRules.ts` ("Yes, and keep going": the owner's words that let a session take its next steps by itself, and how they
+  are recognised again; rule 250),
   `liveReplyRules.ts` (what a session answered to a reply that went into its open window, rule 241; whether it has gone on
   since it asked, so a tapped answer comes too late, rule 242),
   `healthAlertRules.ts` (when a health check is worth a message, and when "healthy again" is true; rule 237),
@@ -4279,6 +4281,49 @@ pm: it works in Claude Code's
     - Owner only: `again` (OWNER_ACTIONS), and the words themselves (`boardFor`). "Dismiss all" leaves late cards alone.
     Tests: scripts/test-cards.mjs. The whole path was run with made-up sessions and a stand-in Claude. Not verified here:
     a card confirmed late on another machine.
+
+250. **"Yes, and keep going" is the owner's own message, never Daedalus answering for them.** (2026-12-28: four sessions had
+    asked 95 "Shall I ...?" questions and practically never got a no; the answers took about 210 hours together, most of
+    it overnight. Twice the owner had typed the cure themselves: "keep going without needing interaction from me".)
+    lib/keepGoingRules.ts (pure, client-safe, no imports) holds the words and everything that recognises them.
+    - Under a session's question (Inbox, and the WAITING row on its page: components/hub/KeepGoing.tsx) and beside the reply
+      box: **On its PC** (build, test, fix, commit; nothing is pushed or published) or **Live too** (each step live once its
+      checks pass, one at a time, looking at the result). Off unless the session was told so before. What is picked is
+      added under the owner's answer (`withGoing`), can be read before it is sent, and is never added to a no.
+    - The words themselves say what it still stops for: money, other people, deleting, a sign-in, key or safety setting, a
+      choice only the owner can make, and the end of the agreed steps. They GIVE no access: an open window keeps its own
+      permission mode (rule 59); a closed Claude or GLM session gets `permit: "auto"`, because going on takes tests and
+      commits, and falls back to file edits on a machine that allows no commands (`acceptRequestInner`).
+    - "Live too" is the owner's (rule 82's reasoning): a member's request with those words is refused (403), not only hidden.
+    - `goingOf` reads the LEAD at the start of a line in the owner's messages, so a quote isn't an order, and
+      `claudeTurnStats` skips a compaction's summary, which repeats them. The event and the Board item carry `going`, so the
+      next question says "You told it to keep going (live too) 3h ago. It stopped for this."; **ask me before each step**
+      takes it back. Change a LEAD and older threads are no longer recognised: add a new one beside it instead.
+    - HOW IT ENDS MATTERS. The first words asked for "what waits for me" at the end: a real Claude answered with a list, and
+      rule 68 took a session that had stopped for the owner for a finished one. The words now ask for one plain question as
+      the very last line, or "Nothing waits for you." And from a session that was told to go on, "Do you want me to push
+      it?" is a wait, not an offer (`asksOwner(reply, goesOn)`; an "also" is still an offer).
+    - Lists show it short (`shortGoing`: "Yes (and keep going, live too)"); the thread folds the words.
+    Tests: scripts/test-keep-going.mjs. The whole path ran with made-up sessions and a stand-in Claude; five small runs of a
+    real Claude in throwaway folders did the agreed steps, pushed only when told "live too", and never took the step that
+    emails customers: where the plan had one, they stopped and asked. Not verified here: a long real session, and another machine's.
+
+251. **An alert says what it is about, and rings once for one question.** (2026-12-28: 110 phone alerts in 2.2 days. 16 from
+    the managed network said only "Something there waits for you"; one session nobody had written to rang three times in
+    eleven minutes, because each background job that ended made it repeat its question.)
+    - `freshWaiting` (lib/inboxRules.ts) remembers what each session was last told about (`told:<session>|<kind>`): the same
+      session with the same kind of question, the owner not having written since (`wroteAt` = the event's time minus its
+      turn), is silent for `AGAIN_MS` = 1 hour, then told again if it still stands. Another kind of question always rings,
+      and so does one whose `wroteAt` isn't known. The Board and the Inbox show it at once either way.
+    - A managed network's alert says what KIND of thing waits (`waitKind`, lib/netAlertRules.ts): "A session there needs your
+      go-ahead", "An AI there asks your permission". Fixed words chosen from its own list: never a title or text from there
+      (rule 216).
+    - Fewer false waits (`asksOwner`, rule 68): 'When you want the next one, say "go ahead"' offers NEW work (`NEW_WORK`);
+      "0 things waiting on you" and what stands in quotation marks are counts and other people's words. And 'Say "push the
+      release now" when you want this live' is a Suggested next with exactly those words (`SAY_WORDS`), told as an order only.
+    - Compared old with new on 3,915 real endings before it went in: 10 changed, each read and right. Do that again before
+      touching these rules.
+    Tests: scripts/test-needs-you.mjs, scripts/test-inbox.mjs, scripts/test-net-alerts.mjs. Not verified here: a real phone.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

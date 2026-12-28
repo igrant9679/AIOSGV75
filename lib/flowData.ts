@@ -5,6 +5,7 @@
  */
 import os from "node:os";
 import { ownerWords } from "./frontDoorRules";
+import { shortGoing } from "./keepGoingRules";
 import { buildFlow, findRequest, type FlowJob, type FlowLive, type FlowMachine, type FlowRequest, type FlowTask, type FlowView } from "./flowRules";
 
 const DAY = 24 * 3600e3;
@@ -26,7 +27,7 @@ export async function localFlowJobs(): Promise<FlowJob[]> {
       host: j.host,
       hostLabel: j.hostLabel,
       title: j.title?.slice(0, 200),
-      prompt: ownerWords(String(j.prompt ?? "")).slice(0, 300),
+      prompt: shortGoing(ownerWords(String(j.prompt ?? ""))).slice(0, 300),
       status: j.status,
       createdAt: j.createdAt,
       startedAt: j.startedAt,

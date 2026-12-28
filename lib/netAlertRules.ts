@@ -8,8 +8,8 @@
  * can't simply be switched on. Now it hands over what reached nobody, and the owner's own network says it.
  *
  * What may leave the other network (rule 62: its data stays there): alerts about MACHINES and updates, in full, because
- * the owner's network already holds its machines' names and states; of everything else only its KIND ("something there
- * waits for you"), never a session's name, a client, an address or a text.
+ * the owner's network already holds its machines' names and states; of everything else only its KIND ("a session there
+ * needs your go-ahead"), never a session's name, a client, an address or a text.
  */
 
 const MIN = 60_000;
@@ -48,6 +48,33 @@ const KINDS: [RegExp, string][] = [
   [/^site-/, "A website check found a problem"],
   [/^term-front/, "The terminal was used from the web front"],
 ];
+
+/**
+ * What waits, by the first words of its alert (rule 251): sixteen of two days' 110 alerts said only "Something there
+ * waits for you" (2026-12-28), so the owner had to open the other network to learn whether it could wait. These words
+ * are Daedalus's own (inboxRules LEAD, the Board's labels), matched whole up to the colon: a name, a client or a
+ * question stands after it and is never read. Anything not on this list keeps the general sentence.
+ */
+const WAITS: Record<string, string> = {
+  "go-ahead needed": "A session there needs your go-ahead",
+  "answer needed": "A session there has a question for you",
+  "sign-in needed": "A session there needs you to sign in",
+  "your step needed": "A session there needs a step from you",
+  "check failed": "A check failed there",
+  "session needs you": "A session there needs you",
+  "ai asks permission": "An AI there asks your permission",
+  "missed approval": "A step there was refused: nobody answered in time",
+  "mission approval": "A mission there needs your approval",
+  "too many sessions": "A machine there is slowed by its sessions",
+  "not started": "A request there hasn't started",
+  "sign in again": "A sign-in there ran out",
+};
+const waitKind = (what: string): string | undefined => {
+  const many = /^(\d{1,3}) things are waiting on you: /.exec(what)?.[1];
+  if (many) return `${many} things there wait for you`;
+  const first = what.slice(0, Math.max(0, what.indexOf(": "))).toLowerCase();
+  return Object.hasOwn(WAITS, first) ? WAITS[first] : undefined;
+};
 
 const OFF = "A machine is off";
 
@@ -115,7 +142,7 @@ export function alertsOf(e: SentRecord): Found[] {
     const body = cut > 0 ? plain.slice(cut + 2) : "";
     return [{ kind: "fleet", title, body, key: `${tag}|${sameText(plain)}` }];
   }
-  const kind = KINDS.find(([re]) => re.test(tag))?.[1] ?? "Something there needs a look";
+  const kind = (/^wait/.test(tag) ? waitKind(what) : undefined) ?? KINDS.find(([re]) => re.test(tag))?.[1] ?? "Something there needs a look";
   return [{ kind: "other", title: kind, body: "Open that network to see it.", key: `${tag}|${sameText(what)}` }];
 }
 

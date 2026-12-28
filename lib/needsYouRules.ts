@@ -99,9 +99,15 @@ const ACTION =
 // optional offers at the end of a finished reply: not a wait
 const OFFER =
   /^(?:want\b|do you want me to|would you like me to|shall i also|should i also|if you(?:'d)? like|if you want|happy to|i can also|i could also|let me know if you(?:'d)? (?:like|want)|any(?:thing)? else)\b/i;
+/** the same words from a session that was told to keep going (rule 250): it stopped, so this is the question it stopped for */
+const ASKS_TO_GO_ON = /^(?:do you want me to|want me to|would you like me to)\b/i;
 // a closing line that only offers more help
 const FAREWELL = /^(?:let me know if (?:you|there)|hope (?:this|that) helps|anything else)\b/i;
-const NOT_WAITING = /\b(?:nothing|anything|whether|no (?:\w+ )?(?:is|are)|isn't|is not|aren't|are not|not)\b[^.?!]{0,40}\b(?:waiting|waits) (?:on|for) you\b|\bno (?:\w+ )?(?:has|have) (?:\w+ ){0,3}(?:waiting|waited) (?:on|for) you\b/i;
+const NOT_WAITING = /\b(?:nothing|anything|whether|no (?:\w+ )?(?:is|are)|isn't|is not|aren't|are not|not|0|zero|none)\b[^.?!]{0,40}\b(?:waiting|waits) (?:on|for) you\b|\bno (?:\w+ )?(?:has|have) (?:\w+ ){0,3}(?:waiting|waited) (?:on|for) you\b/i;
+/** rule 251: 'When you want the next one, say "go ahead"' offers NEW work; 'say "push it" when you want this live' is about work that waits */
+const NEW_WORK = /^(?:and |so |then )?(?:when(?:ever)?|if|once) you(?:'re| are|'d)?\s+(?:want|like|need|ready for|feel like|up for)\b[^.?!"“]{0,40}\b(?:next|another|more|further|new)\b[^.?!"“]*,\s*(?:just\s+)?(?:say|tell me|send|type|reply|ask|write|let me know)\b/i;
+/** what stands in quotation marks was said or shown by somebody else: a count on a screen, another session's words */
+const unquoted = (s: string) => s.replace(/"[^"]*"|“[^”]*”/g, '""');
 
 // ─── what a reply only REPORTS about other sessions (rule 214) ───
 
@@ -109,7 +115,7 @@ const NOT_WAITING = /\b(?:nothing|anything|whether|no (?:\w+ )?(?:is|are)|isn't|
 const DIRECT = /\b(?:please|once you|when you(?:'ve|'re| have| are)|after you|as soon as you|tell me|let me know|can you|could you|before i|so (?:that )?i can|i need|i can(?:'t|not)|i(?:'ll| will) (?:wait|continue|carry on|resume|pick))\b/i;
 // "… session (WINAI5): needs your go-ahead", "… sessions are still waiting for you", "… session's handoff still says"
 const SESSION_WAITS =
-  /^(.*?)\bsessions?\b(\s*\([^)]*\))?(?:\s+(?:on|in|at)\s+[\w-]+)?\W*(?:(?:is|are|was|were)\s+)?(?:(?:still|both|all|each|also|now)\s+)*(?:waiting (?:for|on)|waits?|needs?|wants?|asks?|asked|(?:has|have|had) (?:an? |one |two |some )?(?:open )?questions?|('s) [^.?!]{0,60}\b(?:says|said|shows|lists|mentions))\b/i;
+  /^(.*?)\bsessions?\b(\s*\([^)]*\))?(?:\s+(?:on|in|at)\s+[\w-]+)?\W*(?:(?:it|they)\s+)?(?:(?:is|are|was|were)\s+)?(?:(?:still|both|all|each|also|now)\s+)*(?:waiting (?:for|on)|waits?|needs?|wants?|asks?|asked|(?:has|have|had) (?:an? |one |two |some )?(?:open )?questions?|('s) [^.?!]{0,60}\b(?:says|said|shows|lists|mentions))\b/i;
 // words before "session" that don't name another one: this one, a new one, the tool itself
 const NOT_A_NAME = /^(?:this|that|these|those|my|your|our|its|the|an?|no|any|one|each|every|new|next|fresh|old|idle|same|current|first|last|all|claude|code|codex|hermes|chrome|browser|login|web)$/i;
 const ITEM = /^\s*(?:[-*•]|\d+[.)])\s+/;
@@ -131,7 +137,8 @@ function aboutAnother(s: string): boolean {
   const words = subject.split(/\s+/).filter(Boolean);
   if (/ing$/i.test(words[0] ?? "") || /\b(?:for|of|to|in|on|from|with|about|by|at|if|when|while|until|unless|because|since|that|this|my|our)\b/i.test(subject)) return false;
   const other = /\b(?:other|another)\b/i.test(subject);
-  const place = /^\s*\([A-Z][\w-]*\)$/.test(m[2] ?? ""); // "(WINAI5)"
+  // "(WINAI5)", or "session on WIN-06": a machine's name has a digit in it, a web service's rarely does
+  const place = /^\s*\([A-Z][\w-]*\)$/.test(m[2] ?? "") || /\bsessions?\s+(?:on|at)\s+(?=[\w-]*\d)[A-Z][\w-]*/.test(m[0]);
   if (SIGN_IN.test(t) && !other && !m[3] && !place) return false;
   return other || place || words.some((w) => /^["'(]?[A-Z0-9]/.test(w) && !NOT_A_NAME.test(w.replace(/[^\w-]/g, "")));
 }
@@ -225,7 +232,11 @@ function blocksOf(par: string): { text: string; item: boolean }[] {
 function telling(ask: string, pars: string[]): string {
   let p = -1;
   for (let k = pars.length - 1; k >= Math.max(0, pars.length - 3) && p < 0; k--) if (flat(pars[k]).includes(ask)) p = k;
-  if (p < 0) return clip(ask);
+  if (p < 0) {
+    // put together from what is left of a list ("Waiting on you - the second thing"): without the list's own first words
+    const own = ask.replace(WAITING_LEAD, "");
+    return clip(own !== ask && own.length >= 20 ? own.charAt(0).toUpperCase() + own.slice(1) : ask);
+  }
   if (AT_NUMBER.test(ask)) {
     const all = flat(pars[p]);
     const next = sentences(all.slice(all.indexOf(ask) + ask.length))[0];
@@ -272,7 +283,7 @@ function telling(ask: string, pars: string[]): string {
 
 // ─── a session that waits for its own work, not for the owner (rule 214) ───
 
-const WORK = "machines?|builds?|releases?|rollouts?|updates?|tests?|checks?|runs?|jobs?|tasks?|renders?|rendering|exports?|uploads?|downloads?|deploys?|deployments?|agents?|subagents?|workers?|watchers?|monitors?|commands?|scripts?|suite|pipeline|CI";
+const WORK = "machines?|builds?|releases?|rollouts?|updates?|tests?|checks?|runs?|jobs?|tasks?|renders?|rendering|exports?|uploads?|downloads?|deploys?|deployments?|agents?|subagents?|workers?|watchers?|monitors?|commands?|scripts?|recordings?|captures?|encodes?|encoding|transcriptions?|suite|pipeline|CI";
 const OWN_WORK = new RegExp(
   `\\b(?:once|when|after|as soon as)\\s+(?:[\\w-]+\\s+){0,4}?(?:${WORK})\\s+(?:(?:has|have|is|are|all|both|each)\\s+){0,2}(?:reports?|reported|finish(?:es|ed)?|completes?|completed|ends?|ended|pass(?:es|ed)?|done|through)\\b` +
     `|\\bwhen the (?:[\\w-]+ )?notification (?:arrives|comes)\\b`,
@@ -312,8 +323,8 @@ const HEAVY =
  * question at the end of the reply, no choice in it, shown whole, and nothing in it that can't be taken back, costs
  * money or goes to other people. Anything else keeps the reply box alone.
  */
-function plainYesNo(question: string, pars: string[], shown: string): boolean {
-  if (!shown.endsWith("?") || !MAY_I.test(question) || MORE_THAN_YES.test(question) || HEAVY.test(shown) || HEAVY.test(question)) return false;
+function plainYesNo(question: string, pars: string[], shown: string, goOn = false): boolean {
+  if (!shown.endsWith("?") || !(goOn || MAY_I.test(question)) || MORE_THAN_YES.test(question) || HEAVY.test(shown) || HEAVY.test(question)) return false;
   // another question near it ("1. … ? 2. … ?", "Two decisions: …?") would leave open which one was answered
   const near = pars.slice(-4).flatMap((p) => p.split("\n")).join(" ").replace(/["“][^"”]*["”]/g, "");
   return (near.match(/\?(?=\s|$|[)*])/g) ?? []).length === 1;
@@ -321,9 +332,10 @@ function plainYesNo(question: string, pars: string[], shown: string): boolean {
 
 /**
  * What the reply asks of the owner, judged from its last paragraph (and the one before when the last is short), or
- * null when it doesn't ask anything that blocks the work.
+ * null when it doesn't ask anything that blocks the work. `goesOn`: the owner told this session to keep going by itself,
+ * so "Do you want me to push it?" at its end isn't an offer after finished work, it is what it stopped for (rule 250).
  */
-export function asksOwner(reply: string | null | undefined): OwnerAsk | null {
+export function asksOwner(reply: string | null | undefined, goesOn = false): OwnerAsk | null {
   if (!reply) return null;
   const pars = plain(String(reply))
     .split(/\n\s*\n/)
@@ -352,7 +364,7 @@ export function asksOwner(reply: string | null | undefined): OwnerAsk | null {
     tail.unshift(above && end.lead ? sentences(flat(before)).slice(0, -1).join(" ") : flat(before));
   }
   // "Nothing is waiting on you", "whether anything waits on you", another session's wait: a report, not an ask
-  const sents = tail.flatMap(sentences).filter((s) => !FAREWELL.test(s) && !NOT_WAITING.test(s) && !LOOKED.test(s) && !aboutAnother(s));
+  const sents = tail.flatMap(sentences).filter((s) => !FAREWELL.test(s) && !NEW_WORK.test(s) && !NOT_WAITING.test(s) && !LOOKED.test(s) && !aboutAnother(s));
   if (!sents.length) return null;
 
   const signIn = sents.find((s) => SIGN_IN.test(s) && (TO_YOU.test(s) || /\bexpired\b/i.test(s) || /\bsign-in page\b/i.test(s)));
@@ -360,16 +372,17 @@ export function asksOwner(reply: string | null | undefined): OwnerAsk | null {
 
   // a real question at the very end (not an optional offer)
   const last = sents[sents.length - 1];
-  if (/\?\s*$/.test(last) && !OFFER.test(last) && !/\balso\b/i.test(last)) {
+  const goOn = goesOn && ASKS_TO_GO_ON.test(last);
+  if (/\?\s*$/.test(last) && (goOn || !OFFER.test(last)) && !/\balso\b/i.test(last)) {
     const text = telling(last, pars);
-    return { reason: APPROVE.test(last) || /^(?:should|shall|can|may) i\b/i.test(last) ? "approve" : "question", text, ...(plainYesNo(last, pars, text) ? { yesNo: true as const } : {}) };
+    return { reason: goOn || APPROVE.test(last) || /^(?:should|shall|can|may) i\b/i.test(last) ? "approve" : "question", text, ...(plainYesNo(last, pars, text, goOn) ? { yesNo: true as const } : {}) };
   }
   const approve = sents.find((s) => APPROVE.test(s) && (TO_YOU.test(s) || /^(?:confirm|approve|say yes|reply yes)\b/i.test(s)) && !OFFER.test(s));
   if (approve) return { reason: "approve", text: telling(approve, pars) };
   const action = sents.find((s) => ACTION.test(s) && !OFFER.test(s));
   if (action) return { reason: "action", text: telling(action, pars) };
   const told = sents.some((s) => DO_IT.test(s)); // "Press Update all. I'll carry on when the update is done."
-  const waits = sents.find((s, k) => /\b(waiting (?:for|on) you|i(?:'ll| will) (?:wait|continue|carry on|resume) (?:once|when|after|as soon as)|(?<!hand (?:it|this|them) )over to you)\b/i.test(s) && (told || !onItsOwnWork(s, sents[k - 1])));
+  const waits = sents.find((s, k) => /\b(waiting (?:for|on) you|i(?:'ll| will) (?:wait|continue|carry on|resume) (?:once|when|after|as soon as)|(?<!hand (?:it|this|them) )over to you)\b/i.test(unquoted(s)) && (told || !onItsOwnWork(s, sents[k - 1])));
   if (waits) return { reason: "action", text: telling(waits, pars) };
   return null;
 }
@@ -388,6 +401,9 @@ const SUGGEST =
   /^(?:or\s+)?(?:want\b|do you want me to|would you like me to|shall i|should i (?:also|next)|if you(?:'d)? (?:like|want)|if (?:that's|it's) useful|happy to|i can (?:also|next|then)|i could (?:also|next|then)|next,? i (?:can|could)|a (?:good|sensible|natural) next step|the next step (?:is|would be)|tell me (?:the|which|what|where)\b[^.?!]*,? or i(?:'ll| will)|say (?:the word|yes|go)|ask (?:the hub|me) to)\b/i;
 // "I can start a Claude session…" inside "If you want the plan, I can start…"
 const SUGGEST_ANYWHERE = /\b(?:i can|i could|i(?:'ll| will) happily)\s+(?:also\s+)?(\w[^.?!]*)/i;
+
+/** the words a reply tells the owner to answer with, told as an order ("the cards say "No data"" isn't); a bare "yes" says nothing by itself */
+const SAY_WORDS = /(?:^|[,;:–—]\s+|\b(?:just|please|or|then|you can|to)\s+)(?:say|reply|answer|type|send|tell me)(?: with| just)?:?\s+["“]([^"“”?]{4,120})["”]/i;
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -429,6 +445,9 @@ export function suggestsNext(reply: string | null | undefined): NextStep | null 
   for (let k = sents.length - 1; k >= 0; k--) {
     const s = sents[k];
     if (FAREWELL.test(s) || /^let me know if you need\b/i.test(s) || /^any(?:thing)? else\b/i.test(s)) continue;
+    // 'Say "push the release now" when you want this live': the words it names are the prompt (rule 251)
+    const words = SAY_WORDS.exec(s)?.[1].replace(/[.!,]+$/, "").trim();
+    if (words && words.split(/\s+/).length > 1) return { text: clip(s, 300), prompt: cap(words) };
     const offer = SUGGEST.test(s) || (/^if you\b/i.test(s) && SUGGEST_ANYWHERE.test(s));
     if (!offer) continue;
     // "Tell me the folder, or I'll use X": the offer is the sentence before ("I can start a session…") when there is one
@@ -565,7 +584,7 @@ export interface AskEntry {
  * What the LAST turn of a thread leaves waiting on the owner: a question asked through a tool since their last
  * message, else the reply's own words when the thread ends with them. Null when the owner has the last word.
  */
-export function turnAsk(entries: AskEntry[]): (OwnerAsk & { options?: string[]; tool?: string }) | null {
+export function turnAsk(entries: AskEntry[], goesOn = false): (OwnerAsk & { options?: string[]; tool?: string }) | null {
   let from = 0;
   for (let k = entries.length - 1; k >= 0; k--)
     if (entries[k].kind === "user") {
@@ -583,5 +602,5 @@ export function turnAsk(entries: AskEntry[]): (OwnerAsk & { options?: string[]; 
     }
   }
   const last = [...turn].reverse().find((e) => e.kind !== "note");
-  return last?.kind === "assistant" ? asksOwner(last.text) : null;
+  return last?.kind === "assistant" ? asksOwner(last.text, goesOn) : null;
 }

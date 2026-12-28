@@ -32,7 +32,18 @@ const tg = (minAgo, what, extra = {}) => ({ at: NOW - minAgo * MIN, channel: "te
   assert.doesNotMatch(text, /Acme|secret|tax|PC-2|card/i, "no name, client or text leaves the network");
   assert.deepEqual(list.at(-1).title, "PC-1 went quiet");
   assert.match(list.at(-1).body, /^Nothing heard from PC-1 since 1:50 PM/);
-  assert.match(list.find((a) => /waits for you/.test(a.title)).title, /^Something there waits for you$/);
+  assert.ok(list.some((a) => a.title === "A session there needs your go-ahead"), "rule 251: which kind of wait, in fixed words");
+}
+{
+  // rule 251: only Daedalus's own first words are read, never what stands behind them
+  const title = (what, tag = "wait-needs:ev-1") => unheard([phone(30, tag, what)], NOW)[0].title;
+  assert.equal(title("Answer needed: Acme tax return (PC-2): Which logo?"), "A session there has a question for you");
+  assert.equal(title("Sign-in needed: Acme (PC-2): Sign in to the bank"), "A session there needs you to sign in");
+  assert.equal(title("AI asks permission: npm publish acme"), "An AI there asks your permission");
+  assert.equal(title("3 things are waiting on you: Acme · Bcme · Ccme", "wait-many"), "3 things there wait for you");
+  assert.equal(title("Acme needs a payment: today"), "Something there waits for you", "anything else keeps the general sentence");
+  assert.equal(title("Go-ahead needed for Acme: today"), "Something there waits for you");
+  assert.equal(title("constructor: x"), "Something there waits for you");
 }
 console.log("ok - machines in full, of everything else only its kind");
 

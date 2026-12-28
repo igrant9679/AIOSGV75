@@ -11,6 +11,7 @@ import { sendTelegram } from "./telegram";
 import { redactSecrets } from "./sessionDigest";
 import { hookStatus, installHooks, removeHooks } from "./hooks";
 import { answeredByResult, askFromTool, asksOwner, ASK_LABEL, checkFailureText, opening, suggestsNext, tapAnswers, type AskReason, type NextStep, type ToolAsk } from "./needsYouRules";
+import { cleanGoing, goingOf, type GoingPick, type GoingTold } from "./keepGoingRules";
 
 /**
  * Session events from Claude Code hooks and Codex's notify program
@@ -65,6 +66,8 @@ export interface SessionEvent {
    * in the session's own window. So the Inbox offers no reply box for it and says where to answer.
    */
   windowOnly?: boolean;
+  /** the owner told this session to keep going by itself, and hasn't taken it back (rule 250) */
+  going?: GoingTold;
 }
 
 export interface AlertSettings {
@@ -180,6 +183,8 @@ interface TurnStats {
   lastText: string;
   /** a question the turn asked through a tool (the Claude app's wrap-up card, AskUserQuestion): rule 68 */
   toolAsk?: ToolAsk;
+  /** the last thing the owner's messages say about keeping going (rule 250); undefined = nothing in what was read */
+  going?: { level: GoingPick; at: number };
 }
 
 /** What the last turn of a Claude Code session did, from the end of its transcript. */
@@ -196,19 +201,21 @@ async function claudeTurnStats(file: string, at: number): Promise<TurnStats> {
   let toolAsk: ToolAsk | undefined;
   let askId = "";
   let first = start > 0;
+  let going: TurnStats["going"];
   for await (const line of rl) {
     if (first) {
       first = false; // a partial line
       continue;
     }
     if (!line.includes('"type":"user"') && !line.includes('"type":"assistant"')) continue;
-    let o: { type?: string; isMeta?: boolean; isSidechain?: boolean; timestamp?: string; message?: { content?: unknown } };
+    let o: { type?: string; isMeta?: boolean; isSidechain?: boolean; isCompactSummary?: boolean; timestamp?: string; message?: { content?: unknown } };
     try {
       o = JSON.parse(line);
     } catch {
       continue;
     }
-    if (o.isSidechain || o.isMeta || !o.message) continue;
+    // the summary a long session makes of itself stands there like a message of the owner's, in the middle of a turn
+    if (o.isSidechain || o.isMeta || o.isCompactSummary || !o.message) continue;
     const c = o.message.content;
     if (o.type === "user") {
       if (Array.isArray(c) && c.some((x) => (x as { type?: string })?.type === "tool_result")) {
@@ -216,9 +223,12 @@ async function claudeTurnStats(file: string, at: number): Promise<TurnStats> {
         if (toolAsk && askId && answeredByResult(toolAsk.tool) && c.some((x) => (x as { tool_use_id?: string })?.tool_use_id === askId)) toolAsk = undefined;
         continue;
       }
-      if (!cleanPromptText(textOf(c))) continue;
+      const said = cleanPromptText(textOf(c));
+      if (!said) continue;
       // a new prompt: the turn starts here
       turnStart = o.timestamp ? Date.parse(o.timestamp) : 0;
+      const g = goingOf(said);
+      if (g) going = { level: g, at: turnStart || at };
       files = new Set();
       calls = 0;
       text = "";
@@ -241,10 +251,15 @@ async function claudeTurnStats(file: string, at: number): Promise<TurnStats> {
       }
     }
   }
-  return { turnMs: turnStart ? Math.max(0, at - turnStart) : undefined, filesChanged: files.size, toolCalls: calls, lastText: text, toolAsk };
+  return { turnMs: turnStart ? Math.max(0, at - turnStart) : undefined, filesChanged: files.size, toolCalls: calls, lastText: text, toolAsk, going };
 }
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+/** Was this session told to keep going (rule 250)? Said further back than the end of the transcript that was read: what its last event knew still stands. */
+async function toldToGo(key: string, stats?: TurnStats): Promise<GoingTold | undefined> {
+  return cleanGoing(stats?.going ?? (await ownEvents(300)).find((e) => e.key === key)?.going);
+}
 
 /** One event from scripts/mc-hook.mjs (or the spool). */
 export async function ingestHook(body: { source?: string; payload?: Record<string, unknown>; at?: number }): Promise<SessionEvent | null> {
@@ -260,6 +275,7 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
   let suggest: NextStep | null = null;
   let options: string[] = [];
   let windowOnly = false;
+  let going: GoingTold | undefined; // rule 250
   const cwd = String(p.cwd ?? "");
 
   if (tool === "claude") {
@@ -289,7 +305,8 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
       message = stats?.lastText ?? "";
       // a turn that ends by asking the owner to sign in / approve / answer / do something leaves the session waiting on
       // them, though Claude Code calls it idle (rule 68)
-      const asked = stats?.toolAsk ?? asksOwner(message || (typeof p.last_assistant_message === "string" ? p.last_assistant_message : ""));
+      going = await toldToGo(`${tool}:${sessionId}`, stats);
+      const asked = stats?.toolAsk ?? asksOwner(message || (typeof p.last_assistant_message === "string" ? p.last_assistant_message : ""), Boolean(going));
       if (asked) {
         kind = "waiting";
         ask = asked.reason;
@@ -319,6 +336,7 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
   const key = `${tool}:${sessionId}`;
   const [snap, cfg, settings] = await Promise.all([sessionsSnapshot().catch(() => null), readConfig().catch(() => null), readAlertSettings()]);
   const s: SessionSummary | undefined = snap?.sessions.find((x) => x.key === key);
+  going ??= await toldToGo(key, stats);
   const ev: SessionEvent = {
     id: `ev-${at.toString(36)}-${sessionId.slice(0, 8)}-${kind[0]}`,
     host: me(),
@@ -339,6 +357,7 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
     ...(suggest ? { suggest } : {}),
     ...(options.length ? { options } : {}),
     ...(windowOnly ? { windowOnly } : {}),
+    ...(going ? { going } : {}),
   };
   ev.long = kind === "finished" && (ev.turnMs ?? 0) >= settings.longMinutes * 60_000;
   await mutate((st) => {

@@ -15,6 +15,9 @@ export interface InboxItem {
   at?: number;
   /** its own agent already told the owner (rule 147): no second notification */
   told?: boolean;
+  /** a session's card: the session, and when the owner last wrote to it (rule 251) */
+  sessionKey?: string;
+  wroteAt?: number;
   /** what was asked, when it was asked in words */
   asked?: string;
   /** and the start of the answer */
@@ -242,12 +245,29 @@ export function briefNote(b: Brief, points: string[] = []): PushNote {
   return { title: "Morning brief", body: clip(said, 280), tag: "brief", url: "/inbox#brief" };
 }
 
-/** Which waiting items are new since the ids already told about. `seen` gains them. Items that left are forgotten after two weeks. */
+/** A session that says again what the owner was told, with nothing written to it since, rings again only after this long. */
+export const AGAIN_MS = 3600e3;
+
+/**
+ * Which waiting items are new since the ids already told about. `seen` gains them. Items that left are forgotten after two weeks.
+ *
+ * Rule 251: a turn doesn't always begin with the owner. A session whose background job reports in carries on by itself
+ * and ends with the same list of what waits, which is a new card with a new id: three alerts in eleven minutes for one
+ * session nobody had written to (2026-12-28). So the same KIND of ask from the same session, with no word from the
+ * owner since the last alert, updates its card in silence; if it still stands an hour after that alert, it is told. Another
+ * kind (a sign-in after a question) always rings, and so does a card that doesn't know when the owner last wrote.
+ */
 export function freshWaiting(items: InboxItem[], seen: Record<string, number>, now: number): InboxItem[] {
   const out: InboxItem[] = [];
   for (const i of items) {
     if (i.state !== "waiting") continue;
-    if (!seen[i.id] && !i.told) out.push(i);
+    const session = i.sessionKey ? `told:${i.sessionKey}|${i.kindLabel}` : "";
+    if (!seen[i.id] && !i.told) {
+      const last = session ? seen[session] : undefined;
+      if (last && i.wroteAt !== undefined && i.wroteAt < last && now - last < AGAIN_MS) continue; // not marked as told: it is still due
+      out.push(i);
+      if (session) seen[session] = now;
+    }
     seen[i.id] = now;
   }
   for (const [id, t] of Object.entries(seen)) if (now - t > 14 * 24 * 3600e3) delete seen[id];

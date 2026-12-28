@@ -17,6 +17,8 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 251, day: "2026-12-28", title: "Fewer, clearer alerts", say: "A session that repeats its question while you're away rings once an hour at most, not each time. An alert from a network you manage says what waits there: a go-ahead, a question, a sign-in.", href: "/inbox" },
+  { rule: 250, day: "2026-12-28", title: "Yes, and keep going", say: "Under a session's question, tick Keep going: it takes the next steps by itself, on its PC or live too. It still stops for money, other people, deleting and choices only you can make.", href: "/inbox" },
   { rule: 249, day: "2026-12-28", title: "Nothing you ask for gets lost", say: "A change you didn't answer within ten minutes stays in the Inbox with Do it now. A request that failed has Try again. And you can read the whole message before you say yes.", href: "/inbox" },
   { rule: 248, day: "2026-12-28", title: "Replies find a session that moved", say: "A session that began in a throwaway folder and moved to its project failed when you replied to it: \"The folder doesn't exist\". Your reply now continues it in the folder it works in today.", href: "/projects" },
   { rule: 247, day: "2026-12-28", title: "Read it, then say Yes, in the Inbox", say: "Updates, client emails, meeting follow-ups and other drafts open in the Inbox with every word and who gets it. Yes, Change it and No are right there. A No can also stop the same changes from coming back.", href: "/inbox" },

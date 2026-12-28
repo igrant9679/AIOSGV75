@@ -115,6 +115,28 @@ freshWaiting(items, seen, now);
 assert.equal(seen["gone:1"], undefined);
 assert.ok(seen["perm:A:1"]);
 
+// rule 251: a session that asks again by itself doesn't ring again; the owner's next message, another kind of ask or an hour does
+{
+  const min = 60_000;
+  const q = (n, at, wroteAt, kindLabel = ASK_LABEL.action, key = "claude:a") => ({ id: `needs:${n}`, kind: "session", kindLabel, title: "Site", state: "waiting", at, sessionKey: key, wroteAt });
+  const s = {};
+  const told = (items, at) => freshWaiting(items, s, at).map((i) => i.id);
+  const wrote = now - 30 * min;
+  assert.deepEqual(told([q(1, now, wrote)], now), ["needs:1"]);
+  assert.deepEqual(told([q(2, now + min, wrote)], now + min), [], "the same session, nothing written since");
+  assert.deepEqual(told([q(3, now + 10 * min, wrote)], now + 10 * min), []);
+  assert.deepEqual(told([q(3, now + 10 * min, wrote), q(9, now, wrote, ASK_LABEL.action, "claude:b")], now + 11 * min), ["needs:9"], "another session rings");
+  assert.deepEqual(told([q(4, now + 12 * min, wrote, ASK_LABEL["sign-in"])], now + 12 * min), ["needs:4"], "another kind of ask rings");
+  assert.deepEqual(told([q(3, now + 10 * min, wrote)], now + 61 * min), ["needs:3"], "still there an hour after the alert: told");
+  assert.deepEqual(told([q(3, now + 10 * min, wrote)], now + 62 * min), [], "once");
+  assert.deepEqual(told([q(5, now + 70 * min, now + 65 * min)], now + 70 * min), ["needs:5"], "the owner wrote: a new question rings at once");
+  assert.deepEqual(told([q(6, now + 71 * min, undefined)], now + 71 * min), ["needs:6"], "a card that doesn't say when the owner wrote always rings");
+  const old = {};
+  assert.equal(freshWaiting([q(1, now, wrote)], old, now).length, 1);
+  freshWaiting([], old, now + 15 * 24 * h);
+  assert.deepEqual(old, {}, "forgotten like the rest");
+}
+
 // quiet hours, across midnight
 assert.equal(inWindow("23:10", "22:00", "07:00"), true);
 assert.equal(inWindow("06:59", "22:00", "07:00"), true);
