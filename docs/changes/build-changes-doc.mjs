@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "What you ask for isn't lost (28 Dec)",
-    intro: "Your LevelUp request of this morning was lost twice: first it failed and offered only **Dismiss**, then the card I made for it ran out after ten minutes and was gone (rule 249). Built on 28 December; not released yet.",
+    intro: "Your LevelUp request of this morning was lost twice: first it failed and offered only **Dismiss**, then the card I made for it ran out after ten minutes and was gone (rule 249). Released on 28 December (3206f5e).",
     items: [
       { name: "A card you answer late", date: "28 Dec", what: "It stays in the Inbox and on the Board with **Do it now** and **Dismiss**. A message to a session or a new session waits there for a day, any other change (an update, a setting) for an hour. A yes by Telegram or voice still counts for ten minutes only, so it can't run something you no longer have in mind." },
       { name: "Read before you say yes", date: "28 Dec", what: "The card names the session and the machine, says whether it may change files, and has the whole message to read. For a session that is open in a window it says that the window's own permissions count. It is made from what will really be sent, not from the summary an AI wrote. For other changes, **Exactly what it sends** is folded under it." },
@@ -1265,7 +1265,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "28 Dec 2026", change: "5.61: a change you didn't answer in time stays in the Inbox with Do it now, a failed request has Try again, and a card shows the whole message it will send (rule 249)." },
+  { date: "28 Dec 2026", change: "5.61: a change you didn't answer in time stays in the Inbox with Do it now, a failed request has Try again, and a card shows the whole message it will send (rule 249). Released 3206f5e." },
   { date: "28 Dec 2026", change: "5.60: a reply continues a session in the folder it works in now, not the one it began in (rule 248). A reply to a session that had moved failed with \"The folder doesn't exist\". Released 626352d." },
   { date: "28 Dec 2026", change: "5.59: what goes out in your name is read whole and answered in the Inbox: Yes, Change it or No (rule 247). A No on an update can keep its changes from coming back. A watcher's email that failed is no longer called sent. Released 626352d." },
   { date: "27 Dec 2026", change: "5.58: suggested email rules for the same place are one list with ticks and become one rule (rule 246, released cf52d3f). The Clutter / Conversation History repair released (3367b8e)." },
