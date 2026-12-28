@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Replies find a session that moved (28 Dec)",
-    intro: "This morning you sent LevelUp work to a session on Legion7, and it failed at once: \"The folder doesn't exist\". The folder with LevelUp was fine and nothing had been changed. Daedalus was looking in the wrong place (rule 248). Built on 28 December; not released yet.",
+    intro: "This morning you sent LevelUp work to a session on Legion7, and it failed at once: \"The folder doesn't exist\". The folder with LevelUp was fine and nothing had been changed. Daedalus was looking in the wrong place (rule 248). Released on 28 December at your word (626352d); every machine that is on installs it by itself.",
     items: [
       { name: "What went wrong", date: "28 Dec", what: "That session began on 19 December in a throwaway folder of the Claude app and moved to LevelUp's own folder 13 minutes later. The app removed the empty throwaway folder. Daedalus still had the first folder on record and tried to continue the session there." },
       { name: "What it does now", date: "28 Dec", what: "Daedalus records the folder a session works in today. A reply, a move to another machine and Autopilot all use that one." },
@@ -59,7 +59,7 @@ const SECTIONS = [
   },
   {
     title: "Read it, then say Yes, in the Inbox (28 Dec)",
-    intro: "Five drafted updates were waiting for you in the Inbox, and each card showed only a title and a link to a long page. Cards for emails were worse the other way round: one tap sent the email, and you saw only its subject. Now everything that goes out in your name is read whole and answered in one place (rule 247). Built on 28 December; not released yet.",
+    intro: "Five drafted updates were waiting for you in the Inbox, and each card showed only a title and a link to a long page. Cards for emails were worse the other way round: one tap sent the email, and you saw only its subject. Now everything that goes out in your name is read whole and answered in one place (rule 247). Released on 28 December at your word (626352d); every machine that is on installs it by itself.",
     items: [
       { name: "Read and answer", date: "28 Dec", what: "Press **Read and answer** on a card in the Inbox. You see who it goes to, the changes it covers and every word, the way it will look in Teams or in the email. Under it are **Yes**, **Change it** and **No**. It works for Teams and site updates, client updates, meeting follow-ups, emails a website watcher drafted, and the note to people after an incident." },
       { name: "An alert opens its draft", date: "28 Dec", what: "Tap the alert on your phone and that draft is on top of the Inbox, already open." },
@@ -1254,8 +1254,8 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "28 Dec 2026", change: "5.60: a reply continues a session in the folder it works in now, not the one it began in (rule 248). A reply to a session that had moved failed with \"The folder doesn't exist\"." },
-  { date: "28 Dec 2026", change: "5.59: what goes out in your name is read whole and answered in the Inbox: Yes, Change it or No (rule 247). A No on an update can keep its changes from coming back. A watcher's email that failed is no longer called sent." },
+  { date: "28 Dec 2026", change: "5.60: a reply continues a session in the folder it works in now, not the one it began in (rule 248). A reply to a session that had moved failed with \"The folder doesn't exist\". Released 626352d." },
+  { date: "28 Dec 2026", change: "5.59: what goes out in your name is read whole and answered in the Inbox: Yes, Change it or No (rule 247). A No on an update can keep its changes from coming back. A watcher's email that failed is no longer called sent. Released 626352d." },
   { date: "27 Dec 2026", change: "5.58: suggested email rules for the same place are one list with ticks and become one rule (rule 246, released cf52d3f). The Clutter / Conversation History repair released (3367b8e)." },
   { date: "27 Dec 2026", change: "5.57: email rules suggested from how you sort your mail, with the count behind each, and a word when a rule you have takes too much (rule 245). A lost note on a busy computer fixed. Released 752884b." },
   { date: "27 Dec 2026", change: "5.56: email that loses nothing: failure notices and important mail from strangers stay in the inbox and are listed, new mail is read oldest first, a mailbox that isn't being read tells you, one answer for emails that ask the same, and folder names Gmail and Apple accept (rule 244). Released bcd7276." },
