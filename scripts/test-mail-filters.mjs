@@ -166,6 +166,17 @@ t("a rule made from an email offers the words that come back, not that email's o
   const r = rule({ from: "billing@print.example", subject: R.subjectCore("Invoice 2041") });
   assert.ok(R.ruleMatches(r, { from: "billing@print.example", rcpt: "", subject: "Invoice 2042", text: "" }));
 });
+t("a line that is too long is refused when it is typed, never cut without a word", () => {
+  const list = (n) => Array.from({ length: n }, (_, i) => `p${i}@s.com`);
+  assert.equal(R.cleanRule({ from: list(40).join(", "), action: "trash" }).rule.from.length, 40);
+  assert.match(R.cleanRule({ from: list(41).join(", "), action: "trash" }).error, /up to 40.*second rule/);
+  assert.match(R.cleanRule({ from: "a@b.com", words: "x".repeat(6001), action: "trash" }).error, /up to 40/);
+  assert.equal(R.cleanRuleList([{ id: "r-1", from: list(41), action: "trash" }])[0].from.length, 40, "one that is saved already isn't dropped for it");
+});
+t("a long line in the list of rules says how many more", () => {
+  assert.equal(R.shortWhen({ from: ["a@s.com", "b@s.com", "c@s.com", "d@s.com", "e@s.com", "f@s.com"] }, ["Office"]), "From a@s.com, b@s.com, c@s.com, d@s.com or 2 more, in Office");
+  assert.equal(R.shortWhen({ from: ["a@s.com", "b@s.com"] }), R.whenText({ from: ["a@s.com", "b@s.com"] }));
+});
 t("two writers of one file: a tap made during a long read is not undone by it", () => {
   const base = { pending: [{ id: "p1" }, { id: "p2" }], activity: [{ id: "a1", kind: "filed" }], seen: ["1"], lastReport: 5, wroteTo: { x: { at: 1 } }, reports: [{ at: 1, text: "r1" }] };
   // the pass: a new question, a new move, one more message seen

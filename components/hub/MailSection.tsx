@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { readAnswer } from "@/lib/apiAnswer";
 import MailRulesTab, { type RuleRun, type RuleSeed } from "./MailRulesTab";
 import type { SuggestView } from "./MailSuggestions";
+import { howMany } from "@/lib/mailHabitRules";
 import { MailLooks, MailPending, MailTrials, MailTroubles, type Look, type MailTroubleRow, type Pending } from "./MailToday";
 import { SmallButton } from "./SessionPanel";
 
@@ -138,7 +139,7 @@ export default function MailSection() {
           {(["today", "rules", "activity", "cleanout", "settings"] as const).map((t) => (
             <SmallButton key={t} onClick={() => setTab(t)}>
               {tab === t ? "● " : ""}
-              {t === "today" ? `Today${v?.important?.length ? ` · ${v.important.length} important` : ""}${v?.invites?.length ? ` · ${v.invites.length} invite${v.invites.length === 1 ? "" : "s"}` : ""}${v?.looks?.length ? ` · ${v.looks.length} to look at` : ""}${v?.pending?.length ? ` · ${v.pending.length} waiting` : ""}` : t === "rules" ? `Rules${v?.suggest?.items.length ? ` · ${v.suggest.items.length} suggested` : ""}` : t === "activity" ? "What it did" : t === "cleanout" ? "Clear out marketing" : "Mailboxes & settings"}
+              {t === "today" ? `Today${v?.important?.length ? ` · ${v.important.length} important` : ""}${v?.invites?.length ? ` · ${v.invites.length} invite${v.invites.length === 1 ? "" : "s"}` : ""}${v?.looks?.length ? ` · ${v.looks.length} to look at` : ""}${v?.pending?.length ? ` · ${v.pending.length} waiting` : ""}` : t === "rules" ? `Rules${v?.suggest?.items.length ? ` · ${howMany(v.suggest.items)} suggested` : ""}` : t === "activity" ? "What it did" : t === "cleanout" ? "Clear out marketing" : "Mailboxes & settings"}
             </SmallButton>
           ))}
           <SmallButton disabled={busy === "run" || !v?.accounts?.length} onClick={() => void run("run", { action: "run" }, (j) => `Read ${j.read}, did ${j.acted}, ${j.important ? `${j.important} important, ` : ""}${j.looks ? `${j.looks} to look at, ` : ""}${j.asked} waiting for you.${j.more ? " There is more new mail: the next passes go on from there." : ""}${(j.errors as string[])?.length ? ` ${(j.errors as string[]).join("; ")}` : ""}`)}>

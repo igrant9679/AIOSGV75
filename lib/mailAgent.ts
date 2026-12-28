@@ -50,6 +50,7 @@ import {
   paymentTask,
   type MoneyRow,
 } from "./mailRules";
+import { howMany } from "./mailHabitRules";
 import { MAX_RULES, cleanRule, cleanRuleList, firstRule, isSenderRule, looksSecurity, mergeSaved, movedRule, needsText, ruleLabel, ruleMatches, ruleOutcome, withSenderRule, type MailRule, type RuleMail } from "./mailFilterRules";
 
 /**
@@ -900,7 +901,7 @@ async function handle(p: Pass, a: MailAccount, imap: Imap | undefined, m: Msg, v
   }
   // what the owner set comes first, on a mailbox on trial too: it goes where the rule says and is never asked about
   if (rule) {
-    if (await doRule(st, s, a, imap, m, rule, { security: v.kind === "security", important: alert.alert && v.important === true, kindFolder: v.folder || s.folders.promo })) out.acted++;
+    if (await doRule(st, s, a, imap, m, rule, { security: v.kind === "security" || looksSecurity(m.subject), important: alert.alert && v.important === true, kindFolder: v.folder || s.folders.promo })) out.acted++;
     return;
   }
   // without a rule, important mail stays in the inbox, whatever its kind: nothing below moves it
@@ -1864,7 +1865,7 @@ export async function mailTick(): Promise<void> {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), s.reportHour).getTime();
   if (now.getTime() >= today && (st.lastReport ?? 0) < today && (await readAccounts()).length) {
     const since = Math.max(st.lastReport ?? 0, today - 86_400_000);
-    const suggested = await habits.habitsView(habitsOf(s, accs, st)).then((x) => x.items.filter((i) => (i.at ?? 0) >= since).length).catch(() => 0);
+    const suggested = await habits.habitsView(habitsOf(s, accs, st)).then((x) => howMany(x.items.filter((i) => (i.at ?? 0) >= since))).catch(() => 0);
     const text = reportText(st, await readAccounts(), since, suggested);
     st.lastReport = Date.now();
     st.reports.unshift({ at: Date.now(), text });

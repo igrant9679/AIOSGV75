@@ -39,8 +39,9 @@ const said = (e: unknown, home: { label: string } | null) => homeError(e, home ?
  * POST { action: "rule-on", id, on } · { action: "rule-move", id, dir: "up"|"down"|"top" } · { action: "rule-remove", id }
  * POST { action: "rule-add", sender: address|"@domain", rule: "file"|"trash"|"leave", folder? }   the short form for one sender
  * POST { action: "suggest-use", id }   take one of the rules suggested from how the owner sorts their mail (GET shows them as
- *        `suggest.items`: { id, kind: "file"|"trash"|"always"|"keep"|"narrow"|"off", rule, why, count }): it becomes the last rule,
- *        or changes the rule it is about · { action: "suggest-no", id } never suggest it again ("suggest-back": offer the
+ *        `suggest.items`: { id, kind: "file"|"trash"|"always"|"keep"|"narrow"|"drop"|"off", rule, why, count }): it becomes the last
+ *        rule, or changes the rule it is about · { action: "suggest-use-many", ids } several of kind "trash" or "file" at
+ *        once: one rule per place for all those senders · { action: "suggest-no", id } never suggest it again ("suggest-back": offer the
  *        ones turned down again) · { action: "suggest-look" }
  *        look through the mailboxes' folders now (headers only; by itself once a week, off with settings suggest: false)
  * POST { action: "folders" }   the folders a rule can move mail to (the mailboxes' own and Daedalus's)
@@ -137,6 +138,8 @@ export async function POST(req: Request) {
       }
       case "suggest-use":
         return Response.json(await (await habits()).takeSuggestion(String(b.id ?? "")));
+      case "suggest-use-many":
+        return Response.json(await (await habits()).takeMany(idsOf(b.ids)));
       case "suggest-no":
         return Response.json({ said: await (await habits()).dismissSuggestion(String(b.id ?? "")) });
       case "suggest-back":

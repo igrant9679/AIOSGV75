@@ -46,7 +46,8 @@ export interface RuleMail {
 }
 
 export const MAX_RULES = 500;
-const MAX_TERMS = 40;
+/** the most senders, words… in one line of a rule */
+export const MAX_TERMS = 40;
 const FIELDS = ["from", "to", "subject", "words", "not"] as const;
 type Field = (typeof FIELDS)[number];
 
@@ -155,7 +156,7 @@ export function ruleOutcome(r: MailRule, o: { protectedSender?: boolean; vip?: b
 // ─── the list ───
 
 /** What was typed ("invoice, receipt" or a list) as separate terms; a comma inside "quotes" belongs to the phrase. */
-export function cleanTerms(v: unknown, kind: "address" | "word"): string[] {
+export function cleanTerms(v: unknown, kind: "address" | "word", max = MAX_TERMS): string[] {
   const parts = (Array.isArray(v) ? v : [v]).flatMap((x) => (typeof x === "string" ? x.slice(0, 6000).replace(/[\u201c\u201d]/g, '"').match(/(?:"[^"]*"|[^,;\n"])+/g) ?? [] : []));
   const out: string[] = [];
   const seen = new Set<string>();
@@ -171,7 +172,7 @@ export function cleanTerms(v: unknown, kind: "address" | "word"): string[] {
     if (key.replace(/"/g, "").trim().length < 2 || seen.has(key)) continue;
     seen.add(key);
     out.push(t);
-    if (out.length >= MAX_TERMS) break;
+    if (out.length >= max) break;
   }
   return out;
 }
@@ -184,15 +185,16 @@ const idOf = (s: string) => {
 };
 const ID = /^[a-z]-[a-z0-9]{1,16}$/;
 
-/** One rule as it is kept, or why it can't be. */
-export function cleanRule(v: unknown): { rule?: MailRule; error?: string } {
+/** One rule as it is kept, or why it can't be. `saved`: read back from the file, where too long a line is cut, not refused. */
+export function cleanRule(v: unknown, saved = false): { rule?: MailRule; error?: string } {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
   const action = o.action === "file" || o.action === "trash" || o.action === "leave" ? o.action : null;
   if (!action) return { error: "Say what to do: move it to a folder, move it to Trash, or keep it in the inbox." };
   const terms: Partial<Record<Field, string[]>> = {};
   for (const f of FIELDS) {
-    const list = cleanTerms(o[f], f === "from" || f === "to" ? "address" : "word");
-    if (list.length) terms[f] = list;
+    const list = cleanTerms(o[f], f === "from" || f === "to" ? "address" : "word", MAX_TERMS + 1);
+    if (!saved && (list.length > MAX_TERMS || String(o[f] ?? "").length > 6000)) return { error: `One line holds up to ${MAX_TERMS}: put the rest in a second rule.` };
+    if (list.length) terms[f] = list.slice(0, MAX_TERMS);
   }
   if (!hasCondition(terms)) return { error: "Give it something to look for: a sender, a recipient, words in the subject or words in the email (two letters at least)." };
   const typed = typeof o.folder === "string" ? o.folder.trim() : "";
@@ -237,7 +239,7 @@ export function cleanRuleList(v: unknown): MailRule[] {
   const seen = new Set<string>();
   for (const x of Array.isArray(v) ? v : []) {
     const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
-    const r = typeof o.sender === "string" ? fromSenderRule(o) : cleanRule(o).rule ?? senderOnly(o);
+    const r = typeof o.sender === "string" ? fromSenderRule(o) : cleanRule(o, true).rule ?? senderOnly(o);
     if (!r) continue;
     r.id ||= idOf(JSON.stringify([r.accounts, r.from, r.to, r.subject, r.words, r.not]));
     if (seen.has(r.id)) continue;
@@ -250,7 +252,7 @@ export function cleanRuleList(v: unknown): MailRule[] {
 /** An old sender rule may file "in the folder for its kind", which names no folder: still a rule once it is saved. */
 function senderOnly(o: Record<string, unknown>): MailRule | null {
   if (o.action !== "file" || o.folder) return null;
-  const r = cleanRule({ ...o, folder: "x" }).rule;
+  const r = cleanRule({ ...o, folder: "x" }, true).rule;
   if (!r) return null;
   delete r.folder;
   return r;
@@ -301,6 +303,11 @@ export function whenText(r: Partial<MailRule>, mailboxes?: string[]): string {
   if (mailboxes?.length) p.push(`in ${orList(mailboxes)}`);
   const s = p.join(", ").replace(", but not", " but not");
   return s.charAt(0).toUpperCase() + s.slice(1);
+}
+/** The same for a list on the page: of a long line, the first four and how many more. */
+export function shortWhen(r: Partial<MailRule>, mailboxes?: string[]): string {
+  const cut = (l?: string[]) => (l && l.length > 5 ? [...l.slice(0, 4), `${l.length - 4} more`] : l);
+  return whenText({ ...r, from: cut(r.from), to: cut(r.to), subject: cut(r.subject), words: cut(r.words), not: cut(r.not) }, mailboxes);
 }
 /** "Move to Invoices, mark as read, tell me" */
 export function doText(r: Pick<MailRule, "action" | "folder" | "read" | "tell">): string {

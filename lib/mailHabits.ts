@@ -3,10 +3,10 @@ import fsp from "fs/promises";
 import path from "path";
 import { connectedAccounts, graphToken, imapFor, readSettings, saveSettings, type Activity, type MailAccount, type MailSettings } from "./mailAgent";
 import { allSince, folderTree, wellKnownFolders } from "./mailGraph";
-import { MAX_RULES, doText, whenText, type MailRule } from "./mailFilterRules";
+import { MAX_RULES, MAX_TERMS, doText, whenText, type MailRule } from "./mailFilterRules";
 import { DEFAULT_FOLDERS, shownFolder } from "./mailRules";
 import { replaceFile } from "./safeWrite";
-import { HABIT_DAYS, fromAnswers, fromFolders, joinBoxes, openMail, stillOpen, withSuggestion, type HabitMail, type HabitWorld, type Suggestion } from "./mailHabitRules";
+import { HABIT_DAYS, fromAnswers, fromFolders, joinBoxes, openMail, joinsRule, notPutBack, stillOpen, together, withMany, withSuggestion, type HabitMail, type HabitWorld, type Suggestion } from "./mailHabitRules";
 
 /**
  * Rule 245: the look through the owner's mailboxes that rule suggestions come from. On the agents' home only, once a
@@ -20,6 +20,13 @@ const TRY_AGAIN = 6 * 3600_000;
 const MOST = 8000;
 const PER_FOLDER = 500;
 const PER_ALL = 3000;
+/** the most suggestions kept: senders whose mail goes to one place are one list on the page, and most of those go to Trash */
+const KEPT = 40;
+const KEPT_TRASH = 100;
+const capped = (l: Suggestion[]) => {
+  let a = 0, b = 0;
+  return l.filter((s) => (s.kind === "trash" ? ++a <= KEPT_TRASH : ++b <= KEPT));
+};
 
 interface Box {
   /** the last look that worked, and the last one started */
@@ -31,7 +38,7 @@ interface Box {
   /** which way of counting made the list: after a change it is made anew at once, not next week */
   v?: number;
 }
-const COUNTING = 2;
+const COUNTING = 3;
 interface HabitFile {
   boxes: Record<string, Box>;
   /** "Not this one": their ids */
@@ -75,12 +82,12 @@ export async function habitsView(o: HabitState): Promise<{ on: boolean; items: S
   const w = worldOf(o);
   const boxes = o.accounts.flatMap((a) => (f.boxes[a.id] ? [{ ...f.boxes[a.id], label: a.label }] : []));
   const looks = boxes.flatMap((b) => (b.at ? [b.at] : []));
-  const all = o.settings.suggest ? [...fromAnswers({ activity: o.activity, noes: o.noes }, w), ...joinBoxes(boxes.flatMap((b) => b.list))] : [];
+  const all = o.settings.suggest ? [...fromAnswers({ activity: o.activity, noes: o.noes }, w), ...notPutBack(joinBoxes(boxes.flatMap((b) => b.list)), o.activity, w.now)] : [];
   const items = stillOpen(all, w, f.no);
   const no = new Set(f.no);
   return {
     on: o.settings.suggest,
-    items: items.slice(0, 40),
+    items: capped(items),
     no: f.no.length ? stillOpen(all.filter((s) => no.has(s.id)), w, []).length : 0,
     at: looks.length ? Math.max(...looks) : null,
     looking: busy().looking,
@@ -90,15 +97,45 @@ export async function habitsView(o: HabitState): Promise<{ on: boolean; items: S
 }
 const stateNow = async () => (await import("./mailAgent")).habitState();
 
+const openNow = async (st: HabitState) => (await habitsView(st)).items;
+const newId = () => `r-${randomBytes(4).toString("hex")}`;
+
+/** The owner takes several senders whose mail goes to one place: one rule for them all (rule 246). */
+export async function takeMany(ids: string[]): Promise<{ said: string; rules: MailRule[] }> {
+  const st = await stateNow();
+  const want = new Set(ids);
+  const picked = together(await openNow(st), 1).flat().filter((s) => want.has(s.id));
+  if (!picked.length) throw Object.assign(new Error("Those suggestions are no longer there: a rule may cover them already."), { status: 404 });
+  const t = withMany(st.settings.rules, picked, newId, Date.now());
+  const put = [...t.made.map((r) => ({ r, add: r.from!.length, isNew: true })), ...t.joined.map((j) => ({ r: j.rule, add: j.added, isNew: false }))];
+  if (!put.length) throw Object.assign(new Error(`That is ${MAX_RULES} rules already: remove some first.`), { status: 400 });
+  const { rules } = await saveSettings({ rules: t.rules });
+  const n = (k: number) => `${k} sender${k === 1 ? "" : "s"}`;
+  const to = new Map<string, number>();
+  for (const x of put) to.set(x.r.folder ?? "Trash", (to.get(x.r.folder ?? "Trash") ?? 0) + x.add);
+  const goes = [...to].map(([place, k]) => `from ${n(k)} goes to ${place}`).join(", and ");
+  const one = put[0];
+  const where =
+    put.length > 1 ? `They are in ${put.length} rules, because one rule is for one place, one set of mailboxes and up to ${MAX_TERMS} senders: ${put.map((x) => `"${x.r.name}" (${x.isNew ? "new" : `${n(x.r.from!.length)} now`})`).join(", ")}`
+    : `${one.add === 1 ? "It is" : "They are"} in ${one.isNew ? `a new rule, "${one.r.name}"` : `your rule "${one.r.name}", which has ${n(one.r.from!.length)} now`}`;
+  const gone = want.size - picked.length;
+  return {
+    said: `Saved. New mail ${goes} from now on. ${where}. To take one out again, press Edit there.${gone > 0 ? ` ${gone} you ticked ${gone === 1 ? "is" : "are"} no longer suggested and ${gone === 1 ? "was" : "were"} left out.` : ""}${t.left.length ? ` No room for ${n(t.left.length)}: that is ${MAX_RULES} rules already.` : ""}`,
+    rules,
+  };
+}
+
 /** The owner takes one: it becomes a rule, or changes the rule it is about. */
 export async function takeSuggestion(id: string): Promise<{ said: string; rules: MailRule[] }> {
   const st = await stateNow();
-  const s = (await habitsView(st)).items.find((x) => x.id === id);
+  const s = (await openNow(st)).find((x) => x.id === id);
+  if (s && (s.kind === "trash" || joinsRule(st.settings.rules, s))) return takeMany([id]);
   if (!s) throw Object.assign(new Error("That suggestion is no longer there: a rule may cover it already."), { status: 404 });
   if (!s.change && st.settings.rules.length >= MAX_RULES) throw Object.assign(new Error(`That is ${MAX_RULES} rules already: remove some first.`), { status: 400 });
-  const { rules } = await saveSettings({ rules: withSuggestion(st.settings.rules, s, `r-${randomBytes(4).toString("hex")}`, Date.now()) });
+  const { rules } = await saveSettings({ rules: withSuggestion(st.settings.rules, s, newId(), Date.now()) });
   const said =
     s.kind === "off" ? "Switched off. You can switch it on again in the list."
+    : s.kind === "drop" ? `Changed: the rule leaves mail from ${s.out!.join(" and ")} alone now.`
     : s.kind === "narrow" ? `Changed: the rule only takes mail with ${s.rule.subject!.map((x) => `"${x}"`).join(" or ")} in the subject now.`
     : `Saved. ${whenText(s.rule)} → ${doText(s.rule)}, for new mail from now on.${s.rule.action === "leave" ? "" : " For what is in the inbox already, press Use on inbox next to the rule."}`;
   return { said, rules };
@@ -123,7 +160,10 @@ export async function habitsTick(): Promise<void> {
   const due = (await connectedAccounts()).filter((a) => {
     const b = f.boxes[a.id];
     // a new mailbox first has its new mail read
-    return a.lastRun && now - a.addedAt > 1800_000 && (now - (b?.at ?? 0) > WEEK || b?.v !== COUNTING) && now - (b?.tried ?? 0) > TRY_AGAIN;
+    if (!a.lastRun || now - a.addedAt < 1800_000) return false;
+    // counted the old way: at once, unless the last look failed
+    if (b?.v !== COUNTING && !b?.error) return true;
+    return (now - (b?.at ?? 0) > WEEK || b?.v !== COUNTING) && now - (b?.tried ?? 0) > TRY_AGAIN;
   });
   if (due.length) void look(due).catch((e: Error) => console.error(`[mission-control] mail suggestions: ${e.message}`));
 }
@@ -157,7 +197,7 @@ async function look(accounts: MailAccount[]): Promise<void> {
         const list = fromFolders(open, w);
         await change((f) => {
           const had = new Map((f.boxes[a.id]?.list ?? []).map((s) => [s.id, s.at]));
-          f.boxes[a.id] = { v: COUNTING, at: Date.now(), tried, read: mails.length, list: list.slice(0, 60).map((s) => ({ ...s, at: had.get(s.id) ?? Date.now() })) };
+          f.boxes[a.id] = { v: COUNTING, at: Date.now(), tried, read: mails.length, list: capped(list).map((s) => ({ ...s, at: had.get(s.id) ?? Date.now() })) };
         });
       } catch (e) {
         await change((f) => void (f.boxes[a.id] = { ...(f.boxes[a.id] ?? { list: [] }), tried, error: (e as Error).message.slice(0, 200) }));

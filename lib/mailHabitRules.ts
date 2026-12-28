@@ -7,7 +7,7 @@
  * emails it is based on, and does nothing until the owner takes it.
  */
 import { SHARED_DOMAINS, addressOf, cleanFolder, domainOf, isVip } from "./mailRules";
-import { firstRule, hasAddress, hasTerm, isSenderRule, looksSecurity, ruleLabel, subjectCore, type MailRule, type RuleMail } from "./mailFilterRules";
+import { MAX_RULES, MAX_TERMS, firstRule, hasAddress, hasTerm, isSenderRule, looksSecurity, ruleLabel, subjectCore, type MailRule, type RuleMail } from "./mailFilterRules";
 
 /** One email's headers and where it is. Mail the agent itself moved is left out before this. */
 export interface HabitMail {
@@ -26,11 +26,13 @@ export type NewRule = Omit<MailRule, "id" | "at">;
 export interface Suggestion {
   /** the same for the same suggestion, so a "Not this one" is remembered */
   id: string;
-  /** file / trash: from where the mail is; always / keep: from the owner's answers; narrow / off: about a rule they have */
-  kind: "file" | "trash" | "always" | "keep" | "narrow" | "off";
+  /** file / trash: from where the mail is; always / keep: from the owner's answers; narrow / drop / off: about a rule they have */
+  kind: "file" | "trash" | "always" | "keep" | "narrow" | "drop" | "off";
   rule: NewRule;
-  /** the rule it would change (narrow, off) */
+  /** the rule it would change (narrow, drop, off) */
   change?: string;
+  /** drop: the senders it takes out of that rule */
+  out?: string[];
   why: string;
   note?: string;
   examples: { account: string; from: string; to: string; subject: string }[];
@@ -254,9 +256,23 @@ export function fromAnswers(o: { activity: HabitActivity[]; noes: { at: number; 
         continue;
       }
     }
-    const did = moved.filter((x) => x.how === "rule" && x.at >= r.at && x.detail === `your rule: ${ruleLabel(r)}`);
+    // a sender on the Never touch list is safe from the rule already
+    const did = moved.filter((x) => x.how === "rule" && x.at >= r.at && x.detail === `your rule: ${ruleLabel(r)}` && !protects(x.from, w.protectedSenders));
     const back = did.filter((x) => x.undone);
-    if (back.length >= 2 && back.length * 3 >= did.length) {
+    // a rule for many senders isn't wrong because of one of them
+    const wrong = (r.from ?? []).filter((f) => {
+      const l = did.filter((x) => hasAddress(x.from, f));
+      const b = l.filter((x) => x.undone);
+      return b.length >= 2 && b.length * 2 >= l.length;
+    });
+    if (wrong.length && wrong.length < r.from!.length) {
+      const { id: _i, at: _a, ...rest } = r;
+      const l = back.filter((x) => wrong.some((f) => hasAddress(x.from, f)));
+      out.push({ id: idOf("drop", { ...rest, from: wrong }, r.id), kind: "drop", rule: { ...rest, from: r.from!.filter((f) => !wrong.includes(f)) }, change: r.id, out: wrong, why: `You put back ${plural(l.length)} from ${wrong.length === 1 ? "this sender" : "these senders"}. The rule stays as it is for the other ${r.from!.length - wrong.length}.`, count: l.length, examples: l.slice(0, 4).map((x) => ({ account: x.account, from: x.from, to: "", subject: x.subject.slice(0, 160) })) });
+      continue;
+    }
+    const oneOfMany = (r.from?.length ?? 0) > 1 && new Set(back.map((x) => addressOf(x.from))).size < 2;
+    if (back.length >= 2 && back.length * 3 >= did.length && !oneOfMany) {
       const { id: _i, at: _a, ...rest } = r;
       push("off", { ...rest, on: false }, back, `You put back ${back.length === did.length ? `all ${plural(did.length)}` : `${back.length} of the ${plural(did.length)}`} this rule moved.`, r.id);
     }
@@ -286,6 +302,13 @@ export function fromAnswers(o: { activity: HabitActivity[]; noes: { at: number; 
   return out;
 }
 
+/** What the owner put back twice says more than where the mail was before: that sender is not offered to be moved. */
+export function notPutBack(list: Suggestion[], activity: HabitActivity[], now: number): Suggestion[] {
+  const n = new Map<string, number>();
+  for (const x of activity) if (x.undone && x.at >= now - HABIT_DAYS * DAY) n.set(addressOf(x.from), (n.get(addressOf(x.from)) ?? 0) + 1);
+  return list.filter((s) => !(s.rule.from ?? []).some((f) => (n.get(f) ?? 0) >= 2));
+}
+
 /** The ones still worth showing: not turned down, not covered by a rule made since, the rule they are about unchanged. */
 export function stillOpen(list: Suggestion[], w: Pick<HabitWorld, "rules" | "protectedSenders" | "vips">, no: string[]): Suggestion[] {
   const rules = allOn(w.rules);
@@ -298,7 +321,8 @@ export function stillOpen(list: Suggestion[], w: Pick<HabitWorld, "rules" | "pro
     if (s.kind !== "keep" && !s.change && s.rule.from?.some((f) => keep.has(f))) return false;
     if (s.change) {
       const r = w.rules.find((x) => x.id === s.change);
-      return !!r?.on && JSON.stringify([r.from, r.to, r.words, r.not, r.action, r.folder]) === JSON.stringify([s.rule.from, s.rule.to, s.rule.words, s.rule.not, s.rule.action, s.rule.folder]) && !(s.kind === "narrow" && r.subject?.length);
+      const from = s.out ? r?.from?.filter((f) => !s.out!.includes(f)) : r?.from;
+      return !!r?.on && !(s.out && from?.length === r.from?.length) && JSON.stringify([from, r.to, r.words, r.not, r.action, r.folder]) === JSON.stringify([s.rule.from, s.rule.to, s.rule.words, s.rule.not, s.rule.action, s.rule.folder]) && !(s.kind === "narrow" && r.subject?.length);
     }
     return s.examples.some((e) => !protects(e.from, w.protectedSenders) && !isVip(e.from, w.vips) && !firstRule(rules, mailOf(e)));
   });
@@ -306,6 +330,70 @@ export function stillOpen(list: Suggestion[], w: Pick<HabitWorld, "rules" | "pro
 
 /** Taking one: a new rule goes last, because it was worked out for mail that no rule of the owner's takes. */
 export function withSuggestion(rules: MailRule[], s: Suggestion, id: string, at: number): MailRule[] {
-  if (s.change) return rules.map((r) => (r.id === s.change ? { ...r, ...(s.kind === "off" ? { on: false } : { subject: s.rule.subject }), at } : r));
+  if (s.change) return rules.map((r) => (r.id === s.change ? { ...r, ...(s.kind === "off" ? { on: false } : s.kind === "drop" ? { from: s.rule.from } : { subject: s.rule.subject }), at } : r));
   return [...rules, { ...s.rule, id, at }];
 }
+
+// ─── many senders at once (rule 246) ───
+
+/** What the rule for them is called. The owner may rename it: then it is theirs, and nothing is added to it by itself. */
+export const TRASH_NAME = "Deleted without opening";
+const groupName = (r: Pick<MailRule, "action" | "folder">) => (r.action === "trash" ? TRASH_NAME : `Filed in ${(r.folder ?? "").slice(-60).trim()}`);
+const boxesOf = (r: Pick<MailRule, "accounts">) => [...(r.accounts ?? [])].sort().join();
+const onlySender = (r: NewRule) => !!r.from?.length && !(r.to || r.subject || r.words || r.not || r.tell || r.read || r.security);
+/** What can be taken with others that go to the same place: a suggestion about nothing but the sender. */
+const placeOf = (s: Suggestion) => ((s.kind === "trash" || s.kind === "file") && onlySender(s.rule) ? `${s.rule.action} ${s.rule.folder ?? ""}` : null);
+const takesMore = (r: MailRule, like: NewRule) => {
+  const base = groupName(like);
+  const rest = r.name?.startsWith(base) ? r.name.slice(base.length) : null;
+  return rest !== null && /^( \d+)?$/.test(rest) && r.on && onlySender(r) && r.action === like.action && r.folder === like.folder && r.from!.length < MAX_TERMS && boxesOf(r) === boxesOf(like);
+};
+/** Whether there is a rule already that a suggestion would join. */
+export const joinsRule = (rules: MailRule[], s: Suggestion) => placeOf(s) !== null && rules.some((r) => takesMore(r, s.rule));
+
+/**
+ * Taking the senders ticked in a list: one rule per place and set of mailboxes, not one per sender. The next ones found
+ * join that rule while it has room. `made` / `joined`: what became of them, `left`: no room.
+ */
+export function withMany(rules: MailRule[], picked: Suggestion[], newId: () => string, at: number): { rules: MailRule[]; made: MailRule[]; joined: { rule: MailRule; added: number }[]; left: string[] } {
+  const next = [...rules];
+  const made: MailRule[] = [];
+  const joined: { rule: MailRule; added: number }[] = [];
+  const left: string[] = [];
+  for (const list of group(picked.filter((s) => placeOf(s) !== null), (s) => [`${boxesOf(s.rule)} ${placeOf(s)}`]).values()) {
+    const like = list[0].rule;
+    let senders = [...new Set(list.flatMap((s) => s.rule.from ?? []))];
+    for (let i = 0; i < next.length && senders.length; i++) {
+      const r = next[i];
+      if (!takesMore(r, like)) continue;
+      const add = senders.filter((f) => !r.from!.includes(f)).slice(0, MAX_TERMS - r.from!.length);
+      senders = senders.filter((f) => !r.from!.includes(f) && !add.includes(f));
+      if (!add.length) continue;
+      next[i] = { ...r, from: [...r.from!, ...add], at };
+      joined.push({ rule: next[i], added: add.length });
+    }
+    while (senders.length) {
+      if (next.length >= MAX_RULES) {
+        left.push(...senders);
+        break;
+      }
+      const base = groupName(like);
+      const names = new Set(next.map((r) => r.name));
+      let k = 1;
+      while (names.has(k === 1 ? base : `${base} ${k}`)) k++;
+      const rule: MailRule = { ...like, from: senders.splice(0, MAX_TERMS), id: newId(), at, name: k === 1 ? base : `${base} ${k}` };
+      next.push(rule);
+      made.push(rule);
+    }
+  }
+  return { rules: next, made, joined, left };
+}
+
+/** Senders whose mail goes to the same place are shown and counted as one suggestion, from two of them. Trash first. */
+export function together(items: Suggestion[], from = 2): Suggestion[][] {
+  return [...group(items, (s) => [placeOf(s)])]
+    .filter(([k, l]) => k !== null && l.length >= from)
+    .map(([, l]) => l)
+    .sort((x, y) => Number(y[0].kind === "trash") - Number(x[0].kind === "trash") || y.length - x.length);
+}
+export const howMany = (items: Suggestion[]) => items.length - together(items).reduce((n, l) => n + l.length - 1, 0);

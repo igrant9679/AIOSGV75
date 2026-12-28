@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 27 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "27 December 2026",
-  version: "5.57",
+  version: "5.58",
 };
 
 const SUMMARY = [
@@ -48,6 +48,18 @@ const SUMMARY = [
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
   {
+    title: "Many senders, one press (27 Dec)",
+    intro: "Your first real list of suggested email rules had 39 of them, each with its own button. 35 were about senders whose mail goes to only three places: Trash and two of your folders. Suggestions for the same place are one list now, taken with one press (rule 246). Not released yet: say **push the release now**.",
+    items: [
+      { name: "One list for each place", date: "27 Dec", what: "Email → **Rules** shows, for example, \"22 senders whose mail you delete without opening\". Press **Choose which**, untick the ones you want to keep, and press **Move to Trash from now on**. Folders work the same way. With your real list, 39 suggestions become 7." },
+      { name: "You see every name first", date: "27 Dec", what: "The button is only there once the list is open. Senders that need a look first (notices from your own websites, people you write with) come last, are not ticked and say why. A sender that is found while you are reading is not ticked either." },
+      { name: "One rule instead of twenty", date: "27 Dec", what: "All you tick become one rule, called \"Deleted without opening\" or \"Filed in\" and the folder. Senders found in later weeks join it when you take them. Rename the rule and it is yours: nothing is added to it. **Edit first** opens the ticked ones as a rule you can change and try, and your ticks are still there if you cancel." },
+      { name: "One sender you want back", date: "27 Dec", what: "If you put mail from one sender back twice, Daedalus offers to take that sender out of the rule. Before, it would have offered to switch the whole rule off. It also stops suggesting to move that sender's mail." },
+      { name: "Fixed along the way", date: "27 Dec", what: "A rule holds up to 40 senders, and a 41st you typed was dropped without a word: now it says so. A sign-in code in new mail was recognised by the AI alone; now its subject is checked too, so one wrong guess can't put a code in Trash. And a better way of counting is used right after an update: it could wait up to six hours." },
+      { name: "What I tried it with", date: "27 Dec", what: "30 checks of the counting, 16 of the whole path against an imitated Outlook, Gmail and Apple mailbox, the 72 earlier email checks, and every button on the page with made-up mail, on a computer and at phone size. With your real list I only looked at what it would show: nothing was pressed or changed there." },
+    ],
+  },
+  {
     title: "Email rules suggested from how you sort your mail (27 Dec)",
     intro: "Since this evening you can write your own rules for email. Most people know what they do with their mail better than they can write it down, so Daedalus now works the rules out from what you do and offers them ready-made (rule 245). Released on 27 December at your word (752884b); every machine that is on installs it by itself.",
     items: [
@@ -57,7 +69,7 @@ const SECTIONS = [
       { name: "What it reads", date: "27 Dec", what: "Once a week, the sender, recipients, subject and date of the last 180 days in every folder, and whether you opened the email. It never reads the text, uses no AI, moves nothing, and leaves out what Daedalus moved itself. It can't tell your hand from a rule you set up in Outlook or Gmail: for mail those sort already, press **Not this one**. You can switch the whole thing off under Mailboxes & settings → **Suggest rules**." },
       { name: "Fixed along the way", date: "27 Dec", what: "On a busy computer Windows can refuse to replace a file for a moment. The email agent gave up at once, so a pass could move mail and then fail to note it down, which would have left that mail without a Put back. Now it waits and tries again." },
       { name: "What I tried it with", date: "27 Dec", what: "22 checks of the counting and 15 of the whole path against an imitated Outlook, Gmail and Apple mailbox with made-up mail, one of them out of order at first. Nothing was moved or marked as read, and no message text was asked for. The 56 earlier email checks still pass. Then Legion7 took its first look at your real LSI Media mailbox: 4,449 emails in three minutes, no errors, nothing moved." },
-      { name: "Corrected after the first look", date: "27 Dec", what: "Nine of the 40 suggestions shown were for Clutter and Conversation History. Outlook fills those by itself, so they say nothing about what you want. They are left out now. Notices from your own websites (wordpress@…) now come with a warning to open a few first, because a form somebody filled in arrives the same way. Not released yet: say **push the release now**." },
+      { name: "Corrected after the first look", date: "27 Dec", what: "Nine of the 40 suggestions shown were for Clutter and Conversation History. Outlook fills those by itself, so they say nothing about what you want. They are left out now. Notices from your own websites (wordpress@…) now come with a warning to open a few first, because a form somebody filled in arrives the same way. Released the same evening at your word (3367b8e). Legion7 then looked again: 39 suggestions from 2,452 emails, none of them for those two folders." },
     ],
   },
   {
@@ -1117,7 +1129,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "Email rules suggested from how you sort: look at them", status: "to do", why: "Released on 27 Dec (rule 245, 752884b), tested with made-up mail only. One suggestion is sure to be there: your rule for your own LSI address also files your notes to yourself.", how: "Email → **Rules**, and press Use it, Edit first or Not this one. Leave the ones for Clutter and Conversation History alone: they go away with the next release." },
+  { item: "Email rules suggested from how you sort: look at them", status: "to do", why: "Released on 27 Dec (rule 245, 752884b, repaired in 3367b8e). One suggestion is sure to be there: your rule for your own LSI address also files your notes to yourself.", how: "Email → **Rules**, and press Use it, Edit first or Not this one. With the next release (rule 246) the 35 senders for Trash and two of your folders are three lists you take with one press each, so you may want to wait for that." },
   { item: "Claude Code, Codex and Hermes at one version: press it once per network", status: "to do", why: "Released on 26 Dec (rule 236, fcdbb47). Nothing is updated until you press, because new versions of other companies' programs are yours to start.", how: "Settings → Models & settings → Claude & Codex → **Update every machine**, with LSI Media selected and once more with CommunityForce. Tick **Do this by itself every night** there if you want it to stay that way." },
   { item: "The Google sign-in button: use it once", status: "to do", why: "Released on 25 Dec at your word (rule 222); 16c15fb; all six LSI Media machines installed it by themselves the same evening. Legion7's sign-in ends about 29 Dec. Everything but a real approval is tested: that has to be you.", how: "On one of your computers open Daedalus at localhost:3000 → Settings → Models & settings → **Sign in again** beside neon on Legion7, then on WINAI5. It says until when each is good." },
   { item: "Wi-Fi drops shared by several machines, and CommunityForce's Inbox: Update every network", status: "done", why: "Built on 25 Dec at your request (rules 220 and 221) and released at your word (32a8a82). It was the first release that installed itself: both networks started at 10:50 PM on 25 Dec and were done at 10:57 PM. WIN-04 and WIN-AI4 are off and update when back on.", how: "Nothing more." },
@@ -1218,6 +1230,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "27 Dec 2026", change: "5.58: suggested email rules for the same place are one list with ticks and become one rule (rule 246, awaits release). The Clutter / Conversation History repair released (3367b8e)." },
   { date: "27 Dec 2026", change: "5.57: email rules suggested from how you sort your mail, with the count behind each, and a word when a rule you have takes too much (rule 245). A lost note on a busy computer fixed. Released 752884b." },
   { date: "27 Dec 2026", change: "5.56: email that loses nothing: failure notices and important mail from strangers stay in the inbox and are listed, new mail is read oldest first, a mailbox that isn't being read tells you, one answer for emails that ask the same, and folder names Gmail and Apple accept (rule 244). Released bcd7276." },
   { date: "27 Dec 2026", change: "5.55: your own rules for email, by sender, recipient, subject, words or mailbox, with a try-out, an order and use on the inbox; folders inside the Inbox; several mailboxes of one kind, each renamed or signed in again without losing its settings; faults in the email agent fixed (rule 243). Released 75d93a6." },

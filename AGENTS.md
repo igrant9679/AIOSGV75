@@ -88,7 +88,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `buildShare.ts` + `buildShareRules.ts` (rules 124, 240: a machine takes the finished build from one that runs it already),
   `rollout.ts` + `rolloutRules.ts` (rule 128: Update all as a staged rollout, the biggest machine first),
   `mailFilterRules.ts` (the owner's own rules for their mail: sender, recipient, subject, words; rule 243; what stays, what is listed and what is told: `mailRules.ts`, rule 244),
-  `mailHabits.ts` + `mailHabitRules.ts` (rules suggested from how the owner sorts their mail: the weekly look, and the counting; rule 245),
+  `mailHabits.ts` + `mailHabitRules.ts` (rules suggested from how the owner sorts their mail: the weekly look, and the counting; rule 245; many senders taken as one rule, rule 246),
   `autoUpdate.ts` + `autoUpdateRules.ts` (rule 218: a network installs releases by itself, when switched on),
   `updateAllRules.ts` (rule 217: what Update all says, one line per network, the message when it ends; one for all networks, rule 237),
   `morning.ts` + `morningRules.ts` + `morningOnce.ts` (one morning message with the written brief on top; what a brief and a weekly schedule are told; rule 238),
@@ -4165,7 +4165,8 @@ pm: it works in Claude Code's
       would suggest its own habits back. A mailbox's own server-side rules can't be told from the owner's hand; the page says so.
       Outlook's Clutter and Conversation History CAN be told (well-known names, in any language, with what is inside them) and
       are left out: on the first real mailbox (752884b: 4,449 emails, 3 min) 9 of the 40 shown were Outlook's own sorting.
-      `COUNTING` in lib/mailHabits.ts: raise it when the counting changes, and every list is made anew at once.
+      `COUNTING` in lib/mailHabits.ts: raise it when the counting changes, and every list is made anew at once (since rule 246:
+      before, the six hours between two tries held that back too, though the last look had worked).
     - A HABIT (`fromFolders`): at least 4 emails and 80% of that sender's, two of the newest three, the last one within 120
       days; mail under 3 days old in the inbox isn't sorted yet and doesn't count. Candidates are a sender, a sender with
       a subject (`subjectCore`), a whole company, or an alias of the owner's; the one that covers most wins, then what is
@@ -4185,6 +4186,25 @@ pm: it works in Claude Code's
       the file open. The pass then died after moving mail and before saying so: no row, no Put back. It uses `replaceFile`
       (lib/safeWrite.ts) now. Two of six runs of the older kit side by side failed before, none of twelve after: run a kit
       several times at once before calling a failure a fluke.
+246. **Suggestions for one place are one list and one rule, and nobody agrees to a sender they haven't seen.** (2026-12-27, the
+    next enhancement; the first real list had 39 suggestions, 22 of them senders deleted unopened and 13 more for two folders,
+    each with its own button.)
+    - ONE LIST PER PLACE: `together` (lib/mailHabitRules.ts, pure) groups the trash / file suggestions that look at nothing but
+      the sender by action and folder, from two of them. `howMany` counts a group once (the tab, the panel, the daily report).
+      Changes to a rule the owner has come first and are never behind Show more.
+    - SEEN BEFORE PRESSED: the list must be open before there is a button. Ticked: what was there when it opened, without a `note`
+      (their own website's notices, people they write with); what comes in while it is open is not ticked. The server takes
+      only ids that are suggested at that moment (`takeMany`) and says how many were not any more.
+    - ONE RULE: `withMany` makes one rule per place and set of mailboxes, at the end of the list, named "Deleted without opening" or
+      "Filed in <folder>", and lets the next ones join it. A rule the owner renamed, switched off or gave any other condition is
+      theirs: nothing is added to it. Names are never the same twice, because the activity list and `fromAnswers` know a
+      rule by its label. `MAX_TERMS` (40) a rule, then a second one; a 41st typed by hand is refused in words (it used to
+      be dropped in silence), while a saved rule that is too long is cut, not lost (`cleanRule(v, saved)`).
+    - ONE OF MANY IS WRONG, NOT THE RULE: `drop` takes a sender whose mail was put back (two, and half of theirs) out of a rule for
+      several; `off` needs more than one such sender. A sender on Never touch no longer counts against a rule. A
+      sender put back twice is not offered to be moved again (`notPutBack`), or the next look would undo what they just did.
+    - CODES: in a pass only the classifier said what a sign-in code was, while Use on inbox went by the subject; a rule now goes by
+      both, so one wrong guess can't put a code in Trash.
 
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

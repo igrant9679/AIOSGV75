@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { cleanRule, cleanRuleList, doText, ruleLabel, subjectCore, whenText, type MailRule } from "@/lib/mailFilterRules";
+import { cleanRule, cleanRuleList, doText, ruleLabel, shortWhen, subjectCore, whenText, type MailRule } from "@/lib/mailFilterRules";
 import MailSuggestions, { type SuggestView } from "./MailSuggestions";
 import { SmallButton } from "./SessionPanel";
 
@@ -102,6 +102,21 @@ export default function MailRulesTab(p: { rules: unknown; accounts: { id: string
     });
 
   const suggested = (key: string, id: string) => act(`${key}-${id}`, async () => String((await post({ action: key, ...(id ? { id } : {}) })).said ?? "Done."));
+
+  /** several at once: what came of it is said in the list itself, which is far from the top of the page */
+  const useMany = async (ids: string[]): Promise<{ said?: string; error?: string }> => {
+    setBusy("many");
+    setError(null);
+    say(null);
+    try {
+      return { said: String((await post({ action: "suggest-use-many", ids })).said ?? "Saved.") };
+    } catch (e) {
+      return { error: (e as Error).message };
+    } finally {
+      setBusy(null);
+      reload();
+    }
+  };
 
   const field = (k: "from" | "to" | "subject" | "words" | "not", label: string, hint: string) => (
     <label className="grid grid-cols-1 gap-1 text-[13px] text-ink sm:grid-cols-[170px_1fr] sm:items-center">
@@ -265,18 +280,20 @@ export default function MailRulesTab(p: { rules: unknown; accounts: { id: string
         </div>
       )}
 
-      {!form && (
+      {/* hidden, not gone: what was ticked is still ticked after Edit first and Cancel */}
+      <div hidden={!!form}>
         <MailSuggestions
           view={p.suggest}
           busy={!!busy}
           labels={boxes}
           use={(s) => void suggested("suggest-use", s.id)}
+          useMany={useMany}
           no={(s) => void suggested("suggest-no", s.id)}
           look={() => void suggested("suggest-look", "")}
           back={() => void suggested("suggest-back", "")}
           edit={(s) => open({ ...formOf({ ...s.rule, id: "", at: 0 }), id: s.change, on: true })}
         />
-      )}
+      </div>
 
       <div className="panel flex flex-col p-0">
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
@@ -294,11 +311,11 @@ export default function MailRulesTab(p: { rules: unknown; accounts: { id: string
             <span className="w-5 font-mono text-[12px] text-ink-faint">{i + 1}</span>
             <div className="min-w-[220px] flex-1">
               <p className="break-words text-[13px] text-ink">
-                <b>{r.name || whenText(r, boxes(r.accounts))}</b>
+                <b>{r.name || shortWhen(r, boxes(r.accounts))}</b>
                 {r.on ? "" : " · off"}
               </p>
               <p className="break-words text-[12px] text-ink-faint">
-                {r.name ? `${whenText(r, boxes(r.accounts))} → ` : "→ "}
+                {r.name ? `${shortWhen(r, boxes(r.accounts))} → ` : "→ "}
                 {doText(r)}
               </p>
             </div>

@@ -158,6 +158,85 @@ test("a rule whose mail you keep putting back", () => {
   assert.deepEqual(answers([did({ undone: 1 }), did({ undone: 1 }), ...Array.from({ length: 6 }, () => did({}))], [], world({ rules: [r] })), []);
 });
 
+// ─── a rule for many senders (rule 246) ───
+const many = (o = {}) => ({ id: "r-t", on: true, name: H.TRASH_NAME, accounts: ["a"], from: ["a@s.com", "b@s.com", "c@s.com"], action: "trash", at: 1, ...o });
+test("one sender put back out of a rule for many: only that one is taken out", () => {
+  const r = many();
+  const did = (from, o) => act(from, { kind: "trashed", folder: undefined, how: "rule", detail: `your rule: ${H.TRASH_NAME}`, ...o });
+  const w = world({ rules: [r] });
+  const l = [did("b@s.com", { undone: 1 }), did("b@s.com", { undone: 1 }), did("a@s.com"), did("c@s.com")];
+  const [s, ...more] = answers(l, [], w);
+  assert.deepEqual([more.length, s.kind, s.out, s.rule.from, s.change], [0, "drop", ["b@s.com"], ["a@s.com", "c@s.com"], "r-t"]);
+  assert.match(s.why, /^You put back 2 emails from this sender\. The rule stays as it is for the other 2\.$/);
+  assert.equal(H.stillOpen([s], w, []).length, 1);
+  const next = H.withSuggestion([r], s, "x", NOW);
+  assert.deepEqual([next.length, next[0].id, next[0].from, next[0].name, next[0].on], [1, "r-t", ["a@s.com", "c@s.com"], H.TRASH_NAME, true]);
+  assert.deepEqual(H.stillOpen([s], { ...w, rules: next }, []), [], "done: not offered again");
+  // turned down: still turned down when the rule has more senders
+  const grown = answers(l, [], world({ rules: [many({ from: [...r.from, "d@s.com"] })] }))[0];
+  assert.equal(grown.id, s.id);
+  assert.deepEqual(answers(l.map((x) => ({ ...x })), [], { ...w, protectedSenders: ["b@s.com"] }), [], "Put back, never move: the rule can't touch them any more");
+  assert.deepEqual(answers([did("b@s.com", { undone: 1 }), did("b@s.com", { undone: 1 }), ...[1, 2, 3].map(() => did("b@s.com"))], [], w), [], "most of it was right");
+  const all = r.from.flatMap((f) => [did(f, { undone: 1 }), did(f, { undone: 1 })]);
+  assert.equal(answers(all, [], w)[0].kind, "off", "all of them: the rule is wrong");
+});
+test("a sender put back twice is not offered to be moved, however it was before", () => {
+  const l = [...mail("a@s.com", "Clients", 6), ...mail("b@s.com", "Clients", 6), ...mail("c@s.com", "trash", 7, { x: { read: false } })];
+  const all = folders(l);
+  assert.ok(all.some((s) => s.rule.from[0] === "c@s.com"));
+  const back = (from, k, o = {}) => Array.from({ length: k }, () => act(from, { undone: 1, how: "rule", ...o }));
+  const left = (activity) => H.notPutBack(all, activity, NOW).flatMap((s) => s.rule.from).filter((f) => f === "c@s.com");
+  assert.deepEqual([left(back("c@s.com", 2)), left(back("c@s.com", 1)), left(back("c@s.com", 2, { at: NOW - 200 * DAY })), left(back("z@s.com", 5))], [[], ["c@s.com"], ["c@s.com"], ["c@s.com"]]);
+});
+const trash = (from, accounts = ["a"], o = {}) => ({ id: `h-${from}`, kind: "trash", rule: { on: true, accounts, from: [from], action: "trash" }, why: "", count: 9, examples: [{ account: accounts[0], from: `X <${from}>`, to: ME, subject: "s" }], ...o });
+let made = 0;
+const taking = (rules, list) => H.withMany(rules, list, () => `r-n${++made}`, NOW);
+test("many senders, one rule; the next ones join it", () => {
+  const first = { id: "r-0", on: true, from: ["x@y.com"], action: "leave", at: 1 };
+  const t = taking([first], [trash("a@s.com"), trash("b@s.com"), { ...trash("f@s.com"), kind: "always" }]);
+  assert.deepEqual(t.rules.map((r) => [r.name, r.from, r.action]), [[undefined, ["x@y.com"], "leave"], [H.TRASH_NAME, ["a@s.com", "b@s.com"], "trash"]], "last, and only what was counted from where the mail is");
+  assert.deepEqual(F.cleanRuleList(JSON.parse(JSON.stringify(t.rules))), t.rules, "the app reads it back as it was");
+  assert.ok(F.ruleMatches(t.rules[1], { account: "a", from: "B <b@s.com>", to: ME, subject: "x", text: "" }));
+  assert.ok(!F.ruleMatches(t.rules[1], { account: "other", from: "B <b@s.com>", to: ME, subject: "x", text: "" }));
+  const u = taking(t.rules, [trash("c@s.com"), trash("a@s.com")]);
+  assert.deepEqual([u.rules.length, u.rules[1].from, u.made.length, u.joined.map((j) => j.added)], [2, ["a@s.com", "b@s.com", "c@s.com"], 0, [1]], "nobody twice");
+  assert.equal(u.rules[1].id, t.rules[1].id);
+});
+test("a rule the owner renamed, changed or switched off is theirs: nothing is added to it", () => {
+  for (const o of [{ name: "Shops" }, { on: false }, { subject: ["sale"] }, { security: true }, { tell: true }, { read: true }, { action: "file", folder: "Shops" }, { accounts: ["b"] }, { accounts: undefined }]) {
+    const t = taking([many(o)], [trash("z@s.com")]);
+    assert.deepEqual([t.rules.length, t.rules[0].from.length, t.rules[1].from], [2, 3, ["z@s.com"]], JSON.stringify(o));
+  }
+  assert.equal(taking([many({ on: false })], [trash("z@s.com")]).made[0].name, `${H.TRASH_NAME} 2`, "two rules never have one name: the list of what was done goes by it");
+});
+test("more than one rule holds, and mailboxes kept apart", () => {
+  const list = Array.from({ length: 95 }, (_, i) => trash(`p${i}@s.com`));
+  const t = taking([many()], [...list, trash("q@s.com", ["b"])]);
+  assert.deepEqual(t.rules.map((r) => [r.name, r.accounts.join(), r.from.length]), [[H.TRASH_NAME, "a", 40], [`${H.TRASH_NAME} 2`, "a", 40], [`${H.TRASH_NAME} 3`, "a", 18], [`${H.TRASH_NAME} 4`, "b", 1]]);
+  assert.equal(new Set(t.rules.flatMap((r) => r.from)).size, 99, "nobody lost, nobody twice");
+  const full = Array.from({ length: F.MAX_RULES }, (_, i) => ({ id: `r-${i}`, on: true, from: [`x${i}@y.com`], action: "leave", at: 1 }));
+  assert.deepEqual([taking(full, [trash("a@s.com")]).left, taking(full, [trash("a@s.com")]).rules.length], [["a@s.com"], F.MAX_RULES]);
+});
+const filed = (from, folder, o = {}) => ({ ...trash(from), kind: "file", rule: { on: true, accounts: ["a"], from: [from], action: "file", folder, ...o } });
+test("the same for senders whose mail goes to one folder: a rule per folder", () => {
+  const t = taking([], [filed("a@s.com", "Inbox/Bills"), filed("b@s.com", "Inbox/Bills"), filed("@c.com", "Clients"), trash("d@s.com")]);
+  assert.deepEqual(t.rules.map((r) => [r.name, r.from, r.folder]), [["Filed in Inbox/Bills", ["a@s.com", "b@s.com"], "Inbox/Bills"], ["Filed in Clients", ["@c.com"], "Clients"], [H.TRASH_NAME, ["d@s.com"], undefined]]);
+  assert.deepEqual(F.cleanRuleList(JSON.parse(JSON.stringify(t.rules))), t.rules);
+  const u = taking(t.rules, [filed("e@s.com", "Clients")]);
+  assert.deepEqual([u.rules.length, u.rules[1].from], [3, ["@c.com", "e@s.com"]]);
+  assert.deepEqual([H.joinsRule(t.rules, filed("e@s.com", "Clients")), H.joinsRule(t.rules, filed("e@s.com", "Clients/Acme")), H.joinsRule(t.rules, filed("e@s.com", "Clients", { subject: ["x"] }))], [true, false, false]);
+  const long = "Clients/A folder name that goes on and on/and one more in it for good measure";
+  const l = taking([], [filed("a@s.com", long)]).rules;
+  assert.deepEqual(F.cleanRuleList(JSON.parse(JSON.stringify(l))), l, "its name is not too long to keep");
+  assert.equal(taking(l, [filed("b@s.com", long)]).rules.length, 1);
+});
+test("they are shown and counted as one, from two of them; a rule with a subject stays by itself", () => {
+  const f = filed("a@s.com", "Clients"), g = filed("b@s.com", "Clients"), sub = filed("c@s.com", "Clients", { subject: ["Invoice"] }), a = trash("a@t.com"), b = trash("b@t.com");
+  assert.deepEqual([[], [f], [a, f], [a, b, f], [f, g, sub, a, b]].map(H.howMany), [0, 1, 2, 2, 3]);
+  assert.deepEqual(H.together([f, g, sub, filed("d@s.com", "Clients"), a, b]).map((l) => l.map((s) => s.rule.from[0])), [["a@t.com", "b@t.com"], ["a@s.com", "b@s.com", "d@s.com"]], "Trash first");
+  assert.deepEqual(H.together([f, sub, a]), []);
+});
+
 // ─── what is shown, and taking one ───
 test("Not this one is remembered, and a rule made since closes it", () => {
   const w = world();
