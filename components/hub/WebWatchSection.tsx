@@ -5,6 +5,7 @@ import { readAnswer } from "@/lib/apiAnswer";
 import type { WatchChange, WatchState, WebWatch } from "@/lib/webWatchRules";
 import { WATCH_SUGGESTIONS } from "@/lib/watchSuggestions";
 import { SmallButton } from "./SessionPanel";
+import StandingWishes, { SayLink } from "./StandingWishes";
 
 type View = { home?: { host: string; label: string; isThis: boolean } | null; watches: (WebWatch & { state?: WatchState })[]; changes: WatchChange[]; browser: boolean; error?: string };
 type Draft = Partial<WebWatch> & { actionOn?: boolean; actionKind?: "email" | "message"; actionTo?: string; actionBrief?: string; actionPolicy?: "ask" | "auto" };
@@ -229,6 +230,7 @@ export default function WebWatchSection() {
         )}
       </div>
 
+      <StandingWishes of="watch" />
       <div className="panel flex flex-col p-0">
         <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">What changed</p>
         {!v?.changes.length ? (
@@ -256,6 +258,7 @@ export default function WebWatchSection() {
                       </SmallButton>
                     )}
                     <SmallButton onClick={() => void navigator.clipboard?.writeText(`${c.draft?.subject ? `${c.draft.subject}\n\n` : ""}${c.draft?.text ?? ""}`).then(() => setMsg("Copied."))}>Copy</SmallButton>
+                    {c.draft.status === "waiting" && <SayLink draft={`watch:${c.id}`} />}
                     {c.draft.status === "waiting" && <SmallButton onClick={() => void run(`d${c.id}`, { action: "draft", change: c.id, decision: "dismiss" }, "Dismissed.")}>Dismiss</SmallButton>}
                   </div>
                 </div>

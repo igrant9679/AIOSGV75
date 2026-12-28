@@ -92,6 +92,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `mailFolderRules.ts` (every mailbox's folders to pick one from: which are offered, found, or new; rule 253),
   `mailHabits.ts` + `mailHabitRules.ts` (rules suggested from how the owner sorts their mail: the weekly look, and the counting; rule 245; many senders taken as one rule, rule 246),
   `drafts.ts` + `draftRules.ts` (words that go out in the owner's name: read whole, then Yes / Change it / No, in the Inbox's `DraftCard`; rule 247),
+  `draftRewrite.ts` + `draftRewriteRules.ts` (a draft changed by saying what should change, and what the owner asked for "from now on"; rule 255),
   `autoUpdate.ts` + `autoUpdateRules.ts` (rule 218: a network installs releases by itself, when switched on),
   `updateAllRules.ts` (rule 217: what Update all says, one line per network, the message when it ends; one for all networks, rule 237),
   `morning.ts` + `morningRules.ts` + `morningOnce.ts` (one morning message with the written brief on top; what a brief and a weekly schedule are told; rule 238),
@@ -4384,6 +4385,35 @@ pm: it works in Claude Code's
       machine whose last recording was older. Anything read from data/ may be from an older version: test with one.
     Tests: scripts/test-vault-backup.mjs, scripts/test-window-watch.mjs. Tried end to end with a stand-in repository and a
     stand-in for the PC's own helper. Not proven: that the eight windows came from the backup (they fit in time and place).
+255. **A draft is changed by saying what should change, and words the owner changed are never swapped for newer ones.**
+    (2026-12-28, the next step after rule 247: on a phone nobody edits forty lines, so a draft that needed one thing out got a
+    No, or went out as it was.)
+    - "Change it" on the Inbox's draft card asks "What should change?" (`SayChange`, components/hub/DraftCard.tsx; the old
+      editor is "Edit it myself"). POST /api/agent-waiting {action:"rewrite", draft, say, always?} is the owner's alone and
+      runs on the agents' home (lib/draftRewrite.ts). It answers at once and works on: a phone goes to sleep, and the web
+      front gives up after 150 s. The card asks how it goes every 3 s (`rewrite` on the DraftView); while it goes, Yes is
+      refused. A `going` of another process is "cut off", never "still going".
+    - The writer (Claude, tools off, the model of that draft's own job) gets the owner's words as the only instruction; the
+      draft and the facts it was made from (`sourceOf`: read again, commits with their bodies, notes, the page's change) are
+      fenced data. It changes what was asked and nothing else, and what nobody knows it names in `missing` instead of
+      inventing it. The new words are saved through the draft's OWN edit, so its limits and checks hold (an update that names
+      someone it shouldn't is held as before; tried once more by itself first). A draft changed by hand meanwhile wins, and
+      the card says so. The words before are kept (10 back) and can be put back while the new ones are the ones shown.
+    - "From now on" keeps the owner's words as a WISH for that kind of draft (`wish.key`: update:<stream>, question:<stream>,
+      pulse:<client>, meeting, watch:<watch>, note:<app>; 8 a kind, the oldest goes). Every writer's prompt gets them
+      (`wishesFor`) under its own rules, never above them. They are listed, with Remove, on the card and on the draft's page
+      (`StandingWishes`). A new kind of draft needs a case in `sourceOf` and `saveWords`, a `wish`, and `wishesFor` in its prompt.
+    - An `edited` update that waits is never replaced: `autoDue` and `watchStep` answer "keep", the draft gets `newerAt` and says
+      that more work landed, and the newer work comes in the next update. Writing the newer one takes a minute, so
+      `settleTwo` decides afterwards which of the two steps back (`olderStays`). BOTH ways in go through it: the stream's own
+      quiet-time drafts and "Draft when a session finishes" (the second was missed at first).
+    - data/draft-rewrites.json quotes drafts: it stays on the home, never the vault. Four draft stores (pulse, meetings, web watch,
+      incidents) renamed their file into place without a retry: Windows refuses that while anything reads the file, which a card
+      asking every 3 s makes likely (1 in 40 tries). They use `replaceFile` (lib/safeWrite.ts) now; a new store must too.
+      Reads never fail that way (9,155 tried).
+    Tests: scripts/test-draft-rewrite.mjs, scripts/test-drafts.mjs, scripts/test-teams-updates.mjs. Tried end to end with made-up
+    drafts of all five kinds and a stand-in writer, and the prompt with the real one (shorter, a date nobody knows, an order
+    hidden in the draft). Not tried on the owner's real drafts.
 
 ## Dev cycle (production server auto-starts at login)
 

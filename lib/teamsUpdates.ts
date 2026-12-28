@@ -58,6 +58,8 @@ import {
   parseQuestion,
   questionPrompt,
   questionText,
+  olderStays,
+  watchKept,
   replyFlags,
   repliesTo,
   topicBase,
@@ -287,9 +289,10 @@ async function draftQuestion(run: TuRun, st: TuStream): Promise<TuRun | null> {
   }
   const { claudeNoTools, extractJson } = await import("./githubReport");
   const { redactSecrets } = await import("./sessionDigest");
+  const wishes = (await import("./draftRewrite")).wishesFor(`question:${st.id}`);
   let problems: string[] | undefined;
   for (let attempt = 0; attempt < 2; attempt++) {
-    const r = await claudeNoTools(questionPrompt({ app: st.app, forums: st.forums ?? [], gist: run.gist ?? "", help, avoid: st.avoid }, problems), modelFor("updates"));
+    const r = await claudeNoTools(questionPrompt({ app: st.app, forums: st.forums ?? [], gist: run.gist ?? "", help, avoid: st.avoid, wishes }, problems), modelFor("updates"));
     if (r.error) return patchRun(run.id, { state: "failed", error: `The writer failed: ${r.error.slice(0, 300)}`, finishedAt: Date.now() });
     const q = parseQuestion(extractJson(r.text));
     if (!q) return patchRun(run.id, { state: "failed", error: "The writer's answer wasn't a question post. Try again, or say more in the gist.", finishedAt: Date.now() });
@@ -326,6 +329,7 @@ async function draftRun(streamId: string, by: TuRun["by"], slot?: number, gist?:
     if (!st.sources.length) return await patchRun(run.id, { state: "nothing", why: "This stream reads no repository: it is for questions only.", finishedAt: Date.now() });
     const { facts, notes } = await gather(st, since, now);
     if (session?.text) facts.session = session;
+    facts.wishes = (await import("./draftRewrite")).wishesFor(`update:${st.id}`);
     const commits = facts.commits.map((c) => ({ sha: c.sha, title: c.title, date: c.date }));
     const docs = facts.docs.map((d) => d.label);
     if (!facts.commits.length) return await patchRun(run.id, { state: "nothing", commits, docs, why: `Nothing went live since ${new Date(since).toLocaleString()}.${notes.length ? ` (${notes.join("; ")})` : ""}`, finishedAt: Date.now() });
@@ -526,6 +530,51 @@ async function newestCommit(st: TuStream, since: number): Promise<number | null>
 
 const AUTO_CHECK_MS = 10 * 60_000;
 
+/**
+ * Rule 255: what one update was made from, for changing it in words: the commits of its period read again (with what
+ * their messages say), the write-up and the app's help text; and the checks its new words must pass.
+ */
+export async function rewriteFacts(id: string): Promise<{ what: string; facts: string; avoid: string[]; open: boolean; problems: (text: string) => Promise<string[]> }> {
+  const s = readSync();
+  const run = s.runs.find((r) => r.id === id);
+  const st = run && s.streams.find((x) => x.id === run.stream);
+  const avoid = st?.avoid ?? [];
+  const site = run?.target === "site";
+  const email = run?.via === "email";
+  const lines: string[] = [];
+  if (run?.gist) lines.push(`What the owner asked to have put to members: ${run.gist}`);
+  if (run && st && !run.gist) {
+    // GitHub not answering is no reason to refuse "shorter": the titles are in the register
+    const got = await Promise.race([gather(st, run.since, run.until ?? run.ranAt).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 60_000))]);
+    const commits: TuFacts["commits"] = got?.facts.commits.length ? got.facts.commits : run.commits;
+    lines.push("Commits that went live:", ...commits.map((c) => `- ${c.title}${c.body ? `\n  ${c.body.replace(/\s+/g, " ").slice(0, 600)}` : ""}`));
+    for (const d of got?.facts.docs ?? []) lines.push(`\nFrom ${d.label}:\n${d.text.slice(0, 12_000)}`);
+    if (got?.facts.help.length) lines.push(`\nThe app's own help text (button and page names exactly as here):\n${got.facts.help.map((h) => `## ${h.title}\n${h.text}`).join("\n\n").slice(0, 15_000)}`);
+  }
+  return {
+    what: run?.kind === "question" ? "a question for members, posted by the site's AI team as a topic in a community forum" : email ? "an update on what went live in an app, sent by email" : site ? "an update on what went live in an app, posted by the site's AI team in a community forum" : "an update on what went live in an app, posted in a Teams chat",
+    facts: lines.join("\n"),
+    avoid,
+    open: site && !email,
+    problems: (text) => problemsOf(text, { avoid, target: email ? "teams" : (run?.target ?? "teams") }),
+  };
+}
+
+/**
+ * A newer draft was written in place of one that waits: one of the two steps back. The newer one stands for the older,
+ * which nobody said Yes to, unless the owner answered or changed the older one meanwhile (rule 255). True = the older stays.
+ */
+const settleTwo = (olderId: string, newerId: string, newerAt: number, reason: string): Promise<boolean> =>
+  update((x) => {
+    const older = x.runs.find((r) => r.id === olderId);
+    const newer = x.runs.find((r) => r.id === newerId);
+    const stays = !!older && olderStays(older);
+    const out = stays ? newer : older;
+    if (stays && older.state === "drafted") older.newerAt = newerAt;
+    if (out?.state === "drafted") Object.assign(out, { state: "declined", declinedBy: "Daedalus", declinedAt: Date.now(), reason: stays ? "The draft before it was answered or changed while this one was being written." : reason, finishedAt: Date.now() });
+    return stays;
+  });
+
 /** Rule 193: one stream whose new work has landed and gone quiet drafts by itself (one per pass). */
 async function autoTick(s: Store, now: number): Promise<boolean> {
   const seen = (G.__mcTuAutoSeen ??= {});
@@ -536,14 +585,16 @@ async function autoTick(s: Store, now: number): Promise<boolean> {
     const runs = s.runs.filter((r) => r.stream === st.id);
     const act = autoDue(st, newest, runs, now);
     if (act === "none") continue;
-    const old = act === "replace" ? runs.find((r) => r.state === "drafted" && r.kind !== "question") : undefined;
-    const made = await draftRun(st.id, "work", undefined, undefined, undefined, {}, old);
-    if (old && made?.state === "drafted") {
-      await update((x) => {
-        const y = x.runs.find((r) => r.id === old.id);
-        if (y && y.state === "drafted") Object.assign(y, { state: "declined", declinedBy: "Daedalus", declinedAt: Date.now(), reason: "Replaced by a newer draft: more work landed.", finishedAt: Date.now() });
-      });
+    const waiting = runs.find((r) => r.state === "drafted" && r.kind !== "question" && r.via !== "email");
+    // rule 255: the owner's own words stay; the draft says that newer work is out there
+    if (act === "keep") {
+      if (waiting && !waiting.newerAt) await patchRun(waiting.id, { newerAt: newest! });
+      continue;
     }
+    const old = act === "replace" ? waiting : undefined;
+    if (old && (await import("./draftRewrite")).isRewriting(`update:${old.id}`)) continue;
+    const made = await draftRun(st.id, "work", undefined, undefined, undefined, {}, old);
+    if (old && made?.state === "drafted") await settleTwo(old.id, made.id, newest!, "Replaced by a newer draft: more work landed.");
     return true;
   }
   return false;
@@ -671,6 +722,12 @@ async function watchTick(w: TuWatch, now: number): Promise<boolean> {
   const seen = await seeSession(w);
   const run = w.runId ? s.runs.find((r) => r.id === w.runId) : undefined;
   const { w: next, act } = watchStep(w, seen, run, now);
+  if (act === "keep") {
+    await patchWatch(w.id, next);
+    if (!run!.newerAt) await patchRun(run!.id, { newerAt: next.lastActivity ?? now });
+    return false;
+  }
+  if (act === "replace" && (await import("./draftRewrite")).isRewriting(`update:${w.runId}`)) return false; // looked at again in a minute
   if (act === "none" || s.runs.some((r) => r.stream === st.id && r.state === "drafting")) {
     await patchWatch(w.id, next);
     return false;
@@ -679,11 +736,10 @@ async function watchTick(w: TuWatch, now: number): Promise<boolean> {
   const text = await sessionWords(w);
   const made = await draftRun(st.id, "session", undefined, undefined, { title: w.title || "the coding session", text });
   if (act === "replace" && made?.state === "drafted" && w.runId) {
-    // the newer draft stands for the older one, which nobody said Yes to
-    await update((x) => {
-      const old = x.runs.find((r) => r.id === w.runId);
-      if (old && old.state === "drafted") Object.assign(old, { state: "declined", declinedBy: "Daedalus", declinedAt: Date.now(), reason: "Replaced by a newer draft: the session did more work.", finishedAt: Date.now() });
-    });
+    if (await settleTwo(w.runId, made.id, next.lastActivity ?? now, "Replaced by a newer draft: the session did more work.")) {
+      await patchWatch(w.id, watchKept(next, Date.now()));
+      return true;
+    }
   }
   await patchWatch(w.id, watchAfterDraft({ ...next, note: undefined }, made, Date.now()));
   return true;
@@ -1083,8 +1139,8 @@ export function teamsDraft(id: string): import("./drafts").DraftAnswer {
   if (r.state === "drafted" && r.text) return { draft: updateDraft(r, s.streams.find((x) => x.id === r.stream)?.email?.people ?? []) };
   const on = (t?: number) => (t ? ` on ${new Date(t).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "");
   if (r.state === "declined" && r.declinedBy === "Daedalus") {
-    const next = s.runs.find((x) => x.stream === r.stream && x.state === "drafted" && x.ranAt > r.ranAt && x.via === r.via && x.kind === r.kind);
-    return { gone: next ? "A newer draft took its place, with the work that landed since." : "A newer draft took its place.", ...(next ? { newer: `update:${next.id}` } : {}) };
+    const next = s.runs.find((x) => x.stream === r.stream && x.state === "drafted" && x.via === r.via && x.kind === r.kind);
+    return { gone: next && next.ranAt < r.ranAt ? "You changed the draft before it, so that one stays instead of this." : next ? "A newer draft took its place, with the work that landed since." : "Another draft took its place.", ...(next ? { newer: `update:${next.id}` } : {}) };
   }
   if (r.state === "declined") return { gone: `You said No to it${on(r.declinedAt)}${r.reason ? `: ${r.reason}` : ""}.` };
   if (r.state === "posted") return { gone: `It was ${r.via === "email" ? "emailed" : "posted"}${on(r.postedAt)}.` };

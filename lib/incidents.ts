@@ -1,4 +1,5 @@
 import { modelFor } from "./aiModels";
+import { replaceFile } from "./safeWrite";
 import crypto from "crypto";
 import fsp from "fs/promises";
 import path from "path";
@@ -69,9 +70,7 @@ function change<T>(fn: (s: Store) => T | Promise<T>): Promise<T> {
     s.incidents = s.incidents.slice(0, KEEP);
     s.autoStarts = s.autoStarts.filter((t) => Date.now() - t < 86_400_000);
     await fsp.mkdir(path.dirname(FILE), { recursive: true });
-    const tmp = `${FILE}.${process.pid}.${Date.now()}.tmp`;
-    await fsp.writeFile(tmp, JSON.stringify(s, null, 1), "utf8");
-    await fsp.rename(tmp, FILE);
+    await replaceFile(FILE, JSON.stringify(s, null, 1));
     return out;
   });
   chain = next.catch(() => {});
@@ -395,7 +394,7 @@ async function draftNote(id: string): Promise<void> {
   const app = s.apps.find((a) => a.id === inc?.app);
   if (!inc || !app) throw fail("No such incident.", 404);
   const { claudeNoTools, extractJson } = await import("./githubReport");
-  const r = await claudeNoTools(notePrompt(inc, app, s.settings.signature), modelFor("incidents"));
+  const r = await claudeNoTools(notePrompt(inc, app, s.settings.signature, (await import("./draftRewrite")).wishesFor(`note:${app.id}`)), modelFor("incidents"));
   const note = cleanNote(extractJson(r.text));
   if (!note) throw fail(`The note couldn't be written${r.error ? `: ${r.error}` : ""}.`, 502);
   await change((x) => {
@@ -462,7 +461,15 @@ export async function incidentNote(id: string) {
   const s = await read();
   const i = s.incidents.find((x) => x.id === id);
   if (!i?.note || (i.state !== "live" && !i.note.sentAt)) return null;
-  return { id: i.id, title: i.title, appName: s.apps.find((a) => a.id === i.app)?.name ?? i.appName, affected: i.affected, note: i.note };
+  return { id: i.id, app: i.app, title: i.title, appName: s.apps.find((a) => a.id === i.app)?.name ?? i.appName, affected: i.affected, note: i.note };
+}
+/** Rule 255: what a note was made from, for changing it in words: what failed, when, for whom, the cause and the fix. */
+export async function noteFacts(id: string): Promise<string> {
+  const { causeAndFix } = await import("./incidentRules");
+  const i = (await read()).incidents.find((x) => x.id === id);
+  if (!i) return "";
+  const cf = causeAndFix(i.fix?.summary ?? "");
+  return [`What failed: ${i.title}`, `Error: ${i.error}`, `When: ${new Date(i.firstAt).toUTCString()} to ${new Date(i.lastAt).toUTCString()}, ${i.count} times`, i.affected.length ? `Who it hit: ${i.affected.join("; ")}` : "", cf.cause ? `Cause: ${cf.cause}` : "", cf.fix ? `What changed: ${cf.fix}` : ""].filter(Boolean).join("\n");
 }
 export async function incidentLines(): Promise<string[]> {
   return (await import("./incidentRules")).incidentDay((await read()).incidents);

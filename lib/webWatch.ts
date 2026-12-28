@@ -1,5 +1,6 @@
 import { modelFor } from "./aiModels";
 import { draftHref } from "./draftRules";
+import { replaceFile } from "./safeWrite";
 import crypto from "crypto";
 import fs from "fs";
 import fsp from "fs/promises";
@@ -48,9 +49,7 @@ async function readJson<T>(file: string, fallback: T): Promise<T> {
 }
 async function writeJson(file: string, v: unknown): Promise<void> {
   await fsp.mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 6)}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(v, null, 1));
-  await fsp.rename(tmp, file);
+  await replaceFile(file, JSON.stringify(v, null, 1));
 }
 
 export const listWatches = () => readJson<WebWatch[]>(WATCHES, []);
@@ -208,7 +207,7 @@ export async function checkWatch(w: WebWatch, opts: { judge?: boolean } = {}): P
   const paused = await import("./fleetPause").then((m) => m.isPaused()).catch(() => false);
   if (opts.judge !== false && !paused && (w.notifyWhen || w.action)) {
     const { claudeNoTools, extractJson } = await import("./githubReport");
-    const r = await claudeNoTools(judgePrompt(w, added, removed), modelFor("watch")).catch((e: Error) => ({ text: "", error: e.message }));
+    const r = await claudeNoTools(judgePrompt(w, added, removed, undefined, w.action ? (await import("./draftRewrite")).wishesFor(`watch:${w.id}`) : ""), modelFor("watch")).catch((e: Error) => ({ text: "", error: e.message }));
     const j = r.text ? parseJudge(extractJson(r.text)) : null;
     if (j) {
       change.matters = j.matters;

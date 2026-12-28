@@ -1,5 +1,6 @@
 import { draftHref } from "./draftRules";
 import { modelFor } from "./aiModels";
+import { replaceFile } from "./safeWrite";
 import { isAuthExpired } from "./signInRules";
 import crypto from "crypto";
 import fsp from "fs/promises";
@@ -62,9 +63,7 @@ async function update(fn: (s: Store) => void): Promise<Store> {
     return n <= KEEP;
   });
   await fsp.mkdir(DATA, { recursive: true });
-  const tmp = `${FILE}.${process.pid}.${crypto.randomBytes(3).toString("hex")}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(s, null, 1));
-  await fsp.rename(tmp, FILE);
+  await replaceFile(FILE, JSON.stringify(s, null, 1));
   return s;
 }
 
@@ -144,7 +143,7 @@ async function draftFor(client: string): Promise<PulseDraft> {
   base.facts = factCount(f);
   if (quietWeek(f)) return { ...base, quiet: true };
   const { claudeNoTools, extractJson } = await import("./githubReport");
-  const r = await claudeNoTools(pulsePrompt(f), modelFor("clients"));
+  const r = await claudeNoTools(pulsePrompt(f, (await import("./draftRewrite")).wishesFor(`pulse:${client}`)), modelFor("clients"));
   const d = parsePulse(extractJson(r.text));
   return d ? { ...base, ...d } : { ...base, error: draftError(r.error, isAuthExpired) };
 }

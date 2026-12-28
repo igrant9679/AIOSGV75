@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { WhyNot } from "./DraftCard";
 import { SmallButton } from "./SessionPanel";
+import StandingWishes, { SayLink } from "./StandingWishes";
 import { agentInput, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
 
 type Source = { kind: "commits" | "latest" | "since" | "help"; repo: string; branch: string; path?: string; pattern?: string };
@@ -12,7 +13,7 @@ type Run = {
   id: string; stream: string; streamName: string; chatName: string; target?: "teams" | "site"; kind?: "update" | "question"; via?: "email"; gist?: string; by: "schedule" | "you" | "session" | "work"; scheduledFor?: number; ranAt: number; since: number;
   state: "drafting" | "nothing" | "drafted" | "approved" | "posting" | "posted" | "failed" | "declined"; afterSession?: string;
   emailTo?: string[]; emailed?: { to: string; ok: boolean; error?: string; at: number }[];
-  commits: { sha: string; title: string; date: number }[]; docs?: string[]; text?: string; html?: string; hash?: string; problems?: string[]; dropped?: string[]; why?: string; edited?: boolean;
+  commits: { sha: string; title: string; date: number }[]; docs?: string[]; text?: string; html?: string; hash?: string; problems?: string[]; dropped?: string[]; why?: string; edited?: boolean; newerAt?: number;
   approvedBy?: string; approvedAt?: number; declinedBy?: string; reason?: string; skipped?: boolean; route?: string; postedAt?: number; link?: string; sessionId?: string; error?: string; tries?: number; finishedAt?: number;
   posts?: { forum: string; url?: string; already?: boolean; held?: boolean; error?: string }[];
   answers?: { at: number; count: number; text: string }; answersAsked?: boolean; seenReplies?: number;
@@ -50,15 +51,17 @@ function Approval({ r, busy, run, people }: { r: Run; busy: string | null; run: 
   return (
     <div className="panel flex flex-col p-0">
       <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2.5">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[14rem] flex-1">
           <p className="text-sm font-semibold text-ink">{r.streamName} <span className="text-[12px] font-normal text-ink-faint">· drafted {when(r.ranAt)}{r.by === "schedule" ? " by the schedule" : r.by === "work" ? " when new work landed" : r.by === "session" ? ` when \u201c${r.afterSession ?? "a session"}\u201d finished` : ""}{r.edited ? " · edited" : ""}</span></p>
           <p className="text-[13px] text-ink-dim">To <b className="text-ink">{email ? "email only" : dest(r)}</b>{email ? " (nothing is posted)" : ""}{r.kind === "question" ? " · a question for members" : ` · covers ${r.commits.length} commit${r.commits.length === 1 ? "" : "s"} since ${when(r.since)}${r.docs?.length ? ` and ${r.docs.join(", ")}` : ""}`}</p>
           {r.gist && <p className="text-[12px] text-ink-faint">You asked: {r.gist}</p>}
         </div>
         {r.kind !== "question" && <SmallButton onClick={() => setShowCommits(!showCommits)}>{showCommits ? "Hide commits" : "Commits"}</SmallButton>}
+        <SayLink draft={`update:${r.id}`} />
         <SmallButton onClick={() => { setText(r.text ?? ""); setEditing(!editing); }}>{editing ? "Cancel edit" : "Edit"}</SmallButton>
       </div>
       {held && <p className="px-4 pt-3 text-[13px]" style={ROSE}>Held: {r.problems!.join("; ")}. Edit the text to take it out; Yes works once the check passes.</p>}
+      {!!r.newerAt && <p className="px-4 pt-2 text-[12px] text-ink-faint">{`More work landed ${when(r.newerAt)}. You changed these words, so they stay; the newer work comes in the next update.`}</p>}
       {!!r.dropped?.length && <p className="px-4 pt-2 text-[12px] text-ink-faint">Left out because they didn&apos;t trace to a commit in the period: {r.dropped.join("; ")}</p>}
       {showCommits && (
         <ul className="mx-4 mt-3 max-h-56 overflow-auto rounded-md border border-line p-2 text-[12px] text-ink-dim">
@@ -457,6 +460,7 @@ export default function TeamsUpdatesSection() {
       {drafts.length > 0 && <p className="text-sm font-semibold text-ink">Waiting for your Yes</p>}
       {drafts.map((r) => <Approval key={`${r.id}${r.hash}`} r={r} busy={busy} run={run} people={(v?.streams ?? []).find((s) => s.id === r.stream)?.email?.people ?? []} />)}
 
+      <StandingWishes of="update question" />
       <Routes v={v} busy={busy} run={run} />
 
       {questions.length > 0 && <p className="text-sm font-semibold text-ink">Questions for members</p>}

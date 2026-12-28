@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 28 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "28 December 2026",
-  version: "5.65",
+  version: "5.66",
 };
 
 const SUMMARY = [
@@ -47,6 +47,19 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Say what should change in a draft (28 Dec)",
+    intro: "Daedalus writes updates and emails for you to approve. Until now, when one wasn't quite right, you could edit the text by hand, which is hard on a phone, or say No. Now you say what should change and it is written again (rule 255). Built on 28 December; not released yet.",
+    items: [
+      { name: "In your own words", date: "28 Dec", what: "**Inbox → Read and answer → Change it** asks what should change. Type it, or tap **Shorter**, **Simpler words**, **Friendlier** or **More detail**, then **Write it again**. It works for all five kinds: updates for Teams and the forums, a client's weekly update, a meeting follow-up, an email from the website watcher, and the note after an app failed." },
+      { name: "You still decide", date: "28 Dec", what: "Nothing goes out. The new words are there to read, **Show what changed** marks the difference, and **Put the old words back** undoes it. While it is being written, Yes doesn't work. You can close the Inbox meanwhile." },
+      { name: "It doesn't make things up", date: "28 Dec", what: "It works from what the draft was made from. Ask for something nobody has told it, such as a date, and it says what is missing instead of inventing it." },
+      { name: "From now on", date: "28 Dec", what: "Tick **From now on** and later drafts of that kind follow it too, for one app, one client or one page at a time. What you asked for is listed on the card and on the draft's own page, each with **Remove**." },
+      { name: "Your words stay yours", date: "28 Dec", what: "A waiting update used to be replaced when more work landed, also when you had just changed it. One you changed now stays. It says that more work has landed, and that comes in the next update." },
+      { name: "Found on the way: a save that could fail", date: "28 Dec", what: "Saving a change to a client's update, a follow-up, a watcher's email or a note could fail now and then, when the file was being read at that very moment. It tries again by itself now." },
+      { name: "What I tried it with", date: "28 Dec", what: "Made-up drafts of all five kinds: rewritten, put back, changed by hand meanwhile, cut off by a restart, and with newer work landing. The real writer was tried on three made-up requests: it made the draft shorter without the prices, said which date it didn't know, and ignored an order hidden in the text. Not tried: your own waiting drafts, which I left alone." },
+    ],
+  },
   {
     title: "No sign-in windows from the nightly backup (28 Dec)",
     intro: "While looking for the empty box on Legion7 I found three other things, one of them a mistake in that day's release. All are put right (rule 254). Released on 28 December at your word (ffb2949); every machine that is on installs it by itself.",
@@ -1219,6 +1232,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Say what should change in a draft: release it", status: "to do", why: "Built on 28 Dec (rule 255) and tried with made-up drafts. Every machine that is on installs a release by itself.", how: "Say \"push the release now\". Then try it on one of the updates waiting in the Inbox: Read and answer → Change it." },
   { item: "One backup a night, and no sign-in windows: release it", status: "done", why: "Built on 28 Dec (rule 254) and released the same day at your word (ffb2949).", how: "Nothing more, except to close the GitHub sign-in windows on Idris-2 with Cancel." },
   { item: "Pick a mail folder from all you have: release the new version", status: "done", why: "Built on 28 Dec (rule 253) and released the same day at your word (b507d48).", how: "Nothing more. Email → Rules → + New rule → **▾** beside the folder; **Another folder…** is on the waiting emails under Today." },
   { item: "Name the empty box on Legion7", status: "to do", why: "The release that can do it is out (b507d48, rule 252).", how: "When the box shows: Fleet → Windows popping up? → Legion7 → **What is on screen now**." },
@@ -1325,6 +1339,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "28 Dec 2026", change: "5.66: a drafted update or email is changed by saying what should change, once or from now on, and a draft you changed is no longer replaced (rule 255). Not released yet." },
   { date: "28 Dec 2026", change: "5.65: the nightly backup is made once a night and opens no sign-in window, and recordings made by an older version open again (rule 254). Released ffb2949." },
   { date: "28 Dec 2026", change: "5.64: a mail folder is picked from a real list with every folder, and a waiting email can go to another folder than the one suggested (rule 253). Released b507d48." },
   { date: "28 Dec 2026", change: "5.63: one press names the program behind any box on any machine's screen, and a recording lists the boxes that come and go (rule 252). Released b507d48." },

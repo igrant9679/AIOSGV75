@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { causeAndFix, readHandoff } from "@/lib/incidentRules";
 import { SmallButton } from "./SessionPanel";
+import StandingWishes, { SayLink } from "./StandingWishes";
 import { agentInput, ago, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
 
 type State = "new" | "unplaced" | "elsewhere" | "investigating" | "review" | "stuck" | "shipping" | "live" | "closed" | "muted";
@@ -256,6 +257,7 @@ export default function IncidentsSection() {
                     Send
                   </SmallButton>
                   <SmallButton disabled={!!busy} onClick={() => act(k("nr"), { action: "note-draft", id: i.id })}>Write it again</SmallButton>
+                  {!i.note?.sentAt && i.state === "live" && <SayLink draft={`note:${i.id}`} />}
                   {!i.note?.sentAt && <SmallButton onClick={() => act(k("ndone"), { action: "note-done", id: i.id })}>I sent it myself</SmallButton>}
                 </div>
               </div>
@@ -400,6 +402,7 @@ export default function IncidentsSection() {
           </div>
         </div>
       )}
+      <StandingWishes of="note" />
     </div>
   );
 }

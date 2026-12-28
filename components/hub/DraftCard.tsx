@@ -6,6 +6,7 @@ import { ACCENTS } from "@/lib/accents";
 import { readAnswer } from "@/lib/apiAnswer";
 import type { BoardAction, BoardItem } from "@/lib/board";
 import { DECLINE_CHOICES, yesBody, yesProblem, type DraftCall, type DraftView } from "@/lib/draftRules";
+import { cleanSay, hasChip, SAY_CHIPS, SAY_MAX, withChip, wordDiff } from "@/lib/draftRewriteRules";
 import { textToHtml } from "@/lib/teamsUpdatesRules";
 import { Btn, Card, post } from "../InboxParts";
 import { ago } from "./common";
@@ -14,7 +15,8 @@ import { ago } from "./common";
  * Rule 247: a card for words drafted to go out in the owner's name (an update, a client's update, a meeting follow-up,
  * a watcher's email, a note after an incident). Closed, it says what it is; opened, it shows every word and who it goes
  * to, with Yes, Change it and No under them. The Yes names the text it was given for (a hash, or the text itself), so
- * words changed meanwhile are shown again instead of being sent.
+ * words changed meanwhile are shown again instead of being sent. "Change it" takes what should change in the owner's own
+ * words and has it written again (rule 255), or opens the text itself.
  */
 type Answer = { draft?: DraftView; gone?: string; newer?: string; unknown?: boolean; error?: string };
 type Msg = { text: string; bad?: boolean };
@@ -38,6 +40,8 @@ export function DraftCard({ id, item, startOpen, canAct, onDone, onClose, onOpen
   const [ready, setReady] = useState(false);
   const [covers, setCovers] = useState(false);
   const [editing, setEditing] = useState<{ subject: string; text: string } | null>(null);
+  /** what should change, being typed (null: not changing it in words) */
+  const [say, setSay] = useState<string | null>(null);
   const [address, setAddress] = useState<string | null>(null);
   const [no, setNo] = useState(false);
 
@@ -51,12 +55,19 @@ export function DraftCard({ id, item, startOpen, canAct, onDone, onClose, onOpen
 
   const d = a?.draft;
   const text = d?.text;
+  const going = d?.rewrite?.going;
+  // it is written on another machine: ask how it goes until the new words are here
+  useEffect(() => {
+    if (!open || !going) return;
+    const t = setInterval(() => void load(), 3000);
+    return () => clearInterval(t);
+  }, [open, going, load]);
   useEffect(() => {
     setReady(false);
-    if (text === undefined || editing) return;
+    if (text === undefined || editing || say !== null || going) return;
     const t = setTimeout(() => setReady(true), READ_MS);
     return () => clearTimeout(t);
-  }, [text, editing]);
+  }, [text, editing, say, going]);
 
   /** Make a call; what went wrong is said here and the draft is read again (it may have changed, or gone). */
   const call = async (key: string, c: DraftCall, extra: Record<string, unknown> = {}): Promise<string | null> => {
@@ -116,9 +127,14 @@ export function DraftCard({ id, item, startOpen, canAct, onDone, onClose, onOpen
         <div className="mt-3 flex flex-col gap-2">
           {msg && <p className="text-[13px]" style={{ color: msg.bad ? ACCENTS.rose.base : ACCENTS.lime.base }}>{msg.text}</p>}
           <p className="text-[14px] text-ink-dim">{a.gone}</p>
+          {(editing || !!say?.trim()) && (
+            <label className="flex flex-col gap-1 text-[12px] text-ink-dim">What you typed is still here, to copy
+              <textarea readOnly className={`${field} min-h-40 resize-y`} value={editing ? editing.text : say!} />
+            </label>
+          )}
           {a.unknown && <p className="front-only text-[12px] text-ink-faint">If its alert came from another network, pick that network at the top left first.</p>}
           <div className="flex flex-wrap gap-2">
-            {a.newer && <Btn kind="primary" onClick={() => { setA(null); setMsg(null); setRef(a.newer!); }}>Show the newer one</Btn>}
+            {a.newer && <Btn kind="primary" onClick={() => { setA(null); setMsg(null); setEditing(null); setSay(null); setRef(a.newer!); }}>Show the newer one</Btn>}
             <Btn onClick={() => (onClose ? onClose() : onDone({ text: "" }))}>OK</Btn>
           </div>
         </div>
@@ -154,14 +170,18 @@ export function DraftCard({ id, item, startOpen, canAct, onDone, onClose, onOpen
               </div>
             </div>
           ) : (
-            <div className="rounded-xl border border-line px-4 py-3">
-              <p className="mb-1 text-[11px] text-ink-faint">{d.looks}</p>
+            <div className={`rounded-xl border border-line px-4 py-3 ${going ? "opacity-50" : ""}`}>
+              <p className="mb-1 text-[11px] text-ink-faint">{going ? "As it was" : d.looks}</p>
               {d.subject !== undefined && <p className="mb-2 break-words border-b border-line pb-2 text-[14px] text-ink"><span className="text-ink-faint">Subject: </span><b className="font-semibold">{d.subject || "none yet"}</b></p>}
               {/* our own HTML, made here from the plain text: textToHtml escapes every character before it adds bold and lists */}
               {d.form === "post" ? <div className={words} dangerouslySetInnerHTML={{ __html: textToHtml(d.sent ?? d.text) }} /> : <p className={`${words} whitespace-pre-wrap`}>{d.sent ?? d.text}</p>}
             </div>
           )}
           {d.note && !msg?.bad && <p className="break-words text-[12px] text-ink-faint">{d.note}</p>}
+          {going && <p role="status" className="break-words text-[13px] text-ink">{`Writing it again: \u201c${going.say}\u201d. Usually under a minute. You can close this: the new words will be here.`}</p>}
+          {!going && !editing && d.rewrite?.failed && <p className="break-words text-[13px]" style={{ color: ACCENTS.rose.base }}>{`Not changed (\u201c${d.rewrite.failed.say}\u201d): ${d.rewrite.failed.why}`}</p>}
+          {!going && !editing && d.rewrite?.done && <Rewrote v={d} busy={!can} onBack={() => void call("undo", REWRITE, { action: "rewrite-undo", draft: d.ref }).then(async (said) => { if (said) { await load(); setMsg({ text: said }); } })} />}
+          {!!d.wishes?.length && !going && !editing && <Wishes list={d.wishes} label={d.wish?.label} busy={!can} onRemove={(id) => void call("wish", REWRITE, { action: "wish-remove", id }).then(async (said) => { if (said) { await load(); setMsg({ text: said }); } })} />}
 
           {!!d.people?.length && d.tick && (
             <div className="flex flex-col gap-1 text-[13px] text-ink-dim">
@@ -183,7 +203,13 @@ export function DraftCard({ id, item, startOpen, canAct, onDone, onClose, onOpen
           ))}
 
           {msg && <p className="break-words text-[13px]" style={{ color: msg.bad ? ACCENTS.rose.base : ACCENTS.lime.base }}>{msg.text}</p>}
-          {!editing && !no && (
+          {say !== null && !editing && !going && (
+            <SayChange v={d} say={say} setSay={setSay} busy={busy} can={can}
+              onSay={(always) => void call("say", REWRITE, { action: "rewrite", draft: d.ref, say, ...(always ? { always: true } : {}) }).then(async (said) => { if (!said) return; await load(); setSay(null); })}
+              onType={() => { setMsg(null); setSay(null); setEditing({ subject: d.subject ?? "", text: d.text }); }}
+              onBack={() => setSay(null)} />
+          )}
+          {!editing && !no && say === null && (
             <div className="flex flex-col gap-2">
               {d.yes ? (
                 <>
@@ -194,7 +220,7 @@ export function DraftCard({ id, item, startOpen, canAct, onDone, onClose, onOpen
                 <div className="flex"><Btn kind="primary" onClick={() => void navigator.clipboard?.writeText(`${d.subject ? `${d.subject}\n\n` : ""}${d.text}`).then(() => setMsg({ text: "Copied: paste it on the site." }), () => setMsg({ text: "This browser didn't allow copying: select the text instead.", bad: true }))}>Copy the text</Btn></div>
               )}
               <div className="flex flex-wrap gap-2">
-                {d.edit && <Btn disabled={!can} onClick={() => { setMsg(null); setEditing({ subject: d.subject ?? "", text: d.text }); }}>Change it</Btn>}
+                {d.edit && <Btn disabled={!can || !!going} onClick={() => { setMsg(null); if (d.say) setSay(""); else setEditing({ subject: d.subject ?? "", text: d.text }); }}>Change it</Btn>}
                 <Btn disabled={!can} onClick={() => (d.no.ask ? setNo(true) : void settle("no", d.no))}>{busy === "no" ? "…" : d.no.label}</Btn>
               </div>
             </div>
@@ -204,6 +230,85 @@ export function DraftCard({ id, item, startOpen, canAct, onDone, onClose, onOpen
         </div>
       )}
     </Card>
+  );
+}
+
+const REWRITE: DraftCall = { path: "/api/agent-waiting", body: {} };
+
+/** Rule 255: what should change, in the owner's words; or the text itself, as before. */
+function SayChange({ v, say, setSay, busy, can, onSay, onType, onBack }: { v: DraftView; say: string; setSay: (s: string) => void; busy: string | null; can: boolean; onSay: (always: boolean) => void; onType: () => void; onBack: () => void }) {
+  const [always, setAlways] = useState(false);
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-line p-3">
+      <label className="flex flex-col gap-1 text-[13px] font-medium text-ink">What should change?
+        <textarea autoFocus maxLength={SAY_MAX} className={`${field} min-h-24 resize-y font-normal`} placeholder="In your own words: leave out the part about exports, say it works on phones too…" value={say} onChange={(e) => setSay(e.target.value)} />
+      </label>
+      <div className="flex flex-wrap gap-2">
+        {SAY_CHIPS.map((c) => (
+          <button key={c} type="button" aria-pressed={hasChip(say, c)} onClick={() => setSay(withChip(say, c))} className="min-h-[36px] cursor-pointer rounded-full border border-line px-3 text-[13px] text-ink-dim aria-pressed:border-[var(--page-accent)] aria-pressed:text-ink">{c}</button>
+        ))}
+      </div>
+      {v.wish && (
+        <label className="flex min-h-[32px] items-center gap-2 text-[13px] text-ink-dim">
+          <input type="checkbox" checked={always} onChange={(e) => setAlways(e.target.checked)} />
+          <span>{`From now on, in ${v.wish.label}`}</span>
+        </label>
+      )}
+      <div className="flex">
+        <Btn kind="primary" disabled={!can || !cleanSay(say)} onClick={() => onSay(always)}>{busy === "say" ? "\u2026" : "Write it again"}</Btn>
+      </div>
+      <div className="flex gap-2">
+        <Btn disabled={busy !== null} onClick={onType}>Edit it myself</Btn>
+        <Btn disabled={busy !== null} onClick={onBack}>Back</Btn>
+      </div>
+      <p className="text-[12px] text-ink-faint">Nothing goes out: you read the new words first, and the old ones can be put back.</p>
+    </div>
+  );
+}
+
+/** The words above are a rewrite: what it was told, what it couldn't do, what changed, and the way back. */
+function Rewrote({ v, busy, onBack }: { v: DraftView; busy: boolean; onBack: () => void }) {
+  const [show, setShow] = useState(false);
+  const r = v.rewrite!.done!;
+  const parts = show ? wordDiff(r.old.text, v.text) : null;
+  const subject = r.old.subject !== undefined && r.old.subject !== v.subject;
+  return (
+    <div className="flex flex-col gap-1 text-[13px] text-ink-dim">
+      <p className="break-words">{`Written again as you asked: \u201c${r.say}\u201d`}</p>
+      {r.missing && <p className="break-words text-ink" style={{ color: ACCENTS.amber.base }}>{r.missing}</p>}
+      <div className="flex flex-wrap gap-x-4">
+        <button type="button" aria-expanded={show} className="min-h-[32px] cursor-pointer underline" onClick={() => setShow(!show)}>{show ? "Hide what changed" : "Show what changed"}</button>
+        <button type="button" disabled={busy} className="min-h-[32px] cursor-pointer underline disabled:opacity-40" onClick={onBack}>Put the old words back</button>
+      </div>
+      {show && (
+        <div className="max-h-96 overflow-auto rounded-xl border border-line px-4 py-3 text-[13px] leading-relaxed text-ink">
+          {subject && <p className="mb-2 break-words">Subject: <del style={{ color: ACCENTS.rose.base }}>{r.old.subject || "none"}</del> <ins className="no-underline" style={{ background: ACCENTS.lime.soft }}>{v.subject}</ins></p>}
+          {parts ? (
+            <p className="whitespace-pre-wrap break-words">{parts.map((p, i) => (p.k === "same" ? <span key={i}>{p.t}</span> : p.k === "out" ? <del key={i} style={{ color: ACCENTS.rose.base }}>{p.t}</del> : <ins key={i} className="no-underline" style={{ background: ACCENTS.lime.soft }}>{p.t}</ins>))}</p>
+          ) : (
+            <>
+              <p className="mb-1 text-[12px] text-ink-faint">Most of it is new. These are the old words:</p>
+              <p className="whitespace-pre-wrap break-words text-ink-dim">{r.old.text}</p>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Rule 255: what the owner asked for "from now on"; one press takes it away. */
+export function Wishes({ list, label, busy, onRemove }: { list: { id: string; text: string; label?: string }[]; label?: string; busy: boolean; onRemove: (id: string) => void }) {
+  return (
+    <div className="flex flex-col gap-1 text-[12px] text-ink-dim">
+      {label && <p>{`You asked for this in ${label}:`}</p>}
+      {list.map((w) => (
+        <p key={w.id} className="flex flex-wrap items-baseline gap-x-2 break-words">
+          <span className="min-w-0 text-ink">{`\u201c${w.text}\u201d`}{w.label ? <span className="text-ink-faint">{` in ${w.label}`}</span> : null}</span>
+          <button type="button" disabled={busy} className="min-h-[28px] cursor-pointer underline disabled:opacity-40" onClick={() => onRemove(w.id)}>Remove</button>
+        </p>
+      ))}
+    </div>
   );
 }
 

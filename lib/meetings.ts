@@ -1,4 +1,5 @@
 import { modelFor } from "./aiModels";
+import { replaceFile } from "./safeWrite";
 import { draftHref } from "./draftRules";
 import crypto from "crypto";
 import fsp from "fs/promises";
@@ -81,9 +82,7 @@ async function readJson<T>(f: string, fallback: T): Promise<T> {
 }
 async function writeJson(f: string, v: unknown): Promise<void> {
   await fsp.mkdir(DATA, { recursive: true });
-  const tmp = `${f}.${process.pid}.${crypto.randomBytes(3).toString("hex")}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(v, null, 1));
-  await fsp.rename(tmp, f);
+  await replaceFile(f, JSON.stringify(v, null, 1));
 }
 async function read(): Promise<Store> {
   const j = await readJson<Partial<Store>>(FILE, {});
@@ -302,7 +301,7 @@ async function makeBrief(e: CalEvent, mine: string[]): Promise<void> {
 async function makeFollowUp(b: Brief): Promise<void> {
   const { claudeNoTools, extractJson } = await import("./githubReport");
   const e: CalEvent = { key: b.key, uid: b.key, title: b.title, start: b.start, end: b.end, allDay: false, attendees: b.others, source: "" };
-  const r = await claudeNoTools(followUpPrompt(e, b.others, b.text ?? "", b.notes ?? ""), modelFor("meetings"));
+  const r = await claudeNoTools(followUpPrompt(e, b.others, b.text ?? "", b.notes ?? "", (await import("./draftRewrite")).wishesFor("meeting")), modelFor("meetings"));
   const d = parseDraft(extractJson(r.text));
   const to = b.others.map((p) => p.email).filter(Boolean).join(", ");
   await update((s) => {

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Markdown from "../Markdown";
 import { SmallButton } from "./SessionPanel";
+import StandingWishes, { SayLink } from "./StandingWishes";
 import { agentInput, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
 
 type Draft = { id: string; client: string; week: string; at: number; subject?: string; text?: string; quiet?: boolean; error?: string; facts: number; sentAt?: number; sentTo?: string; edited?: boolean };
@@ -27,10 +28,11 @@ function DraftCard({ d, to0, busy, run }: { d: Draft; to0: string; busy: string 
   return (
     <div className="panel flex flex-col p-0">
       <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2.5">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[14rem] flex-1">
           <p className="text-sm font-semibold text-ink">{d.client} <span className="text-[12px] font-normal text-ink-faint">· {d.week} · {when(d.at)} · {d.facts} facts{d.edited ? " · edited" : ""}</span></p>
           {d.subject && !editing && <p className="text-[13px] text-ink-dim">{d.subject}</p>}
         </div>
+        {d.text && !d.sentAt && <SayLink draft={`pulse:${d.id}`} />}
         {d.text && <SmallButton onClick={() => setEditing(!editing)}>{editing ? "Done editing" : "Edit"}</SmallButton>}
         {d.text && <SmallButton onClick={() => void navigator.clipboard?.writeText(`${subject}\n\n${text}`)}>Copy</SmallButton>}
         <SmallButton disabled={!!busy} onClick={() => void run(`rm${d.id}`, { action: "remove", id: d.id }, () => "Removed.")}>Remove</SmallButton>
@@ -85,6 +87,7 @@ export default function ClientPulseSection() {
         {v?.error && <p className="text-[12px]" style={ROSE}>{v.error}</p>}
       </div>
 
+      <StandingWishes of="pulse" />
       {tab === "drafts" && (
         <>
           {!drafts.length && <div className="panel p-4 text-[13px] text-ink-faint">No drafts yet.</div>}

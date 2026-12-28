@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import Markdown from "../Markdown";
 import { SmallButton } from "./SessionPanel";
+import StandingWishes, { SayLink } from "./StandingWishes";
 import { agentInput, ago, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
 
 type Person = { name?: string; email?: string };
@@ -56,6 +57,7 @@ function FollowUp({ b, busy, run, redrafting }: { b: Brief; busy: string | null;
           <div className="flex flex-wrap items-center gap-2">
             <SmallButton accent disabled={!!busy || !!f.sentAt} onClick={() => { if (confirm(`Send this email to ${to}?`)) void run(`s${b.key}`, { action: "send", key: b.key, to, subject, text }, (j) => `Sent from ${j.from}.`); }}>{f.sentAt ? "Sent" : "Send"}</SmallButton>
             <SmallButton onClick={() => void navigator.clipboard?.writeText(`${subject}\n\n${text}`)}>Copy</SmallButton>
+            {!f.sentAt && <SayLink draft={`meeting:${b.key}`} />}
             {f.sentAt && <span className="text-[12px] text-ink-faint">Sent {ago(f.sentAt)}{f.sentFrom ? ` from ${f.sentFrom}` : ""}</span>}
           </div>
         </>
@@ -93,6 +95,7 @@ export default function MeetingsSection() {
         {v?.error && <p className="text-[12px]" style={ROSE}>{v.error}</p>}
       </div>
 
+      <StandingWishes of="meeting" />
       {tab === "briefs" && (
         <>
           <div className="panel flex flex-col p-0">

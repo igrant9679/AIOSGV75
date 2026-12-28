@@ -32,7 +32,13 @@ export async function sendOnce<T>(ref: string, send: () => Promise<T>): Promise<
 
 const day = (t?: number) => (t ? new Date(t).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "");
 
+/** One draft with how a rewrite of it goes and the wishes that stand for its kind (rule 255). */
 export async function localDraft(ref: unknown): Promise<DraftAnswer> {
+  const a = await plainDraft(ref);
+  return "draft" in a ? { draft: (await import("./draftRewrite")).withRewrite(a.draft) } : a;
+}
+
+export async function plainDraft(ref: unknown): Promise<DraftAnswer> {
   const r = parseRef(ref);
   if (!r) return { gone: "That link doesn't name a draft." };
   const { moduleOn } = await import("./modules");

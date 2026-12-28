@@ -2,9 +2,10 @@
  * Rule 247: what goes out in the owner's name is read whole before the Yes, in the place where the Yes is. A waiting
  * card for an update, a client's update, a meeting follow-up, a watcher's email or a note after an incident names its
  * draft (`draft: "<kind>:<id>"`); opening the card brings the draft in one shape (DraftView): who it goes to, every
- * word of it, what holds it back, and the three calls that answer it (Yes / Change it / No). Pure and client-safe (no
- * imports; scripts/test-drafts.mjs). lib/drafts.ts gathers them on the agents' home; components/hub/DraftCard.tsx draws them.
+ * word of it, what holds it back, and the three calls that answer it (Yes / Change it / No). Pure and client-safe
+ * (scripts/test-drafts.mjs). lib/drafts.ts gathers them on the agents' home; components/hub/DraftCard.tsx draws them.
  */
+import { cleanRewriteState, goodWishKey, type RewriteState } from "./draftRewriteRules";
 
 export type DraftKind = "update" | "pulse" | "meeting" | "watch" | "note";
 
@@ -54,6 +55,14 @@ export interface DraftView {
   no: DraftCall & { label: string; ask?: "update" | "reason" };
   /** the page it lives on */
   page: string;
+  /** rule 255: its home rewrites it when told what should change (an older one doesn't say so, and gets no box for it) */
+  say?: true;
+  /** how the last rewrite went, or goes */
+  rewrite?: RewriteState;
+  /** what "from now on" would cover: this kind of draft */
+  wish?: { key: string; label: string };
+  /** the owner's wishes it was written with, and later ones will be */
+  wishes?: { id: string; text: string }[];
 }
 
 const REF = /^(update|pulse|meeting|watch|note):([^\u0000-\u001f]{1,300})$/;
@@ -79,6 +88,7 @@ const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 /** Why Yes can't be pressed yet, in words (null: it can). */
 export function yesProblem(v: DraftView, address = v.address): string | null {
   if (!v.yes) return null;
+  if (v.rewrite?.going) return "It is being rewritten: read the new words first.";
   if (v.held.length) return `Held: ${v.held.join("; ")}. Change it first.`;
   if (v.emailOnly && !(v.people ?? []).some((p) => p.on)) return v.people?.length ? "Tick who gets it." : "Nobody is on its email list: add people on its page, or press No.";
   if (v.address !== undefined) {
@@ -107,7 +117,7 @@ export const DECLINE_CHOICES: { label: string; skip: boolean; after: string }[] 
 // ─── one shape for each kind ───
 
 export function updateDraft(
-  r: { id: string; streamName: string; chatName: string; target?: string; kind?: string; via?: string; gist?: string; ranAt: number; since: number; commits: { title: string }[]; docs?: string[]; text?: string; hash?: string; problems?: string[]; dropped?: string[]; emailTo?: string[] },
+  r: { id: string; stream?: string; newerAt?: number; streamName: string; chatName: string; target?: string; kind?: string; via?: string; gist?: string; ranAt: number; since: number; commits: { title: string }[]; docs?: string[]; text?: string; hash?: string; problems?: string[]; dropped?: string[]; emailTo?: string[] },
   list: { address: string; name?: string }[],
 ): DraftView {
   const site = r.target === "site";
@@ -127,7 +137,7 @@ export function updateDraft(
     form: "post",
     looks: email ? "As it will look in the email (the first line is the subject)" : site ? "As it will look on MeYouSocial (the first line is the topic's title)" : "As it will look in Teams",
     held: r.problems ?? [],
-    ...(r.dropped?.length ? { note: `Left out because they didn't trace to a commit: ${r.dropped.join("; ").slice(0, 600)}` } : {}),
+    ...(r.newerAt || r.dropped?.length ? { note: [r.newerAt ? "More work has landed since this was written. You changed these words, so they stay; the newer work comes in the next update." : "", r.dropped?.length ? `Left out because they didn't trace to a commit: ${r.dropped.join("; ").slice(0, 500)}` : ""].filter(Boolean).join(" ") } : {}),
     ...(list.length ? { people: list.map((p) => ({ address: p.address, ...(p.name ? { name: p.name } : {}), on: to.includes(p.address) })) } : {}),
     ...(email ? { emailOnly: true } : {}),
     yes: {
@@ -140,6 +150,7 @@ export function updateDraft(
     edit: { path: "/api/teams-updates", body: { action: "edit", id: r.id } },
     no: { label: "No", ask: question ? "reason" : "update", path: "/api/teams-updates", body: { action: "decline", id: r.id } },
     page: "/teams-updates",
+    ...(r.stream ? { wish: question ? { key: `question:${r.stream}`, label: `every question for members from ${r.streamName}` } : { key: `update:${r.stream}`, label: `every update for ${r.streamName}` } } : {}),
   };
 }
 
@@ -165,6 +176,7 @@ export function pulseDraft(d: { id: string; client: string; at: number; subject?
     edit: { path: "/api/client-pulse", body: { action: "edit", id: d.id } },
     no: { label: "Not this week", path: "/api/board", body: { action: "dismiss", ids: [`agent:pulse:${d.id}`] } },
     page: "/pulse",
+    wish: { key: `pulse:${d.client}`, label: `every update for ${d.client}` },
   };
 }
 
@@ -186,10 +198,11 @@ export function meetingDraft(m: { key: string; title: string; end: number; to: s
     edit: { path: "/api/meetings", body: { action: "followup-edit", key: m.key } },
     no: { label: "Don't send one", path: "/api/meetings", body: { action: "dismiss", key: m.key } },
     page: "/meetings",
+    wish: { key: "meeting", label: "every meeting follow-up" },
   };
 }
 
-export function watchDraft(c: { id: string; at: number; summary: string; draft: { kind: "email" | "message"; to: string; subject?: string; text: string; error?: string } }, watchName: string, hash: string): DraftView {
+export function watchDraft(c: { id: string; watch?: string; at: number; summary: string; draft: { kind: "email" | "message"; to: string; subject?: string; text: string; error?: string } }, watchName: string, hash: string): DraftView {
   const d = c.draft;
   const email = d.kind === "email";
   return {
@@ -207,10 +220,11 @@ export function watchDraft(c: { id: string; at: number; summary: string; draft: 
     edit: { path: "/api/web-watch", body: { action: "draft-edit", change: c.id } },
     no: { label: email ? "Don't send it" : "Done with it", path: "/api/web-watch", body: { action: "draft", change: c.id, decision: "dismiss" } },
     page: "/watch",
+    ...(c.watch ? { wish: { key: `watch:${c.watch}`, label: `every draft from ${watchName}` } } : {}),
   };
 }
 
-export function noteDraft(i: { id: string; title: string; appName: string; affected: string[]; note: { subject: string; text: string; to?: string; draftedAt: number } }, hash: string): DraftView {
+export function noteDraft(i: { id: string; app?: string; title: string; appName: string; affected: string[]; note: { subject: string; text: string; to?: string; draftedAt: number } }, hash: string): DraftView {
   const who = i.affected.slice(0, 3).join(", ");
   return {
     ref: `note:${i.id}`,
@@ -227,6 +241,7 @@ export function noteDraft(i: { id: string; title: string; appName: string; affec
     edit: { path: "/api/incidents", body: { action: "note-save", id: i.id } },
     no: { label: "Don't send one", path: "/api/incidents", body: { action: "note-done", id: i.id } },
     page: `/incidents?open=${encodeURIComponent(i.id)}`,
+    ...(i.app ? { wish: { key: `note:${i.app}`, label: `every note after a failure in ${i.appName}` } } : {}),
   };
 }
 
@@ -251,6 +266,8 @@ export function cleanDraft(v: unknown): DraftView | null {
   const y = (d.yes ?? {}) as Record<string, unknown>;
   const n = d.no as Record<string, unknown>;
   const cov = d.covers as Record<string, unknown> | undefined;
+  const wish = d.wish as Record<string, unknown> | undefined;
+  const rewrite = cleanRewriteState(d.rewrite);
   return {
     ref: String(d.ref),
     title: s(d.title, 300) || "A draft",
@@ -273,5 +290,9 @@ export function cleanDraft(v: unknown): DraftView | null {
     ...(call(d.edit) ? { edit: call(d.edit)! } : {}),
     no: { ...no, label: s(n.label, 60) || "No", ...(n.ask === "update" || n.ask === "reason" ? { ask: n.ask } : {}) },
     page: PAGES.test(String(d.page)) ? String(d.page) : "/inbox",
+    ...(d.say === true ? { say: true as const } : {}),
+    ...(rewrite ? { rewrite } : {}),
+    ...(wish && goodWishKey(wish.key) ? { wish: { key: wish.key, label: s(wish.label, 200) } } : {}),
+    ...(Array.isArray(d.wishes) ? { wishes: (d.wishes as Record<string, unknown>[]).filter((w) => w && typeof w.id === "string" && typeof w.text === "string").slice(0, 10).map((w) => ({ id: s(w.id, 60), text: s(w.text, 1000) })) } : {}),
   };
 }
