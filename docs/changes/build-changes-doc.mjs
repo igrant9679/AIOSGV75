@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Your own rules for email (27 Dec)",
-    intro: "You asked to set, manage and adjust rules for what happens to emails by recipient, subject, keywords and so on, to manage several Gmail, Hotmail and Office 365 accounts, and to have mail moved into folders inside the Inbox. Until now a rule could only go by the sender. The Email page now has a **Rules** tab (rule 243). It is ready and tested, and goes out with the next release.",
+    intro: "You asked to set, manage and adjust rules for what happens to emails by recipient, subject, keywords and so on, to manage several Gmail, Hotmail and Office 365 accounts, and to have mail moved into folders inside the Inbox. Until now a rule could only go by the sender. The Email page now has a **Rules** tab (rule 243). Released on 27 December at your word (75d93a6); every machine that is on installs it by itself.",
     items: [
       { name: "What a rule looks at", date: "27 Dec", what: "The sender, who it was sent to (To, Cc or an alias of yours), words in the subject, words anywhere in the email, words that must not be in it, and which mailboxes (all of them, or the ones you tick). Fill in only what you need; everything you fill in has to fit. Several choices go in one box with commas between them." },
       { name: "What it does", date: "27 Dec", what: "Move the email to a folder in the Inbox or beside it, move it to Trash, or keep it in the inbox. It can also mark it as read, or tell you on your phone or Telegram. A rule never forwards, answers or deletes for good, and what it moves has **Put back** for 30 days." },
@@ -64,7 +64,7 @@ const SECTIONS = [
   },
   {
     title: "Answer a session with one tap (27 Dec)",
-    intro: "Many of your alerts are a session asking for your go-ahead: \"Shall I commit this and deploy it?\". On 26 and 27 December fifteen questions reached your phone. For each one you had to type \"yes\". Now the answer is a button (rule 242). It is ready and tested, and goes out with the next release.",
+    intro: "Many of your alerts are a session asking for your go-ahead: \"Shall I commit this and deploy it?\". On 26 and 27 December fifteen questions reached your phone. For each one you had to type \"yes\". Now the answer is a button (rule 242). Released on 27 December at your word (75d93a6); every machine that is on installs it by itself.",
     items: [
       { name: "Yes and No", date: "27 Dec", what: "A plain question has two buttons, in the Inbox, on the Board, in the Claude app's panel and on the session's own page, which is what an alert opens. One tap sends that word and the session carries on. The box for your own words is still there." },
       { name: "Only when a yes is clear", date: "27 Dec", what: "There are no buttons when a yes could mean more than one thing (a choice, two questions at once) or when the question is shown shortened. The same goes for deleting, paying, writing to other people and switching something off: that answer you still type. Of the fifteen questions from 26 and 27 December, eleven would have had the buttons. Of the other four, two asked to spend a few dollars, one asked whether a report had arrived, and one was a plan with several parts." },
@@ -1190,8 +1190,8 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "27 Dec 2026", change: "5.55: your own rules for email, by sender, recipient, subject, words or mailbox, with a try-out, an order and use on the inbox; folders inside the Inbox; several mailboxes of one kind, each renamed or signed in again without losing its settings; faults in the email agent fixed (rule 243)." },
-  { date: "27 Dec 2026", change: "5.54: a session's plain yes / no question has Yes and No buttons in the Inbox, on the Board, in the Claude app's panel and on its own page; an answer that comes too late is not sent (rule 242)." },
+  { date: "27 Dec 2026", change: "5.55: your own rules for email, by sender, recipient, subject, words or mailbox, with a try-out, an order and use on the inbox; folders inside the Inbox; several mailboxes of one kind, each renamed or signed in again without losing its settings; faults in the email agent fixed (rule 243). Released 75d93a6." },
+  { date: "27 Dec 2026", change: "5.54: a session's plain yes / no question has Yes and No buttons in the Inbox, on the Board, in the Claude app's panel and on its own page; an answer that comes too late is not sent (rule 242). Released 75d93a6." },
   { date: "27 Dec 2026", change: "5.53: the Board's Done list has one line per update, a reply into an open session shows its answer, alerts say what a question is about, and a false Health warning on CommunityForce is gone (rule 241). Released 28c9951." },
   { date: "27 Dec 2026", change: "5.52: one machine prepares a release and the others copy the finished version from it; a busy machine isn't picked to go first (rule 240). Released 56d4071." },
   { date: "26 Dec 2026", change: "5.51: every machine prepares a new version with the lighter build tool (webpack): 3 to 5 GB of memory instead of 17 to 48, and quicker; old build files cleared (rule 239). Released 2f9ba31." },
