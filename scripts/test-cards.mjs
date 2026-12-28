@@ -31,7 +31,11 @@ t("a card says what is really sent, with the session's name and the whole messag
   const v = C.cardView(card(), T);
   assert.equal(v.title, "Send this to “Task app”");
   assert.equal(v.kindLabel, "Confirm (Claude)");
-  assert.match(v.detail, /^It may change files\. It goes in when that session is free\.$/);
+  assert.match(v.detail, /^It may change files\. If the session is open in a window, that window's own permissions count instead\. It goes in when that session is free\.$/);
+  // a promise the card can't keep is worse than none: an open window follows its own setting, a copy or another tool doesn't
+  const say = (body) => C.cardView(card({ body: { action: "reply", key: "claude:25d3", prompt: "hi", access: "answer", ...body } }), T).detail;
+  assert.match(say({}), /can't change files\. If the session is open in a window/);
+  assert.ok(!/window/.test(say({ fork: true }) + say({ key: "codex:25d3" })));
   assert.equal(v.words.text, words.trim());
   assert.equal(v.machine, "Main");
   assert.ok(!/claude:25d3|\/api\//.test(v.title + v.detail), "nothing technical in what is read first");

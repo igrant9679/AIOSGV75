@@ -133,6 +133,9 @@ function mayDo(b: Record<string, unknown>): string {
   return b.permit === "auto" ? "It may change files and run commands." : "It may change files.";
 }
 
+/** A message to a Claude session that is open goes INTO its window (rule 59), and there the window decides, not the card. */
+const windowRules = (b: Record<string, unknown>) => b.action === "reply" && b.fork !== true && /^claude:/.test(str(b.key)) && "If the session is open in a window, that window's own permissions count instead.";
+
 const ASKER = /^(Claude|Hermes) asks:\s*/;
 
 /** A card as the owner reads it. What it does comes from what will be sent, so a summary that says something else can't mislead. */
@@ -150,7 +153,7 @@ export function cardView(c: AnyCard, now: number): { kindLabel: string; title: s
   const bot = str(b.bot) && str(b.bot) !== "default" ? ` · ${str(b.bot)}` : "";
   const place = str(b.home) || (str(b.folder) && str(b.folder) !== "~" ? lastPart(str(b.folder)) : "");
   const title = b.action === "reply" ? (c.about?.title ? `Send this to “${short(c.about.title, 90)}”` : "Send this to a session") : b.action === "local" ? "Give this to the local model" : `Start a ${tool}${bot} session${place ? ` in ${place}` : ""}`;
-  const detail = failed ? join(c.error?.replace(/^\d{3}:\s*/, ""), !/time[d-]? ?out|aborted|fetch failed/i.test(c.error ?? "") && "Nothing was started.") : join(late, mayDo(b), str(b.model) && `Model: ${str(b.model)}.`, b.action === "reply" && b.whenFree === true && "It goes in when that session is free.");
+  const detail = failed ? join(c.error?.replace(/^\d{3}:\s*/, ""), !/time[d-]? ?out|aborted|fetch failed/i.test(c.error ?? "") && "Nothing was started.") : join(late, mayDo(b), windowRules(b), str(b.model) && `Model: ${str(b.model)}.`, b.action === "reply" && b.whenFree === true && "It goes in when that session is free.");
   return { kindLabel, title, detail, machine, words: full("The message", str(b.prompt)) };
 }
 

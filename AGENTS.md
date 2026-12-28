@@ -4266,8 +4266,8 @@ pm: it works in Claude Code's
       the connector can't confirm at all). A message, a new session or a local task waits a day; any other change an hour,
       because the world moves on (`pressUntil`).
     - A card is worded from what will REALLY be sent (`cardView`), never from the summary an AI wrote for it: the session
-      by its name (`TalosCard.about`, looked up when the card is made), its machine, whether it may change files, and the
-      message itself. Other changes keep the summary and show "Exactly what it sends", folded.
+      by its name (`TalosCard.about`, looked up when the card is made), its machine, whether it may change files (and that
+      a session open in a window follows that window's own setting instead, rule 59), and the message itself. Other changes keep the summary and show "Exactly what it sends", folded.
     - The same request again closes the older card (`sameCard`), and a card or a failed request whose words went out later
       leaves the list (`askedSince`, `askedAgain`). `sameAsk` compares the first 400 characters: two of the fleet's own
       prompts may share their first lines. A bare "yes" is the same only in the same session.
