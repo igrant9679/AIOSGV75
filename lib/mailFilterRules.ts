@@ -82,6 +82,10 @@ export function hasTerm(text: string, term: string): boolean {
   return false;
 }
 
+/** what a cut-off date leaves behind: "New bids for Oct", "Your bill of" */
+const DATE_WORD = "jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?|(mon|tues?|wed(nes)?|thu(rs)?|fri|sat(ur)?|sun)(day)?";
+const LOOSE_START = new RegExp(`^((${DATE_WORD})\\s+)+`, "i");
+const LOOSE_END = new RegExp(`(\\s+(${DATE_WORD}|for|of|on|from|by|at|in|to|the|and))+$`, "i");
 /**
  * The part of a subject that comes back in the next email of its kind, to offer for a rule: "Invoice 2041" gives
  * "Invoice", "Re: Project reports, Sunday 27 December" gives "Project reports". The longest run of words without a
@@ -92,7 +96,7 @@ export function subjectCore(subject: string): string {
   const runs = s
     .split(/[,;:|!?()"\u201c\u201d\u2013\u2014\u2022\u00b7]+|\.\s|\s[-/]\s/)
     .flatMap((part) => part.split(/\s*\S*\d\S*\s*/))
-    .map((r) => r.replace(/\s+/g, " ").replace(/^[\s.#&*-]+|[\s.#&*-]+$/g, "").trim());
+    .map((r) => r.replace(/\s+/g, " ").replace(/^[\s.#&*-]+|[\s.#&*-]+$/g, "").replace(LOOSE_START, "").replace(LOOSE_END, "").trim());
   const best = runs.reduce((a, b) => (b.length > a.length ? b : a), "");
   return best.length < 4 ? "" : best.length > 80 ? best.slice(0, 80).replace(/\s+\S*$/, "") : best;
 }

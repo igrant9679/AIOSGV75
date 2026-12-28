@@ -28,7 +28,10 @@ interface Box {
   error?: string;
   read?: number;
   list: Suggestion[];
+  /** which way of counting made the list: after a change it is made anew at once, not next week */
+  v?: number;
 }
+const COUNTING = 2;
 interface HabitFile {
   boxes: Record<string, Box>;
   /** "Not this one": their ids */
@@ -120,7 +123,7 @@ export async function habitsTick(): Promise<void> {
   const due = (await connectedAccounts()).filter((a) => {
     const b = f.boxes[a.id];
     // a new mailbox first has its new mail read
-    return a.lastRun && now - a.addedAt > 1800_000 && now - (b?.at ?? 0) > WEEK && now - (b?.tried ?? 0) > TRY_AGAIN;
+    return a.lastRun && now - a.addedAt > 1800_000 && (now - (b?.at ?? 0) > WEEK || b?.v !== COUNTING) && now - (b?.tried ?? 0) > TRY_AGAIN;
   });
   if (due.length) void look(due).catch((e: Error) => console.error(`[mission-control] mail suggestions: ${e.message}`));
 }
@@ -130,7 +133,7 @@ export async function lookNow(): Promise<string> {
   const all = await connectedAccounts();
   if (!all.length) throw Object.assign(new Error("No mailbox is connected yet: add one under Mailboxes & settings."), { status: 400 });
   void look(all).catch((e: Error) => console.error(`[mission-control] mail suggestions: ${e.message}`));
-  return "Looking through your folders: the list changes when it is done, in a minute or two.";
+  return "Looking through your folders: the list changes when it is done, in a few minutes.";
 }
 
 async function look(accounts: MailAccount[]): Promise<void> {
@@ -154,7 +157,7 @@ async function look(accounts: MailAccount[]): Promise<void> {
         const list = fromFolders(open, w);
         await change((f) => {
           const had = new Map((f.boxes[a.id]?.list ?? []).map((s) => [s.id, s.at]));
-          f.boxes[a.id] = { at: Date.now(), tried, read: mails.length, list: list.slice(0, 60).map((s) => ({ ...s, at: had.get(s.id) ?? Date.now() })) };
+          f.boxes[a.id] = { v: COUNTING, at: Date.now(), tried, read: mails.length, list: list.slice(0, 60).map((s) => ({ ...s, at: had.get(s.id) ?? Date.now() })) };
         });
       } catch (e) {
         await change((f) => void (f.boxes[a.id] = { ...(f.boxes[a.id] ?? { list: [] }), tried, error: (e as Error).message.slice(0, 200) }));
@@ -187,13 +190,15 @@ async function readOutlook(a: MailAccount, since: number): Promise<Found[]> {
   const tree = await folderTree(token);
   const pathOf = new Map(tree.map((f) => [f.id, f.path]));
   const bin = tree.find((f) => known.get(f.id) === "deleteditems")?.path;
+  const its = tree.filter((f) => !["inbox", "archive", "deleteditems"].includes(known.get(f.id) ?? "inbox")).map((f) => `${f.path}/`);
   const placeOf = (id: string): string | null => {
     const k = known.get(id);
     if (k === "inbox" || k === "archive") return k;
     if (k === "deleteditems") return "trash";
-    if (k) return null; // sent, drafts, junk, outbox
+    if (k) return null; // sent, drafts, junk, and what Outlook fills by itself (Clutter): not the owner's hand
     const p = pathOf.get(id);
     if (!p) return "elsewhere";
+    if (its.some((x) => p.startsWith(x))) return null;
     return bin && p.startsWith(`${bin}/`) ? "trash" : p;
   };
   const line = (l?: { emailAddress?: { name?: string; address?: string } }[]) => (l ?? []).map((r) => r.emailAddress?.address ?? "").filter(Boolean);
@@ -203,7 +208,7 @@ async function readOutlook(a: MailAccount, since: number): Promise<Found[]> {
   });
 }
 
-const NOT_THEIRS = /^(sent|sent (mail|items|messages)|drafts|outbox|junk|junk e?-?mail|spam|notes|conversation history|chats|starred|important|\[g(oogle )?mail\])$/i;
+const NOT_THEIRS = /^(sent|sent (mail|items|messages)|drafts|outbox|junk|junk e?-?mail|spam|notes|clutter|conversation history|sync issues|rss (feeds|subscriptions)|chats|starred|important|\[g(oogle )?mail\])$/i;
 async function readImap(a: MailAccount, since: number): Promise<Found[]> {
   const imap = await imapFor(a);
   try {

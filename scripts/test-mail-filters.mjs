@@ -155,6 +155,10 @@ t("a rule made from an email offers the words that come back, not that email's o
     ["Your order #A-1182 has shipped", "has shipped"],
     ["[Studio] Weekly digest: 14 new posts", "Weekly digest"],
     ["Contract for the studio", "Contract for the studio"],
+    ["New Bid Notifications for Oct 12, 2026", "New Bid Notifications"],
+    ["Your bill of 3 May is ready", "Your bill"],
+    ["Your statement for March", "Your statement"],
+    ["The march to the sea", "The march to the sea"],
     ["4471-22", ""],
     ["", ""],
   ]) assert.equal(R.subjectCore(s), want, s);

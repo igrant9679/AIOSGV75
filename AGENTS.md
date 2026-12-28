@@ -4163,12 +4163,16 @@ pm: it works in Claude Code's
       One mailbox that fails keeps its error and its last list; the others go on.
     - NOT ITS OWN WORK: mail the agent moved (by Message-ID in the activity list) and the folders it sorts into are left out, or it
       would suggest its own habits back. A mailbox's own server-side rules can't be told from the owner's hand; the page says so.
+      Outlook's Clutter and Conversation History CAN be told (well-known names, in any language, with what is inside them) and
+      are left out: on the first real mailbox (752884b: 4,449 emails, 3 min) 9 of the 40 shown were Outlook's own sorting.
+      `COUNTING` in lib/mailHabits.ts: raise it when the counting changes, and every list is made anew at once.
     - A HABIT (`fromFolders`): at least 4 emails and 80% of that sender's, two of the newest three, the last one within 120
       days; mail under 3 days old in the inbox isn't sorted yet and doesn't count. Candidates are a sender, a sender with
       a subject (`subjectCore`), a whole company, or an alias of the owner's; the one that covers most wins, then what is
       left. One for several people must be right for each of them. Never a company rule for webmail (`SHARED_DOMAINS`), never
       everything from the owner's own address. Trash: 5 deleted, 90% of that sender's, four in five of them UNOPENED, compared only over the time that mailbox's
-      Trash still covers, never for someone the owner writes to, a security mail or anything like a receipt.
+      Trash still covers, never for someone the owner writes to, a security mail or anything like a receipt; with a warning for a website's own voice
+      (wordpress@…, or the owner's own domain): hundreds deleted unread may still hold a form somebody filled in.
     - FROM THE ANSWERS (`fromAnswers`, worked out on each read): three times Yes and never No = always; two put back or three
       No = keep it in the inbox (`State.noes`; before, a plain No left no trace). A question asked only because the
       mailbox is on trial proves nothing (`trial`).

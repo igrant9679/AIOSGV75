@@ -167,10 +167,14 @@ export function fromFolders(mails: HabitMail[], w: HabitWorld): Suggestion[] {
   return found.sort((x, y) => y.count - x.count);
 }
 
+/** a website's or server's own voice: a form somebody filled in, an update, an error */
+const OWN_NOTICE = /^(wordpress|wp|root|cron|daemon|webmaster|postmaster|mailer-daemon)@/;
+
 /** Senders whose mail the owner deletes without opening it. */
 function deletedUnread(mine: Known[], bySender: Map<string, Known[]>, box: string, own: Set<string>, wrote: Set<string>, now: number): Suggestion[] {
   const out: Suggestion[] = [];
   // a mailbox empties its Trash by age: only the time it still covers can be compared
+  const mineToo = new Set([...own].map(domainOf).filter((d) => !SHARED_DOMAINS.test(d)));
   const oldest = Math.min(...mine.filter((m) => m.place === "trash").map((m) => m.date));
   for (const [addr, l] of bySender) {
     if (own.has(addr) || wrote.has(addr)) continue;
@@ -180,7 +184,7 @@ function deletedUnread(mine: Known[], bySender: Map<string, Known[]>, box: strin
     if (gone.length < TRASH_MIN || gone.length < theirs.length * TRASH_SHARE || unread.length < gone.length * FILE_SHARE || now - gone[0].date > 45 * DAY) continue;
     if (theirs.some((m) => looksSecurity(m.subject) || PAPERS.test(m.subject))) continue;
     const rule: NewRule = { on: true, accounts: [box], from: [addr], action: "trash" };
-    out.push({ id: idOf("trash", rule), kind: "trash", rule, count: gone.length, why: `You deleted ${gone.length === theirs.length ? `all ${gone.length}` : `${gone.length} of ${theirs.length}`}, ${unread.length === gone.length ? "none of them opened" : `${unread.length} of them unopened`}.`, examples: gone.slice(0, 4).map(example) });
+    out.push({ id: idOf("trash", rule), kind: "trash", rule, count: gone.length, why: `You deleted ${gone.length === theirs.length ? `all ${gone.length}` : `${gone.length} of ${theirs.length}`}, ${unread.length === gone.length ? "none of them opened" : `${unread.length} of them unopened`}.`, ...(OWN_NOTICE.test(addr) || mineToo.has(domainOf(addr)) ? { note: "This looks like a notice from one of your own websites or servers: a form somebody filled in, an update, an error. Open a few before you use this." } : {}), examples: gone.slice(0, 4).map(example) });
   }
   return out;
 }

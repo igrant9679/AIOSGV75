@@ -265,10 +265,10 @@ export async function folderTree(token: string, max = 300): Promise<{ id: string
   return out;
 }
 
-/** The mailbox's own folders by id, whatever it calls them in its language. */
+/** The mailbox's own folders by id, whatever it calls them in its language. Clutter and Conversation History are Outlook's own work. */
 export async function wellKnownFolders(token: string): Promise<Map<string, string>> {
   const out = new Map<string, string>();
-  for (const name of ["inbox", "deleteditems", "archive", "sentitems", "drafts", "junkemail", "outbox"])
+  for (const name of ["inbox", "deleteditems", "archive", "sentitems", "drafts", "junkemail", "outbox", "clutter", "conversationhistory", "syncissues"])
     try {
       out.set((await g<{ id: string }>(token, `/me/mailFolders/${name}?$select=id`)).id, name);
     } catch (e) {

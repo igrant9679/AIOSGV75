@@ -95,6 +95,13 @@ test("deleted unopened", () => {
   assert.deepEqual(folders(mail("deals@shop.com", "trash", 7, { x }), world({ wroteTo: { a: ["deals@shop.com"] } })), []);
   for (const subject of ["Your receipt", "New sign-in to your account", "Invoice 12"]) assert.deepEqual(folders([...mail("deals@shop.com", "trash", 7, { x }), ...mail("deals@shop.com", "trash", 1, { x: { read: false, subject } })]), [], subject);
 });
+test("a notice from the owner's own website: suggested with a warning", () => {
+  const x = { read: false };
+  assert.match(folders(mail("wordpress@site.org", "trash", 9, { x }))[0].note, /your own websites/);
+  assert.match(folders(mail("shop@mine.com", "trash", 9, { x }))[0].note, /your own websites/);
+  assert.equal(folders(mail("deals@shop.com", "trash", 9, { x }))[0].note, undefined);
+  assert.equal(folders(mail("deals@gmx.com", "trash", 9, { x }), world({ accounts: [{ id: "a", address: "me@gmx.com" }] }))[0].note, undefined, "a webmail domain is nobody's own");
+});
 test("Trash is emptied by age: older mail elsewhere doesn't count against it", () => {
   assert.equal(folders([...mail("deals@shop.com", "trash", 7, { x: { read: false } }), ...mail("deals@shop.com", "inbox", 9, { from: 60 })]).length, 1);
 });

@@ -33,7 +33,7 @@ export default function MailSuggestions(p: { view?: SuggestView; busy: boolean; 
       </div>
       {!v.items.length && (
         <p className="px-4 py-3 text-[13px] text-ink-faint">
-          {v.looking ? "Counting where your mail is. This takes a minute or two." : v.at ? "Nothing to suggest right now. Move mail into folders as you like: when a pattern shows, it is offered here." : "The first look through your folders comes by itself, about half an hour after a mailbox is connected."}
+          {v.looking ? "Counting where your mail is. This takes a few minutes." : v.at ? "Nothing to suggest right now. Move mail into folders as you like: when a pattern shows, it is offered here." : "The first look through your folders comes by itself, about half an hour after a mailbox is connected."}
         </p>
       )}
       {items.map((s) => {
