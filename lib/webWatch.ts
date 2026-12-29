@@ -248,7 +248,10 @@ export async function webWatchTick(): Promise<void> {
     const watches = await listWatches();
     const states = await readState();
     const now = Date.now();
-    for (const w of watches.filter((x) => isDue(x, states[x.id], now)).slice(0, 4)) await checkWatch(w).catch(() => {});
+    const due = watches.filter((x) => isDue(x, states[x.id], now));
+    // rule 261: a change that Claude has to judge would be taken as seen and not told: those wait while nothing can write
+    const out = due.some((x) => x.notifyWhen || x.action) ? await import("./standIn").then((m) => m.claudeOut()) : null;
+    for (const w of due.filter((x) => !out || !(x.notifyWhen || x.action)).slice(0, 4)) await checkWatch(w).catch(() => {});
   } finally {
     running = false;
   }

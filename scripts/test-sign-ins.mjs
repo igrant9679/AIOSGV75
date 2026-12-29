@@ -250,4 +250,52 @@ test("a proof that Claude runs unattended is about one version and one sign-in",
   assert.equal(S.proofStands(null, "2.1.322", now), false);
 });
 
+// ─── rule 261 ───
+test("the day a sign-in was first known to work is carried from proof to proof, until it is another one", () => {
+  const a = S.nextProof(null, { version: "2.1.299", at: now - 24 * DAY, ok: true });
+  assert.deepEqual(a, { version: "2.1.299", at: now - 24 * DAY, ok: true, first: now - 24 * DAY });
+  const b = S.nextProof(a, { version: "2.1.358", at: now - DAY, ok: true });
+  assert.equal(b.first, now - 24 * DAY, "Claude Code was updated: still the same sign-in");
+  const c = S.nextProof(b, { version: "2.1.358", at: now, ok: false, error: "API Error 500" });
+  assert.deepEqual([c.ok, c.first, c.error], [false, now - 24 * DAY, "API Error 500"]);
+  assert.equal(S.nextProof({ ...b, lost: true }, { version: "2.1.358", at: now, ok: true }).first, now, "it ran out in between: a new one");
+  assert.equal(S.nextProof({ version: "2.1.299", at: now - 24 * DAY, ok: true }, { version: "2.1.358", at: now, ok: true }).first, now - 24 * DAY, "a proof from before this rule counts from its own day");
+  assert.equal(S.nextProof({ version: "1.0.0", at: now - 31 * DAY, ok: true }, { version: "2.1.358", at: now, ok: true }).first, now, "no sign-in is that old: it was renewed");
+  assert.equal("first" in S.nextProof(null, { version: "2.1.358", at: now, ok: false, error: "x" }), false);
+});
+
+test("a sign-in that gives no end date has a latest day", () => {
+  const p = { version: "2.1.299", at: now - 24 * DAY, ok: true };
+  assert.equal(S.latestEnd(p, now), now + 6 * DAY);
+  assert.equal(S.latestEnd({ ...p, at: now, first: now - 24 * DAY }, now), now + 6 * DAY, "from the first day, not the newest");
+  assert.equal(S.latestEnd({ ...p, ok: false, error: "x", first: now - 24 * DAY }, now), now + 6 * DAY);
+  for (const none of [null, { ...p, lost: true }, { ...p, ok: false }, { ...p, at: now - 31 * DAY }, { ...p, at: now + DAY }]) assert.equal(S.latestEnd(none, now), undefined, JSON.stringify(none));
+});
+
+test("the card says it is the latest day and why, and who writes meanwhile", () => {
+  const report = (c) => ({ "WIN-07": { checkedAt: now - H, checks: [{ id: "claude-login", level: "warn", ...c }] } });
+  const names = [{ host: "WIN-07", label: "WIN-07", online: true, button: true }];
+  const [soon] = S.signInsFrom(names, report({ signIn: "soon", endsAt: now + 6 * DAY, latest: true, cli: "2.1.299" }), now);
+  assert.deepEqual([soon.problem, soon.latest, soon.version], ["soon", true, "2.1.299"]);
+  const t = S.cardText(soon, null, now).body;
+  assert.match(t, /^It ends by 28 Dec at the latest: it was already in use on 28 Nov, a Claude sign-in lasts 30 days at most, and using it doesn't renew it\. Then every task sent to WIN-07 fails\. Signed in there yourself since 28 Nov\? Then it has longer, and you can dismiss this\./);
+  assert.doesNotMatch(S.cardText({ ...soon, version: "2.1.358" }, null, now).body, /dismiss this/, "a newer one says when a new sign-in ends");
+  assert.doesNotMatch(S.cardText({ ...soon, latest: undefined }, null, now).body, /at the latest/, "an end Claude Code gave is said as it is");
+
+  const [out] = S.signInsFrom(names, report({ level: "fail", signIn: "out", since: now - 2 * H, standIn: "WIN-08", cli: "2.1.358" }), now);
+  assert.equal(out.standIn, "WIN-08");
+  assert.match(S.cardText(out, null, now).body, /ran out 2 h(ours)? ago, so every task sent there fails\. Meanwhile WIN-08, which has the same sign-in, writes Daedalus's own texts for it \(updates, notes, briefs\)\./);
+  assert.doesNotMatch(S.cardText({ ...soon, standIn: "WIN-08" }, null, now).body, /Meanwhile/, "nothing stands in for one that still works");
+  assert.deepEqual([S.loginOf(report({ signIn: "soon", endsAt: now + 6 * DAY, latest: true })["WIN-07"]).latest, S.loginOf(report({ signIn: "out", standIn: "WIN-08" })["WIN-07"]).standIn], [true, "WIN-08"]);
+});
+
+test("both parts arrive clean from another network", () => {
+  const [a, b] = S.cleanSignIns({ machines: [
+    { host: "WIN-07", label: "WIN-07", problem: "soon", endsAt: now + 5 * DAY, latest: true, checkedAt: now },
+    { host: "WIN-08", label: "WIN-08", problem: "out", latest: true, standIn: "<b>WIN-09</b>", checkedAt: now },
+  ] }, now);
+  assert.equal(a.latest, true);
+  assert.deepEqual([b.latest, b.standIn], [undefined, "bWIN-09b"], "no end date, no latest; and no markup in a name");
+});
+
 console.log(`${n} tests passed`);

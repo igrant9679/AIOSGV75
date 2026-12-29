@@ -163,6 +163,8 @@ export async function clientPulseTick(): Promise<void> {
     const clients = await chosen(s.settings);
     const weekly = pulseDue(s.settings, s.lastWeek);
     const todo = weekly ? clients : s.asked.includes("all") ? clients : s.asked.filter((c) => clients.includes(c));
+    // rule 261: the week's drafts wait while nothing can write (asked for now, the draft says why it can't)
+    if (weekly && (await import("./standIn").then((m) => m.claudeOut()))) return;
     if (!todo.length) {
       if (s.asked.length) await update((x) => void (x.asked = []));
       return;

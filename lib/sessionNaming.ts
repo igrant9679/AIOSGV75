@@ -1,7 +1,7 @@
 import { modelFor } from "./aiModels";
 import fsp from "fs/promises";
 import path from "path";
-import { runClaudeText } from "./runners";
+import { isAuthExpired } from "./signInRules";
 import { UNSORTED, looksLikeJunkTitle } from "./projectNames";
 import type { SessionSummary } from "./sessions";
 
@@ -147,14 +147,16 @@ export function aiNameSessions(all: SessionSummary[]): Promise<AiNamingResult> {
     const cands = all.filter(needsNaming).slice(0, 150);
     if (cands.length === 0) return { named: 0, considered: 0 };
     const known = [...new Set(all.filter((s) => s.projectSource !== "unsorted").map((s) => s.project))].filter((p) => p !== UNSORTED).slice(0, 60);
-    const res = await runClaudeText(buildPrompt(cands, known), ["--model", modelFor("session-names"), "--no-session-persistence"]);
+    // titles and first words of sessions are other people's text too: no tools (and rule 261: written elsewhere while signed out)
+    const { claudeNoTools } = await import("./githubReport");
+    const res = await claudeNoTools(buildPrompt(cands, known), modelFor("session-names"));
     const valid = new Set(cands.map((c) => c.key));
     const picks = res.error ? [] : parseReply(res.text).filter((p) => valid.has(p.key));
     const byKey = new Map(cands.map((c) => [c.key, c]));
     const rawError = res.error ?? (picks.length === 0 ? "the model returned no usable names" : undefined);
     const error =
-      rawError && /authenticat|oauth|log ?in|401/i.test(rawError)
-        ? "the Claude Code CLI on this machine is signed out — run `claude` in a terminal, type /login, then try again"
+      rawError && (isAuthExpired(rawError) || /authenticat|oauth|log ?in|401/i.test(rawError))
+        ? "Claude is signed out on this machine: press Sign in again in the Inbox, then try again"
         : rawError;
     await writeNames((f) => {
       for (const p of picks) {

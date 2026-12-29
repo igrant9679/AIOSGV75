@@ -77,7 +77,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `passageRules.ts` (how a note becomes search passages, which words count, and which passages are only echoes of the Hub; rules 207, 208),
   `answerFitRules.ts` (a long answer made shorter by its shape for whoever reads Daedalus for the owner: find, part; rule 233),
   `hermesGateway.ts` + `hermesGatewayRules.ts` (the open line to Hermes's gateway: fast front-door answers, a machine's model list, restarting an outdated gateway; rule 203; one that runs the old tools, rule 234),
-  `signIns.ts` + `signInRules.ts` (a Claude sign-in that ran out on any machine, here or on a managed network: the "Sign in again" card; rule 200; one that is about to end, rule 256),
+  `signIns.ts` + `signInRules.ts` (a Claude sign-in that ran out on any machine, here or on a managed network: the "Sign in again" card; rule 200; one that is about to end, rule 256; one without an end date, rule 261),
+  `standIn.ts` + `standInRules.ts` (another machine on the same sign-in writes Daedalus's own texts while this one's Claude is signed out; rule 261),
   `claudeSignIn.ts` + `claudeSignInAsk.ts` + `claudeSignInRules.ts` (Claude Code signed in again from any browser: on the
   machine, the asking side, the words; rule 256), `components/hub/CardLink.tsx` (a card's link, also into another network),
   `masterWatch.ts` + `masterWatchRules.ts` (nothing is master: tell the owner; the backup's copy of the master's schedules; slot claims; rule 95),
@@ -4561,6 +4562,35 @@ pm: it works in Claude Code's
       browser needs `mc-look-version` set along with `mc-appearance`, or the boot script moves it to Studio.
     Tests: scripts/test-menu-groups.mjs, test-page-jump, test-wait-groups. Every page (61) at six sizes: none wider than its screen.
     Pictures of the live app hold private data: never in this repository or the change write-up.
+261. **While a machine's Claude is signed out, another one on the SAME sign-in writes Daedalus's own texts, and what nobody
+    can write waits.** Nearly everything Daedalus writes by itself is written on the master, and the master's sign-in ran out
+    without a warning (Legion7, 2026-12-29 16:31): updates, notes, sorted mail, briefs, project pages and the Hub's answers
+    all stopped, with four other machines signed in to that very account, and one site update failed for good.
+    - `claudeNoTools` (lib/githubReport.ts) now runs `writeText` (lib/standIn.ts; rules in lib/standInRules.ts, no imports):
+      here, unless Claude is known to be out here; else POST /peer/claude-text on a machine `rankMachines` allows, with the
+      same account fingerprint (rule 34) and STAND_IN_CONTROLS. That machine checks the account again itself, writes with
+      every tool off, two at a time, not when its memory is nearly full, and never passes it on. LAN only (NOT_VIA_FRONT):
+      the texts hold mail and private repositories. The log has one line an hour per pair, never the text.
+    - `claudeHere` is this machine and nothing else. Use it to PROVE a sign-in (Health, the test task after signing in);
+      through `claudeNoTools` a signed-out machine would look fine because another one answered.
+    - An error is an error: `runClaudeText` gives Claude's error as the text too, and "Failed to authenticate" was taken for
+      a brief, a Hub answer, or a forum question with nothing to say. `claudeNoTools` returns text OR error.
+    - OUT is known from Health's last check, or at once from a call that failed here (data/claude-own.json), until the sign-in
+      file changes or a call works. One that only fails is tried here again every 15 minutes.
+    - Work that a failure would use up asks `claudeOut()` first and waits while it gives a reason: update schedules, watched
+      sessions, briefs, client pulse, project reports and pages, incidents, watched pages. Session notes pause for ten minutes
+      at a time and forum drafts are tried again. New background work that writes with Claude and marks itself done must ask.
+    - An update draft that a sign-in or a restart stopped is made again by itself (`redoDue`: ten minutes apart, five times,
+      three days, only the stream's newest run, not when its schedule or ongoing updates were switched off since). The card
+      also has "Draft it again" (action "redraft"). Nothing is posted without the Yes, as ever.
+    - NO END DATE: `claude auth status` gives none for a sign-in made with an older Claude Code, on any version. The first
+      call that worked with it (`first` in data/claude-headless.json, kept across Claude Code updates by `nextProof`) plus 30
+      days is the latest it can end (`latestEnd`): "by 4 Jan at the latest", and the card comes from that. Before 2.1.318 a
+      newer sign-in made in a terminal can't be seen, so the card says what would make it wrong and can be dismissed.
+    - NOT covered: tasks, replies, missions, the owner's schedules and posting to Teams. They need that machine's folders,
+      browser and tools. Anything else that only writes goes through `claudeNoTools`, never `runClaudeText` directly.
+    Tests: scripts/test-stand-in.mjs (rules, and the real code with pretend machines), test-sign-ins, test-teams-updates,
+    test-agent-waiting. Tried between two processes over the real listener with a real answer (360,000 characters in 2 s).
 
 ## Dev cycle (production server auto-starts at login)
 

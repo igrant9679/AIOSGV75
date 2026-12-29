@@ -1,5 +1,6 @@
 import { draftHref, updateDraft } from "./draftRules";
 import { modelFor } from "./aiModels";
+import { isAuthExpired } from "./signInRules";
 import crypto from "crypto";
 import fs from "fs";
 import fsp from "fs/promises";
@@ -34,6 +35,9 @@ import {
   draftText,
   dueSlot,
   firstLine,
+  CUT_OFF,
+  redoDue,
+  writerFailed,
   flagsFrom,
   globMatch,
   helpSections,
@@ -293,7 +297,7 @@ async function draftQuestion(run: TuRun, st: TuStream): Promise<TuRun | null> {
   let problems: string[] | undefined;
   for (let attempt = 0; attempt < 2; attempt++) {
     const r = await claudeNoTools(questionPrompt({ app: st.app, forums: st.forums ?? [], gist: run.gist ?? "", help, avoid: st.avoid, wishes }, problems), modelFor("updates"));
-    if (r.error) return patchRun(run.id, { state: "failed", error: `The writer failed: ${r.error.slice(0, 300)}`, finishedAt: Date.now() });
+    if (r.error) return patchRun(run.id, { state: "failed", error: writerFailed(r.error, isAuthExpired(r.error)), finishedAt: Date.now() });
     const q = parseQuestion(extractJson(r.text));
     if (!q) return patchRun(run.id, { state: "failed", error: "The writer's answer wasn't a question post. Try again, or say more in the gist.", finishedAt: Date.now() });
     const text = redactSecrets(questionText(q));
@@ -315,7 +319,7 @@ async function draftRun(streamId: string, by: TuRun["by"], slot?: number, gist?:
   const since = gist ? sinceOf(st, now) : askSince(st, now, ask);
   // an email-only update posts nowhere, so the owner's rule for where each area's posts go doesn't apply (rule 198)
   const blocked = email ? emailOnlyProblem(st) : await routeCheck(st, readSync().routes);
-  const run: TuRun = { id: `tu-${now.toString(36)}-${crypto.randomBytes(2).toString("hex")}`, stream: st.id, streamName: st.name, chatName: st.chatName, target: st.target, kind: gist ? "question" : "update", ...(gist ? { gist } : {}), ...(email ? { via: "email" as const } : {}), by, ...(session ? { afterSession: session.title } : {}), ...(pickRecipients(st.email).length ? { emailTo: pickRecipients(st.email) } : {}), scheduledFor: slot, ranAt: now, since, until: now, state: "drafting", commits: [] };
+  const run: TuRun = { id: `tu-${now.toString(36)}-${crypto.randomBytes(2).toString("hex")}`, stream: st.id, streamName: st.name, chatName: st.chatName, target: st.target, kind: gist ? "question" : "update", ...(gist ? { gist } : {}), ...(email ? { via: "email" as const } : {}), ...(!gist && ask.days ? { recap: ask.days } : {}), by, ...(session ? { afterSession: session.title } : {}), ...(pickRecipients(st.email).length ? { emailTo: pickRecipients(st.email) } : {}), scheduledFor: slot, ranAt: now, since, until: now, state: "drafting", commits: [] };
   await update((s) => {
     s.runs.unshift(run);
     if (slot) {
@@ -338,7 +342,7 @@ async function draftRun(streamId: string, by: TuRun["by"], slot?: number, gist?:
     let problems: string[] | undefined;
     for (let attempt = 0; attempt < 2; attempt++) {
       const r = await claudeNoTools(draftPrompt(facts, problems), modelFor("updates"));
-      if (r.error) return await patchRun(run.id, { state: "failed", commits, docs, error: `The writer failed: ${r.error.slice(0, 300)}`, finishedAt: Date.now() });
+      if (r.error) return await patchRun(run.id, { state: "failed", commits, docs, error: writerFailed(r.error, isAuthExpired(r.error)), finishedAt: Date.now() });
       const p = parseDraft(extractJson(r.text), facts.commits.map((c) => c.sha), docs);
       if (p.nothing) return await patchRun(run.id, { state: "nothing", commits, docs, why: p.nothing, dropped: p.dropped.length ? p.dropped : undefined, finishedAt: Date.now() });
       const text = redactSecrets(draftText(p.draft!));
@@ -745,6 +749,16 @@ async function watchTick(w: TuWatch, now: number): Promise<boolean> {
   return true;
 }
 
+/** Rule 261: a draft that Claude's sign-in or a restart stopped, made again as it was asked for. */
+async function redo(r: TuRun): Promise<void> {
+  const made = await draftRun(r.stream, r.by, undefined, r.kind === "question" ? r.gist : undefined, r.afterSession ? { title: r.afterSession, text: "" } : undefined, { ...(r.recap ? { days: r.recap } : {}), ...(r.via ? { via: r.via } : {}) });
+  if (!made) return;
+  await patchRun(made.id, { redos: (r.redos ?? 0) + 1 });
+  // the watched session whose draft it was goes on with this one, so its next work replaces it
+  const w = r.by === "session" && made.state === "drafted" ? readSync().watches.find((x) => watchOpen(x) && x.stream === r.stream && !x.runId) : undefined;
+  if (w) await patchWatch(w.id, watchAfterDraft({ ...w, note: undefined }, made, Date.now()));
+}
+
 export async function teamsUpdatesTick(now = Date.now()): Promise<void> {
   if (G.__mcTuBusy) return;
   const { agentHome } = await import("./agentHome");
@@ -757,7 +771,7 @@ export async function teamsUpdatesTick(now = Date.now()): Promise<void> {
     // only this pass drafts and posts (one at a time, guarded above), so a run still "drafting" or "posting" now was left
     // half-way by a restart: a draft fails; a post is tried again (the poster first looks for it in the chat), 3 tries at most
     for (const r of s.runs) {
-      if (r.state === "drafting") await patchRun(r.id, { state: "failed", error: "Daedalus restarted while it was drafting: press Draft now again.", finishedAt: now });
+      if (r.state === "drafting") await patchRun(r.id, { state: "failed", error: CUT_OFF, finishedAt: now });
       if (r.state === "posting") await patchRun(r.id, (r.tries ?? 0) >= 3 ? { state: "failed", error: "Posting was cut off three times (Daedalus restarted): look in the chat, then Try again.", finishedAt: now } : { state: "approved" });
     }
     // 1. the owner's Yes: post (not held by the fleet pause: it was just asked for)
@@ -779,6 +793,13 @@ export async function teamsUpdatesTick(now = Date.now()): Promise<void> {
       await update((x) => void (x.questions = x.questions.filter((y) => y.id !== q.id)));
       return void (await draftRun(q.stream, "you", undefined, q.gist));
     }
+    // rule 261: while Claude can't write here or anywhere on the same sign-in, what comes by itself waits: a schedule's
+    // slot, a watched session or new work would only be used up by a draft that fails
+    const { isPaused } = await import("./fleetPause");
+    if (await import("./standIn").then((m) => m.claudeOut())) return void (await readTopicReplies(now).catch(() => {}));
+    const left = readSync();
+    const lost = redoDue(left.runs, left.streams, now, isAuthExpired);
+    if (lost && (lost.by === "you" || !isPaused())) return void (await redo(lost));
     // 2b. "Draft when this session finishes": the owner armed it, so the fleet pause doesn't hold it (like Draft now)
     const w = s.watches.filter((x) => watchOpen(x) && now - (x.checkedAt ?? 0) >= WATCH_CHECK_MS).sort((a, b) => (a.checkedAt ?? 0) - (b.checkedAt ?? 0))[0];
     if (w && (await watchTick(w, now))) return;
@@ -787,7 +808,6 @@ export async function teamsUpdatesTick(now = Date.now()): Promise<void> {
     if (sum) return void (await summarizeAnswers(sum.id));
     await readTopicReplies(now).catch(() => {});
     // 4. the schedules (held by the fleet pause, rule 32)
-    const { isPaused } = await import("./fleetPause");
     if (isPaused()) return;
     for (const st of s.streams) {
       const slot = dueSlot(st, now);
@@ -1111,6 +1131,23 @@ export async function teamsUpdatesPost(b: Record<string, unknown>, actor: { name
       const after = readSync().runs.find((x) => x.id === id);
       const bad = (after?.emailed ?? []).filter((e) => !e.ok);
       return { said: bad.length ? `Still not sent to ${bad.length}: ${bad[0].error}` : "Sent." };
+    }
+    case "redraft": {
+      // rule 261: a draft that wasn't made: asked for again as it was (the same recap, by email only, or question)
+      return update((s) => {
+        const r = s.runs.find((x) => x.id === id);
+        if (!r) throw err("No such run.", 404);
+        if (r.state !== "failed" || r.approvedAt) throw err("Only a draft that wasn't made can be drafted again.", 409);
+        if (s.runs.some((x) => x.stream === r.stream && x.state === "drafting")) throw err("A draft for it is being written already.", 409);
+        if (r.kind === "question") s.questions.push({ id: crypto.randomBytes(4).toString("hex"), stream: r.stream, gist: r.gist ?? "", at: Date.now() });
+        else {
+          if (!s.asked.includes(r.stream)) s.asked.push(r.stream);
+          const how = { ...(r.recap ? { days: r.recap } : {}), ...(r.via ? { via: r.via } : {}) };
+          if (how.days || how.via) s.askedHow[r.stream] = how;
+          else delete s.askedHow[r.stream];
+        }
+        return { said: "Drafting within a minute: a minute or two to write. Nothing goes out until your Yes." };
+      });
     }
     case "retry": {
       // a post that failed after the Yes: try again (the poster first checks it isn't there already)

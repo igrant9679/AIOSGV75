@@ -457,4 +457,40 @@ t("rule 237: a draft that only grew is said once a day, or when it can't be appr
   assert.equal(R.sayDraft({ ranAt: at }, false, at + 3_600_000), false, "a draft from before this rule");
 });
 
+const { isAuthExpired } = await load("signInRules.ts");
+t("rule 261: a draft that a sign-in or a restart stopped is made again by itself, and only that", () => {
+  const now = Date.UTC(2026, 11, 29, 22, 0);
+  const M = 60_000;
+  const OUT = "Failed to authenticate: OAuth session expired and could not be refreshed";
+  const run = (o) => ({ id: "r1", stream: "appone", streamName: "App One", chatName: "App One", by: "session", ranAt: now - 30 * M, finishedAt: now - 28 * M, since: now - DAY, state: "failed", error: R.writerFailed(OUT, true), commits: [], ...o });
+  const on = [{ id: "appone", enabled: true, auto: { on: true } }, { id: "two", enabled: true }];
+  const due = (runs, streams = on, at = now) => R.redoDue(runs, streams, at, isAuthExpired)?.id ?? null;
+  assert.equal(due([run()]), "r1");
+  assert.equal(due([run({ error: `The writer failed: ${OUT}` })]), "r1", "one that failed before this rule");
+  assert.equal(due([run({ error: R.CUT_OFF })]), "r1");
+  assert.equal(due([run({ error: "The writer failed: You've hit your limit" })]), null, "any other failure is the owner's to look at");
+  assert.equal(due([run({ approvedAt: 1 })]), null, "a post that failed after the Yes has its own Try again");
+  assert.equal(due([run({ finishedAt: now - 9 * M })]), null, "ten minutes apart");
+  assert.equal(due([run({ ranAt: now - 4 * DAY, finishedAt: now - 4 * DAY })]), null, "too old");
+  assert.equal(due([run({ redos: 5 })]), null, "five times at most");
+  assert.equal(due([run(), run({ id: "r2", ranAt: now - 5 * M, state: "drafted", error: undefined })]), null, "something newer stands");
+  assert.equal(due([run(), run({ id: "r3", stream: "two", ranAt: now - 90 * M })]), "r3", "the oldest first");
+  assert.equal(due([run()], []), null, "the stream is gone");
+  assert.equal(due([run({ by: "schedule" })], [{ id: "appone", enabled: false }]), null, "its schedule was switched off since");
+  assert.equal(due([run({ by: "work" })], [{ id: "appone", enabled: true, auto: { on: false } }]), null);
+  assert.equal(due([run({ by: "you" })], [{ id: "appone", enabled: false }]), "r1", "asked for by hand: the switch is about the schedule");
+});
+t("rule 261: what a draft that wasn't made says, and its button", () => {
+  const now = Date.UTC(2026, 11, 29, 22, 0);
+  const said = R.writerFailed('Claude is signed out on WIN-07, and no other machine with the same sign-in could write this. Press "Sign in again" in the Inbox.', true);
+  assert.match(said, /Press "Sign in again" in the Inbox\. The draft is then made by itself\.$/);
+  assert.ok(isAuthExpired(said), "so it is made again");
+  assert.equal(R.writerFailed("x".repeat(900), false).length, "The writer failed: ".length + 300);
+  const run = (o) => ({ id: "r1", stream: "appone", streamName: "App One", chatName: "App One", by: "you", ranAt: now, since: now - DAY, state: "failed", error: said, commits: [], ...o });
+  const [f] = R.flagsFrom([run()], now);
+  assert.deepEqual([f.redraft, f.retry, f.detail], [true, undefined, said], "the words are shown whole");
+  const [p] = R.flagsFrom([run({ approvedAt: now })], now);
+  assert.deepEqual([p.redraft, p.retry], [undefined, true]);
+});
+
 console.log(`\n${n} tests passed`);

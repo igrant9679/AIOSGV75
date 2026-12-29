@@ -2,7 +2,8 @@ import { modelFor } from "@/lib/aiModels";
 import { GUIDE_SECTIONS } from "@/lib/guideContent";
 import { HELP_INTRO, HOW_TO, GLOSSARY, helpForPath } from "@/lib/helpContent";
 import { metaForPath } from "@/lib/accents";
-import { runClaudeText } from "@/lib/runners";
+import { claudeNoTools } from "@/lib/githubReport";
+import { isAuthExpired } from "@/lib/signInRules";
 import { productName } from "@/lib/netSettings";
 
 export const dynamic = "force-dynamic";
@@ -88,14 +89,14 @@ export async function POST(req: Request) {
     ].join("\n"),
   );
 
-  const r = await runClaudeText(prompt, ["--model", modelFor("help"), "--no-session-persistence", "--strict-mcp-config", "--disallowedTools", "Bash,PowerShell,Edit,Write,MultiEdit,NotebookEdit,Read,Glob,Grep,WebFetch,WebSearch,Task"]);
+  const r = await claudeNoTools(prompt, modelFor("help"));
   if (r.error || !r.text.trim()) {
     const why = r.error ?? "no answer";
-    const signedOut = /login|auth|401|credential/i.test(why);
+    const signedOut = isAuthExpired(why) || /login|auth|401|credential/i.test(why);
     return Response.json(
       {
         error: signedOut
-          ? "Claude Code isn't signed in on this computer, so it can't answer. Open a terminal, run claude, and type /login. Meanwhile the How do I… tab and the Guide have the answers."
+          ? "Claude is signed out on this computer, so it can't answer. Press Sign in again in the Inbox. Meanwhile the How do I… tab and the Guide have the answers."
           : `Couldn't get an answer (${why.slice(0, 160)}). Try the How do I… tab or search the Guide.`,
         sections: sections.map((s) => ({ id: s.id, title: brand(s.title) })),
       },

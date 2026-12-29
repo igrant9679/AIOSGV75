@@ -1,4 +1,5 @@
 import { modelFor } from "./aiModels";
+import { isAuthExpired } from "./signInRules";
 import crypto from "crypto";
 import fsp from "fs/promises";
 import path from "path";
@@ -432,7 +433,7 @@ export async function postingTick(): Promise<void> {
     const draft = async (prompt: string, field: string) => {
       drafted++;
       const r = await claudeNoTools(prompt, modelFor("community")).catch((e: Error) => ({ text: "", error: e.message }));
-      if (/limit|quota/i.test(r.error ?? "")) throw Object.assign(new Error("limit"), { limit: true });
+      if (/limit|quota/i.test(r.error ?? "") || isAuthExpired(r.error)) throw Object.assign(new Error("limit"), { limit: true });
       return r.text ? fieldOf(r.text, field) : null; // null = no answer (tried again next time), "" = nothing to say
     };
     try {
@@ -529,8 +530,8 @@ async function makePlan(from: Plan["from"] & { text: string; source: string }): 
   const { claudeNoTools } = await import("./githubReport");
   const r = await claudeNoTools(planPrompt({ title: from.title, author: from.author, text: from.text, source: from.source }), modelFor("community")).catch((e: Error) => ({ text: "", error: e.message }));
   if (!r.text) {
-    // a plan limit: try again later; anything else: leave this request (the owner can still write a plan by hand)
-    if (r.error && !/limit|quota/i.test(r.error)) await change((st) => void (st.skipped[from.key] = Date.now()));
+    // a plan limit or a sign-in that ran out: try again later; anything else: leave this request (the owner can still write a plan by hand)
+    if (r.error && !/limit|quota/i.test(r.error) && !isAuthExpired(r.error)) await change((st) => void (st.skipped[from.key] = Date.now()));
     return;
   }
   const plan = parsePlan(r.text);

@@ -7,12 +7,14 @@
  * request can name nothing else: a Bot, one of these keys, and a value this file accepts.
  */
 
-/** 3: rule 236 (the AI tools at one version: a proof with each new Claude Code, "busy" as an answer); 4: rule 256 */
-export const CONTROLS = 4;
+/** 3: rule 236 (the AI tools at one version: a proof with each new Claude Code, "busy" as an answer); 4: rule 256; 5: rule 261 */
+export const CONTROLS = 5;
 /** From this number on, a machine can start a Google AI Ultra sign-in when asked (setup action "hermes-signin", rule 222). */
 export const SIGNIN_CONTROLS = 2;
 /** From this number on, a machine can sign Claude Code in again when asked (setup action "claude-signin", rule 256). */
 export const CLAUDE_SIGNIN_CONTROLS = 4;
+/** From this number on, a machine writes Daedalus's own texts for one whose Claude is signed out (lib/standIn.ts, rule 261). */
+export const STAND_IN_CONTROLS = 5;
 
 export type HermesKind = "model" | "fallback" | "choice" | "bool" | "number";
 export interface HermesSetting {

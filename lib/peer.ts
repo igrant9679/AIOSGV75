@@ -130,7 +130,7 @@ export class PeerUnavailable extends Error {}
  * every few seconds from every machine and are covered by the vault copy, so through the front they would only add
  * megabytes a minute; the front's address and key travel over the LAN only (rule 55).
  */
-const NOT_VIA_FRONT = new Set(["/peer/summary", "/peer/event", "/peer/web-front", "/peer/glm-key", "/peer/model-key", "/peer/hermes-signin"]);
+const NOT_VIA_FRONT = new Set(["/peer/summary", "/peer/event", "/peer/web-front", "/peer/glm-key", "/peer/model-key", "/peer/hermes-signin", "/peer/claude-text"]);
 
 /** The same call through the web front, when the target is connected to it; else the LAN's reason stands. */
 async function viaFront<T>(host: string, p: string, init: { method?: "GET" | "POST"; body?: unknown; timeoutMs?: number; lanOnly?: boolean }, why: string): Promise<T> {
@@ -430,6 +430,12 @@ async function routes(): Promise<Record<string, Handler>> {
       const r = await (await import("./machineUpkeep")).restartOneDrive();
       await logRemote({ ...entry, outcome: r.ok ? "accepted" : "refused", ...(r.ok ? {} : { reason: r.detail.slice(0, 200) }) });
       return r;
+    },
+    // Rule 261: a machine whose Claude is signed out asks this one, on the same account, to write a text for it. Claude
+    // writes it with every tool off; nothing is kept here. Answering the fleet at all is enough. Logged once an hour.
+    "POST /peer/claude-text": async (_q, body, from) => {
+      await gate();
+      return (await import("./standIn")).writeFor(body, from || "unknown", cfg.label || os.hostname());
     },
     // The window recorder (rule 89): another of the owner's machines asks what this one's last recording found,
     // or asks it to record now. The request names a number of seconds and nothing else: this machine runs its

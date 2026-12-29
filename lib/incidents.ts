@@ -361,7 +361,7 @@ async function follow(s: Store): Promise<void> {
           if (prMerged(i.pr)) await goLive(x, i, "The pull request was merged.");
         });
       } else if (inc0.state === "live") {
-        if (wantsNote(inc0)) await draftNote(inc0.id).catch(() => {});
+        if (wantsNote(inc0) && !(await import("./standIn").then((m) => m.claudeOut()))) await draftNote(inc0.id).catch(() => {});
         if (quietLongEnough(inc0, s.settings, Date.now()))
           await change((x) => {
             const i = x.incidents.find((y) => y.id === inc0.id);

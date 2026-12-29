@@ -1,4 +1,5 @@
 import { modelFor } from "./aiModels";
+import { isAuthExpired } from "./signInRules";
 import { repoOfFolder } from "./folderRepo";
 import { isTestProject, looksLikeCommand, notAProjectName } from "./folderRules";
 import fs from "fs";
@@ -587,13 +588,14 @@ export async function projectReportsTick(now = Date.now()): Promise<void> {
   if (!due.length) return void (await allWritten());
   const log = readLog();
   const todayStart = new Date(now).setHours(0, 0, 0, 0);
+  if (await import("./standIn").then((m) => m.claudeOut())) return; // rule 261: nothing can write them now
   if (log.filter((x) => x.by === "schedule" && x.at >= todayStart && x.state !== "empty").length >= s.perDay) return void (await allWritten());
   const projects = (await listProjects(now)).filter((p) => !p.leftOut && !s.skip.includes(p.key));
   for (const period of due) {
     for (const p of projects) {
       if ((p.lastActive ?? 0) < period.from) continue; // nothing since the period began
       const prev = log.find((x) => x.key === p.key && x.periodKey === period.key && x.by === "schedule");
-      if (prev && (prev.state !== "failed" || now - prev.at < 6 * 60 * 60_000)) continue;
+      if (prev && (prev.state !== "failed" || now - prev.at < (isAuthExpired(prev.error) ? 10 : 360) * 60_000)) continue;
       G.__mcProjReportBusy = true;
       try {
         const e = await makeReport(p, period, "schedule");

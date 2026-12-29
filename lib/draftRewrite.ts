@@ -6,6 +6,7 @@ import { modelFor } from "./aiModels";
 import { draftHash, plainDraft } from "./drafts";
 import { parseRef, type DraftKind, type DraftView } from "./draftRules";
 import { replaceFile } from "./safeWrite";
+import { isAuthExpired } from "./signInRules";
 import { addWish, cleanSay, cleanWishes, goodWishKey, parseRewrite, REWRITE_MAX_MS, rewritePrompt, wishLines, type RewriteState, type Wish } from "./draftRewriteRules";
 
 /**
@@ -161,7 +162,7 @@ async function rewrite(d: DraftView, say: string, who: { name: string; role: str
       rewritePrompt({ what: `${src.what}: \u201c${d.title}\u201d`, to: d.to, form: d.form, open: src.open, subject: d.subject, text: d.text, say, facts: src.facts, avoid: src.avoid, gaps: src.gaps, problems }),
       modelFor(MODEL[kind]),
     );
-    if (r.error) return { why: `The writer failed: ${r.error.replace(/\s+/g, " ").slice(0, 300)}` };
+    if (r.error) return { why: isAuthExpired(r.error) ? r.error : `The writer failed: ${r.error.replace(/\s+/g, " ").slice(0, 300)}` };
     const w = parseRewrite(extractJson(r.text), d);
     if (typeof w === "string") return { why: w };
     const words = { ...(w.subject !== undefined ? { subject: redactSecrets(w.subject) } : {}), text: redactSecrets(w.text) };

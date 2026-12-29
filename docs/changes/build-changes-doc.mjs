@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 29 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "29 December 2026",
-  version: "5.72",
+  version: "5.73",
 };
 
 const SUMMARY = [
@@ -47,6 +47,18 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Signed out of Claude, and Daedalus keeps writing (29 Dec)",
+    intro: "Claude's sign-in on Legion7 ran out on 29 December at 4:31 PM, without a warning. Legion7 is your main machine, so everything Daedalus writes by itself stopped: updates, notes, sorted mail, briefs, the Hub's answers. Four other machines were signed in to the very same account (rule 261). Built and tested on 29 December; not released yet.",
+    items: [
+      { name: "Another machine writes meanwhile", date: "29 Dec", what: "While a machine is signed out, another one with the **same Claude sign-in** writes Daedalus's own texts for it. The text goes there over your home network only, Claude writes it with every tool off, and nothing is kept there. Another account's allowance is never used. The **Sign in again** card and Settings name the machine that helps." },
+      { name: "What still waits for you", date: "29 Dec", what: "Tasks, replies and schedules on the signed-out machine: they need its folders and tools. Press **Sign in again** for those." },
+      { name: "A warning without an end date", date: "29 Dec", what: "A sign-in made with an older Claude Code doesn't say when it ends, which is why Legion7's came as a surprise. Daedalus now counts from the day it first saw that sign-in work: 30 days later is the latest it can end. Raider18, Idris-2 and Area51 end by 4 January at the latest, and each gets a card." },
+      { name: "Nothing is used up by a failure", date: "29 Dec", what: "When no machine can write, scheduled updates, briefs and reports wait instead of failing. An update that couldn't be drafted because of the sign-in or a restart is drafted again by itself, and its card has **Draft it again**. As always, nothing is posted until your Yes." },
+      { name: "Errors are no longer taken for answers", date: "29 Dec", what: "Claude's \"Failed to authenticate\" could end up as the text of a meeting brief or a Hub answer, and a forum question could be put aside as needing no reply. It is now always treated as an error." },
+      { name: "Checked", date: "29 Dec", what: "146 test files. Also two pretend machines on one PC with the real connection between them and real answers from Claude: a short text and one of 360,000 characters came back in about two seconds each. A different account, an empty request and a wrong key were refused. Between two of your real machines it can only be seen once both run the new version." },
+    ],
+  },
   {
     title: "A clearer look and layout (29 Dec)",
     intro: "You asked for enhancements to the layout, look and feel. Every page was looked at first, on a computer, a phone and a phone held sideways, light and dark (rule 260). Built and released on 29 December at your word (36ad701).",
@@ -1296,6 +1308,9 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Release: Daedalus keeps writing while a machine is signed out of Claude", status: "to do", why: "Built and tested on 29 Dec (rule 261), not released yet.", how: "Say \"push the release now\". Both networks install it by themselves." },
+  { item: "Sign Claude in again on Legion7", status: "to do", why: "It ran out on 29 Dec at 4:31 PM. Tasks, replies and schedules on Legion7 fail until then, and so does what Daedalus writes by itself until rule 261 is released.", how: "Inbox → Sign in to Claude again on Legion7 → Sign in again. It works from your phone." },
+  { item: "Sign Claude in again on Raider18, Idris-2 and Area51 before 4 January", status: "to do", why: "Their sign-ins were already in use on 5 December and last 30 days at most.", how: "Settings → Models & settings → Claude & Codex → Sign in again, one machine at a time." },
   { item: "Release: a clearer look and layout", status: "done", why: "Released on 29 Dec (rule 260, 36ad701).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: your phone rings when you aren't already there", status: "done", why: "Released on 29 Dec (rule 259, f3af251).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: an alert opens the question itself", status: "done", why: "Released on 29 Dec (rule 258, 82b3b7f).", how: "Nothing to do. Both networks install it by themselves." },
@@ -1409,6 +1424,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "29 Dec 2026", change: "5.73: while a machine is signed out of Claude, another one with the same sign-in writes Daedalus's own texts; a warning also for sign-ins without an end date; updates that couldn't be drafted are drafted again by themselves (rule 261). Not released yet." },
   { date: "29 Dec 2026", change: "5.72: a clearer look and layout: the menu in groups, what waits and runs beside the Hub's box, the Inbox in two columns with filters, a list of parts on long pages, one colour for buttons (rule 260). Released 36ad701." },
   { date: "29 Dec 2026", change: "5.71: a question waits five minutes while you are writing in its session, and doesn't ring when you answer it there; notifications about settled things clear themselves (rule 259). Released f3af251." },
   { date: "29 Dec 2026", change: "5.70: an alert opens the Inbox with that one question on top, with the session's whole message; a question stays three days instead of six hours; a sign-in or a restart no longer loses it (rule 258). Released 82b3b7f." },

@@ -11,6 +11,10 @@
  *
  * Rule 256: it is also seen coming. A sign-in lasts at most 30 days and using it doesn't extend it (Claude Code's own
  * documentation); from 2.1.318 on `claude auth status` says when it ends, so the card comes days before ("soon").
+ *
+ * Rule 261: a sign-in made with an older Claude Code has no end date, on any version. Legion7's ended without a warning
+ * on 2026-12-29. The day it is first known to have worked (Daedalus's own proof) gives the latest day it can end
+ * (`latestEnd`), and while one is out another machine writes Daedalus's own texts (lib/standIn.ts; `standIn` here).
  */
 
 export type SignInProblem = "out" | "failing" | "soon";
@@ -69,7 +73,7 @@ export function endWords(e: { endsAt?: number; endsFrom?: number }, now: number)
 
 /** The words Claude Code uses when its sign-in can't be used (not a plan limit, not a missing program). */
 export const AUTH_EXPIRED_RE =
-  /failed to authenticate|oauth (?:session|token)[^.\n]{0,40}expired|could not be refreshed|reached its time limit|cannot be renewed|not logged in|please run \/login|invalid api key|authentication_error/i;
+  /failed to authenticate|oauth (?:session|token)[^.\n]{0,40}expired|could not be refreshed|reached its time limit|cannot be renewed|not logged in|please run \/login|invalid api key|authentication_error|claude is signed out on /i;
 
 export function isAuthExpired(text: unknown): boolean {
   return typeof text === "string" && AUTH_EXPIRED_RE.test(text);
@@ -121,6 +125,8 @@ export interface RunProof {
   error?: string;
   /** the sign-in stopped working after this: it says nothing about the next one */
   lost?: boolean;
+  /** rule 261: the first time THIS sign-in is known to have worked (kept when Claude Code updates and is proved again) */
+  first?: number;
 }
 /** A sign-in lasts 30 days at most, so an older proof can't be about the one in use now. */
 export const PROOF_MAX_MS = 30 * DAY;
@@ -131,6 +137,23 @@ export const PROOF_MAX_MS = 30 * DAY;
  */
 export function proofStands(p: RunProof | null, version: string, now: number): boolean {
   return Boolean(p && p.version === version && !p.lost && now - p.at < PROOF_MAX_MS);
+}
+
+/** A new proof, with the day this sign-in was first known to work carried on while it is still the same one. */
+export function nextProof(prev: RunProof | null, p: { version: string; at: number; ok: boolean; error?: string }): RunProof {
+  const before = prev && !prev.lost ? (prev.first ?? (prev.ok ? prev.at : undefined)) : undefined;
+  const first = before !== undefined && before <= p.at && p.at - before < PROOF_MAX_MS ? before : p.ok ? p.at : undefined;
+  return { version: p.version, at: p.at, ok: p.ok, ...(p.error ? { error: p.error } : {}), ...(first !== undefined ? { first } : {}) };
+}
+
+/**
+ * The latest day a sign-in without an end date can end: it was already in use on the day it was first proved, and none
+ * lasts longer than 30 days. Undefined when nothing is known, or when that day has passed (then it was renewed since).
+ */
+export function latestEnd(p: RunProof | null, now: number): number | undefined {
+  if (!p || p.lost || (!p.ok && p.first === undefined)) return undefined;
+  const end = (p.first ?? p.at) + PROOF_MAX_MS;
+  return end > now && p.at <= now ? end : undefined;
 }
 
 export interface SignInMemory {
@@ -167,6 +190,10 @@ export interface SignInMachine {
   /** rule 256: when it ends ("soon"), as Claude Code gives it: the last day, and the first when it said so */
   endsAt?: number;
   endsFrom?: number;
+  /** rule 261: Claude Code gave no end; endsAt is the latest it can be (`latestEnd`) */
+  latest?: boolean;
+  /** rule 261: the machine (its label) that writes Daedalus's own texts while this one is signed out */
+  standIn?: string;
   /** its Claude Code, when it is one that loses sign-ins or can't say when they end */
   version?: string;
   /** rule 256: it can be signed in from Daedalus */
@@ -184,8 +211,13 @@ interface CheckLike {
   signInError?: string;
   endsAt?: number;
   endsFrom?: number;
+  latest?: boolean;
+  standIn?: string;
   cli?: string;
 }
+
+/** A machine's label as it may arrive from another machine or network. */
+const cleanLabel = (v: unknown): string => (typeof v === "string" ? v.replace(/[^\w .()-]/g, "").trim().slice(0, 60) : "");
 
 /** How old a machine's health report may be and still count (it re-checks every 10 minutes while it runs). */
 export const REPORT_MAX_AGE_MS = 6 * 3600e3;
@@ -209,6 +241,7 @@ export function signInsFrom(
         problem: "soon",
         ...(typeof c.endsAt === "number" ? { endsAt: c.endsAt } : {}),
         ...(typeof c.endsFrom === "number" ? { endsFrom: c.endsFrom } : {}),
+        ...(c.latest === true ? { latest: true, ...(versionOk(c.cli) ? { version: c.cli } : {}) } : {}),
         ...(accountShown(c.account) ? { account: accountShown(c.account) } : {}),
         ...(n.button ? { button: true } : {}),
         checkedAt: r.checkedAt,
@@ -227,6 +260,7 @@ export function signInsFrom(
       ...(typeof c.since === "number" && c.since <= now ? { since: c.since } : {}),
       ...(accountShown(c.account) ? { account: accountShown(c.account) } : {}),
       ...(problem === "failing" && c.signInError ? { error: shortError(c.signInError) } : {}),
+      ...(cleanLabel(c.standIn) ? { standIn: cleanLabel(c.standIn) } : {}),
       ...(versionOk(c.cli) ? { version: c.cli } : {}),
       ...(n.button ? { button: true } : {}),
       checkedAt: r.checkedAt,
@@ -246,6 +280,8 @@ export interface ClaudeLogin {
   account?: string;
   endsAt?: number;
   endsFrom?: number;
+  latest?: boolean;
+  standIn?: string;
   version?: string;
   at?: number;
 }
@@ -262,6 +298,8 @@ export function loginOf(report: { checkedAt?: number; checks?: CheckLike[] } | u
     ...(accountShown(c.account) ? { account: accountShown(c.account) } : {}),
     ...(typeof c.endsAt === "number" ? { endsAt: c.endsAt } : {}),
     ...(typeof c.endsFrom === "number" ? { endsFrom: c.endsFrom } : {}),
+    ...(c.latest === true ? { latest: true } : {}),
+    ...(cleanLabel(c.standIn) ? { standIn: cleanLabel(c.standIn) } : {}),
     ...(versionOk(c.cli) ? { version: c.cli } : {}),
     ...(typeof report?.checkedAt === "number" ? { at: report.checkedAt } : {}),
   };
@@ -277,7 +315,7 @@ export function cleanSignIns(x: unknown, now: number): SignInMachine[] {
     if (o.problem !== "out" && o.problem !== "failing" && o.problem !== "soon") continue;
     const end = (v: unknown) => (typeof v === "number" ? endsAtFrom(v, now) : undefined);
     const checkedAt = typeof o.checkedAt === "number" && o.checkedAt <= now + 60_000 ? o.checkedAt : now;
-    const label = typeof o.label === "string" ? o.label.replace(/[^\w .()-]/g, "").trim().slice(0, 60) : "";
+    const label = cleanLabel(o.label);
     out.push({
       host: o.host,
       label: label || o.host,
@@ -288,6 +326,8 @@ export function cleanSignIns(x: unknown, now: number): SignInMachine[] {
       ...(typeof o.error === "string" && o.error ? { error: shortError(o.error) } : {}),
       ...(end(o.endsAt) ? { endsAt: end(o.endsAt) } : {}),
       ...(end(o.endsFrom) ? { endsFrom: end(o.endsFrom) } : {}),
+      ...(o.latest === true && end(o.endsAt) ? { latest: true } : {}),
+      ...(cleanLabel(o.standIn) ? { standIn: cleanLabel(o.standIn) } : {}),
       ...(versionOk(o.version) ? { version: o.version } : {}),
       ...(o.button === true ? { button: true } : {}),
       checkedAt,
@@ -310,23 +350,29 @@ export const howLong = (t: number, now: number): string => {
 export function cardText(m: SignInMachine, network: string | null, now: number): { title: string; body: string } {
   const where = network ? `${m.label} (${network})` : m.label;
   const title = m.problem === "soon" ? `Claude's sign-in on ${where} ends soon` : `Sign in to Claude again on ${where}`;
+  // rule 261: no end date from Claude Code, only the latest day it can be. Before 2.1.318 it couldn't say that a newer
+  // sign-in was made since, so the owner is told what would make this card wrong
+  const used = m.latest && m.endsAt !== undefined ? dayWords(m.endsAt - PROOF_MAX_MS) : "";
   const what =
-    m.problem === "soon"
+    m.problem === "soon" && used
+      ? `It ends ${endWords(m, now)} at the latest: it was already in use on ${used}, a Claude sign-in lasts 30 days at most, and using it doesn't renew it. Then every task sent to ${m.label} fails.${m.version && olderThan(m.version, SAYS_END) ? ` Signed in there yourself since ${used}? Then it has longer, and you can dismiss this.` : ""}`
+      : m.problem === "soon"
       ? `It ends ${endWords(m, now)}, and then every task sent to ${m.label} fails. A Claude sign-in lasts 30 days at most and isn't renewed by using it.`
       : m.problem === "out"
       ? `Claude Code's own sign-in on ${m.label} ran out${m.since ? ` ${howLong(m.since, now)} ago` : ""}, so every task sent there fails.`
       : `Claude Code on ${m.label} still says it is signed in, but its tasks have been failing to sign in${m.since ? ` for ${howLong(m.since, now)}` : ""}${m.error ? ` ("${m.error}")` : ""}.`;
   const who = m.account ? ` Sign in with the account it had: ${m.account}.` : " Sign in with the account it had, so it keeps its own plan and limits.";
   const off = m.online ? "" : ` ${m.label} is off right now.`;
+  const meanwhile = m.standIn && m.problem !== "soon" ? ` Meanwhile ${m.standIn}, which has the same sign-in, writes Daedalus's own texts for it (updates, notes, briefs).` : "";
   // rule 256: from any browser. An old Claude Code would lose the new sign-in too, so it is updated first
   const old = m.version && olderThan(m.version, KEEPS_SIGNIN) ? ` Update Claude Code there first (it has ${m.version}): versions before ${KEEPS_SIGNIN} could lose their sign-in when the computer woke from sleep.` : "";
-  if (m.button) return { title, body: `${what}${who}${old} Press "Sign in again": you approve on Claude's page in your own browser and paste the code it shows.${off}` };
+  if (m.button) return { title, body: `${what}${meanwhile}${who}${old} Press "Sign in again": you approve on Claude's page in your own browser and paste the code it shows.${off}` };
   // plain text: a card's detail is not Markdown, so no backticks
   const how =
     ` At ${m.label}, open a new PowerShell window (not a terminal inside the Claude app) and run: claude auth login.` +
     ` If PowerShell doesn't know claude, run it by its full path: & "$env:USERPROFILE\\.local\\bin\\claude.exe" auth login (or & "$env:APPDATA\\npm\\claude.cmd" auth login).` +
     ` Then press Re-check in Health there; this card goes once it is signed in.`;
-  return { title, body: `${what}${who}${old}${how}${off}` };
+  return { title, body: `${what}${meanwhile}${who}${old}${how}${off}` };
 }
 
 /** A Board id that changes when a new stretch starts, so a dismissed card comes back the next time. */

@@ -1,4 +1,5 @@
 import { claudeName } from "./aiModels";
+import { isAuthExpired } from "./signInRules";
 import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
@@ -373,7 +374,7 @@ async function writeNote(row: IndexRow, machine: string, turns: { role: "user" |
   if (res.error || !res.text) {
     const err = res.error || "no reply";
     const { isLimitError } = await import("./fallbackPlan");
-    return { error: err, limited: isLimitError(err), signedOut: /not logged in|log ?in|authenticat|sign ?in/i.test(err) };
+    return { error: err, limited: isLimitError(err), signedOut: isAuthExpired(err) };
   }
   const words = parseNoteReply(extractJson(res.text), clean);
   if (!words) return { error: "the reply wasn't a usable note" };
@@ -387,6 +388,8 @@ async function writeNote(row: IndexRow, machine: string, turns: { role: "user" |
 const tickG = globalThis as { __mcNotesTickAt?: number; __mcNotesBusy?: boolean };
 const TICK_MS = 2 * 60_000;
 const OFF_FOR_MS = 6 * 60 * 60_000;
+const NO_SIGNIN = "Claude isn't signed in here";
+const SIGNIN_LOOK_MS = 10 * 60_000;
 
 /** One note at most per call, every two minutes: this machine's own sessions first, then (the master) an off machine's from its backup. */
 export async function notesTick(): Promise<void> {
@@ -410,11 +413,18 @@ async function notesPass(): Promise<void> {
   if (isPaused()) return;
   const state = readState();
   const now = Date.now();
-  if ((state.pausedUntil ?? 0) > now) return;
+  // rule 261: a pause for the sign-in is over as soon as Claude can write again, here or through another machine
+  if ((state.pausedUntil ?? 0) > now && state.pausedWhy !== NO_SIGNIN) return;
   const today = localDayNow();
   if (!underCap(state, today, settings.perDay)) return;
   const { readLoad, memPressure, MEM_WARN } = await import("./machineLoad");
   if ((memPressure(readLoad()) ?? 0) >= MEM_WARN) return;
+
+  if (await import("./standIn").then((m) => m.claudeOut())) {
+    if ((state.pausedUntil ?? 0) < now + TICK_MS) writeState({ ...readState(), pausedUntil: now + SIGNIN_LOOK_MS, pausedWhy: NO_SIGNIN });
+    return;
+  }
+  if (state.pausedWhy === NO_SIGNIN) writeState({ ...readState(), pausedUntil: undefined, pausedWhy: undefined });
 
   const { readConfig } = await import("./cluster");
   const label = (await readConfig().catch(() => null))?.label || os.hostname();
@@ -426,7 +436,7 @@ async function notesPass(): Promise<void> {
   const count = (s: NotesState) => ({ ...s, day: today, count: (s.day === today ? s.count ?? 0 : 0) + 1 });
   const fail = (r: { error?: string; limited?: boolean; signedOut?: boolean }) => {
     const s = readState();
-    writeState({ ...s, lastError: r.error, ...(r.limited ? { pausedUntil: Date.now() + 60 * 60_000, pausedWhy: "Claude's usage limit" } : r.signedOut ? { pausedUntil: Date.now() + 6 * 60 * 60_000, pausedWhy: "Claude isn't signed in here" } : {}) });
+    writeState({ ...s, lastError: r.error, ...(r.limited ? { pausedUntil: Date.now() + 60 * 60_000, pausedWhy: "Claude's usage limit" } : r.signedOut ? { pausedUntil: Date.now() + SIGNIN_LOOK_MS, pausedWhy: NO_SIGNIN } : {}) });
   };
 
   // short sessions are recorded without a model and don't count; the first one that needs the model ends the pass
@@ -483,7 +493,7 @@ async function backupPass(settings: NotesSettings, label: string, today: string,
       if (!r.note) {
         if (r.limited || r.signedOut) {
           const s = readState();
-          writeState({ ...s, lastError: r.error, pausedUntil: Date.now() + (r.limited ? 60 : 360) * 60_000, pausedWhy: r.limited ? "Claude's usage limit" : "Claude isn't signed in here" });
+          writeState({ ...s, lastError: r.error, pausedUntil: Date.now() + (r.limited ? 60 * 60_000 : SIGNIN_LOOK_MS), pausedWhy: r.limited ? "Claude's usage limit" : NO_SIGNIN });
         }
         return;
       }

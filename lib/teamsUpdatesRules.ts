@@ -108,6 +108,9 @@ export interface TuRun {
   by: "schedule" | "you" | "session" | "work";
   /** by "session": the title of the session whose finishing started this draft (rule 192) */
   afterSession?: string;
+  /** rule 261: the days a recap covered (Draft now), and how often it was drafted again by itself after a failure */
+  recap?: number;
+  redos?: number;
   /** rule 198: "email": an email-only update, sent to the ticked people on the Yes and posted nowhere */
   via?: "email";
   /** rule 193: who gets this post by email on the Yes (ticked on the draft), and what happened */
@@ -789,6 +792,35 @@ export interface TuFlag {
   runId: string;
   /** a failed post the owner had said Yes to: it can be tried again as it is */
   retry?: boolean;
+  /** rule 261: a draft that wasn't made: it can be drafted again */
+  redraft?: boolean;
+}
+
+/** Rule 261: a draft Daedalus's own restart cut off; it is drafted again by itself. */
+export const CUT_OFF = "Daedalus restarted while it was drafting. It is drafted again by itself in a few minutes.";
+/** Why a draft wasn't written. `signedOut`: Claude's sign-in, in words that already say what to do. */
+export const writerFailed = (error: string, signedOut: boolean): string => (signedOut ? `${error.slice(0, 300)} The draft is then made by itself.` : `The writer failed: ${error.slice(0, 300)}`);
+
+const REDO_AFTER_MS = 10 * 60_000;
+const REDO_FOR_MS = 3 * DAY;
+const REDO_MAX = 5;
+/**
+ * Rule 261: the draft to make again now: its stream's newest run, not written because Claude was signed out or Daedalus
+ * restarted. Tried ten minutes apart, five times at most, for three days; anything newer on the stream stands instead,
+ * and one that came by itself is not made again once the owner switched that off.
+ */
+export function redoDue(runs: TuRun[], streams: Pick<TuStream, "id" | "enabled" | "auto">[], now: number, signedOut: (error: string) => boolean): TuRun | null {
+  const wanted = (r: TuRun) => {
+    const st = streams.find((s) => s.id === r.stream);
+    return !!st && (r.by === "schedule" ? st.enabled : r.by === "work" ? !!st.auto?.on : true);
+  };
+  const newest = new Map<string, TuRun>();
+  for (const r of runs) if (!newest.has(r.stream) || newest.get(r.stream)!.ranAt < r.ranAt) newest.set(r.stream, r);
+  const due = [...newest.values()].filter((r) => {
+    const at = r.finishedAt ?? r.ranAt;
+    return r.state === "failed" && !r.approvedAt && !!r.error && wanted(r) && (r.error === CUT_OFF || signedOut(r.error)) && now - at >= REDO_AFTER_MS && now - at < REDO_FOR_MS && (r.redos ?? 0) < REDO_MAX;
+  });
+  return due.sort((a, b) => a.ranAt - b.ranAt)[0] ?? null;
 }
 
 /** "a Teams update", "a site update", "a question for members" */
@@ -807,7 +839,7 @@ export function flagsFrom(runs: TuRun[], now: number): TuFlag[] {
   }
   for (const r of newest.values()) {
     if (r.state !== "failed" || now - (r.finishedAt ?? r.ranAt) > 7 * DAY) continue;
-    out.push({ id: `failed:${r.id}`, kind: "failed", title: `${r.streamName}: ${what(r).replace(/^an? /, "the ")} ${r.approvedAt ? (r.via === "email" ? "couldn't be emailed" : "couldn't be posted") : "couldn't be drafted"}`, detail: (r.error ?? "").slice(0, 200), at: r.finishedAt ?? r.ranAt, runId: r.id, ...(r.approvedAt ? { retry: true } : {}) });
+    out.push({ id: `failed:${r.id}`, kind: "failed", title: `${r.streamName}: ${what(r).replace(/^an? /, "the ")} ${r.approvedAt ? (r.via === "email" ? "couldn't be emailed" : "couldn't be posted") : "couldn't be drafted"}`, detail: (r.error ?? "").slice(0, 400), at: r.finishedAt ?? r.ranAt, runId: r.id, ...(r.approvedAt ? { retry: true } : { redraft: true }) });
   }
   return out;
 }

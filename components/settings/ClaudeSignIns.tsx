@@ -47,7 +47,7 @@ export default function ClaudeSignIns({ machines, jobs, send, busy, reload }: { 
     <section className="rounded-xl border border-line">
       <header className="border-b border-line px-3 py-2">
         <h3 className="text-[13px] font-semibold text-ink">Claude&apos;s sign-in on each machine</h3>
-        <p className="text-[11px] leading-4 text-ink-faint">It lasts 30 days at most and isn&apos;t renewed by using it. You get a card in your Inbox three days before one ends. While a machine is signed out, no Claude work is sent to it.</p>
+        <p className="text-[11px] leading-4 text-ink-faint">It lasts 30 days at most and isn&apos;t renewed by using it. You get a card in your Inbox three days before one ends. While a machine is signed out, no Claude work is sent to it. What Daedalus writes by itself there is written by another machine with the same sign-in.</p>
       </header>
       <div className="divide-y divide-line">
         {machines.map((m) => (
@@ -62,12 +62,15 @@ function stateLine(m: ControlMachine): { text: string; tone: string; now: boolea
   const c = m.claude;
   const v = c?.version ?? m.clis.claude;
   const now = Date.now();
+  // rule 261: who writes Daedalus's own texts meanwhile; and an end nobody told us, only the latest day it can be
+  const meanwhile = c?.standIn ? ` Meanwhile ${c.standIn} writes Daedalus's own texts for it.` : "";
+  const latest = c?.latest ? " at the latest" : "";
   if (!m.clis.claude && (!c || c.state === "unknown")) return { text: "Claude Code wasn't found there.", tone: "text-ink-faint", now: false };
-  if (c?.state === "out") return { text: `Signed out${c.since ? ` ${howLong(c.since, now)} ago` : ""}: every Claude task there fails.`, tone: "text-neon-rose", now: true };
-  if (c?.state === "failing") return { text: `Says it is signed in, but its tasks have been failing to sign in${c.since ? ` for ${howLong(c.since, now)}` : ""}.`, tone: "text-neon-rose", now: true };
-  if (c?.state === "soon") return { text: `Signed in, but it ends ${endWords(c, now)}.`, tone: "text-neon-amber", now: true };
+  if (c?.state === "out") return { text: `Signed out${c.since ? ` ${howLong(c.since, now)} ago` : ""}: every Claude task there fails.${meanwhile}`, tone: "text-neon-rose", now: true };
+  if (c?.state === "failing") return { text: `Says it is signed in, but its tasks have been failing to sign in${c.since ? ` for ${howLong(c.since, now)}` : ""}.${meanwhile}`, tone: "text-neon-rose", now: true };
+  if (c?.state === "soon") return { text: `Signed in, but it ends ${endWords(c, now)}${latest}.`, tone: "text-neon-amber", now: true };
   if (c?.state === "ok" && c.text === SETTLED) return { text: "Signed in again. When it ends shows after its next check.", tone: "text-ink-dim", now: false };
-  if (c?.state === "ok") return { text: c.endsAt ? `Signed in. It ends ${endWords(c, now)}.` : olderThan(v, SAYS_END) ? `Signed in. Its Claude Code (${v}) can't say when it ends; newer ones can.` : "Signed in. Claude Code doesn't say when it ends.", tone: "text-ink-dim", now: false };
+  if (c?.state === "ok") return { text: c.endsAt ? `Signed in. It ends ${endWords(c, now)}${latest}.` : olderThan(v, SAYS_END) ? `Signed in. Its Claude Code (${v}) can't say when it ends; newer ones can.` : "Signed in. Claude Code doesn't say when it ends.", tone: "text-ink-dim", now: false };
   return { text: "Not checked in the last hours.", tone: "text-ink-faint", now: false };
 }
 

@@ -61,6 +61,10 @@ export interface HealthCheck {
   /** rule 256: the last day the sign-in can last, and the first it may end, when Claude Code says so */
   endsAt?: number;
   endsFrom?: number;
+  /** rule 261: Claude Code gives no end; endsAt is the latest it can be */
+  latest?: boolean;
+  /** rule 261: the machine that writes Daedalus's own texts while this one is signed out */
+  standIn?: string;
   /** rule 256: this machine's Claude Code version ("claude-login" only) */
   cli?: string;
   /** rule 200: since when (this machine's own record, so a card keeps its time across checks) */
@@ -196,7 +200,9 @@ async function signInMark(c: HealthCheck, problem: "out" | "failing" | null): Pr
   } catch {
     /* no account block */
   }
-  return { ...c, signIn: problem ?? "soon", ...(mem.since ? { since: mem.since } : {}), ...(account ? { account } : {}) };
+  // rule 261: the machine that writes for this one meanwhile, so the card can say so
+  const standIn = problem ? await import("./standIn").then((m) => m.standInNow()).catch(() => undefined) : undefined;
+  return { ...c, signIn: problem ?? "soon", ...(mem.since ? { since: mem.since } : {}), ...(account ? { account } : {}), ...(standIn ? { standIn } : {}) };
 }
 
 async function checkClaude(): Promise<HealthCheck> {
@@ -208,7 +214,10 @@ async function checkClaude(): Promise<HealthCheck> {
     const [{ listJobs }, { jobsVerdict }] = await Promise.all([import("./sessionActions"), import("./signInRules")]);
     // the sign-in file changes when Claude signs in or renews: a failure from before it no longer counts
     const signedInAt = (await fsp.stat(path.join(os.homedir(), ".claude", ".credentials.json")).catch(() => null))?.mtimeMs ?? 0;
-    const v = jobsVerdict(await listJobs().catch(() => []), os.hostname(), Date.now(), signedInAt);
+    // rule 261: Daedalus's own writing counts like a task: when it fails to sign in, so will the next task
+    const own = (await import("./standIn")).ownCall();
+    const mine = own ? [{ tool: "claude", host: os.hostname(), status: own.ok ? "done" : "error", error: own.error, finishedAt: own.at }] : [];
+    const v = jobsVerdict([...(await listJobs().catch(() => [])), ...mine], os.hostname(), Date.now(), signedInAt);
     if (v.failing)
       return signInMark(
         {
@@ -260,13 +269,17 @@ async function checkClaudeLogin(): Promise<HealthCheck> {
       };
     }
     if (j.loggedIn) {
-      const { KEEPS_SIGNIN, endWords, endsAtFrom, endsFromText, endsSoon, olderThan } = await import("./signInRules");
+      const { KEEPS_SIGNIN, PROOF_MAX_MS, dayWords, endWords, endsAtFrom, endsFromText, endsSoon, latestEnd, olderThan } = await import("./signInRules");
       const cli = await claudeVersion();
       const now = Date.now();
-      const endsAt = endsAtFrom(j.loginExpiresAt, now);
+      const told = endsAtFrom(j.loginExpiresAt, now);
+      // rule 261: a sign-in made with an older Claude Code has no end date; the day it first worked gives the latest it can be
+      const latest = told === undefined ? latestEnd(readHeadless(), now) : undefined;
+      const endsAt = told ?? latest;
       // the first day it may end is only in the text form: asked when the end is near enough to matter
-      const near = endsAt !== undefined && endsAt - now < 10 * 24 * 3600e3 ? endsFromText((await run("claude", ["auth", "status", "--text"])).out) : {};
-      const ends = { ...(endsAt !== undefined ? { endsAt } : {}), ...(near.from !== undefined ? { endsFrom: near.from } : {}) };
+      const near = told !== undefined && told - now < 10 * 24 * 3600e3 ? endsFromText((await run("claude", ["auth", "status", "--text"])).out) : {};
+      const ends = { ...(endsAt !== undefined ? { endsAt } : {}), ...(near.from !== undefined ? { endsFrom: near.from } : {}), ...(latest !== undefined ? { latest: true } : {}) };
+      const inUse = latest !== undefined ? ` at the latest: it was already in use on ${dayWords(latest - PROOF_MAX_MS)}, and Claude Code doesn't say when this one ends` : "";
       const known = { ...ends, ...(cli ? { cli } : {}) };
       const plan = j.subscriptionType ? `${j.subscriptionType} subscription` : j.authMethod && j.authMethod !== "none" ? j.authMethod : "";
       if (endsSoon({ ...ends, nearly: near.nearly }, now))
@@ -275,7 +288,7 @@ async function checkClaudeLogin(): Promise<HealthCheck> {
           ...known,
           signIn: "soon",
           level: "warn",
-          detail: `Signed in${plan ? ` (${plan})` : ""}, but the sign-in ends ${near.nearly ? "any day now" : endWords(ends, now)}. A Claude sign-in lasts 30 days at most and isn't renewed by using it.`,
+          detail: `Signed in${plan ? ` (${plan})` : ""}, but the sign-in ends ${near.nearly ? "any day now" : endWords(ends, now)}${inUse}. A Claude sign-in lasts 30 days at most and isn't renewed by using it.`,
           fix: "Settings → Models & settings → Claude & Codex, Sign in again: approve on Claude's page in your own browser. Do it before it ends and nothing stops.",
         };
       if (olderThan(cli, KEEPS_SIGNIN))
@@ -286,7 +299,7 @@ async function checkClaudeLogin(): Promise<HealthCheck> {
           detail: `Signed in${plan ? ` (${plan})` : ""}, but Claude Code here is ${cli}: versions before ${KEEPS_SIGNIN} could lose their sign-in when the computer woke from sleep.`,
           fix: "Update Claude Code on this machine: Settings → Models & settings → Claude & Codex, Update.",
         };
-      return { ...base, ...known, level: "ok", detail: `Signed in${plan ? ` (${plan})` : ""}.${endsAt !== undefined ? ` The sign-in ends ${endWords(ends, now)}.` : ""}` };
+      return { ...base, ...known, level: "ok", detail: `Signed in${plan ? ` (${plan})` : ""}.${endsAt !== undefined ? ` The sign-in ends ${endWords(ends, now)}${inUse}.` : ""}` };
     }
     return {
       ...base,
@@ -333,11 +346,18 @@ export async function proveHeadless(version: string): Promise<{ proof: "yes" | "
   return probeHeadless(version);
 }
 
+/** Rule 261: a new Claude sign-in was made here: what was proved before is about the last one. */
+export async function newSignIn(): Promise<void> {
+  const proof = readHeadless();
+  if (proof && !proof.lost) await fsp.writeFile(HEADLESS_FILE, JSON.stringify({ ...proof, lost: true } satisfies HeadlessProof));
+}
+
 async function probeHeadless(version: string): Promise<{ proof: "yes" | "no" | "unknown"; why?: string }> {
-  const [{ claudeNoTools }, { isLimitError }] = await Promise.all([import("./githubReport"), import("./fallbackPlan")]);
-  const r = await claudeNoTools("Reply with the single word: ok", "haiku");
+  // this machine's own Claude, never another's standing in for it (rule 261)
+  const [{ claudeHere }, { isLimitError }, { nextProof }] = await Promise.all([import("./githubReport"), import("./fallbackPlan"), import("./signInRules")]);
+  const r = await claudeHere("Reply with the single word: ok", "haiku");
   if (!r.error && r.text.trim()) {
-    await fsp.writeFile(HEADLESS_FILE, JSON.stringify({ version, at: Date.now(), ok: true } satisfies HeadlessProof));
+    await fsp.writeFile(HEADLESS_FILE, JSON.stringify(nextProof(readHeadless(), { version, at: Date.now(), ok: true })));
     return { proof: "yes" };
   }
   const error = (r.error || "no reply came back").slice(0, 300);
@@ -345,7 +365,7 @@ async function probeHeadless(version: string): Promise<{ proof: "yes" | "no" | "
   // a failure only counts while the CLI itself says it is signed in: otherwise the login check already says why
   const st = await run("claude", ["auth", "status", "--json"]);
   if (!/"loggedIn"\s*:\s*true/.test(st.out)) return { proof: "unknown", why: "Claude Code is signed out there" };
-  await fsp.writeFile(HEADLESS_FILE, JSON.stringify({ version, at: Date.now(), ok: false, error } satisfies HeadlessProof));
+  await fsp.writeFile(HEADLESS_FILE, JSON.stringify(nextProof(readHeadless(), { version, at: Date.now(), ok: false, error })));
   return { proof: "no", why: error };
 }
 

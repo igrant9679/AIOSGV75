@@ -1,10 +1,10 @@
-import fs from "fs";
 import os from "os";
 import path from "path";
 import { spawn } from "child_process";
 import { cleanEnv } from "./runners";
 import { CLAUDE_SIGNIN_MINUTES, claudeCode, claudeOutcome, claudePageFrom, claudePageOk, claudeTarget, type ClaudeAccount } from "./claudeSignInRules";
 import { accountShown, dayWords, endsAtFrom } from "./signInRules";
+import { claudeOutHere } from "./standIn";
 
 /**
  * Rule 256: Claude Code's own sign-in on THIS machine, started from Daedalus. Setup action "claude-signin" runs
@@ -97,8 +97,8 @@ function statusNow(bin: string, pre: string[] = []): Promise<{ loggedIn: boolean
 
 /** One small real task, as Daedalus runs them: "signed in" is only true when this works. */
 async function tryTask(): Promise<{ proof: "yes" | "no" | "unknown"; why?: string }> {
-  const [{ claudeNoTools }, { isLimitError }] = await Promise.all([import("./githubReport"), import("./fallbackPlan")]);
-  const r = await claudeNoTools("Reply with the single word: ok", "haiku");
+  const [{ claudeHere }, { isLimitError }] = await Promise.all([import("./githubReport"), import("./fallbackPlan")]);
+  const r = await claudeHere("Reply with the single word: ok", "haiku");
   if (!r.error && r.text.trim()) return { proof: "yes" };
   const why = (r.error || "no reply came back").slice(0, 300);
   return isLimitError(why) ? { proof: "unknown", why: "that account is at its limit" } : { proof: "no", why };
@@ -138,6 +138,8 @@ export async function runClaudeSignIn(target: string, label: string, tell: (text
     const st = ended ? await statusNow(bin, use.pre) : undefined;
     const after = st ? { ...(await accountHere()), loggedIn: st.loggedIn } : undefined;
     const proof = st?.loggedIn ? await (use.task ?? tryTask)().catch((e: Error) => ({ proof: "unknown" as const, why: e.message.slice(0, 160) })) : undefined;
+    // rule 261: a new sign-in, so the day the old one was first known to work says nothing about when this one ends
+    if (st?.loggedIn && !use.bin) await import("./health").then((m) => m.newSignIn()).catch(() => {});
     if (ended && !use.bin) void saySo();
     return claudeOutcome({ machine: label, code: r.code, out: r.out, stopped, before, after, proof, ends: st?.endsAt ? dayWords(st.endsAt) : undefined });
   });
@@ -150,7 +152,7 @@ export async function runClaudeSignIn(target: string, label: string, tell: (text
 }
 
 /** Health looks again at once and tells the others, so the card goes and work comes back here without waiting. */
-async function saySo(): Promise<void> {
+export async function saySo(): Promise<void> {
   await import("./health").then((m) => m.runHealthChecks({ fresh: true })).catch(() => {});
   await import("./sessionShare").then((m) => m.shareNow()).catch(() => {});
 }
@@ -178,22 +180,8 @@ export function dropClaudeSignIn(): void {
 }
 
 /**
- * Can Claude's tasks run here? Health's own record (data/claude-signin.json, every 10 minutes), unless Claude Code has
- * signed in or renewed since it was written. Goes into this machine's Claude meter, so no work is sent here meanwhile.
+ * Can Claude's tasks run here? Health's own record (data/claude-signin.json, every 10 minutes) and this machine's own
+ * last writing (rule 261), unless Claude Code has signed in or renewed since. Goes into this machine's Claude meter, so
+ * no work is sent here meanwhile.
  */
-export function claudeSignedOut(home = os.homedir(), data = path.join(process.cwd(), "data")): "out" | "failing" | undefined {
-  try {
-    const file = path.join(data, "claude-signin.json");
-    const problem = (JSON.parse(fs.readFileSync(file, "utf8")) as { problem?: unknown }).problem;
-    if (problem !== "out" && problem !== "failing") return undefined;
-    let signedInAt = 0;
-    try {
-      signedInAt = fs.statSync(path.join(home, ".claude", ".credentials.json")).mtimeMs;
-    } catch {
-      /* no sign-in file: signed out */
-    }
-    return signedInAt > fs.statSync(file).mtimeMs ? undefined : problem;
-  } catch {
-    return undefined;
-  }
-}
+export const claudeSignedOut = (home?: string, data?: string): "out" | "failing" | undefined => claudeOutHere(home, data);

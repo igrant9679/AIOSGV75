@@ -68,6 +68,7 @@ export async function projectPagesTick(): Promise<void> {
     const st = readState();
     if ((st.pausedUntil ?? 0) > Date.now()) return;
     if (st.day === today() && (st.count ?? 0) >= PER_DAY) return;
+    if (await import("./standIn").then((m) => m.claudeOut())) return; // rule 261
     for (const p of pageProjects(await allRows())) {
       const prev = await readPage(p.project);
       const meta = prev ? readPageMeta(prev) : null;

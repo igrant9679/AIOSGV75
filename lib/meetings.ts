@@ -1,4 +1,5 @@
 import { modelFor } from "./aiModels";
+import { isAuthExpired } from "./signInRules";
 import { replaceFile } from "./safeWrite";
 import { draftHref } from "./draftRules";
 import crypto from "crypto";
@@ -281,11 +282,13 @@ async function tell(title: string, body: string, tag: string, url = "/meetings")
   await import("./telegram").then((m) => m.sendTelegram(`📅 ${title}\n\n${body}`.slice(0, 3800), { pushed: true })).catch(() => {});
 }
 
-async function makeBrief(e: CalEvent, mine: string[]): Promise<void> {
+async function makeBrief(e: CalEvent, mine: string[], asked: boolean): Promise<void> {
   const others = othersIn(e, mine);
   const { ctx, client, sources } = await gather(e, others);
   const { claudeNoTools } = await import("./githubReport");
   const r = await claudeNoTools(briefPrompt(e, others, ctx, client), modelFor("meetings"));
+  // rule 261: Claude's sign-in ran out just now: not this meeting's only try, it is made when Claude can write again
+  if (!asked && isAuthExpired(r.error)) return;
   const text = r.text.trim().slice(0, 6000);
   const b: Brief = { key: e.key, title: e.title, start: e.start, end: e.end, others, client, text: text || undefined, error: text ? undefined : r.error || "No answer came back.", at: Date.now(), sources };
   await update((s) => {
@@ -302,6 +305,7 @@ async function makeFollowUp(b: Brief): Promise<void> {
   const { claudeNoTools, extractJson } = await import("./githubReport");
   const e: CalEvent = { key: b.key, uid: b.key, title: b.title, start: b.start, end: b.end, allDay: false, attendees: b.others, source: "" };
   const r = await claudeNoTools(followUpPrompt(e, b.others, b.text ?? "", b.notes ?? "", (await import("./draftRewrite")).wishesFor("meeting")), modelFor("meetings"));
+  if (!b.followUp && isAuthExpired(r.error)) return; // tried again, like a brief
   const d = parseDraft(extractJson(r.text));
   const to = b.others.map((p) => p.email).filter(Boolean).join(", ");
   await update((s) => {
@@ -339,13 +343,15 @@ export async function meetingsTick(): Promise<void> {
     // a brief asked for on the page, else the next meeting within its lead time (one per minute)
     const asked = s.events.find((e) => s.asked.includes(e.key));
     const due = s.settings.briefs && today < MAX_BRIEFS_A_DAY ? s.events.find((e) => !done.has(e.key) && e.start > now - 5 * 60_000 && e.start - now <= s.settings.leadMinutes * 60_000 && wantsBrief(e, mine, s.settings.onlyWithOthers)) : undefined;
-    const next = asked ?? due;
+    // rule 261: what comes by itself waits while nothing can write; what was just asked for says why it can't
+    const out = asked || !(due || s.settings.followups) ? null : await import("./standIn").then((m) => m.claudeOut());
+    const next = asked ?? (out ? undefined : due);
     if (next) {
-      await makeBrief(next, mine);
+      await makeBrief(next, mine, !!asked);
       return;
     }
     // follow-ups: 10 minutes after the end (within 6 hours), or asked again with notes
-    const fu = s.briefs.find((b) => s.redraft.includes(b.key)) ?? (s.settings.followups ? s.briefs.find((b) => !b.dismissed && !b.followUp && !b.followUpTried && b.text && now > b.end + 10 * 60_000 && now < b.end + 6 * 3600e3 && b.others.some((p) => p.email)) : undefined);
+    const fu = s.briefs.find((b) => s.redraft.includes(b.key)) ?? (s.settings.followups && !out ? s.briefs.find((b) => !b.dismissed && !b.followUp && !b.followUpTried && b.text && now > b.end + 10 * 60_000 && now < b.end + 6 * 3600e3 && b.others.some((p) => p.email)) : undefined);
     if (fu) await makeFollowUp(fu);
   } finally {
     busy = false;

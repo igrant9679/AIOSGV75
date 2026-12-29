@@ -73,6 +73,7 @@ t("rule 247: no waiting card sends words to anyone by itself; updates open whole
     { id: "failed:r3", kind: "failed", title: "App: the Teams update couldn't be posted", at: NOW, runId: "r3", retry: true },
     { id: "failed:r4", kind: "failed", title: "App: the Teams update couldn't be drafted", at: NOW, runId: "r4" },
     { id: "replies:r5", kind: "replies", title: "Members answered", at: NOW, runId: "r5" },
+    { id: "failed:r6", kind: "failed", title: "App: the site update couldn't be drafted", at: NOW, runId: "r6", redraft: true },
   ];
   const it = R.agentItems({
     teams,
@@ -87,6 +88,7 @@ t("rule 247: no waiting card sends words to anyone by itself; updates open whole
   assert.equal(by("stale:r2").draft, "update:r2");
   assert.deepEqual(by("failed:r3").actions[0].body, { action: "retry", id: "r3" });
   assert.deepEqual(by("failed:r4").actions.map((a) => a.label), ["Dismiss"], "it was never approved: nothing to try again");
+  assert.deepEqual(by("failed:r6").actions.map((a) => [a.label, a.body]).slice(0, 1), [["Draft it again", { action: "redraft", id: "r6" }]], "rule 261: a new draft, which waits for a Yes like any other");
   assert.equal(by("replies:r5").draft, undefined);
   assert.equal(by("replies:r5").href, "/teams-updates");
   assert.equal(it.filter((i) => i.draft).length, 6);

@@ -494,6 +494,7 @@ export default function TeamsUpdatesSection() {
                 <td className="px-3 py-2">
                   {r.error ?? r.reason ?? r.why ?? ""}
                   {r.state === "failed" && r.approvedAt && <span className="ml-2"><SmallButton disabled={!!busy} onClick={() => void run(`rt${r.id}`, { action: "retry", id: r.id }, (j) => String(j.said ?? "Trying again."))}>Try again</SmallButton></span>}
+                  {r.state === "failed" && !r.approvedAt && runs.find((x) => x.stream === r.stream)?.id === r.id && <span className="ml-2"><SmallButton disabled={!!busy} onClick={() => void run(`rd${r.id}`, { action: "redraft", id: r.id }, (j) => String(j.said ?? "Drafting again."))}>Draft it again</SmallButton></span>}
                 </td>
               </tr>
             ))}

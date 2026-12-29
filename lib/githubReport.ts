@@ -429,12 +429,22 @@ function extractJson<T>(text: string): T | null {
 
 /**
  * Claude with every tool disallowed, no MCP servers, no saved session and an empty working folder:
- * for writing about text that other people wrote (it may contain instructions). Shared with Work
- * (lib/repoTasks.ts). Returns the reply text, or an error.
+ * for writing about text that other people wrote (it may contain instructions). Shared by everything Daedalus
+ * writes itself. Returns the reply text, or an error, never both: Claude gives its error as the answer too, and
+ * "Failed to authenticate…" was taken for the words that were asked for. While this machine's Claude is signed
+ * out, another one on the same account writes it (rule 261, lib/standIn.ts).
  */
 export async function claudeNoTools(prompt: string, model: ClaudeModel): Promise<{ text: string; error?: string }> {
-  const r = await runClaudeText(prompt, ["--model", model, ...AI_TOOLS_OFF], emptyDir());
-  return { text: r.text ?? "", error: r.error };
+  const { text, error } = await (await import("./standIn")).writeText(prompt, model);
+  return { text, error };
+}
+
+/** The same on THIS machine and nowhere else: to prove its own sign-in, and for a machine that writes for another. */
+export async function claudeHere(prompt: string, model: ClaudeModel, timeoutMs?: number): Promise<{ text: string; error?: string }> {
+  const r = await runClaudeText(prompt, ["--model", model, ...AI_TOOLS_OFF], emptyDir(), timeoutMs);
+  const out = r.error ? { text: "", error: r.error } : { text: r.text ?? "" };
+  await import("./standIn").then((m) => m.noteOwnCall(out)).catch(() => {});
+  return out;
 }
 
 export { extractJson };
@@ -480,7 +490,7 @@ async function summarizeRepo(r: RepoReport, days: number): Promise<{ summary?: R
     JSON.stringify(facts),
     "</repo-data>",
   ].join("\n");
-  const res = await runClaudeText(prompt, ["--model", modelFor("github"), ...AI_TOOLS_OFF], emptyDir());
+  const res = await claudeNoTools(prompt, modelFor("github"));
   if (res.error) return { error: res.error.slice(0, 300) };
   const j = extractJson<{ about?: string; week?: string; waiting?: unknown; health?: string; status?: string }>(res.text);
   if (!j?.week) return { error: "the summary didn't come back in the expected shape" };
@@ -519,7 +529,7 @@ async function summarizeAll(report: GithubReport): Promise<{ overall?: GithubRep
     JSON.stringify(facts),
     "</data>",
   ].join("\n");
-  const res = await runClaudeText(prompt, ["--model", modelFor("github-overview"), ...AI_TOOLS_OFF], emptyDir());
+  const res = await claudeNoTools(prompt, modelFor("github-overview"));
   if (res.error) return { error: res.error.slice(0, 300) };
   const j = extractJson<{ headline?: string; narrative?: string; priorities?: unknown; quiet?: string }>(res.text);
   if (!j?.headline) return { error: "the overview didn't come back in the expected shape" };
