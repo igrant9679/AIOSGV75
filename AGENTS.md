@@ -4581,7 +4581,9 @@ pm: it works in Claude Code's
       sessions, briefs, client pulse, project reports and pages, incidents, watched pages. Session notes pause for ten minutes
       at a time and forum drafts are tried again. New background work that writes with Claude and marks itself done must ask.
     - An update draft that a sign-in or a restart stopped is made again by itself (`redoDue`: ten minutes apart, five times,
-      three days, only the stream's newest run, not when its schedule or ongoing updates were switched off since). The card
+      three days, only the stream's newest run, not when its schedule or ongoing updates were switched off since, and not
+      while an earlier draft waits: `autoDue` replaces that one, once an hour at most when the new one can't be made. It had
+      no pause at all: eight failed tries in 64 minutes, 2026-12-29. That failure is no card of its own). The card
       also has "Draft it again" (action "redraft"). Nothing is posted without the Yes, as ever.
     - NO END DATE: `claude auth status` gives none for a sign-in made with an older Claude Code, on any version. The first
       call that worked with it (`first` in data/claude-headless.json, kept across Claude Code updates by `nextProof`) plus 30

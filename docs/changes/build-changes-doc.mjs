@@ -56,7 +56,8 @@ const SECTIONS = [
       { name: "A warning without an end date", date: "29 Dec", what: "A sign-in made with an older Claude Code doesn't say when it ends, which is why Legion7's came as a surprise. Daedalus now counts from the day it first saw that sign-in work: 30 days later is the latest it can end. Raider18, Idris-2 and Area51 end by 4 January at the latest, and each gets a card." },
       { name: "Nothing is used up by a failure", date: "29 Dec", what: "When no machine can write, scheduled updates, briefs and reports wait instead of failing. An update that couldn't be drafted because of the sign-in or a restart is drafted again by itself, and its card has **Draft it again**. As always, nothing is posted until your Yes." },
       { name: "Errors are no longer taken for answers", date: "29 Dec", what: "Claude's \"Failed to authenticate\" could end up as the text of a meeting brief or a Hub answer, and a forum question could be put aside as needing no reply. It is now always treated as an error." },
-      { name: "Checked", date: "29 Dec", what: "146 test files. Also two pretend machines on one PC with the real connection between them and real answers from Claude: a short text and one of 360,000 characters came back in about two seconds each. A different account, an empty request and a wrong key were refused. Between two of your real machines it can only be seen once both run the new version." },
+      { name: "Checked", date: "29 Dec", what: "146 test files. Also two pretend machines on one PC with the real connection between them and real answers from Claude: a short text and one of 360,000 characters came back in about two seconds each. A different account, an empty request and a wrong key were refused. Then for real, twelve minutes after the release: with Legion7 still signed out, Idris-2 wrote the site update that had been failing since 5:04 PM." },
+      { name: "A repair the same evening", date: "29 Dec", what: "When newer work lands while a draft waits, Daedalus replaces that draft. If the new one couldn't be written it tried again every ten minutes: eight times in 64 minutes that day (your phone stayed quiet). It now tries once an hour, the waiting draft stands meanwhile without a second card, and the same update can't end up waiting twice. Not released yet." },
     ],
   },
   {
@@ -1308,6 +1309,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Release: calmer retries when a draft can't be replaced", status: "to do", why: "A repair to rule 261, built and tested on 29 Dec, not released yet.", how: "Say \"push the release now\". It isn't urgent: nothing is failing now." },
   { item: "Release: Daedalus keeps writing while a machine is signed out of Claude", status: "done", why: "Released on 29 Dec (rule 261, b2b88ae).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Sign Claude in again on Legion7", status: "to do", why: "It ran out on 29 Dec at 4:31 PM. Tasks, replies and schedules on Legion7 fail until then. What Daedalus writes by itself goes on through another machine (rule 261).", how: "Inbox → Sign in to Claude again on Legion7 → Sign in again. It works from your phone." },
   { item: "Sign Claude in again on Raider18, Idris-2 and Area51 before 4 January", status: "to do", why: "Their sign-ins were already in use on 5 December and last 30 days at most.", how: "Settings → Models & settings → Claude & Codex → Sign in again, one machine at a time." },
@@ -1424,6 +1426,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "29 Dec 2026", change: "A draft that can't replace a waiting one is tried once an hour instead of every ten minutes, and never waits beside it (rule 261). Not released yet." },
   { date: "29 Dec 2026", change: "5.73: while a machine is signed out of Claude, another one with the same sign-in writes Daedalus's own texts; a warning also for sign-ins without an end date; updates that couldn't be drafted are drafted again by themselves (rule 261). Released b2b88ae." },
   { date: "29 Dec 2026", change: "5.72: a clearer look and layout: the menu in groups, what waits and runs beside the Hub's box, the Inbox in two columns with filters, a list of parts on long pages, one colour for buttons (rule 260). Released 36ad701." },
   { date: "29 Dec 2026", change: "5.71: a question waits five minutes while you are writing in its session, and doesn't ring when you answer it there; notifications about settled things clear themselves (rule 259). Released f3af251." },

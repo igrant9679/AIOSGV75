@@ -801,18 +801,22 @@ export const CUT_OFF = "Daedalus restarted while it was drafting. It is drafted 
 /** Why a draft wasn't written. `signedOut`: Claude's sign-in, in words that already say what to do. */
 export const writerFailed = (error: string, signedOut: boolean): string => (signedOut ? `${error.slice(0, 300)} The draft is then made by itself.` : `The writer failed: ${error.slice(0, 300)}`);
 
+/** The earlier draft that still waits for the owner while a newer one that came by itself couldn't be made. */
+const standing = (runs: TuRun[], r: TuRun): boolean => r.by === "work" && runs.some((x) => x.stream === r.stream && x.state === "drafted" && x.kind !== "question" && x.via !== "email");
+
 const REDO_AFTER_MS = 10 * 60_000;
 const REDO_FOR_MS = 3 * DAY;
 const REDO_MAX = 5;
 /**
  * Rule 261: the draft to make again now: its stream's newest run, not written because Claude was signed out or Daedalus
  * restarted. Tried ten minutes apart, five times at most, for three days; anything newer on the stream stands instead,
- * and one that came by itself is not made again once the owner switched that off.
+ * and one that came by itself is not made again once the owner switched that off, nor while an earlier draft waits: that
+ * one stands, and `autoDue` replaces it (made here as well, the same update waited twice).
  */
 export function redoDue(runs: TuRun[], streams: Pick<TuStream, "id" | "enabled" | "auto">[], now: number, signedOut: (error: string) => boolean): TuRun | null {
   const wanted = (r: TuRun) => {
     const st = streams.find((s) => s.id === r.stream);
-    return !!st && (r.by === "schedule" ? st.enabled : r.by === "work" ? !!st.auto?.on : true);
+    return !!st && (r.by === "schedule" ? st.enabled : r.by === "work" ? !!st.auto?.on && !standing(runs, r) : true);
   };
   const newest = new Map<string, TuRun>();
   for (const r of runs) if (!newest.has(r.stream) || newest.get(r.stream)!.ranAt < r.ranAt) newest.set(r.stream, r);
@@ -839,6 +843,7 @@ export function flagsFrom(runs: TuRun[], now: number): TuFlag[] {
   }
   for (const r of newest.values()) {
     if (r.state !== "failed" || now - (r.finishedAt ?? r.ranAt) > 7 * DAY) continue;
+    if (!r.approvedAt && standing(runs, r)) continue; // the draft it was to replace is on the list already
     out.push({ id: `failed:${r.id}`, kind: "failed", title: `${r.streamName}: ${what(r).replace(/^an? /, "the ")} ${r.approvedAt ? (r.via === "email" ? "couldn't be emailed" : "couldn't be posted") : "couldn't be drafted"}`, detail: (r.error ?? "").slice(0, 400), at: r.finishedAt ?? r.ranAt, runId: r.id, ...(r.approvedAt ? { retry: true } : { redraft: true }) });
   }
   return out;
@@ -1323,6 +1328,9 @@ export const sayDraft = (old: Pick<TuRun, "toldAt" | "ranAt" | "problems"> | und
  */
 export const olderStays = (old: Pick<TuRun, "state" | "edited" | "skipped">): boolean => (old.state === "drafted" && !!old.edited) || old.state === "approved" || old.state === "posting" || old.state === "posted" || !!old.skipped;
 
+/** How long a replacement that couldn't be made is left alone; the draft that waits stands meanwhile. */
+const REPLACE_AGAIN_MS = 60 * 60_000;
+
 /**
  * Should a stream draft by itself now? `newest` = the newest commit since its last post (null: none). A draft that
  * waits for the owner's Yes is replaced only by newer work; otherwise one automatic draft per `gapHours`, and never
@@ -1343,7 +1351,12 @@ export function autoDue(
   if (updates.some((r) => r.state === "drafting" || r.state === "approved" || r.state === "posting")) return "none";
   const waiting = updates.find((r) => r.state === "drafted");
   // rule 255: words the owner changed are never swapped for new ones ("keep"): the newer work comes in the next update
-  if (waiting) return newest > (waiting.until ?? waiting.ranAt) ? (waiting.edited ? "keep" : "replace") : "none";
+  if (waiting) {
+    if (newest <= (waiting.until ?? waiting.ranAt)) return "none";
+    if (waiting.edited) return "keep";
+    // one that couldn't be made is not tried at every look: eight times in an hour while Claude was signed out (2026-12-29)
+    return updates.some((r) => r.state === "failed" && r.by === "work" && now - r.ranAt < REPLACE_AGAIN_MS) ? "none" : "replace";
+  }
   if (updates.some((r) => (r.state === "nothing" || r.state === "posted" || (r.state === "declined" && r.declinedBy !== "Daedalus")) && (r.until ?? r.ranAt) >= newest)) return "none";
   const lastAuto = Math.max(0, ...updates.filter((r) => r.by === "work").map((r) => r.ranAt));
   if (now - lastAuto < a.gapHours * 3_600_000) return "none";

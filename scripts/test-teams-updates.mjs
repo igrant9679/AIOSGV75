@@ -479,6 +479,18 @@ t("rule 261: a draft that a sign-in or a restart stopped is made again by itself
   assert.equal(due([run({ by: "schedule" })], [{ id: "appone", enabled: false }]), null, "its schedule was switched off since");
   assert.equal(due([run({ by: "work" })], [{ id: "appone", enabled: true, auto: { on: false } }]), null);
   assert.equal(due([run({ by: "you" })], [{ id: "appone", enabled: false }]), "r1", "asked for by hand: the switch is about the schedule");
+  const older = run({ id: "r0", by: "work", ranAt: now - 4 * 60 * M, state: "drafted", error: undefined });
+  assert.equal(due([run({ by: "work" }), older]), null, "an earlier draft waits: it is replaced, never joined by a second one");
+  assert.equal(due([run({ by: "work" }), { ...older, stream: "two" }]), "r1");
+  assert.deepEqual(R.flagsFrom([run({ by: "work" }), older], now).map((f) => f.id), ["draft:r0"], "and it is the only card");
+  assert.deepEqual(R.flagsFrom([run({ by: "work" })], now).map((f) => f.id), ["failed:r1"]);
+  assert.deepEqual(R.flagsFrom([run({ by: "work", approvedAt: 1 }), older], now).map((f) => f.kind).sort(), ["draft", "failed"], "a post that failed after the Yes is always said");
+  // ongoing updates: a replacement that couldn't be made is tried once an hour, not at every look
+  const auto = { enabled: false, auto: { on: true, quietMin: 60, gapHours: 24 } };
+  const landed = now - 90 * M;
+  assert.equal(R.autoDue(auto, landed, [run({ by: "work", ranAt: now - 10 * M }), older], now), "none");
+  assert.equal(R.autoDue(auto, landed, [run({ by: "work", ranAt: now - 61 * M }), older], now), "replace");
+  assert.equal(R.autoDue(auto, landed, [run({ by: "you", ranAt: now - 10 * M }), older], now), "replace", "one asked for by hand says nothing about it");
 });
 t("rule 261: what a draft that wasn't made says, and its button", () => {
   const now = Date.UTC(2026, 11, 29, 22, 0);
