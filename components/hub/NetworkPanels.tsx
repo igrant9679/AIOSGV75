@@ -7,6 +7,7 @@ import Panel from "../ui/Panel";
 import StatusOrb from "../ui/StatusOrb";
 import Markdown from "../Markdown";
 import { ACCENTS } from "@/lib/accents";
+import { askHref } from "@/lib/inboxRules";
 import type { AlertSettings, EventsView } from "@/lib/sessionEvents";
 import type { HookStatus } from "@/lib/hooks";
 import { SmallButton } from "./SessionPanel";
@@ -565,7 +566,8 @@ export function SessionAlertsWatcher() {
           const note = new Notification(`${n.hostLabel} · ${n.title}`, { body, tag: n.id });
           note.onclick = () => {
             window.focus();
-            window.location.href = `/projects?session=${encodeURIComponent(n.key)}`;
+            // a question: the Inbox with it on top (rule 258); a finished one: the session itself
+            window.location.href = n.reason === "waiting" ? askHref({ id: `needs:${n.id}`, sessionKey: n.key }) : `/projects?session=${encodeURIComponent(n.key)}`;
           };
         }
         localStorage.setItem("mc-alerts-seen", JSON.stringify([...seen.current].slice(-300)));

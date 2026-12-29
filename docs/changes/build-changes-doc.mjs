@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 29 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "29 December 2026",
-  version: "5.69",
+  version: "5.70",
 };
 
 const SUMMARY = [
@@ -47,6 +47,19 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "An alert opens the question itself (29 Dec)",
+    intro: "Rule 257 made alerts say what is asked. I then measured what happens after you tap one, on your live networks. The question was slow to appear, a sign-in lost it, and a question asked late at night could disappear before you ever heard of it (rule 258). Built on 29 December; not released yet.",
+    items: [
+      { name: "The question first", date: "29 Dec", what: "A tap opens the Inbox with that one thing on top: the session's whole last message, then its question and the buttons. Before, the list of all your sessions loaded first, 1.5 MB, and the question stood in a small box further down. In 89 of 95 real questions the message said more than the alert could." },
+      { name: "Already answered? It says so", date: "29 Dec", what: "If you answered on another device or at the PC, the card shows your answer and what the session said then. If the session has asked something new since, you see that question instead." },
+      { name: "Night questions no longer vanish", date: "29 Dec", what: "A question left the list after six hours. One asked between 10 PM and 1 AM was gone before the 7 AM alert; on 27 December a question from 12:52 AM never reached you. It now stays three days, or until you answer." },
+      { name: "A sign-in brings you back", date: "29 Dec", what: "Your sign-in to the web front lasts seven days. When it had run out, an alert took you to the start page after signing in, and in the wrong network. Now you land on what you tapped. A page that was open when it ran out says so and has a **Sign in** button." },
+      { name: "It waits while Daedalus restarts", date: "29 Dec", what: "Each release restarts the web front for a minute or two. A tap in that time showed an error page from the host. Now the page says it may be restarting and opens by itself." },
+      { name: "Less data on your phone", date: "29 Dec", what: "The web front sent every list at full size. It now packs them, to about a tenth. An open session was sent again whole every four seconds, up to a third of a megabyte; now only when something changed." },
+      { name: "What I tried it with", date: "29 Dec", what: "Made-up sessions, a real browser and a copy of the web front on this PC: a tap during a restart, a tap while signed out, Yes from the card, and the same alert tapped again. Sizes of a phone held upright and sideways. Not tried: your own phone, which needs the release." },
+    ],
+  },
   {
     title: "Alerts that say what is asked, and open it (29 Dec)",
     intro: "CommunityForce's alerts told you only what kind of thing waited: \"A session there needs your go-ahead\". You had to open the other network to learn what it was, and a tap didn't take you there. I read both networks' lists of alerts for 28 and 29 December and fixed what they showed (rule 257). Built and released on 29 December at your word (3462698); every machine that is on installs it by itself.",
@@ -1258,6 +1271,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Release: an alert opens the question itself", status: "to do", why: "Built and tested on 29 Dec (rule 258), on the development branch only.", how: "Say \"push the release now\". Both networks install it by themselves." },
   { item: "Open Daedalus once on each phone, tablet and browser that gets alerts", status: "to do", why: "Rule 257 is released (3462698, 29 Dec). A device learns where a tap should go the next time Daedalus is opened on it.", how: "Open it from the home screen once, with LSI Media selected. The next CommunityForce alert then says the whole question; tap it and see whether that session opens." },
   { item: "Sign Claude in again from your phone: release it", status: "done", why: "Built on 29 Dec (rule 256) and released the same day at your word (edc108d).", how: "Nothing more for the release." },
   { item: "Sign Claude in again on WIN-AI1 and WIN-04 (CommunityForce)", status: "done", why: "Both sign-ins ran out on 28 and 29 Dec. You signed both in on 29 Dec and their cards cleared; the one on WIN-AI1 lasts until about 25 Jan.", how: "Nothing more. A card comes days before the next one ends, where Claude Code is new enough to say when." },
@@ -1368,6 +1382,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "29 Dec 2026", change: "5.70: an alert opens the Inbox with that one question on top, with the session's whole message; a question stays three days instead of six hours; a sign-in or a restart no longer loses it (rule 258). Not released yet." },
   { date: "29 Dec 2026", change: "5.69: an alert from another network says the whole question on your own devices, and a tap opens it in the right network; 40 alerts a day instead of 20 (rule 257). Released 3462698." },
   { date: "29 Dec 2026", change: "5.68: after a new Claude sign-in, Health tries a small task again instead of showing the proof from the sign-in before (rules 78, 256). Released 3462698." },
   { date: "29 Dec 2026", change: "5.67: a card days before Claude's sign-in on a machine ends, Sign in again from any browser, and no Claude work to a machine that is signed out (rule 256). Released edc108d." },

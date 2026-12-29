@@ -36,7 +36,7 @@ function machine(hello, answer = (m) => ({ machine: hello.label, path: m.path })
     const f = JSON.parse(String(ev.data));
     got.push(f);
     if (f.t === "req") {
-      ws.send(JSON.stringify({ t: "head", id: f.id, status: 200, headers: { "content-type": "application/json" } }));
+      ws.send(JSON.stringify({ t: "head", id: f.id, status: 200, headers: { "content-type": f.path === "/api/stream" ? "text/event-stream" : "application/json" } }));
       ws.send(JSON.stringify({ t: "chunk", id: f.id, data: Buffer.from(JSON.stringify(answer(f))).toString("base64") }));
       ws.send(JSON.stringify({ t: "end", id: f.id }));
     }
@@ -55,7 +55,8 @@ try {
     await sleep(400);
     assert.equal(early.closed?.code, 4003);
   });
-  const home = machine({ key: RELAY_KEY, label: "Legion7", master: true, envs: [{ id: "cf", name: "CommunityForce", hash: sha(cfKey) }] });
+  const big = { list: Array.from({ length: 4000 }, (_, i) => ({ id: i, title: "A session of this machine", state: "idle" })) };
+  const home = machine({ key: RELAY_KEY, label: "Legion7", master: true, envs: [{ id: "cf", name: "CommunityForce", hash: sha(cfKey) }] }, (m) => (m.path === "/api/big" ? big : { machine: "Legion7", path: m.path }));
   await sleep(300);
   const cf = machine({ key: cfKey, label: "CF-1", master: true, passkeys: [{ id: "x".repeat(20), publicKey: "y".repeat(40) }] });
   const wrong = machine({ key: `mce_cf_${crypto.randomBytes(30).toString("base64url")}`, label: "CF-X" });
@@ -100,6 +101,48 @@ try {
     for (const ok of ["/sessions?session=claude%3A0fb0-1&from=PC-2", "/inbox#brief", "/fleet"]) assert.equal(await opens(ok), ok);
     for (const bad of ["https://evil.test/x", "//evil.test", "/\\evil.test", "/x?a=//evil.test\r\nSet-Cookie: a=b"]) assert.ok(!(await opens(bad)).includes("evil"), bad);
     assert.equal((await fetch(`${base}/api/system`, { headers: { cookie: "mcenv=cf" } })).status, 401); // still needs the sign-in
+  });
+  await t("a signed-out link comes back after the sign-in, and only a page of this site (rule 258)", async () => {
+    const html = { headers: { accept: "text/html,*/*" }, redirect: "manual" };
+    const next = async (p, init = html) => {
+      const r = await fetch(base + p, init);
+      assert.equal(r.status, 302, p);
+      const u = new URL(r.headers.get("location"), base);
+      assert.equal(u.origin + u.pathname, `${base}/_front/login`);
+      return u.hash ? decodeURIComponent(u.hash.slice("#next=".length)) : null;
+    };
+    const alert = `/_front/env/cf?to=${encodeURIComponent("/inbox?open=needs%3Asession%3APC-1%3A1767000000000&session=claude%3A0fb0a1b2-aaaa-4bbb-8ccc-0123456789ab")}`;
+    assert.equal(await next(alert), alert, "an alert's link, with its network");
+    assert.equal(await next("/inbox?open=needs%3A1"), "/inbox?open=needs%3A1");
+    assert.equal(await next("/"), null);
+    assert.equal(await next("/x?q=" + "a".repeat(1000)), null, "one too long opens the start page");
+    assert.equal(await next("/icons/other.png", { headers: { accept: "image/*" }, redirect: "manual" }), null, "not a page");
+    // the sign-in page takes exactly those, and never another site
+    const src = await (await fetch(`${base}/_front/login`)).text();
+    const re = new RegExp(/var next = \/(.+)\/\.test\(given\.next/.exec(src)[1]);
+    for (const ok of [alert, "/inbox", "/workbench?folder=C%3A%5Cone&host=PC-2"]) assert.ok(re.test(ok), ok);
+    for (const bad of ["//evil.test", "/\\evil.test", "https://evil.test", "javascript:alert(1)", "/a\nb", ""]) assert.ok(!re.test(bad), bad);
+    // the app moving between pages is refused plainly: it then loads the page itself, which brings it here
+    const rsc = await fetch(`${base}/inbox?_rsc=1`, { headers: { rsc: "1", accept: "*/*" }, redirect: "manual" });
+    assert.equal(rsc.status, 401);
+  });
+  await t("what a machine answers as JSON is sent small to a browser that can read it so (rule 258)", async () => {
+    const http = await import("node:http");
+    const raw = (p, headers = {}) => new Promise((resolve, reject) => http.get(base + p, { headers: { cookie: `mcf=${session}`, ...headers } }, (r) => {
+      const parts = [];
+      r.on("data", (d) => parts.push(d));
+      r.on("end", () => resolve({ enc: r.headers["content-encoding"] ?? null, vary: r.headers.vary ?? null, body: Buffer.concat(parts) }));
+    }).on("error", reject));
+    const zlib = await import("node:zlib");
+    const small = await raw("/api/big", { "accept-encoding": "gzip, br" });
+    assert.deepEqual([small.enc, small.vary], ["gzip", "accept-encoding"]);
+    const whole = JSON.parse(zlib.gunzipSync(small.body).toString());
+    assert.equal(whole.list.length, 4000);
+    assert.ok(small.body.length < 0.2 * JSON.stringify(whole).length, `${small.body.length} bytes`);
+    const plain = await raw("/api/big");
+    assert.equal(plain.enc, null, "as it is to one that can't");
+    assert.deepEqual(JSON.parse(plain.body.toString()), whole);
+    assert.equal((await raw("/api/stream", { "accept-encoding": "gzip" })).enc, null, "a stream is passed on as it comes");
   });
   await t("one request can name its network without switching (rule 217), the owner's sign-in only", async () => {
     const to = async (net, env, init = {}) => {

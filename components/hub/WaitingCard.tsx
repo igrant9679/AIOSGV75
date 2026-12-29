@@ -1,0 +1,247 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { ACCENTS } from "@/lib/accents";
+import type { AskedView } from "@/lib/asked";
+import { endOf, endsAsking, saysMore, settledSay, type Words } from "@/lib/askedRules";
+import type { BoardAction, BoardItem } from "@/lib/board";
+import { goingLabel, saysNo, sentLine, withGoing, type GoingPick } from "@/lib/keepGoingRules";
+import { ASK_LABEL } from "@/lib/needsYouRules";
+import { appendSpoken } from "@/lib/voiceRules";
+import Markdown from "../Markdown";
+import MicButton from "../MicButton";
+import { Btn, Card, FullWords, post } from "../InboxParts";
+import CardLink from "./CardLink";
+import { ago } from "./common";
+import { KeepGoing } from "./KeepGoing";
+
+type Done = (msg: { text: string; bad?: boolean }) => void;
+/** `failed`: nobody answered (a restart, no connection), which says nothing about the question */
+type Read = AskedView & { failed?: true };
+
+const askFor = async (id: string, session: string): Promise<Read> => {
+  const failed = (note: string): Read => ({ state: "unknown", failed: true, note });
+  try {
+    const r = await fetch(`/api/inbox/asked?id=${encodeURIComponent(id)}&session=${encodeURIComponent(session)}`);
+    const j = (await r.json().catch(() => null)) as (AskedView & { error?: string }) | null;
+    if (r.ok && j) return j;
+    const why = j?.error || `Daedalus didn't answer (${r.status}).`;
+    return r.status >= 500 || r.status === 401 ? failed(why) : { state: "unknown", note: why };
+  } catch {
+    return failed(navigator.onLine === false ? "This device is offline." : "Daedalus didn't answer.");
+  }
+};
+
+/** What a session said, as it said it: the end first when it is long, because its question stands there. */
+function Said({ said, label }: { said: Words; label: string }) {
+  const [all, setAll] = useState(false);
+  const { text, cut } = endOf(said.text, 900);
+  return (
+    <div className="mt-2 rounded-xl border border-line px-3 py-2">
+      <p className="text-[11px] text-ink-faint">{label}</p>
+      {cut && !all && (
+        <button type="button" onClick={() => setAll(true)} className="min-h-[36px] cursor-pointer text-[12px] text-ink underline">
+          Show it from the start
+        </button>
+      )}
+      <div className="min-w-0 break-words text-[14px] leading-relaxed text-ink">
+        <Markdown>{all ? said.text : text}</Markdown>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A waiting item: what it is, where, and the buttons that settle it. A session that asked something also takes a reply,
+ * and shows the whole message its question stands at the end of (rule 258): asked for, or at once (`view`) when an
+ * alert's tap brought the person here.
+ */
+export function Waiting({ item, canAct, owner, onDone, view, onClose }: { item: BoardItem; canAct: boolean; owner: boolean; onDone: Done; view?: Read | "asking"; onClose?: () => void }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [read, setRead] = useState<Read | "asking" | null>(null);
+  const whole = view ?? read;
+  const said = whole && whole !== "asking" ? whole.said : undefined;
+  const more = !!said && saysMore(said.text, item.detail);
+  const [reply, setReply] = useState("");
+  const [answerOnly, setAnswerOnly] = useState(false);
+  // rule 250: "…, and keep going". Untouched, it stands as the session was told last
+  const [picked, setPicked] = useState<GoingPick | null>(null);
+  const going: GoingPick = answerOnly ? "ask" : (picked ?? (item.going && (owner || item.going.level === "pc") ? item.going.level : "ask"));
+  const told = answerOnly ? undefined : item.going;
+  // going on by itself takes commands (tests, commits): asked for a session that is run from here; an open window has its own mode
+  const mayRun = (item.sessionKey?.startsWith("claude:") || item.sessionKey?.startsWith("glm:")) && going !== "ask" ? { permit: "auto" } : {};
+  const act = async (a: BoardAction, choice = false) => {
+    setBusy(a.label);
+    const r = await post(a.path, choice ? { ...a.body, prompt: withGoing(a.label, going, told), ...(saysNo(a.label) ? {} : mayRun) } : a.body, a.method);
+    setBusy(null);
+    onDone(r.error ? { text: `${a.label}: ${r.error}`, bad: true } : { text: r.warning ?? (typeof r.said === "string" ? r.said : undefined) ?? (choice ? sentLine(a.label, going, told) : a.said) ?? `${a.label}: done.`, bad: Boolean(r.warning) });
+  };
+  const send = async () => {
+    if (!item.sessionKey || !reply.trim()) return;
+    setBusy("reply");
+    // a word or two ("yes", "the second one") means nothing away from its question: not delivered if the session went on (rule 242)
+    // …and "keep going" is a yes to where it stands now, never to what it asks later
+    const said = reply.trim();
+    const full = withGoing(said, going, told);
+    const r = await post("/api/hub/sessions", { action: "reply", key: item.sessionKey, prompt: full, ...(item.at && (said.length <= 40 || full !== said) ? { answers: item.at } : {}), access: answerOnly ? "answer" : "edit", ...(full !== said ? mayRun : {}), fork: false, same: true, whenFree: true });
+    setBusy(null);
+    if (r.error) return onDone({ text: r.error, bad: true });
+    setReply("");
+    onDone({ text: full !== said ? sentLine(said.length > 60 ? `${said.slice(0, 59)}…` : said, going, told) : "Sent. The session carries on with your answer." });
+  };
+  const question = item.kind === "session" && Boolean(item.sessionKey) && !item.windowOnly;
+  const readWhole = async () => {
+    if (!item.sessionKey) return;
+    setRead("asking");
+    setRead(await askFor(item.id, item.sessionKey));
+  };
+  // the choices its question offered: a reply that says exactly what the button says (rule 68). Drawn on their own
+  // rows above the box, two to a row when they are short, so a phone shows each whole.
+  const isChoice = (a: BoardAction) => a.path === "/api/hub/sessions" && a.body?.action === "reply" && a.body?.prompt === a.label;
+  const choices = (item.actions ?? []).filter(isChoice);
+  const others = (item.actions ?? []).filter((a) => !isChoice(a));
+  return (
+    <Card tone="amber">
+      <div className="flex items-center gap-2 text-[11px]">
+        <span className="rounded-md px-1.5 py-0.5 font-medium" style={{ background: ACCENTS.amber.soft, color: ACCENTS.amber.base }}>
+          {item.kindLabel}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-ink-faint">
+          {[item.machine, item.engine].filter(Boolean).join(" · ")}
+        </span>
+        {item.at ? <span className="shrink-0 text-ink-faint">{ago(item.at)}</span> : null}
+        {onClose && (
+          <button type="button" onClick={onClose} className="-my-1 min-h-[32px] shrink-0 cursor-pointer px-1 text-[12px] text-ink underline">
+            Close
+          </button>
+        )}
+      </div>
+      <p className="mt-2 break-words text-[15px] font-medium leading-snug text-ink">{item.title}</p>
+      {view && view !== "asking" && view.newer && <p className="mt-1 text-[12px] text-ink-dim">The question in the alert is settled. It has asked this since.</p>}
+      {more && <Said said={said!} label="What it said" />}
+      {item.detail && !(more && endsAsking(said!.text, item.detail)) && <p className={`whitespace-pre-wrap break-words leading-relaxed ${said ? "mt-3 text-[14px] font-medium text-ink" : "mt-1 text-[13px] text-ink-dim"}`}>{item.detail}</p>}
+      {question && !view && !said && (
+        <button type="button" disabled={read === "asking"} onClick={() => void readWhole()} className="mt-1 min-h-[36px] cursor-pointer text-[12px] text-ink underline disabled:cursor-default disabled:no-underline disabled:opacity-60">
+          {read === "asking" ? "Reading…" : read ? "Try to read its whole message again" : "Read its whole message"}
+        </button>
+      )}
+      {view === "asking" && <p className="mt-1 text-[12px] text-ink-faint">Reading its whole message…</p>}
+      {whole && whole !== "asking" && whole.note && <p className="mt-1 text-[12px] text-ink-dim">{whole.note}</p>}
+      {item.words && <FullWords words={item.words} />}
+      {item.windowOnly && (
+        <p className="mt-2 rounded-lg border border-line px-3 py-2 text-[12px] leading-relaxed text-ink-dim">
+          It stopped in the middle of its turn, so this one is answered in the session&apos;s own window{item.machine ? ` on ${item.machine}` : ""}. A message sent from here would only arrive afterwards.
+        </p>
+      )}
+      {question && canAct && !answerOnly && item.kindLabel !== ASK_LABEL.check && (
+        <div className="mt-3">
+          <KeepGoing pick={going} onPick={setPicked} told={item.going} owner={owner} disabled={busy !== null} />
+        </div>
+      )}
+      {choices.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {choices.map((a) => (
+            <button
+              key={a.label}
+              type="button"
+              disabled={!canAct || busy !== null}
+              onClick={() => void act(a, true)}
+              className={`min-h-[44px] cursor-pointer rounded-xl border px-3 py-2 text-left text-[14px] font-medium leading-snug transition-opacity disabled:cursor-default disabled:opacity-40 ${a.label.length > 18 ? "w-full" : "min-w-[45%] flex-1"}`}
+              style={{ borderColor: ACCENTS.lime.border, background: ACCENTS.lime.soft, color: ACCENTS.lime.base }}
+            >
+              {busy === a.label ? "Sending…" : goingLabel(a.label, going)}
+            </button>
+          ))}
+        </div>
+      )}
+      {question && canAct && (
+        <div className="mt-3 flex flex-col gap-2">
+          <textarea value={reply} onChange={(e) => setReply(e.target.value)} rows={2} placeholder={choices.length ? "Or answer in your own words…" : "Answer it here…"} className="w-full resize-y rounded-xl border border-line bg-transparent px-3 py-2 text-[16px] text-ink outline-none focus:border-[var(--page-accent)]" />
+          <div className="flex items-center gap-2">
+            <MicButton size={9} onFinal={(t) => setReply((x) => appendSpoken(x, t))} />
+            <Btn kind="primary" disabled={busy !== null || !reply.trim()} onClick={() => void send()}>
+              {busy === "reply" ? "Sending…" : "Send answer"}
+            </Btn>
+            <label className="flex shrink-0 items-center gap-1.5 text-[12px] text-ink-dim">
+              <input type="checkbox" checked={answerOnly} onChange={(e) => setAnswerOnly(e.target.checked)} /> answer only
+            </label>
+          </div>
+        </div>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {others.map((a) => (
+          <Btn key={a.label} kind={a.style} small={question && a.label === "Dismiss"} disabled={!canAct || busy !== null} onClick={() => void act(a)}>
+            {busy === a.label ? "…" : a.label}
+          </Btn>
+        ))}
+        {item.href && (
+          <CardLink href={item.href} className={item.hrefLabel ? "flex min-h-[44px] items-center rounded-xl border px-4 text-[14px] font-medium" : "flex min-h-[36px] items-center rounded-xl border border-line px-3 text-[12px] text-ink-dim"} style={item.hrefLabel ? { borderColor: ACCENTS.lime.border, background: ACCENTS.lime.soft, color: ACCENTS.lime.base } : undefined}>
+            {item.hrefLabel ?? "Open"}
+          </CardLink>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+/**
+ * Rule 258: the one thing an alert was about, on top of the Inbox and before the rest of it. A session's question is read by
+ * itself, so it doesn't wait for the list; anything else is the list's own card. What no longer waits says what became of it.
+ */
+export function AskedCard({ asked, listed, ready, canAct, owner, onDone, onClose }: { asked: { id: string; session?: string }; listed?: BoardItem; /** the list has been read: what isn't on it no longer waits */ ready: boolean; canAct: boolean; owner: boolean; onDone: (msg: { text: string; bad?: boolean }, id: string) => void; onClose: () => void }) {
+  const session = asked.id.startsWith("needs:") ? asked.session : undefined;
+  const [v, setV] = useState<Read | null>(null);
+  const load = useCallback(async () => {
+    if (!session) return;
+    const r = await askFor(asked.id, session);
+    // what was read stays when a later look fails: the buttons are still right
+    setV((was) => (r.failed && was && !was.failed ? was : r));
+  }, [asked.id, session]);
+  useEffect(() => {
+    void load();
+    // left open and come back to: it may have been answered on another device
+    const vis = () => document.visibilityState === "visible" && void load();
+    document.addEventListener("visibilitychange", vis);
+    return () => document.removeEventListener("visibilitychange", vis);
+  }, [load]);
+  // nobody answered: again in a moment; working on the answer: until it has said something
+  useEffect(() => {
+    if (!v?.failed && !v?.busy) return;
+    const t = setTimeout(() => void load(), v.failed ? 4_000 : 15_000);
+    return () => clearTimeout(t);
+  }, [v, load]);
+
+  const item = v?.item ?? (v && v.state !== "unknown" ? undefined : listed);
+  if (item) return <Waiting key={item.id} item={item} canAct={canAct} owner={owner} onDone={(m) => onDone(m, item.id)} view={session ? (v ?? "asking") : undefined} onClose={onClose} />;
+  if (session ? !v || v.failed : !ready)
+    return (
+      <Card tone="amber">
+        <p className="text-[13px] text-ink-dim">Opening what the alert was about…{v?.failed && v.note ? ` ${v.note} Trying again.` : ""}</p>
+      </Card>
+    );
+  const say = settledSay(v ?? { state: "unknown" }, ago);
+  return (
+    <Card>
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="text-[11px] text-ink-faint">{[v?.title, v?.machine].filter(Boolean).join(" · ") || "From the alert"}</p>
+          <p className="mt-1 text-[15px] font-medium text-ink">{say.title}</p>
+        </div>
+        <button type="button" onClick={onClose} className="-my-1 min-h-[36px] shrink-0 cursor-pointer px-1 text-[12px] text-ink underline">
+          Close
+        </button>
+      </div>
+      <p className="mt-1 break-words text-[13px] leading-relaxed text-ink-dim">{say.line}</p>
+      {v?.after ? <Said said={v.after} label={`${ago(v.after.at)} ago`} /> : v?.said && v.state !== "answered" ? <Said said={v.said} label="What it said" /> : null}
+      {v?.note && <p className="mt-1 text-[12px] text-ink-dim">{v.note}</p>}
+      {v?.key && (
+        <div className="mt-3 flex">
+          <Link href={`/projects?session=${encodeURIComponent(v.key)}`} className="flex min-h-[36px] items-center rounded-xl border border-line px-3 text-[12px] text-ink-dim">
+            Open the session
+          </Link>
+        </div>
+      )}
+    </Card>
+  );
+}

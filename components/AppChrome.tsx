@@ -58,7 +58,16 @@ export default function AppChrome() {
     if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("/inbox-sw.js").catch(() => {});
     // rule 223: a phone or iPad on the list of devices puts its own name right, whatever page it opens
     const t = setTimeout(() => void sayWhichDevice(), 4000);
-    return () => clearTimeout(t);
+    // rule 258: an alert was tapped and the worker couldn't move this window itself. A page of this site only.
+    const go = (e: MessageEvent) => {
+      const m = e.data as { type?: unknown; url?: unknown } | null;
+      if (m?.type === "mc-open" && typeof m.url === "string" && /^\/(?![/\\])/.test(m.url)) window.location.assign(m.url);
+    };
+    navigator.serviceWorker?.addEventListener("message", go);
+    return () => {
+      clearTimeout(t);
+      navigator.serviceWorker?.removeEventListener("message", go);
+    };
   }, []);
 
   const tabs = TABS.filter((t) => pageShown(me?.role, t.href === "/" ? "/hub" : t.href) || (t.href === "/" && (!me || me.role === "owner")));

@@ -4,21 +4,18 @@ import Link from "next/link";
 import CardLink from "./hub/CardLink";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
-import type { BoardAction, BoardItem } from "@/lib/board";
-import type { Brief } from "@/lib/inboxRules";
+import type { BoardItem } from "@/lib/board";
+import { askedIn, type Brief } from "@/lib/inboxRules";
 import { firstPoints } from "@/lib/morningRules";
 import Markdown from "./Markdown";
 import { ago } from "./hub/common";
 import { NotifySent } from "./hub/NotifySent";
 import { qrPath } from "@/lib/qr";
-import MicButton from "./MicButton";
 import { Btn, Card, FullWords, post } from "./InboxParts";
 import { DraftCard } from "./hub/DraftCard";
+import { AskedCard, Waiting } from "./hub/WaitingCard";
+import { useMe } from "./hub/PeoplePanel";
 import { parseRef } from "@/lib/draftRules";
-import { ASK_LABEL } from "@/lib/needsYouRules";
-import { appendSpoken } from "@/lib/voiceRules";
-import { KeepGoing } from "./hub/KeepGoing";
-import { goingLabel, saysNo, sentLine, withGoing, type GoingPick } from "@/lib/keepGoingRules";
 import { deviceBypassed, deviceState, isPhoneLabel, type AlertsTo } from "@/lib/alertRouteRules";
 import { deviceLabel, deviceTouch } from "./deviceSelf";
 import { SetupLeftLine } from "./SetupLeft";
@@ -44,112 +41,6 @@ interface View {
   alerts?: { to: AlertsTo; phones: number; hermes?: string | null; viaHome?: boolean; say: string; retire?: RetireStep[] };
   notes: string[];
   error?: string;
-}
-
-/** A waiting item: what it is, where, and the buttons that settle it. A session that asked something also takes a reply. */
-function Waiting({ item, canAct, owner, onDone }: { item: BoardItem; canAct: boolean; owner: boolean; onDone: (msg: { text: string; bad?: boolean }) => void }) {
-  const [busy, setBusy] = useState<string | null>(null);
-  const [reply, setReply] = useState("");
-  const [answerOnly, setAnswerOnly] = useState(false);
-  // rule 250: "…, and keep going". Untouched, it stands as the session was told last
-  const [picked, setPicked] = useState<GoingPick | null>(null);
-  const going: GoingPick = answerOnly ? "ask" : (picked ?? (item.going && (owner || item.going.level === "pc") ? item.going.level : "ask"));
-  const told = answerOnly ? undefined : item.going;
-  // going on by itself takes commands (tests, commits): asked for a session that is run from here; an open window has its own mode
-  const mayRun = (item.sessionKey?.startsWith("claude:") || item.sessionKey?.startsWith("glm:")) && going !== "ask" ? { permit: "auto" } : {};
-  const act = async (a: BoardAction, choice = false) => {
-    setBusy(a.label);
-    const r = await post(a.path, choice ? { ...a.body, prompt: withGoing(a.label, going, told), ...(saysNo(a.label) ? {} : mayRun) } : a.body, a.method);
-    setBusy(null);
-    onDone(r.error ? { text: `${a.label}: ${r.error}`, bad: true } : { text: r.warning ?? (typeof r.said === "string" ? r.said : undefined) ?? (choice ? sentLine(a.label, going, told) : a.said) ?? `${a.label}: done.`, bad: Boolean(r.warning) });
-  };
-  const send = async () => {
-    if (!item.sessionKey || !reply.trim()) return;
-    setBusy("reply");
-    // a word or two ("yes", "the second one") means nothing away from its question: not delivered if the session went on (rule 242)
-    // …and "keep going" is a yes to where it stands now, never to what it asks later
-    const said = reply.trim();
-    const full = withGoing(said, going, told);
-    const r = await post("/api/hub/sessions", { action: "reply", key: item.sessionKey, prompt: full, ...(item.at && (said.length <= 40 || full !== said) ? { answers: item.at } : {}), access: answerOnly ? "answer" : "edit", ...(full !== said ? mayRun : {}), fork: false, same: true, whenFree: true });
-    setBusy(null);
-    if (r.error) return onDone({ text: r.error, bad: true });
-    setReply("");
-    onDone({ text: full !== said ? sentLine(said.length > 60 ? `${said.slice(0, 59)}…` : said, going, told) : "Sent. The session carries on with your answer." });
-  };
-  const question = item.kind === "session" && Boolean(item.sessionKey) && !item.windowOnly;
-  // the choices its question offered: a reply that says exactly what the button says (rule 68). Drawn on their own
-  // rows above the box, two to a row when they are short, so a phone shows each whole.
-  const isChoice = (a: BoardAction) => a.path === "/api/hub/sessions" && a.body?.action === "reply" && a.body?.prompt === a.label;
-  const choices = (item.actions ?? []).filter(isChoice);
-  const others = (item.actions ?? []).filter((a) => !isChoice(a));
-  return (
-    <Card tone="amber">
-      <div className="flex items-center gap-2 text-[11px]">
-        <span className="rounded-md px-1.5 py-0.5 font-medium" style={{ background: ACCENTS.amber.soft, color: ACCENTS.amber.base }}>
-          {item.kindLabel}
-        </span>
-        <span className="min-w-0 flex-1 truncate text-ink-faint">
-          {[item.machine, item.engine].filter(Boolean).join(" · ")}
-        </span>
-        {item.at ? <span className="shrink-0 text-ink-faint">{ago(item.at)}</span> : null}
-      </div>
-      <p className="mt-2 break-words text-[15px] font-medium leading-snug text-ink">{item.title}</p>
-      {item.detail && <p className="mt-1 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-ink-dim">{item.detail}</p>}
-      {item.words && <FullWords words={item.words} />}
-      {item.windowOnly && (
-        <p className="mt-2 rounded-lg border border-line px-3 py-2 text-[12px] leading-relaxed text-ink-dim">
-          It stopped in the middle of its turn, so this one is answered in the session&apos;s own window{item.machine ? ` on ${item.machine}` : ""}. A message sent from here would only arrive afterwards.
-        </p>
-      )}
-      {question && canAct && !answerOnly && item.kindLabel !== ASK_LABEL.check && (
-        <div className="mt-3">
-          <KeepGoing pick={going} onPick={setPicked} told={item.going} owner={owner} disabled={busy !== null} />
-        </div>
-      )}
-      {choices.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {choices.map((a) => (
-            <button
-              key={a.label}
-              type="button"
-              disabled={!canAct || busy !== null}
-              onClick={() => void act(a, true)}
-              className={`min-h-[44px] cursor-pointer rounded-xl border px-3 py-2 text-left text-[14px] font-medium leading-snug transition-opacity disabled:cursor-default disabled:opacity-40 ${a.label.length > 18 ? "w-full" : "min-w-[45%] flex-1"}`}
-              style={{ borderColor: ACCENTS.lime.border, background: ACCENTS.lime.soft, color: ACCENTS.lime.base }}
-            >
-              {busy === a.label ? "Sending…" : goingLabel(a.label, going)}
-            </button>
-          ))}
-        </div>
-      )}
-      {question && canAct && (
-        <div className="mt-3 flex flex-col gap-2">
-          <textarea value={reply} onChange={(e) => setReply(e.target.value)} rows={2} placeholder={choices.length ? "Or answer in your own words…" : "Answer it here…"} className="w-full resize-y rounded-xl border border-line bg-transparent px-3 py-2 text-[16px] text-ink outline-none focus:border-[var(--page-accent)]" />
-          <div className="flex items-center gap-2">
-            <MicButton size={9} onFinal={(t) => setReply((x) => appendSpoken(x, t))} />
-            <Btn kind="primary" disabled={busy !== null || !reply.trim()} onClick={() => void send()}>
-              {busy === "reply" ? "Sending…" : "Send answer"}
-            </Btn>
-            <label className="flex shrink-0 items-center gap-1.5 text-[12px] text-ink-dim">
-              <input type="checkbox" checked={answerOnly} onChange={(e) => setAnswerOnly(e.target.checked)} /> answer only
-            </label>
-          </div>
-        </div>
-      )}
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        {others.map((a) => (
-          <Btn key={a.label} kind={a.style} small={question && a.label === "Dismiss"} disabled={!canAct || busy !== null} onClick={() => void act(a)}>
-            {busy === a.label ? "…" : a.label}
-          </Btn>
-        ))}
-        {item.href && (
-          <CardLink href={item.href} className={item.hrefLabel ? "flex min-h-[44px] items-center rounded-xl border px-4 text-[14px] font-medium" : "flex min-h-[36px] items-center rounded-xl border border-line px-3 text-[12px] text-ink-dim"} style={item.hrefLabel ? { borderColor: ACCENTS.lime.border, background: ACCENTS.lime.soft, color: ACCENTS.lime.base } : undefined}>
-            {item.hrefLabel ?? "Open"}
-          </CardLink>
-        )}
-      </div>
-    </Card>
-  );
 }
 
 // ─── notifications on this device ───
@@ -507,6 +398,7 @@ function Notifications({ view, reload }: { view: View; reload: () => void }) {
 
 export default function InboxSection() {
   const [view, setView] = useState<View | null>(null);
+  const me = useMe();
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
   const [openBrief, setOpenBrief] = useState(true);
@@ -535,10 +427,14 @@ export default function InboxSection() {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** the draft an alert's tap (or a link on the Board) asked for: on top, open (rule 247) */
   const [focus, setFocus] = useState<string | null>(null);
+  /** what an alert's tap opened (rule 258): on top, before the list is even read */
+  const [open, setOpen] = useState<{ id: string; session?: string } | null>(null);
   useEffect(() => {
     const ref = new URLSearchParams(window.location.search).get("draft");
-    if (!ref) return;
-    if (parseRef(ref)) setFocus(ref);
+    const one = askedIn(window.location.search);
+    if (!ref && !one) return;
+    if (ref && parseRef(ref)) setFocus(ref);
+    if (one) setOpen(one);
     window.history.replaceState(null, "", "/inbox");
   }, []);
 
@@ -590,12 +486,43 @@ export default function InboxSection() {
     if (id && !m.bad) setGone((g) => [...g, id]);
     setTimeout(() => void load(true).then(() => setGone((g) => g.filter((x) => x !== id))), 700);
   };
-  if (!view) return <p className="py-10 text-center text-sm text-ink-faint">{err ?? "Reading what waits on you…"}</p>;
+  // a draft opens as a draft, whichever way it was asked for (rule 247)
+  const listed = open ? view?.waiting.find((i) => i.id === open.id) : undefined;
+  const openDraft = listed?.draft && parseRef(listed.draft) ? listed.draft : null;
+  // the list may be older than the alert: one made now decides that it no longer waits
+  const [looked, setLooked] = useState(false);
+  const missing = Boolean(open && !open.session && view && !listed && !looked);
+  useEffect(() => {
+    if (missing) void load(true).then(() => setLooked(true));
+  }, [missing, load]);
+  const first = open && !openDraft && (
+    <AskedCard
+      key={open.id}
+      asked={open}
+      listed={listed}
+      ready={Boolean(view && looked)}
+      canAct={view ? view.me.role !== "viewer" : !!me && me.role !== "viewer"}
+      owner={view ? view.me.role === "owner" : me?.role === "owner"}
+      onClose={() => setOpen(null)}
+      onDone={(m, id) => {
+        if (!m.bad) setOpen(null);
+        done(m, id);
+      }}
+    />
+  );
+  if (!view)
+    return (
+      <div className="mx-auto flex w-full max-w-xl flex-col gap-3">
+        {msg && <p role="status" className="text-[13px]" style={{ color: ACCENTS[msg.bad ? "rose" : "lime"].base }}>{msg.text}</p>}
+        {first}
+        <p className="py-10 text-center text-sm text-ink-faint">{err ?? (first ? "Reading what else waits on you…" : "Reading what waits on you…")}</p>
+      </div>
+    );
   const canAct = view.me.role !== "viewer";
   const b = view.brief;
   const waiting = view.waiting.filter((i) => !gone.includes(i.id));
   const shown = [...waiting, ...reading.filter((r) => !view.waiting.some((i) => i.id === r.id))].sort((x, y) => (y.at ?? 0) - (x.at ?? 0));
-  const asked = focus && view.me.role === "owner" ? focus : null;
+  const asked = view.me.role === "owner" ? (focus ?? openDraft) : null;
   const askedItem = asked ? view.waiting.find((i) => i.draft === asked) : undefined;
   const failed = view.failed.filter((i) => !gone.includes(i.id));
   return (
@@ -614,6 +541,7 @@ export default function InboxSection() {
       )}
       {!canAct && <p className="text-[12px] text-ink-dim">You are signed in as {view.me.name} (viewer): you can read this, and the owner or a member answers.</p>}
 
+      {first}
       {asked && (
         <DraftCard
           key={asked}
@@ -621,9 +549,15 @@ export default function InboxSection() {
           item={askedItem}
           startOpen
           canAct={canAct}
-          onClose={() => setFocus(null)}
+          onClose={() => {
+            setFocus(null);
+            setOpen(null);
+          }}
           onDone={(m) => {
-            if (!m.bad) setFocus(null);
+            if (!m.bad) {
+              setFocus(null);
+              setOpen(null);
+            }
             done(m, askedItem?.id);
           }}
         />
@@ -684,7 +618,7 @@ export default function InboxSection() {
         </Card>
       </div>
 
-      {shown.filter((i) => !asked || i.draft !== asked).map((i) =>
+      {shown.filter((i) => (!asked || i.draft !== asked) && !(first && (i.id === open?.id || (open?.session && i.sessionKey === open.session && i.id.startsWith("needs:"))))).map((i) =>
         i.draft && parseRef(i.draft) ? <DraftCard key={i.id} id={i.draft} item={i} canAct={canAct} onOpen={(o) => setReading((l) => [...l.filter((x) => x.id !== i.id), ...(o ? [i] : [])])} onDone={(m) => done(m, i.id)} /> : <Waiting key={i.id} item={i} canAct={canAct} owner={view.me.role === "owner"} onDone={(m) => done(m, i.id)} />,
       )}
       {waiting.length === 0 && !view.checking && <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-[13px] text-ink-dim">You&apos;re clear. Approvals, questions and permission requests from every machine show here as they come.</p>}

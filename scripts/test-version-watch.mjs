@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 // Tests lib/versionWatchRules.ts: what an open page says while its machine updates, and when it reloads (rule 90).
 // Run: node --experimental-strip-types scripts/test-version-watch.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { versionSay, mayReload, midUpdateError, crashSay, staleFileError, UPDATE_FRESH_MS } = await import(pathToFileURL(path.join(here, "..", "lib", "versionWatchRules.ts")).href);
+const { versionSay, mayReload, midUpdateError, crashSay, staleFileError, SIGNED_OUT, UPDATE_FRESH_MS } = await import(pathToFileURL(path.join(here, "..", "lib", "versionWatchRules.ts")).href);
 
 const T = 1_800_000_000_000;
 const oldBuild = { commit: "aaaaaaa", builtAt: T - 9_000_000, startedAt: T - 8_000_000 };
@@ -147,6 +147,8 @@ assert.equal(mayReload(r, quiet), true);
 assert.equal(mayReload(r, { ...quiet, inField: true, lastInputAt: T - 60_000 }), false, "never under someone who is typing");
 assert.equal(mayReload(r, { ...quiet, inField: true, lastInputAt: T - 11 * 60_000 }), true, "a field left with text in it long ago does not hold the page for ever");
 assert.equal(mayReload(r, { ...quiet, reloadedFor: r.key }), false, "once for a build: never a loop");
+assert.equal(SIGNED_OUT.kind, "signedOut");
+assert.equal(mayReload(SIGNED_OUT, quiet), false, "rule 258: a sign-in that ran out is said; the person presses Sign in");
 assert.equal(mayReload(r, { ...quiet, reloadedFor: "aaaaaaa:1" }), true);
 assert.equal(mayReload(u, quiet), false);
 console.log("ok - a page reloads once, and not while someone types");

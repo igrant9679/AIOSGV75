@@ -144,7 +144,7 @@ t("the alert for a card carries the message, not its technical address", () => {
   const note = I.waitingNote([{ id: "card:1", kind: "card", kindLabel: v.kindLabel, title: v.title, detail: v.detail, words: v.words, state: "waiting", machine: v.machine, actions: [] }]);
   assert.match(note.title, /^Confirm \(Claude\): Send this to “Task app” \(Main\)$/);
   assert.match(note.body, /^“New capability for the task app/);
-  assert.equal(note.url, "/inbox");
+  assert.equal(note.url, "/inbox?open=card%3A1");
   const u = C.cardView(update(), T);
   assert.ok(!/POST|api/.test(I.waitingNote([{ id: "card:2", kind: "card", ...u, state: "waiting", actions: [] }]).body));
 });

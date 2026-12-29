@@ -17,7 +17,8 @@ import { cleanGoing, shortGoing, type GoingTold } from "./keepGoingRules";
 import { stuckForOwner } from "./hubFollowRules";
 import { isSelfTestJob } from "./selfTestRules";
 import { handedOver, settleHanded, type HandedJob } from "./liveReplyRules";
-import { opening } from "./needsYouRules";
+import { answerOptions, ASK_LABEL, checkFixPrompt, opening } from "./needsYouRules";
+import type { SessionEvent } from "./sessionEvents";
 import { againBody, askedAgain, askedSince, cardAsk, cardCanRetry, cardStands, cardView, changeItHref, nothingDone, type FullText } from "./cardRules";
 
 type Any = any;
@@ -28,7 +29,7 @@ const workDismiss = (id: string): BoardAction => ({ label: "Dismiss", method: "P
 // ─── dismissed failures: a failed item the owner has seen leaves the board on every machine ───
 const dismissedFile = () => path.join(vaultInfo().base, "Cluster", "board-dismissed.json");
 const DISMISS_KEEP_MS = 14 * 24 * 3600e3;
-function readDismissed(): Record<string, number> {
+export function readDismissed(): Record<string, number> {
   try {
     const j = JSON.parse(fs.readFileSync(dismissedFile(), "utf8"));
     return j && typeof j.ids === "object" && j.ids ? j.ids : {};
@@ -113,6 +114,32 @@ const DAY = 24 * 3600e3;
 const engineName = (t?: string) => (t === "claude" ? "Claude Code" : t === "glm" ? "GLM (Claude Code)" : t === "pi" ? "Pi (Qwen 4)" : t === "codex" ? "Codex" : t === "hermes" ? "Hermes" : t === "acp" ? "ACP agent" : t === "local" ? "Local model" : t || undefined);
 const machineOf = (who?: string) => (who && who.includes(" · ") ? who.split(" · ")[0] : undefined);
 const engineOf = (who?: string) => (who && who.includes(" · ") ? who.split(" · ")[1] : undefined);
+
+/** A session waiting on the owner, as its card (rule 68). Also made by itself for an alert's tap (rule 258, lib/asked.ts). */
+export function sessionItem(n: SessionEvent): BoardItem {
+  const checked = n.ask === "check";
+  return {
+    id: `needs:${n.id}`,
+    kind: "session",
+    kindLabel: checked && /^The tester found/.test(n.message ?? "") ? "The tester found a problem" : n.ask ? ASK_LABEL[n.ask] : "Session needs you",
+    title: n.title,
+    detail: n.message || undefined,
+    state: "waiting",
+    machine: n.hostLabel,
+    engine: engineName(n.tool),
+    at: n.ts,
+    sessionKey: n.key,
+    ...(typeof n.turnMs === "number" ? { wroteAt: n.ts - n.turnMs } : {}),
+    ...(cleanGoing(n.going) ? { going: cleanGoing(n.going) } : {}),
+    ...(n.windowOnly === true ? { windowOnly: true } : {}),
+    href: checked && n.cwd ? `/workbench?folder=${encodeURIComponent(n.cwd)}&host=${encodeURIComponent(n.host)}&session=${encodeURIComponent(n.key)}` : `/projects?session=${encodeURIComponent(n.key)}`,
+    actions: [
+      ...(checked ? [{ label: "Ask it to fix this", style: "primary" as const, method: "POST" as const, path: "/api/hub/sessions", body: { action: "reply", key: n.key, prompt: checkFixPrompt(n.message), access: "edit", fork: false, same: true, whenFree: true } }] : []),
+      ...(n.ask && !checked && n.windowOnly !== true ? answerOptions(n.options) : []).map((o) => ({ label: o, style: "primary" as const, method: "POST" as const, path: "/api/hub/sessions", said: `Sent "${o}". The session carries on with your answer.`, body: { action: "reply", key: n.key, prompt: o, answers: n.ts, access: "edit", fork: false, same: true, whenFree: true } })),
+      { label: "Dismiss", method: "POST", path: "/api/board", body: { action: "dismiss", ids: [`needs:${n.id}`] } },
+    ],
+  };
+}
 
 export async function buildBoard(): Promise<Board> {
   const { buildSnapshot } = await import("./fleetSnapshot");
@@ -229,7 +256,6 @@ export async function buildBoard(): Promise<Board> {
   // (rule 68), or a Claude notification that isn't a permission prompt (those are listed above)
   try {
     const { fleetEvents } = await import("./fleetLive");
-    const { ASK_LABEL, checkFixPrompt, answerOptions } = await import("./needsYouRules");
     // a permission notice is skipped only when its Allow/Deny prompt is listed above: the Claude app's own cards
     // ("Claude needs your permission to use Propose Branch") never reach the permission hook, and were lost (2026-12-02)
     const permHosts = new Set((snap.permissionPrompts ?? []).map((p: { host?: string }) => String(p.host ?? "").toLowerCase()));
@@ -244,7 +270,7 @@ export async function buildBoard(): Promise<Board> {
     for (const n of ev.needs) {
       if (n.windowOnly !== true && answeredSince(sent, n.key, n.ts)) continue;
       if (n.reason !== "waiting" || (!n.ask && /permission/i.test(n.message) && permHosts.has(n.host.toLowerCase()))) continue;
-      items.push({ id: `needs:${n.id}`, kind: "session", kindLabel: n.ask === "check" && /^The tester found/.test(n.message ?? "") ? "The tester found a problem" : n.ask ? ASK_LABEL[n.ask] : "Session needs you", title: n.title, detail: n.message || undefined, state: "waiting", machine: n.hostLabel, engine: engineName(n.tool), at: n.ts, sessionKey: n.key, ...(typeof n.turnMs === "number" ? { wroteAt: n.ts - n.turnMs } : {}), ...(cleanGoing(n.going) ? { going: cleanGoing(n.going) } : {}), ...(n.windowOnly === true ? { windowOnly: true } : {}), href: n.ask === "check" && n.cwd ? `/workbench?folder=${encodeURIComponent(n.cwd)}&host=${encodeURIComponent(n.host)}&session=${encodeURIComponent(n.key)}` : `/projects?session=${encodeURIComponent(n.key)}`, actions: [...(n.ask === "check" ? [{ label: "Ask it to fix this", style: "primary" as const, method: "POST" as const, path: "/api/hub/sessions", body: { action: "reply", key: n.key, prompt: checkFixPrompt(n.message), access: "edit", fork: false, same: true, whenFree: true } }] : []), ...(n.ask && n.ask !== "check" && n.windowOnly !== true ? answerOptions(n.options) : []).map((o) => ({ label: o, style: "primary" as const, method: "POST" as const, path: "/api/hub/sessions", said: `Sent "${o}". The session carries on with your answer.`, body: { action: "reply", key: n.key, prompt: o, answers: n.ts, access: "edit", fork: false, same: true, whenFree: true } })), { label: "Dismiss", method: "POST", path: "/api/board", body: { action: "dismiss", ids: [`needs:${n.id}`] } }] });
+      items.push(sessionItem(n));
     }
   } catch (e) {
     notes.push(`sessions waiting: ${(e as Error).message}`);

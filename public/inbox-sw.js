@@ -1,7 +1,9 @@
 // Daedalus's service worker (rules 86, 137): shows what the machine sent, opens the Inbox when tapped, and, when a
-// page can't load at all (offline, or no machine answering), shows offline.html instead of the browser's error.
+// page can't load at all (offline, no machine answering, or a host that says 502 while the web front restarts: rule 258),
+// shows offline.html instead of the browser's or the host's error, at the page's own address: it opens it when it can.
 // It caches only that page and its icon: everything else always comes from the machine, so nothing is ever stale.
-const OFFLINE = "mc-offline-v1";
+const OFFLINE = "mc-offline-v2";
+const away = (or) => caches.match("/offline.html").then((m) => m || or);
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(OFFLINE).then((c) => c.addAll(["/offline.html", "/icons/icon-192.png"])).catch(() => {}).then(() => self.skipWaiting()));
 });
@@ -10,10 +12,13 @@ self.addEventListener("fetch", (e) => {
   const r = e.request;
   if (r.method !== "GET") return;
   if (r.mode === "navigate") {
-    e.respondWith(fetch(r).catch(() => caches.match("/offline.html").then((m) => m || Response.error())));
+    e.respondWith(fetch(r).then((a) => (a.status === 502 || a.status === 503 || a.status === 504 ? away(a) : a), () => away(Response.error())));
     return;
   }
-  if (new URL(r.url).pathname === "/icons/icon-192.png") e.respondWith(fetch(r).catch(() => caches.match(r).then((m) => m || Response.error())));
+  if (new URL(r.url).pathname === "/icons/icon-192.png") {
+    const kept = (or) => caches.match(r).then((m) => m || or);
+    e.respondWith(fetch(r).then((a) => (a.status < 500 ? a : kept(a)), () => kept(Response.error())));
+  }
 });
 // Where a tap goes (rule 257). `url` is a page of the machine this browser is on; `front` opens it on the web front in the
 // right network, because the web front remembers the last network looked at. A browser on a machine itself has no
@@ -46,7 +51,10 @@ self.addEventListener("notificationclick", (e) => {
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
       for (const c of list) {
         if ("focus" in c) {
-          if ("navigate" in c) c.navigate(url);
+          // a window this worker doesn't steer refuses: it is told where to go instead (components/AppChrome.tsx)
+          const tell = () => c.postMessage({ type: "mc-open", url: url });
+          if ("navigate" in c) Promise.resolve(c.navigate(url)).catch(tell);
+          else tell();
           return c.focus();
         }
       }

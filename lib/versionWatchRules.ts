@@ -20,8 +20,13 @@ export type VersionSay =
   | { kind: "none" }
   /** updating: the update script is at work; pending: built, not restarted; restarting: no answer right after either; down: no answer */
   | { kind: "updating" | "pending" | "restarting" | "down"; text: string }
+  /** the web front's sign-in (seven days) ran out while the page was open: nothing on it can load or be pressed any more */
+  | { kind: "signedOut"; text: string }
   /** a different build is being served than the one this page came from; key names it, so a page reloads once for it */
   | { kind: "reload"; text: string; key: string };
+
+/** Rule 258. Said, never acted on by itself: what is on the page can still be read. */
+export const SIGNED_OUT: VersionSay = { kind: "signedOut", text: "Your sign-in to the web front ran out. Sign in again and you come back to this page." };
 
 /** an update report older than this is a script that died, not an update */
 export const UPDATE_FRESH_MS = 30 * 60_000;

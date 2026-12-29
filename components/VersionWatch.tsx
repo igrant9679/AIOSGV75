@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import StatusOrb from "./ui/StatusOrb";
-import { mayReload, versionSay, type BuildPoint, type VersionSay, type Where } from "@/lib/versionWatchRules";
+import { mayReload, SIGNED_OUT, versionSay, type BuildPoint, type VersionSay, type Where } from "@/lib/versionWatchRules";
 import { askBuild, rememberPageBuild } from "@/lib/buildAsk";
 
 /**
@@ -58,7 +58,7 @@ export default function VersionWatch() {
       const signedOut = ans.signedOut;
       busy = false;
       if (stop) return;
-      if (signedOut) return again({ kind: "none" });
+      if (signedOut) return again(SIGNED_OUT);
       if (now) {
         misses.current = 0;
         if (!first.current) {
@@ -108,12 +108,13 @@ export default function VersionWatch() {
     <div role="status" className="above-phone-tabs pointer-events-none fixed inset-x-0 bottom-4 z-[70] flex justify-center px-4">
       <div className="pointer-events-auto flex max-w-xl items-start gap-3 rounded-xl border border-line px-4 py-3 text-[12px] leading-relaxed text-ink shadow-lg" style={{ background: "var(--color-panel)" }}>
         <span className="mt-1 shrink-0">
-          <StatusOrb accent="amber" pulsing={say.kind !== "reload"} size={7} />
+          <StatusOrb accent="amber" pulsing={say.kind !== "reload" && say.kind !== "signedOut"} size={7} />
         </span>
         <span className="min-w-0">{say.text}</span>
-        {say.kind === "reload" && (
+        {(say.kind === "reload" || say.kind === "signedOut") && (
+          // signed out, the web front answers a reload with its sign-in page, and that comes back here (rule 258)
           <button type="button" onClick={() => window.location.reload()} className="shrink-0 cursor-pointer rounded-md border border-line px-2 py-0.5 font-mono text-[11px] text-ink hover:border-line-bright">
-            Reload
+            {say.kind === "reload" ? "Reload" : "Sign in"}
           </button>
         )}
       </div>

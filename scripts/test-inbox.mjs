@@ -55,7 +55,7 @@ assert.equal(waitingNote([]), null);
 let n = waitingNote([items[0]]);
 assert.equal(n.title, "AI asks permission: $ npm test (Legion7)");
 assert.equal(n.body, "Waiting on you");
-assert.equal(n.url, "/inbox");
+assert.equal(n.url, `/inbox?open=${encodeURIComponent(items[0].id)}`, "rule 258: the Inbox with that one on top");
 n = waitingNote([items[0], items[1], items[0], items[1], items[0]]);
 assert.equal(n.title, "5 things are waiting on you");
 assert.equal(n.body, "$ npm test (Legion7) · WordPress build (Raider18) · $ npm test (Legion7) · and 2 more");
@@ -79,15 +79,16 @@ n = wait(ASK_LABEL.question, longName, "IdrisMSIRaider18");
 assert.match(n.title, /^Answer needed: Move the member pages .+… \(IdrisMSIRaider18\)$/);
 assert.ok([...n.title].length <= ALERT_TITLE_MAX);
 assert.equal(n.body, `${longName} (IdrisMSIRaider18)`);
-// rule 219: what it asks is in the alert, and the link opens that session; a thing with buttons opens the Inbox
-const asks = (x) => waitingNote([{ id: "needs:x", kind: "session", kindLabel: ASK_LABEL.question, title: "Site", machine: "Legion7", state: "waiting", detail: "Shall I use the\n  blue logo or the green one?", href: "/projects?session=claude%3Aabc", ...x }]);
+// rule 219: what it asks is in the alert; rule 258: the link opens the Inbox with that one thing on top
+const asks = (x) => waitingNote([{ id: "needs:x", kind: "session", kindLabel: ASK_LABEL.question, title: "Site", machine: "Legion7", state: "waiting", detail: "Shall I use the\n  blue logo or the green one?", href: "/projects?session=claude%3Aabc", sessionKey: "claude:abc", ...x }]);
 assert.equal(asks({}).body, "Shall I use the blue logo or the green one?");
-assert.equal(asks({}).url, "/projects?session=claude%3Aabc");
+assert.equal(asks({}).url, "/inbox?open=needs%3Ax&session=claude%3Aabc");
 assert.equal(asks({ title: longName }).body, `${longName} (Legion7) · Shall I use the blue logo or the green one?`);
 assert.ok(asks({ title: "x".repeat(900), detail: "y".repeat(900) }).body.length <= 300);
-assert.equal(asks({ href: "//elsewhere.test" }).url, "/inbox");
-assert.equal(asks({ href: undefined }).url, "/inbox");
-assert.equal(asks({ kind: "permission", kindLabel: "AI asks permission" }).url, "/inbox");
+assert.equal(asks({ href: "//elsewhere.test" }).url, "/inbox?open=needs%3Ax&session=claude%3Aabc", "never another site");
+assert.equal(asks({ sessionKey: undefined }).url, "/inbox?open=needs%3Ax");
+assert.equal(asks({ id: "<odd>" }).url, "/inbox");
+assert.equal(waitingNote([items[0], items[1]]).url, "/inbox", "several: the list");
 // the machine isn't said twice, and none is made up
 assert.equal(wait("Sign in again", "Claude on WIN-AI1 needs you", "WIN-AI1").title, "Sign in again: Claude on WIN-AI1 needs you");
 assert.equal(wait("Bill due", "Hosting").title, "Bill due: Hosting");

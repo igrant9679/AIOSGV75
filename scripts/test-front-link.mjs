@@ -27,6 +27,7 @@ function worker(hostname) {
   const shown = [];
   const opened = [];
   let windows = [];
+  let net = async () => new Response("ok");
   const self = {
     addEventListener: (k, f) => (on[k] = f),
     location: { hostname },
@@ -34,7 +35,7 @@ function worker(hostname) {
     registration: { showNotification: async (title, o) => void shown.push({ title, ...o }) },
     clients: { claim: async () => {}, matchAll: async () => windows, openWindow: async (u) => void opened.push(u) },
   };
-  vm.runInNewContext(fs.readFileSync(new URL("../public/inbox-sw.js", import.meta.url), "utf8"), { self, caches: {}, fetch: () => {}, URL, Response, encodeURIComponent });
+  vm.runInNewContext(fs.readFileSync(new URL("../public/inbox-sw.js", import.meta.url), "utf8"), { self, caches: { match: async (u) => new Response(`kept ${typeof u === "string" ? u : new URL(u.url).pathname}`) }, fetch: (r) => net(r), URL, Response, encodeURIComponent, Promise });
   const run = async (k, e) => {
     const waits = [];
     on[k]({ ...e, waitUntil: (p) => waits.push(p) });
@@ -44,9 +45,18 @@ function worker(hostname) {
     push: async (n) => (await run("push", { data: { json: () => n, text: () => JSON.stringify(n) } }), shown.at(-1)),
     tap: async (open = null) => {
       const went = [];
-      windows = open ? [{ focus: () => {}, navigate: (u) => void went.push(u) }] : [];
+      const told = [];
+      windows = open ? [{ focus: () => {}, navigate: async (u) => { if (open === "refuses") throw new TypeError("not this worker's window"); went.push(u); }, postMessage: (m) => void told.push(m) }] : [];
       await run("notificationclick", { notification: { close: () => {}, data: shown.at(-1).data } });
-      return went.length ? { sameWindow: went[0] } : { newWindow: opened.at(-1) };
+      await new Promise((r) => setTimeout(r, 0));
+      return told.length ? { told: { ...told[0] } } : went.length ? { sameWindow: went[0] } : { newWindow: opened.at(-1) };
+    },
+    /** one request of a page, with the net answering so */
+    get: async (url, mode, answer) => {
+      net = answer;
+      let out;
+      on.fetch({ request: { method: "GET", mode, url }, respondWith: (p) => (out = p) });
+      return out === undefined ? "not touched" : (await out).text();
     },
   };
 }
@@ -59,6 +69,7 @@ const front = frontLink("acme", session);
   assert.equal(n.tag, "net-acme:1");
   assert.deepEqual(await phone.tap(), { newWindow: front });
   assert.deepEqual(await phone.tap("open"), { sameWindow: front }, "the app that is open goes there");
+  assert.deepEqual(await phone.tap("refuses"), { told: { type: "mc-open", url: front } }, "a window the worker can't move is told where to go");
   await phone.push({ title: "Ours", body: "b", url: "/inbox", front: "/_front/env/home?to=%2Finbox" });
   assert.deepEqual(await phone.tap("open"), { sameWindow: "/_front/env/home?to=%2Finbox" }, "our own alert opens our network, whichever was looked at last");
   for (const bad of ["https://evil.example/", "//evil.example", "/_front/logout", "/\\evil.example", 7]) {
@@ -78,3 +89,17 @@ const front = frontLink("acme", session);
   assert.deepEqual(await pc.tap("open"), { sameWindow: session }, "our own: this machine's page");
 }
 console.log("ok - a tap opens it, on a phone and on a machine");
+{
+  // rule 258: while the web front restarts its host says 502, and the tap's page waits there instead of being lost
+  const phone = worker("front.example");
+  const page = "https://front.example/inbox?open=needs%3A1";
+  const says = (status) => async () => new Response(`host ${status}`, { status });
+  for (const s of [502, 503, 504]) assert.equal(await phone.get(page, "navigate", says(s)), "kept /offline.html", String(s));
+  assert.equal(await phone.get(page, "navigate", async () => { throw new TypeError("offline"); }), "kept /offline.html");
+  for (const s of [200, 404, 500]) assert.equal(await phone.get(page, "navigate", says(s)), `host ${s}`, "anything Daedalus itself answers is shown");
+  assert.equal(await phone.get("https://front.example/api/inbox", "cors", says(502)), "not touched", "only pages");
+  assert.equal(await phone.get("https://front.example/icons/icon-192.png", "no-cors", says(502)), "kept /icons/icon-192.png", "and its own picture");
+  const waits = fs.readFileSync(new URL("../public/offline.html", import.meta.url), "utf8");
+  assert.ok(/fetch\(location\.href/.test(waits) && /location\.reload\(\)/.test(waits), "it opens the page it stands for");
+}
+console.log("ok - a page that can't load yet waits at its own address");

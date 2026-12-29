@@ -17,10 +17,36 @@
 <body>
 <main>
   <img src="/icons/icon-192.png" alt="">
-  <h1>Can't reach Daedalus right now</h1>
-  <p>This phone is offline, or none of your machines is answering. It tries again by itself when the connection is back.</p>
+  <h1>Daedalus isn't answering yet</h1>
+  <p id="why">It may be restarting: an update takes a minute or two. This page opens by itself as soon as it answers.</p>
   <button type="button" onclick="location.reload()">Try again</button>
 </main>
-<script>window.addEventListener("online", function () { location.reload(); }); setTimeout(function () { location.reload(); }, 30000);</script>
+<script>
+// Shown at the address of the page that couldn't load (rule 258), so what was opened (an alert's question) still opens.
+(function () {
+  var began = Date.now(), timer;
+  function say() {
+    document.getElementById("why").textContent = navigator.onLine === false
+      ? "This device is offline. This page opens by itself when the connection is back."
+      : Date.now() - began < 300000
+        ? "It may be restarting: an update takes a minute or two. This page opens by itself as soon as it answers."
+        : "It has been a while: no machine is answering, or this device has no internet. This page opens by itself as soon as one does.";
+  }
+  function look() {
+    clearTimeout(timer);
+    say();
+    if (document.visibilityState === "hidden") return;
+    fetch(location.href, { cache: "no-store", credentials: "same-origin" }).then(function (r) { return r.status < 500; }, function () { return false; }).then(function (up) {
+      if (up) return location.reload();
+      timer = setTimeout(look, Date.now() - began < 300000 ? 4000 : 20000);
+    });
+  }
+  timer = setTimeout(look, 3000);
+  window.addEventListener("online", look);
+  window.addEventListener("offline", say);
+  document.addEventListener("visibilitychange", look);
+  say();
+})();
+</script>
 </body>
 </html>

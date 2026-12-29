@@ -166,6 +166,25 @@ export function briefFrom(board: { items: InboxItem[]; machines?: { label: strin
   return { since, line: `${parts.join(" · ")}.`, waiting, running, finished: finished.slice(0, 12).map(line), finishedCount: finished.length, upkeep, failed: failed.slice(0, 8).map(line), failedCount: failed.length, machinesUp: ms.length - down.length, machines: ms.length, machinesDown: down, yours: board.yours ?? 0 };
 }
 
+/**
+ * Rule 258: the Inbox with that one waiting thing on top, open. `session` goes along so that a session's next question
+ * is found when this one is settled. An id no link can carry opens the Inbox as it is.
+ */
+export function askHref(i: { id: string; sessionKey?: string }): string {
+  if (!ASKED_ID.test(i.id)) return "/inbox";
+  return `/inbox?open=${encodeURIComponent(i.id)}${i.sessionKey && ASKED_KEY.test(i.sessionKey) ? `&session=${encodeURIComponent(i.sessionKey)}` : ""}`;
+}
+const ASKED_ID = /^[\w:.@|/ -]{1,140}$/;
+const ASKED_KEY = /^[a-z]{2,12}:[\w.-]{1,120}$/;
+/** …read back from the address. */
+export function askedIn(search: string): { id: string; session?: string } | null {
+  const q = new URLSearchParams(search);
+  const id = q.get("open") ?? "";
+  if (!ASKED_ID.test(id)) return null;
+  const session = q.get("session") ?? "";
+  return { id, ...(ASKED_KEY.test(session) ? { session } : {}) };
+}
+
 export interface PushNote {
   title: string;
   body: string;
@@ -233,9 +252,8 @@ export function waitingNote(fresh: InboxItem[]): PushNote | null {
     const asks = (says || (i.detail ?? "")).replace(/\s+/g, " ").trim();
     const whole = short !== name ? clip(name, (asks ? 100 : 180) - where.length) + where : "";
     const body = [whole, asks ? clipAsk(asks, whole ? 170 : 280) : ""].filter(Boolean).join(" · ") || (lead !== i.kindLabel ? i.kindLabel : "Waiting on you");
-    // a session opens itself, with its whole question and the box to answer in; anything with buttons, the Inbox
-    const url = i.kind === "session" && i.href?.startsWith("/") && !i.href.startsWith("//") ? i.href : "/inbox";
-    return { title: `${lead}: ${short}${where}`, body, tag: `wait-${i.id}`.slice(0, 60), url };
+    // rule 258: the Inbox with this one on top. A session's own page brought the whole list of sessions first (1.5 MB)
+    return { title: `${lead}: ${short}${where}`, body, tag: `wait-${i.id}`.slice(0, 60), url: askHref(i) };
   }
   return { title: `${fresh.length} things are waiting on you`, body: fresh.slice(0, 3).map((i) => cutTo(i.title.replace(/\s+/g, " ").trim(), 60) + whereOf(i)).join(" · ") + (fresh.length > 3 ? ` · and ${fresh.length - 3} more` : ""), tag: "wait-many", url: "/inbox" };
 }

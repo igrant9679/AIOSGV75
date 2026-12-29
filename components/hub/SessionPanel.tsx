@@ -360,13 +360,22 @@ function ThreadView({ s, local, level, machineLabel, refresh, jobs, reloadJobs, 
   const [lan, setLan] = useState<"unknown" | "up" | "down">("unknown");
   useEffect(() => setLan("unknown"), [s.key]);
 
+  /** which thread is on the page: asked with it, an unchanged one isn't sent again (rule 258) */
+  const have = useRef<{ of: string; tag: string } | null>(null);
   const load = useCallback(async () => {
     setLoading(true);
+    const of = `${s.key}|${all}`;
+    const known = have.current?.of === of ? `&have=${have.current.tag}` : "";
+    const take = (b: Thread & { tag?: string; same?: true }) => {
+      if (b.same) return;
+      setThread(b);
+      have.current = b.tag ? { of, tag: b.tag } : null;
+    };
     try {
       if (!local && lan !== "down") {
-        const r = await fetch(`/api/hub/sessions?lanThread=${encodeURIComponent(s.key)}&host=${encodeURIComponent(s.host)}&limit=600`);
+        const r = await fetch(`/api/hub/sessions?lanThread=${encodeURIComponent(s.key)}&host=${encodeURIComponent(s.host)}&limit=600${known}`);
         if (r.ok) {
-          setThread((await r.json()) as Thread);
+          take((await r.json()) as Thread);
           setError(null);
           setLan("up");
           return;
@@ -374,18 +383,19 @@ function ThreadView({ s, local, level, machineLabel, refresh, jobs, reloadJobs, 
         setLan("down");
       }
       const url = local
-        ? `/api/hub/sessions?thread=${encodeURIComponent(s.key)}&limit=${all ? 0 : 600}`
+        ? `/api/hub/sessions?thread=${encodeURIComponent(s.key)}&limit=${all ? 0 : 600}${known}`
         : fetched?.status === "done"
           ? `/api/hub/sessions?jobThread=${encodeURIComponent(fetched.id)}`
           : null;
       if (!url) {
         setThread(null);
+        have.current = null;
         return;
       }
       const r = await fetch(url);
       const b = (await r.json()) as Thread & { error?: string };
       if (r.ok) {
-        setThread(b);
+        take(b);
         setError(null);
       } else setError(b.error ?? `HTTP ${r.status}`);
     } catch (e) {

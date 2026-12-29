@@ -105,6 +105,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `healthAlertRules.ts` (when a health check is worth a message, and when "healthy again" is true; rule 237),
   `netAlerts.ts` + `netAlertRules.ts` (rule 216: a managed network's alerts reach the owner through their own network; the
   whole words sealed for the owner's devices, rule 257), `frontLinkRules.ts` (a link that opens one page of one network; rule 257),
+  `asked.ts` + `askedRules.ts` (one session's question by itself, for whoever tapped its alert, or what became of it; rule 258),
   `restarts.ts` + `restartRules.ts` (rule 131: why a machine was gone: restarts, crashes, sleep from its System log),
   `lightMode.ts` (rule 130: a small machine's optional background work off),
   `buildRepair.ts` (rule 127: a build left incomplete by an update that died is noticed, said, and repaired by the machine itself),
@@ -927,7 +928,8 @@ pm: it works in Claude Code's
     not waits. It then flows where waiting events already go (Command → Needs you, Telegram waiting alerts) plus the
     Board (kind "session", "Waiting on you"; Dismiss goes through the Board's vault-shared dismissals) and the Projects
     page (an amber line under the session, and an amber WAITING row at the end of the thread, judged client-side from
-    the thread's last entry). It clears when the session moves on (its next event) or after WAITING_EXPIRES_MS.
+    the thread's last entry). It clears when the session moves on (its next event) or after `waitLasts` (rule 258: 72 h for
+    a question a turn ended on, 6 h for a notice from the middle of one).
     Tested on the last 189 real session endings on Raider18: 16 flagged, incl. CLI "OAuth session expired" errors (a
     real sign-in need).
     A question can also live in a TOOL's input, not the reply: the Claude app ends a turn with mcp__ccd_turn__wrap_up
@@ -3741,8 +3743,8 @@ pm: it works in Claude Code's
     - an update of one machine is now followed to its end as well (a rollout without a test machine), so it is told too.
 219. **An alert says what is asked and where to answer.** On 25 Dec 2026 the owner opened the alerts in the Hermes app and asked
     what to do there: "Waiting for your answer" named no question, the link went to the whole Inbox, and one permission prompt
-    had come as two chats. Now `waitingNote` (lib/inboxRules.ts) puts the item's own text under the title and links a session to
-    itself; `howTo` (lib/hermesPushRules.ts) adds one line in the Hermes app for what waits for a press ("a reply here doesn't
+    had come as two chats. Now `waitingNote` (lib/inboxRules.ts) puts the item's own text under the title and links to the
+    Inbox with that one thing on top (rule 258; until then a session's own page); `howTo` (lib/hermesPushRules.ts) adds one line in the Hermes app for what waits for a press ("a reply here doesn't
     count"); what the Inbox's alert tells already (`inInbox`, lib/talosNotify.ts) gets no second phone copy.
     - Hermes's desktop app opens links in its own browser, which its AI also uses. Never tell the owner to sign in to
       Daedalus there or to let Hermes copy their browser's logins: its AI could then press Yes for them.
@@ -4476,6 +4478,36 @@ pm: it works in Claude Code's
     Tests: scripts/test-sealed-alerts.mjs (two pretend networks, a pretend phone that decrypts; the owner's side is searched for
     the words), test-front-link (the worker itself, in a sandbox), test-net-alerts, test-front-envs, test-notify-log, test-needs-you.
     NOT done: a real phone, which needs both networks on this version.
+258. **An alert opens the question itself, and a question stays until it is answered.** (2026-12-29, measured on the live networks.)
+    A tap opened /projects?session=…: 1.5 MB (the list of every session, uncompressed) before the question showed, in a box
+    inside the page; signed out, the sign-in forgot which page it was for; and a question asked between 22:00 and 01:00 was gone
+    before the first alert after quiet hours, because every wait lasted 6 h (12 of the last 200 real questions stood longer).
+    - THE LINK: `askHref` / `askedIn` (lib/inboxRules.ts) → /inbox?open=<Board id>[&session=<key>], for every single alert. A
+      new alert about one waiting thing uses it. The Inbox takes it off the address at once and shows `AskedCard`
+      (components/hub/WaitingCard.tsx, where the Inbox's `Waiting` card lives now) on top, before its list is read.
+    - ONE SMALL READ: GET /api/inbox/asked → `askedView` (lib/asked.ts): that session's own events and its thread where it lives
+      (LAN or front). Never the Board (9 s cold) or the list of sessions. It gives the same card as the Board (`sessionItem`,
+      lib/board.ts) with the whole message the turn ended with, or what became of the question. lib/askedRules.ts is the pure
+      part (no imports): `endedWith` (every piece after the last tool; the closing card doesn't end it), `sinceAsked` (the
+      answer is whatever was written to the session next, wherever), `standsAt` (waiting / newer / answered / dismissed / closed
+      / wentOn / old), `endOf` (a long message opens at its end, cut between paragraphs). On 95 real questions the message was
+      found for 92 and said more than the alert in 89. Other cards in the Inbox read it on request (Read its whole message).
+    - NOBODY ANSWERED IS NOT SETTLED: a failed read (`failed`: 5xx, no connection) says so and tries again; only an answer from
+      the machine may say that a question is over.
+    - `waitLasts(e)` (lib/needsYouRules.ts): 72 h for a question a turn ended on, 6 h for a mid-turn notice (`windowOnly`).
+    - SIGNED OUT (the web front's sign-in lasts seven days): `toSignIn` in front/server.mjs sends a page request to
+      /_front/login#next=<page>, a link into another network too; login.html takes only a page of this site. Next's own request
+      between pages (header rsc) gets a plain 401, so the browser loads the page itself. A page that was open when the sign-in ran
+      out says so with a Sign in button (`SIGNED_OUT`, lib/versionWatchRules.ts), and comes back to itself.
+    - RESTARTING: while the front is redeployed its host answers 502; public/inbox-sw.js then shows offline.html at the page's
+      OWN address, which asks every 4 s and opens the page when it answers. Change either file → a new cache name
+      (`mc-offline-vN`). A window the worker can't move is told where to go (message "mc-open", components/AppChrome.tsx).
+    - SMALLER: the front gzips a machine's JSON answers (never a stream, never the connector's), about a tenth of the size. An
+      open thread is asked for every 4 s with `have=<tag>` and answered { same: true } when nothing changed (it was up to a
+      third of a megabyte each time).
+    - The welcome box stays away on a page an alert opened: it covered the answer buttons on a phone.
+    Tests: scripts/test-asked.mjs, test-front-envs (the sign-in's way back, gzip), test-front-link (the worker at a 502),
+    test-inbox. Tried for real in Edge through a local front: restart during a tap, signed out, answered, tapped again.
 
 ## Dev cycle (production server auto-starts at login)
 

@@ -1,3 +1,4 @@
+import { createHash } from "crypto";
 import os from "os";
 import { PeerUnavailable, peerFetch } from "@/lib/peer";
 import { sessionsSnapshot } from "@/lib/sessions";
@@ -15,10 +16,20 @@ export const maxDuration = 60;
 
 const KEY_RE = SESSION_KEY_RE;
 
+/** A thread, or only "the same" when the page says it has this very one: an open one is asked for every 4 s, and is up to
+ *  a third of a megabyte (rule 258). */
+function threadAnswer(t: object, have: string | null): Response {
+  const text = JSON.stringify(t);
+  const tag = createHash("sha1").update(text).digest("base64url").slice(0, 16);
+  if (have === tag) return Response.json({ same: true, tag });
+  return new Response(`{"tag":"${tag}",${text.slice(1)}`, { headers: { "content-type": "application/json" } });
+}
+
 /**
  * GET                     → { host, jobs, remoteReplies }
  * GET ?thread=<key>       → full thread of a session on THIS machine (tool calls included)
  *        &limit=<n>          newest n entries (default 600, 0 = all)
+ *        &have=<tag>         the `tag` of the thread the page has: { same: true } when nothing changed
  * GET ?jobThread=<jobId>  → full thread fetched from another machine
  */
 export async function GET(req: Request) {
@@ -33,7 +44,7 @@ export async function GET(req: Request) {
       const limit = Math.max(0, Math.min(Number(url.searchParams.get("limit") ?? 600) || 0, 20_000));
       const t = await readThread(s, limit);
       if (!t) return Response.json({ error: "The session file couldn't be found." }, { status: 404 });
-      return Response.json(t);
+      return threadAnswer(t, url.searchParams.get("have"));
     }
     // another machine's session, read straight over the LAN (refreshed live by the UI)
     const lanThread = url.searchParams.get("lanThread");
@@ -41,7 +52,7 @@ export async function GET(req: Request) {
       const host = url.searchParams.get("host") ?? "";
       if (!KEY_RE.test(lanThread) || !/^[\w.-]{1,64}$/.test(host)) return Response.json({ error: "bad key or host" }, { status: 400 });
       try {
-        return Response.json(await peerFetch(host, `/peer/thread?key=${encodeURIComponent(lanThread)}`, { timeoutMs: 8_000 }));
+        return threadAnswer(await peerFetch<object>(host, `/peer/thread?key=${encodeURIComponent(lanThread)}`, { timeoutMs: 8_000 }), url.searchParams.get("have"));
       } catch (e) {
         const lan = e instanceof PeerUnavailable;
         return Response.json({ error: (e as Error).message, lan: !lan }, { status: lan ? 503 : 502 });

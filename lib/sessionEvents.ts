@@ -10,7 +10,7 @@ import { broadcastPeers } from "./peer";
 import { sendTelegram } from "./telegram";
 import { redactSecrets } from "./sessionDigest";
 import { hookStatus, installHooks, removeHooks } from "./hooks";
-import { answeredByResult, askFromTool, asksOwner, ASK_LABEL, checkFailureText, opening, suggestsNext, tapAnswers, type AskReason, type NextStep, type ToolAsk } from "./needsYouRules";
+import { answeredByResult, askFromTool, asksOwner, ASK_LABEL, checkFailureText, opening, suggestsNext, tapAnswers, waitLasts, type AskReason, type NextStep, type ToolAsk } from "./needsYouRules";
 import { cleanGoing, goingOf, type GoingPick, type GoingTold } from "./keepGoingRules";
 
 /**
@@ -94,7 +94,6 @@ const DEFAULTS: AlertSettings = {
 const STORE = path.join(process.cwd(), "data", "session-events.json");
 const SPOOL = path.join(process.cwd(), "data", "hook-spool.jsonl");
 const SENT = path.join(process.cwd(), "data", "alerts-sent.json");
-const WAITING_EXPIRES_MS = 6 * 60 * 60_000;
 const NEEDS_WINDOW_MS = 24 * 60 * 60_000;
 
 const me = () => os.hostname();
@@ -381,7 +380,7 @@ export async function recordCheckResult(r: { key?: string; cwd: string; name: st
     const st = await readStore();
     const mine = st.own.filter((e) => e.host === me() && e.cwd && same(e.cwd, r.cwd));
     // the newest event of each session in this folder: an open check failure is one that is still its session's last word
-    const open = mine.filter((e) => e.ask === "check" && e.kind === "waiting" && !st.dismissed[e.id] && now - e.ts < WAITING_EXPIRES_MS && !mine.some((x) => x.key === e.key && x.ts > e.ts));
+    const open = mine.filter((e) => e.ask === "check" && e.kind === "waiting" && !st.dismissed[e.id] && now - e.ts < waitLasts(e) && !mine.some((x) => x.key === e.key && x.ts > e.ts));
     let key = r.key;
     if (r.passed) {
       if (!open.length) return null;
@@ -508,6 +507,14 @@ async function vaultEvents(): Promise<SessionEvent[]> {
   return out;
 }
 
+/** What one session reported lately, on whichever machine it is, and which of it was put away (rule 258). */
+export async function eventsOfSession(key: string, extra: SessionEvent[] = []): Promise<{ events: SessionEvent[]; dismissed: (id: string) => boolean }> {
+  const [st, vault] = await Promise.all([readStore(), vaultEvents()]);
+  const byId = new Map<string, SessionEvent>();
+  for (const e of [...st.own, ...st.remote, ...vault, ...extra]) if (e?.id && e.key === key && !byId.has(e.id)) byId.set(e.id, e);
+  return { events: [...byId.values()], dismissed: (id) => Boolean(st.dismissed[id]) };
+}
+
 /** Every event any machine reported between two times (daily summary). */
 export async function eventsBetween(from: number, to: number): Promise<SessionEvent[]> {
   const [st, vault] = await Promise.all([readStore(), vaultEvents()]);
@@ -533,7 +540,7 @@ export interface EventsView {
 /**
  * Everything every machine reported, merged. A "waiting" event stays open
  * until a later event from that session (it moved on), the session is no
- * longer waiting, 6 hours pass, or you dismiss it. `sessions` (the merged
+ * longer waiting, its time is over (`waitLasts`), or you dismiss it. `sessions` (the merged
  * session list) lets it check current status.
  */
 export async function eventsView(sessions?: SessionSummary[], extra: SessionEvent[] = []): Promise<EventsView> {
@@ -548,11 +555,11 @@ export async function eventsView(sessions?: SessionSummary[], extra: SessionEven
   const needs: NeedsItem[] = [];
   const suggestions: SessionEvent[] = [];
   for (const e of all) {
-    if (st.dismissed[e.id] || now - e.ts > NEEDS_WINDOW_MS) continue;
+    if (st.dismissed[e.id] || now - e.ts > Math.max(NEEDS_WINDOW_MS, e.kind === "waiting" ? waitLasts(e) : 0)) continue;
     const movedOn = (latestByKey.get(`${e.host}|${e.key}`) ?? 0) > e.ts;
     if (e.kind === "waiting") {
       const s = status.get(e.key);
-      const stillWaiting = !movedOn && now - e.ts < WAITING_EXPIRES_MS && (!s || s.status === "waiting" || s.status === "idle" || s.updatedAt <= e.ts + 5_000);
+      const stillWaiting = !movedOn && now - e.ts < waitLasts(e) && (!s || s.status === "waiting" || s.status === "idle" || s.updatedAt <= e.ts + 5_000);
       if (stillWaiting) needs.push({ ...e, reason: "waiting" });
     } else if (e.kind === "finished" && e.long && !movedOn) {
       needs.push({ ...e, reason: "long" });

@@ -18,6 +18,7 @@ import http from "node:http";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { makeConnector } from "./connector.mjs";
@@ -339,16 +340,24 @@ wss.on("connection", (ws) => {
       const headers = { "x-mc-machine": encodeURIComponent(me.label) };
       for (const h of ["content-type", "cache-control", "content-disposition"]) if (m.headers && typeof m.headers[h] === "string") headers[h] = m.headers[h];
       if (!headers["cache-control"]) headers["cache-control"] = "no-store";
+      // Rule 258: lists and threads are text of up to a megabyte and shrink to about a tenth; the host sends what it is given.
+      if (p.gzip && /^application\/json\b/.test(headers["content-type"] || "")) {
+        headers["content-encoding"] = "gzip";
+        headers.vary = "accept-encoding";
+        p.zip = zlib.createGzip({ level: 5 });
+        p.zip.pipe(p.res);
+        p.zip.on("error", () => p.res.destroy());
+      }
       p.res.writeHead(Number(m.status) || 502, headers);
       p.started = true;
-    } else if (m.t === "chunk" && p.started) p.res.write(Buffer.from(String(m.data || ""), "base64"));
+    } else if (m.t === "chunk" && p.started) (p.zip ?? p.res).write(Buffer.from(String(m.data || ""), "base64"));
     else if (m.t === "end") {
-      p.res.end();
+      (p.zip ?? p.res).end();
       pending.delete(m.id);
     } else if (m.t === "err") {
       clearTimeout(p.timer);
       if (!p.started) json(p.res, 502, { error: `${me.label} couldn't answer: ${String(m.message || "").slice(0, 200)}` });
-      else p.res.end();
+      else (p.zip ?? p.res).end();
       pending.delete(m.id);
     }
   });
@@ -370,12 +379,19 @@ wss.on("connection", (ws) => {
       if (p.origin) {
         if (p.origin !== me.ws && p.origin.readyState === 1) p.origin.send(JSON.stringify({ t: "eres", id: p.oid, k: "err", message: `${me.label} went away before answering` }));
       } else if (!p.started) json(p.res, 502, { error: `${me.label} went away before answering. Try again.` });
-      else p.res.end();
+      else (p.zip ?? p.res).end();
       pending.delete(id);
     }
   });
 });
 
+/** Rule 258: a signed-out link comes back after the sign-in. The page asked for goes along in the fragment, which stays in
+ *  the browser; login.html takes only a page of this site. */
+function toSignIn(req, res) {
+  const page = req.method === "GET" && /text\/html/.test(String(req.headers.accept || "")) && !String(req.url).startsWith("/_next/") ? String(req.url) : "/";
+  res.writeHead(302, { location: `/_front/login${page !== "/" && page.length <= 900 ? `#next=${encodeURIComponent(page)}` : ""}`, "cache-control": "no-store" });
+  res.end();
+}
 /** the environment the signed-in owner picked (cookie mcenv), if it is still one of theirs; else home */
 function envOf(req) {
   // an assistant's sign-in works on the owner's own network only: other networks don't know them
@@ -412,7 +428,7 @@ async function relay(req, res, url) {
     if (o && o !== originOf(req)) return json(res, 403, { error: "bad origin" });
   }
   const id = crypto.randomBytes(12).toString("hex");
-  const p = { res, host: m.key, started: false, timer: setTimeout(() => {
+  const p = { res, host: m.key, started: false, gzip: req.method !== "HEAD" && /\bgzip\b/.test(String(req.headers["accept-encoding"] || "")), timer: setTimeout(() => {
     if (pending.get(id) === p && !p.started) {
       pending.delete(id);
       json(res, 504, { error: `${m.label} took too long to answer.` });
@@ -697,10 +713,7 @@ const server = http.createServer(async (req, res) => {
     // a link from Mission Control's Environments page: open the web front on that environment
     const ev = /^\/_front\/env\/([a-z0-9][a-z0-9-]{1,29})$/.exec(p);
     if (ev) {
-      if (!hasSession(req)) {
-        res.writeHead(302, { location: "/_front/login", "cache-control": "no-store" });
-        return res.end();
-      }
+      if (!hasSession(req)) return toSignIn(req, res);
       const want = ev[1] === HOME || envRegistry().has(ev[1]) ? ev[1] : HOME;
       // ?to=/incidents (rule 191's hand-off): a page of this app only, never another site. The #fragment the link
       // carries is kept by the browser across this redirect and never reaches the front.
@@ -712,11 +725,12 @@ const server = http.createServer(async (req, res) => {
     }
     if (p.startsWith("/_front/")) return json(res, 404, { error: "not found" });
     // the build's static files carry nothing private (the code is public); everything else needs the sign-in
-    const open = p.startsWith("/_next/static/") || /^\/(favicon\.ico|icon\.svg|apple-icon\.png|manifest\.webmanifest|offline\.html|icons\/(?:icon|maskable)-(?:192|512)\.png)$/.test(p);
+    const open = p.startsWith("/_next/static/") || /^\/(favicon\.ico|icon\.svg|apple-icon\.png|manifest\.webmanifest|offline\.html|inbox-sw\.js|icons\/(?:icon|maskable)-(?:192|512)\.png)$/.test(p);
     if (!open && !hasSession(req)) {
       if (p.startsWith("/api/")) return json(res, 401, { error: "Sign in to the web front again.", signIn: "/_front/login" });
-      res.writeHead(302, { location: "/_front/login", "cache-control": "no-store" });
-      return res.end();
+      // the app moving from page to page (Next's own request): refused plainly, it loads the page itself and comes back here
+      if (req.headers.rsc) return json(res, 401, { error: "Sign in to the web front again.", signIn: "/_front/login" });
+      return toSignIn(req, res);
     }
     if (p.startsWith("/api/")) return await relay(req, res, url);
     // a network with no machine connected: every request it made came back 503 and the app crashed ("This page

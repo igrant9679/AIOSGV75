@@ -83,7 +83,10 @@ export default function HelpDrawer() {
   // first visit in this browser: a small pointer to Help, once
   useEffect(() => {
     try {
-      if (!localStorage.getItem(WELCOME_KEY)) setWelcome(true);
+      // not over the buttons of what an alert's tap opened (rule 258): the next visit says it. Asked of the page load
+      // itself, because the Inbox takes ?open= off the address at once
+      const came = performance.getEntriesByType("navigation")[0]?.name ?? window.location.href;
+      if (!localStorage.getItem(WELCOME_KEY) && !/[?&](?:open|draft|session)=/.test(came)) setWelcome(true);
     } catch {
       /* storage blocked: no welcome */
     }

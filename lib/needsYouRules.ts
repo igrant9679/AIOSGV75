@@ -11,6 +11,16 @@
 
 export type AskReason = "sign-in" | "approve" | "question" | "action" | "check";
 
+/**
+ * How long a wait stands with nobody answering (rule 258). A question a turn ENDED on waits until it is answered: after
+ * six hours it left every list, so one asked between ten in the evening and one at night was gone before the alerts held
+ * through the night were sent, and nobody was ever told (2026-12-27). Three days, as long as the reports are kept. A
+ * notice from the middle of a turn has no question of its own to come back to: six hours, as before.
+ */
+export function waitLasts(e: { ask?: unknown; windowOnly?: boolean }): number {
+  return e.ask && !e.windowOnly ? 72 * 3600_000 : 6 * 3600_000;
+}
+
 export interface OwnerAsk {
   reason: AskReason;
   /** the sentence that asks, cleaned and clipped */
