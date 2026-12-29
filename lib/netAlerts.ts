@@ -1,7 +1,7 @@
 import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
-import { cleanAlerts, cleanBox, cleanIds, cleanState, downNote, downStep, emptyState, foldUpdates, freshAlerts, netNote, noteSeen, sealedOk, takesAlerts, unheard, upNote, wholeIds, wholeNote, type DownLook, type NetAlertState, type OwnerAlert } from "./netAlertRules";
+import { cleanAlerts, cleanBox, cleanIds, cleanState, downNote, downStep, emptyState, foldUpdates, freshAlerts, netNote, noteSeen, sealedOk, settledNotes, takesAlerts, unheard, upNote, wholeIds, wholeNote, type DownLook, type NetAlertState, type OwnerAlert } from "./netAlertRules";
 import { vaultInfo } from "./vault";
 
 /**
@@ -82,7 +82,10 @@ export async function sealedAlerts(q: { ids: string; box: string; name: string; 
   const c = await readFront().catch(() => null);
   const network = envIdOfKey(c?.key);
   if (!c?.url || !network) return { error: "This network isn't managed from another one.", status: 409 };
-  const note = wholeNote((await notifyView(HAND_OVER_MS)).entries, ids, q.total, q.name, network, Date.now(), q.last);
+  const entries = (await notifyView(HAND_OVER_MS)).entries;
+  const note = wholeNote(entries, ids, q.total, q.name, network, Date.now(), q.last);
+  // rule 259: its earlier alerts whose question no longer waits leave that device with this one
+  if (note) note.done = settledNotes(entries, await import("./push").then((m) => m.settledHere()).catch(() => []), network, Date.now()).filter((t) => t !== note.tag);
   if (!note) return { error: "Not here any more.", status: 404 };
   try {
     return { sealed: encryptPush(JSON.stringify(note), box.p256dh, box.auth).toString("base64url") };

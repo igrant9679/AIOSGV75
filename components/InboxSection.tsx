@@ -17,7 +17,7 @@ import { AskedCard, Waiting } from "./hub/WaitingCard";
 import { useMe } from "./hub/PeoplePanel";
 import { parseRef } from "@/lib/draftRules";
 import { deviceBypassed, deviceState, isPhoneLabel, type AlertsTo } from "@/lib/alertRouteRules";
-import { deviceLabel, deviceTouch } from "./deviceSelf";
+import { deviceLabel, deviceTouch, takeInboxAlertsAway } from "./deviceSelf";
 import { SetupLeftLine } from "./SetupLeft";
 import type { RetireStep } from "@/lib/hermesPushRules";
 
@@ -38,7 +38,7 @@ interface View {
   brief: Brief;
   push: { publicKey: string | null; devices: { id: string; label: string; person?: string; at: number; /** says it is a Mac, may be an iPad or iPhone (rule 223) */ unsure?: boolean }[] };
   /** rule 197, the owner's only */
-  alerts?: { to: AlertsTo; phones: number; hermes?: string | null; viaHome?: boolean; say: string; retire?: RetireStep[] };
+  alerts?: { to: AlertsTo; /** rule 259; an older machine doesn't say it */ wait?: number; waitSay?: string; phones: number; hermes?: string | null; viaHome?: boolean; say: string; retire?: RetireStep[] };
   notes: string[];
   error?: string;
 }
@@ -146,12 +146,50 @@ function AlertsToChoice({ alerts, reload }: { alerts: NonNullable<View["alerts"]
         </span>
       </div>
       <p className="mt-1 text-[12px] leading-relaxed text-ink-dim">{alerts.say}</p>
+      <AlertsWaitChoice alerts={alerts} reload={reload} />
       {(alerts.hermes || alerts.to === "hermes") && (
         <div className="mt-2">
           <Btn small disabled={busy} onClick={() => void testApp()}>Send a test to the Hermes app</Btn>
         </div>
       )}
       {said && <p className="mt-1 text-[12px] text-ink-dim">{said}</p>}
+      {err && <p className="mt-1 text-[12px]" style={{ color: ACCENTS.rose.base }}>{err}</p>}
+    </div>
+  );
+}
+
+/** Rule 259: does a question wait a little for whoever sits at its session, and what that kept quiet today. */
+const WAIT_CHOICES = [
+  { minutes: 0, label: "At once" },
+  { minutes: 5, label: "After 5 min" },
+  { minutes: 10, label: "After 10 min" },
+];
+function AlertsWaitChoice({ alerts, reload }: { alerts: NonNullable<View["alerts"]>; reload: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  if (alerts.wait === undefined) return null;
+  const pick = async (minutes: number) => {
+    if (minutes === alerts.wait || busy) return;
+    setBusy(true);
+    setErr(null);
+    const r = await post("/api/inbox", { action: "alerts-wait", minutes });
+    if (r.error) setErr(r.error);
+    setBusy(false);
+    reload();
+  };
+  return (
+    <div className="mt-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-[12px] font-medium text-ink">While you are at a session, its question rings</p>
+        <span className="studio-seg" role="group" aria-label="While you are at a session, its question rings">
+          {WAIT_CHOICES.map((c) => (
+            <button key={c.minutes} type="button" aria-pressed={alerts.wait === c.minutes} disabled={busy} onClick={() => void pick(c.minutes)}>
+              {c.label}
+            </button>
+          ))}
+        </span>
+      </div>
+      <p className="mt-1 text-[12px] leading-relaxed text-ink-dim">{alerts.waitSay}</p>
       {err && <p className="mt-1 text-[12px]" style={{ color: ACCENTS.rose.base }}>{err}</p>}
     </div>
   );
@@ -379,6 +417,7 @@ function Notifications({ view, reload }: { view: View; reload: () => void }) {
         </div>
       )}
       {owner && view.alerts && !viaHome && <AlertsToChoice alerts={view.alerts} reload={reload} />}
+      {viaHome && view.alerts && <AlertsWaitChoice alerts={view.alerts} reload={reload} />}
       {viaHome && view.alerts && (
         <details className="mt-3 border-t border-line pt-2">
           <summary className="cursor-pointer text-[12px] font-medium text-ink">Give this network notifications of its own instead</summary>
@@ -476,6 +515,12 @@ export default function InboxSection() {
     const t = setTimeout(() => void load(), 3_000);
     return () => clearTimeout(t);
   }, [view, load]);
+
+  // rule 259: what the notifications of this Inbox said is on the page now, so they leave this device
+  const listAt = view && !view.checking ? view.at : 0;
+  useEffect(() => {
+    if (listAt && document.visibilityState === "visible") void takeInboxAlertsAway();
+  }, [listAt]);
 
   /** drafts open here: they stay while they are read, though the list may move on (a newer draft takes one's place) */
   const [reading, setReading] = useState<BoardItem[]>([]);

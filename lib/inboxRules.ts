@@ -18,6 +18,10 @@ export interface InboxItem {
   /** a session's card: the session, and when the owner last wrote to it (rule 251) */
   sessionKey?: string;
   wroteAt?: number;
+  /** when the owner last wrote in the session's OWN window; unset when their last words went through Daedalus (rule 259) */
+  hereAt?: number;
+  /** it was told to keep going without the owner (rule 250) */
+  going?: unknown;
   /** what was asked, when it was asked in words */
   asked?: string;
   /** and the start of the answer */
@@ -195,6 +199,8 @@ export interface PushNote {
   front?: string;
   /** it is about another network than the browser's own (rule 257) */
   away?: boolean;
+  /** tags of earlier notifications that are settled: the device takes them away (rule 259) */
+  done?: string[];
 }
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 /** What it asks, cut to fit: the question it ends with stays whole and what stands before it gives way (rule 241). */
@@ -253,7 +259,7 @@ export function waitingNote(fresh: InboxItem[]): PushNote | null {
     const whole = short !== name ? clip(name, (asks ? 100 : 180) - where.length) + where : "";
     const body = [whole, asks ? clipAsk(asks, whole ? 170 : 280) : ""].filter(Boolean).join(" · ") || (lead !== i.kindLabel ? i.kindLabel : "Waiting on you");
     // rule 258: the Inbox with this one on top. A session's own page brought the whole list of sessions first (1.5 MB)
-    return { title: `${lead}: ${short}${where}`, body, tag: `wait-${i.id}`.slice(0, 60), url: askHref(i) };
+    return { title: `${lead}: ${short}${where}`, body, tag: waitTag(i.id), url: askHref(i) };
   }
   return { title: `${fresh.length} things are waiting on you`, body: fresh.slice(0, 3).map((i) => cutTo(i.title.replace(/\s+/g, " ").trim(), 60) + whereOf(i)).join(" · ") + (fresh.length > 3 ? ` · and ${fresh.length - 3} more` : ""), tag: "wait-many", url: "/inbox" };
 }
@@ -268,6 +274,42 @@ export function briefNote(b: Brief, points: string[] = []): PushNote {
 /** A session that says again what the owner was told, with nothing written to it since, rings again only after this long. */
 export const AGAIN_MS = 3600e3;
 
+/** A waiting item's notification: one per item, at most 60 characters. */
+export const waitTag = (id: string): string => `wait-${id}`.slice(0, 60);
+
+/**
+ * Rule 259: whoever wrote in a session's own window this recently is taken to be sitting there. Its question waits
+ * `alertsWait` minutes before the phone rings, and doesn't ring at all when it is answered by then. On 26-29 December
+ * 2026 23 of 83 session alerts (15 of 35 on the 29th) rang for a question answered there within five minutes.
+ */
+export const HERE_MS = 15 * 60e3;
+/** minutes a question waits for whoever sits at its session; 0 = ring at once */
+export const ALERT_WAITS = [0, 5, 10] as const;
+export const cleanAlertsWait = (v: unknown): number => (ALERT_WAITS.some((x) => x === v) ? (v as number) : 5);
+
+/**
+ * When the owner last wrote in the session's own window, or undefined: not known, or their last words were sent from
+ * Daedalus (a reply, or the request that started it). Whoever answers from a phone puts it away again, so the next question has
+ * to ring at once.
+ */
+export function wroteHere(n: { key: string; ts: number; turnMs?: number }, jobs: { mode: string; key?: string; resultKey?: string; liveKey?: string; createdAt?: number; startedAt?: number }[]): number | undefined {
+  if (typeof n.turnMs !== "number") return undefined;
+  const wrote = n.ts - n.turnMs;
+  const sent = jobs.some((j) => (j.mode === "reply" || j.mode === "new") && [j.key, j.resultKey, j.liveKey].includes(n.key) && typeof j.createdAt === "number" && j.createdAt <= n.ts && Math.max(j.createdAt, j.startedAt ?? 0) >= wrote - 2 * 60e3);
+  return sent ? undefined : wrote;
+}
+
+/** Is its question put to somebody sitting at it? Not a session told to keep going: its owner has left it to it. */
+export const atItsWindow = (i: Pick<InboxItem, "at" | "hereAt" | "going">): boolean => i.at !== undefined && i.hereAt !== undefined && !i.going && i.at - i.hereAt <= HERE_MS;
+
+/** Questions waiting out their minutes, by session, and how many were settled before they rang. */
+export interface Hold {
+  ms: number;
+  /** `since`: when its question was first seen here; `here`: when the owner had last written in it, by that machine's clock */
+  held: Record<string, { id: string; since: number; here: number }>;
+  spared: number;
+}
+
 /**
  * Which waiting items are new since the ids already told about. `seen` gains them. Items that left are forgotten after two weeks.
  *
@@ -276,22 +318,82 @@ export const AGAIN_MS = 3600e3;
  * session nobody had written to (2026-12-28). So the same KIND of ask from the same session, with no word from the
  * owner since the last alert, updates its card in silence; if it still stands an hour after that alert, it is told. Another
  * kind (a sign-in after a question) always rings, and so does a card that doesn't know when the owner last wrote.
+ *
+ * Rule 259: with `hold`, a question put to somebody sitting at its session isn't new until its minutes are over. The
+ * minutes are counted from the first card since the owner wrote, so a session that asks again by itself can't push them on.
  */
-export function freshWaiting(items: InboxItem[], seen: Record<string, number>, now: number): InboxItem[] {
+export function freshWaiting(items: InboxItem[], seen: Record<string, number>, now: number, hold?: Hold): InboxItem[] {
   const out: InboxItem[] = [];
+  const still = new Set<string>();
   for (const i of items) {
     if (i.state !== "waiting") continue;
     const session = i.sessionKey ? `told:${i.sessionKey}|${i.kindLabel}` : "";
     if (!seen[i.id] && !i.told) {
       const last = session ? seen[session] : undefined;
       if (last && i.wroteAt !== undefined && i.wroteAt < last && now - last < AGAIN_MS) continue; // not marked as told: it is still due
+      if (hold && hold.ms > 0 && i.sessionKey && atItsWindow(i)) {
+        const was = hold.held[i.sessionKey];
+        const same = was && i.hereAt! <= was.here + 1000; // nothing written since: the same wait, whatever its card's id
+        if (was && !same) hold.spared++; // answered, and it asks the next thing already
+        // a clock that runs ahead must not make it wait longer
+        const since = same ? was.since : Math.min(i.at!, now);
+        if (now < since + hold.ms) {
+          hold.held[i.sessionKey] = { id: i.id, since, here: i.hereAt! };
+          still.add(i.sessionKey);
+          continue;
+        }
+        delete hold.held[i.sessionKey];
+      }
       out.push(i);
       if (session) seen[session] = now;
     }
     seen[i.id] = now;
   }
   for (const [id, t] of Object.entries(seen)) if (now - t > 14 * 24 * 3600e3) delete seen[id];
+  if (hold)
+    for (const [key, h] of Object.entries(hold.held)) {
+      if (still.has(key)) continue;
+      delete hold.held[key];
+      if (!out.some((i) => i.sessionKey === key || i.id === h.id)) hold.spared++;
+    }
   return out;
+}
+
+/** Gone from the list this long is settled: a machine that misses one look comes back with its question. */
+const GONE_MS = 90e3;
+/**
+ * Rule 259: the notifications of things that no longer wait, newest first, for the device to take away with the next
+ * alert. `seen` holds when each was last seen waiting (freshWaiting).
+ */
+export function settledTags(items: InboxItem[], seen: Record<string, number>, now: number, max = 20): string[] {
+  const waits = new Set(items.filter((i) => i.state === "waiting").map((i) => waitTag(i.id)));
+  const gone = Object.entries(seen).filter(([id, t]) => !id.startsWith("told:") && now - t >= GONE_MS && now - t < 48 * 3600e3 && !waits.has(waitTag(id)));
+  return [...new Set(gone.sort((a, b) => b[1] - a[1]).map(([id]) => waitTag(id)))].slice(0, max);
+}
+
+/**
+ * Does this notification lead to the Inbox of the network that is on screen? Then opening that Inbox takes it away: what
+ * it said stands there. `url` is what a tap would open (public/inbox-sw.js); `network` the web front's id of it, "home"
+ * for the owner's own and on a machine.
+ */
+export function leadsToInbox(url: unknown, network: string): boolean {
+  if (typeof url !== "string") return false;
+  const inbox = (p: string) => /^\/inbox(?:[?#]|$)/.test(p);
+  if (inbox(url)) return network === "home";
+  const m = /^\/_front\/env\/([a-z0-9-]{2,30})\?to=(%2F[\w.~!*'()%-]*)$/i.exec(url);
+  if (!m || m[1] !== network) return false;
+  try {
+    return inbox(decodeURIComponent(m[2]));
+  } catch {
+    return false;
+  }
+}
+
+/** What the choice says under it, and what it did today. */
+export function alertsWaitSay(min: number, spared?: number): string {
+  if (!min) return "Your phone rings for every question at once, also while you are writing in that session.";
+  const did = spared ? ` Today ${spared === 1 ? "1 question was" : `${spared} questions were`} settled before your phone had to ring.` : "";
+  return `When you wrote in a session's own window in the last 15 minutes, its next question waits ${min} minutes. Settle it there and your phone stays quiet.${did}`;
 }
 
 /** "HH:MM" inside a from–to window that may cross midnight. */

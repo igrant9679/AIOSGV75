@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import fsp from "fs/promises";
 import path from "path";
-import { audienceOf, briefFrom, briefNote, freshWaiting, inWindow, mayTell, waitingNote, type Audience, type PushNote } from "./inboxRules";
+import { audienceOf, briefFrom, briefNote, freshWaiting, inWindow, mayTell, settledTags, waitingNote, type Audience, type Hold, type PushNote } from "./inboxRules";
 import { firstPoints } from "./morningRules";
 import { readPeople } from "./people";
 import { encryptPush, newVapidKeys, pushEndpointOk, vapidHeader, type VapidKeys } from "./pushCrypto";
@@ -228,11 +228,13 @@ async function sendOne(sub: Sub, keys: VapidKeys, sub2: string, note: PushNote, 
  * to the one device `only` names (its own test). Browsers that went away are dropped. `sealed`: by device, a message
  * another network wrote and sealed for it, sent instead of `note` (rule 257); the rest of this function sees `note`.
  */
-export async function sendPush(plain: PushNote, only?: string, opts: { to?: Audience[]; sealed?: Record<string, string> } = {}): Promise<{ sent: number; failed: number; gone: number }> {
+export async function sendPush(plain: PushNote, only?: string, opts: { to?: Audience[]; sealed?: Record<string, string>; /** rule 259: what is settled, when the caller has just looked */ done?: string[] } = {}): Promise<{ sent: number; failed: number; gone: number }> {
   const s = await readStore();
-  const note = await inItsNetwork(plain).catch(() => plain);
+  const note: PushNote = { ...(await inItsNetwork(plain).catch(() => plain)) };
   // kept whole only when it reached nobody: the owner's own network may ask for it (rule 257)
   const kept = { title: note.title, body: note.body, url: note.url };
+  const done = (opts.done ?? (await readState()).settled ?? []).filter((t) => t !== note.tag);
+  if (done.length) note.done = done;
   let to: Sub[];
   // rule 206: the owner's phone reached through the Hermes app instead of the browser
   let hermes: { ok: boolean; tried: boolean; detail: string } | null = null;
@@ -301,16 +303,42 @@ interface TickState {
   /** what members were told about (their Inbox shows less); missing until the first tick that keeps it */
   seenMember?: Record<string, number>;
   lastBrief?: string;
+  /** rule 259: questions waiting out their minutes because the owner sits at the session, by session */
+  held?: Hold["held"];
+  heldMember?: Hold["held"];
+  /** notifications of things that no longer wait: a device takes them away with its next alert */
+  settled?: string[];
+  /** how many questions were settled before the phone had to ring, that day */
+  spared?: { day: string; n: number };
 }
+const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 async function readState(): Promise<TickState> {
   try {
     const j = JSON.parse(await fsp.readFile(STATE, "utf8"));
     const map = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, number>) : undefined);
-    return { seeded: Boolean(j.seeded), seen: map(j.seen) ?? {}, seenMember: map(j.seenMember), lastBrief: typeof j.lastBrief === "string" ? j.lastBrief : undefined };
+    const held = (v: unknown) => Object.fromEntries(Object.entries(map(v) ?? {}).filter(([, h]) => ["since", "here"].every((k) => typeof (h as unknown as Record<string, unknown>)?.[k] === "number"))) as unknown as Hold["held"];
+    return {
+      seeded: Boolean(j.seeded),
+      seen: map(j.seen) ?? {},
+      seenMember: map(j.seenMember),
+      lastBrief: typeof j.lastBrief === "string" ? j.lastBrief : undefined,
+      held: held(j.held),
+      heldMember: held(j.heldMember),
+      settled: Array.isArray(j.settled) ? j.settled.filter((t: unknown) => typeof t === "string" && t.length <= 60).slice(0, 40) : undefined,
+      spared: typeof j.spared?.day === "string" && typeof j.spared?.n === "number" ? j.spared : undefined,
+    };
   } catch {
     return { seeded: false, seen: {} };
   }
 }
+
+/** For the Inbox: how many questions were settled today before the phone had to ring (rule 259). Known on the master only. */
+export async function sparedToday(): Promise<number> {
+  const s = (await readState()).spared;
+  return s && s.day === dayKey(new Date()) ? s.n : 0;
+}
+/** …and the notifications whose thing no longer waits, for a network that passes this one's alerts on (lib/netAlerts.ts). */
+export const settledHere = async (): Promise<string[]> => (await readState()).settled ?? [];
 
 let busy = false;
 /** Scheduler instance, the master only, every minute. Costs nothing while no browser has asked for notifications. */
@@ -341,6 +369,7 @@ export async function inboxPushTick(): Promise<void> {
     const st = await readState();
     const before = JSON.stringify(st);
     const t = now.getTime();
+    const today = dayKey(now);
     if (!st.seeded) {
       freshWaiting(board.items, st.seen, t); // what already waits isn't news
       st.seenMember = {};
@@ -355,13 +384,19 @@ export async function inboxPushTick(): Promise<void> {
       if (!quiet) {
         // held through quiet hours: whatever still waits when they end is told then, as one notification.
         // Both lists move on whether or not such a device is signed up, so signing one up later tells nothing old.
-        const note = waitingNote(freshWaiting(board.items, st.seen, t));
-        if (note && present.has("owner")) await sendPush(note);
-        const forMembers = waitingNote(freshWaiting(memberView.items, st.seenMember, t));
-        if (forMembers && present.has("member")) await sendPush(forMembers, undefined, { to: ["member"] });
+        const ms = effectiveNetSettings().alertsWait * 60_000;
+        const hold: Hold = { ms, held: st.held ?? {}, spared: 0 };
+        const holdMember: Hold = { ms, held: st.heldMember ?? {}, spared: 0 };
+        const note = waitingNote(freshWaiting(board.items, st.seen, t, hold));
+        st.settled = settledTags(board.items, st.seen, t);
+        st.held = hold.held;
+        if (hold.spared) st.spared = { day: today, n: (st.spared?.day === today ? st.spared.n : 0) + hold.spared };
+        if (note && present.has("owner")) await sendPush(note, undefined, { done: st.settled });
+        const forMembers = waitingNote(freshWaiting(memberView.items, st.seenMember, t, holdMember));
+        st.heldMember = holdMember.held;
+        if (forMembers && present.has("member")) await sendPush(forMembers, undefined, { to: ["member"], done: st.settled });
       }
     }
-    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     const [h, m] = settings.digestAt.split(":").map(Number);
     const sinceBrief = now.getHours() * 60 + now.getMinutes() - (h * 60 + m);
     // the morning brief, once a day, within three hours of its time (a machine switched on at five isn't "this morning")

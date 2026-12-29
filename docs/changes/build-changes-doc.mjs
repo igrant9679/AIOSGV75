@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 29 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "29 December 2026",
-  version: "5.70",
+  version: "5.71",
 };
 
 const SUMMARY = [
@@ -47,6 +47,18 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Your phone rings when you aren't already there (29 Dec)",
+    intro: "Your phone rang about 60 times on 29 December before 3:11 PM. 35 of those were a session's question, and 15 of the 35 you answered within five minutes in that session's own window: you were sitting there (rule 259). Built on 29 December; not released yet.",
+    items: [
+      { name: "It waits while you are there", date: "29 Dec", what: "When you wrote in a session's own window in the last 15 minutes, its next question waits five minutes. If you answer it there, your phone stays quiet. Counted over your real alerts, 19 of that day's 35 would have rung instead of 33, and none would have waited more than six minutes." },
+      { name: "It rings at once when you aren't", date: "29 Dec", what: "A session you haven't written in for a while, one you answered from your phone, and one you told to keep going all ring at once, as before." },
+      { name: "Your choice", date: "29 Dec", what: "**Inbox → Notifications on this device → While you are at a session, its question rings**: At once, After 5 min or After 10 min. The line under it says how many questions were settled that way today. Each network has its own setting." },
+      { name: "Settled notifications leave", date: "29 Dec", what: "Nothing ever took a notification away, so your phone kept showing questions you had answered hours before. Now they go with the next alert, on every device, and opening the Inbox clears the ones that lead to it. Health and Fleet notifications stay until you open them." },
+      { name: "A newer question about the same thing rings", date: "29 Dec", what: "When a notification was replaced by a newer one about the same thing, the words changed without a sound. It rings now." },
+      { name: "What I tried it with", date: "29 Dec", what: "Your real alerts of 26 to 29 December played through the new rules, a made-up phone and clock, and a real browser: a settled question left with the next alert, and opening the Inbox cleared its own and left the others. Not tried: your iPhone. If Safari doesn't let the page remove a notification, it stays until you swipe it away, as today." },
+    ],
+  },
   {
     title: "An alert opens the question itself (29 Dec)",
     intro: "Rule 257 made alerts say what is asked. I then measured what happens after you tap one, on your live networks. The question was slow to appear, a sign-in lost it, and a question asked late at night could disappear before you ever heard of it (rule 258). Built and released on 29 December at your word (82b3b7f).",
@@ -1271,6 +1283,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Release: your phone rings when you aren't already there", status: "to do", why: "Built and tested on 29 Dec (rule 259), not released yet.", how: "Say \"push the release now\". Both networks install it by themselves; then open Daedalus once on your phone so it gets the part that clears notifications." },
   { item: "Release: an alert opens the question itself", status: "done", why: "Released on 29 Dec (rule 258, 82b3b7f).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Open Daedalus once on each phone, tablet and browser that gets alerts", status: "to do", why: "Rules 257 and 258 are released (82b3b7f, 29 Dec). A device learns where a tap should go the next time Daedalus is opened on it.", how: "Open it from the home screen once, with LSI Media selected. The next CommunityForce alert then says the whole question; tap it and see whether that session opens." },
   { item: "Sign Claude in again from your phone: release it", status: "done", why: "Built on 29 Dec (rule 256) and released the same day at your word (edc108d).", how: "Nothing more for the release." },
@@ -1382,6 +1395,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "29 Dec 2026", change: "5.71: a question waits five minutes while you are writing in its session, and doesn't ring when you answer it there; notifications about settled things clear themselves (rule 259). Not released yet." },
   { date: "29 Dec 2026", change: "5.70: an alert opens the Inbox with that one question on top, with the session's whole message; a question stays three days instead of six hours; a sign-in or a restart no longer loses it (rule 258). Released 82b3b7f." },
   { date: "29 Dec 2026", change: "5.69: an alert from another network says the whole question on your own devices, and a tap opens it in the right network; 40 alerts a day instead of 20 (rule 257). Released 3462698." },
   { date: "29 Dec 2026", change: "5.68: after a new Claude sign-in, Health tries a small task again instead of showing the proof from the sign-in before (rules 78, 256). Released 3462698." },

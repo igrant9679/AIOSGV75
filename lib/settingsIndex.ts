@@ -28,6 +28,7 @@ export const SETTING_PLACES: SettingPlace[] = [
   p("Which login Work uses", "Keep Work's jobs on one Claude or ChatGPT account.", "Work", "/work", "account subscription"),
   p("Where Work lives", "The one machine that keeps the task list and hands out shared keys.", "Work → move Work to…", "/work", "primary home legion7", true),
   p("Alerts go to", "Important alerts on your phone, Telegram, the Hermes app or email, and quiet hours.", "Inbox → Notifications", "/inbox", "notification push telegram phone hermes email quiet"),
+  p("While you are at a session, its question rings", "At once, or after 5 or 10 minutes, so your phone stays quiet when you answer at the PC.", "Inbox → Notifications", "/inbox", "alert notification wait minutes ring phone question session quiet"),
   p("Add your phone", "Scan a code to get notifications on a phone.", "Inbox", "/inbox", "qr push iphone android"),
   p("Email agent", "Mailboxes, your rules by sender, recipient, subject or word, rules it suggests, what counts as important, folders.", "Agents → Email", "/mail", "gmail outlook mailbox sort rules filter keyword recipient alias inbox suggest"),
   p("Teams and site updates", "Which chat or forum gets which app's updates, when they are drafted.", "Agents → Teams & site updates", "/teams-updates", "microsoft teams chat stream schedule post"),

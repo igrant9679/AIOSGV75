@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 259, day: "2026-12-29", title: "Your phone rings when you aren't there", say: "While you are writing in a session, its next question gives you five minutes before your phone rings, and stays quiet if you answer it there. Ten minutes or at once is your choice in the Inbox. Notifications about settled things clear themselves.", href: "/inbox" },
   { rule: 258, day: "2026-12-29", title: "An alert opens the question itself", say: "A tap shows the session's whole last message with the buttons under it, without loading everything else first, also when you have to sign in on the way. A question asked at night now stays for three days; it used to be gone after six hours.", href: "/inbox" },
   { rule: 257, day: "2026-12-29", title: "Alerts that say what is asked", say: "An alert from a network you manage now has the whole question and which session asks it, on your own devices only. A tap opens that session, in the right network. Nothing is left out any more after the twentieth alert of a day.", href: "/inbox" },
   { rule: 256, day: "2026-12-29", title: "Sign Claude in again from your phone", say: "Claude's sign-in on a machine lasts 30 days at most. You get a card days before it ends, and Sign in again works from any browser. While a machine is signed out, its Claude work goes to the others.", href: "/settings#models-settings" },

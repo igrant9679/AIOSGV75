@@ -144,7 +144,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `toolsLibrary.ts` + `toolRules.ts` (/tools), `modules.ts` + `moduleList.ts` (/modules, /levelup); rules 49–53,
   `codeOps.ts` + `codeApi.ts` + `codeChecks.ts` + `sessionLimits.ts` (the Workbench: diff, files, git, undo points, checks,
   limits; rules 80-83), `people.ts` (assistants: names and roles; rule 84), `terminal.ts` (rule 85),
-  `inboxRules.ts` + `push.ts` + `pushCrypto.ts` (the Inbox, brief and phone notifications; rule 86),
+  `inboxRules.ts` + `push.ts` + `pushCrypto.ts` (the Inbox, brief and phone notifications; rule 86; when a question waits for
+  whoever sits at its session, and which notifications are taken away: rule 259),
   `incidents.ts` + `incidentRules.ts` (/incidents: an app's failure alert → Autopilot fix → pull request → note to the people it hit; rule 191), `qr.ts` (the Inbox's Add your phone code; rule 119),
   `talos.ts` + `fleetSnapshot.ts` + `talosNotify.ts` + `telegramFailover.ts` (Talos on Telegram controls
   the whole fleet: snapshot, ask, get, confirm cards for any change, notifications, digest, failover; rule 47),
@@ -4508,6 +4509,32 @@ pm: it works in Claude Code's
     - The welcome box stays away on a page an alert opened: it covered the answer buttons on a phone.
     Tests: scripts/test-asked.mjs, test-front-envs (the sign-in's way back, gzip), test-front-link (the worker at a 502),
     test-inbox. Tried for real in Edge through a local front: restart during a tap, signed out, answered, tapped again.
+259. **The phone rings when the owner isn't already there, and what is settled leaves it.** (2026-12-29, from the notification log
+    of 26-29 December: about 60 notifications on the 29th by 15:11, 35 of them for a session's question, and 15 of those 35 were
+    answered in the session's own window within five minutes. One session rang 8 times in 55 minutes. Nothing ever took a notification away.)
+    - WHO IS THERE: `wroteHere` (lib/inboxRules.ts) = when the owner last wrote in the session's OWN window: the end of the turn
+      minus its length (`turnMs`; since this rule also for a card from the middle of a turn), and undefined when their last words
+      went through Daedalus (a reply or a new session job, two minutes of slack): whoever answers from a phone puts it away, so
+      the next question rings at once. `atItsWindow`: written within `HERE_MS` (15 min) before the question. Never a session told
+      to keep going (rule 250): its owner has left it to it. The Board item carries it as `hereAt`.
+    - THE WAIT: `alertsWait` 0 / 5 / 10 minutes (vault Cluster/settings.json, 5 unless chosen: Inbox → While you are at a session,
+      its question rings). `freshWaiting(…, hold)` keeps such a question by SESSION until its minutes are over, counted from the
+      first card since the owner wrote, so a session that asks again by itself can't push them on; answered by then = `spared`,
+      never rung. Replayed over 83 real alerts: 57 ring instead of 78 (on the 29th 19 instead of 33), none waits longer than
+      6 min. The Telegram side (`alertsTick`, lib/sessionEvents.ts) waits by the same two functions. Compare clocks with care:
+      `hereAt` is the session machine's clock; it is compared with the last `hereAt` (`here`), never with this machine's own,
+      or a machine whose clock runs ahead is held for ever (the new test found it).
+    - TAKEN AWAY: `settledTags` (gone from the list for 90 s, under 48 h) travel as `done` with the NEXT notification and
+      public/inbox-sw.js closes those tags after showing it. Never as a push of its own: a browser must show something for every
+      message, and Safari ends the subscription of a site that doesn't. A managed network's are translated to their own tags
+      (`settledNotes`, lib/netAlertRules.ts) and travel sealed. Several in one notification have a tag of their own (`+n`), so
+      settling the first doesn't take the rest. The Inbox on screen closes this device's notifications that lead to it
+      (`takeInboxAlertsAway`, components/deviceSelf.ts; `leadsToInbox`): only for the network on screen, never Health's or Fleet's.
+    - A newer notification with the same tag replaces the older one and rings (`renotify`); it used to change without a sound.
+    - `wroteAt` (rule 251) is no longer given for a card from the middle of a turn: the next one is another step, not a repeat.
+    Tests: scripts/test-alert-hold.mjs (the rules, and the real tick with a made-up clock, Board and phone), test-net-alerts,
+    test-front-link. Tried in Edge through a local front. Not tried: a real iPhone, where Safari may not list notifications for a
+    page to close (then they stay, as before).
 
 ## Dev cycle (production server auto-starts at login)
 

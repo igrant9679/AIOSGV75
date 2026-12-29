@@ -22,17 +22,21 @@ assert.ok(server.includes(PAGE_RE.source), "front/server.mjs checks a page by th
 console.log("ok - a link names one page of one network, never another site");
 
 /** the worker, as one browser runs it */
-function worker(hostname) {
+function worker(hostname, lists = true) {
   const on = {};
   const shown = [];
   const opened = [];
+  const closed = [];
   let windows = [];
   let net = async () => new Response("ok");
   const self = {
     addEventListener: (k, f) => (on[k] = f),
     location: { hostname },
     skipWaiting: () => {},
-    registration: { showNotification: async (title, o) => void shown.push({ title, ...o }) },
+    registration: {
+      showNotification: async (title, o) => void shown.push({ title, ...o }),
+      ...(lists ? { getNotifications: async () => shown.map((n) => ({ tag: n.tag ?? "", close: () => void closed.push(n.tag) })) } : {}),
+    },
     clients: { claim: async () => {}, matchAll: async () => windows, openWindow: async (u) => void opened.push(u) },
   };
   vm.runInNewContext(fs.readFileSync(new URL("../public/inbox-sw.js", import.meta.url), "utf8"), { self, caches: { match: async (u) => new Response(`kept ${typeof u === "string" ? u : new URL(u.url).pathname}`) }, fetch: (r) => net(r), URL, Response, encodeURIComponent, Promise });
@@ -42,6 +46,7 @@ function worker(hostname) {
     await Promise.all(waits);
   };
   return {
+    closed,
     push: async (n) => (await run("push", { data: { json: () => n, text: () => JSON.stringify(n) } }), shown.at(-1)),
     tap: async (open = null) => {
       const went = [];
@@ -103,3 +108,19 @@ console.log("ok - a tap opens it, on a phone and on a machine");
   assert.ok(/fetch\(location\.href/.test(waits) && /location\.reload\(\)/.test(waits), "it opens the page it stands for");
 }
 console.log("ok - a page that can't load yet waits at its own address");
+{
+  // rule 259: what is settled leaves with the next alert, which is shown whatever happens to the others
+  const phone = worker("front.example");
+  await phone.push({ title: "Answer needed", tag: "wait-1", url: "/inbox" });
+  await phone.push({ title: "3 emails", tag: "wait-2", url: "/inbox" });
+  assert.deepEqual(phone.closed, []);
+  const n = await phone.push({ title: "Answer needed", tag: "wait-3", url: "/inbox", done: ["wait-1", "wait-3", "gone-long-ago", 7, ""] });
+  assert.deepEqual(phone.closed, ["wait-1"], "that one, never the new one itself");
+  assert.equal(n.renotify, true, "one that takes another's place rings too");
+  const plain = await phone.push({ title: "t", url: "/inbox", done: "wait-2" });
+  assert.deepEqual([plain.tag, plain.renotify, phone.closed.length], [undefined, false, 1], "a browser refuses renotify without a tag");
+  const old = worker("front.example", false);
+  await old.push({ title: "a", tag: "a", url: "/inbox" });
+  assert.equal((await old.push({ title: "b", tag: "b", url: "/inbox", done: ["a"] })).title, "b", "a browser that can't list them shows the new one all the same");
+}
+console.log("ok - settled notifications leave with the next one");

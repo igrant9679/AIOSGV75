@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "fs";
 import fs from "fs/promises";
 import path from "path";
 import { cleanAlertsTo, type AlertsTo } from "./alertRouteRules";
+import { cleanAlertsWait } from "./inboxRules";
 import { vaultInfo } from "./vault";
 
 /**
@@ -30,6 +31,8 @@ export interface NetSettings {
   telegram: { botToken: string; chatId: string };
   /** rule 197: where alerts go (phone, Telegram or both; both when unset) */
   alertsTo?: AlertsTo;
+  /** rule 259: minutes a question waits before it rings, for whoever sits at its session (0, 5 or 10) */
+  alertsWait?: number;
   updatedAt?: number;
   updatedBy?: string;
 }
@@ -105,6 +108,7 @@ export function effectiveNetSettings() {
     chatId: envChat || str(f?.telegram.chatId) || (hasFile ? "" : LEGACY_CHAT_ID),
     chatIdFrom: envChat ? ("this machine (.env.local)" as const) : str(f?.telegram.chatId) ? ("network settings" as const) : hasFile ? null : ("built-in default" as const),
     alertsTo: cleanAlertsTo(f?.alertsTo),
+    alertsWait: cleanAlertsWait(f?.alertsWait),
   };
 }
 
@@ -147,6 +151,7 @@ export function publicNetSettings() {
       chatIdFrom: e.chatIdFrom,
     },
     alertsTo: e.alertsTo,
+    alertsWait: e.alertsWait,
   };
 }
 
@@ -172,6 +177,7 @@ export async function writeNetSettings(patch: NetSettingsPatch, by: string): Pro
     ...(patch.networkName !== undefined ? { networkName: clip(patch.networkName, 80) ?? "" } : {}),
     ...(patch.ownerName !== undefined ? { ownerName: clip(patch.ownerName, 80) ?? "" } : {}),
     ...(patch.alertsTo !== undefined ? { alertsTo: cleanAlertsTo(patch.alertsTo) } : {}),
+    ...(patch.alertsWait !== undefined ? { alertsWait: cleanAlertsWait(patch.alertsWait) } : {}),
     // the app's name is fixed (rule 71): any old custom name is cleared, and a new one is never stored
     appName: "",
     appTagline: "",

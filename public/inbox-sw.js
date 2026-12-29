@@ -41,8 +41,19 @@ self.addEventListener("push", (e) => {
   }
   const title = typeof n.title === "string" && n.title ? n.title.slice(0, 80) : "Daedalus";
   const url = target(n);
-  e.waitUntil(self.registration.showNotification(title, { body: typeof n.body === "string" ? n.body.slice(0, 400) : "", tag: typeof n.tag === "string" ? n.tag : undefined, icon: "/apple-icon.png", badge: "/apple-icon.png", data: { url: url } }));
+  const tag = typeof n.tag === "string" && n.tag ? n.tag : undefined;
+  // one tag, one notification: the newer one takes the older one's place, and has to ring like any other (renotify)
+  const shown = self.registration.showNotification(title, { body: typeof n.body === "string" ? n.body.slice(0, 400) : "", tag: tag, renotify: Boolean(tag), icon: "/apple-icon.png", badge: "/apple-icon.png", data: { url: url } });
+  // rule 259: what is settled leaves with the next alert. Never by a message of its own: a browser shows something for
+  // every message it gets, and Safari ends the subscription of a site that doesn't
+  const done = (Array.isArray(n.done) ? n.done : []).filter((t) => typeof t === "string" && t && t !== tag);
+  e.waitUntil(shown.then(() => (done.length ? takeAway((x) => done.indexOf(x.tag) >= 0) : undefined)));
 });
+/** Close the shown notifications `which` picks. A browser that can't list them keeps them. */
+function takeAway(which) {
+  if (!self.registration.getNotifications) return Promise.resolve();
+  return self.registration.getNotifications().then((l) => l.filter(which).forEach((x) => x.close())).catch(() => {});
+}
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   const url = (e.notification.data && e.notification.data.url) || "/inbox";

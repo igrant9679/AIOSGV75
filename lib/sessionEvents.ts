@@ -275,6 +275,7 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
   let options: string[] = [];
   let windowOnly = false;
   let going: GoingTold | undefined; // rule 250
+  let askedAfter: number | undefined; // rule 259: a card from the middle of a turn, that long after the owner wrote
   const cwd = String(p.cwd ?? "");
 
   if (tool === "claude") {
@@ -289,10 +290,11 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
       // "Claude needs your permission to use Propose Branch": the Claude app's own question cards arrive worded as a
       // permission request. Read the pending call, so it says what is asked (and isn't taken for an Allow/Deny prompt).
       const perm = /permission to use (.+?)\.?$/i.exec(message);
-      if (perm && typeof p.transcript_path === "string") {
+      if (typeof p.transcript_path === "string") {
         const st = await claudeTurnStats(p.transcript_path, at).catch(() => undefined);
+        askedAfter = st?.turnMs;
         const norm = (x: string) => x.toLowerCase().replace(/[^a-z]/g, "");
-        if (st?.toolAsk?.tool && norm(st.toolAsk.tool.split("__").pop() ?? "") === norm(perm[1])) {
+        if (perm && st?.toolAsk?.tool && norm(st.toolAsk.tool.split("__").pop() ?? "") === norm(perm[1])) {
           ask = st.toolAsk.reason;
           message = st.toolAsk.text + (st.toolAsk.options.length ? ` (${st.toolAsk.options.join(" / ")})` : "");
         }
@@ -348,7 +350,7 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
     cwd: cwd || s?.cwd || "",
     message: redactSecrets(opening(message, 400)),
     ts: at,
-    turnMs: stats?.turnMs,
+    turnMs: stats?.turnMs ?? askedAfter,
     filesChanged: stats?.filesChanged,
     toolCalls: stats?.toolCalls,
     ...(ask ? { ask } : {}),
@@ -614,7 +616,14 @@ export async function alertsTick(sessions: SessionSummary[]): Promise<void> {
     await fsp.writeFile(SENT, JSON.stringify(view.needs.map((n) => n.id)), "utf8");
     return;
   }
-  const fresh = view.needs.filter((n) => !sent!.includes(n.id) && ((n.reason === "waiting" && t.waiting) || (n.reason === "long" && t.longFinished)));
+  let fresh = view.needs.filter((n) => !sent!.includes(n.id) && ((n.reason === "waiting" && t.waiting) || (n.reason === "long" && t.longFinished)));
+  if (fresh.some((n) => n.reason === "waiting")) {
+    // rule 259: Telegram waits for whoever sits at the session exactly as the phone does
+    const [{ atItsWindow, wroteHere }, { effectiveNetSettings }, { listJobs }] = await Promise.all([import("./inboxRules"), import("./netSettings"), import("./sessionActions")]);
+    const ms = effectiveNetSettings().alertsWait * 60_000;
+    const jobs = ms ? await listJobs().catch(() => []) : [];
+    fresh = fresh.filter((n) => n.reason !== "waiting" || !atItsWindow({ at: n.ts, hereAt: wroteHere(n, jobs), going: n.going }) || Date.now() >= n.ts + ms);
+  }
   for (const n of fresh) {
     const mins = n.turnMs ? Math.round(n.turnMs / 60_000) : 0;
     const text =

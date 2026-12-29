@@ -1,9 +1,9 @@
 import { boardFor } from "@/lib/board";
 import { currentBoard, freshBoard } from "@/lib/boardCache";
 import { INBOX_SHOW_MS } from "@/lib/boardCacheRules";
-import { briefFrom, foldFinished } from "@/lib/inboxRules";
+import { ALERT_WAITS, alertsWaitSay, briefFrom, cleanAlertsWait, foldFinished } from "@/lib/inboxRules";
 import { actorOf } from "@/lib/people";
-import { knownPush, ownerDevices, ownerPhones, pushPublicKey, pushView, sayDevice, sendPush, subscribePush, testDevice, unsubscribePush } from "@/lib/push";
+import { knownPush, ownerDevices, ownerPhones, pushPublicKey, pushView, sayDevice, sendPush, sparedToday, subscribePush, testDevice, unsubscribePush } from "@/lib/push";
 import { ALERTS_TO, alertsToSay, cleanAlertsTo, maybePhone } from "@/lib/alertRouteRules";
 import { telegramRetire } from "@/lib/hermesPushRules";
 import { effectiveNetSettings, writeNetSettings } from "@/lib/netSettings";
@@ -23,6 +23,7 @@ export const dynamic = "force-dynamic";
  * POST { action: "test-device", id }                ring one device from the list, saying which entry it is (the owner's; rule 223)
  * POST { action: "device-kind", id, kind: "phone"|"computer" }   what a device on the list is, for one that says it is a Mac (the owner's; rule 223)
  * POST { action: "alerts-to", to: "both"|"phone"|"telegram"|"hermes" }   where the network's alerts go (the owner's; rule 197)
+ * POST { action: "alerts-wait", minutes: 0|5|10 }    how long a question waits before it rings, for whoever sits at its session (the owner's; rule 259)
  * POST { action: "test-hermes" }                     send one test alert to the Hermes phone app (the owner's; rule 206)
  */
 const DAY = 24 * 3600e3;
@@ -71,8 +72,9 @@ async function alertsView(fresh = false) {
   return alertsCache.view;
 }
 async function readAlerts() {
-  const { alertsTo: to, chatId, botToken } = effectiveNetSettings();
-  const [viaHome, phones, app, machines, devices] = await Promise.all([
+  const { alertsTo: to, alertsWait: wait, chatId, botToken } = effectiveNetSettings();
+  const [spared, viaHome, phones, app, machines, devices] = await Promise.all([
+    sparedToday().catch(() => 0),
     import("@/lib/netAlerts").then((m) => m.onlyHomeTells()).catch(() => false),
     ownerPhones().catch(() => 0),
     import("@/lib/hermesPush").then((m) => m.hermesPushMachines()).catch(() => []),
@@ -82,11 +84,11 @@ async function readAlerts() {
   const unsure = devices.find(maybePhone)?.label ?? null;
   const hermes = app[0]?.label ?? null;
   const bots = machines.filter((m) => m.online).flatMap((m) => m.bots.filter((b) => b.name === "default").map((b) => ({ label: m.label, telegram: b.set?.telegram })));
-  return { to, phones, hermes, viaHome, say: alertsToSay(to, phones, hermes, viaHome, unsure), retire: telegramRetire({ telegramSet: Boolean(chatId || botToken), to, phones, hermes, bots }) };
+  return { to, wait, waitSay: alertsWaitSay(wait, spared), phones, hermes, viaHome, say: alertsToSay(to, phones, hermes, viaHome, unsure), retire: telegramRetire({ telegramSet: Boolean(chatId || botToken), to, phones, hermes, bots }) };
 }
 
 export async function POST(req: Request) {
-  let b: { action?: string; subscription?: unknown; label?: string; endpoint?: string; id?: string; to?: string; touch?: unknown; kind?: string };
+  let b: { action?: string; subscription?: unknown; label?: string; endpoint?: string; id?: string; to?: string; touch?: unknown; kind?: string; minutes?: unknown };
   try {
     b = await req.json();
   } catch {
@@ -132,6 +134,12 @@ export async function POST(req: Request) {
       if (me.role !== "owner") return Response.json({ error: "Where alerts go is the owner's setting." }, { status: 403 });
       if (!ALERTS_TO.some((x) => x === b.to)) return Response.json({ error: "to must be both, phone, telegram or hermes" }, { status: 400 });
       await writeNetSettings({ alertsTo: cleanAlertsTo(b.to) }, me.name || "owner");
+      return Response.json({ ok: true, alerts: await alertsView(true) });
+    }
+    if (b.action === "alerts-wait") {
+      if (me.role !== "owner") return Response.json({ error: "When your phone rings is the owner's setting." }, { status: 403 });
+      if (!ALERT_WAITS.some((x) => x === b.minutes)) return Response.json({ error: "minutes must be 0, 5 or 10" }, { status: 400 });
+      await writeNetSettings({ alertsWait: cleanAlertsWait(b.minutes) }, me.name || "owner");
       return Response.json({ ok: true, alerts: await alertsView(true) });
     }
     if (b.action === "test-hermes") {

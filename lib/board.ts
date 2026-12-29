@@ -87,6 +87,8 @@ export interface BoardItem {
   windowOnly?: boolean;
   /** a session's question: when the owner last wrote to it (rule 251), and that it was told to keep going (rule 250) */
   wroteAt?: number;
+  /** …and when they last wrote in its own window, unless their last words went through Daedalus (rule 259) */
+  hereAt?: number;
   going?: GoingTold;
   /** a reply or new session: what was asked, and (when done) the start of the answer */
   asked?: string;
@@ -129,7 +131,8 @@ export function sessionItem(n: SessionEvent): BoardItem {
     engine: engineName(n.tool),
     at: n.ts,
     sessionKey: n.key,
-    ...(typeof n.turnMs === "number" ? { wroteAt: n.ts - n.turnMs } : {}),
+    // a card from the middle of a turn doesn't say it: its next one is another step to allow, never the same again
+    ...(typeof n.turnMs === "number" && n.windowOnly !== true ? { wroteAt: n.ts - n.turnMs } : {}),
     ...(cleanGoing(n.going) ? { going: cleanGoing(n.going) } : {}),
     ...(n.windowOnly === true ? { windowOnly: true } : {}),
     href: checked && n.cwd ? `/workbench?folder=${encodeURIComponent(n.cwd)}&host=${encodeURIComponent(n.host)}&session=${encodeURIComponent(n.key)}` : `/projects?session=${encodeURIComponent(n.key)}`,
@@ -261,7 +264,7 @@ export async function buildBoard(): Promise<Board> {
     const permHosts = new Set((snap.permissionPrompts ?? []).map((p: { host?: string }) => String(p.host ?? "").toLowerCase()));
     const ev = await fleetEvents();
     // a wait the owner has just answered from here leaves at once (a mid-turn card can't be answered by a reply)
-    const { answeredSince } = await import("./inboxRules");
+    const { answeredSince, wroteHere } = await import("./inboxRules");
     const sent: Any[] = await (await import("./sessionActions")).listJobs().catch(() => []);
     // a finished session's offered next step (never a wait): quiet, with the finished work; opens with it in the reply box
     for (const e of ev.suggestions ?? [])
@@ -270,7 +273,8 @@ export async function buildBoard(): Promise<Board> {
     for (const n of ev.needs) {
       if (n.windowOnly !== true && answeredSince(sent, n.key, n.ts)) continue;
       if (n.reason !== "waiting" || (!n.ask && /permission/i.test(n.message) && permHosts.has(n.host.toLowerCase()))) continue;
-      items.push(sessionItem(n));
+      const hereAt = wroteHere(n, sent);
+      items.push({ ...sessionItem(n), ...(hereAt !== undefined ? { hereAt } : {}) });
     }
   } catch (e) {
     notes.push(`sessions waiting: ${(e as Error).message}`);

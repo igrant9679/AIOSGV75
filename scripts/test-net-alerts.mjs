@@ -87,6 +87,15 @@ console.log("ok - machines in full, of everything else only its kind");
   assert.equal(ids.length, WHOLE_MAX);
   assert.equal(ids[0], unheard([phone(90, "machine-quiet", "PC-1 went quiet: x")], NOW)[0].id, "the machines first, then the newest");
   assert.deepEqual(cleanIds(ids.join(".")), ids);
+  // rule 259: what is settled there leaves the owner's devices with that network's next alert
+  {
+    const list = [waits(5, "Answer needed: N5 (PC-2)", "Which?"), waits(9, "Answer needed: N9 (PC-2)", "Which?")];
+    const [a5] = unheard([list[0]], NOW);
+    assert.equal(whole([list[0]]).tag, `net-acme:${a5.id}`);
+    assert.equal(whole(list, 2).tag, `net-acme:${a5.id}+1`, "several in one stand until the Inbox is opened");
+    assert.deepEqual(R.settledNotes(list, ["wait-needs:ev-5", "wait-needs:ev-77"], "acme", NOW), [`net-acme:${a5.id}`]);
+    assert.deepEqual(R.settledNotes(list, [], "acme", NOW), []);
+  }
   assert.deepEqual(cleanIds("a.../../x.20261225-abc123.20261225-abc123"), ["20261225-abc123"]);
   const key = "B".repeat(87);
   assert.deepEqual(cleanBox(`${key}.${"a".repeat(22)}`), { p256dh: key, auth: "a".repeat(22) });

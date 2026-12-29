@@ -202,6 +202,8 @@ export interface WholeNote {
   front: string;
   /** about another network than the browser's own: a machine opens it through its own web front address */
   away: true;
+  /** its earlier alerts that are settled: the device takes them away (rule 259) */
+  done?: string[];
 }
 /** At most this many alerts are looked up for one notification (their ids fit in one request); it names three and counts the rest. */
 export const WHOLE_MAX = 6;
@@ -233,11 +235,23 @@ export function wholeNote(entries: SentRecord[], ids: string[], total: number, n
   const n = Math.max(total, parts.length);
   const shown = clip(name, 40) || "Another network";
   const opens = n === 1 ? parts[0].url : "/inbox";
-  const base = { tag: `net-${network}:${order[0].alert.id}`, url: "/environments", front: frontLink(network, opens), away: true as const };
+  // several in one keep a tag of their own: it stands until the Inbox is opened, not until the first of them is settled
+  const base = { tag: noteTag(network, order[0].alert.id) + (n > 1 ? `+${n - 1}` : ""), url: "/environments", front: frontLink(network, opens), away: true as const };
   const end = last ? LAST_TODAY : "";
   if (n === 1) return { title: clip(`${shown}: ${parts[0].lead}`, 80), body: `${clipAsk([parts[0].who, parts[0].says].filter(Boolean).join(" · "), 240)}${end}`.trim(), ...base };
   const lines = parts.slice(0, 3).map((p) => clip([p.lead, p.who || p.says].filter(Boolean).join(": "), 72));
   return { title: `${shown}: ${n} alerts`, body: `${lines.join(" · ")}${n > lines.length ? ` · and ${n - lines.length} more` : ""}${end}`, ...base };
+}
+
+const noteTag = (network: string, id: string) => `net-${network}:${id}`;
+/** Rule 259: this network's own alerts whose question no longer waits (`settled`: lib/inboxRules.ts settledTags), as their notifications are tagged on the owner's devices. */
+export function settledNotes(entries: SentRecord[], settled: string[], network: string, now: number): string[] {
+  const gone = new Set(settled);
+  if (!gone.size) return [];
+  return unheardFrom(entries, now)
+    .filter((x) => x.from.tag !== undefined && gone.has(x.from.tag))
+    .map((x) => noteTag(network, x.alert.id))
+    .slice(0, 15);
 }
 
 /** A sealed notification as it arrives from the other network: base64url of one push message, or nothing. */
