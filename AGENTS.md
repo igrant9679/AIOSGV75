@@ -1156,7 +1156,10 @@ pm: it works in Claude Code's
     note fails. Health's "Claude Code, unattended" check (`checkClaudeHeadless`, lib/health.ts) makes one tiny real
     call (`claudeNoTools`, Haiku) per CLI version per machine, in the background, keeps the answer in
     data/claude-headless.json, retries a failure after 6 hours, and records nothing for a plan limit or a
-    signed-out CLI (the login check covers that). It alerts like any failing check. When it fails for a sign-in
+    signed-out CLI (the login check covers that). A proof is about one sign-in too: when the login check says it stopped
+    working the proof is marked `lost`, one over 30 days old doesn't count, and the next sign-in gets a call of its own
+    (`proofStands`, lib/signInRules.ts; WIN-04 showed a 24-day-old proof right after a new sign-in, 2026-12-29). So this
+    check waits for the login check's answer. It alerts like any failing check. When it fails for a sign-in
     reason, the fix is in the CLI's own flags at that time (read `claude --help`; today `--bare` is opt-in and
     Daedalus never passes it): do not guess a flag from memory.
 79. **A new project is a NAME in the machine's own projects folder; a template is a first message, not files.**

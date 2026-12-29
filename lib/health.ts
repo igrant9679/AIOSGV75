@@ -307,16 +307,13 @@ async function checkClaudeLogin(): Promise<HealthCheck> {
  * while every reply, agent and schedule fails. So once per Claude Code VERSION on each machine, one tiny real
  * call (Haiku, no tools, no MCP, an empty folder) proves it; the answer is kept in data/claude-headless.json and
  * a failure is tried again after 6 hours. A plan limit or a signed-out CLI proves nothing and is not recorded.
+ * A proof is also about ONE sign-in: when that stops working the proof is marked lost, and the next sign-in is tried
+ * with a call of its own (`proofStands`, lib/signInRules.ts).
  * The call runs in the background: Health never waits for it.
  */
 const HEADLESS_FILE = path.join(process.cwd(), "data", "claude-headless.json");
 const HEADLESS_RETRY_MS = 6 * 3600_000;
-interface HeadlessProof {
-  version: string;
-  at: number;
-  ok: boolean;
-  error?: string;
-}
+type HeadlessProof = import("./signInRules").RunProof;
 let headlessProbe: Promise<void> | null = null;
 
 function readHeadless(): HeadlessProof | null {
@@ -331,7 +328,8 @@ function readHeadless(): HeadlessProof | null {
 /** One small unattended call with this version, now: rule 236 asks before any other machine gets it. */
 export async function proveHeadless(version: string): Promise<{ proof: "yes" | "no" | "unknown"; why?: string }> {
   const kept = readHeadless();
-  if (kept?.version === version && kept.ok) return { proof: "yes" };
+  const { proofStands } = await import("./signInRules");
+  if (kept?.ok && proofStands(kept, version, Date.now())) return { proof: "yes" };
   return probeHeadless(version);
 }
 
@@ -351,7 +349,7 @@ async function probeHeadless(version: string): Promise<{ proof: "yes" | "no" | "
   return { proof: "no", why: error };
 }
 
-async function checkClaudeHeadless(): Promise<HealthCheck | null> {
+async function checkClaudeHeadless(login: HealthCheck | null): Promise<HealthCheck | null> {
   const base = {
     id: "claude-headless",
     label: "Claude Code, unattended",
@@ -360,8 +358,15 @@ async function checkClaudeHeadless(): Promise<HealthCheck | null> {
   const version = await claudeVersion();
   if (!version) return null;
   const proof = readHeadless();
-  const current = proof?.version === version ? proof : null;
-  if (current?.ok) return { ...base, level: "ok", detail: `Claude Code ${version} runs unattended with your sign-in (proved ${fmtAgo(current.at)}; proved again when Claude Code updates).` };
+  // rule 200: an unattended call proved once per version says nothing while the sign-in itself can't be used
+  // (WIN-AI2 showed "runs unattended… proved 17d ago" while signed out, 2026-12-22), nor about the next sign-in
+  if (login?.signIn && login.signIn !== "soon") {
+    if (proof && !proof.lost) await fsp.writeFile(HEADLESS_FILE, JSON.stringify({ ...proof, lost: true } satisfies HeadlessProof)).catch(() => {});
+    return { ...base, level: "skip", detail: "Waits for the Claude Code sign-in above." };
+  }
+  const { proofStands } = await import("./signInRules");
+  const current = proof && proofStands(proof, version, Date.now()) ? proof : null;
+  if (current?.ok) return { ...base, level: "ok", detail: `Claude Code ${version} runs unattended with your sign-in (proved ${fmtAgo(current.at)}; proved again when Claude Code updates or you sign in again).` };
   if ((!current || Date.now() - current.at > HEADLESS_RETRY_MS) && !headlessProbe) {
     headlessProbe = probeHeadless(version)
       .then(() => {}, () => {})
@@ -378,7 +383,7 @@ async function checkClaudeHeadless(): Promise<HealthCheck | null> {
         : "Run `claude -p \"say ok\"` in a terminal on this machine to see the full error, then press Re-check (it is tried again every 6 hours).",
     };
   }
-  return { ...base, level: "info", detail: `Checking that Claude Code ${version} still runs unattended with your sign-in (one small call, once per version). The answer shows at the next health check.` };
+  return { ...base, level: "info", detail: `Checking that Claude Code ${version} still runs unattended with your sign-in (one small call, once per version and per sign-in). The answer shows at the next health check.` };
 }
 
 /** rule 72: the Google AI Ultra sign-in of each Hermes Bot here (7 days, never renewed by itself). */
@@ -1283,9 +1288,11 @@ export function runHealthChecks(opts: { fresh?: boolean } = {}): Promise<HealthR
       if (old.length) return old.map((c) => ({ ...c, detail: `${fresh(c.detail)} (From the last check: this one ${late}.)` }));
       return { id: ids[0], label, level: "skip", detail: `Not known yet: the check ${late}.` };
     };
+    const login = timed("claude-login", "Claude Code CLI login", checkClaude);
     const results = await Promise.all([
-      timed("claude-login", "Claude Code CLI login", checkClaude),
-      timed("claude-headless", "Claude Code, unattended", checkClaudeHeadless),
+      login,
+      // whether an unattended call works is only a question while there is a sign-in to use
+      login.then((c) => timed("claude-headless", "Claude Code, unattended", () => checkClaudeHeadless(Array.isArray(c) ? (c[0] ?? null) : c))),
       timed("codex-login", "Codex CLI login", checkCodex),
       timed("hermes-signin", "Hermes Bots: Google AI Ultra sign-in", checkHermesSignIn),
       timed("billing", "Subscriptions, not API tokens", checkBilling),
@@ -1311,11 +1318,6 @@ export function runHealthChecks(opts: { fresh?: boolean } = {}): Promise<HealthR
       timed("self-heal", "Self-healing", checkSelfHeal),
     ]);
     const checks = results.flat().filter((c): c is HealthCheck => Boolean(c));
-    // rule 200: an unattended call proved once per version says nothing while the sign-in itself can't be used
-    // (WIN-AI2 showed "runs unattended… proved 17d ago" while signed out, 2026-12-22)
-    const login = checks.find((c) => c.id === "claude-login");
-    const headless = checks.findIndex((c) => c.id === "claude-headless");
-    if (login?.signIn && login.signIn !== "soon" && headless >= 0) checks[headless] = { ...checks[headless], level: "skip", detail: "Waits for the Claude Code sign-in above.", fix: undefined };
     checks.push(checkMemory());
     const cpu = checkCpu();
     if (cpu) checks.push(cpu);

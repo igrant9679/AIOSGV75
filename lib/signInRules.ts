@@ -113,6 +113,26 @@ export function shortError(e: unknown): string {
   return (cut > 0 ? s.slice(0, cut) : s).slice(0, 160);
 }
 
+/** The small unattended call that worked or failed (rule 78), as data/claude-headless.json keeps it. */
+export interface RunProof {
+  version: string;
+  at: number;
+  ok: boolean;
+  error?: string;
+  /** the sign-in stopped working after this: it says nothing about the next one */
+  lost?: boolean;
+}
+/** A sign-in lasts 30 days at most, so an older proof can't be about the one in use now. */
+export const PROOF_MAX_MS = 30 * DAY;
+
+/**
+ * Does a kept proof still say something? Only for the same Claude Code version AND the same sign-in: WIN-04 read
+ * "runs unattended with your sign-in (proved 24d ago)" minutes after a new sign-in that nothing had tried (2026-12-29).
+ */
+export function proofStands(p: RunProof | null, version: string, now: number): boolean {
+  return Boolean(p && p.version === version && !p.lost && now - p.at < PROOF_MAX_MS);
+}
+
 export interface SignInMemory {
   problem: SignInProblem | null;
   since?: number;

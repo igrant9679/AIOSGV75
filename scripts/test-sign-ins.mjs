@@ -239,4 +239,15 @@ test("the new parts of another network's list are cleaned too", () => {
   assert.equal(S.cleanSignIns({ machines: [{ host: "WIN-07", problem: "later" }] }, now).length, 0);
 });
 
+test("a proof that Claude runs unattended is about one version and one sign-in", () => {
+  const p = { version: "2.1.322", at: now - 24 * DAY, ok: true };
+  assert.equal(S.proofStands(p, "2.1.322", now), true);
+  assert.equal(S.proofStands(p, "2.1.358", now), false, "another version is tried again");
+  assert.equal(S.proofStands({ ...p, lost: true }, "2.1.322", now), false, "the sign-in ran out since: the new one is tried");
+  assert.equal(S.proofStands({ ...p, at: now - 30 * DAY }, "2.1.322", now), false, "no sign-in lasts longer than 30 days");
+  assert.equal(S.proofStands({ ...p, ok: false, error: "401" }, "2.1.322", now), true, "a failure still stands until it is tried again");
+  assert.equal(S.proofStands({ ...p, ok: false, error: "401", lost: true }, "2.1.322", now), false, "but not past the next sign-in");
+  assert.equal(S.proofStands(null, "2.1.322", now), false);
+});
+
 console.log(`${n} tests passed`);

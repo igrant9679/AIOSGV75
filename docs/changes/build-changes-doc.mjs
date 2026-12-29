@@ -57,6 +57,7 @@ const SECTIONS = [
       { name: "Your sign-in stays yours", date: "29 Dec", what: "You approve at Claude; Daedalus never sees your password. The code goes straight to Claude Code on that machine and is written down nowhere. It is started from the page only, never by one of your AIs, and nothing happens until you approve at Claude." },
       { name: "Found on the way: work sent to a signed-out machine", date: "29 Dec", what: "Daedalus took Claude as ready on every machine, so tasks also went to one that was signed out, and failed. Now they go to the others until you have signed in." },
       { name: "Found on the way: a warning that never came", date: "29 Dec", what: "Sometimes a machine says it is signed in while its tasks can't sign in. A card for that was built on 22 December, but it looked for the wrong word and never appeared. It does now." },
+      { name: "Found after the release: an old proof shown for a new sign-in", date: "29 Dec", what: "Health says **runs unattended with your sign-in** once a small test task has worked. After a new sign-in it still showed the test from the sign-in before, 24 days old on one machine. Now the old test stops counting when a sign-in runs out, and the new one is tried by itself. Built, not released yet." },
       { name: "What I tried it with", date: "29 Dec", what: "A stand-in for Claude Code: the card, a right and a wrong code, Cancel, a page loaded again halfway, on phone and desktop sizes. The real Claude Code gave its page and refused a made-up code, and the old sign-in stayed as it was. Not tried: a real sign-in to the end, because that is yours to approve, and the very old Claude Code on WIN-AI1 and WIN-AI2, so update that first." },
     ],
   },
@@ -1246,7 +1247,7 @@ const FINDINGS = [
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
   { item: "Sign Claude in again from your phone: release it", status: "done", why: "Built on 29 Dec (rule 256) and released the same day at your word (edc108d).", how: "Nothing more for the release." },
-  { item: "Sign Claude in again on WIN-AI1 and WIN-04 (CommunityForce)", status: "to do", why: "Both sign-ins ran out on 28 and 29 Dec, so Claude tasks there fail.", how: "Press **Sign in again** on their cards; on WIN-AI1 press **Update Claude Code** first." },
+  { item: "Sign Claude in again on WIN-AI1 and WIN-04 (CommunityForce)", status: "done", why: "Both sign-ins ran out on 28 and 29 Dec. You signed both in on 29 Dec and their cards cleared; the one on WIN-AI1 lasts until about 25 Jan.", how: "Nothing more. A card comes days before the next one ends, where Claude Code is new enough to say when." },
   { item: "Say what should change in a draft: release it", status: "done", why: "Built on 28 Dec (rule 255) and released on 29 Dec at your word (7ea32e7).", how: "Nothing more. Try it on one of the updates waiting in the Inbox: Read and answer → Change it." },
   { item: "One backup a night, and no sign-in windows: release it", status: "done", why: "Built on 28 Dec (rule 254) and released the same day at your word (ffb2949).", how: "Nothing more, except to close the GitHub sign-in windows on Idris-2 with Cancel." },
   { item: "Pick a mail folder from all you have: release the new version", status: "done", why: "Built on 28 Dec (rule 253) and released the same day at your word (b507d48).", how: "Nothing more. Email → Rules → + New rule → **▾** beside the folder; **Another folder…** is on the waiting emails under Today." },
@@ -1354,6 +1355,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "29 Dec 2026", change: "5.68: after a new Claude sign-in, Health tries a small task again instead of showing the proof from the sign-in before (rules 78, 256). Not released yet." },
   { date: "29 Dec 2026", change: "5.67: a card days before Claude's sign-in on a machine ends, Sign in again from any browser, and no Claude work to a machine that is signed out (rule 256). Released edc108d." },
   { date: "28 Dec 2026", change: "5.66: a drafted update or email is changed by saying what should change, once or from now on, and a draft you changed is no longer replaced (rule 255). Released 7ea32e7 on 29 December." },
   { date: "28 Dec 2026", change: "5.65: the nightly backup is made once a night and opens no sign-in window, and recordings made by an older version open again (rule 254). Released ffb2949." },
