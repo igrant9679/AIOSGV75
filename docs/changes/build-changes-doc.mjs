@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "A clearer look and layout (29 Dec)",
-    intro: "You asked for enhancements to the layout, look and feel. Every page was looked at first, on a computer, a phone and a phone held sideways, light and dark (rule 260). Built and tested on 29 December; not released yet.",
+    intro: "You asked for enhancements to the layout, look and feel. Every page was looked at first, on a computer, a phone and a phone held sideways, light and dark (rule 260). Built and released on 29 December at your word (36ad701).",
     items: [
       { name: "The menu", date: "29 Dec", what: "Grouped by what pages are for: **Today**, **Work**, **Agents**, **Machines**, **Settings & help**. Each page has its own icon. The dots that were always there are gone: a dot now means something is wrong or working. The number beside **Inbox** is how many things wait on you. A menu you arranged yourself keeps your order and names." },
       { name: "The Hub", date: "29 Dec", what: "**Waiting on you** (the newest five, one click to answer) and **Running now** stand beside the box. The number waiting used to be on that page three times. The engine is a dropdown list instead of a row of eleven, and **Send** no longer drops to a line of its own on a phone." },
@@ -1296,7 +1296,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "Release: a clearer look and layout", status: "to do", why: "Built and tested on 29 Dec (rule 260), not released yet.", how: "Say \"push the release now\". Both networks install it by themselves." },
+  { item: "Release: a clearer look and layout", status: "done", why: "Released on 29 Dec (rule 260, 36ad701).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: your phone rings when you aren't already there", status: "done", why: "Released on 29 Dec (rule 259, f3af251).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: an alert opens the question itself", status: "done", why: "Released on 29 Dec (rule 258, 82b3b7f).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Open Daedalus once on each phone, tablet and browser that gets alerts", status: "to do", why: "Rules 257, 258 and 259 are released (f3af251, 29 Dec). A device learns where a tap should go, and how to clear settled notifications, the next time Daedalus is opened on it.", how: "Open it from the home screen once, with LSI Media selected. The next CommunityForce alert then says the whole question; tap it and see whether that session opens." },
@@ -1409,7 +1409,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "29 Dec 2026", change: "5.72: a clearer look and layout: the menu in groups, what waits and runs beside the Hub's box, the Inbox in two columns with filters, a list of parts on long pages, one colour for buttons (rule 260). Not released yet." },
+  { date: "29 Dec 2026", change: "5.72: a clearer look and layout: the menu in groups, what waits and runs beside the Hub's box, the Inbox in two columns with filters, a list of parts on long pages, one colour for buttons (rule 260). Released 36ad701." },
   { date: "29 Dec 2026", change: "5.71: a question waits five minutes while you are writing in its session, and doesn't ring when you answer it there; notifications about settled things clear themselves (rule 259). Released f3af251." },
   { date: "29 Dec 2026", change: "5.70: an alert opens the Inbox with that one question on top, with the session's whole message; a question stays three days instead of six hours; a sign-in or a restart no longer loses it (rule 258). Released 82b3b7f." },
   { date: "29 Dec 2026", change: "5.69: an alert from another network says the whole question on your own devices, and a tap opens it in the right network; 40 alerts a day instead of 20 (rule 257). Released 3462698." },
