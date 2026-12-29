@@ -17,7 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
-  { rule: 255, day: "2026-12-28", title: "Say what should change in a draft", say: "Press Change it on a drafted update or email and say it in your own words: shorter, leave out the prices. It is written again for you to read, and the old words can be put back. Tick From now on and later drafts follow it too.", href: "/inbox" },
+  { rule: 255, day: "2026-12-29", title: "Say what should change in a draft", say: "Press Change it on a drafted update or email and say it in your own words: shorter, leave out the prices. It is written again for you to read, and the old words can be put back. Tick From now on and later drafts follow it too.", href: "/inbox" },
   { rule: 254, day: "2026-12-28", title: "The nightly backup asks for nothing", say: "The backup of your notes could open a GitHub sign-in window with nobody there to answer, and made a copy every half hour some nights. It is one copy a night now, and no window.", href: "/fleet" },
   { rule: 253, day: "2026-12-28", title: "Pick a mail folder from all you have", say: "The folder field in a mail rule now has a real list with every folder. A waiting email also has Another folder: say yes, but choose where it goes, once or from now on.", href: "/mail" },
   { rule: 252, day: "2026-12-28", title: "What is this box on my screen?", say: "One press names the program behind any box on any of your machines, an empty one too. If it comes and goes, a recording says how often and for how long. You can also just ask the Hub.", href: "/fleet" },
