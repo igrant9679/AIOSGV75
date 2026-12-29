@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 29 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "29 December 2026",
-  version: "5.67",
+  version: "5.69",
 };
 
 const SUMMARY = [
@@ -47,6 +47,18 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Alerts that say what is asked, and open it (29 Dec)",
+    intro: "CommunityForce's alerts told you only what kind of thing waited: \"A session there needs your go-ahead\". You had to open the other network to learn what it was, and a tap didn't take you there. I read both networks' lists of alerts for 28 and 29 December and fixed what they showed (rule 257). Built on 29 December; not released yet.",
+    items: [
+      { name: "The whole question on your phone", date: "29 Dec", what: "The title says what is needed, and under it stand the session, the machine and the question itself. A long question keeps its end, where the actual question is." },
+      { name: "Only your own devices can read it", date: "29 Dec", what: "CommunityForce's machine encrypts the text for each of your devices. LSI Media passes it on without being able to read it. LSI Media's own list of alerts, Telegram and the Hermes app still say only what kind of thing waits. Your assistants' phones get nothing. The words do show on your phone's lock screen; the phone's own settings can hide them there." },
+      { name: "A tap opens the exact thing", date: "29 Dec", what: "It opens that session, in the right network. Before, it opened the Networks page. An LSI Media alert tapped while you were looking at CommunityForce opened CommunityForce's page instead; that is fixed too." },
+      { name: "No question left out", date: "29 Dec", what: "Another network could send 20 alerts a day. On 28 December they were used up by 4 PM, and two questions after that never reached you. It is 40 now, and a new question no longer replaces one you haven't answered." },
+      { name: "Two kinds of false alarm gone", date: "29 Dec", what: "A session that says \"I'll carry on when my checks finish\" is working, not waiting for you. It rang twice as **Your step needed**. I compared the old and new rule on 3,915 real session endings: nothing else changed." },
+      { name: "What I tried it with", date: "29 Dec", what: "Two made-up networks and made-up phones: the question arrived whole and once, and a search of everything LSI Media's side kept found none of its words. A network on an older version still gets its alert through the old way. Not tried: a real phone, because both networks need this version first." },
+    ],
+  },
   {
     title: "Sign Claude in again from your phone (29 Dec)",
     intro: "Claude's sign-in on a machine lasts 30 days at most, and using it doesn't renew it. When it ran out, every task sent there failed, and you had to type a command at that machine. Now you hear about it days ahead and renew it from any browser (rule 256). Built and released on 29 December at your word (edc108d); every machine that is on installs it by itself.",
@@ -1246,6 +1258,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Alerts that say what is asked: release it", status: "to do", why: "Built on 29 Dec (rule 257), with the small repair to Health's sign-in proof. Both networks must run it before CommunityForce's alerts say more.", how: "Say \"push the release now\". Both networks install it by themselves." },
   { item: "Sign Claude in again from your phone: release it", status: "done", why: "Built on 29 Dec (rule 256) and released the same day at your word (edc108d).", how: "Nothing more for the release." },
   { item: "Sign Claude in again on WIN-AI1 and WIN-04 (CommunityForce)", status: "done", why: "Both sign-ins ran out on 28 and 29 Dec. You signed both in on 29 Dec and their cards cleared; the one on WIN-AI1 lasts until about 25 Jan.", how: "Nothing more. A card comes days before the next one ends, where Claude Code is new enough to say when." },
   { item: "Say what should change in a draft: release it", status: "done", why: "Built on 28 Dec (rule 255) and released on 29 Dec at your word (7ea32e7).", how: "Nothing more. Try it on one of the updates waiting in the Inbox: Read and answer → Change it." },
@@ -1355,6 +1368,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "29 Dec 2026", change: "5.69: an alert from another network says the whole question on your own devices, and a tap opens it in the right network; 40 alerts a day instead of 20 (rule 257). Not released yet." },
   { date: "29 Dec 2026", change: "5.68: after a new Claude sign-in, Health tries a small task again instead of showing the proof from the sign-in before (rules 78, 256). Not released yet." },
   { date: "29 Dec 2026", change: "5.67: a card days before Claude's sign-in on a machine ends, Sign in again from any browser, and no Claude work to a machine that is signed out (rule 256). Released edc108d." },
   { date: "28 Dec 2026", change: "5.66: a drafted update or email is changed by saying what should change, once or from now on, and a draft you changed is no longer replaced (rule 255). Released 7ea32e7 on 29 December." },

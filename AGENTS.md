@@ -103,7 +103,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `liveReplyRules.ts` (what a session answered to a reply that went into its open window, rule 241; whether it has gone on
   since it asked, so a tapped answer comes too late, rule 242),
   `healthAlertRules.ts` (when a health check is worth a message, and when "healthy again" is true; rule 237),
-  `netAlerts.ts` + `netAlertRules.ts` (rule 216: a managed network's alerts reach the owner through their own network),
+  `netAlerts.ts` + `netAlertRules.ts` (rule 216: a managed network's alerts reach the owner through their own network; the
+  whole words sealed for the owner's devices, rule 257), `frontLinkRules.ts` (a link that opens one page of one network; rule 257),
   `restarts.ts` + `restartRules.ts` (rule 131: why a machine was gone: restarts, crashes, sleep from its System log),
   `lightMode.ts` (rule 130: a small machine's optional background work off),
   `buildRepair.ts` (rule 127: a build left incomplete by an update that died is noticed, said, and repaired by the machine itself),
@@ -1293,8 +1294,8 @@ pm: it works in Claude Code's
     browser subscribed) sends one notification when something starts waiting (several = one, counted), holds
     them through Talos's quiet hours, and sends the morning brief at the digest time. Only the browser makers'
     push services are ever called (`pushEndpointOk`: a subscription is an address WE call, so anything else is
-    refused), the message is encrypted for that one browser, and it says a title and one line. The worker
-    (public/inbox-sw.js) only shows it and opens /inbox; app/manifest.ts lets a phone install the app (an iPhone
+    refused), the message is encrypted for that one browser. The worker (public/inbox-sw.js) only shows it and opens what
+    it is about, in the network it is about (rule 257); app/manifest.ts lets a phone install the app (an iPhone
     delivers notifications only to an installed one). One browser follows one network (a subscription is tied
     to one key). WHO GETS WHAT (2026-12-21): every alert used to go to every device, so an assistant's phone got the
     owner's email, spend, meeting, incident and fleet alerts and the owner's whole Board in the waiting notes and
@@ -3701,12 +3702,13 @@ pm: it works in Claude Code's
     lib/netAlertRules.ts (pure, scripts/test-net-alerts.mjs) and lib/netAlerts.ts:
     - the managed side answers GET /api/hub/owner-alerts with what its own log says reached NOBODY in the last day
       (`unheard`): machine alerts (nothing is master, went quiet, offline, health, update) in full, of everything else only
-      the KIND ("something there waits for you"): session names, clients and texts stay in their network. A new alert tag
+      the KIND ("something there waits for you"): session names, clients and texts stay in their network (the owner's own
+      devices get them sealed: rule 257). A new alert tag
       needs a line in `alertsOf`, or it is only "an alert". Tries of one alert are one, with an id that holds.
     - the owner's master asks every 2 minutes over the front (`envFetch`, GET only) and says what is new with
       `tellOwner`, marked with the network's name, the link opening that network (`PushNote.front`). Told only when a
       channel took it (rule 215); the first time it asks, only the last 30 minutes count; quiet hours hold everything but
-      machine alerts; 20 messages a day. State per network: Cluster/environments/alerts/<id>.json.
+      machine alerts; 40 messages a day (20 until rule 257). State per network: Cluster/environments/alerts/<id>.json.
     - no machine of a network connected for 10 minutes (and this machine's own line is steady): "<network> can't be
       reached", once, and "is back". A network without power can't say so itself.
     - being asked is noted there (Cluster/owner-relay.json); while it is fresh (12 min), "handed to your own network" counts
@@ -4451,6 +4453,29 @@ pm: it works in Claude Code's
     Tests: scripts/test-claude-signin.mjs (a whole sign-in with a stand-in Claude Code), test-sign-ins, test-run-placement,
     test-controls, test-inbox. The real CLI (2.1.319 and 2.1.332) was asked for its page and refused a made-up code, leaving the old
     sign-in as it was. NOT done: a real sign-in to the end (the owner's), and Claude Code 2.1.210's own `auth login`.
+
+257. **An alert says what it is about on the owner's own devices, and a tap opens that very thing.** (2026-12-29, from the
+    notification logs of the day before: a managed network sent its 20 alerts by 4 PM, nearly all "A session there needs
+    your go-ahead" for a plain question with buttons ready; two later questions were never told; and a tap opened the
+    Networks page, or the right page of whichever network was looked at last.)
+    - THE WORDS ARE SEALED WHERE THEY BELONG. Web Push is encrypted for the one browser that shows it, whoever encrypts it.
+      The owner's network asks the managed one per device: GET /api/hub/owner-alerts?seal=<ids>&to=<that browser's public key
+      and seal>; the answer is `wholeNote` encrypted there (`encryptPush`), and `sendPush({ sealed })` signs and sends it unread.
+      The rest of rule 216 holds: the owner's network (log, vault, Telegram, the Hermes app) has the kind only. No sealed answer
+      (older version, not in time) = the general sentence, as before. `ownerBoxes`: the owner's devices only, never an assistant's.
+    - What reached nobody keeps `note` {title, body, url} in the notification log of ITS network (`cleanWhole`, never with
+      something that looks like a key); one that got through doesn't.
+    - LINKS: `frontLink(network, page)` → /_front/env/<id>?to=<page>, with query and fragment; PAGE_RE and `toPage` in
+      front/server.mjs are one rule (the test compares them). Every note gets `front`, the owner's own too, because the front
+      opens a bare page in the network looked at last. `away: true` = another network's: a browser on a machine then goes through
+      GET /api/web-front/open, which knows this machine's web front. A message never names a site: the worker ignores one.
+    - Each question has a tag of its own (`net-<id>:<alert>`), so a new one doesn't take the place of one not answered yet.
+      The front takes a path of 400 characters: six ids, a key and a 24-letter name fit (test-front-envs has the longest).
+    - A session waiting for its own checks ("Full run is going. I'll carry on as soon as it reports.") is at work: RUNNING and
+      THEY_END in needsYouRules count in one sentence too. Compared on 3,915 real endings: none changed.
+    Tests: scripts/test-sealed-alerts.mjs (two pretend networks, a pretend phone that decrypts; the owner's side is searched for
+    the words), test-front-link (the worker itself, in a sandbox), test-net-alerts, test-front-envs, test-notify-log, test-needs-you.
+    NOT done: a real phone, which needs both networks on this version.
 
 ## Dev cycle (production server auto-starts at login)
 

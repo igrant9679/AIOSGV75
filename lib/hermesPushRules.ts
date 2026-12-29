@@ -58,7 +58,7 @@ export function cleanNote(v: unknown): PushNoteText | null {
   const title = line(o.title, 120);
   const body = line(o.body, 300);
   if (!title && !body) return null;
-  const url = typeof o.url === "string" && /^https:\/\/[^\s]{3,300}$/.test(o.url) ? o.url : undefined;
+  const url = typeof o.url === "string" && /^https:\/\/[^\s]{3,900}$/.test(o.url) ? o.url : undefined;
   const how = line(o.how, 160);
   return { title: title || body, body: title ? body : "", ...(url ? { url } : {}), ...(how ? { how } : {}) };
 }

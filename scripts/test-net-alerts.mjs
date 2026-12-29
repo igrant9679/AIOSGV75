@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 // Tests lib/netAlertRules.ts (rule 216): a managed network's alerts reach the owner through their own network.
 // Run: node --experimental-strip-types scripts/test-net-alerts.mjs
+registerHooks({ resolve: (s, c, next) => next(/^\.{1,2}\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c) });
 const here = path.dirname(fileURLToPath(import.meta.url));
 const R = await import(pathToFileURL(path.join(here, "..", "lib", "netAlertRules.ts")).href);
 const { unheard, cleanAlerts, cleanState, emptyState, freshAlerts, netNote, noteSeen, downStep, downNote, upNote, takesAlerts, TELLS_A_DAY } = R;
@@ -44,8 +46,55 @@ const tg = (minAgo, what, extra = {}) => ({ at: NOW - minAgo * MIN, channel: "te
   assert.equal(title("Acme needs a payment: today"), "Something there waits for you", "anything else keeps the general sentence");
   assert.equal(title("Go-ahead needed for Acme: today"), "Something there waits for you");
   assert.equal(title("constructor: x"), "Something there waits for you");
+  assert.equal(title("Confirm (from the web front): Update every machine", "wait-card:1"), "A change there waits for your Yes");
+  assert.equal(title("Confirm (Acme): pay", "wait-card:1"), "A change there waits for your Yes", "what stands in the brackets isn't passed on");
 }
 console.log("ok - machines in full, of everything else only its kind");
+
+// 1b. rule 257: the whole words, for the owner's devices alone
+{
+  const { wholeNote, wholeIds, cleanIds, cleanBox, sealedOk, WHOLE_MAX } = R;
+  const session = "/sessions?session=claude%3A0fb0a1b2-aaaa-4bbb-8ccc-0123456789ab";
+  const waits = (minAgo, title, body, url = "/inbox", tag = `wait-needs:ev-${minAgo}`) => phone(minAgo, tag, `${title}: ${body}`.slice(0, 160), { note: { title, body, url } });
+  const whole = (list, total) => wholeNote(list, unheard(list, NOW).map((a) => a.id), total ?? 1, "Acme", "acme", NOW);
+  const one = whole([waits(5, "Go-ahead needed: Budget page (PC-2)", "The page is ready and tested. Shall I put it live?", session)]);
+  assert.deepEqual([one.title, one.body], ["Acme: Go-ahead needed", "Budget page (PC-2) · The page is ready and tested. Shall I put it live?"]);
+  assert.equal(one.front, `/_front/env/acme?to=${encodeURIComponent(session)}`, "the very session, in its network");
+  assert.deepEqual([one.url, one.away], ["/environments", true]);
+  const two = whole([waits(3, "Answer needed: Budget page (PC-2)", "Which year?")]);
+  assert.notEqual(one.tag, two.tag, "a newer question doesn't take an unanswered one's place");
+  // a long question keeps its end, a long name is said once
+  const long = whole([waits(5, "Answer needed: A very long name that had to be cut sho… (PC-2)", "A very long name that had to be cut short by the title (PC-2) · Which logo?")]);
+  assert.equal(long.body, "A very long name that had to be cut short by the title (PC-2) · Which logo?");
+  const far = whole([waits(5, "Answer needed: Budget page (PC-2)", `${"It says a lot first, and then more. ".repeat(12)}Which of the two years should it show?`)]);
+  assert.ok(far.body.length <= 240 && far.body.startsWith("Budget page (PC-2)") && far.body.endsWith("Which of the two years should it show?"), far.body);
+  // a record from before this version: the line it has
+  const old = whole([phone(5, "wait-needs:ev-1", "Go-ahead needed: Budget page (PC-2): Shall I put it live?")]);
+  assert.deepEqual([old.title, old.body, old.front], ["Acme: Go-ahead needed", "Budget page (PC-2): Shall I put it live?", "/_front/env/acme?to=%2Finbox"]);
+  // a machine alert is what it was, and opens the machines
+  const gone = whole([phone(5, "machine-quiet", "PC-1 went quiet: Nothing heard from PC-1 since 1:50 PM.")]);
+  assert.deepEqual([gone.title, gone.body, gone.front], ["Acme: PC-1 went quiet", "Nothing heard from PC-1 since 1:50 PM.", "/_front/env/acme?to=%2Ffleet"]);
+  // several: three named, the rest counted, the machines first, the Inbox
+  const list = [waits(9, "Answer needed: One (PC-2)", "Which?", session), waits(8, "Sign-in needed: Two (PC-3)", "Sign in"), waits(7, "Go-ahead needed: Three (PC-2)", "Go?"), phone(6, "machine-quiet", "PC-1 went quiet: Nothing heard.")];
+  const many = whole(list, 5);
+  assert.equal(many.title, "Acme: 5 alerts");
+  assert.equal(many.body, "PC-1 went quiet: Nothing heard. · Go-ahead needed: Three (PC-2) · Sign-in needed: Two (PC-3) · and 2 more");
+  assert.equal(many.front, "/_front/env/acme?to=%2Finbox");
+  assert.equal(wholeNote(list, ["20261225-gone"], 1, "Acme", "acme", NOW), null, "answered or gone meanwhile: the general sentence then");
+  assert.match(wholeNote(list, unheard(list, NOW).map((a) => a.id), 4, "Acme", "acme", NOW, true).body, /That is 40 in a day/);
+  // what is asked for, and what comes back, is checked
+  const ids = wholeIds(unheard([...Array(9)].map((_, i) => waits(20 + i, `Answer needed: N${i} (PC-2)`, "Which?")).concat(phone(90, "machine-quiet", "PC-1 went quiet: x")), NOW));
+  assert.equal(ids.length, WHOLE_MAX);
+  assert.equal(ids[0], unheard([phone(90, "machine-quiet", "PC-1 went quiet: x")], NOW)[0].id, "the machines first, then the newest");
+  assert.deepEqual(cleanIds(ids.join(".")), ids);
+  assert.deepEqual(cleanIds("a.../../x.20261225-abc123.20261225-abc123"), ["20261225-abc123"]);
+  const key = "B".repeat(87);
+  assert.deepEqual(cleanBox(`${key}.${"a".repeat(22)}`), { p256dh: key, auth: "a".repeat(22) });
+  for (const bad of ["", key, `${key}.x`, `${key}.${"a".repeat(22)}.y`, null]) assert.equal(cleanBox(bad), null);
+  assert.ok(sealedOk("a".repeat(900)));
+  for (const bad of ["", "a".repeat(9000), "<html>".repeat(40), undefined, 5]) assert.ok(!sealedOk(bad));
+}
+console.log("ok - the whole words for the owner's devices: what is asked, whose, and the page itself");
 
 // 2. what got through on any channel isn't handed over; the morning summary and a test never are
 assert.equal(unheard([phone(50, "no-master", "Nothing is master since 1:00 PM: PC-1 is off."), tg(50, "Nothing is master since 1:00 PM PC-1 is off.", { ok: true })], NOW).length, 0);
@@ -110,7 +159,7 @@ const A = (id, minAgo, kind = "fleet", title = "PC-1 went quiet") => ({ id, at: 
 }
 {
   const one = netNote("Acme", [A("20261225-aaa", 5)], null, NOW);
-  assert.deepEqual(one, { title: "Acme: PC-1 went quiet", body: "since 2 PM" });
+  assert.deepEqual(one, { title: "Acme: PC-1 went quiet", body: "since 2 PM", last: false });
   const many = netNote("Acme", [A("x1", 5, "other", "Something there waits for you"), A("x2", 5)], null, NOW);
   assert.equal(many.title, "Acme: 2 alerts");
   assert.match(many.body, /^PC-1 went quiet · Something/, "machines first");

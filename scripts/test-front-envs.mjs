@@ -95,6 +95,10 @@ try {
     const link = await browser("/_front/env/cf", null, { redirect: "manual" });
     assert.equal(link.status, 302);
     assert.match(link.headers.get("set-cookie") || "", /mcenv=cf/);
+    // rule 257: an alert's link opens the very session, never another site
+    const opens = async (to) => new URL((await browser(`/_front/env/cf?to=${encodeURIComponent(to)}`, null, { redirect: "manual" })).headers.get("location"), base).href.slice(base.length);
+    for (const ok of ["/sessions?session=claude%3A0fb0-1&from=PC-2", "/inbox#brief", "/fleet"]) assert.equal(await opens(ok), ok);
+    for (const bad of ["https://evil.test/x", "//evil.test", "/\\evil.test", "/x?a=//evil.test\r\nSet-Cookie: a=b"]) assert.ok(!(await opens(bad)).includes("evil"), bad);
     assert.equal((await fetch(`${base}/api/system`, { headers: { cookie: "mcenv=cf" } })).status, 401); // still needs the sign-in
   });
   await t("one request can name its network without switching (rule 217), the owner's sign-in only", async () => {
@@ -128,6 +132,10 @@ try {
     });
     const got = await ask({ t: "ereq", id: "r1", env: "cf", method: "GET", path: "/api/environment/summary" });
     assert.deepEqual(got.map((x) => x.k), ["head", "chunk", "end"]);
+    // rule 257: the longest question a home machine asks fits (six alerts, a device's key, the network's name)
+    const seal = `/api/hub/owner-alerts?seal=${Array(6).fill(`20261229-${"z".repeat(14)}`).join(".")}&c=40&last=1&n=${"n".repeat(72)}&to=${"B".repeat(87)}.${"a".repeat(22)}`;
+    assert.ok(/^\/api\/[\w/.-]{1,200}(\?[\w=&.%:-]{0,360})?$/.test(seal), "lib/webFront.ts envFetch lets it through");
+    assert.deepEqual((await ask({ t: "ereq", id: "r1b", env: "cf", method: "GET", path: seal })).map((x) => x.k), ["head", "chunk", "end"]);
     assert.equal(JSON.parse(Buffer.from(got[1].data, "base64").toString()).path, "/api/environment/summary");
     assert.equal((await ask({ t: "ereq", id: "r2", env: "cf", method: "POST", path: "/api/work" }))[0].message, "only reading is allowed");
     assert.match((await ask({ t: "ereq", id: "r3", env: "zz", method: "GET", path: "/api/x" }))[0].message, /not an environment/);

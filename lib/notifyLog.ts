@@ -10,7 +10,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
-import { cleanShared, clip, mergeNotify, type NotifyEntry, type NotifyView, type SharedNotifyLog } from "./notifyLogRules";
+import { cleanShared, cleanWhole, clip, mergeNotify, type NotifyEntry, type NotifyView, type SharedNotifyLog } from "./notifyLogRules";
 
 export type { NotifyEntry, NotifyView } from "./notifyLogRules";
 
@@ -25,6 +25,7 @@ export async function logNotify(e: Omit<NotifyEntry, "at" | "host" | "label"> & 
   try {
     const { secretIn } = await import("./vaultBackupRules");
     const what = clip(e.what, 160);
+    const whole = e.ok ? undefined : cleanWhole(e.note);
     const entry: NotifyEntry = {
       at: e.at ?? Date.now(),
       channel: e.channel,
@@ -32,6 +33,7 @@ export async function logNotify(e: Omit<NotifyEntry, "at" | "host" | "label"> & 
       tag: e.tag,
       ok: e.ok,
       detail: clip(e.detail, 200),
+      ...(whole && !secretIn(`${whole.title} ${whole.body}`) ? { note: whole } : {}),
     };
     await fsp.mkdir(path.dirname(LOG), { recursive: true });
     await fsp.appendFile(LOG, `${JSON.stringify(entry)}\n`, "utf8");

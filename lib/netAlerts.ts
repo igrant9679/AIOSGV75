@@ -1,7 +1,7 @@
 import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
-import { cleanAlerts, cleanState, downNote, downStep, emptyState, foldUpdates, freshAlerts, netNote, noteSeen, takesAlerts, unheard, upNote, type DownLook, type NetAlertState, type OwnerAlert } from "./netAlertRules";
+import { cleanAlerts, cleanBox, cleanIds, cleanState, downNote, downStep, emptyState, foldUpdates, freshAlerts, netNote, noteSeen, sealedOk, takesAlerts, unheard, upNote, wholeIds, wholeNote, type DownLook, type NetAlertState, type OwnerAlert } from "./netAlertRules";
 import { vaultInfo } from "./vault";
 
 /**
@@ -12,6 +12,11 @@ import { vaultInfo } from "./vault";
  * passing them on. The OWNER'S network asks each managed one every two minutes over the web front (GET only) and says
  * what is new on its own channels; it also watches whether any machine of theirs is connected at all, because a
  * network that lost its power or its internet can't say so itself. The master does both.
+ *
+ * Rule 257: for each alert it says, the owner's network also asks the managed one for the whole words, sealed for one
+ * device at a time (`sealFor` → GET /api/hub/owner-alerts?seal=…): Web Push encrypts a message for the one browser that
+ * shows it, whoever encrypts it. So the words are written, and sealed, where they belong; the owner's network signs
+ * and sends a message it can't read, and its own log keeps the general sentence.
  */
 
 const base = () => path.join(vaultInfo().base, "Cluster");
@@ -65,6 +70,27 @@ export async function ownerAlertsHere(asked: boolean): Promise<{ at: number; ale
   return { at: now, alerts: unheard((await notifyView(HAND_OVER_MS)).entries, now) };
 }
 
+/**
+ * These alerts in full, sealed for one of the owner's devices. `box` is what that browser gave out to be written to
+ * (its public key and seal): enough to write to it, not to read or to send, and it is kept nowhere here.
+ */
+export async function sealedAlerts(q: { ids: string; box: string; name: string; total: number; last?: boolean }): Promise<{ sealed: string } | { error: string; status: number }> {
+  const box = cleanBox(q.box);
+  const ids = cleanIds(q.ids);
+  if (!box || !ids.length) return { error: "Which alerts, and for which device?", status: 400 };
+  const [{ readFront }, { envIdOfKey }, { notifyView }, { HAND_OVER_MS }, { encryptPush }] = await Promise.all([import("./webFront"), import("./environmentsRules"), import("./notifyLog"), import("./netAlertRules"), import("./pushCrypto")]);
+  const c = await readFront().catch(() => null);
+  const network = envIdOfKey(c?.key);
+  if (!c?.url || !network) return { error: "This network isn't managed from another one.", status: 409 };
+  const note = wholeNote((await notifyView(HAND_OVER_MS)).entries, ids, q.total, q.name, network, Date.now(), q.last);
+  if (!note) return { error: "Not here any more.", status: 404 };
+  try {
+    return { sealed: encryptPush(JSON.stringify(note), box.p256dh, box.auth).toString("base64url") };
+  } catch {
+    return { error: "That isn't a device's key.", status: 400 };
+  }
+}
+
 /** When the owner's own network last asked for this one's alerts; null = this network isn't managed, or nobody asks. */
 export async function homeAskedAt(): Promise<number | null> {
   const now = Date.now();
@@ -101,6 +127,22 @@ async function readState(id: string): Promise<NetAlertState | null> {
   }
 }
 
+/** The whole words of these alerts, one sealed message per device of the owner's. A device without one gets the general sentence. */
+async function sealFor(id: string, name: string, alerts: OwnerAlert[], last: boolean): Promise<Record<string, string>> {
+  const [{ envFetch }, { ownerBoxes }] = await Promise.all([import("./webFront"), import("./push")]);
+  // the front takes a path of 400 characters: six ids, a device's key and the network's name fit
+  const as = `seal=${wholeIds(alerts).join(".")}&c=${alerts.length}${last ? "&last=1" : ""}&n=${encodeURIComponent(name.replace(/[^\p{L}\p{N} .-]/gu, "").slice(0, 24)).slice(0, 72).replace(/%.?$/, "")}`;
+  const out: Record<string, string> = {};
+  await Promise.all(
+    (await ownerBoxes()).map(async (d) => {
+      const r = await envFetch(id, `/api/hub/owner-alerts?${as}&to=${d.p256dh}.${d.auth}`, 15_000).catch(() => null);
+      const s = r?.status === 200 ? (r.json as { sealed?: unknown } | null)?.sealed : null;
+      if (sealedOk(s)) out[d.id] = s;
+    }),
+  );
+  return out;
+}
+
 /** Scheduler (environmentsTick, every 20 s), the master only. `status`: who is connected, as the front says. */
 export async function netAlertsTick(status: { id: string; machines: number }[]): Promise<void> {
   if (mem.busy) return;
@@ -126,7 +168,8 @@ async function one(id: string, name: string, machines: number): Promise<void> {
     mem.states[id] = state = s;
     await writeJson(stateFile(id), s);
   };
-  const say = (note: { title: string; body: string }, page: string) => tellOwner(note, `net-${id}`, { url: "/environments", front: `/_front/env/${id}?to=${page}` });
+  const { frontLink } = await import("./frontLinkRules");
+  const say = (note: { title: string; body: string }, page: string, sealed?: Record<string, string>) => tellOwner(note, `net-${id}`, { url: "/environments", front: frontLink(id, page), away: true }, sealed);
   const waits = now < (mem.notBefore[id] ?? 0);
 
   // 1. is anybody there at all?
@@ -168,7 +211,7 @@ async function one(id: string, name: string, machines: number): Promise<void> {
   let next = noteSeen(state, skip, now, false);
   const note = netNote(name, fresh, state, now);
   if (note && now >= (mem.notBefore[id] ?? 0)) {
-    if ((await say(note, "/inbox")).length) next = noteSeen(next, fresh.map((a) => a.id), now, true);
+    if ((await say({ title: note.title, body: note.body }, "/inbox", await sealFor(id, name, fresh, note.last).catch(() => ({})))).length) next = noteSeen(next, fresh.map((a) => a.id), now, true);
     else mem.notBefore[id] = now + TRY_AGAIN_MS;
   } else if (fresh.length && !note) next = noteSeen(next, fresh.map((a) => a.id), now, false); // today's limit
   await keep({ ...next, asked: true, lastUp: now });

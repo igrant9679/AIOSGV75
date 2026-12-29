@@ -19,6 +19,13 @@ t("a record from another machine keeps only what it should", () => {
   assert.equal(e.tag, undefined);
   assert.equal("extra" in e, false);
   assert.equal(cleanEntry({ at: 5, channel: "phone", tag: "machine-quiet", ok: true }).tag, "machine-quiet");
+  // rule 257: one that reached nobody is kept whole, checked; one that got through isn't
+  const note = { title: "Answer needed: Budget page (PC-2)", body: "Which year?", url: "/sessions?session=claude%3A1" };
+  assert.deepEqual(cleanEntry({ at: 5, channel: "phone", ok: false, note: { ...note, extra: 1 } }).note, note);
+  assert.equal(cleanEntry({ at: 5, channel: "phone", ok: true, note }).note, undefined);
+  for (const url of ["https://evil.example", "//evil.example", 5]) assert.equal(cleanEntry({ at: 5, channel: "phone", ok: false, note: { ...note, url } }).note.url, "/inbox");
+  assert.equal(cleanEntry({ at: 5, channel: "phone", ok: false, note: { body: "x" } }).note, undefined);
+  assert.equal(cleanEntry({ at: 5, channel: "phone", tag: `wait-${"a".repeat(55)}`, ok: false }).tag.length, 60, "a waiting alert's whole tag");
 });
 
 t("a shared file is checked whole", () => {

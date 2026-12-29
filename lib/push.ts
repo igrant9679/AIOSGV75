@@ -19,6 +19,10 @@ import { vaultAvailable, vaultInfo } from "./vault";
  * Who gets what (2026-12-21): an alert reaches the OWNER's devices only, unless the caller names other audiences
  * (`to`). Only the Inbox's own tick does: a member is told what waits in their Inbox (the Board without the owner's
  * agents) and gets their brief, a viewer gets the brief. Before, every device got every alert, an assistant's too.
+ *
+ * Rule 257: every notification says which network it is about (`front`), because the web front opens a bare page in the
+ * network looked at last. And one can arrive here already sealed for its device by another network (`sealed`): it is
+ * signed and sent as it is, and what is written down is the general sentence.
  */
 interface Sub {
   endpoint: string;
@@ -158,6 +162,23 @@ export async function ownerDevices(): Promise<{ label: string; touch?: boolean; 
   return s.subs.filter((x) => audienceOf(x, people) === "owner").map((x) => ({ label: x.label || "A browser", touch: x.touch, at: x.at }));
 }
 
+/** The owner's own devices as another of their networks needs them to write to one (rule 257): the newest eight. */
+export async function ownerBoxes(): Promise<{ id: string; p256dh: string; auth: string }[]> {
+  const [{ effectiveNetSettings }, { pushAllowed }] = await Promise.all([import("./netSettings"), import("./alertRouteRules")]);
+  if (!pushAllowed(effectiveNetSettings().alertsTo, false)) return [];
+  const s = await readStore();
+  const people = readPeople();
+  return s.subs.filter((x) => audienceOf(x, people) === "owner").slice(-8).map((x) => ({ id: idOf(x.endpoint), p256dh: x.p256dh, auth: x.auth }));
+}
+
+/** The same page, opened in the network this machine is in, whichever one the browser looked at last (rule 257). */
+async function inItsNetwork(note: PushNote): Promise<PushNote> {
+  if (note.front) return note;
+  const [{ frontLink, HOME_NETWORK }, { readFront }, { envIdOfKey }] = await Promise.all([import("./frontLinkRules"), import("./webFront"), import("./environmentsRules")]);
+  const c = await readFront().catch(() => null);
+  return c?.url && c.mode !== "off" ? { ...note, front: frontLink(envIdOfKey(c.key) ?? HOME_NETWORK, note.url) } : note;
+}
+
 /**
  * Rule 197: how many of the owner's own PHONES and tablets get notifications (people's devices aren't counted, and
  * neither is a computer's browser, which shows them only while it runs): until there is one, Telegram stands in.
@@ -187,12 +208,12 @@ async function subject(): Promise<string> {
   return "https://localhost";
 }
 
-async function sendOne(sub: Sub, keys: VapidKeys, sub2: string, note: PushNote): Promise<number> {
+async function sendOne(sub: Sub, keys: VapidKeys, sub2: string, note: PushNote, sealed?: string): Promise<number> {
   try {
     const r = await fetch(sub.endpoint, {
       method: "POST",
       headers: { TTL: "43200", Urgency: "high", "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", Authorization: vapidHeader(sub.endpoint, keys, sub2) },
-      body: new Uint8Array(encryptPush(JSON.stringify(note), sub.p256dh, sub.auth)),
+      body: new Uint8Array(sealed ? Buffer.from(sealed, "base64url") : encryptPush(JSON.stringify(note), sub.p256dh, sub.auth)),
       signal: AbortSignal.timeout(10_000),
       redirect: "error",
     });
@@ -204,10 +225,14 @@ async function sendOne(sub: Sub, keys: VapidKeys, sub2: string, note: PushNote):
 
 /**
  * Send a notification to the owner's devices, or to the audiences in `to` (only the Inbox's tick names others), or
- * to the one device `only` names (its own test). Browsers that went away are dropped.
+ * to the one device `only` names (its own test). Browsers that went away are dropped. `sealed`: by device, a message
+ * another network wrote and sealed for it, sent instead of `note` (rule 257); the rest of this function sees `note`.
  */
-export async function sendPush(note: PushNote, only?: string, opts: { to?: Audience[] } = {}): Promise<{ sent: number; failed: number; gone: number }> {
+export async function sendPush(plain: PushNote, only?: string, opts: { to?: Audience[]; sealed?: Record<string, string> } = {}): Promise<{ sent: number; failed: number; gone: number }> {
   const s = await readStore();
+  const note = await inItsNetwork(plain).catch(() => plain);
+  // kept whole only when it reached nobody: the owner's own network may ask for it (rule 257)
+  const kept = { title: note.title, body: note.body, url: note.url };
   let to: Sub[];
   // rule 206: the owner's phone reached through the Hermes app instead of the browser
   let hermes: { ok: boolean; tried: boolean; detail: string } | null = null;
@@ -219,19 +244,19 @@ export async function sendPush(note: PushNote, only?: string, opts: { to?: Audie
     const want = opts.to ?? ["owner"];
     if (mode === "hermes" && want.includes("owner")) {
       hermes = await import("./hermesPush").then((m) => m.sendHermes(note)).catch((e: Error) => ({ ok: false, tried: true, detail: e.message.slice(0, 200) }));
-      if (hermes.tried) void import("./notifyLog").then((m) => m.logNotify({ channel: "phone", what: `${note.title}: ${note.body}`, tag: note.tag, ok: hermes!.ok, detail: hermes!.detail }));
+      if (hermes.tried) void import("./notifyLog").then((m) => m.logNotify({ channel: "phone", what: `${note.title}: ${note.body}`, tag: note.tag, ok: hermes!.ok, detail: hermes!.detail, note: kept }));
     }
     const ownerOff = !pushAllowed(mode, false) || hermes?.ok === true;
     const people = readPeople();
     to = s.subs.filter((x) => mayTell(audienceOf(x, people), want, ownerOff));
     if (ownerOff && want.includes("owner") && !to.length) return { sent: hermes?.ok ? 1 : 0, failed: 0, gone: 0 };
   }
-  const r = await sendTo(s, to, note);
+  const r = await sendTo(s, to, note, opts.sealed);
   // rule 113: every send is recorded, including one that reached nobody
   const labels = [...new Set(to.filter((x) => r.okEndpoints.includes(x.endpoint)).map((x) => x.label || "a browser"))];
   const { phoneDetail } = await import("./notifyLogRules");
   void import("./notifyLog").then((m) =>
-    m.logNotify({ channel: "phone", what: `${note.title}: ${note.body}`, tag: note.tag, ok: r.sent > 0, detail: only && !to.length ? "that device no longer gets notifications" : phoneDetail({ ...r, total: s.keys ? to.length : 0, labels }) }),
+    m.logNotify({ channel: "phone", what: `${note.title}: ${note.body}`, tag: note.tag, ok: r.sent > 0, detail: only && !to.length ? "that device no longer gets notifications" : phoneDetail({ ...r, total: s.keys ? to.length : 0, labels }) + (r.sealed ? ", in full: the words were sealed there and aren't kept here" : ""), note: kept }),
   );
   if (hermes?.tried && !hermes.ok) {
     // the app didn't get it: a phone's browser did, or Telegram stands in, so choosing the app never loses an alert
@@ -245,10 +270,10 @@ export async function sendPush(note: PushNote, only?: string, opts: { to?: Audie
 }
 
 /** `failed` counts every send that didn't get through; `unreached` is how many of them never got an answer at all. */
-async function sendTo(s: Store, to: Sub[], note: PushNote): Promise<{ sent: number; failed: number; unreached: number; gone: number; okEndpoints: string[] }> {
-  if (!s.keys || !to.length) return { sent: 0, failed: 0, unreached: 0, gone: 0, okEndpoints: [] };
+async function sendTo(s: Store, to: Sub[], note: PushNote, sealed: Record<string, string> = {}): Promise<{ sent: number; failed: number; unreached: number; gone: number; okEndpoints: string[]; /** of `sent`: with another network's own words */ sealed: number }> {
+  if (!s.keys || !to.length) return { sent: 0, failed: 0, unreached: 0, gone: 0, okEndpoints: [], sealed: 0 };
   const sub2 = await subject();
-  const res = await Promise.all(to.map(async (x) => ({ x, status: await sendOne(x, s.keys!, sub2, note) })));
+  const res = await Promise.all(to.map(async (x) => ({ x, status: await sendOne(x, s.keys!, sub2, note, sealed[idOf(x.endpoint)]) })));
   const gone = res.filter((r) => r.status === 404 || r.status === 410).map((r) => r.x.endpoint);
   // rule 215: no answer (status 0) is this machine's own connection, not the device's: it never counts towards
   // dropping it. The list is shared through the vault, so an offline PC could have signed the owner's devices out.
@@ -264,7 +289,7 @@ async function sendTo(s: Store, to: Sub[], note: PushNote): Promise<{ sent: numb
       // told it is gone, or refused twenty times in a row
       cur.subs = cur.subs.filter((x) => !gone.includes(x.endpoint) && (x.failed ?? 0) < 20);
     }).catch(() => {});
-  return { sent: ok.length, failed: bad.length + unreached, unreached, gone: gone.length, okEndpoints: ok };
+  return { sent: ok.length, failed: bad.length + unreached, unreached, gone: gone.length, okEndpoints: ok, sealed: ok.filter((e) => sealed[idOf(e)]).length };
 }
 
 // ─── the tick: the master tells phones what started waiting, and sends the morning brief ───

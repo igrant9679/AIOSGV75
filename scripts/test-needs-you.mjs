@@ -369,4 +369,10 @@ t("rule 251: its own recording is work, and another session's question is that s
   // a session that is named without its machine, for a web sign-in, still counts
   assert.ok(asksOwner("The Acme session needs you to log in to the site."));
 });
+t("rule 257: carrying on when its own checks finish is work, however it is put", () => {
+  assert.equal(asksOwner("Full run is going (about four minutes). I'll carry on as soon as it reports."), null);
+  assert.equal(asksOwner("The longest check suites are still running, and I'll carry on when they finish: a last look at the phone layout, then saving the work."), null);
+  assert.ok(asksOwner("The checks are going well. Please sign in to the site; I'll carry on when you have."));
+  assert.ok(asksOwner("I'm going to need the site's password reset. I'll carry on as soon as you say it's done."));
+});
 console.log(`${n} passed`);

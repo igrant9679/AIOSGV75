@@ -1,5 +1,8 @@
+import { frontLink } from "./frontLinkRules";
+import { clipAsk } from "./inboxRules";
+
 /**
- * Rule 216: a managed network's alerts reach the owner through the owner's own network. Pure, no imports, tested by
+ * Rule 216: a managed network's alerts reach the owner through the owner's own network. Pure, tested by
  * scripts/test-net-alerts.mjs; the part that reads and sends is lib/netAlerts.ts.
  *
  * On 2026-12-25 CommunityForce's notification log was read for the first time: not one of its alerts had ever reached
@@ -10,6 +13,10 @@
  * What may leave the other network (rule 62: its data stays there): alerts about MACHINES and updates, in full, because
  * the owner's network already holds its machines' names and states; of everything else only its KIND ("a session there
  * needs your go-ahead"), never a session's name, a client, an address or a text.
+ *
+ * Rule 257: the whole words go too, but sealed. The managed network encrypts them for each of the owner's own devices
+ * (`wholeNote`), and the owner's network passes on what it can't read. On 2026-12-28 twenty alerts of one day said "A
+ * session there needs your go-ahead" where the session had asked "Push it live?" with two buttons ready.
  */
 
 const MIN = 60_000;
@@ -23,6 +30,8 @@ export interface SentRecord {
   tag?: string;
   ok: boolean;
   host?: string;
+  /** rule 257: the alert whole, kept in its own network */
+  note?: { title: string; body: string; url: string };
 }
 
 export interface OwnerAlert {
@@ -73,6 +82,7 @@ const waitKind = (what: string): string | undefined => {
   const many = /^(\d{1,3}) things are waiting on you: /.exec(what)?.[1];
   if (many) return `${many} things there wait for you`;
   const first = what.slice(0, Math.max(0, what.indexOf(": "))).toLowerCase();
+  if (/^confirm \([a-z /]{2,30}\)$/.test(first)) return "A change there waits for your Yes";
   return Object.hasOwn(WAITS, first) ? WAITS[first] : undefined;
 };
 
@@ -154,10 +164,14 @@ export const HAND_OVER_MS = 24 * HOUR;
  * stays the same through the tries; one that got through on any channel within ten minutes isn't here at all.
  */
 export function unheard(entries: SentRecord[], now: number): OwnerAlert[] {
+  return unheardFrom(entries, now).map((x) => x.alert);
+}
+/** The same, each with the record it came from: only for the network that has them. */
+function unheardFrom(entries: SentRecord[], now: number): { alert: OwnerAlert; from: SentRecord }[] {
   const recent = entries.filter((e) => e && typeof e.at === "number" && now - e.at < HAND_OVER_MS && e.at < now + 5 * MIN).sort((a, b) => a.at - b.at);
   const heard = recent.filter((e) => e.ok).map((e) => ({ at: e.at, text: norm(e.what) }));
   const quiet = recent.filter((e) => e.tag === "machine-quiet");
-  const out = new Map<string, OwnerAlert>();
+  const out = new Map<string, { alert: OwnerAlert; from: SentRecord }>();
   for (const e of recent) {
     if (e.ok) continue;
     const words = norm(clip(e.what, 200).split(": ")[0]);
@@ -169,10 +183,69 @@ export function unheard(entries: SentRecord[], now: number): OwnerAlert[] {
       const key = `${dayOf(e.at)}-${hash(a.key)}`;
       // yesterday's late try of the same alert is the same alert
       if (out.has(key) || out.has(`${dayOf(e.at - 12 * HOUR)}-${hash(a.key)}`)) continue;
-      out.set(key, { id: key, at: e.at, kind: a.kind, title: a.title, body: a.body });
+      out.set(key, { alert: { id: key, at: e.at, kind: a.kind, title: a.title, body: a.body }, from: e });
     }
   }
   return [...out.values()].reverse().slice(0, 40);
+}
+
+// ─── the whole words, for the owner's devices alone (rule 257) ───
+
+/** What one device is to show: written by the managed network, sealed for that device, read by nobody between. */
+export interface WholeNote {
+  title: string;
+  body: string;
+  tag: string;
+  /** what a service worker from before rule 257 opens */
+  url: string;
+  /** the page itself, in its network, on the web front */
+  front: string;
+  /** about another network than the browser's own: a machine opens it through its own web front address */
+  away: true;
+}
+/** At most this many alerts are looked up for one notification (their ids fit in one request); it names three and counts the rest. */
+export const WHOLE_MAX = 6;
+export const cleanIds = (v: unknown): string[] => (typeof v === "string" ? [...new Set(v.split(".").filter((x) => /^[\w-]{6,40}$/.test(x)))].slice(0, WHOLE_MAX) : []);
+
+/** "Go-ahead needed: Budget page (PC-2)" → what it is, and whose: the two halves of an alert's title. */
+function halves(title: string): { lead: string; who: string } {
+  const cut = title.indexOf(": ");
+  return cut > 0 && cut <= 60 ? { lead: title.slice(0, cut), who: title.slice(cut + 2) } : { lead: title, who: "" };
+}
+
+/**
+ * The notification for these alerts in full: what is asked in the title, which session and machine and the question
+ * itself under it, and a tap opens that very thing in this network. `name`: what the owner's network calls this one;
+ * `network`: its id on the web front; `last`: today's limit ends with this one. Null when none of them is here any more.
+ */
+export function wholeNote(entries: SentRecord[], ids: string[], total: number, name: string, network: string, now: number, last = false): WholeNote | null {
+  const found = unheardFrom(entries, now).filter((x) => ids.includes(x.alert.id));
+  if (!found.length) return null;
+  const order = [...found.filter((x) => x.alert.kind === "fleet"), ...found.filter((x) => x.alert.kind === "other")];
+  const parts = order.map(({ alert, from }) => {
+    if (alert.kind === "fleet") return { lead: alert.title, who: "", says: alert.body, url: from.note?.url ?? "/fleet" };
+    // a record from before this version has the title and the text in one line
+    const { lead, who } = halves(from.note?.title ?? from.what);
+    const says = from.note?.body ?? "";
+    // a name too long for the title stands whole at the start of the text (waitingNote): said once
+    return { lead, who: who.includes("…") && says ? "" : who, says, url: from.note?.url ?? "/inbox" };
+  });
+  const n = Math.max(total, parts.length);
+  const shown = clip(name, 40) || "Another network";
+  const opens = n === 1 ? parts[0].url : "/inbox";
+  const base = { tag: `net-${network}:${order[0].alert.id}`, url: "/environments", front: frontLink(network, opens), away: true as const };
+  const end = last ? LAST_TODAY : "";
+  if (n === 1) return { title: clip(`${shown}: ${parts[0].lead}`, 80), body: `${clipAsk([parts[0].who, parts[0].says].filter(Boolean).join(" · "), 240)}${end}`.trim(), ...base };
+  const lines = parts.slice(0, 3).map((p) => clip([p.lead, p.who || p.says].filter(Boolean).join(": "), 72));
+  return { title: `${shown}: ${n} alerts`, body: `${lines.join(" · ")}${n > lines.length ? ` · and ${n - lines.length} more` : ""}${end}`, ...base };
+}
+
+/** A sealed notification as it arrives from the other network: base64url of one push message, or nothing. */
+export const sealedOk = (v: unknown): v is string => typeof v === "string" && /^[\w-]{120,5400}$/.test(v);
+/** One device's public key and its seal, as the request names them: "<p256dh>.<auth>". */
+export function cleanBox(v: unknown): { p256dh: string; auth: string } | null {
+  const m = typeof v === "string" ? /^([\w-]{80,100})\.([\w-]{16,40})$/.exec(v) : null;
+  return m ? { p256dh: m[1], auth: m[2] } : null;
 }
 
 /** A list from another network is data: only known fields, shortened, at most 40. */
@@ -221,7 +294,12 @@ export function cleanState(v: unknown): NetAlertState | null {
 export const TOO_OLD_MS = 12 * HOUR;
 /** Asked for the first time: what happened before is history, not an alert. */
 export const FIRST_MS = 30 * MIN;
-export const TELLS_A_DAY = 20;
+/**
+ * A network that keeps ringing stops here. Twenty were used up by 4 PM on a working day (2026-12-28), and the two
+ * questions a session asked after that were never told (rule 257).
+ */
+export const TELLS_A_DAY = 40;
+const LAST_TODAY = ` That is ${TELLS_A_DAY} in a day: the rest of today's are only on its own pages.`;
 
 /**
  * Which alerts to say now. `skip` are the ones dealt with without a word (too old, or from before the first time it
@@ -272,16 +350,20 @@ export function foldUpdates(say: OwnerAlert[], id: string, told: UpdatesTold, ho
 }
 
 /** One notification for what is new, the machines first. Null when today's limit is used up. */
-export function netNote(name: string, say: OwnerAlert[], state: NetAlertState | null, now: number): { title: string; body: string } | null {
+export function netNote(name: string, say: OwnerAlert[], state: NetAlertState | null, now: number): { title: string; body: string; last: boolean } | null {
   if (!say.length) return null;
   const today = (state?.told ?? []).filter((t) => now - t < 24 * HOUR).length;
   if (today >= TELLS_A_DAY) return null;
   const order = [...say.filter((a) => a.kind === "fleet"), ...say.filter((a) => a.kind === "other")];
-  const last = today === TELLS_A_DAY - 1 ? ` That is ${TELLS_A_DAY} in a day: the rest of today's are only on its own pages.` : "";
-  if (order.length === 1) return { title: `${name}: ${order[0].title}`, body: `${order[0].body}${last}`.trim() };
+  const last = today === TELLS_A_DAY - 1;
+  const end = last ? LAST_TODAY : "";
+  if (order.length === 1) return { title: `${name}: ${order[0].title}`, body: `${order[0].body}${end}`.trim(), last };
   const names = [...new Set(order.map((a) => (a.kind === "fleet" && /^(?:A machine|A health check|OneDrive|Healthy)/.test(a.title) ? a.body : a.title)))];
-  return { title: `${name}: ${order.length} alerts`, body: `${names.map((n) => clip(n, 90)).join(" · ")}${last}` };
+  return { title: `${name}: ${order.length} alerts`, body: `${names.map((n) => clip(n, 90)).join(" · ")}${end}`, last };
 }
+
+/** Whose whole words to ask for: what the notification names first, the machines and then the newest. */
+export const wholeIds = (say: OwnerAlert[]): string[] => [...say].sort((a, b) => Number(b.kind === "fleet") - Number(a.kind === "fleet") || b.at - a.at).slice(0, WHOLE_MAX).map((a) => a.id);
 
 /** After the owner was told (or it was skipped): remembered for two days. */
 export function noteSeen(state: NetAlertState | null, ids: string[], now: number, told: boolean): NetAlertState {

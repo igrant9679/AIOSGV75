@@ -292,8 +292,8 @@ const OWN_WORK = new RegExp(
 // "Waiting for the build to finish. I'll resume when it's ready.": said outright, in this sentence or the one before
 const WAITS_FOR_WORK = new RegExp(`\\bwaiting (?:for|on) (?:the|its|my|both|all) (?:[\\w-]+\\s+){0,4}?(?:${WORK}) to (?:finish|complete|end|pass|come back)\\b`, "i");
 // "The release checks are running. I'll carry on as soon as they finish.": the sentence before says what "they" are
-const RUNNING = new RegExp(`\\b(?:${WORK}|reports?|research)\\b[^.?!]*\\b(?:running|under way|in progress)\\b|\\bwaiting (?:on|for) the (?:[\\w-]+\\s+){0,4}?(?:${WORK})\\b`, "i");
-const THEY_END = /\b(?:once|when|after|as soon as)\s+(?:it|they|these|those|both|all)\s+(?:(?:has|have|is|are|all|both)\s+){0,2}(?:finish(?:es|ed)?|completes?|completed|comes? back|lands?|landed|ends?|ended|done|through)\b/i;
+const RUNNING = new RegExp(`\\b(?:${WORK}|reports?|research)\\b[^.?!]*\\b(?:running|going(?! to\\b)|under way|in progress)\\b|\\bwaiting (?:on|for) the (?:[\\w-]+\\s+){0,4}?(?:${WORK})\\b`, "i");
+const THEY_END = /\b(?:once|when|after|as soon as)\s+(?:it|they|these|those|both|all)\s+(?:(?:has|have|is|are|all|both)\s+){0,2}(?:finish(?:es|ed)?|completes?|completed|comes? back|reports?(?: back| in)?|lands?|landed|ends?|ended|done|through)\b/i;
 // what only a person does, so the wait may be the owner's after all
 const BY_HAND = /\b(?:you|your|approv\w*|confirm\w*|accept\w*|allow\w*|grant\w*|sign\w*|answer\w*|review\w*|press\w*|click\w*)\b/i;
 const DO_IT = /^(?:(?:so|then|now|first|next|just|also)[,:]?\s+)*(?:press|run|open|click|tap|go to|sign|log|paste|send|upload|install|restart|reboot|choose|pick|select|enter|type|plug|allow|approve|connect|start|turn|switch|scan|download)\b/i;
@@ -301,8 +301,9 @@ const DO_IT = /^(?:(?:so|then|now|first|next|just|also)[,:]?\s+)*(?:press|run|op
  * "I'll carry on when the machines report they're updated" waits for a job the session started, and it goes on by
  * itself (2026-12-26: it stood in the Inbox as "your step needed"). Only when the sentence names such work and how it
  * ends, and nothing in it is a person's to do: "once it's done", "once the update is approved" stay an ask.
+ * Both halves may stand in one sentence: "The checks are still running, and I'll carry on when they finish" (rule 257).
  */
-const onItsOwnWork = (s: string, before = "") => !BY_HAND.test(s) && (OWN_WORK.test(s) || WAITS_FOR_WORK.test(s) || (!BY_HAND.test(before) && (WAITS_FOR_WORK.test(before) || (THEY_END.test(s) && RUNNING.test(before)))));
+const onItsOwnWork = (s: string, before = "") => !BY_HAND.test(s) && (OWN_WORK.test(s) || WAITS_FOR_WORK.test(s) || (THEY_END.test(s) && RUNNING.test(s)) || (!BY_HAND.test(before) && (WAITS_FOR_WORK.test(before) || (THEY_END.test(s) && RUNNING.test(before)))));
 
 // ─── a question that "Yes" answers (rule 242) ───
 

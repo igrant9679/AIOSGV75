@@ -22,6 +22,11 @@ export interface NotifyEntry {
   detail: string;
   /** rule 225, on a managed network: handed to the owner's own network ("home"), or one that network sends itself ("own"); not a failure */
   passed?: "home" | "own";
+  /**
+   * Rule 257: one that reached nobody here, whole, with the page it opens. The owner's own network has it sealed for the
+   * owner's devices (lib/netAlerts.ts); it is kept on this network only.
+   */
+  note?: { title: string; body: string; url: string };
   /** the machine that sent it (filled in when the machines' records are put together) */
   host?: string;
   label?: string;
@@ -40,6 +45,14 @@ export const clip = (s: unknown, n: number): string => {
   return t.length > n ? `${t.slice(0, n - 1)}…` : t;
 };
 
+/** The whole text of an alert that reached nobody, checked; undefined when there is none. */
+export function cleanWhole(x: unknown): NotifyEntry["note"] {
+  const n = x as { title?: unknown; body?: unknown; url?: unknown } | null | undefined;
+  if (!n || typeof n !== "object" || typeof n.title !== "string" || !n.title.trim()) return undefined;
+  const url = typeof n.url === "string" && n.url.length <= 500 && /^\/(?![/\\])/.test(n.url) ? n.url : "/inbox";
+  return { title: clip(n.title, 140), body: clip(n.body, 400), url };
+}
+
 /** A record from another machine is data: keep only known fields, shortened. Null when it isn't a record. */
 export function cleanEntry(x: unknown): NotifyEntry | null {
   if (!x || typeof x !== "object") return null;
@@ -50,9 +63,10 @@ export function cleanEntry(x: unknown): NotifyEntry | null {
     at: e.at,
     channel: e.channel,
     what: clip(e.what, 160),
-    tag: typeof e.tag === "string" && /^[\w:-]{1,40}$/.test(e.tag) ? e.tag : undefined,
+    tag: typeof e.tag === "string" && /^[\w:-]{1,60}$/.test(e.tag) ? e.tag : undefined, // waitingNote's tags have 60
     ok: e.ok === true,
     detail: clip(e.detail, 200),
+    ...(e.ok !== true && cleanWhole(e.note) ? { note: cleanWhole(e.note) } : {}),
   };
 }
 

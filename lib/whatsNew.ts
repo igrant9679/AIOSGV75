@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 257, day: "2026-12-29", title: "Alerts that say what is asked", say: "An alert from a network you manage now has the whole question and which session asks it, on your own devices only. A tap opens that session, in the right network. Nothing is left out any more after the twentieth alert of a day.", href: "/inbox" },
   { rule: 256, day: "2026-12-29", title: "Sign Claude in again from your phone", say: "Claude's sign-in on a machine lasts 30 days at most. You get a card days before it ends, and Sign in again works from any browser. While a machine is signed out, its Claude work goes to the others.", href: "/settings#models-settings" },
   { rule: 255, day: "2026-12-29", title: "Say what should change in a draft", say: "Press Change it on a drafted update or email and say it in your own words: shorter, leave out the prices. It is written again for you to read, and the old words can be put back. Tick From now on and later drafts follow it too.", href: "/inbox" },
   { rule: 254, day: "2026-12-28", title: "The nightly backup asks for nothing", say: "The backup of your notes could open a GitHub sign-in window with nobody there to answer, and made a copy every half hour some nights. It is one copy a night now, and no window.", href: "/fleet" },

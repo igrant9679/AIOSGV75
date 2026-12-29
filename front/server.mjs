@@ -705,7 +705,8 @@ const server = http.createServer(async (req, res) => {
       // ?to=/incidents (rule 191's hand-off): a page of this app only, never another site. The #fragment the link
       // carries is kept by the browser across this redirect and never reaches the front.
       const to = url.searchParams.get("to") ?? "";
-      const page = /^\/[a-z0-9][a-z0-9/-]{0,60}$/.test(to) && !to.includes("//") ? to : "/";
+      // Rule 257: with what stands behind it (?session=…), so an alert opens the very thing it is about.
+      const page = /^\/[a-z0-9][a-z0-9/-]{0,60}(?:\?[\w%=&:.,~!*'()+-]{1,400})?(?:#[\w%=&:.,~-]{1,120})?$/.test(to) && !to.includes("//") ? to : "/";
       res.writeHead(302, { location: page, "cache-control": "no-store", "set-cookie": cookieLine(req, "mcenv", want, 30 * 86400) });
       return res.end();
     }

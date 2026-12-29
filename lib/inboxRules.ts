@@ -172,8 +172,10 @@ export interface PushNote {
   /** one notification per tag: a newer one replaces it */
   tag: string;
   url: string;
-  /** where the Hermes app opens it instead of `url`: a page only the web front has (another network's, rule 216) */
+  /** the same page on the web front, in the network it is about (rule 257); the Hermes app opens this one too */
   front?: string;
+  /** it is about another network than the browser's own (rule 257) */
+  away?: boolean;
 }
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 /** What it asks, cut to fit: the question it ends with stays whole and what stands before it gives way (rule 241). */

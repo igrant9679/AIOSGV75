@@ -15,6 +15,18 @@ self.addEventListener("fetch", (e) => {
   }
   if (new URL(r.url).pathname === "/icons/icon-192.png") e.respondWith(fetch(r).catch(() => caches.match(r).then((m) => m || Response.error())));
 });
+// Where a tap goes (rule 257). `url` is a page of the machine this browser is on; `front` opens it on the web front in the
+// right network, because the web front remembers the last network looked at. A browser on a machine itself has no
+// /_front pages: an alert of another network (`away`) goes through the machine, which knows its own web front's
+// address (a message never names a site), and everything else opens the machine's own page.
+const ON_MACHINE = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(self.location.hostname);
+const page = (u) => typeof u === "string" && u.charAt(0) === "/" && u.charAt(1) !== "/" && u.charAt(1) !== "\\";
+function target(n) {
+  const url = page(n.url) ? n.url : "/inbox";
+  if (!page(n.front) || n.front.indexOf("/_front/env/") !== 0) return url;
+  if (!ON_MACHINE) return n.front;
+  return n.away === true ? "/api/web-front/open?to=" + encodeURIComponent(n.front) : url;
+}
 self.addEventListener("push", (e) => {
   let n = {};
   try {
@@ -23,12 +35,13 @@ self.addEventListener("push", (e) => {
     n = { body: e.data ? e.data.text() : "" };
   }
   const title = typeof n.title === "string" && n.title ? n.title.slice(0, 80) : "Daedalus";
-  const url = typeof n.url === "string" && n.url.charAt(0) === "/" && n.url.charAt(1) !== "/" ? n.url : "/inbox";
-  e.waitUntil(self.registration.showNotification(title, { body: typeof n.body === "string" ? n.body.slice(0, 240) : "", tag: typeof n.tag === "string" ? n.tag : undefined, icon: "/apple-icon.png", badge: "/apple-icon.png", data: { url: url } }));
+  const url = target(n);
+  e.waitUntil(self.registration.showNotification(title, { body: typeof n.body === "string" ? n.body.slice(0, 400) : "", tag: typeof n.tag === "string" ? n.tag : undefined, icon: "/apple-icon.png", badge: "/apple-icon.png", data: { url: url } }));
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   const url = (e.notification.data && e.notification.data.url) || "/inbox";
+  if (url.indexOf("/api/web-front/open?") === 0) return e.waitUntil(self.clients.openWindow(url)); // another site: not in the window that shows this machine
   e.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
       for (const c of list) {
