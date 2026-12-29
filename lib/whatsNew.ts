@@ -17,7 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
-  { rule: 258, day: "2026-12-29", title: "An alert opens the question itself", say: "A tap shows the session's whole last message with the buttons under it, without loading everything else first, also when you have to sign in on the way. A question asked at night now stays until you answer it; it used to be gone after six hours.", href: "/inbox" },
+  { rule: 258, day: "2026-12-29", title: "An alert opens the question itself", say: "A tap shows the session's whole last message with the buttons under it, without loading everything else first, also when you have to sign in on the way. A question asked at night now stays for three days; it used to be gone after six hours.", href: "/inbox" },
   { rule: 257, day: "2026-12-29", title: "Alerts that say what is asked", say: "An alert from a network you manage now has the whole question and which session asks it, on your own devices only. A tap opens that session, in the right network. Nothing is left out any more after the twentieth alert of a day.", href: "/inbox" },
   { rule: 256, day: "2026-12-29", title: "Sign Claude in again from your phone", say: "Claude's sign-in on a machine lasts 30 days at most. You get a card days before it ends, and Sign in again works from any browser. While a machine is signed out, its Claude work goes to the others.", href: "/settings#models-settings" },
   { rule: 255, day: "2026-12-29", title: "Say what should change in a draft", say: "Press Change it on a drafted update or email and say it in your own words: shorter, leave out the prices. It is written again for you to read, and the old words can be put back. Tick From now on and later drafts follow it too.", href: "/inbox" },
