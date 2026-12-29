@@ -36,7 +36,7 @@ const fleetItem = (r: RawItem): FleetItem => ({
   asked: r.asked ? clip(r.asked, 220) : undefined,
   answer: r.answer ? clip(r.answer, 420) : undefined,
   // a page of Daedalus itself, never an address an item names
-  href: typeof r.href === 'string' && r.href.startsWith('/') && !r.href.startsWith('//') ? r.href : undefined,
+  href: typeof r.href === 'string' && r.href.startsWith('/') && !r.href.startsWith('//') ? r.href : r.hrefLabel ? '/inbox' : undefined, // another network's page opens from the Inbox
   hrefLabel: r.hrefLabel ? clip(r.hrefLabel, 24) : undefined,
   // only calls to Daedalus's own API on this machine, never an address an item names
   actions: (r.actions ?? [])

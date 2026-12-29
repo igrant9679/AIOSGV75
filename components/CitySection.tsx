@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import CardLink from "./hub/CardLink";
 import type { Board, BoardAction, BoardItem, BoardState } from "@/lib/board";
 import { TrackRequest } from "./hub/RequestTrail";
 
@@ -233,9 +234,9 @@ function Card({ item, act, busy }: { item: BoardItem; act: (i: BoardItem, a: Boa
           </button>
         )}
         {item.href && (
-          <Link href={item.href} className={`${trackable ? "" : "ml-auto "}text-[11px] ${item.hrefLabel ? "font-semibold text-ink" : "text-ink-faint"} underline`}>
+          <CardLink href={item.href} className={`${trackable ? "" : "ml-auto "}text-[11px] ${item.hrefLabel ? "font-semibold text-ink" : "text-ink-faint"} underline`}>
             {item.hrefLabel ?? "Open"}
-          </Link>
+          </CardLink>
         )}
       </div>
       {track && (

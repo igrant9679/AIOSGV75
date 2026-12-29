@@ -484,6 +484,23 @@ async function routes(): Promise<Record<string, Handler>> {
       }
       return h.giveAnswer(bot, b.answer && typeof b.answer === "object" ? (b.answer as Record<string, unknown>) : {});
     },
+    // rule 256: a Claude sign-in that waits here for the owner, who approves it on Claude's page in any browser. GET gives
+    // that page's address; POST brings the code Claude showed, which the Claude Code here checks. Never logged; the
+    // sign-in itself was started, checked and logged as a setup job.
+    "GET /peer/claude-signin": async () => {
+      if ((await gate()).remoteReplies !== "edit") throw Object.assign(new Error("This machine doesn't allow changes from your other machines."), { status: 403 });
+      return { url: (await import("./claudeSignIn")).waitingClaudePage() };
+    },
+    "POST /peer/claude-signin": async (_q, body) => {
+      if ((await gate()).remoteReplies !== "edit") throw Object.assign(new Error("This machine doesn't allow changes from your other machines."), { status: 403 });
+      const b = (body ?? {}) as { code?: unknown; drop?: unknown };
+      const c = await import("./claudeSignIn");
+      if (b.drop === true) {
+        c.dropClaudeSignIn();
+        return { ok: true, say: "" };
+      }
+      return c.giveClaudeCode(b.code);
+    },
     // Wake a machine that is off (rule 94): another of the owner's machines, on another network or the web front's,
     // asks this one to send the wake signal because it is on the target's network. The request names the machine
     // only: the card addresses come from THIS machine's own records, and only a machine on its network sends.

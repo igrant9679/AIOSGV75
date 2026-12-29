@@ -1,6 +1,7 @@
 import os from "os";
 import fs from "fs/promises";
 import path from "path";
+import { claudeSignedOut } from "@/lib/claudeSignIn";
 import { cpuUsagePercent, getClaudeVersion } from "@/lib/system";
 import type { SystemStats } from "@/lib/types";
 
@@ -44,6 +45,7 @@ export async function GET() {
     platform: `${os.type()} ${os.release()}`,
     hostname: os.hostname(),
     claudeVersion,
+    ...(claudeSignedOut() ? { claudeSignedOut: true } : {}),
     diskUsed: disk.used,
     diskTotal: disk.total,
     dataBytes,

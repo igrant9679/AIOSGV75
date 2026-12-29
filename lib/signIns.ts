@@ -3,29 +3,38 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { vaultInfo } from "./vault";
-import { cleanSignIns, signInsFrom, type SignInMachine } from "./signInRules";
+import { CLAUDE_SIGNIN_CONTROLS } from "./controlRules";
+import { signedInSince } from "./claudeSignInRules";
+import { SETTLED, cleanSignIns, loginOf, signInsFrom, type ClaudeLogin, type SignInMachine } from "./signInRules";
 
 /**
  * Rule 200: machines whose Claude Code sign-in can't be used, on this network (from every machine's published Health
  * report) and on the networks this one manages (asked by the home master every 15 minutes, through the web front,
  * GET only: each network answers for itself with GET /api/hub/signins). Names, states and times only.
+ * Rule 256: also which of them can be signed in from Daedalus (`button`), and every machine's Claude sign-in for Settings.
  */
 
 const healthDir = () => path.join(vaultInfo().base, "Cluster", "health");
 const elsewhereDir = () => path.join(vaultInfo().base, "Cluster", "environments", "signins");
 const safe = (h: string) => h.replace(/[^A-Za-z0-9_-]+/g, "_");
 const ELSEWHERE_EVERY_MS = 15 * 60_000;
+/** …and this often while one of its machines is on the list, so the card goes soon after the owner signed it in. */
+const ELSEWHERE_SOON_MS = 3 * 60_000;
 /** A list from another network older than this is not shown (its machines may have been signed in since). */
 const ELSEWHERE_MAX_AGE_MS = 2 * 3600e3;
 
-/** This network's machines with a Claude sign-in problem. */
-export async function signInsHere(): Promise<{ at: number; machines: SignInMachine[] }> {
-  const now = Date.now();
+/** Every machine of this network with its newest Health report, and whether Claude can be signed in there from here. */
+async function reportsHere() {
   const { clusterStatus } = await import("./cluster");
-  const c = await clusterStatus().catch(() => null);
+  const [c, remote] = await Promise.all([
+    clusterStatus().catch(() => null),
+    import("./sessionShare").then((m) => m.mergeRemoteSessions([])).then((r) => r.remote).catch(() => []),
+  ]);
   const me = os.hostname();
-  const nodes = c?.config.enabled ? c.nodes.map((n) => ({ host: n.host, label: n.label || n.host, online: n.self ? true : n.online })) : [{ host: me, label: c?.config.label || me, online: true }];
-  const reports: Record<string, { checkedAt?: number; checks?: { id?: string; level?: string; detail?: string }[] }> = {};
+  // the same three things a sign-in started from here asks for: it knows how, and lets this network change its setup
+  const button = (host: string) => host === me || remote.some((m) => m.host === host && (m.controls ?? 0) >= CLAUDE_SIGNIN_CONTROLS && m.acceptsReplies === "edit");
+  const nodes = c?.config.enabled ? c.nodes.map((n) => ({ host: n.host, label: n.label || n.host, online: n.self ? true : n.online, button: button(n.host) })) : [{ host: me, label: c?.config.label || me, online: true, button: true }];
+  const reports: Record<string, { checkedAt?: number; checks?: { id?: string; level?: string; detail?: string; cli?: string }[] }> = {};
   for (const n of nodes) {
     try {
       reports[n.host] = JSON.parse(await fsp.readFile(path.join(healthDir(), `${safe(n.host)}.json`), "utf8"));
@@ -41,7 +50,29 @@ export async function signInsHere(): Promise<{ at: number; machines: SignInMachi
   } catch {
     /* not checked yet */
   }
+  // signed in from here since that report was made: it says otherwise until the machine's next one arrives
+  const jobs = await import("./sessionActions").then((m) => m.listJobs()).catch(() => []);
+  for (const n of nodes) {
+    const r = reports[n.host];
+    const at = r && signedInSince(jobs, n.host, r.checkedAt ?? 0);
+    if (!at) continue;
+    const cli = r.checks?.find((c) => c.id === "claude-login")?.cli; // its Claude Code is still the one that report named
+    reports[n.host] = { checkedAt: at, checks: [{ id: "claude-login", level: "ok", detail: SETTLED, ...(cli ? { cli } : {}) }] };
+  }
+  return { nodes, reports };
+}
+
+/** This network's machines with a Claude sign-in problem. */
+export async function signInsHere(): Promise<{ at: number; machines: SignInMachine[] }> {
+  const now = Date.now();
+  const { nodes, reports } = await reportsHere();
   return { at: now, machines: signInsFrom(nodes, reports, now) };
+}
+
+/** Rule 256: every machine's Claude sign-in, as its own Health last said it (lower-case host → state). */
+export async function claudeLogins(): Promise<Map<string, ClaudeLogin>> {
+  const { nodes, reports } = await reportsHere();
+  return new Map(nodes.map((n) => [n.host.toLowerCase(), loginOf(reports[n.host])]));
 }
 
 /** The networks this one manages, each with its last list (only lists fresh enough to act on). */
@@ -71,11 +102,14 @@ export function signInsElsewhere(): { id: string; name: string; at: number; mach
 let lastAsked = 0;
 let asking = false;
 /**
- * Scheduler (environmentsTick, every 20 s): on the home master, every 15 minutes, ask each managed network for its
+ * Scheduler (environmentsTick, every 20 s): on the home master, every 15 minutes (every 3 while a machine of one is on
+ * the list), ask each managed network for its
  * list and keep it in this vault. A network on an older version answers 404 and is skipped quietly.
  */
 export async function signInsTick(isMaster: boolean): Promise<void> {
-  if (!isMaster || asking || Date.now() - lastAsked < ELSEWHERE_EVERY_MS) return;
+  if (!isMaster || asking || Date.now() - lastAsked < ELSEWHERE_SOON_MS) return;
+  // "ends soon" is days away: only one that can't be used now is worth asking about this often
+  if (Date.now() - lastAsked < ELSEWHERE_EVERY_MS && !signInsElsewhere().some((n) => n.machines.some((m) => m.problem !== "soon"))) return;
   const { readEnvConfig } = await import("./environments");
   const envs = readEnvConfig().envs;
   if (!envs.length) return;

@@ -214,6 +214,9 @@ assert.notDeepEqual(encryptPush(text, ua.getPublicKey().toString("base64url"), a
   assert.equal(ids([S("f"), S("ok", { status: "done", createdAt: 2000, setupTarget: "gpt-oss:20b" })]), "", "another model settles nothing");
   assert.equal(ids([S("f"), S("ok", { status: "done", createdAt: 2000, setupAction: "ollama-update", setupTarget: "ollama" })]), "", "nor another kind of change");
   assert.equal(ids([S("f"), S("ok", { status: "done", createdAt: 2000, host: "RAIDER" })]), "", "nor the same change on another machine");
+  const G = (id, x) => S(id, { setupAction: "claude-signin", setupTarget: "claude/code", ...x });
+  assert.equal(ids([G("f"), G("ok", { status: "done", createdAt: 2000, setupTarget: "claude" })]), "f", "a sign-in is the same one wherever its page was opened (rule 256)");
+  assert.equal(ids([G("f"), S("ok", { status: "done", createdAt: 2000, setupAction: "cli-update", setupTarget: "claude" })]), "", "an update of that tool is not a sign-in");
   // the answer was lost but the machine built newer code since: it updated (2026-12-08, Idris-2 caught up by itself)
   const built = (jobs, b) => [...supersededFailures(jobs, b)].sort().join(",");
   assert.equal(built([J("a", { status: "expired" })], { idris2: 1500 }), "a", "built after it was asked");

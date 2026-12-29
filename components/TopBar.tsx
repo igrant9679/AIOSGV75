@@ -52,8 +52,8 @@ export default function TopBar() {
     }
     window.dispatchEvent(new Event(APPEARANCE_EVENT));
   };
-  const engines = [
-    { name: "Claude", ok: Boolean(system?.claudeVersion) },
+  const engines: { name: string; ok: boolean; why?: string }[] = [
+    { name: "Claude", ok: Boolean(system?.claudeVersion) && !system?.claudeSignedOut, ...(system?.claudeSignedOut ? { why: "signed out here" } : {}) },
     ...agents.filter((a) => ["codex", "hermes", "openclaw"].includes(a.id)).map((a) => ({ name: a.name, ok: a.available })),
   ];
   const ready = engines.filter((e) => e.ok).length;
@@ -72,7 +72,7 @@ export default function TopBar() {
           <b>{waiting}</b> waiting on you
         </Link>
       )}
-      <span className="studio-chip studio-engines" title={engines.map((e) => `${e.name}: ${e.ok ? "ready" : "not available here"}`).join(" · ")}>
+      <span className="studio-chip studio-engines" title={engines.map((e) => `${e.name}: ${e.ok ? "ready" : (e.why ?? "not available here")}`).join(" · ")}>
         <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: ready ? "var(--ac-lime)" : "var(--ac-rose)" }} />
         {ready} of {engines.length} engines ready here
       </span>

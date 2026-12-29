@@ -64,6 +64,10 @@ test("signed in on paper: the newest Claude task this machine ran decides", () =
   assert.equal(S.jobsVerdict([job({ status: "failed", error: EXPIRED, finishedAt: now - H })], "WIN-07", now, now - 10 * 60e3).failing, false);
   assert.equal(S.jobsVerdict([job({ status: "failed", error: EXPIRED, finishedAt: now - H })], "WIN-07", now, now - 2 * H).failing, true);
   assert.equal(S.jobsVerdict([], "WIN-07", now).failing, false);
+  // rule 256: a job of Daedalus ends as "error" (only an agent's run says "failed"): these were never counted
+  assert.equal(S.jobsVerdict([job({ status: "error", error: EXPIRED })], "WIN-07", now).failing, true);
+  assert.equal(S.jobsVerdict([job({ status: "error", error: EXPIRED, finishedAt: now - 2 * H }), job({})], "WIN-07", now).failing, false);
+  assert.equal(S.jobsVerdict([job({ status: "expired", error: EXPIRED })], "WIN-07", now).failing, false, "nobody ran it");
 });
 
 test("since is kept while the sign-in stays unusable and cleared once it works", () => {
@@ -160,6 +164,79 @@ test("a card's id changes with a new stretch, so a dismissed one comes back next
   assert.equal(S.cardId(m, null), `fleet:signin:WIN-07:${now - 8 * 24 * H}`);
   assert.notEqual(S.cardId({ ...m, since: now }, null), S.cardId(m, null));
   assert.ok(S.cardId(m, "abc123").startsWith("fleet:signin-net:abc123:WIN-07:"));
+});
+
+// ─── rule 256: seen coming, and signed in from Daedalus ───
+
+const DAY = 24 * H;
+const day = (d) => new Date(2027, 0, d).getTime();
+
+test("when a sign-in ends: read from what Claude Code says, and nothing else believed", () => {
+  assert.equal(S.endsAtFrom("2027-01-20T10:00:00.000Z", now), Date.UTC(2027, 0, 20, 10));
+  assert.equal(S.endsAtFrom(Date.UTC(2027, 0, 20) / 1000, now), Date.UTC(2027, 0, 20));
+  for (const bad of [null, undefined, "", "soon", 0, "1999-01-01", now + 900 * DAY, {}]) assert.equal(S.endsAtFrom(bad, now), undefined, String(bad));
+  assert.equal(S.endsFromText("Login method: Claude Max\nSign-in ends: between 2027-01-17 and 2027-01-20 (2027-01-20T10:00:00Z)").from, day(17));
+  assert.equal(S.endsFromText("Sign-in ends: any day now").nearly, true);
+  assert.equal(S.endsFromText("Sign-in may have ended").nearly, true);
+  assert.deepEqual(S.endsFromText("Login method: Claude Max"), {});
+});
+
+test("the card comes three days before the first day it may end", () => {
+  const e = { endsAt: day(20), endsFrom: day(17) };
+  assert.equal(S.endsSoon(e, day(14) - 1), false);
+  assert.equal(S.endsSoon(e, day(14)), true);
+  assert.equal(S.endsSoon({ endsAt: day(20) }, day(13)), false, "only the last day known: the first is three days earlier");
+  assert.equal(S.endsSoon({ endsAt: day(20) }, day(14)), true);
+  assert.equal(S.endsSoon({}, now), false);
+  assert.equal(S.endsSoon({ nearly: true }, now), true);
+  assert.equal(S.endWords(e, day(14)), "between 17 and 20 Jan");
+  assert.equal(S.endWords({ endsAt: day(20) }, day(14)), "by 20 Jan");
+  assert.equal(S.endWords({ endsAt: day(20), endsFrom: day(17) }, day(18)), "any day now");
+  assert.equal(S.endWords({ endsAt: new Date(2027, 1, 1).getTime(), endsFrom: day(29) }, day(20)), "between 29 Jan and 1 Feb");
+});
+
+test("versions: older is older, and an unknown one is not old", () => {
+  assert.equal(S.olderThan("2.1.210", S.KEEPS_SIGNIN), true);
+  assert.equal(S.olderThan("2.1.211", S.KEEPS_SIGNIN), false);
+  assert.equal(S.olderThan("2.0.999", S.KEEPS_SIGNIN), true);
+  assert.equal(S.olderThan("3.0.0", S.KEEPS_SIGNIN), false);
+  assert.equal(S.olderThan(undefined, S.KEEPS_SIGNIN), false);
+});
+
+test("a sign-in that ends soon is its own card, with the button where the machine can take it", () => {
+  const soon = { checkedAt: day(14), checks: [{ id: "claude-login", level: "warn", signIn: "soon", endsAt: day(20), endsFrom: day(17), account: "Example Support", cli: "2.1.332", detail: "Signed in, but…" }] };
+  const [m] = S.signInsFrom([{ host: "WIN-07", label: "WIN-07", button: true }], { "WIN-07": soon }, day(14));
+  assert.deepEqual([m.problem, m.endsAt, m.endsFrom, m.button], ["soon", day(20), day(17), true]);
+  const t = S.cardText(m, null, day(14));
+  assert.equal(t.title, "Claude's sign-in on WIN-07 ends soon");
+  assert.match(t.body, /ends between 17 and 20 Jan, and then every task sent to WIN-07 fails.*Press "Sign in again"/);
+  assert.doesNotMatch(t.body, /PowerShell|claude auth login|@/);
+  const out = { ...m, problem: "out", since: day(20) };
+  assert.notEqual(S.cardId(m, null), S.cardId(out, null), "dismissing the first never hides the second");
+  assert.match(S.cardId(m, "net1"), /^fleet:signin-net:net1:WIN-07:soon:20Jan$/);
+  // an old Claude Code would lose the new sign-in too
+  assert.match(S.cardText({ ...out, version: "2.1.210" }, null, day(21)).body, /Update Claude Code there first \(it has 2\.1\.210\)/);
+  assert.doesNotMatch(S.cardText({ ...out, version: "2.1.332" }, null, day(21)).body, /Update Claude Code/);
+  // a warning that isn't about the end (an old version, an API key) is no card
+  assert.equal(S.signInsFrom([{ host: "WIN-07" }], { "WIN-07": { checkedAt: day(14), checks: [{ id: "claude-login", level: "warn", cli: "2.1.210", detail: "Signed in, but…" }] } }, day(14)).length, 0);
+});
+
+test("every machine's sign-in for Settings, in its own Health's words", () => {
+  assert.equal(S.loginOf(reports["WIN-07"]).state, "out");
+  assert.equal(S.loginOf(reports["WIN-08"]).state, "out", "an older version says it in words only");
+  assert.equal(S.loginOf(reports["WIN-09"]).state, "failing");
+  assert.equal(S.loginOf(reports["WIN-10"]).state, "ok");
+  assert.equal(S.loginOf(reports["WIN-11"]).state, "unknown");
+  assert.equal(S.loginOf(undefined).state, "unknown");
+  assert.deepEqual(S.loginOf({ checkedAt: 5, checks: [{ id: "claude-login", level: "ok", detail: S.SETTLED, cli: "2.1.332" }] }), { state: "ok", text: S.SETTLED, version: "2.1.332", at: 5 }, "signed in from here: its version is kept until it reports");
+  const old = S.loginOf({ checkedAt: now, checks: [{ id: "claude-login", level: "warn", cli: "2.1.210", detail: "Signed in (max), but Claude Code here is 2.1.210" }] });
+  assert.deepEqual([old.state, old.version], ["ok", "2.1.210"]);
+});
+
+test("the new parts of another network's list are cleaned too", () => {
+  const [m] = S.cleanSignIns({ machines: [{ host: "WIN-07", label: "WIN-07", problem: "soon", endsAt: now + 5 * DAY, endsFrom: "x", version: "2.1.210; rm", button: "yes", checkedAt: now }] }, now);
+  assert.deepEqual([m.endsAt, m.endsFrom, m.version, m.button], [now + 5 * DAY, undefined, undefined, undefined]);
+  assert.equal(S.cleanSignIns({ machines: [{ host: "WIN-07", problem: "later" }] }, now).length, 0);
 });
 
 console.log(`${n} tests passed`);

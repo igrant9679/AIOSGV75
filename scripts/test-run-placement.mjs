@@ -106,4 +106,11 @@ p = placeTask([M({ ...home }), M({ ...legion })], botTask);
 assert.equal(p.tool, "claude", "nobody has the Bot: the next tool in the order");
 p = placeTask([M({ ...home, bots: ["neon"] }), withNeon], { ...botTask, pinned: true });
 assert.equal(p.host, "raider", "an edit task stays home, and the home has the Bot");
+// rule 256: a machine whose Claude sign-in ran out gets no Claude task; its other tools still work
+const signedOut = M({ ...legion, subs: [{ ...sub("claude", "unknown"), signIn: "out" }, sub("codex", "ok", 40)] });
+assert.equal(blockedReason(signedOut, { tools: ["claude"], pinned: false }, "claude"), "Claude is signed out there");
+assert.equal(blockedReason(signedOut, { tools: ["codex"], pinned: false }, "codex"), null);
+assert.equal(blockedReason(M({ ...legion, subs: [] }), { tools: ["claude"], pinned: false }, "claude"), null, "no meter at all: assumed to have it, as before");
+p = placeTask([M({ ...home, busy: 2 }), signedOut, M({ ...area, via: "lan" })], { tools: ["claude"], pinned: false });
+assert.equal(p.host, "area51", "the next machine that is signed in");
 console.log("all placement tests passed");

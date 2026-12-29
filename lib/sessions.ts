@@ -119,6 +119,8 @@ export interface SubscriptionMeter {
   account?: string;
   /** the account's display name, for Fleet → Accounts */
   accountLabel?: string;
+  /** rule 256, Claude only: its sign-in can't be used on this machine, so nothing for Claude is sent here meanwhile */
+  signIn?: "out" | "failing";
 }
 
 const HOME = os.homedir();
@@ -1064,6 +1066,7 @@ async function buildMeters(cache: CacheFile, foundTools: Set<SessionTool>): Prom
   for (const e of Object.values(cache.entries)) if (e.summary.tool === "claude" && e.limitHit && (!hit || e.limitHit.ts > hit.ts)) hit = e.limitHit;
   const now = Date.now();
   const limitedNow = !!hit && (hit.resetsAt ? hit.resetsAt > now : now - hit.ts < H5);
+  const signIn = (await import("./claudeSignIn")).claudeSignedOut();
   meters.push({
     id: "claude",
     tool: "claude",
@@ -1077,7 +1080,10 @@ async function buildMeters(cache: CacheFile, foundTools: Set<SessionTool>): Prom
     windowLabel: limitedNow ? (hit!.kind === "weekly" ? "weekly" : hit!.kind === "session" ? "5h window" : undefined) : undefined,
     resetsAt: limitedNow ? hit!.resetsAt : undefined,
     observedAt: hit?.ts,
-    note: !hasClaude
+    ...(signIn ? { signIn } : {}),
+    note: signIn
+      ? "Claude Code's sign-in ran out on this machine: sign in again under Settings → Models & settings → Claude & Codex. No Claude work is sent here until then."
+      : !hasClaude
       ? "No Claude Code sessions found on this machine."
       : limitedNow
         ? `Hit the ${hit!.kind === "other" ? "usage" : hit!.kind} limit at ${clock(hit!.ts)}${hit!.resetsAt ? `; resets at ${clock(hit!.resetsAt)}` : ""}.`

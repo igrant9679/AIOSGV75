@@ -197,7 +197,7 @@ export async function connectionsView(): Promise<Any> {
       tool,
       machines: (snap.machines ?? []).map((m: Any) => {
         const s = (m.subscriptions ?? []).find((x: Any) => x.tool === tool);
-        return { machine: m.label, online: m.online, status: s?.status ?? "not_set_up", plan: s?.plan, usedPercent: s?.usedPercent, resetsAt: s?.resetsAt, note: s?.note };
+        return { machine: m.label, online: m.online, status: s?.status ?? "not_set_up", plan: s?.plan, usedPercent: s?.usedPercent, resetsAt: s?.resetsAt, note: s?.note, ...(s?.signIn ? { signedOut: true } : {}) };
       }),
     }))
     .filter((t) => t.machines.some((m: Any) => m.status !== "not_set_up") || ["claude", "codex"].includes(t.tool));

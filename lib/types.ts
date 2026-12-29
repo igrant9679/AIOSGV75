@@ -8,6 +8,8 @@ export interface SystemStats {
   platform: string;
   hostname: string;
   claudeVersion: string | null;
+  /** Claude Code is installed here but its sign-in ran out (rule 256) */
+  claudeSignedOut?: boolean;
   diskUsed?: number; // bytes
   diskTotal?: number; // bytes
   dataBytes?: number; // total size of data/*.json stores

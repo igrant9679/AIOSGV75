@@ -1,13 +1,14 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { SIGNIN_CONTROLS, CONTROL_BOT_RE, CONTROLS, OWN_USES, changeTarget, CLAUDE_CHOICES, cleanAiSettings, codexModels, hermesSetting, isClaudeModel, ownUse, parseChange, CLAUDE_EFFORTS, CODEX_EFFORTS, CODEX_MODEL_RE } from "./controlRules";
+import { CLAUDE_SIGNIN_CONTROLS, SIGNIN_CONTROLS, CONTROL_BOT_RE, CONTROLS, OWN_USES, changeTarget, CLAUDE_CHOICES, cleanAiSettings, codexModels, hermesSetting, isClaudeModel, ownUse, parseChange, CLAUDE_EFFORTS, CODEX_EFFORTS, CODEX_MODEL_RE } from "./controlRules";
 import { claudeName, modelFor, readAiSettings, saveAiSettings } from "./aiModels";
 import { cleanBots, hermesBots, type HermesBot } from "./hermesBots";
 import { cleanModelChoices, type ProviderChoice } from "./hermesGatewayRules";
 import { CONTROL_ACTIONS, sharedClis, type SetupAction } from "./machineSetup";
 import { LEVEL_CONTROLS, LEVEL_TOOLS, type LevelTool } from "./toolLevelRules";
 import { signInTarget, usesUltra } from "./hermesSignInRules";
+import type { ClaudeLogin } from "./signInRules";
 import { readConfig } from "./cluster";
 import { peerFetch } from "./peer";
 
@@ -28,6 +29,10 @@ export interface ControlMachine {
   controls?: number;
   /** rule 222: its Hermes Bots' Google sign-in can be renewed from here */
   signIns?: boolean;
+  /** rule 256: Claude Code can be signed in again there from here */
+  claudeSignIn?: boolean;
+  /** rule 256: its Claude sign-in, as its own Health last said it */
+  claude?: ClaudeLogin;
   bots: (Pick<HermesBot, "name" | "title" | "model" | "provider" | "door" | "set" | "signIn"> & { ultra?: boolean })[];
   clis: { hermes?: string; claude?: string; codex?: string };
 }
@@ -37,18 +42,18 @@ const sorted = (l: HermesBot[]) => l.map(slim).sort((a, b) => Number(b.name === 
 
 export async function controlMachines(): Promise<ControlMachine[]> {
   const { mergeRemoteSessions } = await import("./sessionShare");
-  const [cfg, remote, clis] = await Promise.all([readConfig().catch(() => null), mergeRemoteSessions([]).then((r) => r.remote).catch(() => []), sharedClis().catch(() => new Map<string, { name: string; version?: string }[]>())]);
+  const [cfg, remote, clis, logins] = await Promise.all([readConfig().catch(() => null), mergeRemoteSessions([]).then((r) => r.remote).catch(() => []), sharedClis().catch(() => new Map<string, { name: string; version?: string }[]>()), import("./signIns").then((m) => m.claudeLogins()).catch(() => new Map<string, ClaudeLogin>())]);
   const ver = (host: string) => {
     const l = clis.get(host.toLowerCase()) ?? [];
     const v = (n: string) => l.find((c) => c.name === n)?.version;
     return { hermes: v("Hermes"), claude: v("Claude Code"), codex: v("Codex") };
   };
   return [
-    { host: os.hostname(), label: cfg?.label || os.hostname(), self: true, online: true, can: true, controls: CONTROLS, signIns: true, bots: sorted(hermesBots()), clis: ver(os.hostname()) },
+    { host: os.hostname(), label: cfg?.label || os.hostname(), self: true, online: true, can: true, controls: CONTROLS, signIns: true, claudeSignIn: true, claude: logins.get(os.hostname().toLowerCase()), bots: sorted(hermesBots()), clis: ver(os.hostname()) },
     ...remote
       .map((m): ControlMachine => {
         const why = m.stale ? "It is off or can't be heard." : !m.controls ? "It runs an older version: update it in Fleet → Versions." : m.acceptsReplies !== "edit" ? "It doesn't let other machines change its setup (Fleet → Sharing there)." : undefined;
-        return { host: m.host, label: m.label, self: false, online: !m.stale, can: !why, ...(why ? { why } : {}), ...(m.controls ? { controls: m.controls } : {}), ...((m.controls ?? 0) >= SIGNIN_CONTROLS ? { signIns: true } : {}), bots: sorted(cleanBots(m.hermesBots) ?? []), clis: ver(m.host) };
+        return { host: m.host, label: m.label, self: false, online: !m.stale, can: !why, ...(why ? { why } : {}), ...(m.controls ? { controls: m.controls } : {}), ...((m.controls ?? 0) >= SIGNIN_CONTROLS ? { signIns: true } : {}), ...((m.controls ?? 0) >= CLAUDE_SIGNIN_CONTROLS ? { claudeSignIn: true } : {}), claude: logins.get(m.host.toLowerCase()), bots: sorted(cleanBots(m.hermesBots) ?? []), clis: ver(m.host) };
       })
       .sort((a, b) => a.label.localeCompare(b.label)),
   ];
@@ -106,6 +111,10 @@ export interface ControlsPost {
   effort?: string | null;
   /** hermes-signin: Google's page opens in the browser that asked, not on that machine's screen */
   here?: boolean;
+  /** claude-signin: Claude's page opens on that machine's screen, not in the browser that asked */
+  screen?: boolean;
+  /** claude-signin-code: what Claude's page showed after the owner approved */
+  code?: unknown;
 }
 const bad = (m: string) => Object.assign(new Error(m), { status: 400 });
 
@@ -136,6 +145,29 @@ export async function controlsPost(b: ControlsPost, by: string): Promise<{ say?:
     await (await import("./toolLevel")).setLevelAuto(b.value, by);
     return { say: b.value ? "On. Every night between 3 and 5 the machines that are behind are updated, one first." : "Off. The versions change only when you press." };
   }
+  // rule 256: Claude Code signed in again on that machine, approved by the owner in this browser
+  if (typeof b.action === "string" && b.action.startsWith("claude-signin")) {
+    if (typeof b.host !== "string" || !/^[\w.-]{1,80}$/.test(b.host)) throw bad("Pick a machine.");
+    const host = b.host;
+    const label = (await controlMachines()).find((m) => m.host.toLowerCase() === host.toLowerCase())?.label ?? host;
+    const c = await import("./claudeSignInAsk");
+    if (b.action === "claude-signin" && b.screen !== true) return c.askClaudeSignIn(host, label);
+    if (b.action === "claude-signin-page") {
+      const open = await c.claudePageOn(host);
+      if (!open) throw bad(`No sign-in waits on ${label} any more. Press "Sign in again".`);
+      return { open };
+    }
+    if (b.action === "claude-signin-code") {
+      if (typeof b.code !== "string") throw bad("Paste the code Claude's page shows.");
+      const r = await c.sendClaudeCode(host, b.code);
+      if (!r.ok) throw bad(r.say);
+      return { say: r.say };
+    }
+    if (b.action === "claude-signin-stop") {
+      await c.stopClaudeSignIn(host);
+      return { say: `Cancelled. Nothing was changed on ${label}.` };
+    }
+  }
   const setup: { setupAction: SetupAction; setupTarget: string } | null =
     b.action === "hermes" && typeof b.bot === "string" && hermesSetting(b.key) && ["string", "boolean", "number"].includes(typeof b.value)
       ? { setupAction: "hermes-set", setupTarget: changeTarget(b.bot, b.key!, String(b.value)) }
@@ -147,7 +179,9 @@ export async function controlsPost(b: ControlsPost, by: string): Promise<{ say?:
             ? { setupAction: "cli-update", setupTarget: b.tool! }
             : b.action === "hermes-signin" && signInTarget(b.bot) && !String(b.bot).includes("/")
               ? { setupAction: "hermes-signin", setupTarget: String(b.bot) }
-              : null;
+              : b.action === "claude-signin"
+                ? { setupAction: "claude-signin", setupTarget: "claude" }
+                : null;
   if (!setup) throw bad("That isn't a setting Daedalus changes.");
   if (setup.setupAction === "hermes-set" && !parseChange(setup.setupTarget)) throw bad(`${hermesSetting(b.key)?.label ?? "That setting"} doesn't take that value.`);
   if (typeof b.host !== "string" || !/^[\w.-]{1,80}$/.test(b.host)) throw bad("Pick a machine.");

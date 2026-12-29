@@ -72,6 +72,7 @@ export async function stepReady(step: FallbackStep, meters: SubscriptionMeter[] 
   if (step === "claude") {
     if (!cliAvailable("claude")) return { ok: false, why: "not installed" };
     if (limited("claude")) return { ok: false, why: "at its limit" };
+    if (meters.some((m) => m.tool === "claude" && m.signIn)) return { ok: false, why: "signed out" }; // rule 256
     return { ok: true };
   }
   if (step === "codex") {

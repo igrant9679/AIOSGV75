@@ -77,7 +77,9 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `passageRules.ts` (how a note becomes search passages, which words count, and which passages are only echoes of the Hub; rules 207, 208),
   `answerFitRules.ts` (a long answer made shorter by its shape for whoever reads Daedalus for the owner: find, part; rule 233),
   `hermesGateway.ts` + `hermesGatewayRules.ts` (the open line to Hermes's gateway: fast front-door answers, a machine's model list, restarting an outdated gateway; rule 203; one that runs the old tools, rule 234),
-  `signIns.ts` + `signInRules.ts` (a Claude sign-in that ran out on any machine, here or on a managed network: the "Sign in again" card; rule 200),
+  `signIns.ts` + `signInRules.ts` (a Claude sign-in that ran out on any machine, here or on a managed network: the "Sign in again" card; rule 200; one that is about to end, rule 256),
+  `claudeSignIn.ts` + `claudeSignInAsk.ts` + `claudeSignInRules.ts` (Claude Code signed in again from any browser: on the
+  machine, the asking side, the words; rule 256), `components/hub/CardLink.tsx` (a card's link, also into another network),
   `masterWatch.ts` + `masterWatchRules.ts` (nothing is master: tell the owner; the backup's copy of the master's schedules; slot claims; rule 95),
   `quietWatch.ts` + `quietRules.ts` (a watched machine went quiet: master, backup, or struggling when last heard; rule 100),
   `updateWaits.ts` `noteOwedUpdate` + `selfPull` (an update sent by the vault is owed; the machine starts it itself; rule 102),
@@ -3478,7 +3480,7 @@ pm: it works in Claude Code's
       name for it from Connections, else Claude's display name; never an address: `accountShown`) and `signInError`.
       While it has `signIn`, "claude-headless" says "Waits for the Claude Code sign-in above" instead of an old proof.
     - THE CARD: the Board (so the Inbox, the brief and the phone) gets "Sign in to Claude again on <machine>" (kind
-      fleet, "Sign in again", waiting, no button: signing in happens at that machine) for every machine whose published
+      fleet, "Sign in again", waiting; since rule 256 its link is a button that works from any browser) for every machine whose published
       Health report (Cluster/health, under 6 hours old) says so; older versions are read from their words ("Signed out
       —…"). `cardText` says since when, with which account, and the exact command, with the full-path form because
       `claude` is often not on a person's PowerShell PATH (server.cmd adds %USERPROFILE%\.local\bin and %APPDATA%\npm
@@ -4414,6 +4416,38 @@ pm: it works in Claude Code's
     Tests: scripts/test-draft-rewrite.mjs, scripts/test-drafts.mjs, scripts/test-teams-updates.mjs. Tried end to end with made-up
     drafts of all five kinds and a stand-in writer, and the prompt with the real one (shorter, a date nobody knows, an order
     hidden in the draft). Not tried on the owner's real drafts.
+256. **A Claude sign-in that is about to end is said days ahead, and is renewed from any browser.** (2026-12-29: two
+    CommunityForce machines had run out again, and the only cure was a command typed at each.) A login lasts 30 days at most,
+    using it doesn't extend it, and Claude Code before 2.1.211 could lose it when the computer woke (its changelog).
+    - WHEN IT ENDS: `claude auth status` carries `loginExpiresAt` from 2.1.318 (the last possible moment, or null); `--text`
+      gives the range, asked only within 10 days of it. `endsSoon` (lib/signInRules.ts) starts three days before the EARLIEST
+      moment, with a card of its own (`fleet:signin:<host>:soon:<day>`): dismissing it never hides "ran out". "soon" is not a
+      problem yet: data/claude-signin.json stays empty and work still goes there. A version that can't say reads "newer ones can".
+    - THE BUTTON (Settings → Models & settings → Claude & Codex, components/settings/ClaudeSignIns.tsx; `#claude=<host>` opens
+      it): setup action "claude-signin" runs `claude auth login` ON that machine (`startClaude`). Target "claude" opens Claude's
+      page on that machine's screen (first choice when the browser is on that machine: no code). Target "claude/code" sets
+      BROWSER to a program that opens nothing (where.exe), reads the address it prints (`claudePageFrom`: only Claude's own
+      authorize page, `claudePageOk`, checked again in the browser) and hands it to the browser that asked; the code Claude
+      shows is pasted there and goes to the waiting CLI's stdin, which checks it. Daedalus never sees a password, and address and
+      code live in memory only: never the job, a log or the vault. 15 minutes; one at a time per machine; Cancel, time and a
+      newer one are not failures. "Signed in" is said only after `auth status` agrees and one small real task ran; another account than before is said.
+    - WHO: the owner only, and only from the page: /api/controls refuses the claude-signin actions from a connector, Talos, a
+      session's script or a confirm card (`x-mc-connector`, `x-mc-origin`, or neither the web front nor a same-origin page), so
+      no AI starts one through its own doors; a program on the machine could forge the header, but the approval at Claude is the
+      owner's anyway. Another machine needs `controls` >= 4 (CLAUDE_SIGNIN_CONTROLS) and edit access; GET/POST
+      /peer/claude-signin carries the page and the code and may go through the front. A managed network's card links to
+      <front>/_front/env/<id>?to=/settings#claude=<host>; use `CardLink`, because next/link prefetches that address and would
+      switch the network by itself.
+    - NO WORK TO A SIGNED-OUT MACHINE: `claudeSignedOut` puts `signIn` on the Claude meter, and runPlacement, dispatch,
+      repoTasks, fallback, the fleet snapshot and Connections read it. Before, placement took Claude as usable everywhere.
+      claude-signin.json is rewritten at every check while the problem lasts, because .credentials.json also changes for other reasons.
+    - `jobsVerdict` (rule 200) counted only job status "failed", but a real job ends "error" or "expired": "signed in, but its
+      tasks fail to sign in" had never been reported. A test with invented statuses hid it: take them from data/session-jobs.json.
+    - A sign-in that worked settles the card at once (`signedInSince`, `SETTLED`) until that machine's next report. A failed try is not
+      listed under Didn't finish: the page said how it ended and the card stands. A stand-in's version must be answered at once: pages wait for it.
+    Tests: scripts/test-claude-signin.mjs (a whole sign-in with a stand-in Claude Code), test-sign-ins, test-run-placement,
+    test-controls, test-inbox. The real CLI (2.1.319 and 2.1.332) was asked for its page and refused a made-up code, leaving the old
+    sign-in as it was. NOT done: a real sign-in to the end (the owner's), and Claude Code 2.1.210's own `auth login`.
 
 ## Dev cycle (production server auto-starts at login)
 

@@ -411,7 +411,9 @@ export async function fleetPlaces(): Promise<Map<string, Place[]>> {
     out.set(repo, list);
   };
   // this machine: each project folder's git remote says which repository it is
-  const localTools: { tool: SessionTool; agent?: string; agentLabel?: string; bot?: string }[] = [{ tool: "claude" }];
+  // rule 256: a machine whose Claude sign-in ran out is no place for Claude: every task there would fail
+  const claudeOk = (subs: { tool: string; signIn?: string }[]) => !subs.find((x) => x.tool === "claude")?.signIn;
+  const localTools: { tool: SessionTool; agent?: string; agentLabel?: string; bot?: string }[] = claudeOk(snap.subscriptions) ? [{ tool: "claude" }] : [];
   if (cliAvailable("codex") && snap.subscriptions.some((m) => m.tool === "codex" && m.status !== "not_set_up")) localTools.push({ tool: "codex" });
   for (const a of await acpAgentInfos().catch(() => [])) localTools.push({ tool: "acp", agent: a.id, agentLabel: a.label });
   const ws = await readWorkSettings();
@@ -439,7 +441,7 @@ export async function fleetPlaces(): Promise<Map<string, Place[]>> {
   }
   // the other machines: a folder or project with the repository's name
   const toolsOf = (m: (typeof remote)[number]) => {
-    const tools: { tool: SessionTool; agent?: string; agentLabel?: string; bot?: string }[] = [{ tool: "claude" }];
+    const tools: { tool: SessionTool; agent?: string; agentLabel?: string; bot?: string }[] = claudeOk(m.subscriptions) ? [{ tool: "claude" }] : [];
     if (m.subscriptions.some((x) => x.tool === "codex" && x.status !== "not_set_up")) tools.push({ tool: "codex" });
     for (const a of m.acpAgents ?? []) tools.push({ tool: "acp", agent: a.id, agentLabel: a.label });
     for (const b of (m.hermesBots ?? []).filter((b) => wanted.includes(b.name) && signInUsable(b.signIn))) tools.push({ tool: "hermes", bot: b.name, agentLabel: `Hermes · ${b.name}` });
@@ -493,13 +495,16 @@ export async function homeProblemFor(repo: string): Promise<string | null> {
   const [{ readHomes }, { homeForRepo }] = await Promise.all([import("./projectHomes"), import("./projectHomesRules")]);
   const h = homeForRepo(readHomes(), repo);
   if (!h) return null;
-  if (h.host === me()) return null;
-  const { remote } = await mergeRemoteSessions((await sessionsSnapshot()).sessions);
+  const snap = await sessionsSnapshot();
+  const signedOut = (subs: { tool: string; signIn?: string }[]) => !!subs.find((x) => x.tool === "claude")?.signIn;
+  if (h.host === me()) return signedOut(snap.subscriptions) ? `Claude is signed out on ${h.name}'s home, this machine (Settings → Models & settings → Claude & Codex: Sign in again)` : null;
+  const { remote } = await mergeRemoteSessions(snap.sessions);
   const m = remote.find((r) => r.host === h.host);
   const who = h.hostLabel ?? h.host;
   if (!m || m.stale) return `${h.name}'s home, ${who}, is off or not heard from`;
   if (m.acceptsReplies === "off") return `${h.name}'s home, ${who}, doesn't take work from other machines (Fleet → Sharing there)`;
   if (m.acceptsReplies !== "edit") return `${h.name}'s home, ${who}, lets other machines ask questions only, not change files (Fleet → Sharing there)`;
+  if (signedOut(m.subscriptions)) return `Claude is signed out on ${h.name}'s home, ${who} (Settings → Models & settings → Claude & Codex: Sign in again)`;
   return null;
 }
 

@@ -91,4 +91,8 @@ assert.equal(x.findSettings("folder machine")[0].label, "Project homes");
 assert.ok(x.findSettings("telegram").some((s) => s.label === "Alerts go to"));
 assert.equal(x.findSettings("zzz").length, 0);
 assert.equal(x.findSettings("").length, x.SETTING_PLACES.length);
+assert.equal(x.findSettings("claude sign in")[0].label, "Claude's sign-in on each machine");
+// rule 256: a machine says it can sign Claude in from this number on, and the job has a name
+assert.ok(c.CONTROLS >= c.CLAUDE_SIGNIN_CONTROLS && c.CLAUDE_SIGNIN_CONTROLS > c.SIGNIN_CONTROLS);
+assert.equal(c.controlTitle("claude-signin", "claude/code"), "Claude sign-in");
 console.log("controls: ok");

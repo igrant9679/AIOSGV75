@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import CardLink from "./hub/CardLink";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
 import type { BoardAction, BoardItem } from "@/lib/board";
@@ -142,9 +143,9 @@ function Waiting({ item, canAct, owner, onDone }: { item: BoardItem; canAct: boo
           </Btn>
         ))}
         {item.href && (
-          <Link href={item.href} className={item.hrefLabel ? "flex min-h-[44px] items-center rounded-xl border px-4 text-[14px] font-medium" : "flex min-h-[36px] items-center rounded-xl border border-line px-3 text-[12px] text-ink-dim"} style={item.hrefLabel ? { borderColor: ACCENTS.lime.border, background: ACCENTS.lime.soft, color: ACCENTS.lime.base } : undefined}>
+          <CardLink href={item.href} className={item.hrefLabel ? "flex min-h-[44px] items-center rounded-xl border px-4 text-[14px] font-medium" : "flex min-h-[36px] items-center rounded-xl border border-line px-3 text-[12px] text-ink-dim"} style={item.hrefLabel ? { borderColor: ACCENTS.lime.border, background: ACCENTS.lime.soft, color: ACCENTS.lime.base } : undefined}>
             {item.hrefLabel ?? "Open"}
-          </Link>
+          </CardLink>
         )}
       </div>
     </Card>
@@ -708,9 +709,9 @@ export default function InboxSection() {
                   </Btn>
                 ))}
                 {i.href && (
-                  <Link href={i.href} className="flex min-h-[36px] items-center rounded-xl border border-line px-3 text-[12px] text-ink-dim">
+                  <CardLink href={i.href} className="flex min-h-[36px] items-center rounded-xl border border-line px-3 text-[12px] text-ink-dim">
                     {i.hrefLabel ?? "Open"}
-                  </Link>
+                  </CardLink>
                 )}
               </div>
             </Card>

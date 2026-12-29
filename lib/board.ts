@@ -175,19 +175,23 @@ export async function buildBoard(): Promise<Board> {
     notes.push(`hermes sign-in: ${(e as Error).message}`);
   }
 
-  // rule 200: a machine whose Claude Code sign-in ran out, here and on the networks this one manages (the owner's Inbox,
-  // and so the phone). Signing in is done at that machine, so the card says how and has no button.
+  // rule 200: a machine whose Claude Code sign-in ran out or ends in days, here and on the networks this one manages (the
+  // owner's Inbox, and so the phone). The card leads to the button that signs it in from any browser (rule 256): on this
+  // network's Settings, or through the web front on the other network's. An older version there has none: the command.
   try {
     const now = Date.now();
-    const [{ signInsHere, signInsElsewhere }, { cardText, cardId }] = await Promise.all([import("./signIns"), import("./signInRules")]);
+    const [{ signInsHere, signInsElsewhere }, { cardText, cardId }, { claudeLink }] = await Promise.all([import("./signIns"), import("./signInRules"), import("./claudeSignInRules")]);
+    const front = (await import("./webFront").then((m) => m.readFront()).catch(() => null))?.url;
     for (const m of (await signInsHere()).machines) {
       const t = cardText(m, null, now);
-      items.push({ id: cardId(m, null), kind: "fleet", kindLabel: "Sign in again", title: t.title, detail: t.body, state: "waiting", machine: m.label, href: "/command", at: m.since ?? m.checkedAt });
+      items.push({ id: cardId(m, null), kind: "fleet", kindLabel: "Sign in again", title: t.title, detail: t.body, state: "waiting", machine: m.label, ...(m.button ? { href: claudeLink(m.host), hrefLabel: "Sign in again" } : { href: "/command" }), at: m.since ?? m.checkedAt });
     }
     for (const n of signInsElsewhere())
       for (const m of n.machines) {
-        const t = cardText(m, n.name, now);
-        items.push({ id: cardId(m, n.id), kind: "fleet", kindLabel: "Sign in again", title: t.title, detail: t.body, state: "waiting", machine: `${m.label} (${n.name})`, href: "/environments", at: m.since ?? m.checkedAt });
+        // the button is on THEIR Settings, which this browser reaches through the web front only
+        const there = m.button && front ? claudeLink(m.host, { front, env: n.id }) : null;
+        const t = cardText(there ? m : { ...m, button: undefined }, n.name, now);
+        items.push({ id: cardId(m, n.id), kind: "fleet", kindLabel: "Sign in again", title: t.title, detail: t.body, state: "waiting", machine: `${m.label} (${n.name})`, ...(there ? { href: there, hrefLabel: "Sign in again" } : { href: "/environments" }), at: m.since ?? m.checkedAt });
       }
   } catch (e) {
     notes.push(`claude sign-in: ${(e as Error).message}`);
@@ -298,6 +302,8 @@ export async function buildBoard(): Promise<Board> {
       if (!state || workJobIds.has(j.id)) continue;
       if (j.movedTo || j.againAs) continue; // moved to another machine (rule 115) or sent again (rule 249): that one is the request now
       if (state === "failed" && again.has(j.id)) continue;
+      // rule 256: how a sign-in ended was said where it was pressed, and the "Sign in again" card stands while it is needed
+      if (state === "failed" && j.setupAction === "claude-signin") continue;
       if (state === "failed" && (settled.has(j.id) || folderGone(j))) continue;
       // a check that failed after a session's own turn is listed once, as that session waiting on you (rule 83)
       if (j.mode === "check" && state === "failed" && j.follows && items.some((i) => i.kind === "session" && i.sessionKey === j.follows && i.state === "waiting")) continue;

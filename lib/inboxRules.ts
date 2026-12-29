@@ -297,6 +297,9 @@ export interface SettledJob {
 const TRAILING_SEP = /[\\/]+$/;
 const samePlace = (a?: string, b?: string) => !!a && !!b && a.replace(TRAILING_SEP, "").toLowerCase() === b.replace(TRAILING_SEP, "").toLowerCase();
 
+/** The same thing on the same machine; a sign-in is the same one wherever its page was opened ("claude" / "claude/code", rule 256). */
+const sameTarget = (a: SettledJob, b: SettledJob) => (a.setupAction === "claude-signin" || a.setupAction === "hermes-signin" ? a.setupTarget?.replace(/\/(?:code|here)$/, "") === b.setupTarget?.replace(/\/(?:code|here)$/, "") : a.setupTarget === b.setupTarget);
+
 /**
  * Failures the owner no longer has to look at, because a LATER job did what they failed to do: an update to a
  * machine that a later update reached, and a check that the same check in the same folder later passed. The
@@ -329,7 +332,7 @@ export function supersededFailures(jobs: SettledJob[], builtAt: Record<string, n
         typeof j.createdAt === "number" &&
         j.createdAt > f.createdAt! &&
         (f.mode === "update" ||
-          (f.mode === "setup" ? !!f.setupAction && j.setupAction === f.setupAction && j.setupTarget === f.setupTarget : j.check === f.check && samePlace(j.cwd, f.cwd))),
+          (f.mode === "setup" ? !!f.setupAction && j.setupAction === f.setupAction && sameTarget(j, f) : j.check === f.check && samePlace(j.cwd, f.cwd))),
     );
     // a newer update to the same machine already on its way stands for this one: if it fails too, it shows itself
     // (2026-12-08: Idris-2's "No answer came back; a new update was sent." sat under Didn't finish while the new one waited)

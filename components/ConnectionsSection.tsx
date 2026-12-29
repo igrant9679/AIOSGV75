@@ -100,8 +100,8 @@ export default function ConnectionsSection() {
                   {t.machines.map((m: Any) => (
                     <td key={m.machine} className="px-2 py-2 text-ink-dim" title={m.note}>
                       <span className="flex items-center gap-1.5">
-                        {dot(m.status === "limited" || m.status === "near" ? "warn" : m.status !== "not_set_up" && m.status !== "unknown")}
-                        {m.status === "not_set_up" ? "not signed in" : m.status === "limited" ? "at its limit" : m.status === "near" ? "near its limit" : m.status === "unknown" ? "signed in" : "ready"}
+                        {dot(m.signedOut || m.status === "limited" || m.status === "near" ? "warn" : m.status !== "not_set_up" && m.status !== "unknown")}
+                        {m.signedOut ? "signed out" : m.status === "not_set_up" ? "not signed in" : m.status === "limited" ? "at its limit" : m.status === "near" ? "near its limit" : m.status === "unknown" ? "signed in" : "ready"}
                         {m.usedPercent != null ? ` · ${m.usedPercent}%` : ""}
                       </span>
                       {m.plan && <span className="block pl-3.5 text-[11px] text-ink-faint">{m.plan}</span>}

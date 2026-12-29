@@ -7,10 +7,12 @@
  * request can name nothing else: a Bot, one of these keys, and a value this file accepts.
  */
 
-/** 3: rule 236 (the AI tools at one version: a proof with each new Claude Code, "busy" as an answer) */
-export const CONTROLS = 3;
+/** 3: rule 236 (the AI tools at one version: a proof with each new Claude Code, "busy" as an answer); 4: rule 256 */
+export const CONTROLS = 4;
 /** From this number on, a machine can start a Google AI Ultra sign-in when asked (setup action "hermes-signin", rule 222). */
 export const SIGNIN_CONTROLS = 2;
+/** From this number on, a machine can sign Claude Code in again when asked (setup action "claude-signin", rule 256). */
+export const CLAUDE_SIGNIN_CONTROLS = 4;
 
 export type HermesKind = "model" | "fallback" | "choice" | "bool" | "number";
 export interface HermesSetting {
@@ -91,6 +93,7 @@ export function controlTitle(action: string, target: string): string | null {
   if (action === "hermes-restart") return "Restart Hermes";
   if (action === "hermes-door") return `Connect Hermes${target === "default" ? "" : ` · ${target}`} to Daedalus`;
   if (action === "hermes-signin") return `Google sign-in for Hermes · ${target.replace(/\/here$/, "")}`;
+  if (action === "claude-signin") return "Claude sign-in";
   if (action === "cli-update") return `Update ${/^codex/.test(target) ? "Codex" : /^hermes/.test(target) ? "Hermes" : "Claude Code"}`;
   const c = action === "hermes-set" ? parseChange(target) : null;
   return c ? `Hermes${c.bot === "default" ? "" : ` · ${c.bot}`}: ${c.setting.label.toLowerCase()} → ${c.setting.kind === "model" ? splitModel(c.value)!.model : valueText(c.setting, c.value)}` : null;

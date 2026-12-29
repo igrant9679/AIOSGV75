@@ -56,8 +56,13 @@ export interface HealthCheck {
   links?: { label: string; url: string }[];
   /** a button for THIS machine's own report: POST /api/health with this body (e.g. the administrator fixes) */
   action?: { label: string; body: Record<string, unknown> };
-  /** rule 200, "claude-login" only: the sign-in can't be used ("out": signed out; "failing": says signed in, runs fail) */
-  signIn?: "out" | "failing";
+  /** rule 200, "claude-login" only: the sign-in can't be used ("out": signed out; "failing": says signed in, runs fail); "soon": it ends in days (rule 256) */
+  signIn?: "out" | "failing" | "soon";
+  /** rule 256: the last day the sign-in can last, and the first it may end, when Claude Code says so */
+  endsAt?: number;
+  endsFrom?: number;
+  /** rule 256: this machine's Claude Code version ("claude-login" only) */
+  cli?: string;
   /** rule 200: since when (this machine's own record, so a card keeps its time across checks) */
   since?: number;
   /** rule 200: the account it was signed in with, by name (never an address) */
@@ -177,8 +182,11 @@ async function signInMark(c: HealthCheck, problem: "out" | "failing" | null): Pr
     /* first time */
   }
   const mem = nextMemory(prev, problem, Date.now());
-  if (JSON.stringify(mem) !== JSON.stringify(prev)) await fsp.writeFile(SIGNIN_FILE, JSON.stringify(mem)).catch(() => {});
-  if (!problem) return c;
+  // rule 256: written again at every check while it lasts. Whoever sends work here compares this file's time with Claude
+  // Code's own sign-in file, which also changes for other reasons (a connector's sign-in is kept in it)
+  if (problem || JSON.stringify(mem) !== JSON.stringify(prev)) await fsp.writeFile(SIGNIN_FILE, JSON.stringify(mem)).catch(() => {});
+  // "ends soon" is not a problem yet: nothing fails, so data/claude-signin.json (which keeps Claude work away) stays empty
+  if (!problem && c.signIn !== "soon") return c;
   let account: string | undefined;
   try {
     const { claudeAccountLabel } = await import("./sessions");
@@ -188,14 +196,14 @@ async function signInMark(c: HealthCheck, problem: "out" | "failing" | null): Pr
   } catch {
     /* no account block */
   }
-  return { ...c, signIn: problem, ...(mem.since ? { since: mem.since } : {}), ...(account ? { account } : {}) };
+  return { ...c, signIn: problem ?? "soon", ...(mem.since ? { since: mem.since } : {}), ...(account ? { account } : {}) };
 }
 
 async function checkClaude(): Promise<HealthCheck> {
   const c = await checkClaudeLogin();
   if (c.id !== "claude-login") return c;
   if (c.level === "fail" && /^Signed out\b/.test(c.detail)) return signInMark(c, "out");
-  if (c.level === "ok") {
+  if (c.level === "ok" || c.signIn === "soon" || (c.level === "warn" && c.cli)) {
     // signed in on paper: the newest Claude task this machine ran says whether the sign-in still works
     const [{ listJobs }, { jobsVerdict }] = await Promise.all([import("./sessionActions"), import("./signInRules")]);
     // the sign-in file changes when Claude signs in or renews: a failure from before it no longer counts
@@ -207,13 +215,21 @@ async function checkClaude(): Promise<HealthCheck> {
           ...c,
           level: "fail",
           detail: `Says it is signed in, but Claude's tasks on this machine fail to sign in (last ${fmtAgo(v.at ?? Date.now())}): ${v.error}. The sign-in ran out and wasn't renewed.`,
-          fix: "Open a new PowerShell window (not a terminal inside the Claude app), run `claude auth login` and sign in with the same account. If PowerShell doesn't know claude: `& \"$env:USERPROFILE\\.local\\bin\\claude.exe\" auth login`. Then press Re-check.",
+          signIn: undefined,
+          fix: "In Daedalus: Settings → Models & settings → Claude & Codex, Sign in again (from any browser). Or open a new PowerShell window (not a terminal inside the Claude app), run `claude auth login` and sign in with the same account. If PowerShell doesn't know claude: `& \"$env:USERPROFILE\\.local\\bin\\claude.exe\" auth login`. Then press Re-check.",
           ...(v.error ? { signInError: v.error } : {}),
         },
         "failing",
       );
   }
   return signInMark(c, null);
+}
+
+/** This machine's Claude Code version, asked of the CLI at most once a minute (two checks want it at the same time). */
+let versionAsked: { at: number; v: Promise<string | undefined> } | null = null;
+function claudeVersion(): Promise<string | undefined> {
+  if (!versionAsked || Date.now() - versionAsked.at > 60_000) versionAsked = { at: Date.now(), v: run("claude", ["--version"], 15_000).then((r) => (r.missing ? undefined : r.out.match(/\d+\.\d+\.\d+/)?.[0])) };
+  return versionAsked.v;
 }
 
 async function checkClaudeLogin(): Promise<HealthCheck> {
@@ -230,6 +246,7 @@ async function checkClaudeLogin(): Promise<HealthCheck> {
       authMethod?: string;
       apiProvider?: string;
       subscriptionType?: string;
+      loginExpiresAt?: unknown;
     };
     // Signed in, but not with the subscription: every run is billed per token.
     const viaApi = /api[ _-]?key|console/i.test(j.authMethod ?? "") || (!!j.apiProvider && j.apiProvider !== "firstParty");
@@ -243,14 +260,40 @@ async function checkClaudeLogin(): Promise<HealthCheck> {
       };
     }
     if (j.loggedIn) {
+      const { KEEPS_SIGNIN, endWords, endsAtFrom, endsFromText, endsSoon, olderThan } = await import("./signInRules");
+      const cli = await claudeVersion();
+      const now = Date.now();
+      const endsAt = endsAtFrom(j.loginExpiresAt, now);
+      // the first day it may end is only in the text form: asked when the end is near enough to matter
+      const near = endsAt !== undefined && endsAt - now < 10 * 24 * 3600e3 ? endsFromText((await run("claude", ["auth", "status", "--text"])).out) : {};
+      const ends = { ...(endsAt !== undefined ? { endsAt } : {}), ...(near.from !== undefined ? { endsFrom: near.from } : {}) };
+      const known = { ...ends, ...(cli ? { cli } : {}) };
       const plan = j.subscriptionType ? `${j.subscriptionType} subscription` : j.authMethod && j.authMethod !== "none" ? j.authMethod : "";
-      return { ...base, level: "ok", detail: `Signed in${plan ? ` (${plan})` : ""}.` };
+      if (endsSoon({ ...ends, nearly: near.nearly }, now))
+        return {
+          ...base,
+          ...known,
+          signIn: "soon",
+          level: "warn",
+          detail: `Signed in${plan ? ` (${plan})` : ""}, but the sign-in ends ${near.nearly ? "any day now" : endWords(ends, now)}. A Claude sign-in lasts 30 days at most and isn't renewed by using it.`,
+          fix: "Settings → Models & settings → Claude & Codex, Sign in again: approve on Claude's page in your own browser. Do it before it ends and nothing stops.",
+        };
+      if (olderThan(cli, KEEPS_SIGNIN))
+        return {
+          ...base,
+          ...known,
+          level: "warn",
+          detail: `Signed in${plan ? ` (${plan})` : ""}, but Claude Code here is ${cli}: versions before ${KEEPS_SIGNIN} could lose their sign-in when the computer woke from sleep.`,
+          fix: "Update Claude Code on this machine: Settings → Models & settings → Claude & Codex, Update.",
+        };
+      return { ...base, ...known, level: "ok", detail: `Signed in${plan ? ` (${plan})` : ""}.${endsAt !== undefined ? ` The sign-in ends ${endWords(ends, now)}.` : ""}` };
     }
     return {
       ...base,
+      ...(await claudeVersion().then((cli) => (cli ? { cli } : {}))),
       level: "fail",
       detail: "Signed out — the login expired or was never set up. The desktop app has its own login, so it can look fine while this is broken.",
-      fix: "Open a new PowerShell window (not a terminal inside the Claude app), run `claude auth login` and sign in with the account this machine had. If PowerShell doesn't know claude, Daedalus finds it in %USERPROFILE%\\.local\\bin or %APPDATA%\\npm: `& \"$env:USERPROFILE\\.local\\bin\\claude.exe\" auth login`. Then press Re-check.",
+      fix: "In Daedalus: Settings → Models & settings → Claude & Codex, Sign in again (from any browser). Or open a new PowerShell window (not a terminal inside the Claude app), run `claude auth login` and sign in with the account this machine had. If PowerShell doesn't know claude, Daedalus finds it in %USERPROFILE%\\.local\\bin or %APPDATA%\\npm: `& \"$env:USERPROFILE\\.local\\bin\\claude.exe\" auth login`. Then press Re-check.",
     };
   } catch {
     return { ...base, level: "warn", detail: `Couldn't read login status${r.code === null ? " (timed out)" : ""}.`, fix: "Run `claude auth status` in a terminal to see why." };
@@ -314,9 +357,8 @@ async function checkClaudeHeadless(): Promise<HealthCheck | null> {
     label: "Claude Code, unattended",
     impact: "Replies, agents, Work tasks, schedules and session notes all run Claude unattended on this machine; they fail while the app itself looks signed in.",
   };
-  const v = await run("claude", ["--version"], 15_000);
-  const version = v.out.match(/\d+\.\d+\.\d+/)?.[0];
-  if (v.missing || !version) return null;
+  const version = await claudeVersion();
+  if (!version) return null;
   const proof = readHeadless();
   const current = proof?.version === version ? proof : null;
   if (current?.ok) return { ...base, level: "ok", detail: `Claude Code ${version} runs unattended with your sign-in (proved ${fmtAgo(current.at)}; proved again when Claude Code updates).` };
@@ -1273,7 +1315,7 @@ export function runHealthChecks(opts: { fresh?: boolean } = {}): Promise<HealthR
     // (WIN-AI2 showed "runs unattended… proved 17d ago" while signed out, 2026-12-22)
     const login = checks.find((c) => c.id === "claude-login");
     const headless = checks.findIndex((c) => c.id === "claude-headless");
-    if (login?.signIn && headless >= 0) checks[headless] = { ...checks[headless], level: "skip", detail: "Waits for the Claude Code sign-in above.", fix: undefined };
+    if (login?.signIn && login.signIn !== "soon" && headless >= 0) checks[headless] = { ...checks[headless], level: "skip", detail: "Waits for the Claude Code sign-in above.", fix: undefined };
     checks.push(checkMemory());
     const cpu = checkCpu();
     if (cpu) checks.push(cpu);

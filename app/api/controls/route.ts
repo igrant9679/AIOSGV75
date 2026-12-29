@@ -29,6 +29,10 @@ export async function GET(req: Request) {
  * { action: "hermes-restart", host }   restart Hermes there
  * { action: "hermes-door", host, bot }   connect that Bot to Daedalus: shared knowledge, sessions, routine work (rule 205)
  * { action: "hermes-signin", host, bot, here? }   that Bot's Google AI Ultra sign-in (7 days) renewed by Hermes there: Google's page opens on that machine's screen, or with here:true in the browser that asked (`open` = its address), which must be on one of the network's machines (rule 222). The approval is the owner's, at Google.
+ * { action: "claude-signin", host, screen? }   Claude Code signed in again on that machine (rule 256): answers `open`, Claude's page for the owner's browser; with screen:true it opens on that machine's own screen. Only from a page the owner has open, never from a program or a card: they approve it at Claude
+ * { action: "claude-signin-code", host, code }   the code Claude's page showed, given to the Claude Code that waits there
+ * { action: "claude-signin-page", host }   that page's address again
+ * { action: "claude-signin-stop", host }   take it back; the old sign-in stays as it was
  * { action: "cli-update", host, tool: "claude" | "codex" | "hermes" }   that tool's own `update` command there
  * { action: "level" }   bring every machine's Claude Code, Codex and Hermes to one version (rule 236): one machine first, then the others, never while a machine uses the tool; GET's `level` says where it stands
  * { action: "level-stop" }   send no more of them
@@ -49,6 +53,10 @@ export async function POST(req: Request) {
     // rule 222: Google answers to the computer the browser is on, so only a page opened on a machine itself will do:
     // not the web front's, and not a program (a confirmed card), which has no browser to open it in
     if (b?.action === "hermes-signin" && b.here === true && (req.headers.get("x-mc-web-front") === "1" || req.headers.get("sec-fetch-site") !== "same-origin")) return Response.json({ error: "Google's page can only open in this browser when Daedalus is open on one of your computers itself (http://localhost:3000). Open it on that machine's screen instead." }, { status: 400 });
+    // rule 256: a sign-in is the owner's at their own browser. A program (Talos, Hermes, the Claude connector, a confirmed
+    // card) has no page to approve, and must not be able to put a machine on an account of someone else's choosing
+    const page = req.headers.get("x-mc-web-front") === "1" || req.headers.get("sec-fetch-site") === "same-origin";
+    if (typeof b?.action === "string" && b.action.startsWith("claude-signin") && (!page || req.headers.get("x-mc-connector") === "1" || req.headers.get("x-mc-origin"))) return Response.json({ error: "A Claude sign-in is started by the owner on the page itself: Settings → Models & settings → Claude & Codex." }, { status: 400 });
     const r = await controlsPost(b ?? {}, me.name || "owner");
     return Response.json({ ...r, ...(await controlsView()) });
   } catch (e) {
