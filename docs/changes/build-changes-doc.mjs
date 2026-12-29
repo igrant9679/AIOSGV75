@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Your phone rings when you aren't already there (29 Dec)",
-    intro: "Your phone rang about 60 times on 29 December before 3:11 PM. 35 of those were a session's question, and 15 of the 35 you answered within five minutes in that session's own window: you were sitting there (rule 259). Built on 29 December; not released yet.",
+    intro: "Your phone rang about 60 times on 29 December before 3:11 PM. 35 of those were a session's question, and 15 of the 35 you answered within five minutes in that session's own window: you were sitting there (rule 259). Built and released on 29 December at your word (f3af251).",
     items: [
       { name: "It waits while you are there", date: "29 Dec", what: "When you wrote in a session's own window in the last 15 minutes, its next question waits five minutes. If you answer it there, your phone stays quiet. Counted over your real alerts, 19 of that day's 35 would have rung instead of 33, and none would have waited more than six minutes." },
       { name: "It rings at once when you aren't", date: "29 Dec", what: "A session you haven't written in for a while, one you answered from your phone, and one you told to keep going all ring at once, as before." },
@@ -1283,9 +1283,9 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "Release: your phone rings when you aren't already there", status: "to do", why: "Built and tested on 29 Dec (rule 259), not released yet.", how: "Say \"push the release now\". Both networks install it by themselves; then open Daedalus once on your phone so it gets the part that clears notifications." },
+  { item: "Release: your phone rings when you aren't already there", status: "done", why: "Released on 29 Dec (rule 259, f3af251).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: an alert opens the question itself", status: "done", why: "Released on 29 Dec (rule 258, 82b3b7f).", how: "Nothing to do. Both networks install it by themselves." },
-  { item: "Open Daedalus once on each phone, tablet and browser that gets alerts", status: "to do", why: "Rules 257 and 258 are released (82b3b7f, 29 Dec). A device learns where a tap should go the next time Daedalus is opened on it.", how: "Open it from the home screen once, with LSI Media selected. The next CommunityForce alert then says the whole question; tap it and see whether that session opens." },
+  { item: "Open Daedalus once on each phone, tablet and browser that gets alerts", status: "to do", why: "Rules 257, 258 and 259 are released (f3af251, 29 Dec). A device learns where a tap should go, and how to clear settled notifications, the next time Daedalus is opened on it.", how: "Open it from the home screen once, with LSI Media selected. The next CommunityForce alert then says the whole question; tap it and see whether that session opens." },
   { item: "Sign Claude in again from your phone: release it", status: "done", why: "Built on 29 Dec (rule 256) and released the same day at your word (edc108d).", how: "Nothing more for the release." },
   { item: "Sign Claude in again on WIN-AI1 and WIN-04 (CommunityForce)", status: "done", why: "Both sign-ins ran out on 28 and 29 Dec. You signed both in on 29 Dec and their cards cleared; the one on WIN-AI1 lasts until about 25 Jan.", how: "Nothing more. A card comes days before the next one ends, where Claude Code is new enough to say when." },
   { item: "Say what should change in a draft: release it", status: "done", why: "Built on 28 Dec (rule 255) and released on 29 Dec at your word (7ea32e7).", how: "Nothing more. Try it on one of the updates waiting in the Inbox: Read and answer → Change it." },
@@ -1395,7 +1395,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "29 Dec 2026", change: "5.71: a question waits five minutes while you are writing in its session, and doesn't ring when you answer it there; notifications about settled things clear themselves (rule 259). Not released yet." },
+  { date: "29 Dec 2026", change: "5.71: a question waits five minutes while you are writing in its session, and doesn't ring when you answer it there; notifications about settled things clear themselves (rule 259). Released f3af251." },
   { date: "29 Dec 2026", change: "5.70: an alert opens the Inbox with that one question on top, with the session's whole message; a question stays three days instead of six hours; a sign-in or a restart no longer loses it (rule 258). Released 82b3b7f." },
   { date: "29 Dec 2026", change: "5.69: an alert from another network says the whole question on your own devices, and a tap opens it in the right network; 40 alerts a day instead of 20 (rule 257). Released 3462698." },
   { date: "29 Dec 2026", change: "5.68: after a new Claude sign-in, Health tries a small task again instead of showing the proof from the sign-in before (rules 78, 256). Released 3462698." },
