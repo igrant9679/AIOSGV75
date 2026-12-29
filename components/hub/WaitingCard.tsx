@@ -148,7 +148,7 @@ export function Waiting({ item, canAct, owner, onDone, view, onClose }: { item: 
               disabled={!canAct || busy !== null}
               onClick={() => void act(a, true)}
               className={`min-h-[44px] cursor-pointer rounded-xl border px-3 py-2 text-left text-[14px] font-medium leading-snug transition-opacity disabled:cursor-default disabled:opacity-40 ${a.label.length > 18 ? "w-full" : "min-w-[45%] flex-1"}`}
-              style={{ borderColor: ACCENTS.lime.border, background: ACCENTS.lime.soft, color: ACCENTS.lime.base }}
+              style={{ borderColor: ACCENTS.violet.border, background: ACCENTS.violet.soft, color: ACCENTS.violet.base }}
             >
               {busy === a.label ? "Sending…" : goingLabel(a.label, going)}
             </button>
@@ -176,7 +176,7 @@ export function Waiting({ item, canAct, owner, onDone, view, onClose }: { item: 
           </Btn>
         ))}
         {item.href && (
-          <CardLink href={item.href} className={item.hrefLabel ? "flex min-h-[44px] items-center rounded-xl border px-4 text-[14px] font-medium" : "flex min-h-[36px] items-center rounded-xl border border-line px-3 text-[12px] text-ink-dim"} style={item.hrefLabel ? { borderColor: ACCENTS.lime.border, background: ACCENTS.lime.soft, color: ACCENTS.lime.base } : undefined}>
+          <CardLink href={item.href} className={item.hrefLabel ? "flex min-h-[44px] items-center rounded-xl border px-4 text-[14px] font-medium" : "flex min-h-[36px] items-center rounded-xl border border-line px-3 text-[12px] text-ink-dim"} style={item.hrefLabel ? { borderColor: ACCENTS.violet.border, background: ACCENTS.violet.soft, color: ACCENTS.violet.base } : undefined}>
             {item.hrefLabel ?? "Open"}
           </CardLink>
         )}

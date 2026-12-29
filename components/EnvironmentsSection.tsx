@@ -84,8 +84,8 @@ export default function EnvironmentsSection() {
               ))}
             </select>
           </div>
-          {msg && <span className={`font-mono text-[11px] ${msg.bad ? "text-red-400" : "text-ink"}`}>{msg.text}</span>}
-          {!v?.frontUrl && <span className="text-amber-400">This machine isn&apos;t connected to a web front (Fleet → Web front). Networks are reached through it.</span>}
+          {msg && <span className={`font-mono text-[11px] ${msg.bad ? "text-neon-rose" : "text-ink"}`}>{msg.text}</span>}
+          {!v?.frontUrl && <span className="text-neon-amber">This machine isn&apos;t connected to a web front (Fleet → Web front). Networks are reached through it.</span>}
         </div>
       </Panel>
 
@@ -121,12 +121,12 @@ export default function EnvironmentsSection() {
                   <td className={cell}>{e.row.machines ? `${e.row.machinesOn}/${e.row.machines}` : "—"}</td>
                   <td className={cell}>{e.row.working}</td>
                   <td className={cell}>{e.row.jobsActive}</td>
-                  <td className={`${cell} ${e.row.failed24h ? "text-red-400" : ""}`}>{e.row.failed24h}</td>
+                  <td className={`${cell} ${e.row.failed24h ? "text-neon-rose" : ""}`}>{e.row.failed24h}</td>
                   <td className={cell}>{e.row.workOpen ?? "—"}</td>
                   <td className={cell}>{e.row.yours ?? "—"}</td>
-                  <td className={`${cell} ${e.row.loginsAtLimit ? "text-amber-400" : ""}`}>{e.row.loginsAtLimit}</td>
+                  <td className={`${cell} ${e.row.loginsAtLimit ? "text-neon-amber" : ""}`}>{e.row.loginsAtLimit}</td>
                   <td className={cell}>{e.row.backupAgeHours === null ? "—" : `${e.row.backupAgeHours} h`}</td>
-                  <td className="px-2 py-1.5 text-[11px] text-ink-dim">{e.concerns.length ? e.concerns.join(" · ") : <span className="text-emerald-400">all well</span>}</td>
+                  <td className="px-2 py-1.5 text-[11px] text-ink-dim">{e.concerns.length ? e.concerns.join(" · ") : <span className="text-neon-lime">all well</span>}</td>
                   <td className="whitespace-nowrap px-2 py-1.5 text-right">
                     {openLink(e.id) && (
                       <a className="font-mono text-[11px] text-ink underline" href={openLink(e.id)!} target="_blank" rel="noreferrer" title="Opens the web front on this network (sign in there)">
@@ -227,10 +227,10 @@ function EnvDetail({ env }: { env: Env | null }) {
         <ul className="mt-1 flex flex-col gap-1">
           {(o.machines ?? []).map((m) => (
             <li key={m.label} className="font-mono text-[11px]">
-              <span className={m.online ? "text-emerald-400" : "text-ink-faint"}>●</span> {m.label}
+              <span className={m.online ? "text-neon-lime" : "text-ink-faint"}>●</span> {m.label}
               {m.master ? " (master)" : ""}
               {m.online && m.cpu != null ? ` · CPU ${Math.round(m.cpu)}% · memory ${m.mem == null ? "?" : Math.round(m.mem)}%` : m.online ? "" : " · off"}
-              {m.issues?.length ? <div className="ml-4 text-amber-400">{m.issues.join(" · ")}</div> : null}
+              {m.issues?.length ? <div className="ml-4 text-neon-amber">{m.issues.join(" · ")}</div> : null}
             </li>
           ))}
         </ul>
@@ -248,7 +248,7 @@ function EnvDetail({ env }: { env: Env | null }) {
           <div>
             <b className="text-ink">Didn&apos;t finish (24 h)</b>
             {o.failed.map((r, i) => (
-              <div key={i} className="font-mono text-[11px] text-red-400">{r.machine}: {r.error}</div>
+              <div key={i} className="font-mono text-[11px] text-neon-rose">{r.machine}: {r.error}</div>
             ))}
           </div>
         )}
@@ -256,7 +256,7 @@ function EnvDetail({ env }: { env: Env | null }) {
           <div>
             <b className="text-ink">Scheduled reports</b>
             {o.schedules.map((s, i) => (
-              <div key={i} className={`font-mono text-[11px] ${s.ok === false ? "text-red-400" : ""}`}>{s.title}: {s.lastStatus || "not run yet"}</div>
+              <div key={i} className={`font-mono text-[11px] ${s.ok === false ? "text-neon-rose" : ""}`}>{s.title}: {s.lastStatus || "not run yet"}</div>
             ))}
           </div>
         )}

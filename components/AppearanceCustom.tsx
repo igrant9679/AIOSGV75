@@ -6,6 +6,7 @@ import Panel from "./ui/Panel";
 import { useLook, readSavedLooks, writeSavedLooks } from "./useLook";
 import { readAppearance, readThemeChoice, saveAppearance } from "./useAppearance";
 import { NAV_GROUPS, NAV_ALWAYS } from "./Sidebar";
+import { menuNow } from "@/lib/menuGroups";
 import { COLOR_KEYS, FONT_SUGGESTIONS, arrangeGroup, arrangeGroups, cleanLook, type ColorKey, type CustomLook, type LookBackground, type LookMenu, type SavedLook } from "@/lib/lookCustom";
 import { sanitizeAppearance, type ThemeChoice } from "@/lib/appearance";
 import { FLEET_FOLLOW_KEY, checkFleetLook, followsFleet, markApplied } from "./FleetLookSync";
@@ -117,7 +118,8 @@ export default function AppearanceCustom() {
   };
 
   // ── menu ──
-  const menu: LookMenu = look.menu ?? {};
+  // a menu arranged before the groups changed is shown, and saved from here on, in the new groups (rule 260)
+  const menu: LookMenu = menuNow(look.menu) ?? {};
   const setMenu = (p: Partial<LookMenu>) => patch({ menu: { ...menu, ...p } });
   const moveItem = (gid: string, href: string, dir: -1 | 1) => {
     const g = NAV_GROUPS.find((x) => x.id === gid)!;

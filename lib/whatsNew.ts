@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 260, day: "2026-12-29", title: "A clearer look and layout", say: "The menu is grouped by what pages are for, with the number waiting beside the Inbox. The Hub shows what waits and what runs next to the box. The Inbox can show one kind at a time, and long pages list their parts. Every filled button is one colour.", href: "/" },
   { rule: 259, day: "2026-12-29", title: "Your phone rings when you aren't there", say: "While you are writing in a session, its next question gives you five minutes before your phone rings, and stays quiet if you answer it there. Ten minutes or at once is your choice in the Inbox. Notifications about settled things clear themselves.", href: "/inbox" },
   { rule: 258, day: "2026-12-29", title: "An alert opens the question itself", say: "A tap shows the session's whole last message with the buttons under it, without loading everything else first, also when you have to sign in on the way. A question asked at night now stays for three days; it used to be gone after six hours.", href: "/inbox" },
   { rule: 257, day: "2026-12-29", title: "Alerts that say what is asked", say: "An alert from a network you manage now has the whole question and which session asks it, on your own devices only. A tap opens that session, in the right network. Nothing is left out any more after the twentieth alert of a day.", href: "/inbox" },

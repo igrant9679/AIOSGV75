@@ -11,8 +11,10 @@ import { metaForPath } from "@/lib/accents";
 import { MeBadge } from "./hub/PeoplePanel";
 
 /**
- * The Studio frame's top bar (Appearance → Frame → Studio): where you are, one search box that opens the
- * command palette (Ctrl/⌘ K), how many things wait on you, which engines are ready, light / dark, Help.
+ * The Studio frame's top bar (Appearance → Frame → Studio): the page's title, one search box that opens the
+ * command palette (Ctrl/⌘ K), an engine that isn't ready, light / dark, Help. The title stands here and nowhere else, so
+ * it is still there once the page has scrolled; how many things wait on you stands beside the Inbox, in the menu or on
+ * the phone's tab bar, and nowhere else (rule 260). On a phone this is the only bar at the top.
  * Shown by CSS (.studio-only) so there is no flash; the Deck frame keeps Header.tsx.
  */
 export default function TopBar() {
@@ -20,27 +22,12 @@ export default function TopBar() {
   const meta = metaForPath(pathname);
   const { system, agents } = useMission();
   const [theme, setTheme] = useState("light");
-  const [waiting, setWaiting] = useState<number | null>(null);
 
   useEffect(() => {
     const sync = () => setTheme(document.documentElement.dataset.theme ?? "light");
     sync();
     window.addEventListener(APPEARANCE_EVENT, sync);
     return () => window.removeEventListener(APPEARANCE_EVENT, sync);
-  }, []);
-  useEffect(() => {
-    let live = true;
-    const load = () =>
-      fetch("/api/board?count=1")
-        .then((r) => r.json())
-        .then((j) => live && setWaiting(typeof j.waiting === "number" ? j.waiting : null))
-        .catch(() => {});
-    load();
-    const t = setInterval(load, 30_000);
-    return () => {
-      live = false;
-      clearInterval(t);
-    };
   }, []);
   const pick = (next: "light" | "dark") => {
     setTheme(next);
@@ -56,10 +43,11 @@ export default function TopBar() {
     { name: "Claude", ok: Boolean(system?.claudeVersion) && !system?.claudeSignedOut, ...(system?.claudeSignedOut ? { why: "signed out here" } : {}) },
     ...agents.filter((a) => ["codex", "hermes", "openclaw"].includes(a.id)).map((a) => ({ name: a.name, ok: a.available })),
   ];
-  const ready = engines.filter((e) => e.ok).length;
+  // "3 of 3 ready" is what everyone expects: said only when it isn't so, by name
+  const missing = system ? engines.filter((e) => !e.ok) : [];
   return (
     <div className="studio-only studio-bar">
-      <span className="studio-bar-title text-[13px] font-semibold text-ink">{meta.title}</span>
+      <h1 className="studio-bar-title">{meta.title}</h1>
       <MeBadge />
       <span className="flex-1" />
       <button type="button" className="studio-search" onClick={() => window.dispatchEvent(new Event("mc-open-palette"))} aria-label="Search or run a command">
@@ -67,21 +55,18 @@ export default function TopBar() {
         <span className="studio-search-text">Search, or go anywhere</span>
         <span className="studio-kbd">Ctrl K</span>
       </button>
-      {waiting !== null && waiting > 0 && (
-        <Link href="/inbox" className="studio-chip" title="What waits on you (the Inbox). The Board shows everything else too." style={{ borderColor: "color-mix(in srgb, var(--ac-amber) 50%, transparent)", color: "var(--ac-amber)" }}>
-          <b>{waiting}</b> waiting on you
+      {missing.length > 0 && (
+        <Link href="/connections" className="studio-chip studio-engines" title={engines.map((e) => `${e.name}: ${e.ok ? "ready" : (e.why ?? "not available here")}`).join(" · ")}>
+          <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: "var(--ac-rose)" }} />
+          {missing.length === 1 ? `${missing[0].name}: ${missing[0].why ?? "not on this machine"}` : `${missing.length} engines not ready here`}
         </Link>
       )}
-      <span className="studio-chip studio-engines" title={engines.map((e) => `${e.name}: ${e.ok ? "ready" : (e.why ?? "not available here")}`).join(" · ")}>
-        <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: ready ? "var(--ac-lime)" : "var(--ac-rose)" }} />
-        {ready} of {engines.length} engines ready here
-      </span>
       <span className="studio-seg" role="group" aria-label="Theme">
-        <button type="button" aria-pressed={theme !== "dark"} onClick={() => pick("light")}>
-          <IconSun width={13} height={13} /> <span className="studio-seg-text">Light</span>
+        <button type="button" aria-pressed={theme !== "dark"} aria-label="Light" title="Light" onClick={() => pick("light")}>
+          <IconSun width={14} height={14} />
         </button>
-        <button type="button" aria-pressed={theme === "dark"} onClick={() => pick("dark")}>
-          <IconMoon width={13} height={13} /> <span className="studio-seg-text">Dark</span>
+        <button type="button" aria-pressed={theme === "dark"} aria-label="Dark" title="Dark" onClick={() => pick("dark")}>
+          <IconMoon width={14} height={14} />
         </button>
       </span>
       <button type="button" onClick={() => openHelp()} className="studio-chip cursor-pointer" aria-label="Help" title="Help (F1)">

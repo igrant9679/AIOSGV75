@@ -16,6 +16,7 @@ import { isEmbeddingModel } from "@/lib/modelKind";
 import MicButton from "./MicButton";
 import { appendSpoken } from "@/lib/voiceRules";
 import HubHistory from "./hub/HubHistory";
+import HubNow from "./hub/HubNow";
 import type { HubEntry } from "@/lib/hubHistoryRules";
 import { doorPrompt, type FrontDoor } from "@/lib/frontDoorRules";
 import { useMe } from "./hub/PeoplePanel";
@@ -26,7 +27,7 @@ import { codeFolder, homeInText, type ProjectHome } from "@/lib/projectHomesRule
  *   Fleet → Mission Control answers from the whole fleet, or proposes a change as a confirm card
  *   Agent → a real session on a machine (pick the tool, the machine or let it choose, and what it may do)
  *   Chat  → an answer from the best available model, or the engine you pick
- * Below it: your engines and machines, wired in, live.
+ * Beside it: what waits on you and what is running (rule 260). Below: your engines and machines, wired in, live.
  */
 
 type Mode = "auto" | "hermes" | HubRoute;
@@ -53,7 +54,17 @@ function Seg<T extends string>({ label, value, options, onPick }: { label: strin
   );
 }
 
+const IDEAS = [
+  "What did the fleet work on this week, by project?",
+  "What's still open across my sessions?",
+  "On all machines: how much free disk space is there?",
+  "Where did I leave off on Mission Control? Continue that session.",
+  "Which sessions touched OneDrive, and what was done?",
+  "Start a Claude session on Legion7 in my LevelUp repository to review open issues",
+];
+
 export default function HubSection() {
+  const [allIdeas, setAllIdeas] = useState(false);
   const net = useNetSettings();
   const product = NET_DEFAULTS.productName;
   const { system, agents, registry } = useMission();
@@ -432,34 +443,12 @@ export default function HubSection() {
   };
   void patchLast;
 
-  const c = board?.counts;
   const first = (net?.ownerName || "").split(" ")[0];
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center gap-3 pt-2">
-        <Emblem size={54} glow />
-        <h2 className="text-2xl font-bold tracking-tight text-ink">Welcome back{first ? `, ${first}` : ""}</h2>
-        <span className="flex-1" />
-        {c && c.waiting > 0 && (
-          <Link href="/city" className="studio-chip" style={{ display: "inline-flex", borderColor: "color-mix(in srgb, var(--ac-amber) 50%, transparent)", color: "var(--ac-amber)" }}>
-            <b>{c.waiting}</b> wait{c.waiting === 1 ? "s" : ""} for you
-          </Link>
-        )}
-        <Link href="/city" className="studio-chip" style={{ display: "inline-flex" }}>
-          Board
-        </Link>
-        <Link href="/sessions" className="studio-chip" style={{ display: "inline-flex" }}>
-          Sessions
-        </Link>
-        <Link href="/flow" className="studio-chip" style={{ display: "inline-flex" }}>
-          Flow
-        </Link>
-        <Link href="/fleet" className="studio-chip" style={{ display: "inline-flex" }}>
-          Fleet
-        </Link>
-      </div>
+    <div className="hub-grid">
+      <h2 className="hub-hello text-[17px] font-semibold tracking-tight text-ink">Welcome back{first ? `, ${first}` : ""}</h2>
 
-      <div className="panel flex flex-col gap-3 p-4">
+      <div className="hub-ask panel flex min-w-0 flex-col gap-3 p-4">
         <p className="text-[15px] font-semibold text-ink">Ask <Product /></p>
         {turns.length > 0 && (
           <div ref={feed} className="flex max-h-[46vh] flex-col gap-2 overflow-y-auto pr-1">
@@ -540,8 +529,8 @@ export default function HubSection() {
             aria-label={`Ask ${product}`}
             className="w-full resize-none bg-transparent text-[14px] text-ink outline-none placeholder:text-ink-faint"
           />
-          <div className="flex flex-wrap items-center gap-2 pt-2">
-            <span className="studio-seg" style={{ display: "inline-flex" }} role="group" aria-label="Where it goes">
+          <div className="flex items-center gap-2 pt-2">
+            <span className="hub-where studio-seg" style={{ display: "inline-flex" }} role="group" aria-label="Where it goes">
               {(
                 [
                   ["auto", "Auto", doorReady ? `Hermes answers; work on code or a named machine starts its own session` : `${product} picks: Fleet, Agent or Chat`],
@@ -556,6 +545,14 @@ export default function HubSection() {
                 </button>
               ))}
             </span>
+            <span className="flex-1" />
+            <MicButton size={8} onFinal={(t) => setText((x) => appendSpoken(x, t))} />
+            <button type="button" onClick={() => void send()} disabled={busy || !text.trim()} className="shrink-0 cursor-pointer whitespace-nowrap rounded-lg px-3.5 py-1.5 text-[13px] font-semibold text-white disabled:opacity-40" style={{ background: "var(--ac-violet)" }}>
+              Send
+            </button>
+          </div>
+          {(mode === "agent" || mode === "auto") && text.trim() && (
+          <p className="pt-2">
             {mode === "agent" && aimed && (
               <span className="text-[12px] text-ink-faint">
                 → on <b className="text-ink-dim">{targetsText(aimed, fleetMs)}</b>
@@ -582,15 +579,22 @@ export default function HubSection() {
                 )}
               </span>
             )}
-            <span className="flex-1" />
-            <MicButton size={8} onFinal={(t) => setText((x) => appendSpoken(x, t))} />
-            <button type="button" onClick={() => void send()} disabled={busy || !text.trim()} className="cursor-pointer rounded-lg px-3.5 py-1.5 text-[13px] font-semibold text-white disabled:opacity-40" style={{ background: "var(--ac-violet)" }}>
-              Send ↵
-            </button>
-          </div>
+          </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-          {route === "chat" && <Seg label="Engine" value={engine} options={chatEngines} onPick={setEngine} />}
+          {route === "chat" && (
+            <span className="flex items-center gap-2">
+              <span className="text-[12px] text-ink-faint">Engine</span>
+              <select value={engine} onChange={(e) => setEngine(e.target.value)} aria-label="Engine" className="h-8 rounded-lg border border-line bg-transparent px-2 text-[12px] text-ink">
+                {chatEngines.map((e) => (
+                  <option key={e.v} value={e.v} disabled={e.off} style={{ background: "var(--color-panel)" }}>
+                    {e.off ? `${e.l} (not ready)` : e.l}
+                  </option>
+                ))}
+              </select>
+            </span>
+          )}
           {route === "agent" && (
             <>
               <Seg label="Tool" value={tool} options={[{ v: "claude", l: "Claude Code" }, { v: "codex", l: "Codex" }, { v: "hermes", l: "Hermes" }, { v: "abacus", l: "Abacus AI" }, { v: "glm", l: "GLM" }, { v: "pi", l: "Pi (Qwen 4)" }]} onPick={setTool} />
@@ -649,22 +653,25 @@ export default function HubSection() {
         </div>
         {!text.trim() && !busy && (
           <div className="flex flex-wrap gap-2" aria-label="Try asking">
-            {[
-              "What did the fleet work on this week, by project?",
-              "What's still open across my sessions?",
-              "Where did I leave off on Mission Control? Continue that session.",
-              "Which sessions touched OneDrive, and what was done?",
-              "Start a Claude session on Legion7 in my LevelUp repository to review open issues",
-              "On all machines: how much free disk space is there?",
-            ].map((q) => (
-              <button key={q} type="button" onClick={() => { setText(q); setMode("auto"); }} className="cursor-pointer rounded-full border border-line px-3 py-1 text-[12px] text-ink-dim hover:bg-white/[0.06]">
+            {(allIdeas ? IDEAS : IDEAS.slice(0, 3)).map((q) => (
+              <button key={q} type="button" onClick={() => { setText(q); setMode("auto"); }} className="cursor-pointer rounded-2xl border border-line px-3 py-1 text-left text-[12px] text-ink-dim hover:border-line-bright hover:text-ink">
                 {q}
               </button>
             ))}
+            {!allIdeas && (
+              <button type="button" onClick={() => setAllIdeas(true)} className="cursor-pointer px-1 py-1 text-[12px] text-ink-faint underline">
+                More ideas
+              </button>
+            )}
           </div>
         )}
       </div>
 
+      <div className="hub-now">
+        <HubNow board={board} />
+      </div>
+
+      <div className="hub-past min-w-0">
       <HubHistory
         bump={histBump}
         onAskAgain={(q) => {
@@ -674,8 +681,11 @@ export default function HubSection() {
         }}
         onContinue={continueFrom}
       />
+      </div>
 
-      <Wiring board={board} engines={chatEngines.filter((e) => e.v !== "auto")} />
+      <div className="hub-wires min-w-0">
+        <Wiring board={board} engines={chatEngines.filter((e) => e.v !== "auto")} />
+      </div>
     </div>
   );
 }
@@ -687,7 +697,6 @@ function Wiring({ board, engines }: { board: Board | null; engines: { v: string;
   const rows = Math.max(left.length, right.length, 3);
   const H = rows * 54;
   const y = (i: number, n: number) => (H / n) * (i + 0.5);
-  const c = board?.counts;
   const running = (m: string) => board?.items.filter((i) => i.machine === m && i.state === "running").length ?? 0;
   return (
     <div className="hub-wire-box panel p-4">
@@ -717,12 +726,11 @@ function Wiring({ board, engines }: { board: Board | null; engines: { v: string;
             <Emblem size={30} />
             <Product />
           </p>
-          <p className="text-[12px] text-ink-dim">{c ? (c.running ? `${c.running} running now` : "Nothing running") : "…"}</p>
-          <p className="text-[12px]" style={{ color: c && c.waiting ? "var(--ac-amber)" : "var(--color-ink-dim)" }}>{c ? (c.waiting ? `${c.waiting} need your OK` : "Nothing waits on you") : ""}</p>
-          {board && board.yours > 0 && <p className="text-[12px] text-ink-faint">{board.yours} of your own to-dos in Work</p>}
-          <Link href="/city" className="mt-1 rounded-lg px-3 py-1.5 text-center text-[12px] font-semibold text-white" style={{ background: "var(--ac-violet)" }}>
-            Open the board →
-          </Link>
+          {board && board.yours > 0 && (
+            <Link href="/work" className="text-[12px] text-ink-dim underline">
+              {board.yours} of your own to-dos in Work
+            </Link>
+          )}
         </div>
         <svg className="hub-wire-lines" viewBox={`0 0 100 ${H}`} preserveAspectRatio="none" style={{ height: H, width: "100%" }} aria-hidden>
           {right.map((m, i) => (

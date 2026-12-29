@@ -342,13 +342,22 @@ function StartTab({ b }: { b: (t: string) => string }) {
       <H>How the sidebar is organised</H>
       <ul className="list-disc space-y-1 pl-5">
         <li>
-          <b>Agents</b> (top): Overview, Auto and a chat page per AI.
+          <b>Today</b>: the Hub, the Inbox and the Board. The number beside the Inbox is how many things wait on you.
         </li>
         <li>
-          <b>Second brain</b>: Command, Timeline, Projects, Fleet, Board and Runs — everything your AIs do, on every computer.
+          <b>Work</b>: Sessions, Projects, Work, Flow and Reports: what your AIs do and have done, on every computer.
         </li>
         <li>
-          <b>Workspace</b>: the tools — Missions, Tasks, Schedule, Memory, Journal, Studio, Content, reports and Settings. You can ignore most of them until you need them.
+          <b>Agents</b>: your standing agents, Email, Community and Incidents.
+        </li>
+        <li>
+          <b>Machines</b>: the Fleet, and your other networks.
+        </li>
+        <li>
+          <b>Settings &amp; help</b>: Connections, Settings, Appearance and this guide.
+        </li>
+        <li>
+          <b>Workspace</b>: the older tools (Missions, Tasks, Schedule, Memory, Studio and more). They are listed after <b>Show everything</b> at the foot of the menu.
         </li>
       </ul>
     </div>

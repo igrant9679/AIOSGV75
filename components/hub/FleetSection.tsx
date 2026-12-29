@@ -143,7 +143,7 @@ export default function FleetSection() {
       <IndexingNote hub={hub} />
       <Panel title="Machines × subscriptions">
         <div className="overflow-x-auto p-4">
-          <div className="grid min-w-[640px] gap-2" style={{ gridTemplateColumns: `180px repeat(${TOOLS.length}, minmax(0, 1fr))` }}>
+          <div className="grid gap-2" style={{ gridTemplateColumns: `180px repeat(${TOOLS.length}, minmax(0, 1fr))`, minWidth: 188 + TOOLS.length * 106 }}>
             <span />
             {TOOLS.map((t) => (
               <span key={t} className="flex justify-center">
@@ -351,14 +351,14 @@ function FleetRow({
             key={t}
             type="button"
             onClick={() => onPick({ host: m.host, tool: t })}
-            className="cursor-pointer rounded-xl border px-3 py-2 text-left transition-colors hover:bg-white/[0.04]"
+            className="cursor-pointer rounded-xl border px-2 py-2 text-left transition-colors hover:bg-white/[0.04]"
             style={{ borderColor: isSel ? "var(--page-accent)" : "var(--color-line)" }}
           >
             {notSetUp ? (
               <span className="font-mono text-[10px] text-ink-faint">{noData ? "no data yet" : "not set up"}</span>
             ) : (
               <>
-                <span className="flex justify-between font-mono text-[10px]">
+                <span className="flex flex-wrap justify-between gap-x-2 whitespace-nowrap font-mono text-[10px]">
                   <span className="text-ink">{open.length > 0 ? `${open.length} open` : "idle"}</span>
                   <span className="text-ink-faint">{sessions.length} total</span>
                 </span>

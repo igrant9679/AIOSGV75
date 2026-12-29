@@ -14,6 +14,7 @@ import CommandPalette from "./CommandPalette";
 import ShortcutsOverlay from "./ShortcutsOverlay";
 import HelpDrawer from "./HelpDrawer";
 import PageHero from "./ui/PageHero";
+import PageJump from "./PageJump";
 import EventTicker from "./ui/EventTicker";
 import Celebration from "./ui/Celebration";
 import { SessionAlertsWatcher } from "./hub/NetworkPanels";
@@ -77,9 +78,14 @@ function DeckFrame({ children }: { children: ReactNode }) {
           <main className="min-w-0 flex-1 phone-tabs-room">
             <TopBar />
             <PageHero />
-            <PersonGate>
-              <ModuleGate>{children}</ModuleGate>
-            </PersonGate>
+            <div className="page-body">
+              <PageJump />
+              <div className="page-content">
+                <PersonGate>
+                  <ModuleGate>{children}</ModuleGate>
+                </PersonGate>
+              </div>
+            </div>
           </main>
         </div>
         <footer className="deck-footer flex items-center justify-between gap-4 px-1 font-mono text-[10px] tracking-[0.2em] text-ink-faint">

@@ -7,6 +7,7 @@ import { ACCENTS } from "@/lib/accents";
 import type { BoardItem } from "@/lib/board";
 import { askedIn, type Brief } from "@/lib/inboxRules";
 import { firstPoints } from "@/lib/morningRules";
+import { waitFilters, waitGroup, type WaitGroup } from "@/lib/waitGroups";
 import Markdown from "./Markdown";
 import { ago } from "./hub/common";
 import { NotifySent } from "./hub/NotifySent";
@@ -23,8 +24,8 @@ import type { RetireStep } from "@/lib/hermesPushRules";
 
 /**
  * The Inbox (rule 86): what waits on you, made for a phone held in one hand. One column, big buttons, the
- * Board's own items and actions (nothing here can do what the Board can't). On top, the morning brief; at the
- * end, notifications for this device.
+ * Board's own items and actions (nothing here can do what the Board can't). The morning brief comes under the number that
+ * waits; at the end, notifications for this device. On a wide screen what is only read stands beside the list (rule 260).
  */
 interface View {
   at: number;
@@ -441,19 +442,27 @@ export default function InboxSection() {
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
   const [openBrief, setOpenBrief] = useState(true);
-  // today's written brief is long on a phone: once hidden it stays hidden on this device, the next one opens again
+  const [only, setOnly] = useState<WaitGroup | null>(null);
+  // today's written brief is long on a phone: once hidden it stays hidden on this device, the next one opens again. In one
+  // column it starts as its first points when something waits, so that comes into sight (rule 260); never when the
+  // brief is what was asked for (the morning message leads to #brief)
   const briefId = view?.brief.written ? String(view.brief.written.at) : null;
+  const anyWaits = Boolean(view?.waiting.length);
   useEffect(() => {
     if (!briefId) return;
+    const narrow = !window.matchMedia("(min-width: 1180px)").matches;
+    let said: string | null = null;
     try {
-      setOpenBrief(localStorage.getItem("mc-brief-hidden") !== briefId);
+      said = localStorage.getItem("mc-brief-hidden") === briefId ? "hidden" : localStorage.getItem("mc-brief-shown") === briefId ? "shown" : null;
     } catch {}
-  }, [briefId]);
+    setOpenBrief(said ? said === "shown" : !(narrow && anyWaits && window.location.hash !== "#brief"));
+    // decided once for each brief: an answered card must not fold or unfold what is being read
+  }, [briefId]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggleBrief = () => {
     if (briefId)
       try {
-        if (openBrief) localStorage.setItem("mc-brief-hidden", briefId);
-        else localStorage.removeItem("mc-brief-hidden");
+        localStorage.setItem(openBrief ? "mc-brief-hidden" : "mc-brief-shown", briefId);
+        localStorage.removeItem(openBrief ? "mc-brief-shown" : "mc-brief-hidden");
       } catch {}
     setOpenBrief(!openBrief);
   };
@@ -570,20 +579,26 @@ export default function InboxSection() {
   const asked = view.me.role === "owner" ? (focus ?? openDraft) : null;
   const askedItem = asked ? view.waiting.find((i) => i.draft === asked) : undefined;
   const failed = view.failed.filter((i) => !gone.includes(i.id));
+  // many at once: by the kind of answer they want. A kind that has been dealt with lets go of the list by itself
+  const filters = waitFilters(waiting);
+  const kind = filters.some((f) => f.id === only) ? only : null;
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-col gap-3">
+    <div className="flex w-full flex-col gap-3">
+      {/* it stays in sight wherever the answered card was: a long draft closes and leaves you halfway down the page */}
+      {msg && (
+        <button type="button" onClick={() => setMsg(null)} aria-label={`${msg.text} (tap to hide)`} className="sticky top-[64px] z-20 mx-auto w-full max-w-xl cursor-pointer rounded-xl border bg-panel px-3 py-2 text-left text-[13px] shadow-sm" style={{ borderColor: ACCENTS[msg.bad ? "rose" : "lime"].border, color: ACCENTS[msg.bad ? "rose" : "lime"].base }}>
+          <span role="status">{msg.text}</span>
+        </button>
+      )}
+      <div className="inbox-cols">
+      <div className="inbox-main">
+      <div className="inbox-part inbox-head">
       <div className="flex items-baseline gap-2">
-        <h1 className="text-[20px] font-semibold text-ink">{waiting.length ? `${waiting.length} waiting on you` : view.checking ? "Looking at what waits on you…" : "Nothing waits on you"}</h1>
+        <h2 className="text-[17px] font-semibold tracking-tight text-ink">{waiting.length ? `${waiting.length} waiting on you` : view.checking ? "Looking at what waits on you…" : "Nothing waits on you"}</h2>
         <span className="flex-1" />
         <span className="text-[11px] text-ink-faint">{view.checking ? `from ${ago(view.at)} ago, looking again…` : `${view.running} running`}</span>
       </div>
       {err && <p className="text-[12px]" style={{ color: ACCENTS.rose.base }}>{err}</p>}
-      {/* it stays in sight wherever the answered card was: a long draft closes and leaves you halfway down the page */}
-      {msg && (
-        <button type="button" onClick={() => setMsg(null)} aria-label={`${msg.text} (tap to hide)`} className="sticky top-[64px] z-20 w-full cursor-pointer rounded-xl border bg-panel px-3 py-2 text-left text-[13px] shadow-sm" style={{ borderColor: ACCENTS[msg.bad ? "rose" : "lime"].border, color: ACCENTS[msg.bad ? "rose" : "lime"].base }}>
-          <span role="status">{msg.text}</span>
-        </button>
-      )}
       {!canAct && <p className="text-[12px] text-ink-dim">You are signed in as {view.me.name} (viewer): you can read this, and the owner or a member answers.</p>}
 
       {first}
@@ -608,7 +623,61 @@ export default function InboxSection() {
         />
       )}
 
-      <div id="brief">
+      </div>
+
+      <div className="inbox-part inbox-list">
+      {filters.length > 0 && (
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show only">
+          <button type="button" className="wait-chip" aria-pressed={!kind} onClick={() => setOnly(null)}>
+            All
+          </button>
+          {filters.map((f) => (
+            <button key={f.id} type="button" className="wait-chip" aria-pressed={kind === f.id} onClick={() => setOnly(kind === f.id ? null : f.id)}>
+              {f.label} <span className="opacity-70">{f.n}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {shown.filter((i) => (!kind || waitGroup(i) === kind) && (!asked || i.draft !== asked) && !(first && (i.id === open?.id || (open?.session && i.sessionKey === open.session && i.id.startsWith("needs:"))))).map((i) =>
+        i.draft && parseRef(i.draft) ? <DraftCard key={i.id} id={i.draft} item={i} canAct={canAct} onOpen={(o) => setReading((l) => [...l.filter((x) => x.id !== i.id), ...(o ? [i] : [])])} onDone={(m) => done(m, i.id)} /> : <Waiting key={i.id} item={i} canAct={canAct} owner={view.me.role === "owner"} onDone={(m) => done(m, i.id)} />,
+      )}
+      {waiting.length === 0 && !view.checking && <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-[13px] text-ink-dim">You&apos;re clear. Approvals, questions and permission requests from every machine show here as they come.</p>}
+
+      {failed.length > 0 && (
+        <>
+          <p className="mt-2 text-[12px] font-medium text-ink-dim">Didn&apos;t finish</p>
+          {failed.map((i) => (
+            <Card key={i.id} tone="rose">
+              <div className="flex items-center gap-2 text-[11px] text-ink-faint">
+                <span>{i.kindLabel}</span>
+                <span className="min-w-0 flex-1 truncate">{i.machine}</span>
+                {i.at ? <span>{ago(i.at)}</span> : null}
+              </div>
+              <p className="mt-1 break-words text-[14px] text-ink">{i.title}</p>
+              {i.detail && <p className="mt-1 line-clamp-4 break-words text-[12px] text-ink-dim">{i.detail}</p>}
+              {i.words && <FullWords words={i.words} small />}
+              <div className="mt-2 flex flex-wrap gap-2">
+                {(i.actions ?? []).map((a) => (
+                  <Btn key={a.label} small kind={a.style} disabled={!canAct} onClick={() => void post(a.path, a.body, a.method).then((r) => done(r.error ? { text: `${a.label}: ${r.error}`, bad: true } : { text: a.said ?? `${a.label}: done.` }, i.id))}>
+                    {a.label}
+                  </Btn>
+                ))}
+                {i.href && (
+                  <CardLink href={i.href} className="flex min-h-[36px] items-center rounded-xl border border-line px-3 text-[12px] text-ink-dim">
+                    {i.hrefLabel ?? "Open"}
+                  </CardLink>
+                )}
+              </div>
+            </Card>
+          ))}
+        </>
+      )}
+      </div>
+      </div>
+
+      <div className="inbox-side">
+      <div className="inbox-part inbox-brief">
+      <div id="brief" className="scroll-mt-20">
         <Card>
           <button type="button" className="flex w-full cursor-pointer items-center gap-2 text-left" onClick={toggleBrief} aria-expanded={openBrief}>
             <span className="text-[13px] font-medium text-ink">Brief</span>
@@ -617,12 +686,12 @@ export default function InboxSection() {
             <span className="text-[11px] text-ink-faint">{openBrief ? "hide" : "show"}</span>
           </button>
           {b.written && (
-            <div className="mt-1 mb-2 border-b border-line pb-2 text-[14px] leading-relaxed text-ink">
+            <div className={`mt-1 text-[14px] leading-relaxed text-ink ${openBrief ? "mb-2 border-b border-line pb-2" : ""}`}>
               {openBrief ? <Markdown>{b.written.text}</Markdown> : <p className="line-clamp-2">{firstPoints(b.written.text).join(" · ")}</p>}
             </div>
           )}
-          <p className="mt-1 text-[14px] leading-relaxed text-ink-dim">{b.line}</p>
-          {b.agents && b.agents.lines.length > 0 && (
+          {(openBrief || !b.written) && <p className="mt-1 text-[14px] leading-relaxed text-ink-dim">{b.line}</p>}
+          {(openBrief || !b.written) && b.agents && b.agents.lines.length > 0 && (
             <div className="mt-2 flex flex-col gap-1 border-t border-line pt-2 text-[13px] leading-relaxed text-ink-dim">
               <p className="text-[11px] text-ink-faint">Today from your agents</p>
               {b.agents.lines.map((l, i) => (
@@ -663,41 +732,9 @@ export default function InboxSection() {
         </Card>
       </div>
 
-      {shown.filter((i) => (!asked || i.draft !== asked) && !(first && (i.id === open?.id || (open?.session && i.sessionKey === open.session && i.id.startsWith("needs:"))))).map((i) =>
-        i.draft && parseRef(i.draft) ? <DraftCard key={i.id} id={i.draft} item={i} canAct={canAct} onOpen={(o) => setReading((l) => [...l.filter((x) => x.id !== i.id), ...(o ? [i] : [])])} onDone={(m) => done(m, i.id)} /> : <Waiting key={i.id} item={i} canAct={canAct} owner={view.me.role === "owner"} onDone={(m) => done(m, i.id)} />,
-      )}
-      {waiting.length === 0 && !view.checking && <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-[13px] text-ink-dim">You&apos;re clear. Approvals, questions and permission requests from every machine show here as they come.</p>}
+      </div>
 
-      {failed.length > 0 && (
-        <>
-          <p className="mt-2 text-[12px] font-medium text-ink-dim">Didn&apos;t finish</p>
-          {failed.map((i) => (
-            <Card key={i.id} tone="rose">
-              <div className="flex items-center gap-2 text-[11px] text-ink-faint">
-                <span>{i.kindLabel}</span>
-                <span className="min-w-0 flex-1 truncate">{i.machine}</span>
-                {i.at ? <span>{ago(i.at)}</span> : null}
-              </div>
-              <p className="mt-1 break-words text-[14px] text-ink">{i.title}</p>
-              {i.detail && <p className="mt-1 line-clamp-4 break-words text-[12px] text-ink-dim">{i.detail}</p>}
-              {i.words && <FullWords words={i.words} small />}
-              <div className="mt-2 flex flex-wrap gap-2">
-                {(i.actions ?? []).map((a) => (
-                  <Btn key={a.label} small kind={a.style} disabled={!canAct} onClick={() => void post(a.path, a.body, a.method).then((r) => done(r.error ? { text: `${a.label}: ${r.error}`, bad: true } : { text: a.said ?? `${a.label}: done.` }, i.id))}>
-                    {a.label}
-                  </Btn>
-                ))}
-                {i.href && (
-                  <CardLink href={i.href} className="flex min-h-[36px] items-center rounded-xl border border-line px-3 text-[12px] text-ink-dim">
-                    {i.hrefLabel ?? "Open"}
-                  </CardLink>
-                )}
-              </div>
-            </Card>
-          ))}
-        </>
-      )}
-
+      <div className="inbox-part inbox-rest">
       {view.finished.length > 0 && (
         <>
           <p className="mt-2 text-[12px] font-medium text-ink-dim">Finished in the last day</p>
@@ -725,6 +762,9 @@ export default function InboxSection() {
       <p className="pb-6 text-center text-[11px] text-ink-faint">
         Everything, in every state, is on the <Link href="/city" className="underline">Board</Link>.
       </p>
+      </div>
+      </div>
+      </div>
     </div>
   );
 }

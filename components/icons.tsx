@@ -216,3 +216,127 @@ export const IconGraph = (p: SVGProps<SVGSVGElement>) => (
     <path d="M8.2 7.1l7.4 1.4M7 8.3l2.2 7.3M16.3 10.9l-4.6 5.4" />
   </svg>
 );
+
+/* Rule 260: a page's own picture in the menu, none of them used twice in the short menu. */
+export const IconInbox = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M3 13l3-8.2A1.2 1.2 0 0 1 7.1 4h9.8a1.2 1.2 0 0 1 1.1.8L21 13v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+    <path d="M3 13h5l1.6 2.6h4.8L16 13h5" />
+  </svg>
+);
+
+export const IconColumns = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="M9 4v16M15 4v16" />
+  </svg>
+);
+
+export const IconChat = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M20 4H4a1.5 1.5 0 0 0-1.5 1.5v10A1.5 1.5 0 0 0 4 17h3.5v4l5-4H20a1.5 1.5 0 0 0 1.5-1.5v-10A1.5 1.5 0 0 0 20 4z" />
+    <path d="M7.5 9h9M7.5 12.5h5.5" />
+  </svg>
+);
+
+export const IconFolder = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2.2 2.6h8.2A1.5 1.5 0 0 1 21 9.1v8.4a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z" />
+  </svg>
+);
+
+export const IconChecklist = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M3 6.5l1.6 1.6L7.5 5M3 13l1.6 1.6 2.9-3.1M3 19.5l1.6 1.6L7.5 18" />
+    <path d="M11.5 7H21M11.5 13.5H21M11.5 20H21" />
+  </svg>
+);
+
+export const IconChart = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M4 4v15a1 1 0 0 0 1 1h15" />
+    <path d="M8.5 16v-4M13 16V8M17.5 16v-6" />
+  </svg>
+);
+
+export const IconAgent = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <rect x="4" y="8" width="16" height="11" rx="3" />
+    <path d="M12 8V4.5M2 12.5v3M22 12.5v3" />
+    <circle cx="12" cy="3.5" r="1" />
+    <path d="M9 13v1.2M15 13v1.2" />
+  </svg>
+);
+
+export const IconMail = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <rect x="3" y="5" width="18" height="14" rx="2" />
+    <path d="M3.5 7l8.5 6 8.5-6" />
+  </svg>
+);
+
+export const IconPeople = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <circle cx="9" cy="8" r="3.5" />
+    <path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.6a6.5 6.5 0 0 1 3.5 5.4" />
+  </svg>
+);
+
+export const IconAlert = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M10.4 4.2L2.6 17.6A1.8 1.8 0 0 0 4.2 20.3h15.6a1.8 1.8 0 0 0 1.6-2.7L13.6 4.2a1.8 1.8 0 0 0-3.2 0z" />
+    <path d="M12 9.5v4M12 16.8h.01" />
+  </svg>
+);
+
+export const IconServer = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <rect x="3" y="4" width="18" height="7" rx="2" />
+    <rect x="3" y="13" width="18" height="7" rx="2" />
+    <path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6" />
+  </svg>
+);
+
+export const IconGlobe = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M3 12h18M12 3c2.6 2.5 4 5.6 4 9s-1.4 6.5-4 9c-2.6-2.5-4-5.6-4-9s1.4-6.5 4-9z" />
+  </svg>
+);
+
+export const IconPlug = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M9 3v5M15 3v5M6 8h12v3.5a6 6 0 0 1-12 0zM12 17.5V21" />
+  </svg>
+);
+
+export const IconPalette = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M12 3a9 9 0 1 0 0 18c1.3 0 2-.9 2-2 0-1.5-1.2-1.7-1.2-3 0-1 .8-1.7 2-1.7H17a4 4 0 0 0 4-4C21 6.3 17 3 12 3z" />
+    <path d="M7.5 12h.01M9.5 7.8h.01M14.5 7.8h.01" />
+  </svg>
+);
+
+export const IconToggles = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <rect x="3" y="4.5" width="18" height="6" rx="3" />
+    <rect x="3" y="13.5" width="18" height="6" rx="3" />
+    <path d="M6.5 7.5h.01M17.5 16.5h.01" />
+  </svg>
+);
+
+export const IconClock = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 7v5l3.5 2" />
+  </svg>
+);
+
+export const IconBranch = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <circle cx="6.5" cy="5.5" r="2.5" />
+    <circle cx="6.5" cy="18.5" r="2.5" />
+    <circle cx="17.5" cy="8" r="2.5" />
+    <path d="M6.5 8v8M17.5 10.5c0 3-3 4-6 4.3-2 .2-5 .7-5 1.2" />
+  </svg>
+);

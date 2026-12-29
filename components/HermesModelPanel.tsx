@@ -158,7 +158,7 @@ export default function HermesModelPanel() {
           </div>
 
           {chosen && !chosen.free && (
-            <p className="text-xs text-amber-400">
+            <p className="text-xs text-neon-amber">
               {chosen.id} is metered — {priceLabel(chosen)} against your prepaid Nous credits. A model ending{" "}
               <code className="font-mono">:free</code> costs nothing.
             </p>
@@ -178,8 +178,8 @@ export default function HermesModelPanel() {
             >
               {saving ? "Saving…" : "Save chain"}
             </button>
-            {err && <span className="text-xs text-rose-400">{err}</span>}
-            {note && <span className="text-xs text-lime-400">{note}</span>}
+            {err && <span className="text-xs text-neon-rose">{err}</span>}
+            {note && <span className="text-xs text-neon-lime">{note}</span>}
           </div>
 
           <p className="text-[11px] text-ink-faint">

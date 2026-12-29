@@ -5,12 +5,14 @@ import Link from "next/link";
 import CardLink from "./hub/CardLink";
 import type { Board, BoardAction, BoardItem, BoardState } from "@/lib/board";
 import { TrackRequest } from "./hub/RequestTrail";
+import { ACCENTS } from "@/lib/accents";
 
 /**
  * The Board (/city, rule 49): everything the fleet is doing or waiting on, two ways.
  *   Office — one room per machine; each piece of running work is a little bot at a desk in the room of the
  *            machine it runs on; what waits on you stands at the front desk, what is queued sits in the inbox.
- *   Board  — five columns (waiting on you, pending, running, done, failed) with the buttons that settle each.
+ *            Under it, the first of those that wait, with their buttons (rule 260).
+ *   Board  — a column for each state (waiting on you, pending, running, done, failed) with the buttons that settle each.
  */
 
 const STATES: { key: BoardState; label: string; hint: string; color: string }[] = [
@@ -105,33 +107,29 @@ export default function CitySection() {
   };
 
   const items = useMemo(() => (board?.items ?? []).filter((i) => (!machine || i.machine === machine || i.machines?.includes(machine)) && (!q || `${i.title} ${i.kindLabel} ${i.machine ?? i.machines?.join(" ") ?? ""} ${i.engine ?? ""} ${i.area ?? ""}`.toLowerCase().includes(q.toLowerCase()))), [board, q, machine]);
-  const c = board?.counts ?? { waiting: 0, pending: 0, running: 0, done: 0, failed: 0 };
+  const waits = useMemo(() => (board?.items ?? []).filter((i) => i.state === "waiting").sort((a, b) => (b.at ?? 0) - (a.at ?? 0)), [board]);
   const selected = board?.items.find((i) => i.id === sel) ?? null;
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        {STATES.map((s) => (
-          <span key={s.key} className="studio-chip" style={{ display: "inline-flex", height: "2.6rem", borderColor: s.key === "waiting" && c.waiting ? "color-mix(in srgb, var(--ac-amber) 55%, transparent)" : undefined }}>
-            <b className="text-[18px] text-ink">{c[s.key]}</b>
-            <span style={{ color: s.color }}>{s.label}</span>
-          </span>
-        ))}
-        <span className="flex-1" />
+        <p className="min-w-0 flex-1 basis-64 text-[12px] text-ink-faint">
+          {board && board.yours > 0 && (
+            <>
+              Your own {board.yours} to-dos live in <Link href="/work" className="underline">Work</Link>; this is what the fleet is doing and what it needs from you.
+            </>
+          )}
+          {board && board.notes.length > 0 && ` ${board.notes.join(" · ")}`}
+        </p>
         <span className="studio-seg" style={{ display: "inline-flex" }} role="group" aria-label="View">
           <button type="button" aria-pressed={view === "office"} onClick={() => pickView("office")}>Office</button>
           <button type="button" aria-pressed={view === "board"} onClick={() => pickView("board")}>Board</button>
         </span>
-        <Link href="/agents" className="studio-chip" style={{ display: "inline-flex" }}>Agents</Link>
       </div>
       {msg && <p className="text-[12px]" style={{ color: msg.bad ? "var(--ac-rose)" : "var(--ac-lime)" }}>{msg.text}</p>}
-      {board && board.yours > 0 && (
-        <p className="text-[12px] text-ink-faint">
-          Your own {board.yours} to-dos live in <Link href="/work" className="underline">Work</Link>; this board is what the fleet is doing and what it needs from you.{board.notes.length ? ` ${board.notes.join(" · ")}` : ""}
-        </p>
-      )}
 
       {view === "office" ? (
+        <>
         <div className="panel overflow-hidden p-3">
           {board ? <div className="office-wrap"><Office board={board} onPick={setSel} sel={sel} /></div> : <p className="p-6 text-[13px] text-ink-faint">Loading the office…</p>}
           {selected && (
@@ -140,6 +138,24 @@ export default function CitySection() {
             </div>
           )}
         </div>
+        {waits.length > 0 && (
+          <section aria-label="Waiting on you">
+            <div className="flex items-baseline gap-3 pb-2">
+              <h2 className="text-[15px] font-semibold text-ink">Waiting on you</h2>
+              {waits.length > 6 && (
+                <button type="button" className="hub-more cursor-pointer" onClick={() => pickView("board")}>
+                  All {waits.length}
+                </button>
+              )}
+            </div>
+            <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {waits.slice(0, 6).map((i) => (
+                <Card key={i.id} item={i} act={act} busy={busy} />
+              ))}
+            </div>
+          </section>
+        )}
+        </>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
@@ -151,8 +167,9 @@ export default function CitySection() {
               ))}
             </select>
           </div>
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
-            {STATES.map((s) => {
+          {/* nothing pending and nothing failed is the usual case: those two columns are there when they hold something */}
+          <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 15rem), 1fr))" }}>
+            {STATES.filter((s) => (s.key !== "pending" && s.key !== "failed") || items.some((i) => i.state === s.key)).map((s) => {
               const list = items.filter((i) => i.state === s.key).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
               const canGo = list.filter((i) => i.actions?.some(inBulk));
               return (
@@ -199,7 +216,7 @@ function Card({ item, act, busy }: { item: BoardItem; act: (i: BoardItem, a: Boa
   const trackable = /^(?:job|work):/.test(item.id) && !item.machines;
   const [track, setTrack] = useState(false);
   return (
-    <div className="flex flex-col gap-1.5 rounded-xl border border-line p-2.5" style={item.state === "waiting" ? { borderColor: "color-mix(in srgb, var(--ac-amber) 45%, transparent)" } : undefined}>
+    <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-panel p-2.5" style={item.state === "waiting" ? { borderColor: ACCENTS.amber.border } : undefined}>
       <p className="flex items-center gap-1.5 text-[11px] text-ink-faint">
         <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: colorOf(item.state) }} />
         {item.kindLabel}
@@ -216,6 +233,12 @@ function Card({ item, act, busy }: { item: BoardItem; act: (i: BoardItem, a: Boa
       )}
       {(item.machine || item.engine || item.machines) && <p className="text-[11px] text-ink-faint">{[item.machine ?? (item.kindLabel === "Update" ? undefined : item.machines?.join(", ")), item.engine].filter(Boolean).join(" · ")}</p>}
       <div className="flex flex-wrap items-center gap-1.5">
+        {/* the button that settles it is on the page this leads to: it stands first, as a button */}
+        {item.href && item.hrefLabel && (
+          <CardLink href={item.href} className="rounded-lg px-2.5 py-1 text-[12px] font-semibold text-white" style={{ background: "var(--ac-violet)" }}>
+            {item.hrefLabel}
+          </CardLink>
+        )}
         {(item.actions ?? []).map((a) => (
           <button
             key={a.label}
@@ -223,7 +246,7 @@ function Card({ item, act, busy }: { item: BoardItem; act: (i: BoardItem, a: Boa
             disabled={busy === item.id + a.label}
             onClick={() => act(item, a)}
             className="cursor-pointer rounded-lg px-2.5 py-1 text-[12px] font-semibold disabled:opacity-50"
-            style={a.style === "primary" ? { background: "var(--ac-violet)", color: "#fff" } : { border: "1px solid var(--tone-line-bright)", color: a.style === "danger" ? "var(--ac-rose)" : "var(--color-ink-dim)" }}
+            style={a.style === "primary" ? { border: `1px solid ${ACCENTS.violet.border}`, background: ACCENTS.violet.soft, color: "var(--ac-violet)" } : { border: "1px solid var(--tone-line-bright)", color: a.style === "danger" ? "var(--ac-rose)" : "var(--color-ink-dim)" }}
           >
             {a.label}
           </button>
@@ -233,9 +256,9 @@ function Card({ item, act, busy }: { item: BoardItem; act: (i: BoardItem, a: Boa
             {track ? "Hide trail" : "Track"}
           </button>
         )}
-        {item.href && (
-          <CardLink href={item.href} className={`${trackable ? "" : "ml-auto "}text-[11px] ${item.hrefLabel ? "font-semibold text-ink" : "text-ink-faint"} underline`}>
-            {item.hrefLabel ?? "Open"}
+        {item.href && !item.hrefLabel && (
+          <CardLink href={item.href} className={`${trackable ? "" : "ml-auto "}text-[11px] text-ink-faint underline`}>
+            Open
           </CardLink>
         )}
       </div>

@@ -44,7 +44,7 @@ export default function VaultBackupPanel() {
               <span className="inline-block h-2 w-2 rounded-full align-middle" style={{ background: c.enabled ? "#22c55e" : "#94a3b8" }} /> <span className="text-ink">{c.enabled ? `Nightly after ${String(c.hour).padStart(2, "0")}:00 to` : "Switched off. Repository:"}</span> {c.repo} (private)
             </span>
             <span>{c.lastAt ? `Last copy ${ago(c.lastAt)} by ${c.lastBy ?? "?"}.` : "No copy yet."}</span>
-            {c.lastResult && <span className={c.lastResult.startsWith("Didn't") ? "text-red-400" : ""}>{c.lastResult}</span>}
+            {c.lastResult && <span className={c.lastResult.startsWith("Didn't") ? "text-neon-rose" : ""}>{c.lastResult}</span>}
             <span>{v?.canHere ? "This machine can make the copy." : "This machine's GitHub CLI isn't signed in as the owner: another machine makes the copy."}</span>
           </div>
         ) : (
@@ -68,7 +68,7 @@ export default function VaultBackupPanel() {
             </SmallButton>
           </div>
         )}
-        {msg && <span className={`font-mono text-[11px] ${msg.bad ? "text-red-400" : "text-ink"}`}>{msg.text}</span>}
+        {msg && <span className={`font-mono text-[11px] ${msg.bad ? "text-neon-rose" : "text-ink"}`}>{msg.text}</span>}
       </div>
     </Panel>
   );

@@ -121,7 +121,7 @@ export default function MachineBackupPanel() {
                     .join(" · ")}
                 </span>
                 {s.leftOut?.length ? <span title={s.leftOut.join("\n")}>Left out on purpose: {s.leftOut.length} (hover to see)</span> : null}
-                {s.errors?.length ? <span className="text-red-400" title={s.errors.join("\n")}>Couldn&apos;t copy: {s.errors.length} (hover to see)</span> : null}
+                {s.errors?.length ? <span className="text-neon-rose" title={s.errors.join("\n")}>Couldn&apos;t copy: {s.errors.length} (hover to see)</span> : null}
               </div>
             )}
             {v!.others.length > 0 && (
@@ -167,7 +167,7 @@ export default function MachineBackupPanel() {
             </div>
           </>
         )}
-        {msg && <div className={`font-mono text-[11px] ${msg.bad ? "text-red-400" : "text-ink"}`}>{msg.text}</div>}
+        {msg && <div className={`font-mono text-[11px] ${msg.bad ? "text-neon-rose" : "text-ink"}`}>{msg.text}</div>}
       </div>
     </Panel>
   );

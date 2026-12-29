@@ -66,7 +66,7 @@ export function BypassPermissions() {
         down always ask.
         <span className="front-only"> Change it at one of your machines.</span>
       </p>
-      {msg && <p className="text-[11px] text-amber-500">{msg}</p>}
+      {msg && <p className="text-[11px] text-neon-amber">{msg}</p>}
       {!machines && !msg && <p className="text-ink-faint">loading…</p>}
       {machines?.map((m) => (
         <div key={m.host} className="flex flex-wrap items-center gap-2">
@@ -92,8 +92,8 @@ export function BypassPermissions() {
                   </option>
                 ))}
               </select>
-              <span className={`front-only ${m.level === "off" ? "text-ink-faint" : "text-amber-500"}`}>{LABEL[m.level]}</span>
-              {m.level !== "off" && <span className="machine-only text-amber-500">on</span>}
+              <span className={`front-only ${m.level === "off" ? "text-ink-faint" : "text-neon-amber"}`}>{LABEL[m.level]}</span>
+              {m.level !== "off" && <span className="machine-only text-neon-amber">on</span>}
               {!m.self && !m.changeable && <span className="machine-only text-ink-faint">change it there</span>}
             </>
           )}

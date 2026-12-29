@@ -228,7 +228,7 @@ export default function WorkSection() {
                 return (
                   <span className="text-[10px] text-ink-faint" title="Google's sign-in lasts 7 days and isn't renewed by itself. Renew it in Settings → Models & settings: Sign in again. A machine whose sign-in ran out gets no coding jobs until then.">
                     {ins.map((x, i) => (
-                      <span key={x.machine} className={x.state === "expired" || x.state === "out" ? "text-red-400" : x.state === "soon" ? "text-amber-400" : undefined}>
+                      <span key={x.machine} className={x.state === "expired" || x.state === "out" ? "text-neon-rose" : x.state === "soon" ? "text-neon-amber" : undefined}>
                         {`${i ? " · " : "Google sign-in: "}${x.machine} ${word(x)}`}
                       </span>
                     ))}
@@ -740,7 +740,7 @@ function LevelupPanel({ lu, places, act, busy, note }: { lu: LuView; places: Rec
               ))}
             </div>
             {/* what the last change here did, next to where it was made (it used to show only at the top of Work) */}
-            {note && <p role="status" className={`font-mono text-[11px] ${note.bad ? "text-red-400" : "text-ink"}`}>{note.text}</p>}
+            {note && <p role="status" className={`font-mono text-[11px] ${note.bad ? "text-neon-rose" : "text-ink"}`}>{note.text}</p>}
             {repos.length > 0 && (
               <details>
                 <summary className="cursor-pointer font-mono text-[10px] text-ink-dim">

@@ -2,56 +2,30 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { pageShown } from "@/lib/peopleRules";
 import { sayWhichDevice } from "./deviceSelf";
 import { useMe } from "./hub/PeoplePanel";
+import { useWaiting } from "./useWaiting";
+import { countSay, menuCount } from "@/lib/menuGroups";
 
 /**
  * The home-screen app's own parts (rule 137): the service worker on every page (notifications, and an offline page
- * instead of the browser's error), a tab bar along the bottom on a phone, and "Install app" where the browser offers
- * it (Chrome, Edge, Android; an iPhone's Safari has no such prompt, so the Inbox explains Share → Add to Home Screen).
+ * instead of the browser's error) and a tab bar along the bottom on a phone. "Install app" is at the foot of the menu
+ * (useInstall.ts), where the browser offers it: Chrome, Edge, Android. An iPhone's Safari has no such prompt, so the
+ * Inbox explains Share → Add to Home Screen.
  */
 const TABS: { href: string; label: string; icon: string }[] = [
   { href: "/", label: "Hub", icon: "M12 3l1.8 5.6H19l-4.6 3.4 1.8 5.6L12 14.2 7.8 17.6l1.8-5.6L5 8.6h5.2z" },
-  { href: "/inbox", label: "Inbox", icon: "M3 11l18-8-8 18-2-8z" },
-  { href: "/workbench", label: "Workbench", icon: "M4 6h16M4 12h10M4 18h7M17 15l3 3-3 3" },
-  { href: "/sessions", label: "Sessions", icon: "M3 12h4l2-6 4 12 2-6h6" },
+  { href: "/inbox", label: "Inbox", icon: "M3 13l3-8.2A1.2 1.2 0 0 1 7.1 4h9.8a1.2 1.2 0 0 1 1.1.8L21 13v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 13h5l1.6 2.6h4.8L16 13h5" },
+  { href: "/workbench", label: "Workbench", icon: "M4 17l6-5-6-5M12 19h8" },
+  { href: "/sessions", label: "Sessions", icon: "M20 4H4a1.5 1.5 0 0 0-1.5 1.5v10A1.5 1.5 0 0 0 4 17h3.5v4l5-4H20a1.5 1.5 0 0 0 1.5-1.5v-10A1.5 1.5 0 0 0 20 4zM7.5 9h9M7.5 12.5h5.5" },
 ];
-
-interface InstallEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: string }>;
-}
-
-export function useInstallPrompt() {
-  const [ev, setEv] = useState<InstallEvent | null>(null);
-  useEffect(() => {
-    const on = (e: Event) => {
-      e.preventDefault();
-      setEv(e as InstallEvent);
-    };
-    const done = () => setEv(null);
-    window.addEventListener("beforeinstallprompt", on);
-    window.addEventListener("appinstalled", done);
-    return () => {
-      window.removeEventListener("beforeinstallprompt", on);
-      window.removeEventListener("appinstalled", done);
-    };
-  }, []);
-  return ev
-    ? async () => {
-        await ev.prompt();
-        await ev.userChoice.catch(() => null);
-        setEv(null);
-      }
-    : null;
-}
 
 export default function AppChrome() {
   const pathname = usePathname() ?? "/";
   const me = useMe();
-  const install = useInstallPrompt();
+  const counts = useWaiting();
 
   useEffect(() => {
     // the same worker the Inbox's notifications use, so a phone that switched them on keeps its subscription
@@ -81,6 +55,7 @@ export default function AppChrome() {
               <path d={t.icon} />
             </svg>
             <span>{t.label}</span>
+            {menuCount(t.href, counts?.waiting) > 0 && <span className="phone-tab-count" aria-label={`${counts!.waiting} waiting on you`}>{countSay(counts!.waiting)}</span>}
           </Link>
         ))}
         <button type="button" className="phone-tab" onClick={() => window.dispatchEvent(new Event("mc-open-menu"))}>
@@ -90,11 +65,6 @@ export default function AppChrome() {
           <span>Menu</span>
         </button>
       </nav>
-      {install && (
-        <button type="button" className="app-install" onClick={() => void install()} title="Add Daedalus to this device as an app of its own: its own window and icon, and notifications">
-          Install app
-        </button>
-      )}
     </>
   );
 }

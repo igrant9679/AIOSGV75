@@ -8,6 +8,7 @@ import type { SuggestView } from "./MailSuggestions";
 import { howMany } from "@/lib/mailHabitRules";
 import { MailLooks, MailPending, MailTrials, MailTroubles, type Look, type MailTroubleRow, type Pending } from "./MailToday";
 import { SmallButton } from "./SessionPanel";
+import Choices from "../ui/Choices";
 
 type Policy = "auto" | "ask" | "off";
 type Account = { id: string; label: string; provider: "gmail" | "icloud" | "microsoft"; address: string; enabled: boolean; lastRun?: number; lastError?: string; signedIn: boolean; trial?: boolean; calendar?: boolean; behind?: boolean };
@@ -142,17 +143,30 @@ export default function MailSection() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="panel flex flex-col gap-2 p-4 text-[13px] text-ink-dim">
-        <p className="max-w-3xl leading-relaxed">
-          Connect your mailboxes and Daedalus reads new mail every {s?.everyMinutes ?? 15} minutes: it files it into folders, moves obvious junk to the mailbox&apos;s own Trash (never a permanent delete), unsubscribes you from bulk mail, and keeps lists of what was <b>paid</b>, what is <b>due</b> and what you were <b>asked</b>. Each day at {s?.reportHour ?? 7}:00 it reports everything it did, in the morning message when that follows within two hours. Mail is only sorted by Claude with no tools: nothing written in an email can make it act. {v?.home && !v.home.isThis ? `It runs on ${v.home.label}, which keeps the sign-ins.` : ""}
+      <div className="flex flex-col gap-3 text-[13px] text-ink-dim">
+        <details className="max-w-3xl">
+          <summary className="cursor-pointer text-[12px] text-ink-faint">{v?.home && !v.home.isThis ? `How it works. It runs on ${v.home.label}, which keeps the sign-ins.` : "How it works"}</summary>
+        <p className="pt-2 leading-relaxed">
+          Connect your mailboxes and Daedalus reads new mail every {s?.everyMinutes ?? 15} minutes: it files it into folders, moves obvious junk to the mailbox&apos;s own Trash (never a permanent delete), unsubscribes you from bulk mail, and keeps lists of what was <b>paid</b>, what is <b>due</b> and what you were <b>asked</b>. Each day at {s?.reportHour ?? 7}:00 it reports everything it did, in the morning message when that follows within two hours. Mail is only sorted by Claude with no tools: nothing written in an email can make it act.
         </p>
-        <div className="flex flex-wrap items-center gap-2">
-          {(["today", "rules", "activity", "cleanout", "settings"] as const).map((t) => (
-            <SmallButton key={t} onClick={() => setTab(t)}>
-              {tab === t ? "● " : ""}
-              {t === "today" ? `Today${v?.important?.length ? ` · ${v.important.length} important` : ""}${v?.invites?.length ? ` · ${v.invites.length} invite${v.invites.length === 1 ? "" : "s"}` : ""}${v?.looks?.length ? ` · ${v.looks.length} to look at` : ""}${v?.pending?.length ? ` · ${v.pending.length} waiting` : ""}` : t === "rules" ? `Rules${v?.suggest?.items.length ? ` · ${howMany(v.suggest.items)} suggested` : ""}` : t === "activity" ? "What it did" : t === "cleanout" ? "Clear out marketing" : "Mailboxes & settings"}
-            </SmallButton>
-          ))}
+        </details>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="tab-row" role="tablist" aria-label="Email">
+            {(
+              [
+                ["today", "Today", (v?.important?.length ?? 0) + (v?.invites?.length ?? 0) + (v?.looks?.length ?? 0) + (v?.pending?.length ?? 0), [v?.important?.length ? `${v.important.length} important` : "", v?.invites?.length ? `${v.invites.length} invite${v.invites.length === 1 ? "" : "s"}` : "", v?.looks?.length ? `${v.looks.length} to look at` : "", v?.pending?.length ? `${v.pending.length} waiting` : ""].filter(Boolean).join(" · ")],
+                ["rules", "Rules", v?.suggest?.items.length ? howMany(v.suggest.items) : 0, "suggested"],
+                ["activity", "What it did", 0, ""],
+                ["cleanout", "Clear out marketing", 0, ""],
+                ["settings", "Mailboxes & settings", 0, ""],
+              ] as const
+            ).map(([t, label, n, what]) => (
+              <button key={t} type="button" role="tab" aria-selected={tab === t} title={n ? (t === "rules" ? `${n} ${what}` : what) : undefined} onClick={() => setTab(t)}>
+                {label}
+                {n > 0 && <span className="tab-count">{n}</span>}
+              </button>
+            ))}
+          </div>
           <SmallButton disabled={busy === "run" || !v?.accounts?.length} onClick={() => void run("run", { action: "run" }, (j) => `Read ${j.read}, did ${j.acted}, ${j.important ? `${j.important} important, ` : ""}${j.looks ? `${j.looks} to look at, ` : ""}${j.asked} waiting for you.${j.more ? " There is more new mail: the next passes go on from there." : ""}${(j.errors as string[])?.length ? ` ${(j.errors as string[]).join("; ")}` : ""}`)}>
             {busy === "run" ? "Reading…" : "Check now"}
           </SmallButton>
@@ -478,12 +492,7 @@ export default function MailSection() {
             ).map(([k, label]) => (
               <div key={k} className="flex flex-wrap items-center gap-2 text-[13px] text-ink">
                 <span className="w-56">{label}</span>
-                {(["auto", "ask", "off"] as const).map((p) => (
-                  <SmallButton key={p} onClick={() => setPolicy(k, p)}>
-                    {s.policy[k] === p ? "● " : ""}
-                    {p === "auto" ? "By itself" : p === "ask" ? "Ask me" : "Never"}
-                  </SmallButton>
-                ))}
+                <Choices label={label} value={s.policy[k]} options={[{ v: "auto", l: "By itself" }, { v: "ask", l: "Ask me" }, { v: "off", l: "Never" }]} onPick={(p) => setPolicy(k, p)} />
               </div>
             ))}
             <p className="text-[12px] text-ink-faint">Anything it is less than {Math.round(s.policy.minSure * 100)}% sure of is asked, whatever is set here. Security mail (sign-in codes, alerts) is never moved.</p>
@@ -493,8 +502,7 @@ export default function MailSection() {
             </label>
             <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink">
               <span className="w-56">Tell me about important mail</span>
-              <SmallButton onClick={() => void run("alerts", { action: "settings", alerts: true }, () => "Saved.")}>{s.alerts ? "● " : ""}On my phone and Telegram</SmallButton>
-              <SmallButton onClick={() => void run("alerts", { action: "settings", alerts: false }, () => "Saved.")}>{!s.alerts ? "● " : ""}Only list it here</SmallButton>
+              <Choices label="Tell me about important mail" value={s.alerts ? "yes" : "no"} options={[{ v: "yes", l: "On my phone and Telegram" }, { v: "no", l: "Only list it here" }]} onPick={(x) => void run("alerts", { action: "settings", alerts: x === "yes" }, () => "Saved.")} />
             </div>
             <p className="text-[12px] text-ink-faint">Important means a deadline, money owed, a contract or legal matter, an account problem, or someone you deal with who needs you. From a sender you have never written to it is listed under May need a look and never rings (that is how scams are worded). Alerts wait through your quiet hours.</p>
             <label className="flex flex-col gap-1 text-[12px] text-ink-faint">
@@ -510,8 +518,7 @@ export default function MailSection() {
               <>
                 <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink">
                   <span className="w-56">Suggest rules</span>
-                  <SmallButton onClick={() => void run("suggest", { action: "settings", suggest: true }, () => "Saved.")}>{s.suggest ? "● " : ""}From how I sort my mail</SmallButton>
-                  <SmallButton onClick={() => void run("suggest", { action: "settings", suggest: false }, () => "Saved.")}>{!s.suggest ? "● " : ""}Never</SmallButton>
+                  <Choices label="Suggest rules" value={s.suggest ? "yes" : "no"} options={[{ v: "yes", l: "From how I sort my mail" }, { v: "no", l: "Never" }]} onPick={(x) => void run("suggest", { action: "settings", suggest: x === "yes" }, () => "Saved.")} />
                 </div>
                 <p className="text-[12px] text-ink-faint">Once a week it counts which folders you put each sender&apos;s mail in (sender, recipients, subject and date only) and offers rules under Rules. None is used until you say so.</p>
               </>
@@ -539,8 +546,7 @@ export default function MailSection() {
               <>
                 <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink">
                   <span className="w-56">Payments from email</span>
-                  <SmallButton onClick={() => void run("money", { action: "settings", money: { levelup: true } }, () => "Saved.")}>{s.money?.levelup !== false ? "● " : ""}Reminders + Money page</SmallButton>
-                  <SmallButton onClick={() => void run("money", { action: "settings", money: { levelup: false } }, () => "Saved.")}>{s.money?.levelup === false ? "● " : ""}Only list them here</SmallButton>
+                  <Choices label="Payments from email" value={s.money?.levelup !== false ? "yes" : "no"} options={[{ v: "yes", l: "Reminders + Money page" }, { v: "no", l: "Only list them here" }]} onPick={(x) => void run("money", { action: "settings", money: { levelup: x === "yes" } }, () => "Saved.")} />
                 </div>
                 <p className="text-[12px] text-ink-faint">
                   A bill or renewal coming up becomes a LevelUp task with a reminder the day before, and every payment due or already paid shows on Money → Bills under &quot;From your email&quot;. Nothing on the Money page changes by itself: you press Mark paid or Add as bill there.
@@ -555,8 +561,7 @@ export default function MailSection() {
             <p className="text-[12px] text-ink-faint">Where each kind of mail goes when no rule of yours fits (empty: it stays in the inbox). Folders are made in each mailbox the first time they are needed. Start a name with Inbox/ for a folder inside the Inbox.</p>
             <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink">
               <span>These folders are</span>
-              <SmallButton disabled={busy === "place" || !kinds.length} onClick={() => !inside && placeFolders(true)}>{inside ? "● " : ""}Inside the Inbox</SmallButton>
-              <SmallButton disabled={busy === "place" || !kinds.length} onClick={() => kinds.some(([, f]) => f.startsWith("Inbox/")) && placeFolders(false)}>{kinds.length > 0 && !kinds.some(([, f]) => f.startsWith("Inbox/")) ? "● " : ""}Beside the Inbox</SmallButton>
+              <Choices label="Where these folders are" disabled={busy === "place" || !kinds.length} value={inside ? "in" : kinds.length > 0 && !kinds.some(([, f]) => f.startsWith("Inbox/")) ? "out" : null} options={[{ v: "in", l: "Inside the Inbox" }, { v: "out", l: "Beside the Inbox" }]} onPick={(x) => placeFolders(x === "in")} />
             </div>
             {Object.entries(s.folders).map(([k, f]) => (
               <div key={`${k}-${f}`} className="grid grid-cols-[110px_1fr] items-start gap-2 text-[13px] text-ink">

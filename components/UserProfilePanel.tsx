@@ -123,8 +123,8 @@ export default function UserProfilePanel() {
           )}
         </div>
 
-        {err && <p className="text-xs text-rose-400">{err}</p>}
-        {note && <p className="text-xs text-lime-400">{note}</p>}
+        {err && <p className="text-xs text-neon-rose">{err}</p>}
+        {note && <p className="text-xs text-neon-lime">{note}</p>}
 
         {open && text && (
           <div className="rounded-lg border border-line bg-surface-2 p-3">

@@ -105,6 +105,9 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `healthAlertRules.ts` (when a health check is worth a message, and when "healthy again" is true; rule 237),
   `netAlerts.ts` + `netAlertRules.ts` (rule 216: a managed network's alerts reach the owner through their own network; the
   whole words sealed for the owner's devices, rule 257), `frontLinkRules.ts` (a link that opens one page of one network; rule 257),
+  `menuGroups.ts` (the menu's groups, the number beside the Inbox) + `components/useWaiting.ts` (one shared count of what
+  waits), `pageJumpRules.ts` + `components/PageJump.tsx` ("On this page"), `waitGroups.ts` (the Inbox's filter),
+  `components/hub/HubNow.tsx` (what waits and runs, on the Hub), `components/ui/Choices.tsx` (one of a few); rule 260,
   `asked.ts` + `askedRules.ts` (one session's question by itself, for whoever tapped its alert, or what became of it; rule 258),
   `restarts.ts` + `restartRules.ts` (rule 131: why a machine was gone: restarts, crashes, sleep from its System log),
   `lightMode.ts` (rule 130: a small machine's optional background work off),
@@ -4535,6 +4538,29 @@ pm: it works in Claude Code's
     Tests: scripts/test-alert-hold.mjs (the rules, and the real tick with a made-up clock, Board and phone), test-net-alerts,
     test-front-link. Tried in Edge through a local front. Not tried: a real iPhone, where Safari may not list notifications for a
     page to close (then they stay, as before).
+
+260. **A page says each thing once, and a mark on it means something.** (2026-12-29, the owner: "make some enhancements to the
+    layout, look and feel and ui". Looked at page by page in pictures first. The Hub gave the number waiting three times and its
+    name twice; the menu had a dot on all 18 entries, green for "nothing to say" and red on three pages for no reason; one group,
+    "Second brain", held 13 of them; the Inbox put the whole brief before the first card; Fleet is 16 screens with no way through.)
+    - COLOUR: violet = pressed or chosen, amber = needs the owner, green = well, red = not. A button is never green because yes is
+      good. Text on a filled accent is `var(--on-accent)` (readable in light and dark), never white or black by hand; text colours
+      are `text-neon-*`, never Tailwind's fixed amber / red / green, which don't follow the look.
+    - MENU: groups and their pages live in lib/menuGroups.ts; a new page needs an entry in PAGES (Sidebar.tsx) AND in one group, or
+      it is never listed (the test says so). A menu the owner arranged before is translated as it is read (`menuNow`), never
+      rewritten. A dot only when something is wrong or working (`markFor`); the number waiting stands beside the Inbox and
+      nowhere else (`menuCount`; on a phone on the tab bar).
+    - TITLE: in Studio the page's name is the `<h1>` in the top bar; the page's own hero title is hidden there. One place.
+    - LONG PAGES: components/PageJump.tsx reads the panels off the page (`section.panel[id]` with a title), so a new panel needs
+      nothing. Six parts and three screens or more; a list beside the page from 1400 px, a picker above it below that. A panel
+      under a third of the page's width is a column, not a part (`isPart`). Studio only.
+    - INBOX: two columns from 1180 px (what waits | what is only read), one on a phone with the brief folded to its first line.
+      From six items, filters by the kind of answer (`waitGroup`); a new `kindLabel` that is none of them lands in Everything else.
+    - Smallest text is 11 px in Studio. "Install app" is at the foot of the menu, no longer floating over the page.
+    - The older looks (Deck frame) share the menu, the Hub and the Inbox and were looked at in three of their presets. A test
+      browser needs `mc-look-version` set along with `mc-appearance`, or the boot script moves it to Studio.
+    Tests: scripts/test-menu-groups.mjs, test-page-jump, test-wait-groups. Every page (61) at six sizes: none wider than its screen.
+    Pictures of the live app hold private data: never in this repository or the change write-up.
 
 ## Dev cycle (production server auto-starts at login)
 

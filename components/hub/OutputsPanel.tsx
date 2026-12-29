@@ -44,7 +44,7 @@ export default function OutputsPanel() {
               <span className="inline-block h-2 w-2 rounded-full align-middle" style={{ background: v.config.enabled && v.check?.ok ? "#22c55e" : "#94a3b8" }} />{" "}
               <span className="text-ink">{v.config.enabled ? "Copying to" : "Switched off. Folder:"}</span> {v.here}
             </span>
-            {v.check && <span className={v.check.ok ? "" : "text-red-400"}>{v.check.detail}</span>}
+            {v.check && <span className={v.check.ok ? "" : "text-neon-rose"}>{v.check.detail}</span>}
           </div>
         ) : (
           <span className="font-mono text-[11px]">Not set: nothing is copied yet.</span>
@@ -111,7 +111,7 @@ export default function OutputsPanel() {
             ))}
           </div>
         ) : null}
-        {msg && <div className={`font-mono text-[11px] ${msg.bad ? "text-red-400" : "text-ink"}`}>{msg.text}</div>}
+        {msg && <div className={`font-mono text-[11px] ${msg.bad ? "text-neon-rose" : "text-ink"}`}>{msg.text}</div>}
       </div>
     </Panel>
   );

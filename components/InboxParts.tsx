@@ -16,7 +16,7 @@ export const post = async (path: string, body: object, method = "POST") => {
 };
 
 export function Btn({ children, onClick, kind, disabled, small }: { children: React.ReactNode; onClick: () => void; kind?: "primary" | "danger"; disabled?: boolean; small?: boolean }) {
-  const c = kind === "primary" ? ACCENTS.lime : kind === "danger" ? ACCENTS.rose : null;
+  const c = kind === "primary" ? ACCENTS.violet : kind === "danger" ? ACCENTS.rose : null;
   return (
     <button
       type="button"

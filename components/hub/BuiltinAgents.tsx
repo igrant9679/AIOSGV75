@@ -37,7 +37,7 @@ function Card({ a, busy, run, reload }: { a: Agent; busy: string | null; run: Re
           <span className="block truncate text-[11px] text-ink-faint">{a.status}</span>
         </span>
         {a.waiting > 0 && (
-          <Link href="/inbox" className="rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ background: "var(--ac-amber)", color: "#111" }} title="Waiting on you (also on the Board and Inbox)">
+          <Link href="/inbox" className="rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ background: "var(--ac-amber)", color: "var(--on-accent)" }} title="Waiting on you (also on the Board and Inbox)">
             {a.waiting} for you
           </Link>
         )}

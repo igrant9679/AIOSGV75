@@ -20,7 +20,7 @@ export function KeepGoing({ pick, onPick, told, owner, disabled }: { pick: Going
   const on = pick !== "ask";
   const levels = LEVELS.filter((l) => owner || l.level === "pc");
   return (
-    <div className="rounded-xl border border-line px-3 py-2" style={on ? { borderColor: ACCENTS.lime.border } : undefined}>
+    <div className="rounded-xl border border-line px-3 py-2" style={on ? { borderColor: ACCENTS.violet.border } : undefined}>
       {told && <p className="pb-1 text-[12px] leading-snug text-ink-dim">{toldLine(told, ago(told.at))}</p>}
       <label className="flex min-h-[32px] cursor-pointer items-center gap-2 text-[13px] leading-snug text-ink">
         <input type="checkbox" className="shrink-0" checked={on} disabled={disabled} onChange={(e) => onPick(e.target.checked ? (told && (owner || told.level === "pc") ? told.level : "pc") : "ask")} />
@@ -38,7 +38,7 @@ export function KeepGoing({ pick, onPick, told, owner, disabled }: { pick: Going
                   disabled={disabled}
                   onClick={() => onPick(l.level)}
                   className="min-h-[40px] flex-1 cursor-pointer rounded-lg border px-3 text-[13px] font-medium disabled:cursor-default disabled:opacity-40"
-                  style={pick === l.level ? { borderColor: ACCENTS.lime.border, background: ACCENTS.lime.soft, color: ACCENTS.lime.base } : { borderColor: "var(--color-line)", color: "var(--color-ink-dim)" }}
+                  style={pick === l.level ? { borderColor: ACCENTS.violet.border, background: ACCENTS.violet.soft, color: ACCENTS.violet.base } : { borderColor: "var(--color-line)", color: "var(--color-ink-dim)" }}
                 >
                   {l.label}
                 </button>

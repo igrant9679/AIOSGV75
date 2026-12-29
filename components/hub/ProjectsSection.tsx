@@ -359,7 +359,7 @@ export default function ProjectsSection() {
               onClick={() => setNewProject((v) => !v)}
               title="Make a new project on any machine: empty, a copy of a GitHub repository, or a starter the coding agent builds"
               className="cursor-pointer rounded-lg px-3 py-1.5 font-mono text-[11px] font-semibold transition-opacity hover:opacity-90"
-              style={{ background: "var(--page-accent)", color: "var(--color-bg, #0b0d12)" }}
+              style={{ background: "var(--page-accent)", color: "var(--on-accent)" }}
             >
               {newProject ? "Close new project" : "+ New project"}
             </button>

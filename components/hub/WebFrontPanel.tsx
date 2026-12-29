@@ -160,7 +160,7 @@ export default function WebFrontPanel() {
             </span>
           </div>
         )}
-        {msg && <div className={`font-mono text-[11px] ${msg.bad ? "text-red-400" : "text-ink"}`}>{msg.text}</div>}
+        {msg && <div className={`font-mono text-[11px] ${msg.bad ? "text-neon-rose" : "text-ink"}`}>{msg.text}</div>}
       </div>
     </Panel>
   );

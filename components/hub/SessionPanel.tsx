@@ -112,7 +112,7 @@ export function SmallButton({ onClick, children, title, disabled, accent }: { on
       }}
       title={title}
       disabled={disabled}
-      className="cursor-pointer rounded-md border px-2 py-1 font-mono text-[10px] transition-colors hover:bg-white/[0.06] disabled:cursor-default disabled:opacity-40"
+      className="small-btn cursor-pointer rounded-md border px-2 py-1 font-mono text-[10px] transition-colors hover:bg-white/[0.06] disabled:cursor-default disabled:opacity-40"
       style={accent ? { borderColor: "var(--page-accent)", color: "var(--page-accent)" } : { borderColor: "var(--color-line)", color: "var(--color-ink-dim)" }}
     >
       {children}
@@ -251,7 +251,7 @@ function WaitingEntry({ label, text, taps, told, onTap }: { label: string; text:
               disabled={sent?.busy}
               onClick={() => void tap(o)}
               className="min-h-[44px] min-w-[5.5rem] cursor-pointer rounded-xl border px-4 py-2 text-[14px] font-medium leading-snug transition-opacity disabled:cursor-default disabled:opacity-40"
-              style={{ borderColor: ACCENTS.lime.border, background: ACCENTS.lime.soft, color: ACCENTS.lime.base }}
+              style={{ borderColor: ACCENTS.violet.border, background: ACCENTS.violet.soft, color: ACCENTS.violet.base }}
             >
               {goingLabel(o, going)}
             </button>
