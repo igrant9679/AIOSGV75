@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Go on until I stop you, Snooze, and a processor with names (30 Dec)",
-    intro: "Three things you asked for: a session that goes on until you stop it, a Snooze button in the Inbox, and the reason WINAI5's processor is so often full (rules 272 to 276). Built and tested on 30 December, not released yet.",
+    intro: "Three things you asked for: a session that goes on until you stop it, a Snooze button in the Inbox, and the reason WINAI5's processor is so often full (rules 272 to 276). Built, tested and released on 30 December at your word (c1f1551).",
     items: [
       { name: "Until I stop it", date: "30 Dec", what: "Under a session's question, tick **Keep going after this** and choose **Until I stop it**; or press **Autopilot** on the session's own page or in the Workbench. It finishes the agreed steps, then picks the improvement that is worth most, and the next. No number of turns, no hours. It uses your plan as long as it runs, and rests at the limit until it resets." },
       { name: "On its PC, or Live too", date: "30 Dec", what: "**On its PC**: it builds, tests, fixes and commits, and nothing is pushed, published or released until you say so. **Live too**: it also puts each finished step live once every check has passed, one at a time. The explanation stands beside the two choices now." },
@@ -1402,7 +1402,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "Release: until I stop it, Snooze, processor", status: "to do", why: "Rules 272 to 276 are built and tested, not released yet.", how: "Say “push the release now”. Both networks install it by themselves." },
+  { item: "Release: until I stop it, Snooze, processor", status: "done", why: "Released on 30 Dec (rules 272 to 276, c1f1551).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: less repetition", status: "done", why: "Released on 30 Dec (rules 268 to 271, d448ee1).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Sign in to Codex again on Legion7", status: "to do", why: "The first real check found that OpenAI no longer accepts that sign-in. Codex work goes elsewhere meanwhile.", how: "Inbox → Sign in to Codex again on IdrisLegion7 → Sign in again, or Not needed there." },
   { item: "Release: sign Codex in again from your phone", status: "done", why: "Released on 30 Dec (rule 267, 521c16b).", how: "Nothing to do. Both networks install it by themselves." },
@@ -1528,7 +1528,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "30 Dec 2026", change: "5.80: a session can go on until the owner stops it, Snooze in the Inbox, every program that uses the processor has a name, coding sessions give way (rules 272 to 276). Not released yet." },
+  { date: "30 Dec 2026", change: "5.80: a session can go on until the owner stops it, Snooze in the Inbox, every program that uses the processor has a name, coding sessions give way (rules 272 to 276). Released c1f1551." },
   { date: "30 Dec 2026", change: "5.79: less repetition: one report per change, one waiting draft per stream, a morning brief that ticks off what is done, one card per email (rules 268 to 271). Released d448ee1." },
   { date: "30 Dec 2026", change: "5.78: Codex's sign-in on each computer is really tried twice a day and can be renewed from any browser with a short code; no Codex work goes to a computer where it doesn't work (rule 267). Released 521c16b." },
   { date: "30 Dec 2026", change: "5.77: no page waits for a machine that is switched off or slow, the Board asks everyone at once (rule 265); the pages with your sessions fetch only what changed, and the web front gets it packed (rule 266). Released 77fcd00." },
