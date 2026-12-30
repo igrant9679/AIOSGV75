@@ -4,6 +4,7 @@ import { hermesMessages } from "./hermesSessions";
 import { readAcpSession } from "./acpStore";
 import { claudeTranscript } from "./sessionTools";
 import { eachLine, readOn } from "./growingFile";
+import { rowWords } from "./stepWords";
 
 /**
  * The COMPLETE thread of a Claude Code / Codex session, for the Projects page:
@@ -213,7 +214,7 @@ function threadLine(t: ThreadSoFar, line: string, ln: number): void {
           ts,
           id: c.id ?? `${ts}-${t.dropped + out.length}`,
           name: c.name,
-          summary: redactSecrets(summarize(c.name, c.input)),
+          summary: redactSecrets(rowWords(c.name, c.input, summarize(c.name, c.input))),
           input: tidy(stringify(c.input ?? {}), MAX_TOOL_IN),
         };
         if (c.id) tools.set(c.id, call);

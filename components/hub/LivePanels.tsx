@@ -119,7 +119,7 @@ export function LiveSessionsPanel() {
                 </span>
                 <SourcePill source={l.tool} />
               </div>
-              <p className="truncate font-mono text-[10.5px]" style={{ color: warn?.base ?? "var(--color-ink-dim)" }} title={l.step}>
+              <p className="truncate font-mono text-[10.5px]" style={{ color: warn?.base ?? "var(--color-ink-dim)" }} title={l.call ?? l.step}>
                 {l.step}
               </p>
               {(l.stuck || l.looping) && (

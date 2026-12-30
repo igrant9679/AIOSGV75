@@ -192,7 +192,7 @@ Settings are stored in this browser (\`localStorage\`: \`mc-appearance\`, theme 
 - Needs you lists waiting sessions (until they move on, you dismiss them, or three days pass; a prompt in the middle of a turn goes after 6 hours) and **long runs** that finished (default 5+ minutes, with files changed). Click one to open the session; ✕ dismisses it.
 - **Browser notifications** (per computer) and **Telegram** pings (sent by the master for every machine; off by default) are on Fleet → Session alerts.
 
-**Command → Live sessions** — every open session on every machine: its current step ("Running Bash: npm run build"), the latest lines of its reply, how long this turn has run and its tokens. Flags: **Stuck?** (says it's working but nothing changed for 10+ minutes) and **Looping?** (the same tool call failed 3+ times this turn). **Stop** ends a session or a Mission Control run — it asks first when the session is open in the Claude app, a terminal or Codex (Codex app sessions must be stopped in the app).
+**Command → Live sessions** — every open session on every machine: what it is doing in plain words ("Run the tests"; hold the mouse over it for the exact command), the latest lines of its reply, how long this turn has run and its tokens. Flags: **Stuck?** (says it's working but nothing changed for 10+ minutes) and **Looping?** (the same tool call failed 3+ times this turn). **Stop** ends a session or a Mission Control run — it asks first when the session is open in the Claude app, a terminal or Codex (Codex app sessions must be stopped in the app).
 
 **Command → Run somewhere** — describe a task, optionally pick a project and the tool; Mission Control ranks the machines (online, accepts work, has the project's folder, subscription not at its limit — counting the whole login, see Accounts — fewest busy sessions; LAN machines and this one preferred) and runs it on your pick. The result appears below and as a normal session in the project. An ACP agent (Gemini CLI, say) can be picked too: only machines that have it switched on qualify.
 
@@ -248,7 +248,7 @@ Settings are stored in this browser (\`localStorage\`: \`mc-appearance\`, theme 
     body: `Manage Claude Code sessions on any machine as they run - from any machine on the LAN, or your phone.
 
 **Watch live**
-- A reply or new session started from Mission Control streams while it runs: the reply bubble shows each step (\`$ npm test\`, \`Edit page.tsx\`, searches) and the text Claude has written so far, updated about every second - on this machine or another one over the LAN.
+- A reply or new session started from Mission Control streams while it runs: the reply bubble shows each step in plain words ("Run the tests", "Changing page.tsx", searches) and the text Claude has written so far, updated about every second - on this machine or another one over the LAN.
 - Open any session (Projects): if it's still running, the thread refreshes every few seconds ("● live"). Sessions on another machine are read straight over the LAN when it's reachable ("live from <machine> over the LAN"); otherwise use *Load full thread* (through OneDrive).
 
 **Answer permission prompts from the app** (Fleet → Session alerts → *Permission prompts from the app*, shared by every machine)

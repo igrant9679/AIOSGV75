@@ -44,6 +44,8 @@ import { runAcpTurn } from "./acpClient";
 import { readAcpSession, writeAcpSession, forgetAcpListing, type AcpSessionRecord } from "./acpStore";
 import { splitAcpId } from "./sessionTools";
 import { ANSWERED, answeredAlready, TOO_LATE } from "./liveReplyRules";
+import { stepWords } from "./stepWords";
+import { redactSecrets } from "./sessionDigest";
 import { goingOf } from "./keepGoingRules";
 import { handoffPrompt, isLimitError, nextSteps, type CarryEntry } from "./fallbackPlan";
 import { readFallback, stepLabels, stepReady } from "./fallback";
@@ -1429,20 +1431,6 @@ const homeOr = (cwd: string) => (cwd === "~" ? os.homedir() : cwd);
 
 type ClaudeResult = { result?: string; is_error?: boolean; session_id?: string; total_cost_usd?: number };
 
-/** One line per tool call, e.g. "Read page.tsx", "$ npm test", "Search: weather Leesburg". */
-function describeTool(name: string, input: Record<string, unknown> = {}): string {
-  const s = (v: unknown) => (typeof v === "string" ? v : "");
-  const base = (p: string) => p.split(/[\\/]/).pop() || p;
-  const clip = (t: string, n = 90) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
-  if (name === "Bash" || name === "PowerShell") return clip(`$ ${s(input.command).replace(/\s+/g, " ")}`);
-  if (["Read", "Edit", "Write", "MultiEdit", "NotebookEdit"].includes(name)) return `${name} ${base(s(input.file_path) || s(input.notebook_path))}`;
-  if (name === "Grep" || name === "Glob") return clip(`${name} ${s(input.pattern)}`);
-  if (name === "WebSearch") return clip(`Search: ${s(input.query)}`);
-  if (name === "WebFetch") return clip(`Fetch ${s(input.url)}`);
-  if (name === "Task" || name === "Agent") return clip(`Agent: ${s(input.description)}`);
-  return name.replace(/^mcp__[^_]+__/, "");
-}
-
 /**
  * Reads `claude -p --output-format stream-json` as it arrives: keeps the text written so
  * far and the tools used, saves them on the job about once a second (the UI and other
@@ -1475,7 +1463,7 @@ function streamParser(jobId: string, tool: "claude" | "glm" = "claude") {
       for (const b of e.message.content as { type?: string; text?: string; name?: string; input?: Record<string, unknown> }[]) {
         if (b.type === "text" && b.text?.trim()) text += (text ? "\n\n" : "") + b.text.trim();
         else if (b.type === "tool_use" && b.name) {
-          steps.push(describeTool(b.name, b.input));
+          steps.push(redactSecrets(stepWords(b.name, b.input))); // plain words (rule 288)
           const fp = b.input?.file_path ?? b.input?.notebook_path;
           if (/^(Write|Edit|MultiEdit|NotebookEdit)$/.test(b.name) && typeof fp === "string" && written.length < 400 && !written.includes(fp)) written.push(fp);
         }

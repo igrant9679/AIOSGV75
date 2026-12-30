@@ -101,6 +101,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `safeWrite.ts` + `tellWhy.ts` + `hookSpool.ts` (how a list is read and saved without losing it, and how a refused change is told; rule 285),
   `answerPartsRules.ts` + `answerParts.ts` (a page that looks again gets only the parts that changed; the page's side is components/hub/useParts.ts; rule 286),
   `growingFile.ts` (a session's transcript is read on from where the last reading stopped; every reader of one goes through it; rule 287),
+  `stepWords.ts` (what a session is doing right now, in plain words; rule 288),
   `morning.ts` + `morningRules.ts` + `morningOnce.ts` (one morning message with the written brief on top; what a brief and a weekly schedule are told; rule 238),
   `briefPointRules.ts` + `briefCheck.ts` + `components/BriefPoints.tsx` (the brief's points, ticked off during the day; rule 270),
   `autopilotRules.ts` + `autopilot.ts` + `autopilotViewRules.ts` + `autopilotFleet.ts` + `components/hub/Pilot.tsx` (Autopilot, also until the owner stops it; rules 155, 276, 278, 279),
@@ -4971,6 +4972,16 @@ pm: it works in Claude Code's
       A session's page and whoever settles a job always read it as it is now.
     - Before a change here, compare the old and the new code on this machine's real sessions, and let copies grow in random pieces.
     Test: scripts/test-growing-file.mjs.
+288. **What a session is doing is said in plain words; the exact call is one step away.** (2026-12-30.) The Inbox, the Hub, Flow and the
+    Sessions page said "Running Bash: cd /c/Users/…; S="$(cygpath -u …": the command as typed, cut off before the part that mattered.
+    Claude writes a description with nearly every command (94% of 34,000 on one computer).
+    - lib/stepWords.ts (pure, no imports): `stepWords(name, input)` is what a step reads as (the description; else the command without
+      its lead-in; "Changing x.ts", "Searching the files for “…”", "Working in a browser"), `rowWords` the row of a session's page
+      ("Bash: <description>"). `step` of a live session and a job's progress steps are made with it; `call` on a live session is the
+      exact call, for hovering.
+    - A description is what Claude SAYS a command does. A permission request, a refused step (rule 284) and the "Looping?" warning keep
+      the exact call (`summarize`): what is allowed or refused is the command. Never show the description alone where the owner decides.
+    Test: scripts/test-step-words.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

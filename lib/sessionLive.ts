@@ -3,6 +3,7 @@ import os from "os";
 import { readConfig } from "./cluster";
 import { cleanPromptText, findSessionFile, liveClaudeProcesses, readCodexText, sessionsSnapshot, textOf, type SessionStatus, type SessionTool } from "./sessions";
 import { summarize } from "./sessionThread";
+import { stepWords } from "./stepWords";
 import { launchSurface } from "./launchSurface";
 import { redactSecrets } from "./sessionDigest";
 import { claudeTranscript } from "./sessionTools";
@@ -34,7 +35,10 @@ export interface LiveSession {
   /** when the current turn started (your last message) */
   since?: number;
   lastActivity: number;
+  /** what it is doing, in plain words (rule 288) */
   step?: string;
+  /** the exact call behind `step`, for whoever holds the mouse over it */
+  call?: string;
   lastText?: string;
   turnTokens?: number;
   stuck?: string;
@@ -47,6 +51,7 @@ const TAIL_BYTES = 2 * 1024 * 1024;
 
 interface Call {
   summary: string;
+  words: string;
   /** tool + exact input: only IDENTICAL calls count as repeats (editing one file 7 times is normal) */
   sig: string;
   done: boolean;
@@ -98,7 +103,7 @@ function parseClaude(lines: string[]): Parsed {
       for (const x of c as { type?: string; text?: string; id?: string; name?: string; input?: unknown }[]) {
         if (x?.type === "text" && x.text?.trim()) p.text = x.text.trim();
         if (x?.type === "tool_use" && x.name) {
-          const call: Call = { summary: summarize(x.name, x.input), sig: x.name + JSON.stringify(x.input ?? {}).slice(0, 600), done: false, error: false };
+          const call: Call = { summary: summarize(x.name, x.input), words: stepWords(x.name, x.input), sig: x.name + JSON.stringify(x.input ?? {}).slice(0, 600), done: false, error: false };
           if (x.id) byId.set(x.id, call);
           p.calls.push(call);
         }
@@ -142,7 +147,7 @@ function parseCodex(text: string): Parsed {
           /* raw */
         }
       }
-      const call: Call = { summary: summarize(String(pl.name ?? "shell"), args), sig: String(pl.name ?? "shell") + JSON.stringify(args ?? {}).slice(0, 600), done: false, error: false };
+      const call: Call = { summary: summarize(String(pl.name ?? "shell"), args), words: stepWords(String(pl.name ?? "shell"), args), sig: String(pl.name ?? "shell") + JSON.stringify(args ?? {}).slice(0, 600), done: false, error: false };
       if (typeof pl.call_id === "string") byId.set(pl.call_id, call);
       p.calls.push(call);
     } else if (pl.type === "function_call_output" || pl.type === "custom_tool_call_output" || pl.type === "local_shell_call_output") {
@@ -196,7 +201,7 @@ export async function liveSnapshot(): Promise<LiveSession[]> {
         s.status === "waiting"
           ? "Waiting for you"
           : pending
-            ? `Running ${pending.summary}`
+            ? pending.words
             : s.status === "running"
               ? "Thinking / writing the reply"
               : "Idle - waiting for your next message";
@@ -215,6 +220,7 @@ export async function liveSnapshot(): Promise<LiveSession[]> {
         since: p.since,
         lastActivity: mtime,
         step: redactSecrets(step).slice(0, 200),
+        call: pending && s.status !== "waiting" ? redactSecrets(pending.summary).slice(0, 200) : undefined,
         lastText: p.text ? redactSecrets(p.text.slice(-400)) : undefined,
         turnTokens: p.tokens || undefined,
         stuck: s.status === "running" && now - mtime > STUCK_MS ? `No progress for ${Math.round((now - mtime) / 60_000)} min` : undefined,

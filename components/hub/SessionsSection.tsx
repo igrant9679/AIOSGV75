@@ -300,7 +300,7 @@ export default function SessionsSection() {
                             </span>
                           )}
                           {!r.needsYou && r.running && (r.live?.step || r.live?.stuck || r.live?.looping) && (
-                            <span className="block truncate font-mono text-[10px]" style={{ color: r.live?.stuck || r.live?.looping ? "var(--ac-rose)" : "var(--ac-lime)" }}>
+                            <span className="block truncate font-mono text-[10px]" style={{ color: r.live?.stuck || r.live?.looping ? "var(--ac-rose)" : "var(--ac-lime)" }} title={r.live?.call}>
                               {r.live?.stuck ? `⚠ ${r.live.stuck}` : r.live?.looping ? `⚠ ${r.live.looping}` : `▶ ${r.live?.step}`}
                             </span>
                           )}

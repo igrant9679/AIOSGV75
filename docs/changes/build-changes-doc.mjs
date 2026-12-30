@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "30 December 2026",
-  version: "5.85",
+  version: "5.86",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "What a session is doing, in plain words (30 Dec)",
+    intro: "Chosen by Autopilot after seeing its own card in the Inbox (rule 288). Built and tested on 30 December, not released yet.",
+    items: [
+      { name: "What it said before", date: "30 Dec", what: "While a session worked, the Inbox, the Hub, Flow and the Sessions page showed the raw command, cut off before the part that mattered: “Running Bash: cd /c/Users/…”." },
+      { name: "What it says now", date: "30 Dec", what: "“Run the tests”, “Changing page.tsx”, “Searching the files for …”, “Reading a page on example.com”, “Working in a browser”, “A helper is at work: …”. Claude describes nearly every command it runs (94% of 34,000 on one computer), and Daedalus now uses that description. Without one it shows the command, without the steps that only lead up to it." },
+      { name: "The exact command is still there", date: "30 Dec", what: "Hold the mouse over the line on the Sessions and Command pages, or open the row in the session's own page. A request for permission always shows the command itself, never the description, because the command is what you allow." },
+    ],
+  },
   {
     title: "Long sessions no longer slow Daedalus or your computer (30 Dec)",
     intro: "Chosen by Autopilot after it measured which page takes longest on the running app (rule 287). Built, tested and put live by Autopilot on 30 December (41c45e3).",
@@ -1468,6 +1477,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Release: what a session is doing, in plain words", status: "to do", why: "Rule 288 is built and tested, not released yet.", how: "Nothing to do: Autopilot puts it live, as you asked." },
   { item: "Release: long sessions no longer slow Daedalus", status: "done", why: "Released on 30 Dec (rule 287, 41c45e3), by Autopilot, as you asked.", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: open pages fetch only what changed", status: "done", why: "Released on 30 Dec (rule 286, 41c45e3), by Autopilot, as you asked.", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: your lists are safe when a file is busy", status: "done", why: "Released on 30 Dec (rule 285, 41c45e3), by Autopilot, as you asked.", how: "Nothing to do. Both networks install it by themselves." },
@@ -1599,6 +1609,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "30 Dec 2026", change: "5.86: what a session is doing is said in plain words, with the exact command one step away (rule 288). Not released yet." },
   { date: "30 Dec 2026", change: "5.85: a session's file is read on from where the last reading stopped; the Hub answers at once beside a very long session (rule 287). Released 41c45e3." },
   { date: "30 Dec 2026", change: "5.84: Work, Email, Teams & site updates and the agents' pages fetch only what changed (rule 286). Released 41c45e3." },
   { date: "30 Dec 2026", change: "5.83: lists wait for a busy file and are never saved over with an empty one, a refused change says why, damaged lists are kept (rule 285). Released 41c45e3." },
