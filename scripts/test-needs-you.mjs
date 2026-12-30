@@ -223,7 +223,7 @@ t("a check that failed after a turn says what broke (2026-12-05: it showed only 
   assert.match(p, /find the cause and fix it/);
   assert.equal(ASK_LABEL.check, "Its check failed");
 });
-const { answerOptions, permissionSays } = await import("../lib/needsYouRules.ts");
+const { answerOptions, autoModeStopped, permissionSays, stoppedStep } = await import("../lib/needsYouRules.ts");
 t("a question's choices become one-tap answers, said exactly as sent", () => {
   assert.deepEqual(answerOptions(["Build Inbox", "Build Settings"]), ["Build Inbox", "Build Settings"]);
   assert.deepEqual(answerOptions(["  Yes,   acfjvllc.com ", "Not decided yet"]), ["Yes, acfjvllc.com", "Not decided yet"], "tidied, not reworded");
@@ -385,6 +385,20 @@ t("rule 262: a permission alert says what the yes is for", () => {
   assert.equal(permissionSays(ask, []), ask);
   assert.equal(permissionSays("Shall I go on?", [bash]), "Shall I go on?");
   assert.ok(permissionSays(ask, [{ name: "Bash", what: "x".repeat(900) }]).length < 260);
+});
+t("rule 284: a step auto mode refused is named, not called \"Bash\"", () => {
+  const ask = "Claude needs your permission to use Bash";
+  assert.equal(stoppedStep(ask, { name: "Bash", what: "Merge pull request 12 and confirm it is live." }), "Auto mode stopped a step: Merge pull request 12 and confirm it is live. Allow or refuse it in the session's own window.");
+  assert.equal(stoppedStep(ask, { name: "Bash", what: "" }), "Auto mode stopped a step (Bash). Allow or refuse it in the session's own window.", "one that holds a key is not shown");
+  assert.ok(stoppedStep(ask, { name: "Bash", what: "x".repeat(900) }).length < 300);
+  assert.equal(stoppedStep(ask, { name: "Read", what: "a.txt" }), null, "the notice is about another call");
+  assert.equal(stoppedStep(ask, null), null);
+  assert.equal(stoppedStep("Shall I go on?", { name: "Bash", what: "x" }), null);
+  const denied = "Permission for this action was denied by the Claude Code auto mode classifier. Reason: [Destructive or Unwanted Actions].";
+  assert.equal(autoModeStopped("automode-blocked", "whatever it says"), true);
+  assert.equal(autoModeStopped(undefined, denied), true, "a version that doesn't mark it");
+  assert.equal(autoModeStopped("user-rejected", denied), false);
+  assert.equal(autoModeStopped(undefined, `the log says: ${denied}`), false, "a command that printed it");
 });
 const says = (s) => namedWords(s)?.say ?? null;
 t("rule 263: the words a reply names are the buttons, exactly", () => {

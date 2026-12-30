@@ -88,6 +88,7 @@ console.log("ok - waiting, newer, answered, put away, closed, gone on, old");
 // ── how long it stands
 assert.equal(waitLasts({ ask: "question" }), 72 * H, "a question a turn ended on: a night and a weekend");
 assert.equal(waitLasts({ ask: "question", windowOnly: true }), 6 * H, "one in the middle of a turn, in its own window");
+assert.equal(waitLasts({ ask: "approve", windowOnly: true, stopped: true }), 72 * H, "a refused step the window goes on asking about (rule 284)");
 assert.equal(waitLasts({}), 6 * H);
 console.log("ok - a question outlives the night it was asked in");
 

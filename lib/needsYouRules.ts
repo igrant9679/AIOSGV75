@@ -17,8 +17,8 @@ export type AskReason = "sign-in" | "approve" | "question" | "action" | "check";
  * through the night were sent, and nobody was ever told (2026-12-27). Three days, as long as the reports are kept. A
  * notice from the middle of a turn has no question of its own to come back to: six hours, as before.
  */
-export function waitLasts(e: { ask?: unknown; windowOnly?: boolean }): number {
-  return e.ask && !e.windowOnly ? 72 * 3600_000 : 6 * 3600_000;
+export function waitLasts(e: { ask?: unknown; windowOnly?: boolean; stopped?: boolean }): number {
+  return e.ask && (!e.windowOnly || e.stopped) ? 72 * 3600_000 : 6 * 3600_000;
 }
 
 export interface OwnerAsk {
@@ -823,15 +823,35 @@ export function turnSays(entries: AskEntry[]): { say: string[]; text: string } |
   return named?.say.length ? { say: named.say, text: named.text } : null;
 }
 
+const PERMISSION_TO_USE = /permission to use (.+?)\.?$/i;
+const sameTool = (name: string, said: string) => {
+  const norm = (x: string) => x.toLowerCase().replace(/[^a-z]/g, "");
+  return norm(name.split("__").pop() ?? "") === norm(said);
+};
+
+/** Is this what a call came back with when Claude Code's auto mode refused it? (rule 284; `kind`: the transcript's own mark) */
+export const autoModeStopped = (kind: unknown, text: string): boolean => kind === "automode-blocked" || (kind === undefined && /^Permission for this action was denied by the Claude Code auto mode classifier\b/.test(text));
+
+/**
+ * Auto mode refused the turn's last step, the turn ended, and Claude Code then asks the owner about it, worded like any other
+ * permission notice ("Claude needs your permission to use Bash", rule 284): the alert says which step it is. Null = this notice is
+ * about something else. `last`: that refused step, `what` in Claude's own few words, empty when it must not be shown.
+ */
+export function stoppedStep(message: string, last: { name: string; what: string } | null | undefined): string | null {
+  const m = PERMISSION_TO_USE.exec(message);
+  if (!m || !last || !sameTool(last.name, m[1])) return null;
+  const what = last.what.replace(/\s+/g, " ").replace(/[.\s]+$/, "").trim();
+  return `Auto mode stopped a step${what ? `: ${what.length > 200 ? `${what.slice(0, 199)}…` : what}` : ` (${m[1]})`}. Allow or refuse it in the session's own window.`;
+}
+
 /**
  * "Claude needs your permission to use Bash" names no step (rule 262): with the call it stopped at, the alert says what a yes
  * is for. `open`: the calls that have no result yet; `what`: the call in a line, empty when it must not be shown.
  */
 export function permissionSays(message: string, open: { name: string; what: string }[]): string {
-  const m = /permission to use (.+?)\.?$/i.exec(message);
+  const m = PERMISSION_TO_USE.exec(message);
   if (!m) return message;
-  const norm = (x: string) => x.toLowerCase().replace(/[^a-z]/g, "");
-  const call = open.filter((x) => norm(x.name.split("__").pop() ?? "") === norm(m[1]));
+  const call = open.filter((x) => sameTool(x.name, m[1]));
   // two of a kind at once: which of them it is about isn't said, so neither is claimed
   const what = call.length === 1 ? call[0].what.replace(/\s+/g, " ").trim() : "";
   return what ? `${message.replace(/\.$/, "")}: ${what.length > 200 ? `${what.slice(0, 199)}…` : what}` : message;

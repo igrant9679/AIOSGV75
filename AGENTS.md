@@ -4909,6 +4909,15 @@ pm: it works in Claude Code's
       epoch gets 503, not 401, and a refresh 503, not invalid_grant: Claude would throw a good sign-in away. A call that waited
       looks at the epoch AGAIN before it is sent (`still`), so an ended sign-in never slips through while nobody knew.
     Tests: scripts/test-front-hold.mjs (the real front, pretend machines), scripts/test-connector.mjs.
+284. **A step auto mode refused is named.** (2026-12-30.) Claude's auto mode refused a merge, the session wrote its closing message,
+    and seconds later the window asked about that one step, with the words of any permission notice: "Claude needs your permission to use
+    Bash". It was the session's newest event, so the phone said only that and the session's own words were hidden.
+    - The transcript marks the refusal (`toolDenialKind: "automode-blocked"`). When it is the turn's LAST call, a notice about the
+      same tool is this case (`stoppedStep`, `autoModeStopped` in lib/needsYouRules.ts; `stopped` on the event and the card).
+    - It says the step in Claude's few words (the call's `description`), rings as "Go-ahead needed", stands three days, and the card
+      can show the session's whole message. It is still answered in the window (`windowOnly`): nothing here can press Allow.
+    - A prompt that is open says the same words first, then the command (rule 262). A command that looks like it holds a key is left
+      out: each text of the input is looked at by itself too, because inside JSON a quoted password isn't recognised.
 
 ## Dev cycle (production server auto-starts at login)
 

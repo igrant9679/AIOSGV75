@@ -10,7 +10,7 @@ import { broadcastPeers } from "./peer";
 import { sendTelegram } from "./telegram";
 import { redactSecrets } from "./sessionDigest";
 import { hookStatus, installHooks, removeHooks } from "./hooks";
-import { answeredByResult, askFromTool, asksOwner, ASK_LABEL, checkFailureText, opening, permissionSays, suggestsNext, tapAnswers, waitLasts, type AskReason, type NextStep, type ToolAsk } from "./needsYouRules";
+import { answeredByResult, askFromTool, asksOwner, ASK_LABEL, autoModeStopped, checkFailureText, opening, permissionSays, stoppedStep, suggestsNext, tapAnswers, waitLasts, type AskReason, type NextStep, type ToolAsk } from "./needsYouRules";
 import { cleanGoing, goingOf, type GoingPick, type GoingTold } from "./keepGoingRules";
 
 /**
@@ -66,6 +66,8 @@ export interface SessionEvent {
    * in the session's own window. So the Inbox offers no reply box for it and says where to answer.
    */
   windowOnly?: boolean;
+  /** …but the turn is over: auto mode refused its last step, and its window asks the owner about it (rule 284) */
+  stopped?: boolean;
   /** the owner told this session to keep going by itself, and hasn't taken it back (rule 250) */
   going?: GoingTold;
 }
@@ -184,6 +186,8 @@ interface TurnStats {
   toolAsk?: ToolAsk;
   /** the calls that have no result yet: what a permission notice is about is one of them */
   open?: { name: string; input: unknown }[];
+  /** the turn's last call, when auto mode refused it (rule 284) */
+  stopped?: { name: string; input: unknown };
   /** the last thing the owner's messages say about keeping going (rule 250); undefined = nothing in what was read */
   going?: { level: GoingPick; at: number };
 }
@@ -204,13 +208,15 @@ async function claudeTurnStats(file: string, at: number): Promise<TurnStats> {
   let first = start > 0;
   let going: TurnStats["going"];
   const open = new Map<string, { name: string; input: unknown }>();
+  let lastCall: { id: string; name: string; input: unknown } | undefined;
+  let stopped: TurnStats["stopped"];
   for await (const line of rl) {
     if (first) {
       first = false; // a partial line
       continue;
     }
     if (!line.includes('"type":"user"') && !line.includes('"type":"assistant"')) continue;
-    let o: { type?: string; isMeta?: boolean; isSidechain?: boolean; isCompactSummary?: boolean; timestamp?: string; message?: { content?: unknown } };
+    let o: { type?: string; isMeta?: boolean; isSidechain?: boolean; isCompactSummary?: boolean; toolDenialKind?: unknown; timestamp?: string; message?: { content?: unknown } };
     try {
       o = JSON.parse(line);
     } catch {
@@ -221,7 +227,11 @@ async function claudeTurnStats(file: string, at: number): Promise<TurnStats> {
     const c = o.message.content;
     if (o.type === "user") {
       if (Array.isArray(c) && c.some((x) => (x as { type?: string })?.type === "tool_result")) {
-        for (const x of c) open.delete(String((x as { tool_use_id?: unknown })?.tool_use_id ?? ""));
+        for (const x of c as { type?: string; tool_use_id?: unknown; content?: unknown }[]) {
+          const id = String(x?.tool_use_id ?? "");
+          open.delete(id);
+          if (lastCall && id === lastCall.id) stopped = autoModeStopped(o.toolDenialKind, textOf(x.content)) ? { name: lastCall.name, input: lastCall.input } : undefined;
+        }
         // the owner answered a question asked through a tool: it no longer waits
         if (toolAsk && askId && answeredByResult(toolAsk.tool) && c.some((x) => (x as { tool_use_id?: string })?.tool_use_id === askId)) toolAsk = undefined;
         continue;
@@ -237,12 +247,15 @@ async function claudeTurnStats(file: string, at: number): Promise<TurnStats> {
       text = "";
       toolAsk = undefined;
       open.clear();
+      lastCall = stopped = undefined;
     } else if (o.type === "assistant" && Array.isArray(c)) {
       for (const x of c as { type?: string; text?: string; name?: string; input?: { file_path?: string; notebook_path?: string } }[]) {
         if (x?.type === "text" && x.text?.trim()) text = x.text.trim();
         if (x?.type === "tool_use") {
           calls++;
-          open.set(String((x as { id?: unknown }).id ?? ""), { name: x.name ?? "", input: x.input });
+          lastCall = { id: String((x as { id?: unknown }).id ?? ""), name: x.name ?? "", input: x.input };
+          stopped = undefined;
+          open.set(lastCall.id, { name: lastCall.name, input: x.input });
           const a = askFromTool(x.name, (x as { input?: unknown }).input);
           if (a) {
             toolAsk = a;
@@ -256,7 +269,7 @@ async function claudeTurnStats(file: string, at: number): Promise<TurnStats> {
       }
     }
   }
-  return { turnMs: turnStart ? Math.max(0, at - turnStart) : undefined, filesChanged: files.size, toolCalls: calls, lastText: text, toolAsk, open: [...open.values()], going };
+  return { turnMs: turnStart ? Math.max(0, at - turnStart) : undefined, filesChanged: files.size, toolCalls: calls, lastText: text, toolAsk, open: [...open.values()], stopped, going };
 }
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -280,6 +293,7 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
   let suggest: NextStep | null = null;
   let options: string[] = [];
   let windowOnly = false;
+  let stopped = false; // rule 284
   let going: GoingTold | undefined; // rule 250
   let askedAfter: number | undefined; // rule 259: a card from the middle of a turn, that long after the owner wrote
   const cwd = String(p.cwd ?? "");
@@ -303,10 +317,25 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
         if (perm && st?.toolAsk?.tool && norm(st.toolAsk.tool.split("__").pop() ?? "") === norm(perm[1])) {
           ask = st.toolAsk.reason;
           message = st.toolAsk.text + (st.toolAsk.options.length ? ` (${st.toolAsk.options.join(" / ")})` : "");
-        } else if (perm && st?.open?.length) {
-          // "…to use Bash" names no step: the command itself is what a yes is for (rule 262); never one that holds a key
+        } else if (perm && (st?.open?.length || st?.stopped)) {
+          // "…to use Bash" names no step: what the call is for in Claude's own words, and the command itself, are what a yes
+          // is for (rule 262); never one that holds a key
           const [{ summarize }, { secretIn }] = await Promise.all([import("./sessionThread"), import("./vaultBackupRules")]);
-          message = permissionSays(message, st.open.map((x) => ({ name: x.name, what: secretIn(JSON.stringify(x.input ?? "")) ? "" : summarize(x.name, x.input).slice(x.name.length + 1) })));
+          const step = (x: { name: string; input: unknown }, short = false) => {
+            const says = (x.input as { description?: unknown } | undefined)?.description;
+            const why = typeof says === "string" && !secretIn(says) ? says.trim() : "";
+            // each text by itself too: inside JSON the quotes around a password are escaped, and it isn't recognised
+            const texts = [JSON.stringify(x.input ?? ""), ...(x.input && typeof x.input === "object" ? Object.values(x.input).filter((v) => typeof v === "string") : [])];
+            const call = texts.some((v) => secretIn(v)) ? "" : summarize(x.name, x.input).slice(x.name.length + 1).trim();
+            return why && (short || !call || call === why) ? why : why ? `${why} (${call})` : call;
+          };
+          const asks = st.open?.length ? null : stoppedStep(message, st.stopped && { name: st.stopped.name, what: step(st.stopped, true) });
+          if (asks) {
+            message = asks;
+            ask = "approve";
+            stopped = true;
+            said = opening(st.lastText, 300);
+          } else message = permissionSays(message, (st.open ?? []).map((x) => ({ name: x.name, what: step(x) })));
         }
       }
     } else if (ev === "Stop") {
@@ -375,6 +404,7 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
     ...(suggest ? { suggest } : {}),
     ...(options.length ? { options } : {}),
     ...(windowOnly ? { windowOnly } : {}),
+    ...(stopped ? { stopped } : {}),
     ...(going ? { going } : {}),
   };
   ev.long = !piloted && kind === "finished" && (ev.turnMs ?? 0) >= settings.longMinutes * 60_000;
