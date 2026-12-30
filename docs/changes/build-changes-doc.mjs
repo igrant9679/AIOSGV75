@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Alerts close together ring once (30 Dec)",
-    intro: "Your phone rang 90 times on 29 December, often several times within minutes. Alerts that come close together now arrive as one (rule 264). That day's alerts, played back through the new rule, make 70 rings with ten minutes and 48 with thirty. Built and tested on 30 December, not released yet.",
+    intro: "Your phone rang 90 times on 29 December, often several times within minutes. Alerts that come close together now arrive as one (rule 264). That day's alerts, played back through the new rule, make 70 rings with ten minutes and 48 with thirty. Built, tested and released on 30 December at your word (4f76158).",
     items: [
       { name: "One alert for what comes close together", date: "30 Dec", what: "After your phone rings, whatever starts waiting in the next **10 minutes** comes as one alert, from CommunityForce too. What you settle before then never rings. Tap it to answer one after the other." },
       { name: "You choose the minutes", date: "30 Dec", what: "**Inbox → Alerts close together ring**: Each one, Once in 10 min (the default) or Once in 30 min. Only you can change it." },
@@ -1345,7 +1345,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "Release: alerts close together ring once", status: "to do", why: "Built and tested on 30 Dec (rule 264).", how: "Say \"push the release now\". Both networks then install it by themselves." },
+  { item: "Release: alerts close together ring once", status: "done", why: "Released on 30 Dec (rule 264, 4f76158).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: the words to say are buttons", status: "done", why: "Released on 30 Dec (rule 263, 765e5ad), with the Autopilot repair.", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: answer what waits, one at a time", status: "done", why: "Released on 30 Dec (rule 262, 4d8f832).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: calmer retries when a draft can't be replaced", status: "done", why: "Released on 30 Dec (a repair to rule 261, 4d8f832).", how: "Nothing to do. Both networks install it by themselves." },
@@ -1465,7 +1465,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "30 Dec 2026", change: "5.76: alerts that come close together ring once, every 10 minutes or every 30 at your choice; permission requests, changes that need your Yes and alerts about machines still ring at once (rule 264). Not released yet." },
+  { date: "30 Dec 2026", change: "5.76: alerts that come close together ring once, every 10 minutes or every 30 at your choice; permission requests, changes that need your Yes and alerts about machines still ring at once (rule 264). Released 4f76158." },
   { date: "30 Dec 2026", change: "5.75: the words a session tells you to say are buttons that send exactly them; words that can't be taken back go into the answer box first; Autopilot never says the ones that put something live, and an assistant doesn't get them as buttons (rule 263). Released 765e5ad." },
   { date: "29 Dec 2026", change: "5.74: the Inbox shows what waits one card at a time; Do it on what a finished session offers; an alert about several things opens there; a permission alert names the command (rule 262). Released 4d8f832." },
   { date: "29 Dec 2026", change: "A draft that can't replace a waiting one is tried once an hour instead of every ten minutes, and never waits beside it (rule 261). Released 4d8f832." },
