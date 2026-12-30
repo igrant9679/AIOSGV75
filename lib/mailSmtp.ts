@@ -1,5 +1,6 @@
 import net from "net";
 import tls from "tls";
+import { mailLineError } from "./mailCert";
 import { buildMime, dotStuff, type MailFile } from "./mimeRules";
 
 /**
@@ -68,6 +69,8 @@ export async function smtpSend(o: { host: string; port: number; user: string; pa
     const msg = dotStuff(buildMime({ from: o.from, to: o.to, subject: o.subject, text: o.text, html: o.html, files: o.files, calendar: o.calendar }));
     await send(`${msg}\r\n.`, /^250/, "The message was refused");
     sock.write("QUIT\r\n");
+  } catch (e) {
+    throw await mailLineError(e, o.host, o.port);
   } finally {
     setTimeout(() => sock.destroy(), 500);
   }

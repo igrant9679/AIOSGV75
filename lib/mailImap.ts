@@ -1,4 +1,5 @@
 import tls from "tls";
+import { mailLineError } from "./mailCert";
 import { copyUidMap, copyUids, decodeWords, fromImapName, mailText, toImapName, trashAmong } from "./mailRules";
 
 /**
@@ -62,13 +63,14 @@ export class Imap {
   constructor(private cfg: ImapConfig) {}
 
   async connect(): Promise<void> {
+    const port = this.cfg.port ?? 993;
     await new Promise<void>((resolve, reject) => {
       const t = setTimeout(() => reject(new Error(`No answer from ${this.cfg.host}.`)), 20_000);
       this.greeting = (ok) => {
         clearTimeout(t);
         ok ? resolve() : reject(new Error(`${this.cfg.host} refused the connection.`));
       };
-      this.sock = tls.connect({ host: this.cfg.host, port: this.cfg.port ?? 993, servername: this.cfg.host }, () => {});
+      this.sock = tls.connect({ host: this.cfg.host, port, servername: this.cfg.host }, () => {});
       this.sock.on("data", (d: Buffer) => this.onData(d));
       this.sock.on("error", (e) => {
         clearTimeout(t);
@@ -80,6 +82,8 @@ export class Imap {
         this.waiting?.reject(new Error("The mail server closed the connection."));
         this.waiting = null;
       });
+    }).catch(async (e) => {
+      throw await mailLineError(e, this.cfg.host, port);
     });
     const r = await this.cmd(`LOGIN ${q(this.cfg.user)} ${q(this.cfg.pass)}`).catch((e: Error) => {
       throw new Error(/AUTHENTICATIONFAILED|Invalid credentials|LOGIN failed|authentication failed/i.test(e.message) ? "The mail server refused the sign-in: check the address and the app password." : e.message);

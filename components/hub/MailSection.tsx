@@ -439,9 +439,19 @@ export default function MailSection() {
                   </p>
                 ) : (
                   <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
-                    <input className={input} placeholder="address" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
-                    <input className={input} placeholder="app password" type="password" autoComplete="off" value={form.secret} onChange={(e) => setForm({ ...form, secret: e.target.value })} />
-                    <input className={input} placeholder="name (optional)" value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} />
+                    {(
+                      [
+                        ["address", adding === "gmail" ? "The whole Gmail address you made it for" : "The whole address you made it for", adding === "gmail" ? "name@gmail.com" : "name@icloud.com"],
+                        ["secret", adding === "gmail" ? "Its app password" : "Its app-specific password", "16 letters, spaces don't matter"],
+                        ["label", "What to call it here (optional)", adding === "gmail" ? "Private Gmail" : "Private iCloud"],
+                      ] as const
+                    ).map(([k, label, hint]) => (
+                      <label key={k} className="flex min-w-0 flex-col gap-1 text-[12px] text-ink-dim">
+                        {label}
+                        {/* a password manager's button lies over the text, and this is no sign-in of its */}
+                        <input className={input} placeholder={hint} type={k === "secret" ? "password" : k === "address" ? "email" : "text"} autoComplete="off" data-lpignore="true" data-1p-ignore="true" value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
+                      </label>
+                    ))}
                   </div>
                 )}
                 <div className="flex gap-2">
