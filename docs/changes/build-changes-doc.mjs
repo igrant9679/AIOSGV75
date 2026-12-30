@@ -53,6 +53,7 @@ const SECTIONS = [
     items: [
       { name: "Following one answer", date: "30 Dec", what: "While Hermes worked on a question in the Hub, the page fetched the list of the last 200 jobs, 361 KB, **every second**. One question cost a phone about 1 MB, already packed. Now it asks for the one job it follows: about half a kilobyte each time." },
       { name: "Sessions, Projects and Command", date: "30 Dec", what: "While any job ran they fetched the same list every second and a half. Now they fetch it once and then only what moved. In a test with 200 jobs, seven looks took 3 KB; before, they took over 2 MB. What waits on you and what each session does travel the same way." },
+      { name: "Several machines at once", date: "30 Dec", what: "When you sent one request to several machines and one look at them failed, for example while a machine restarted, the Hub showed them as “queued” for good. It looks again now." },
       { name: "A small stop, five times a minute", date: "30 Dec", what: "On this computer Daedalus asked Windows five times a minute where Gemini is installed, and stood still for a tenth of a second each time. It remembers the place for ten minutes now." },
     ],
   },

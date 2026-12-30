@@ -311,9 +311,10 @@ export default function HubSection() {
       await new Promise((r) => setTimeout(r, 5000));
       try {
         const j = await (await fetch(`/api/hub/sessions?job=${ids.map(encodeURIComponent).join(",")}`)).json();
-        const jobs = (j.jobs ?? []) as { id: string; status: string; reply?: string; error?: string; resultKey?: string; progress?: { text?: string } }[];
+        // a look that failed (the machine is just restarting) says nothing about the jobs: look again
+        if (!Array.isArray(j.jobs)) continue;
+        const jobs = j.jobs as { id: string; status: string; reply?: string; error?: string; resultKey?: string; progress?: { text?: string } }[];
         const isEnd = (st: string) => ["done", "error", "expired"].includes(st);
-        let open = 0;
         setTurns((x) =>
           x.map((t) => {
             if (t.group?.id !== gid) return t;
@@ -326,8 +327,8 @@ export default function HubSection() {
             return { ...t, group: { ...t.group, items } };
           }),
         );
-        open = jobs.filter((y) => (y as { group?: string }).group === gid && !isEnd(y.status)).length;
-        if (!open) return;
+        // one that isn't in the answer isn't over
+        if (ids.every((id) => isEnd(jobs.find((y) => y.id === id)?.status ?? ""))) return;
       } catch {
         /* next round */
       }

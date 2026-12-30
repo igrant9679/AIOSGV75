@@ -5015,6 +5015,8 @@ pm: it works in Claude Code's
     - GET /api/hub/sessions?job=<id>[,<id>] answers with those jobs only: the Hub's followers use it. `?since=<rev>` answers with what
       changed (rule 266's `deltaStep`): `useSessionJobs` (components/hub/SessionPanel.tsx) keeps the list and asks that way. A bare GET is
       whole, as before, for Claude, Hermes and older pages; scripts/test-delta.mjs refuses a component that uses it.
+    - A follower takes a failed look for what it is: nothing is known, look again. Only a job seen in an end state is over. (The Hub's
+      `followGroup` counted a refused answer as "none still open" and showed three machines as "queued" for good.)
     - GET /api/hub/events and /api/hub/live answer `?have=` (rule 286); pages read them through `useParts`.
     - To see what an open page costs: count `Network.dataReceived` per address for a minute (a headless Edge on the live app, GET only).
     - A blocking program start is a stop of the whole server: `where gemini` ran 5 times a minute through `spawnSync`, a tenth of a second
