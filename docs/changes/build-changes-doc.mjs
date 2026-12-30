@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Less repetition (30 Dec)",
-    intro: "The same thing used to reach you more than once: two reports about one change, two drafts about one release, one email on two cards, and a morning brief that still asked at noon for what was done at nine (rules 268 to 271). Built and tested on 30 December, not released yet.",
+    intro: "The same thing used to reach you more than once: two reports about one change, two drafts about one release, one email on two cards, and a morning brief that still asked at noon for what was done at nine (rules 268 to 271). Built, tested and released on 30 December at your word (d448ee1).",
     items: [
       { name: "One change, one report", date: "30 Dec", what: "A copy of a repository no longer gets a second report about the same changes. When only a few notes or setup files changed, you get one line in the day's email instead of a Word file. Looking back at 15 small project periods from 21 to 28 December, 9 would have been such a line and 6 would have kept their report. **Write report** always writes one, and a box under **Schedule** brings back the old way." },
       { name: "No project named by a number", date: "30 Dec", what: "A working folder whose name is only a code no longer shows up as a project with reports of its own." },
@@ -1385,7 +1385,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "Release: less repetition", status: "to do", why: "Rules 268 to 271 are built and tested, not released yet.", how: "Say “push the release now”. Both networks install it by themselves." },
+  { item: "Release: less repetition", status: "done", why: "Released on 30 Dec (rules 268 to 271, d448ee1).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Sign in to Codex again on Legion7", status: "to do", why: "The first real check found that OpenAI no longer accepts that sign-in. Codex work goes elsewhere meanwhile.", how: "Inbox → Sign in to Codex again on IdrisLegion7 → Sign in again, or Not needed there." },
   { item: "Release: sign Codex in again from your phone", status: "done", why: "Released on 30 Dec (rule 267, 521c16b).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Switch on device code login in ChatGPT", status: "optional", why: "OpenAI refuses the codes for Codex until you allow them once.", how: "ChatGPT → Settings → Security → device code login. Only needed when a Codex sign-in has to be renewed." },
@@ -1510,7 +1510,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "30 Dec 2026", change: "5.79: less repetition: one report per change, one waiting draft per stream, a morning brief that ticks off what is done, one card per email (rules 268 to 271). Not released yet." },
+  { date: "30 Dec 2026", change: "5.79: less repetition: one report per change, one waiting draft per stream, a morning brief that ticks off what is done, one card per email (rules 268 to 271). Released d448ee1." },
   { date: "30 Dec 2026", change: "5.78: Codex's sign-in on each computer is really tried twice a day and can be renewed from any browser with a short code; no Codex work goes to a computer where it doesn't work (rule 267). Released 521c16b." },
   { date: "30 Dec 2026", change: "5.77: no page waits for a machine that is switched off or slow, the Board asks everyone at once (rule 265); the pages with your sessions fetch only what changed, and the web front gets it packed (rule 266). Released 77fcd00." },
   { date: "30 Dec 2026", change: "5.76: alerts that come close together ring once, every 10 minutes or every 30 at your choice; permission requests, changes that need your Yes and alerts about machines still ring at once (rule 264). Released 4f76158." },
