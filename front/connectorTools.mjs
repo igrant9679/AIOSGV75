@@ -93,7 +93,7 @@ export const TOOL_DEFS = [
     inputSchema: obj({ network: NET, thread: num("A Community Queue thread's id."), forum_post: num("Or a forum topic or reply id (the number after #post- in its link)."), body: str("The post, plain text, at most 3,000 characters."), kind: { type: "string", enum: ["answer", "follow-up", "first-reply", "status"], description: "What it is: answer (to a how-do-I question), follow-up (asking for details or thanking for them), first-reply (the team's first reply to a new thread), status (what is happening with it)." } }, ["body"]) },
   { name: "daedalus_reply_session", title: "Reply to a session", annotations: PROPOSE,
     description: "Send a message to an existing session (it continues where it was; into its open window when one is listening)." + PROPOSAL,
-    inputSchema: obj({ network: NET, key: str("The session's key."), on_machine: str("The machine that has the session, when it isn't this network's main machine."), prompt: str("The message."), access: { type: "string", enum: ["answer", "edit"] }, when_free: bool("Wait until the session is free instead of branching (default true).") }, ["key", "prompt"]) },
+    inputSchema: obj({ network: NET, key: str("The session's key."), on_machine: str("The machine that has the session, when it isn't this network's main machine."), prompt: str("The message."), access: { type: "string", enum: ["answer", "edit"] }, when_free: bool("Wait until the session is free instead of branching (default true)."), at_next_step: bool("For something a session needs while it works (a correction, a fact it is missing): a Claude session that is at work reads it between two steps and goes on. Left out, it reads it when its turn is over.") }, ["key", "prompt"]) },
   { name: "daedalus_stop_session", title: "Stop a session's work", annotations: PROPOSE,
     description: "Stop what a session or job is doing right now." + PROPOSAL,
     inputSchema: obj({ network: NET, key: str("The session's key."), job_id: str("Or the job's id."), on_machine: str("The machine it runs on.") }) },
@@ -187,7 +187,7 @@ function planOf(name, a) {
     }
     case "daedalus_reply_session": {
       if (!s(a.key) || !s(a.prompt, 20000)) throw new Error("Which session (key), and what message?");
-      const body = { action: "reply", key: s(a.key), host: s(a.on_machine, 80), prompt: s(a.prompt, 20000), access: a.access === "edit" ? "edit" : "answer", whenFree: a.when_free !== false, dispatch: "Claude connector" };
+      const body = { action: "reply", key: s(a.key), host: s(a.on_machine, 80), prompt: s(a.prompt, 20000), access: a.access === "edit" ? "edit" : "answer", whenFree: a.at_next_step === true || a.when_free !== false, ...(a.at_next_step === true ? { nextStep: true } : {}), dispatch: "Claude connector" };
       return { act: { method: "POST", path: "/api/hub/sessions", body, summary: `Reply to session ${body.key}${body.host ? ` on ${body.host}` : ""}: "${clip(body.prompt)}"` } };
     }
     case "daedalus_stop_session": {

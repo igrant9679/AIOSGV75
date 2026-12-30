@@ -153,7 +153,7 @@ export function cardView(c: AnyCard, now: number): { kindLabel: string; title: s
   const bot = str(b.bot) && str(b.bot) !== "default" ? ` · ${str(b.bot)}` : "";
   const place = str(b.home) || (str(b.folder) && str(b.folder) !== "~" ? lastPart(str(b.folder)) : "");
   const title = b.action === "reply" ? (c.about?.title ? `Send this to “${short(c.about.title, 90)}”` : "Send this to a session") : b.action === "local" ? "Give this to the local model" : `Start a ${tool}${bot} session${place ? ` in ${place}` : ""}`;
-  const detail = failed ? join(c.error?.replace(/^\d{3}:\s*/, ""), !/time[d-]? ?out|aborted|fetch failed/i.test(c.error ?? "") && "Nothing was started.") : join(late, mayDo(b), windowRules(b), str(b.model) && `Model: ${str(b.model)}.`, b.action === "reply" && b.whenFree === true && "It goes in when that session is free.");
+  const detail = failed ? join(c.error?.replace(/^\d{3}:\s*/, ""), !/time[d-]? ?out|aborted|fetch failed/i.test(c.error ?? "") && "Nothing was started.") : join(late, mayDo(b), windowRules(b), str(b.model) && `Model: ${str(b.model)}.`, b.action === "reply" && b.whenFree === true && (b.nextStep === true ? "If that session is at work, it reads this at its next step." : "It goes in when that session is free."));
   return { kindLabel, title, detail, machine, words: full("The message", str(b.prompt)) };
 }
 

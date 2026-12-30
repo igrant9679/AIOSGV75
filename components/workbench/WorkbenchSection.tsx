@@ -289,11 +289,11 @@ export default function WorkbenchSection() {
   const isOwner = !me || me.role === "owner";
   const whyNot = place && !canChange ? `${place.label} doesn't allow changes from other machines (Fleet → Sharing there), so this is read-only from here.` : undefined;
 
-  /** Words for the session that is open on the left: continues it, waiting its turn when it is busy. */
+  /** Words for the session that is open on the left: continues it. One at work reads them at its next step (rule 293), or in its turn. */
   const sendToSession = async (prompt: string): Promise<string | undefined> => {
     if (!session || !m) return "Open or start a session on the left first.";
     const active = ACTIVE.includes(session.status);
-    const r = await sessionsPost({ action: "reply", key: session.key, prompt, access: canChange ? "edit" : "answer", fork: false, same: true, whenFree: active && m.queue });
+    const r = await sessionsPost({ action: "reply", key: session.key, prompt, access: canChange ? "edit" : "answer", fork: false, same: true, whenFree: active && m.queue, ...(active && m.queue && session.tool === "claude" && session.status === "running" ? { nextStep: true } : {}) });
     if (r.error) return r.error;
     reloadJobs();
     setView("session");

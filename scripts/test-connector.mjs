@@ -86,6 +86,9 @@ await t("tools become reads, or proposals with a plain summary; bad arguments ar
   assert.equal(st.path, "/api/hub/sessions");
   assert.equal(st.body.action, "new");
   assert.ok(st.summary.includes("hermes · neon") && st.summary.includes("IdrisLegion7") && st.summary.includes("may change files"));
+  const re = (x) => T.planTool("daedalus_reply_session", { key: "claude:abc", prompt: "Use the blue one", ...x }).act.body;
+  assert.deepEqual([re({}).whenFree, "nextStep" in re({})], [true, false]);
+  assert.deepEqual([re({ at_next_step: true, when_free: false }).whenFree, re({ at_next_step: true }).nextStep], [true, true], "a session at work reads it between two steps (rule 293)");
   const up = T.planTool("daedalus_update", { machine: "WINAI5" }).act;
   assert.deepEqual(up.body, { action: "update", host: "WINAI5" });
   assert.deepEqual(T.planTool("daedalus_update", { all: true }).act.body, { action: "update-all" });

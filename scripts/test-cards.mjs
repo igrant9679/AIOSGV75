@@ -35,6 +35,7 @@ t("a card says what is really sent, with the session's name and the whole messag
   // a promise the card can't keep is worse than none: an open window follows its own setting, a copy or another tool doesn't
   const say = (body) => C.cardView(card({ body: { action: "reply", key: "claude:25d3", prompt: "hi", access: "answer", ...body } }), T).detail;
   assert.match(say({}), /can't change files\. If the session is open in a window/);
+  assert.match(say({ whenFree: true, nextStep: true }), /If that session is at work, it reads this at its next step\.$/);
   assert.ok(!/window/.test(say({ fork: true }) + say({ key: "codex:25d3" })));
   assert.equal(v.words.text, words.trim());
   assert.equal(v.machine, "Main");

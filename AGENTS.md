@@ -5052,6 +5052,9 @@ pm: it works in Claude Code's
       without taking a place among the running ones. Where that isn't possible the job says so (`nextStep: false`, `STEP_LATER`) and
       goes in when the turn is over. The reply box of a session at work asks **At its next step** (first) or **When its turn is
       over**. What came of it is the end of that same turn (`settleHanded`).
+    - The other doors: the Workbench's notes go in at the next step; the Hub, Telegram and JARVIS (`nextStep` in the manual) and
+      Claude's and Hermes's `daedalus_reply_session` (`at_next_step`) choose it when the words are meant for work that is going on,
+      and the card says which. Answers to a question, offers and "Go on" have no turn to land in and stay as they were.
     - Until it was read the session's page keeps the message below the thread (`unreadOf`): it had left the page the moment it was sent.
     - Autopilot: `answersNow` hands the owner's answers over while the turn runs, with `nowText` (their words, then the footer's mark,
       so nothing takes it for the owner sitting there). `told` keeps what it was given, so the same question at the end of the turn
