@@ -4,6 +4,7 @@ import os from "os";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { BUILTIN_TOOLS, cleanTool, fillTool, type LibraryTool } from "./toolRules";
+import { readStoredSync, renameOver, replaceFile } from "./safeWrite";
 
 /**
  * The Tools library (/tools, rule 52): short forms that produce a finished piece of writing.
@@ -23,7 +24,7 @@ export interface SkillInfo { name: string; description: string }
 
 export function readCustomTools(): LibraryTool[] {
   try {
-    const j = JSON.parse(fs.readFileSync(toolsFile(), "utf8"));
+    const j = readStoredSync(toolsFile());
     return Array.isArray(j?.tools) ? j.tools : [];
   } catch {
     return [];
@@ -33,17 +34,7 @@ async function writeCustomTools(tools: LibraryTool[]) {
   if (!(await vaultAvailable())) throw new Error("The vault isn't available on this machine.");
   const f = toolsFile();
   await fsp.mkdir(path.dirname(f), { recursive: true });
-  const tmp = `${f}.${process.pid}.${Date.now()}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify({ v: 1, tools }, null, 1), "utf8");
-  for (let i = 0; ; i++) {
-    try {
-      await fsp.rename(tmp, f);
-      return;
-    } catch (e) {
-      if (i >= 8) throw e;
-      await new Promise((r) => setTimeout(r, 250 * (i + 1)));
-    }
-  }
+  await replaceFile(f, JSON.stringify({ v: 1, tools }, null, 1)); // OneDrive may hold it for a moment (rule 24)
 }
 export const allTools = (): LibraryTool[] => [...BUILTIN_TOOLS, ...readCustomTools()];
 export async function saveCustomTool(raw: unknown): Promise<LibraryTool> {
@@ -93,7 +84,7 @@ function mutateResults<T>(fn: (r: ToolResult[]) => T): Promise<T> {
     await fsp.mkdir(DATA, { recursive: true });
     const tmp = `${RESULTS}.${process.pid}.${Date.now()}.tmp`;
     await fsp.writeFile(tmp, JSON.stringify(list.slice(0, 60)), "utf8");
-    await fsp.rename(tmp, RESULTS);
+    await renameOver(tmp, RESULTS);
     return out;
   });
   chain = run.catch(() => {});

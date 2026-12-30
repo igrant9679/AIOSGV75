@@ -1,5 +1,6 @@
 import { listApprovals, createApproval, resolveApproval, syncApprovedMissions } from "@/lib/approvals";
 import { isMasterNow } from "@/lib/cluster";
+import { tellWhy } from "@/lib/tellWhy";
 
 export const dynamic = "force-dynamic";
 
@@ -11,15 +12,15 @@ export async function GET() {
   });
 }
 
-export async function POST(request: Request) {
+export const POST = tellWhy(async (request: Request) => {
   const body = (await request.json()) as { payload?: string; source?: string };
   const payload = (body.payload ?? "").toString().trim();
   if (!payload) return Response.json({ error: "payload required" }, { status: 400 });
   const approval = await createApproval({ payload, source: (body.source ?? "agent").toString() });
   return Response.json({ ok: true, id: approval.id });
-}
+});
 
-export async function PATCH(request: Request) {
+export const PATCH = tellWhy(async (request: Request) => {
   const body = (await request.json()) as { id?: string; approve?: boolean; by?: string };
   if (!body.id || typeof body.approve !== "boolean") {
     return Response.json({ error: "id and approve required" }, { status: 400 });
@@ -33,4 +34,4 @@ export async function PATCH(request: Request) {
     void syncApprovedMissions().catch(() => {});
   }
   return Response.json({ ok: true, status: approval.status, resolvedBy: approval.resolvedBy });
-}
+});

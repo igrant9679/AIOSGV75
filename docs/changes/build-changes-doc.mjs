@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "30 December 2026",
-  version: "5.82",
+  version: "5.83",
 };
 
 const SUMMARY = [
@@ -47,6 +47,18 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Your lists are never lost to a busy file (30 Dec)",
+    intro: "Chosen by Autopilot after it found four saves on one computer that Windows had refused between 19 and 29 December (rule 285). Built and tested on 30 December, not released yet.",
+    items: [
+      { name: "What could happen", date: "30 Dec", what: "Windows, a virus scan, a backup or OneDrive can hold a file for a moment. About 70 places in Daedalus tried once and gave up. Some read a list they couldn't open as empty, and the next change would then have saved that empty list." },
+      { name: "It waits, then says so", date: "30 Dec", what: "Your schedules, Work tasks, missions, mail rules, agents, people, phone sign-ups, passkeys and the other lists you fill are now read and saved with patience. If a file is still held after a few seconds, the change is refused in plain words (“couldn't be read just now, so nothing was changed. Try again in a moment.”) and the list stays as it was." },
+      { name: "Never half a list", date: "30 Dec", what: "Schedules, missions, watchers, the keys list and others were written straight into their file, so a power cut in the middle could leave half of it. They are now written beside it and put in place whole." },
+      { name: "A damaged list is kept", date: "30 Dec", what: "If a file can't be understood any more, Daedalus puts it aside under a name with “broken” in it and starts a new list, so it can be looked at and mended." },
+      { name: "A session's question isn't dropped", date: "30 Dec", what: "What a session tells Daedalus while it is restarting or busy is kept in a small file. That file was emptied before its contents were stored; now anything that can't be stored yet stays for the next minute." },
+      { name: "Checked", date: "30 Dec", what: "All 161 test files, one of them new, with files really held open by another program, and the same on the running app." },
+    ],
+  },
   {
     title: "Your phone rings for less (30 Dec)",
     intro: "Chosen by Autopilot after reading two weeks of alerts: some of them told you nothing you needed, and a few said the wrong thing (rules 280 to 284). Built, tested and put live by Autopilot on 30 December (a025a24).",
@@ -1433,6 +1445,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Release: your lists are safe when a file is busy", status: "to do", why: "Rule 285 is built and tested, not released yet.", how: "Nothing to do: Autopilot puts it live, as you asked." },
   { item: "Release: your phone rings for less", status: "done", why: "Released on 30 Dec (rules 280 to 284, a025a24), by Autopilot, as you asked.", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: your plan in percent, Autopilot's share", status: "done", why: "Released on 30 Dec (rules 277 to 279, c8afe22).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: until I stop it, Snooze, processor", status: "done", why: "Released on 30 Dec (rules 272 to 276, c1f1551).", how: "Nothing to do. Both networks install it by themselves." },
@@ -1561,6 +1574,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "30 Dec 2026", change: "5.83: lists wait for a busy file and are never saved over with an empty one, a refused change says why, damaged lists are kept (rule 285). Not released yet." },
   { date: "30 Dec 2026", change: "5.82: no false OneDrive alarm for a computer that was off, no alert for Autopilot's own releases that go well, the brief names what is new, an alert says its text once, “Sign-in needed” only when you have to sign in, one short list from Autopilot, pages that wait out a restart, an alert that names the step it asks permission for (rules 280 to 284). Released a025a24." },
   { date: "30 Dec 2026", change: "5.81: the Claude plan in percent, Autopilot leaves the owner a part of it and lists what each turn got done, clear words when an antivirus stands in for a mail server (rules 277 to 279). Released c8afe22." },
   { date: "30 Dec 2026", change: "5.80: a session can go on until the owner stops it, Snooze in the Inbox, every program that uses the processor has a name, coding sessions give way (rules 272 to 276). Released c1f1551." },

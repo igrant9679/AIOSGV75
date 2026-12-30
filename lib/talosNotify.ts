@@ -1,5 +1,6 @@
 import fsp from "fs/promises";
 import path from "path";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * Telegram notifications for the owner (rule 47, step 4): what needs them or finished, as it happens,
@@ -40,7 +41,7 @@ const hhmm = (v: unknown, d: string) => (typeof v === "string" && /^([01]\d|2[0-
 
 export async function readTalosSettings(): Promise<TalosSettings> {
   try {
-    const j = JSON.parse(await fsp.readFile(SETTINGS, "utf8"));
+    const j = await readStored(SETTINGS);
     return {
       notify: j.notify !== false,
       quietFrom: hhmm(j.quietFrom, DEFAULTS.quietFrom),
@@ -70,7 +71,7 @@ export async function saveTalosSettings(patch: Any): Promise<TalosSettings> {
     },
   };
   await fsp.mkdir(DATA, { recursive: true });
-  await fsp.writeFile(SETTINGS, JSON.stringify(next, null, 2), "utf8");
+  await replaceFile(SETTINGS, JSON.stringify(next, null, 2));
   return next;
 }
 
@@ -175,7 +176,7 @@ export function eventsFrom(snap: Any, s: TalosSettings, now = Date.now(), healin
 interface NotifyState { seeded: boolean; seen: Record<string, number>; held: string[]; lastDigest?: string; localDays?: boolean; digestTries?: DigestTries; /** rule 280: machines seen on with a late OneDrive, since when */ late?: LateSeen }
 async function readState(): Promise<NotifyState> {
   try {
-    const j = JSON.parse(await fsp.readFile(STATE, "utf8"));
+    const j = await readStored(STATE);
     const tries = j.digestTries && typeof j.digestTries.day === "string" ? { day: j.digestTries.day, n: Number(j.digestTries.n) || 0, at: Number(j.digestTries.at) || 0 } : undefined;
     // rule 176: a state written before local days kept a UTC date; read it as the local day it stood for
     return { seeded: !!j.seeded, seen: j.seen ?? {}, held: Array.isArray(j.held) ? j.held : [], lastDigest: j.localDays ? j.lastDigest : migratedDay(j.lastDigest), localDays: true, digestTries: tries, late: j.late && typeof j.late === "object" ? j.late : {} };
@@ -189,7 +190,7 @@ async function writeState(s: NotifyState) {
   s.held = s.held.slice(-40);
   s.localDays = true; // rule 176: lastDigest is a LOCAL day from now on
   await fsp.mkdir(DATA, { recursive: true });
-  await fsp.writeFile(STATE, JSON.stringify(s), "utf8");
+  await replaceFile(STATE, JSON.stringify(s));
 }
 
 /** Does self-healing look after OneDrive, and about which machines has it told the owner in the last day? */

@@ -3,6 +3,7 @@ import path from "path";
 import { vaultInfo, vaultAvailable } from "./vault";
 import { getServiceKey } from "./services";
 import { recordUsage } from "./usage";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * Creative Studio — image / voice / video generation via paid provider APIs.
@@ -66,7 +67,7 @@ function slugify(text: string): string {
 
 async function readIndex(): Promise<StudioItem[]> {
   try {
-    return JSON.parse(await fs.readFile(indexFile(), "utf8")) as StudioItem[];
+    return (await readStored(indexFile())) as StudioItem[];
   } catch {
     return [];
   }
@@ -78,7 +79,7 @@ async function saveItem(item: StudioItem): Promise<void> {
   if (i >= 0) disk[i] = item;
   else disk.unshift(item);
   await fs.mkdir(studioDir(), { recursive: true });
-  await fs.writeFile(indexFile(), JSON.stringify(disk.slice(0, MAX_ITEMS), null, 2), "utf8");
+  await replaceFile(indexFile(), JSON.stringify(disk.slice(0, MAX_ITEMS), null, 2));
 }
 
 async function writeMedia(item: StudioItem, bytes: Buffer): Promise<void> {
@@ -355,7 +356,7 @@ export async function deleteStudioItem(id: string): Promise<void> {
       /* already gone */
     }
   }
-  await fs.writeFile(indexFile(), JSON.stringify(disk.filter((x) => x.id !== id), null, 2), "utf8");
+  await replaceFile(indexFile(), JSON.stringify(disk.filter((x) => x.id !== id), null, 2));
   live.delete(id);
 }
 

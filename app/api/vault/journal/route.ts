@@ -1,5 +1,6 @@
 import { readJournal, writeJournal, todayStamp, vaultAvailable, DATE_RE, appendJournalEntry } from "@/lib/vault";
 import { WORKSPACE_RE } from "@/lib/registry";
+import { tellWhy } from "@/lib/tellWhy";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
 }
 
 /** Append a timestamped entry to today's journal (used by OS verbs). */
-export async function POST(request: Request) {
+export const POST = tellWhy(async (request: Request) => {
   const body = (await request.json()) as { entry?: string; source?: string; workspace?: string };
   const entry = (body.entry ?? "").toString().trim();
   if (!entry) return Response.json({ error: "entry required" }, { status: 400 });
@@ -28,9 +29,9 @@ export async function POST(request: Request) {
 
   await appendJournalEntry(entry, (body.source ?? "agent").toString().slice(0, 30), wsParam(body.workspace));
   return Response.json({ ok: true });
-}
+});
 
-export async function PUT(request: Request) {
+export const PUT = tellWhy(async (request: Request) => {
   const body = (await request.json()) as { date?: string; content?: string; workspace?: string };
   const date = body.date ?? todayStamp();
   const content = (body.content ?? "").toString();
@@ -40,4 +41,4 @@ export async function PUT(request: Request) {
 
   await writeJournal(date, content, wsParam(body.workspace));
   return Response.json({ ok: true });
-}
+});

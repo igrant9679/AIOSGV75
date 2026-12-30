@@ -5,6 +5,7 @@ import crypto from "crypto";
 import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
+import { mustRead, readStoredSync, replaceFile } from "./safeWrite";
 import {
   askSince,
   cleanAsk,
@@ -129,7 +130,7 @@ interface Store {
 
 function readSync(): Store {
   try {
-    const j = JSON.parse(fs.readFileSync(FILE, "utf8")) as Partial<Store>;
+    const j = readStoredSync(FILE) as Partial<Store>;
     const streams = (Array.isArray(j.streams) ? j.streams : []).map((s) => cleanStream(s)).filter((s): s is TuStream => !!s);
     const questions = (Array.isArray(j.questions) ? j.questions : []).filter((q) => q && typeof q.id === "string" && typeof q.stream === "string" && typeof q.gist === "string");
     const watches = (Array.isArray(j.watches) ? j.watches : []).map(cleanWatch).filter((w): w is TuWatch => !!w);
@@ -149,20 +150,11 @@ let chain: Promise<unknown> = Promise.resolve();
 function update<T>(fn: (s: Store) => T): Promise<T> {
   const run = chain.then(async () => {
     const s = readSync();
+    mustRead(FILE);
     const out = fn(s);
     s.runs = s.runs.sort((a, b) => b.ranAt - a.ranAt).slice(0, KEEP_RUNS);
     await fsp.mkdir(DATA, { recursive: true });
-    const tmp = `${FILE}.${process.pid}.${crypto.randomBytes(3).toString("hex")}.tmp`;
-    await fsp.writeFile(tmp, JSON.stringify(s, null, 1), "utf8");
-    for (let i = 0; ; i++) {
-      try {
-        await fsp.rename(tmp, FILE);
-        break;
-      } catch (e) {
-        if (i >= 6) throw e;
-        await new Promise((r) => setTimeout(r, 200 * (i + 1)));
-      }
-    }
+    await replaceFile(FILE, JSON.stringify(s, null, 1));
     return out;
   });
   chain = run.catch(() => {});

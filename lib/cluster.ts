@@ -15,6 +15,7 @@ import { readLoad, type MachineLoad } from "./machineLoad";
 import { renamedHosts, RENAMED_GAP_MS } from "./vaultSyncRules";
 import { yieldMaster } from "./masterWatchRules";
 import { cantTellSince } from "./steady";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * Cluster coordination across machines that share ONE vault (via OneDrive) but
@@ -131,7 +132,7 @@ export function nodeId(): string {
 
 export async function readConfig(): Promise<ClusterConfig> {
   try {
-    const raw = JSON.parse(await fs.readFile(CONFIG_FILE, "utf8")) as Partial<ClusterConfig>;
+    const raw = (await readStored(CONFIG_FILE)) as Partial<ClusterConfig>;
     return {
       enabled: Boolean(raw.enabled),
       role: ROLES.includes(raw.role as Role) ? (raw.role as Role) : "backup",
@@ -153,7 +154,7 @@ export async function writeConfig(patch: Partial<ClusterConfig>): Promise<Cluste
     label: (patch.label ?? cur.label).toString().trim().slice(0, 60) || nodeId(),
   };
   await fs.mkdir(path.dirname(CONFIG_FILE), { recursive: true });
-  await fs.writeFile(CONFIG_FILE, JSON.stringify(next, null, 2), "utf8");
+  await replaceFile(CONFIG_FILE, JSON.stringify(next, null, 2));
   return next;
 }
 
@@ -184,7 +185,7 @@ function retiredFile(): string {
 /** Decommissioned machines, by host. Never shown as machines and never allowed to hold the master lease. */
 export async function readRetired(): Promise<Record<string, RetiredMachine>> {
   try {
-    return JSON.parse(await fs.readFile(retiredFile(), "utf8")) as Record<string, RetiredMachine>;
+    return (await readStored(retiredFile())) as Record<string, RetiredMachine>;
   } catch {
     return {};
   }
@@ -201,7 +202,7 @@ export async function retireNode(host: string, label?: string): Promise<void> {
   const known = (await readNodes()).find((n) => n.host.toLowerCase() === host.toLowerCase());
   retired[host] = { label: label || known?.label || host, retiredAt: new Date().toISOString().slice(0, 10) };
   await fs.mkdir(clusterDir(), { recursive: true });
-  await fs.writeFile(retiredFile(), JSON.stringify(retired, null, 2), "utf8");
+  await replaceFile(retiredFile(), JSON.stringify(retired, null, 2));
   await forgetNode(host);
 }
 

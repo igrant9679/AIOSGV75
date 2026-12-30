@@ -4,6 +4,7 @@ import path from "path";
 import { isAuthExpired } from "./signInRules";
 import { UNSORTED, looksLikeJunkTitle } from "./projectNames";
 import type { SessionSummary } from "./sessions";
+import { readStored, renameOver } from "./safeWrite";
 
 /**
  * Name overrides for sessions — your renames and "Group with AI" results.
@@ -30,7 +31,7 @@ const NAMES_FILE = path.join(process.cwd(), "data", "session-names.json");
 
 export async function readNames(): Promise<NamesFile> {
   try {
-    const f = JSON.parse(await fsp.readFile(NAMES_FILE, "utf8")) as NamesFile;
+    const f = (await readStored(NAMES_FILE)) as NamesFile;
     if (f && f.sessions) return f;
   } catch {
     /* first run */
@@ -44,7 +45,7 @@ async function writeNames(mutate: (f: NamesFile) => void): Promise<void> {
   await fsp.mkdir(path.dirname(NAMES_FILE), { recursive: true });
   const tmp = `${NAMES_FILE}.${process.pid}.${Date.now()}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify(f, null, 2), "utf8");
-  await fsp.rename(tmp, NAMES_FILE);
+  await renameOver(tmp, NAMES_FILE);
 }
 
 const clean = (s: unknown, max: number) => (typeof s === "string" ? s.replace(/\s+/g, " ").trim().slice(0, max) : undefined);

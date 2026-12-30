@@ -8,12 +8,13 @@ import path from "node:path";
 import crypto from "node:crypto";
 import os from "node:os";
 import { applyPatch, fillFromJobs, mergeHistories, newEntry, searchHistory, trim, withCardState, type HistoryCoverage, type HubChannel, type HubEntry, type JobLike } from "./hubHistoryRules";
+import { readStored, replaceFile } from "./safeWrite";
 
 const FILE = path.join(process.cwd(), "data", "hub-history.json");
 
 async function readAll(): Promise<HubEntry[]> {
   try {
-    const j = JSON.parse(await fsp.readFile(FILE, "utf8"));
+    const j = await readStored(FILE);
     return Array.isArray(j) ? (j as HubEntry[]) : [];
   } catch {
     return [];
@@ -22,20 +23,7 @@ async function readAll(): Promise<HubEntry[]> {
 
 async function writeAll(entries: HubEntry[]): Promise<void> {
   await fsp.mkdir(path.dirname(FILE), { recursive: true });
-  const tmp = `${FILE}.${process.pid}.${Date.now()}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(entries), "utf8");
-  for (let i = 0; i < 5; i++) {
-    try {
-      await fsp.rename(tmp, FILE);
-      return;
-    } catch (e) {
-      if (i === 4) {
-        await fsp.rm(tmp, { force: true }).catch(() => {});
-        throw e;
-      }
-      await new Promise((r) => setTimeout(r, 60 * (i + 1)));
-    }
-  }
+  await replaceFile(FILE, JSON.stringify(entries));
 }
 
 // one change at a time within this server

@@ -9,6 +9,7 @@ import { acpInstalled, findAcpAgent, readAcpAgents } from "./acpAgents";
 import { localChoice, localModelFits, servedLocalModel, servedQwen } from "./localModel";
 import { DEFAULT_ORDER, STEP_RE, type FallbackStep } from "./fallbackPlan";
 import type { SubscriptionMeter } from "./sessions";
+import { readStored, renameOver } from "./safeWrite";
 
 /**
  * This machine's "when a plan hits its limit" setting (data/fallback.json) and what each step needs
@@ -31,7 +32,7 @@ const FILE = path.join(process.cwd(), "data", "fallback.json");
 
 export async function readFallback(): Promise<FallbackSettings> {
   try {
-    const raw = JSON.parse(await fsp.readFile(FILE, "utf8")) as Partial<FallbackSettings> & { glmSeen?: boolean; qwenSeen?: boolean };
+    const raw = (await readStored(FILE)) as Partial<FallbackSettings> & { glmSeen?: boolean; qwenSeen?: boolean };
     let order = Array.isArray(raw.order) ? raw.order.filter((s): s is string => typeof s === "string" && STEP_RE.test(s)) : DEFAULT_ORDER;
     // An order saved before GLM existed gets it once, before the local model (the owner chose this, 2026-12-04);
     // the next save records glmSeen, so taking it out again sticks
@@ -59,7 +60,7 @@ export async function saveFallback(v: Partial<FallbackSettings>): Promise<Fallba
   await fsp.mkdir(path.dirname(FILE), { recursive: true });
   const tmp = `${FILE}.${process.pid}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify({ ...next, glmSeen: true, qwenSeen: true }, null, 2), "utf8");
-  await fsp.rename(tmp, FILE);
+  await renameOver(tmp, FILE);
   return next;
 }
 

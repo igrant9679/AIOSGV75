@@ -9,6 +9,7 @@ import { createApproval, listApprovals } from "./approvals";
 import { listMissions, startMission } from "./missions";
 import { hubSnapshot } from "./activity";
 import { listSchedules } from "./schedules";
+import { readStored, renameOver, replaceFile } from "./safeWrite";
 import { toolLabel } from "./sessionTools";
 import { healthLines, scheduleStatusText, type HealthLine, type HealthReport } from "./bridgeRules";
 
@@ -56,7 +57,7 @@ const settingsFile = () => (TEST_ROOT ? path.join(TEST_ROOT, ".settings.json") :
 
 export async function readBridgeSettings(): Promise<BridgeSettings> {
   try {
-    const s = JSON.parse(await fsp.readFile(settingsFile(), "utf8")) as Partial<BridgeSettings>;
+    const s = (await readStored(settingsFile())) as Partial<BridgeSettings>;
     return {
       enabled: typeof s.enabled === "boolean" ? s.enabled : DEFAULTS.enabled,
       requireApproval: typeof s.requireApproval === "boolean" ? s.requireApproval : DEFAULTS.requireApproval,
@@ -71,7 +72,7 @@ export async function readBridgeSettings(): Promise<BridgeSettings> {
 export async function writeBridgeSettings(patch: Partial<BridgeSettings>): Promise<BridgeSettings> {
   const next = { ...(await readBridgeSettings()), ...patch };
   await fsp.mkdir(path.dirname(settingsFile()), { recursive: true });
-  await fsp.writeFile(settingsFile(), JSON.stringify(next, null, 2), "utf8");
+  await replaceFile(settingsFile(), JSON.stringify(next, null, 2));
   return next;
 }
 
@@ -103,7 +104,7 @@ async function writeAtomic(file: string, text: string): Promise<void> {
   await fsp.mkdir(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   await fsp.writeFile(tmp, text, "utf8");
-  await fsp.rename(tmp, file);
+  await renameOver(tmp, file);
 }
 
 // ─── README for the agents ───

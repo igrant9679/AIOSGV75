@@ -12,6 +12,8 @@ import { redactSecrets } from "./sessionDigest";
 import { hookStatus, installHooks, removeHooks } from "./hooks";
 import { answeredByResult, askFromTool, asksOwner, ASK_LABEL, autoModeStopped, checkFailureText, opening, permissionSays, stoppedStep, suggestsNext, tapAnswers, waitLasts, type AskReason, type NextStep, type ToolAsk } from "./needsYouRules";
 import { cleanGoing, goingOf, type GoingPick, type GoingTold } from "./keepGoingRules";
+import { drainSpoolFile } from "./hookSpool";
+import { mustRead, readStored, renameOver, replaceFile } from "./safeWrite";
 
 /**
  * Session events from Claude Code hooks and Codex's notify program
@@ -107,7 +109,7 @@ const eventsDir = () => path.join(clusterDir(), "events");
 
 export async function readAlertSettings(): Promise<AlertSettings> {
   try {
-    const f = JSON.parse(await fsp.readFile(settingsFile(), "utf8")) as Partial<AlertSettings>;
+    const f = (await readStored(settingsFile())) as Partial<AlertSettings>;
     return { ...DEFAULTS, ...f, telegram: { ...DEFAULTS.telegram, ...(f.telegram ?? {}) }, permissions: { ...DEFAULTS.permissions, ...(f.permissions ?? {}) } };
   } catch {
     return { ...DEFAULTS, telegram: { ...DEFAULTS.telegram }, permissions: { ...DEFAULTS.permissions } };
@@ -130,7 +132,7 @@ export async function writeAlertSettings(
   };
   if (!(await vaultAvailable())) throw new Error("The vault isn't available, so the shared alert settings can't be saved.");
   await fsp.mkdir(clusterDir(), { recursive: true });
-  await fsp.writeFile(settingsFile(), JSON.stringify(next, null, 2), "utf8");
+  await replaceFile(settingsFile(), JSON.stringify(next, null, 2));
   if (typeof patch.hooks === "boolean") await (patch.hooks ? installHooks() : removeHooks()).catch(() => {});
   return next;
 }
@@ -145,7 +147,7 @@ interface Store {
 
 async function readStore(): Promise<Store> {
   try {
-    const s = JSON.parse(await fsp.readFile(STORE, "utf8")) as Store;
+    const s = (await readStored(STORE)) as Store;
     return { own: s.own ?? [], remote: s.remote ?? [], dismissed: s.dismissed ?? {} };
   } catch {
     return { own: [], remote: [], dismissed: {} };
@@ -156,6 +158,7 @@ let chain: Promise<unknown> = Promise.resolve();
 function mutate<T>(fn: (s: Store) => T): Promise<T> {
   const run = chain.then(async () => {
     const s = await readStore();
+    mustRead(STORE);
     const out = fn(s);
     s.own = s.own.sort((a, b) => b.ts - a.ts).slice(0, 300);
     s.remote = s.remote.sort((a, b) => b.ts - a.ts).slice(0, 500);
@@ -164,7 +167,7 @@ function mutate<T>(fn: (s: Store) => T): Promise<T> {
     await fsp.mkdir(path.dirname(STORE), { recursive: true });
     const tmp = `${STORE}.${process.pid}.${Date.now()}.tmp`;
     await fsp.writeFile(tmp, JSON.stringify(s), "utf8");
-    await fsp.rename(tmp, STORE);
+    await renameOver(tmp, STORE);
     return out;
   });
   chain = run.catch(() => {});
@@ -536,7 +539,7 @@ async function publishEvents(): Promise<void> {
   const file = path.join(eventsDir(), `${me().replace(/[^A-Za-z0-9_-]+/g, "_")}.json`);
   const tmp = `${file}.${process.pid}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify({ host: me(), at: Date.now(), events: own }), "utf8");
-  await fsp.rename(tmp, file);
+  await renameOver(tmp, file);
 }
 
 async function vaultEvents(): Promise<SessionEvent[]> {
@@ -629,17 +632,7 @@ export async function eventsView(sessions?: SessionSummary[], extra: SessionEven
 
 /** Pick up events the hook spooled while Mission Control was down. */
 export async function drainSpool(): Promise<void> {
-  const text = await fsp.readFile(SPOOL, "utf8").catch(() => "");
-  if (!text.trim()) return;
-  await fsp.writeFile(SPOOL, "", "utf8");
-  for (const line of text.split("\n")) {
-    if (!line.trim()) continue;
-    try {
-      await ingestHook(JSON.parse(line));
-    } catch {
-      /* bad line */
-    }
-  }
+  await drainSpoolFile(SPOOL, (e) => ingestHook(e));
 }
 
 let lastHookCheck = 0;

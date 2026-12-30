@@ -1,6 +1,7 @@
 import fs from "fs/promises";
 import path from "path";
 import { runAgentText } from "./runners";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * Eval harness: a saved suite of test prompts run against selected agents,
@@ -63,7 +64,7 @@ const DEFAULT_CASES: EvalCase[] = [
 
 async function load(): Promise<EvalData> {
   try {
-    const raw = JSON.parse(await fs.readFile(FILE, "utf8")) as Partial<EvalData>;
+    const raw = (await readStored(FILE)) as Partial<EvalData>;
     return { cases: raw.cases?.length ? raw.cases : DEFAULT_CASES, runs: raw.runs ?? [] };
   } catch {
     return { cases: DEFAULT_CASES, runs: [] };
@@ -72,7 +73,7 @@ async function load(): Promise<EvalData> {
 
 async function save(data: EvalData): Promise<void> {
   await fs.mkdir(path.dirname(FILE), { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify({ cases: data.cases, runs: data.runs.slice(-50) }, null, 2), "utf8");
+  await replaceFile(FILE, JSON.stringify({ cases: data.cases, runs: data.runs.slice(-50) }, null, 2));
 }
 
 export async function getEvalData(): Promise<EvalData> {

@@ -1,5 +1,6 @@
 import fs from "fs/promises";
 import path from "path";
+import { readStored, replaceFile } from "./safeWrite";
 
 /** Arena leaderboard: win tallies from head-to-head model battles. */
 const FILE = path.join(process.cwd(), "data", "arena.json");
@@ -17,7 +18,7 @@ interface ArenaData {
 
 async function load(): Promise<ArenaData> {
   try {
-    return JSON.parse(await fs.readFile(FILE, "utf8")) as ArenaData;
+    return (await readStored(FILE)) as ArenaData;
   } catch {
     return { standings: {}, votes: [] };
   }
@@ -25,7 +26,7 @@ async function load(): Promise<ArenaData> {
 
 async function save(data: ArenaData): Promise<void> {
   await fs.mkdir(path.dirname(FILE), { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(data, null, 2), "utf8");
+  await replaceFile(FILE, JSON.stringify(data, null, 2));
 }
 
 export async function listStandings(): Promise<ArenaStanding[]> {

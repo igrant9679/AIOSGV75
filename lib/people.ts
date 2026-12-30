@@ -3,6 +3,7 @@ import fsp from "fs/promises";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { OWNER, PERSON_ID_RE, cleanPerson, personId, type Actor, type Person, type Role } from "./peopleRules";
+import { mustRead, readStoredSync, replaceFile } from "./safeWrite";
 
 export { mayChangeCode, roleAllows, OWNER } from "./peopleRules";
 export type { Actor, Person, Role } from "./peopleRules";
@@ -22,7 +23,7 @@ const LOCAL_FILE = path.join(process.cwd(), "data", "person.json");
 
 export function readPeople(): Person[] {
   try {
-    const j = JSON.parse(fs.readFileSync(file(), "utf8")) as { people?: unknown[] };
+    const j = readStoredSync(file()) as { people?: unknown[] };
     return (Array.isArray(j.people) ? j.people : []).map(cleanPerson).filter((p): p is Person => Boolean(p)).slice(0, 200);
   } catch {
     return [];
@@ -33,24 +34,14 @@ async function writePeople(people: Person[]): Promise<void> {
   if (!(await vaultAvailable())) throw new Error("The vault isn't available on this machine.");
   const f = file();
   await fsp.mkdir(path.dirname(f), { recursive: true });
-  const tmp = `${f}.${process.pid}.${Date.now()}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify({ v: 1, people }, null, 1), "utf8");
-  for (let i = 0; ; i++) {
-    try {
-      await fsp.rename(tmp, f);
-      return;
-    } catch (e) {
-      // OneDrive may hold the file for a moment (rule 24)
-      if (i >= 6) throw e;
-      await new Promise((r) => setTimeout(r, 150 * (i + 1)));
-    }
-  }
+  await replaceFile(f, JSON.stringify({ v: 1, people }, null, 1)); // OneDrive may hold the file for a moment (rule 24)
 }
 
 export async function addPerson(name: string, role: Role): Promise<Person> {
   const clean = String(name ?? "").replace(/[\r\n<>]/g, " ").trim().slice(0, 60);
   if (clean.length < 2) throw new Error("Give the person a name.");
   const people = readPeople();
+  mustRead(file());
   let id = personId(clean);
   if (!PERSON_ID_RE.test(id)) throw new Error("That name needs at least two letters or digits.");
   for (let n = 2; id === "owner" || people.some((p) => p.id === id); n++) id = `${personId(clean).slice(0, 27)}-${n}`;
@@ -61,6 +52,7 @@ export async function addPerson(name: string, role: Role): Promise<Person> {
 
 export async function updatePerson(id: string, patch: { name?: string; role?: Role; off?: boolean }): Promise<Person> {
   const people = readPeople();
+  mustRead(file());
   const p = people.find((x) => x.id === id);
   if (!p) throw new Error("No such person.");
   const next = cleanPerson({ ...p, ...(typeof patch.name === "string" ? { name: patch.name } : {}), ...(patch.role ? { role: patch.role } : {}), off: patch.off === undefined ? p.off : patch.off });
@@ -71,6 +63,7 @@ export async function updatePerson(id: string, patch: { name?: string; role?: Ro
 
 export async function removePerson(id: string): Promise<void> {
   const people = readPeople();
+  mustRead(file());
   if (!people.some((p) => p.id === id)) throw new Error("No such person.");
   await writePeople(people.filter((p) => p.id !== id));
 }

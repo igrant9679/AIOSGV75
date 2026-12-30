@@ -6,6 +6,7 @@ import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { cleanEnv } from "./runners";
 import { BACKUP_EXCLUDE, copySince, secretIn } from "./vaultBackupRules";
+import { readStoredSync, renameOver } from "./safeWrite";
 
 /**
  * A nightly backup of the vault (the shared brain) to a PRIVATE GitHub repository (rule 61). OneDrive /
@@ -29,7 +30,7 @@ const GIT_DIR = path.join(process.cwd(), "data", "vault-backup.git");
 
 export function readBackupConfig(): VaultBackupConfig | null {
   try {
-    const j = JSON.parse(fs.readFileSync(cfgFile(), "utf8"));
+    const j = readStoredSync(cfgFile());
     return typeof j?.repo === "string" ? { enabled: j.enabled !== false, hour: Number.isInteger(j.hour) ? j.hour : 2, ...j } : null;
   } catch {
     return null;
@@ -40,7 +41,7 @@ async function writeConfig(c: VaultBackupConfig): Promise<void> {
   await fsp.mkdir(path.dirname(f), { recursive: true });
   const tmp = `${f}.${process.pid}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify(c, null, 1), "utf8");
-  await fsp.rename(tmp, f);
+  await renameOver(tmp, f);
 }
 
 function run(cmd: string, args: string[], opts: { timeoutMs?: number; input?: string } = {}): Promise<{ code: number; out: string; err: string }> {

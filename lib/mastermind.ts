@@ -2,6 +2,7 @@ import fs from "fs/promises";
 import path from "path";
 import { runAgentText } from "./runners";
 import { ownerName } from "./netSettings";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * AI Agent Mastermind: a group chat where every agent is a different real
@@ -39,7 +40,7 @@ const live = new Map<string, MastermindChat>();
 
 async function readDisk(): Promise<MastermindChat[]> {
   try {
-    return JSON.parse(await fs.readFile(FILE, "utf8")) as MastermindChat[];
+    return (await readStored(FILE)) as MastermindChat[];
   } catch {
     return [];
   }
@@ -71,13 +72,13 @@ async function save(chat: MastermindChat): Promise<void> {
   else disk.unshift(chat);
   disk.sort((a, b) => b.updatedAt - a.updatedAt);
   await fs.mkdir(path.dirname(FILE), { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(disk.slice(0, MAX_CHATS), null, 2), "utf8");
+  await replaceFile(FILE, JSON.stringify(disk.slice(0, MAX_CHATS), null, 2));
 }
 
 export async function deleteChat(id: string): Promise<void> {
   live.delete(id);
   const disk = (await readDisk()).filter((c) => c.id !== id);
-  await fs.writeFile(FILE, JSON.stringify(disk, null, 2), "utf8");
+  await replaceFile(FILE, JSON.stringify(disk, null, 2));
 }
 
 let seq = 0;

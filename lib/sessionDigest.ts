@@ -12,6 +12,7 @@ import { launchSurface } from "./launchSurface";
 import { vaultInfo } from "./vault";
 import { HUB_DIGEST } from "./passageRules";
 import { aroundWords, pickMessages } from "./answerFitRules";
+import { renameOver } from "./safeWrite";
 
 /**
  * Conversation digests: the readable part of a Claude Code / Codex session —
@@ -288,7 +289,7 @@ export async function publishDigests(sessions: SessionSummary[], machine: string
       const target = existing ?? path.join(dir, `${new Date(s.startedAt).toISOString().slice(0, 10)} ${safeName(s.title)} ${id8(s)}.md`);
       const tmp = `${target}.${process.pid}.tmp`;
       await fsp.writeFile(tmp, md, "utf8");
-      await fsp.rename(tmp, target);
+      await renameOver(tmp, target);
       written++;
     } catch {
       /* unreadable now — next pass */

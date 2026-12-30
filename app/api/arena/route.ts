@@ -1,4 +1,5 @@
 import { listStandings, recordVote } from "@/lib/arena";
+import { tellWhy } from "@/lib/tellWhy";
 
 export const dynamic = "force-dynamic";
 
@@ -6,7 +7,7 @@ export async function GET() {
   return Response.json({ standings: await listStandings() });
 }
 
-export async function POST(request: Request) {
+export const POST = tellWhy(async (request: Request) => {
   const body = (await request.json()) as { winner?: string; participants?: string[]; prompt?: string };
   const winner = (body.winner ?? "").toString();
   const participants = (body.participants ?? []).filter((p) => typeof p === "string").slice(0, 4);
@@ -15,4 +16,4 @@ export async function POST(request: Request) {
   }
   await recordVote(winner, participants, (body.prompt ?? "").toString());
   return Response.json({ ok: true });
-}
+});

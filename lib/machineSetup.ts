@@ -15,6 +15,7 @@ import { signInTarget } from "./hermesSignInRules";
 import { claudeTarget } from "./claudeSignInRules";
 import { codexTarget } from "./codexSignInRules";
 import { blockedBy, busyText, cliTarget, provedBadText, TOOL_NAME, updatedText, type LevelTool } from "./toolLevelRules";
+import { renameOver } from "./safeWrite";
 
 /**
  * Fleet → Setup: what each machine's AI tools are set up with, side by side.
@@ -358,7 +359,7 @@ export async function publishSetup(force = false): Promise<MachineSetup | null> 
   await fsp.writeFile(tmp, JSON.stringify(s), "utf8");
   await fsp.rename(tmp, fileFor(s.host)).catch(async () => {
     await new Promise((r) => setTimeout(r, 500));
-    await fsp.rename(tmp, fileFor(s.host));
+    await renameOver(tmp, fileFor(s.host));
   });
   return s;
 }

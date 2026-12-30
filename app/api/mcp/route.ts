@@ -1,4 +1,5 @@
 import { listMcpServers, addMcpServer, removeMcpServer, MCP_NAME_RE } from "@/lib/mcp";
+import { tellWhy } from "@/lib/tellWhy";
 
 export const dynamic = "force-dynamic";
 
@@ -6,7 +7,7 @@ export async function GET() {
   return Response.json({ servers: await listMcpServers() });
 }
 
-export async function POST(request: Request) {
+export const POST = tellWhy(async (request: Request) => {
   const body = (await request.json()) as {
     name?: string;
     transport?: string;
@@ -27,11 +28,11 @@ export async function POST(request: Request) {
     await addMcpServer({ name, transport: "stdio", commandLine });
   }
   return Response.json({ ok: true });
-}
+});
 
-export async function DELETE(request: Request) {
+export const DELETE = tellWhy(async (request: Request) => {
   const name = new URL(request.url).searchParams.get("name");
   if (!name || !MCP_NAME_RE.test(name)) return Response.json({ error: "bad name" }, { status: 400 });
   await removeMcpServer(name);
   return Response.json({ ok: true });
-}
+});

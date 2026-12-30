@@ -4,6 +4,7 @@ import path from "path";
 import { startMission } from "./missions";
 import { sendTelegram } from "./telegram";
 import { vaultInfo } from "./vault";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * Server-side approval gate for agent-requested actions.
@@ -57,7 +58,7 @@ function approvalsFile(): string {
 
 async function readFile(file: string): Promise<Approval[]> {
   try {
-    const parsed = JSON.parse(await fs.readFile(file, "utf8")) as Approval[];
+    const parsed = (await readStored(file)) as Approval[];
     return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
@@ -103,7 +104,7 @@ async function save(mine: Approval[]): Promise<void> {
     byId.set(a.id, existing?.launchedAt && !a.launchedAt ? { ...a, launchedAt: existing.launchedAt } : a);
   }
   const merged = [...byId.values()].sort((a, b) => a.ts - b.ts).slice(-MAX_KEPT);
-  await fs.writeFile(file, JSON.stringify(merged, null, 2), "utf8");
+  await replaceFile(file, JSON.stringify(merged, null, 2));
 }
 
 export async function listApprovals(): Promise<Approval[]> {

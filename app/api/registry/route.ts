@@ -10,6 +10,7 @@ import {
   type CommandAgentConfig,
 } from "@/lib/registry";
 import type { Accent } from "@/lib/accents";
+import { tellWhy } from "@/lib/tellWhy";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,7 @@ export async function GET() {
   return Response.json(redact(await readRegistry()));
 }
 
-export async function POST(request: Request) {
+export const POST = tellWhy(async (request: Request) => {
   const body = (await request.json()) as { kind?: string; data?: Record<string, unknown> };
   const reg = await readRegistry();
   const data = body.data ?? {};
@@ -98,9 +99,9 @@ export async function POST(request: Request) {
   }
 
   return Response.json({ error: "unknown kind" }, { status: 400 });
-}
+});
 
-export async function PATCH(request: Request) {
+export const PATCH = tellWhy(async (request: Request) => {
   const body = (await request.json()) as { kind?: string; id?: string; data?: Record<string, unknown> };
   const reg = await readRegistry();
 
@@ -131,9 +132,9 @@ export async function PATCH(request: Request) {
   }
 
   return Response.json({ error: "unknown kind" }, { status: 400 });
-}
+});
 
-export async function DELETE(request: Request) {
+export const DELETE = tellWhy(async (request: Request) => {
   const url = new URL(request.url);
   const kind = url.searchParams.get("kind");
   const id = url.searchParams.get("id");
@@ -148,4 +149,4 @@ export async function DELETE(request: Request) {
 
   await writeRegistry(reg);
   return Response.json({ ok: true });
-}
+});

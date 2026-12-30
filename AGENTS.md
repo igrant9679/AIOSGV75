@@ -98,6 +98,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `draftRewrite.ts` + `draftRewriteRules.ts` (a draft changed by saying what should change, and what the owner asked for "from now on"; rule 255),
   `autoUpdate.ts` + `autoUpdateRules.ts` (rule 218: a network installs releases by itself, when switched on),
   `updateAllRules.ts` (rule 217: what Update all says, one line per network, the message when it ends; one for all networks, rule 237),
+  `safeWrite.ts` + `tellWhy.ts` + `hookSpool.ts` (how a list is read and saved without losing it, and how a refused change is told; rule 285),
   `morning.ts` + `morningRules.ts` + `morningOnce.ts` (one morning message with the written brief on top; what a brief and a weekly schedule are told; rule 238),
   `briefPointRules.ts` + `briefCheck.ts` + `components/BriefPoints.tsx` (the brief's points, ticked off during the day; rule 270),
   `autopilotRules.ts` + `autopilot.ts` + `autopilotViewRules.ts` + `autopilotFleet.ts` + `components/hub/Pilot.tsx` (Autopilot, also until the owner stops it; rules 155, 276, 278, 279),
@@ -4918,6 +4919,23 @@ pm: it works in Claude Code's
       can show the session's whole message. It is still answered in the window (`windowOnly`): nothing here can press Allow.
     - A prompt that is open says the same words first, then the command (rule 262). A command that looks like it holds a key is left
       out: each text of the input is looked at by itself too, because inside JSON a quoted password isn't recognised.
+285. **A stored list is never lost to a busy file.** (2026-12-30.) Four `session-events.json.*.tmp` stayed behind on one machine
+    between 19 and 29 December: saves Windows refused because something (a virus scan, a backup, OneDrive) had the file open. Worse,
+    about 70 stores read a file they couldn't open as "nothing there", and the next save would have written that back: schedules,
+    Work, passkeys, mail rules. Some were written straight into the file, so a stop in the middle left half a list.
+    - A store the owner fills, or that can't be made again, is read with `readStored` / `readStoredSync` and saved with
+      `replaceFile` (or `renameOver` for an own temporary copy): lib/safeWrite.ts. They wait for a busy file, and after a read that
+      failed the save is REFUSED (503, "nothing was changed. Try again in a moment.").
+    - Whoever looks an item up before changing it says `mustRead(file)` right after the read (or uses `readToChange`): "couldn't be
+      read" must never become "That task isn't in the list any more", and nothing is started that can't be written down.
+    - Damaged for good (no JSON, untouched for a minute; in the vault ten minutes the same, because OneDrive gives a file its old
+      time): kept beside it as `.broken-<ms>.json`, and the list starts again.
+    - Not for a file another program owns, for the lease or the heartbeats (rule 95 has its own way), or for a value that is
+      written whole without being read first (the fleet pause): a refused save would only be in the way there.
+    - A route that changes something is wrapped in `tellWhy` (lib/tellWhy.ts) or has its own catch, so the page can say why.
+    - The events the hook kept are taken aside whole, stored, and what can't be stored now goes back (lib/hookSpool.ts): the file used
+      to be emptied first.
+    Test: scripts/test-safe-write.mjs (real files, really locked by another program).
 
 ## Dev cycle (production server auto-starts at login)
 

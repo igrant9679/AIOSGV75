@@ -1,5 +1,6 @@
 import fs from "fs/promises";
 import path from "path";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * External service credentials — the API keys for paid creative providers
@@ -89,7 +90,7 @@ type KeyStore = Record<string, string>;
 
 async function readStore(): Promise<KeyStore> {
   try {
-    const raw = JSON.parse(await fs.readFile(FILE, "utf8")) as KeyStore;
+    const raw = (await readStored(FILE)) as KeyStore;
     return raw && typeof raw === "object" ? raw : {};
   } catch {
     return {};
@@ -98,7 +99,7 @@ async function readStore(): Promise<KeyStore> {
 
 async function writeStore(store: KeyStore): Promise<void> {
   await fs.mkdir(path.dirname(FILE), { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(store, null, 2), "utf8");
+  await replaceFile(FILE, JSON.stringify(store, null, 2));
 }
 
 /** Resolve a usable key: stored value wins, else the env-var fallback, else "". */

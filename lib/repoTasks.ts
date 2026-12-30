@@ -18,6 +18,7 @@ import { isPaused } from "./fleetPause";
 import { cliAvailable } from "./cliAvailable";
 import type { SessionTool } from "./sessionTools";
 import { freshenFolder } from "./gitFresh";
+import { mustRead, readStored, renameOver } from "./safeWrite";
 
 /**
  * Work (/work): the tasks the owner's repositories mention, tracked in one place and handed to the fleet.
@@ -154,7 +155,7 @@ const MAX_HISTORY = 30;
 
 export async function readTasks(): Promise<RepoTask[]> {
   try {
-    const t = JSON.parse(await fsp.readFile(FILE, "utf8"));
+    const t = await readStored(FILE);
     return Array.isArray(t) ? t : [];
   } catch {
     return [];
@@ -166,11 +167,12 @@ let chain: Promise<unknown> = Promise.resolve();
 function mutate<T>(fn: (tasks: RepoTask[]) => T | Promise<T>): Promise<T> {
   const run = chain.then(async () => {
     const tasks = await readTasks();
+    mustRead(FILE);
     const out = await fn(tasks);
     await fsp.mkdir(DATA, { recursive: true });
     const tmp = `${FILE}.${process.pid}.${Date.now()}.tmp`;
     await fsp.writeFile(tmp, JSON.stringify(tasks), "utf8");
-    await fsp.rename(tmp, FILE);
+    await renameOver(tmp, FILE);
     return out;
   });
   chain = run.catch(() => {});
@@ -182,7 +184,7 @@ function mutate<T>(fn: (tasks: RepoTask[]) => T | Promise<T>): Promise<T> {
 export type ArchivedTask = RepoTask & { archivedAt: number };
 export async function readArchive(): Promise<ArchivedTask[]> {
   try {
-    const t = JSON.parse(await fsp.readFile(ARCHIVE, "utf8"));
+    const t = await readStored(ARCHIVE);
     return Array.isArray(t) ? t : [];
   } catch {
     return [];
@@ -190,7 +192,7 @@ export async function readArchive(): Promise<ArchivedTask[]> {
 }
 async function readDeleted(): Promise<Record<string, number>> {
   try {
-    const t = JSON.parse(await fsp.readFile(DELETED, "utf8"));
+    const t = await readStored(DELETED);
     return t && typeof t === "object" && !Array.isArray(t) ? t : {};
   } catch {
     return {};
@@ -200,7 +202,7 @@ async function writeWhole(file: string, v: unknown) {
   await fsp.mkdir(DATA, { recursive: true });
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify(v), "utf8");
-  await fsp.rename(tmp, file);
+  await renameOver(tmp, file);
 }
 const closedStatus = (t: RepoTask) => t.status === "dismissed" || t.status === "done";
 
@@ -282,7 +284,7 @@ const note = (t: RepoTask, what: string) => {
 
 export async function readWorkSettings(): Promise<WorkSettings> {
   try {
-    const s = JSON.parse(await fsp.readFile(SETTINGS, "utf8"));
+    const s = await readStored(SETTINGS);
     return { autoAssign: s.autoAssign !== false, autoStart: s.autoStart === true, accounts: cleanAccounts(s.accounts), coder: cleanCoder(s.coder), routes: cleanRoutes(s.routes), picker: cleanPicker(s.picker) };
   } catch {
     return { autoAssign: true, autoStart: false };
@@ -767,6 +769,7 @@ async function workOutputsGroup(repo: string): Promise<string> {
 /** Send a task to its assignee (a teammate or a machine + tool). */
 export async function startTask(id: string): Promise<RepoTask> {
   const t = (await readTasks()).find((x) => x.id === id);
+  mustRead(FILE);
   if (!t) throw new Error("That task isn't in the list any more.");
   if (t.status === "doing") throw new Error("It's already being worked on.");
   if (t.origin?.kind === "levelup" && t.approval !== "approved") throw new Error("This LevelUp hand-off waits for your approval (Approve here or in LevelUp).");

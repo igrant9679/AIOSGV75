@@ -1,4 +1,5 @@
 import { readConfig, writeConfig, listSweeps, runScan, type WatchChannel } from "@/lib/youtubeWatch";
+import { tellWhy } from "@/lib/tellWhy";
 
 export const dynamic = "force-dynamic";
 
@@ -7,7 +8,7 @@ export async function GET() {
   return Response.json({ config, sweeps });
 }
 
-export async function POST(request: Request) {
+export const POST = tellWhy(async (request: Request) => {
   const body = (await request.json()) as {
     action?: "scan" | "config";
     channels?: WatchChannel[];
@@ -33,4 +34,4 @@ export async function POST(request: Request) {
   }
   await writeConfig(cfg);
   return Response.json({ ok: true, config: cfg });
-}
+});

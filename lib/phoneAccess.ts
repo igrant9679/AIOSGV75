@@ -3,6 +3,7 @@ import fs from "fs";
 import fsp from "fs/promises";
 import http from "http";
 import path from "path";
+import { readStoredSync, renameOver } from "./safeWrite";
 
 /**
  * Phone access: the whole app on the LAN listener (port 3101, the one the LAN link already
@@ -36,7 +37,7 @@ function readStore(): Store {
   if (cache && Date.now() - cache.at < 3_000) return cache.s;
   let s: Store = { enabled: false, sessions: [] };
   try {
-    const j = JSON.parse(fs.readFileSync(FILE, "utf8")) as Partial<Store>;
+    const j = readStoredSync(FILE) as Partial<Store>;
     s = { enabled: Boolean(j.enabled), salt: j.salt, pinHash: j.pinHash, sessions: Array.isArray(j.sessions) ? j.sessions : [] };
   } catch {
     /* default: off */
@@ -48,7 +49,7 @@ async function writeStore(s: Store): Promise<void> {
   await fsp.mkdir(path.dirname(FILE), { recursive: true });
   const tmp = `${FILE}.${process.pid}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify(s, null, 1), "utf8");
-  await fsp.rename(tmp, FILE);
+  await renameOver(tmp, FILE);
   cache = { at: Date.now(), s };
 }
 

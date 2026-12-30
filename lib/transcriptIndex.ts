@@ -3,6 +3,7 @@ import fsp from "fs/promises";
 import path from "path";
 import readline from "readline";
 import { claudeTranscript } from "./sessionTools";
+import { renameOver } from "./safeWrite";
 
 /**
  * A word index of THIS machine's full session transcripts (rule 67): every word of every message, reply, tool call and
@@ -68,7 +69,7 @@ async function save(idx: Index): Promise<void> {
   await fsp.mkdir(path.dirname(FILE), { recursive: true });
   const tmp = `${FILE}.${process.pid}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify(idx), "utf8");
-  await fsp.rename(tmp, FILE);
+  await renameOver(tmp, FILE);
   G.__mcTx = { idx, mtime: fs.statSync(FILE).mtimeMs };
   G.__mcTxWrite = Date.now();
   G.__mcTxDirty = false;

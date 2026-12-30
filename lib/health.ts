@@ -25,6 +25,7 @@ import { readPause } from "./fleetPause";
 import { REPORT_FRESH_MS, snapshotPlan } from "./healthRules";
 import { healthAlerts } from "./healthAlertRules";
 import { TOOL_TRIES } from "./hermesGatewayRules";
+import { renameOver } from "./safeWrite";
 
 /**
  * Health checks — the things that, when broken, make Mission Control quietly
@@ -120,7 +121,7 @@ async function writeHealthFile(mutate: (f: HealthFile) => void): Promise<HealthF
   await fsp.mkdir(path.dirname(FILE), { recursive: true });
   const tmp = `${FILE}.${process.pid}.${Date.now()}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify(f, null, 2), "utf8");
-  await fsp.rename(tmp, FILE);
+  await renameOver(tmp, FILE);
   return f;
 }
 
@@ -1414,7 +1415,7 @@ async function publishToVault(report: HealthReport): Promise<void> {
   const file = path.join(healthDir(), `${report.host.replace(/[^A-Za-z0-9_-]+/g, "_")}.json`);
   const tmp = `${file}.${process.pid}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify(report), "utf8");
-  await fsp.rename(tmp, file);
+  await renameOver(tmp, file);
 }
 
 export interface MachineHealth {

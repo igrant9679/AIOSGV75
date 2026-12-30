@@ -3,6 +3,7 @@ import path from "path";
 import { startMissionAwaited, type MissionStrategy } from "./missions";
 import { lastTelegramError, sendTelegram } from "./telegram";
 import { recentNotesDigest, todayStamp } from "./vault";
+import { readStored, readToChange, replaceFile } from "./safeWrite";
 
 /**
  * Prompt variables, expanded at run time:
@@ -70,15 +71,17 @@ const inFlight = new Set<string>();
 
 async function load(): Promise<Schedule[]> {
   try {
-    return JSON.parse(await fs.readFile(FILE, "utf8")) as Schedule[];
+    return (await readStored(FILE)) as Schedule[];
   } catch {
     return [];
   }
 }
 
+const loadToChange = async (): Promise<Schedule[]> => (await readToChange(FILE)) ?? [];
+
 async function save(schedules: Schedule[]): Promise<void> {
   await fs.mkdir(path.dirname(FILE), { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(schedules, null, 2), "utf8");
+  await replaceFile(FILE, JSON.stringify(schedules, null, 2));
 }
 
 export function computeNextRun(s: Pick<Schedule, "freq" | "time" | "weekday">, from = Date.now()): number {
@@ -129,7 +132,7 @@ export async function createSchedule(input: {
   weekday?: number;
   deliver: Delivery;
 }): Promise<Schedule> {
-  const schedules = await load();
+  const schedules = await loadToChange();
   const schedule: Schedule = {
     id: `sch-${Date.now().toString(36)}-${seq++}`,
     title: input.title?.trim() || input.prompt.slice(0, 60),
@@ -153,7 +156,7 @@ export async function createSchedule(input: {
 export async function renameSchedule(id: string, title: string): Promise<boolean> {
   const t = title.replace(/\s+/g, " ").trim().slice(0, 120);
   if (!t) return false;
-  const schedules = await load();
+  const schedules = await loadToChange();
   const s = schedules.find((x) => x.id === id);
   if (!s) return false;
   s.title = t;
@@ -162,7 +165,7 @@ export async function renameSchedule(id: string, title: string): Promise<boolean
 }
 
 export async function setEnabled(id: string, enabled: boolean): Promise<boolean> {
-  const schedules = await load();
+  const schedules = await loadToChange();
   const s = schedules.find((x) => x.id === id);
   if (!s) return false;
   s.enabled = enabled;
@@ -172,11 +175,11 @@ export async function setEnabled(id: string, enabled: boolean): Promise<boolean>
 }
 
 export async function deleteSchedule(id: string): Promise<void> {
-  await save((await load()).filter((s) => s.id !== id));
+  await save((await loadToChange()).filter((s) => s.id !== id));
 }
 
 export async function runScheduleNow(id: string): Promise<boolean> {
-  const s = (await load()).find((x) => x.id === id);
+  const s = (await loadToChange()).find((x) => x.id === id);
   if (!s || inFlight.has(id)) return false;
   void executeSchedule(s);
   return true;

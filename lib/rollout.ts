@@ -15,6 +15,7 @@ import { NETS_WAIT_MS, cleanUpdView, netDone, netStands, quietEnd, rolloutNote, 
 import { cleanUpdatesTold, noteUpdateTold, type UpdatesTold } from "./netAlertRules";
 import { vaultInfo } from "./vault";
 import { blocksNewRollout, planRollout, rolloutStep, type Rollout, type RolloutMachine } from "./rolloutRules";
+import { renameOver } from "./safeWrite";
 
 const FILE = path.join(process.cwd(), "data", "rollout.json");
 
@@ -32,7 +33,7 @@ async function save(r: Rollout): Promise<void> {
   await fsp.mkdir(path.dirname(FILE), { recursive: true });
   const tmp = `${FILE}.${process.pid}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify(r, null, 2), "utf8");
-  await fsp.rename(tmp, FILE);
+  await renameOver(tmp, FILE);
 }
 
 async function send(m: { host: string; label: string; off?: boolean }, byLabel: string): Promise<string | undefined> {

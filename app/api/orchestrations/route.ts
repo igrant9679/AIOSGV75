@@ -1,6 +1,7 @@
 import { listOrchestrations, startOrchestration } from "@/lib/orchestrator";
 import { readRegistry } from "@/lib/registry";
 import { AGENT_DEFS } from "@/lib/agents-config";
+import { tellWhy } from "@/lib/tellWhy";
 
 export const dynamic = "force-dynamic";
 
@@ -8,7 +9,7 @@ export async function GET() {
   return Response.json({ orchestrations: await listOrchestrations() });
 }
 
-export async function POST(request: Request) {
+export const POST = tellWhy(async (request: Request) => {
   const body = (await request.json()) as { goal?: string; workers?: string[] };
   const goal = (body.goal ?? "").toString().trim();
   if (!goal) return Response.json({ error: "goal is required" }, { status: 400 });
@@ -30,4 +31,4 @@ export async function POST(request: Request) {
   }
   const o = await startOrchestration(goal, workers);
   return Response.json({ ok: true, id: o.id });
-}
+});

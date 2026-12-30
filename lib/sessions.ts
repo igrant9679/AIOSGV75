@@ -26,6 +26,7 @@ import type { SessionTool } from "./sessionTools";
 import { hermesHasModel, hermesInstalled, hermesSessions } from "./hermesSessions";
 import { abacusAccount, abacusBin, abacusCredits, abacusReady, abacusSessions } from "./abacusSessions";
 import { listAcpSessions } from "./acpStore";
+import { renameOver } from "./safeWrite";
 
 /**
  * Native session reader — the "capture" layer of the second brain. Reads the
@@ -192,7 +193,7 @@ async function mergeCache(updates: Record<string, CachedEntry>, removed: string[
   const tmp = `${CACHE_FILE}.${process.pid}.${Date.now()}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify(disk), "utf8");
   try {
-    await fsp.rename(tmp, CACHE_FILE);
+    await renameOver(tmp, CACHE_FILE);
   } catch {
     await fsp.unlink(tmp).catch(() => {}); // another pass won the race; its data is a superset next time
   }

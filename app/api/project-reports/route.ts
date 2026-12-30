@@ -1,5 +1,6 @@
 import { allRecentReports, digestState, emailAgain, sendDigest, listProjects, readSettings, recentReports, remoteReportFile, reportFile, saveSettings, startReport } from "@/lib/projectReports";
 import type { ReportSettings } from "@/lib/projectReportRules";
+import { tellWhy } from "@/lib/tellWhy";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -43,7 +44,7 @@ export async function GET(req: Request) {
   return Response.json({ projects, settings: readSettings(), recent, digest: digestState() });
 }
 
-export async function POST(req: Request) {
+export const POST = tellWhy(async (req: Request) => {
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   if (body.action === "run") {
     const kind = String(body.kind ?? "weekly");
@@ -76,4 +77,4 @@ export async function POST(req: Request) {
     return Response.json(r, { status: r.ok ? 200 : 400 });
   }
   return Response.json({ error: "unknown action" }, { status: 400 });
-}
+});

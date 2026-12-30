@@ -2,6 +2,7 @@ import fs from "fs/promises";
 import path from "path";
 import { runAgentText } from "./runners";
 import { writeMissionLog } from "./vault";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * Mission engine: orchestrates multiple agents on one task, server-side, so
@@ -53,7 +54,7 @@ const live = new Map<string, Mission>();
 
 async function readDisk(): Promise<Mission[]> {
   try {
-    return JSON.parse(await fs.readFile(FILE, "utf8")) as Mission[];
+    return (await readStored(FILE)) as Mission[];
   } catch {
     return [];
   }
@@ -83,7 +84,7 @@ async function saveMission(mission: Mission): Promise<void> {
   if (i >= 0) disk[i] = mission;
   else disk.unshift(mission);
   await fs.mkdir(path.dirname(FILE), { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(disk.slice(0, MAX_KEPT), null, 2), "utf8");
+  await replaceFile(FILE, JSON.stringify(disk.slice(0, MAX_KEPT), null, 2));
 }
 
 export async function listMissions(): Promise<Mission[]> {

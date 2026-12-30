@@ -35,6 +35,7 @@ import {
 } from "./communityPostRules";
 import { canSend } from "./communityPostRules";
 import { CLOSED, addBusinessDays, firstReplyDue, htmlText, threadText, type CommunityItem, type ForumPost, type QueueThread, type Triage } from "./communityRules";
+import { mustRead, readStored, renameOver } from "./safeWrite";
 
 /**
  * Rule 169: Daedalus posts on MeYouSocial as the site's AI team account, from the agents' home (Legion7). The account
@@ -87,7 +88,7 @@ const UA = "Daedalus AI team";
 
 async function readState(): Promise<State> {
   try {
-    const s = JSON.parse(await fsp.readFile(FILE, "utf8")) as State;
+    const s = (await readStored(FILE)) as State;
     return { settings: cleanPostSettings(s.settings ?? {}, DEFAULT_POST_SETTINGS), posts: s.posts ?? [], statusSeen: s.statusSeen ?? {}, skipped: s.skipped ?? {}, plans: s.plans ?? [], docs: s.docs ?? {} };
   } catch {
     return { settings: { ...DEFAULT_POST_SETTINGS, auto: { ...DEFAULT_POST_SETTINGS.auto } }, posts: [], statusSeen: {}, skipped: {}, plans: [], docs: {} };
@@ -97,12 +98,13 @@ let chain: Promise<unknown> = Promise.resolve();
 function change<T>(fn: (s: State) => T | Promise<T>): Promise<T> {
   const run = chain.then(async () => {
     const s = await readState();
+    mustRead(FILE);
     const out = await fn(s);
     s.posts = s.posts.slice(-KEEP_POSTS);
     await fsp.mkdir(DATA, { recursive: true });
     const tmp = `${FILE}.${process.pid}.tmp`;
     await fsp.writeFile(tmp, JSON.stringify(s));
-    await fsp.rename(tmp, FILE);
+    await renameOver(tmp, FILE);
     return out;
   });
   chain = run.catch(() => {});
@@ -111,7 +113,7 @@ function change<T>(fn: (s: State) => T | Promise<T>): Promise<T> {
 
 async function readAccount(): Promise<Account | null> {
   try {
-    const a = JSON.parse(await fsp.readFile(ACCOUNT, "utf8")) as Account;
+    const a = (await readStored(ACCOUNT)) as Account;
     return a?.user && a?.secret ? a : null;
   } catch {
     return null;
@@ -122,7 +124,7 @@ async function writeAccount(a: Account | null): Promise<void> {
   await fsp.mkdir(DATA, { recursive: true });
   const tmp = `${ACCOUNT}.${process.pid}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify(a), { mode: 0o600 });
-  await fsp.rename(tmp, ACCOUNT);
+  await renameOver(tmp, ACCOUNT);
 }
 
 const err = (message: string, status = 400) => Object.assign(new Error(message), { status });

@@ -1,5 +1,6 @@
 import fs from "fs/promises";
 import path from "path";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * MCP servers for the Claude bridge. Stored directly in Claude Code's
@@ -25,7 +26,7 @@ export interface McpServerInfo {
 
 async function load(): Promise<McpConfig> {
   try {
-    const raw = JSON.parse(await fs.readFile(MCP_FILE, "utf8")) as McpConfig;
+    const raw = (await readStored(MCP_FILE)) as McpConfig;
     return { mcpServers: raw.mcpServers ?? {} };
   } catch {
     return { mcpServers: {} };
@@ -34,7 +35,7 @@ async function load(): Promise<McpConfig> {
 
 async function save(config: McpConfig): Promise<void> {
   await fs.mkdir(path.dirname(MCP_FILE), { recursive: true });
-  await fs.writeFile(MCP_FILE, JSON.stringify(config, null, 2), "utf8");
+  await replaceFile(MCP_FILE, JSON.stringify(config, null, 2));
 }
 
 export async function listMcpServers(): Promise<McpServerInfo[]> {

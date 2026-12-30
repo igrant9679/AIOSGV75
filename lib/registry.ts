@@ -1,6 +1,7 @@
 import fs from "fs/promises";
 import path from "path";
 import type { Accent } from "./accents";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * User-managed registry: custom LLM connections, custom command agents, and
@@ -54,7 +55,7 @@ export function isLocalEndpoint(url: string): boolean {
 
 export async function readRegistry(): Promise<Registry> {
   try {
-    const raw = JSON.parse(await fs.readFile(FILE, "utf8")) as Partial<Registry>;
+    const raw = (await readStored(FILE)) as Partial<Registry>;
     const reg: Registry = {
       llms: Array.isArray(raw.llms) ? raw.llms : [],
       commandAgents: Array.isArray(raw.commandAgents) ? raw.commandAgents : [],
@@ -69,7 +70,7 @@ export async function readRegistry(): Promise<Registry> {
 
 export async function writeRegistry(reg: Registry): Promise<void> {
   await fs.mkdir(path.dirname(FILE), { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(reg, null, 2), "utf8");
+  await replaceFile(FILE, JSON.stringify(reg, null, 2));
 }
 
 export function slugify(name: string): string {

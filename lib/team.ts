@@ -6,6 +6,7 @@ import { isSessionTool, splitAcpId, toolLabel, toolOfKey, type SessionTool } fro
 import { isPaused } from "./fleetPause";
 import { readConfig } from "./cluster";
 import { handoffs, mentions } from "./teamParse";
+import { mustRead, readStored, renameOver } from "./safeWrite";
 
 export { handoffs, mentions };
 
@@ -75,7 +76,7 @@ const newId = (p: string) => `${p}-${Date.now().toString(36)}-${(seq++).toString
 
 export async function readTeam(): Promise<TeamFile> {
   try {
-    const t = JSON.parse(await fsp.readFile(FILE, "utf8")) as TeamFile;
+    const t = (await readStored(FILE)) as TeamFile;
     return { members: Array.isArray(t.members) ? t.members : [], messages: Array.isArray(t.messages) ? t.messages : [] };
   } catch {
     return { members: [], messages: [] };
@@ -86,12 +87,13 @@ let chain: Promise<unknown> = Promise.resolve();
 function mutate<T>(fn: (t: TeamFile) => T | Promise<T>): Promise<T> {
   const run = chain.then(async () => {
     const t = await readTeam();
+    mustRead(FILE);
     const out = await fn(t);
     t.messages = t.messages.slice(-MAX_MESSAGES);
     await fsp.mkdir(path.dirname(FILE), { recursive: true });
     const tmp = `${FILE}.${process.pid}.${Date.now()}.tmp`;
     await fsp.writeFile(tmp, JSON.stringify(t, null, 2), "utf8");
-    await fsp.rename(tmp, FILE);
+    await renameOver(tmp, FILE);
     return out;
   });
   chain = run.catch(() => {});

@@ -1,6 +1,7 @@
 import { listMissions, startMission, type MissionStrategy } from "@/lib/missions";
 import { readRegistry } from "@/lib/registry";
 import { AGENT_DEFS } from "@/lib/agents-config";
+import { tellWhy } from "@/lib/tellWhy";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,7 @@ export async function GET() {
   return Response.json({ missions: await listMissions() });
 }
 
-export async function POST(request: Request) {
+export const POST = tellWhy(async (request: Request) => {
   const body = (await request.json()) as {
     title?: string;
     prompt?: string;
@@ -58,4 +59,4 @@ export async function POST(request: Request) {
     synthesizerId,
   });
   return Response.json({ ok: true, id: mission.id });
-}
+});

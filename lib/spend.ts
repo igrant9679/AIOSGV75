@@ -1,6 +1,7 @@
 import fsp from "fs/promises";
 import path from "path";
 import { findSubscriptions, flagsFor, monthlyTotals, subscriptionTotals, type Flag } from "./spendRules";
+import { readStored, renameOver } from "./safeWrite";
 
 /**
  * Rule 145: subscriptions & spend, built on the email agent's ledger (lib/mailAgent.ts `payments`, every receipt the
@@ -20,7 +21,7 @@ interface SpendStore {
 }
 async function read(): Promise<SpendStore> {
   try {
-    const j = JSON.parse(await fsp.readFile(FILE, "utf8"));
+    const j = await readStored(FILE);
     return { marks: j.marks ?? {}, told: j.told ?? {}, lookBack: j.lookBack, lastMonthly: j.lastMonthly };
   } catch {
     return { marks: {}, told: {} };
@@ -31,7 +32,7 @@ async function write(s: SpendStore): Promise<void> {
   const told = Object.fromEntries(Object.entries(s.told).filter(([, t]) => t > Date.now() - 400 * 86_400_000));
   const tmp = `${FILE}.${process.pid}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify({ ...s, told }, null, 1));
-  await fsp.rename(tmp, FILE);
+  await renameOver(tmp, FILE);
 }
 
 async function compute() {

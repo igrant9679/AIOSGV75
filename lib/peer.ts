@@ -13,6 +13,7 @@ import { midUpdateError } from "./versionWatchRules";
 import { updateAtWork } from "./versionRules";
 import { handlePhone } from "./phoneAccess";
 import { BACKOFF_MS, callPlan, THERE_TIMEOUT_MS, thereWait } from "./peerWaitRules";
+import { renameOver } from "./safeWrite";
 
 /**
  * Direct machine-to-machine link over the local network, so the machine group
@@ -69,7 +70,7 @@ export async function setHostNetwork(host: string, patch: { mode?: NetMode; addr
   await fsp.mkdir(clusterDir(), { recursive: true });
   const tmp = `${netFile()}.${process.pid}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify(f, null, 2), "utf8");
-  await fsp.rename(tmp, netFile());
+  await renameOver(tmp, netFile());
   good.delete(host);
   bad.delete(host);
   return f;

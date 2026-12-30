@@ -1,5 +1,6 @@
 import fs from "fs/promises";
 import path from "path";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * Usage ledger: one record per agent run (chats, missions, schedules,
@@ -23,7 +24,7 @@ const MAX_ENTRIES = 8000;
 export async function readUsage(days?: number): Promise<UsageEntry[]> {
   let entries: UsageEntry[] = [];
   try {
-    entries = JSON.parse(await fs.readFile(FILE, "utf8")) as UsageEntry[];
+    entries = (await readStored(FILE)) as UsageEntry[];
   } catch {
     return [];
   }
@@ -36,5 +37,5 @@ export async function recordUsage(entry: UsageEntry): Promise<void> {
   const entries = await readUsage();
   entries.push(entry);
   await fs.mkdir(path.dirname(FILE), { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(entries.slice(-MAX_ENTRIES)), "utf8");
+  await replaceFile(FILE, JSON.stringify(entries.slice(-MAX_ENTRIES)));
 }

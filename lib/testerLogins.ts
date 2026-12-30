@@ -3,6 +3,7 @@ import fsp from "fs/promises";
 import path from "path";
 import { protect } from "./dpapi";
 import { cleanOrigin, type LoginMeta } from "./testerRules";
+import { readStored, renameOver } from "./safeWrite";
 
 /**
  * Rule 157: the tester's saved sign-ins, one per app, on THIS machine only. A password is typed by the owner at this
@@ -22,7 +23,7 @@ interface Stored extends LoginMeta {
 
 async function readAll(): Promise<Stored[]> {
   try {
-    const v = JSON.parse(await fsp.readFile(LOGINS_FILE, "utf8"));
+    const v = await readStored(LOGINS_FILE);
     return Array.isArray(v?.logins) ? v.logins : [];
   } catch {
     return [];
@@ -33,7 +34,7 @@ async function writeAll(list: Stored[]): Promise<void> {
   await fsp.mkdir(path.dirname(LOGINS_FILE), { recursive: true });
   const tmp = `${LOGINS_FILE}.${process.pid}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify({ logins: list }, null, 1), { mode: 0o600 });
-  await fsp.rename(tmp, LOGINS_FILE);
+  await renameOver(tmp, LOGINS_FILE);
 }
 
 export const canStore = () => process.platform === "win32";

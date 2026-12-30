@@ -1,5 +1,5 @@
 import { modelFor } from "./aiModels";
-import { replaceFile } from "./safeWrite";
+import { mustRead, readStored, replaceFile } from "./safeWrite";
 import crypto from "crypto";
 import fsp from "fs/promises";
 import path from "path";
@@ -56,7 +56,7 @@ const KEEP = 300;
 
 async function read(): Promise<Store> {
   try {
-    const j = JSON.parse(await fsp.readFile(FILE, "utf8"));
+    const j = await readStored(FILE);
     return { apps: Array.isArray(j.apps) ? j.apps : [], incidents: Array.isArray(j.incidents) ? j.incidents : [], settings: { ...DEFAULT_SETTINGS, ...(j.settings ?? {}) }, autoStarts: Array.isArray(j.autoStarts) ? j.autoStarts : [], githubAt: j.githubAt };
   } catch {
     return { apps: [], incidents: [], settings: { ...DEFAULT_SETTINGS }, autoStarts: [] };
@@ -66,6 +66,7 @@ let chain: Promise<unknown> = Promise.resolve();
 function change<T>(fn: (s: Store) => T | Promise<T>): Promise<T> {
   const next = chain.then(async () => {
     const s = await read();
+    mustRead(FILE);
     const out = await fn(s);
     s.incidents = s.incidents.slice(0, KEEP);
     s.autoStarts = s.autoStarts.filter((t) => Date.now() - t < 86_400_000);

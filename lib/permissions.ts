@@ -7,6 +7,7 @@ import { clusterStatus, readConfig } from "./cluster";
 import { PeerUnavailable, peerFetch } from "./peer";
 import { sendTelegram } from "./telegram";
 import { productName } from "./netSettings";
+import { mustRead, readStored, renameOver } from "./safeWrite";
 
 /**
  * Permission prompts answered from the app.
@@ -62,7 +63,7 @@ const me = () => os.hostname();
 
 async function readAll(): Promise<PermissionRequest[]> {
   try {
-    const j = JSON.parse(await fsp.readFile(FILE, "utf8"));
+    const j = await readStored(FILE);
     return Array.isArray(j) ? (j as PermissionRequest[]) : [];
   } catch {
     return [];
@@ -74,13 +75,14 @@ let chain: Promise<unknown> = Promise.resolve();
 function mutate<T>(fn: (all: PermissionRequest[]) => T): Promise<T> {
   const run = chain.then(async () => {
     const all = await readAll();
+    mustRead(FILE);
     const now = Date.now();
     for (const r of all) if (r.status === "pending" && r.expiresAt <= now) r.status = "expired";
     const out = fn(all);
     await fsp.mkdir(path.dirname(FILE), { recursive: true });
     const tmp = `${FILE}.${process.pid}.tmp`;
     await fsp.writeFile(tmp, JSON.stringify(all.slice(-KEEP), null, 1), "utf8");
-    await fsp.rename(tmp, FILE);
+    await renameOver(tmp, FILE);
     return out;
   });
   chain = run.catch(() => {});

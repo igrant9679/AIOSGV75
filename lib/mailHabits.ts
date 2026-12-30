@@ -5,7 +5,7 @@ import { connectedAccounts, graphToken, imapFor, readSettings, saveSettings, typ
 import { allSince, folderTree, wellKnownFolders } from "./mailGraph";
 import { MAX_RULES, MAX_TERMS, doText, whenText, type MailRule } from "./mailFilterRules";
 import { DEFAULT_FOLDERS, shownFolder } from "./mailRules";
-import { replaceFile } from "./safeWrite";
+import { readStored, replaceFile } from "./safeWrite";
 import { HABIT_DAYS, fromAnswers, fromFolders, joinBoxes, openMail, joinsRule, notPutBack, stillOpen, together, withMany, withSuggestion, type HabitMail, type HabitWorld, type Suggestion } from "./mailHabitRules";
 
 /**
@@ -49,7 +49,7 @@ const busy = () => (shared.__mcHabits ??= { looking: false, write: Promise.resol
 
 async function read(): Promise<HabitFile> {
   try {
-    return { boxes: {}, no: [], ...(JSON.parse(await fsp.readFile(FILE, "utf8")) as Partial<HabitFile>) };
+    return { boxes: {}, no: [], ...((await readStored(FILE)) as Partial<HabitFile>) };
   } catch {
     return { boxes: {}, no: [] };
   }

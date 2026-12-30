@@ -8,6 +8,7 @@ import os from "os";
 import path from "path";
 import { vaultInfo } from "./vault";
 import { buildDocx, type Block } from "./docxWriter";
+import { readStoredSync, renameOver, replaceFile } from "./safeWrite";
 import {
   asidesDue,
   cleanSettings,
@@ -100,7 +101,7 @@ export interface ReportEntry {
 
 export function readSettings(): ReportSettings {
   try {
-    return cleanSettings(JSON.parse(fs.readFileSync(settingsFile(), "utf8")));
+    return cleanSettings(readStoredSync(settingsFile()));
   } catch {
     return cleanSettings({});
   }
@@ -108,13 +109,13 @@ export function readSettings(): ReportSettings {
 export async function saveSettings(patch: Partial<ReportSettings>): Promise<ReportSettings> {
   const next = cleanSettings({ ...readSettings(), ...patch, kinds: { ...readSettings().kinds, ...(patch.kinds ?? {}) } });
   await fsp.mkdir(path.dirname(settingsFile()), { recursive: true });
-  await fsp.writeFile(settingsFile(), JSON.stringify(next, null, 2), "utf8");
+  await replaceFile(settingsFile(), JSON.stringify(next, null, 2));
   return next;
 }
 
 function readLog(): ReportEntry[] {
   try {
-    const j = JSON.parse(fs.readFileSync(LOG, "utf8"));
+    const j = readStoredSync(LOG);
     return Array.isArray(j) ? (j as ReportEntry[]) : [];
   } catch {
     return [];
@@ -127,7 +128,7 @@ function updateLog(fn: (l: ReportEntry[]) => ReportEntry[]): Promise<void> {
     await fsp.mkdir(path.dirname(LOG), { recursive: true });
     const tmp = `${LOG}.${process.pid}.tmp`;
     await fsp.writeFile(tmp, JSON.stringify(next, null, 1), "utf8");
-    await fsp.rename(tmp, LOG);
+    await renameOver(tmp, LOG);
   });
   logChain = run.catch(() => {});
   return run;

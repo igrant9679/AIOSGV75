@@ -23,6 +23,7 @@ import type { SessionEvent } from "./sessionEvents";
 import { unsnoozed } from "./snoozeRules";
 import { isOn, pilotItems, type PilotView } from "./autopilotViewRules";
 import { againBody, askedAgain, askedSince, cardAsk, cardCanRetry, cardStands, cardView, pressUntil, changeItHref, nothingDone, type FullText } from "./cardRules";
+import { readStoredSync, replaceFile } from "./safeWrite";
 
 type Any = any;
 
@@ -34,7 +35,7 @@ const dismissedFile = () => path.join(vaultInfo().base, "Cluster", "board-dismis
 const DISMISS_KEEP_MS = 14 * 24 * 3600e3;
 export function readDismissed(): Record<string, number> {
   try {
-    const j = JSON.parse(fs.readFileSync(dismissedFile(), "utf8"));
+    const j = readStoredSync(dismissedFile());
     return j && typeof j.ids === "object" && j.ids ? j.ids : {};
   } catch {
     return {};
@@ -50,17 +51,7 @@ export async function dismissItems(ids: string[]): Promise<number> {
   for (const id of clean) ids2[id] = now;
   const f = dismissedFile();
   await fsp.mkdir(path.dirname(f), { recursive: true });
-  const tmp = `${f}.${process.pid}.${now}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify({ v: 1, ids: ids2 }), "utf8");
-  for (let i = 0; ; i++) {
-    try {
-      await fsp.rename(tmp, f);
-      break;
-    } catch (e) {
-      if (i >= 6) throw e;
-      await new Promise((r) => setTimeout(r, 250 * (i + 1)));
-    }
-  }
+  await replaceFile(f, JSON.stringify({ v: 1, ids: ids2 })); // OneDrive may hold it for a moment (rule 24)
   return clean.length;
 }
 

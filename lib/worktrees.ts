@@ -4,6 +4,7 @@ import path from "path";
 import { git, said, one, isRepo, headCommit, WHO, codeCheckpoint, resolveFolder } from "./codeOps";
 import { samePath } from "./projectFolders";
 import { copyFolderFor, copySlug, COPIES_DIR } from "./worktreeRules";
+import { renameOver } from "./safeWrite";
 
 /**
  * Task copies (rule 134): a project's own git worktree per task, so two sessions can work on one repository at once
@@ -51,7 +52,7 @@ async function write(list: TaskCopy[]): Promise<void> {
   await fsp.mkdir(path.dirname(FILE), { recursive: true });
   const tmp = `${FILE}.${process.pid}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify(list.slice(0, MAX), null, 1));
-  await fsp.rename(tmp, FILE);
+  await renameOver(tmp, FILE);
 }
 
 /** The copies made here whose folder still exists. */

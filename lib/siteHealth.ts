@@ -3,6 +3,7 @@ import fsp from "fs/promises";
 import path from "path";
 import tls from "tls";
 import { AGAIN_MS, cleanSite, diffIssues, headline, isDue, issuesFrom, mayPass, normLink, pluginVersions, readPage, sameSite, wpVersion, type CheckResult, type Issue, type LinkResult, type PageResult, type Site } from "./siteHealthRules";
+import { mustRead, readStored, renameOver } from "./safeWrite";
 
 /**
  * Rule 143: the site health agent. On the agents' home (lib/agentHome.ts) the scheduler's instance checks each site the
@@ -37,7 +38,7 @@ interface Store {
 
 async function read(): Promise<Store> {
   try {
-    const j = JSON.parse(await fsp.readFile(FILE, "utf8")) as Partial<Store>;
+    const j = (await readStored(FILE)) as Partial<Store>;
     return { sites: j.sites ?? [], results: j.results ?? {}, requested: j.requested ?? {}, history: j.history ?? [] };
   } catch (e) {
     // a file that exists but won't parse (mid-write): fail this read, never replace it with the seed or an empty list
@@ -55,10 +56,11 @@ async function write(s: Store): Promise<void> {
   await fsp.mkdir(DATA, { recursive: true });
   const tmp = `${FILE}.${process.pid}.${crypto.randomBytes(3).toString("hex")}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify({ ...s, history: s.history.slice(0, 400) }, null, 1));
-  await fsp.rename(tmp, FILE);
+  await renameOver(tmp, FILE);
 }
 async function change<T>(fn: (s: Store) => T): Promise<T> {
   const s = await read();
+  mustRead(FILE);
   const r = fn(s);
   await write(s);
   return r;

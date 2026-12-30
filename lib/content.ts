@@ -5,6 +5,7 @@ import { vaultInfo, vaultAvailable, todayStamp } from "./vault";
 import { generateImage } from "./studio";
 import { hasServiceKey } from "./services";
 import { publishTo, type PublishTarget } from "./publish";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * SEO Content pipeline — brief → fleet drafts an optimized article → scored
@@ -59,7 +60,7 @@ function slugify(text: string): string {
 
 async function readIndex(): Promise<ContentItem[]> {
   try {
-    return JSON.parse(await fs.readFile(indexFile(), "utf8")) as ContentItem[];
+    return (await readStored(indexFile())) as ContentItem[];
   } catch {
     return [];
   }
@@ -71,7 +72,7 @@ async function saveItem(item: ContentItem): Promise<void> {
   if (i >= 0) disk[i] = item;
   else disk.unshift(item);
   await fs.mkdir(contentDir(), { recursive: true });
-  await fs.writeFile(indexFile(), JSON.stringify(disk.slice(0, MAX_ITEMS), null, 2), "utf8");
+  await replaceFile(indexFile(), JSON.stringify(disk.slice(0, MAX_ITEMS), null, 2));
 }
 
 function extractJson<T>(text: string): T | null {
@@ -318,7 +319,7 @@ export async function deleteContent(id: string): Promise<void> {
       /* already gone */
     }
   }
-  await fs.writeFile(indexFile(), JSON.stringify(disk.filter((x) => x.id !== id), null, 2), "utf8");
+  await replaceFile(indexFile(), JSON.stringify(disk.filter((x) => x.id !== id), null, 2));
   live.delete(id);
 }
 

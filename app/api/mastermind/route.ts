@@ -1,6 +1,7 @@
 import { listChats, getChat, createChat, postMessage, deleteChat } from "@/lib/mastermind";
 import { readRegistry } from "@/lib/registry";
 import { AGENT_DEFS } from "@/lib/agents-config";
+import { tellWhy } from "@/lib/tellWhy";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +26,7 @@ export async function GET(request: Request) {
   });
 }
 
-export async function POST(request: Request) {
+export const POST = tellWhy(async (request: Request) => {
   const body = (await request.json()) as { chatId?: string; message?: string; roomIds?: string[] };
   const { ids, names } = await knownAgents();
 
@@ -46,11 +47,11 @@ export async function POST(request: Request) {
     return Response.json({ error: "round already in progress" }, { status: 429 });
   }
   return Response.json({ ok: true, id: chat.id });
-}
+});
 
-export async function DELETE(request: Request) {
+export const DELETE = tellWhy(async (request: Request) => {
   const id = new URL(request.url).searchParams.get("id");
   if (!id) return Response.json({ error: "id required" }, { status: 400 });
   await deleteChat(id);
   return Response.json({ ok: true });
-}
+});

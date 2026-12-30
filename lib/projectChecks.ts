@@ -1,5 +1,6 @@
 import fsp from "fs/promises";
 import path from "path";
+import { readStored, renameOver } from "./safeWrite";
 
 /**
  * The commands a project trusts as evidence — `npm test`, `npm run build`,
@@ -43,7 +44,7 @@ export function folderKey(folder: string): string {
 
 async function load(): Promise<Store> {
   try {
-    const j = JSON.parse(await fsp.readFile(FILE, "utf8")) as Store;
+    const j = (await readStored(FILE)) as Store;
     return j && typeof j === "object" ? j : {};
   } catch {
     return {};
@@ -76,7 +77,7 @@ export async function dropChecks(folder: string): Promise<number> {
     delete store[key];
     const tmp = `${FILE}.${process.pid}.tmp`;
     await fsp.writeFile(tmp, JSON.stringify(store, null, 2), "utf8");
-    await fsp.rename(tmp, FILE);
+    await renameOver(tmp, FILE);
     return had;
   } catch {
     return 0;
@@ -106,6 +107,6 @@ export async function saveChecks(folder: string, input: unknown): Promise<Projec
   await fsp.mkdir(path.dirname(FILE), { recursive: true });
   const tmp = `${FILE}.${process.pid}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify(store, null, 2), "utf8");
-  await fsp.rename(tmp, FILE);
+  await renameOver(tmp, FILE);
   return out;
 }

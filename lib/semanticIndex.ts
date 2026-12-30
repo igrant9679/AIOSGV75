@@ -2,6 +2,7 @@ import crypto from "crypto";
 import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
+import { renameOver } from "./safeWrite";
 
 /**
  * Search by meaning (rule 67). The vault search (lib/vaultSearch.ts) matches WORDS: "the trial limit discussion" never
@@ -137,8 +138,8 @@ async function save(meta: Meta, vecs: Float32Array): Promise<void> {
   const tmpV = `${VEC}.${process.pid}.tmp`, tmpM = `${META}.${process.pid}.tmp`;
   await fsp.writeFile(tmpV, Buffer.from(vecs.buffer, vecs.byteOffset, vecs.byteLength));
   await fsp.writeFile(tmpM, JSON.stringify(meta), "utf8");
-  await fsp.rename(tmpM, META);
-  await fsp.rename(tmpV, VEC);
+  await renameOver(tmpM, META);
+  await renameOver(tmpV, VEC);
   G.__mcSemLastWrite = Date.now();
   G.__mcSem = { meta, vecs, norms: norms(vecs, meta.dim), mtime: fs.statSync(VEC).mtimeMs };
 }

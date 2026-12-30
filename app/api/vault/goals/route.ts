@@ -1,5 +1,6 @@
 import { readGoals, writeGoals, vaultAvailable, type GoalTask } from "@/lib/vault";
 import { WORKSPACE_RE } from "@/lib/registry";
+import { tellWhy } from "@/lib/tellWhy";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,7 @@ export async function GET(request: Request) {
   return Response.json({ tasks: await readGoals(ws) });
 }
 
-export async function PUT(request: Request) {
+export const PUT = tellWhy(async (request: Request) => {
   const body = (await request.json()) as { tasks?: GoalTask[]; workspace?: string };
   if (!Array.isArray(body.tasks)) return Response.json({ error: "tasks required" }, { status: 400 });
   if (!(await vaultAvailable())) return Response.json({ error: "vault not reachable" }, { status: 503 });
@@ -25,4 +26,4 @@ export async function PUT(request: Request) {
     .slice(0, 500);
   await writeGoals(tasks, wsParam(body.workspace));
   return Response.json({ ok: true });
-}
+});

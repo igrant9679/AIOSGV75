@@ -3,6 +3,7 @@ import path from "path";
 import { startMissionAwaited } from "./missions";
 import { readGoals, readMemory } from "./vault";
 import { sendTelegram } from "./telegram";
+import { mustRead, readStored, replaceFile } from "./safeWrite";
 
 /**
  * Event-driven automations: the scheduler tick checks each watcher's trigger
@@ -33,7 +34,7 @@ const inFlight = new Set<string>();
 
 async function load(): Promise<Watcher[]> {
   try {
-    return JSON.parse(await fs.readFile(FILE, "utf8")) as Watcher[];
+    return (await readStored(FILE)) as Watcher[];
   } catch {
     return [];
   }
@@ -41,7 +42,7 @@ async function load(): Promise<Watcher[]> {
 
 async function save(watchers: Watcher[]): Promise<void> {
   await fs.mkdir(path.dirname(FILE), { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(watchers, null, 2), "utf8");
+  await replaceFile(FILE, JSON.stringify(watchers, null, 2));
 }
 
 export async function listWatchers(): Promise<Watcher[]> {
@@ -78,6 +79,7 @@ export async function createWatcher(input: {
 
 export async function setWatcherEnabled(id: string, enabled: boolean): Promise<boolean> {
   const watchers = await load();
+  mustRead(FILE);
   const w = watchers.find((x) => x.id === id);
   if (!w) return false;
   w.enabled = enabled;

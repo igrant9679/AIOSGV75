@@ -2,6 +2,7 @@ import fs from "fs/promises";
 import path from "path";
 import { runAgentText } from "./runners";
 import { vaultInfo, vaultAvailable } from "./vault";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * The Builds shelf: commission an agent to produce a complete SINGLE-FILE
@@ -35,7 +36,7 @@ function indexFile(): string {
 
 async function readIndex(): Promise<Build[]> {
   try {
-    return JSON.parse(await fs.readFile(indexFile(), "utf8")) as Build[];
+    return (await readStored(indexFile())) as Build[];
   } catch {
     return [];
   }
@@ -47,7 +48,7 @@ async function saveBuild(build: Build): Promise<void> {
   if (i >= 0) disk[i] = build;
   else disk.unshift(build);
   await fs.mkdir(buildsDir(), { recursive: true });
-  await fs.writeFile(indexFile(), JSON.stringify(disk.slice(0, MAX_BUILDS), null, 2), "utf8");
+  await replaceFile(indexFile(), JSON.stringify(disk.slice(0, MAX_BUILDS), null, 2));
 }
 
 export async function listBuilds(): Promise<Build[]> {
@@ -87,7 +88,7 @@ export async function deleteBuild(id: string): Promise<void> {
       /* already gone */
     }
   }
-  await fs.writeFile(indexFile(), JSON.stringify(disk.filter((b) => b.id !== id), null, 2), "utf8");
+  await replaceFile(indexFile(), JSON.stringify(disk.filter((b) => b.id !== id), null, 2));
   live.delete(id);
 }
 

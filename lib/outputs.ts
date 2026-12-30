@@ -4,6 +4,7 @@ import os from "os";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { cleanLimits, MB, outputFolder, pickFiles, safeRel, type OutLimits } from "./outputsRules";
+import { readStoredSync, renameOver, replaceFile } from "./safeWrite";
 
 /**
  * Project outputs (rule 60): one folder where everything the fleet produces for the owner lands, whichever
@@ -40,7 +41,7 @@ const LOG = path.join(process.cwd(), "data", "outputs-log.jsonl");
 
 export function readOutputs(): OutputsConfig | null {
   try {
-    const j = JSON.parse(fs.readFileSync(cfgFile(), "utf8"));
+    const j = readStoredSync(cfgFile());
     if (typeof j?.rel !== "string" || !j.rel) return null;
     return { enabled: j.enabled !== false, rel: j.rel, updatedAt: j.updatedAt, limits: asShown(cleanLimits(j.limits)) };
   } catch {
@@ -85,7 +86,7 @@ export async function saveOutputs(folder: string | null, enabled = true): Promis
   const next: OutputsConfig = { enabled, rel: path.relative(vaultInfo().root, abs), updatedAt: Date.now(), limits: readOutputs()?.limits ?? asShown(cleanLimits(null)) };
   const tmp = `${f}.${process.pid}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify(next, null, 1), "utf8");
-  await fsp.rename(tmp, f);
+  await renameOver(tmp, f);
   return next;
 }
 /** Change how many files, and how large, one job may copy. */
@@ -93,14 +94,14 @@ export async function setOutputsLimits(v: unknown): Promise<OutputsConfig | null
   const c = readOutputs();
   if (!c) throw new Error("Choose the folder first.");
   const next = { ...c, limits: asShown(cleanLimits(v)), updatedAt: Date.now() };
-  await fsp.writeFile(cfgFile(), JSON.stringify(next, null, 1), "utf8");
+  await replaceFile(cfgFile(), JSON.stringify(next, null, 1));
   return next;
 }
 export async function setOutputsEnabled(enabled: boolean): Promise<OutputsConfig | null> {
   const c = readOutputs();
   if (!c) return null;
   const next = { ...c, enabled, updatedAt: Date.now() };
-  await fsp.writeFile(cfgFile(), JSON.stringify(next, null, 1), "utf8");
+  await replaceFile(cfgFile(), JSON.stringify(next, null, 1));
   return next;
 }
 

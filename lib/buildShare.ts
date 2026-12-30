@@ -7,6 +7,7 @@ import os from "os";
 import path from "path";
 import { FULL_COMMIT_RE, KEEP_ON_SWAP, PACK_EXCLUDE, QUICK_STALL_MS, QUICK_TAKE_MS, WAIT_FOR_PEER_MS, giveProblem, lookText, ownChanges, packProblem, peerOrder, takesBuilds, tookText, type BuildPeer } from "./buildShareRules";
 import { buildInfo, diskBuild, readUpdateStatus } from "./selfUpdate";
+import { renameOver } from "./safeWrite";
 
 /**
  * Rules 124 and 240: give and take finished builds over the LAN (the rules and the why: lib/buildShareRules.ts).
@@ -98,7 +99,7 @@ export function packBuild(commit: string): Promise<Pack> {
       await fsp.rm(tmp, { force: true }).catch(() => {});
       throw Object.assign(new Error("the build changed while it was packed"), { status: 409 });
     }
-    await fsp.rename(tmp, file);
+    await renameOver(tmp, file);
     const pack = { file, size: (await fsp.stat(file)).size, sha: await sha256(file) };
     await fsp.writeFile(meta, JSON.stringify({ size: pack.size, sha: pack.sha, commit, at: Date.now() }), "utf8");
     return pack;

@@ -3,6 +3,7 @@ import path from "path";
 import { runAgentText } from "./runners";
 import { startOrchestration, listOrchestrations } from "./orchestrator";
 import { appendJournalEntry, vaultInfo, vaultAvailable, todayStamp } from "./vault";
+import { mustRead, readStored, replaceFile } from "./safeWrite";
 
 /**
  * From Inbox to Shipped: capture a raw idea, agents classify + route it, you
@@ -40,7 +41,7 @@ const GATED: ItemType[] = ["project", "escalate"];
 
 async function readDisk(): Promise<PipelineItem[]> {
   try {
-    return JSON.parse(await fs.readFile(FILE, "utf8")) as PipelineItem[];
+    return (await readStored(FILE)) as PipelineItem[];
   } catch {
     return [];
   }
@@ -48,11 +49,12 @@ async function readDisk(): Promise<PipelineItem[]> {
 
 async function writeDisk(items: PipelineItem[]): Promise<void> {
   await fs.mkdir(path.dirname(FILE), { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(items.slice(0, MAX_ITEMS), null, 2), "utf8");
+  await replaceFile(FILE, JSON.stringify(items.slice(0, MAX_ITEMS), null, 2));
 }
 
 async function update(id: string, patch: Partial<PipelineItem>): Promise<PipelineItem | null> {
   const items = await readDisk();
+  mustRead(FILE);
   const item = items.find((i) => i.id === id);
   if (!item) return null;
   Object.assign(item, patch, { updatedAt: Date.now() });
@@ -127,6 +129,7 @@ export async function capture(input: string): Promise<PipelineItem> {
 /** Approve a gated item → launch an Orchestration to build it. */
 export async function approve(id: string): Promise<PipelineItem | null> {
   const items = await readDisk();
+  mustRead(FILE);
   const item = items.find((i) => i.id === id);
   if (!item || item.stage !== "gate") return item ?? null;
   const orch = await startOrchestration(item.plan || item.input);

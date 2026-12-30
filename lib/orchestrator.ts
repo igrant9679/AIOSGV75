@@ -4,6 +4,7 @@ import { runAgentText } from "./runners";
 import { sendTelegram } from "./telegram";
 import { readTasks, writeTasks, newTaskId } from "./tasks";
 import { vaultInfo, vaultAvailable, todayStamp } from "./vault";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * The Orchestrator: takes one goal and runs the full chief-of-staff loop —
@@ -55,7 +56,7 @@ const live = new Map<string, Orchestration>();
 
 async function readDisk(): Promise<Orchestration[]> {
   try {
-    return JSON.parse(await fs.readFile(FILE, "utf8")) as Orchestration[];
+    return (await readStored(FILE)) as Orchestration[];
   } catch {
     return [];
   }
@@ -82,7 +83,7 @@ async function save(o: Orchestration): Promise<void> {
   if (i >= 0) disk[i] = o;
   else disk.unshift(o);
   await fs.mkdir(path.dirname(FILE), { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(disk.slice(0, MAX_KEPT), null, 2), "utf8");
+  await replaceFile(FILE, JSON.stringify(disk.slice(0, MAX_KEPT), null, 2));
 }
 
 let seq = 0;

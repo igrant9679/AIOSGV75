@@ -3,6 +3,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
+import { readStoredSync, renameOver, replaceFile } from "./safeWrite";
 
 /**
  * Connections (/connections, rule 51): every sign-in, key and service the fleet uses, in one list, with
@@ -20,7 +21,7 @@ const subFile = () => path.join(vaultInfo().base, "Cluster", "subscriptions.json
 
 export function readSubscriptions(): Subscription[] {
   try {
-    const j = JSON.parse(fs.readFileSync(subFile(), "utf8"));
+    const j = readStoredSync(subFile());
     return Array.isArray(j?.subscriptions) ? j.subscriptions : [];
   } catch {
     return [];
@@ -30,17 +31,7 @@ async function writeSubscriptions(list: Subscription[]) {
   if (!(await vaultAvailable())) throw new Error("The vault isn't available on this machine.");
   const f = subFile();
   await fsp.mkdir(path.dirname(f), { recursive: true });
-  const tmp = `${f}.${process.pid}.${Date.now()}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify({ v: 1, subscriptions: list }, null, 1), "utf8");
-  for (let i = 0; ; i++) {
-    try {
-      await fsp.rename(tmp, f);
-      return;
-    } catch (e) {
-      if (i >= 8) throw e;
-      await new Promise((r) => setTimeout(r, 250 * (i + 1)));
-    }
-  }
+  await replaceFile(f, JSON.stringify({ v: 1, subscriptions: list }, null, 1)); // OneDrive may hold it for a moment (rule 24)
 }
 export async function saveSubscription(raw: Any): Promise<Subscription[]> {
   const name = String(raw?.name ?? "").trim().slice(0, 60);
@@ -75,7 +66,7 @@ const namesFile = () => path.join(vaultInfo().base, "Cluster", "account-names.js
 /** The owner's own names for logins, by "tool:fingerprint" (e.g. "Personal Max", "LSI Team"). */
 export function readAccountNames(): Record<string, string> {
   try {
-    const j = JSON.parse(fs.readFileSync(namesFile(), "utf8"));
+    const j = readStoredSync(namesFile());
     return j && typeof j.names === "object" && j.names ? j.names : {};
   } catch {
     return {};
@@ -92,7 +83,7 @@ export async function nameAccount(key: string, name: string): Promise<Record<str
   await fsp.mkdir(path.dirname(f), { recursive: true });
   const tmp = `${f}.${process.pid}.${Date.now()}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify({ v: 1, names }, null, 1), "utf8");
-  await fsp.rename(tmp, f);
+  await renameOver(tmp, f);
   return names;
 }
 export interface FleetAccount { key: string; tool: string; account: string; name: string; plan?: string; machines: string[]; limited: string[]; usedPercent?: number; resetsAt?: string }

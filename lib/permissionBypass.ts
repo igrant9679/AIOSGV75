@@ -15,6 +15,7 @@ import path from "path";
 import { readConfig } from "./cluster";
 import { peerFetch } from "./peer";
 import { cleanLevel, type BypassLevel } from "./permissionBypassRules";
+import { readStored, renameOver } from "./safeWrite";
 
 const FILE = path.join(process.cwd(), "data", "permission-bypass.json");
 
@@ -27,7 +28,7 @@ export interface BypassSetting {
 
 export async function readBypass(): Promise<BypassSetting> {
   try {
-    const j = JSON.parse(await fsp.readFile(FILE, "utf8")) as Partial<BypassSetting>;
+    const j = (await readStored(FILE)) as Partial<BypassSetting>;
     return { level: cleanLevel(j.level), at: typeof j.at === "number" ? j.at : undefined, by: typeof j.by === "string" ? j.by.slice(0, 80) : undefined };
   } catch {
     return { level: "off" };
@@ -39,7 +40,7 @@ export async function writeBypass(level: unknown, by: string): Promise<BypassSet
   await fsp.mkdir(path.dirname(FILE), { recursive: true });
   const tmp = `${FILE}.${process.pid}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify(s, null, 2), "utf8");
-  await fsp.rename(tmp, FILE);
+  await renameOver(tmp, FILE);
   return s;
 }
 

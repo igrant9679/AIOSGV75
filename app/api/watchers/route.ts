@@ -1,4 +1,5 @@
 import { listWatchers, createWatcher, setWatcherEnabled, deleteWatcher, type WatcherType } from "@/lib/watchers";
+import { tellWhy } from "@/lib/tellWhy";
 
 export const dynamic = "force-dynamic";
 
@@ -8,7 +9,7 @@ export async function GET() {
   return Response.json({ watchers: await listWatchers() });
 }
 
-export async function POST(request: Request) {
+export const POST = tellWhy(async (request: Request) => {
   const body = (await request.json()) as {
     name?: string;
     type?: WatcherType;
@@ -34,18 +35,18 @@ export async function POST(request: Request) {
     cooldownMin: body.cooldownMin,
   });
   return Response.json({ ok: true, id: watcher.id });
-}
+});
 
-export async function PATCH(request: Request) {
+export const PATCH = tellWhy(async (request: Request) => {
   const body = (await request.json()) as { id?: string; enabled?: boolean };
   if (!body.id || typeof body.enabled !== "boolean") return Response.json({ error: "id and enabled required" }, { status: 400 });
   const ok = await setWatcherEnabled(body.id, body.enabled);
   return Response.json(ok ? { ok: true } : { error: "not found" }, { status: ok ? 200 : 404 });
-}
+});
 
-export async function DELETE(request: Request) {
+export const DELETE = tellWhy(async (request: Request) => {
   const id = new URL(request.url).searchParams.get("id");
   if (!id) return Response.json({ error: "id required" }, { status: 400 });
   await deleteWatcher(id);
   return Response.json({ ok: true });
-}
+});

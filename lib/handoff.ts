@@ -3,6 +3,7 @@ import os from "os";
 import path from "path";
 import { findSessionFile, sessionsSnapshot, type SessionTool } from "./sessions";
 import { encodeProjectDir } from "./folderRules";
+import { renameOver } from "./safeWrite";
 
 /**
  * Hand a Claude Code session to another machine: copy its transcript into the
@@ -64,6 +65,6 @@ export async function importSession(pkg: Pick<HandoffPackage, "id" | "tool" | "c
   const file = existing && path.dirname(existing) === dir ? existing : path.join(dir, `${pkg.id}.jsonl`);
   const tmp = `${file}.${process.pid}.tmp`;
   await fsp.writeFile(tmp, content, "utf8");
-  await fsp.rename(tmp, file);
+  await renameOver(tmp, file);
   return { key, cwd };
 }

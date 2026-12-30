@@ -3,6 +3,7 @@ import fsp from "fs/promises";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { MODULES, type ModuleDef } from "./moduleList";
+import { readStoredSync, replaceFile } from "./safeWrite";
 
 /**
  * Modules (/modules, rule 53): whole features the owner can switch off and on. A module is a set of pages
@@ -15,7 +16,7 @@ const file = () => path.join(vaultInfo().base, "Cluster", "modules.json");
 
 export function readModuleState(): Record<string, boolean> {
   try {
-    const j = JSON.parse(fs.readFileSync(file(), "utf8"));
+    const j = readStoredSync(file());
     return j && typeof j.off === "object" && j.off ? Object.fromEntries(Object.keys(j.off).map((k) => [k, false])) : {};
   } catch {
     return {};
@@ -34,16 +35,6 @@ export async function setModule(id: string, on: boolean): Promise<(ModuleDef & {
   else off[id] = true;
   const f = file();
   await fsp.mkdir(path.dirname(f), { recursive: true });
-  const tmp = `${f}.${process.pid}.${Date.now()}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify({ v: 1, off }, null, 1), "utf8");
-  for (let i = 0; ; i++) {
-    try {
-      await fsp.rename(tmp, f);
-      break;
-    } catch (e) {
-      if (i >= 8) throw e;
-      await new Promise((r) => setTimeout(r, 250 * (i + 1)));
-    }
-  }
+  await replaceFile(f, JSON.stringify({ v: 1, off }, null, 1)); // OneDrive may hold it for a moment (rule 24)
   return modulesView();
 }

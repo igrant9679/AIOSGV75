@@ -9,6 +9,7 @@ import { connectorAllows, describeRequest, frontAllows, SETUP_ALPHABET, type Fro
 import { PERSON_ID_RE, roleAllows, type Actor } from "./peopleRules";
 import { readPeople } from "./people";
 import { envIdOfKey } from "./environmentsRules";
+import { readStored, renameOver } from "./safeWrite";
 
 /**
  * The hosted web front (rule 55): Mission Control's pages served from a web host, for the owner, from any
@@ -42,7 +43,7 @@ export interface FrontState { connected: boolean; at: number; note?: string; ser
 
 export async function readFront(): Promise<FrontConfig> {
   try {
-    const j = JSON.parse(await fsp.readFile(FILE, "utf8"));
+    const j = await readStored(FILE);
     return { url: typeof j.url === "string" ? j.url : undefined, key: typeof j.key === "string" ? j.key : undefined, mode: j.mode === "view" || j.mode === "off" ? j.mode : "full", passkeys: Array.isArray(j.passkeys) ? j.passkeys : [], setup: j.setup, revoked: Array.isArray(j.revoked) ? j.revoked.filter((x: unknown) => typeof x === "string").slice(-50) : [], optOut: j.optOut === true || undefined, connectorOff: j.connectorOff === true || undefined, connectorEpoch: Number.isInteger(j.connectorEpoch) && j.connectorEpoch >= 0 ? j.connectorEpoch : undefined };
   } catch {
     return { mode: "full", passkeys: [] };
@@ -52,7 +53,7 @@ async function writeFront(c: FrontConfig): Promise<void> {
   await fsp.mkdir(DATA, { recursive: true });
   const tmp = `${FILE}.${process.pid}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify(c, null, 1), "utf8");
-  await fsp.rename(tmp, FILE);
+  await renameOver(tmp, FILE);
 }
 export async function readFrontState(): Promise<FrontState> {
   try {

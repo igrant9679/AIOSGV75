@@ -3,6 +3,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { vaultInfo } from "./vault";
+import { renameOver } from "./safeWrite";
 
 /**
  * The Work home (rule 48): the ONE machine that keeps Work (/work) and does its background duties: the
@@ -101,7 +102,7 @@ export async function unpackWork(files: Record<string, unknown>): Promise<{ writ
     await fsp.mkdir(DATA, { recursive: true });
     const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
     await fsp.writeFile(tmp, text, "utf8");
-    await fsp.rename(tmp, target);
+    await renameOver(tmp, target);
     written.push(f);
   }
   return { written, backup: backedUp ? backupDir : undefined };

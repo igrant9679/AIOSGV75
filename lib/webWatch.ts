@@ -1,6 +1,6 @@
 import { modelFor } from "./aiModels";
 import { draftHref } from "./draftRules";
-import { replaceFile } from "./safeWrite";
+import { readStored, replaceFile } from "./safeWrite";
 import crypto from "crypto";
 import fs from "fs";
 import fsp from "fs/promises";
@@ -42,7 +42,7 @@ const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 
 async function readJson<T>(file: string, fallback: T): Promise<T> {
   try {
-    return JSON.parse(await fsp.readFile(file, "utf8")) as T;
+    return (await readStored(file)) as T;
   } catch {
     return fallback;
   }

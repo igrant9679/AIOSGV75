@@ -5,6 +5,7 @@ import os from "os";
 import path from "path";
 import { vaultInfo } from "./vault";
 import { ENV_ID_RE, HOME, envIdFrom, envRow, envConcerns, rowsMarkdown, type EnvRow } from "./environmentsRules";
+import { readStoredSync, renameOver } from "./safeWrite";
 
 /**
  * Environments (rule 62): other fleets the owner manages from here. Each is a separate Mission Control fleet
@@ -104,7 +105,7 @@ const sha = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
 
 export function readEnvConfig(): EnvConfig {
   try {
-    const j = JSON.parse(fs.readFileSync(cfgFile(), "utf8"));
+    const j = readStoredSync(cfgFile());
     const envs = (Array.isArray(j.envs) ? j.envs : []).filter((e: EnvDef) => e && ENV_ID_RE.test(e.id) && /^[0-9a-f]{64}$/.test(e.hash));
     return { envs, everyHours: Number.isFinite(j.everyHours) ? Math.min(48, Math.max(1, j.everyHours)) : 6, lastCollectAt: j.lastCollectAt, lastCollectBy: j.lastCollectBy };
   } catch {
@@ -115,7 +116,7 @@ async function writeJson(file: string, v: unknown) {
   await fsp.mkdir(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify(v, null, 1), "utf8");
-  await fsp.rename(tmp, file);
+  await renameOver(tmp, file);
 }
 const writeConfig = (c: EnvConfig) => writeJson(cfgFile(), c);
 

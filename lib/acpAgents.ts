@@ -6,6 +6,7 @@ import path from "path";
 import { cliAvailable } from "./cliAvailable";
 import { ACP_AGENT_RE } from "./sessionTools";
 import { ACP_PRESETS, presetFor, type AcpAgentInfo } from "./acpPresets";
+import { readStored, renameOver } from "./safeWrite";
 
 /**
  * This machine's agents that speak the Agent Client Protocol (data/acp-agents.json).
@@ -30,7 +31,7 @@ const COMMAND_RE = /^[^\r\n\0"<>|&;`$]{1,300}$/;
 
 export async function readAcpAgents(): Promise<AcpAgent[]> {
   try {
-    const raw = JSON.parse(await fsp.readFile(FILE, "utf8")) as { agents?: unknown };
+    const raw = (await readStored(FILE)) as { agents?: unknown };
     return Array.isArray(raw.agents) ? raw.agents.map(clean).filter((a): a is AcpAgent => a !== null) : [];
   } catch {
     return [];
@@ -60,7 +61,7 @@ export async function saveAcpAgents(list: unknown): Promise<AcpAgent[]> {
   await fsp.mkdir(path.dirname(FILE), { recursive: true });
   const tmp = `${FILE}.${process.pid}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify({ agents: out }, null, 2), "utf8");
-  await fsp.rename(tmp, FILE);
+  await renameOver(tmp, FILE);
   return out;
 }
 

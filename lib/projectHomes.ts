@@ -3,7 +3,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { vaultInfo } from "./vault";
-import { replaceFile } from "./safeWrite";
+import { readStoredSync, replaceFile } from "./safeWrite";
 import { cleanHome, cleanHomes, codeFolder, codeFolderProblem, homeByName, homeId, upsertHome, type ProjectHome } from "./projectHomesRules";
 
 /**
@@ -18,7 +18,7 @@ const me = () => os.hostname();
 
 export function readHomes(): ProjectHome[] {
   try {
-    return cleanHomes(JSON.parse(fs.readFileSync(file(), "utf8")));
+    return cleanHomes(readStoredSync(file()));
   } catch {
     return [];
   }

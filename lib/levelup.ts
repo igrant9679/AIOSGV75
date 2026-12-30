@@ -9,6 +9,7 @@ import { pickPlace, preferCoder, applyRoutes, MODEL_NAME_RE } from "./repoTaskRu
 import { isPaused } from "./fleetPause";
 import { startJob, listJobs } from "./sessionActions";
 import { planFor, luPrompt, sentBackNotes, nextStep, outboxFrom, areaOfRepo, progressNote, overviewFrom, workCounts, DEFAULT_CLIENTS, type LuItem, type PlanPlace } from "./levelupRules";
+import { readStoredSync, renameOver } from "./safeWrite";
 
 /**
  * LevelUp ↔ Fleet (rule 46). LevelUp is the owner's planning app (a cloud service); from it they hand
@@ -43,7 +44,7 @@ export interface AreasFile {
 
 export function readLevelupConfig(): LevelupConfig | null {
   try {
-    const c = JSON.parse(fs.readFileSync(CONFIG, "utf8"));
+    const c = readStoredSync(CONFIG);
     return c && typeof c.url === "string" && typeof c.key === "string" && c.key ? c : null;
   } catch {
     return null;
@@ -60,11 +61,11 @@ async function writeJson(file: string, v: unknown) {
   await fsp.mkdir(DATA, { recursive: true });
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify(v, null, 2), "utf8");
-  await fsp.rename(tmp, file);
+  await renameOver(tmp, file);
 }
 export function readAreas(): AreasFile {
   try {
-    const a = JSON.parse(fs.readFileSync(AREAS, "utf8"));
+    const a = readStoredSync(AREAS);
     return { clients: Array.isArray(a.clients) ? a.clients.filter((x: unknown) => typeof x === "string") : [], repos: a.repos && typeof a.repos === "object" ? a.repos : {}, folders: a.folders && typeof a.folders === "object" ? a.folders : {} };
   } catch {
     return { clients: [], repos: {}, folders: {} };

@@ -1,6 +1,7 @@
 import fsp from "fs/promises";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
+import { readStored, renameOver, replaceFile } from "./safeWrite";
 
 /**
  * Which Nous Portal model a Hermes run should use — cheapest first.
@@ -126,7 +127,7 @@ export async function nousCatalog(): Promise<NousModel[]> {
         const file: CacheFile = { fetchedAt: Date.now(), models };
         const tmp = `${CACHE}.${process.pid}.tmp`;
         await fsp.writeFile(tmp, JSON.stringify(file), "utf8");
-        await fsp.rename(tmp, CACHE);
+        await renameOver(tmp, CACHE);
         return models;
       } catch {
         return cached?.models ?? [];
@@ -140,7 +141,7 @@ export async function nousCatalog(): Promise<NousModel[]> {
 
 export async function readWorkerModelSettings(): Promise<WorkerModelSettings> {
   try {
-    const j = JSON.parse(await fsp.readFile(SETTINGS, "utf8")) as WorkerModelSettings;
+    const j = (await readStored(SETTINGS)) as WorkerModelSettings;
     return {
       picker: typeof j.picker === "string" && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(j.picker) && j.picker !== "default" ? j.picker : undefined,
       routine: isModelId(j.routine) ? j.routine : undefined,
@@ -179,12 +180,12 @@ export async function saveRunPicker(bot: string | null, by?: string): Promise<st
     await fsp.mkdir(path.dirname(f), { recursive: true });
     const tmp = `${f}.${process.pid}.tmp`;
     await fsp.writeFile(tmp, JSON.stringify({ bot, by, at: Date.now() }, null, 2));
-    await fsp.rename(tmp, f);
+    await renameOver(tmp, f);
     return bot ?? undefined;
   }
   let cur: Record<string, unknown> = {};
   try {
-    cur = JSON.parse(await fsp.readFile(SETTINGS, "utf8"));
+    cur = await readStored(SETTINGS);
   } catch (e) {
     // a file that exists but won't parse is the owner's: never overwrite it
     if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw new Error("data/worker-models.json doesn't parse; fix it first.");
@@ -192,7 +193,7 @@ export async function saveRunPicker(bot: string | null, by?: string): Promise<st
   if (bot) cur.picker = bot;
   else delete cur.picker;
   await fsp.mkdir(path.dirname(SETTINGS), { recursive: true });
-  await fsp.writeFile(SETTINGS, JSON.stringify(cur, null, 2));
+  await replaceFile(SETTINGS, JSON.stringify(cur, null, 2));
   return bot ?? undefined;
 }
 

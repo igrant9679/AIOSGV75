@@ -2,6 +2,7 @@ import fs from "fs/promises";
 import path from "path";
 import { runAgentText } from "./runners";
 import { vaultInfo, vaultAvailable, todayStamp } from "./vault";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * Keyless YouTube trend watcher. Reads each watched channel's public RSS feed
@@ -59,7 +60,7 @@ let scanning = false;
 
 export async function readConfig(): Promise<WatchConfig> {
   try {
-    return JSON.parse(await fs.readFile(CONFIG_FILE, "utf8")) as WatchConfig;
+    return (await readStored(CONFIG_FILE)) as WatchConfig;
   } catch {
     return { channels: [], keywords: [] };
   }
@@ -67,12 +68,12 @@ export async function readConfig(): Promise<WatchConfig> {
 
 export async function writeConfig(cfg: WatchConfig): Promise<void> {
   await fs.mkdir(path.dirname(CONFIG_FILE), { recursive: true });
-  await fs.writeFile(CONFIG_FILE, JSON.stringify(cfg, null, 2), "utf8");
+  await replaceFile(CONFIG_FILE, JSON.stringify(cfg, null, 2));
 }
 
 export async function listSweeps(): Promise<Sweep[]> {
   try {
-    return JSON.parse(await fs.readFile(SWEEPS_FILE, "utf8")) as Sweep[];
+    return (await readStored(SWEEPS_FILE)) as Sweep[];
   } catch {
     return [];
   }
@@ -82,7 +83,7 @@ async function saveSweep(sweep: Sweep): Promise<void> {
   const all = await listSweeps();
   all.unshift(sweep);
   await fs.mkdir(path.dirname(SWEEPS_FILE), { recursive: true });
-  await fs.writeFile(SWEEPS_FILE, JSON.stringify(all.slice(0, MAX_SWEEPS), null, 2), "utf8");
+  await replaceFile(SWEEPS_FILE, JSON.stringify(all.slice(0, MAX_SWEEPS), null, 2));
 }
 
 function categorize(title: string): string {

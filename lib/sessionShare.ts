@@ -22,6 +22,7 @@ import type { AcpAgentInfo } from "./acpPresets";
 import { ACP_AGENT_RE } from "./sessionTools";
 import { localChoice, localModelFits, servedLocalModel } from "./localModel";
 import { CONTROLS } from "./controlRules";
+import { readStored, renameOver, replaceFile } from "./safeWrite";
 
 /**
  * Session sharing across the machine group — the same channel as cluster
@@ -238,7 +239,7 @@ const DEFAULT_SETTINGS: ShareSettings = { conversations: true, toolMemory: true,
 
 export async function readShareSettings(): Promise<ShareSettings> {
   try {
-    return { ...DEFAULT_SETTINGS, ...(JSON.parse(await fsp.readFile(SETTINGS_FILE, "utf8")) as Partial<ShareSettings>) };
+    return { ...DEFAULT_SETTINGS, ...((await readStored(SETTINGS_FILE)) as Partial<ShareSettings>) };
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
@@ -247,7 +248,7 @@ export async function readShareSettings(): Promise<ShareSettings> {
 export async function writeShareSettings(patch: Partial<ShareSettings>): Promise<ShareSettings> {
   const next = { ...(await readShareSettings()), ...patch };
   await fsp.mkdir(path.dirname(SETTINGS_FILE), { recursive: true });
-  await fsp.writeFile(SETTINGS_FILE, JSON.stringify(next, null, 2), "utf8");
+  await replaceFile(SETTINGS_FILE, JSON.stringify(next, null, 2));
   return next;
 }
 
@@ -319,7 +320,7 @@ export function shareNow(): Promise<ShareResult> {
       await fsp.mkdir(shareDir(), { recursive: true });
       const tmp = `${file}.${process.pid}.tmp`;
       await fsp.writeFile(tmp, JSON.stringify(out), "utf8");
-      await fsp.rename(tmp, file);
+      await renameOver(tmp, file);
       summaries = "written";
     }
 

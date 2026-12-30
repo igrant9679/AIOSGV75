@@ -12,6 +12,7 @@ import type { MissionStrategy } from "@/lib/missions";
 import { readRegistry } from "@/lib/registry";
 import { AGENT_DEFS } from "@/lib/agents-config";
 import { changeScheduleThere, nameThere, scheduleHome, schedulesThere } from "@/lib/scheduleHome";
+import { tellWhy } from "@/lib/tellWhy";
 
 export const dynamic = "force-dynamic";
 
@@ -56,7 +57,7 @@ async function there(host: unknown, method: "POST" | "PATCH" | "DELETE", apiPath
   }
 }
 
-export async function POST(request: Request) {
+export const POST = tellWhy(async (request: Request) => {
   const body = (await request.json()) as {
     title?: string;
     prompt?: string;
@@ -115,9 +116,9 @@ export async function POST(request: Request) {
     deliver,
   });
   return Response.json({ ok: true, id: schedule.id, nextRun: schedule.nextRun });
-}
+});
 
-export async function PATCH(request: Request) {
+export const PATCH = tellWhy(async (request: Request) => {
   const body = (await request.json()) as { id?: string; enabled?: boolean; runNow?: boolean; title?: string; host?: string };
   if (!body.id) return Response.json({ error: "id required" }, { status: 400 });
   {
@@ -139,9 +140,9 @@ export async function PATCH(request: Request) {
     return Response.json(ok ? { ok: true } : { error: "not found" }, { status: ok ? 200 : 404 });
   }
   return Response.json({ error: "nothing to do" }, { status: 400 });
-}
+});
 
-export async function DELETE(request: Request) {
+export const DELETE = tellWhy(async (request: Request) => {
   const sp = new URL(request.url).searchParams;
   const id = sp.get("id");
   if (!id) return Response.json({ error: "id required" }, { status: 400 });
@@ -150,4 +151,4 @@ export async function DELETE(request: Request) {
   if (sent) return sent;
   await deleteSchedule(id);
   return Response.json({ ok: true });
-}
+});

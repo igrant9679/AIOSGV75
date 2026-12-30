@@ -1,4 +1,5 @@
 import { getEvalData, addCase, deleteCase, startEvalRun } from "@/lib/evals";
+import { tellWhy } from "@/lib/tellWhy";
 
 export const dynamic = "force-dynamic";
 
@@ -6,7 +7,7 @@ export async function GET() {
   return Response.json(await getEvalData());
 }
 
-export async function POST(request: Request) {
+export const POST = tellWhy(async (request: Request) => {
   const body = (await request.json()) as {
     run?: { agentIds?: string[]; caseIds?: string[] };
     addCase?: { name?: string; prompt?: string; criteria?: string };
@@ -29,11 +30,11 @@ export async function POST(request: Request) {
   }
 
   return Response.json({ error: "nothing to do" }, { status: 400 });
-}
+});
 
-export async function DELETE(request: Request) {
+export const DELETE = tellWhy(async (request: Request) => {
   const id = new URL(request.url).searchParams.get("caseId");
   if (!id) return Response.json({ error: "caseId required" }, { status: 400 });
   await deleteCase(id);
   return Response.json({ ok: true });
-}
+});

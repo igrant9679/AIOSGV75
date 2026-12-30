@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 285, day: "2026-12-30", title: "Your lists are safe when a file is busy", say: "A virus scan or OneDrive can hold a file for a moment. Daedalus now waits for it, and tells you when a change couldn't be saved, instead of risking your schedules, tasks or rules. A damaged list is kept beside the new one.", href: "/schedule" },
   { rule: 284, day: "2026-12-30", title: "What a session asks permission for", say: "When Claude's auto mode refuses a step, such as merging a change, the alert now names that step instead of only “permission to use Bash”, and the card can show what the session said.", href: "/inbox" },
   { rule: 283, day: "2026-12-30", title: "Pages wait out a restart", say: "While your machines restart for a new version, a page on the web front, or Claude asking Daedalus something, waits a few seconds for one that is back instead of failing. A change is never sent twice.", href: "/fleet" },
   { rule: 282, day: "2026-12-30", title: "Autopilot keeps one short list for you", say: "What a session on Autopilot needs from you stands on its card once, even when it asks again in other words. When it sees that you have done it, the line goes away by itself.", href: "/inbox" },

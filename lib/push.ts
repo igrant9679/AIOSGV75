@@ -7,6 +7,7 @@ import { firstPoints } from "./morningRules";
 import { readPeople } from "./people";
 import { encryptPush, newVapidKeys, pushEndpointOk, vapidHeader, type VapidKeys } from "./pushCrypto";
 import { vaultAvailable, vaultInfo } from "./vault";
+import { mustRead, readStored, replaceFile } from "./safeWrite";
 
 /**
  * Phone notifications for the Inbox (rule 86): Web Push, sent by the machine, which calls OUT to the browser
@@ -50,7 +51,7 @@ const idOf = (endpoint: string) => crypto.createHash("sha256").update(endpoint).
 
 async function readStore(): Promise<Store> {
   try {
-    const j = JSON.parse(await fsp.readFile(file(), "utf8"));
+    const j = await readStored(file());
     return { v: 1, keys: j.keys?.publicKey && j.keys?.privateJwk ? j.keys : undefined, subs: Array.isArray(j.subs) ? j.subs.filter((s: Sub) => pushEndpointOk(s?.endpoint) && typeof s.p256dh === "string" && typeof s.auth === "string") : [] };
   } catch {
     return { v: 1, subs: [] };
@@ -59,17 +60,7 @@ async function readStore(): Promise<Store> {
 async function writeStore(s: Store): Promise<void> {
   const f = file();
   await fsp.mkdir(path.dirname(f), { recursive: true });
-  const tmp = `${f}.${process.pid}.${Date.now()}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(s), "utf8");
-  for (let i = 0; ; i++) {
-    try {
-      await fsp.rename(tmp, f); // OneDrive may hold the file for a moment (rule 24)
-      return;
-    } catch (e) {
-      if (i >= 6) throw e;
-      await new Promise((r) => setTimeout(r, 250 * (i + 1)));
-    }
-  }
+  await replaceFile(f, JSON.stringify(s)); // OneDrive may hold the file for a moment (rule 24)
 }
 
 let chain: Promise<unknown> = Promise.resolve();
@@ -77,6 +68,7 @@ function mutate<T>(fn: (s: Store) => T | Promise<T>): Promise<T> {
   const run = chain.then(async () => {
     if (!(await vaultAvailable())) throw new Error("The vault isn't available on this machine, so notifications can't be set up here.");
     const s = await readStore();
+    mustRead(file());
     const out = await fn(s);
     await writeStore(s);
     return out;

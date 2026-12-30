@@ -4,6 +4,7 @@ import path from "path";
 import os from "os";
 import { sendTelegram } from "./telegram";
 import { cleanEnv } from "./runners";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * Hermes Goal Mode: hand Hermes a long-horizon goal and walk away. Each goal
@@ -38,7 +39,7 @@ function hermesBin(): string {
 
 async function readDisk(): Promise<GoalRun[]> {
   try {
-    return JSON.parse(await fs.readFile(FILE, "utf8")) as GoalRun[];
+    return (await readStored(FILE)) as GoalRun[];
   } catch {
     return [];
   }
@@ -64,7 +65,7 @@ async function save(run: GoalRun): Promise<void> {
   if (i >= 0) disk[i] = run;
   else disk.unshift(run);
   await fs.mkdir(path.dirname(FILE), { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(disk.slice(0, MAX_RUNS), null, 2), "utf8");
+  await replaceFile(FILE, JSON.stringify(disk.slice(0, MAX_RUNS), null, 2));
 }
 
 export async function stopGoalRun(id: string): Promise<boolean> {

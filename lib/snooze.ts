@@ -4,6 +4,7 @@ import type { Board, BoardItem } from "./board";
 import type { SessionEvent } from "./sessionEvents";
 import { checkUntil, isAbout, liveSnoozes, heldBySnooze, withSnoozes, canSnooze, STAYS_MS, type Snooze, type Snoozes } from "./snoozeRules";
 import { vaultAvailable, vaultInfo } from "./vault";
+import { readStoredSync } from "./safeWrite";
 
 /**
  * Rule 275: the owner's snoozes (lib/snoozeRules.ts says what they do), kept in the vault beside what was dismissed: put off
@@ -13,7 +14,7 @@ const file = () => path.join(vaultInfo().base, "Cluster", "inbox-snoozes.json");
 
 export function readSnoozes(): Snoozes {
   try {
-    const j = JSON.parse(fs.readFileSync(file(), "utf8")) as { items?: Record<string, Partial<Snooze>> };
+    const j = readStoredSync(file()) as { items?: Record<string, Partial<Snooze>> };
     const items = j.items && typeof j.items === "object" ? j.items : {};
     return Object.fromEntries(Object.entries(items).filter((e): e is [string, Snooze] => typeof e[1]?.until === "number" && typeof e[1]?.at === "number"));
   } catch {

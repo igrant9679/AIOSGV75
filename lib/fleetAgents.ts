@@ -4,6 +4,7 @@ import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { updateHoldsWork } from "./selfUpdate";
 import { cleanAgent, agentPrompt, deniedTools, dueSlot, isSignInFailure, PERSONA_NAME_RE, type FleetAgent, type AgentRun } from "./fleetAgentRules";
+import { mustRead, readStoredSync, replaceFile } from "./safeWrite";
 
 /**
  * Fleet agents (/agents, rule 50): the owner's own standing agents. Each has a name, a persona, a standing
@@ -47,7 +48,7 @@ export async function savePersona(name: string, text: string): Promise<string[]>
 
 export function readAgents(): FleetAgent[] {
   try {
-    const j = JSON.parse(fs.readFileSync(file(), "utf8"));
+    const j = readStoredSync(file());
     return Array.isArray(j?.agents) ? j.agents : [];
   } catch {
     return [];
@@ -59,20 +60,11 @@ function mutate<T>(fn: (agents: FleetAgent[]) => T | Promise<T>): Promise<T> {
   const run = chain.then(async () => {
     if (!(await vaultAvailable())) throw new Error("The vault isn't available on this machine, and agents are kept in it.");
     const agents = readAgents();
+    mustRead(file());
     const out = await fn(agents);
     const f = file();
     await fsp.mkdir(path.dirname(f), { recursive: true });
-    const tmp = `${f}.${process.pid}.${Date.now()}.tmp`;
-    await fsp.writeFile(tmp, JSON.stringify({ v: 1, agents }, null, 1), "utf8");
-    for (let i = 0; ; i++) {
-      try {
-        await fsp.rename(tmp, f);
-        break;
-      } catch (e) {
-        if (i >= 8) throw e; // the vault is a OneDrive folder (rule 24)
-        await new Promise((r) => setTimeout(r, 250 * (i + 1)));
-      }
-    }
+    await replaceFile(f, JSON.stringify({ v: 1, agents }, null, 1)); // OneDrive may hold it for a moment (rule 24)
     return out;
   });
   chain = run.catch(() => {});

@@ -4,7 +4,7 @@ import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
-import { replaceFile } from "./safeWrite";
+import { renameOver, replaceFile } from "./safeWrite";
 import { brokenForGood } from "./jobListRules";
 import { cleanEnv } from "./runners";
 import { liveClaudeProcesses, sessionsSnapshot, type SessionSummary, type SessionTool } from "./sessions";
@@ -441,7 +441,7 @@ async function writeJson(file: string, data: unknown): Promise<void> {
   await fsp.mkdir(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify(data), "utf8");
-  await fsp.rename(tmp, file);
+  await renameOver(tmp, file);
 }
 
 /** For lib/onedrivePing.ts: the same atomic write the request channel uses. */

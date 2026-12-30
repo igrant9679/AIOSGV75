@@ -5,6 +5,7 @@ import os from "os";
 import path from "path";
 import { dropChecks } from "./projectChecks";
 import { cleanEnv } from "./runners";
+import { readStoredSync, renameOver } from "./safeWrite";
 
 /**
  * Projects made from Daedalus (rule 79). Before this, a session could only start in a folder that an earlier
@@ -49,7 +50,7 @@ export const HOLDING = ".removed";
 
 function read(): Store {
   try {
-    const j = JSON.parse(fs.readFileSync(FILE, "utf8")) as Store;
+    const j = readStoredSync(FILE) as Store;
     return {
       root: typeof j.root === "string" ? j.root : undefined,
       folders: Array.isArray(j.folders) ? j.folders.filter((f) => f && typeof f.path === "string") : [],
@@ -63,7 +64,7 @@ async function write(s: Store): Promise<void> {
   await fsp.mkdir(path.dirname(FILE), { recursive: true });
   const tmp = `${FILE}.${process.pid}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify(s, null, 1));
-  await fsp.rename(tmp, FILE);
+  await renameOver(tmp, FILE);
 }
 
 /** Paths compared the way the file system does: separators and, on Windows and macOS, case. */

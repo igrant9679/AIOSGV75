@@ -30,7 +30,7 @@ import {
   type TurnRead,
 } from "./autopilotRules";
 import type { PilotView } from "./autopilotViewRules";
-import { replaceFile } from "./safeWrite";
+import { mustRead, readStored, replaceFile } from "./safeWrite";
 
 /**
  * Autopilot (rule 155): a coding session that carries on by itself until its goal is met. It runs on the machine
@@ -96,7 +96,7 @@ const LOG_KEEP = 60;
 
 async function readRuns(): Promise<AutopilotRun[]> {
   try {
-    const v = JSON.parse(await fsp.readFile(FILE, "utf8"));
+    const v = await readStored(FILE);
     return Array.isArray(v?.runs) ? v.runs : [];
   } catch {
     return [];
@@ -111,6 +111,7 @@ const planSeen = ((g as { planSeen?: Map<string, number> }).planSeen ??= new Map
 function mutate<T>(fn: (runs: AutopilotRun[]) => T | Promise<T>): Promise<T> {
   const run = g.chain.then(async () => {
     const runs = await readRuns();
+    mustRead(FILE);
     const out = await fn(runs);
     await fsp.mkdir(path.dirname(FILE), { recursive: true });
     // never one that is still going, however many came after it

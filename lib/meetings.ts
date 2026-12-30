@@ -1,6 +1,6 @@
 import { modelFor } from "./aiModels";
 import { isAuthExpired } from "./signInRules";
-import { replaceFile } from "./safeWrite";
+import { mustRead, readStored, replaceFile } from "./safeWrite";
 import { draftHref } from "./draftRules";
 import crypto from "crypto";
 import fsp from "fs/promises";
@@ -76,7 +76,7 @@ const DEFAULTS: MeetingSettings = { leadMinutes: 60, briefs: true, followups: tr
 
 async function readJson<T>(f: string, fallback: T): Promise<T> {
   try {
-    return JSON.parse(await fsp.readFile(f, "utf8")) as T;
+    return (await readStored(f)) as T;
   } catch {
     return fallback;
   }
@@ -92,6 +92,7 @@ async function read(): Promise<Store> {
 /** Read-modify-write, so the route's small changes and the tick's long work don't overwrite each other. */
 async function update(fn: (s: Store) => void): Promise<Store> {
   const s = await read();
+  mustRead(FILE);
   fn(s);
   s.briefs = s.briefs.filter((b) => b.start > Date.now() - 60 * 86_400_000).sort((a, b) => b.start - a.start).slice(0, 300);
   await writeJson(FILE, s);

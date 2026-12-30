@@ -1,6 +1,7 @@
 import fs from "fs/promises";
 import path from "path";
 import crypto from "crypto";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * Publishing targets for the SEO Content pipeline: WordPress (REST +
@@ -39,7 +40,7 @@ interface Store {
 
 async function readStore(): Promise<Store> {
   try {
-    const raw = JSON.parse(await fs.readFile(FILE, "utf8")) as Store;
+    const raw = (await readStored(FILE)) as Store;
     return raw && typeof raw === "object" ? raw : {};
   } catch {
     return {};
@@ -48,7 +49,7 @@ async function readStore(): Promise<Store> {
 
 async function writeStore(store: Store): Promise<void> {
   await fs.mkdir(path.dirname(FILE), { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(store, null, 2), "utf8");
+  await replaceFile(FILE, JSON.stringify(store, null, 2));
 }
 
 function normalizeSite(site: string): string {

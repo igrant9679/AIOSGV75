@@ -4,6 +4,7 @@ import { getAgentDef } from "@/lib/agents-config";
 import { findCommandAgent } from "@/lib/registry";
 import { gatherContext, memoryBlock } from "@/lib/retrieval";
 import { cleanEnv } from "@/lib/runners";
+import { tellWhy } from "@/lib/tellWhy";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +14,7 @@ export const dynamic = "force-dynamic";
  * message. If the template has an {input} placeholder the message is inlined
  * (quoted), otherwise it is piped to the process on stdin.
  */
-export async function POST(request: Request) {
+export const POST = tellWhy(async (request: Request) => {
   const body = (await request.json()) as { agentId?: string; input?: string; injectMemory?: boolean };
   const def = body.agentId ? (getAgentDef(body.agentId) ?? (await findCommandAgent(body.agentId))) : undefined;
   let input = (body.input ?? "").toString();
@@ -80,4 +81,4 @@ export async function POST(request: Request) {
       Connection: "keep-alive",
     },
   });
-}
+});

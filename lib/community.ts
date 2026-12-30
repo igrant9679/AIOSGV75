@@ -2,6 +2,7 @@ import { modelFor } from "./aiModels";
 import { isAuthExpired } from "./signInRules";
 import fsp from "fs/promises";
 import path from "path";
+import { mustRead, readStored, renameOver } from "./safeWrite";
 import {
   BUILD_STATUSES,
   CLOSED,
@@ -69,7 +70,7 @@ const UA = "Daedalus community intake (read-only)";
 
 async function read(): Promise<State> {
   try {
-    const s = JSON.parse(await fsp.readFile(FILE, "utf8")) as State;
+    const s = (await readStored(FILE)) as State;
     return { ...s, settings: { ...DEFAULTS, ...s.settings, repos: { ...DEFAULTS.repos, ...(s.settings?.repos ?? {}) } }, threads: s.threads ?? {}, forum: s.forum ?? [], triage: s.triage ?? {}, tasks: s.tasks ?? {}, dismissed: s.dismissed ?? {}, toldProblems: s.toldProblems ?? {} };
   } catch {
     return { settings: { ...DEFAULTS }, startedAt: Date.now(), threads: {}, forum: [], triage: {}, tasks: {}, dismissed: {}, toldProblems: {} };
@@ -79,11 +80,12 @@ let chain: Promise<unknown> = Promise.resolve();
 function change<T>(fn: (s: State) => T | Promise<T>): Promise<T> {
   const run = chain.then(async () => {
     const s = await read();
+    mustRead(FILE);
     const out = await fn(s);
     await fsp.mkdir(path.dirname(FILE), { recursive: true });
     const tmp = `${FILE}.${process.pid}.tmp`;
     await fsp.writeFile(tmp, JSON.stringify(s));
-    await fsp.rename(tmp, FILE);
+    await renameOver(tmp, FILE);
     return out;
   });
   chain = run.catch(() => {});

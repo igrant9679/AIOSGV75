@@ -5,7 +5,7 @@ import path from "path";
 import { modelFor } from "./aiModels";
 import { draftHash, plainDraft } from "./drafts";
 import { parseRef, type DraftKind, type DraftView } from "./draftRules";
-import { replaceFile } from "./safeWrite";
+import { mustRead, readStoredSync, replaceFile } from "./safeWrite";
 import { isAuthExpired } from "./signInRules";
 import { addWish, cleanSay, cleanWishes, goodWishKey, parseRewrite, REWRITE_MAX_MS, rewritePrompt, wishLines, type RewriteState, type Wish } from "./draftRewriteRules";
 
@@ -43,7 +43,7 @@ interface Store {
 
 function readStore(): Store {
   try {
-    const j = JSON.parse(fs.readFileSync(FILE, "utf8")) as Partial<Store>;
+    const j = readStoredSync(FILE) as Partial<Store>;
     const drafts: Record<string, Rec> = {};
     for (const [k, r] of Object.entries(j.drafts && typeof j.drafts === "object" ? j.drafts : {})) if (parseRef(k) && r && typeof r === "object") drafts[k] = { ...r, at: Number(r.at) || 0, past: Array.isArray(r.past) ? r.past.filter((p) => p && typeof p.made === "string" && typeof p.old?.text === "string") : [] };
     return { drafts, wishes: cleanWishes(j.wishes) };
@@ -55,6 +55,7 @@ const g = globalThis as { __mcRewriteLock?: Promise<unknown> };
 function update<T>(fn: (s: Store) => T): Promise<T> {
   const run = (g.__mcRewriteLock ?? Promise.resolve()).then(async () => {
     const s = readStore();
+    mustRead(FILE);
     const out = fn(s);
     for (const [k, r] of Object.entries(s.drafts)) if (Date.now() - r.at > KEEP_MS) delete s.drafts[k];
     await fsp.mkdir(path.dirname(FILE), { recursive: true });

@@ -7,7 +7,7 @@ import { Imap, IMAP_SERVERS, RCPT_HEADERS } from "./mailImap";
 import { GRAPH_SCOPES, answerEvent, createDraft, messageText, folderId, forgetFolders, inInbox, inboxHeaders, inboxIds, inboxSince, inviteEvent, messagesFrom, sendGraphMime, sentRecipients, folderTree, markRead, me as graphMe, moveTo, pollDeviceSignIn, refreshTokens, sendGraphMail, startDeviceSignIn } from "./mailGraph";
 import { findCalendar, localParts, parseIcs, replyIcs, whenText, type Invite } from "./inviteRules";
 import { buildMime } from "./mimeRules";
-import { replaceFile } from "./safeWrite";
+import { readStored, replaceFile } from "./safeWrite";
 import { smtpSend } from "./mailSmtp";
 import {
   DEFAULT_FOLDERS,
@@ -304,7 +304,7 @@ const DEFAULTS: MailSettings = { enabled: true, policy: cleanPolicy({}), folders
 
 async function readJson<T>(file: string, fallback: T): Promise<T> {
   try {
-    return JSON.parse(await fsp.readFile(file, "utf8")) as T;
+    return (await readStored(file)) as T;
   } catch {
     return fallback;
   }

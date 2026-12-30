@@ -1,6 +1,7 @@
 import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
+import { renameOver } from "./safeWrite";
 
 /**
  * The threads of ACP sessions Mission Control ran (lib/acpClient.ts), one file each:
@@ -60,7 +61,7 @@ export async function writeAcpSession(rec: AcpSessionRecord): Promise<void> {
   const file = fileOf(rec.key);
   const tmp = `${file}.${process.pid}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify(rec), "utf8");
-  await fsp.rename(tmp, file);
+  await renameOver(tmp, file);
 }
 
 let memo: { at: number; rows: Omit<AcpSessionRecord, "entries">[] } | null = null;

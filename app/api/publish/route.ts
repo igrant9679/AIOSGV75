@@ -1,4 +1,5 @@
 import { publishStatus, setWordPress, setGhost, setWebflow, type PublishTarget } from "@/lib/publish";
+import { tellWhy } from "@/lib/tellWhy";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,7 @@ export async function GET() {
  * { target: "webflow", token, collectionId, bodyField? }
  * (no target = wordpress, for backwards compatibility)
  */
-export async function POST(request: Request) {
+export const POST = tellWhy(async (request: Request) => {
   const body = (await request.json()) as {
     target?: PublishTarget;
     site?: string;
@@ -53,13 +54,13 @@ export async function POST(request: Request) {
   if (!username || !appPassword) return Response.json({ error: "username and application password are required" }, { status: 400 });
   await setWordPress({ site, username, appPassword });
   return Response.json({ ok: true });
-}
+});
 
 /** DELETE ?target=wordpress|ghost|webflow — clear that stored connection. */
-export async function DELETE(request: Request) {
+export const DELETE = tellWhy(async (request: Request) => {
   const target = (new URL(request.url).searchParams.get("target") ?? "wordpress") as PublishTarget;
   if (target === "ghost") await setGhost(null);
   else if (target === "webflow") await setWebflow(null);
   else await setWordPress(null);
   return Response.json({ ok: true });
-}
+});

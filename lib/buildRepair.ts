@@ -17,6 +17,7 @@ import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { buildDamaged, repairStep, type BuildRepair } from "./versionRules";
+import { renameOver } from "./safeWrite";
 
 const FILE = path.join(process.cwd(), "data", "build-repair.json");
 
@@ -34,7 +35,7 @@ async function writeRepair(r: BuildRepair | null): Promise<void> {
   await fsp.mkdir(path.dirname(FILE), { recursive: true });
   const tmp = `${FILE}.${process.pid}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify(r, null, 2), "utf8");
-  await fsp.rename(tmp, FILE);
+  await renameOver(tmp, FILE);
 }
 
 /** What this machine's summary says (read fresh: the scheduler instance writes it, rule 1). */

@@ -1,4 +1,5 @@
 import { startDraft, listContent, deleteContent, generateHero, publishContent, contentAvailable } from "@/lib/content";
+import { tellWhy } from "@/lib/tellWhy";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -7,7 +8,7 @@ export async function GET() {
   return Response.json({ items: await listContent(), vaultOk: await contentAvailable() });
 }
 
-export async function POST(request: Request) {
+export const POST = tellWhy(async (request: Request) => {
   const body = (await request.json()) as {
     action?: string;
     keyword?: string;
@@ -37,11 +38,11 @@ export async function POST(request: Request) {
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });
   }
-}
+});
 
-export async function DELETE(request: Request) {
+export const DELETE = tellWhy(async (request: Request) => {
   const id = new URL(request.url).searchParams.get("id");
   if (!id) return Response.json({ error: "id required" }, { status: 400 });
   await deleteContent(id);
   return Response.json({ ok: true });
-}
+});
