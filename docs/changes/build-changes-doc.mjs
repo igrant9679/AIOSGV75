@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Your plan in percent, and Autopilot leaves you a part of it (30 Dec)",
-    intro: "Autopilot can now go on for days, so it has to know how much of your plan it uses, and you have to see what came of it (rules 277 to 279). Built and tested on 30 December, not released yet.",
+    intro: "Autopilot can now go on for days, so it has to know how much of your plan it uses, and you have to see what came of it (rules 277 to 279). Built, tested and released on 30 December at your word (c8afe22).",
     items: [
       { name: "How much of your Claude plan is used", date: "30 Dec", what: "**Fleet → Accounts** shows it in percent, with the day it resets, as it did for Codex already. It counts the whole account: all your computers, Claude's own apps and the web. Before, there were only tokens and the moment you hit the limit." },
       { name: "Autopilot leaves you a part", date: "30 Dec", what: "When you start it until you stop it, choose **Leave me 20%** (set unless you change it), **Leave me half** or **Use all of it**. When that share is used it rests, and goes on by itself when the plan resets." },
@@ -1415,7 +1415,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "Release: your plan in percent, Autopilot's share", status: "to do", why: "Rules 277 to 279 are built and tested, not released yet.", how: "Say “push the release now”. Both networks install it by themselves." },
+  { item: "Release: your plan in percent, Autopilot's share", status: "done", why: "Released on 30 Dec (rules 277 to 279, c8afe22).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: until I stop it, Snooze, processor", status: "done", why: "Released on 30 Dec (rules 272 to 276, c1f1551).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: less repetition", status: "done", why: "Released on 30 Dec (rules 268 to 271, d448ee1).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Sign in to Codex again on Legion7", status: "to do", why: "The first real check found that OpenAI no longer accepts that sign-in. Codex work goes elsewhere meanwhile.", how: "Inbox → Sign in to Codex again on IdrisLegion7 → Sign in again, or Not needed there." },
@@ -1542,7 +1542,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "30 Dec 2026", change: "5.81: the Claude plan in percent, Autopilot leaves the owner a part of it and lists what each turn got done, clear words when an antivirus stands in for a mail server (rules 277 to 279). Not released yet." },
+  { date: "30 Dec 2026", change: "5.81: the Claude plan in percent, Autopilot leaves the owner a part of it and lists what each turn got done, clear words when an antivirus stands in for a mail server (rules 277 to 279). Released c8afe22." },
   { date: "30 Dec 2026", change: "5.80: a session can go on until the owner stops it, Snooze in the Inbox, every program that uses the processor has a name, coding sessions give way (rules 272 to 276). Released c1f1551." },
   { date: "30 Dec 2026", change: "5.79: less repetition: one report per change, one waiting draft per stream, a morning brief that ticks off what is done, one card per email (rules 268 to 271). Released d448ee1." },
   { date: "30 Dec 2026", change: "5.78: Codex's sign-in on each computer is really tried twice a day and can be renewed from any browser with a short code; no Codex work goes to a computer where it doesn't work (rule 267). Released 521c16b." },
