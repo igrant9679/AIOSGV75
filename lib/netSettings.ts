@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "fs";
 import fs from "fs/promises";
 import path from "path";
 import { cleanAlertsTo, type AlertsTo } from "./alertRouteRules";
-import { cleanAlertsWait } from "./inboxRules";
+import { cleanAlertsGather, cleanAlertsWait } from "./inboxRules";
 import { vaultInfo } from "./vault";
 
 /**
@@ -33,6 +33,8 @@ export interface NetSettings {
   alertsTo?: AlertsTo;
   /** rule 259: minutes a question waits before it rings, for whoever sits at its session (0, 5 or 10) */
   alertsWait?: number;
+  /** rule 264: after a ring, how many minutes whatever starts waiting is gathered into one alert (0, 10 or 30) */
+  alertsGather?: number;
   updatedAt?: number;
   updatedBy?: string;
 }
@@ -109,6 +111,7 @@ export function effectiveNetSettings() {
     chatIdFrom: envChat ? ("this machine (.env.local)" as const) : str(f?.telegram.chatId) ? ("network settings" as const) : hasFile ? null : ("built-in default" as const),
     alertsTo: cleanAlertsTo(f?.alertsTo),
     alertsWait: cleanAlertsWait(f?.alertsWait),
+    alertsGather: cleanAlertsGather(f?.alertsGather),
   };
 }
 
@@ -152,6 +155,7 @@ export function publicNetSettings() {
     },
     alertsTo: e.alertsTo,
     alertsWait: e.alertsWait,
+    alertsGather: e.alertsGather,
   };
 }
 
@@ -178,6 +182,7 @@ export async function writeNetSettings(patch: NetSettingsPatch, by: string): Pro
     ...(patch.ownerName !== undefined ? { ownerName: clip(patch.ownerName, 80) ?? "" } : {}),
     ...(patch.alertsTo !== undefined ? { alertsTo: cleanAlertsTo(patch.alertsTo) } : {}),
     ...(patch.alertsWait !== undefined ? { alertsWait: cleanAlertsWait(patch.alertsWait) } : {}),
+    ...(patch.alertsGather !== undefined ? { alertsGather: cleanAlertsGather(patch.alertsGather) } : {}),
     // the app's name is fixed (rule 71): any old custom name is cleared, and a new one is never stored
     appName: "",
     appTagline: "",

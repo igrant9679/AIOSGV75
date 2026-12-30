@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { registerHooks } from "node:module";
 import { fileURLToPath } from "node:url";
 
-// Rule 259: whoever sits at a session is asked there; the phone rings when they don't answer. First the rules alone, then
+// Rules 259 and 264: whoever sits at a session is asked there; alerts close together ring once; the phone rings when they don't answer. First the rules alone, then
 // the real minute-by-minute tick (lib/push.ts) with a pretend Board, clock and phone, in a folder of its own.
 // Run: node --experimental-transform-types scripts/test-alert-hold.mjs
 const ME = fileURLToPath(import.meta.url);
@@ -31,7 +31,7 @@ const stubs = {
   "./notifyLog": `export const logNotify = () => {};`,
   "./telegram": `export const sendTelegram = async () => false;`,
   "./webFront": `export const readFront = async () => null; export const frontView = async () => ({ url: null });`,
-  "./netSettings": `export const effectiveNetSettings = () => ({ alertsTo: "phone", alertsWait: globalThis.__wait }); export const productName = () => "Daedalus"; export const ownerName = () => "the user";`,
+  "./netSettings": `export const effectiveNetSettings = () => ({ alertsTo: "phone", alertsWait: globalThis.__wait, alertsGather: globalThis.__gather ?? 0 }); export const productName = () => "Daedalus"; export const ownerName = () => "the user";`,
   // the message as it is, so that it can be read here
   "./pushCrypto": `export const encryptPush = (t) => Buffer.from(t); export const newVapidKeys = () => ({ publicKey: "p", privateJwk: {} }); export const pushEndpointOk = (e) => typeof e === "string"; export const vapidHeader = () => "v";`,
 };
@@ -40,7 +40,7 @@ registerHooks({
   load: (u, c, next) => (u.startsWith("stub:") ? { format: "module", source: stubs[u.slice(5)], shortCircuit: true } : next(u, c)),
 });
 const lib = (f) => import(new URL(`file:///${path.join(LIB, `${f}.ts`).replace(/\\/g, "/")}`).href);
-const { ALERT_WAITS, HERE_MS, alertsWaitSay, atItsWindow, cleanAlertsWait, freshWaiting, leadsToInbox, settledTags, waitTag, wroteHere } = await lib("inboxRules");
+const { ALERT_GATHERS, ALERT_WAITS, HERE_MS, alertsGatherSay, alertsWaitSay, cleanAlertsGather, freshToRing, mayRing, waitingNote, atItsWindow, cleanAlertsWait, freshWaiting, leadsToInbox, settledTags, waitTag, wroteHere } = await lib("inboxRules");
 const MIN = 60_000;
 const NOON = new Date(2026, 11, 29, 12, 0, 0).getTime();
 /** a session's question `at` minutes after noon; the owner wrote in its window `wrote` minutes after noon */
@@ -123,7 +123,69 @@ console.log("ok - silent when it is answered there, one ring when it isn't");
 }
 console.log("ok - settled things are known, and an Inbox takes away its own notifications only");
 
-// 4. the real tick
+// 4. what comes close together rings once (rule 264), minute by minute
+{
+  const free = (n, at, more = {}) => ({ ...ask(n, at, undefined), sessionKey: `claude:s${n}`, title: `Session ${n}`, ...more });
+  const run = (steps, { ms = 10 * MIN, wait = 5 * MIN } = {}) => {
+    const seen = {};
+    const hold = { ms: wait, held: {}, spared: 0 };
+    const g = { ms, ring: null, held: {}, spared: 0 };
+    const rang = [];
+    for (const [min, items] of steps) {
+      const f = freshToRing(items, seen, NOON + min * MIN, hold, g);
+      if (f.length) rang.push([min, f.map((i) => i.id.replace(/^needs:ev-|-w$/g, "")).join("+")]);
+    }
+    return { rang, spared: hold.spared + g.spared, g, seen };
+  };
+  const mins = (from, to, items) => Array.from({ length: to - from + 1 }, (_, k) => [from + k, items]);
+  const [a, b, c] = [free(1, 0), free(2, 3), free(3, 6)];
+  const burst = [...mins(0, 2, [a]), ...mins(3, 5, [a, b]), ...mins(6, 30, [a, b, c])];
+  assert.deepEqual(run(burst).rang, [[0, "1"], [10, "2+3"]], "the first at once, the others together ten minutes later, and that is all");
+  assert.deepEqual(run(burst, { ms: 0 }).rang, [[0, "1"], [3, "2"], [6, "3"]], "switched off: each one");
+  assert.deepEqual(run(burst, { ms: 30 * MIN }).rang, [[0, "1"], [30, "2+3"]]);
+  assert.deepEqual(run(burst).g.held, {}, "nothing is kept");
+  // settled before it rang: never rings, and is counted once
+  const gone = run([...mins(0, 2, [a]), ...mins(3, 6, [a, b]), ...mins(7, 20, [a])]);
+  assert.deepEqual([gone.rang, gone.spared], [[[0, "1"]], 1]);
+  // the last ring's question is answered: the next one rings at once
+  assert.deepEqual(run([...mins(0, 2, [a]), [3, []], ...mins(4, 9, [b])]).rang, [[0, "1"], [4, "2"]]);
+  assert.deepEqual(run([...mins(0, 2, [a]), ...mins(3, 5, [a, b]), ...mins(6, 9, [b])]).rang, [[0, "1"], [6, "2"]], "also one that was being gathered");
+  // what runs out in minutes rings at once and takes the others along
+  const perm = { id: "perm:PC-1:7", kind: "permission", kindLabel: "AI asks permission", title: "npm test", state: "waiting", at: NOON + 5 * MIN };
+  assert.deepEqual(run([...mins(0, 2, [a]), ...mins(3, 4, [a, b]), ...mins(5, 20, [a, b, perm])]).rang, [[0, "1"], [5, "2+perm:PC-1:7"]]);
+  assert.deepEqual(run([[0, [a]], [1, [a, { ...perm, id: "missed:PC-1:7" }]]]).rang, [[0, "1"]], "a missed approval has missed its minutes already");
+  // with the minutes of rule 259: first its own five, then the ones to the next ring, never more
+  const here = { ...ask(4, 4, 3), sessionKey: "claude:s4" };
+  assert.deepEqual(run([...mins(0, 3, [a]), ...mins(4, 30, [a, here])]).rang, [[0, "1"], [10, "4"]]);
+  assert.deepEqual(run([...mins(0, 3, [a]), ...mins(4, 9, [a, here]), ...mins(10, 20, [a])], { ms: 30 * MIN }).spared, 1, "answered while it was gathered: counted once");
+  // a session that asks again by itself with a new card keeps its place in the queue
+  assert.deepEqual(run([...mins(0, 2, [a]), ...mins(3, 7, [a, b]), ...mins(8, 30, [a, { ...b, id: "needs:ev-9-w", at: NOON + 8 * MIN }])]).rang, [[0, "1"], [10, "9"]]);
+  // rule 251 still holds after a gathered ring: the same ask with nothing written since stays silent for an hour
+  const w = (n, at) => free(n, at, { sessionKey: "claude:s2", wroteAt: NOON - 60 * MIN });
+  assert.deepEqual(run([...mins(0, 2, [a]), ...mins(3, 12, [a, w(2, 3)]), ...mins(13, 30, [a, w(5, 13)])]).rang, [[0, "1"], [10, "2"]]);
+  // the other network rang in between, again and again: nobody waits longer than the minutes
+  const ring = { at: NOON, ids: [] };
+  assert.equal(mayRing(ring, NOON + 4 * MIN, 10 * MIN, null), false);
+  assert.equal(mayRing({ at: NOON + 9 * MIN, ids: [] }, NOON + 14 * MIN, 10 * MIN, null, [NOON + 4 * MIN]), true);
+  assert.equal(mayRing({ at: NOON + 9 * MIN, ids: [] }, NOON + 13 * MIN, 10 * MIN, null, [NOON + 4 * MIN]), false);
+  assert.equal(mayRing({ at: NOON + 60 * MIN, ids: [] }, NOON, 10 * MIN, null), true, "a clock that was set back");
+  assert.equal(mayRing(null, NOON, 10 * MIN, null), true);
+  assert.deepEqual([undefined, "10", 5, 0, 10, 30].map(cleanAlertsGather), [10, 10, 10, 0, 10, 30]);
+  assert.deepEqual([...ALERT_GATHERS], [0, 10, 30]);
+  assert.match(alertsGatherSay(10), /in the next 10 minutes comes as one alert/);
+  assert.match(alertsGatherSay(0), /every single thing/);
+  // the words: what runs out is what the phone says; and how many wait in all
+  const one = waitingNote([b, perm, c]);
+  assert.deepEqual([one.title, one.tag, one.url], ["AI asks permission: npm test", "wait-perm:PC-1:7", "/inbox?one=perm%3APC-1%3A7,needs%3Aev-2-w,needs%3Aev-3-w"]);
+  assert.match(one.body, / · and 2 more things wait$/);
+  const two = waitingNote([b, c], 7);
+  assert.deepEqual([two.title, two.body, two.tag], ["2 things are waiting on you", "Session 2 · Session 3 · 7 wait in all", "wait-many"]);
+  assert.equal(waitingNote([b, c], 2).body, "Session 2 · Session 3");
+  assert.match(waitingNote([b, perm, { ...perm, id: "card:8" }]).body, /^npm test · npm test · Session 2$/);
+}
+console.log("ok - alerts close together ring once, and nothing waits longer than the owner chose");
+
+// 5. the real tick
 {
   const push = await lib("push");
   const box = (host) => ({ endpoint: `https://fcm.googleapis.com/${host}`, keys: { p256dh: crypto.randomBytes(65).toString("base64url"), auth: crypto.randomBytes(16).toString("base64url") } });
@@ -175,6 +237,31 @@ console.log("ok - settled things are known, and an Inbox takes away its own noti
   assert.deepEqual((await push.settledHere()).length, 2);
   globalThis.__wait = 0;
   assert.equal((await tick(30, [ask(4, 30, 29)])).length, 2, "switched off: at once");
+  // rule 264, through the file the two ticks share
+  const { readRing, writeRing } = await lib("alertRing");
+  globalThis.__gather = 10;
+  const s = (n, at) => ({ ...ask(n, at, undefined), title: `Session ${n}`, sessionKey: `claude:s${n}` });
+  await writeRing(null);
+  const owner = async (min, items) => (await tick(min, items)).filter((x) => x.to === "phone");
+  assert.equal((await owner(60, [s(11, 60)])).length, 1);
+  assert.deepEqual(await readRing(), { at: NOON + 60 * MIN, ids: ["needs:ev-11-w"] });
+  const all = [s(11, 60), s(12, 62), s(13, 65)];
+  for (let m = 62; m < 70; m++) assert.deepEqual(await tick(m, all), [], `minute ${m}: neither device rings`);
+  const both = await owner(70, all);
+  assert.deepEqual([both.length, both[0].title, both[0].body, both[0].tag], [1, "2 things are waiting on you", "Session 12 · Session 13 · 3 wait in all", "wait-many"]);
+  assert.deepEqual(await owner(71, all), []);
+  // all of it is dealt with: the next question rings at once, and the one notification for several leaves with it
+  for (const m of [72, 73, 74]) assert.deepEqual(await tick(m, []), []);
+  assert.equal(await readRing(), null, "the other network's alerts may ring too");
+  const after = await owner(75, [s(14, 75)]);
+  assert.ok(after.length === 1 && after[0].done.includes("wait-many"));
+  // a ring that reached nobody keeps nothing waiting
+  const ok = globalThis.fetch;
+  globalThis.fetch = async () => new Response("", { status: 500 });
+  await tick(100, [s(15, 100)]);
+  assert.equal(await readRing(), null);
+  globalThis.fetch = ok;
+  globalThis.__gather = 0;
   clock = NOON + 26 * 60 * MIN;
   assert.equal(await push.sparedToday(), 0, "a new day starts at nothing");
   globalThis.Date = Real;

@@ -1,7 +1,8 @@
 import crypto from "crypto";
 import fsp from "fs/promises";
 import path from "path";
-import { audienceOf, briefFrom, briefNote, freshWaiting, inWindow, mayTell, settledTags, waitingNote, type Audience, type Hold, type PushNote } from "./inboxRules";
+import { readRing, writeRing } from "./alertRing";
+import { audienceOf, briefFrom, briefNote, freshToRing, freshWaiting, inWindow, MANY_TAG, mayTell, settledTags, waitingNote, type Audience, type Gather, type Hold, type PushNote, type Ring } from "./inboxRules";
 import { firstPoints } from "./morningRules";
 import { readPeople } from "./people";
 import { encryptPush, newVapidKeys, pushEndpointOk, vapidHeader, type VapidKeys } from "./pushCrypto";
@@ -306,6 +307,12 @@ interface TickState {
   /** rule 259: questions waiting out their minutes because the owner sits at the session, by session */
   held?: Hold["held"];
   heldMember?: Hold["held"];
+  /** rule 264: what waits for the next ring, by session or id, and since when; the owner's last ring is shared (lib/alertRing.ts) */
+  gathered?: Gather["held"];
+  gatheredMember?: Gather["held"];
+  ringMember?: Ring | null;
+  /** what the notification for several things still stands for */
+  many?: string[];
   /** notifications of things that no longer wait: a device takes them away with its next alert */
   settled?: string[];
   /** how many questions were settled before the phone had to ring, that day */
@@ -317,6 +324,7 @@ async function readState(): Promise<TickState> {
     const j = JSON.parse(await fsp.readFile(STATE, "utf8"));
     const map = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, number>) : undefined);
     const held = (v: unknown) => Object.fromEntries(Object.entries(map(v) ?? {}).filter(([, h]) => ["since", "here"].every((k) => typeof (h as unknown as Record<string, unknown>)?.[k] === "number"))) as unknown as Hold["held"];
+    const times = (v: unknown) => Object.fromEntries(Object.entries(map(v) ?? {}).filter(([, t]) => typeof t === "number"));
     return {
       seeded: Boolean(j.seeded),
       seen: map(j.seen) ?? {},
@@ -324,6 +332,10 @@ async function readState(): Promise<TickState> {
       lastBrief: typeof j.lastBrief === "string" ? j.lastBrief : undefined,
       held: held(j.held),
       heldMember: held(j.heldMember),
+      gathered: times(j.gathered),
+      gatheredMember: times(j.gatheredMember),
+      ringMember: typeof j.ringMember?.at === "number" && Array.isArray(j.ringMember.ids) ? { at: j.ringMember.at, ids: j.ringMember.ids.filter((x: unknown) => typeof x === "string") } : undefined,
+      many: Array.isArray(j.many) ? j.many.filter((x: unknown) => typeof x === "string").slice(0, 60) : undefined,
       settled: Array.isArray(j.settled) ? j.settled.filter((t: unknown) => typeof t === "string" && t.length <= 60).slice(0, 40) : undefined,
       spared: typeof j.spared?.day === "string" && typeof j.spared?.n === "number" ? j.spared : undefined,
     };
@@ -384,16 +396,33 @@ export async function inboxPushTick(): Promise<void> {
       if (!quiet) {
         // held through quiet hours: whatever still waits when they end is told then, as one notification.
         // Both lists move on whether or not such a device is signed up, so signing one up later tells nothing old.
-        const ms = effectiveNetSettings().alertsWait * 60_000;
+        const set = effectiveNetSettings();
+        const ms = set.alertsWait * 60_000;
         const hold: Hold = { ms, held: st.held ?? {}, spared: 0 };
         const holdMember: Hold = { ms, held: st.heldMember ?? {}, spared: 0 };
-        const note = waitingNote(freshWaiting(board.items, st.seen, t, hold));
-        st.settled = settledTags(board.items, st.seen, t);
+        // rule 264: what comes close together rings once. A network whose alerts another one passes on leaves that to it
+        const was = await readRing();
+        const gather: Gather = { ms: viaHome ? 0 : set.alertsGather * 60_000, ring: was, held: st.gathered ?? {}, spared: 0 };
+        const waits = board.items.filter((i) => i.state === "waiting");
+        const ids = new Set(waits.map((i) => i.id));
+        const fresh = freshToRing(board.items, st.seen, t, hold, gather);
+        const note = waitingNote(fresh, waits.length);
+        const many = [...(st.many ?? []).filter((id) => ids.has(id)), ...(note?.tag === MANY_TAG ? fresh.map((i) => i.id) : [])];
+        if (st.many || many.length) st.many = many;
+        st.settled = [...settledTags(board.items, st.seen, t), ...(st.many && !many.length ? [MANY_TAG] : [])];
         st.held = hold.held;
-        if (hold.spared) st.spared = { day: today, n: (st.spared?.day === today ? st.spared.n : 0) + hold.spared };
-        if (note && present.has("owner")) await sendPush(note, undefined, { done: st.settled });
-        const forMembers = waitingNote(freshWaiting(memberView.items, st.seenMember, t, holdMember));
+        st.gathered = gather.held;
+        const spared = hold.spared + gather.spared;
+        if (spared) st.spared = { day: today, n: (st.spared?.day === today ? st.spared.n : 0) + spared };
+        if (note && present.has("owner")) {
+          const r = await sendPush(note, undefined, { done: st.settled });
+          await writeRing(r.sent ? gather.ring : null); // it reached nobody: nothing rang, so nothing is kept waiting for it
+        } else if (was?.ids.length && !was.ids.some((id) => ids.has(id))) await writeRing(null); // dealt with: the other network's may ring too
+        const gatherMember: Gather = { ms: set.alertsGather * 60_000, ring: st.ringMember ?? null, held: st.gatheredMember ?? {}, spared: 0 };
+        const forMembers = waitingNote(freshToRing(memberView.items, st.seenMember, t, holdMember, gatherMember), memberView.items.filter((i) => i.state === "waiting").length);
         st.heldMember = holdMember.held;
+        st.gatheredMember = gatherMember.held;
+        st.ringMember = gatherMember.ring;
         if (forMembers && present.has("member")) await sendPush(forMembers, undefined, { to: ["member"], done: st.settled });
       }
     }

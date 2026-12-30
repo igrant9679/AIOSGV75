@@ -332,6 +332,10 @@ export function freshAlerts(list: OwnerAlert[], state: NetAlertState | null, now
   return { say, skip };
 }
 
+/** What runs out within minutes there, by its general sentence (WAITS): it rings at once. So does anything about machines. */
+const SOON = new Set([WAITS["ai asks permission"], "A change there waits for your Yes"]);
+export const mayGather = (a: OwnerAlert): boolean => a.kind === "other" && !SOON.has(a.title);
+
 /** Rule 237: versions the owner was told about, and the other networks that message named (vault, Cluster/updates-told.json). */
 export type UpdatesTold = Record<string, { at: number; nets: string[] }>;
 export function cleanUpdatesTold(v: unknown): UpdatesTold {

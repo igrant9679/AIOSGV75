@@ -150,8 +150,39 @@ if (SIDE === "managed") {
     assert.equal(sent.length, 0);
     await say({ push: { title: "Answer needed: Other page (PC-3)", body: "Which year should it show?", tag: "wait-needs:ev-2", url: "/inbox" } });
     await tick();
+    assert.equal(sent.length, 0, "rule 264: right after the last ring it is gathered");
+    const { readRing, writeRing } = await lib("alertRing");
+    const ring = await readRing();
+    assert.ok(Date.now() - ring.at < 60_000 && ring.ids.length === 0, "a network's alert counts as a ring");
+    await writeRing({ at: Date.now() - 11 * 60_000, ids: [] }); // ten minutes later
+    await tick();
     assert.deepEqual(got(phone).map((x) => [x.title, x.body]), [["Acme Group: Answer needed", "Other page (PC-3) · Which year should it show?"]]);
     console.log("ok - each question once, next to the one before");
+
+    // rule 264: one that was answered there while it was gathered is not said any more
+    sent.length = 0;
+    await say({ push: { title: "Answer needed: Fourth page (PC-3)", body: "Which size?", tag: "wait-needs:ev-4", url: "/inbox" } });
+    await tick();
+    fs.writeFileSync(path.join(other, "data", "inbox-push.json"), JSON.stringify({ seeded: true, seen: {}, settled: ["wait-needs:ev-4"] }));
+    await writeRing(null);
+    await tick();
+    assert.equal(sent.length, 0);
+    // what runs out in minutes rings at once, and takes along what was gathered
+    await writeRing({ at: Date.now(), ids: [] });
+    await say({ push: { title: "Answer needed: Fifth page (PC-3)", body: "Which font?", tag: "wait-needs:ev-5", url: "/inbox" } });
+    await tick();
+    assert.equal(sent.length, 0);
+    await say({ push: { title: "AI asks permission: npm test (PC-3)", body: "In shop", tag: "wait-perm:PC-3:1", url: "/inbox" } });
+    await tick();
+    assert.equal(got(phone).length, 1);
+    assert.match(got(phone)[0].title + got(phone)[0].body, /npm test[\s\S]*Fifth page|Fifth page[\s\S]*npm test/);
+    // and what is about its machines never waits
+    sent.length = 0;
+    await say({ push: { title: "PC-1 went quiet", body: "Nothing heard from PC-1 since 1:50 PM.", tag: "machine-quiet", url: "/fleet" } });
+    await tick();
+    assert.equal(got(phone).length, 1);
+    await writeRing(null);
+    console.log("ok - alerts close together ring once, except what can't wait");
 
     // a network on an older version: the general sentence, as before
     sent.length = 0;

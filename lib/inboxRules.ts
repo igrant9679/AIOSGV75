@@ -260,10 +260,20 @@ export function waitingLine(i: InboxItem, max = 160): string {
 /**
  * The notification for things that just started waiting. One item: what it needs, its name and its machine, all in the
  * title (rule 213: the Hermes app lists alerts by title alone); a long name is shortened, never the machine. Several
- * are counted, the first three named.
+ * are counted, the first three named; `all`: how many wait now, with those the phone was told about before.
  */
-export function waitingNote(fresh: InboxItem[]): PushNote | null {
+export function waitingNote(fresh: InboxItem[], all = fresh.length): PushNote | null {
   if (!fresh.length) return null;
+  const soon = fresh.filter(cantWait);
+  if (soon.length && fresh.length > 1) {
+    // rule 264: what runs out in minutes is what the phone has to say; the rest came along with it
+    const rest = fresh.filter((i) => !cantWait(i));
+    if (soon.length === 1) {
+      const one = waitingNote(soon)!;
+      return { ...one, body: `${clipAsk(one.body, 220)} · and ${rest.length} more ${rest.length === 1 ? "thing waits" : "things wait"}`, url: roundHref([...soon, ...rest].map((i) => i.id)) };
+    }
+    fresh = [...soon, ...rest];
+  }
   if (fresh.length === 1) {
     const i = fresh[0];
     const lead = LEAD[i.kindLabel] ?? i.kindLabel;
@@ -279,7 +289,7 @@ export function waitingNote(fresh: InboxItem[]): PushNote | null {
     // rule 258: the Inbox with this one on top. A session's own page brought the whole list of sessions first (1.5 MB)
     return { title: `${lead}: ${short}${where}`, body, tag: waitTag(i.id), url: askHref(i) };
   }
-  return { title: `${fresh.length} things are waiting on you`, body: fresh.slice(0, 3).map((i) => cutTo(i.title.replace(/\s+/g, " ").trim(), 60) + whereOf(i)).join(" · ") + (fresh.length > 3 ? ` · and ${fresh.length - 3} more` : ""), tag: "wait-many", url: roundHref(fresh.map((i) => i.id)) };
+  return { title: `${fresh.length} things are waiting on you`, body: fresh.slice(0, 3).map((i) => cutTo(i.title.replace(/\s+/g, " ").trim(), 60) + whereOf(i)).join(" · ") + (fresh.length > 3 ? ` · and ${fresh.length - 3} more` : "") + (all > fresh.length ? ` · ${all} wait in all` : ""), tag: MANY_TAG, url: roundHref(fresh.map((i) => i.id)) };
 }
 
 /** `points`: the first things the written brief says (rule 238); they stand in for the counts, except what waits. */
@@ -376,6 +386,86 @@ export function freshWaiting(items: InboxItem[], seen: Record<string, number>, n
     }
   return out;
 }
+
+/**
+ * Rule 264: alerts that come close together ring once. After a ring, whatever starts waiting within `alertsGather` minutes comes
+ * as one notification when they are over; what is settled by then never rings. The minutes end early when everything the last
+ * ring told of has been dealt with: whoever has done that is ready for the next thing. On 29 December 2026 the phone rang 90
+ * times; replayed, that day's alerts make 70 with ten minutes and 48 with thirty.
+ */
+export const ALERT_GATHERS = [0, 10, 30] as const;
+export const cleanAlertsGather = (v: unknown): number => (ALERT_GATHERS.some((x) => x === v) ? (v as number) : 10);
+
+/** The last ring for something that waits. `ids`: what it told of; empty when that isn't known here (another network's). */
+export interface Ring {
+  at: number;
+  ids: string[];
+}
+/** Runs out in ten minutes: an AI's permission request (rule 22) and a change that waits for a yes (rule 47). Never gathered. */
+export const cantWait = (i: Pick<InboxItem, "id">): boolean => /^(?:perm|card):/.test(i.id);
+
+/** May the phone ring now? `waits`: the ids that wait at this moment (null: not known); `since`: when each new thing began to wait for its ring. */
+export function mayRing(ring: Ring | null, now: number, ms: number, waits: Set<string> | null, since: number[] = []): boolean {
+  if (!(ms > 0) || !ring || now - ring.at >= ms || ring.at > now + 60e3) return true; // …or the clock was set back
+  if (waits && ring.ids.length && !ring.ids.some((id) => waits.has(id))) return true;
+  return since.some((t) => now - t >= ms); // rings of the other network's in between can't keep it waiting
+}
+
+export interface Gather {
+  ms: number;
+  ring: Ring | null;
+  /** what waits for its ring, by session (else by id), and since when */
+  held: Record<string, number>;
+  /** settled before it rang */
+  spared: number;
+}
+/**
+ * `freshWaiting`, and then: ring now or gather? What is gathered isn't marked as told, so it is new again at the next look, unless
+ * it was settled. When it rings, everything new goes along. `g.ring` becomes that ring; `seen` and `hold` move on as before.
+ */
+export function freshToRing(items: InboxItem[], seen: Record<string, number>, now: number, hold: Hold, g: Gather): InboxItem[] {
+  const keyOf = (i: InboxItem) => i.sessionKey ?? i.id;
+  const next = { ...seen };
+  const h: Hold = { ...hold, held: { ...hold.held } };
+  const fresh = freshWaiting(items, next, now, h);
+  const waiting = items.filter((i) => i.state === "waiting");
+  const keys = new Set(waiting.map(keyOf));
+  for (const k of Object.keys(g.held)) {
+    if (keys.has(k)) continue;
+    delete g.held[k];
+    if (!(k in hold.held)) g.spared++; // else rule 259 counts it
+  }
+  const ring = fresh.some(cantWait) || mayRing(g.ring, now, g.ms, new Set(waiting.map((i) => i.id)), fresh.map((i) => g.held[keyOf(i)] ?? now));
+  for (const i of fresh) {
+    const k = keyOf(i);
+    if (ring) {
+      delete g.held[k];
+      continue;
+    }
+    g.held[k] ??= now;
+    delete next[i.id];
+    const told = `told:${i.sessionKey}|${i.kindLabel}`;
+    if (told in seen) next[told] = seen[told];
+    else delete next[told];
+    // its own minutes (rule 259) are over and stay over
+    if (i.sessionKey && hold.held[i.sessionKey]) h.held[i.sessionKey] = hold.held[i.sessionKey];
+  }
+  if (ring && fresh.length) g.ring = { at: now, ids: fresh.map((i) => i.id) };
+  for (const k of Object.keys(seen)) if (!(k in next)) delete seen[k];
+  Object.assign(seen, next);
+  hold.held = h.held;
+  hold.spared = h.spared;
+  return ring ? fresh : [];
+}
+
+/** What the choice says under it. */
+export const alertsGatherSay = (min: number): string =>
+  min
+    ? `After your phone rings, whatever starts waiting in the next ${min} minutes comes as one alert. Once you have dealt with what the last alert was about, the next one rings at once. What runs out within minutes never waits: a permission request, or a change that needs your Yes.`
+    : "Your phone rings for every single thing that starts waiting.";
+
+/** The notification for several things: one at a time on a phone, a newer one replaces it. */
+export const MANY_TAG = "wait-many";
 
 /** Gone from the list this long is settled: a machine that misses one look comes back with its question. */
 const GONE_MS = 90e3;

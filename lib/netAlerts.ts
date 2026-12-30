@@ -1,7 +1,7 @@
 import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
-import { cleanAlerts, cleanBox, cleanIds, cleanState, downNote, downStep, emptyState, foldUpdates, freshAlerts, netNote, noteSeen, sealedOk, settledNotes, takesAlerts, unheard, upNote, wholeIds, wholeNote, type DownLook, type NetAlertState, type OwnerAlert } from "./netAlertRules";
+import { cleanAlerts, cleanBox, cleanIds, cleanState, downNote, downStep, emptyState, foldUpdates, freshAlerts, mayGather, netNote, noteSeen, sealedOk, settledNotes, takesAlerts, unheard, upNote, wholeIds, wholeNote, type DownLook, type NetAlertState, type OwnerAlert } from "./netAlertRules";
 import { vaultInfo } from "./vault";
 
 /**
@@ -67,7 +67,9 @@ export async function ownerAlertsHere(asked: boolean): Promise<{ at: number; ale
   }
   const { notifyView } = await import("./notifyLog");
   const { HAND_OVER_MS } = await import("./netAlertRules");
-  return { at: now, alerts: unheard((await notifyView(HAND_OVER_MS)).entries, now) };
+  // rule 264: a question that was answered here meanwhile is no news to the owner any more
+  const settled = new Set(await import("./push").then((m) => m.settledHere()).catch(() => []));
+  return { at: now, alerts: unheard((await notifyView(HAND_OVER_MS)).entries.filter((e) => e.ok || !e.tag || !settled.has(e.tag)), now) };
 }
 
 /**
@@ -201,7 +203,7 @@ async function one(id: string, name: string, machines: number): Promise<void> {
   if (!state?.lastUp || now - state.lastUp > 3_600_000) await keep({ ...(state ?? emptyState()), lastUp: now });
   if (!r || r.status !== 200) return; // an older version there, or it can't answer right now
   const { readTalosSettings } = await import("./talosNotify");
-  const { inWindow } = await import("./inboxRules");
+  const { inWindow, mayRing } = await import("./inboxRules");
   const s = await readTalosSettings();
   const d = new Date(now);
   const quiet = inWindow(`${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`, s.quietFrom, s.quietTo);
@@ -209,13 +211,20 @@ async function one(id: string, name: string, machines: number): Promise<void> {
   // rule 237: a finished update is said once, for every network, by this one's own message
   const ro = await import("./rollout");
   const once = foldUpdates(news.say, id, await ro.readUpdatesTold(), await ro.homeComing(), now);
-  const [fresh, skip] = [once.say, [...news.skip, ...once.skip]];
+  const skip = [...news.skip, ...once.skip];
+  // rule 264: what there can wait a little comes with the next ring, in one message; what is left out here is new again at the next look
+  const ring = await import("./alertRing");
+  const ms = await import("./netSettings").then((m) => m.effectiveNetSettings().alertsGather * 60_000);
+  const gathered = once.say.length > 0 && once.say.every(mayGather) && !mayRing(await ring.readRing(), now, ms, null, once.say.map((a) => a.at));
+  const fresh = gathered ? [] : once.say;
   if (state?.asked && !fresh.length && !skip.length) return;
   let next = noteSeen(state, skip, now, false);
   const note = netNote(name, fresh, state, now);
   if (note && now >= (mem.notBefore[id] ?? 0)) {
-    if ((await say({ title: note.title, body: note.body }, "/inbox", await sealFor(id, name, fresh, note.last).catch(() => ({})))).length) next = noteSeen(next, fresh.map((a) => a.id), now, true);
-    else mem.notBefore[id] = now + TRY_AGAIN_MS;
+    if ((await say({ title: note.title, body: note.body }, "/inbox", await sealFor(id, name, fresh, note.last).catch(() => ({})))).length) {
+      next = noteSeen(next, fresh.map((a) => a.id), now, true);
+      if (fresh.some(mayGather)) await ring.writeRing({ at: now, ids: [] });
+    } else mem.notBefore[id] = now + TRY_AGAIN_MS;
   } else if (fresh.length && !note) next = noteSeen(next, fresh.map((a) => a.id), now, false); // today's limit
   await keep({ ...next, asked: true, lastUp: now });
 }

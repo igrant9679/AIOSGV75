@@ -44,7 +44,7 @@ interface View {
   brief: Brief;
   push: { publicKey: string | null; devices: { id: string; label: string; person?: string; at: number; /** says it is a Mac, may be an iPad or iPhone (rule 223) */ unsure?: boolean }[] };
   /** rule 197, the owner's only */
-  alerts?: { to: AlertsTo; /** rule 259; an older machine doesn't say it */ wait?: number; waitSay?: string; phones: number; hermes?: string | null; viaHome?: boolean; say: string; retire?: RetireStep[] };
+  alerts?: { to: AlertsTo; /** rule 259; an older machine doesn't say it */ wait?: number; waitSay?: string; /** rule 264 */ gather?: number; gatherSay?: string; phones: number; hermes?: string | null; viaHome?: boolean; say: string; retire?: RetireStep[] };
   notes: string[];
   error?: string;
 }
@@ -152,7 +152,8 @@ function AlertsToChoice({ alerts, reload }: { alerts: NonNullable<View["alerts"]
         </span>
       </div>
       <p className="mt-1 text-[12px] leading-relaxed text-ink-dim">{alerts.say}</p>
-      <AlertsWaitChoice alerts={alerts} reload={reload} />
+      <MinutesChoice action="alerts-wait" ask="While you are at a session, its question rings" choices={WAIT_CHOICES} now={alerts.wait} say={alerts.waitSay} reload={reload} />
+      <MinutesChoice action="alerts-gather" ask="Alerts close together ring" choices={GATHER_CHOICES} now={alerts.gather} say={alerts.gatherSay} reload={reload} />
       {(alerts.hermes || alerts.to === "hermes") && (
         <div className="mt-2">
           <Btn small disabled={busy} onClick={() => void testApp()}>Send a test to the Hermes app</Btn>
@@ -170,15 +171,22 @@ const WAIT_CHOICES = [
   { minutes: 5, label: "After 5 min" },
   { minutes: 10, label: "After 10 min" },
 ];
-function AlertsWaitChoice({ alerts, reload }: { alerts: NonNullable<View["alerts"]>; reload: () => void }) {
+/** Rule 264: is what starts waiting soon after a ring gathered into one. */
+const GATHER_CHOICES = [
+  { minutes: 0, label: "Each one" },
+  { minutes: 10, label: "Once in 10 min" },
+  { minutes: 30, label: "Once in 30 min" },
+];
+/** One of a few numbers of minutes, saved at once. An older machine doesn't say `now`: then there is nothing to choose. */
+function MinutesChoice({ action, ask, choices, now, say, reload }: { action: string; ask: string; choices: { minutes: number; label: string }[]; now?: number; say?: string; reload: () => void }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  if (alerts.wait === undefined) return null;
+  if (now === undefined) return null;
   const pick = async (minutes: number) => {
-    if (minutes === alerts.wait || busy) return;
+    if (minutes === now || busy) return;
     setBusy(true);
     setErr(null);
-    const r = await post("/api/inbox", { action: "alerts-wait", minutes });
+    const r = await post("/api/inbox", { action, minutes });
     if (r.error) setErr(r.error);
     setBusy(false);
     reload();
@@ -186,16 +194,16 @@ function AlertsWaitChoice({ alerts, reload }: { alerts: NonNullable<View["alerts
   return (
     <div className="mt-3">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="text-[12px] font-medium text-ink">While you are at a session, its question rings</p>
-        <span className="studio-seg" role="group" aria-label="While you are at a session, its question rings">
-          {WAIT_CHOICES.map((c) => (
-            <button key={c.minutes} type="button" aria-pressed={alerts.wait === c.minutes} disabled={busy} onClick={() => void pick(c.minutes)}>
+        <p className="text-[12px] font-medium text-ink">{ask}</p>
+        <span className="studio-seg" role="group" aria-label={ask}>
+          {choices.map((c) => (
+            <button key={c.minutes} type="button" aria-pressed={now === c.minutes} disabled={busy} onClick={() => void pick(c.minutes)}>
               {c.label}
             </button>
           ))}
         </span>
       </div>
-      <p className="mt-1 text-[12px] leading-relaxed text-ink-dim">{alerts.waitSay}</p>
+      <p className="mt-1 text-[12px] leading-relaxed text-ink-dim">{say}</p>
       {err && <p className="mt-1 text-[12px]" style={{ color: ACCENTS.rose.base }}>{err}</p>}
     </div>
   );
@@ -423,7 +431,7 @@ function Notifications({ view, reload }: { view: View; reload: () => void }) {
         </div>
       )}
       {owner && view.alerts && !viaHome && <AlertsToChoice alerts={view.alerts} reload={reload} />}
-      {viaHome && view.alerts && <AlertsWaitChoice alerts={view.alerts} reload={reload} />}
+      {viaHome && view.alerts && <MinutesChoice action="alerts-wait" ask="While you are at a session, its question rings" choices={WAIT_CHOICES} now={view.alerts.wait} say={view.alerts.waitSay} reload={reload} />}
       {viaHome && view.alerts && (
         <details className="mt-3 border-t border-line pt-2">
           <summary className="cursor-pointer text-[12px] font-medium text-ink">Give this network notifications of its own instead</summary>

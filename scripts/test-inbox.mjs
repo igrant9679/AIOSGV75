@@ -58,7 +58,7 @@ assert.equal(n.body, "Waiting on you");
 assert.equal(n.url, `/inbox?open=${encodeURIComponent(items[0].id)}`, "rule 258: the Inbox with that one on top");
 n = waitingNote([items[0], items[1], items[0], items[1], items[0]]);
 assert.equal(n.title, "5 things are waiting on you");
-assert.equal(n.body, "$ npm test (Legion7) · WordPress build (Raider18) · $ npm test (Legion7) · and 2 more");
+assert.equal(n.body, "$ npm test (Legion7) · $ npm test (Legion7) · $ npm test (Legion7) · and 2 more", "what runs out in minutes comes first (rule 264)");
 assert.ok(waitingNote([{ ...items[0], title: "x".repeat(900) }]).body.length <= 180);
 assert.ok(waitingNote(Array.from({ length: 9 }, () => ({ ...items[0], title: "x".repeat(900), machine: "LSI-CF1-WINAI5" }))).body.length <= 300, "the Hermes app's note holds 300");
 

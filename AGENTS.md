@@ -151,7 +151,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `codeOps.ts` + `codeApi.ts` + `codeChecks.ts` + `sessionLimits.ts` (the Workbench: diff, files, git, undo points, checks,
   limits; rules 80-83), `people.ts` (assistants: names and roles; rule 84), `terminal.ts` (rule 85),
   `inboxRules.ts` + `push.ts` + `pushCrypto.ts` (the Inbox, brief and phone notifications; rule 86; when a question waits for
-  whoever sits at its session, and which notifications are taken away: rule 259),
+  whoever sits at its session, and which notifications are taken away: rule 259; `alertRing.ts`: when the phone last rang, so
+  alerts close together ring once: rule 264),
   `incidents.ts` + `incidentRules.ts` (/incidents: an app's failure alert → Autopilot fix → pull request → note to the people it hit; rule 191), `qr.ts` (the Inbox's Add your phone code; rule 119),
   `talos.ts` + `fleetSnapshot.ts` + `talosNotify.ts` + `telegramFailover.ts` (Talos on Telegram controls
   the whole fleet: snapshot, ask, get, confirm cards for any change, notifications, digest, failover; rule 47),
@@ -4646,6 +4647,29 @@ pm: it works in Claude Code's
       page's button and an instruction to another session for orders. 3,915 endings on one machine: 201 name words, 36 of them
       waits, 165 offers. Real endings are private: never in this repository.
     Tests: scripts/test-needs-you.mjs. Tried in a real browser with made-up sessions through the real Stop hook.
+
+264. **Alerts that come close together ring once.** (2026-12-30: the owner's phone had rung 90 times the day before, often several
+    times within minutes. Replayed through this rule, that day's alerts make 70 with ten minutes and 48 with thirty.)
+    - THE SETTING: Inbox → Alerts close together ring: Each one / Once in 10 min (the default) / Once in 30 min (`alertsGather`,
+      lib/netSettings.ts; POST /api/inbox alerts-gather, the owner only). A network whose alerts another one passes on (rule 257)
+      sends each one: the gathering is done there, with its setting, and the choice isn't shown.
+    - HOW: `freshToRing` (lib/inboxRules.ts, pure) = `freshWaiting`, unchanged, and then `mayRing`: has the last ring's time
+      passed? What is gathered is NOT marked as told, so it is new again at the next look, unless it was settled: then it never
+      rings (counted with rule 259's). When it rings, everything new goes along in one notification.
+    - EARLIER when everything the last ring told of has been dealt with (whoever did that is ready for the next thing), and when
+      something has waited the full minutes itself: rings in between can't keep it waiting. The first alert after a pause rings
+      at once, and so does everything when the clock was set back.
+    - NEVER GATHERED (`cantWait`, `mayGather` in lib/netAlertRules.ts): permission requests and changes that wait for a Yes (they
+      run out in ten minutes), and alerts about machines. An urgent one takes the gathered ones along: its own title and tag,
+      "and 2 more things wait".
+    - ONE RING FOR ALL NETWORKS: data/alert-ring.json (lib/alertRing.ts) is shared by the Inbox's tick and lib/netAlerts.ts. An
+      alert that reached no device writes no ring, so nothing waits for a phone that never rang. And a managed network no longer
+      hands over a question that was answered there meanwhile (`settledHere`).
+    - The notification for several things (`MANY_TAG`) is taken away once all of them are settled (rule 259).
+    - Assistants' phones gather the same way with a ring of their own. The Telegram copies don't gather.
+    - MEASURE ON THE REAL LOG, one minute at a time, with what was known at that minute: a first count that let answers count
+      before Daedalus could see them promised far more than the rule gives. The log is private: never in this repository.
+    Tests: scripts/test-alert-hold.mjs (the rule and the real tick), scripts/test-sealed-alerts.mjs (across networks).
 
 ## Dev cycle (production server auto-starts at login)
 
