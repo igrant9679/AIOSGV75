@@ -56,17 +56,52 @@ export const termsIn = (text: string, terms: string[]): number => {
   return terms.filter((t) => has(low, t)).length;
 };
 
-/** Everything a value says, as text (field names left out). */
-function wordsOf(v: unknown, out: string[] = []): string[] {
+/** Field names that count as words (`namesAsked`), in small letters. */
+type Names = Set<string>;
+const NO_NAMES: Names = new Set();
+const isBlank = (x: unknown): boolean => x === null || x === undefined || x === "" || (Array.isArray(x) && !x.length) || (isObj(x) && !Object.keys(x).length);
+
+/** Everything a value says, as text. Field names are left out, but for the ones in `names`. */
+function wordsOf(v: unknown, out: string[] = [], names: Names = NO_NAMES): string[] {
   if (typeof v === "string") out.push(v);
   else if (typeof v === "number") out.push(String(v));
-  else if (Array.isArray(v)) for (const x of v) wordsOf(x, out);
-  else if (isObj(v)) for (const x of Object.values(v)) wordsOf(x, out);
+  else if (Array.isArray(v)) for (const x of v) wordsOf(x, out, names);
+  else if (isObj(v))
+    for (const [k, x] of Object.entries(v)) {
+      if (names.size && names.has(k.toLowerCase()) && !isBlank(x)) out.push(k);
+      wordsOf(x, out, names);
+    }
+  return out;
+}
+
+/**
+ * "resetsAt", "usedPercent": asked for by the name of a field, which no text of the answer says (30 Dec 2026). The names that
+ * then count as words: the ones that are the term, else the ones that hold it.
+ */
+function namesAsked(v: unknown, terms: string[]): Names {
+  const said = wordsOf(v).join(" ");
+  const missing = terms.filter((t) => t.length >= 2 && !termsIn(said, [t]));
+  if (!missing.length) return NO_NAMES;
+  const all = new Set<string>();
+  const walk = (x: unknown): void => {
+    if (Array.isArray(x)) for (const y of x) walk(y);
+    else if (isObj(x))
+      for (const [k, y] of Object.entries(x)) {
+        if (!isBlank(y)) all.add(k.toLowerCase());
+        walk(y);
+      }
+  };
+  walk(v);
+  const out: Names = new Set();
+  for (const t of missing) {
+    if (all.has(t)) out.add(t);
+    else if (t.length >= 4) for (const k of all) if (k.includes(t)) out.add(k);
+  }
   return out;
 }
 const listOfObjects = (v: unknown): v is Obj[] => Array.isArray(v) && v.some(isObj);
 /** What an item says about itself: everything but the lists of things inside it. */
-const ownWords = (o: Obj): string => wordsOf(Object.fromEntries(Object.entries(o).filter(([, x]) => !listOfObjects(x)))).join(" ");
+const ownWords = (o: Obj, names: Names = NO_NAMES): string => wordsOf(Object.fromEntries(Object.entries(o).filter(([, x]) => !listOfObjects(x))), [], names).join(" ");
 
 /**
  * The messages of a conversation as Markdown ("### You · Dec 14, 04:41 PM"), or null when the text isn't one. A reply's
@@ -138,7 +173,7 @@ function findInText(text: string, terms: string[], need: number): { text: string
 
 const LONG_TEXT = 1500;
 
-function filtered(v: unknown, terms: string[], need: number): { v: unknown; hits: number } {
+function filtered(v: unknown, terms: string[], need: number, names: Names = NO_NAMES): { v: unknown; hits: number } {
   if (typeof v === "string") {
     if (v.length > LONG_TEXT) {
       const f = findInText(v, terms, need);
@@ -150,13 +185,13 @@ function filtered(v: unknown, terms: string[], need: number): { v: unknown; hits
     const out: unknown[] = [];
     for (const x of v) {
       if (isObj(x)) {
-        if (termsIn(ownWords(x), terms) >= need) out.push(x);
-        else if (termsIn(wordsOf(x).join(" "), terms) >= need) {
+        if (termsIn(ownWords(x, names), terms) >= need) out.push(x);
+        else if (termsIn(wordsOf(x, [], names).join(" "), terms) >= need) {
           // the words are in a list inside it: keep the item, with only what matches in there
-          const inner = filtered(x, terms, need);
+          const inner = filtered(x, terms, need, names);
           out.push(inner.hits ? inner.v : x);
         }
-      } else if (termsIn(wordsOf(x).join(" "), terms) >= need) out.push(x);
+      } else if (termsIn(wordsOf(x, [], names).join(" "), terms) >= need) out.push(x);
     }
     return { v: out, hits: out.length };
   }
@@ -164,12 +199,12 @@ function filtered(v: unknown, terms: string[], need: number): { v: unknown; hits
     const out: Obj = {};
     let hits = 0;
     for (const [k, x] of Object.entries(v)) {
-      if (typeof x === "object" && x !== null && termsIn(k, terms) >= need) {
+      if (((typeof x === "object" && x !== null) || (names.has(k.toLowerCase()) && !isBlank(x))) && termsIn(k, terms) >= need) {
         out[k] = x; // a map whose key is the name looked for
         hits += 1;
         continue;
       }
-      const f = filtered(x, terms, need);
+      const f = filtered(x, terms, need, names);
       hits += f.hits;
       if (f.hits) out[k] = f.v;
       else if (!Array.isArray(x) && sizeOf(x) <= 200) out[k] = x; // a count, a name, a date: what the rest is about
@@ -469,12 +504,14 @@ export function fitAnswer(data: unknown, max: number, ask: FitAsk = {}): unknown
   if (terms.length) {
     const missing = missingMessages(data);
     const but = missing ? ` But the copy it came from leaves out ${n(missing)} earlier messages, so this doesn't settle it: /api/hub/search?q=<words> looks in whole conversations.` : "";
-    let f = filtered(data, terms, terms.length);
-    if (f.hits) said.push(`Only what has ${terms.map((t) => `"${t}"`).join(" and ")}: ${n(f.hits)} found in the whole answer (${n(total)} characters).${but}`);
+    const names = namesAsked(data, terms);
+    const byName = names.size ? ` (${[...names].slice(0, 4).map((k) => `"${k}"`).join(", ")}: a field's name)` : "";
+    let f = filtered(data, terms, terms.length, names);
+    if (f.hits) said.push(`Only what has ${terms.map((t) => `"${t}"`).join(" and ")}${byName}: ${n(f.hits)} found in the whole answer (${n(total)} characters).${but}`);
     else {
       // the closest there is: what has the most of the words
       let need = terms.length;
-      while (!f.hits && --need > 0) f = filtered(data, terms, need);
+      while (!f.hits && --need > 0) f = filtered(data, terms, need, names);
       if (f.hits) said.push(`Nothing in the whole answer has all of ${terms.map((t) => `"${t}"`).join(", ")}; these ${n(f.hits)} have ${need} of the ${terms.length}.${but}`);
     }
     if (!f.hits) {

@@ -121,6 +121,22 @@ test("find: all the words, else some of them (and it says which); a list inside 
   assert.deepEqual(fitAnswer({ places: { "acme/one": [{ a: 1 }], "acme/two": [{ a: 2 }] } }, 9000, { find: "acme/two" }).places, { "acme/two": [{ a: 2 }] });
 });
 
+test("find: a word that is only the name of a field gives the items that have it", () => {
+  const a = { asOf: "2026-01-02", logins: [{ name: "Ada", plan: "Big", usedPercent: 40, resetsAt: "2026-01-05" }, { name: "Ben", plan: "Big", limited: [] }, { name: "Cleo", plan: "Small", windows: [{ label: "week", usedPercent: 0 }] }], total: { usedPercent: 12 } };
+  const r = fitAnswer(a, 9000, { find: "usedPercent" });
+  assert.deepEqual(r.logins.map((x) => x.name), ["Ada", "Cleo"]);
+  assert.deepEqual(r.total, { usedPercent: 12 });
+  assert.match(r._shortened, /"usedpercent" \("usedpercent": a field's name\): 3 found/);
+  assert.deepEqual(fitAnswer(a, 9000, { find: "resets" }).logins.map((x) => x.name), ["Ada"], "part of a name");
+  assert.deepEqual(fitAnswer(a, 9000, { find: "big resetsAt" }).logins.map((x) => x.name), ["Ada"], "with a word beside it");
+  assert.equal(fitAnswer(a, 9000, { find: "limited" }).found, 0, "an empty one says nothing");
+  assert.equal(fitAnswer(a, 9000, { find: "zebra" }).found, 0);
+  // a word that a text does say is looked for in the texts, as before
+  const b = { rows: [{ name: "red lamp", note: "x" }, { colour: "blue", lamp: true }] };
+  assert.deepEqual(fitAnswer(b, 9000, { find: "lamp" }).rows, [b.rows[0]]);
+  assert.ok(!/field/.test(fitAnswer(b, 9000, { find: "lamp" })._shortened));
+});
+
 test("find in a conversation gives the message and the answer to it; a day is a day", () => {
   const r = fitAnswer({ markdown: conversation(120) }, 60_000, { find: '"message number 40."' });
   assert.ok(r.markdown.includes("message number 40.") && r.markdown.includes("message number 41.") && !r.markdown.includes("message number 42."));

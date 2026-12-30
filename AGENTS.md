@@ -3922,6 +3922,8 @@ pm: it works in Claude Code's
       out, so `found: 0` with "Nothing here has …, the whole answer was searched" is an answer. When nothing has all the
       words it gives the closest ("have 2 of the 3"). `part=2` reads on. A reader that can't ask again (the result of a
       change) isn't told how (`again: false`).
+    - A word that no text of the answer says, but that is (part of) a field's name ("usedPercent", "resetsAt"), gives the items
+      where that field holds something (`namesAsked`, 30 Dec 2026: "Nothing here has …" was untrue for them).
     - `find` / `part` are on op "get" of /api/talos, in a daedalus_read path (`splitAsk`), and arguments of the tools that
       can be long (`LONG`, front/connectorTools.mjs; `DOOR_LOOKUPS`, lib/frontDoorRules.ts: keep the two alike).
     - A conversation's search runs on the session's OWN machine over every message (GET /api/hub/conversation?find=,

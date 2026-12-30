@@ -58,7 +58,8 @@ const SECTIONS = [
       { name: "At least an hour between two", date: "30 Dec", what: "Every release restarts Daedalus on every computer for a moment. The release script now refuses a step from Autopilot within an hour of the last one, so small steps go out together." },
       { name: "“Sign-in needed” means just that", date: "30 Dec", what: "At 12:22 PM your phone said a session needed a sign-in, but it was asking about the design of a page where people sign in. Checked on 4,222 real endings of your sessions: 39 of the 92 called a sign-in were none, and 48 that plainly told you to sign in were missed. Both are right now." },
       { name: "What a session needs from you isn't missed", date: "30 Dec", what: "A reply that closes with “What I need from you”, “Still yours” or “Your step” counts as waiting for you, also without a question mark." },
-      { name: "Checked", date: "30 Dec", what: "All 159 test files, seven of them extended, with the three false alarms and made-up versions of the real sentences as examples." },
+      { name: "Claude and Hermes find more in Daedalus", date: "30 Dec", what: "When they looked something up by the name of a value, such as “used percent”, Daedalus could answer that nothing had it although it was there. Now they get every item that has it." },
+      { name: "Checked", date: "30 Dec", what: "All 159 test files, eight of them extended, with the three false alarms and made-up versions of the real sentences as examples." },
     ],
   },
   {
