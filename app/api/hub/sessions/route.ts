@@ -88,7 +88,7 @@ export async function GET(req: Request) {
 }
 
 /**
- * { action: "reply", key, prompt, access?, fork?, same?, whenFree?, permit?, model?, attachments? }   whenFree: wait until the session is free; same: continue an open (idle) session itself instead of a branch
+ * { action: "reply", key, prompt, access?, fork?, same?, whenFree?, nextStep?, permit?, model?, attachments? }   whenFree: wait until the session is free; nextStep (with whenFree: true): a Claude session that is working reads it at its next step instead, where its Claude Code can (rule 293; for "tell it now that …"); same: continue an open (idle) session itself instead of a branch
  *      permit: "plan" = read and propose a plan, change nothing; "auto" (with access "edit") = also run commands by itself, each judged by the tool's own safety check
  *      model: e.g. "opus" | "sonnet" | "haiku" for Claude; attachments: ids from POST /api/hub/attach (pictures and files for the message)
  * { action: "new", home?: a project home's name (rule 199: its machine and code folder; host and folder may be left out), host, folder, tool, agent?, bot?, project?, prompt, access?, autoMove?, door?, resume? }   door: true (tool "hermes", the owner only): the Hub's message to the front door, so Hermes also gets Daedalus's own tools; resume: the Hermes session id to carry on (GET /api/hub/front-door says which machine and Bot)   autoMove {tried?, account?}: the machine was picked automatically, so if it hasn't started the request in 4 minutes it is moved to the next-best machine (rule 115; the job then has movedTo)   agent: an ACP agent's id (tool "acp"); bot: a Hermes Bot (profile) name on that machine (tool "hermes")
@@ -133,6 +133,7 @@ export async function POST(req: Request) {
     hosts?: unknown;
     all?: boolean;
     whenFree?: boolean;
+    nextStep?: boolean;
   };
   try {
     b = await req.json();
@@ -198,6 +199,7 @@ export async function POST(req: Request) {
           door: doorAsked,
           resume: doorAsked && typeof (b as { resume?: unknown }).resume === "string" ? String((b as { resume: string }).resume) : undefined,
           whenFree: b.whenFree === true,
+          nextStep: b.nextStep === true,
           answers: typeof (b as { answers?: unknown }).answers === "number" ? (b as { answers: number }).answers : undefined,
           permit: (b as { permit?: string }).permit === "plan" ? "plan" : (b as { permit?: string }).permit === "auto" ? "auto" : undefined,
           attachments: Array.isArray((b as { attachments?: unknown }).attachments) ? ((b as { attachments: unknown[] }).attachments.filter((x) => typeof x === "string") as string[]) : undefined,

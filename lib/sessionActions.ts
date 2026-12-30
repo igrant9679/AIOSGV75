@@ -44,6 +44,7 @@ import { runAcpTurn } from "./acpClient";
 import { readAcpSession, writeAcpSession, forgetAcpListing, type AcpSessionRecord } from "./acpStore";
 import { splitAcpId } from "./sessionTools";
 import { ANSWERED, answeredAlready, TOO_LATE } from "./liveReplyRules";
+import { STEP_LATER, STEP_SENT, stepRead } from "./midTurnRules";
 import { stepWords } from "./stepWords";
 import { redactSecrets } from "./sessionDigest";
 import { goingOf } from "./keepGoingRules";
@@ -218,6 +219,13 @@ export interface SessionJob {
    * session itself instead of a new branch. Gives up after WAIT_MAX_MS.
    */
   whenFree?: boolean;
+  /**
+   * reply: said to a session that is at work, for its next step (rule 293); one that can't take that gets it as `whenFree` says.
+   * false: it couldn't.
+   */
+  nextStep?: boolean;
+  /** …and read by it then */
+  readAt?: number;
   /**
    * reply: a one-tap answer (or a word or two) to the question the session asked at this moment (its event's time, on
    * its own machine's clock). Not delivered when the session has gone on since (rule 242, `sessionMovedOn`).
@@ -474,6 +482,7 @@ const resultOf = (job: SessionJob) => ({
   checkpoint: job.checkpoint,
   effort: job.effort,
   answeredWith: job.answeredWith,
+  nextStep: job.nextStep,
 });
 
 async function writeVaultResult(job: SessionJob): Promise<void> {
@@ -572,6 +581,8 @@ export interface StartInput {
   groupTitle?: string;
   /** reply: wait until the session is free (see SessionJob.whenFree) */
   whenFree?: boolean;
+  /** reply: at its next step, while it works (see SessionJob.nextStep) */
+  nextStep?: boolean;
   /** reply: when the question it answers was asked (see SessionJob.answers) */
   answers?: number;
   noFallback?: boolean;
@@ -699,6 +710,8 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
         same: input.mode === "reply" && input.same === true ? true : undefined,
         forkAsked: input.mode === "reply" && input.fork === true ? true : undefined,
         whenFree: input.mode === "reply" && input.whenFree === true ? true : undefined,
+        // files are only told to a session of Daedalus's own, at the start of its turn
+        ...(input.mode === "reply" && input.nextStep === true && input.whenFree === true && !input.fork && s.tool === "claude" && !input.attachments?.length ? { nextStep: true } : {}),
         ...(input.mode === "reply" && askedAt(input.answers) ? { answers: askedAt(input.answers) } : {}),
         ...(s.tool === "acp" ? { agent: splitAcpId(s.id)?.agent, agentLabel: s.model } : {}),
         ...(s.tool === "hermes" && s.bot ? { bot: s.bot } : {}),
@@ -1176,6 +1189,7 @@ async function acceptRequestInner(r: SessionJob, via: "lan" | "vault", content?:
     isolated: r.isolated === true ? true : undefined,
     noFallback: r.noFallback === true ? true : undefined,
     whenFree: r.mode === "reply" && r.whenFree === true ? true : undefined,
+    ...(r.mode === "reply" && r.whenFree === true && r.nextStep === true ? { nextStep: true } : {}),
     ...(typeof r.by === "string" && r.by.trim() ? { by: r.by.replace(/[\r\n<>]/g, " ").trim().slice(0, 60) } : {}),
     ...cleanGroup(r),
   };
@@ -1652,6 +1666,7 @@ async function runToolInner(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Pa
     const inbox = await import("./sessionInbox");
     if (await inbox.listening(job.sessionId)) {
       await inbox.enqueue(job.sessionId, job.prompt, job.id, job.answers);
+      if (job.nextStep) return done({ status: "done", live: true, fork: false, resultKey: job.key, nextStep: false, reply: STEP_LATER });
       return done({ status: "done", live: true, fork: false, resultKey: job.key, reply: "Sent into the open session, as if you had typed it there. It answers in that window, and the answer appears in this thread as it is written. What it may do is that window's own setting, not the choice made here." });
     }
   }
@@ -1980,6 +1995,38 @@ async function waitReasons(jobs: SessionJob[]): Promise<Map<string, string>> {
   return out;
 }
 
+/**
+ * Rule 293: a reply for a session's next step goes to it while it works: into its window, or into the run of Daedalus's own that
+ * is going on. It takes no turn, so it waits for nothing and counts as no run; the turn it lands in answers it.
+ */
+async function handSteps(): Promise<void> {
+  const inbox = await import("./sessionInbox");
+  const fits = (j: SessionJob) => j.host === me() && j.status === "queued" && j.nextStep === true && j.mode === "reply" && j.tool === "claude" && !!j.sessionId && !j.forkAsked && !j.isolated && !j.noWindow && !j.answers;
+  for (const j of (await listJobs()).filter(fits).reverse()) {
+    if (!(await inbox.takesNow(j.sessionId))) continue;
+    const mine = await mutate((jobs) => {
+      const x = jobs.find((y) => y.id === j.id);
+      if (!x || !fits(x)) return null;
+      Object.assign(x, { status: "done" as JobStatus, live: true, fork: false, resultKey: x.key, startedAt: Date.now(), finishedAt: Date.now(), waitReason: undefined, reply: STEP_SENT });
+      return { ...x };
+    });
+    if (!mine) continue;
+    try {
+      await inbox.enqueue(mine.sessionId!, mine.prompt, mine.id, undefined, true);
+    } catch {
+      // couldn't be left for it: back in line, for when its turn is over
+      await patchJob(mine.id, { status: "queued", live: undefined, nextStep: undefined, reply: undefined, resultKey: undefined, startedAt: undefined, finishedAt: undefined });
+      continue;
+    }
+    if (mine.requestedBy && mine.via === "vault") await writeVaultResult(mine).catch(() => {});
+  }
+}
+/** Its panel says the session has read it. */
+export async function wordsRead(jobId: string): Promise<void> {
+  const at = Date.now();
+  await patchJob(jobId, { readAt: at, reply: stepRead(new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })) });
+}
+
 let pumping = false;
 /**
  * Start queued local AI runs, at most maxRunning() at a time. The background
@@ -1990,6 +2037,7 @@ async function pump(minAgeMs = 0): Promise<void> {
   if (pumping) return;
   pumping = true;
   try {
+    await handSteps().catch((e: Error) => console.error(`[mission-control] words for a session at work: ${e.message}`));
     const paused = isPaused();
     // "send when free" messages: what each is waiting for (asked before the store is locked)
     const waits = await waitReasons(await listJobs()).catch(() => new Map<string, string>());
@@ -2321,7 +2369,7 @@ async function rerunUnclaimed(): Promise<void> {
     for (const m of left) {
       const j = m.jobId ? jobs.find((x) => x.id === m.jobId) : undefined;
       if (!j || j.host !== me() || !j.live || j.status !== "done") continue;
-      Object.assign(j, { status: "queued" as JobStatus, live: undefined, noWindow: true, reply: undefined, resultKey: undefined, finishedAt: undefined, progress: { text: "No open window took it: continuing the session here", steps: [], updatedAt: Date.now() } });
+      Object.assign(j, { status: "queued" as JobStatus, live: undefined, noWindow: true, nextStep: undefined, reply: undefined, resultKey: undefined, finishedAt: undefined, progress: { text: "No open window took it: continuing the session here", steps: [], updatedAt: Date.now() } });
       requeued.push({ ...j });
     }
   });
@@ -2491,6 +2539,7 @@ async function collectOne(j: SessionJob): Promise<void> {
       madeFolder: typeof res.madeFolder === "string" ? res.madeFolder : undefined,
       checkpoint: typeof res.checkpoint === "string" && /^[a-z0-9]{6,14}$/.test(res.checkpoint) ? res.checkpoint : undefined,
       // everything `resultOf` sends has to be taken in here too: these two were sent and dropped (rule 210)
+      ...(typeof res.nextStep === "boolean" ? { nextStep: res.nextStep } : {}),
       ...(typeof res.effort === "string" && /^[a-z]{1,12}$/.test(res.effort) ? { effort: res.effort } : {}),
       ...(typeof res.answeredWith === "string" && /^[\w./:-]{1,120}$/.test(res.answeredWith) ? { answeredWith: res.answeredWith } : {}),
     };

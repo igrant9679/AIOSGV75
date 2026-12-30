@@ -9,6 +9,7 @@ import { PeerUnavailable, peerFetch } from "./peer";
 import { redactSecrets } from "./sessionDigest";
 import { claudeTranscript, toolOfKey } from "./sessionTools";
 import { eachLine } from "./growingFile";
+import { asMessage, type QueuedLine } from "./midTurnRules";
 
 /**
  * Search the full threads of every session on every machine - messages,
@@ -55,6 +56,8 @@ function textsOf(line: string, tool: SessionTool): { role: string; text: string 
   }
   const out: { role: string; text: string }[] = [];
   if (claudeTranscript(tool)) {
+    const queued = o.type === "attachment" ? asMessage(o as QueuedLine) : null; // said to it while it worked (rule 293)
+    if (queued) o = queued as unknown as Record<string, unknown>;
     const msg = o.message as { content?: unknown } | undefined;
     if (!msg || o.isMeta) return out;
     const c = msg.content;

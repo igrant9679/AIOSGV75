@@ -45,7 +45,7 @@ const stubs = {
   "./sessionEvents": `const w = globalThis.__w; export const recordSessionNote = async (n) => { w.notes.push(n); }; export const eventsOfSession = async (k) => ({ events: w.events.filter((e) => e.key === k) });`,
   "./codeOps": `export const resolveFolder = async (f) => f; export const isRepo = async () => false; export const codeStatus = async () => ({}); export const codeBranch = async () => ({});`,
   "./planUse": `const w = globalThis.__w; export const planOf = async (tool, fresh) => { w.planAsked.push([tool, fresh]); if (w.planFails) throw new Error("no"); return w.plan; };`,
-  "./sessionInbox": `const w = globalThis.__w; export const sessionMovedOn = async () => w.moved === true;`,
+  "./sessionInbox": `const w = globalThis.__w; export const sessionMovedOn = async () => w.moved === true; export const takesNow = async () => w.takesNow === true;`,
 };
 registerHooks({
   resolve: (s, c, next) => (s in stubs && !(s === "./sessions" && /accountUsage/.test(c.parentURL ?? "")) ? { url: `stub:${s}`, shortCircuit: true } : c.parentURL?.startsWith("stub:") && s === "./liveReplyRules" ? { url: new URL(`file:///${path.join(LIB, "liveReplyRules.ts").replace(/\\/g, "/")}`).href, shortCircuit: true } : next(/^\.{1,2}\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c)),
@@ -178,6 +178,11 @@ await t("the owner's answers go in front of the next message", () => {
   const d = decide({}, said("x"), { worked: true, answers: [{ q: "Which price?", a: "12 euro" }, { q: "Say it", a: "push it", say: true }, { q: "", a: "Do the login page first", say: true }] });
   assert.match(d.prompt, /^Do the login page first\nMy answers to what you kept for me:\n- About "Which price\?": 12 euro\n- push it\n\n/);
 });
+await t("answers for a session in the middle of its turn", () => {
+  const p = R.nowText([{ q: "Which price?", a: "12 euro" }, { q: "", a: "Do the login page first", say: true }]);
+  assert.match(p, /^Do the login page first\nMy answers to what you kept for me:\n- About "Which price\?": 12 euro\n\n--- Autopilot \(Daedalus\), while you work ---\n/);
+  assert.equal(K.shortGoing(p), 'Do the login page first\nMy answers to what you kept for me:\n- About "Which price?": 12 euro');
+});
 await t("a turn, read from the session's own record", () => {
   const at = (k) => new Date(now + k * 1000).toISOString();
   const u = (k, text, more = {}) => JSON.stringify({ type: "user", timestamp: at(k), message: { content: text }, ...more });
@@ -189,6 +194,16 @@ await t("a turn, read from the session's own record", () => {
   assert.equal(R.readTurn(lines.slice(0, 4), now - 1000).ended, false);
   const mine = R.readTurn([...lines, u(20, "What about the menu?"), u(21, "<system-reminder>x</system-reminder>"), u(22, "job done", { origin: { kind: "task-notification" } })], now - 1000);
   assert.deepEqual([mine.owner.map((x) => x.text), mine.ended], [["What about the menu?"], false]);
+  // rule 293: what is typed while it works is the owner's; what Daedalus puts in for them isn't the owner at its window
+  const q = (k, prompt, origin) => JSON.stringify({ type: "attachment", timestamp: at(k), attachment: { type: "queued_command", commandMode: "prompt", prompt, origin } });
+  const from = { kind: "plugin", name: "daedalus", asUser: true };
+  const typed = R.readTurn([...lines.slice(0, 4), q(7, "Use the blue one", { kind: "human" }), q(8, "And the menu", from), q(8, R.nowText([{ q: "", a: "stop" }]), from), q(8, "Tests are done.", { kind: "task-notification" })], now - 1000);
+  assert.deepEqual([typed.owner.map((x) => [x.text, x.via === true]), typed.ended], [[["Use the blue one", false], ["And the menu", true]], false]);
+  // "stop" sent from the phone is the owner's too; Autopilot's own message starts a turn and is nobody's word
+  const row = (k, text) => JSON.stringify({ type: "user", timestamp: at(k), origin: from, message: { content: text } });
+  assert.deepEqual(R.readTurn([...lines, row(30, "stop")], now - 1000).owner.at(-1).text, "stop");
+  const begun = R.readTurn([...lines, row(30, `Go on.\n\n${R.FOOT}, turn 3, until I stop you ---`)], now - 1000);
+  assert.deepEqual([begun.ended, begun.owner.some((x) => x.text.startsWith("Go on"))], [false, false]);
   assert.ok(R.readTurn([...lines, u(30, "[Request interrupted by user]")], now - 1000).interruptedAt);
   assert.match(R.readTurn([lines[1], JSON.stringify({ type: "assistant", isApiErrorMessage: true, timestamp: at(3), message: { content: [{ type: "text", text: "limit reached" }] } })], now - 1000).error, /limit reached/);
 });
@@ -311,7 +326,7 @@ await t("rule 292: a question already answered isn't kept again when the session
   const had = [{ id: "f-1", n: 1, turn: 1, at: 1, ...q, done: { at: now, how: "answered", text: "12" } }];
   assert.equal(R.mergeForMe(had, [q], 1, now, () => "f-2").filter((x) => !x.done).length, 1);
   assert.equal(R.mergeForMe(had, [q], 1, now, () => "f-2", [{ q: q.text }]).filter((x) => !x.done).length, 0);
-  assert.match(R.untilFooter({ goal: "", turns: 0, until: { live: false } }), /In a long turn, write that as soon as you know it, in a message between two steps: I see it at once\./);
+  assert.match(R.untilFooter({ goal: "", turns: 0, until: { live: false } }), /In a long turn, write that as soon as you know it, in a message between two steps: I see it at once, and my answer can reach you while you still work\./);
 });
 await t("another machine's answer: only what is known, under that machine's name", () => {
   const [p] = V.cleanPilots([{ ...pilot({ host: "Evil", label: "Evil" }), secret: 1, forMe: [{ id: "f-abcd1", text: "Q", at: 1, say: ["yes", 4, "x".repeat(99)] }, { id: "../x", text: "no" }] }], "PC2", "Desk");
@@ -447,6 +462,54 @@ await t("rule 292 in the engine: a long turn in its window shows its commits and
   tells("SETTLED: 2");
   await pass(MIN);
   assert.equal((await view()).forMe.length, 0, "settled in the middle of a turn");
+});
+await t("rule 293 in the engine: an answer reaches a session while it works, once, and the question isn't asked again", async () => {
+  await A.autopilotStop(null, { id: (await view()).id });
+  fresh();
+  W.takesNow = true;
+  await A.autopilotStart({ key: KEY, until: true });
+  await pass(0);
+  const sid = KEY.slice("claude:".length);
+  assert.deepEqual(await A.answersNow(sid), [], "nothing said yet");
+  taken();
+  const tells = (text) => line({ type: "assistant", message: { content: [{ type: "text", text }, { type: "tool_use", id: "e", name: "Edit", input: {} }], stop_reason: "tool_use" } });
+  tells("On to the prices.\n\nFOR ME:\n- Which price should the small box have?\n- Which colour?");
+  await pass(MIN);
+  const v = await view();
+  const ask = (k) => A.autopilotTell({ id: v.id, what: "answer", item: v.forMe[k].id, text: k ? "Blue" : "12 euro" });
+  assert.equal((await ask(0)).reply, "Sent. It reads your answer at its next step.");
+  assert.deepEqual(await A.answersNow("11111111-other"), [], "only that session");
+  const [got, ...more] = await A.answersNow(sid);
+  assert.deepEqual([more.length, got.now], [0, true]);
+  assert.match(got.text, /^My answers to what you kept for me:\n- About "Which price should the small box have\?": 12 euro\n\n--- Autopilot \(Daedalus\), while you work ---/);
+  assert.deepEqual(await A.answersNow(sid), [], "handed over once");
+  await A.answersRead(sid, "ap-something-else");
+  await A.answersRead(sid, got.id);
+  assert.ok((await view()).log.some((l) => l.text === "It has read your answer while it works."));
+  // it writes the line down again before the end: it was told already
+  tells("Prices are in.\n\nFOR ME:\n- Which price should the small box have?\n- Which colour?");
+  await pass(MIN);
+  assert.deepEqual((await view()).forMe.map((x) => x.text), ["Which colour?"]);
+  // the second one is on its way when the turn ends: a moment for the panel to say it was read, then it goes with the next message
+  await ask(1);
+  assert.equal((await A.answersNow(sid)).length, 1);
+  windowEnds("The prices work.");
+  await pass(5_000);
+  assert.equal(jobs().length, 1, "it waits a moment");
+  await pass(60_000);
+  assert.equal(jobs().length, 2);
+  assert.match(jobs().at(-1).prompt, /^My answers to what you kept for me:\n- About "Which colour\?": Blue\n/);
+  assert.doesNotMatch(jobs().at(-1).prompt, /12 euro/, "what it has read isn't told twice");
+  assert.deepEqual(await A.answersNow(sid), []);
+  W.takesNow = false;
+  // "stop", sent from the phone into the open session while it works
+  taken();
+  line({ type: "user", origin: { kind: "plugin", name: "daedalus", asUser: true }, message: { content: "stop" } });
+  clock += 5_000;
+  windowEnds("Stopped.");
+  await pass(20_000);
+  assert.equal(jobs().length, 2, "nothing more is sent");
+  assert.equal((await view()).state, "stopped");
 });
 await t("a run with a goal had the same fault: it waits for the window now too", async () => {
   await A.autopilotStop(null, { id: (await view()).id });

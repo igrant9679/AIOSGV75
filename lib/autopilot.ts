@@ -15,6 +15,7 @@ import {
   settleForMe,
   settledNumbers,
   mergeTests,
+  nowText,
   ownerStops,
   readTurn,
   saysIt,
@@ -86,8 +87,10 @@ export interface AutopilotRun {
   idle?: number;
   go?: boolean;
   forMe?: ForMe[];
-  /** the owner's answers, until they are passed on */
-  answers?: { q: string; a: string; say?: boolean }[];
+  /** the owner's answers, until they are passed on; `handed`: given to its panel for its next step, not read yet (rule 293) */
+  answers?: GivenAnswer[];
+  /** what it has read in the turn that is running now */
+  told?: GivenAnswer[];
   /** what it said last, in a few words, and when */
   last?: { at: number; text: string };
   /** what each turn got done, oldest first (rule 279) */
@@ -95,6 +98,15 @@ export interface AutopilotRun {
   /** what it wrote up to here in the middle of a turn has been looked through for the owner's questions (rule 292) */
   heardAt?: number;
 }
+
+interface GivenAnswer {
+  q: string;
+  a: string;
+  say?: boolean;
+  handed?: { id: string; at: number };
+}
+/** what it was told already, for a question it writes down again before it has read that, or in the same turn after */
+const toldOf = (r: AutopilotRun): GivenAnswer[] => [...(r.answers ?? []), ...(r.told ?? [])];
 
 const FILE = path.join(process.cwd(), "data", "autopilot.json");
 const KEEP = 30;
@@ -381,6 +393,9 @@ export async function autopilotStop(folderIn: unknown, opts: { now?: boolean; id
 /** Rule 276: the owner says go on (it rests, or it asked), with a word on what to do if they like, answers something kept for them, or leaves it. */
 export async function autopilotTell(b: { id?: unknown; what?: unknown; item?: unknown; text?: unknown }): Promise<{ reply: string }> {
   const text = typeof b.text === "string" ? b.text.trim().slice(0, 4000) : "";
+  const at = (await readRuns()).find((x) => x.id === b.id);
+  // rule 293: a session that can read while it works has this at its next step
+  const soon = Boolean(at?.key?.startsWith("claude:")) && (await (await import("./sessionInbox")).takesNow(at!.key!.slice("claude:".length)));
   const reply = await mutate((all) => {
     const r = all.find((x) => x.id === b.id);
     if (!r || !live(r)) throw Object.assign(new Error("Autopilot has stopped there. Answer in the session itself."), { status: 409 });
@@ -392,7 +407,7 @@ export async function autopilotTell(b: { id?: unknown; what?: unknown; item?: un
       if (!text) return spares ? `It goes on now and uses the rest of your plan. When the plan resets, it leaves you ${r.until?.keep ?? 0}% as before.` : "It goes on now.";
       r.answers = [...(r.answers ?? []), { q: "", a: text, say: true }].slice(-FOR_ME_KEEP);
       note(r, `You wrote: ${text.slice(0, 120)}`);
-      return r.rest ? "Sent. It goes on with that." : "Kept. It gets this with its next message, when this turn is over.";
+      return r.rest ? "Sent. It goes on with that." : soon ? "Sent. It reads this at its next step." : "Kept. It gets this with its next message, when this turn is over.";
     }
     if (b.what === "rest") {
       if (r.rest?.kind !== "plan") throw Object.assign(new Error("It isn't resting any more."), { status: 409 });
@@ -412,12 +427,47 @@ export async function autopilotTell(b: { id?: unknown; what?: unknown; item?: un
     const say = item.say?.includes(text) === true;
     r.answers = [...(r.answers ?? []), { q: item.text, a: text, ...(say ? { say: true } : {}) }].slice(-FOR_ME_KEEP);
     note(r, `You answered: ${text.slice(0, 120)}`);
-    return r.rest?.kind === "plan" ? "Kept. It gets your answer when it goes on." : r.rest ? "Sent. It goes on with your answer." : "Kept. It gets your answer with its next message, when this turn is over.";
+    return r.rest?.kind === "plan" ? "Kept. It gets your answer when it goes on." : r.rest ? "Sent. It goes on with your answer." : soon ? "Sent. It reads your answer at its next step." : "Kept. It gets your answer with its next message, when this turn is over.";
   });
   void autopilotTick().catch(() => {});
   return { reply };
 }
 const FOR_ME_KEEP = 20;
+
+/**
+ * Rule 293: what the owner told this session since its turn began, for its panel to put in at its next step. Handed over once; until
+ * the panel says it was read it stays on the run, so a turn that ends first gets it with the next message as before.
+ */
+export async function answersNow(sessionId: string): Promise<{ id: string; text: string; now: true }[]> {
+  const due = (r: AutopilotRun) => live(r) && r.key === `claude:${sessionId}` && !r.rest && (r.answers ?? []).some((x) => !x.handed);
+  const run = (await readRuns()).find(due);
+  const job = run?.lastJobId ? (await (await import("./sessionActions")).listJobs()).find((j) => j.id === run.lastJobId) : undefined;
+  if (!run || !job || (await lastTurn(job, run.key)).status !== "running") return [];
+  return mutate((all) => {
+    const r = all.find((x) => x.id === run.id);
+    if (!r || !due(r) || r.lastJobId !== job.id) return [];
+    const now = Date.now();
+    const id = `ap-${r.id}-${now.toString(36)}`.replace(/[^\w-]/g, "").slice(0, 63);
+    const list = r.answers!.filter((x) => !x.handed);
+    for (const x of list) x.handed = { id, at: now };
+    return [{ id, text: nowText(list), now: true as const }];
+  });
+}
+/** Its panel says the session has read them. */
+export async function answersRead(sessionId: string, id: string): Promise<void> {
+  const has = (r: AutopilotRun) => r.key === `claude:${sessionId}` && (r.answers ?? []).some((x) => x.handed?.id === id);
+  if (!(await readRuns()).some(has)) return; // the turn ended first: it had them with the next message
+  await mutate((all) => {
+    for (const r of all.filter(has)) {
+      const read = r.answers!.filter((x) => x.handed?.id === id);
+      r.answers = r.answers!.filter((x) => x.handed?.id !== id);
+      r.told = [...(r.told ?? []), ...read].slice(-FOR_ME_KEEP);
+      note(r, read.length > 1 ? "It has read your answers while it works." : read[0].q ? "It has read your answer while it works." : "It has read what you wrote while it works.");
+    }
+  });
+}
+/** its turn ended with an answer on its way in: a moment for the panel to say it was read, or it would hear it twice */
+const HANDED_MS = 45_000;
 
 /** Mark an item on a run's test list (owner or tester), or add one by hand. */
 export async function autopilotTest(folderIn: unknown, b: { run?: unknown; id?: unknown; status?: unknown; note?: unknown; text?: unknown; by?: unknown }): Promise<{ reply: string }> {
@@ -540,7 +590,7 @@ async function ownersHand(run: AutopilotRun, jobs: import("./sessionActions").Se
   if (!mine) return { busy: Boolean(turn.interruptedAt), turn };
   if (ownerStops(mine.text)) return { owner: { stop: `You told it to stop ("${mine.text.slice(0, 60)}").` }, busy: false, turn };
   // written from the Inbox or the phone: nobody sits at its window
-  const sent = jobs.some((j) => j.mode === "reply" && j.key === run.key && j.origin !== "autopilot" && Math.abs((j.finishedAt ?? j.createdAt) - mine.ts) < 3 * 60_000 && typedStart(j.prompt) === typedStart(mine.text));
+  const sent = mine.via || jobs.some((j) => j.mode === "reply" && j.key === run.key && j.origin !== "autopilot" && Math.abs((j.finishedAt ?? j.createdAt) - mine.ts) < 3 * 60_000 && typedStart(j.prompt) === typedStart(mine.text));
   const answered = turn.ended && (turn.saidAt ?? 0) > mine.ts;
   return { owner: { wroteAt: mine.ts, here: !sent }, busy: !answered && now - turn.at < SILENT_MS, turn };
 }
@@ -676,7 +726,7 @@ async function keepSoFar(run: AutopilotRun, job: import("./sessionActions").Sess
   await mutate((all) => {
     const r = all.find((x) => x.id === run.id);
     if (!r || !live(r) || r.lastJobId !== job.id || (r.heardAt ?? 0) >= fresh.at(-1)!.at) return;
-    r.forMe = mergeForMe(settleForMe(r.forMe ?? [], over, now), kept, r.turns, now, (i) => `f-${now.toString(36)}${i}`, r.answers);
+    r.forMe = mergeForMe(settleForMe(r.forMe ?? [], over, now), kept, r.turns, now, (i) => `f-${now.toString(36)}${i}`, toldOf(r));
     r.heardAt = fresh.at(-1)!.at;
   });
 }
@@ -738,7 +788,7 @@ async function stepUntil(
   };
   const now = Date.now();
   /** what is kept for the owner after this turn; the next message shows it to the session (rule 282) */
-  const keptNow = (r: AutopilotRun) => mergeForMe(settleForMe((r.forMe ?? []).map(heard), settledNumbers(reply), now), kept, r.turns, now, (i) => `f-${now.toString(36)}${i}`, r.answers);
+  const keptNow = (r: AutopilotRun) => mergeForMe(settleForMe((r.forMe ?? []).map(heard), settledNumbers(reply), now), kept, r.turns, now, (i) => `f-${now.toString(36)}${i}`, toldOf(r));
   // the words it waited for were said in the session itself; any other question stays until it is answered, left or settled
   const heard = (x: ForMe): ForMe => (!x.done && x.say?.some((w) => hand.turn?.owner.some((m) => saysIt(m.text, w))) ? { ...x, done: { at: now, how: "answered" } } : x);
   const shown = reply ? { ...run, forMe: keptNow(run) } : run;
@@ -802,6 +852,8 @@ async function stepUntil(
     return;
   }
 
+  if (over && (run.answers ?? []).some((x) => x.handed) && now - (last.finishedAt ?? 0) < HANDED_MS) return;
+
   // the next message. Written down first: a stop that comes meanwhile takes it back
   const key = landed ?? run.key;
   const jobId = (await import("./sessionActions")).newJobId();
@@ -813,7 +865,7 @@ async function stepUntil(
     // an answer given while this was being worked out goes with the next one
     const passed = new Set((facts.answers ?? []).map((x) => `${x.q}\n${x.a}`));
     r.answers = (r.answers ?? []).filter((x) => !passed.has(`${x.q}\n${x.a}`));
-    Object.assign(r, { state: "running", rest: undefined, go: undefined, say: undefined, key, lastJobId: jobId, turns: r.turns + 1, checkFails: d.checkFails, errors: d.errors, idle: d.idle ?? 0 });
+    Object.assign(r, { state: "running", rest: undefined, go: undefined, say: undefined, told: undefined, key, lastJobId: jobId, turns: r.turns + 1, checkFails: d.checkFails, errors: d.errors, idle: d.idle ?? 0 });
     note(r, `Turn ${r.turns}: ${d.why}.`);
     return true;
   });
@@ -839,7 +891,7 @@ async function stepUntil(
       const you = r.errors >= 5;
       r.state = "held";
       r.rest = { kind: you ? "you" : "trouble", at: Date.now(), why: `The next message couldn't be sent: ${why.slice(0, 200)}`, ...(you ? {} : { until: Date.now() + 5 * 60_000 }) };
-      r.answers = [...(facts.answers ?? []), ...(r.answers ?? [])];
+      r.answers = [...(run.answers ?? []), ...(r.answers ?? [])];
       if (!r.lastJobId && run.say) r.say = run.say;
       note(r, `Rests: ${r.rest.why}`);
     });

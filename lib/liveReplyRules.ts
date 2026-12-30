@@ -14,6 +14,9 @@ export interface HandedJob {
   key?: string;
   resultKey?: string;
   live?: boolean;
+  /** given to a session at work, for its next step (rule 293), and when it read it */
+  nextStep?: boolean;
+  readAt?: number;
   reply?: string;
   createdAt?: number;
   finishedAt?: number;
@@ -99,6 +102,23 @@ export function answeredAlready(jobs: (HandedJob & { id: string; answers?: numbe
   return jobs.some((x) => x.id !== j.id && x.mode === "reply" && x.key === j.key && x.answers === j.answers && x.status !== "error" && x.status !== "expired");
 }
 
+const start = (s: string | undefined) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+/**
+ * What went into a session's window and stands nowhere in its thread yet, because the session hasn't read it (rule 293): its page
+ * shows it below the thread until then. A long step can take minutes, and the message seemed to be gone. `typed` = the messages in
+ * its thread, `working` = it is in a turn (an idle one reads it within seconds).
+ */
+export function unreadOf<J extends HandedJob & { prompt?: string; origin?: string }>(jobs: J[], key: string, typed: { ts: number; text: string }[], working: boolean, now: number): J[] {
+  return jobs.filter((j) => {
+    if (!handedOver(j) || j.key !== key || j.readAt || j.origin === "autopilot") return false;
+    const sent = j.finishedAt ?? j.createdAt ?? 0;
+    const own = start(j.prompt);
+    // a skill ("/name …") stands in the record in other words
+    if (now - sent > (working && !own.startsWith("/") ? LONGEST_MS : 60_000)) return false;
+    return !typed.some((e) => e.ts >= sent - SLACK_MS && start(e.text) === own);
+  });
+}
+
 export type Settled<J> = J & {
   /** it went into a window: nothing here can stop it */
   handed?: true;
@@ -118,7 +138,9 @@ export function settleHanded<J extends HandedJob>(j: J, events: TurnEvent[], ope
   // the end of a turn, told by the session itself (a failed check or a note of Daedalus's own has no turn)
   const ends = later.filter((e) => !e.windowOnly && (e.kind === "finished" || e.kind === "waiting") && (e.turnMs !== undefined || e.toolCalls !== undefined));
   // a turn that was already going when the reply came is not its answer; one whose start is unknown is, once another ended before it
-  const answer = ends.find((e, k) => (e.turnMs !== undefined ? e.ts - e.turnMs >= sent - SLACK_MS : k > 0));
+  // …unless it was put into that very turn: then the turn's end is what came of it (rule 293)
+  const inTurn = j.nextStep === true;
+  const answer = inTurn ? ends.find((e) => e.ts >= (j.readAt ?? sent)) : ends.find((e, k) => (e.turnMs !== undefined ? e.ts - e.turnMs >= sent - SLACK_MS : k > 0));
   if (answer) {
     const asks = answer.kind === "waiting" ? `It asks: ${answer.message ?? ""}`.trim() : "";
     const reply = answer.kind === "waiting" ? [answer.said, asks].filter(Boolean).join(" ") : answer.message || "It finished without a word. Its thread shows what it did.";
@@ -127,6 +149,9 @@ export function settleHanded<J extends HandedJob>(j: J, events: TurnEvent[], ope
   if (later.some((e) => e.kind === "ended")) return { ...j, handed: true, reply: "Its window was closed before it answered. The session's thread shows how far it got." };
   const s = open.find((x) => x.key === key);
   const busy = !!s && (s.status === "running" || s.status === "waiting") && now - sent < LONGEST_MS;
+  // the machine that has the session knows whether it was read; one that only asked for it isn't told
+  if (busy && inTurn && !j.readAt && (j.live || now - sent < TAKING_MS)) return { ...j, handed: true, status: "running", reply: undefined, step: "It reads this at its next step" };
+  if (busy && inTurn) return { ...j, handed: true, status: "running", reply: undefined, step: `${j.readAt ? "It has read this. " : ""}${s.step ? `Now: ${s.step}` : "It is at work"}` };
   if (busy && s.since !== undefined && s.since < sent - SLACK_MS) return { ...j, handed: true, status: "running", reply: undefined, step: "In line in its open window: the session is still on what it was doing" };
   if (busy) return { ...j, handed: true, status: "running", reply: undefined, step: s.step ? `In its open window: ${s.step}` : "Working on it in its open window" };
   if (now - sent < TAKING_MS) return { ...j, handed: true, status: "running", reply: undefined, step: "Handed to its open window" };

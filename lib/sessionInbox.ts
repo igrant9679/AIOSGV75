@@ -2,6 +2,7 @@ import crypto from "crypto";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
+import { enteredIds, takesMidTurn } from "./midTurnRules";
 
 /**
  * Messages for a session that is OPEN in the Claude app or a terminal (rule 59).
@@ -18,6 +19,10 @@ import path from "path";
  * <session>/<time>-<id>.json, one file per message, removed when handed over. Separate files on purpose:
  * the route handler (asking, handing over) and the scheduler's instance (leaving a message) are different
  * module instances (rule 1), and one shared file would let either overwrite the other's change.
+ *
+ * Rule 293: a session on a new enough Claude Code reads words at its next step while it works, in a window or in a run of
+ * Daedalus's own. Its panel says its version when it asks (<session>.steps is that mark) and says what its session has read;
+ * until then a message it took is kept as <message>.given, so one that went down with its window is sent again.
  */
 
 const DIR = path.join(process.cwd(), "data", "session-inbox");
@@ -58,6 +63,16 @@ async function unattendedNow(sessionId: string): Promise<boolean> {
   try {
     const { listJobs } = await import("./sessionActions");
     return drivenUnattended(sessionId, await listJobs(), os.hostname(), Date.now());
+  } catch {
+    return false;
+  }
+}
+
+/** Can this session be told something while it works, right now? Its own panel asked just now, on a Claude Code that can. */
+export async function takesNow(sessionId?: string): Promise<boolean> {
+  if (!sessionId || !SESSION_ID_RE.test(sessionId)) return false;
+  try {
+    return Date.now() - (await fsp.stat(path.join(DIR, `${sessionId}.steps`))).mtimeMs < LISTEN_MS;
   } catch {
     return false;
   }
@@ -112,52 +127,110 @@ export async function sessionMovedOn(sessionId: string, since: number): Promise<
   return false;
 }
 
-/** Leave a message for an open session; it types it into itself within a few seconds. `answers`: see SessionJob.answers. */
-export async function enqueue(sessionId: string, text: string, jobId?: string, answers?: number): Promise<string> {
+/** Leave a message for an open session; it types it into itself within a few seconds. `answers`: see SessionJob.answers; `now`: at its next step (rule 293). */
+export async function enqueue(sessionId: string, text: string, jobId?: string, answers?: number, now?: boolean): Promise<string> {
   if (!SESSION_ID_RE.test(sessionId)) throw new Error("bad session");
   const id = crypto.randomBytes(6).toString("hex");
   const dir = path.join(DIR, sessionId);
   await fsp.mkdir(dir, { recursive: true });
   const file = path.join(dir, `${Date.now()}-${id}.json`);
-  await fsp.writeFile(`${file}.tmp`, JSON.stringify({ id, text: String(text).slice(0, 60_000), at: Date.now(), jobId, ...(answers ? { answers } : {}) }), "utf8");
+  await fsp.writeFile(`${file}.tmp`, JSON.stringify({ id, text: String(text).slice(0, 60_000), at: Date.now(), jobId, ...(answers ? { answers } : {}), ...(now ? { now: true } : {}) }), "utf8");
   await fsp.rename(`${file}.tmp`, file); // appears whole or not at all
   return id;
 }
 
-/** The panel asks: note that it is listening, and hand over (once, oldest first) whatever waits for its session. */
-export async function claim(sessionId: string): Promise<{ id: string; text: string }[]> {
+export interface Handed {
+  id: string;
+  text: string;
+  /** to be read at its next step, not when its turn is over */
+  now?: true;
+}
+
+/**
+ * The panel asks: note that it is listening, and hand over (once, oldest first) whatever waits for its session. `version`: the
+ * Claude Code it runs on, from a panel that also says what was read (rule 293).
+ */
+export async function claim(sessionId: string, version?: string | null): Promise<Handed[]> {
   if (!SESSION_ID_RE.test(sessionId)) return [];
-  // an unattended run asking about itself is not a window: no mark, and nothing is handed to it
-  if (await unattendedNow(sessionId)) return [];
+  const can = takesMidTurn(version);
+  // an unattended run asking about itself is not a window: no mark, and only words meant for a session at work are handed to it
+  const unattended = await unattendedNow(sessionId);
+  if (unattended && !can) return [];
   await fsp.mkdir(DIR, { recursive: true });
-  await fsp.writeFile(path.join(DIR, `${sessionId}.listen`), "", "utf8");
+  if (!unattended) await fsp.writeFile(path.join(DIR, `${sessionId}.listen`), "", "utf8");
+  if (can) await fsp.writeFile(path.join(DIR, `${sessionId}.steps`), "", "utf8");
   const dir = path.join(DIR, sessionId);
-  let names: string[] = [];
-  try {
-    names = (await fsp.readdir(dir)).filter((n) => n.endsWith(".json")).sort();
-  } catch {
-    return [];
-  }
-  const out: { id: string; text: string }[] = [];
+  const names = (await fsp.readdir(dir).catch(() => [] as string[])).filter((n) => n.endsWith(".json")).sort();
+  const out: Handed[] = [];
   for (const n of names) {
     const f = path.join(dir, n);
     try {
-      const taken = `${f}.taken`;
+      if (unattended && JSON.parse(await fsp.readFile(f, "utf8")).now !== true) continue;
+      const taken = `${f}.${can ? "given" : "taken"}`;
       await fsp.rename(f, taken); // whoever renames it first has it: handed over once
       const m = JSON.parse(await fsp.readFile(taken, "utf8"));
-      await fsp.unlink(taken).catch(() => {});
+      if (!can) await fsp.unlink(taken).catch(() => {});
       // answered in its window in the seconds since: this answer would land on what it asks next (rule 242)
       if (typeof m.answers === "number" && (await sessionMovedOn(sessionId, m.answers))) {
+        if (can) await fsp.unlink(taken).catch(() => {});
         if (typeof m.jobId === "string") await import("./sessionActions").then((a) => a.answerCameLate(m.jobId)).catch(() => {});
         continue;
       }
-      if (typeof m.text === "string" && Date.now() - (Number(m.at) || 0) < 24 * 3600e3) out.push({ id: String(m.id), text: m.text });
+      if (typeof m.text === "string" && Date.now() - (Number(m.at) || 0) < 24 * 3600e3) out.push({ id: String(m.id), text: m.text, ...(can && m.now === true ? { now: true as const } : {}) });
     } catch {
       /* taken by another ask, or unreadable */
     }
   }
+  // what the owner told a session on Autopilot since its turn began
+  if (can) out.push(...(await import("./autopilot").then((a) => a.answersNow(sessionId)).catch(() => [])));
   return out;
 }
+
+/** The panel says its session has read these: they are settled, and whoever sent them can say so. */
+export async function entered(sessionId: string, ids: string | null): Promise<void> {
+  const list = SESSION_ID_RE.test(sessionId) ? enteredIds(ids) : [];
+  if (!list.length) return;
+  const dir = path.join(DIR, sessionId);
+  const names = await fsp.readdir(dir).catch(() => [] as string[]);
+  for (const id of list) {
+    if (id.startsWith("ap-")) {
+      await import("./autopilot").then((a) => a.answersRead(sessionId, id)).catch(() => {});
+      continue;
+    }
+    const n = names.find((x) => x.endsWith(`-${id}.json.given`));
+    if (!n) continue;
+    const m = await fsp.readFile(path.join(dir, n), "utf8").then((t) => JSON.parse(t)).catch(() => null);
+    await fsp.unlink(path.join(dir, n)).catch(() => {});
+    if (m?.now === true && typeof m.jobId === "string") await import("./sessionActions").then((a) => a.wordsRead(m.jobId)).catch(() => {});
+  }
+}
+
+/** Are these words in the session's record since `since`? For a message whose window closed before it could say so. */
+async function inRecord(sessionId: string, text: string, since: number): Promise<boolean> {
+  const start = JSON.stringify(text.trim().slice(0, 80)).slice(1, -1);
+  if (!start) return true;
+  for (const d of await fsp.readdir(PROJECTS).catch(() => [] as string[])) {
+    const f = path.join(PROJECTS, d, `${sessionId}.jsonl`);
+    const st = await fsp.stat(f).catch(() => null);
+    if (!st || st.mtimeMs < since) continue;
+    const fh = await fsp.open(f, "r").catch(() => null);
+    if (!fh) continue;
+    try {
+      const len = Math.min(st.size, 32 * 1024 * 1024);
+      const buf = Buffer.alloc(len);
+      await fh.read(buf, 0, len, st.size - len);
+      if (buf.toString("utf8").split("\n").some((l) => l.includes(start) && (/"type":"user"/.test(l) || l.includes('"absorbed_mid_turn"')) && Date.parse(/"timestamp":"([^"]+)"/.exec(l)?.[1] ?? "") >= since - 5_000)) return true;
+    } finally {
+      await fh.close();
+    }
+  }
+  return false;
+}
+
+/** Sessions that took a message and stopped asking: how often that was seen in a row (a PC that slept has asked again by the second look). */
+const gone = ((globalThis as unknown as { __mcInboxGone?: Map<string, { at: number; n: number }> }).__mcInboxGone ??= new Map());
+const GONE_LOOKS = 3;
+const GONE_MS = 25_000;
 
 /**
  * Messages left for a window that never took them (it closed, or it never was one): each is handed over ONCE here
@@ -174,7 +247,30 @@ export async function takeUnclaimed(olderThanMs = UNCLAIMED_MS): Promise<{ sessi
   }
   for (const sessionId of dirs) {
     const dir = path.join(DIR, sessionId);
-    const names = (await fsp.readdir(dir).catch(() => [] as string[])).filter((n) => n.endsWith(".json")).sort();
+    const all = (await fsp.readdir(dir).catch(() => [] as string[])).sort();
+    const given = all.filter((n) => n.endsWith(".json.given"));
+    if (!given.length || (await listening(sessionId)) || (await takesNow(sessionId))) gone.delete(sessionId);
+    else {
+      const seen = gone.get(sessionId) ?? { at: Date.now(), n: 0 };
+      seen.n++;
+      gone.set(sessionId, seen);
+      if (seen.n >= GONE_LOOKS && Date.now() - seen.at >= GONE_MS) {
+        gone.delete(sessionId);
+        for (const n of given) {
+          const f = path.join(dir, n);
+          try {
+            await fsp.rename(f, `${f}.back`);
+            const m = JSON.parse(await fsp.readFile(`${f}.back`, "utf8"));
+            await fsp.unlink(`${f}.back`).catch(() => {});
+            const at = Number(m.at) || 0;
+            if (typeof m.text === "string" && Date.now() - at < 24 * 3600e3 && !(await inRecord(sessionId, m.text, at))) out.push({ sessionId, jobId: typeof m.jobId === "string" ? m.jobId : undefined, text: m.text });
+          } catch {
+            /* the other module instance has it */
+          }
+        }
+      }
+    }
+    const names = all.filter((n) => n.endsWith(".json"));
     if (!names.length) continue;
     const old: string[] = [];
     for (const n of names) {

@@ -35,21 +35,50 @@ export const SO_FAR_WANT = ['"type":"assistant"', '"tool_result"'];
 const flat = (s: string) => s.replace(/\s+/g, " ").trim();
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).replace(/\s+\S*$/, "").replace(/[,;:\s]+$/, "")}…` : s);
 
-const GIT_COMMIT = /\bgit\b(?:\s+-[cC]\s+(?:"[^"]*"|'[^']*'|\S+)|\s+--?[\w-]+(?:=\S+)?)*\s+commit\b(?![-/.\w])/g;
+const GIT_COMMIT = /\bgit\b(?:\s+-[cC]\s+(?:"[^"]*"|'[^']*'|[^\s"'])+|\s+--?[\w-]+(?:=\S+)?)*\s+commit\b(?![-/.\w])/g;
+/**
+ * A command without the texts it hands to other programs: a script or a note written with `<<'E'` can be full of commits that nobody
+ * makes (30 Dec 2026: a test's own examples stood in the list of what a session had done). What git itself is handed stays,
+ * marked line by line as text, so that no command is read in it.
+ */
+const TEXT = "\u0001";
+function ownWords(command: string): string {
+  const out: string[] = [];
+  let end: string | null = null;
+  let gits = false;
+  for (const l of command.split("\n")) {
+    if (end !== null) {
+      if (l.trim() === end) end = null;
+      else if (gits) out.push(TEXT + l);
+      continue;
+    }
+    out.push(l);
+    const open = /<<-?\s*(['"]?)([A-Za-z_]\w*)\1/.exec(l);
+    if (open) {
+      end = open[2];
+      gits = l.slice(0, open.index).search(GIT_COMMIT) >= 0;
+    }
+  }
+  return out.join("\n");
+}
+/** where a command can begin: a line, or after what joins two commands; variables may be set for it */
+const BEGINS = /(?:^|[\n;&|({`]|\b(?:then|do|else|time|sudo)\s)\s*(?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|\S*)\s+)*$/;
+
 /** The commits a command makes, each with its first line when the command names it. */
-export function commitsOf(command: string): Commit[] {
-  const at = [...command.matchAll(GIT_COMMIT)].map((m) => ({ start: m.index!, end: m.index! + m[0].length }));
+export function commitsOf(whole: string): Commit[] {
+  const command = ownWords(whole);
+  const at = [...command.matchAll(GIT_COMMIT)].map((m) => ({ start: m.index!, end: m.index! + m[0].length })).filter((m) => BEGINS.test(command.slice(Math.max(0, m.start - 400), m.start)));
   return at.flatMap((m, i) => {
     const rest = command.slice(m.end, at[i + 1]?.start ?? undefined);
     // its own switches end where the next command starts; a message may hold anything
     const own = rest.split(/\n|&&|\|\||;/)[0];
     if (/\s--dry-run\b/.test(own)) return [];
     const said =
-      /^[^\n]*?<<-?\s*(['"]?)(\w+)\1[^\n]*\r?\n\s*([^\r\n]+)/.exec(rest)?.[3] ?? // -F - <<'E', and -m "$(cat <<'EOF'
+      /^[^\n]*?<<-?\s*(['"]?)(\w+)\1[^\n]*\r?\n[\s\u0001]*([^\r\n]+)/.exec(rest)?.[3] ?? // -F - <<'E', and -m "$(cat <<'EOF'
       /\s(?:-[a-zA-Z]*m|--message)[ =]?@(['"])\s*\r?\n\s*([^\r\n]+)/.exec(rest)?.[2] ?? // PowerShell's @'…'@
       /^(?:[^\n]*?)\s(?:-[a-zA-Z]*m|--message)[ =]?"((?:[^"\\]|\\.)+)"/.exec(rest)?.[1]?.replace(/\\(["\\$`])/g, "$1") ??
       /^(?:[^\n]*?)\s(?:-[a-zA-Z]*m|--message)[ =]?'([^']+)'/.exec(rest)?.[1];
-    const subject = said ? flat(said.split(/\r?\n/)[0]) : undefined;
+    const subject = said ? flat(said.split(/\r?\n/)[0].replaceAll(TEXT, "")) : undefined;
     // a name the shell fills in ("$MSG") says nothing
     return [{ amend: /\s--amend\b/.test(own), ...(subject && !/^\$[\w({]/.test(subject) ? { subject } : {}) }];
   });

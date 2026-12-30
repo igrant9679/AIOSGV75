@@ -5,6 +5,7 @@ import { readAcpSession } from "./acpStore";
 import { claudeTranscript } from "./sessionTools";
 import { eachLine, readOn } from "./growingFile";
 import { rowWords } from "./stepWords";
+import { asMessage, QUEUED_MARK, type QueuedLine } from "./midTurnRules";
 
 /**
  * The COMPLETE thread of a Claude Code / Codex session, for the Projects page:
@@ -99,8 +100,8 @@ export async function readThreadImage(key: string, ref: string): Promise<{ media
     await eachLine(
       file,
       (line) => {
-        const o = JSON.parse(line) as { message?: { content?: unknown } };
-        const blocks = o.message?.content;
+        const o = JSON.parse(line) as { message?: { content?: unknown } } & QueuedLine;
+        const blocks = (o.message ?? asMessage(o)?.message)?.content;
         let b: unknown = Array.isArray(blocks) ? blocks[bi] : undefined;
         if (pi !== undefined) {
           const inner = (b as { content?: unknown })?.content;
@@ -127,7 +128,7 @@ interface ThreadSoFar {
   dropped: number;
 }
 const freshThread = (): ThreadSoFar => ({ out: [], tools: new Map(), dropped: 0 });
-const THREAD_WANTED = ['"type":"user"', '"type":"assistant"', '"type":"system"'];
+const THREAD_WANTED = ['"type":"user"', '"type":"assistant"', '"type":"system"', QUEUED_MARK];
 /** what is kept of a thread between two looks (rule 287); whoever wants more reads the whole file */
 const KEEP_ENTRIES = 2_000;
 
@@ -171,6 +172,12 @@ function threadLine(t: ThreadSoFar, line: string, ln: number): void {
     o = JSON.parse(line);
   } catch {
     return;
+  }
+  if (o.type === "attachment") {
+    // what the owner said while it worked is a message like any other (rule 293)
+    const m = asMessage(o as QueuedLine);
+    if (!m) return;
+    o = m;
   }
   if (o.isSidechain) return; // subagent chatter: its result comes back as the Task tool's output
   const ts = o.timestamp ? Date.parse(o.timestamp) : 0;

@@ -11,6 +11,8 @@ export interface SendMore {
   permit?: "plan" | "auto";
   model?: string;
   attachments?: string[];
+  /** to a session at work: at its next step (rule 293) */
+  nextStep?: boolean;
 }
 import type { SessionSummary } from "@/lib/sessions";
 import type { SessionJob } from "@/lib/sessionActions";
@@ -19,12 +21,14 @@ import type { HubSnapshot } from "@/lib/activity";
 import { ACCENTS } from "@/lib/accents";
 import { ownerWords } from "@/lib/frontDoorRules";
 import { mergeList, sameSource } from "@/lib/deltaRules";
+import { unreadOf } from "@/lib/liveReplyRules";
 import { GOING_WORDS, goingIn, goingLabel, goingWordsOf, pilotFoot, saysNo, sentLine, shortGoing, toldLine, withGoing, type GoingPick, type GoingTold } from "@/lib/keepGoingRules";
 import { canPilot, KEEP_FIRST, KeepGoing } from "./KeepGoing";
 import { PilotBar } from "./Pilot";
 import { post } from "../InboxParts";
 import { useMe } from "./PeoplePanel";
 import MicButton from "../MicButton";
+import Choices from "../ui/Choices";
 import { appendSpoken } from "@/lib/voiceRules";
 import { ago, stamp } from "./common";
 import { ConversationView } from "./Conversation";
@@ -451,11 +455,13 @@ function ThreadView({ s, local, level, machineLabel, refresh, jobs, reloadJobs, 
     }, 4_000);
     return () => clearInterval(t);
   }, [live, load]);
+  // rule 293: sent into its window, and not read yet (another machine's session shows the message itself, below)
+  const unread = local && thread ? unreadOf(jobs, s.key, thread.entries.filter((e) => e.kind === "user").map((e) => ({ ts: e.ts, text: e.text })), s.status === "running", Date.now()) : [];
   // follow new entries while the reader is at the bottom
   useEffect(() => {
     const el = box.current;
     if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 120) el.scrollTop = el.scrollHeight;
-  }, [thread?.entries.length]);
+  }, [thread?.entries.length, unread.length]);
   useEffect(() => {
     if (thread && box.current && !scrolled.current) {
       box.current.scrollTop = box.current.scrollHeight;
@@ -520,6 +526,14 @@ function ThreadView({ s, local, level, machineLabel, refresh, jobs, reloadJobs, 
       {thread ? (
         <div ref={box} className="max-h-[62vh] overflow-y-auto rounded-xl border border-line bg-black/[0.04] p-3">
           {thread.entries.length === 0 ? <p className="text-[11px] text-ink-faint">Nothing in this session yet.</p> : <ThreadEntries thread={thread} tool={s.tool} showTools={showTools} running={s.status === "running"} onAnswer={onAnswer} onTap={onTap} imgBase={imgBase} />}
+          {unread.map((j) => (
+            <div key={j.id} className="ml-6 mt-2 rounded-xl border border-dashed px-3 py-2" style={{ borderColor: "color-mix(in srgb, var(--page-accent) 40%, transparent)" }}>
+              <p className="pb-1 text-[11px] font-semibold" style={{ color: "var(--page-accent)" }}>
+                {j.by ?? "You"} <span className="font-normal text-ink-dim">· {when(j.createdAt)} · {s.status !== "running" ? "on its way in" : j.nextStep ? "it reads this at its next step" : "it reads this when its turn is over"}</span>
+              </p>
+              <p className="whitespace-pre-wrap break-words text-xs text-ink">{shortGoing(ownerWords(j.prompt ?? ""))}</p>
+            </div>
+          ))}
         </div>
       ) : (
         !local && (
@@ -587,7 +601,7 @@ export function JobBubble({ job, onOpenSession, knownKeys }: { job: SessionJob; 
           {job.requestedByLabel ? ` · asked from ${job.requestedByLabel}` : ""} · {job.permit === "plan" ? "plan only" : job.access === "edit" ? (job.permit === "auto" ? "can edit files and run commands" : "can edit files") : "answer only"}
           {job.attachments?.length ? ` · ${job.attachments.length} file${job.attachments.length > 1 ? "s" : ""} attached` : ""}
           {job.fork ? " · as a new branch" : ""}
-          {job.whenFree ? " · when it's free" : ""}
+          {job.nextStep ? " · at its next step" : job.whenFree ? " · when it's free" : ""}
         </p>
         {!final && job.whenFree && (job.status === "queued" || job.status === "sent") && (
           <button
@@ -710,8 +724,8 @@ function Composer({
   extra?: ReactNode;
   /** the button's name for the tool, when toolShort can't say (an ACP agent) */
   toolName?: string;
-  /** offer "when it's free": available = the machine can hold a message */
-  whenFree?: { available: boolean; busy: boolean };
+  /** offer "when it's free": available = the machine can hold a message; atWork: it can be told something while it works (rule 293) */
+  whenFree?: { available: boolean; busy: boolean; atWork?: boolean };
   /** text to start the box with (a "Suggested next" prompt), replaced when it changes */
   prefill?: string;
   /** rule 250: offer to let it keep going after this message; `owner` may also let it put things live */
@@ -733,7 +747,10 @@ function Composer({
   const files = useAttachments();
   const [fork, setFork] = useState(forkDefault);
   const [heldPick, setHeld] = useState<boolean | null>(null);
-  const held = Boolean(whenFree?.available) && (heldPick ?? true);
+  // to a session at work: at its next step, as typing in its own window does, or when its turn is over
+  const [later, setLater] = useState(false);
+  const atWork = Boolean(whenFree?.available && whenFree.atWork) && !fork && !files.ids.length;
+  const held = atWork || (Boolean(whenFree?.available) && (heldPick ?? true));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => setFork(forkDefault), [forkDefault]);
@@ -746,7 +763,7 @@ function Composer({
     const said = text.trim();
     const full = then && access === "edit" ? withGoing(said, then, { level: "pc", at: 0 }) : said;
     const runs = level === "auto" || (levelPick === null && level === "edit" && claudeLike && full !== said && then !== "ask");
-    const e = await onSend(full, access, fork, held, { permit: level === "plan" ? "plan" : runs ? "auto" : undefined, model: claudeLike && model ? model : undefined, attachments: files.ids.length ? files.ids : undefined });
+    const e = await onSend(full, access, fork, held, { permit: level === "plan" ? "plan" : runs ? "auto" : undefined, model: claudeLike && model ? model : undefined, attachments: files.ids.length ? files.ids : undefined, ...(atWork && !later ? { nextStep: true } : {}) });
     setBusy(false);
     if (e) setErr(e);
     else {
@@ -840,7 +857,18 @@ function Composer({
         )}
         <AttachButton onFiles={(f) => void files.add(f)} disabled={Boolean(disabledReason)} />
         {claudeLike && <SkillPicker host={host} disabled={Boolean(disabledReason)} onPick={(sk) => setText((t) => `/${sk} ${t.replace(/^\/[\w:.-]+\s*/, "")}`)} />}
-        {whenFree && (
+        {atWork && (
+          <Choices
+            label="When it reads this"
+            value={later ? "later" : "now"}
+            options={[
+              { v: "now", l: "At its next step", title: "It is at work. It reads this between two steps, as if you had typed it in its window. A session that can't do that yet reads it when its turn is over." },
+              { v: "later", l: "When its turn is over", title: "It finishes what it is doing first." },
+            ]}
+            onPick={(v) => setLater(v === "later")}
+          />
+        )}
+        {whenFree && !atWork && (
           <label
             className={`flex items-center gap-1 ${whenFree.available ? "cursor-pointer" : "opacity-50"}`}
             title={
@@ -868,11 +896,11 @@ function Composer({
           className="cursor-pointer rounded-md border px-3 py-1 font-mono text-[11px] font-semibold transition-colors hover:bg-white/[0.06] disabled:cursor-default disabled:opacity-40"
           style={{ borderColor: "var(--page-accent)", color: "var(--page-accent)" }}
         >
-          {busy ? "Sending…" : held ? "Send when free" : `Send to ${toolName ?? toolShort(tool)}`}
+          {busy ? "Sending…" : atWork ? "Send" : held ? "Send when free" : `Send to ${toolName ?? toolShort(tool)}`}
         </button>
       </div>
       {then && access === "edit" && <p className="whitespace-pre-wrap break-words rounded-lg border border-line px-2 py-1.5 text-[11px] leading-4 text-ink-dim">{`Added under your message:\n${GOING_WORDS[then]}`}</p>}
-      <p className="break-words text-[10px] leading-4 text-ink-faint">{hint}</p>
+      <p className="break-words text-[10px] leading-4 text-ink-faint">{!atWork ? hint : later ? "It finishes what it is doing, then reads this." : "It reads this between two steps, as if you had typed it in its window. A session on an older Claude Code reads it when its turn is over."}</p>
       {err && (
         <p className="text-[11px]" style={{ color: ACCENTS.rose.base }}>
           {err}
@@ -1158,7 +1186,7 @@ export function SessionDetail({
         prefill={answer ?? prefill}
         tool={s.tool}
         toolName={s.tool === "acp" ? s.model : undefined}
-        whenFree={{ available: m.local || m.queue, busy }}
+        whenFree={{ available: m.local || m.queue, busy, atWork: s.tool === "claude" && s.status === "running" }}
         allowEdit={m.level === "edit"}
         showFork={SESSION_TOOLS[s.tool].canFork}
         forkDefault={false}

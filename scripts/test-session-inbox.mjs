@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
+// only the pure rules: the job store (sessionActions) isn't loaded here, and claim() goes on without it
+registerHooks({ resolve: (s, c, next) => next(s === "./liveReplyRules" || s === "./midTurnRules" ? `${s}.ts` : s, c) });
 
 // Tests lib/sessionInbox.ts `drivenUnattended`: an unattended run asking about its own session is not an open
 // window (rule 59). Run: node --experimental-strip-types scripts/test-session-inbox.mjs
@@ -28,9 +32,6 @@ console.log("ok - an unattended run (or one that just ended) is not an open wind
 // rule 242: a one-tap answer left for a window is handed over only while its question is still the last thing said
 import fs from "node:fs";
 import os from "node:os";
-import { registerHooks } from "node:module";
-// only the pure rules: the job store (sessionActions) isn't loaded here, and claim() goes on without it
-registerHooks({ resolve: (s, c, next) => next(s === "./liveReplyRules" ? `${s}.ts` : s, c) });
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mc-inbox-"));
 const was = { cwd: process.cwd(), up: process.env.USERPROFILE, home: process.env.HOME };
 try {
@@ -54,6 +55,42 @@ try {
   assert.deepEqual((await inbox.claim(id)).map((m) => m.text), ["And rename the file"], "the late answer is dropped, an ordinary message is not");
   assert.equal(await inbox.sessionMovedOn(id, asked + 50_000), false, "a question asked after that");
   assert.equal(await inbox.sessionMovedOn("no-such-session-1234", asked), false, "not found: delivered as before");
+
+  // rule 293: a session that can read while it works
+  const box = path.join(tmp, "data", "session-inbox", id);
+  const left = () => fs.readdirSync(box).map((x) => x.replace(/^.*?\.json/, ".json")).sort();
+  assert.equal(await inbox.takesNow(id), false, "its panel never said which Claude Code it runs on");
+  await inbox.enqueue(id, "The older way", "sj-4", undefined, true);
+  assert.deepEqual((await inbox.claim(id, "2.1.332")).map((m) => [m.text, m.now]), [["The older way", undefined]], "an older one gets it as an ordinary message");
+  assert.equal(await inbox.takesNow(id), false);
+  assert.deepEqual(left(), []);
+  const now = await inbox.enqueue(id, "Use the blue one", "sj-5", undefined, true);
+  await inbox.enqueue(id, "Then the menu", "sj-6");
+  assert.deepEqual((await inbox.claim(id, "2.1.358")).map((m) => [m.text, m.now]), [["Use the blue one", true], ["Then the menu", undefined]]);
+  assert.equal(await inbox.takesNow(id), true);
+  assert.deepEqual(left(), [".json.given", ".json.given"], "kept until it was read");
+  assert.deepEqual(await inbox.claim(id, "2.1.358"), [], "handed over once");
+  await inbox.entered(id, `${now},../../x`);
+  assert.equal(left().length, 1, "read: settled");
+  // its window closes with the other one still in it: three looks in a row without a word from it, then it is sent again
+  const old = new Date(Date.now() - 60_000);
+  assert.deepEqual(await inbox.takeUnclaimed(), [], "it still asks");
+  for (const m of ["listen", "steps"]) fs.utimesSync(`${box}.${m}`, old, old);
+  assert.deepEqual(await inbox.takeUnclaimed(), []);
+  globalThis.__mcInboxGone.get(id).at -= 60_000;
+  assert.deepEqual(await inbox.takeUnclaimed(), [], "a PC that slept asks again by the next look");
+  assert.deepEqual((await inbox.takeUnclaimed()).map((m) => [m.text, m.jobId]), [["Then the menu", "sj-6"]]);
+  assert.deepEqual(left(), []);
+  // …unless its record shows that it was read after all
+  await inbox.enqueue(id, "And the footer", "sj-7");
+  assert.equal((await inbox.claim(id, "2.1.358")).length, 1);
+  say("user", Date.now(), "And the footer");
+  for (const m of ["listen", "steps"]) fs.utimesSync(`${box}.${m}`, old, old);
+  await inbox.takeUnclaimed();
+  globalThis.__mcInboxGone.get(id).at -= 60_000;
+  await inbox.takeUnclaimed();
+  assert.deepEqual(await inbox.takeUnclaimed(), []);
+  assert.deepEqual(left(), []);
 } finally {
   process.chdir(was.cwd);
   if (was.up !== undefined) process.env.USERPROFILE = was.up;
@@ -62,4 +99,5 @@ try {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 console.log("ok - an answer that came too late is not handed to the window");
+console.log("ok - words for a session at work: handed over once, kept until read, sent again when its window closed");
 console.log("all passed");

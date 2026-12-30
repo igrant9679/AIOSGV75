@@ -4,6 +4,7 @@ import path from "path";
 import { claudeTranscript } from "./sessionTools";
 import { renameOver } from "./safeWrite";
 import { readOn } from "./growingFile";
+import { QUEUED_MARK } from "./midTurnRules";
 
 /**
  * A word index of THIS machine's full session transcripts (rule 67): every word of every message, reply, tool call and
@@ -20,12 +21,15 @@ import { readOn } from "./growingFile";
 const FILE = path.join(process.cwd(), "data", "transcript-index.json");
 const MAX_WORDS = 60_000;
 const BUDGET_MS = 25_000;
+const AGAIN_MS = 6_000;
 
 interface Entry {
   mtime: number;
   size: number;
   /** " word1 word2 … " */
   words: string;
+  /** read with what was said to the session while it worked (rule 293) */
+  q?: 1;
 }
 interface Index {
   v: 1;
@@ -118,7 +122,9 @@ export async function transcriptIndexTick(): Promise<void> {
       const st = await fsp.stat(f.file).catch(() => null);
       if (!st) continue;
       const e = idx.entries[f.key];
-      if (e && e.mtime === st.mtimeMs && e.size === st.size) continue;
+      const same = Boolean(e && e.mtime === st.mtimeMs && e.size === st.size);
+      // an entry from before that is read again when there is time left; it answers meanwhile
+      if (same && (e.q === 1 || !claudeTranscript(f.tool) || Date.now() - started > AGAIN_MS)) continue;
       let words = "";
       const take = (words: Set<string>, line: string) => {
         if (words.size >= MAX_WORDS) return;
@@ -127,7 +133,7 @@ export async function transcriptIndexTick(): Promise<void> {
       try {
         if (claudeTranscript(f.tool)) {
           // a session at work grows every minute: only its new lines are read (rule 287)
-          words = await readOn({ name: "words", file: f.file, want: ['"message"'], fresh: () => new Set<string>(), take, enough: (s) => s.size >= MAX_WORDS, done: (s) => [...s].join(" ") });
+          words = await readOn({ name: "words", file: f.file, want: ['"message"', QUEUED_MARK], fresh: () => new Set<string>(), take, enough: (s) => s.size >= MAX_WORDS, done: (s) => [...s].join(" ") });
         } else {
           const all = new Set<string>();
           for (const line of (await readCodexText(f.file)).split("\n")) take(all, line);
@@ -136,7 +142,7 @@ export async function transcriptIndexTick(): Promise<void> {
       } catch {
         continue;
       }
-      idx.entries[f.key] = { mtime: st.mtimeMs, size: st.size, words: ` ${words} ` };
+      idx.entries[f.key] = { mtime: st.mtimeMs, size: st.size, words: ` ${words} `, q: 1 };
       changed = true;
     }
     if (!changed) return;

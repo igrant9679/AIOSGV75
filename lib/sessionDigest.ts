@@ -13,6 +13,7 @@ import { HUB_DIGEST } from "./passageRules";
 import { aroundWords, pickMessages } from "./answerFitRules";
 import { renameOver } from "./safeWrite";
 import { eachLine } from "./growingFile";
+import { asMessage, QUEUED_MARK, type QueuedLine } from "./midTurnRules";
 
 /**
  * Conversation digests: the readable part of a Claude Code / Codex session —
@@ -84,6 +85,7 @@ async function claudeTurns(file: string): Promise<Turn[]> {
     } catch {
       return;
     }
+    if (o.type === "attachment") o = asMessage(o as QueuedLine) ?? o; // said to it while it worked (rule 293)
     if (o.isSidechain || o.isMeta || o.isCompactSummary || !o.message) return;
     const ts = o.timestamp ? Date.parse(o.timestamp) : 0;
     const content = o.message.content;
@@ -102,7 +104,7 @@ async function claudeTurns(file: string): Promise<Turn[]> {
       }
     }
   };
-  await eachLine(file, take, { want: ['"type":"user"', '"type":"assistant"'] });
+  await eachLine(file, take, { want: ['"type":"user"', '"type":"assistant"', QUEUED_MARK] });
   flush();
   return turns;
 }

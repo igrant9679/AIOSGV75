@@ -97,6 +97,12 @@ async function talos($: EngineInterface, body: Record<string, unknown>) {
   return { ok: r.ok, j }
 }
 
+type Message = { id?: string; text?: string; now?: boolean }
+/** which Claude Code this session runs on: Daedalus gives words for a session at work only where they can be read (rule 293) */
+let version = ''
+/** what the session has read, until Daedalus knows it */
+let heard: string[] = []
+
 /**
  * Messages sent from Daedalus to THIS session while it is open: asked for every few seconds, and submitted
  * here as if typed, so the open window answers them itself (one conversation, not a second copy).
@@ -106,13 +112,21 @@ async function deliver($: EngineInterface) {
   try {
     const id = await $.session.id()
     if (!/^[\w-]{8,80}$/.test(id)) return
-    const r = await $.http.fetch(`${BASE}/api/hub/inbox?session=${id}`)
+    if (!version) version = await $.session.version().then(v => v.version, () => '0')
+    const said = heard.slice(0, 20)
+    const r = await $.http.fetch(`${BASE}/api/hub/inbox?session=${id}&v=${encodeURIComponent(version)}${said.length ? `&entered=${said.join(',')}` : ''}`)
     if (!r.ok) return
-    const list = (JSON.parse(r.text) as { messages?: { id?: string; text?: string }[] }).messages ?? []
-    for (const m of list) {
+    heard = heard.filter(x => !said.includes(x))
+    const list = (JSON.parse(r.text) as { messages?: Message[] }).messages ?? []
+    const submit = async (m: Message) => {
       const text = String(m.text ?? '').trim()
-      if (text) await $.prompt.submit({ text, asUser: true })
+      if (!text) return
+      // wait: false puts it into the turn that is running, after the tool at work; otherwise it waits until the session is idle
+      await $.prompt.submit(m.now ? { text, asUser: true, wait: false } : { text, asUser: true })
+      if (m.id) heard.push(String(m.id))
     }
+    for (const m of list) if (m.now) void submit(m).catch(() => {})
+    for (const m of list) if (!m.now) await submit(m)
   } catch {
     /* Daedalus isn't running: nothing to deliver */
   }

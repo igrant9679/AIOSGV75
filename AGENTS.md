@@ -106,6 +106,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `briefPointRules.ts` + `briefCheck.ts` + `components/BriefPoints.tsx` (the brief's points, ticked off during the day; rule 270),
   `autopilotRules.ts` + `autopilot.ts` + `autopilotViewRules.ts` + `autopilotFleet.ts` + `components/hub/Pilot.tsx` (Autopilot, also until the owner stops it; rules 155, 276, 278, 279),
   `turnSoFarRules.ts` (what a turn that is still running has committed and written; rule 292),
+  `midTurnRules.ts` (words for a session at work, and what the owner typed while it worked; rules 293, 294),
   `planUseRules.ts` + `planUse.ts` (how much of the Claude plan is used, in percent; rule 277),
   `snoozeRules.ts` + `snooze.ts` + `components/hub/SnoozeButton.tsx` (Inbox items put off until later; rule 275),
   `cpuLookRules.ts` + `cpuLook.ts` (who uses the processor, exactly; rule 272), `giveWayRules.ts` + `giveWay.ts` (coding sessions run below normal priority; rule 273),
@@ -5038,6 +5039,37 @@ pm: it works in Claude Code's
       the end of its turn because it hasn't got the answer yet; that isn't a new question. They don't ring: the run goes on.
     - Only Claude Code and GLM sessions have such a record; others show what they did before.
     Tests: scripts/test-turn-so-far.mjs, scripts/test-autopilot-until.mjs.
+293. **What the owner tells a session at work reaches it at its next step, not when its turn is over.** (2026-12-30. An answer to a
+    question under `FOR ME:` waited for the end of a turn that can run for hours, and so did any other reply.)
+    - The panel's `$.prompt.submit({ text, asUser: true, wait: false })` puts words into the running turn after the tool at work.
+      Tried with real sessions on both versions here: Claude Code 2.1.358 reads them at the next step, in a window and unattended
+      (`claude -p`); 2.1.332 ignores `wait: false` and types them in when the turn ends. So `takesMidTurn(version)` (since 2.1.358),
+      and the panel says its version with every ask (`GET /api/hub/inbox?session=&v=&entered=`).
+    - A message marked `now` is handed over once and kept as `<file>.json.given` until the panel says it was read (`entered`), or the
+      session's record shows it. When its window stops asking first (three looks in a row, 25 seconds), it is sent again the ordinary
+      way (rule 59). An unattended run gets `now` messages only; anything else would run after its job was over.
+    - Replies: `nextStep: true` beside `whenFree` (Claude sessions, no branch, no files). `handSteps` gives it to a session at work
+      without taking a place among the running ones. Where that isn't possible the job says so (`nextStep: false`, `STEP_LATER`) and
+      goes in when the turn is over. The reply box of a session at work asks **At its next step** (first) or **When its turn is
+      over**. What came of it is the end of that same turn (`settleHanded`).
+    - Until it was read the session's page keeps the message below the thread (`unreadOf`): it had left the page the moment it was sent.
+    - Autopilot: `answersNow` hands the owner's answers over while the turn runs, with `nowText` (their words, then the footer's mark,
+      so nothing takes it for the owner sitting there). `told` keeps what it was given, so the same question at the end of the turn
+      isn't new. One on its way when the turn ends waits up to 45 seconds for the panel's word, so it isn't told twice.
+    - The app reads a plugin when a session STARTS: sessions already open keep the old panel, and the old way, until they are opened again.
+    Tests: scripts/test-mid-turn.mjs, test-session-inbox.mjs, test-autopilot-until.mjs.
+294. **What the owner said counts, however it got into the session.** (2026-12-30, found while building rule 293.)
+    - Words typed while Claude works are no `user` row in its record: `{"type":"attachment","attachment":{"type":"queued_command",
+      "prompt", "commandMode":"prompt", "origin"}}`. No thread, digest, search or note read those: 389 messages on one computer.
+      `queuedWords` / `asMessage` (lib/midTurnRules.ts) turn one into the message it is; every reader of a transcript that looks for what
+      a person said must take them (`QUEUED_MARK` for the quick look at a line). Notices, other sessions' messages and `isMeta` are not.
+      The search index reads its older files again for them, a few seconds at a time.
+    - What Daedalus's panel puts in carries `origin {kind:"plugin", name:"daedalus", asUser:true}`. It is the owner's own word, only
+      nobody sits at the window (`via` in `readTurn`). Autopilot passed over it, so a "stop" sent from the phone into an open session
+      did not stop it.
+    - A command can hold texts for other programs (`<<'E'`): commits written there are nobody's. `ownWords` (lib/turnSoFarRules.ts)
+      leaves them out; only what `git commit` itself is handed is read, as text.
+    Tests: scripts/test-mid-turn.mjs, test-turn-so-far.mjs, test-autopilot-until.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

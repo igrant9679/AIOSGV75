@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "30 December 2026",
-  version: "5.90",
+  version: "5.91",
 };
 
 const SUMMARY = [
@@ -47,6 +47,19 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Tell a session something while it works (30 Dec)",
+    intro: "Chosen by Autopilot because an answer to one of its questions waited until its turn was over, which can take hours (rules 293 and 294). Built and tested on 30 December, not released yet.",
+    items: [
+      { name: "Your reply at its next step", date: "30 Dec", what: "Under a Claude session that is at work, the reply box now asks when it should read yours: **At its next step** or **When its turn is over**. The first is as if you typed in its window: it reads your message between two steps and goes on with its turn. Until then your message stands under the conversation; before, it left the page when you sent it." },
+      { name: "Answers to Autopilot", date: "30 Dec", what: "What you answer on Autopilot's card goes in at the next step too, once. The card says “It has read your answer while it works”, and the same question at the end of the turn doesn't come back." },
+      { name: "Where it works", date: "30 Dec", what: "It needs Claude Code 2.1.358 or newer and a session opened after this update, because a session loads the Claude app panel when it starts. Any other session reads your message when its turn is over, as before, and the message says so." },
+      { name: "What you typed while Claude worked", date: "30 Dec", what: "Claude Code writes such words down in another place than other messages, and Daedalus didn't look there: 389 of your messages on one computer stood in no conversation, search or note. They do now, also in older sessions." },
+      { name: "“Stop” from your phone", date: "30 Dec", what: "Sent into a session that is open in its own window, it was not seen as yours by Autopilot, which went on. It stops now." },
+      { name: "The list of commits", date: "30 Dec", what: "A long turn's list could name commits that only stood in the text of a script. Compared over 152 real sessions: 1,262 commits kept, one false one gone." },
+      { name: "Checked", date: "30 Dec", what: "With real small sessions: in a window and unattended with 2.1.358, both messages were read and used in the same turn; with 2.1.332 they came when the turn was over." },
+    ],
+  },
   {
     title: "A long Autopilot turn tells what it has done (30 Dec)",
     intro: "Chosen by Autopilot after seeing its own card: three hours and sixteen commits into its first turn it said “Turn 1: first turn.” (rule 292). Built, tested and put live by Autopilot on 30 December (bb330e7).",
@@ -1649,6 +1662,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "30 Dec 2026", change: "5.91: a session at work reads your reply at its next step; what was typed while it worked stands in its conversation; “stop” from the phone stops Autopilot (rules 293 and 294). Not released yet." },
   { date: "30 Dec 2026", change: "5.90: an Autopilot turn that still runs shows its commits and its last words, and its questions are on the list at once (rule 292). Released bb330e7." },
   { date: "30 Dec 2026", change: "5.89: a page that follows a job gets that job only, and the job list sends only what changed (rule 291). Released bb330e7." },
   { date: "30 Dec 2026", change: "5.88: updates that Daedalus writes by itself ring together, at most every 3 hours and not at night (rule 290). Released bb330e7." },

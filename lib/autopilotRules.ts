@@ -369,7 +369,7 @@ export function untilFooter(f: Pick<RunFacts, "goal" | "done" | "turns" | "until
       : "Build, test, fix and commit as you go, but don't push, publish or release anything unless I say so.",
     "Never without me: what costs money, reaches other people (an email, a post, a message), deletes something or can't be undone, changes a sign-in, a key or a safety setting, or is a choice only I can make. Keep to this project's own rules.",
     SAY_DONE,
-    "Don't stop to ask. Put what you need from me under a line `FOR ME:`, one per line starting with `- `, each clear enough to answer by itself, and go on with something that doesn't need it. In a long turn, write that as soon as you know it, in a message between two steps: I see it at once.",
+    "Don't stop to ask. Put what you need from me under a line `FOR ME:`, one per line starting with `- `, each clear enough to answer by itself, and go on with something that doesn't need it. In a long turn, write that as soon as you know it, in a message between two steps: I see it at once, and my answer can reach you while you still work.",
     stillMine(f.forMe),
     "End your reply with a line `TESTS:` followed by the new things a person or a tester should check because of this turn, one per line starting with `- ` (or `TESTS: none`).",
     `If nothing at all can go on before I answer, end with the line ${WAIT_MARK}. If you honestly see nothing left that is worth doing, end with the line ${DONE_MARK}`,
@@ -384,6 +384,11 @@ export function saysWaiting(reply: string | undefined): boolean {
 }
 
 /** What the owner answered, in front of the next message. */
+/** Rule 293: the same, for a session in the middle of its turn. */
+export function nowText(answers: NonNullable<TurnFacts["answers"]>): string {
+  return `${answersText(answers)}\n\n${FOOT}, while you work ---\nUse this from your next step on, and finish your turn as you were told. What it answers is off my list: don't write it under FOR ME: again.`;
+}
+
 export function answersText(answers: NonNullable<TurnFacts["answers"]>): string {
   const own = answers.filter((x) => !x.q).map((x) => x.a.trim().slice(0, 4000)); // their own words, not an answer to something it asked
   const rest = answers.filter((x) => x.q);
@@ -582,8 +587,8 @@ export interface TurnRead {
   lastTool?: { name: string; input: unknown };
   /** the turn ended in an error of the service (a plan limit) */
   error?: string;
-  /** what the owner wrote there themselves, oldest first */
-  owner: { text: string; ts: number }[];
+  /** what the owner wrote there themselves, oldest first; via: sent from Daedalus, so nobody sits at the window */
+  owner: { text: string; ts: number; via?: true }[];
   /** the owner broke its turn off, and nothing was written since */
   interruptedAt?: number;
   /** the newest thing in there */
@@ -607,12 +612,13 @@ export function saysIt(typed: string, words: string): boolean {
 }
 
 /** `lines`: the end of a Claude Code session file. Only what happened after `since` counts. */
+type Origin = { kind?: string; name?: string; asUser?: boolean };
 export function readTurn(lines: string[], since: number): TurnRead {
   const out: TurnRead = { ended: false, tools: 0, owner: [], at: 0, whole: false };
   let text: string[] = [];
   for (const l of lines) {
     if (!l.includes('"type":"user"') && !l.includes('"type":"assistant"') && !l.includes('"queued_command"')) continue;
-    let o: { type?: string; isMeta?: boolean; isSidechain?: boolean; isCompactSummary?: boolean; isApiErrorMessage?: boolean; timestamp?: string; origin?: { kind?: string }; attachment?: { type?: string; prompt?: unknown }; message?: { content?: unknown; stop_reason?: string | null } };
+    let o: { type?: string; isMeta?: boolean; isSidechain?: boolean; isCompactSummary?: boolean; isApiErrorMessage?: boolean; timestamp?: string; origin?: Origin; attachment?: { type?: string; prompt?: unknown; origin?: Origin }; message?: { content?: unknown; stop_reason?: string | null } };
     try {
       o = JSON.parse(l);
     } catch {
@@ -638,7 +644,11 @@ export function readTurn(lines: string[], since: number): TurnRead {
         out.ended = true;
         continue;
       }
-      if (o.isMeta || o.isCompactSummary || (o.origin?.kind && o.origin.kind !== "human")) continue;
+      const from = queued ? o.attachment?.origin : o.origin;
+      // sent from Daedalus: the owner's own words all the same, only nobody sits at the window (rule 293; before, a "stop" sent from the
+      // phone into an open session was passed over here, and Autopilot went on)
+      const via = from?.kind === "plugin" && from.name === "daedalus" && from.asUser === true;
+      if (o.isMeta || o.isCompactSummary || (from?.kind && from.kind !== "human" && !via)) continue;
       const typed = typedOnly(said);
       if (!typed || /^This session is being continued from a previous conversation/.test(typed)) continue;
       out.interruptedAt = undefined;
@@ -646,7 +656,7 @@ export function readTurn(lines: string[], since: number): TurnRead {
         out.ended = false;
         text = [];
       }
-      if (!typed.includes(FOOT)) out.owner.push({ text: typed.slice(0, 2000), ts });
+      if (!typed.includes(FOOT)) out.owner.push({ text: typed.slice(0, 2000), ts, ...(via ? { via: true } : {}) });
     } else if (o.type === "assistant") {
       out.at = Math.max(out.at, ts);
       const c = o.message?.content;

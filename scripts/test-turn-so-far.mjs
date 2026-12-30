@@ -43,6 +43,15 @@ t("what isn't a commit, or doesn't say what it is", () => {
   assert.deepEqual(subjects('git commit -m "$MSG"'), [undefined], "a name the shell fills in");
   assert.deepEqual(subjects("git commit -m \"$(cat msg.txt)\""), [undefined]);
 });
+t("a commit in a text that a command only writes down is nobody's", () => {
+  assert.deepEqual(subjects(`cat > try.mjs <<'E'\nran(2, 'git commit -m "Add the cart"');\ngit commit -m "Prices"\nE\ngit add -A && git commit -q -m "The real one"`), ["The real one"]);
+  assert.deepEqual(subjects(`python - <<EOF\nprint("x")\ngit commit -m "No"\nEOF`), []);
+  assert.deepEqual(subjects(`grep -n "git commit -m" notes.md; echo 'git commit -m "x"'`), []);
+  assert.deepEqual(subjects(`git add -A; git commit -q -F - <<'E'\nAdd the cart\n\ngit commit is how\nE\ngit push`), ["Add the cart"], "what git itself is handed is the message");
+  assert.deepEqual(subjects(`cd shop && GIT_EDITOR=true git commit -m "Prices"`), ["Prices"]);
+  assert.deepEqual(subjects(`if git diff --quiet; then :; else git commit -am "Menu"; fi`), ["Menu"]);
+  assert.deepEqual(subjects(`(cd shop; git -c user.name="A B" commit -m "Footer")`), ["Footer"]);
+});
 t("git's reply is believed before the command", () => {
   assert.deepEqual(commitsSaid("[main 6a08e02] Add the cart\n 2 files changed\n[task/x (root-commit) 1234567] Start"), ["Add the cart", "Start"]);
   assert.deepEqual(steps(read(ran(1, 'git commit -m "$MSG"', "[main 6a08e02] Add the cart\n 1 file changed"))), ["Add the cart"]);
