@@ -9,11 +9,14 @@ import path from "path";
 import { vaultInfo } from "./vault";
 import { buildDocx, type Block } from "./docxWriter";
 import {
+  asidesDue,
   cleanSettings,
+  commitMarks,
   customPeriod,
   duePeriods,
   hasActivity,
   lastPeriod,
+  oneReport,
   parseWritten,
   projectKey,
   reportBlocks,
@@ -72,8 +75,14 @@ export interface ReportEntry {
   label: string;
   periodKey: string;
   at: number;
-  state: "running" | "done" | "failed" | "empty";
+  /** "same" / "small" (rule 268): its changes got no report of their own; `note` says why */
+  state: "running" | "done" | "failed" | "empty" | "same" | "small";
   by: "schedule" | "you";
+  note?: string;
+  /** what a finished report told (rule 268): stays on this machine */
+  marks?: string[];
+  from?: number;
+  to?: number;
   /** where the Word file was saved (Project outputs, relative to its folder), else only here */
   where?: string;
   file?: string;
@@ -124,7 +133,7 @@ function updateLog(fn: (l: ReportEntry[]) => ReportEntry[]): Promise<void> {
   return run;
 }
 export function recentReports(limit = 40): ReportEntry[] {
-  return readLog().slice(-limit).reverse();
+  return readLog().slice(-limit).reverse().map(({ marks: _marks, ...e }) => e);
 }
 /** The machine that writes the scheduled reports when it isn't this one (the Work home, else the master); null = this one. */
 export async function reporterElsewhere(): Promise<string | null> {
@@ -153,7 +162,7 @@ export async function allRecentReports(limit = 40): Promise<(ReportEntry & { hos
   const label = ((await clusterStatus().catch(() => null))?.nodes.find((n) => n.host === other) as { label?: string } | undefined)?.label || other;
   const theirs = (Array.isArray(r?.recent) ? (r!.recent as ReportEntry[]) : [])
     .filter((e) => e && typeof e.id === "string" && ENTRY_ID.test(e.id) && typeof e.at === "number" && typeof e.project === "string" && !looksLikeCommand(e.project))
-    .map((e) => ({ ...e, project: e.project.slice(0, 120), label: String(e.label ?? "").slice(0, 80), host: other, hostLabel: label }));
+    .map((e) => ({ ...e, project: e.project.slice(0, 120), label: String(e.label ?? "").slice(0, 80), note: typeof e.note === "string" ? e.note.slice(0, 500) : undefined, host: other, hostLabel: label }));
   const seen = new Set(mine.map((e) => e.id));
   return [...mine, ...theirs.filter((e) => !seen.has(e.id))].sort((a, b) => b.at - a.at).slice(0, limit);
 }
@@ -422,6 +431,8 @@ export async function makeReport(project: ProjectInfo, period: Period, by: Repor
   try {
     const facts = await gatherFacts(project, period);
     if (!hasActivity(facts)) return finish({ state: "empty", error: "No commits, sessions or finished work in this period." });
+    const told = by === "schedule" && readSettings().once ? oneReport(facts, project.key, readLog()) : null; // rule 268
+    if (told) return finish(told);
     const { claudeNoTools } = await import("./githubReport");
     const { redactSecrets } = await import("./sessionDigest");
     const redact = (t: string): string => redactSecrets(String(t ?? ""));
@@ -438,7 +449,7 @@ export async function makeReport(project: ProjectInfo, period: Period, by: Repor
     await fsp.writeFile(path.join(DATA, `${id}.md`), reportMarkdown(clean), "utf8");
     await fsp.writeFile(path.join(DATA, `${id}.html`), reportHtml(clean, `Sent by ${productName()}. The Word file is attached.`), "utf8");
     const where = await saveToOutputs(project, name, docx).catch(() => null);
-    const done = await finish({ state: "done", file: name, where: where ?? undefined, commits: facts.commits.length, sessions: facts.sessions.length });
+    const done = await finish({ state: "done", file: name, where: where ?? undefined, commits: facts.commits.length, sessions: facts.sessions.length, marks: commitMarks(facts.commits), from: period.from, to: period.to });
     if (readSettings().email.mode === "each") await emailReport(done).catch(() => {});
     return done;
   } catch (e) {
@@ -516,8 +527,10 @@ export async function sendDigest(now = Date.now()): Promise<{ ok: boolean; count
     items.push({ project: e.project, kind: e.kind, label: e.label, commits: e.commits, sessions: e.sessions, inShort: inShortOf(md?.toString("utf8") ?? ""), file: e.file, attached: attach, where: e.where });
   }
   const { productName } = await import("./netSettings").catch(() => ({ productName: () => "Daedalus" }));
-  const mail = { subject: digestSubject(items, now), text: digestText(items, { now }), html: digestHtml(items, { now, product: productName() }), files };
-  const ids = new Set(list.map((e) => e.id));
+  const beside = asidesDue(readLog(), now).sort((a, b) => a.at - b.at);
+  const asides = beside.map((e) => ({ project: e.project, label: e.label, note: e.note! }));
+  const mail = { subject: digestSubject(items, now), text: digestText(items, { now, asides }), html: digestHtml(items, { now, product: productName(), asides }), files };
+  const ids = new Set([...list, ...beside].map((e) => e.id));
   try {
     const { sendAsOwner } = await import("./mailAgent");
     await sendAsOwner({ ...mail, toSelf: true });
@@ -589,8 +602,10 @@ export async function projectReportsTick(now = Date.now()): Promise<void> {
   const log = readLog();
   const todayStart = new Date(now).setHours(0, 0, 0, 0);
   if (await import("./standIn").then((m) => m.claudeOut())) return; // rule 261: nothing can write them now
-  if (log.filter((x) => x.by === "schedule" && x.at >= todayStart && x.state !== "empty").length >= s.perDay) return void (await allWritten());
-  const projects = (await listProjects(now)).filter((p) => !p.leftOut && !s.skip.includes(p.key));
+  if (log.filter((x) => x.by === "schedule" && x.at >= todayStart && (x.state === "done" || x.state === "failed" || x.state === "running")).length >= s.perDay) return void (await allWritten());
+  // a project with sessions before one without: of two copies of a repository, the one the work was done in tells it (rule 268)
+  const projects = (await listProjects(now)).filter((p) => !p.leftOut && !s.skip.includes(p.key)).sort((a, b) => Number(b.sessions90 > 0) - Number(a.sessions90 > 0));
+  let free = 0;
   for (const period of due) {
     for (const p of projects) {
       if ((p.lastActive ?? 0) < period.from) continue; // nothing since the period began
@@ -599,6 +614,8 @@ export async function projectReportsTick(now = Date.now()): Promise<void> {
       G.__mcProjReportBusy = true;
       try {
         const e = await makeReport(p, period, "schedule");
+        // nothing was written: on to the next one now, a few at a time
+        if ((e.state === "empty" || e.state === "same" || e.state === "small") && ++free < 6) continue;
         if (e.state === "failed" && /limit|rate/i.test(e.error ?? "")) G.__mcProjReportAt = now + 60 * 60_000; // Claude at its limit: an hour's rest
       } finally {
         G.__mcProjReportBusy = false;

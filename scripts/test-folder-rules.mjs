@@ -153,4 +153,20 @@ t("a reply whose folder is gone goes on where the session lives, never in a gues
   assert.equal(P.folderToContinueIn(scratch, undefined, on(app)), null);
 });
 
+t("a copy of the project that Claude Code keeps inside it is the project; a folder named by a number is none (rule 268)", () => {
+  assert.equal(F.outOfWorktree("C:\\code\\my-app\\.claude\\worktrees\\fix-login"), "C:\\code\\my-app");
+  assert.equal(F.outOfWorktree("/c/code/my-app/.claude/worktrees/fix-login/src/a.ts"), "C:\\code\\my-app\\src\\a.ts");
+  assert.equal(F.outOfWorktree("C:\\code\\my-app\\src"), "C:\\code\\my-app\\src");
+  assert.equal(P.folderProject("C:\\code\\my-app\\.claude\\worktrees\\fix-login"), "C:\\code\\my-app");
+  assert.equal(P.folderProject("C:\\Users\\me\\.claude\\worktrees\\x"), undefined, "a home folder is still no project");
+  assert.equal(P.folderProject("C:\\code\\my-app\\.claude\\agents"), undefined, "its other hidden folders stay hidden");
+  const hash = "9c1e5a7d2b3f4061a8c9d0e1f2a3b4c5";
+  assert.equal(F.notAProjectName(hash), "no name");
+  assert.equal(F.notAProjectName("deadbeefdeadbeef"), null, "letters alone may be a word");
+  assert.equal(F.notAProjectName("mission-control-2026"), null);
+  assert.deepEqual(P.tallyDirs(["C:\\code\\my-app\\.claude\\worktrees\\fix-login\\src\\a.ts"]), [["C:\\code\\my-app\\src", 1]]);
+  assert.equal(P.inferWorkDir([[`C:\\repos\\${hash}`, 9], ["C:\\code\\my-app", 2]]), "C:\\code\\my-app");
+  assert.equal(P.inferWorkDir([[`C:\\repos\\${hash}`, 9]]), undefined);
+});
+
 console.log(`\n${n} tests passed`);

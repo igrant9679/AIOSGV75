@@ -112,6 +112,29 @@ function decodeBody(body: string, enc: string, charset: string): string {
 }
 
 /** "Name <a@b.c>" → the address, lower-case. */
+/** What tells one message from another (rule 271). */
+export interface MailMark { account: string; from: string; subject: string; at: number; messageId?: string }
+/** The same message? By its own id; one noted before ids were kept: the same mailbox, sender, subject and time. */
+export function sameMail(a: MailMark, b: MailMark): boolean {
+  if (a.account !== b.account) return false;
+  if (a.messageId && b.messageId) return a.messageId === b.messageId;
+  const subject = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, 150).toLowerCase();
+  return addressOf(a.from) === addressOf(b.from) && subject(a.subject) === subject(b.subject) && Math.abs(a.at - b.at) < 10 * 60_000;
+}
+/**
+ * Rule 271: one card per email. An important message in which someone also asks something of the owner was noted twice,
+ * so the Inbox showed it twice, each with its own Done. Pairs each open ask with the important message it came in.
+ */
+export function pairAsks<I extends MailMark & { id: string }, F extends MailMark & { id: string; kind: string }>(important: I[], followups: F[]): { asks: Map<string, F>; rest: F[] } {
+  const asks = new Map<string, F>();
+  const rest = followups.filter((f) => {
+    const x = f.kind === "asked" ? important.find((i) => !asks.has(i.id) && sameMail(i, f)) : undefined;
+    if (x) asks.set(x.id, f);
+    return !x;
+  });
+  return { asks, rest };
+}
+
 export function addressOf(from: string): string {
   const m = /<([^>]+)>/.exec(from);
   return (m ? m[1] : from).trim().toLowerCase().replace(/^mailto:/, "");

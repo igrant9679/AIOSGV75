@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 /**
  * The Inbox (rule 86): what waits on you, made for a phone, and the morning brief.
  * GET [?since=<ms>] [&fresh=1]  → { at, checking? (the list is a few minutes old and a new one is being made: ask again in a few seconds; rule 228), me, waiting[], failed[], offers[] (what finished sessions offer to do next, each with a "Do it": rule 262), finished[] (newest 12 of the last day, an update as one line and without read-only looks: rule 224), running, brief, push: { publicKey, devices[] }, alerts?, notes[] }
- *                      Items are the Board's own (same ids, same action buttons). `brief` covers the last 16 hours unless `since` says otherwise; brief.written { text (Markdown), at } is today's written brief, the owner's only (rule 238).
+ *                      Items are the Board's own (same ids, same action buttons). `brief` covers the last 16 hours unless `since` says otherwise; brief.written { text (Markdown), at, marks? (its points that are done: rule 270) } is today's written brief, the owner's only (rule 238).
  *                      `fresh=1` waits for a list made after this call (right after an action).
  *                      `alerts` { to: "both"|"phone"|"telegram"|"hermes", phones, hermes (the machine whose Hermes the phone app is paired with), viaHome (rule 221: the owner's own network passes this one's alerts on), say, retire[] (what is left before Telegram can go) } is the owner's only (rules 197, 206).
  * POST { action: "subscribe", subscription: { endpoint, keys: { p256dh, auth } }, label?, touch? }   this browser wants phone notifications (`touch`: it has a touch screen)
@@ -25,6 +25,7 @@ export const dynamic = "force-dynamic";
  * POST { action: "alerts-to", to: "both"|"phone"|"telegram"|"hermes" }   where the network's alerts go (the owner's; rule 197)
  * POST { action: "alerts-wait", minutes: 0|5|10 }    how long a question waits before it rings, for whoever sits at its session (the owner's; rule 259)
  * POST { action: "alerts-gather", minutes: 0|10|30 } after a ring, how long whatever starts waiting is gathered into one alert (the owner's; rule 264)
+ * POST { action: "brief-point", id: "p3", at: <brief.written.at>, done }   tick a point of today's written brief, or open it again (the owner's; rule 270)
  * POST { action: "test-hermes" }                     send one test alert to the Hermes phone app (the owner's; rule 206)
  */
 const DAY = 24 * 3600e3;
@@ -90,7 +91,7 @@ async function readAlerts() {
 }
 
 export async function POST(req: Request) {
-  let b: { action?: string; subscription?: unknown; label?: string; endpoint?: string; id?: string; to?: string; touch?: unknown; kind?: string; minutes?: unknown };
+  let b: { action?: string; subscription?: unknown; label?: string; endpoint?: string; id?: string; to?: string; touch?: unknown; kind?: string; minutes?: unknown; at?: unknown; done?: unknown };
   try {
     b = await req.json();
   } catch {
@@ -130,6 +131,14 @@ export async function POST(req: Request) {
       }
       const r = await testDevice(id);
       return r.sent ? Response.json({ ok: true, label: r.label, said: `Sent to ${r.label}. See which of your devices rings.` }) : Response.json({ error: r.gone ? `${r.label} no longer takes notifications, so it was taken off the list. Switch them on again on that device.` : "The notification service didn't accept it. Try again in a minute." }, { status: 502 });
+    }
+    if (b.action === "brief-point") {
+      // rule 270: a point of today's brief is done (or not after all): the owner's brief, the owner's tick
+      if (me.role !== "owner") return Response.json({ error: "The brief is the owner's." }, { status: 403 });
+      if (typeof b.id !== "string" || !/^p\d{1,3}$/.test(b.id) || typeof b.at !== "number" || typeof b.done !== "boolean") return Response.json({ error: "id, at and done required" }, { status: 400 });
+      const { markPoints } = await import("@/lib/morningOnce");
+      const ok = await markPoints(b.at, { [b.id]: { done: b.done, by: "you", at: Date.now() } });
+      return ok ? Response.json({ ok: true }) : Response.json({ error: "A newer brief stands here now." }, { status: 409 });
     }
     if (b.action === "alerts-to") {
       // rule 197: where the network's alerts go is the owner's setting, like the rest of Settings → Network

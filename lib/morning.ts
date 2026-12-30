@@ -1,4 +1,5 @@
 import { morningCarries, badStatus, isMorningBrief, standing, waitForBrief, weekOfWork, workedOn, workNotes, type BriefSchedule, type MorningNow } from "./morningRules";
+import { markedText, type PointMarks } from "./briefPointRules";
 
 /**
  * Rule 238: what the morning message and the brief at its top are made from (lib/morningRules.ts has the words). Runs on
@@ -52,7 +53,7 @@ export async function briefFacts(): Promise<{ ops: string; notes: string }> {
   const { localDay } = await import("./talosNotify");
   const last = (await readMorning()).written;
   const { facts } = await morningNow(sinceLast(last?.at, Date.now()));
-  return { ops: standing(facts), notes: workNotes(facts.worked, facts.since, last && last.day !== localDay(new Date()) ? { day: last.day, text: last.text } : null) };
+  return { ops: standing(facts), notes: workNotes(facts.worked, facts.since, last && last.day !== localDay(new Date()) ? { day: last.day, text: markedText(last.text, last.marks) } : null) };
 }
 
 /** The network's morning message: is it on, and does it go anywhere from here (rule 216)? Its time, else null. */
@@ -81,10 +82,10 @@ export async function briefComing(now: Date, digestAt: string): Promise<boolean>
 }
 
 /** Today's brief, for the message, the phone's note and the Inbox; null when there is none (yet). */
-export async function todaysBrief(): Promise<{ text: string; at: number } | null> {
+export async function todaysBrief(): Promise<{ text: string; at: number; marks?: PointMarks } | null> {
   const [{ readMorning }, { localDay }] = await Promise.all([import("./morningOnce"), import("./talosNotify")]);
   const w = (await readMorning()).written;
-  return w && w.day === localDay(new Date()) ? { text: w.text, at: w.at } : null;
+  return w && w.day === localDay(new Date()) ? { text: w.text, at: w.at, ...(w.marks ? { marks: w.marks } : {}) } : null;
 }
 
 /**

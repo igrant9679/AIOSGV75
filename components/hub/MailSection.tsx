@@ -14,7 +14,7 @@ type Policy = "auto" | "ask" | "off";
 type Account = { id: string; label: string; provider: "gmail" | "icloud" | "microsoft"; address: string; enabled: boolean; lastRun?: number; lastError?: string; signedIn: boolean; trial?: boolean; calendar?: boolean; behind?: boolean };
 type Activity = { id: string; at: number; account: string; from: string; subject: string; kind: string; folder?: string; detail?: string; how: string; canPutBack?: boolean };
 type FollowUp = { id: string; at: number; account: string; kind: "paid" | "due" | "asked"; from: string; subject: string; text: string; amount?: string; by?: string; stranger?: boolean; repeats?: string; autopay?: boolean; levelup?: string; levelupError?: string };
-type Important = { id: string; at: number; account: string; from: string; subject: string; why: string; vip?: boolean; levelup?: string };
+type Important = { id: string; at: number; account: string; from: string; subject: string; why: string; vip?: boolean; levelup?: string; ask?: { id: string; text: string; by?: string } };
 type Invite = { id: string; at: number; account: string; from: string; subject: string; title: string; when: string; location: string; organizer: { email: string; name: string } | null; levelup?: string; error?: string; unknownZone?: string; inCalendar?: boolean };
 type Sender = { key: string; name: string; count: number; last: number; subjects: string[]; hasUnsub: boolean };
 type Cleanout = {
@@ -208,13 +208,14 @@ export default function MailSection() {
                       {x.why ? ` · ${x.why}` : ""}
                       {x.vip && <span className="ml-2 rounded border border-line px-1.5 py-0.5 text-[11px] text-ink-faint">always important</span>}
                     </p>
+                    {x.ask && <p className="text-[13px] text-ink"><span className="text-ink-faint">Asked of you: </span>{x.ask.text}{x.ask.by ? ` · by ${x.ask.by}` : ""}</p>}
                     <p className="truncate font-mono text-[11px] text-ink-faint">
                       {when(x.at)} · {addr(x.from)} · {name(x.account)}
                     </p>
                   </div>
                   <SmallButton onClick={() => void run(`i${x.id}`, { action: "important", id: x.id, status: "done" }, () => "Marked done.")}>Done</SmallButton>
                   {lu && !x.levelup && (
-                    <SmallButton disabled={busy === `lui${x.id}`} onClick={() => void run(`lui${x.id}`, { action: "to-levelup", what: "important", id: x.id }, (j) => String(j.said ?? "Added to LevelUp."))}>
+                    <SmallButton disabled={busy === `lui${x.id}`} onClick={() => void run(`lui${x.id}`, { action: "to-levelup", what: x.ask ? "followup" : "important", id: x.ask?.id ?? x.id }, (j) => String(j.said ?? "Added to LevelUp."))}>
                       Add to LevelUp
                     </SmallButton>
                   )}

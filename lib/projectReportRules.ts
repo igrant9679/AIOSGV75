@@ -105,8 +105,10 @@ export interface ReportSettings {
    * email a day once the day's scheduled reports are written (by `lateHour` at the latest), every Word file attached;
    * "each" = one email per report */
   email: { on: boolean; extra: string[]; mode: "digest" | "each" };
+  /** rule 268: one change, one report (see `oneReport`); off = every project with work gets its own, as before */
+  once: boolean;
 }
-export const DEFAULT_SETTINGS: ReportSettings = { kinds: { daily: true, weekly: true, monthly: true }, hour: 7, skip: [], perDay: 20, email: { on: true, extra: [], mode: "digest" } };
+export const DEFAULT_SETTINGS: ReportSettings = { kinds: { daily: true, weekly: true, monthly: true }, hour: 7, skip: [], perDay: 20, once: true, email: { on: true, extra: [], mode: "digest" } };
 /** The digest goes by this hour even if some of the day's reports are still to come (a plan limit, say). */
 export const DIGEST_LATE_HOUR = 18;
 
@@ -133,6 +135,7 @@ export function cleanSettings(v: unknown): ReportSettings {
     hour,
     skip: Array.isArray(o.skip) ? o.skip.filter((s): s is string => typeof s === "string" && /^[a-z0-9]{1,80}$/.test(s)).slice(0, 200) : [],
     perDay,
+    once: o.once !== false,
     email: {
       on: (o.email as { on?: unknown } | undefined)?.on !== false,
       extra: cleanExtra((o.email as { extra?: unknown } | undefined)?.extra),
@@ -223,6 +226,76 @@ export function sessionInPeriod(startedAt: number, updatedAt: number, p: Pick<Pe
 export const hasActivity = (f: Facts) => f.commits.length + f.sessions.filter((s) => !s.openAcross).length + f.merged.length + f.releases.length + f.issuesClosed.length + f.workDone.length > 0;
 
 const clip = (s: string | undefined, n: number) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+
+// ─── one change, one report (rule 268) ───
+
+/**
+ * What a finished report told, kept with its line in the log: per commit its short id and, when the title says enough
+ * to be recognised, the title's own mark ("3f2a91c04d1e:k3x9z1"). The same change in a copy of a repository keeps its
+ * id, or, when it was copied over by hand, its title.
+ */
+export function commitMarks(list: Pick<CommitFact, "sha" | "title">[]): string[] {
+  return list.slice(0, 400).map((c) => {
+    const t = clip(c.title.split("\n")[0], 200).toLowerCase();
+    return t.length >= 20 ? `${c.sha.slice(0, 12)}:${fnv(t)}` : c.sha.slice(0, 12);
+  });
+}
+function fnv(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+}
+
+/** A report already written, as `oneReport` needs it. */
+export interface ReportTold { key: string; project: string; kind: ReportKind; label: string; periodKey: string; state: string; from?: number; to?: number; sessions?: number; marks?: string[] }
+
+const DOC_FILE = /\.(md|mdx|txt|rst|adoc|docx?|pdf|pptx?|xlsx?|csv)$/i;
+const SETUP_FILE = /(^|\/)(\.gitignore|\.gitattributes|\.editorconfig|\.node-version|\.nvmrc|LICENSE|CODEOWNERS|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?)$|(^|\/)\.(github|claude|codex|vscode|cursor|husky)\//i;
+/** The small script that builds a write-up's Word file, kept beside it. */
+const BUILDER = /(^|\/)build[-_\w]*\.([cm]?js|py)$/i;
+/** A repository that only holds write-ups about another project, by its name: "shop-reports", "shop-weekly-updates". */
+const WRITE_UPS = /[-_](reports?|updates?|docs?|notes?|changelog)$/i;
+/** More commits than this are worth a report, even when they only touched notes. */
+export const SMALL_COMMITS = 3;
+
+/** Only notes, documents or setup files changed, and no more than a few times (a repository of write-ups: any number). */
+export function onlySmall(f: Pick<Facts, "repo" | "commits" | "sessions" | "merged" | "releases" | "issuesClosed" | "workDone">): boolean {
+  if (!f.commits.length || f.sessions.some((s) => !s.openAcross) || f.merged.length + f.releases.length + f.issuesClosed.length + f.workDone.length) return false;
+  const writeUps = WRITE_UPS.test((f.repo ?? "").split("/").at(-1) ?? "");
+  if (f.commits.length > SMALL_COMMITS && !writeUps) return false;
+  // every file must be known: a list that was cut short, or never read, says nothing
+  return f.commits.every((c) => c.files !== undefined && c.files === (c.fileNames ?? []).length && (c.fileNames ?? []).every((n) => DOC_FILE.test(n) || SETUP_FILE.test(n) || (writeUps && BUILDER.test(n))));
+}
+
+/**
+ * Whether a scheduled report would only repeat something: `same` = another report already tells every one of these
+ * changes (a copy of the same repository in the same period, or this project's own report of the one day the week's
+ * work was done), `small` = a few notes or setup files changed. Null: it gets its report. Never asked for a report the
+ * owner starts themselves.
+ */
+export function oneReport(f: Facts, key: string, log: ReportTold[]): { state: "same" | "small"; note: string } | null {
+  const inside = (e: ReportTold, t: number) => e.from !== undefined && e.to !== undefined && t >= e.from && t < e.to;
+  const sessions = f.sessions.filter((s) => !s.openAcross);
+  if (f.commits.length && !f.issuesClosed.length && !f.workDone.length) {
+    const mine = commitMarks(f.commits);
+    for (const e of log) {
+      if (e.state !== "done" || !e.marks?.length || (e.key === key) === (e.periodKey === f.period.key)) continue;
+      const ids = new Set(e.marks.map((m) => m.split(":")[0]));
+      const titles = new Set(e.marks.map((m) => m.split(":")[1]).filter(Boolean));
+      const told = mine.every((m) => ids.has(m.split(":")[0]) || (e.key !== key && titles.has(m.split(":")[1])));
+      if (!told) continue;
+      if (e.key !== key) {
+        // a copy: whatever it has of its own (a session, a release) deserves its own report
+        if (!sessions.length && !f.releases.length && !f.merged.length) return { state: "same", note: `The same changes as ${e.project}: they are in its report.` };
+      } else if (f.period.kind !== "custom" && e.kind !== "custom" && e.from !== undefined && e.from >= f.period.from && (e.to ?? Infinity) <= f.period.to && sessions.length <= (e.sessions ?? 0) && [...f.releases, ...f.merged].every((x) => inside(e, x.at))) {
+        return { state: "same", note: `All of it is in the ${e.kind} report of ${e.label}.` };
+      }
+    }
+  }
+  if (!onlySmall(f)) return null;
+  const titles = [...f.commits].sort((a, b) => a.date - b.date).map((c) => `“${clip(c.title.split("\n")[0], 90)}”`);
+  return { state: "small", note: `Only notes or setup files changed: ${titles.slice(-3).join(", ")}${titles.length > 3 ? ` and ${titles.length - 3} more` : ""}.` };
+}
 
 export function reportPrompt(f: Facts, owner = "the owner"): string {
   const data = {
@@ -443,6 +516,13 @@ export function inShortOf(md: string): string[] {
   return out.slice(0, 4);
 }
 
+/** A project whose changes got no report of their own (rule 268): one line in the day's email. */
+export interface DigestAside { project: string; label: string; note: string }
+/** The lines still to tell: of the last 3 days, not told in an email yet. */
+export function asidesDue<T extends { state: string; at: number; emailedAt?: number; note?: string }>(list: T[], now: number): T[] {
+  return list.filter((e) => (e.state === "same" || e.state === "small") && !!e.note && !e.emailedAt && now - e.at < 3 * DAY);
+}
+
 export interface DigestItem { project: string; kind: ReportKind; label: string; commits?: number; sessions?: number; inShort: string[]; file?: string; attached: boolean; where?: string }
 
 export function digestSubject(items: DigestItem[], now: number): string {
@@ -452,7 +532,7 @@ export function digestSubject(items: DigestItem[], now: number): string {
 const counts = (x: DigestItem) => [typeof x.commits === "number" ? `${x.commits} commit${x.commits === 1 ? "" : "s"}` : "", typeof x.sessions === "number" ? `${x.sessions} session${x.sessions === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ");
 
 /** One email for the day: a table of the reports, then each one's "In short"; the Word files are attachments. */
-export function digestHtml(items: DigestItem[], o: { now: number; product?: string }): string {
+export function digestHtml(items: DigestItem[], o: { now: number; product?: string; asides?: DigestAside[] }): string {
   const F = "font-family:Segoe UI,Arial,sans-serif;";
   const rows = items
     .map((x) => `<tr><td style="padding:6px 8px;border:1px solid #d9dee8"><b>${esc(x.project)}</b></td><td style="padding:6px 8px;border:1px solid #d9dee8">${esc(KIND_WORD[x.kind])}, ${esc(x.label)}</td><td style="padding:6px 8px;border:1px solid #d9dee8">${esc(counts(x))}</td></tr>`)
@@ -461,16 +541,20 @@ export function digestHtml(items: DigestItem[], o: { now: number; product?: stri
     const where = x.attached ? "The Word file is attached." : `The Word file is in Project outputs${x.where ? `: ${x.where}` : ""}.`;
     return `<h2 style="${F}font-size:17px;margin:22px 0 4px;color:#1f2a44;border-bottom:1px solid #d9dee8;padding-bottom:4px">${esc(x.project)} <span style="font-weight:normal;color:#6b7488">· ${esc(x.label)}</span></h2>${(x.inShort.length ? x.inShort : ["(No summary in this report.)"]).map((p) => `<p style="${F}font-size:14px;margin:6px 0;color:#222">${esc(p)}</p>`).join("")}<p style="${F}font-size:12px;margin:4px 0;color:#6b7488">${esc(where)}</p>`;
   });
-  return `<!DOCTYPE html><html><body style="margin:0;padding:16px;background:#ffffff"><div style="max-width:820px"><h1 style="${F}font-size:22px;margin:0 0 4px;color:#1f2a44">Project reports</h1><p style="${F}font-size:14px;margin:0 0 12px;color:#4a5878">${esc(longDate(o.now))}: ${items.length} report${items.length === 1 ? "" : "s"}</p><table style="${F}font-size:13px;border-collapse:collapse;margin:6px 0 12px;width:100%"><thead><tr><th style="text-align:left;padding:6px 8px;background:#eef1f7;border:1px solid #d9dee8">Project</th><th style="text-align:left;padding:6px 8px;background:#eef1f7;border:1px solid #d9dee8">Report</th><th style="text-align:left;padding:6px 8px;background:#eef1f7;border:1px solid #d9dee8">Work</th></tr></thead><tbody>${rows}</tbody></table>${parts.join("\n")}<p style="${F}font-size:12px;margin:20px 0 0;color:#6b7488">${esc(`Sent by ${o.product ?? "Daedalus"}. Each full report is in its Word file.`)}</p></div></body></html>`;
+  const aside = o.asides?.length
+    ? `<h2 style="${F}font-size:17px;margin:22px 0 4px;color:#1f2a44;border-bottom:1px solid #d9dee8;padding-bottom:4px">No report of their own</h2><ul style="${F}font-size:14px;margin:4px 0 8px;padding-left:22px;color:#222">${o.asides.map((a) => `<li style="margin:2px 0"><b>${esc(a.project)}</b> <span style="color:#6b7488">· ${esc(a.label)}</span>: ${esc(a.note)}</li>`).join("")}</ul>`
+    : "";
+  return `<!DOCTYPE html><html><body style="margin:0;padding:16px;background:#ffffff"><div style="max-width:820px"><h1 style="${F}font-size:22px;margin:0 0 4px;color:#1f2a44">Project reports</h1><p style="${F}font-size:14px;margin:0 0 12px;color:#4a5878">${esc(longDate(o.now))}: ${items.length} report${items.length === 1 ? "" : "s"}</p><table style="${F}font-size:13px;border-collapse:collapse;margin:6px 0 12px;width:100%"><thead><tr><th style="text-align:left;padding:6px 8px;background:#eef1f7;border:1px solid #d9dee8">Project</th><th style="text-align:left;padding:6px 8px;background:#eef1f7;border:1px solid #d9dee8">Report</th><th style="text-align:left;padding:6px 8px;background:#eef1f7;border:1px solid #d9dee8">Work</th></tr></thead><tbody>${rows}</tbody></table>${parts.join("\n")}${aside}<p style="${F}font-size:12px;margin:20px 0 0;color:#6b7488">${esc(`Sent by ${o.product ?? "Daedalus"}. Each full report is in its Word file.`)}</p></div></body></html>`;
 }
 
-export function digestText(items: DigestItem[], o: { now: number }): string {
+export function digestText(items: DigestItem[], o: { now: number; asides?: DigestAside[] }): string {
   const out = [`Project reports, ${longDate(o.now)}: ${items.length}`, ""];
   for (const x of items) {
     out.push(`${x.project} · ${KIND_WORD[x.kind]}, ${x.label}${counts(x) ? ` (${counts(x)})` : ""}`);
     for (const p of x.inShort) out.push(`  ${p}`);
     out.push(x.attached ? "  Word file attached." : `  Word file in Project outputs${x.where ? `: ${x.where}` : ""}.`, "");
   }
+  if (o.asides?.length) out.push("No report of their own:", ...o.asides.map((a) => `- ${a.project} · ${a.label}: ${a.note}`), "");
   return out.join("\n");
 }
 

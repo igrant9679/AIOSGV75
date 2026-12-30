@@ -204,4 +204,80 @@ t("the Board: a schedule's reports for one period are one item; asked-for ones s
   assert.equal(R.reportBoardItems([e("a-111111", "One", "schedule")], now)[0].id, "report:a-111111");
 });
 
+// ─── one change, one report (rule 268) ───
+const day = (d) => ({ kind: "daily", from: at(`${d}T00:00:00`), to: at(`${d}T00:00:00`) + 86_400_000, label: "28 December 2026", key: `daily:${d}` });
+const week = { kind: "weekly", from: at("2026-12-21T00:00:00"), to: at("2026-12-28T00:00:00"), label: "21 to 27 December 2026", key: "weekly:2026-12-21" };
+const commit = (sha, title, files = ["src/app.ts"], d = "2026-12-28T12:00:00") => ({ sha: sha.padEnd(40, "0"), title, date: at(d), files: files.length, fileNames: files });
+const work = (o = {}) => ({ project: "Shop", repo: "me/shop", period: day("2026-12-28"), commits: [], sessions: [], merged: [], releases: [], issuesClosed: [], waiting: [], workDone: [], docs: [], ...o });
+const told = (key, project, f, o = {}) => ({ key, project, kind: f.period.kind, label: f.period.label, periodKey: f.period.key, state: "done", from: f.period.from, to: f.period.to, sessions: f.sessions.filter((s) => !s.openAcross).length, marks: R.commitMarks(f.commits), ...o });
+
+t("a copy of the same repository gets no second report, by id or by a title that was copied over", () => {
+  const c = [commit("aa11", "Checkout: the total is rounded once"), commit("bb22", "Fix the basket")];
+  const log = [told("shop", "Shop", work({ commits: c, sessions: [{ date: 1, machine: "One", title: "x" }] }))];
+  const copy = work({ project: "shop-mirror", repo: "me/shop-mirror", commits: [c[0]] });
+  assert.deepEqual(R.oneReport(copy, "shopmirror", log), { state: "same", note: "The same changes as Shop: they are in its report." });
+  // copied over by hand: another id, the same sentence
+  assert.equal(R.oneReport({ ...copy, commits: [commit("cc33", "checkout: The total is rounded once")] }, "shopmirror", log).state, "same");
+  // a short title proves nothing
+  assert.equal(R.oneReport({ ...copy, commits: [commit("cc33", "Fix the basket")] }, "shopmirror", log), null);
+  // one change of its own, a session or a release: its own report
+  assert.equal(R.oneReport({ ...copy, commits: [c[0], commit("dd44", "Something only the copy has in it")] }, "shopmirror", log), null);
+  assert.equal(R.oneReport({ ...copy, sessions: [{ date: 1, machine: "One", title: "y" }] }, "shopmirror", log), null);
+  assert.equal(R.oneReport({ ...copy, releases: [{ name: "v2", at: 1 }] }, "shopmirror", log), null);
+  // the other report failed, or is about another period
+  assert.equal(R.oneReport(copy, "shopmirror", [{ ...log[0], state: "failed" }]), null);
+  assert.equal(R.oneReport(copy, "shopmirror", [{ ...log[0], periodKey: "daily:2026-12-27" }]), null);
+  // a report from before this rule carries no marks
+  assert.equal(R.oneReport(copy, "shopmirror", [{ ...log[0], marks: undefined }]), null);
+});
+
+t("a week whose work was one reported day isn't told again; a week with more is", () => {
+  const c = commit("aa11", "Checkout: the total is rounded once", ["a.ts"], "2026-12-22T12:00:00");
+  const d = work({ period: { ...day("2026-12-22"), label: "22 December 2026" }, commits: [c], sessions: [{ date: c.date, machine: "One", title: "x" }] });
+  const log = [told("shop", "Shop", d)];
+  const w = work({ period: week, commits: [c], sessions: d.sessions, releases: [{ name: "v2", at: c.date }] });
+  assert.deepEqual(R.oneReport(w, "shop", log), { state: "same", note: "All of it is in the daily report of 22 December 2026." });
+  assert.equal(R.oneReport({ ...w, commits: [c, commit("bb22", "Another day's work", ["b.ts"], "2026-12-24T12:00:00")] }, "shop", log), null);
+  assert.equal(R.oneReport({ ...w, sessions: [...w.sessions, { date: 1, machine: "Two", title: "talk" }] }, "shop", log), null);
+  assert.equal(R.oneReport({ ...w, releases: [{ name: "v3", at: at("2026-12-25T09:00:00") }] }, "shop", log), null);
+  assert.equal(R.oneReport({ ...w, workDone: ["a task"] }, "shop", log), null);
+  // the same report asked again is no repeat of itself, and a day is never told by its week
+  assert.equal(R.oneReport(d, "shop", log), null);
+  assert.equal(R.oneReport(d, "shop", [told("shop", "Shop", w)]), null);
+});
+
+t("a few notes or setup files get a line, real work gets a report", () => {
+  const small = (names, o = {}) => R.oneReport(work({ commits: [commit("aa11", "docs: where the origin is", names)], ...o }), "shop", []);
+  assert.deepEqual(small(["CLAUDE.md", "docs/DEPLOY.md", ".github/workflows/ci.yml", ".gitignore"]), { state: "small", note: "Only notes or setup files changed: “docs: where the origin is”." });
+  assert.equal(small(["README.md", "src/app.ts"]), null);
+  assert.equal(small(["README.md"], { sessions: [{ date: 1, machine: "One", title: "x" }] }), null);
+  assert.equal(small(["README.md"], { sessions: [{ date: 1, machine: "One", title: "x", openAcross: "1 Dec to 30 Dec" }] }).state, "small");
+  assert.equal(small(["README.md"], { workDone: ["Write the guide"] }), null);
+  // files that couldn't be read, or a list that was cut short, prove nothing
+  assert.equal(R.oneReport(work({ commits: [{ sha: "a", date: 1, title: "x" }] }), "shop", []), null);
+  assert.equal(R.oneReport(work({ commits: [{ ...commit("a", "x", ["README.md"]), files: 300 }] }), "shop", []), null);
+  const four = ["a1", "b2", "c3", "d4"].map((s) => commit(s, `note ${s}`, ["NOTES.md"]));
+  assert.equal(R.oneReport(work({ commits: four }), "shop", []), null);
+  assert.match(R.oneReport(work({ repo: "me/shop-reports", commits: four }), "shopreports", []).note, /^Only notes or setup files changed: “note b2”, “note c3”, “note d4” and 1 more\.$/);
+  // the script that builds a write-up belongs to it; an app that is only called "reports" is an app
+  assert.equal(R.oneReport(work({ repo: "me/shop-reports", commits: [commit("aa", "This week", ["This-week.docx", "build-weekly.cjs"])] }), "x", []).state, "small");
+  assert.equal(R.oneReport(work({ repo: "me/shop", commits: [commit("aa", "This week", ["This-week.docx", "build-weekly.cjs"])] }), "x", []), null);
+  assert.equal(R.oneReport(work({ repo: "me/expense-reports", commits: [commit("aa", "Totals", ["src/totals.ts"])] }), "x", []), null);
+});
+
+t("the day's email names them in a line each, once, and never goes for them alone", () => {
+  const now = at("2026-12-29T09:00:00");
+  const e = { state: "small", at: now - 3600e3, note: "Only notes." };
+  assert.equal(R.asidesDue([e, { ...e, emailedAt: 1 }, { ...e, at: now - 4 * 86_400_000 }, { ...e, state: "empty" }, { ...e, note: undefined }], now).length, 1);
+  const item = { project: "Shop", kind: "daily", label: "28 December 2026", commits: 1, sessions: 0, inShort: ["One fix."], attached: true };
+  const asides = [{ project: "shop-mirror <b>", label: "28 December 2026", note: "The same changes as Shop: they are in its report." }];
+  assert.match(R.digestText([item], { now, asides }), /No report of their own:\n- shop-mirror <b> · 28 December 2026: The same changes as Shop/);
+  const html = R.digestHtml([item], { now, asides });
+  assert.match(html, /No report of their own/);
+  assert.ok(html.includes("shop-mirror &lt;b&gt;") && !html.includes("mirror <b>"));
+  assert.ok(!R.digestHtml([item], { now }).includes("No report of their own"));
+  assert.equal(R.cleanSettings({}).once, true);
+  assert.equal(R.cleanSettings({ once: false }).once, false);
+});
+
 console.log(`\n${n} tests passed`);

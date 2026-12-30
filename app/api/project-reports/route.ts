@@ -15,6 +15,7 @@ export const maxDuration = 60;
  * POST {action:"email", id}: email a finished report made on this machine again (rule 190).
  * POST {action:"digest"}: send the daily digest now (every finished report not emailed yet, Word files attached).
  * POST {action:"settings", kinds?: {daily, weekly, monthly}, hour?: 0-23, skip?: [project keys], perDay?: n,
+ *   once?: boolean (rule 268: one change, one report; off = every project with work gets its own),
  *   email?: {on: boolean, extra: [addresses], mode: "digest"|"each"}} (email: each finished report sent to the owner's own mailbox + extra):
  * which reports the schedule makes (one machine makes them: the Work home).
  */
@@ -38,7 +39,7 @@ export async function GET(req: Request) {
     });
   }
   if (url.searchParams.get("recent") === "1") return Response.json({ recent: url.searchParams.get("local") === "1" ? recentReports(60) : await allRecentReports(60) });
-  const [projects, recent] = await Promise.all([listProjects(), allRecentReports(40)]);
+  const [projects, recent] = await Promise.all([listProjects(), allRecentReports(60)]);
   return Response.json({ projects, settings: readSettings(), recent, digest: digestState() });
 }
 
@@ -62,6 +63,7 @@ export async function POST(req: Request) {
     if (typeof body.hour === "number") patch.hour = body.hour;
     if (Array.isArray(body.skip)) patch.skip = body.skip as string[];
     if (typeof body.perDay === "number") patch.perDay = body.perDay;
+    if (typeof body.once === "boolean") patch.once = body.once;
     if (body.email && typeof body.email === "object") patch.email = body.email as ReportSettings["email"];
     return Response.json({ settings: await saveSettings(patch) });
   }

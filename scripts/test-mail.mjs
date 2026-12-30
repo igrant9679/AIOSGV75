@@ -313,3 +313,18 @@ t("rule 244: Microsoft's 'not now' is waited out, never so that a move is done t
   assert.equal(G.retryAfter(503, null, "GET", 0), 2000);
   for (const [s, h, m, n] of [[503, null, "POST", 0], [504, null, "POST", 0], [429, "120", "GET", 0], [429, "3", "GET", 2], [404, null, "GET", 0], [500, null, "GET", 0]]) assert.equal(G.retryAfter(s, h, m, n), null, `${s} ${h} ${m} ${n}`);
 });
+
+t("one email is one item: an ask is paired with the important message it came in (rule 271)", () => {
+  const at = Date.parse("2026-12-30T13:35:00Z");
+  const imp = (id, o = {}) => ({ id, account: "a", from: '"Sam Lee" <sam@client.example>', subject: "The form  is broken", at, ...o });
+  const ask = (id, o = {}) => ({ ...imp(id), kind: "asked", text: "Sam: fix it today", ...o });
+  assert.equal(R.sameMail(imp("1", { messageId: "<x>" }), ask("2", { messageId: "<x>", subject: "other" })), true, "by the message's own id");
+  assert.equal(R.sameMail(imp("1", { messageId: "<x>" }), ask("2", { messageId: "<y>" })), false, "two messages of one thread stay two");
+  assert.equal(R.sameMail(imp("1", { messageId: "<x>" }), ask("2", { subject: "the form is broken", from: "SAM@client.example" })), true, "noted before ids were kept");
+  assert.equal(R.sameMail(imp("1"), ask("2", { at: at + 3600e3 })), false);
+  assert.equal(R.sameMail(imp("1"), ask("2", { account: "b" })), false);
+  const due = { ...ask("d"), kind: "due" };
+  const { asks, rest } = R.pairAsks([imp("1"), imp("2", { subject: "Lunch" })], [ask("f1"), ask("f2", { subject: "Another" }), due]);
+  assert.deepEqual([...asks].map(([k, v]) => [k, v.id]), [["1", "f1"]]);
+  assert.deepEqual(rest.map((x) => x.id), ["f2", "d"], "a payment that is due keeps its own line");
+});

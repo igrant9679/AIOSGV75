@@ -6,8 +6,8 @@ import Panel from "./ui/Panel";
 import Markdown from "./Markdown";
 
 interface ProjectInfo { key: string; name: string; alias?: string; repo?: string; client?: string; lastActive?: number; sessions90: number; leftOut?: string }
-interface Entry { id: string; key: string; project: string; kind: string; label: string; at: number; state: "running" | "done" | "failed" | "empty"; by: "schedule" | "you"; where?: string; file?: string; commits?: number; sessions?: number; error?: string; host?: string; hostLabel?: string; emailedAt?: number; emailError?: string; emailTries?: number }
-interface Settings { kinds: { daily: boolean; weekly: boolean; monthly: boolean }; hour: number; skip: string[]; perDay: number; email: { on: boolean; extra: string[]; mode: "digest" | "each" } }
+interface Entry { id: string; key: string; project: string; kind: string; label: string; at: number; state: "running" | "done" | "failed" | "empty" | "same" | "small"; note?: string; by: "schedule" | "you"; where?: string; file?: string; commits?: number; sessions?: number; error?: string; host?: string; hostLabel?: string; emailedAt?: number; emailError?: string; emailTries?: number }
+interface Settings { kinds: { daily: boolean; weekly: boolean; monthly: boolean }; hour: number; skip: string[]; perDay: number; once?: boolean; email: { on: boolean; extra: string[]; mode: "digest" | "each" } }
 
 type Kind = "daily" | "weekly" | "monthly" | "custom";
 const KIND_LABEL: Record<Kind, string> = { daily: "Yesterday", weekly: "Last week", monthly: "Last month", custom: "Dates" };
@@ -81,6 +81,10 @@ export default function ProjectReportsPanel() {
     }
   };
   const running = recent.some((e) => e.state === "running");
+  // rule 268: a period with nothing to tell, or nothing new, is one folded line instead of a row of its own
+  const without = (e: Entry) => e.by === "schedule" && (e.state === "empty" || e.state === "same" || e.state === "small");
+  const listed = recent.filter((e) => !without(e));
+  const left = recent.filter(without);
   useEffect(() => {
     if (!running) return;
     const t = setInterval(() => void load(), 10_000);
@@ -191,11 +195,11 @@ export default function ProjectReportsPanel() {
 
         <div>
           <h3 className="mb-2 text-xs font-semibold text-ink">Reports</h3>
-          {!recent.length ? (
+          {!listed.length ? (
             <p className="text-xs text-ink-faint">{loaded ? "None yet. Write one above, or let the schedule make them." : "Loading…"}</p>
           ) : (
             <ul className="flex flex-col divide-y divide-line rounded-lg border border-line">
-              {recent.map((e) => (
+              {listed.map((e) => (
                 <li key={e.id} className="flex flex-col gap-1 px-3 py-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="min-w-0 text-sm text-ink">
@@ -240,6 +244,21 @@ export default function ProjectReportsPanel() {
               ))}
             </ul>
           )}
+          {left.length > 0 && (
+            <details className="mt-2 rounded-lg border border-line px-3 py-2">
+              <summary className="cursor-pointer text-xs text-ink-dim">
+                {left.length} without a report of {left.length === 1 ? "its" : "their"} own: {[["same", "already told"], ["small", "only notes or setup"], ["empty", "no work"]].map(([s, say]) => [left.filter((e) => e.state === s).length, say] as const).filter(([n]) => n > 0).map(([n, say]) => `${n} ${say}`).join(", ")}
+              </summary>
+              <ul className="mt-2 flex flex-col gap-1.5 text-xs leading-5 text-ink-dim">
+                {left.map((e) => (
+                  <li key={e.id}>
+                    <span className="font-semibold text-ink">{e.project}</span> · {e.label}: {e.state === "empty" ? "nothing happened." : e.note}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-[11px] text-ink-faint">You can still write any of them above.</p>
+            </details>
+          )}
         </div>
 
         {settings && (
@@ -257,6 +276,12 @@ export default function ProjectReportsPanel() {
                   </label>
                 ))}
               </div>
+              <label className="flex items-start gap-2">
+                <input type="checkbox" className="mt-0.5" checked={settings.once !== false} onChange={(e) => void save({ once: e.target.checked })} />
+                <span className="min-w-0">
+                  One change, one report. Copies of the same code, a few changed notes or setup files, and a week that one daily report already told get a line in the email instead of a report of their own.
+                </span>
+              </label>
               <label className="flex items-center gap-2">
                 Write them after
                 <select value={settings.hour} onChange={(e) => void save({ hour: Number(e.target.value) })} className="rounded-md border border-line bg-transparent px-2 py-1 text-ink">

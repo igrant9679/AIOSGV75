@@ -99,6 +99,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `autoUpdate.ts` + `autoUpdateRules.ts` (rule 218: a network installs releases by itself, when switched on),
   `updateAllRules.ts` (rule 217: what Update all says, one line per network, the message when it ends; one for all networks, rule 237),
   `morning.ts` + `morningRules.ts` + `morningOnce.ts` (one morning message with the written brief on top; what a brief and a weekly schedule are told; rule 238),
+  `briefPointRules.ts` + `briefCheck.ts` + `components/BriefPoints.tsx` (the brief's points, ticked off during the day; rule 270),
   `keepGoingRules.ts` ("Yes, and keep going": the owner's words that let a session take its next steps by itself, and how they
   are recognised again; rule 250),
   `liveReplyRules.ts` (what a session answered to a reply that went into its open window, rule 241; whether it has gone on
@@ -4732,6 +4733,48 @@ pm: it works in Claude Code's
     - OpenAI refuses device codes until the owner switches them on once in ChatGPT (Settings → Security); the page says so.
     Tests: scripts/test-codex-signin.mjs (a stand-in app-server in the real one's words). To try it by hand set CODEX_HOME to a
     throwaway folder, never the real one.
+
+268. **One change, one report.** (2026-12-30, from the owner's real reports: copies of one repository each told the same
+    commits, and a new .gitignore got a Word file.) Before a SCHEDULED project report is written, `oneReport`
+    (lib/projectReportRules.ts, pure) asks whether it would only repeat something:
+    - "same": another finished report of that period already tells every one of its commits (by id, or by a title of 20
+      characters or more when it was copied over by hand), or this project's own daily report tells the whole week or month. A copy
+      with a session, release or merge of its own gets its report. What a report told is kept as `marks` on its line in
+      data/project-reports.json, never sent to the page.
+    - "small": at most 3 commits (a repository of write-ups, by its name: any number) that touched only notes, documents or
+      setup files, with no session, release or finished work. A commit whose file list isn't complete proves nothing.
+    - They cost no Claude call and no place in the day's 20, up to 5 go by in one pass, and they are told as one line: under the
+      list on the page, and once in the day's email ("No report of their own"). Projects with sessions go first, so of two
+      copies the one the work was done in tells it. A report the owner asks for is always written. Off: Schedule → "One change,
+      one report".
+    - A folder named by a number or a hash, or a Claude worktree, is no project: `isHashName`, `outOfWorktree`
+      (lib/folderRules.ts), used wherever a project gets its name (lib/projectNames.ts).
+269. **One waiting draft per stream.** (2026-12-30.) A draft that a session's push made and Friday's draft about the same
+    commits both waited. Now a drafted run of the same kind and place that waits is looked at first (`waitingLike`, `slotBeside`,
+    lib/teamsUpdatesRules.ts, pure): nothing newer = no new draft, the week's slot counts as used; newer commits = written
+    again in its place, the old one declined by "Daedalus", and the phone isn't told twice; edited by the owner = theirs stays
+    and says that newer work landed (`newerAt`). If the writer fails the old one still stands. A recap (days) or an email-only
+    draft stands beside it. A Yes declines every other waiting draft that shares a commit with it and the answer says how
+    many stepped back; a Yes is still for that one draft only.
+270. **A morning brief that keeps up with the day.** (2026-12-30: at noon it still asked for a release that was out.) The brief's
+    points are read out of its Markdown (`briefParts`, lib/briefPointRules.ts, pure, no imports: safe in the browser).
+    - `briefCheckTick` (lib/briefCheck.ts, scheduler, the master only) keeps in data/brief-check.json what waited, which
+      machines were off and which checks failed when the brief was written, and then compares: half-hourly for the first four
+      checks, then hourly, until 22:00, at most 14 a day, only when something changed. One Claude call without tools
+      (`modelFor("brief-check")`, Sonnet: Haiku missed a finished point) over the open points and the facts: released
+      today, over since the brief, what waits, what the sessions said.
+    - NOTHING IS TICKED WITHOUT PROOF: a point counts as done only with 12 characters or more quoted word for word from the
+      facts (`readCheck`). The owner's own tap stands against the check, both ways.
+    - The ticks live beside the brief in Cluster/morning.json (`marks`, `markPoints` in lib/morningOnce.ts), so every machine's
+      Inbox shows the same, and tomorrow's writer reads "[DONE since: …]" (`markedText`).
+    - Inbox (components/BriefPoints.tsx): a circle per point, "1 of 2 done", and it folds to one line when all of today's are done.
+      POST /api/inbox {action:"brief-point"}, the owner's alone.
+271. **One card per email.** (2026-12-30.) Important mail that also asked something stood in the Inbox twice, with two Dones.
+    `pairAsks`/`sameMail` (lib/mailRules.ts, pure) join them by message id (older ones by mailbox, sender and subject): the important card says
+    "Asked of you: …", its LevelUp button sends the ask, and Done, Not important or LevelUp settles both. An ask without
+    important mail keeps its own card.
+    Tests for 268-271: scripts/test-less-repetition.mjs (the real passes with a pretend GitHub, Claude and clock), test-project-reports,
+    test-teams-updates, test-brief-points, test-mail, test-agent-waiting, test-folder-rules.
 
 ## Dev cycle (production server auto-starts at login)
 

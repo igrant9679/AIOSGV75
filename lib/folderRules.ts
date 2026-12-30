@@ -41,6 +41,13 @@ export function parentOf(p: string): string | null {
   return i > 0 ? n.slice(0, i) : null;
 }
 
+/**
+ * A session can work in a copy of its project that Claude Code keeps inside it, "my-app\\.claude\\worktrees\\fix-login":
+ * the project is my-app (rule 268). Without this the hidden folder counted as nowhere, and the session was filed under
+ * whatever other folder its commands mentioned.
+ */
+export const outOfWorktree = (p: string): string => normPath(p).replace(/\\\.claude\\worktrees\\[^\\]+/i, "");
+
 /** Claude Code's folder naming under ~/.claude/projects (C:\a\b-c → C--a-b-c). */
 export const encodeProjectDir = (cwd: string) => cwd.replace(/[^a-zA-Z0-9]/g, "-");
 
@@ -160,11 +167,14 @@ export const looksLikeCommand = (name: string): boolean => /[;$|<>{}`]|&&|%\w+%|
 /** Daedalus's own background work, under any name it has had. */
 export const isJobsProject = (name: string): boolean => /^(mission control|daedalus)( - ai control center)? jobs$/i.test(name.trim());
 
+/** A tool's own folder, named by a long number ("9c1e…" of 16 hex digits or more), says nothing to a reader (rule 268). */
+export const isHashName = (name: string): boolean => /^(?=.*\d)[0-9a-f]{16,}$/i.test(name.trim());
+
 /** Why a name is no project of the owner's, or null when it may be one. */
 export function notAProjectName(name: string | undefined): string | null {
   const n = (name ?? "").trim();
   if (!n || /^(unsorted|none|home|desktop|downloads|documents|tmp|temp|scratch|sandbox)$/i.test(n)) return "no project";
-  if (/^[\d\W_]+$/.test(n)) return "no name";
+  if (/^[\d\W_]+$/.test(n) || isHashName(n)) return "no name";
   if (looksLikeCommand(n)) return "a piece of a command";
   if (isJobsProject(n)) return "Daedalus's own work";
   return null;

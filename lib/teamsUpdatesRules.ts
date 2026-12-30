@@ -1328,6 +1328,35 @@ export const sayDraft = (old: Pick<TuRun, "toldAt" | "ranAt" | "problems"> | und
  */
 export const olderStays = (old: Pick<TuRun, "state" | "edited" | "skipped">): boolean => (old.state === "drafted" && !!old.edited) || old.state === "approved" || old.state === "posting" || old.state === "posted" || !!old.skipped;
 
+// ─── one waiting draft per stream (rule 269) ───
+
+type Waits = Pick<TuRun, "id" | "stream" | "state" | "kind" | "via" | "recap" | "edited" | "until" | "ranAt" | "commits">;
+/** The draft of a stream that waits for the Yes and says the same kind of thing: a plain update, a recap of as many days, or an email-only one. */
+export const waitingLike = <T extends Pick<TuRun, "stream" | "state" | "kind" | "via" | "recap">>(runs: T[], stream: string, how: TuAsk = {}): T | undefined =>
+  runs.find((r) => r.stream === stream && r.state === "drafted" && r.kind !== "question" && r.via === how.via && r.recap === how.days);
+
+/**
+ * A schedule's slot has come and a draft for the same place already waits. Nothing newer: that draft is the week's
+ * draft ("same"). Newer work: written again in its place ("replace"), unless the owner changed its words ("keep", as in
+ * rule 255). `newest` null: GitHub didn't say, so a new one is written, which covers everything the old one did.
+ */
+export function slotBeside(waiting: Pick<Waits, "edited" | "until" | "ranAt"> | undefined, newest: number | null): "draft" | "same" | "replace" | "keep" {
+  if (!waiting) return "draft";
+  if (newest !== null && newest <= (waiting.until ?? waiting.ranAt)) return "same";
+  return waiting.edited ? "keep" : "replace";
+}
+
+/**
+ * The owner said Yes to one draft: which other waiting ones would now post the same changes again? Those of the same
+ * stream with a commit in common. Never a question; never one that is meant to tell them again (a recap, or an update
+ * by email to a few people). An email-only Yes posts nothing, so nothing steps back for it.
+ */
+export function alsoCovered(yes: Waits, runs: Waits[]): string[] {
+  if (yes.kind === "question" || yes.via === "email") return [];
+  const told = new Set(yes.commits.map((c) => c.sha));
+  return runs.filter((r) => r.id !== yes.id && r.stream === yes.stream && r.state === "drafted" && r.kind !== "question" && r.via !== "email" && !r.recap && r.commits.some((c) => told.has(c.sha))).map((r) => r.id);
+}
+
 /** How long a replacement that couldn't be made is left alone; the draft that waits stands meanwhile. */
 const REPLACE_AGAIN_MS = 60 * 60_000;
 

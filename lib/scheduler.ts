@@ -104,6 +104,8 @@ export function startScheduler(): void {
   setTimeout(() => void import("./keepAwake").then((m) => m.keepAwakeTick()).catch(() => {}), 20_000);
   setInterval(() => void import("./keepAwake").then((m) => m.keepAwakeTick()).catch((e: Error) => console.error(`[mission-control] keep awake: ${e.message}`)), 60_000);
   setInterval(() => void import("./hermesSignIn").then((m) => m.hermesSignInTick()).catch((e: Error) => console.error(`[mission-control] hermes sign-in: ${e.message}`)), 10 * 60_000);
+  // rule 270: the master ticks off the morning brief's points as the day settles them (looks every 5 minutes, asks Claude at most every half hour)
+  setInterval(() => void import("./briefCheck").then((m) => m.briefCheckTick()).catch((e: Error) => console.error(`[mission-control] brief: ${e.message}`)), 5 * 60_000);
   // rule 183: scheduled project reports (daily / weekly / monthly), made by the Work home only (one per 10 min inside)
   setInterval(() => void import("./projectReports").then((m) => m.projectReportsTick()).catch((e: Error) => console.error(`[mission-control] project reports: ${e.message}`)), 5 * 60_000);
   // rule 182: move Hermes from its retired dashboard to the gateway's Webapp (once; a failure again after 6 h)

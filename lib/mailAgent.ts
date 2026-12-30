@@ -15,6 +15,8 @@ import {
   addressOf,
   alertFor,
   bulkSenders,
+  pairAsks,
+  sameMail,
   LOOK_FRESH,
   classifyPrompt,
   cleanVips,
@@ -180,6 +182,8 @@ export interface FollowUp {
   /** the last try to send it to LevelUp failed: why, and how many tries */
   levelupError?: string;
   levelupTries?: number;
+  /** the message it came in (older ones don't have it) */
+  messageId?: string;
   /** an ask from someone the owner has never written to: listed on /mail only, never on the Board or in the report */
   stranger?: boolean;
 }
@@ -1311,7 +1315,7 @@ async function refreshWroteTo(a: MailAccount, st: State): Promise<void> {
 }
 
 function noteFollowUp(st: State, a: MailAccount, m: Msg, v: MailVerdict, stranger = false): void {
-  const base = { id: `f-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, from: m.from, subject: m.subject, status: "open" as const };
+  const base = { id: `f-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, from: m.from, subject: m.subject, status: "open" as const, ...(m.messageId ? { messageId: m.messageId } : {}) };
   if (v.paid) st.followups.unshift({ ...base, kind: "paid", text: `${v.paid.to ?? domainOf(addressOf(m.from))}${v.paid.when ? ` (${v.paid.when})` : ""}`, amount: v.paid.amount });
   if (v.due) st.followups.unshift({ ...base, kind: "due", text: v.due.what, amount: v.due.amount, by: v.due.by, ...(v.due.to ? { to: v.due.to } : {}), ...(v.due.repeats ? { repeats: v.due.repeats } : {}), ...(v.due.autopay ? { autopay: true } : {}) });
   if (v.asked && !v.cold) st.followups.unshift({ ...base, kind: "asked", text: `${v.asked.who}: ${v.asked.what}`, by: v.asked.by, ...(stranger ? { stranger: true } : {}) });
@@ -1554,7 +1558,11 @@ export async function trustAccount(id: string): Promise<string> {
 export async function setImportant(id: string, status: Important["status"]): Promise<void> {
   const st = await readState();
   const f = (st.important ?? []).find((x) => x.id === id);
-  if (f) f.status = status;
+  if (f) {
+    f.status = status;
+    // rule 271: what it asked for is on the same card, so one tap settles both
+    for (const g of st.followups) if (g.kind === "asked" && g.status === "open" && sameMail(f, g)) g.status = status;
+  }
   await saveState(st);
 }
 
@@ -1612,7 +1620,10 @@ async function tellTrouble(s: MailSettings, accounts: MailAccount[]): Promise<vo
 export async function setFollowUp(id: string, status: FollowUp["status"]): Promise<void> {
   const st = await readState();
   const f = st.followups.find((x) => x.id === id);
-  if (f) f.status = status;
+  if (f) {
+    f.status = status;
+    if (f.kind === "asked") for (const x of st.important ?? []) if (x.status === "open" && sameMail(x, f)) x.status = status; // rule 271
+  }
   await saveState(st);
 }
 
@@ -1789,6 +1800,7 @@ export async function sendToLevelup(what: "important" | "followup" | "invite", i
     if (!x) throw Object.assign(new Error("That email is no longer listed."), { status: 404 });
     const r = await levelupCapture({ kind: "task", ref: `mail:imp:${x.id}`, title: `${who(x.from)}: ${x.subject || "(no subject)"}`.slice(0, 300), notes: [x.why, "", `From ${x.from} (${label(x.account)}), flagged important by Daedalus.`].join("\n").trim(), tags: ["email"], priority: "High" });
     x.levelup = r.id ?? "yes";
+    for (const g of st.followups) if (g.kind === "asked" && !g.levelup && sameMail(x, g)) g.levelup = x.levelup; // rule 271
     await saveState(st);
     return r.existed ? "It was already in LevelUp." : "Added to LevelUp as a task.";
   }
@@ -1802,6 +1814,7 @@ export async function sendToLevelup(what: "important" | "followup" | "invite", i
   const r = await levelupCapture(c);
   f.levelup = r.id ?? "yes";
   f.levelupError = undefined;
+  if (f.kind === "asked") for (const x of st.important ?? []) if (!x.levelup && sameMail(x, f)) x.levelup = f.levelup; // rule 271
   await saveState(st);
   return r.existed ? "It was already in LevelUp." : `Added to LevelUp as a task${c.kind === "task" && c.due ? ` due ${c.due}` : ""}.`;
 }
@@ -1864,10 +1877,11 @@ export function reportText(st: Pick<State, "activity" | "pending" | "followups" 
   const open = st.followups.filter((f) => f.status === "open");
   const newPaid = st.followups.filter((f) => f.kind === "paid" && f.at >= since);
   const important = (st.important ?? []).filter((x) => x.status === "open");
+  const { asks, rest } = pairAsks(important, open); // rule 271: a message is one line
   const looks = (st.looks ?? []).filter((x) => x.status === "open");
   const unread = mailTroubles(accounts.map((a) => ({ ...a, enabled: a.enabled !== false })));
   const lines: string[] = [`Email, the last ${Math.round((Date.now() - since) / 3_600_000)} hours: ${unread.length ? `${unread.map((t) => t.label).join(", ")} not read (${unread.some((t) => t.signIn) ? "sign in again" : "no answer"}), ` : ""}${important.length ? `${important.length} important, ` : ""}${looks.length ? `${looks.length} to look at, ` : ""}${filed.length} filed, ${trashed.length} moved to Trash, ${unsub.length} unsubscribed, ${st.pending.length} waiting for you.`];
-  if (important.length) lines.push("", "Important:", ...important.slice(0, 15).map((x) => `- ${name(x.account)}: ${addressOf(x.from)}: "${x.subject.slice(0, 80)}"${x.why ? `: ${x.why.slice(0, 120)}` : ""}`), ...(important.length > 15 ? [`- and ${important.length - 15} more`] : []));
+  if (important.length) lines.push("", "Important:", ...important.slice(0, 15).map((x) => `- ${name(x.account)}: ${addressOf(x.from)}: "${x.subject.slice(0, 80)}"${x.why ? `: ${x.why.slice(0, 120)}` : ""}${asks.has(x.id) ? `. Asked of you: ${asks.get(x.id)!.text}${asks.get(x.id)!.by ? ` (by ${asks.get(x.id)!.by})` : ""}` : ""}`), ...(important.length > 15 ? [`- and ${important.length - 15} more`] : []));
   if (unread.length) lines.push("", "Not being read:", ...unread.map((t) => `- ${t.label}, since ${new Date(t.since).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}: ${t.error.slice(0, 160)}`));
   if (looks.length) lines.push("", "May need a look (left in the inbox):", ...looks.slice(0, 15).map((x) => `- ${name(x.account)}: ${addressOf(x.from)}: "${x.subject.slice(0, 80)}"${x.kind === "failed" ? `: ${x.why.slice(0, 120)}` : x.kind === "unknown" ? ": says it is important, from someone you never wrote to" : ": couldn't be sorted"}`), ...(looks.length > 15 ? [`- and ${looks.length - 15} more`] : []));
   if (trashed.length) lines.push("", "Moved to Trash (recoverable for about 30 days):", ...trashed.slice(0, 40).map((x) => `- ${name(x.account)}: ${addressOf(x.from)}: "${x.subject.slice(0, 80)}"`), ...(trashed.length > 40 ? [`- and ${trashed.length - 40} more`] : []));
@@ -1875,7 +1889,7 @@ export function reportText(st: Pick<State, "activity" | "pending" | "followups" 
   if (newPaid.length) lines.push("", "Paid:", ...newPaid.map((f) => `- ${f.text}${f.amount ? `: ${f.amount}` : ""}`));
   const due = open.filter((f) => f.kind === "due");
   if (due.length) lines.push("", "Due:", ...due.slice(0, 20).map((f) => `- ${f.text}${f.amount ? `: ${f.amount}` : ""}${f.by ? ` by ${f.by}` : ""}`));
-  const asked = open.filter((f) => f.kind === "asked" && !f.stranger);
+  const asked = rest.filter((f) => f.kind === "asked" && !f.stranger);
   if (asked.length) lines.push("", "Asked of you:", ...asked.slice(0, 20).map((f) => `- ${f.text}${f.by ? ` (by ${f.by})` : ""}`));
   if (st.pending.length) lines.push("", `Waiting for your OK: ${st.pending.length} (unsubscribes and anything it wasn't sure of). Open Email in Daedalus.`);
   if (suggested) lines.push("", `${suggested === 1 ? "One new rule" : `${suggested} new rules`} suggested from how you sort your mail: Email → Rules.`);
@@ -1941,13 +1955,19 @@ export async function habitState() {
 
 export async function mailView() {
   const [s, accounts, st] = await Promise.all([readSettings(), readAccounts(), readState()]);
+  // rule 271: what an important message asks is told with it, not as a second item
+  const important = (st.important ?? []).filter((x) => x.status === "open").slice(0, 100);
+  const { asks, rest } = pairAsks(important, st.followups.filter((f) => f.status === "open"));
   return {
     settings: s,
     suggest: await import("./mailHabits").then((m) => m.habitsView(habitsOf(s, accounts, st))),
     accounts: accounts.map(publicAccount),
     pending: st.pending.slice(0, 200),
-    followups: st.followups.filter((f) => f.status === "open").slice(0, 200),
-    important: (st.important ?? []).filter((x) => x.status === "open").slice(0, 100),
+    followups: rest.slice(0, 200),
+    important: important.map((x) => {
+      const a = asks.get(x.id);
+      return { ...x, ...(a ? { ask: { id: a.id, text: a.text, by: a.by } } : {}) };
+    }),
     looks: (st.looks ?? []).filter((x) => x.status === "open").slice(0, 100).map((x) => ({ id: x.id, at: x.at, account: x.account, from: x.from, subject: x.subject, kind: x.kind, why: x.why })),
     troubles: mailTroubles(accounts),
     invites: liveInvites(st).slice(0, 50).map((x) => ({ id: x.id, at: x.at, account: x.account, from: x.from, subject: x.subject, title: x.title, start: x.start, end: x.end, allDay: x.allDay, day: x.day, location: x.location, organizer: x.organizer, when: whenText(x), status: x.status, levelup: x.levelup, error: x.error, unknownZone: x.unknownZone, inCalendar: !!x.eventId })),

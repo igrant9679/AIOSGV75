@@ -208,3 +208,12 @@ t("rule 191: incidents pass through as shaped, and the brief counts them", () =>
   const day = R.agentDay({ incidents: [inc] }, NOW);
   assert.ok(day.lines.some((l) => l.startsWith("🚨 1 incident waits on you: App: Portal is failing")));
 });
+
+t("an important email that asks something is one card with both (rule 271)", () => {
+  const x = { id: "i1", at: NOW, from: '"Sam Lee" <sam@client.com>', subject: "The form is broken", why: "An interview tomorrow", ask: { id: "f1", text: "Sam: fix it today", by: "today" } };
+  const it = R.agentItems({ mail: { pending: [], asked: [], levelup: true, important: [x] } }, NOW);
+  assert.equal(it.length, 1);
+  assert.equal(it[0].id, "agent:mail:important:i1", "the card the phone was told about keeps its id");
+  assert.equal(it[0].detail, "Asked of you: Sam: fix it today, by today · An interview tomorrow");
+  assert.deepEqual(it[0].actions.map((a) => a.body.id), ["i1", "f1", "i1"], "LevelUp gets the ask, which has the day");
+});

@@ -262,9 +262,12 @@ const list = (xs: string[], none: string) => (xs.length ? xs.map((x) => `- ${x}`
  */
 const PRIVATE = new Set(["work", "levelup", "agent"]);
 
+/** What waits on the owner that a brief may speak of: the rest is listed for them under it. */
+export const ownWaiting = (o: Pick<MorningNow, "waiting">): MorningNow["waiting"] => o.waiting.filter((i) => !PRIVATE.has(i.kind));
+
 /** What a brief is told in place of the weekly operations summary: how things stand this minute. */
 export function standing(o: MorningNow): string {
-  const own = o.waiting.filter((i) => !PRIVATE.has(i.kind));
+  const own = ownWaiting(o);
   const rest = o.waiting.length - own.length;
   const off = o.machines.filter((m) => !m.online).map((m) => offText(m) + (m.whyOffline ? `. ${byLabel(m.whyOffline, o.machines)}` : ""));
   const wrong = problemsOf(o.machines);

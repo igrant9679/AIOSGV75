@@ -2,7 +2,7 @@ import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
-import { baseName as base, cleanFolder, normPath as norm, parentOf as parent, pathsIn, plainContainer, prettyProject } from "./folderRules";
+import { baseName as base, cleanFolder, isHashName, normPath as norm, outOfWorktree, parentOf as parent, pathsIn, plainContainer, prettyProject } from "./folderRules";
 
 export { pathsIn, prettyProject };
 
@@ -110,7 +110,7 @@ const rootMemo = new Map<string, string | null>();
  * temp dirs, scratch folders and app data.
  */
 export function projectRootOf(p: string, isDir = false): string | undefined {
-  const n = norm(p);
+  const n = outOfWorktree(p);
   if (!n || isIgnored(n)) return undefined;
   const dir: string | null = isDir || !/\.[A-Za-z0-9]{1,6}$/.test(base(n)) ? n : parent(n);
   if (!dir || isContainer(dir)) return undefined;
@@ -138,7 +138,7 @@ export function projectRootOf(p: string, isDir = false): string | undefined {
 export function tallyDirs(paths: string[]): [string, number][] {
   const counts = new Map<string, [string, number]>();
   for (const p of paths) {
-    const n = norm(p);
+    const n = outOfWorktree(p);
     if (!n || isIgnored(n)) continue;
     const dir = /\.[A-Za-z0-9]{1,6}$/.test(base(n)) ? parent(n) : n;
     if (!dir) continue;
@@ -155,7 +155,7 @@ export function inferWorkDir(dirs: [string, number][] | undefined): string | und
   let total = 0;
   for (const [d, n] of dirs ?? []) {
     const root = projectRootOf(cleanFolder(d), true); // the parse cache holds folders read before rule 232
-    if (!root) continue;
+    if (!root || isHashName(base(root))) continue; // a tool's own copy, named by a number, isn't what was worked on
     total += n;
     const k = root.toLowerCase();
     votes.set(k, [votes.get(k)?.[0] ?? root, (votes.get(k)?.[1] ?? 0) + n]);

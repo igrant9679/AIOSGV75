@@ -223,6 +223,7 @@ export const OWN_USES: OwnUse[] = [
   { id: "work", label: "Work: who does a task", def: "haiku", what: "Smart assign, when no Hermes Bot picks." },
   { id: "email", label: "Email sorting", def: "haiku", what: "Decides what matters in your mail." },
   { id: "meetings", label: "Meetings", def: "sonnet", what: "Briefs before, follow-ups after." },
+  { id: "brief-check", label: "Morning brief: what is done", def: "sonnet", what: "Ticks off the brief's points during the day." },
   { id: "agents", label: "Questions to your agents", def: "sonnet", what: "Answers from an agent's own records." },
   { id: "watch", label: "Website watcher", def: "haiku", what: "Decides whether a change on a page matters." },
   { id: "updates", label: "Teams and site updates", def: "sonnet", what: "Drafts, answers, and placing the post you approved." },

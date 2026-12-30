@@ -505,4 +505,30 @@ t("rule 261: what a draft that wasn't made says, and its button", () => {
   assert.deepEqual([p.redraft, p.retry], [undefined, true]);
 });
 
+t("one waiting draft per stream: a slot, a Yes and Draft now never leave two about the same changes (rule 269)", () => {
+  const H = 3_600_000;
+  const c = (sha) => ({ sha, title: sha, date: 1 });
+  const d = (id, o = {}) => ({ id, stream: "appone", state: "drafted", ranAt: 10 * H, until: 10 * H, commits: [c("aa"), c("bb")], ...o });
+  // which draft says the same kind of thing
+  const list = [d("q", { kind: "question" }), d("e", { via: "email" }), d("w", { recap: 7 }), d("other", { stream: "apptwo" }), d("p")];
+  assert.equal(R.waitingLike(list, "appone").id, "p");
+  assert.equal(R.waitingLike(list, "appone", { days: 7 }).id, "w");
+  assert.equal(R.waitingLike(list, "appone", { days: 14 }), undefined);
+  assert.equal(R.waitingLike(list, "appone", { via: "email" }).id, "e");
+  assert.equal(R.waitingLike([d("p", { state: "posted" })], "appone"), undefined);
+  // the Friday slot
+  assert.equal(R.slotBeside(undefined, null), "draft");
+  assert.equal(R.slotBeside(d("p"), 9 * H), "same", "nothing newer: the one that waits is the week's draft");
+  assert.equal(R.slotBeside(d("p"), 11 * H), "replace");
+  assert.equal(R.slotBeside(d("p", { edited: true }), 11 * H), "keep", "the owner's own words stay");
+  assert.equal(R.slotBeside(d("p", { edited: true }), 9 * H), "same");
+  assert.equal(R.slotBeside(d("p"), null), "replace", "GitHub didn't say: written again, covering the same");
+  // the Yes
+  const others = [...list, d("p2", { commits: [c("bb"), c("cc")] }), d("p3", { commits: [c("dd")] }), d("p4", { state: "declined" })];
+  assert.deepEqual(R.alsoCovered(d("p"), others), ["p2"]);
+  assert.deepEqual(R.alsoCovered(d("w", { recap: 7 }), others), ["p", "p2"], "a recap that was posted told them too");
+  assert.deepEqual(R.alsoCovered(d("e", { via: "email" }), others), [], "an email to a few people posts nothing");
+  assert.deepEqual(R.alsoCovered(d("q", { kind: "question", commits: [] }), others), []);
+});
+
 console.log(`\n${n} tests passed`);

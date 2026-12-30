@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "30 December 2026",
-  version: "5.78",
+  version: "5.79",
 };
 
 const SUMMARY = [
@@ -47,6 +47,19 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Less repetition (30 Dec)",
+    intro: "The same thing used to reach you more than once: two reports about one change, two drafts about one release, one email on two cards, and a morning brief that still asked at noon for what was done at nine (rules 268 to 271). Built and tested on 30 December, not released yet.",
+    items: [
+      { name: "One change, one report", date: "30 Dec", what: "A copy of a repository no longer gets a second report about the same changes. When only a few notes or setup files changed, you get one line in the day's email instead of a Word file. Looking back at 15 small project periods from 21 to 28 December, 9 would have been such a line and 6 would have kept their report. **Write report** always writes one, and a box under **Schedule** brings back the old way." },
+      { name: "No project named by a number", date: "30 Dec", what: "A working folder whose name is only a code no longer shows up as a project with reports of its own." },
+      { name: "One waiting draft per stream", date: "30 Dec", what: "When newer work lands, the draft that waits is written again in its place, and your phone doesn't ring a second time. When there is nothing newer, nothing is drafted. Words you changed yourself are never replaced: the draft then says that newer work landed." },
+      { name: "Your Yes clears the doubles", date: "30 Dec", what: "After a Yes, other waiting drafts about the same changes step back, and you are told how many. Nothing more is posted than the one you approved." },
+      { name: "A brief that ticks itself off", date: "30 Dec", what: "During the day Daedalus compares the points of your morning brief with what has happened since and ticks what is over, with the reason beside it. It must be able to quote the proof word for word, otherwise the point stays open. Tap a circle to tick one yourself or open it again. When everything for today is done, the brief folds to one line, and tomorrow's brief knows what was done." },
+      { name: "One card per email", date: "30 Dec", what: "An important email that also asks you something is one card now, with what is asked on it. **Done** settles both, and **Add to LevelUp** sends the ask." },
+      { name: "Checked", date: "30 Dec", what: "153 test files, two of them new. The pages were clicked through in a browser on made-up data, on a phone's width and on a wide screen. The check of the brief was tried read-only on the real brief of 30 December: it ticked the two points that were over and nothing else. The Friday draft and the email with the lines were tried with stand-ins, not on the real streams." },
+    ],
+  },
   {
     title: "Codex signed in again from your phone (30 Dec)",
     intro: "The same kind of button as for Claude. While building it, two things came to light: Codex says it is signed in even when its sign-in is dead, and its own command for signing in with a code throws the old sign-in away before you have approved the new one. Daedalus now avoids both (rule 267). Built, tested and released on 30 December at your word (521c16b).",
@@ -1372,6 +1385,8 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Release: less repetition", status: "to do", why: "Rules 268 to 271 are built and tested, not released yet.", how: "Say “push the release now”. Both networks install it by themselves." },
+  { item: "Sign in to Codex again on Legion7", status: "to do", why: "The first real check found that OpenAI no longer accepts that sign-in. Codex work goes elsewhere meanwhile.", how: "Inbox → Sign in to Codex again on IdrisLegion7 → Sign in again, or Not needed there." },
   { item: "Release: sign Codex in again from your phone", status: "done", why: "Released on 30 Dec (rule 267, 521c16b).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Switch on device code login in ChatGPT", status: "optional", why: "OpenAI refuses the codes for Codex until you allow them once.", how: "ChatGPT → Settings → Security → device code login. Only needed when a Codex sign-in has to be renewed." },
   { item: "Release: quicker pages", status: "done", why: "Released on 30 Dec (rules 265 and 266, 77fcd00).", how: "Nothing to do. Both networks install it by themselves." },
@@ -1495,6 +1510,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "30 Dec 2026", change: "5.79: less repetition: one report per change, one waiting draft per stream, a morning brief that ticks off what is done, one card per email (rules 268 to 271). Not released yet." },
   { date: "30 Dec 2026", change: "5.78: Codex's sign-in on each computer is really tried twice a day and can be renewed from any browser with a short code; no Codex work goes to a computer where it doesn't work (rule 267). Released 521c16b." },
   { date: "30 Dec 2026", change: "5.77: no page waits for a machine that is switched off or slow, the Board asks everyone at once (rule 265); the pages with your sessions fetch only what changed, and the web front gets it packed (rule 266). Released 77fcd00." },
   { date: "30 Dec 2026", change: "5.76: alerts that come close together ring once, every 10 minutes or every 30 at your choice; permission requests, changes that need your Yes and alerts about machines still ring at once (rule 264). Released 4f76158." },

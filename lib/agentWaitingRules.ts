@@ -37,7 +37,8 @@ export interface AgentFacts {
     pending: { id: string; at: number; from: string; subject: string; why: string }[];
     asked: { id: string; at: number; from: string; text: string; by?: string; levelup?: string }[];
     /** 2026-12-20: important mail the agent already told the owner about (open ones) */
-    important?: { id: string; at: number; from: string; subject: string; why: string; levelup?: string }[];
+    /** `ask` (rule 271): what someone asks of the owner in that same message; it isn't in `asked` then */
+    important?: { id: string; at: number; from: string; subject: string; why: string; levelup?: string; ask?: { id: string; text: string; by?: string } }[];
     /** 2026-12-20: meeting invites still open (the meeting hasn't ended) */
     invites?: { id: string; at: number; from: string; title: string; when: string; organizer?: string; location?: string }[];
     /** rule 244: automated mail that says something of the owner's broke, left in the inbox and not rung about */
@@ -131,12 +132,12 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
       id: `agent:mail:important:${x.id}`,
       kindLabel: "Important email",
       title: `${nameOf(x.from)}: ${x.subject.slice(0, 110) || "(no subject)"}`,
-      detail: x.why.slice(0, 160) || undefined,
+      detail: (x.ask ? `Asked of you: ${x.ask.text.slice(0, 160)}${x.ask.by ? `, by ${x.ask.by}` : ""}${x.why ? ` · ${x.why.slice(0, 160)}` : ""}` : x.why.slice(0, 160)) || undefined,
       at: x.at,
       href: "/mail",
       actions: [
         { label: "Done", style: "primary", method: "POST", path: "/api/mail", body: { action: "important", id: x.id, status: "done" } },
-        ...(f.mail?.levelup && !x.levelup ? [{ label: "Add to LevelUp", method: "POST" as const, path: "/api/mail", body: { action: "to-levelup", what: "important", id: x.id } }] : []),
+        ...(f.mail?.levelup && !x.levelup ? [{ label: "Add to LevelUp", method: "POST" as const, path: "/api/mail", body: x.ask ? { action: "to-levelup", what: "followup", id: x.ask.id } : { action: "to-levelup", what: "important", id: x.id } }] : []),
         { label: "Dismiss", method: "POST", path: "/api/mail", body: { action: "important", id: x.id, status: "dismissed" } },
       ],
     });

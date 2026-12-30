@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import CardLink from "./hub/CardLink";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
 import type { BoardItem } from "@/lib/board";
 import { askedIn, roundIn, type Brief } from "@/lib/inboxRules";
-import { firstPoints } from "@/lib/morningRules";
+import { firstPoints, plainWords } from "@/lib/morningRules";
+import { briefParts, briefState, type PointMarks } from "@/lib/briefPointRules";
+import BriefPoints from "./BriefPoints";
 import { keptRound, startRound, type Round } from "@/lib/oneByOneRules";
 import { waitFilters, waitGroup, type WaitGroup } from "@/lib/waitGroups";
 import Markdown from "./Markdown";
@@ -471,7 +473,33 @@ export default function InboxSection() {
     setOpenBrief(said ? said === "shown" : !(narrow && anyWaits && window.location.hash !== "#brief"));
     // decided once for each brief: an answered card must not fold or unfold what is being read
   }, [briefId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // rule 270: its points, ticked off by the day or by a tap here; with all of today's done it is one line
+  const [tapped, setTapped] = useState<{ at: number; marks: PointMarks }>({ at: 0, marks: {} });
+  const [openDone, setOpenDone] = useState(false);
+  useEffect(() => setOpenDone(window.location.hash === "#brief"), [briefId]);
+  const written = view?.brief.written;
+  const points = useMemo(() => briefParts(written?.text ?? ""), [written?.text]);
+  const marks: PointMarks = { ...(written?.marks ?? {}), ...(tapped.at === written?.at ? tapped.marks : {}) };
+  const today = briefState(points, marks);
+  const briefOpen = today.all ? openDone : openBrief;
+  const tick = async (id: string, done: boolean) => {
+    if (!written) return;
+    const at = written.at;
+    const say = (m: PointMarks) => setTapped((t) => ({ at, marks: { ...(t.at === at ? t.marks : {}), ...m } }));
+    const before = marks[id];
+    setOpenDone(true); // it stays in sight after the last tick: a wrong one is tapped again
+    say({ [id]: { done, by: "you", at: Date.now() } });
+    try {
+      const r = await fetch("/api/inbox", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "brief-point", id, at, done }) });
+      const j = (await r.json().catch(() => ({}))) as { error?: string };
+      if (!r.ok) throw new Error(j.error ?? "That didn't save. Try again.");
+    } catch (e) {
+      say({ [id]: before ?? { done: !done, by: "you", at: Date.now() } });
+      setMsg({ text: (e as Error).message, bad: true });
+    }
+  };
   const toggleBrief = () => {
+    if (today.all) return setOpenDone(!openDone);
     if (briefId)
       try {
         localStorage.setItem(openBrief ? "mc-brief-hidden" : "mc-brief-shown", briefId);
@@ -738,19 +766,27 @@ export default function InboxSection() {
       <div className="inbox-part inbox-brief">
       <div id="brief" className="scroll-mt-20">
         <Card>
-          <button type="button" className="flex w-full cursor-pointer items-center gap-2 text-left" onClick={toggleBrief} aria-expanded={openBrief}>
+          <button type="button" className="flex w-full cursor-pointer items-center gap-2 text-left" onClick={toggleBrief} aria-expanded={briefOpen}>
             <span className="text-[13px] font-medium text-ink">Brief</span>
-            <span className="text-[11px] text-ink-faint">{b.written ? `written ${new Date(b.written.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : `since ${ago(b.since)} ago`}</span>
+            <span className="text-[11px] text-ink-faint">{b.written ? `written ${new Date(b.written.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${today.done && !today.all ? ` · ${today.done} of ${today.today} done` : ""}` : `since ${ago(b.since)} ago`}</span>
             <span className="flex-1" />
-            <span className="text-[11px] text-ink-faint">{openBrief ? "hide" : "show"}</span>
+            <span className="text-[11px] text-ink-faint">{briefOpen ? "hide" : "show"}</span>
           </button>
           {b.written && (
-            <div className={`mt-1 text-[14px] leading-relaxed text-ink ${openBrief ? "mb-2 border-b border-line pb-2" : ""}`}>
-              {openBrief ? <Markdown>{b.written.text}</Markdown> : <p className="line-clamp-2">{firstPoints(b.written.text).join(" · ")}</p>}
+            <div className={`mt-1 text-[14px] leading-relaxed text-ink ${briefOpen ? "mb-2 border-b border-line pb-2" : ""}`}>
+              {briefOpen ? (
+                points.some((p) => p.kind === "point") ? <BriefPoints parts={points} marks={marks} onMark={(id, done) => void tick(id, done)} /> : <Markdown>{b.written.text}</Markdown>
+              ) : today.all ? (
+                <p>
+                  <span style={{ color: ACCENTS.lime.base }}>✓</span> {today.today === 1 ? "The one point for today is done." : today.today === 2 ? "Both points for today are done." : `All ${today.today} points for today are done.`}
+                </p>
+              ) : (
+                <p className="line-clamp-2">{(today.next.length ? today.next.map(plainWords) : firstPoints(b.written.text)).join(" · ")}</p>
+              )}
             </div>
           )}
-          {(openBrief || !b.written) && <p className="mt-1 text-[14px] leading-relaxed text-ink-dim">{b.line}</p>}
-          {(openBrief || !b.written) && b.agents && b.agents.lines.length > 0 && (
+          {(briefOpen || !b.written) && <p className="mt-1 text-[14px] leading-relaxed text-ink-dim">{b.line}</p>}
+          {(briefOpen || !b.written) && b.agents && b.agents.lines.length > 0 && (
             <div className="mt-2 flex flex-col gap-1 border-t border-line pt-2 text-[13px] leading-relaxed text-ink-dim">
               <p className="text-[11px] text-ink-faint">Today from your agents</p>
               {b.agents.lines.map((l, i) => (
@@ -758,7 +794,7 @@ export default function InboxSection() {
               ))}
             </div>
           )}
-          {openBrief && (
+          {briefOpen && (
             <div className="mt-2 flex flex-col gap-2 text-[13px]">
               {b.finished.length > 0 && (
                 <div>

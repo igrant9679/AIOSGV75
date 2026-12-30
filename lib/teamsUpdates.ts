@@ -33,7 +33,10 @@ import {
   draftProblems,
   draftPrompt,
   draftText,
+  alsoCovered,
   dueSlot,
+  slotBeside,
+  waitingLike,
   firstLine,
   CUT_OFF,
   redoDue,
@@ -715,6 +718,9 @@ const patchWatch = (id: string, next: TuWatch) =>
     if (i >= 0 && watchOpen(s.watches[i])) s.watches[i] = next; // a Stop pressed meanwhile wins
   });
 
+/** A waiting draft may be written again only while its words are still the writer's (rule 255). */
+const unedited = (r: TuRun | undefined): TuRun | undefined => (r && !r.edited ? r : undefined);
+
 /** One check of one watch; true when it drafted (one model call per pass). */
 async function watchTick(w: TuWatch, now: number): Promise<boolean> {
   const s = readSync();
@@ -736,9 +742,13 @@ async function watchTick(w: TuWatch, now: number): Promise<boolean> {
     await patchWatch(w.id, next);
     return false;
   }
+  // rule 269: the first draft after the session takes the place of one that already waits for the same post
+  const before = act === "replace" ? undefined : unedited(waitingLike(s.runs, st.id));
+  if (before && (await import("./draftRewrite")).isRewriting(`update:${before.id}`)) return false; // looked at again in a minute
   await patchWatch(w.id, { ...next, note: "Drafting now." });
   const text = await sessionWords(w);
-  const made = await draftRun(st.id, "session", undefined, undefined, { title: w.title || "the coding session", text });
+  const made = await draftRun(st.id, "session", undefined, undefined, { title: w.title || "the coding session", text }, {}, before);
+  if (before && made?.state === "drafted") await settleTwo(before.id, made.id, now, `Replaced by a newer draft: the session "${(w.title || "you picked").slice(0, 80)}" finished.`);
   if (act === "replace" && made?.state === "drafted" && w.runId) {
     if (await settleTwo(w.runId, made.id, next.lastActivity ?? now, "Replaced by a newer draft: the session did more work.")) {
       await patchWatch(w.id, watchKept(next, Date.now()));
@@ -785,7 +795,12 @@ export async function teamsUpdatesTick(now = Date.now()): Promise<void> {
         x.asked = x.asked.filter((a) => a !== asked);
         delete x.askedHow[asked];
       });
-      if (!s.runs.some((r) => r.stream === asked && r.state === "drafting")) await draftRun(asked, "you", undefined, undefined, undefined, how);
+      if (s.runs.some((r) => r.stream === asked && r.state === "drafting")) return;
+      // rule 269: asked for again, the one that waits is written again, so two never wait about the same changes
+      const old = unedited(waitingLike(s.runs, asked, how));
+      const before = old && !(await import("./draftRewrite")).isRewriting(`update:${old.id}`) ? old : undefined;
+      const made = await draftRun(asked, "you", undefined, undefined, undefined, how, before);
+      if (before && made?.state === "drafted") await settleTwo(before.id, made.id, now, "Replaced: you asked for a new draft.");
       return;
     }
     const q = s.questions[0];
@@ -811,7 +826,23 @@ export async function teamsUpdatesTick(now = Date.now()): Promise<void> {
     if (isPaused()) return;
     for (const st of s.streams) {
       const slot = dueSlot(st, now);
-      if (slot) return void (await draftRun(st.id, "schedule", slot));
+      if (!slot) continue;
+      // rule 269: a draft for the same post may already wait
+      const waits = waitingLike(s.runs, st.id);
+      const act = slotBeside(waits, waits ? await newestCommit(st, sinceOf(st, now)) : null);
+      if (act === "same" || act === "keep") {
+        await update((x) => {
+          const y = x.streams.find((z) => z.id === st.id);
+          if (y) y.lastSlot = slot;
+          const r = act === "keep" ? x.runs.find((z) => z.id === waits!.id) : undefined;
+          if (r && !r.newerAt) r.newerAt = now;
+        });
+        continue;
+      }
+      if (waits && (await import("./draftRewrite")).isRewriting(`update:${waits.id}`)) continue; // looked at again in a minute
+      const made = await draftRun(st.id, "schedule", slot, undefined, undefined, {}, waits);
+      if (waits && made?.state === "drafted") await settleTwo(waits.id, made.id, now, "Replaced by the scheduled draft: more work landed.");
+      return;
     }
     // 5. ongoing updates: new work that has landed and gone quiet (rule 193)
     await autoTick(s, now);
@@ -1088,8 +1119,11 @@ export async function teamsUpdatesPost(b: Record<string, unknown>, actor: { name
         if (problems.length) throw err(`Held: ${problems.join("; ")}. Edit the text first.`, 409);
         if (r.via === "email" && !r.emailTo?.length) throw err("Tick who gets it by email first: an email-only update goes to nobody else.", 409);
         Object.assign(r, { state: "approved", approvedBy: actor.name, approvedAt: Date.now(), error: undefined });
+        // rule 269: another draft with the same changes in it steps back, or they would be posted twice
+        const twice = new Set(alsoCovered(r, s.runs));
+        for (const x of s.runs) if (twice.has(x.id)) Object.assign(x, { state: "declined", declinedBy: "Daedalus", declinedAt: Date.now(), reason: "Its changes go out with the other draft you said Yes to.", finishedAt: Date.now() });
         if (r.via === "email") return { said: `Approved: emailing it to ${r.emailTo!.length} ${r.emailTo!.length === 1 ? "person" : "people"} within a minute. Nothing is posted.` };
-        return { said: `Approved: posting to ${r.target === "site" ? r.chatName : `"${r.chatName}"`} within a minute.` };
+        return { said: `Approved: posting to ${r.target === "site" ? r.chatName : `"${r.chatName}"`} within a minute.${twice.size ? ` ${twice.size === 1 ? "Another draft" : `${twice.size} other drafts`} with the same changes stepped back.` : ""}` };
       });
     }
     case "decline": {
