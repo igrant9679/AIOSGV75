@@ -2,15 +2,15 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { readAnswer } from "@/lib/apiAnswer";
+import { useParts } from "./useParts";
 
-/** Rules 143-146: the agents' pages share this: read every `every` ms, post actions, one busy key, one message. */
-export function useAgentApi<V extends { error?: string }>(api: string, every = 15_000, what = "this agent") {
+/** Rules 143-146: the agents' pages share this: read every `every` ms, post actions, one busy key, one message. `query`: for the reads only. */
+export function useAgentApi<V extends { error?: string }>(api: string, every = 15_000, what = "this agent", query = "") {
   const [v, setV] = useState<V | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const load = useCallback(() => {
-    void readAnswer(fetch(api), what).then((j) => setV(j as V));
-  }, [api, what]);
+  const look = useParts<V>(query ? `${api}?${query}` : api, what);
+  const load = useCallback(() => void look().then(setV), [look]);
   useEffect(() => {
     load();
     const t = setInterval(load, every);

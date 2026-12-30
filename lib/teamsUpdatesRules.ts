@@ -1393,3 +1393,18 @@ export function autoDue(
   if (now - lastAuto < a.gapHours * 3_600_000) return "none";
   return "draft";
 }
+
+// ─── the page (rule 286) ───
+
+const PAGE_COMMITS = 20;
+/**
+ * A run as the page needs it. The register keeps every update whole; 99 of them, each with its text, its HTML and all its commits,
+ * made 641 KB. The page reads a finished one as a line of the table: its first commits (the number's tooltip) will do. What is
+ * still open, and a question with its answers, stays as it is.
+ */
+export function runForPage<R extends { state: TuState; kind?: string; commits: TuCommit[]; text?: string; html?: string }>(r: R): R & { moreCommits?: number } {
+  if (r.kind === "question" || !["posted", "declined", "failed", "nothing"].includes(r.state)) return r;
+  const { text: _t, html: _h, ...rest } = r;
+  const more = r.commits.length - PAGE_COMMITS;
+  return { ...rest, commits: r.commits.slice(0, PAGE_COMMITS).map((c) => ({ ...c, sha: c.sha.slice(0, 7) })), ...(more > 0 ? { moreCommits: more } : {}) } as unknown as R & { moreCommits?: number };
+}

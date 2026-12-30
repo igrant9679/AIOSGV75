@@ -2,6 +2,7 @@ import { autoAssign, startSmartAssign, readSmartLast, fleetBots, placesForPage, 
 import { MODEL_NAME_RE } from "@/lib/repoTaskRules";
 import { readTeam } from "@/lib/team";
 import { approveLevelupTask, connectLevelup, disconnectLevelup, levelupForPage, levelupTick, saveAreas } from "@/lib/levelup";
+import { answerParts } from "@/lib/answerParts";
 import os from "os";
 import { readConfig } from "@/lib/cluster";
 import { isWorkHome, packWork, readWorkHome, writeWorkHome } from "@/lib/workHome";
@@ -19,7 +20,7 @@ async function viaHome(req: Request, method: "GET" | "POST", body?: unknown): Pr
     const q = new URL(req.url).searchParams;
     const view = q.get("picks") === "1" ? "?picks=1" : q.get("archived") === "1" ? "?archived=1" : "";
     const data = await peerFetch<Record<string, unknown>>(home.host, method === "GET" ? `/peer/work${view}` : "/peer/work", method === "GET" ? { timeoutMs: 30_000, force: true } : { body, timeoutMs: 115_000, force: true });
-    return Response.json(method === "GET" ? { ...data, home: { host: home.host, label: home.label, here: false } } : data);
+    return method === "GET" ? answerParts(req, { ...data, home: { host: home.host, label: home.label, here: false } }) : Response.json(data);
   } catch (e) {
     // the home answered and said no (a 4xx): that is its answer, not a connection problem
     const refused = /^4\d\d: ([\s\S]+)$/.exec((e as Error).message);
@@ -71,7 +72,7 @@ export async function GET(req: Request) {
     const rep = await gr.readGithubReport();
     if (process.env.MC_NO_BACKGROUND !== "1") void gr.rereadSources().catch(() => null);
     // the prompt (brief) stays out of the page: it is the owner's own LevelUp text and only the worker needs it
-    return Response.json({ tasks: tasks.map(({ brief: _b, ...t }) => t), settings, places, teammates: team.members.map((m) => ({ id: m.id, name: m.name, host: m.hostLabel, folder: m.folder })), levelup, bots, smartLast: readSmartLast(), sourcesAt: rep && !rep.anonymous ? Date.parse(rep.docsAt ?? rep.generatedAt) : null, home: wh ? { host: wh.host, label: wh.label, here: wh.host === os.hostname() } : null });
+    return answerParts(req, { tasks: tasks.map(({ brief: _b, ...t }) => t), settings, places, teammates: team.members.map((m) => ({ id: m.id, name: m.name, host: m.hostLabel, folder: m.folder })), levelup, bots, smartLast: readSmartLast(), sourcesAt: rep && !rep.anonymous ? Date.parse(rep.docsAt ?? rep.generatedAt) : null, home: wh ? { host: wh.host, label: wh.label, here: wh.host === os.hostname() } : null });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });
   }

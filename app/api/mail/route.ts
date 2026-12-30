@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { answerParts } from "@/lib/answerParts";
 import { actorOf } from "@/lib/people";
 import { homeError } from "@/lib/agentHome";
 import { addAppPasswordAccount, answerInvite, mailFolders, moveRule, putRule, removeRule, runRule, saveRule, sendToLevelup, setRuleOn, tryRule, cleanoutApply, cleanoutPutBack, cleanoutScan, decideMany, decidePending, lookDone, tellNextTime, setImportant, putBack, trustAccount, finishMicrosoft, mailHome, mailView, removeAccount, runMail, saveSettings, renameAccount, setAccountEnabled, setFollowUp, startMicrosoft } from "@/lib/mailAgent";
@@ -73,9 +74,9 @@ export async function GET(req: Request) {
       const { peerFetch } = await import("@/lib/peer");
       const r = (await peerFetch(home.host, `/peer/talos-get?path=${encodeURIComponent("/api/mail?local=1")}`, { timeoutMs: 20_000, force: true, lanOnly: true })) as Record<string, unknown>;
       if (typeof r?.error === "string") return Response.json({ error: said(new Error(r.error), home), home }, { status: 502 });
-      return Response.json({ ...r, home });
+      return answerParts(req, { ...r, home });
     }
-    return Response.json({ home, ...(await mailView()) });
+    return answerParts(req, { home, ...(await mailView()) });
   } catch (e) {
     return Response.json({ error: said(e, home), home }, { status: 502 });
   }

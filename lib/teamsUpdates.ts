@@ -72,6 +72,7 @@ import {
   repliesTo,
   topicBase,
   topicParts,
+  runForPage,
   what,
   type ForumReply,
   type TuFacts,
@@ -848,7 +849,7 @@ export async function teamsUpdatesTick(now = Date.now()): Promise<void> {
 const withReplies = (runs: TuRun[], rep: Record<string, Replies>) => runs.map((r) => ({ ...r, replyCount: rep[r.id]?.count ?? 0 }));
 const allFlags = (s: Store, now: number) => [...flagsFrom(s.runs, now), ...replyFlags(withReplies(s.runs, readReplies()), now)];
 
-export async function teamsUpdatesView(now = Date.now()) {
+export async function teamsUpdatesView(now = Date.now(), forPage = false) {
   const s = readSync();
   const rep = readReplies();
   const areaOf = await areaOfRepoFn();
@@ -864,7 +865,7 @@ export async function teamsUpdatesView(now = Date.now()) {
       html: r.text && (r.state === "drafted" || r.state === "approved" || r.state === "posting" || r.state === "posted" || r.state === "failed") ? textToHtml(r.text) : undefined,
       replyCount: rep[r.id]?.count ?? 0,
       replies: rep[r.id]?.list.slice(-30).reverse(),
-    })),
+    })).map((r) => (forPage ? runForPage(r) : r)),
     flags: allFlags(s, now),
     asked: s.asked,
     askedHow: s.askedHow,

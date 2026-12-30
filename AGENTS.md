@@ -99,6 +99,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `autoUpdate.ts` + `autoUpdateRules.ts` (rule 218: a network installs releases by itself, when switched on),
   `updateAllRules.ts` (rule 217: what Update all says, one line per network, the message when it ends; one for all networks, rule 237),
   `safeWrite.ts` + `tellWhy.ts` + `hookSpool.ts` (how a list is read and saved without losing it, and how a refused change is told; rule 285),
+  `answerPartsRules.ts` + `answerParts.ts` (a page that looks again gets only the parts that changed; the page's side is components/hub/useParts.ts; rule 286),
   `morning.ts` + `morningRules.ts` + `morningOnce.ts` (one morning message with the written brief on top; what a brief and a weekly schedule are told; rule 238),
   `briefPointRules.ts` + `briefCheck.ts` + `components/BriefPoints.tsx` (the brief's points, ticked off during the day; rule 270),
   `autopilotRules.ts` + `autopilot.ts` + `autopilotViewRules.ts` + `autopilotFleet.ts` + `components/hub/Pilot.tsx` (Autopilot, also until the owner stops it; rules 155, 276, 278, 279),
@@ -4936,6 +4937,22 @@ pm: it works in Claude Code's
     - The events the hook kept are taken aside whole, stored, and what can't be stored now goes back (lib/hookSpool.ts): the file used
       to be emptied first.
     Test: scripts/test-safe-write.mjs (real files, really locked by another program).
+286. **A page that looks again gets only the parts that changed.** (2026-12-30.) An open Teams & site updates page fetched
+    641 KB every 15 seconds and Work 376 KB every 30 (every 5 while a task runs), and two looks 20 seconds apart were the same
+    apart from one clock time. On a phone, through the web front, that is most of what a page costs.
+    - The page says which parts it has (`?have=key:tag,…`, empty the first time) and gets the top-level parts of the answer
+      whose content differs, with `_parts: { tags, gone }`. Without `have` a caller gets the whole answer exactly as before:
+      the connector, the Hub, schedules and scripts know nothing of it.
+    - lib/answerPartsRules.ts (pure, both sides), lib/answerParts.ts (the route: `answerParts(req, body)`), and
+      components/hub/useParts.ts (the page: `useParts(api, what)`). Every page that uses `useAgentApi` has it already
+      (`agentRoute` in lib/agentHome.ts answers that way), and so do Work, Email and Teams & site updates.
+    - An error is never cut into parts, and the page keeps what it had. When nothing changed the page keeps the very same
+      object, so nothing is drawn again.
+    - A part is a top-level key: put what changes often (a clock time, a count) apart from a long list, not inside it.
+    - The updates page asks with `page=1`: finished updates come without their text, and with the first 20 commits
+      (`runForPage`; the page says how many more). Whoever needs the text of an old update asks without it.
+    - Not the same as rule 266 (`?since`): that one sends only the changed ROWS of one long list.
+    Test: scripts/test-answer-parts.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

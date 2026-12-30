@@ -9,7 +9,8 @@ export const maxDuration = 60;
  * questions for members (site streams); held for the owner's Yes, then posted; a register of every run; members' replies
  * read back. Kept on the agents' home (the Work home); every other machine asks it over the LAN. The owner's alone.
  * GET → { home, streams (with nextSlot, since), runs (newest first; a draft's text and its HTML; replyCount, replies),
- * flags, asked, questions, watches (each with its line), networks }
+ * flags, asked, questions, watches (each with its line), networks }; ?page=1 = as the page needs it: a finished update without its
+ * text and with its first commits only (rule 286)
  * POST { action: "draft", stream, days?: 7|14|30, via?: "email" } (Draft now: what went live since the last post, or with
  * days a recap of the last 7, 14 or 30 days; via "email" = an email-only update to the people ticked on the draft, posted
  * nowhere; rule 198. It only drafts: the owner's Yes on the page sends it) | { action: "stream", stream, enabled?, schedule?: { weekday 0-6,
@@ -36,7 +37,7 @@ export const maxDuration = 60;
 const r = agentRoute({
   api: "/api/teams-updates",
   what: "Teams & site updates",
-  get: async () => (await import("@/lib/teamsUpdates")).teamsUpdatesView(),
+  get: async (q) => (await import("@/lib/teamsUpdates")).teamsUpdatesView(Date.now(), q.get("page") === "1"),
   post: async (b, req) => {
     const { actorOf } = await import("@/lib/people");
     return (await import("@/lib/teamsUpdates")).teamsUpdatesPost(b, await actorOf(req));

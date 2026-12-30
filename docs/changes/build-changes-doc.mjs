@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "30 December 2026",
-  version: "5.83",
+  version: "5.84",
 };
 
 const SUMMARY = [
@@ -47,6 +47,18 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Open pages fetch only what changed (30 Dec)",
+    intro: "Chosen by Autopilot because an open page is what you look at most from your phone (rule 286). Built and tested on 30 December, not released yet.",
+    items: [
+      { name: "What it cost", date: "30 Dec", what: "Measured on the running app: an open Teams & site updates page fetched 641 KB every 15 seconds and Work 376 KB every 30 seconds, although almost nothing in them had changed." },
+      { name: "Only the parts that changed", date: "30 Dec", what: "The page now says what it already has, and gets only the parts that are different. With 300 made-up tasks and 99 made-up updates, a look at Work went from 192 KB to 0.3 KB and a look at the updates page from 314 KB to 2.5 KB when nothing had changed. A change still shows at the next look, as before." },
+      { name: "Which pages", date: "30 Dec", what: "Work, Email, Teams & site updates, and the agents' pages: Incidents, Spend, Site health, Client pulse, Meeting prep, Community and Tester." },
+      { name: "The updates page starts lighter", date: "30 Dec", what: "Updates that are posted or declined arrive without their text, which that page doesn't show, and with their first 20 changes; it says how many more there are. A draft that waits for you is still shown whole." },
+      { name: "Work on a phone", date: "30 Dec", what: "The list next to “coding jobs go to” ran past the edge of its card on a narrow screen. It fits now." },
+      { name: "Checked", date: "30 Dec", what: "All 162 test files, one of them new, and the real pages in a browser at phone width, upright and on its side." },
+    ],
+  },
   {
     title: "Your lists are never lost to a busy file (30 Dec)",
     intro: "Chosen by Autopilot after it found four saves on one computer that Windows had refused between 19 and 29 December (rule 285). Built and tested on 30 December, not released yet.",
@@ -1445,6 +1457,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Release: open pages fetch only what changed", status: "to do", why: "Rule 286 is built and tested, not released yet.", how: "Nothing to do: Autopilot puts it live, as you asked." },
   { item: "Release: your lists are safe when a file is busy", status: "to do", why: "Rule 285 is built and tested, not released yet.", how: "Nothing to do: Autopilot puts it live, as you asked." },
   { item: "Release: your phone rings for less", status: "done", why: "Released on 30 Dec (rules 280 to 284, a025a24), by Autopilot, as you asked.", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: your plan in percent, Autopilot's share", status: "done", why: "Released on 30 Dec (rules 277 to 279, c8afe22).", how: "Nothing to do. Both networks install it by themselves." },
@@ -1574,6 +1587,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "30 Dec 2026", change: "5.84: Work, Email, Teams & site updates and the agents' pages fetch only what changed (rule 286). Not released yet." },
   { date: "30 Dec 2026", change: "5.83: lists wait for a busy file and are never saved over with an empty one, a refused change says why, damaged lists are kept (rule 285). Not released yet." },
   { date: "30 Dec 2026", change: "5.82: no false OneDrive alarm for a computer that was off, no alert for Autopilot's own releases that go well, the brief names what is new, an alert says its text once, “Sign-in needed” only when you have to sign in, one short list from Autopilot, pages that wait out a restart, an alert that names the step it asks permission for (rules 280 to 284). Released a025a24." },
   { date: "30 Dec 2026", change: "5.81: the Claude plan in percent, Autopilot leaves the owner a part of it and lists what each turn got done, clear words when an antivirus stands in for a mail server (rules 277 to 279). Released c8afe22." },

@@ -13,6 +13,7 @@ import { isLive, isOptional, ownersShare, splitStep } from "@/lib/workStepRules"
 import { WorkRouting } from "./WorkRouting";
 import { Chip, ago } from "./common";
 import { SmallButton } from "./SessionPanel";
+import { useParts } from "./useParts";
 
 interface View {
   tasks: RepoTask[];
@@ -83,16 +84,14 @@ export default function WorkSection() {
   /** a column's "delete all" waiting for its second click */
   const [askDelete, setAskDelete] = useState<string | null>(null);
 
+  const look = useParts<View>("/api/work", "Work");
   const load = useCallback(() => {
-    fetch("/api/work")
-      .then((r) => r.json())
-      .then((b: View) => {
-        if (b.error) setMsg({ text: b.error, bad: true });
-        if (b.tasks) setView(b);
-        else if (b.home) setView((v) => (v ? { ...v, home: b.home } : v));
-      })
-      .catch((e: Error) => setMsg({ text: e.message, bad: true }));
-  }, []);
+    void look().then((b) => {
+      if (b.error) setMsg({ text: b.error, bad: true });
+      if (b.tasks) setView(b);
+      else if (b.home) setView((v) => (v ? { ...v, home: b.home } : v));
+    });
+  }, [look]);
   const doing = view?.tasks.some((t) => t.status === "doing");
   useEffect(() => {
     load();
@@ -138,7 +137,7 @@ export default function WorkSection() {
 
   return (
     <div className="flex flex-col gap-4">
-      <Panel title="Work" right={<span className="font-mono text-[10px] text-ink-faint">{view ? `${open.length} open across ${new Set(open.map((t) => t.repo)).size} projects` : "reading the list…"}</span>}>
+      <Panel title="Work" right={<span className="font-mono text-[10px] text-ink-faint">{view ? `${open.length} open across ${new Set(open.map((t) => t.repo)).size} ${new Set(open.map((t) => t.repo)).size === 1 ? "project" : "projects"}` : "reading the list…"}</span>}>
         <div className="flex flex-col gap-3 p-4">
           <p className="text-[11px] leading-4 text-ink-faint">
             Every task your repositories mention (to-do lists, next steps, “waiting on you” sections, open issues) plus what GitHub says needs you, in one place. Assign each to yourself, a Team teammate, or a machine and tool in the fleet that has the project&apos;s folder, or let <Product />{" "}assign them. <b>Start</b> hands a task to its AI and follows it here.
@@ -200,10 +199,10 @@ export default function WorkSection() {
               <label className="flex cursor-pointer items-center gap-1" title="Starts one assigned task at a time (two at most running), never while the fleet is paused. Answer-only unless a task is set to allow edits.">
                 <input type="checkbox" checked={view.settings.autoStart} onChange={(e) => void act("set", { action: "settings", autoStart: e.target.checked }, () => "Saved.")} /> start assigned tasks automatically
               </label>
-              <label className="flex items-center gap-1" title="Work's coding jobs (GitHub tasks and LevelUp hand-offs with a repository) go to this Hermes Bot on any machine that has it and the project's folder. Where none has the folder, the usual rules pick Claude Code or Codex.">
-                coding jobs go to
+              <label className="flex min-w-0 max-w-full items-center gap-1" title="Work's coding jobs (GitHub tasks and LevelUp hand-offs with a repository) go to this Hermes Bot on any machine that has it and the project's folder. Where none has the folder, the usual rules pick Claude Code or Codex.">
+                <span className="shrink-0">coding jobs go to</span>
                 <select
-                  className="rounded border border-line bg-transparent px-1 py-0.5 text-[10px] text-ink"
+                  className="min-w-0 max-w-full flex-1 rounded border border-line bg-transparent px-1 py-0.5 text-[10px] text-ink"
                   value={view.settings.coder?.bot ?? ""}
                   onChange={(e) => {
                     const bot = e.target.value;

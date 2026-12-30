@@ -13,7 +13,7 @@ type Run = {
   id: string; stream: string; streamName: string; chatName: string; target?: "teams" | "site"; kind?: "update" | "question"; via?: "email"; gist?: string; by: "schedule" | "you" | "session" | "work"; scheduledFor?: number; ranAt: number; since: number;
   state: "drafting" | "nothing" | "drafted" | "approved" | "posting" | "posted" | "failed" | "declined"; afterSession?: string;
   emailTo?: string[]; emailed?: { to: string; ok: boolean; error?: string; at: number }[];
-  commits: { sha: string; title: string; date: number }[]; docs?: string[]; text?: string; html?: string; hash?: string; problems?: string[]; dropped?: string[]; why?: string; edited?: boolean; newerAt?: number;
+  commits: { sha: string; title: string; date: number }[]; /** more than are sent here (a finished run's) */ moreCommits?: number; docs?: string[]; text?: string; html?: string; hash?: string; problems?: string[]; dropped?: string[]; why?: string; edited?: boolean; newerAt?: number;
   approvedBy?: string; approvedAt?: number; declinedBy?: string; reason?: string; skipped?: boolean; route?: string; postedAt?: number; link?: string; sessionId?: string; error?: string; tries?: number; finishedAt?: number;
   posts?: { forum: string; url?: string; already?: boolean; held?: boolean; error?: string }[];
   answers?: { at: number; count: number; text: string }; answersAsked?: boolean; seenReplies?: number;
@@ -440,7 +440,7 @@ function Answers({ r, busy, run }: { r: Run; busy: string | null; run: ReturnTyp
 }
 
 export default function TeamsUpdatesSection() {
-  const { v, msg, busy, run } = useAgentApi<View>("/api/teams-updates", 15_000, "Teams & site updates");
+  const { v, msg, busy, run } = useAgentApi<View>("/api/teams-updates", 15_000, "Teams & site updates", "page=1");
   const runs = v?.runs ?? [];
   const drafts = runs.filter((r) => r.state === "drafted");
   const flags = (v?.flags ?? []).filter((f) => f.kind !== "draft");
@@ -489,7 +489,7 @@ export default function TeamsUpdatesSection() {
                 <td className="px-3 py-2">{when(r.ranAt)}</td>
                 <td className="px-3 py-2" style={r.state === "failed" ? ROSE : r.state === "drafted" || r.state === "approved" || r.state === "posting" ? AMBER : undefined}>{stateText(r)}{r.route && r.route !== "email" ? ` (${r.route === "chrome" ? "Chrome" : r.route === "site" ? "MeYouSocial" : "connector"})` : ""}</td>
                 <td className="px-3 py-2">{r.approvedBy ? `${r.approvedBy}, ${when(r.approvedAt!)}` : r.declinedBy ? `declined by ${r.declinedBy}${r.skipped ? " (its changes won\u2019t come back)" : ""}` : ""}</td>
-                <td className="px-3 py-2" title={r.commits.map((c) => `${c.sha.slice(0, 7)} ${c.title}`).join("\n")}>{r.kind === "question" ? "" : r.commits.length}</td>
+                <td className="px-3 py-2" title={[...r.commits.map((c) => `${c.sha.slice(0, 7)} ${c.title}`), ...(r.moreCommits ? [`and ${r.moreCommits} more`] : [])].join("\n")}>{r.kind === "question" ? "" : r.commits.length + (r.moreCommits ?? 0)}</td>
                 <td className="px-3 py-2">{isSite(r) ? (r.posts ?? []).filter((p) => p.url).map((p, i) => <span key={p.forum}>{i ? " · " : ""}<a href={p.url} target="_blank" rel="noopener noreferrer" className="underline">{p.forum}</a></span>) : r.link ? <a href={r.link} target="_blank" rel="noopener noreferrer" className="underline">Open in Teams</a> : r.postedAt ? when(r.postedAt) : ""}{isSite(r) && (r.replyCount ?? 0) > 0 ? ` · ${r.replyCount} repl${r.replyCount === 1 ? "y" : "ies"}` : ""}{r.sessionId ? <> · <a className="underline" href={`/projects?session=${encodeURIComponent(`claude:${r.sessionId}`)}`}>poster&apos;s session</a></> : null}{r.emailed?.length ? ` · emailed ${r.emailed.filter((e) => e.ok).length} of ${r.emailed.length}` : ""}{r.emailed?.some((e) => !e.ok) && <span className="ml-2"><SmallButton disabled={!!busy} onClick={() => void run(`er${r.id}`, { action: "email-retry", id: r.id }, (j) => String(j.said ?? "Sent."))}>Send the emails again</SmallButton></span>}</td>
                 <td className="px-3 py-2">
                   {r.error ?? r.reason ?? r.why ?? ""}

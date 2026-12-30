@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readAnswer } from "@/lib/apiAnswer";
+import { useParts } from "./useParts";
 import FolderPicker, { useMailFolders, type FolderLists } from "./FolderPicker";
 import MailRulesTab, { type RuleRun, type RuleSeed } from "./MailRulesTab";
 import type { SuggestView } from "./MailSuggestions";
@@ -85,9 +86,8 @@ export default function MailSection() {
     setTab("rules");
   };
 
-  const load = useCallback(() => {
-    void readAnswer(fetch("/api/mail"), "the email agent").then((j) => setV(j as View));
-  }, []);
+  const look = useParts<View>("/api/mail", "the email agent");
+  const load = useCallback(() => void look().then(setV), [look]);
   const jobRunning = (!!v?.cleanout?.job && !v.cleanout.job.finished) || (!!v?.ruleRun && !v.ruleRun.finished) || !!v?.suggest?.looking;
   useEffect(() => {
     load();

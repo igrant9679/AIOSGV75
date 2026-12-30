@@ -54,15 +54,17 @@ export function agentRoute(o: { api: string; what: string; get: (q: URLSearchPar
       const no = await ownerOnly(req);
       if (no) return no;
       const q = new URL(req.url).searchParams;
+      q.delete("have"); // rule 286 is between this machine and the page
+      const { answerParts } = await import("./answerParts");
       const home = await agentHome();
       try {
         if (!q.get("local") && !home.isThis) {
           q.set("local", "1");
           const r = await homeGet(home, `${o.api}?${q}`, q.get("ask") ? 100_000 : 30_000); // an agent's answer (rule 149) is a model call
           if (typeof r?.error === "string") return fail(new Error(r.error), home);
-          return Response.json({ ...r, home });
+          return answerParts(req, { ...r, home });
         }
-        return Response.json({ home, ...((await o.get(q)) as object) });
+        return answerParts(req, { home, ...((await o.get(q)) as object) });
       } catch (e) {
         return fail(e, home);
       }

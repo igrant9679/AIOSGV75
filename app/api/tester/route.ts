@@ -1,4 +1,5 @@
 import os from "os";
+import { answerParts } from "@/lib/answerParts";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -28,10 +29,10 @@ export async function GET(req: Request) {
       const { peerFetch } = await import("@/lib/peer");
       const r = (await peerFetch(host, `/peer/talos-get?path=${encodeURIComponent("/api/tester?local=1")}`, { timeoutMs: 30_000, force: true, lanOnly: true })) as Record<string, unknown>;
       if (typeof r?.error === "string") throw new Error(r.error);
-      return Response.json({ ...r, host, remote: true, machines: await machines() });
+      return answerParts(req, { ...r, host, remote: true, machines: await machines() });
     }
     const v = await (await import("@/lib/tester")).testerView();
-    return Response.json({ ...v, host: os.hostname(), machines: q.get("local") ? [] : await machines() });
+    return answerParts(req, { ...v, host: os.hostname(), machines: q.get("local") ? [] : await machines() });
   } catch (e) {
     const m = String((e as Error).message ?? e);
     return Response.json({ error: /^(HTTP )?404\b/.test(m) || /<!DOCTYPE/i.test(m) ? "That machine doesn't have the tester yet: update it in Fleet → Versions." : m.slice(0, 300), machines: await machines() }, { status: 502 });
