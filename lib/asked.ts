@@ -55,7 +55,9 @@ async function threadOf(key: string, host: string): Promise<Bit[]> {
 export async function askedView(eventId: string, session: string, offer = false): Promise<AskedView> {
   const [{ readRemoteSessions }, { listJobs }] = await Promise.all([import("./sessionShare"), import("./sessionActions")]);
   const [files, jobs] = await Promise.all([readRemoteSessions().catch(() => []), listJobs().catch(() => [])]);
-  const extra: SessionEvent[] = files.flatMap((f) => (f.via === "lan" ? (f.events ?? []) : []));
+  const { readSnoozes, snoozedEvents, snoozeLasts } = await import("./snooze");
+  const snoozes = readSnoozes();
+  const extra: SessionEvent[] = [...files.flatMap((f) => (f.via === "lan" ? (f.events ?? []) : [])), ...snoozedEvents(snoozes)];
   const { events, dismissed } = await eventsOfSession(session, extra);
   if (!events.length) return { state: "unknown" };
   const last = events.reduce((a, b) => (b.ts > a.ts ? b : a));
@@ -76,7 +78,7 @@ export async function askedView(eventId: string, session: string, offer = false)
     id: eventId,
     events,
     dismissed: (id) => dismissed(id) || Boolean(away[`${offer ? "next" : "needs"}:${id}`]),
-    lasts: (e) => waitLasts(e as SessionEvent),
+    lasts: (e) => Math.max(waitLasts(e as SessionEvent), snoozeLasts(`needs:${e.id}`, e.ts, snoozes)), // rule 275
     answeredAt: (since) => {
       const e = events.find((x) => x.ts === since);
       return sinceAsked(bits, since).answer?.at ?? (e?.windowOnly ? null : (sent(since)?.createdAt ?? null));

@@ -9,6 +9,7 @@ import { DECLINE_CHOICES, yesBody, yesProblem, type DraftCall, type DraftView } 
 import { cleanSay, hasChip, SAY_CHIPS, SAY_MAX, withChip, wordDiff } from "@/lib/draftRewriteRules";
 import { textToHtml } from "@/lib/teamsUpdatesRules";
 import { Btn, Card, post } from "../InboxParts";
+import { SnoozeButton } from "./SnoozeButton";
 import { ago } from "./common";
 
 /**
@@ -113,6 +114,7 @@ export function DraftCard({ id, item, startOpen, canAct, onDone, onClose, onOpen
           {(item?.actions ?? []).map((x) => (
             <Btn key={x.label} small disabled={!can} onClick={() => void act(x)}>{busy === x.label ? "…" : x.label}</Btn>
           ))}
+          {item && <SnoozeButton item={item} disabled={!can} onDone={onDone} />}
         </div>
       )}
 
@@ -222,6 +224,7 @@ export function DraftCard({ id, item, startOpen, canAct, onDone, onClose, onOpen
               <div className="flex flex-wrap gap-2">
                 {d.edit && <Btn disabled={!can || !!going} onClick={() => { setMsg(null); if (d.say) setSay(""); else setEditing({ subject: d.subject ?? "", text: d.text }); }}>Change it</Btn>}
                 <Btn disabled={!can} onClick={() => (d.no.ask ? setNo(true) : void settle("no", d.no))}>{busy === "no" ? "…" : d.no.label}</Btn>
+                {item && <SnoozeButton item={item} disabled={!can} onDone={onDone} />}
               </div>
             </div>
           )}

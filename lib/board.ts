@@ -20,7 +20,8 @@ import { handedOver, settleHanded, type HandedJob } from "./liveReplyRules";
 import { CODEX_CARD_RE } from "./codexSignInRules";
 import { actionsFor, answerOptions, ASK_LABEL, checkFixPrompt, opening } from "./needsYouRules";
 import type { SessionEvent } from "./sessionEvents";
-import { againBody, askedAgain, askedSince, cardAsk, cardCanRetry, cardStands, cardView, changeItHref, nothingDone, type FullText } from "./cardRules";
+import { unsnoozed } from "./snoozeRules";
+import { againBody, askedAgain, askedSince, cardAsk, cardCanRetry, cardStands, cardView, pressUntil, changeItHref, nothingDone, type FullText } from "./cardRules";
 
 type Any = any;
 
@@ -62,7 +63,8 @@ export async function dismissItems(ids: string[]): Promise<number> {
   return clean.length;
 }
 
-export type BoardState = "waiting" | "pending" | "running" | "done" | "failed";
+/** snoozed: put off by the owner until a time of their choosing (rule 275); for anybody else it waits as before */
+export type BoardState = "waiting" | "snoozed" | "pending" | "running" | "done" | "failed";
 export interface BoardAction { label: string; style?: "primary" | "danger"; method: "POST" | "PATCH"; path: string; body: Record<string, unknown>; /** what to say once it worked, instead of "<label>: done." */ said?: string }
 export interface BoardItem {
   id: string;
@@ -100,6 +102,13 @@ export interface BoardItem {
   machines?: string[];
   /** rule 147: its own agent already notified the owner (the Inbox's push skips it) */
   told?: boolean;
+  /** rule 275: until when it is put off, and what it was; and when it came back from a snooze, for a day */
+  snooze?: { until: number; was: BoardState };
+  back?: number;
+  /** what it is about, when its id changes while it stays the same thing (a draft written again): a snooze goes along */
+  about?: string;
+  /** it can't be answered after this moment: no snooze lasts longer */
+  stands?: number;
 }
 export interface Board {
   at: number;
@@ -114,6 +123,8 @@ export interface Board {
 }
 
 const DAY = 24 * 3600e3;
+/** a missed approval can be given for this long (lib/permissions.ts) */
+const MISSED_KEEP_MS = 48 * 3600e3;
 const engineName = (t?: string) => (t === "claude" ? "Claude Code" : t === "glm" ? "GLM (Claude Code)" : t === "pi" ? "Pi (Qwen 4)" : t === "codex" ? "Codex" : t === "hermes" ? "Hermes" : t === "acp" ? "ACP agent" : t === "local" ? "Local model" : t || undefined);
 const machineOf = (who?: string) => (who && who.includes(" · ") ? who.split(" · ")[0] : undefined);
 const engineOf = (who?: string) => (who && who.includes(" · ") ? who.split(" · ")[1] : undefined);
@@ -195,6 +206,9 @@ export async function buildBoard(): Promise<Board> {
   const stuckP = early(async () => (await import("./stuckRequests")).stuckFleet());
   const cardsP = early(async () => (await import("./talos")).recentCards(60));
   const agentsP = early(async () => (await import("./agentWaiting")).agentWaitingItems());
+  // rule 275: what is snoozed stays on the list however old it gets
+  const { readSnoozes, snoozedBoard, snoozeHolds } = await import("./snooze");
+  const snoozes = readSnoozes();
 
   const snap: Any = await snapP;
   const items: BoardItem[] = [];
@@ -318,7 +332,7 @@ export async function buildBoard(): Promise<Board> {
   // a step one of the app's own runs asked for and nobody answered in time (it was refused): still approvable (rule 86)
   for (const p of snap.missedPermissions ?? []) {
     const mins = Math.max(1, Math.round((Date.now() - (p.at ?? Date.now())) / 60_000));
-    items.push({ id: `missed:${p.host}:${p.id}`, kind: "permission", kindLabel: "Missed approval", title: p.what || "A step that needed your yes", detail: `Asked ${mins < 90 ? `${mins} min` : `${Math.round(mins / 60)} h`} ago${p.folder ? ` in ${p.folder}` : ""}. Nobody answered in time, so it was refused. Approve it and the session is told to carry on.`, state: "waiting", machine: p.machine, at: p.at, sessionKey: p.key, href: p.key ? `/projects?session=${encodeURIComponent(p.key)}` : undefined, actions: [{ label: "Approve and carry on", style: "primary", method: "POST", path: "/api/hub/permissions", body: { action: "revive", host: p.host, id: p.id } }, { label: "Dismiss", method: "POST", path: "/api/hub/permissions", body: { action: "forget", host: p.host, id: p.id } }] });
+    items.push({ id: `missed:${p.host}:${p.id}`, kind: "permission", kindLabel: "Missed approval", title: p.what || "A step that needed your yes", detail: `Asked ${mins < 90 ? `${mins} min` : `${Math.round(mins / 60)} h`} ago${p.folder ? ` in ${p.folder}` : ""}. Nobody answered in time, so it was refused. Approve it and the session is told to carry on.`, state: "waiting", machine: p.machine, at: p.at, ...(p.at ? { stands: p.at + MISSED_KEEP_MS } : {}), sessionKey: p.key, href: p.key ? `/projects?session=${encodeURIComponent(p.key)}` : undefined, actions: [{ label: "Approve and carry on", style: "primary", method: "POST", path: "/api/hub/permissions", body: { action: "revive", host: p.host, id: p.id } }, { label: "Dismiss", method: "POST", path: "/api/hub/permissions", body: { action: "forget", host: p.host, id: p.id } }] });
   }
 
   // sessions waiting on the owner: a reply that ended by asking them to sign in / approve / answer / do something
@@ -353,7 +367,7 @@ export async function buildBoard(): Promise<Board> {
   // rule 183: project reports written in the last day and a half (the Work home writes the scheduled ones)
   try {
     const { reportBoardItems } = await import("./projectReportRules");
-    items.push(...reportBoardItems(await reportsP, Date.now()));
+    items.push(...reportBoardItems(await reportsP, Date.now(), undefined, (id) => snoozeHolds(id, snoozes)));
   } catch {}
 
   for (const m of snap.missions ?? []) items.push({ id: `mission:${m.id}`, kind: "mission", kindLabel: "Mission", title: m.title, detail: m.strategy, state: m.status === "running" ? "running" : m.status === "error" || m.status === "failed" ? "failed" : "done", href: "/missions" });
@@ -392,7 +406,7 @@ export async function buildBoard(): Promise<Board> {
     for (const j of jobs) {
       if (["stop", "thread", "import", "export", "permission"].includes(j.mode)) continue;
       if (isSelfTestJob(j)) continue; // rule 167: the daily self-test's own small tasks; a failed test is one item of its own
-      const age = Date.now() - (j.finishedAt ?? j.createdAt ?? 0);
+      const age = snoozeHolds(`job:${j.id}`, snoozes) ? 0 : Date.now() - (j.finishedAt ?? j.createdAt ?? 0);
       const state: BoardState | null = ["queued", "sent", "waiting"].includes(j.status) ? "pending" : j.status === "running" ? "running" : j.status === "done" ? (age < DAY ? "done" : null) : j.status === "error" || j.status === "expired" ? (age < DAY && !/^(stopped|cancelled)\b/i.test(String(j.error ?? "")) ? "failed" : null) : null;
       if (!state || workJobIds.has(j.id)) continue;
       if (j.movedTo || j.againAs) continue; // moved to another machine (rule 115) or sent again (rule 249): that one is the request now
@@ -436,7 +450,7 @@ export async function buildBoard(): Promise<Board> {
       const press = (label: string, reply: "yes" | "no", said: string, style?: BoardAction["style"]): BoardAction => ({ label, style, method: "POST", path: "/api/talos", body: { op: "confirm", id: c.id, reply, ...(reply === "yes" && stands !== "open" ? { late: true } : {}) }, said });
       const did = ask ? "Sent." : "Done.";
       const actions = retry ? [press("Try again", "yes", did, "primary")] : stands === "open" ? [press("Yes, run it", "yes", did, "primary"), press("Cancel", "no", "Cancelled.", "danger")] : [press("Do it now", "yes", did, "primary"), press("Dismiss", "no", "Dismissed. Nothing was done.")];
-      items.push({ id: `card:${c.id}`, kind: "card", kindLabel: v.kindLabel, title: v.title, detail: v.detail || undefined, words: v.words, state: retry ? "failed" : "waiting", machine: v.machine, at: c.createdAt, actions });
+      items.push({ id: `card:${c.id}`, kind: "card", kindLabel: v.kindLabel, title: v.title, detail: v.detail || undefined, words: v.words, state: retry ? "failed" : "waiting", machine: v.machine, at: c.createdAt, stands: retry ? (c.decidedAt ?? c.createdAt) + DAY : pressUntil(c), actions });
     }
   } catch {
     /* none */
@@ -456,16 +470,14 @@ export async function buildBoard(): Promise<Board> {
     .filter((i) => (seen.has(i.id) ? false : (seen.add(i.id), true)))
     .filter((i) => !((i.state === "failed" || i.kind === "session" || i.kind === "agent" || CODEX_CARD_RE.test(i.id)) && dismissed[i.id]))
     .map((i) => (i.state === "failed" ? { ...i, actions: [...(i.actions ?? []), { label: "Dismiss", method: "POST" as const, path: "/api/board", body: { action: "dismiss", ids: [i.id] } }] } : i));
-  const counts: Record<BoardState, number> = { waiting: 0, pending: 0, running: 0, done: 0, failed: 0 };
-  for (const i of unique) counts[i.state]++;
-  return {
+  return snoozedBoard({
     at: Date.now(),
     items: unique,
-    counts,
+    counts: { waiting: 0, snoozed: 0, pending: 0, running: 0, done: 0, failed: 0 }, // counted there
     machines: (snap.machines ?? []).map((m: Any) => ({ host: m.host, label: m.label, online: m.online, noSync: m.oneDriveNotSyncing === true || undefined, master: m.master, cpu: m.load?.cpu, mem: m.load?.commitUsed ?? m.load?.memUsed, version: m.version })),
     yours,
     notes,
-  };
+  });
 }
 
 /** Rule 241: a reply that went into a session's open window, with what the session answered (or that it is still at it). */
@@ -485,8 +497,9 @@ export async function settledReplies<J extends HandedJob>(jobs: J[]): Promise<J[
 export function boardFor(b: Board, role: string): Board {
   if (role === "owner") return b;
   // agents are the owner's (rule 147); so are the networks the owner manages (rule 200: their machines' sign-ins)
-  const items = b.items.filter((i) => i.kind !== "agent" && !/^fleet:(?:signin|codex)-net:/.test(i.id));
-  const counts: Record<BoardState, number> = { waiting: 0, pending: 0, running: 0, done: 0, failed: 0 };
+  // the owner's snooze is the owner's: whoever else can answer it still sees it waiting (rule 275)
+  const items = b.items.filter((i) => i.kind !== "agent" && !/^fleet:(?:signin|codex)-net:/.test(i.id)).map((i) => unsnoozed<BoardState, BoardItem>(i));
+  const counts: Record<BoardState, number> = { waiting: 0, snoozed: 0, pending: 0, running: 0, done: 0, failed: 0 };
   for (const i of items) counts[i.state]++;
   // what was asked in full, and sending it again, are the owner's (rule 249)
   const mine = (i: BoardItem): BoardItem => (i.kind === "session" ? { ...i, actions: actionsFor(i.actions, role, i.id.startsWith("next:") ? i.detail : undefined) } : i);

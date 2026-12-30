@@ -556,9 +556,10 @@ export interface EventsView {
  * session list) lets it check current status.
  */
 export async function eventsView(sessions?: SessionSummary[], extra: SessionEvent[] = []): Promise<EventsView> {
-  const [st, vault, settings] = await Promise.all([readStore(), vaultEvents(), readAlertSettings()]);
+  const [st, vault, settings, { readSnoozes, snoozedEvents, snoozeLasts }] = await Promise.all([readStore(), vaultEvents(), readAlertSettings(), import("./snooze")]);
+  const snoozes = readSnoozes();
   const byId = new Map<string, SessionEvent>();
-  for (const e of [...st.own, ...st.remote, ...vault, ...extra]) if (e?.id && !byId.has(e.id)) byId.set(e.id, e);
+  for (const e of [...st.own, ...st.remote, ...vault, ...extra, ...snoozedEvents(snoozes)]) if (e?.id && !byId.has(e.id)) byId.set(e.id, e);
   const all = [...byId.values()].sort((a, b) => b.ts - a.ts);
   const latestByKey = new Map<string, number>();
   for (const e of all) latestByKey.set(`${e.host}|${e.key}`, Math.max(latestByKey.get(`${e.host}|${e.key}`) ?? 0, e.ts));
@@ -567,12 +568,17 @@ export async function eventsView(sessions?: SessionSummary[], extra: SessionEven
   const needs: NeedsItem[] = [];
   const suggestions: SessionEvent[] = [];
   for (const e of all) {
-    if (st.dismissed[e.id] || now - e.ts > Math.max(NEEDS_WINDOW_MS, e.kind === "waiting" ? waitLasts(e) : 0)) continue;
+    // rule 275: snoozed, it stays until some days after its time; past its usual ones only when nothing has happened in the
+    // session since: what came after it may have left this list by its own age
+    const usual = Math.max(NEEDS_WINDOW_MS, e.kind === "waiting" ? waitLasts(e) : 0);
+    const lasts = (own: number) => Math.max(own, snoozeLasts(`${e.kind === "waiting" ? "needs" : "next"}:${e.id}`, e.ts, snoozes));
+    if (st.dismissed[e.id] || now - e.ts > lasts(usual)) continue;
+    if (now - e.ts > usual && (status.get(e.key)?.updatedAt ?? 0) > e.ts + 60_000) continue;
     const movedOn = (latestByKey.get(`${e.host}|${e.key}`) ?? 0) > e.ts;
     const s = status.get(e.key);
     const standsStill = !s || s.status === "waiting" || s.status === "idle" || s.updatedAt <= e.ts + 5_000;
     if (e.kind === "waiting") {
-      if (!movedOn && now - e.ts < waitLasts(e) && standsStill) needs.push({ ...e, reason: "waiting" });
+      if (!movedOn && now - e.ts < lasts(waitLasts(e)) && standsStill) needs.push({ ...e, reason: "waiting" });
     } else if (e.kind === "finished" && e.long && !movedOn) {
       needs.push({ ...e, reason: "long" });
     }

@@ -28,6 +28,8 @@ export interface AgentItem {
    *  "watch:<change>", "note:<incident>"; lib/draftRules.ts): the card opens the whole draft, and only there is its Yes.
    *  Never a button here that sends it: three of these used to send an email of which only the subject was shown. */
   draft?: string;
+  /** rule 275: what it is about when its id changes while it stays the same thing: a snooze goes along */
+  about?: string;
   actions: AgentAction[];
   told: true;
 }
@@ -56,7 +58,7 @@ export interface AgentFacts {
   sites?: { id: string; name: string; at: number; high: number; medium: number; first: string; cert?: string }[];
   pulse?: { id: string; client: string; at: number; subject: string; to?: string }[];
   /** rule 185: Teams and site updates waiting on the owner (lib/teamsUpdatesRules.ts flagsFrom + replyFlags) */
-  teams?: { id: string; kind: "draft" | "stale" | "failed" | "replies"; title: string; detail?: string; at: number; runId: string; retry?: boolean; redraft?: boolean }[];
+  teams?: { id: string; kind: "draft" | "stale" | "failed" | "replies"; title: string; detail?: string; at: number; runId: string; retry?: boolean; redraft?: boolean; about?: string }[];
   /** rule 191: incidents waiting on the owner, already shaped by lib/incidentRules.ts */
   incidents?: { id: string; kindLabel: string; title: string; detail?: string; at?: number; href: string; draft?: string; actions: AgentAction[] }[];
   /** rule 156: MeYouSocial items, already shaped by lib/communityRules.ts */
@@ -83,6 +85,7 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
     const newest = [...pend].sort((a, b) => b.at - a.at)[0];
     push({
       id: `agent:mail:pending:${newest.id}`,
+      about: "mail:pending",
       kindLabel: "Email agent",
       title: pend.length === 1 ? `An email waits for your OK: ${newest.subject.slice(0, 80)}` : `${pend.length} emails wait for your OK`,
       detail: pend.slice(0, 3).map((p) => `${nameOf(p.from)}: ${p.subject.slice(0, 60)} (${p.why.slice(0, 60)})`).join(" · "),
@@ -228,7 +231,7 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
   for (const t of f.teams ?? []) {
     const id = `agent:teams:${t.id}`;
     const again: AgentAction[] = t.kind === "failed" && t.retry ? [{ label: "Try again", style: "primary", method: "POST", path: "/api/teams-updates", body: { action: "retry", id: t.runId } }] : t.kind === "failed" && t.redraft ? [{ label: "Draft it again", style: "primary", method: "POST", path: "/api/teams-updates", body: { action: "redraft", id: t.runId } }] : [];
-    push({ id, kindLabel: t.kind === "failed" ? "Update failed" : t.kind === "replies" ? "Members answered" : "Update", title: t.title, detail: t.detail, at: t.at, href: "/teams-updates", ...(t.kind === "draft" || t.kind === "stale" ? { draft: `update:${t.runId}` } : {}), actions: [...again, board(id)] });
+    push({ id, kindLabel: t.kind === "failed" ? "Update failed" : t.kind === "replies" ? "Members answered" : "Update", title: t.title, detail: t.detail, at: t.at, href: "/teams-updates", ...(t.about ? { about: t.about } : {}), ...(t.kind === "draft" || t.kind === "stale" ? { draft: `update:${t.runId}` } : {}), actions: [...again, board(id)] });
   }
   // rule 191: incidents (shaped by incidentRules: each state's own buttons)
   for (const c of (f.incidents ?? []).slice(0, 25)) push(c);

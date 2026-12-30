@@ -53,7 +53,8 @@ export async function briefCheckTick(now = Date.now()): Promise<void> {
     const { facts } = await morningNow(brief.at);
     const { ownWaiting, problemsOf, standing, workNotes } = await import("./morningRules");
     const state: BriefThen = {
-      waiting: ownWaiting(facts).map((i) => ({ id: i.id, title: `${i.kindLabel}: ${i.title}`, ...(i.machine ? { machine: i.machine } : {}) })),
+      // what the owner snoozed is not over (rule 275)
+      waiting: ownWaiting({ waiting: [...facts.waiting, ...(facts.snoozed ?? [])] }).map((i) => ({ id: i.id, title: `${i.kindLabel}: ${i.title}`, ...(i.machine ? { machine: i.machine } : {}) })),
       off: facts.machines.filter((m) => !m.online).map((m) => m.label),
       wrong: problemsOf(facts.machines),
     };

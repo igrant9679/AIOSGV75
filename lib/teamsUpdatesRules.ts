@@ -794,6 +794,8 @@ export interface TuFlag {
   retry?: boolean;
   /** rule 261: a draft that wasn't made: it can be drafted again */
   redraft?: boolean;
+  /** rule 275: the stream and what is drafted for it, however often it is written again */
+  about?: string;
 }
 
 /** Rule 261: a draft Daedalus's own restart cut off; it is drafted again by itself. */
@@ -839,7 +841,7 @@ export function flagsFrom(runs: TuRun[], now: number): TuFlag[] {
     if (r.state !== "drafted") continue;
     const days = Math.floor((now - r.ranAt) / DAY);
     const stale = now - r.ranAt > STALE_DRAFT_MS;
-    out.push({ id: `${stale ? "stale" : "draft"}:${r.id}`, kind: stale ? "stale" : "draft", title: stale ? `${r.streamName}: ${what(r)} has waited ${days} days for your Yes` : `${r.streamName}: ${what(r)} is ready for your Yes`, detail: `${r.via === "email" ? `By email only, to ${r.emailTo?.length ?? 0}` : `To "${r.chatName}"`}${r.kind === "question" ? "" : ` · ${r.commits.length} commit${r.commits.length === 1 ? "" : "s"}`}${r.problems?.length ? ` · held: ${r.problems[0]}` : ""}`, at: r.ranAt, runId: r.id });
+    out.push({ id: `${stale ? "stale" : "draft"}:${r.id}`, about: `update:${r.stream}:${r.kind}`, kind: stale ? "stale" : "draft", title: stale ? `${r.streamName}: ${what(r)} has waited ${days} days for your Yes` : `${r.streamName}: ${what(r)} is ready for your Yes`, detail: `${r.via === "email" ? `By email only, to ${r.emailTo?.length ?? 0}` : `To "${r.chatName}"`}${r.kind === "question" ? "" : ` · ${r.commits.length} commit${r.commits.length === 1 ? "" : "s"}`}${r.problems?.length ? ` · held: ${r.problems[0]}` : ""}`, at: r.ranAt, runId: r.id });
   }
   for (const r of newest.values()) {
     if (r.state !== "failed" || now - (r.finishedAt ?? r.ranAt) > 7 * DAY) continue;

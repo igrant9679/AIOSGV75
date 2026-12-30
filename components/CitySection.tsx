@@ -6,6 +6,7 @@ import CardLink from "./hub/CardLink";
 import type { Board, BoardAction, BoardItem, BoardState } from "@/lib/board";
 import { TrackRequest } from "./hub/RequestTrail";
 import { ACCENTS } from "@/lib/accents";
+import { byNewest, untilSay } from "@/lib/snoozeRules";
 
 /**
  * The Board (/city, rule 49): everything the fleet is doing or waiting on, two ways.
@@ -17,11 +18,14 @@ import { ACCENTS } from "@/lib/accents";
 
 const STATES: { key: BoardState; label: string; hint: string; color: string }[] = [
   { key: "waiting", label: "Waiting on you", hint: "Needs your OK before it goes on", color: "var(--ac-amber)" },
+  { key: "snoozed", label: "Snoozed", hint: "Put off by you: back by itself", color: "var(--ac-cyan)" },
   { key: "pending", label: "Pending", hint: "In line, not started yet", color: "var(--color-ink-faint)" },
   { key: "running", label: "Running", hint: "Being worked on right now", color: "var(--ac-violet)" },
   { key: "done", label: "Done", hint: "Finished in the last day", color: "var(--ac-lime)" },
   { key: "failed", label: "Failed", hint: "Didn't finish", color: "var(--ac-rose)" },
 ];
+/** Rule 275: a snoozed card says when it is back, and has a button for having it back now. */
+const wakes = (i: BoardItem): BoardItem => ({ ...i, kindLabel: `${i.kindLabel} · back ${untilSay(i.snooze?.until ?? 0, Date.now())}`, actions: [{ label: "Bring back now", method: "POST", path: "/api/inbox", body: { action: "snooze", id: i.id, until: 0 }, said: "Back on the list." }, ...(i.actions ?? [])] });
 const colorOf = (s: BoardState) => STATES.find((x) => x.key === s)!.color;
 
 /** Rule 241: what stands behind the shorter Done list, when anything does. */
@@ -107,7 +111,7 @@ export default function CitySection() {
   };
 
   const items = useMemo(() => (board?.items ?? []).filter((i) => (!machine || i.machine === machine || i.machines?.includes(machine)) && (!q || `${i.title} ${i.kindLabel} ${i.machine ?? i.machines?.join(" ") ?? ""} ${i.engine ?? ""} ${i.area ?? ""}`.toLowerCase().includes(q.toLowerCase()))), [board, q, machine]);
-  const waits = useMemo(() => (board?.items ?? []).filter((i) => i.state === "waiting").sort((a, b) => (b.at ?? 0) - (a.at ?? 0)), [board]);
+  const waits = useMemo(() => (board?.items ?? []).filter((i) => i.state === "waiting").sort(byNewest), [board]);
   const selected = board?.items.find((i) => i.id === sel) ?? null;
 
   return (
@@ -167,10 +171,10 @@ export default function CitySection() {
               ))}
             </select>
           </div>
-          {/* nothing pending and nothing failed is the usual case: those two columns are there when they hold something */}
+          {/* nothing snoozed, pending or failed is the usual case: those columns are there when they hold something */}
           <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 15rem), 1fr))" }}>
-            {STATES.filter((s) => (s.key !== "pending" && s.key !== "failed") || items.some((i) => i.state === s.key)).map((s) => {
-              const list = items.filter((i) => i.state === s.key).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+            {STATES.filter((s) => !["snoozed", "pending", "failed"].includes(s.key) || items.some((i) => i.state === s.key)).map((s) => {
+              const list = items.filter((i) => i.state === s.key).sort(byNewest);
               const canGo = list.filter((i) => i.actions?.some(inBulk));
               return (
                 <div key={s.key} className="panel flex max-h-[72vh] flex-col gap-2 overflow-y-auto p-3">
@@ -196,7 +200,7 @@ export default function CitySection() {
                       </button>
                     ))}
                   {list.slice(0, 60).map((i) => (
-                    <Card key={i.id} item={i} act={act} busy={busy} />
+                    <Card key={i.id} item={s.key === "snoozed" ? wakes(i) : i} act={act} busy={busy} />
                   ))}
                   {!list.length && <p className="py-4 text-center text-[12px] text-ink-faint">Nothing here.</p>}
                   {list.length > 60 && <p className="text-[11px] text-ink-faint">+ {list.length - 60} more</p>}

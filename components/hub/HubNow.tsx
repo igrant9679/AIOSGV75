@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { Board, BoardItem } from "@/lib/board";
 import { askHref } from "@/lib/inboxRules";
+import { byNewest } from "@/lib/snoozeRules";
 import CardLink from "./CardLink";
 import { ago } from "./common";
 
@@ -11,7 +12,6 @@ import { ago } from "./common";
  * now. It used to be a row of links the menu already had, and a number.
  */
 const FEW = 5;
-const newest = (a: BoardItem, b: BoardItem) => (b.at ?? 0) - (a.at ?? 0);
 
 function Line({ item, href, waits }: { item: BoardItem; href: string; waits?: boolean }) {
   return (
@@ -26,8 +26,8 @@ function Line({ item, href, waits }: { item: BoardItem; href: string; waits?: bo
 }
 
 export default function HubNow({ board }: { board: Board | null }) {
-  const waits = (board?.items ?? []).filter((i) => i.state === "waiting").sort(newest);
-  const runs = (board?.items ?? []).filter((i) => i.state === "running").sort(newest);
+  const waits = (board?.items ?? []).filter((i) => i.state === "waiting").sort(byNewest);
+  const runs = (board?.items ?? []).filter((i) => i.state === "running").sort(byNewest);
   return (
     <>
       <section className="panel p-4" aria-label="Waiting on you">

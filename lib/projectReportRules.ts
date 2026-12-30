@@ -579,8 +579,8 @@ const KIND_PLAIN: Record<ReportKind, string> = { daily: "daily", weekly: "weekly
  * makes 20, which would bury everything else in the brief), a report someone asked for is its own. A scheduled report
  * that failed is tried again by itself, so only a failed one someone asked for is listed.
  */
-export function reportBoardItems(list: ReportSeen[], now: number, hours = 36): ReportBoardItem[] {
-  const recent = list.filter((e) => e && typeof e.at === "number" && now - e.at < hours * 3600e3 && now - e.at > -60_000);
+export function reportBoardItems(list: ReportSeen[], now: number, hours = 36, /** snoozed (rule 275): on the list however old */ held: (id: string) => boolean = () => false): ReportBoardItem[] {
+  const recent = list.filter((e) => e && typeof e.at === "number" && (now - e.at < hours * 3600e3 || held(`report:${e.id}`)) && now - e.at > -60_000);
   const out: ReportBoardItem[] = [];
   const groups = new Map<string, ReportSeen[]>();
   for (const e of recent) {

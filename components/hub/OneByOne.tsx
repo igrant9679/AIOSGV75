@@ -13,7 +13,7 @@ import { AskedCard, isOffer, readAhead, Waiting } from "./WaitingCard";
  * Rule 262: what waits, one card at a time: the whole message, its buttons, and the next one as soon as this one is
  * settled. The cards are the Inbox's own; nothing can be done here that can't be done in the list.
  */
-type Msg = { text: string; bad?: boolean };
+type Msg = { text: string; bad?: boolean; snoozed?: boolean };
 /** the next card's buttons stand where the last one's stood, and a message moves a card down: a second tap must not hit them */
 const GUARD_MS = 700;
 const PUT_OFF_KEY = "mc-put-off";
@@ -82,7 +82,7 @@ export function OneByOne({ round, setRound, waiting, offers, checking, canAct, o
     // the next card is about something else: what was sent says to whom
     const name = item.title.length > 48 ? `${item.title.slice(0, 47).trimEnd()}…` : item.title;
     if (m.bad) hold();
-    else setRound(settled(round, Date.now()));
+    else setRound((m.snoozed ? passed : settled)(round, Date.now()));
     // a session that asked something newer since: that is the one that was answered
     onDone(m.text ? { ...m, text: `${name}: ${m.text}` } : m, about ?? item.id);
   };

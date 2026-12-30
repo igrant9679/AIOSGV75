@@ -10,7 +10,10 @@ export interface InboxItem {
   detail?: string;
   /** the page that shows it in full */
   href?: string;
-  state: "waiting" | "pending" | "running" | "done" | "failed";
+  state: "waiting" | "snoozed" | "pending" | "running" | "done" | "failed";
+  /** rule 275: until when it is put off; and when it came back from a snooze, for a day */
+  snooze?: { until: number };
+  back?: number;
   machine?: string;
   at?: number;
   /** its own agent already told the owner (rule 147): no second notification */
@@ -285,7 +288,7 @@ export function waitingNote(fresh: InboxItem[], all = fresh.length): PushNote | 
     const says = i.kind === "card" && i.words && !i.words.quiet ? `“${i.words.text.replace(/\s+/g, " ").trim()}”` : "";
     const asks = (says || (i.detail ?? "")).replace(/\s+/g, " ").trim();
     const whole = short !== name ? clip(name, (asks ? 100 : 180) - where.length) + where : "";
-    const body = [whole, asks ? clipAsk(asks, whole ? 170 : 280) : ""].filter(Boolean).join(" · ") || (lead !== i.kindLabel ? i.kindLabel : "Waiting on you");
+    const body = [i.back ? "Snoozed until now" : "", whole, asks ? clipAsk(asks, whole ? 170 : 280) : ""].filter(Boolean).join(" · ") || (lead !== i.kindLabel ? i.kindLabel : "Waiting on you");
     // rule 258: the Inbox with this one on top. A session's own page brought the whole list of sessions first (1.5 MB)
     return { title: `${lead}: ${short}${where}`, body, tag: waitTag(i.id), url: askHref(i) };
   }
@@ -347,6 +350,8 @@ export interface Hold {
  * owner since the last alert, updates its card in silence; if it still stands an hour after that alert, it is told. Another
  * kind (a sign-in after a question) always rings, and so does a card that doesn't know when the owner last wrote.
  *
+ * Rule 275: what came back from a snooze is new again, once: the owner chose that time, so nothing here holds it back.
+ *
  * Rule 259: with `hold`, a question put to somebody sitting at its session isn't new until its minutes are over. The
  * minutes are counted from the first card since the owner wrote, so a session that asks again by itself can't push them on.
  */
@@ -356,10 +361,11 @@ export function freshWaiting(items: InboxItem[], seen: Record<string, number>, n
   for (const i of items) {
     if (i.state !== "waiting") continue;
     const session = i.sessionKey ? `told:${i.sessionKey}|${i.kindLabel}` : "";
-    if (!seen[i.id] && !i.told) {
+    const back = i.back !== undefined && (seen[i.id] ?? 0) < i.back;
+    if (back || (!seen[i.id] && !i.told)) {
       const last = session ? seen[session] : undefined;
-      if (last && i.wroteAt !== undefined && i.wroteAt < last && now - last < AGAIN_MS) continue; // not marked as told: it is still due
-      if (hold && hold.ms > 0 && i.sessionKey && atItsWindow(i)) {
+      if (!back && last && i.wroteAt !== undefined && i.wroteAt < last && now - last < AGAIN_MS) continue; // not marked as told: it is still due
+      if (!back && hold && hold.ms > 0 && i.sessionKey && atItsWindow(i)) {
         const was = hold.held[i.sessionKey];
         const same = was && i.hereAt! <= was.here + 1000; // nothing written since: the same wait, whatever its card's id
         if (was && !same) hold.spared++; // answered, and it asks the next thing already

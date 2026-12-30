@@ -29,6 +29,7 @@ export async function morningNow(since: number, snapIn?: Any): Promise<{ facts: 
       now,
       since,
       waiting: board.items.filter((i) => i.state === "waiting").sort((a, b) => (b.at ?? 0) - (a.at ?? 0)),
+      snoozed: board.items.filter((i) => i.state === "snoozed" && i.snooze?.was === "waiting"),
       worked: workedOn(rows, events, since),
       machines: machines.map((m) => ({ host: m.host, label: m.label, online: m.online === true, lastSeenMinutesAgo: m.lastSeenMinutesAgo, whyOffline: m.whyOffline, health: m.health ?? [] })),
       // the Board leaves out a failure that a later try put right (rule 86)

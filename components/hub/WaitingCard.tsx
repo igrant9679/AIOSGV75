@@ -15,8 +15,9 @@ import { Btn, Card, FullWords, post } from "../InboxParts";
 import CardLink from "./CardLink";
 import { ago } from "./common";
 import { KeepGoing } from "./KeepGoing";
+import { SnoozeButton, type SnoozeMsg } from "./SnoozeButton";
 
-type Done = (msg: { text: string; bad?: boolean }) => void;
+type Done = (msg: SnoozeMsg) => void;
 /** `failed`: nobody answered (a restart, no connection), which says nothing about the question */
 type Read = AskedView & { failed?: true };
 
@@ -147,7 +148,8 @@ export function Waiting({ item, canAct, owner, onDone, view, onClose, slim }: { 
           </button>
         )}
       </div>
-      <p className="mt-2 break-words text-[15px] font-medium leading-snug text-ink">{item.title}</p>
+      {item.back !== undefined && <p className="mt-2 text-[11px] text-ink-faint">Back from your snooze</p>}
+      <p className={`${item.back !== undefined ? "mt-1" : "mt-2"} break-words text-[15px] font-medium leading-snug text-ink`}>{item.title}</p>
       {view && view !== "asking" && view.newer && <p className="mt-1 text-[12px] text-ink-dim">The question in the alert is settled. It has asked this since.</p>}
       {more && <Said said={said!} label="What it said" />}
       {offer && item.detail && (
@@ -229,6 +231,7 @@ export function Waiting({ item, canAct, owner, onDone, view, onClose, slim }: { 
             {item.hrefLabel ?? "Open"}
           </CardLink>
         )}
+        {owner && <SnoozeButton item={item} disabled={busy !== null} onDone={onDone} />}
       </div>
     </Card>
   );
@@ -238,7 +241,7 @@ export function Waiting({ item, canAct, owner, onDone, view, onClose, slim }: { 
  * Rule 258: the one thing an alert was about, on top of the Inbox and before the rest of it. A session's question is read by
  * itself, so it doesn't wait for the list; anything else is the list's own card. What no longer waits says what became of it.
  */
-export function AskedCard({ asked, listed, ready, left, canAct, owner, onDone, onClose }: { asked: { id: string; session?: string }; listed?: BoardItem; /** the list has been read: what isn't on it no longer waits */ ready: boolean; /** it was on the list and no longer is (rule 262): look what became of it */ left?: boolean; canAct: boolean; owner: boolean; onDone: (msg: { text: string; bad?: boolean }, id: string) => void; onClose?: () => void }) {
+export function AskedCard({ asked, listed, ready, left, canAct, owner, onDone, onClose }: { asked: { id: string; session?: string }; listed?: BoardItem; /** the list has been read: what isn't on it no longer waits */ ready: boolean; /** it was on the list and no longer is (rule 262): look what became of it */ left?: boolean; canAct: boolean; owner: boolean; onDone: (msg: SnoozeMsg, id: string) => void; onClose?: () => void }) {
   const session = /^(?:needs|next):/.test(asked.id) ? asked.session : undefined;
   const [v, setV] = useState<Read | null>(() => known(asked.id));
   const load = useCallback(async () => {

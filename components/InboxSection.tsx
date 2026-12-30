@@ -10,6 +10,7 @@ import { firstPoints, plainWords } from "@/lib/morningRules";
 import { briefParts, briefState, type PointMarks } from "@/lib/briefPointRules";
 import BriefPoints from "./BriefPoints";
 import { keptRound, startRound, type Round } from "@/lib/oneByOneRules";
+import { byNewest } from "@/lib/snoozeRules";
 import { waitFilters, waitGroup, type WaitGroup } from "@/lib/waitGroups";
 import Markdown from "./Markdown";
 import { ago } from "./hub/common";
@@ -19,6 +20,7 @@ import { Btn, Card, FullWords, post } from "./InboxParts";
 import { DraftCard } from "./hub/DraftCard";
 import { recount } from "./useWaiting";
 import { OneByOne } from "./hub/OneByOne";
+import { SnoozeButton, SnoozedList, type SnoozeMsg } from "./hub/SnoozeButton";
 import { AskedCard, Waiting } from "./hub/WaitingCard";
 import { useMe } from "./hub/PeoplePanel";
 import { parseRef } from "@/lib/draftRules";
@@ -38,6 +40,8 @@ interface View {
   checking?: boolean;
   me: { name: string; role: "owner" | "member" | "viewer" };
   waiting: BoardItem[];
+  /** put off until later (rule 275); an older machine has none */
+  snoozed?: BoardItem[];
   failed: BoardItem[];
   /** what finished sessions offer to do next (rule 262); an older machine has them among `finished` */
   offers?: BoardItem[];
@@ -595,14 +599,15 @@ export default function InboxSection() {
   /** drafts open here: they stay while they are read, though the list may move on (a newer draft takes one's place) */
   const [reading, setReading] = useState<BoardItem[]>([]);
 
-  const done = (m: { text: string; bad?: boolean }, id?: string) => {
+  const done = (m: SnoozeMsg, id?: string) => {
     setMsg(m.text ? m : null);
     if (id && !m.bad) setReading((l) => l.filter((x) => x.id !== id));
     if (id && !m.bad) setGone((g) => [...g, id]);
-    setTimeout(() => void load(true).then(() => (recount(), setGone((g) => g.filter((x) => x !== id)))), 700);
+    // a snooze is on the list at once: nothing has to be asked of the machines for it
+    setTimeout(() => void load(!m.snoozed).then(() => (recount(), setGone((g) => g.filter((x) => x !== id)))), m.snoozed ? 0 : 700);
   };
   // a draft opens as a draft, whichever way it was asked for (rule 247)
-  const listed = open ? view?.waiting.find((i) => i.id === open.id) : undefined;
+  const listed = open ? (view?.waiting.find((i) => i.id === open.id) ?? view?.snoozed?.find((i) => i.id === open.id)) : undefined;
   const openDraft = listed?.draft && parseRef(listed.draft) ? listed.draft : null;
   // the list may be older than the alert: one made now decides that it no longer waits
   const [looked, setLooked] = useState(false);
@@ -636,7 +641,8 @@ export default function InboxSection() {
   const canAct = view.me.role !== "viewer";
   const b = view.brief;
   const waiting = view.waiting.filter((i) => !gone.includes(i.id));
-  const shown = [...waiting, ...reading.filter((r) => !view.waiting.some((i) => i.id === r.id))].sort((x, y) => (y.at ?? 0) - (x.at ?? 0));
+  const shown = [...waiting, ...reading.filter((r) => !view.waiting.some((i) => i.id === r.id))].sort(byNewest);
+  const snoozed = (view.snoozed ?? []).filter((i) => !gone.includes(i.id));
   const asked = view.me.role === "owner" ? (focus ?? openDraft) : null;
   const askedItem = asked ? view.waiting.find((i) => i.draft === asked) : undefined;
   const failed = view.failed.filter((i) => !gone.includes(i.id));
@@ -667,7 +673,7 @@ export default function InboxSection() {
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <h2 className="text-[17px] font-semibold tracking-tight text-ink">{waiting.length ? `${waiting.length} waiting on you` : view.checking ? "Looking at what waits on you…" : "Nothing waits on you"}</h2>
-            <p className="text-[11px] text-ink-faint">{view.checking ? `from ${ago(view.at)} ago, looking again…` : `${view.running} running`}</p>
+            <p className="text-[11px] text-ink-faint">{view.checking ? `from ${ago(view.at)} ago, looking again…` : `${view.running} running${snoozed.length ? ` · ${snoozed.length} snoozed` : ""}`}</p>
           </div>
           {canAct && !first && !asked && waiting.length > 1 && (
             <button type="button" onClick={start} className="min-h-[44px] shrink-0 cursor-pointer rounded-xl border px-4 text-[14px] font-medium" style={{ borderColor: ACCENTS.violet.border, background: ACCENTS.violet.soft, color: ACCENTS.violet.base }}>
@@ -754,11 +760,13 @@ export default function InboxSection() {
                     {i.hrefLabel ?? "Open"}
                   </CardLink>
                 )}
+                {view.me.role === "owner" && <SnoozeButton item={i} onDone={(m) => done(m, i.id)} />}
               </div>
             </Card>
           ))}
         </>
       )}
+      {!kind && <SnoozedList items={snoozed} canAct={canAct} onDone={done} />}
       </div>}
       </div>
 

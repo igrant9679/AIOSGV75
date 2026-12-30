@@ -3,6 +3,7 @@ import { currentBoard, freshBoard } from "@/lib/boardCache";
 import { INBOX_SHOW_MS } from "@/lib/boardCacheRules";
 import { ALERT_GATHERS, ALERT_WAITS, alertsGatherSay, alertsWaitSay, briefFrom, cleanAlertsGather, cleanAlertsWait, foldFinished } from "@/lib/inboxRules";
 import { actorOf } from "@/lib/people";
+import { byNewest, untilSay } from "@/lib/snoozeRules";
 import { knownPush, ownerDevices, ownerPhones, pushPublicKey, pushView, sayDevice, sendPush, sparedToday, subscribePush, testDevice, unsubscribePush } from "@/lib/push";
 import { ALERTS_TO, alertsToSay, cleanAlertsTo, maybePhone } from "@/lib/alertRouteRules";
 import { telegramRetire } from "@/lib/hermesPushRules";
@@ -12,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * The Inbox (rule 86): what waits on you, made for a phone, and the morning brief.
- * GET [?since=<ms>] [&fresh=1]  → { at, checking? (the list is a few minutes old and a new one is being made: ask again in a few seconds; rule 228), me, waiting[], failed[], offers[] (what finished sessions offer to do next, each with a "Do it": rule 262), finished[] (newest 12 of the last day, an update as one line and without read-only looks: rule 224), running, brief, push: { publicKey, devices[] }, alerts?, notes[] }
+ * GET [?since=<ms>] [&fresh=1]  → { at, checking? (the list is a few minutes old and a new one is being made: ask again in a few seconds; rule 228), me, waiting[], snoozed[] (put off by the owner, the next to come back first: each with snooze.until; rule 275), failed[], offers[] (what finished sessions offer to do next, each with a "Do it": rule 262), finished[] (newest 12 of the last day, an update as one line and without read-only looks: rule 224), running, brief, push: { publicKey, devices[] }, alerts?, notes[] }
  *                      Items are the Board's own (same ids, same action buttons). `brief` covers the last 16 hours unless `since` says otherwise; brief.written { text (Markdown), at, marks? (its points that are done: rule 270) } is today's written brief, the owner's only (rule 238).
  *                      `fresh=1` waits for a list made after this call (right after an action).
  *                      `alerts` { to: "both"|"phone"|"telegram"|"hermes", phones, hermes (the machine whose Hermes the phone app is paired with), viaHome (rule 221: the owner's own network passes this one's alerts on), say, retire[] (what is left before Telegram can go) } is the owner's only (rules 197, 206).
@@ -26,6 +27,7 @@ export const dynamic = "force-dynamic";
  * POST { action: "alerts-wait", minutes: 0|5|10 }    how long a question waits before it rings, for whoever sits at its session (the owner's; rule 259)
  * POST { action: "alerts-gather", minutes: 0|10|30 } after a ring, how long whatever starts waiting is gathered into one alert (the owner's; rule 264)
  * POST { action: "brief-point", id: "p3", at: <brief.written.at>, done }   tick a point of today's written brief, or open it again (the owner's; rule 270)
+ * POST { action: "snooze", id, until }               put a waiting, failed or offered item off until a time (ms), or bring it back (until: 0); the owner's (rule 275)
  * POST { action: "test-hermes" }                     send one test alert to the Hermes phone app (the owner's; rule 206)
  */
 const DAY = 24 * 3600e3;
@@ -48,9 +50,10 @@ export async function GET(req: Request) {
       at: b.at,
       ...(old && now - b.at > 60_000 ? { checking: true } : {}),
       me: { name: me.name, role: me.role },
-      waiting: b.items.filter((i) => i.state === "waiting").sort((x, y) => (y.at ?? 0) - (x.at ?? 0)),
+      waiting: b.items.filter((i) => i.state === "waiting").sort(byNewest),
+      snoozed: b.items.filter((i) => i.state === "snoozed").sort((x, y) => (x.snooze?.until ?? 0) - (y.snooze?.until ?? 0)),
       failed: b.items.filter((i) => i.state === "failed").slice(0, 20),
-      offers: b.items.filter((i) => i.id.startsWith("next:") && (i.at ?? 0) > now - DAY).sort((x, y) => (y.at ?? 0) - (x.at ?? 0)).slice(0, 12),
+      offers: b.items.filter((i) => i.id.startsWith("next:") && (i.back ?? i.at ?? 0) > now - DAY && i.state === "done").sort(byNewest).slice(0, 12),
       finished: foldFinished(b.items.filter((i) => i.state === "done" && !i.id.startsWith("next:") && (i.at ?? 0) > now - DAY)).items.slice(0, 12),
       running: b.counts.running,
       brief: { ...briefFrom(b, now, since), agents, written },
@@ -91,7 +94,7 @@ async function readAlerts() {
 }
 
 export async function POST(req: Request) {
-  let b: { action?: string; subscription?: unknown; label?: string; endpoint?: string; id?: string; to?: string; touch?: unknown; kind?: string; minutes?: unknown; at?: unknown; done?: unknown };
+  let b: { action?: string; subscription?: unknown; label?: string; endpoint?: string; id?: string; to?: string; touch?: unknown; kind?: string; minutes?: unknown; at?: unknown; done?: unknown; until?: unknown };
   try {
     b = await req.json();
   } catch {
@@ -139,6 +142,12 @@ export async function POST(req: Request) {
       const { markPoints } = await import("@/lib/morningOnce");
       const ok = await markPoints(b.at, { [b.id]: { done: b.done, by: "you", at: Date.now() } });
       return ok ? Response.json({ ok: true }) : Response.json({ error: "A newer brief stands here now." }, { status: 409 });
+    }
+    if (b.action === "snooze") {
+      if (me.role !== "owner") return Response.json({ error: "Snoozing is the owner's." }, { status: 403 });
+      const { snoozeItem } = await import("@/lib/snooze");
+      const r = await snoozeItem(b.id, b.until);
+      return Response.json({ ok: true, ...r, said: r.until ? `Snoozed until ${untilSay(r.until, Date.now())}.` : "Back on the list." });
     }
     if (b.action === "alerts-to") {
       // rule 197: where the network's alerts go is the owner's setting, like the rest of Settings → Network

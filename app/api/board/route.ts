@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * The live board (lib/board.ts): everything the fleet is doing or waiting on, as one list.
- * GET            → { at, items[], counts{waiting,pending,running,done,failed}, machines[], yours, notes[], folded{updates,lines,looks} }
+ * GET            → { at, items[], counts{waiting,snoozed,pending,running,done,failed}, machines[], yours, notes[], folded{updates,lines,looks} }
  *                  Done items are folded for reading (rule 241): an update is one line per release, several replies to one
  *                  session are one, read-only looks are counted in `folded` and not listed. GET /api/flow has every request.
  * GET ?count=1   → { waiting, running }  (the top bar's chip)

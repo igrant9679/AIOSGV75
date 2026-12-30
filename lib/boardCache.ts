@@ -1,5 +1,6 @@
 import { buildBoard } from "./board";
 import { boardPlan, BOARD_SHOW_MS } from "./boardCacheRules";
+import { snoozedBoard } from "./snooze";
 
 /**
  * One board for everyone who looks (2026-12-09, and the Inbox since rule 228). Building it takes about 9 s (it asks
@@ -50,6 +51,11 @@ export async function freshBoard(): Promise<Board> {
   a.__mcAgentGen = (a.__mcAgentGen ?? 0) + 1; // nor from an answer that is still on its way (rule 265)
   return m.cache && m.cache.from >= asked ? m.cache.board : rebuildBoard();
 }
+
+/** Rule 275: a snooze changes nothing but where an item stands, so the list at hand is put right instead of made again. */
+export const snoozeCached = (): void => {
+  if (m.cache) m.cache.board = snoozedBoard(m.cache.board);
+};
 
 /** Something here changed what the board shows: the next look waits for a new one. */
 export const dropBoard = (): void => {

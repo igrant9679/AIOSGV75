@@ -240,6 +240,8 @@ export interface MorningNow {
   since: number;
   /** the Board's waiting items, as the Inbox shows them */
   waiting: InboxItem[];
+  /** rule 275: what the owner put off until later; it is still open */
+  snoozed?: InboxItem[];
   worked: Worked[];
   machines: MorningMachine[];
   /** jobs that didn't finish in the last day */
@@ -269,6 +271,7 @@ export const ownWaiting = (o: Pick<MorningNow, "waiting">): MorningNow["waiting"
 export function standing(o: MorningNow): string {
   const own = ownWaiting(o);
   const rest = o.waiting.length - own.length;
+  const put = ownWaiting({ waiting: o.snoozed ?? [] });
   const off = o.machines.filter((m) => !m.online).map((m) => offText(m) + (m.whyOffline ? `. ${byLabel(m.whyOffline, o.machines)}` : ""));
   const wrong = problemsOf(o.machines);
   return [
@@ -277,6 +280,7 @@ export function standing(o: MorningNow): string {
     `WAITING ON THE OWNER (${o.waiting.length})`,
     ...list(own.slice(0, 12).map((i) => `${waitingLine(i, 400)}${i.at ? ` [since ${when(i.at)}]` : ""}`), rest ? "nothing in a session" : "nothing"),
     ...(rest ? [`- and ${rest} in Work, LevelUp or from the agents (listed for the owner under your text)`] : []),
+    ...(put.length ? ["", `SNOOZED BY THE OWNER (${put.length}): still open, and put off on purpose until the time given. Leave them out of what to do now.`, ...put.slice(0, 12).map((i) => `- ${waitingLine(i, 160)}${i.snooze ? ` [until ${when(i.snooze.until)}]` : ""}`)] : []),
     "",
     `MACHINES (${o.machines.filter((m) => m.online).length} of ${o.machines.length} on)${o.paused ? " · the owner PAUSED the fleet" : ""}`,
     ...list([...off, ...wrong], "every check on every machine passes"),
