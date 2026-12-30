@@ -14,7 +14,7 @@ import MicButton from "../MicButton";
 import { Btn, Card, FullWords, post } from "../InboxParts";
 import CardLink from "./CardLink";
 import { ago } from "./common";
-import { canPilot, KeepGoing } from "./KeepGoing";
+import { canPilot, KEEP_FIRST, KeepGoing } from "./KeepGoing";
 import { PilotCard } from "./Pilot";
 import { SnoozeButton, type SnoozeMsg } from "./SnoozeButton";
 
@@ -106,8 +106,9 @@ function Asked({ item, canAct, owner, onDone, view, onClose, slim }: { item: Boa
   const told = answerOnly ? undefined : item.going;
   // rule 276: …until the owner stops it: then the answer starts Autopilot on the session
   const [forever, setForever] = useState(false);
+  const [keep, setKeep] = useState(KEEP_FIRST); // rule 278: the percent of the plan it leaves them
   const until = forever && owner && going !== "ask" && canPilot(item.sessionKey);
-  const pilot = (words: string, asked?: unknown) => post("/api/autopilot", { action: "start", key: item.sessionKey, say: words, live: going === "live", ...(typeof asked === "number" ? { answers: asked } : item.at ? { answers: item.at } : {}) });
+  const pilot = (words: string, asked?: unknown) => post("/api/autopilot", { action: "start", key: item.sessionKey, say: words, live: going === "live", keep: item.sessionKey?.startsWith("glm:") ? 0 : keep, ...(typeof asked === "number" ? { answers: asked } : item.at ? { answers: item.at } : {}) });
   // going on by itself takes commands (tests, commits): asked for a session that is run from here; an open window has its own mode
   const mayRun = (item.sessionKey?.startsWith("claude:") || item.sessionKey?.startsWith("glm:")) && going !== "ask" ? { permit: "auto" } : {};
   const act = async (a: BoardAction, choice = false) => {
@@ -186,7 +187,7 @@ function Asked({ item, canAct, owner, onDone, view, onClose, slim }: { item: Boa
       )}
       {question && open && canAct && !answerOnly && item.kindLabel !== ASK_LABEL.check && (
         <div className="mt-3">
-          <KeepGoing pick={going} onPick={setPicked} until={forever} onUntil={owner && canPilot(item.sessionKey) ? setForever : undefined} told={item.going} owner={owner} disabled={busy !== null} />
+          <KeepGoing pick={going} onPick={setPicked} until={forever} onUntil={owner && canPilot(item.sessionKey) ? setForever : undefined} sessionKey={item.sessionKey} keep={keep} onKeep={setKeep} told={item.going} owner={owner} disabled={busy !== null} />
         </div>
       )}
       {choices.length > 0 && (

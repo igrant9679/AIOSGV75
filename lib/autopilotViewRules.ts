@@ -13,7 +13,8 @@ export interface PilotView {
   folder: string;
   title: string;
   goal: string;
-  until?: { live: boolean };
+  /** `keep`: the percent of the plan it leaves the owner (rule 278) */
+  until?: { live: boolean; keep?: number };
   state: "running" | "held" | "done" | "stopped" | "needs-you";
   turns: number;
   maxTurns: number;
@@ -21,10 +22,12 @@ export interface PilotView {
   startedAt: number;
   endedAt?: number;
   why?: string;
-  rest?: { kind: string; why: string; at: number; until?: number };
+  rest?: { kind: string; why: string; at: number; until?: number; fine?: boolean };
   /** what it is doing this moment */
   now?: string;
   last?: { at: number; text: string };
+  /** what its turns got done, oldest first (rule 279) */
+  did: { turn: number; at: number; text: string }[];
   /** kept for the owner */
   forMe: { id: string; text: string; at: number; say?: string[] }[];
   testsOpen: number;
@@ -34,6 +37,9 @@ export interface PilotView {
 export const isOn = (p: Pick<PilotView, "state">): boolean => p.state === "running" || p.state === "held";
 /** it can't go on before the owner does something */
 export const isBlocked = (p: PilotView): boolean => isOn(p) && p.rest?.kind === "you";
+const HOUR = 3_600_000;
+/** It rests to leave the owner their part of the plan, for longer than a night: they may rather have it go on (rule 278). */
+export const isSparing = (p: PilotView): boolean => isOn(p) && p.rest?.kind === "plan" && !p.rest.fine && (p.rest.until ?? 0) - p.rest.at > 12 * HOUR;
 
 /** another sentence may follow it */
 const full = (s: string): string => (/[.!?…]["”)]?$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
@@ -44,12 +50,13 @@ const span = (ms: number): string => {
 const clock = (t: number, now: number): string => {
   const d = new Date(t);
   const at = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-  return d.toDateString() === new Date(now).toDateString() ? at : `${d.toLocaleDateString("en-US", { weekday: "short" })} ${at}`;
+  if (d.toDateString() === new Date(now).toDateString()) return at;
+  return `${d.toLocaleDateString("en-US", t - now > 6 * 24 * HOUR ? { month: "short", day: "numeric" } : { weekday: "short" })} ${at}`;
 };
 
 /** How long and how far, in one line: "until you stop it, on its PC · turn 12 · on for 3 h". */
 export function pilotHow(p: PilotView, now: number): string {
-  const how = p.until ? `until you stop it, ${p.until.live ? "live too" : "on its PC"}` : `at most ${p.maxTurns} turns or ${p.maxHours} h`;
+  const how = p.until ? `until you stop it, ${p.until.live ? "live too" : "on its PC"}${p.until.keep ? `, leaves you ${p.until.keep}% of the plan` : ""}` : `at most ${p.maxTurns} turns or ${p.maxHours} h`;
   return [how, p.turns ? `turn ${p.turns}` : "starting", isOn(p) ? `on for ${span(now - p.startedAt)}` : `ended ${span(now - (p.endedAt ?? now))} ago`].join(" · ");
 }
 
@@ -59,6 +66,16 @@ export function pilotNow(p: PilotView, now: number): string {
   if (p.rest) return p.rest.until && p.rest.until > now ? `${full(p.rest.why)} It goes on at ${clock(p.rest.until, now)}.` : p.rest.why;
   if (p.state === "held") return "Held: the fleet is paused.";
   return p.now ?? (p.last ? `Last: ${p.last.text}` : "Starting.");
+}
+
+/**
+ * What it got done, newest first, one line a turn; between them what else happened (a rest, an answer of the owner's).
+ * A run from before those lines has only its log. Not why it rests now (that stands beside it), and not that it started and nothing more.
+ */
+export function pilotStory(p: Pick<PilotView, "did" | "log" | "rest">): { at: number; text: string; done: boolean }[] {
+  const log = p.log.filter((l) => (!p.did.length || !/^Turn \d+:/.test(l.text)) && !(p.rest && l.at >= p.rest.at - 5_000 && l.text.endsWith(p.rest.why)));
+  if (!p.did.length && log.length < 2) return [];
+  return [...p.did.map((d) => ({ at: d.at, text: d.text, done: true })), ...log.map((l) => ({ at: l.at, text: l.text, done: false }))].sort((a, b) => b.at - a.at);
 }
 
 const str = (v: unknown, n: number): string => (typeof v === "string" ? v.slice(0, n) : "");
@@ -71,7 +88,7 @@ export function cleanPilots(raw: unknown, host: string, label: string): PilotVie
   for (const r of raw.slice(0, 40)) {
     const p = r as Partial<PilotView> | null;
     if (!p || !/^ap-[a-z0-9]{4,30}$/.test(String(p.id ?? "")) || !["running", "held", "done", "stopped", "needs-you"].includes(String(p.state))) continue;
-    const rest = p.rest && typeof p.rest === "object" ? { kind: str(p.rest.kind, 20), why: str(p.rest.why, 400), at: num(p.rest.at), ...(num(p.rest.until) ? { until: num(p.rest.until) } : {}) } : undefined;
+    const rest = p.rest && typeof p.rest === "object" ? { kind: str(p.rest.kind, 20), why: str(p.rest.why, 400), at: num(p.rest.at), ...(num(p.rest.until) ? { until: num(p.rest.until) } : {}), ...(p.rest.fine === true ? { fine: true } : {}) } : undefined;
     out.push({
       id: p.id!,
       host,
@@ -81,7 +98,7 @@ export function cleanPilots(raw: unknown, host: string, label: string): PilotVie
       folder: str(p.folder, 400),
       title: str(p.title, 200) || "A session",
       goal: str(p.goal, 400),
-      ...(p.until && typeof p.until === "object" ? { until: { live: p.until.live === true } } : {}),
+      ...(p.until && typeof p.until === "object" ? { until: { live: p.until.live === true, ...(num(p.until.keep) ? { keep: num(p.until.keep) } : {}) } } : {}),
       state: p.state as PilotView["state"],
       turns: num(p.turns),
       maxTurns: num(p.maxTurns),
@@ -92,6 +109,7 @@ export function cleanPilots(raw: unknown, host: string, label: string): PilotVie
       ...(rest ? { rest } : {}),
       ...(str(p.now, 300) ? { now: str(p.now, 300) } : {}),
       ...(p.last && str(p.last.text, 400) ? { last: { at: num(p.last.at), text: str(p.last.text, 400) } } : {}),
+      did: (Array.isArray(p.did) ? p.did : []).slice(-40).flatMap((d) => (d && str(d.text, 240) ? [{ turn: num(d.turn), at: num(d.at), text: str(d.text, 240) }] : [])),
       forMe: (Array.isArray(p.forMe) ? p.forMe : [])
         .filter((x) => x && /^f-[a-z0-9]{4,30}$/.test(String(x.id ?? "")) && typeof x.text === "string")
         .slice(0, 12)
@@ -118,18 +136,20 @@ export function pilotItems(pilots: PilotView[], now: number) {
     const stop = post("Stop", { action: "stop", ...at }, "Autopilot stopped. A turn already running finishes; nothing new is sent.", "danger");
     if (isOn(p)) {
       const blocked = isBlocked(p);
-      if (!blocked) out.push({ ...base, id: `pilot:${p.host}:${p.id}`, kindLabel: "On Autopilot", detail: `${full(pilotNow(p, now))} ${pilotHow(p, now).replace(/^./, (c) => c.toUpperCase())}`, state: "running" as const, at: p.startedAt, actions: [stop], pilot: p });
-      if (blocked || p.forMe.length)
+      const sparing = isSparing(p);
+      const card = blocked || sparing;
+      if (!card) out.push({ ...base, id: `pilot:${p.host}:${p.id}`, kindLabel: "On Autopilot", detail: `${full(pilotNow(p, now))} ${pilotHow(p, now).replace(/^./, (c) => c.toUpperCase())}`, state: "running" as const, at: p.startedAt, actions: [stop], pilot: p });
+      if (card || p.forMe.length)
         out.push({
           ...base,
-          id: `pilot-ask:${p.host}:${p.id}${blocked ? `:${p.rest!.at}` : ""}`,
-          about: `pilot-ask:${p.host}:${p.id}${blocked ? ":stands" : ""}`,
-          kindLabel: blocked ? "Autopilot waits for you" : "Kept for you, it goes on meanwhile",
-          detail: blocked ? p.rest!.why : p.forMe.map((x) => x.text).join(" · ").slice(0, 600),
+          id: `pilot-ask:${p.host}:${p.id}${card ? `:${p.rest!.at}` : ""}`,
+          about: `pilot-ask:${p.host}:${p.id}${blocked ? ":stands" : sparing ? ":spares" : ""}`,
+          kindLabel: blocked ? "Autopilot waits for you" : sparing ? "Autopilot is resting" : "Kept for you, it goes on meanwhile",
+          detail: blocked ? p.rest!.why : sparing ? pilotNow(p, now) : p.forMe.map((x) => x.text).join(" · ").slice(0, 600),
           state: "waiting" as const,
-          at: blocked ? p.rest!.at : Math.max(...p.forMe.map((x) => x.at)),
-          ...(blocked ? {} : { told: true }),
-          actions: blocked ? [post("Go on", { action: "go", ...at }, "It goes on now.", "primary"), stop] : [],
+          at: card ? p.rest!.at : Math.max(...p.forMe.map((x) => x.at)),
+          ...(card ? {} : { told: true }),
+          actions: blocked ? [post("Go on", { action: "go", ...at }, "It goes on now.", "primary"), stop] : sparing ? [post("Go on, use the rest", { action: "go", ...at }, "It goes on now and uses the rest of your plan.", "primary"), post("Let it rest", { action: "rest", ...at }, "It rests until the plan resets.")] : [],
           pilot: p,
         });
     } else if (p.state === "done" && now - (p.endedAt ?? 0) < DAY) {
@@ -139,7 +159,12 @@ export function pilotItems(pilots: PilotView[], now: number) {
   return out;
 }
 
-/** For the morning brief: what is on, and what it did last. */
+/** For the morning brief: what is on, and what it got done in the last day (else what it said last). */
 export function pilotLines(pilots: PilotView[], now: number): string[] {
-  return pilots.filter(isOn).map((p) => `"${p.title}" on ${p.label}: ${pilotHow(p, now)}. ${p.rest ? pilotNow(p, now) : p.last ? `It said last: ${p.last.text}` : ""}${p.forMe.length ? ` It keeps ${p.forMe.length} question${p.forMe.length === 1 ? "" : "s"} for the owner.` : ""}`.trim());
+  const lately = (p: PilotView): string => {
+    const did = p.did.filter((d) => d.at > now - DAY);
+    if (!did.length) return p.rest || !p.last ? "" : ` It said last: ${p.last.text}`;
+    return ` In the last day it got done: ${did.slice(-6).map((d) => d.text.replace(/[.\s]+$/, "")).join("; ")}${did.length > 6 ? `; and ${did.length - 6} step${did.length === 7 ? "" : "s"} before that` : ""}.`;
+  };
+  return pilots.filter(isOn).map((p) => `"${p.title}" on ${p.label}: ${pilotHow(p, now)}.${p.rest ? ` ${pilotNow(p, now)}` : ""}${lately(p)}${p.forMe.length ? ` It keeps ${p.forMe.length} question${p.forMe.length === 1 ? "" : "s"} for the owner.` : ""}`.trim());
 }

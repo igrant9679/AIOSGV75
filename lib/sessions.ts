@@ -106,6 +106,8 @@ export interface SubscriptionMeter {
   usedPercent?: number;
   windowLabel?: string;
   resetsAt?: number;
+  /** every limit the tool tells about, each with when it was seen (rule 277); usedPercent is the fullest one */
+  windows?: import("./planUseRules").PlanWindow[];
   /** tokens used in the trailing 5 hours / 7 days (from local sessions) */
   tokens5h: number;
   tokens7d: number;
@@ -1071,6 +1073,9 @@ async function buildMeters(cache: CacheFile, foundTools: Set<SessionTool>): Prom
   const now = Date.now();
   const limitedNow = !!hit && (hit.resetsAt ? hit.resetsAt > now : now - hit.ts < H5);
   const signIn = (await import("./claudeSignIn")).claudeSignedOut();
+  // rule 277: what Claude said about its plan the last time it ran here for Daedalus
+  const windows = hasClaude ? await import("./planUse").then((m) => m.planWindows(acct.account)).catch(() => []) : [];
+  const fullest = windows[0];
   meters.push({
     id: "claude",
     tool: "claude",
@@ -1080,10 +1085,12 @@ async function buildMeters(cache: CacheFile, foundTools: Set<SessionTool>): Prom
     accountLabel: acct.label,
     tokens5h: sumWindow(cache, "claude", H5),
     tokens7d: sumWindow(cache, "claude", D7),
-    status: !hasClaude ? "not_set_up" : limitedNow ? "limited" : "unknown",
-    windowLabel: limitedNow ? (hit!.kind === "weekly" ? "weekly" : hit!.kind === "session" ? "5h window" : undefined) : undefined,
-    resetsAt: limitedNow ? hit!.resetsAt : undefined,
-    observedAt: hit?.ts,
+    status: !hasClaude ? "not_set_up" : limitedNow ? "limited" : !fullest ? "unknown" : fullest.used >= 80 ? "near" : "ok",
+    usedPercent: fullest?.used,
+    ...(windows.length ? { windows } : {}),
+    windowLabel: limitedNow ? (hit!.kind === "weekly" ? "weekly" : hit!.kind === "session" ? "5h window" : undefined) : fullest?.label,
+    resetsAt: limitedNow ? hit!.resetsAt : fullest?.resetsAt,
+    observedAt: limitedNow ? hit!.ts : (fullest?.at ?? hit?.ts),
     ...(signIn ? { signIn } : {}),
     note: signIn
       ? "Claude Code's sign-in ran out on this machine: sign in again under Settings → Models & settings → Claude & Codex. No Claude work is sent here until then."
@@ -1091,7 +1098,9 @@ async function buildMeters(cache: CacheFile, foundTools: Set<SessionTool>): Prom
       ? "No Claude Code sessions found on this machine."
       : limitedNow
         ? `Hit the ${hit!.kind === "other" ? "usage" : hit!.kind} limit at ${clock(hit!.ts)}${hit!.resetsAt ? `; resets at ${clock(hit!.resetsAt)}` : ""}.`
-        : "Claude Code doesn't write how much of its limit is used, only when it's hit — showing tokens used from local sessions.",
+        : fullest
+          ? "What Claude said about its plan when Daedalus last used it here."
+          : "Claude tells how much of its plan is used when Daedalus uses it here, and it hasn't yet. Showing tokens used from local sessions.",
   });
 
   // GLM Coding Plan (session tool "glm", lib/glm.ts): set up = this machine has the plan's key in Settings. Shared
@@ -1146,6 +1155,7 @@ async function buildMeters(cache: CacheFile, foundTools: Set<SessionTool>): Prom
     usedPercent: stale ? 0 : pct,
     windowLabel: window ? windowLabel(window.window_minutes) : undefined,
     resetsAt: stale ? undefined : resetsAt,
+    ...(rl ? { windows: [rl.primary, rl.secondary].flatMap((w) => (w ? [{ label: windowLabel(w.window_minutes), used: Math.round(w.used_percent), ...(w.resets_at ? { resetsAt: w.resets_at * 1000 } : {}), at: rl!.ts }] : [])) } : {}),
     tokens5h: sumWindow(cache, "codex", H5),
     tokens7d: sumWindow(cache, "codex", D7),
     status: !hasCodex ? "not_set_up" : rl?.reached ? "limited" : pct === undefined ? "unknown" : stale ? "ok" : pct >= 80 ? "near" : "ok",

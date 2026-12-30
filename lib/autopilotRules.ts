@@ -6,6 +6,7 @@
  * Rule 276: a run can also go on UNTIL THE OWNER STOPS IT (`until`): no number of turns, no hours. When a step is done the
  * session chooses the next one itself; what only the owner can decide is kept for them while it goes on with something
  * else; a plan limit, a sign-in that ran out or trouble makes it rest and try again instead of ending.
+ * Rule 278: such a run leaves part of the owner's plan to them (`until.keep`). Rule 279: every turn says what it got done.
  */
 
 /** the last paragraph of every message from here starts with this: how our own messages are known again */
@@ -52,8 +53,10 @@ export interface RunFacts {
   startedAt: number;
   checkFails: number;
   errors: number;
-  /** rule 276: it goes on until the owner stops it; `live`: it may also put each step live */
-  until?: { live: boolean };
+  /** rule 276: it goes on until the owner stops it; `live`: it may also put each step live; `keep`: the percent of the plan it leaves them (rule 278) */
+  until?: { live: boolean; keep?: number };
+  /** until: the owner said to use the rest too, till this moment (when that limit starts again) */
+  free?: number;
   /** until: the owner's own words it starts with (their answer to what the session asked) */
   say?: string;
   /** until: turns in a row that did nothing, or in which it saw nothing left to do */
@@ -66,10 +69,12 @@ export interface RunFacts {
 
 /** Why a run that goes on until it is stopped isn't sending anything, and until when. `you`: only the owner can end it. */
 export interface PilotRest {
-  kind: "limit" | "sign-in" | "trouble" | "you";
+  kind: "limit" | "sign-in" | "trouble" | "you" | "plan";
   why: string;
   at: number;
   until?: number;
+  /** plan: the owner has seen it and lets it rest */
+  fine?: boolean;
 }
 
 /** Something only the owner can answer, kept for them while the run goes on. */
@@ -115,6 +120,8 @@ const NUDGES = [
 
 const clean = (s: string | undefined, max: number) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 
+const SAY_DONE = "Begin your reply with one line that says in plain words what this turn got done.";
+
 /** The standing instructions every Autopilot message ends with. */
 export function rulesFooter(f: Pick<RunFacts, "goal" | "done" | "turns" | "maxTurns">): string {
   return [
@@ -123,6 +130,7 @@ export function rulesFooter(f: Pick<RunFacts, "goal" | "done" | "turns" | "maxTu
     f.done?.trim() ? `Done means: ${clean(f.done, 800)}` : "",
     "Work on your own: nobody is watching each turn. Make reasonable choices yourself and note them. Only stop to ask me when you truly can't go on without me (a sign-in, a payment, a secret, or a decision only I can make), and then say exactly what you need.",
     "Commit your work to the current branch as you go with clear messages. Don't push, deploy, publish or merge.",
+    SAY_DONE,
     "End your reply with a line `TESTS:` followed by the new things a person or a tester should check because of this turn, one per line starting with `- ` (or `TESTS: none`).",
     `When the goal is fully met and checked, end with the line ${DONE_MARK}`,
   ]
@@ -287,6 +295,8 @@ export interface TurnFacts {
   worked?: boolean;
   /** the owner's answers to what was kept for them, not yet passed on */
   answers?: { q: string; a: string; say?: boolean }[];
+  /** the limit of the plan that has passed what is this run's to use (lib/planUseRules.ts pastShare); null: there is room; undefined: not known */
+  spent?: { used: number; words: string; resetsAt?: number } | null;
 }
 
 // ─── until the owner stops it (rule 276) ───
@@ -302,6 +312,8 @@ export const CHECKS_GIVE_UP = 6;
 export const TROUBLE_REST_MS = [0, 5 * 60_000, 15 * 60_000, 60 * 60_000];
 /** a plan limit without a time: look again after this */
 export const LIMIT_REST_MS = 30 * 60_000;
+/** a plan whose limit has no time: look again after this */
+export const PLAN_REST_MS = 60 * 60_000;
 export const FOR_ME_MAX = 12;
 /** what the owner said to leave isn't kept for them again this soon */
 const LEFT_MS = 12 * 3_600_000;
@@ -332,6 +344,7 @@ export function untilFooter(f: Pick<RunFacts, "goal" | "done" | "turns" | "until
       ? "Build, test, fix and commit as you go, and put each step live once every check has passed: one at a time, looking at the live result before the next. If the live result isn't right, put the last good version back where that is safe, and tell me."
       : "Build, test, fix and commit as you go, but don't push, publish or release anything unless I say so.",
     "Never without me: what costs money, reaches other people (an email, a post, a message), deletes something or can't be undone, changes a sign-in, a key or a safety setting, or is a choice only I can make. Keep to this project's own rules.",
+    SAY_DONE,
     "Don't stop to ask. Put what you need from me under a line `FOR ME:`, one per line starting with `- `, each clear enough to answer by itself, and go on with something that doesn't need it.",
     "End your reply with a line `TESTS:` followed by the new things a person or a tester should check because of this turn, one per line starting with `- ` (or `TESTS: none`).",
     `If nothing at all can go on before I answer, end with the line ${WAIT_MARK}. If you honestly see nothing left that is worth doing, end with the line ${DONE_MARK}`,
@@ -372,15 +385,35 @@ function decideUntil(f: RunFacts, last: LastTurn | null, checks: CheckFacts, now
   // someone who sits at it isn't talked over: it goes on when they have left it alone for a while
   if (x.owner?.here && x.owner.wroteAt && now - x.owner.wroteAt < HERE_MS && !f.go && !answered) return { action: "wait", why: "You are in it yourself. It goes on by itself 10 minutes after your last message." };
 
+  // rule 278: the rest of the plan is the owner's. Said before a message is sent, never in the middle of a turn
+  const spare = (): Decision | null =>
+    x.spent && f.until!.keep && !f.go && now >= (f.free ?? 0)
+      ? rest({ kind: "plan", why: `${x.spent.used}% of ${x.spent.words} is used, and it leaves you the last ${f.until!.keep}%.`, until: (x.spent.resetsAt ?? now + PLAN_REST_MS) + 60_000 }, { checkFails: f.checkFails, errors: f.errors, idle: idleWas })
+      : null;
   if (f.rest) {
     const r = f.rest;
-    const pressed = f.go || answered || (x.owner?.wroteAt ?? 0) > r.at;
-    const over = pressed || (r.kind === "sign-in" ? !x.signedOut : r.until !== undefined && now >= r.until);
+    // what they wrote or answered is no leave to use their part: it goes along when this goes on
+    const pressed = f.go || (r.kind !== "plan" && (answered || (x.owner?.wroteAt ?? 0) > r.at));
+    const over = pressed || (r.kind === "sign-in" ? !x.signedOut : (r.kind === "plan" && x.spent === null) || (r.until !== undefined && now >= r.until));
     if (!over) return { action: "wait", why: r.why };
     if (x.signedOut) return r.kind === "sign-in" ? { action: "wait", why: r.why } : rest({ kind: "sign-in", why: x.signedOut });
+    const more = spare();
+    if (more) return more;
+    // nothing went wrong before it rested to spare the plan: what followed from its last turn still does
+    if (r.kind === "plan" && last && (x.owner?.wroteAt ?? 0) <= r.at) return decideNext(f, last, checks, now, x, send, rest);
     return send(last ? "Carry on where you stopped." : firstWords(f), "carrying on", r.kind === "trouble" && !pressed ? { errors: f.errors } : {});
   }
   if (x.signedOut) return rest({ kind: "sign-in", why: x.signedOut }, { checkFails: f.checkFails, idle: idleWas });
+  const d = decideNext(f, last, checks, now, x, send, rest);
+  return (d.action === "nudge" && spare()) || d;
+}
+
+type Send = (prompt: string, why: string, n?: { checkFails?: number; errors?: number; idle?: number }) => Decision;
+type Rest = (r: Omit<PilotRest, "at">, n?: { checkFails?: number; errors?: number; idle?: number }) => Decision;
+
+/** The next message after a turn, or why there is none yet. */
+function decideNext(f: RunFacts, last: LastTurn | null, checks: CheckFacts, now: number, x: TurnFacts, send: Send, rest: Rest): Decision {
+  const idleWas = f.idle ?? 0;
   if (!last) return send(firstWords(f), "first turn");
 
   if (last.status === "error") {
@@ -414,6 +447,46 @@ function decideUntil(f: RunFacts, last: LastTurn | null, checks: CheckFacts, now
 }
 
 const firstWords = (f: RunFacts) => f.say?.trim().slice(0, 20_000) || (f.goal.trim() ? `${f.goal.trim().slice(0, 4000)}\n\nWork towards this step by step: start with the most important part.` : "Carry on with this work: take the next step.");
+
+/** Rule 279: what a turn got done, in its own first line. Undefined when it says nothing of the kind. */
+export function didLine(plain: string | undefined): string | undefined {
+  const lines = String(plain ?? "")
+    .split(/\r?\n/)
+    .filter((l) => !/^\s*(?:```|\||[-=*_]{3,}\s*$)/.test(l))
+    .map((l) =>
+      l
+        .replace(/^\s*(?:#{1,6}|>|[-*•]|\d+[.)])\s+/, "")
+        .replace(/\*\*|__|`/g, "")
+        .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+        .replace(/\s+/g, " ")
+        .trim(),
+    )
+    .filter(Boolean);
+  let t = lines[0] ?? "";
+  // "Done." and "Turn 4" say nothing by themselves
+  if (t.length < 16 && lines[1]) t = /^(?:done|finished|ready|ok(?:ay)?|turn \d+|summary)\W*$/i.test(t) ? lines[1] : `${t.replace(/[:.\s]+$/, "")}: ${lines[1]}`;
+  if (t.length < 4) return undefined;
+  return t.length > 220 ? `${t.slice(0, 219).replace(/\s+\S*$/, "")}…` : t;
+}
+
+/** One line for each turn that did something. */
+export interface DidLine {
+  turn: number;
+  at: number;
+  text: string;
+}
+export const DID_KEEP = 40;
+/** The list with what a turn got done: one line a turn (its last word counts), the same words twice running are one. */
+export function addDid(list: DidLine[], add: DidLine): DidLine[] {
+  const out = list.filter((x) => x.turn !== add.turn);
+  if (out.at(-1) && testKey(out.at(-1)!.text) === testKey(add.text)) return out;
+  return [...out, add].slice(-DID_KEEP);
+}
+
+/** The percent left to the owner, as given: none, or up to nine tenths. Undefined: nothing was said about it. */
+export const cleanKeep = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? Math.min(90, Math.max(0, Math.round(v))) : undefined);
+/** what a run leaves the owner unless they pick something else */
+export const KEEP_DEFAULT = 20;
 
 /** What is kept for the owner, with what a turn added. The same thing twice is one; what they said to leave stays away a while. */
 export function mergeForMe(list: ForMe[], found: { text: string; say?: string[] }[], turn: number, now: number, idOf: (i: number) => string): ForMe[] {

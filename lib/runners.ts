@@ -121,23 +121,54 @@ function killTree(pid: number | undefined): void {
  */
 const CLAUDE_READ_ONLY = ["--disallowedTools", "Bash,PowerShell,Edit,Write,MultiEdit,NotebookEdit"];
 
-/** extraArgs: e.g. ["--model", "haiku", "--no-session-persistence"] for light housekeeping runs. */
+/** The line a run of Claude Code ends with. */
+interface ClaudeEnd {
+  result?: string;
+  is_error?: boolean;
+  total_cost_usd?: number;
+  usage?: { input_tokens?: number; output_tokens?: number };
+  session_id?: string;
+}
+
+/**
+ * extraArgs: e.g. ["--model", "haiku", "--no-session-persistence"] for light housekeeping runs. The output is read line by
+ * line: the last `result` is the answer, and the line about the plan's limits is kept (rule 277).
+ */
 export function runClaudeText(prompt: string, extraArgs: string[] = [], cwd?: string, timeoutMs = CLI_TIMEOUT_MS): Promise<RunResult> {
   const started = Date.now();
   return new Promise((resolve) => {
-    const child = spawn("claude", ["-p", "--output-format", "json", ...extraArgs], {
+    const child = spawn("claude", ["-p", "--output-format", "stream-json", "--verbose", ...extraArgs], {
       shell: true,
       cwd: cwd ?? agentCwd(),
       env: cleanEnv(),
     });
-    let out = "";
+    let buf = "";
+    let out = ""; // what isn't a line of JSON: an error in plain words
+    let last: ClaudeEnd | null = null;
     let err = "";
+    const line = (l: string) => {
+      if (l.startsWith("{") && (l.includes('"type":"result"') || l.includes('"rate_limit_event"')))
+        try {
+          const e = JSON.parse(l) as { type?: string } & ClaudeEnd;
+          if (e.type === "result") last = e;
+          else if (e.type === "rate_limit_event") void import("./planUse").then((m) => m.noteRate(e)).catch(() => {});
+          return;
+        } catch {
+          /* a line that was cut off */
+        }
+      if (l && !l.startsWith("{")) out = `${out}${l}\n`.slice(-20_000);
+    };
     const timer = setTimeout(() => {
       killTree(child.pid);
-      resolve({ text: out, ms: Date.now() - started, error: "timed out" });
+      resolve({ text: out.trim(), ms: Date.now() - started, error: "timed out" });
     }, timeoutMs);
 
-    child.stdout.on("data", (c: Buffer) => (out += c.toString("utf8")));
+    child.stdout.setEncoding("utf8"); // a letter of two bytes can lie across two pieces
+    child.stdout.on("data", (c: string) => {
+      const parts = (buf + c).split("\n");
+      buf = parts.pop() ?? "";
+      for (const l of parts) line(l.trim());
+    });
     child.stderr.on("data", (c: Buffer) => (err = (err + c.toString("utf8")).slice(-1500)));
     child.on("error", (e) => {
       clearTimeout(timer);
@@ -145,14 +176,9 @@ export function runClaudeText(prompt: string, extraArgs: string[] = [], cwd?: st
     });
     child.on("close", () => {
       clearTimeout(timer);
-      try {
-        const json = JSON.parse(out) as {
-          result?: string;
-          is_error?: boolean;
-          total_cost_usd?: number;
-          usage?: { input_tokens?: number; output_tokens?: number };
-          session_id?: string;
-        };
+      line(buf.trim());
+      const json = last;
+      if (json)
         resolve({
           text: json.result ?? "",
           ms: Date.now() - started,
@@ -162,9 +188,7 @@ export function runClaudeText(prompt: string, extraArgs: string[] = [], cwd?: st
           tokensOut: json.usage?.output_tokens,
           sessionId: typeof json.session_id === "string" ? json.session_id : undefined,
         });
-      } catch {
-        resolve({ text: out.trim(), ms: Date.now() - started, error: out.trim() ? undefined : err || "no output" });
-      }
+      else resolve({ text: out.trim(), ms: Date.now() - started, error: out.trim() ? undefined : err || "no output" });
     });
     child.stdin.write(prompt);
     child.stdin.end();

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
-import { isBlocked, isOn, pilotHow, pilotNow, type PilotView } from "@/lib/autopilotViewRules";
+import { isBlocked, isOn, isSparing, pilotHow, pilotNow, pilotStory, type PilotView } from "@/lib/autopilotViewRules";
 import type { BoardItem } from "@/lib/board";
 import type { Going } from "@/lib/keepGoingRules";
 import { appendSpoken } from "@/lib/voiceRules";
@@ -10,7 +10,7 @@ import MicButton from "../MicButton";
 import { Btn, Card, post } from "../InboxParts";
 import CardLink from "./CardLink";
 import { ago } from "./common";
-import { HowFar, StaysYours } from "./KeepGoing";
+import { HowFar, HowMuch, KEEP_FIRST, StaysYours } from "./KeepGoing";
 import { SnoozeButton, type SnoozeMsg } from "./SnoozeButton";
 
 /**
@@ -106,6 +106,24 @@ function Kept({ p, onSettled }: { p: PilotView; onSettled?: (said: string) => vo
   );
 }
 
+/** Rule 279: what it got done, one line a turn, and between them what else happened. */
+function Story({ p }: { p: PilotView }) {
+  const lines = pilotStory(p);
+  if (!lines.length) return null;
+  return (
+    <details className="mt-1">
+      <summary className="min-h-[32px] cursor-pointer py-1.5 text-[12px] text-ink-dim">{p.did.length ? `What it got done (${p.did.length})` : "What it did"}</summary>
+      <ul className="flex flex-col gap-1 pb-1">
+        {lines.map((l, i) => (
+          <li key={i} className={`break-words text-[12px] leading-snug ${l.done ? "text-ink" : "text-ink-faint"}`}>
+            <span className="text-ink-faint">{ago(l.at)}</span> {l.text}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 /** Go on now (it rests), Stop, and (`both`) Stop with the turn at work. `onDone` hears what happened. */
 function Buttons({ p, both, onDone }: { p: PilotView; both?: boolean; onDone: (m: SnoozeMsg) => void }) {
   const [busy, setBusy] = useState<string | null>(null);
@@ -116,11 +134,17 @@ function Buttons({ p, both, onDone }: { p: PilotView; both?: boolean; onDone: (m
     onDone(r.error ? { text: r.error, bad: true } : { text: r.said ?? "Done." });
   };
   const blocked = isBlocked(p);
+  const spares = p.rest?.kind === "plan";
   return (
     <>
       {p.rest && p.rest.kind !== "sign-in" && (
         <Btn small kind={blocked ? "primary" : undefined} disabled={busy !== null} onClick={() => void press("go", { action: "go" })}>
-          {busy === "go" ? "…" : blocked ? "Go on" : "Go on now"}
+          {busy === "go" ? "…" : blocked ? "Go on" : spares ? "Go on, use the rest" : "Go on now"}
+        </Btn>
+      )}
+      {isSparing(p) && (
+        <Btn small disabled={busy !== null} onClick={() => void press("rest", { action: "rest" })}>
+          {busy === "rest" ? "…" : "Let it rest"}
         </Btn>
       )}
       <Btn small kind="danger" disabled={busy !== null} onClick={() => void press("stop", { action: "stop" })}>
@@ -141,7 +165,7 @@ export function PilotCard({ item, canAct, onDone }: { item: BoardItem; canAct: b
   const now = Date.now();
   const blocked = isBlocked(p);
   const [busy, setBusy] = useState(false);
-  const why = blocked && !p.forMe.some((x) => x.text === p.rest?.why) ? p.rest?.why : null;
+  const why = isSparing(p) ? pilotNow(p, now) : blocked && !p.forMe.some((x) => x.text === p.rest?.why) ? p.rest?.why : null;
   const goWith = async (text: string) => {
     setBusy(true);
     const r = await tell(p, { action: "go", text });
@@ -163,6 +187,7 @@ export function PilotCard({ item, canAct, onDone }: { item: BoardItem; canAct: b
       {why && <p className="mt-2 whitespace-pre-wrap break-words text-[14px] leading-relaxed text-ink">{why}</p>}
       {canAct && <Kept p={p} onSettled={(text) => onDone({ text })} />}
       {canAct && blocked && !p.forMe.length && <Box hint="Tell it what to do next…" busy={busy} onSend={(t) => void goWith(t)} />}
+      {(blocked || isSparing(p)) && <Story p={p} />}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {canAct && <Buttons p={p} onDone={onDone} />}
         {item.href && (
@@ -188,6 +213,7 @@ export function PilotsOn({ pilots, onDone }: { pilots: PilotView[]; onDone: (m: 
           <p className="text-[11px] text-ink-faint">{[p.label, pilotHow(p, now)].join(" · ")}</p>
           <p className="mt-1 break-words text-[14px] font-medium text-ink">{p.title}</p>
           <p className="mt-1 line-clamp-3 break-words text-[12px] leading-relaxed text-ink-dim">{pilotNow(p, now)}</p>
+          <Story p={p} />
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Buttons p={p} onDone={onDone} />
             {p.key && (
@@ -207,6 +233,7 @@ export function PilotBar({ sessionKey, onChanged }: { sessionKey: string; onChan
   const [p, setP] = useState<PilotView | null | undefined>(undefined);
   const [form, setForm] = useState(false);
   const [level, setLevel] = useState<Going>("pc");
+  const [keep, setKeep] = useState(KEEP_FIRST);
   const [say, setSay] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<SnoozeMsg | null>(null);
@@ -229,7 +256,7 @@ export function PilotBar({ sessionKey, onChanged }: { sessionKey: string; onChan
   };
   const start = async () => {
     setBusy(true);
-    const r = await post("/api/autopilot", { action: "start", key: sessionKey, live: level === "live", ...(say.trim() ? { say: say.trim() } : {}) });
+    const r = await post("/api/autopilot", { action: "start", key: sessionKey, live: level === "live", keep: /^glm:/.test(sessionKey) ? 0 : keep, ...(say.trim() ? { say: say.trim() } : {}) });
     setBusy(false);
     if (!r.error) {
       setForm(false);
@@ -251,18 +278,7 @@ export function PilotBar({ sessionKey, onChanged }: { sessionKey: string; onChan
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Buttons p={p} both onDone={heard} />
           </div>
-          {p.log.length > 0 && (
-            <details className="mt-1">
-              <summary className="min-h-[32px] cursor-pointer py-1.5 text-[12px] text-ink-dim">What it did</summary>
-              <ul className="flex flex-col gap-0.5 pb-1">
-                {[...p.log].reverse().map((l, i) => (
-                  <li key={i} className="break-words text-[12px] leading-snug text-ink-dim">
-                    <span className="text-ink-faint">{ago(l.at)}</span> {l.text}
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
+          <Story p={p} />
         </>
       ) : (
         <>
@@ -272,8 +288,9 @@ export function PilotBar({ sessionKey, onChanged }: { sessionKey: string; onChan
           </button>
           {form && (
             <div className="pb-1">
-              <p className="text-[12px] leading-snug text-ink-dim">After each turn it is told to take the next step: first what is left of what you agreed on, then the improvement that is worth most. It uses your plan as long as it runs, and rests at the limit until it resets.</p>
+              <p className="text-[12px] leading-snug text-ink-dim">After each turn it is told to take the next step: first what is left of what you agreed on, then the improvement that is worth most.</p>
               <HowFar now={level} onPick={setLevel} disabled={busy} />
+              <HowMuch sessionKey={sessionKey} keep={keep} onPick={setKeep} disabled={busy} />
               <StaysYours level={level} until />
               <textarea value={say} onChange={(e) => setSay(e.target.value)} rows={2} placeholder="What to start with (optional)…" aria-label="What to start with" className="mt-2 w-full resize-y rounded-xl border border-line bg-transparent px-3 py-2 text-[16px] text-ink outline-none focus:border-[var(--page-accent)]" />
               <div className="mt-2 flex">

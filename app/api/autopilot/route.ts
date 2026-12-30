@@ -8,10 +8,12 @@ export const maxDuration = 240;
 /**
  * Autopilot on a session, on whichever machine it is (rules 155, 276). The owner's alone.
  *
+ * GET ?plan=<session key>                               → { plan: { used, words, resetsAt?, at } | null }  how much of the plan it works on is used (rule 278)
  * GET [?key=<session key>]                              → { runs[] }  every machine's runs that are on, and those that ended in the last day (lib/autopilotViewRules.ts PilotView)
- * POST { action: "start", key, live?, say?, answers? }  keep this session going until the owner stops it. live: it may also put each step live; say: the owner's first words (an answer to what it asked); answers: when that was asked, so an answer that comes too late isn't sent
+ * POST { action: "start", key, live?, keep?, say?, answers? }  keep this session going until the owner stops it. live: it may also put each step live; keep: the percent of the plan it leaves the owner (0-90, rule 278); say: the owner's first words (an answer to what it asked); answers: when that was asked, so an answer that comes too late isn't sent
  * POST { action: "stop", host, id, now? }               the turn at work finishes; now: that is stopped too
- * POST { action: "go", host, id }                       go on now (it rests, or it found nothing more to do)
+ * POST { action: "go", host, id }                       go on now (it rests, or it found nothing more to do); one that spares the plan uses the rest of it, until the plan resets
+ * POST { action: "rest", host, id }                     let it rest: its card goes away (rule 278)
  * POST { action: "answer", host, id, item, text }       answer something it kept for the owner: it goes along with its next message
  * POST { action: "leave", host, id, item }              take that off the list without an answer
  * A run with a goal of its own (30 turns / 4 hours, its own branch) is started from the Workbench: POST /api/code { op: "autopilot-start" }.
@@ -21,7 +23,10 @@ const KEY_RE = /^[a-z]+:[\w.:-]{6,120}$/;
 
 export async function GET(req: Request) {
   if ((await actorOf(req)).role !== "owner") return Response.json({ runs: [] });
-  const key = new URL(req.url).searchParams.get("key");
+  const q = new URL(req.url).searchParams;
+  const of = q.get("plan");
+  if (of !== null) return Response.json({ plan: KEY_RE.test(of) ? await (await import("@/lib/autopilotFleet")).planOfSession(of).catch(() => null) : null });
+  const key = q.get("key");
   const runs = await (await import("@/lib/autopilotFleet")).pilotsFleet();
   return Response.json({ runs: key ? runs.filter((r) => r.key === key) : runs });
 }
@@ -33,14 +38,14 @@ export async function POST(req: Request) {
     const fleet = await import("@/lib/autopilotFleet");
     if (b.action === "start") {
       if (typeof b.key !== "string" || !KEY_RE.test(b.key)) return Response.json({ error: "bad key" }, { status: 400 });
-      const r = await fleet.pilotSession({ key: b.key, live: b.live === true, say: typeof b.say === "string" ? b.say.trim().slice(0, 20_000) : undefined, answers: typeof b.answers === "number" ? b.answers : undefined });
+      const r = await fleet.pilotSession({ key: b.key, live: b.live === true, ...(typeof b.keep === "number" ? { keep: b.keep } : {}), say: typeof b.say === "string" ? b.say.trim().slice(0, 20_000) : undefined, answers: typeof b.answers === "number" ? b.answers : undefined });
       dropBoard();
       return Response.json({ said: r.reply });
     }
     if (typeof b.id !== "string" || !RUN_RE.test(b.id) || (b.host !== undefined && typeof b.host !== "string")) return Response.json({ error: "host and id required" }, { status: 400 });
     const host = b.host && b.host !== os.hostname() ? (b.host as string) : undefined;
     const { codeCall } = await import("@/lib/codeApi");
-    const op = b.action === "stop" ? "autopilot-stop" : ["go", "answer", "leave"].includes(String(b.action)) ? "autopilot-tell" : null;
+    const op = b.action === "stop" ? "autopilot-stop" : ["go", "answer", "leave", "rest"].includes(String(b.action)) ? "autopilot-tell" : null;
     if (!op) return Response.json({ error: "unknown action" }, { status: 400 });
     const r = (await codeCall(host, op, { run: b.id, ...(op === "autopilot-stop" ? { now: b.now === true } : { what: b.action, item: b.item, text: b.text }) })) as { reply?: string };
     await fleet.forgetPilots(host);

@@ -5,7 +5,7 @@ import path from "node:path";
 // Unit test for lib/accountUsage.ts (Fleet → Accounts, and account-wide limits in run placement).
 // Run: node scripts/test-account-usage.mjs   (Node 23.6+ reads the .ts file directly)
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { accountUsage, withAccountLimits, parseClaudeLimit, projectFull } = await import(pathToFileURL(path.join(here, "..", "lib", "accountUsage.ts")).href);
+const { accountUsage, windowMinutes, withAccountLimits, parseClaudeLimit, projectFull } = await import(pathToFileURL(path.join(here, "..", "lib", "accountUsage.ts")).href);
 
 const NOW = Date.UTC(2026, 10, 26, 18, 0); // 26 Nov 2026 18:00 UTC = 1pm New York
 const H = 3_600_000;
@@ -50,6 +50,16 @@ t("a reading whose window has reset counts as 0%", () => {
   assert.equal(a[0].usedPercent, 0);
   assert.equal(a[0].status, "ok");
   assert.equal(a[0].resetsAt, undefined);
+});
+
+t("rule 277: a plan with several limits: the newest of each from any machine, and the fullest is shown", () => {
+  const w = (label, used, at, resetsAt = NOW + 50 * H) => ({ label, used, at, resetsAt });
+  const m = (windows) => meter({ account: "aaa", status: "ok", usedPercent: windows[0].used, observedAt: windows[0].at, windows });
+  const a = accountUsage([machine("raider", [m([w("weekly", 40, NOW - 2 * H), w("5h window", 91, NOW - H, NOW + H)])]), machine("legion", [m([w("weekly", 44, NOW - 60_000)])]), machine("old", [meter({ account: "aaa" })])], NOW)[0];
+  assert.deepEqual([a.usedPercent, a.windowLabel, a.observedOn, a.status, a.resetsAt], [91, "5h window", "raider", "near", NOW + H]);
+  const later = accountUsage([machine("raider", [m([w("weekly", 40, NOW - 2 * H), w("5h window", 91, NOW - H, NOW + H)])]), machine("legion", [m([w("weekly", 44, NOW - 60_000)])])], NOW + 2 * H)[0];
+  assert.deepEqual([later.usedPercent, later.windowLabel, later.observedOn, later.status], [44, "weekly", "legion", "ok"]);
+  assert.equal(windowMinutes("weekly, Opus"), 7 * 1440);
 });
 
 t("limited on one machine = limited for the account, until the reset", () => {

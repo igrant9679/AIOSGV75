@@ -8,7 +8,8 @@ import type { SubscriptionMeter } from "./sessions";
  * never the email), so meters from different machines can be added up here:
  *  - tokens: summed (each machine counts only its own session files, so they never overlap)
  *  - the limit: the NEWEST observation from any machine wins (a limit percentage or a "you've hit
- *    your limit" is the account's, wherever it was seen), unless its window has since reset
+ *    your limit" is the account's, wherever it was seen), unless its window has since reset. A plan with
+ *    several limits (the week's, the five hours') has the newest of each, and shows the fullest (rule 277)
  *  - limited on one machine = limited on all of them, until the reset
  *
  * Pure (types only) so scripts/test-account-usage.mjs covers it, and the Fleet page can run it on
@@ -51,6 +52,7 @@ const WORST: SubscriptionMeter["status"][] = ["limited", "near", "ok", "unknown"
 /** Minutes in a limit window from its label ("5h window", "weekly", "daily"); undefined if unknown. */
 export function windowMinutes(label?: string): number | undefined {
   if (!label) return undefined;
+  label = label.split(", ")[0]; // "weekly, Opus": one model's share of the week
   if (label === "weekly") return 7 * 1_440;
   if (label === "daily") return 1_440;
   const h = label.match(/^(\d+)h window$/);
@@ -96,10 +98,14 @@ export function accountUsage(machines: UsageMachine[], now = Date.now()): Accoun
     const first = g[0].m;
     const named = g.find((x) => x.m.accountLabel)?.m.accountLabel;
     // the newest limit reading from any machine is the account's (unless that window has reset since)
-    const readings = g.filter((x) => typeof x.m.usedPercent === "number" && x.m.observedAt).sort((a, b) => (b.m.observedAt ?? 0) - (a.m.observedAt ?? 0));
-    const top = readings[0];
-    const reset = top?.m.resetsAt !== undefined && top.m.resetsAt < now;
-    const usedPercent = top ? (reset ? 0 : top.m.usedPercent) : undefined;
+    const readings = g
+      .flatMap((x) => (x.m.windows?.length ? x.m.windows : typeof x.m.usedPercent === "number" && x.m.observedAt ? [{ label: x.m.windowLabel ?? "", used: x.m.usedPercent, resetsAt: x.m.resetsAt, at: x.m.observedAt }] : []).map((w) => ({ ...w, on: x.label })))
+      .sort((a, b) => b.at - a.at)
+      .filter((w, i, all) => all.findIndex((y) => y.label === w.label) === i);
+    const running = readings.filter((w) => w.resetsAt === undefined || w.resetsAt >= now);
+    const top = [...running].sort((a, b) => b.used - a.used)[0] ?? readings[0];
+    const reset = !!top && !running.length;
+    const usedPercent = top ? (reset ? 0 : top.used) : undefined;
     const limited = g.filter((x) => limitedNow(x.m, now)).sort((a, b) => (b.m.resetsAt ?? 0) - (a.m.resetsAt ?? 0))[0];
 
     let status: SubscriptionMeter["status"];
@@ -107,20 +113,20 @@ export function accountUsage(machines: UsageMachine[], now = Date.now()): Accoun
     else if (usedPercent !== undefined) status = usedPercent >= 80 ? "near" : "ok";
     else status = g.map((x) => (x.m.status === "limited" ? "unknown" : x.m.status)).sort((a, b) => WORST.indexOf(a) - WORST.indexOf(b))[0] ?? "unknown";
 
-    const wl = top?.m.windowLabel;
+    const wl = top?.label || undefined;
     const wm = windowMinutes(wl);
     const projectedFullAt =
-      !limited && top && !reset && usedPercent !== undefined && top.m.resetsAt && wm ? projectFull(usedPercent, top.m.observedAt!, top.m.resetsAt, wm) : undefined;
+      !limited && top && !reset && usedPercent !== undefined && top.resetsAt && wm ? projectFull(usedPercent, top.at, top.resetsAt, wm) : undefined;
 
     const tokens5h = g.reduce((n, x) => n + (x.m.tokens5h ?? 0), 0);
     const tokens7d = g.reduce((n, x) => n + (x.m.tokens7d ?? 0), 0);
-    const where = limited?.label ?? top?.label;
+    const where = limited?.label ?? top?.on;
     const note = limited
       ? `Limit reached on ${limited.label}${limited.m.resetsAt ? "" : " (reset time not recorded)"} — applies on every machine using this login.`
       : top
         ? `Limit figure from ${where}, the newest reading of ${g.length} machine${g.length === 1 ? "" : "s"}.`
         : first.tool === "claude"
-          ? "Claude Code doesn't record how much of its limit is used, only when the limit is hit. Showing tokens from every machine on this login."
+          ? "Claude tells how much of its plan is used when Daedalus uses it, and it hasn't on this login yet. Showing tokens from every machine on it."
           : "This tool doesn't record its limits. Showing tokens from every machine on this login.";
 
     out.push({
@@ -134,8 +140,8 @@ export function accountUsage(machines: UsageMachine[], now = Date.now()): Accoun
       tokens7d,
       usedPercent: limited && usedPercent === undefined ? undefined : usedPercent,
       windowLabel: limited?.m.windowLabel ?? wl,
-      resetsAt: limited ? limited.m.resetsAt : reset ? undefined : top?.m.resetsAt,
-      observedAt: limited?.m.observedAt ?? top?.m.observedAt,
+      resetsAt: limited ? limited.m.resetsAt : reset ? undefined : top?.resetsAt,
+      observedAt: limited?.m.observedAt ?? top?.at,
       observedOn: where,
       status,
       projectedFullAt,

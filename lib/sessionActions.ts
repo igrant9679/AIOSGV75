@@ -1483,6 +1483,8 @@ function streamParser(jobId: string, tool: "claude" | "glm" = "claude") {
       }
     } else if (e.type === "result") {
       result = e as ClaudeResult;
+    } else if (e.type === "rate_limit_event" && tool === "claude") {
+      void import("./planUse").then((m) => m.noteRate(e)).catch(() => {}); // rule 277: how much of the plan is used
     }
   };
   return {

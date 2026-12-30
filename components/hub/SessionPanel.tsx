@@ -19,7 +19,7 @@ import type { HubSnapshot } from "@/lib/activity";
 import { ACCENTS } from "@/lib/accents";
 import { ownerWords } from "@/lib/frontDoorRules";
 import { GOING_WORDS, goingIn, goingLabel, goingWordsOf, pilotFoot, saysNo, sentLine, shortGoing, toldLine, withGoing, type GoingPick, type GoingTold } from "@/lib/keepGoingRules";
-import { canPilot, KeepGoing } from "./KeepGoing";
+import { canPilot, KEEP_FIRST, KeepGoing } from "./KeepGoing";
 import { PilotBar } from "./Pilot";
 import { post } from "../InboxParts";
 import { useMe } from "./PeoplePanel";
@@ -217,7 +217,7 @@ function ToolEntry({ e, onAnswer, imgBase }: { e: Extract<ThreadEntry, { kind: "
  * like a TOOL row, in amber, so a session that is idle but waiting on you says so where you read it. A question that
  * one word answers has its answers here, each sent in one tap (rule 242): an alert opens this page.
  */
-function WaitingEntry({ label, text, taps: named, told, onTap, offer }: { /** nothing waits: a finished reply named the words that take it further (rule 263) */ offer?: boolean; label: string; text: string; taps?: string[]; told?: GoingTold | null; onTap?: (answer: string, going: GoingPick, told?: GoingTold | null, until?: boolean) => Promise<string | undefined> }) {
+function WaitingEntry({ label, text, taps: named, told, onTap, offer }: { /** nothing waits: a finished reply named the words that take it further (rule 263) */ offer?: boolean; label: string; text: string; taps?: string[]; told?: GoingTold | null; onTap?: (answer: string, going: GoingPick, told?: GoingTold | null, keep?: number) => Promise<string | undefined> }) {
   const me = useMe();
   const owner = !me || me.role === "owner"; // until it answers, the owner is the usual case (rule 84); the words are shown either way
   // "push the release now" is the owner's to say (rule 263)
@@ -225,13 +225,14 @@ function WaitingEntry({ label, text, taps: named, told, onTap, offer }: { /** no
   const [picked, setPicked] = useState<GoingPick | null>(null);
   const going: GoingPick = picked ?? (told && (owner || told.level === "pc") ? told.level : "ask"); // rule 250
   const [forever, setForever] = useState(false); // rule 276: until the owner stops it
+  const [keep, setKeep] = useState(KEEP_FIRST); // rule 278: the percent of the plan it leaves them
   const until = forever && owner && going !== "ask";
   const [sent, setSent] = useState<{ text: string; bad?: boolean; busy?: boolean } | null>(null);
   const tap = async (answer: string) => {
     if (!onTap || sent?.busy) return;
     setSent({ text: `Sending "${answer}"…`, busy: true });
     const starts = until && !saysNo(answer);
-    const err = await onTap(answer, going, told, starts);
+    const err = await onTap(answer, going, told, starts ? keep : undefined);
     setSent(err ? { text: err, bad: true } : { text: starts ? `Sent "${answer}". It is on Autopilot until you stop it.` : sentLine(answer, going, told) });
   };
   return (
@@ -248,7 +249,7 @@ function WaitingEntry({ label, text, taps: named, told, onTap, offer }: { /** no
       {told && !(onTap && taps?.length) && <p className="pt-1 text-[12px] leading-snug text-ink-dim">{toldLine(told, ago(told.at))}</p>}
       {onTap && taps?.length && (!sent || sent.bad || sent.busy) ? (
         <div className="pt-2">
-          <KeepGoing pick={going} onPick={setPicked} until={forever} onUntil={owner ? setForever : undefined} told={told} owner={owner} disabled={sent?.busy} />
+          <KeepGoing pick={going} onPick={setPicked} until={forever} onUntil={owner ? setForever : undefined} keep={keep} onKeep={setKeep} told={told} owner={owner} disabled={sent?.busy} />
         </div>
       ) : null}
       {onTap && taps?.length && (!sent || sent.bad || sent.busy) ? (
@@ -272,8 +273,8 @@ function WaitingEntry({ label, text, taps: named, told, onTap, offer }: { /** no
   );
 }
 
-/** Send a one-tap answer to the question asked at `askedAt` (rule 242); resolves to what went wrong, if anything. */
-type TapAnswer = (answer: string, askedAt: number, going: GoingPick, told?: GoingTold | null, until?: boolean) => Promise<string | undefined>;
+/** Send a one-tap answer to the question asked at `askedAt` (rule 242); resolves to what went wrong, if anything. `keep`: it goes on until it is stopped, leaving that percent of the plan. */
+type TapAnswer = (answer: string, askedAt: number, going: GoingPick, told?: GoingTold | null, keep?: number) => Promise<string | undefined>;
 
 function ThreadEntries({ thread, tool, showTools, running, onAnswer, onTap, imgBase }: { thread: Thread; tool: string; showTools: boolean; running?: boolean; onAnswer?: (text: string) => void; onTap?: TapAnswer; imgBase?: string | null }) {
   const name = toolShort(tool);
@@ -1010,9 +1011,9 @@ export function SessionDetail({
   };
 
   // a tapped Yes / No goes in as the owner's next message, like the reply box's own default (rule 242)
-  const tapAnswer: TapAnswer = async (answer, askedAt, going, told, until) => {
-    if (until) {
-      const r = await post("/api/autopilot", { action: "start", key: s.key, say: answer, live: going === "live", answers: askedAt });
+  const tapAnswer: TapAnswer = async (answer, askedAt, going, told, keep) => {
+    if (keep !== undefined) {
+      const r = await post("/api/autopilot", { action: "start", key: s.key, say: answer, live: going === "live", keep, answers: askedAt });
       reloadJobs();
       return r.error;
     }

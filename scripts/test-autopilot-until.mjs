@@ -28,7 +28,7 @@ if (!process.env.PILOT_TEST_DIR) {
 const DIR = process.env.PILOT_TEST_DIR;
 
 /** the pretend machine */
-const W = (globalThis.__w = { jobs: [], open: [], events: [], notes: [], out: null, commands: true, paused: false, slow: 0, fail: null, n: 0, files: {}, sessions: [] });
+const W = (globalThis.__w = { jobs: [], open: [], events: [], notes: [], out: null, commands: true, paused: false, slow: 0, fail: null, n: 0, files: {}, sessions: [], plan: [], planAsked: [], planFails: false });
 const stubs = {
   "./sessionActions": `const w = globalThis.__w;
     export const newJobId = () => "job-" + ++w.n;
@@ -44,6 +44,7 @@ const stubs = {
   "./standIn": `const w = globalThis.__w; export const claudeOut = () => w.out;`,
   "./sessionEvents": `const w = globalThis.__w; export const recordSessionNote = async (n) => { w.notes.push(n); }; export const eventsOfSession = async (k) => ({ events: w.events.filter((e) => e.key === k) });`,
   "./codeOps": `export const resolveFolder = async (f) => f; export const isRepo = async () => false; export const codeStatus = async () => ({}); export const codeBranch = async () => ({});`,
+  "./planUse": `const w = globalThis.__w; export const planOf = async (tool, fresh) => { w.planAsked.push([tool, fresh]); if (w.planFails) throw new Error("no"); return w.plan; };`,
   "./sessionInbox": `const w = globalThis.__w; export const sessionMovedOn = async () => w.moved === true;`,
 };
 registerHooks({
@@ -174,7 +175,84 @@ await t("the words under each message are folded away and known again", () => {
   assert.equal(K.goingLabel("Yes", "live", true), "Yes, and keep going until I stop it");
 });
 
-const pilot = (more = {}) => ({ id: "ap-abcd12", host: "PC1", label: "Kitchen", key: "claude:aaaaaaaa", tool: "claude", folder: "C:\\shop", title: "Shop", goal: "", until: { live: false }, state: "running", turns: 3, maxTurns: 30, maxHours: 4, startedAt: now - 2 * 3600_000, forMe: [], testsOpen: 0, log: [], ...more });
+const pilot = (more = {}) => ({ id: "ap-abcd12", host: "PC1", label: "Kitchen", key: "claude:aaaaaaaa", tool: "claude", folder: "C:\\shop", title: "Shop", goal: "", until: { live: false }, state: "running", turns: 3, maxTurns: 30, maxHours: 4, startedAt: now - 2 * 3600_000, did: [], forMe: [], testsOpen: 0, log: [], ...more });
+
+// ─── rule 278: part of the plan stays the owner's ───
+const HOUR = 3600_000;
+const used = (n, words = "this week's plan", resetsAt = now + 50 * HOUR) => ({ used: n, words, resetsAt });
+await t("rule 278: it rests when only the owner's part of the plan is left, and only before a message", () => {
+  const keep = { until: { live: false, keep: 20 } };
+  const d = decide(keep, said("Built."), { worked: true, spent: used(81) });
+  assert.deepEqual([d.action, d.rest.kind, d.rest.why, d.rest.until], ["rest", "plan", "81% of this week's plan is used, and it leaves you the last 20%.", now + 50 * HOUR + MIN]);
+  assert.equal(decide(keep, said("Built."), { worked: true, spent: null }).action, "nudge");
+  assert.equal(decide(keep, said("Built."), { worked: true }).action, "nudge", "a plan that doesn't tell holds nothing up");
+  assert.equal(decide({}, said("Built."), { worked: true, spent: used(99) }).action, "nudge", "a run told to use all of it");
+  assert.equal(decide(keep, { status: "running" }, { spent: used(99) }).action, "wait", "a turn is never cut off for it");
+  assert.equal(decide({ ...keep, turns: 0 }, null, { spent: used(90) }).rest.kind, "plan", "also before the first message");
+  assert.equal(decide(keep, said("AUTOPILOT: WAITING"), { spent: used(90) }).rest.kind, "you", "what waits for the owner comes first");
+  assert.equal(decide({ ...keep, free: now + HOUR }, said("x"), { worked: true, spent: used(90) }).action, "nudge", "they said to use the rest");
+  assert.equal(decide({ ...keep, free: now - 1 }, said("x"), { worked: true, spent: used(90) }).action, "rest", "for that week only");
+});
+await t("rule 278: out of that rest: at the reset, on their word, or when the plan started again early; what the last turn left is still done", () => {
+  const rest = { kind: "plan", why: "81% used", at: now - HOUR, until: now + 5 * HOUR };
+  const f = (more = {}) => ({ until: { live: false, keep: 20 }, rest, ...more });
+  assert.equal(decide(f(), said("x"), {}).action, "wait");
+  assert.equal(decide(f(), said("x"), { answers: [{ q: "a", a: "b" }] }).action, "wait", "an answer is no leave to use their part");
+  assert.equal(decide(f(), said("x"), { owner: { wroteAt: now - 30 * MIN, here: false } }).action, "wait");
+  assert.equal(decide(f(), said("x"), { spent: used(84) }).action, "wait");
+  assert.equal(decide(f({ go: true }), said("x"), { spent: used(84) }).action, "nudge");
+  assert.equal(decide(f(), said("x"), { spent: null, worked: true }).action, "nudge");
+  const bad = { expected: true, running: false, failed: [{ name: "tests", message: "2 tests failed" }] };
+  const on = R.decide(run(f({ rest: { ...rest, until: now - 1 } })), said("x"), bad, now, {});
+  assert.match(on.prompt, /^The project's checks failed after your last turn:/, "not just: carry on");
+  assert.equal(R.decide(run(f({ rest: { ...rest, until: now - 1 } })), said("x"), none, now, { spent: used(88, "this week's plan", now + 9 * HOUR) }).rest.until, now + 9 * HOUR + MIN, "still too full: it rests again");
+});
+await t("rule 278: on the pages: how much it leaves, when it goes on, and a card only for a rest longer than a night", () => {
+  const p = (until, more = {}) => pilot({ until: { live: false, keep: 20 }, state: "held", rest: { kind: "plan", why: "81% of this week's plan is used, and it leaves you the last 20%.", at: now, until, ...more } });
+  assert.match(V.pilotHow(p(now + HOUR), now), /^until you stop it, on its PC, leaves you 20% of the plan · /);
+  assert.match(V.pilotNow(p(now + 50 * HOUR), now), /the last 20%\. It goes on at (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d/);
+  assert.match(V.pilotNow(p(now + 6.5 * 24 * HOUR), now), /It goes on at Jan \d+ /, "a week ahead a weekday could be today's");
+  assert.deepEqual(V.pilotItems([p(now + 4 * HOUR)], now).map((i) => i.state), ["running"]);
+  const [card, ...more] = V.pilotItems([p(now + 50 * HOUR)], now);
+  assert.deepEqual([card.state, card.told ?? false, card.kindLabel, card.actions.map((a) => a.label), more.length], ["waiting", false, "Autopilot is resting", ["Go on, use the rest", "Let it rest"], 0]);
+  assert.deepEqual(V.pilotItems([p(now + 50 * HOUR, { fine: true })], now).map((i) => i.state), ["running"], "they let it rest");
+  const [c] = V.cleanPilots([p(now + 50 * HOUR, { fine: true })], "PC2", "Desk");
+  assert.deepEqual([c.until, c.rest.fine], [{ live: false, keep: 20 }, true]);
+  assert.deepEqual([undefined, "20", 20, 150, -4, 19.6].map(R.cleanKeep), [undefined, undefined, 20, 90, 0, 20]);
+});
+
+// ─── rule 279: what it got done ───
+await t("rule 279: a turn's own first line says what it got done", () => {
+  const f = R.untilFooter({ goal: "", turns: 0, until: { live: false } });
+  for (const x of [f, R.rulesFooter({ goal: "g", turns: 0, maxTurns: 3 })]) assert.match(x, /Begin your reply with one line that says in plain words what this turn got done\./);
+  assert.equal(R.didLine("**Added a search box to the shop**, with tests.\n\nMore about it."), "Added a search box to the shop, with tests.");
+  assert.equal(R.didLine("## Done\n\n- Fixed the menu on [phones](http://x)\n- Other"), "Fixed the menu on phones");
+  assert.equal(R.didLine("Menu:\nit folds on phones now."), "Menu: it folds on phones now.");
+  assert.equal(R.didLine("---\n```\n\nThe cart remembers what was in it."), "The cart remembers what was in it.");
+  assert.equal(R.didLine(""), undefined);
+  assert.equal(R.didLine("Done."), "Done.");
+  const long = R.didLine(`Built ${"a very long thing ".repeat(30)}`);
+  assert.ok(long.length <= 220 && long.endsWith("…"));
+  let l = R.addDid([], { turn: 1, at: 1, text: "A cart." });
+  l = R.addDid(l, { turn: 2, at: 2, text: "a cart" });
+  l = R.addDid(l, { turn: 3, at: 3, text: "A menu." });
+  l = R.addDid(l, { turn: 3, at: 4, text: "A folding menu." });
+  assert.deepEqual(l.map((x) => [x.turn, x.text]), [[1, "A cart."], [3, "A folding menu."]]);
+  for (let i = 4; i < 90; i++) l = R.addDid(l, { turn: i, at: i, text: `Thing ${i}` });
+  assert.equal(l.length, R.DID_KEEP);
+});
+await t("rule 279: the list on the pages, and the last day of it in the morning brief", () => {
+  const d = (turn, h, text) => ({ turn, at: now - h * HOUR, text });
+  const p = pilot({ did: [d(1, 40, "Old thing."), ...[9, 8, 7, 6, 5, 4, 3].map((h, i) => d(i + 2, h, `Step ${i + 2}.`))], log: [{ at: now - 3 * HOUR, text: "Turn 8: the next step." }, { at: now - 2 * HOUR, text: "You answered: 12 euro" }], last: { at: now, text: "x" } });
+  assert.deepEqual(V.pilotStory(p).slice(0, 3).map((x) => [x.text, x.done]), [["You answered: 12 euro", false], ["Step 8.", true], ["Step 7.", true]]);
+  assert.deepEqual(V.pilotStory(pilot({ log: [{ at: 1, text: "Started." }, { at: 2, text: "Turn 1: first turn." }] })).map((x) => x.text), ["Turn 1: first turn.", "Started."], "a run from before");
+  assert.deepEqual(V.pilotStory(pilot({ log: [{ at: 1, text: "Started." }] })), [], "nothing to tell yet");
+  const why = "81% is used.";
+  assert.deepEqual(V.pilotStory({ ...p, rest: { kind: "plan", why, at: now }, log: [{ at: now - 90 * HOUR, text: `Rests: ${why}` }, { at: now, text: `Rests: ${why}` }] }).filter((x) => !x.done).map((x) => x.at), [now - 90 * HOUR], "why it rests now stands beside it");
+  assert.match(V.pilotLines([p], now)[0], /In the last day it got done: Step 3; Step 4; Step 5; Step 6; Step 7; Step 8; and 1 step before that\.$/);
+  assert.deepEqual(V.cleanPilots([{ ...pilot(), did: [{ turn: 1, at: 2, text: "A", x: 1 }, null, { turn: 2 }] }], "a", "b")[0].did, [{ turn: 1, at: 2, text: "A" }]);
+});
+
 await t("on the Board: one line with Stop; what it keeps is a card that rings only when it can't go on", () => {
   const on = V.pilotItems([pilot({ now: "Turn 3 is running" })], now);
   assert.deepEqual(on.map((i) => [i.id, i.state, i.actions.map((a) => a.label)]), [["pilot:PC1:ap-abcd12", "running", ["Stop"]]]);
@@ -216,7 +294,7 @@ const fresh = () => {
   fs.writeFileSync(FILE, "");
   fs.rmSync(path.join(DIR, "data"), { recursive: true, force: true });
   fs.mkdirSync(path.join(DIR, "data"));
-  Object.assign(W, { jobs: [], open: [], events: [], notes: [], out: null, commands: true, paused: false, slow: 0, fail: null, moved: false, files: { [KEY]: FILE }, sessions: [{ key: KEY, id: "11111111-aaaa", tool: "claude", title: "Shop", cwd: path.join(DIR, "shop") }] });
+  Object.assign(W, { jobs: [], open: [], events: [], notes: [], out: null, commands: true, paused: false, slow: 0, fail: null, moved: false, plan: [], planAsked: [], planFails: false, files: { [KEY]: FILE }, sessions: [{ key: KEY, id: "11111111-aaaa", tool: "claude", title: "Shop", cwd: path.join(DIR, "shop") }] });
   clock += 60 * MIN;
   line({ type: "assistant", message: { content: [{ type: "text", text: "Shall I go on?" }], stop_reason: "end_turn" } });
   clock += MIN;
@@ -424,6 +502,87 @@ await t("two looks at the same moment send one message; a message that couldn't 
   W.fail = null;
   await pass(6 * MIN);
   assert.match(jobs().at(-1).prompt, /^Go\n\n/);
+});
+await t("rule 278 in the engine: it asks how full the plan is before a message, rests, and goes on by itself after the reset", async () => {
+  await A.autopilotStop(null, { id: (await view()).id });
+  fresh();
+  const week = clock + 60 * HOUR;
+  W.plan = [{ label: "weekly", used: 62, resetsAt: week, at: clock }];
+  await A.autopilotStart({ key: KEY, until: true, keep: 20 });
+  await pass(0);
+  assert.equal(jobs().length, 1);
+  assert.deepEqual(W.planAsked.at(-1), ["claude", 30 * MIN], "no older than half an hour");
+  const asked = W.planAsked.length;
+  await pass(MIN);
+  assert.equal(W.planAsked.length, asked, "not while a turn runs");
+  headless("Added the cart.\n\nFOR ME:\n- Which colour?");
+  W.plan = [{ label: "weekly", used: 81, resetsAt: week, at: clock }];
+  await pass(20_000);
+  let v = await view();
+  assert.deepEqual([jobs().length, v.state, v.rest.kind, v.rest.until, v.did.map((x) => x.text)], [1, "held", "plan", week + MIN, ["Added the cart."]]);
+  assert.equal(await A.pilotAtWork(), true);
+  // an answer waits with it, and is still there when it goes on
+  assert.match((await A.autopilotTell({ id: v.id, what: "answer", item: v.forMe[0].id, text: "Green" })).reply, /^Kept\. It gets your answer when it goes on\./);
+  const looks = W.planAsked.length;
+  for (let i = 0; i < 12; i++) await pass(MIN);
+  assert.equal(jobs().length, 1);
+  assert.deepEqual([W.planAsked.length - looks <= 3, W.planAsked.at(-1)], [true, ["claude", undefined]], "it only looks at what is known, every few minutes");
+  assert.match((await A.autopilotTell({ id: v.id, what: "rest" })).reply, /^It rests\./);
+  assert.equal((await view()).rest.fine, true);
+  clock = week + 2 * MIN;
+  W.plan = [];
+  await pass(0);
+  assert.equal(jobs().length, 2);
+  assert.match(jobs().at(-1).prompt, /^My answers to what you kept for me:\n- About "Which colour\?": Green\n\n/);
+  await assert.rejects(A.autopilotTell({ id: v.id, what: "rest" }), /isn't resting any more/);
+});
+await t("rule 278 in the engine: use the rest, for this week; a plan that starts again early; and a figure that can't be had", async () => {
+  const week = clock + 100 * HOUR;
+  W.plan = [{ label: "weekly", used: 85, resetsAt: week, at: clock }];
+  headless("Added a menu.");
+  await pass(20_000);
+  assert.equal((await view()).rest.kind, "plan");
+  assert.match((await A.autopilotTell({ id: (await view()).id, what: "go" })).reply, /uses the rest of your plan\. When the plan resets, it leaves you 20% as before\./);
+  await pass(0);
+  assert.equal(jobs().length, 3);
+  headless("Added a footer.");
+  await pass(20_000);
+  assert.equal(jobs().length, 4, "the week's plan is still full, and it goes on");
+  clock = week + HOUR;
+  W.plan = [{ label: "weekly", used: 83, resetsAt: week + 168 * HOUR, at: clock }];
+  headless("Added a banner.");
+  await pass(20_000);
+  assert.equal((await view()).rest.kind, "plan", "the next week it leaves them their part again");
+  W.plan = [{ label: "weekly", used: 2, resetsAt: week + 168 * HOUR, at: clock }];
+  await pass(6 * MIN);
+  assert.equal(jobs().length, 5, "started again early: seen within minutes");
+  W.planFails = true;
+  headless("Added a map.");
+  await pass(20_000);
+  assert.equal(jobs().length, 6, "not known: it goes on");
+  assert.deepEqual((await view()).did.map((x) => x.text), ["Added the cart.", "Added a menu.", "Added a footer.", "Added a banner.", "Added a map."]);
+  W.planFails = false;
+  await A.autopilotStop(null, { id: (await view()).id });
+  fresh();
+  await A.autopilotStart({ key: KEY, until: true, keep: 0 });
+  await pass(0);
+  assert.deepEqual([jobs().length, W.planAsked.length, (await view()).until], [1, 0, { live: false }], "all of it: nobody is asked");
+});
+await t("rule 279 in the engine: a turn that did nothing has no line, and a run with a goal has them too", async () => {
+  headless("Built the shelf.");
+  await pass(20_000);
+  answers("There was nothing to change.", 0);
+  clock += 1000;
+  Object.assign(jobs().at(-1), { status: "done", reply: "There was nothing to change.", finishedAt: clock });
+  await pass(20_000);
+  assert.deepEqual((await view()).did.map((x) => x.text), ["Built the shelf."]);
+  await A.autopilotStop(null, { id: (await view()).id });
+  fresh();
+  await A.autopilotStart({ folder: path.join(DIR, "shop"), key: KEY, goal: "Add a cart to the shop", branch: false });
+  await pass(0);
+  headless("Half a cart is there.");
+  await pass(20_000);
+  assert.deepEqual((await view()).did.map((x) => x.text), ["Half a cart is there."]);
 });
 await t("a machine that doesn't let sessions run commands: it goes on with files only, and says so", async () => {
   await A.autopilotStop(null, { id: (await view()).id });
