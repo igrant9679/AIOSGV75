@@ -5,6 +5,7 @@ import path from "path";
 import { outagesFrom, parseNetsh, type NetLink } from "./netLinkRules";
 import { idleOf, isClaudeDesktop, type IdleClaude } from "./claudeLoadRules";
 import { busySince, cpuShares, type CpuShare, type ProcCpu } from "./cpuRules";
+import { plainName, toolName, type CpuLook, type Prog } from "./cpuLookRules";
 
 /**
  * How loaded this machine is: CPU, memory, the Windows commit charge, GPU, and the processes
@@ -50,17 +51,42 @@ export interface MachineLoad {
   cpuTop?: CpuShare[];
   /** since when the processor has been at 90% or more (rule 122) */
   busySince?: number;
+  /** % of the machine in use that no program accounts for: programs that came and went in between (rule 272) */
+  rest?: number;
+  /** the last exact look at who uses the processor, while it says something about now (rule 272) */
+  look?: CpuLook;
 }
 
 // rule 122: Get-Process is quick where WMI is slow; processor seconds and private bytes per process
-const PS_QUICK = "Get-Process | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.Id, $_.ProcessName, [double]$_.CPU, [double]$_.PrivateMemorySize64 }";
+// (it leaves the processor time of protected programs empty: Windows' own list, `PS_LIST`, has everybody's; rule 272)
+const PS_QUICK = "Get-Process | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.Id, $_.ProcessName, $_.CPU, [double]$_.PrivateMemorySize64 }";
+const SEP = String.fromCharCode(1);
+const PS_LIST =
+  "$s = [string][char]1; Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,CommandLine,PrivatePageCount,KernelModeTime,UserModeTime,CreationDate | " +
+  "ForEach-Object { $c = [string]$_.CommandLine; if ($c.Length -gt 600) { $c = $c.Substring(0, 600) }; $b = 0; if ($_.CreationDate) { $b = ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() }; " +
+  "$_.ProcessId, $_.ParentProcessId, $b, [Math]::Round(($_.KernelModeTime + $_.UserModeTime) / 1e7, 2), $_.PrivatePageCount, $_.Name, ($c -replace '\\s+', ' ') -join $s }";
 
-function parseQuick(out: string): (ProcCpu & { bytes: number })[] {
+interface Listed extends Prog {
+  /** processor seconds since it started */
+  cpu: number;
+  bytes: number;
+}
+/** Windows' own list of programs, one line each. A figure may be written with a comma ("1,5"). */
+export function parseList(out: string): Listed[] {
+  const n = (s: string) => Number(s.replace(",", ".")) || 0;
+  return out
+    .split(/\r?\n/)
+    .map((l) => l.split(SEP))
+    .filter((r) => r.length === 7 && /^\d+$/.test(r[0]))
+    .map((r) => ({ pid: Number(r[0]), parent: Number(r[1]) || undefined, born: Number(r[2]) || undefined, cpu: n(r[3]), bytes: n(r[4]), name: r[5], cmd: r[6] }));
+}
+
+export function parseQuick(out: string): (ProcCpu & { bytes: number; hidden?: boolean })[] {
   return out
     .split(/\r?\n/)
     .map((l) => l.trim().split("|"))
     .filter((x) => x.length === 4 && /^\d+$/.test(x[0]))
-    .map((x) => ({ pid: Number(x[0]), name: x[1], cpu: Number(x[2]) || 0, bytes: Number(x[3]) || 0 }));
+    .map((x) => ({ pid: Number(x[0]), name: x[1], cpu: Number(x[2].replace(",", ".")) || 0, bytes: Number(x[3].replace(",", ".")) || 0, ...(x[2].trim() ? {} : { hidden: true }) }));
 }
 
 /**
@@ -170,6 +196,13 @@ function labelOf(name: string, cmd: string, appName = "Daedalus"): string {
   if (next) return next;
   const m = cmd.match(/[\\/]?([\w.-]+\.(?:py|pyw|js|mjs|cjs|ts|jar|rb|pl))\b/i);
   return m ? m[1] : base;
+}
+
+/** What used the processor, in words: the tool a script runner runs ("vitest"), and Windows' own programs by what they are for. */
+function useLabel(name: string, cmd: string, appName: string): string {
+  const own = labelOf(name, cmd, appName);
+  if (/^(claude|claude app)$/i.test(own) || own.startsWith(appName)) return own;
+  return (RUNNERS.test(name) && toolName(cmd)) || (own === name.replace(/\.exe$/i, "") ? plainName(name) : own);
 }
 
 function group(rows: { name: string; cmd: string; bytes: number }[], appName?: string): LoadProcess[] {
@@ -289,35 +322,48 @@ export async function sampleLoad(): Promise<MachineLoad> {
       // Win32_OperatingSystem.FreeVirtualMemorySize came back EMPTY on Raider18 (read as 0 = "100%
       // full" while the real figure was 80%); the perf class is the counter itself, not localized.
       "$m = Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory; " +
-      "$p = Get-CimInstance Win32_Process | Sort-Object PrivatePageCount -Descending | Select-Object -First 60 | ForEach-Object { @{ i = [int]$_.ProcessId; n = [string]$_.Name; c = [string]$_.CommandLine; b = [double]$_.PrivatePageCount } }; " +
-      "@{ limit = [double]$m.CommitLimit; used = [double]$m.CommittedBytes; procs = @($p) } | ConvertTo-Json -Depth 4 -Compress";
+      "@{ limit = [double]$m.CommitLimit; used = [double]$m.CommittedBytes } | ConvertTo-Json -Compress; " +
+      PS_LIST;
     // rule 122: every process's processor time, cheaply (no WMI), so a busy machine can still say what is busy
     const [out, g, link, quick] = await Promise.all([run("powershell", ["-NoProfile", "-NonInteractive", "-Command", ps], 30_000), gpus(), sampleLink(), run("powershell", ["-NoProfile", "-NonInteractive", "-Command", PS_QUICK], 20_000)]);
     load.link = link;
-    const procs = parseQuick(quick);
-    const cmdOf = new Map<number, string>();
+    const list = parseList(out);
+    const cmdOf = new Map(list.map((p) => [p.pid, p.cmd ?? ""]));
+    // everybody's processor time from Windows' own list; what it didn't answer in time, from the quick reading
+    const procs: (ProcCpu & { bytes: number })[] = list.length ? list.map((p) => ({ pid: p.pid, name: p.name.replace(/\.exe$/i, ""), cpu: p.cpu, bytes: p.bytes, born: p.born })) : parseQuick(quick).filter((p) => !p.hidden);
     const appName = await import("./netSettings").then((m) => m.productName()).catch(() => "Daedalus");
     try {
-      const j = JSON.parse(out) as { limit: number; used: number; procs: { i?: number; n: string; c: string; b: number }[] };
-      for (const p of j.procs ?? []) if (p.i) cmdOf.set(p.i, p.c ?? "");
+      const j = JSON.parse(out.split(/\r?\n/).find((l) => l.startsWith("{")) ?? "") as { limit: number; used: number };
       // both must be real: a missing value is "unknown", never "full"
       if (j.limit > 0 && j.used > 0 && j.used <= j.limit * 1.05) {
         load.commitUsed = Math.round((100 * j.used) / j.limit);
         load.commitLimitGb = Math.round(j.limit / 1024 ** 3);
       }
-      load.top = group((j.procs ?? []).map((p) => ({ name: p.n, cmd: p.c ?? "", bytes: p.b })), appName);
     } catch {
       /* keep the basics */
     }
+    // the 60 biggest, as before: a program's many small helpers aren't what holds the memory
+    load.top = group([...list].sort((a, b) => b.bytes - a.bytes).slice(0, 60).map((p) => ({ name: p.name, cmd: p.cmd ?? "", bytes: p.bytes })), appName);
     // the WMI query timed out (a busy machine): the biggest processes from the quick read instead
-    if (!load.top.length && procs.length) load.top = group(procs.map((p) => ({ name: `${p.name}.exe`, cmd: "", bytes: p.bytes })), appName);
+    if (!load.top.length) load.top = group(parseQuick(quick).map((p) => ({ name: `${p.name}.exe`, cmd: "", bytes: p.bytes })), appName);
+    const label = (p: Prog) => useLabel(p.name, p.cmd ?? "", appName);
     if (procs.length) {
-      const G = globalThis as unknown as { __mcCpuPrev?: { at: number; procs: ProcCpu[] } };
+      const G = globalThis as unknown as { __mcCpuPrev?: { at: number; procs: ProcCpu[]; full?: boolean } };
       const prev = G.__mcCpuPrev;
-      load.cpuTop = cpuShares(prev && load.at - prev.at < 10 * 60_000 ? prev.procs : null, procs, prev ? load.at - prev.at : 0, os.cpus().length || 1, (p) => labelOf(`${p.name}.exe`, cmdOf.get(p.pid) ?? "", appName));
-      G.__mcCpuPrev = { at: load.at, procs: procs.map(({ pid, name, cpu }) => ({ pid, name, cpu })) };
+      const sum = { total: 0, at: prev?.at };
+      const usable = prev && load.at - prev.at < 10 * 60_000;
+      load.cpuTop = cpuShares(usable ? prev.procs : null, procs, prev ? load.at - prev.at : 0, os.cpus().length || 1, (p) => label({ pid: p.pid, name: `${p.name}.exe`, cmd: cmdOf.get(p.pid) }), sum);
+      // only when every program could be read, both times: otherwise the rest is just what the quick reading can't see
+      if (usable && prev.full && list.length && typeof load.cpu === "number") load.rest = Math.max(0, Math.round(load.cpu - sum.total));
+      G.__mcCpuPrev = { at: load.at, procs: procs.map(({ pid, name, cpu }) => ({ pid, name, cpu })), full: list.length > 0 };
     }
     load.busySince = busySince(readLoad(10 * 60_000)?.busySince, load.cpu, load.at);
+    await import("./cpuLook").then((m) => {
+      m.lookTick(load, { label, app: appName }, load.at);
+      load.look = m.readLook();
+    }).catch(() => {});
+    // rule 273: coding sessions and what they start run one step below everything else
+    await import("./giveWay").then((m) => m.giveWayTick(list)).catch(() => {});
     load.gpus = g;
   } else {
     const [out, g] = await Promise.all([run("ps", ["-axo", "rss=,comm=,args="], 10_000), gpus()]);

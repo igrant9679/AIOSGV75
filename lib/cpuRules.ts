@@ -12,6 +12,8 @@ export interface ProcCpu {
   name: string;
   /** total processor seconds since it started */
   cpu: number;
+  /** when it started, ms (Windows' own list knows; the quick reading doesn't) */
+  born?: number;
 }
 
 export interface CpuShare {
@@ -24,21 +26,25 @@ export interface CpuShare {
 /**
  * Share of the machine each program used between two readings. Processes are matched by pid AND name, so a reused pid
  * is a new process. A process that is new since the last reading (every process is read each time) counts its whole
- * total, capped at the interval. Grouped by the label `label` gives; top 6, at least 1%.
+ * total, capped at the interval, unless it is known to be older than that reading: then it was only hidden from it
+ * (rule 272: a protected program that Windows' own list named and the quick reading didn't). Grouped by the label
+ * `label` gives; top 6, at least 1%. `total` is every program's share together, also of those too small to list.
  */
-export function cpuShares(prev: ProcCpu[] | null, cur: ProcCpu[], ms: number, cores: number, label: (p: ProcCpu) => string = (p) => p.name): CpuShare[] {
+export function cpuShares(prev: ProcCpu[] | null, cur: ProcCpu[], ms: number, cores: number, label: (p: ProcCpu) => string = (p) => p.name, sum?: { total: number; at?: number }): CpuShare[] {
   if (!prev || ms <= 0 || cores <= 0) return [];
   const before = new Map(prev.map((p) => [`${p.pid}|${p.name}`, p.cpu]));
   const by = new Map<string, CpuShare>();
   const span = (ms / 1000) * cores;
   for (const p of cur) {
     const was = before.get(`${p.pid}|${p.name}`);
+    if (p.pid === 0 || (was === undefined && p.born && sum?.at && p.born < sum.at - 2000)) continue; // idle time; or not seen last time
     const used = was === undefined ? Math.min(p.cpu, span) : p.cpu - was;
     if (!(used > 0)) continue;
     const name = label(p);
     const g = by.get(name) ?? { name, count: 0, pct: 0 };
     g.count++;
     g.pct += (100 * used) / span;
+    if (sum) sum.total += (100 * used) / span;
     by.set(name, g);
   }
   return [...by.values()]
@@ -57,17 +63,24 @@ export function busySince(prevSince: number | undefined, cpu: number | undefined
 
 export const cpuText = (top: CpuShare[] | undefined, n = 4) => (top ?? []).slice(0, n).map((g) => `${g.name}${g.count > 1 ? ` ×${g.count}` : ""} ${g.pct}%`).join(", ");
 
-/** Health's "Processor" verdict: busy for 10 minutes is a warning, and it names what is using it. */
-export function cpuVerdict(l: { cpu?: number; cpuTop?: CpuShare[]; busySince?: number }, now: number): { level: "ok" | "info" | "warn"; detail: string; fix?: string } | null {
+/**
+ * Health's "Processor" verdict: busy for 10 minutes is a warning, and it names what is using it. `look` is the exact look
+ * at that (rule 272), when there is a recent one; `yields` says that most of it is coding sessions' work, which gives way
+ * to everything else (rule 273): a full processor is no problem then, so it is told, not warned about.
+ */
+export function cpuVerdict(l: { cpu?: number; cpuTop?: CpuShare[]; busySince?: number }, now: number, look?: { text: string; yields?: boolean }): { level: "ok" | "info" | "warn"; detail: string; fix?: string } | null {
   if (typeof l.cpu !== "number") return null;
-  const what = cpuText(l.cpuTop);
+  const what = look?.text || cpuText(l.cpuTop);
   const using = what ? `: ${what}` : "";
   const mins = l.busySince ? Math.round((now - l.busySince) / 60_000) : 0;
+  if (l.busySince && mins >= 10 && look?.yields) {
+    return { level: "info", detail: `The processor has been at ${BUSY_AT}% or more for ${mins} min (now ${l.cpu}%)${using}. Most of it is your coding sessions' work, which gives way to everything else here, so this machine keeps answering.` };
+  }
   if (l.busySince && mins >= 10) {
     return {
       level: "warn",
       detail: `The processor has been at ${BUSY_AT}% or more for ${mins} min (now ${l.cpu}%)${using}. Updates, Health and questions to this machine slow down or time out.`,
-      fix: /claude/i.test(what) ? "Close Claude sessions you're done with (the Board offers it when sessions have been idle 2 hours), or wait for the work to finish." : /build/i.test(what) ? "An update is building: it finishes by itself." : "Close what you don't need, or wait for it to finish.",
+      fix: /claude|the session /i.test(what) ? "Close Claude sessions you're done with (the Board offers it when sessions have been idle 2 hours), or wait for the work to finish." : /build/i.test(what) ? "An update is building: it finishes by itself." : "Close what you don't need, or wait for it to finish.",
     };
   }
   if (l.cpu >= BUSY_AT) return { level: "info", detail: `Busy right now (${l.cpu}%)${using}.` };

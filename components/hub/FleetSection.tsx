@@ -10,7 +10,8 @@ import type { SessionSummary, SubscriptionMeter } from "@/lib/sessions";
 import type { MachineLoad } from "@/lib/machineLoad";
 import { MEM_FULL, MEM_WARN } from "@/lib/runPlacement";
 import { dropLine, linkLine, linkVerdict, ROUTER_FIX, sharedWith, type SharedDrop } from "@/lib/netLinkRules";
-import { quietLine, quietReason } from "@/lib/cpuRules";
+import { cpuText, quietLine, quietReason } from "@/lib/cpuRules";
+import { cleanLook, LOOK_FRESH, lookText } from "@/lib/cpuLookRules";
 import { useSort } from "./SortControl";
 import { SESSION_SORTS } from "./sorts";
 import SharingPanel from "./SharingPanel";
@@ -258,12 +259,16 @@ function LoadLine({ load, host, drops }: { load?: MachineLoad; host: string; dro
   const accent: Accent | null = mem >= MEM_FULL ? "rose" : mem >= MEM_WARN ? "amber" : null;
   const gpu = load.gpus?.[0];
   const link = linkVerdict(load.link, sharedWith(drops, host, Date.now()));
+  // rule 272: who uses the processor, from the last exact look, else from the last minute
+  const look = cleanLook(load.look);
+  const uses = look && Date.now() - look.at < LOOK_FRESH ? lookText(look) : cpuText(load.cpuTop);
   const title = [
     `RAM ${load.memUsed}% of ${load.memTotalGb} GB`,
     typeof load.commitUsed === "number" ? `Commit ${load.commitUsed}% of ${load.commitLimitGb} GB (RAM + page file; Windows refuses memory at 100%)` : "",
     ...(load.gpus ?? []).map((g, i) => `GPU${load.gpus!.length > 1 ? ` ${i + 1}` : ""} ${g.util}% · ${(g.memUsedMb / 1024).toFixed(1)} of ${(g.memTotalMb / 1024).toFixed(0)} GB`),
     load.link ? `Network: ${linkLine(load.link)}${load.link.cableFree && load.link.kind === "wifi" ? " (cable port free)" : ""}` : "",
     load.top.length ? `Biggest: ${load.top.map((p) => `${p.name}${p.count > 1 ? ` ×${p.count}` : ""} ${p.gb.toFixed(1)} GB`).join(", ")}` : "",
+    uses ? `Processor: ${uses}` : "",
     `sampled ${ago(load.at)} ago`,
   ]
     .filter(Boolean)
@@ -278,6 +283,7 @@ function LoadLine({ load, host, drops }: { load?: MachineLoad; host: string; dro
       {link && link.level !== "ok" ? (
         <span style={{ color: ACCENTS[link.level === "warn" ? "rose" : "amber"].base }}>{` · ${linkLine(load.link)}`}</span>
       ) : null}
+      {(load.cpu ?? 0) >= 60 && uses ? <span className="line-clamp-3 whitespace-normal">{uses}</span> : null}
     </span>
   );
 }

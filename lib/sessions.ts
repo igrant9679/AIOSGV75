@@ -611,6 +611,8 @@ interface LiveClaude {
   /** "interactive" (desktop app / terminal) or a headless run */
   kind?: string;
   entrypoint?: string;
+  startedAt?: number;
+  cwd?: string;
 }
 
 function pidAlive(pid: number): boolean {
@@ -641,12 +643,14 @@ async function liveClaude(): Promise<Map<string, LiveClaude>> {
         name?: string;
         kind?: string;
         entrypoint?: string;
+        startedAt?: number;
+        cwd?: string;
         pidDomain?: string;
       };
       // a record copied from another computer: its pid means nothing here (and must never be killed)
       if (o.pidDomain && o.pidDomain.toLowerCase() !== `${process.platform}:${os.hostname().toLowerCase()}`) continue;
       if (!o.sessionId || !o.pid || !pidAlive(o.pid)) continue;
-      out.set(o.sessionId, { status: o.status ?? "idle", updatedAt: o.updatedAt ?? 0, name: o.name, pid: o.pid, kind: o.kind, entrypoint: o.entrypoint });
+      out.set(o.sessionId, { status: o.status ?? "idle", updatedAt: o.updatedAt ?? 0, name: o.name, pid: o.pid, kind: o.kind, entrypoint: o.entrypoint, startedAt: o.startedAt, cwd: o.cwd });
     } catch {
       /* partial write — skip */
     }

@@ -18,7 +18,7 @@ import { effectiveNetSettings, productName } from "./netSettings";
 import { readRemoteSessions, readShareState } from "./sessionShare";
 import { API_KEY_VARS, subscriptionOnly } from "./runners";
 import { hermesHome } from "./hermesSessions";
-import { hermesCommand, noProviderPicked } from "./hermesModelRules";
+import { hermesCommand, noProviderPicked, providerName } from "./hermesModelRules";
 import { isLocalEndpoint, readRegistry } from "./registry";
 import { MEM_FULL, MEM_WARN, linkProblem, memPressure, readLoad, topLine } from "./machineLoad";
 import { readPause } from "./fleetPause";
@@ -1004,9 +1004,12 @@ async function checkClaudeLoad(): Promise<HealthCheck | null> {
 }
 
 /** Rule 122: what is using the processor, and a warning after 10 minutes at 90% or more. */
-function checkCpu(): HealthCheck | null {
+async function checkCpu(): Promise<HealthCheck | null> {
   const l = readLoad();
-  const v = l ? cpuVerdict(l, Date.now()) : null;
+  // rules 272, 273: who exactly, from the last look while the processor was as busy as now, and whether that work gives way
+  const [{ lookText, sessionShare }, { giveWayOn }] = await Promise.all([import("./cpuLookRules"), import("./giveWay")]);
+  const look = l?.look && l.look.parts.length && (l.cpu ?? 0) >= 40 ? { text: lookText(l.look), yields: giveWayOn() && sessionShare(l.look) >= 0.5 } : undefined;
+  const v = l ? cpuVerdict(l, Date.now(), look) : null;
   if (!v) return null;
   return { id: "cpu", label: "Processor", impact: "While the processor is full, updates take far longer, Health and questions to this machine time out, and it can look switched off to the others.", ...v };
 }
@@ -1117,6 +1120,8 @@ async function keepGood<T>(key: string, ttlMs: number, good: (v: T) => boolean, 
   return v;
 }
 
+/** Hermes providers that are a server of this machine's (or one with an address of its own): nobody signs in to those. */
+const NO_SIGN_IN = /^(custom|llamacpp|llama\.cpp|ollama|lmstudio|vllm)\b/i;
 async function checkHermesLogin(bin: string): Promise<HealthCheck> {
   const base = { id: "hermes-login", label: "Hermes sign-in", impact: "Hermes chats, missions that use Hermes, goal mode and Hermes sessions started from here all fail on this machine." };
   // model.provider is the first `provider:` in config.yaml (the `model:` block comes first)
@@ -1134,6 +1139,8 @@ async function checkHermesLogin(bin: string): Promise<HealthCheck> {
       fix: `On this machine, in PowerShell, run \`${hermesCommand(bin, "portal")}\`: it signs in to Nous and lets you pick the model. Then press Re-check.`,
     };
   }
+  // rule 274: `hermes auth status llamacpp` started Hermes on every run, 20 s of a busy WINAI5, to say nothing
+  if (NO_SIGN_IN.test(provider)) return { ...base, level: "ok", detail: `Uses a model server of its own (${providerName(provider)}): no sign-in needed.` };
   const r = await keepGood(`hermes-auth:${provider}`, 30 * 60_000, (x) => /logged in|authenticated|configured|ready/i.test(x.out) && !/logged out|not logged in|expired/i.test(x.out), () => run(bin, ["auth", "status", provider]));
   const line = r.out.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").split(/\r?\n/).map((l) => l.trim()).find((l) => l.toLowerCase().startsWith(provider.toLowerCase())) ?? "";
   if (/logged out|not logged in|no access token|expired/i.test(line)) {
@@ -1353,7 +1360,7 @@ export function runHealthChecks(opts: { fresh?: boolean } = {}): Promise<HealthR
     ]);
     const checks = results.flat().filter((c): c is HealthCheck => Boolean(c));
     checks.push(checkMemory());
-    const cpu = checkCpu();
+    const cpu = await checkCpu();
     if (cpu) checks.push(cpu);
     const link = await checkNetLink();
     if (link) checks.push(link);

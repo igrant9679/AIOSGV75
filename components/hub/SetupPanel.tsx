@@ -49,6 +49,8 @@ interface Machine {
   light?: boolean;
   /** rule 188: background level and night window (absent on older versions) */
   background?: { level: "full" | "gentle" | "light"; from: number; to: number; quietCpu: number };
+  /** rule 273; missing = that version or system doesn't have it */
+  giveWay?: boolean;
   voice?: { ok: boolean; model?: string; why?: string };
   plugins: SetupPlugin[];
   hooks: Record<string, number>;
@@ -75,7 +77,7 @@ interface SetupView {
 }
 
 type Pending =
-  | { kind: "change"; host: string; label: string; change: "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "gentle-on" | "voice-setup" | "llamacpp-install" | "llamacpp-model" | "llamacpp-on" | "llamacpp-off" | "llamacpp-test" | "llamacpp-hermes" | "pi-install" | "hermes-glm"; target: string; what: string; warm?: string | null }
+  | { kind: "change"; host: string; label: string; change: "mcp-off" | "mcp-on" | "plugin-off" | "plugin-on" | "panel-on" | "panel-off" | "hermes-update" | "winsec-allow" | "winsec-sac-off" | "ollama-update" | "model-add" | "model-test" | "model-warm" | "light-on" | "light-off" | "gentle-on" | "giveway-on" | "giveway-off" | "voice-setup" | "llamacpp-install" | "llamacpp-model" | "llamacpp-on" | "llamacpp-off" | "llamacpp-test" | "llamacpp-hermes" | "pi-install" | "hermes-glm"; target: string; what: string; warm?: string | null }
   | { kind: "copy"; from: string; fromLabel: string; to: string; label: string; name: string; replace: boolean; what: string };
 
 const short = (id: string) => id.split("@")[0];
@@ -252,6 +254,10 @@ export default function SetupPanel() {
                     ? `It asks the model one short question there and shows the answer and its speed under Recent changes. A model that isn't loaded can take a few minutes to load, and is unloaded again straight after. Or keep it loaded on ${pending.label}, so it answers without that wait (it is unloaded if memory gets nearly full while it is idle).`
                   : pending.kind === "change" && pending.change === "light-on"
                     ? "Session notes, the transcript index, web-chat import and building the meaning-search index stop on that machine, load is checked every 2 minutes instead of every minute, and its sessions are shared every 10 minutes instead of 5. Updates, replies, jobs, Health and backups carry on as before. Its sessions get no new notes until it is switched off again; searches there use another machine's meaning index."
+                  : pending.kind === "change" && pending.change === "giveway-on"
+                    ? "Coding sessions there, and the tests and builds they start, run one step below normal priority. They still use whatever is free; when the processor is full, Daedalus, remote control and your own programs go first."
+                  : pending.kind === "change" && pending.change === "giveway-off"
+                    ? "Coding sessions there run at normal priority again. When their tests fill the processor, everything else on that machine waits as long as they do."
                   : pending.kind === "change" && pending.change === "light-off"
                     ? "Session notes, the transcript index, web-chat import and meaning search start again there, whenever there is work; notes catch up on the sessions they missed, a few at a time."
                   : pending.kind === "change" && pending.change === "gentle-on"
@@ -383,6 +389,19 @@ export default function SetupPanel() {
                     </button>
                   );
                 })()}
+                {typeof m.giveWay === "boolean" && (
+                  // rule 273
+                  <button
+                    type="button"
+                    disabled={!canChange || busy}
+                    title={canChange ? (m.giveWay ? "On: when coding sessions' tests and builds fill the processor, Daedalus, remote control and your own programs go first. Click to switch it off." : "Off: coding sessions' tests and builds take the processor like any other program. Click to have them give way.") : lockTitle}
+                    onClick={() => ask(m, m.giveWay ? "giveway-off" : "giveway-on", "daedalus", m.giveWay ? "Let coding sessions run at normal priority" : "Let coding sessions give way")}
+                    className="rounded-md border border-line px-1.5 py-0.5 font-mono text-[10px] text-ink-dim disabled:opacity-40"
+                    style={m.giveWay ? undefined : { borderColor: ACCENTS.amber.border, color: ACCENTS.amber.base }}
+                  >
+                    {m.giveWay ? "Sessions give way: on" : "Sessions give way: off"}
+                  </button>
+                )}
                 {m.background ? (
                   // rule 188: full / gentle (night window, or a quiet processor) / light
                   <BgControl m={m} disabled={!canChange || busy} title={canChange ? undefined : lockTitle} ask={ask} />
