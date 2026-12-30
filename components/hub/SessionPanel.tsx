@@ -25,7 +25,7 @@ import MicButton from "../MicButton";
 import { appendSpoken } from "@/lib/voiceRules";
 import { ago, stamp } from "./common";
 import { ConversationView } from "./Conversation";
-import { answeredByResult, askFromTool, ASK_LABEL, tapAnswers, turnAsk } from "@/lib/needsYouRules";
+import { actionsFor, answeredByResult, askFromTool, ASK_LABEL, tapAnswers, turnAsk, turnSays } from "@/lib/needsYouRules";
 import { SESSION_TOOLS, SESSION_TOOL_IDS, isSessionTool, resumeCommand, toolLabel, toolRunsOn, toolShort, type SessionTool } from "@/lib/sessionTools";
 
 /**
@@ -215,9 +215,11 @@ function ToolEntry({ e, onAnswer, imgBase }: { e: Extract<ThreadEntry, { kind: "
  * like a TOOL row, in amber, so a session that is idle but waiting on you says so where you read it. A question that
  * one word answers has its answers here, each sent in one tap (rule 242): an alert opens this page.
  */
-function WaitingEntry({ label, text, taps, told, onTap }: { label: string; text: string; taps?: string[]; told?: GoingTold | null; onTap?: (answer: string, going: GoingPick, told?: GoingTold | null) => Promise<string | undefined> }) {
+function WaitingEntry({ label, text, taps: named, told, onTap, offer }: { /** nothing waits: a finished reply named the words that take it further (rule 263) */ offer?: boolean; label: string; text: string; taps?: string[]; told?: GoingTold | null; onTap?: (answer: string, going: GoingPick, told?: GoingTold | null) => Promise<string | undefined> }) {
   const me = useMe();
   const owner = !me || me.role === "owner"; // until it answers, the owner is the usual case (rule 84); the words are shown either way
+  // "push the release now" is the owner's to say (rule 263)
+  const taps = owner ? named : actionsFor(named?.map((w) => ({ path: "/api/hub/sessions", body: { action: "reply", answers: 1, prompt: w } })), "member", offer ? text : undefined)?.map((a) => a.body.prompt);
   const [picked, setPicked] = useState<GoingPick | null>(null);
   const going: GoingPick = picked ?? (told && (owner || told.level === "pc") ? told.level : "ask"); // rule 250
   const [sent, setSent] = useState<{ text: string; bad?: boolean; busy?: boolean } | null>(null);
@@ -228,12 +230,14 @@ function WaitingEntry({ label, text, taps, told, onTap }: { label: string; text:
     setSent(err ? { text: err, bad: true } : { text: sentLine(answer, going, told) });
   };
   return (
-    <div className="rounded-lg border px-2.5 py-1.5 text-[10.5px]" style={{ borderColor: ACCENTS.amber.border, background: ACCENTS.amber.soft }}>
+    <div className={`rounded-lg border px-2.5 py-1.5 text-[10.5px] ${offer ? "border-line" : ""}`} style={offer ? undefined : { borderColor: ACCENTS.amber.border, background: ACCENTS.amber.soft }}>
       <div className="flex flex-wrap items-center gap-2 font-mono">
-        <span className="shrink-0 rounded px-1 py-px text-[9px] font-bold" style={{ background: ACCENTS.amber.soft, color: ACCENTS.amber.base }}>
-          WAITING
-        </span>
-        <span className="shrink-0 font-semibold" style={{ color: ACCENTS.amber.base }}>{label}</span>
+        {!offer && (
+          <span className="shrink-0 rounded px-1 py-px text-[9px] font-bold" style={{ background: ACCENTS.amber.soft, color: ACCENTS.amber.base }}>
+            WAITING
+          </span>
+        )}
+        <span className={`shrink-0 font-semibold ${offer ? "text-ink-dim" : ""}`} style={offer ? undefined : { color: ACCENTS.amber.base }}>{label}</span>
         <span className="min-w-[12rem] flex-1 break-words text-ink-dim">{text}</span>
       </div>
       {told && !(onTap && taps?.length) && <p className="pt-1 text-[12px] leading-snug text-ink-dim">{toldLine(told, ago(told.at))}</p>}
@@ -273,6 +277,8 @@ function ThreadEntries({ thread, tool, showTools, running, onAnswer, onTap, imgB
   const told = useMemo(() => goingIn(thread.entries.filter((e) => e.kind === "user")), [thread.entries]);
   // the turn ended with Claude's words (nothing after them but notes) and they ask something of the owner
   const ask = useMemo(() => (running ? null : turnAsk(thread.entries, Boolean(told))), [thread.entries, running, told]);
+  // nothing waits, but its last message names the words that take it further (rule 263)
+  const says = useMemo(() => (running || ask ? null : turnSays(thread.entries)), [thread.entries, running, ask]);
   // everything this page has seen: an answer goes to the question at its end, so anything newer refuses it (a reply's
   // last lines are written within the same second or two)
   const seenTo = useMemo(() => Math.max(0, ...thread.entries.map((e) => e.ts || 0)) + 2_000, [thread.entries]);
@@ -321,6 +327,7 @@ function ThreadEntries({ thread, tool, showTools, running, onAnswer, onTap, imgB
         );
       })}
       {ask && <WaitingEntry key={seenTo} label={ASK_LABEL[ask.reason]} text={ask.options?.length ? `${ask.text} (${ask.options.join(" / ")})` : ask.text} taps={tapAnswers(ask)} told={told} onTap={onTap && seenTo > 2_000 ? (a, g, t) => onTap(a, seenTo, g, t) : undefined} />}
+      {says && onTap && seenTo > 2_000 && <WaitingEntry key={`says${seenTo}`} offer label="Suggested next" text={says.text} taps={says.say} told={told} onTap={(a, g, t) => onTap(a, seenTo, g, t)} />}
     </div>
   );
 }

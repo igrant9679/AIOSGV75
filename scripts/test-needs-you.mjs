@@ -239,7 +239,7 @@ t("a question's choices become one-tap answers, said exactly as sent", () => {
 });
 
 // ─── rule 241: an ask that can be answered from a phone, and what "they" are ───
-const { opening, tapAnswers } = await import("../lib/needsYouRules.ts");
+const { opening, tapAnswers, namedWords, turnSays, ownersWord, actionsFor } = await import("../lib/needsYouRules.ts");
 t("a short ask brings the sentence before it", () => {
   const a = asksOwner("I checked every form on the site.\n\nThe contact form loses the phone number when it is sent from a tablet. Shall I fix it?");
   assert.equal(a?.reason, "approve");
@@ -346,9 +346,8 @@ t("a card's own choices are tapped only when the turn is over", () => {
 });
 t("rule 251: an offer of new work is a suggestion, not a wait", () => {
   for (const s of ['When you want the next improvement, say "go ahead with the next one".', 'When you\'re ready for another, just say "next".', "If you want something new built, tell me what."]) assert.equal(asksOwner(`Both networks run it.\n\n${s}`), null, s);
-  assert.deepEqual(suggestsNext('Both networks run it.\n\nWhen you want the next improvement, say "go ahead with the next improvement".').prompt, "Go ahead with the next improvement");
-  assert.equal(suggestsNext('It is built and tested.\n\nFor you:\n1. Say "push the release now" when you want this live.').prompt, "Push the release now");
-  assert.equal(suggestsNext('Built.\n\nReply "yes" when you like.'), null, "a bare yes says nothing by itself");
+  assert.deepEqual(suggestsNext('Both networks run it.\n\nWhen you want the next improvement, say "go ahead with the next improvement".').prompt, "go ahead with the next improvement");
+  assert.equal(suggestsNext('It is built and tested.\n\nFor you:\n1. Say "push the release now" when you want this live.').prompt, "push the release now");
   assert.equal(suggestsNext('Done.\n\nCards without a figure now say "Not enough data".'), null, "what a screen says is no order");
   assert.ok(asksOwner('It is built and tested.\n\nWhen you want this live, say "push it" and please confirm the time.'));
   assert.ok(asksOwner("Built.\n\nWhen you're ready, press Update all. I'll carry on when you have."));
@@ -386,5 +385,101 @@ t("rule 262: a permission alert says what the yes is for", () => {
   assert.equal(permissionSays(ask, []), ask);
   assert.equal(permissionSays("Shall I go on?", [bash]), "Shall I go on?");
   assert.ok(permissionSays(ask, [{ name: "Bash", what: "x".repeat(900) }]).length < 260);
+});
+const says = (s) => namedWords(s)?.say ?? null;
+t("rule 263: the words a reply names are the buttons, exactly", () => {
+  const push = 'The checkout page is built and tested.\n\n**For you:**\n1. Say "push the release now", then press Update all.\n2. Try it on your phone.';
+  assert.deepEqual(suggestsNext(push), { text: 'Say "push the release now", then press Update all.', prompt: "push the release now", say: ["push the release now"] });
+  for (const [s, want] of [
+    ['Say "go" and I\'ll start.', ["go"]],
+    ["Say **Go** and I'll write it.", ["Go"]],
+    ['Just say **"continue"** whenever you\'re ready.', ["continue"]],
+    ['It goes out tomorrow unless you say "release now".', ["release now"]],
+    ['Nothing changes until you say "push it."', ["push it"]],
+    ['To act: say "pin the ten" and I\'ll run it.', ["pin the ten"]],
+    ['It is waiting for your "push the release now".', ["push the release now"]],
+    ['I\'m holding it for your "go live".', ["go live"]],
+    ['The change is still waiting on your word: "push it" to release today.', ["push it"]],
+    ['To put this live: 1. Say "push the release now". 2. Press Update all.', ["push the release now"]],
+    ['It isn\'t live yet; say "push it" when you want it.', ["push it"]],
+    ['Come back here and say "carry on with the shop".', ["carry on with the shop"]],
+    ['I\'ll hold it for you to say "send the plan".', null], // writing to people: typed (below)
+  ]) assert.deepEqual(says(`Built.\n\n${s}`)?.length ? says(`Built.\n\n${s}`) : null, want, s);
+});
+t("rule 263: several, in the order they stand, each once", () => {
+  assert.deepEqual(says('Reply "go" to start, or "hold" if you want to test it first.'), ["go", "hold"]);
+  assert.deepEqual(says('Say "phase 1", "phase 2" or "both".'), ["phase 1", "phase 2", "both"]);
+  assert.deepEqual(says("Say **a**, **b**, or **c**."), ["a", "b", "c"]);
+  assert.deepEqual(says('It goes live when you say "push it".\n\nDetails.\n\nSay "Push it" for that, or say "next one" for the next.'), ["push it", "next one"]);
+  assert.equal(says(`Say ${Array.from({ length: 9 }, (_, k) => `"step ${k + 1}"`).join(", ")}.`).length, 6);
+});
+t("rule 263: what something shows, or a program asks, is no order", () => {
+  for (const s of [
+    'The page may still say "up to date" for a minute.',
+    'Pages will say "updating".',
+    'The button used to say "Sent".',
+    'Cards without a figure now say "No data".',
+    'The cards, once refreshed, say "No data".',
+    'They are shown as chips, and say "new this week".',
+    'Health will also say "all well".',
+    'In the menu, type "Teams updates".',
+    'Each has a quick action; you said "keep building".',
+    'If it asks about the gallery, answer "Y".',
+    'Administrator prompt: say "Yes" once.',
+    'It can now answer "how do I" questions.',
+    'Two things would help: tell me "which page" you were on.',
+    'Say "not enough signal yet" rather than guess.',
+    'Reply "pin ids 7, 9, …" for some of them.',
+    'Say "push to <owner>/<name>" with yours.',
+    'The other session is told not to push until you say "push".',
+    'Its short answer: **the page is fine**.',
+    '> Say "yes please" to our offer\n\nThat is the draft.',
+    'For example, say "remind me on Friday".',
+    'On your "Yes": that one was for the test card.',
+  ]) assert.equal(says(`Done.\n\n${s}`), null, s);
+});
+t("rule 263: what can't be taken back is the owner's to type", () => {
+  const s = suggestsNext('Say "delete the old copies" and they are gone.');
+  assert.deepEqual([s.say, s.prompt], [[], "delete the old copies"]);
+  assert.deepEqual(says('Say "go" and I\'ll delete the 40 old copies.'), [], "a bare go says nothing of what it does");
+  assert.deepEqual(says('Say "clear the test copies" and I\'ll delete the 40 old ones.'), ["clear the test copies"]);
+});
+t("rule 263: words said after doing something are waited for", () => {
+  const a = asksOwner('The plugin is built.\n\nSign in there and say "done", and I\'ll put it on the site.');
+  assert.deepEqual([a.reason, a.say, tapAnswers(a)], ["sign-in", ["done"], ["done"]]);
+  assert.equal(r('Add the shop\'s address there, then say "retry" and I\'ll go straight in.'), "action");
+  assert.equal(r('Say "go" and I\'ll start on it.'), null, "an offer stays an offer");
+});
+t("rule 263: a wait shows the words beside its question", () => {
+  const a = asksOwner('The sign-in on the shop\'s site runs out tomorrow, so please sign in again.\n\nSay "push it" when you want the fix live.');
+  assert.deepEqual([a.reason, tapAnswers(a)], ["sign-in", ["push it"]]);
+  assert.match(a.text, /sign in again\. Say "push it"/);
+  const b = asksOwner('To put it live:\n1. Say "push the release now".\n\nOptional: I could add a switch for this. Do you want it?');
+  assert.deepEqual(tapAnswers(b), ["Yes", "No", "push the release now"]);
+  assert.match(b.text, /^Say "push the release now"\. .*Do you want it\?$/);
+  assert.deepEqual(tapAnswers(asksOwner('It is built. Say "go" to start.\n\nShall I commit it?')), ["Yes", "No"], "a bare go beside Yes and No would leave open what for");
+  const c = asksOwner('Please sign in to the shop.\n\nWhen you want the next one, say "go ahead with the next one".');
+  assert.deepEqual(tapAnswers(c), [], "the next piece of work isn't the answer to this one");
+});
+t("rule 263: a thread's own page, and what Autopilot may not say", () => {
+  const u = { kind: "user", text: "build it" };
+  assert.deepEqual(turnSays([u, { kind: "assistant", text: 'Built. Say "push it" and it goes live.' }, { kind: "note", text: "x" }]).say, ["push it"]);
+  assert.equal(turnSays([{ kind: "assistant", text: 'Say "push it".' }, u]), null);
+  assert.equal(ownersWord(suggestsNext('Built. Say "push the release now" when you want this live.')), true);
+  assert.equal(ownersWord(suggestsNext("Built.\n\nWant me to also merge it into the main line?")), true);
+  assert.equal(ownersWord(suggestsNext('Say "phase 2" and I\'ll add the search box.')), false);
+  assert.equal(ownersWord(suggestsNext("Done.\n\nWant me to also update the docs?")), false);
+});
+t("rule 263: an assistant doesn't get a button that puts something live", () => {
+  const b = (prompt, answers = 1) => ({ path: "/api/hub/sessions", body: { action: "reply", prompt, ...(answers ? { answers } : {}) } });
+  const dismiss = { path: "/api/board", body: { action: "dismiss", ids: ["next:1"] } };
+  const all = [b("push the release now"), b("go ahead with the product pages"), dismiss];
+  assert.deepEqual(actionsFor(all, "owner"), all);
+  assert.deepEqual(actionsFor(all, "member"), [all[1], dismiss]);
+  assert.deepEqual(actionsFor([b("go")], "member", 'Say "go" and I will publish it.'), []);
+  assert.equal(actionsFor([b("go")], "member", 'Say "go" and I will add the search box.').length, 1);
+  assert.equal(actionsFor([b("Yes"), b("No")], "member").length, 2, "a plain question is still theirs to answer");
+  assert.equal(actionsFor([b("Fix it, then push the branch", 0)], "member").length, 1, "Daedalus's own prompts aren't judged");
+  assert.equal(actionsFor(undefined, "member"), undefined);
 });
 console.log(`${n} passed`);

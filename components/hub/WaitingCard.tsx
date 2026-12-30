@@ -89,7 +89,9 @@ export function Waiting({ item, canAct, owner, onDone, view, onClose, slim }: { 
       return now;
     });
   const offer = isOffer(item);
-  const [open, setOpen] = useState(!slim || Boolean(reply));
+  // an offer whose words are the owner's to send (they delete, pay or write to people): no button, they go in the box first (rule 263)
+  const words = owner && offer && !(item.actions ?? []).some((a) => a.path === "/api/hub/sessions") ? new URLSearchParams(item.href?.split("?")[1] ?? "").get("prompt") : null;
+  const [open, setOpen] = useState((!slim && !words) || Boolean(reply));
   const [answerOnly, setAnswerOnly] = useState(false);
   // rule 250: "…, and keep going". Untouched, it stands as the session was told last
   const [picked, setPicked] = useState<GoingPick | null>(null);
@@ -150,12 +152,14 @@ export function Waiting({ item, canAct, owner, onDone, view, onClose, slim }: { 
       {more && <Said said={said!} label="What it said" />}
       {offer && item.detail && (
         <p className={`break-words leading-relaxed ${said ? "mt-3 text-[14px] text-ink" : "mt-1 text-[13px] text-ink-dim"}`}>
-          <span className="text-ink-dim">“Do it” sends:</span> {item.detail}
+          {/* a reply that names its own words has them on the buttons (rule 263): its sentence says what they do */}
+          {choices.some((a) => a.label === "Do it") && <span className="text-ink-dim">“Do it” sends: </span>}
+          {item.detail}
         </p>
       )}
       {!offer && item.detail && !(more && endsAsking(said!.text, item.detail)) && <p className={`whitespace-pre-wrap break-words leading-relaxed ${said ? "mt-3 text-[14px] font-medium text-ink" : "mt-1 text-[13px] text-ink-dim"}`}>{item.detail}</p>}
       {question && !view && !said && (
-        <button type="button" disabled={own === "asking"} onClick={() => void readWhole()} className="mt-1 min-h-[36px] cursor-pointer text-[12px] text-ink underline disabled:cursor-default disabled:no-underline disabled:opacity-60">
+        <button type="button" disabled={own === "asking"} onClick={() => void readWhole()} className="mr-5 mt-1 min-h-[36px] cursor-pointer text-[12px] text-ink underline disabled:cursor-default disabled:no-underline disabled:opacity-60">
           {own === "asking" ? "Reading…" : own ? "Try to read its whole message again" : "Read its whole message"}
         </button>
       )}
@@ -189,8 +193,15 @@ export function Waiting({ item, canAct, owner, onDone, view, onClose, slim }: { 
         </div>
       )}
       {question && canAct && !open && (
-        <button type="button" onClick={() => setOpen(true)} className="mt-1 min-h-[36px] cursor-pointer text-[12px] text-ink underline">
-          Answer in your own words
+        <button
+          type="button"
+          onClick={() => {
+            if (words && !reply) setReply(words);
+            setOpen(true);
+          }}
+          className="mt-1 min-h-[36px] cursor-pointer text-[12px] text-ink underline"
+        >
+          {words ? "Put the words in the answer box" : "Answer in your own words"}
         </button>
       )}
       {question && open && canAct && (

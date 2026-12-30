@@ -111,6 +111,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `components/hub/HubNow.tsx` (what waits and runs, on the Hub), `components/ui/Choices.tsx` (one of a few); rule 260,
   `asked.ts` + `askedRules.ts` (one session's question by itself, for whoever tapped its alert, or what became of it; rule 258),
   `oneByOneRules.ts` + `components/hub/OneByOne.tsx` (what waits, one card at a time; the offers of finished sessions; rule 262),
+  `needsYouRules.ts` (does a reply wait on the owner, what it offers, the words it names as buttons; rules 68, 263),
   `restarts.ts` + `restartRules.ts` (rule 131: why a machine was gone: restarts, crashes, sleep from its System log),
   `lightMode.ts` (rule 130: a small machine's optional background work off),
   `buildRepair.ts` (rule 127: a build left incomplete by an update that died is noticed, said, and repaired by the machine itself),
@@ -2450,7 +2451,8 @@ pm: it works in Claude Code's
     `whenFree` with edit access (and `permit: "auto"` only when ticked and the machine allows commands), so it never talks
     over a session the owner has open: it waits instead (the panel shows why). After a turn it waits for the checks that
     run by themselves (rule 83): a failure (or a test the owner/tester marked failed, sent once via `sentAt`) becomes a
-    fix turn; three failing turns in a row stop it. Otherwise it sends the session's own offer (suggestsNext) or the next
+    fix turn; three failing turns in a row stop it. Otherwise it sends the session's own offer (suggestsNext; never one
+    that is the owner's to say, `ownersWord`, rule 263) or the next
     of the owner's usual nudges ("What's next?", "How could this be improved?", "Make it better", "Keep going", a review).
     Every message ends with the standing footer: goal, work alone, commit to the current branch, never push/deploy/
     merge, end with `TESTS:` and, when finished, `AUTOPILOT: DONE` on its own line (quoting it doesn't count). It stops
@@ -4622,6 +4624,28 @@ pm: it works in Claude Code's
     Tests: scripts/test-one-by-one.mjs, test-needs-you, test-inbox, test-net-alerts. Tried in a real browser with made-up sessions
     (double taps, a failing send, answered elsewhere, 440 / 852x393 / 1440). A test browser needs `--disable-extensions
     --disable-sync`: Edge signs a fresh profile in by itself, its extensions open tabs, and a hidden page doesn't refresh.
+
+263. **Words a reply tells the owner to say are buttons that send exactly those words.** (2026-12-30: 'Say "push the release now"
+    when you want this live' was typed out on a phone, or the session was opened first. In 45 days of the owner's replies on one
+    machine, 822, only 30 had their exact words on a button; now 67, twelve of which had waited over an hour.)
+    - `namedWords` (lib/needsYouRules.ts) finds them: say / reply / answer / respond / tell me + quoted or bold words, 'waiting for
+      your "…"', and the other choices after "or". Only an order TO THE OWNER counts (`toldToSay`): not "the page may say", not
+      what another session was told, not a program's own prompt. Never "type" or "send": in real endings those were always
+      things on a screen. 60 characters at most, sent as written, looked for in the last 4,000 characters.
+    - WAIT OR OFFER: 'sign in there and say "done"' waits on the owner (`asksOwner`, with `say`); 'say "phase 2" and I'll add
+      it' is an offer (`suggestsNext`), never counted as waiting (rule 68). Beside a yes / no question both stand, a bare "go"
+      doesn't: nobody could tell what for.
+    - NO BUTTON for words that delete, pay, write to people or switch something off (HEAVY, or a bare word whose sentence is):
+      they are kept as `typed`, and "Put the words in the answer box" fills the box without sending.
+    - THE OWNER'S WORD (`onlyOwners`, `ownersWord`): push, release, deploy, publish, merge… and HEAVY. Autopilot answered a
+      session's offer with "Yes: …", so it would have said "push the release now" by itself, against rule 155; such an offer now
+      gets an ordinary nudge. And `actionsFor` leaves those buttons out for anyone but the owner (Board, Inbox, a tapped alert, the
+      thread page): the session can't tell who pressed. An assistant still has the box, and the job carries their name.
+    - The same words are at the end of the session's own page (`turnSays`), quiet when nothing waits.
+    - BEFORE CHANGING THESE RULES compare old and new on real session endings, not on made-up ones: the first version took a booking
+      page's button and an instruction to another session for orders. 3,915 endings on one machine: 201 name words, 36 of them
+      waits, 165 offers. Real endings are private: never in this repository.
+    Tests: scripts/test-needs-you.mjs. Tried in a real browser with made-up sessions through the real Stop hook.
 
 ## Dev cycle (production server auto-starts at login)
 

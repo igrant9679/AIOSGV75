@@ -27,6 +27,8 @@ export interface OwnerAsk {
   text: string;
   /** one plain yes / no question, shown whole: "Yes" or "No" by itself is a full answer (rule 242) */
   yesNo?: true;
+  /** the words the reply names for the owner to answer with (rule 263) */
+  say?: string[];
 }
 
 export const ASK_LABEL: Record<AskReason, string> = {
@@ -347,6 +349,21 @@ function plainYesNo(question: string, pars: string[], shown: string, goOn = fals
  * so "Do you want me to push it?" at its end isn't an offer after finished work, it is what it stopped for (rule 250).
  */
 export function asksOwner(reply: string | null | undefined, goesOn = false): OwnerAsk | null {
+  const ask = judge(reply, goesOn);
+  // 'Sign in, then say "done".': its own words are the answer (rule 263), under an ask that shows what they are for
+  const named = namedWords(reply, true);
+  if (!named?.say.length) return ask;
+  if (!ask) return named.after ? { reason: SIGN_IN.test(named.text) ? "sign-in" : "action", text: named.text, say: named.say } : null;
+  // "Yes" and "No" answer the question at the end; a bare "go" beside them would leave open what for
+  const say = ask.yesNo ? named.say.filter((w) => !BARE.test(w)) : named.say;
+  if (!say.length) return ask;
+  const shown = say.every((w) => ask.text.toLowerCase().includes(w.toLowerCase()));
+  // the question stays last: Yes and No belong to it
+  const text = shown ? ask.text : ask.yesNo ? `${clip(named.text, 160)} ${ask.text}` : clip(`${ask.text} ${named.text}`, 300);
+  return { ...ask, text, say };
+}
+
+function judge(reply: string | null | undefined, goesOn: boolean): OwnerAsk | null {
   if (!reply) return null;
   const pars = plain(String(reply))
     .split(/\n\s*\n/)
@@ -405,6 +422,8 @@ export interface NextStep {
   text: string;
   /** that offer as a prompt the owner can send ("Update the docs") */
   prompt: string;
+  /** the words the reply names itself, each a button that sends exactly them; empty = the owner types them (rule 263) */
+  say?: string[];
 }
 
 // "Want me to also…?", "If you want X, I can…", "I can also…", "Or ask the Hub to…", "Tell me the folder, or I'll…"
@@ -413,8 +432,105 @@ const SUGGEST =
 // "I can start a Claude session…" inside "If you want the plan, I can start…"
 const SUGGEST_ANYWHERE = /\b(?:i can|i could|i(?:'ll| will) happily)\s+(?:also\s+)?(\w[^.?!]*)/i;
 
-/** the words a reply tells the owner to answer with, told as an order ("the cards say "No data"" isn't); a bare "yes" says nothing by itself */
-const SAY_WORDS = /(?:^|[,;:–—]\s+|\b(?:just|please|or|then|you can|to)\s+)(?:say|reply|answer|type|send|tell me)(?: with| just)?:?\s+["“]([^"“”?]{4,120})["”]/i;
+// ─── the words a reply names for the owner to say (rule 263) ───
+
+const SAY = "(?:say:?|(?:reply|answer|respond)(?: with)?|tell me)(?: just| only)?";
+const SAY_WORDS = new RegExp(`\\b${SAY}\\s+["“]([^"“”\\n]{1,80})["”]`, "gi");
+/** "It's waiting for your "push the release now".", "ready on your word: "push it"" */
+const YOUR_WORDS = /\b(?:(?:waits?|waiting|ready|holds?|holding|held|standing by)(?: (?:it|this|that|them))? (?:for|on)|needs?|until|without) your (?:words?[:,]?\s*)?["“]([^"“”\n]{1,80})["”]/gi;
+/** 'say "go", "wait" or just "stop"', 'say "go" to start, or "hold" if you want to test it first': the other choices */
+const OR_WORDS = /^(?:\s*,\s*|\s*\/\s*|(?:[^"“”.!?;:\n]{0,70}[\s,(])?or\s+(?:just\s+|say\s+|reply\s+)?)["“]([^"“”\n]{1,80})["”]/i;
+/** "say **push it**" marks its words the way others put them in quotes */
+const SAY_BOLD = new RegExp(`(\\b${SAY}\\s+)((?:\\*\\*[^*"“”\\n]{1,60}\\*\\*(?:,? or (?:just )?|, |\\s*\\/\\s*)?)+)`, "gi");
+const DOES = "sign|log|come|go|do|open|run|press|click|tap|paste|send|upload|install|restart|reboot|choose|pick|select|enter|type|plug|allow|approve|connect|start|stop|turn|switch|scan|download|finish|complete|check|look|read|answer|fix|add|create|copy|set|make|give|let|close|unlock|test|try|update|pull|merge|drag|wait|call|review|confirm|move|tell|save|put|get|use|have|watch|share|invite|grant|accept|change|rename|remove|delete";
+const TOLD_TO = new RegExp(`^(?:(?:so|then|now|first|next|just|also|please|and|or|once more|again)[,:]?\\s+)*(?:${DOES})\\b`, "i");
+const LINKS = "(?:(?:so|then|or|but|just|please|simply|otherwise|instead|either|first|next|finally)\\b,?\\s*)*";
+const AT_START = new RegExp(`^(?:(?:and|now|also)\\b,?\\s*)?${LINKS}$`, "i");
+const AFTER_PAUSE = new RegExp(`(?:([,])|[;:(–—]|\\s-)\\s*${LINKS}$`, "i");
+
+/**
+ * Is it the owner who is told to say it? "…, then say "done"", "nothing goes out until you say "send it"" are; "the page may
+ * still say "up to date"", "cards without a figure now say "No data"" tell what something shows. `lead`: the sentence up to
+ * the word "say". Only forms that name the owner, or an order, count: a miss leaves the reply box, a wrong one a wrong button.
+ */
+function toldToSay(lead: string): boolean {
+  const t = lead.replace(ITEM, "").trimStart();
+  if (/\b(?:e\.g\.|for example|for instance|such as|like)[,:]?\s*$/i.test(t)) return false;
+  // a program's own question ("if it asks about the gallery, answer "Y""), another session's orders ("it's told not to until you say …")
+  if (/\bprompts?\b[^,;]*[:,]\s*$|\b(?:is|are|was|were|'s|'re|been|i|i've) (?:also )?told\b/i.test(t)) return false;
+  if (AT_START.test(t)) return true;
+  if (/\b(?:until|unless|when(?:ever)?|once|if|as soon as|after) you(?:\s+(?:just|only|then))?\s*$/i.test(t)) return true;
+  if (/\byou(?:\s+(?:just|only))?(?:\s+(?:need|have))?\s+to\s+(?:just\s+)?$/i.test(t)) return true;
+  const pause = AFTER_PAUSE.exec(t);
+  // after a comma it may still be the pages that say it ("The cards, once refreshed, say …")
+  if (pause) return !pause[1] || /\b(?:you|your|i|i'(?:ll|m|ve)|me|my)\b/i.test(t) || /^(?:if|when|whenever|once|for|to|after|before|otherwise|or|then|as soon as)\b/i.test(t) || TOLD_TO.test(t);
+  // "Sign in there and say "done"": the same person does both
+  const link = /^(.*?)[,]?\s+(?:and|or|then|and then)\s+(?:just\s+|then\s+|please\s+)?$/i.exec(t);
+  return !!link && TOLD_TO.test((link[1].split(/[;:–—(]\s*|,\s+(?=then\b)/).pop() ?? "").trim());
+}
+
+/** Is this something a button can say? Whole, plain words: not a pattern to fill in, a command, an address or a question. */
+const sayable = (w: string) => w.length > 0 && w.length <= ANSWER_OPTION_CHARS && !/^[yn]$/i.test(w) && !/[<>{}[\]\\=$|`?…]|\.\.\.|https?:|^[/@#-]/.test(w) && /[a-z]/i.test(w);
+/** words that say what will happen only together with their sentence */
+const BARE = /^(?:\S+|go ahead|go for it|do it|do that|keep going|carry on|yes please|all of (?:it|them)|the (?:first|second|third|last)(?: one)?)$/i;
+
+/** 'answer "how do I" questions', 'tell me "which page" you were on', 'say "not enough yet" rather than guess': not an answer to send */
+const TELLS_ON = /^\s+(?:questions?|messages?|buttons?|cards?|lines?|labels?|links?|pages?|tabs?|fields?|boxes|box|notices?|badges?|prompts?|(?:it|they|he|she) \w|you (?:were|are|saw|see)\b|rather than\b|instead of\b|is\b|are\b|was\b|were\b)/i;
+/** what is said after doing something: the session can't go on before that */
+const DONE_WORDS = /^(?:(?:i'?m |it'?s |ok,? |okay,? |all )?(?:done|ready|finished|signed in|logged in|connected|installed|restarted)(?: now)?|in|retry|try again)$/i;
+
+/** how much of a reply's end is looked through for named words */
+const NAMED_IN = 4000;
+
+/**
+ * The words the end of a reply names for the owner: 'Say "push the release now" and it goes live' (rule 263). 224 of this
+ * fleet's replies named theirs and 106 of those showed nothing anywhere, though the owner then sent just those words
+ * (2026-12-30). `say` is what a button may send, exactly; words that delete, pay or write to people are the owner's to type
+ * (rule 242), and so is a bare "go" when that is what its sentence is about. `text`: the sentences that name them.
+ * `after`: one of them is said after doing something ("Sign in there and say "done""). `typed`: the first the owner types.
+ */
+export function namedWords(reply: string | null | undefined, blocking = false): { say: string[]; text: string; typed?: string; after?: true } | null {
+  if (!reply) return null;
+  const marked = String(reply)
+    .replace(/^\s*[>|].*$/gm, "")
+    .replace(SAY_BOLD, (_, verb: string, words: string) => verb + words.replace(/\*\*([^*]+)\*\*/g, '"$1"'));
+  const all = plain(marked);
+  const end = all.length > NAMED_IN ? all.slice(all.indexOf("\n", all.length - NAMED_IN) + 1) : all;
+  const say: string[] = [];
+  const from: string[] = [];
+  const seen = new Set<string>();
+  let after = false;
+  let typed = "";
+  for (const par of end.split(/\n\s*\n/))
+    for (const b of blocksOf(par))
+      for (const s of sentences(b.text)) {
+        // the next piece of work isn't the answer to what this one waits for
+        if (blocking && NEW_WORK.test(s.replace(ITEM, ""))) continue;
+        for (const m of [...[...s.matchAll(SAY_WORDS)].filter((x) => toldToSay(s.slice(0, x.index))), ...s.matchAll(YOUR_WORDS)]) {
+          const words = [m[1]];
+          let rest = s.slice(m.index + m[0].length);
+          if (TELLS_ON.test(rest)) continue;
+          for (let o = OR_WORDS.exec(rest); o && words.length < ANSWER_OPTIONS_MAX; o = OR_WORDS.exec(rest)) {
+            words.push(o[1]);
+            rest = rest.slice(o[0].length);
+          }
+          for (const w0 of words) {
+            const w = w0.replace(/\s+/g, " ").trim().replace(/[.,;:!]+$/, "").trim();
+            if (!sayable(w)) continue;
+            const known = seen.has(w.toLowerCase());
+            seen.add(w.toLowerCase());
+            if (known) continue;
+            if (DONE_WORDS.test(w)) after = true;
+            if (HEAVY.test(w) || (BARE.test(w) && HEAVY.test(s))) typed ||= w;
+            else say.push(w);
+            // a sentence that only names the same words again says nothing more
+            const line = s.replace(ITEM, "");
+            if (!from.includes(line)) from.push(line);
+          }
+        }
+      }
+  return seen.size ? { say: answerOptions(say), text: clip(from.join(" "), 300), ...(typed ? { typed } : {}), ...(after ? { after: true as const } : {}) } : null;
+}
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -445,6 +561,9 @@ function asPrompt(s: string): string {
  */
 export function suggestsNext(reply: string | null | undefined): NextStep | null {
   if (!reply) return null;
+  // 'Say "push the release now" when you want this live': the words it names are the prompt (rules 251, 263)
+  const named = namedWords(reply);
+  if (named) return { text: named.text, prompt: named.say[0] ?? named.typed ?? "", say: named.say };
   const pars = plain(String(reply))
     .split(/\n\s*\n/)
     .map((p) => p.replace(/\s*\n\s*/g, " ").trim())
@@ -456,9 +575,6 @@ export function suggestsNext(reply: string | null | undefined): NextStep | null 
   for (let k = sents.length - 1; k >= 0; k--) {
     const s = sents[k];
     if (FAREWELL.test(s) || /^let me know if you need\b/i.test(s) || /^any(?:thing)? else\b/i.test(s)) continue;
-    // 'Say "push the release now" when you want this live': the words it names are the prompt (rule 251)
-    const words = SAY_WORDS.exec(s)?.[1].replace(/[.!,]+$/, "").trim();
-    if (words && words.split(/\s+/).length > 1) return { text: clip(s, 300), prompt: cap(words) };
     const offer = SUGGEST.test(s) || (/^if you\b/i.test(s) && SUGGEST_ANYWHERE.test(s));
     if (!offer) continue;
     // "Tell me the folder, or I'll use X": the offer is the sentence before ("I can start a session…") when there is one
@@ -472,6 +588,30 @@ export function suggestsNext(reply: string | null | undefined): NextStep | null 
     return { text: clip(s, 300), prompt: clip(prompt, 300) };
   }
   return null;
+}
+
+const GOES_OUT = /\b(?:push(?:es|ing)?|releas\w*|deploy\w*|publish\w*|merg(?:e|es|ing)|live|ship(?:s|ping)?|submit\w*|launch\w*|post(?:s|ing)?|install\w*)\b/i;
+/**
+ * Is this next step the owner's own to say? Putting work live, or what can't be taken back. Autopilot answers a session's
+ * offers with "Yes: …" (rule 155), and 'Say "push the release now"' would have got that yes from it (2026-12-30).
+ */
+export const ownersWord = (step: NextStep): boolean => onlyOwners(step.text) || onlyOwners(step.prompt);
+
+/** Words that put something live, or that can't be taken back: the owner's to say, whoever else may answer (rules 84, 263). */
+export const onlyOwners = (words: string): boolean => GOES_OUT.test(words) || HEAVY.test(words);
+
+/**
+ * A card's buttons for whoever looks at it. A session can't tell who pressed "push the release now", so nobody but the owner
+ * gets that button; an assistant still has the box, and the job carries their name. `about`: an offer's own sentence, which
+ * is what a bare "go" on its button stands for.
+ */
+export function actionsFor<T extends { path: string; body?: Record<string, unknown> }>(actions: T[] | undefined, role: string, about = ""): T[] | undefined {
+  if (role === "owner") return actions;
+  return actions?.filter((a) => {
+    if (a.path !== "/api/hub/sessions" || a.body?.action !== "reply" || a.body.answers === undefined) return true;
+    const words = String(a.body.prompt ?? "");
+    return !onlyOwners(words) && !(BARE.test(words) && onlyOwners(about));
+  });
 }
 
 // ─── questions asked through a tool, not in the reply's words ───
@@ -510,7 +650,7 @@ export function answerOptions(raw: unknown): string[] {
 export function tapAnswers(ask: (OwnerAsk & { options?: string[]; tool?: string }) | null | undefined): string[] {
   if (!ask || ask.reason === "check") return [];
   if (ask.tool) return answeredByResult(ask.tool) ? [] : answerOptions(ask.options);
-  return ask.yesNo ? [...YES_NO] : [];
+  return answerOptions([...(ask.yesNo ? YES_NO : []), ...(ask.say ?? [])]);
 }
 
 /** An ask carried by a tool call, with the answer buttons it offered. */
@@ -614,6 +754,13 @@ export function turnAsk(entries: AskEntry[], goesOn = false): (OwnerAsk & { opti
   }
   const last = [...turn].reverse().find((e) => e.kind !== "note");
   return last?.kind === "assistant" ? asksOwner(last.text, goesOn) : null;
+}
+
+/** The words a finished thread's last message names for the owner, when it leaves nothing waiting (rule 263): its buttons. */
+export function turnSays(entries: AskEntry[]): { say: string[]; text: string } | null {
+  const last = [...entries].reverse().find((e) => e.kind !== "note");
+  const named = last?.kind === "assistant" ? namedWords(last.text) : null;
+  return named?.say.length ? { say: named.say, text: named.text } : null;
 }
 
 /**

@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "30 December 2026",
-  version: "5.74",
+  version: "5.75",
 };
 
 const SUMMARY = [
@@ -47,6 +47,18 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "The words to say are buttons (30 Dec)",
+    intro: "Sessions often end with something like: Say \"push the release now\" when you want this live. You then typed those words, on a phone too, or opened the session first. Of your 822 replies on Raider18 in the last 45 days, the exact words were on a button for only 30. Checked against the same replies, it is now 67, and twelve of those had waited more than an hour (rule 263). Built and tested on 30 December, not released yet.",
+    items: [
+      { name: "One tap sends exactly those words", date: "30 Dec", what: "The words are a button on the session's card in the **Inbox** and on the Board, and at the end of the session's own page. If the session names two things you can say, there are two buttons." },
+      { name: "\"Sign in there and say done\" now waits on you", date: "30 Dec", what: "A session that needed you to do something first and then say a word could look finished. It now shows under what waits, with the word as its button." },
+      { name: "No button for what can't be taken back", date: "30 Dec", what: "Words that delete, pay, write to other people or switch something off have no button. **Put the words in the answer box** writes them there, and you press Send yourself." },
+      { name: "Repair: Autopilot could have said it for you", date: "30 Dec", what: "Found while building this. Autopilot accepts the next step a session offers, and \"Say push the release now\" would have counted as one, although Autopilot must never put anything live. It now passes over any step that puts something live or can't be undone, and gives its usual nudge instead." },
+      { name: "Only you get those buttons", date: "30 Dec", what: "A session can't tell who pressed a button. So an assistant doesn't get buttons that put something live. They can still write an answer, with their name on it." },
+      { name: "Checked", date: "30 Dec", what: "147 test files, and the new rules run over 3,915 real session endings on Raider18: 201 name words to say, 36 of them as something that waits on you. Tried in a browser at phone and computer size: a double tap sent one answer." },
+    ],
+  },
   {
     title: "Answer what waits, one at a time (29 Dec)",
     intro: "On 29 December, 48 of the 90 notifications on your phone were questions from sessions. An alert about one question already opened well; for all the others you had a list to scroll, with each session's message another press away (rule 262). Built and tested on 29 December, released just after midnight on 30 December at your word (4d8f832).",
@@ -1320,10 +1332,11 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Release: the words to say are buttons", status: "to do", why: "Built and tested on 30 Dec (rule 263), with the Autopilot repair.", how: "Say \"push the release now\"." },
   { item: "Release: answer what waits, one at a time", status: "done", why: "Released on 30 Dec (rule 262, 4d8f832).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: calmer retries when a draft can't be replaced", status: "done", why: "Released on 30 Dec (a repair to rule 261, 4d8f832).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: Daedalus keeps writing while a machine is signed out of Claude", status: "done", why: "Released on 29 Dec (rule 261, b2b88ae).", how: "Nothing to do. Both networks install it by themselves." },
-  { item: "Sign Claude in again on Legion7", status: "to do", why: "It ran out on 29 Dec at 4:31 PM. Tasks, replies and schedules on Legion7 fail until then. What Daedalus writes by itself goes on through another machine (rule 261).", how: "Inbox → Sign in to Claude again on Legion7 → Sign in again. It works from your phone." },
+  { item: "Sign Claude in again on Legion7", status: "done", why: "It ran out on 29 Dec at 4:31 PM and is signed in again (checked on 30 Dec).", how: "Nothing more. A card comes days before it ends the next time." },
   { item: "Sign Claude in again on Raider18, Idris-2 and Area51 before 4 January", status: "to do", why: "Their sign-ins were already in use on 5 December and last 30 days at most.", how: "Settings → Models & settings → Claude & Codex → Sign in again, one machine at a time." },
   { item: "Release: a clearer look and layout", status: "done", why: "Released on 29 Dec (rule 260, 36ad701).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: your phone rings when you aren't already there", status: "done", why: "Released on 29 Dec (rule 259, f3af251).", how: "Nothing to do. Both networks install it by themselves." },
@@ -1438,6 +1451,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "30 Dec 2026", change: "5.75: the words a session tells you to say are buttons that send exactly them; words that can't be taken back go into the answer box first; Autopilot never says the ones that put something live, and an assistant doesn't get them as buttons (rule 263). Not released yet." },
   { date: "29 Dec 2026", change: "5.74: the Inbox shows what waits one card at a time; Do it on what a finished session offers; an alert about several things opens there; a permission alert names the command (rule 262). Released 4d8f832." },
   { date: "29 Dec 2026", change: "A draft that can't replace a waiting one is tried once an hour instead of every ten minutes, and never waits beside it (rule 261). Released 4d8f832." },
   { date: "29 Dec 2026", change: "5.73: while a machine is signed out of Claude, another one with the same sign-in writes Daedalus's own texts; a warning also for sign-ins without an end date; updates that couldn't be drafted are drafted again by themselves (rule 261). Released b2b88ae." },

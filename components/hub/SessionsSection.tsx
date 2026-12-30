@@ -316,7 +316,7 @@ export default function SessionsSection() {
                               title={`The reply offered: ${r.next.text}
 Click to open the thread with this in the reply box (nothing is sent until you press Send).`}
                             >
-                              ↪ Suggested next: {r.next.prompt}
+                              ↪ Suggested next: {r.next.say ? r.next.text : r.next.prompt}
                             </button>
                           )}
                         </span>

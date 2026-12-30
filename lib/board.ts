@@ -17,7 +17,7 @@ import { cleanGoing, shortGoing, type GoingTold } from "./keepGoingRules";
 import { stuckForOwner } from "./hubFollowRules";
 import { isSelfTestJob } from "./selfTestRules";
 import { handedOver, settleHanded, type HandedJob } from "./liveReplyRules";
-import { answerOptions, ASK_LABEL, checkFixPrompt, opening } from "./needsYouRules";
+import { actionsFor, answerOptions, ASK_LABEL, checkFixPrompt, opening } from "./needsYouRules";
 import type { SessionEvent } from "./sessionEvents";
 import { againBody, askedAgain, askedSince, cardAsk, cardCanRetry, cardStands, cardView, changeItHref, nothingDone, type FullText } from "./cardRules";
 
@@ -119,26 +119,31 @@ const engineOf = (who?: string) => (who && who.includes(" · ") ? who.split(" ·
 
 /**
  * What a finished session offers to do next (rule 68), never a wait. "Do it" (rule 262) sends the words on the card, which
- * is what the owner would have typed; not when the session has gone on since (`answers`, rule 242).
+ * is what the owner would have typed; not when the session has gone on since (`answers`, rule 242). A reply that names the
+ * words itself ('Say "push the release now"') has those on its buttons, exactly; ones that are the owner's to type have none
+ * and start the reply box (rule 263).
  */
 export function offerItem(e: SessionEvent): BoardItem | null {
   if (!e.suggest) return null;
   const going = cleanGoing(e.going);
+  const { text, prompt } = e.suggest;
+  const say = Array.isArray(e.suggest.say) ? answerOptions(e.suggest.say) : null;
+  const send = (label: string, words: string): BoardAction => ({ label, style: "primary", method: "POST", path: "/api/hub/sessions", said: `Sent "${words}". The session goes on with it.`, body: { action: "reply", key: e.key, prompt: words, answers: e.ts, access: "edit", fork: false, same: true, whenFree: true } });
   return {
     id: `next:${e.id}`,
     kind: "session",
     kindLabel: "Suggested next",
     title: e.title,
-    detail: e.suggest.prompt,
+    detail: say ? text : prompt,
     state: "done",
     machine: e.hostLabel,
     engine: engineName(e.tool),
     at: e.ts,
     sessionKey: e.key,
     ...(going ? { going } : {}),
-    href: `/sessions?session=${encodeURIComponent(e.key)}&prompt=${encodeURIComponent(e.suggest.prompt)}`,
+    href: `/sessions?session=${encodeURIComponent(e.key)}${prompt ? `&prompt=${encodeURIComponent(prompt)}` : ""}`,
     actions: [
-      { label: "Do it", style: "primary", method: "POST", path: "/api/hub/sessions", said: `Sent "${e.suggest.prompt}". The session goes on with it.`, body: { action: "reply", key: e.key, prompt: e.suggest.prompt, answers: e.ts, access: "edit", fork: false, same: true, whenFree: true } },
+      ...(say ? say.map((w) => send(w, w)) : [send("Do it", prompt)]),
       { label: "Dismiss", method: "POST", path: "/api/board", body: { action: "dismiss", ids: [`next:${e.id}`] } },
     ],
   };
@@ -455,5 +460,6 @@ export function boardFor(b: Board, role: string): Board {
   const counts: Record<BoardState, number> = { waiting: 0, pending: 0, running: 0, done: 0, failed: 0 };
   for (const i of items) counts[i.state]++;
   // what was asked in full, and sending it again, are the owner's (rule 249)
-  return { ...b, items: items.map((i) => (i.words ? { ...i, words: undefined, actions: i.actions?.filter((a) => a.body.action !== "again") } : i)), counts };
+  const mine = (i: BoardItem): BoardItem => (i.kind === "session" ? { ...i, actions: actionsFor(i.actions, role, i.id.startsWith("next:") ? i.detail : undefined) } : i);
+  return { ...b, items: items.map((i) => (i.words ? { ...i, words: undefined, actions: i.actions?.filter((a) => a.body.action !== "again") } : mine(i))), counts };
 }

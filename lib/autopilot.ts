@@ -261,7 +261,9 @@ async function step(id: string): Promise<void> {
   const failedTests = run.tests.filter((t) => t.status === "failed" && !t.sentAt);
   for (const t of failedTests) checks.failed.push({ name: "test", message: `A tester found a problem: "${t.text}" failed${t.note ? `: ${t.note}` : ""}.` });
   const asked = last?.status === "done" ? needs.asksOwner(last.reply) : null;
-  const suggest = last?.status === "done" ? needs.suggestsNext(last.reply) : null;
+  // 'Say "push the release now"' is the owner's to say: it gets an ordinary nudge instead (rules 155, 263)
+  const offered = last?.status === "done" ? needs.suggestsNext(last.reply) : null;
+  const suggest = offered && !needs.ownersWord(offered) ? offered : null;
   const d = decide(run, last, checks, Date.now(), { paused: isPaused(), asked: asked ? asked.text : null, suggest });
 
   // what the last turn said: the session it landed in, and new things to test

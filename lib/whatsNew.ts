@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 263, day: "2026-12-30", title: "The words to say are buttons", say: "When a session writes “say push it when you want this live”, push it is a button on its card and on its own page. One tap sends exactly them. Words that delete, pay or write to people go into the answer box first. Autopilot never says the ones that put something live.", href: "/inbox" },
   { rule: 262, day: "2026-12-30", title: "Answer what waits, one at a time", say: "One at a time in the Inbox shows one question with its whole message and brings the next as soon as you answer. An alert about several things opens it. When a finished session offers a next step, Do it sends it. A permission alert says which command it is about.", href: "/inbox" },
   { rule: 261, day: "2026-12-29", title: "Signed out of Claude? Daedalus keeps writing", say: "When a machine's Claude sign-in runs out, another machine with the same sign-in writes its updates, notes and briefs until you sign in again. You are warned ahead for sign-ins without an end date too, and an update that couldn't be drafted is drafted again by itself.", href: "/settings#models-settings" },
   { rule: 260, day: "2026-12-29", title: "A clearer look and layout", say: "The menu is grouped by what pages are for, with the number waiting beside the Inbox. The Hub shows what waits and what runs next to the box. The Inbox can show one kind at a time, and long pages list their parts. Every filled button is one colour.", href: "/" },

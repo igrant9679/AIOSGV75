@@ -1,4 +1,6 @@
 import { askedView } from "@/lib/asked";
+import { actionsFor } from "@/lib/needsYouRules";
+import { actorOf } from "@/lib/people";
 import { SESSION_KEY_RE } from "@/lib/sessionTools";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +18,9 @@ export async function GET(req: Request) {
   const session = q.get("session") ?? "";
   if (!m || !SESSION_KEY_RE.test(session)) return Response.json({ error: "id and session required" }, { status: 400 });
   try {
-    return Response.json(await askedView(m[2], session, m[1] === "next"));
+    const [view, me] = await Promise.all([askedView(m[2], session, m[1] === "next"), actorOf(req)]);
+    // words that put something live are the owner's to say (rule 263)
+    return Response.json(view.item ? { ...view, item: { ...view.item, actions: actionsFor(view.item.actions, me.role, m[1] === "next" ? view.item.detail : undefined) } } : view);
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });
   }
