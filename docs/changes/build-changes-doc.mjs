@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Quicker pages (30 Dec)",
-    intro: "With one computer switched off, the Board took up to 23 seconds and Work almost 5. Daedalus itself wasn't busy: it was waiting for the computer that was off, again and again. It no longer does (rule 265). And the pages with your sessions fetched the whole list, a megabyte, at every look; now they fetch what changed (rule 266). Built and tested on 30 December, not released yet.",
+    intro: "With one computer switched off, the Board took up to 23 seconds and Work almost 5. Daedalus itself wasn't busy: it was waiting for the computer that was off, again and again. It no longer does (rule 265). And the pages with your sessions fetched the whole list, a megabyte, at every look; now they fetch what changed (rule 266). Built, tested and released on 30 December at your word (77fcd00).",
     items: [
       { name: "A computer that is off holds nothing up", date: "30 Dec", what: "Daedalus asks it briefly whether it is there, instead of waiting several seconds each time. What you press yourself is still really tried." },
       { name: "A slow computer shows its last answer", date: "30 Dec", what: "A computer that is busy or far away is shown with what it said last, at most ten minutes old, while its new answer is on the way. Something you have just answered doesn't come back." },
@@ -1358,7 +1358,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "Release: quicker pages", status: "to do", why: "Built and tested on 30 Dec (rules 265 and 266).", how: "Say \"push the release now\". Both networks then install it by themselves." },
+  { item: "Release: quicker pages", status: "done", why: "Released on 30 Dec (rules 265 and 266, 77fcd00).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: alerts close together ring once", status: "done", why: "Released on 30 Dec (rule 264, 4f76158).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: the words to say are buttons", status: "done", why: "Released on 30 Dec (rule 263, 765e5ad), with the Autopilot repair.", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: answer what waits, one at a time", status: "done", why: "Released on 30 Dec (rule 262, 4d8f832).", how: "Nothing to do. Both networks install it by themselves." },
@@ -1479,7 +1479,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "30 Dec 2026", change: "5.77: no page waits for a machine that is switched off or slow, the Board asks everyone at once (rule 265); the pages with your sessions fetch only what changed, and the web front gets it packed (rule 266). Not released yet." },
+  { date: "30 Dec 2026", change: "5.77: no page waits for a machine that is switched off or slow, the Board asks everyone at once (rule 265); the pages with your sessions fetch only what changed, and the web front gets it packed (rule 266). Released 77fcd00." },
   { date: "30 Dec 2026", change: "5.76: alerts that come close together ring once, every 10 minutes or every 30 at your choice; permission requests, changes that need your Yes and alerts about machines still ring at once (rule 264). Released 4f76158." },
   { date: "30 Dec 2026", change: "5.75: the words a session tells you to say are buttons that send exactly them; words that can't be taken back go into the answer box first; Autopilot never says the ones that put something live, and an assistant doesn't get them as buttons (rule 263). Released 765e5ad." },
   { date: "29 Dec 2026", change: "5.74: the Inbox shows what waits one card at a time; Do it on what a finished session offers; an alert about several things opens there; a permission alert names the command (rule 262). Released 4d8f832." },
