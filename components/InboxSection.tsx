@@ -54,7 +54,7 @@ interface View {
   brief: Brief;
   push: { publicKey: string | null; devices: { id: string; label: string; person?: string; at: number; /** says it is a Mac, may be an iPad or iPhone (rule 223) */ unsure?: boolean }[] };
   /** rule 197, the owner's only */
-  alerts?: { to: AlertsTo; /** rule 259; an older machine doesn't say it */ wait?: number; waitSay?: string; /** rule 264 */ gather?: number; gatherSay?: string; phones: number; hermes?: string | null; viaHome?: boolean; say: string; retire?: RetireStep[] };
+  alerts?: { to: AlertsTo; /** rule 259; an older machine doesn't say it */ wait?: number; waitSay?: string; /** rule 264 */ gather?: number; gatherSay?: string; /** rule 290 */ drafts?: number; draftsSay?: string; phones: number; hermes?: string | null; viaHome?: boolean; say: string; retire?: RetireStep[] };
   notes: string[];
   error?: string;
 }
@@ -164,6 +164,7 @@ function AlertsToChoice({ alerts, reload }: { alerts: NonNullable<View["alerts"]
       <p className="mt-1 text-[12px] leading-relaxed text-ink-dim">{alerts.say}</p>
       <MinutesChoice action="alerts-wait" ask="While you are at a session, its question rings" choices={WAIT_CHOICES} now={alerts.wait} say={alerts.waitSay} reload={reload} />
       <MinutesChoice action="alerts-gather" ask="Alerts close together ring" choices={GATHER_CHOICES} now={alerts.gather} say={alerts.gatherSay} reload={reload} />
+      <MinutesChoice action="alerts-drafts" ask="Updates written by themselves ring" choices={DRAFT_CHOICES} now={alerts.drafts} say={alerts.draftsSay} reload={reload} />
       {(alerts.hermes || alerts.to === "hermes") && (
         <div className="mt-2">
           <Btn small disabled={busy} onClick={() => void testApp()}>Send a test to the Hermes app</Btn>
@@ -186,6 +187,11 @@ const GATHER_CHOICES = [
   { minutes: 0, label: "Each one" },
   { minutes: 10, label: "Once in 10 min" },
   { minutes: 30, label: "Once in 30 min" },
+];
+/** Rule 290: do updates that were written by themselves ring one by one, or together. */
+const DRAFT_CHOICES = [
+  { minutes: 0, label: "Each one" },
+  { minutes: 180, label: "Once in 3 hours" },
 ];
 /** One of a few numbers of minutes, saved at once. An older machine doesn't say `now`: then there is nothing to choose. */
 function MinutesChoice({ action, ask, choices, now, say, reload }: { action: string; ask: string; choices: { minutes: number; label: string }[]; now?: number; say?: string; reload: () => void }) {
@@ -442,6 +448,7 @@ function Notifications({ view, reload }: { view: View; reload: () => void }) {
       )}
       {owner && view.alerts && !viaHome && <AlertsToChoice alerts={view.alerts} reload={reload} />}
       {viaHome && view.alerts && <MinutesChoice action="alerts-wait" ask="While you are at a session, its question rings" choices={WAIT_CHOICES} now={view.alerts.wait} say={view.alerts.waitSay} reload={reload} />}
+      {viaHome && view.alerts && <MinutesChoice action="alerts-drafts" ask="Updates written by themselves ring" choices={DRAFT_CHOICES} now={view.alerts.drafts} say={view.alerts.draftsSay} reload={reload} />}
       {viaHome && view.alerts && (
         <details className="mt-3 border-t border-line pt-2">
           <summary className="cursor-pointer text-[12px] font-medium text-ink">Give this network notifications of its own instead</summary>

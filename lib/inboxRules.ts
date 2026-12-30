@@ -473,6 +473,13 @@ export const alertsGatherSay = (min: number): string =>
     ? `After your phone rings, whatever starts waiting in the next ${min} minutes comes as one alert. Once you have dealt with what the last alert was about, the next one rings at once. What runs out within minutes never waits: a permission request, or a change that needs your Yes.`
     : "Your phone rings for every single thing that starts waiting.";
 
+/** Rule 290: how many minutes lie at least between two alerts about updates that were written by themselves (0: each one rings). */
+export const ALERT_DRAFTS = [0, 180] as const;
+export const cleanAlertsDrafts = (v: unknown): number => (ALERT_DRAFTS.some((x) => x === v) ? (v as number) : 180);
+/** What the choice says under it. */
+export const alertsDraftsSay = (min: number): string =>
+  `${min ? `Updates for your Teams chats and forums that Daedalus wrote by itself come as one alert, ${min / 60} hours apart at the least.` : "Your phone rings for every update that Daedalus wrote by itself."} None rings during your quiet hours; they are in the Inbox as soon as they are written. One you asked for rings when it is ready.`;
+
 /** The notification for several things: one at a time on a phone, a newer one replaces it. */
 export const MANY_TAG = "wait-many";
 

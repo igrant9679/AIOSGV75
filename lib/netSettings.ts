@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "fs";
 import fs from "fs/promises";
 import path from "path";
 import { cleanAlertsTo, type AlertsTo } from "./alertRouteRules";
-import { cleanAlertsGather, cleanAlertsWait } from "./inboxRules";
+import { cleanAlertsDrafts, cleanAlertsGather, cleanAlertsWait } from "./inboxRules";
 import { vaultInfo } from "./vault";
 
 /**
@@ -35,6 +35,8 @@ export interface NetSettings {
   alertsWait?: number;
   /** rule 264: after a ring, how many minutes whatever starts waiting is gathered into one alert (0, 10 or 30) */
   alertsGather?: number;
+  /** rule 290: at least so many minutes between two alerts about updates written by themselves (0 or 180) */
+  alertsDrafts?: number;
   updatedAt?: number;
   updatedBy?: string;
 }
@@ -112,6 +114,7 @@ export function effectiveNetSettings() {
     alertsTo: cleanAlertsTo(f?.alertsTo),
     alertsWait: cleanAlertsWait(f?.alertsWait),
     alertsGather: cleanAlertsGather(f?.alertsGather),
+    alertsDrafts: cleanAlertsDrafts(f?.alertsDrafts),
   };
 }
 
@@ -156,6 +159,7 @@ export function publicNetSettings() {
     alertsTo: e.alertsTo,
     alertsWait: e.alertsWait,
     alertsGather: e.alertsGather,
+    alertsDrafts: e.alertsDrafts,
   };
 }
 
@@ -183,6 +187,7 @@ export async function writeNetSettings(patch: NetSettingsPatch, by: string): Pro
     ...(patch.alertsTo !== undefined ? { alertsTo: cleanAlertsTo(patch.alertsTo) } : {}),
     ...(patch.alertsWait !== undefined ? { alertsWait: cleanAlertsWait(patch.alertsWait) } : {}),
     ...(patch.alertsGather !== undefined ? { alertsGather: cleanAlertsGather(patch.alertsGather) } : {}),
+    ...(patch.alertsDrafts !== undefined ? { alertsDrafts: cleanAlertsDrafts(patch.alertsDrafts) } : {}),
     // the app's name is fixed (rule 71): any old custom name is cleared, and a new one is never stored
     appName: "",
     appTagline: "",

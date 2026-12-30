@@ -457,6 +457,37 @@ t("rule 237: a draft that only grew is said once a day, or when it can't be appr
   assert.equal(R.sayDraft({ ranAt: at }, false, at + 3_600_000), false, "a draft from before this rule");
 });
 
+t("rule 290: what was written by itself waits for the next ring, what the owner asked for doesn't", () => {
+  const at = Date.UTC(2026, 11, 30, 18, 29);
+  const H = 3_600_000;
+  assert.deepEqual(R.draftBell("work", undefined, false, at), { ring: "together", untold: at });
+  assert.deepEqual(R.draftBell("schedule", { ranAt: at - 2 * H, untold: at - 2 * H }, false, at), { ring: "together", untold: at - 2 * H }, "in the place of one nobody was told of");
+  assert.deepEqual(R.draftBell("work", { ranAt: at - 2 * H, toldAt: at - H }, false, at), { ring: "no", toldAt: at - H }, "it only grew");
+  assert.deepEqual(R.draftBell("work", { ranAt: at - 2 * H, toldAt: at - H }, true, at), { ring: "together", untold: at }, "the newer one is held");
+  assert.deepEqual(R.draftBell("work", { ranAt: at - 30 * H, toldAt: at - 30 * H }, false, at), { ring: "together", untold: at }, "a day later");
+  for (const by of ["you", "session"]) assert.deepEqual(R.draftBell(by, undefined, false, at), { ring: "now", toldAt: at });
+  assert.deepEqual(R.draftBell("you", { ranAt: at - H, untold: at - H }, false, at), { ring: "now", toldAt: at });
+
+  const run = (id, more = {}) => ({ id, by: "work", state: "drafted", untold: at - H, ...more });
+  const ids = (runs, now = at, ms = 3 * H, quiet = false) => R.draftsToTell(runs, now, ms, quiet).map((r) => r.id);
+  assert.deepEqual(ids([run("b"), run("a", { untold: at - 2 * H })]), ["a", "b"], "nothing rang yet: at once, the longest waiting first");
+  assert.deepEqual(ids([run("b"), run("x", { state: "posted", untold: undefined, toldAt: at - 2 * H })]), [], "three hours apart, also when that one has gone out");
+  assert.deepEqual(ids([run("b"), run("x", { state: "posted", untold: undefined, toldAt: at - 3 * H })]), ["b"]);
+  assert.deepEqual(ids([run("b"), run("x", { by: "you", untold: undefined, toldAt: at - H })]), ["b"], "one the owner asked for doesn't keep the others waiting");
+  assert.deepEqual(ids([run("b"), run("x", { untold: undefined, toldAt: at + 5 * H })]), ["b"], "the clock was set back");
+  assert.deepEqual(ids([run("b")], at, 0), ["b"]);
+  assert.deepEqual(ids([run("b")], at, 0, true), [], "never in quiet hours");
+  assert.deepEqual(ids([run("b", { state: "posted" }), run("c", { state: "declined" }), run("d", { untold: undefined })]), [], "answered before it rang");
+
+  const one = { streamName: "App One", chatName: "Members", target: "site", kind: "update", commits: [{}] };
+  assert.deepEqual(R.draftNote([one]), { title: "Site update ready: App One", body: "For Members, 1 commit. Nothing is posted until you press Yes." });
+  assert.deepEqual(R.draftNote([{ ...one, target: "teams", commits: [{}, {}], problems: ["it names a price"] }]), { title: "Teams update ready: App One", body: 'For "Members", 2 commits. Nothing is posted until you press Yes. Held: it names a price.' });
+  assert.deepEqual(R.draftNote([{ ...one, via: "email", emailTo: ["pat@example.com"] }]).body, "By email only (1 ticked), 1 commit. Nothing is sent until you press Yes.");
+  assert.deepEqual(R.draftNote([{ ...one, kind: "question", commits: [] }]), { title: "Question for members ready: App One", body: "For Members. Nothing is posted until you press Yes." });
+  const many = R.draftNote(["One", "Two", "Three", "Four", "Five", "Two"].map((streamName) => ({ ...one, streamName })));
+  assert.deepEqual(many, { title: "6 updates are ready for your Yes", body: "One, Two, Three, Four and 1 more. Nothing goes out until you press Yes." });
+});
+
 const { isAuthExpired } = await load("signInRules.ts");
 t("rule 261: a draft that a sign-in or a restart stopped is made again by itself, and only that", () => {
   const now = Date.UTC(2026, 11, 29, 22, 0);

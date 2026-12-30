@@ -1,13 +1,14 @@
 import { boardFor } from "@/lib/board";
 import { currentBoard, freshBoard } from "@/lib/boardCache";
 import { INBOX_SHOW_MS } from "@/lib/boardCacheRules";
-import { ALERT_GATHERS, ALERT_WAITS, alertsGatherSay, alertsWaitSay, briefFrom, cleanAlertsGather, cleanAlertsWait, foldFinished } from "@/lib/inboxRules";
+import { ALERT_DRAFTS, ALERT_GATHERS, ALERT_WAITS, alertsDraftsSay, alertsGatherSay, alertsWaitSay, briefFrom, cleanAlertsDrafts, cleanAlertsGather, cleanAlertsWait, foldFinished } from "@/lib/inboxRules";
 import { isOn, type PilotView } from "@/lib/autopilotViewRules";
 import { actorOf } from "@/lib/people";
 import { byNewest, untilSay } from "@/lib/snoozeRules";
 import { knownPush, ownerDevices, ownerPhones, pushPublicKey, pushView, sayDevice, sendPush, sparedToday, subscribePush, testDevice, unsubscribePush } from "@/lib/push";
 import { ALERTS_TO, alertsToSay, cleanAlertsTo, maybePhone } from "@/lib/alertRouteRules";
 import { telegramRetire } from "@/lib/hermesPushRules";
+import { moduleOn } from "@/lib/modules";
 import { effectiveNetSettings, writeNetSettings } from "@/lib/netSettings";
 
 export const dynamic = "force-dynamic";
@@ -27,6 +28,7 @@ export const dynamic = "force-dynamic";
  * POST { action: "alerts-to", to: "both"|"phone"|"telegram"|"hermes" }   where the network's alerts go (the owner's; rule 197)
  * POST { action: "alerts-wait", minutes: 0|5|10 }    how long a question waits before it rings, for whoever sits at its session (the owner's; rule 259)
  * POST { action: "alerts-gather", minutes: 0|10|30 } after a ring, how long whatever starts waiting is gathered into one alert (the owner's; rule 264)
+ * POST { action: "alerts-drafts", minutes: 0|180 } updates that were written by themselves: each rings, or together (the owner's; rule 290)
  * POST { action: "brief-point", id: "p3", at: <brief.written.at>, done }   tick a point of today's written brief, or open it again (the owner's; rule 270)
  * POST { action: "snooze", id, until }               put a waiting, failed or offered item off until a time (ms), or bring it back (until: 0); the owner's (rule 275)
  * POST { action: "test-hermes" }                     send one test alert to the Hermes phone app (the owner's; rule 206)
@@ -83,7 +85,7 @@ async function alertsView(fresh = false) {
   return alertsCache.view;
 }
 async function readAlerts() {
-  const { alertsTo: to, alertsWait: wait, alertsGather: gather, chatId, botToken } = effectiveNetSettings();
+  const { alertsTo: to, alertsWait: wait, alertsGather: gather, alertsDrafts: drafts, chatId, botToken } = effectiveNetSettings();
   const [spared, viaHome, phones, app, machines, devices] = await Promise.all([
     sparedToday().catch(() => 0),
     import("@/lib/netAlerts").then((m) => m.onlyHomeTells()).catch(() => false),
@@ -95,7 +97,7 @@ async function readAlerts() {
   const unsure = devices.find(maybePhone)?.label ?? null;
   const hermes = app[0]?.label ?? null;
   const bots = machines.filter((m) => m.online).flatMap((m) => m.bots.filter((b) => b.name === "default").map((b) => ({ label: m.label, telegram: b.set?.telegram })));
-  return { to, wait, waitSay: alertsWaitSay(wait, spared), ...(viaHome ? {} : { gather, gatherSay: alertsGatherSay(gather) }), phones, hermes, viaHome, say: alertsToSay(to, phones, hermes, viaHome, unsure), retire: telegramRetire({ telegramSet: Boolean(chatId || botToken), to, phones, hermes, bots }) };
+  return { to, wait, waitSay: alertsWaitSay(wait, spared), ...(viaHome ? {} : { gather, gatherSay: alertsGatherSay(gather) }), ...(moduleOn("teamsupdates") ? { drafts, draftsSay: alertsDraftsSay(drafts) } : {}), phones, hermes, viaHome, say: alertsToSay(to, phones, hermes, viaHome, unsure), retire: telegramRetire({ telegramSet: Boolean(chatId || botToken), to, phones, hermes, bots }) };
 }
 
 export async function POST(req: Request) {
@@ -171,6 +173,12 @@ export async function POST(req: Request) {
       if (me.role !== "owner") return Response.json({ error: "When your phone rings is the owner's setting." }, { status: 403 });
       if (!ALERT_GATHERS.some((x) => x === b.minutes)) return Response.json({ error: "minutes must be 0, 10 or 30" }, { status: 400 });
       await writeNetSettings({ alertsGather: cleanAlertsGather(b.minutes) }, me.name || "owner");
+      return Response.json({ ok: true, alerts: await alertsView(true) });
+    }
+    if (b.action === "alerts-drafts") {
+      if (me.role !== "owner") return Response.json({ error: "When your phone rings is the owner's setting." }, { status: 403 });
+      if (!ALERT_DRAFTS.some((x) => x === b.minutes)) return Response.json({ error: "minutes must be 0 or 180" }, { status: 400 });
+      await writeNetSettings({ alertsDrafts: cleanAlertsDrafts(b.minutes) }, me.name || "owner");
       return Response.json({ ok: true, alerts: await alertsView(true) });
     }
     if (b.action === "test-hermes") {

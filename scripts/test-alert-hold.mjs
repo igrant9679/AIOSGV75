@@ -40,7 +40,7 @@ registerHooks({
   load: (u, c, next) => (u.startsWith("stub:") ? { format: "module", source: stubs[u.slice(5)], shortCircuit: true } : next(u, c)),
 });
 const lib = (f) => import(new URL(`file:///${path.join(LIB, `${f}.ts`).replace(/\\/g, "/")}`).href);
-const { ALERT_GATHERS, ALERT_WAITS, HERE_MS, alertsGatherSay, alertsWaitSay, cleanAlertsGather, freshToRing, mayRing, waitingNote, atItsWindow, cleanAlertsWait, freshWaiting, leadsToInbox, settledTags, waitTag, wroteHere } = await lib("inboxRules");
+const { ALERT_GATHERS, ALERT_WAITS, HERE_MS, alertsDraftsSay, cleanAlertsDrafts, alertsGatherSay, alertsWaitSay, cleanAlertsGather, freshToRing, mayRing, waitingNote, atItsWindow, cleanAlertsWait, freshWaiting, leadsToInbox, settledTags, waitTag, wroteHere } = await lib("inboxRules");
 const MIN = 60_000;
 const NOON = new Date(2026, 11, 29, 12, 0, 0).getTime();
 /** a session's question `at` minutes after noon; the owner wrote in its window `wrote` minutes after noon */
@@ -174,6 +174,9 @@ console.log("ok - settled things are known, and an Inbox takes away its own noti
   assert.deepEqual([...ALERT_GATHERS], [0, 10, 30]);
   assert.match(alertsGatherSay(10), /in the next 10 minutes comes as one alert/);
   assert.match(alertsGatherSay(0), /every single thing/);
+  assert.deepEqual([0, 180, 90, undefined, "0"].map(cleanAlertsDrafts), [0, 180, 180, 180, 180]);
+  assert.match(alertsDraftsSay(180), /one alert, 3 hours apart/);
+  assert.match(alertsDraftsSay(0), /for every update/);
   // the words: what runs out is what the phone says; and how many wait in all
   const one = waitingNote([b, perm, c]);
   assert.deepEqual([one.title, one.tag, one.url], ["AI asks permission: npm test", "wait-perm:PC-1:7", "/inbox?one=perm%3APC-1%3A7,needs%3Aev-2-w,needs%3Aev-3-w"]);

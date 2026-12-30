@@ -67,7 +67,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `startupFiles.ts` + `startupFilesRules.ts` (server.cmd, watchdog.ps1 and the other start / update files put back from git when they go missing; rule 194),
   `llamaCpp.ts` `llamaKeepTick` + `keepPlan` in `llamaCppRules.ts` (llama.cpp's router started again when it stops while switched on; rule 196),
   `alertRouteRules.ts` + `sendTelegram` in `telegram.ts` (alerts go to the phone, Telegram or both: the Inbox's "Alerts go to"; rule 197),
-  `teamsUpdates.ts` + `teamsUpdatesRules.ts` (Teams & site updates; Draft now's recap / email-only choices: rule 198),
+  `teamsUpdates.ts` + `teamsUpdatesRules.ts` (Teams & site updates; Draft now's recap / email-only choices: rule 198; when a draft rings: rule 290),
   `projectHomes.ts` + `projectHomesRules.ts` (Projects → Project homes: the machine and folders a project lives on; Work, Incidents, the Hub and Hermes send its work there: rule 199),
   `hermesModelRules.ts` (which model Hermes and its Bots run on each machine, for Fleet → Setup; rule 202),
   `controls.ts` + `controlRules.ts` + `hermesControls.ts` + `aiModels.ts` + `settingsIndex.ts` (Settings → Models & settings: Hermes's settings on every machine, the model of each of Daedalus's own jobs, Claude / Codex defaults, where every other setting is; rule 204),
@@ -4994,6 +4994,19 @@ pm: it works in Claude Code's
       makes itself is nothing for them to do: it gets no entry.
     - Look at the live pages at 440 px now and then (`document` heights over 3,000 px are a hint): such lists grow by themselves.
     Test: scripts/test-inbox.mjs.
+
+290. **What Daedalus writes by itself can wait for its ring; what the owner asked for can't.** (2026-12-30: 5 of that day's 33 alerts said
+    that an update was ready to post, two of them two minutes apart.) An update for a Teams chat or a forum that came by itself (`by` "work"
+    or "schedule") is marked `untold` when it is ready. `tellWritten` (lib/teamsUpdates.ts, on every pass) tells all of those together:
+    `alertsDrafts` minutes after the last such alert at the earliest (180; 0 = each one), never in the quiet hours, and only what still
+    waits: one that got its Yes or No, or was replaced, never rings. Its replacement takes its place in the line.
+    - Told at once: Draft now, a question for members, "Draft when this session finishes" (`askedFor`). Failures too, as before.
+    - The choice is the owner's: Inbox -> Notifications on this device -> "Updates written by themselves ring" (POST /api/inbox
+      alerts-drafts; kept with the network's settings beside `alertsGather`). A managed network has its own.
+    - One draft: its own words, the tap opens it whole. Several: their names, the tap goes through them one at a time (`roundHref`).
+    - A new kind of thing that Daedalus writes by itself and that can wait hours should ring this way, not by itself.
+    Pure parts: `draftBell`, `draftsToTell`, `draftNote` in lib/teamsUpdatesRules.ts. Tests: scripts/test-teams-updates.mjs,
+    scripts/test-less-repetition.mjs (the pass itself), scripts/test-alert-hold.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

@@ -12,7 +12,9 @@ import {
   emailOnlyProblem,
   type TuAsk,
   autoDue,
-  sayDraft,
+  draftBell,
+  draftNote,
+  draftsToTell,
   cleanAuto,
   cleanEmail,
   emailParts,
@@ -261,10 +263,36 @@ async function gather(st: TuStream, since: number, until: number): Promise<{ fac
 
 // ─── a run: draft ───
 
-/** `draft`: the run that waits for the Yes, so the alert's tap opens it whole (rule 247). */
-async function notify(title: string, body: string, draft?: string): Promise<void> {
-  await import("./push").then((m) => m.sendPush({ title, body, tag: "teams-updates", url: draft ? draftHref(`update:${draft}`) : "/teams-updates" })).catch(() => {});
+async function notify(title: string, body: string, url = "/teams-updates"): Promise<void> {
+  await import("./push").then((m) => m.sendPush({ title, body, tag: "teams-updates", url })).catch(() => {});
   await import("./telegram").then((m) => m.sendTelegram(`📣 ${title}: ${body}`, { pushed: true })).catch(() => {});
+}
+/** Drafts that wait for the Yes: the tap opens the one whole (rule 247), or several one after another (rule 262). */
+async function tellReady(runs: TuRun[]): Promise<void> {
+  const { title, body } = draftNote(runs);
+  const { roundHref } = await import("./inboxRules");
+  await notify(title, body, runs.length === 1 ? draftHref(`update:${runs[0].id}`) : roundHref(runs.map((r) => `agent:teams:draft:${r.id}`)));
+}
+/** Rule 290: what was written by itself is told together, now and then, and not at night. */
+async function tellWritten(now: number): Promise<void> {
+  const runs = readSync().runs;
+  if (!runs.some((r) => r.state === "drafted" && r.untold !== undefined)) return;
+  const [{ effectiveNetSettings }, { readTalosSettings }, { inWindow }] = await Promise.all([import("./netSettings"), import("./talosNotify"), import("./inboxRules")]);
+  const { quietFrom, quietTo } = await readTalosSettings();
+  const d = new Date(now);
+  const quiet = inWindow(`${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`, quietFrom, quietTo);
+  const due = draftsToTell(runs, now, effectiveNetSettings().alertsDrafts * 60_000, quiet);
+  if (!due.length) return;
+  // marked first, and only what still waits at this moment is told
+  const told = await update((s) => {
+    const mine = s.runs.filter((r) => r.state === "drafted" && r.untold !== undefined && due.some((x) => x.id === r.id));
+    for (const r of mine) {
+      delete r.untold;
+      r.toldAt = now;
+    }
+    return due.flatMap((x) => mine.filter((r) => r.id === x.id).map((r) => ({ ...r })));
+  });
+  if (told.length) await tellReady(told);
 }
 
 /** Everything that holds a draft: Teams' rules, plus, on the public forums, anything private (rule 169's guard). */
@@ -277,8 +305,6 @@ async function problemsOf(text: string, st: Pick<TuStream, "avoid" | "target">):
   }
   return out;
 }
-
-const readyWords = (r: Pick<TuRun, "target" | "kind" | "via">) => (r.kind === "question" ? "Question for members ready" : r.via === "email" ? "Email update ready" : r.target === "site" ? "Site update ready" : "Teams update ready");
 
 /** A question for members, drafted from the owner's gist (the site only). */
 async function draftQuestion(run: TuRun, st: TuStream): Promise<TuRun | null> {
@@ -300,7 +326,7 @@ async function draftQuestion(run: TuRun, st: TuStream): Promise<TuRun | null> {
     problems = await problemsOf(text, st);
     if (!problems.length || attempt === 1) {
       const done = await patchRun(run.id, { state: "drafted", text, hash: textHash(text), problems: problems.length ? problems : undefined, finishedAt: Date.now() });
-      await notify(`${readyWords(run)}: ${st.name}`, `For ${st.chatName}. Nothing is posted until you press Yes.${problems.length ? ` Held: ${problems[0]}.` : ""}`, run.id);
+      if (done) await tellReady([done]);
       return done;
     }
   }
@@ -344,11 +370,9 @@ async function draftRun(streamId: string, by: TuRun["by"], slot?: number, gist?:
       const text = redactSecrets(draftText(p.draft!));
       problems = await problemsOf(text, email ? { avoid: st.avoid, target: "teams" } : st);
       if (!problems.length || attempt === 1) {
-        const say = sayDraft(replaces, problems.length > 0, Date.now());
-        const done = await patchRun(run.id, { state: "drafted", toldAt: say ? Date.now() : (replaces?.toldAt ?? replaces?.ranAt), commits, docs, text, hash: textHash(text), problems: problems.length ? problems : undefined, dropped: p.dropped.length ? p.dropped : undefined, finishedAt: Date.now() });
-        const n = run.emailTo?.length ?? 0;
-        const where = email ? `By email only${n ? ` (${n} ticked)` : ": tick who gets it"}` : `For ${st.target === "site" ? st.chatName : `"${st.chatName}"`}`;
-        if (say) await notify(`${readyWords(run)}: ${st.name}`, `${where}, ${commits.length} commit${commits.length === 1 ? "" : "s"}. Nothing is ${email ? "sent" : "posted"} until you press Yes.${problems.length ? ` Held: ${problems[0]}.` : ""}`, run.id);
+        const { ring, toldAt, untold } = draftBell(by, replaces, problems.length > 0, Date.now());
+        const done = await patchRun(run.id, { state: "drafted", toldAt, untold, commits, docs, text, hash: textHash(text), problems: problems.length ? problems : undefined, dropped: p.dropped.length ? p.dropped : undefined, finishedAt: Date.now() });
+        if (done && ring === "now") await tellReady([done]);
         return done;
       }
     }
@@ -777,6 +801,8 @@ export async function teamsUpdatesTick(now = Date.now()): Promise<void> {
       if (r.state === "drafting") await patchRun(r.id, { state: "failed", error: CUT_OFF, finishedAt: now });
       if (r.state === "posting") await patchRun(r.id, (r.tries ?? 0) >= 3 ? { state: "failed", error: "Posting was cut off three times (Daedalus restarted): look in the chat, then Try again.", finishedAt: now } : { state: "approved" });
     }
+    // rule 290: what was written by itself rings together
+    await tellWritten(now).catch((e) => console.warn("[teams-updates] tell", (e as Error).message));
     // 1. the owner's Yes: post (not held by the fleet pause: it was just asked for)
     const approved = readSync().runs.filter((r) => r.state === "approved").sort((a, b) => (a.approvedAt ?? 0) - (b.approvedAt ?? 0))[0];
     if (approved) return void (await postRun(approved.id));

@@ -22,7 +22,7 @@ const DIR = process.env.LESS_TEST_DIR;
 const H = 3_600_000;
 const MIN = 60_000;
 
-const W = (globalThis.__w = { asked: [], answer: () => ({ text: "{}" }), commits: {}, files: {}, rows: [], mails: [], rang: [], brief: null, facts: null, marked: [], master: true, paused: false, out: null, rewriting: false });
+const W = (globalThis.__w = { asked: [], answer: () => ({ text: "{}" }), commits: {}, files: {}, rows: [], mails: [], rang: [], notes: [], drafts: 180, quiet: ["00:00", "00:00"], brief: null, facts: null, marked: [], master: true, paused: false, out: null, rewriting: false });
 const w = "const w = globalThis.__w;";
 const stubs = {
   "./aiModels": `export const modelFor = () => "sonnet";`,
@@ -44,19 +44,19 @@ const stubs = {
   "./projectPages": `export const readProjectPage = async () => undefined;`,
   "./fleetPause": `${w} export const isPaused = () => w.paused;`,
   "./standIn": `${w} export const claudeOut = async () => w.out;`,
-  "./netSettings": `export const productName = () => "Daedalus";`,
+  "./netSettings": `${w} export const productName = () => "Daedalus"; export const effectiveNetSettings = () => ({ alertsDrafts: w.drafts });`,
   "./outputs": `export const readOutputs = () => null; export const outputsFolderHere = () => null;`,
   "./mailAgent": `${w} export const sendAsOwner = async (m) => { w.mails.push(m); };`,
   "./sessionDigest": `export const redactSecrets = (t) => t;`,
   "./cluster": `${w} export const isMasterNow = async () => w.master;`,
   "./agentHome": `export const agentHome = async () => ({ isThis: true });`,
   "./modules": `export const moduleOn = () => true;`,
-  "./push": `${w} export const sendPush = async (n) => { w.rang.push(n.title); };`,
+  "./push": `${w} export const sendPush = async (n) => { w.rang.push(n.title); w.notes.push(n); };`,
   "./telegram": `export const sendTelegram = async () => {};`,
   "./draftRewrite": `${w} export const isRewriting = () => w.rewriting; export const wishesFor = () => undefined;`,
   "./morning": `${w} export const todaysBrief = async () => w.brief; export const morningNow = async () => ({ facts: w.facts });`,
   "./morningOnce": `${w} export const noteLooked = async () => {}; export const markPoints = async (at, marks) => { w.marked.push(marks); w.brief.marks = { ...(w.brief.marks ?? {}), ...marks }; return true; };`,
-  "./talosNotify": `export const localDay = (d) => d.toISOString().slice(0, 10);`,
+  "./talosNotify": `${w} export const readTalosSettings = async () => ({ quietFrom: w.quiet[0], quietTo: w.quiet[1] }); export const localDay = (d) => d.toISOString().slice(0, 10);`,
 };
 registerHooks({
   resolve: (s, c, next) => (s in stubs ? { url: `stub:${s}`, shortCircuit: true } : next(/^\.{1,2}\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c)),
@@ -156,6 +156,7 @@ const sha = (s) => s.padEnd(40, "0");
   put([waiting], { asked: ["appone"] });
   await T.teamsUpdatesTick(clock);
   assert.deepEqual(now().runs, [["you", "drafted"], ["old", "declined"]]);
+  assert.equal(W.rang.length, 0, "the one that waits was told hours ago");
   put([waiting], { asked: ["appone"], askedHow: { appone: { days: 7 } } });
   await T.teamsUpdatesTick(clock);
   assert.deepEqual(now().runs, [["you", "drafted"], ["old", "drafted"]]);
@@ -166,6 +167,37 @@ const sha = (s) => s.padEnd(40, "0");
   const r = await T.teamsUpdatesPost({ action: "approve", id: "tu-old", hash: "h1", to: [] }, { name: "Owner", role: "owner" });
   assert.match(r.said, /Another draft with the same changes stepped back\.$/);
   assert.deepEqual(now().s.runs.map((x) => [x.id, x.state]), [["tu-old", "approved"], ["tu-same", "declined"], ["tu-else", "drafted"]]);
+}
+
+// 2b. updates written by themselves ring together (rule 290)
+{
+  const T = await lib("teamsUpdates");
+  const at = Date.parse("2027-01-08T15:03:00-05:00");
+  clock = at;
+  W.rang = [];
+  W.notes = [];
+  const run = (id, name, more = {}) => ({ id, stream: id.slice(3), streamName: name, chatName: name, target: "site", kind: "update", by: "work", ranAt: at - H, since: 1, until: at - H, state: "drafted", commits: [{ sha: sha("f1"), title: "x", date: at }], text: "New", hash: "h", untold: at - H, ...more });
+  const put = (runs) => fs.writeFileSync(path.join(DIR, "data", "teams-updates.json"), JSON.stringify({ streams: [], runs }));
+  const runs = () => read("teams-updates.json").runs;
+  put([run("tu-a", "App One", { untold: at - 20 * MIN }), run("tu-b", "App Two", { untold: at - 50 * MIN, problems: ["it names a price"] }), run("tu-c", "App Three", { state: "declined" }), run("tu-d", "App Four", { by: "schedule", state: "posted", untold: undefined, toldAt: at - 2 * H })]);
+  await T.teamsUpdatesTick(clock);
+  assert.deepEqual(W.rang, [], "the last one rang two hours ago");
+  clock = at + H;
+  W.quiet = ["00:00", "23:59"];
+  await T.teamsUpdatesTick(clock);
+  assert.deepEqual(W.rang, [], "not during quiet hours");
+  W.quiet = ["00:00", "00:00"];
+  await T.teamsUpdatesTick(clock);
+  assert.deepEqual(W.notes, [{ title: "2 updates are ready for your Yes", body: "App Two and App One. Nothing goes out until you press Yes. One of them needs a change first.", tag: "teams-updates", url: "/inbox?one=agent%3Ateams%3Adraft%3Atu-b,agent%3Ateams%3Adraft%3Atu-a" }]);
+  assert.deepEqual(runs().filter((r) => r.toldAt === clock).map((r) => [r.id, r.untold]), [["tu-a", undefined], ["tu-b", undefined]]);
+  await T.teamsUpdatesTick(clock + MIN);
+  assert.equal(W.rang.length, 1, "told once");
+  // each one rings when the owner wants that
+  W.drafts = 0;
+  put([run("tu-a", "App One", { toldAt: clock, untold: undefined }), run("tu-e", "App Five")]);
+  await T.teamsUpdatesTick(clock + 2 * MIN);
+  assert.deepEqual([W.rang.at(-1), W.notes.at(-1).url], ["Site update ready: App Five", "/inbox?draft=update%3Atu-e"]);
+  W.drafts = 180;
 }
 
 // 3. the check of the morning brief (rule 270)

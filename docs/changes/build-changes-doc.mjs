@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "30 December 2026",
-  version: "5.87",
+  version: "5.88",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Fewer alerts about updates to post (30 Dec)",
+    intro: "Chosen by Autopilot after counting today's alerts (rule 290). Built and tested on 30 December, not released yet.",
+    items: [
+      { name: "They ring together", date: "30 Dec", what: "5 of today's 33 alerts said that an update for a chat or a forum was ready to post. Such an update can wait. Those that Daedalus writes by itself come as **one alert, at most every 3 hours**, and not during your quiet hours. What you answered before then doesn't ring at all." },
+      { name: "What you asked for rings at once", date: "30 Dec", what: "Draft now, a question for members and “Draft when this session finishes” tell you as soon as the draft is ready. So does an update that couldn't be written or posted." },
+      { name: "Several in one alert", date: "30 Dec", what: "The alert names the updates. A tap goes through them one at a time." },
+      { name: "Your choice", date: "30 Dec", what: "**Inbox → Notifications on this device → Updates written by themselves ring**: Each one, or Once in 3 hours. In the Inbox itself they stand as soon as they are written." },
+    ],
+  },
   {
     title: "Shorter lists that begin with the news (30 Dec)",
     intro: "Chosen by Autopilot after looking at your live pages the way a phone shows them (rule 289). Built and tested on 30 December, not released yet.",
@@ -1619,6 +1629,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "30 Dec 2026", change: "5.88: updates that Daedalus writes by itself ring together, at most every 3 hours and not at night (rule 290). Not released yet." },
   { date: "30 Dec 2026", change: "5.87: Daedalus's own updates are one line in the finished lists; the Hub's questions and the project reports show the newest eight first; free local models are one line (rule 289). Not released yet." },
   { date: "30 Dec 2026", change: "5.86: what a session is doing is said in plain words, with the exact command one step away (rule 288). Not released yet." },
   { date: "30 Dec 2026", change: "5.85: a session's file is read on from where the last reading stopped; the Hub answers at once beside a very long session (rule 287). Released 41c45e3." },

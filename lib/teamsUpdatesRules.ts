@@ -119,6 +119,8 @@ export interface TuRun {
   scheduledFor?: number;
   /** rule 237: when the owner was last told that this stream has a draft waiting (kept when a newer draft replaces it) */
   toldAt?: number;
+  /** rule 290: written by itself and not told yet, since then: it rings with the others that are ready */
+  untold?: number;
   ranAt: number;
   /** the facts were read for since..until */
   since: number;
@@ -1322,6 +1324,51 @@ export function emailParts(text: string): { subject: string; body: string } {
  */
 export const DRAFT_SAID_MS = 24 * 3_600_000;
 export const sayDraft = (old: Pick<TuRun, "toldAt" | "ranAt" | "problems"> | undefined, held: boolean, now: number): boolean => !old || (held && !old.problems?.length) || now - (old.toldAt ?? old.ranAt) >= DRAFT_SAID_MS;
+
+// ─── when a draft rings (rule 290) ───
+
+/** The owner asked for it (Draft now, a question, or "when this session finishes") and waits for it: told as soon as it is ready. */
+export const askedFor = (by: TuRun["by"]): boolean => by === "you" || by === "session";
+/**
+ * What a draft that is just ready is marked with. `old`: the one it takes the place of; when the owner hasn't heard of that
+ * one yet, the new one takes its place in the line too. "now" is told at once.
+ */
+export function draftBell(by: TuRun["by"], old: Pick<TuRun, "toldAt" | "ranAt" | "problems" | "untold"> | undefined, held: boolean, now: number): { ring: "now" | "together" | "no"; toldAt?: number; untold?: number } {
+  const heard = old && old.untold === undefined;
+  if (heard && !sayDraft(old, held, now)) return { ring: "no", toldAt: old.toldAt ?? old.ranAt };
+  if (askedFor(by)) return { ring: "now", toldAt: now };
+  return { ring: "together", untold: old?.untold ?? now };
+}
+/**
+ * The drafts to tell the owner of now, longest waiting first: all of them together, `ms` after the last time at the earliest.
+ * One that got its Yes or No meanwhile, or was replaced, isn't among them any more.
+ */
+export function draftsToTell<T extends Pick<TuRun, "state" | "untold" | "toldAt" | "by">>(runs: T[], now: number, ms: number, quiet: boolean): T[] {
+  if (quiet) return [];
+  const ready = runs.filter((r) => r.state === "drafted" && r.untold !== undefined).sort((a, b) => a.untold! - b.untold!);
+  if (!ready.length) return [];
+  const last = Math.max(0, ...runs.filter((r) => !askedFor(r.by) && r.toldAt !== undefined && r.toldAt <= now).map((r) => r.toldAt!));
+  return ms > 0 && now - last < ms ? [] : ready;
+}
+
+type Told = Pick<TuRun, "streamName" | "chatName" | "target" | "kind" | "via" | "emailTo" | "commits" | "problems">;
+const readyWords = (r: Told): string => (r.kind === "question" ? "Question for members ready" : r.via === "email" ? "Email update ready" : r.target === "site" ? "Site update ready" : "Teams update ready");
+/** The words of the alert: one draft in full, several by name. */
+export function draftNote(rs: Told[]): { title: string; body: string } {
+  const held = (r: Told) => (r.problems?.length ? ` Held: ${r.problems[0]}.` : "");
+  if (rs.length === 1) {
+    const r = rs[0];
+    const n = r.emailTo?.length ?? 0;
+    const where = r.via === "email" ? `By email only${n ? ` (${n} ticked)` : ": tick who gets it"}` : `For ${r.target === "site" || r.kind === "question" ? r.chatName : `"${r.chatName}"`}`;
+    const commits = r.kind === "question" ? "" : `, ${r.commits.length} commit${r.commits.length === 1 ? "" : "s"}`;
+    return { title: `${readyWords(r)}: ${r.streamName}`, body: `${where}${commits}. Nothing is ${r.via === "email" ? "sent" : "posted"} until you press Yes.${held(r)}` };
+  }
+  const names = [...new Set(rs.map((r) => r.streamName))];
+  const shown = names.slice(0, 4);
+  const list = names.length > shown.length ? `${shown.join(", ")} and ${names.length - shown.length} more` : shown.length > 1 ? `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}` : shown[0];
+  const stuck = rs.filter((r) => r.problems?.length).length;
+  return { title: `${rs.length} updates are ready for your Yes`, body: `${list}. Nothing goes out until you press Yes.${stuck ? ` ${stuck === 1 ? "One of them needs" : `${stuck} of them need`} a change first.` : ""}` };
+}
 
 /**
  * A newer draft was written while an older one waited, which takes a minute: does the older one stay after all? Yes
