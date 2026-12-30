@@ -189,6 +189,24 @@ export function askedIn(search: string): { id: string; session?: string } | null
   return { id, ...(ASKED_KEY.test(session) ? { session } : {}) };
 }
 
+/** Rule 262: the Inbox, one thing at a time, with these first (an alert about several things). */
+export function roundHref(ids: string[]): string {
+  let q = "";
+  for (const id of ids) {
+    if (!ASKED_ID.test(id)) continue;
+    const more = `${q ? `${q},` : ""}${encodeURIComponent(id)}`;
+    if (more.length > 260) break; // a link longer than a notification can carry opens the plain Inbox
+    q = more;
+  }
+  return `/inbox?one=${q || "1"}`;
+}
+/** …read back from the address: the ids to begin with (none for a plain "one=1"), or null when it isn't asked for. */
+export function roundIn(search: string): string[] | null {
+  const one = new URLSearchParams(search).get("one");
+  if (!one) return null;
+  return one === "1" ? [] : [...new Set(one.split(",").filter((id) => ASKED_ID.test(id)))].slice(0, 12);
+}
+
 export interface PushNote {
   title: string;
   body: string;
@@ -261,7 +279,7 @@ export function waitingNote(fresh: InboxItem[]): PushNote | null {
     // rule 258: the Inbox with this one on top. A session's own page brought the whole list of sessions first (1.5 MB)
     return { title: `${lead}: ${short}${where}`, body, tag: waitTag(i.id), url: askHref(i) };
   }
-  return { title: `${fresh.length} things are waiting on you`, body: fresh.slice(0, 3).map((i) => cutTo(i.title.replace(/\s+/g, " ").trim(), 60) + whereOf(i)).join(" · ") + (fresh.length > 3 ? ` · and ${fresh.length - 3} more` : ""), tag: "wait-many", url: "/inbox" };
+  return { title: `${fresh.length} things are waiting on you`, body: fresh.slice(0, 3).map((i) => cutTo(i.title.replace(/\s+/g, " ").trim(), 60) + whereOf(i)).join(" · ") + (fresh.length > 3 ? ` · and ${fresh.length - 3} more` : ""), tag: "wait-many", url: roundHref(fresh.map((i) => i.id)) };
 }
 
 /** `points`: the first things the written brief says (rule 238); they stand in for the counts, except what waits. */

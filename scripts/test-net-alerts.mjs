@@ -79,7 +79,10 @@ console.log("ok - machines in full, of everything else only its kind");
   const many = whole(list, 5);
   assert.equal(many.title, "Acme: 5 alerts");
   assert.equal(many.body, "PC-1 went quiet: Nothing heard. · Go-ahead needed: Three (PC-2) · Sign-in needed: Two (PC-3) · and 2 more");
-  assert.equal(many.front, "/_front/env/acme?to=%2Finbox");
+  assert.equal(many.front, "/_front/env/acme?to=%2Finbox%3Fone%3D1", "one at a time (rule 262)");
+  const asked = (n) => `/inbox?open=${encodeURIComponent(`needs:ev-${n}`)}&session=claude%3A0fb0a1b2-aaaa-4bbb-8ccc-0123456789ab`;
+  const both = whole([waits(9, "Answer needed: One (PC-2)", "Which?", asked(9)), waits(8, "Answer needed: Two (PC-3)", "Which?", asked(8))], 2);
+  assert.equal(decodeURIComponent(both.front.split("?to=")[1]), `/inbox?one=${encodeURIComponent("needs:ev-8")},${encodeURIComponent("needs:ev-9")}`, "the ones it names first");
   assert.equal(wholeNote(list, ["20261225-gone"], 1, "Acme", "acme", NOW), null, "answered or gone meanwhile: the general sentence then");
   assert.match(wholeNote(list, unheard(list, NOW).map((a) => a.id), 4, "Acme", "acme", NOW, true).body, /That is 40 in a day/);
   // what is asked for, and what comes back, is checked

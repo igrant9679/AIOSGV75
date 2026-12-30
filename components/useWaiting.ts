@@ -26,6 +26,9 @@ const load = async () => {
   }
 };
 
+/** Something was just settled on this page: the number follows at once, not half a minute later (rule 262). */
+export const recount = (): void => void (seen.size && load());
+
 export function useWaiting(): Counts | null {
   const [c, setC] = useState<Counts | null>(now);
   useEffect(() => {

@@ -5,8 +5,9 @@ import CardLink from "./hub/CardLink";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
 import type { BoardItem } from "@/lib/board";
-import { askedIn, type Brief } from "@/lib/inboxRules";
+import { askedIn, roundIn, type Brief } from "@/lib/inboxRules";
 import { firstPoints } from "@/lib/morningRules";
+import { keptRound, startRound, type Round } from "@/lib/oneByOneRules";
 import { waitFilters, waitGroup, type WaitGroup } from "@/lib/waitGroups";
 import Markdown from "./Markdown";
 import { ago } from "./hub/common";
@@ -14,6 +15,8 @@ import { NotifySent } from "./hub/NotifySent";
 import { qrPath } from "@/lib/qr";
 import { Btn, Card, FullWords, post } from "./InboxParts";
 import { DraftCard } from "./hub/DraftCard";
+import { recount } from "./useWaiting";
+import { OneByOne } from "./hub/OneByOne";
 import { AskedCard, Waiting } from "./hub/WaitingCard";
 import { useMe } from "./hub/PeoplePanel";
 import { parseRef } from "@/lib/draftRules";
@@ -34,6 +37,8 @@ interface View {
   me: { name: string; role: "owner" | "member" | "viewer" };
   waiting: BoardItem[];
   failed: BoardItem[];
+  /** what finished sessions offer to do next (rule 262); an older machine has them among `finished` */
+  offers?: BoardItem[];
   finished: BoardItem[];
   running: number;
   brief: Brief;
@@ -477,14 +482,34 @@ export default function InboxSection() {
   const [focus, setFocus] = useState<string | null>(null);
   /** what an alert's tap opened (rule 258): on top, before the list is even read */
   const [open, setOpen] = useState<{ id: string; session?: string } | null>(null);
+  /** what waits, one at a time (rule 262). Kept while the tab lives: a sign-in or an email is settled on a page of its own, and coming back goes on */
+  const [round, setRoundState] = useState<Round | null>(null);
+  const setRound = useCallback((r: Round | null) => {
+    setRoundState(r);
+    try {
+      if (r) sessionStorage.setItem("mc-one", JSON.stringify(r));
+      else sessionStorage.removeItem("mc-one");
+    } catch {}
+  }, []);
   useEffect(() => {
     const ref = new URLSearchParams(window.location.search).get("draft");
     const one = askedIn(window.location.search);
-    if (!ref && !one) return;
+    const several = roundIn(window.location.search);
+    if (!ref && !one) {
+      let kept: Round | null = null;
+      try {
+        kept = keptRound(sessionStorage.getItem("mc-one"), Date.now());
+      } catch {}
+      if (several) window.history.replaceState(null, "", "/inbox");
+      // the morning message asks for the brief, not for the round
+      if (several || (kept && window.location.hash !== "#brief")) setRound(several ? startRound(Date.now(), { first: several }) : kept);
+      return;
+    }
+    setRound(null);
     if (ref && parseRef(ref)) setFocus(ref);
     if (one) setOpen(one);
     window.history.replaceState(null, "", "/inbox");
-  }, []);
+  }, [setRound]);
 
   /** settled a moment ago: gone from the page at once, until a list made after it says so itself (rule 228) */
   const [gone, setGone] = useState<string[]>([]);
@@ -538,7 +563,7 @@ export default function InboxSection() {
     setMsg(m.text ? m : null);
     if (id && !m.bad) setReading((l) => l.filter((x) => x.id !== id));
     if (id && !m.bad) setGone((g) => [...g, id]);
-    setTimeout(() => void load(true).then(() => setGone((g) => g.filter((x) => x !== id))), 700);
+    setTimeout(() => void load(true).then(() => (recount(), setGone((g) => g.filter((x) => x !== id)))), 700);
   };
   // a draft opens as a draft, whichever way it was asked for (rule 247)
   const listed = open ? view?.waiting.find((i) => i.id === open.id) : undefined;
@@ -582,22 +607,39 @@ export default function InboxSection() {
   // many at once: by the kind of answer they want. A kind that has been dealt with lets go of the list by itself
   const filters = waitFilters(waiting);
   const kind = filters.some((f) => f.id === only) ? only : null;
+  const offers = (view.offers ?? []).filter((i) => !gone.includes(i.id));
+  const oneAtATime = Boolean(round && canAct && !first && !asked);
+  const start = () => {
+    setOpen(null);
+    setFocus(null);
+    setRound(startRound(Date.now(), { kind }));
+  };
   return (
     <div className="flex w-full flex-col gap-3">
       {/* it stays in sight wherever the answered card was: a long draft closes and leaves you halfway down the page */}
       {msg && (
-        <button type="button" onClick={() => setMsg(null)} aria-label={`${msg.text} (tap to hide)`} className="sticky top-[64px] z-20 mx-auto w-full max-w-xl cursor-pointer rounded-xl border bg-panel px-3 py-2 text-left text-[13px] shadow-sm" style={{ borderColor: ACCENTS[msg.bad ? "rose" : "lime"].border, color: ACCENTS[msg.bad ? "rose" : "lime"].base }}>
+        <button type="button" onClick={() => setMsg(null)} aria-label={`${msg.text} (tap to hide)`} className={`${oneAtATime && !msg.bad ? "" : "sticky top-[64px] z-20 shadow-sm"} mx-auto w-full max-w-xl cursor-pointer rounded-xl border bg-panel px-3 py-2 text-left text-[13px]`} style={{ borderColor: ACCENTS[msg.bad ? "rose" : "lime"].border, color: ACCENTS[msg.bad ? "rose" : "lime"].base }}>
           <span role="status">{msg.text}</span>
         </button>
       )}
-      <div className="inbox-cols">
+      <div className={`inbox-cols ${oneAtATime ? "inbox-one" : ""}`}>
       <div className="inbox-main">
       <div className="inbox-part inbox-head">
-      <div className="flex items-baseline gap-2">
-        <h2 className="text-[17px] font-semibold tracking-tight text-ink">{waiting.length ? `${waiting.length} waiting on you` : view.checking ? "Looking at what waits on you…" : "Nothing waits on you"}</h2>
-        <span className="flex-1" />
-        <span className="text-[11px] text-ink-faint">{view.checking ? `from ${ago(view.at)} ago, looking again…` : `${view.running} running`}</span>
-      </div>
+      {round && oneAtATime ? (
+        <OneByOne round={round} setRound={setRound} waiting={waiting} offers={offers} checking={Boolean(view.checking)} canAct={canAct} owner={view.me.role === "owner"} onDone={done} onList={() => setRound(null)} />
+      ) : (
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-[17px] font-semibold tracking-tight text-ink">{waiting.length ? `${waiting.length} waiting on you` : view.checking ? "Looking at what waits on you…" : "Nothing waits on you"}</h2>
+            <p className="text-[11px] text-ink-faint">{view.checking ? `from ${ago(view.at)} ago, looking again…` : `${view.running} running`}</p>
+          </div>
+          {canAct && !first && !asked && waiting.length > 1 && (
+            <button type="button" onClick={start} className="min-h-[44px] shrink-0 cursor-pointer rounded-xl border px-4 text-[14px] font-medium" style={{ borderColor: ACCENTS.violet.border, background: ACCENTS.violet.soft, color: ACCENTS.violet.base }}>
+              One at a time
+            </button>
+          )}
+        </div>
+      )}
       {err && <p className="text-[12px]" style={{ color: ACCENTS.rose.base }}>{err}</p>}
       {!canAct && <p className="text-[12px] text-ink-dim">You are signed in as {view.me.name} (viewer): you can read this, and the owner or a member answers.</p>}
 
@@ -625,7 +667,7 @@ export default function InboxSection() {
 
       </div>
 
-      <div className="inbox-part inbox-list">
+      {!oneAtATime && <div className="inbox-part inbox-list">
       {filters.length > 0 && (
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show only">
           <button type="button" className="wait-chip" aria-pressed={!kind} onClick={() => setOnly(null)}>
@@ -642,6 +684,15 @@ export default function InboxSection() {
         i.draft && parseRef(i.draft) ? <DraftCard key={i.id} id={i.draft} item={i} canAct={canAct} onOpen={(o) => setReading((l) => [...l.filter((x) => x.id !== i.id), ...(o ? [i] : [])])} onDone={(m) => done(m, i.id)} /> : <Waiting key={i.id} item={i} canAct={canAct} owner={view.me.role === "owner"} onDone={(m) => done(m, i.id)} />,
       )}
       {waiting.length === 0 && !view.checking && <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-[13px] text-ink-dim">You&apos;re clear. Approvals, questions and permission requests from every machine show here as they come.</p>}
+
+      {offers.length > 0 && !kind && (
+        <>
+          <p className="mt-2 text-[12px] font-medium text-ink-dim">Finished, with a next step to offer</p>
+          {offers.map((i) => (
+            <Waiting key={i.id} item={i} slim canAct={canAct} owner={view.me.role === "owner"} onDone={(m) => done(m, i.id)} />
+          ))}
+        </>
+      )}
 
       {failed.length > 0 && (
         <>
@@ -672,7 +723,7 @@ export default function InboxSection() {
           ))}
         </>
       )}
-      </div>
+      </div>}
       </div>
 
       <div className="inbox-side">

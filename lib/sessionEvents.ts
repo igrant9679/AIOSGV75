@@ -10,7 +10,7 @@ import { broadcastPeers } from "./peer";
 import { sendTelegram } from "./telegram";
 import { redactSecrets } from "./sessionDigest";
 import { hookStatus, installHooks, removeHooks } from "./hooks";
-import { answeredByResult, askFromTool, asksOwner, ASK_LABEL, checkFailureText, opening, suggestsNext, tapAnswers, waitLasts, type AskReason, type NextStep, type ToolAsk } from "./needsYouRules";
+import { answeredByResult, askFromTool, asksOwner, ASK_LABEL, checkFailureText, opening, permissionSays, suggestsNext, tapAnswers, waitLasts, type AskReason, type NextStep, type ToolAsk } from "./needsYouRules";
 import { cleanGoing, goingOf, type GoingPick, type GoingTold } from "./keepGoingRules";
 
 /**
@@ -182,6 +182,8 @@ interface TurnStats {
   lastText: string;
   /** a question the turn asked through a tool (the Claude app's wrap-up card, AskUserQuestion): rule 68 */
   toolAsk?: ToolAsk;
+  /** the calls that have no result yet: what a permission notice is about is one of them */
+  open?: { name: string; input: unknown }[];
   /** the last thing the owner's messages say about keeping going (rule 250); undefined = nothing in what was read */
   going?: { level: GoingPick; at: number };
 }
@@ -201,6 +203,7 @@ async function claudeTurnStats(file: string, at: number): Promise<TurnStats> {
   let askId = "";
   let first = start > 0;
   let going: TurnStats["going"];
+  const open = new Map<string, { name: string; input: unknown }>();
   for await (const line of rl) {
     if (first) {
       first = false; // a partial line
@@ -218,6 +221,7 @@ async function claudeTurnStats(file: string, at: number): Promise<TurnStats> {
     const c = o.message.content;
     if (o.type === "user") {
       if (Array.isArray(c) && c.some((x) => (x as { type?: string })?.type === "tool_result")) {
+        for (const x of c) open.delete(String((x as { tool_use_id?: unknown })?.tool_use_id ?? ""));
         // the owner answered a question asked through a tool: it no longer waits
         if (toolAsk && askId && answeredByResult(toolAsk.tool) && c.some((x) => (x as { tool_use_id?: string })?.tool_use_id === askId)) toolAsk = undefined;
         continue;
@@ -232,11 +236,13 @@ async function claudeTurnStats(file: string, at: number): Promise<TurnStats> {
       calls = 0;
       text = "";
       toolAsk = undefined;
+      open.clear();
     } else if (o.type === "assistant" && Array.isArray(c)) {
       for (const x of c as { type?: string; text?: string; name?: string; input?: { file_path?: string; notebook_path?: string } }[]) {
         if (x?.type === "text" && x.text?.trim()) text = x.text.trim();
         if (x?.type === "tool_use") {
           calls++;
+          open.set(String((x as { id?: unknown }).id ?? ""), { name: x.name ?? "", input: x.input });
           const a = askFromTool(x.name, (x as { input?: unknown }).input);
           if (a) {
             toolAsk = a;
@@ -250,7 +256,7 @@ async function claudeTurnStats(file: string, at: number): Promise<TurnStats> {
       }
     }
   }
-  return { turnMs: turnStart ? Math.max(0, at - turnStart) : undefined, filesChanged: files.size, toolCalls: calls, lastText: text, toolAsk, going };
+  return { turnMs: turnStart ? Math.max(0, at - turnStart) : undefined, filesChanged: files.size, toolCalls: calls, lastText: text, toolAsk, open: [...open.values()], going };
 }
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -297,6 +303,10 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
         if (perm && st?.toolAsk?.tool && norm(st.toolAsk.tool.split("__").pop() ?? "") === norm(perm[1])) {
           ask = st.toolAsk.reason;
           message = st.toolAsk.text + (st.toolAsk.options.length ? ` (${st.toolAsk.options.join(" / ")})` : "");
+        } else if (perm && st?.open?.length) {
+          // "…to use Bash" names no step: the command itself is what a yes is for (rule 262); never one that holds a key
+          const [{ summarize }, { secretIn }] = await Promise.all([import("./sessionThread"), import("./vaultBackupRules")]);
+          message = permissionSays(message, st.open.map((x) => ({ name: x.name, what: secretIn(JSON.stringify(x.input ?? "")) ? "" : summarize(x.name, x.input).slice(x.name.length + 1) })));
         }
       }
     } else if (ev === "Stop") {
@@ -559,14 +569,15 @@ export async function eventsView(sessions?: SessionSummary[], extra: SessionEven
   for (const e of all) {
     if (st.dismissed[e.id] || now - e.ts > Math.max(NEEDS_WINDOW_MS, e.kind === "waiting" ? waitLasts(e) : 0)) continue;
     const movedOn = (latestByKey.get(`${e.host}|${e.key}`) ?? 0) > e.ts;
+    const s = status.get(e.key);
+    const standsStill = !s || s.status === "waiting" || s.status === "idle" || s.updatedAt <= e.ts + 5_000;
     if (e.kind === "waiting") {
-      const s = status.get(e.key);
-      const stillWaiting = !movedOn && now - e.ts < waitLasts(e) && (!s || s.status === "waiting" || s.status === "idle" || s.updatedAt <= e.ts + 5_000);
-      if (stillWaiting) needs.push({ ...e, reason: "waiting" });
+      if (!movedOn && now - e.ts < waitLasts(e) && standsStill) needs.push({ ...e, reason: "waiting" });
     } else if (e.kind === "finished" && e.long && !movedOn) {
       needs.push({ ...e, reason: "long" });
     }
-    if (e.kind === "finished" && e.suggest && !movedOn) suggestions.push(e);
+    // a session that is at work again has been told something else (or this very thing): its offer is over
+    if (e.kind === "finished" && e.suggest && !movedOn && standsStill) suggestions.push(e);
   }
   return { needs, recent: all.slice(0, 60), suggestions, settings };
 }

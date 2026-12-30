@@ -223,7 +223,7 @@ t("a check that failed after a turn says what broke (2026-12-05: it showed only 
   assert.match(p, /find the cause and fix it/);
   assert.equal(ASK_LABEL.check, "Its check failed");
 });
-const { answerOptions } = await import("../lib/needsYouRules.ts");
+const { answerOptions, permissionSays } = await import("../lib/needsYouRules.ts");
 t("a question's choices become one-tap answers, said exactly as sent", () => {
   assert.deepEqual(answerOptions(["Build Inbox", "Build Settings"]), ["Build Inbox", "Build Settings"]);
   assert.deepEqual(answerOptions(["  Yes,   acfjvllc.com ", "Not decided yet"]), ["Yes, acfjvllc.com", "Not decided yet"], "tidied, not reworded");
@@ -374,5 +374,17 @@ t("rule 257: carrying on when its own checks finish is work, however it is put",
   assert.equal(asksOwner("The longest check suites are still running, and I'll carry on when they finish: a last look at the phone layout, then saving the work."), null);
   assert.ok(asksOwner("The checks are going well. Please sign in to the site; I'll carry on when you have."));
   assert.ok(asksOwner("I'm going to need the site's password reset. I'll carry on as soon as you say it's done."));
+});
+t("rule 262: a permission alert says what the yes is for", () => {
+  const ask = "Claude needs your permission to use Bash";
+  const bash = { name: "Bash", what: "npm test -- shop" };
+  assert.equal(permissionSays(ask, [bash]), `${ask}: npm test -- shop`);
+  assert.equal(permissionSays(`${ask}.`, [{ name: "Read", what: "a.txt" }, bash]), `${ask}: npm test -- shop`);
+  assert.equal(permissionSays("Claude needs your permission to use Send Message", [{ name: "mcp__mail__send_message", what: "to: the shop" }]), "Claude needs your permission to use Send Message: to: the shop");
+  assert.equal(permissionSays(ask, [bash, { name: "Bash", what: "git push" }]), ask, "two at once: neither is claimed");
+  assert.equal(permissionSays(ask, [{ name: "Bash", what: " " }]), ask, "one that must not be shown");
+  assert.equal(permissionSays(ask, []), ask);
+  assert.equal(permissionSays("Shall I go on?", [bash]), "Shall I go on?");
+  assert.ok(permissionSays(ask, [{ name: "Bash", what: "x".repeat(900) }]).length < 260);
 });
 console.log(`${n} passed`);

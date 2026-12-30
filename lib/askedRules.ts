@@ -62,6 +62,8 @@ export interface AskEvent {
 export type AskedState =
   /** it waits: this question, or a newer one of the same session */
   | "waiting"
+  /** a finished session's offer of a next step: it never waited, and nobody took it up yet (rule 262) */
+  | "offered"
   | "answered"
   /** put away with Dismiss */
   | "dismissed"

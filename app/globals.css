@@ -1063,7 +1063,16 @@ body {
 .inbox-brief { order: 2; }
 .inbox-list { order: 3; }
 .inbox-rest { order: 4; }
+/* one at a time (rule 262): on a phone nothing else is on the page */
+.inbox-one .inbox-side { display: none; }
+.one-by-one { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; scroll-margin-top: 5rem; }
+.one-line { height: 3px; border-radius: 3px; background: var(--tone-line); overflow: hidden; }
+.one-line > span { display: block; height: 100%; border-radius: 3px; background: var(--ac-violet); transition: width 0.25s ease; }
+.one-card { animation: one-in 0.25s ease; }
+@keyframes one-in { from { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .one-card { animation: none; } .one-line > span { transition: none; } }
 @media (min-width: 1180px) {
+  .inbox-one .inbox-side { display: flex; }
   .inbox-cols { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); column-gap: 1.5rem; align-items: start; max-width: 76rem; margin-inline: 0; }
   .inbox-main, .inbox-side { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
 }

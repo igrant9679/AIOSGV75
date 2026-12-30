@@ -615,3 +615,17 @@ export function turnAsk(entries: AskEntry[], goesOn = false): (OwnerAsk & { opti
   const last = [...turn].reverse().find((e) => e.kind !== "note");
   return last?.kind === "assistant" ? asksOwner(last.text, goesOn) : null;
 }
+
+/**
+ * "Claude needs your permission to use Bash" names no step (rule 262): with the call it stopped at, the alert says what a yes
+ * is for. `open`: the calls that have no result yet; `what`: the call in a line, empty when it must not be shown.
+ */
+export function permissionSays(message: string, open: { name: string; what: string }[]): string {
+  const m = /permission to use (.+?)\.?$/i.exec(message);
+  if (!m) return message;
+  const norm = (x: string) => x.toLowerCase().replace(/[^a-z]/g, "");
+  const call = open.filter((x) => norm(x.name.split("__").pop() ?? "") === norm(m[1]));
+  // two of a kind at once: which of them it is about isn't said, so neither is claimed
+  const what = call.length === 1 ? call[0].what.replace(/\s+/g, " ").trim() : "";
+  return what ? `${message.replace(/\.$/, "")}: ${what.length > 200 ? `${what.slice(0, 199)}…` : what}` : message;
+}

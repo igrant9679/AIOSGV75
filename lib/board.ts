@@ -117,6 +117,33 @@ const engineName = (t?: string) => (t === "claude" ? "Claude Code" : t === "glm"
 const machineOf = (who?: string) => (who && who.includes(" · ") ? who.split(" · ")[0] : undefined);
 const engineOf = (who?: string) => (who && who.includes(" · ") ? who.split(" · ")[1] : undefined);
 
+/**
+ * What a finished session offers to do next (rule 68), never a wait. "Do it" (rule 262) sends the words on the card, which
+ * is what the owner would have typed; not when the session has gone on since (`answers`, rule 242).
+ */
+export function offerItem(e: SessionEvent): BoardItem | null {
+  if (!e.suggest) return null;
+  const going = cleanGoing(e.going);
+  return {
+    id: `next:${e.id}`,
+    kind: "session",
+    kindLabel: "Suggested next",
+    title: e.title,
+    detail: e.suggest.prompt,
+    state: "done",
+    machine: e.hostLabel,
+    engine: engineName(e.tool),
+    at: e.ts,
+    sessionKey: e.key,
+    ...(going ? { going } : {}),
+    href: `/sessions?session=${encodeURIComponent(e.key)}&prompt=${encodeURIComponent(e.suggest.prompt)}`,
+    actions: [
+      { label: "Do it", style: "primary", method: "POST", path: "/api/hub/sessions", said: `Sent "${e.suggest.prompt}". The session goes on with it.`, body: { action: "reply", key: e.key, prompt: e.suggest.prompt, answers: e.ts, access: "edit", fork: false, same: true, whenFree: true } },
+      { label: "Dismiss", method: "POST", path: "/api/board", body: { action: "dismiss", ids: [`next:${e.id}`] } },
+    ],
+  };
+}
+
 /** A session waiting on the owner, as its card (rule 68). Also made by itself for an alert's tap (rule 258, lib/asked.ts). */
 export function sessionItem(n: SessionEvent): BoardItem {
   const checked = n.ask === "check";
@@ -267,9 +294,10 @@ export async function buildBoard(): Promise<Board> {
     const { answeredSince, wroteHere } = await import("./inboxRules");
     const sent: Any[] = await (await import("./sessionActions")).listJobs().catch(() => []);
     // a finished session's offered next step (never a wait): quiet, with the finished work; opens with it in the reply box
-    for (const e of ev.suggestions ?? [])
-      if (e.suggest)
-        items.push({ id: `next:${e.id}`, kind: "session", kindLabel: "Suggested next", title: e.title, detail: e.suggest.prompt, state: "done", machine: e.hostLabel, engine: engineName(e.tool), at: e.ts, href: `/sessions?session=${encodeURIComponent(e.key)}&prompt=${encodeURIComponent(e.suggest.prompt)}`, actions: [{ label: "Dismiss", method: "POST", path: "/api/board", body: { action: "dismiss", ids: [`next:${e.id}`] } }] });
+    for (const e of ev.suggestions ?? []) {
+      const o = answeredSince(sent, e.key, e.ts) ? null : offerItem(e);
+      if (o) items.push(o);
+    }
     for (const n of ev.needs) {
       if (n.windowOnly !== true && answeredSince(sent, n.key, n.ts)) continue;
       if (n.reason !== "waiting" || (!n.ask && /permission/i.test(n.message) && permHosts.has(n.host.toLowerCase()))) continue;

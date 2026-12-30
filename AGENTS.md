@@ -110,6 +110,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   waits), `pageJumpRules.ts` + `components/PageJump.tsx` ("On this page"), `waitGroups.ts` (the Inbox's filter),
   `components/hub/HubNow.tsx` (what waits and runs, on the Hub), `components/ui/Choices.tsx` (one of a few); rule 260,
   `asked.ts` + `askedRules.ts` (one session's question by itself, for whoever tapped its alert, or what became of it; rule 258),
+  `oneByOneRules.ts` + `components/hub/OneByOne.tsx` (what waits, one card at a time; the offers of finished sessions; rule 262),
   `restarts.ts` + `restartRules.ts` (rule 131: why a machine was gone: restarts, crashes, sleep from its System log),
   `lightMode.ts` (rule 130: a small machine's optional background work off),
   `buildRepair.ts` (rule 127: a build left incomplete by an update that died is noticed, said, and repaired by the machine itself),
@@ -4593,6 +4594,34 @@ pm: it works in Claude Code's
       browser and tools. Anything else that only writes goes through `claudeNoTools`, never `runClaudeText` directly.
     Tests: scripts/test-stand-in.mjs (rules, and the real code with pretend machines), test-sign-ins, test-teams-updates,
     test-agent-waiting. Tried between two processes over the real listener with a real answer (360,000 characters in 2 s).
+
+262. **What waits is answered one at a time, and what a finished session offers takes one tap.** (2026-12-29: 48 of the owner's
+    90 phone alerts that day were sessions' questions, 91 in three days, from many sessions at once. A single question's alert
+    opened well (rule 258); for the rest there was a list to scroll, each message a press away.)
+    - THE ROUND (components/hub/OneByOne.tsx; rules in lib/oneByOneRules.ts, no imports): one card with the session's whole
+      message, its buttons, then the next. It draws the Inbox's OWN cards (`AskedCard`, `DraftCard`, `Waiting`): it adds no
+      power, and a new kind of card needs nothing. Order: what the alert named, then approvals, questions, incidents, drafts,
+      email, the rest, sign-ins (a page of their own); the longest waiting first; what was put off before (3 days,
+      localStorage "mc-put-off"), last. The card on screen is PINNED (`round.at`): a new arrival never takes its place, and one
+      that leaves the list stays, says what became of it and offers Next.
+    - A SECOND TAP MUST NOT ANSWER THE NEXT QUESTION: the next card's buttons stand where the last one's stood, so a new card is
+      `inert` for 700 ms, and so is the same card after a failed send (its message moves the card down: a quick second tap
+      had landed on Keep going). A failed send's message stays in view; what was sent names its session, because the card
+      below it is another one's by then.
+    - The next question is read ahead (`readAhead`, 1.5 s each on a real network) and typed words outlive their card. The round is
+      kept in sessionStorage "mc-one" for 30 minutes, so coming back from a sign-in page goes on; one at its end isn't kept.
+    - LINKS: an alert about several things opens `/inbox?one=<ids>` (`roundHref`, 260 characters at most, else `one=1`), from
+      another network too. One thing still opens `?open=` (rule 258), and that wins over a kept round.
+    - OFFERS (`offerItem`, lib/board.ts; `next:<event>`): "Do it" sends the words on the card as an ordinary reply with
+      `answers`, so rule 242 refuses it once the session has gone on. They stand beneath what waits, NEVER counted as waiting
+      (rule 68), never amber, and only while the session stands still and nobody has answered it. /api/inbox returns them as
+      `offers`; an older machine's answer has none.
+    - "Claude needs your permission to use Bash" now ends with the command (`permissionSays`, lib/needsYouRules.ts): only when
+      exactly one such call has no result yet, and never when its input looks like it holds a key.
+    - The menu's number follows an answer at once (`recount`, components/useWaiting.ts).
+    Tests: scripts/test-one-by-one.mjs, test-needs-you, test-inbox, test-net-alerts. Tried in a real browser with made-up sessions
+    (double taps, a failing send, answered elsewhere, 440 / 852x393 / 1440). A test browser needs `--disable-extensions
+    --disable-sync`: Edge signs a fresh profile in by itself, its extensions open tabs, and a hidden page doesn't refresh.
 
 ## Dev cycle (production server auto-starts at login)
 

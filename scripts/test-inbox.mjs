@@ -88,7 +88,7 @@ assert.ok(asks({ title: "x".repeat(900), detail: "y".repeat(900) }).body.length 
 assert.equal(asks({ href: "//elsewhere.test" }).url, "/inbox?open=needs%3Ax&session=claude%3Aabc", "never another site");
 assert.equal(asks({ sessionKey: undefined }).url, "/inbox?open=needs%3Ax");
 assert.equal(asks({ id: "<odd>" }).url, "/inbox");
-assert.equal(waitingNote([items[0], items[1]]).url, "/inbox", "several: the list");
+assert.equal(waitingNote([items[0], items[1]]).url, `/inbox?one=${[items[0], items[1]].map((i) => encodeURIComponent(i.id)).join(",")}`, "several: one at a time, these first (rule 262)");
 // the machine isn't said twice, and none is made up
 assert.equal(wait("Sign in again", "Claude on WIN-AI1 needs you", "WIN-AI1").title, "Sign in again: Claude on WIN-AI1 needs you");
 assert.equal(wait("Bill due", "Hosting").title, "Bill due: Hosting");

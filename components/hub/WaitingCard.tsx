@@ -20,6 +20,22 @@ type Done = (msg: { text: string; bad?: boolean }) => void;
 /** `failed`: nobody answered (a restart, no connection), which says nothing about the question */
 type Read = AskedView & { failed?: true };
 
+/** Rule 262: the next question is read while this one is being answered (1.5 s each), and what was typed outlives its card. */
+const READ_FOR_MS = 5 * 60_000;
+const read = new Map<string, { at: number; v: Read }>();
+const typed = new Map<string, string>();
+const known = (id: string): Read | null => {
+  const r = read.get(id);
+  return r && Date.now() - r.at < READ_FOR_MS ? r.v : null;
+};
+export const readAhead = async (id: string, session: string): Promise<void> => {
+  if (known(id)) return;
+  const v = await askFor(id, session);
+  if (!v.failed) read.set(id, { at: Date.now(), v });
+};
+/** a finished session's offer of a next step, not a question (rule 262) */
+export const isOffer = (i: { id: string }) => i.id.startsWith("next:");
+
 const askFor = async (id: string, session: string): Promise<Read> => {
   const failed = (note: string): Read => ({ state: "unknown", failed: true, note });
   try {
@@ -55,15 +71,25 @@ function Said({ said, label }: { said: Words; label: string }) {
 /**
  * A waiting item: what it is, where, and the buttons that settle it. A session that asked something also takes a reply,
  * and shows the whole message its question stands at the end of (rule 258): asked for, or at once (`view`) when an
- * alert's tap brought the person here.
+ * alert's tap brought the person here. A finished session's offer (rule 262) is the same card without the amber; in the
+ * list it is `slim`: its box opens when it is wanted.
  */
-export function Waiting({ item, canAct, owner, onDone, view, onClose }: { item: BoardItem; canAct: boolean; owner: boolean; onDone: Done; view?: Read | "asking"; onClose?: () => void }) {
+export function Waiting({ item, canAct, owner, onDone, view, onClose, slim }: { item: BoardItem; canAct: boolean; owner: boolean; onDone: Done; view?: Read | "asking"; onClose?: () => void; slim?: boolean }) {
   const [busy, setBusy] = useState<string | null>(null);
-  const [read, setRead] = useState<Read | "asking" | null>(null);
-  const whole = view ?? read;
+  const [own, setOwn] = useState<Read | "asking" | null>(null);
+  const whole = view ?? own;
   const said = whole && whole !== "asking" ? whole.said : undefined;
   const more = !!said && saysMore(said.text, item.detail);
-  const [reply, setReply] = useState("");
+  const [reply, setText] = useState(() => typed.get(item.id) ?? "");
+  const setReply = (v: string | ((was: string) => string)) =>
+    setText((was) => {
+      const now = typeof v === "string" ? v : v(was);
+      if (now) typed.set(item.id, now);
+      else typed.delete(item.id);
+      return now;
+    });
+  const offer = isOffer(item);
+  const [open, setOpen] = useState(!slim || Boolean(reply));
   const [answerOnly, setAnswerOnly] = useState(false);
   // rule 250: "…, and keep going". Untouched, it stands as the session was told last
   const [picked, setPicked] = useState<GoingPick | null>(null);
@@ -73,9 +99,11 @@ export function Waiting({ item, canAct, owner, onDone, view, onClose }: { item: 
   const mayRun = (item.sessionKey?.startsWith("claude:") || item.sessionKey?.startsWith("glm:")) && going !== "ask" ? { permit: "auto" } : {};
   const act = async (a: BoardAction, choice = false) => {
     setBusy(a.label);
-    const r = await post(a.path, choice ? { ...a.body, prompt: withGoing(a.label, going, told), ...(saysNo(a.label) ? {} : mayRun) } : a.body, a.method);
+    // the words it sends: the button's own, or the ones an offer's card shows
+    const words = offer ? String(a.body.prompt ?? "") : a.label;
+    const r = await post(a.path, choice ? { ...a.body, prompt: withGoing(words, going, told), ...(saysNo(words) ? {} : mayRun) } : a.body, a.method);
     setBusy(null);
-    onDone(r.error ? { text: `${a.label}: ${r.error}`, bad: true } : { text: r.warning ?? (typeof r.said === "string" ? r.said : undefined) ?? (choice ? sentLine(a.label, going, told) : a.said) ?? `${a.label}: done.`, bad: Boolean(r.warning) });
+    onDone(r.error ? { text: `${a.label}: ${r.error}`, bad: true } : { text: r.warning ?? (typeof r.said === "string" ? r.said : undefined) ?? (choice && !offer ? sentLine(a.label, going, told) : a.said) ?? `${a.label}: done.`, bad: Boolean(r.warning) });
   };
   const send = async () => {
     if (!item.sessionKey || !reply.trim()) return;
@@ -93,18 +121,18 @@ export function Waiting({ item, canAct, owner, onDone, view, onClose }: { item: 
   const question = item.kind === "session" && Boolean(item.sessionKey) && !item.windowOnly;
   const readWhole = async () => {
     if (!item.sessionKey) return;
-    setRead("asking");
-    setRead(await askFor(item.id, item.sessionKey));
+    setOwn("asking");
+    setOwn(await askFor(item.id, item.sessionKey));
   };
   // the choices its question offered: a reply that says exactly what the button says (rule 68). Drawn on their own
   // rows above the box, two to a row when they are short, so a phone shows each whole.
-  const isChoice = (a: BoardAction) => a.path === "/api/hub/sessions" && a.body?.action === "reply" && a.body?.prompt === a.label;
+  const isChoice = (a: BoardAction) => a.path === "/api/hub/sessions" && a.body?.action === "reply" && (a.body?.prompt === a.label || (offer && a.label !== "Dismiss"));
   const choices = (item.actions ?? []).filter(isChoice);
   const others = (item.actions ?? []).filter((a) => !isChoice(a));
   return (
-    <Card tone="amber">
+    <Card tone={offer ? undefined : "amber"}>
       <div className="flex items-center gap-2 text-[11px]">
-        <span className="rounded-md px-1.5 py-0.5 font-medium" style={{ background: ACCENTS.amber.soft, color: ACCENTS.amber.base }}>
+        <span className={`rounded-md font-medium ${offer ? "text-ink-dim" : "px-1.5 py-0.5"}`} style={offer ? undefined : { background: ACCENTS.amber.soft, color: ACCENTS.amber.base }}>
           {item.kindLabel}
         </span>
         <span className="min-w-0 flex-1 truncate text-ink-faint">
@@ -120,10 +148,15 @@ export function Waiting({ item, canAct, owner, onDone, view, onClose }: { item: 
       <p className="mt-2 break-words text-[15px] font-medium leading-snug text-ink">{item.title}</p>
       {view && view !== "asking" && view.newer && <p className="mt-1 text-[12px] text-ink-dim">The question in the alert is settled. It has asked this since.</p>}
       {more && <Said said={said!} label="What it said" />}
-      {item.detail && !(more && endsAsking(said!.text, item.detail)) && <p className={`whitespace-pre-wrap break-words leading-relaxed ${said ? "mt-3 text-[14px] font-medium text-ink" : "mt-1 text-[13px] text-ink-dim"}`}>{item.detail}</p>}
+      {offer && item.detail && (
+        <p className={`break-words leading-relaxed ${said ? "mt-3 text-[14px] text-ink" : "mt-1 text-[13px] text-ink-dim"}`}>
+          <span className="text-ink-dim">“Do it” sends:</span> {item.detail}
+        </p>
+      )}
+      {!offer && item.detail && !(more && endsAsking(said!.text, item.detail)) && <p className={`whitespace-pre-wrap break-words leading-relaxed ${said ? "mt-3 text-[14px] font-medium text-ink" : "mt-1 text-[13px] text-ink-dim"}`}>{item.detail}</p>}
       {question && !view && !said && (
-        <button type="button" disabled={read === "asking"} onClick={() => void readWhole()} className="mt-1 min-h-[36px] cursor-pointer text-[12px] text-ink underline disabled:cursor-default disabled:no-underline disabled:opacity-60">
-          {read === "asking" ? "Reading…" : read ? "Try to read its whole message again" : "Read its whole message"}
+        <button type="button" disabled={own === "asking"} onClick={() => void readWhole()} className="mt-1 min-h-[36px] cursor-pointer text-[12px] text-ink underline disabled:cursor-default disabled:no-underline disabled:opacity-60">
+          {own === "asking" ? "Reading…" : own ? "Try to read its whole message again" : "Read its whole message"}
         </button>
       )}
       {view === "asking" && <p className="mt-1 text-[12px] text-ink-faint">Reading its whole message…</p>}
@@ -134,7 +167,7 @@ export function Waiting({ item, canAct, owner, onDone, view, onClose }: { item: 
           It stopped in the middle of its turn, so this one is answered in the session&apos;s own window{item.machine ? ` on ${item.machine}` : ""}. A message sent from here would only arrive afterwards.
         </p>
       )}
-      {question && canAct && !answerOnly && item.kindLabel !== ASK_LABEL.check && (
+      {question && open && canAct && !answerOnly && item.kindLabel !== ASK_LABEL.check && (
         <div className="mt-3">
           <KeepGoing pick={going} onPick={setPicked} told={item.going} owner={owner} disabled={busy !== null} />
         </div>
@@ -155,7 +188,12 @@ export function Waiting({ item, canAct, owner, onDone, view, onClose }: { item: 
           ))}
         </div>
       )}
-      {question && canAct && (
+      {question && canAct && !open && (
+        <button type="button" onClick={() => setOpen(true)} className="mt-1 min-h-[36px] cursor-pointer text-[12px] text-ink underline">
+          Answer in your own words
+        </button>
+      )}
+      {question && open && canAct && (
         <div className="mt-3 flex flex-col gap-2">
           <textarea value={reply} onChange={(e) => setReply(e.target.value)} rows={2} placeholder={choices.length ? "Or answer in your own words…" : "Answer it here…"} className="w-full resize-y rounded-xl border border-line bg-transparent px-3 py-2 text-[16px] text-ink outline-none focus:border-[var(--page-accent)]" />
           <div className="flex items-center gap-2">
@@ -189,15 +227,19 @@ export function Waiting({ item, canAct, owner, onDone, view, onClose }: { item: 
  * Rule 258: the one thing an alert was about, on top of the Inbox and before the rest of it. A session's question is read by
  * itself, so it doesn't wait for the list; anything else is the list's own card. What no longer waits says what became of it.
  */
-export function AskedCard({ asked, listed, ready, canAct, owner, onDone, onClose }: { asked: { id: string; session?: string }; listed?: BoardItem; /** the list has been read: what isn't on it no longer waits */ ready: boolean; canAct: boolean; owner: boolean; onDone: (msg: { text: string; bad?: boolean }, id: string) => void; onClose: () => void }) {
-  const session = asked.id.startsWith("needs:") ? asked.session : undefined;
-  const [v, setV] = useState<Read | null>(null);
+export function AskedCard({ asked, listed, ready, left, canAct, owner, onDone, onClose }: { asked: { id: string; session?: string }; listed?: BoardItem; /** the list has been read: what isn't on it no longer waits */ ready: boolean; /** it was on the list and no longer is (rule 262): look what became of it */ left?: boolean; canAct: boolean; owner: boolean; onDone: (msg: { text: string; bad?: boolean }, id: string) => void; onClose?: () => void }) {
+  const session = /^(?:needs|next):/.test(asked.id) ? asked.session : undefined;
+  const [v, setV] = useState<Read | null>(() => known(asked.id));
   const load = useCallback(async () => {
     if (!session) return;
     const r = await askFor(asked.id, session);
     // what was read stays when a later look fails: the buttons are still right
     setV((was) => (r.failed && was && !was.failed ? was : r));
+    if (!r.failed) read.set(asked.id, { at: Date.now(), v: r });
   }, [asked.id, session]);
+  useEffect(() => {
+    if (left) void load();
+  }, [left, load]);
   useEffect(() => {
     void load();
     // left open and come back to: it may have been answered on another device
@@ -213,7 +255,13 @@ export function AskedCard({ asked, listed, ready, canAct, owner, onDone, onClose
   }, [v, load]);
 
   const item = v?.item ?? (v && v.state !== "unknown" ? undefined : listed);
-  if (item) return <Waiting key={item.id} item={item} canAct={canAct} owner={owner} onDone={(m) => onDone(m, item.id)} view={session ? (v ?? "asking") : undefined} onClose={onClose} />;
+  if (item) {
+    const done: Done = (m) => {
+      if (!m.bad) read.delete(asked.id);
+      onDone(m, item.id);
+    };
+    return <Waiting key={item.id} item={item} canAct={canAct} owner={owner} onDone={done} view={session ? (v ?? "asking") : undefined} onClose={onClose} />;
+  }
   if (session ? !v || v.failed : !ready)
     return (
       <Card tone="amber">
@@ -228,9 +276,11 @@ export function AskedCard({ asked, listed, ready, canAct, owner, onDone, onClose
           <p className="text-[11px] text-ink-faint">{[v?.title, v?.machine].filter(Boolean).join(" · ") || "From the alert"}</p>
           <p className="mt-1 text-[15px] font-medium text-ink">{say.title}</p>
         </div>
-        <button type="button" onClick={onClose} className="-my-1 min-h-[36px] shrink-0 cursor-pointer px-1 text-[12px] text-ink underline">
-          Close
-        </button>
+        {onClose && (
+          <button type="button" onClick={onClose} className="-my-1 min-h-[36px] shrink-0 cursor-pointer px-1 text-[12px] text-ink underline">
+            Close
+          </button>
+        )}
       </div>
       <p className="mt-1 break-words text-[13px] leading-relaxed text-ink-dim">{say.line}</p>
       {v?.after ? <Said said={v.after} label={`${ago(v.after.at)} ago`} /> : v?.said && v.state !== "answered" ? <Said said={v.said} label="What it said" /> : null}

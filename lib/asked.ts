@@ -1,5 +1,5 @@
 import os from "os";
-import { readDismissed, sessionItem, type BoardItem } from "./board";
+import { offerItem, readDismissed, sessionItem, type BoardItem } from "./board";
 import { sinceAsked, standsAt, type AskedState, type Bit, type Words } from "./askedRules";
 import { ownerWords } from "./frontDoorRules";
 import { shortGoing } from "./keepGoingRules";
@@ -51,7 +51,8 @@ async function threadOf(key: string, host: string): Promise<Bit[]> {
   return Array.isArray(t?.entries) ? t.entries : [];
 }
 
-export async function askedView(eventId: string, session: string): Promise<AskedView> {
+/** `offer`: the event is a finished turn's offer of a next step (rule 262), which never waited. */
+export async function askedView(eventId: string, session: string, offer = false): Promise<AskedView> {
   const [{ readRemoteSessions }, { listJobs }] = await Promise.all([import("./sessionShare"), import("./sessionActions")]);
   const [files, jobs] = await Promise.all([readRemoteSessions().catch(() => []), listJobs().catch(() => [])]);
   const extra: SessionEvent[] = files.flatMap((f) => (f.via === "lan" ? (f.events ?? []) : []));
@@ -74,7 +75,7 @@ export async function askedView(eventId: string, session: string): Promise<Asked
   const s = standsAt({
     id: eventId,
     events,
-    dismissed: (id) => dismissed(id) || Boolean(away[`needs:${id}`]),
+    dismissed: (id) => dismissed(id) || Boolean(away[`${offer ? "next" : "needs"}:${id}`]),
     lasts: (e) => waitLasts(e as SessionEvent),
     answeredAt: (since) => {
       const e = events.find((x) => x.ts === since);
@@ -87,8 +88,11 @@ export async function askedView(eventId: string, session: string): Promise<Asked
   const t = sinceAsked(bits, e.ts);
   const own = (w: Words | null | undefined): Words | undefined => (w ? { text: shortGoing(ownerWords(w.text)).trim().slice(0, 2000), at: w.at } : undefined);
   const from = sent(e.ts);
+  // nobody answered it and nothing came after it: it stands as it was offered
+  const offered = offer && s.state === "old" && e.id === eventId && !s.busy ? offerItem(e) : null;
   return {
-    state: s.state,
+    state: offered ? "offered" : s.state,
+    ...(offered ? { item: offered } : {}),
     ...(s.newer ? { newer: true as const } : {}),
     ...(s.state === "waiting" ? { item: sessionItem(e) } : {}),
     title: e.title,

@@ -1,5 +1,5 @@
 import { frontLink } from "./frontLinkRules";
-import { clipAsk } from "./inboxRules";
+import { askedIn, clipAsk, roundHref } from "./inboxRules";
 
 /**
  * Rule 216: a managed network's alerts reach the owner through the owner's own network. Pure, tested by
@@ -234,7 +234,8 @@ export function wholeNote(entries: SentRecord[], ids: string[], total: number, n
   });
   const n = Math.max(total, parts.length);
   const shown = clip(name, 40) || "Another network";
-  const opens = n === 1 ? parts[0].url : "/inbox";
+  // several: one at a time, these first (rule 262)
+  const opens = n === 1 ? parts[0].url : roundHref(parts.map((p) => askedIn(p.url.split("?")[1] ?? "")?.id ?? ""));
   // several in one keep a tag of their own: it stands until the Inbox is opened, not until the first of them is settled
   const base = { tag: noteTag(network, order[0].alert.id) + (n > 1 ? `+${n - 1}` : ""), url: "/environments", front: frontLink(network, opens), away: true as const };
   const end = last ? LAST_TODAY : "";

@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * The Inbox (rule 86): what waits on you, made for a phone, and the morning brief.
- * GET [?since=<ms>] [&fresh=1]  → { at, checking? (the list is a few minutes old and a new one is being made: ask again in a few seconds; rule 228), me, waiting[], failed[], finished[] (newest 12 of the last day, an update as one line and without read-only looks: rule 224), running, brief, push: { publicKey, devices[] }, alerts?, notes[] }
+ * GET [?since=<ms>] [&fresh=1]  → { at, checking? (the list is a few minutes old and a new one is being made: ask again in a few seconds; rule 228), me, waiting[], failed[], offers[] (what finished sessions offer to do next, each with a "Do it": rule 262), finished[] (newest 12 of the last day, an update as one line and without read-only looks: rule 224), running, brief, push: { publicKey, devices[] }, alerts?, notes[] }
  *                      Items are the Board's own (same ids, same action buttons). `brief` covers the last 16 hours unless `since` says otherwise; brief.written { text (Markdown), at } is today's written brief, the owner's only (rule 238).
  *                      `fresh=1` waits for a list made after this call (right after an action).
  *                      `alerts` { to: "both"|"phone"|"telegram"|"hermes", phones, hermes (the machine whose Hermes the phone app is paired with), viaHome (rule 221: the owner's own network passes this one's alerts on), say, retire[] (what is left before Telegram can go) } is the owner's only (rules 197, 206).
@@ -48,7 +48,8 @@ export async function GET(req: Request) {
       me: { name: me.name, role: me.role },
       waiting: b.items.filter((i) => i.state === "waiting").sort((x, y) => (y.at ?? 0) - (x.at ?? 0)),
       failed: b.items.filter((i) => i.state === "failed").slice(0, 20),
-      finished: foldFinished(b.items.filter((i) => i.state === "done" && (i.at ?? 0) > now - DAY)).items.slice(0, 12),
+      offers: b.items.filter((i) => i.id.startsWith("next:") && (i.at ?? 0) > now - DAY).sort((x, y) => (y.at ?? 0) - (x.at ?? 0)).slice(0, 12),
+      finished: foldFinished(b.items.filter((i) => i.state === "done" && !i.id.startsWith("next:") && (i.at ?? 0) > now - DAY)).items.slice(0, 12),
       running: b.counts.running,
       brief: { ...briefFrom(b, now, since), agents, written },
       push: { publicKey: push.publicKey, devices: me.role === "owner" ? push.devices : push.devices.filter((d) => d.person === me.name) },
