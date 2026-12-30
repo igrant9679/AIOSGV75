@@ -68,7 +68,7 @@ const SECTIONS = [
       { name: "Nothing is used up by a failure", date: "29 Dec", what: "When no machine can write, scheduled updates, briefs and reports wait instead of failing. An update that couldn't be drafted because of the sign-in or a restart is drafted again by itself, and its card has **Draft it again**. As always, nothing is posted until your Yes." },
       { name: "Errors are no longer taken for answers", date: "29 Dec", what: "Claude's \"Failed to authenticate\" could end up as the text of a meeting brief or a Hub answer, and a forum question could be put aside as needing no reply. It is now always treated as an error." },
       { name: "Checked", date: "29 Dec", what: "146 test files. Also two pretend machines on one PC with the real connection between them and real answers from Claude: a short text and one of 360,000 characters came back in about two seconds each. A different account, an empty request and a wrong key were refused. Then for real, twelve minutes after the release: with Legion7 still signed out, Idris-2 wrote the site update that had been failing since 5:04 PM." },
-      { name: "A repair the same evening", date: "29 Dec", what: "When newer work lands while a draft waits, Daedalus replaces that draft. If the new one couldn't be written it tried again every ten minutes: eight times in 64 minutes that day (your phone stayed quiet). It now tries once an hour, the waiting draft stands meanwhile without a second card, and the same update can't end up waiting twice. Not released yet." },
+      { name: "A repair the same evening", date: "29 Dec", what: "When newer work lands while a draft waits, Daedalus replaces that draft. If the new one couldn't be written it tried again every ten minutes: eight times in 64 minutes that day (your phone stayed quiet). It now tries once an hour, the waiting draft stands meanwhile without a second card, and the same update can't end up waiting twice. Released on 30 December (4d8f832)." },
     ],
   },
   {
@@ -943,7 +943,7 @@ const SECTIONS = [
   },
   {
     title: "Hermes can use Daedalus (13 Dec, re-architecture stage 1)",
-    intro: "You decided that Hermes is what you talk to and Daedalus is the fleet layer under it, and that routine work should run without a confirm. This is the first stage: a local door that lets Hermes on a machine use Daedalus on that machine. It is built and tested on its own branch; it is not released yet (see **Waiting on you**).",
+    intro: "You decided that Hermes is what you talk to and Daedalus is the fleet layer under it, and that routine work should run without a confirm. This is the first stage: a local door that lets Hermes on a machine use Daedalus on that machine. It has been on every machine since 14 December.",
     items: [
       { name: "A local door for Hermes", date: "13 Dec", what: "A small program (scripts/daedalus-mcp.mjs) that Hermes starts itself. It gives Hermes the **same tools as the Claude connector** (one shared list, so the two can't drift apart) and talks only to Daedalus on its own machine, never to the internet." },
       { name: "Routine work runs at once", date: "13 Dec", what: "Starting, replying to and stopping sessions on any machine; Work tasks (start, assign, approve, archive, restore, sync); running a schedule now. No confirm card." },
@@ -1534,7 +1534,7 @@ const HISTORY = [
   { date: "14 Dec 2026", change: "4.83: Hermes answers the Hub through one front door, with the old answers as the fallback; Telegram can reach the same Hermes; a short menu with Show everything; replies to Hermes 1.0.3 sessions repaired (rule 165; on the branch)." },
   { date: "14 Dec 2026", change: "4.82: stage 2 released (one release a day). Scheduled work now waits while its machine's update builds, after an 08:00 briefing failed mid-update (rule 166; on the branch)." },
   { date: "13 Dec 2026", change: "4.81: one release a day through one command that runs every test first; Versions says when the last release was (rule 164). The Hermes door passed its live test on Legion7." },
-  { date: "13 Dec 2026", change: "4.80: Hermes can use Daedalus through a local door: routine work runs at once, everything else still asks (rule 163). On the branch 'rearchitecture', not released yet." },
+  { date: "13 Dec 2026", change: "4.80: Hermes can use Daedalus through a local door: routine work runs at once, everything else still asks (rule 163). Released by 14 Dec." },
   { date: "12 Dec 2026", change: "4.79: the Claude connector reaches all of Daedalus: 31 tools, every network and machine, every change confirmed by you (rule 162)." },
   { date: "12 Dec 2026", change: "4.78: A Hermes Bot can pick each project-run task's worker and model (Runs → Models picked by)." },
   { date: "12 Dec 2026", change: "4.77: Your rules for coding jobs, Bot models changed from Work, and a Hermes Bot as Smart assign's picker." },
