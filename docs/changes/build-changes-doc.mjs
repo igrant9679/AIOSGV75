@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "The words to say are buttons (30 Dec)",
-    intro: "Sessions often end with something like: Say \"push the release now\" when you want this live. You then typed those words, on a phone too, or opened the session first. Of your 822 replies on Raider18 in the last 45 days, the exact words were on a button for only 30. Checked against the same replies, it is now 67, and twelve of those had waited more than an hour (rule 263). Built and tested on 30 December, not released yet.",
+    intro: "Sessions often end with something like: Say \"push the release now\" when you want this live. You then typed those words, on a phone too, or opened the session first. Of your 822 replies on Raider18 in the last 45 days, the exact words were on a button for only 30. Checked against the same replies, it is now 67, and twelve of those had waited more than an hour (rule 263). Built, tested and released on 30 December at your word (765e5ad).",
     items: [
       { name: "One tap sends exactly those words", date: "30 Dec", what: "The words are a button on the session's card in the **Inbox** and on the Board, and at the end of the session's own page. If the session names two things you can say, there are two buttons." },
       { name: "\"Sign in there and say done\" now waits on you", date: "30 Dec", what: "A session that needed you to do something first and then say a word could look finished. It now shows under what waits, with the word as its button." },
@@ -1332,7 +1332,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "Release: the words to say are buttons", status: "to do", why: "Built and tested on 30 Dec (rule 263), with the Autopilot repair.", how: "Say \"push the release now\"." },
+  { item: "Release: the words to say are buttons", status: "done", why: "Released on 30 Dec (rule 263, 765e5ad), with the Autopilot repair.", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: answer what waits, one at a time", status: "done", why: "Released on 30 Dec (rule 262, 4d8f832).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: calmer retries when a draft can't be replaced", status: "done", why: "Released on 30 Dec (a repair to rule 261, 4d8f832).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: Daedalus keeps writing while a machine is signed out of Claude", status: "done", why: "Released on 29 Dec (rule 261, b2b88ae).", how: "Nothing to do. Both networks install it by themselves." },
@@ -1451,7 +1451,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "30 Dec 2026", change: "5.75: the words a session tells you to say are buttons that send exactly them; words that can't be taken back go into the answer box first; Autopilot never says the ones that put something live, and an assistant doesn't get them as buttons (rule 263). Not released yet." },
+  { date: "30 Dec 2026", change: "5.75: the words a session tells you to say are buttons that send exactly them; words that can't be taken back go into the answer box first; Autopilot never says the ones that put something live, and an assistant doesn't get them as buttons (rule 263). Released 765e5ad." },
   { date: "29 Dec 2026", change: "5.74: the Inbox shows what waits one card at a time; Do it on what a finished session offers; an alert about several things opens there; a permission alert names the command (rule 262). Released 4d8f832." },
   { date: "29 Dec 2026", change: "A draft that can't replace a waiting one is tried once an hour instead of every ten minutes, and never waits beside it (rule 261). Released 4d8f832." },
   { date: "29 Dec 2026", change: "5.73: while a machine is signed out of Claude, another one with the same sign-in writes Daedalus's own texts; a warning also for sign-ins without an end date; updates that couldn't be drafted are drafted again by themselves (rule 261). Released b2b88ae." },
