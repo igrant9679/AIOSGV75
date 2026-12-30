@@ -4875,6 +4875,16 @@ pm: it works in Claude Code's
       as before. The brief gets what is new instead (`newBetween`: each day once, the morning after it).
     - A TEXT IN ONE LINE stood in the notification twice, once cut off: its first sentence is the title now (`mirrorNote`).
     Tests: test-talos, test-alert-route, test-update-all, test-release, test-whats-new, test-morning.
+281. **"Sign-in needed" only when the owner has to sign in.** (2026-12-30.) A session that asked a design question was announced as a
+    sign-in, because its text said people are "pointed to sign in". Any sentence with a sign-in word AND a word like
+    "when you" / "once you" / "expired" counted. Compared on 4,222 real endings: 39 of 92 only mentioned one, and 48 plain orders
+    ("Sign in in Chrome and tell me") were missed, because they hold no "please".
+    - `asksSignIn` (lib/needsYouRules.ts): an order, "you'll need to", "needs your passkey", "once you're signed in, I'll", or standing still in front
+      of one ("the sign-in has expired", "still on the sign-in page"). Not: what an app does for its users (FOR_USERS), what would
+      happen (CASE), the session's own plan (I_WOULD), how to look at a link or a preview, an offer.
+    - A question at the very end comes first when the sign-in only stands in a list above it.
+    - A closing list of what is the owner's ("Still yours:", "What I need from you:", "Your step:") is a wait (YOURS).
+    - Any change here: compare old and new on real endings first; they stay out of the repository.
 
 ## Dev cycle (production server auto-starts at login)
 

@@ -104,10 +104,64 @@ const clip = (s: string, n = 220) => (s.length > n ? `${s.slice(0, n - 1)}…` :
 const TO_YOU =
   /\b(once you(?:'ve|'re| have| are)?|when you(?:'ve|'re| have| are)?|after you(?:'ve| have)?|as soon as you|please\b|can you\b|could you\b|would you\b|you(?:'ll| will)? need to|you have to|you must|let me know|tell me when|reply\b|waiting (?:for|on) you|i(?:'ll| will) (?:wait|continue|carry on|pick (?:it|this) up|resume)|needs? you(?:r)?\b|up to you|on your side|your (?:turn|call))/i;
 const SIGN_IN =
-  /\b(sign(?:ed|ing)?[- ]?in|log(?:ged|ging)?[- ]?in|re-?auth\w*|authenticat\w*|two-factor|2fa|mfa|verification code|one-time code|passkey|captcha|session (?:has )?expired|sign-in (?:has )?expired|login (?:has )?expired)\b/i;
+  /\b(sign(?:ed|ing)?(?: back)?[- ]?in(?:to)?|log(?:ged|ging)?(?: back)?[- ]?in(?:to)?|re-?auth\w*|authenticat\w*|two-factor|2fa|mfa|verification code|one-time code|passkey|captcha|session (?:has )?expired|sign-in (?:has )?expired|login (?:has )?expired)\b/i;
+
+// ─── does a sentence that mentions signing in ask the OWNER to do it? (rule 281) ───
+// Of 92 real endings called "Sign-in needed", every second one only mentioned it: what an app's page does ("someone already
+// confirmed is pointed to sign in"), a program that starts at sign-in, a preview that needs one (2026-12-30).
+
+const DO_SIGN = "(?:(?:sign|log)(?: (?:back|yourself|it|them))? in(?:to)?|log ?in(?:to)?|re-?auth(?:enticate|ori[sz]e)|authenticate)";
+const SIGNED = "(?:(?:signed|logged)(?: back)?[- ]in(?:to)?|(?:sign|log)(?: back)? in(?:to)?|authenticated)";
+const SIGN_THING = "(?:sign-?ins?|log-?ins?|passkey|captcha|two-factor|2fa|mfa|(?:verification|one-time|authorization|email|login|sign-in) code|authorization)";
+const ASKS_SIGN_IN = [
+  // an order: "Please sign in …", "Sign in there and say "done"", "…: log in again", "Switch it on and sign in"
+  new RegExp(`(?:^|[:;,·–—(]\\s*|\\s-\\s+|\\bplease\\s+)(?:(?:\\d+[.)]|please|just|then|now|first|so|also|and|or|simply|next|again)\\s+)*${DO_SIGN}\\b`, "i"),
+  new RegExp(`(?:^|:\\s+)(?:(?:please|then|now|first|just|so|\\d+[.)])[,:]?\\s+)*(?:open|go|switch|turn|click|press|run|start|take|use|update)\\b[^.?!]*\\band (?:then )?${DO_SIGN}\\b`, "i"),
+  new RegExp(`(?:^|[:;,·–—(]\\s*|\\s-\\s+|\\b(?:please|then|and)\\s+)(?:complete|finish|enter|solve|renew) (?:the|its|your|that|a)\\b[^.?!,;]{0,40}?\\b${SIGN_THING}\\b`, "i"),
+  /(?:\btype|\brun|→|[-–—:]) ?(?:claude )?\/login\b|\brun (?:claude|codex|hermes|gh|railway) (?:auth )?login\b/i,
+  // "you'll need to sign in", "needs you to log in", "could you sign in", "waiting for you to sign back in"
+  new RegExp(`\\b(?:you(?:'ll| will| still| just)* (?:need|have) to|you must|(?:needs?|waiting (?:for|on)|asks?|want) you to|(?:can|could|would|will) you(?: please)?)\\s+(?:(?:first|just|also|please)\\s+)?${DO_SIGN}\\b`, "i"),
+  new RegExp(`\\bneeds? you ${SIGNED}\\b`, "i"),
+  // "needs your passkey", "until your next sign-in"
+  new RegExp(`\\b(?:needs?|requires?|wait(?:s|ing)? (?:for|on)|without|until) (?:\\w+ )?your (?:[\\w-]+ ){0,3}?${SIGN_THING}\\b`, "i"),
+  // "Sign-ins that need you: …", "Still waiting on you, by Tuesday: the sign-in on …"
+  new RegExp(`\\bsign-ins? that needs? you\\b|\\b(?:need(?:ed|s)? (?:from )?you(?: now)?|i need from you|waiting (?:on|for) you|still yours|(?:on|from) your side)\\b[^.?!;·]{0,120}?\\b${SIGN_THING}\\b`, "i"),
+];
+/** "Once you're signed in, I'll …", "tell me when it is installed and signed in": somebody waits for it */
+const ONCE_SIGNED = new RegExp(`\\b(?:once|when|after|as soon as|until|before) (?:you|it|both|they|\\w+)\\b[^.?!;]{0,60}?\\b${SIGNED}\\b`, "i");
+const THEN_I = /\b(?:i(?:'ll| will| can|'m| am)|me|ready|say|reply|carry on|continue|resume)\b/i;
+/** it stands still in front of one: "the sign-in has expired", "the tab is still on the sign-in page" */
+const AT_SIGN_IN =
+  /\b(?:sign-?in|log-?in|session|token)s?\b[^.?!,;:]{0,40}?\b(?:(?:has|have|is|are|'s)\s+(?:\w+\s+)?(?:expired|ended|run out)|expired(?=[.!]|$| and could))\b|\b(?:sign-?in|log-?in) (?:page|screen|window|form) is (?:still )?(?:open|up|waiting)\b|\b(?:still|is|are|it's|now|again) (?:open )?(?:shows?|showing|lands?|landing|on|at)(?: on| at)? (?:its|the|a) (?:[\w-]+ ){0,3}?(?:sign-?in|log-?in) (?:page|screen)\b/i;
+/** "If its sign-in has run out, the usual rules …": what would happen, not what happened */
+const CASE = /\b(?:if|when(?:ever)?|while|unless|once|until|after|before|in case)\b/i;
+/** "I'd make it your account only, sign it in with your own login": the session's own plan */
+const I_WOULD = /\bi(?:'d|'ll| would| will| can| could)\b(?!'t| not)/i;
+/** what an app does for the people who use it */
+const FOR_USERS = /\b(?:users?|visitors?|people|someone|somebody|anyone|everyone|members?|customers?|clients?|guests?|(?:an?|the) (?:owner|admin|person)|who|they|whoever)\b/i;
+
+export function asksSignIn(s: string): boolean {
+  if (!SIGN_IN.test(s) && !/\/login\b/.test(s)) return false;
+  const own = unquoted(s).replace(ITEM, "");
+  if (OFFER.test(own)) return false;
+  // "The links need you signed in", "preview (you need to be signed in)": how to look at it
+  if (/\b(?:links?|previews?)\b/i.test(own) && !/\bplease\b/i.test(own)) return false;
+  const to = /\b(?:you|your|please)\b/i.test(own);
+  for (const r of ASKS_SIGN_IN) {
+    const m = r.exec(own);
+    if (m && (to || !FOR_USERS.test(own)) && !I_WOULD.test(own.slice(0, m.index))) return true;
+  }
+  if (ONCE_SIGNED.test(own) && THEN_I.test(own)) return true;
+  const at = AT_SIGN_IN.exec(own);
+  return !!at && !FOR_USERS.test(own) && !CASE.test(own.slice(0, at.index));
+}
+
 const APPROVE = /\b(confirm|approve|approval|go[- ]ahead|ok to|okay to|your ok\b|your okay|permission to|sign[- ]off)\b/i;
 const ACTION =
   /\b(?:please|you(?:'ll| will)? need to|can you|could you|once you(?:'ve| have)?|after you(?:'ve| have)?|when you(?:'ve| have)?)\s+(?:\w+\s+){0,2}?(run|click|open|paste|send|upload|install|restart|add|share|grant|enable|accept|check|press|choose|pick|select|enter|type|provide|set|turn on|turn off|connect|plug|allow|download|drag|copy|move|delete|create|scan|approve|sign|log)\b/i;
+/** the line a closing list opens with: "Still yours: …", "Needed from you: …", "What I need from you: …" */
+const YOURS = /^(?:(?:and|also|still|now)\s+)*(?:yours(?: to do)?|(?:needed|what i(?: still)? need) from you|your (?:steps?|part|side))\b[^.?!:]{0,50}:/i;
+const REPLY_WITH = /^(?:please )?reply with (?:a |your )(?:yes|no|choice|answer)\b/i;
 // optional offers at the end of a finished reply: not a wait
 const OFFER =
   /^(?:want\b|do you want me to|would you like me to|shall i also|should i also|if you(?:'d)? like|if you want|happy to|i can also|i could also|let me know if you(?:'d)? (?:like|want)|any(?:thing)? else)\b/i;
@@ -395,7 +449,9 @@ function judge(reply: string | null | undefined, goesOn: boolean): OwnerAsk | nu
   const sents = tail.flatMap(sentences).filter((s) => !FAREWELL.test(s) && !NEW_WORK.test(s) && !NOT_WAITING.test(s) && !LOOKED.test(s) && !aboutAnother(s));
   if (!sents.length) return null;
 
-  const signIn = sents.find((s) => SIGN_IN.test(s) && (TO_YOU.test(s) || /\bexpired\b/i.test(s) || /\bsign-in page\b/i.test(s)));
+  // a real question at the end comes before a sign-in that only stands in a list above it
+  const asked = /\?\s*$/.test(sents[sents.length - 1]) && !OFFER.test(sents[sents.length - 1]);
+  const signIn = sents.find((s) => asksSignIn(s) && (!asked || TO_YOU.test(s)));
   if (signIn) return { reason: "sign-in", text: telling(signIn, pars) };
 
   // a real question at the very end (not an optional offer)
@@ -405,9 +461,10 @@ function judge(reply: string | null | undefined, goesOn: boolean): OwnerAsk | nu
     const text = telling(last, pars);
     return { reason: goOn || APPROVE.test(last) || /^(?:should|shall|can|may) i\b/i.test(last) ? "approve" : "question", text, ...(plainYesNo(last, pars, text, goOn) ? { yesNo: true as const } : {}) };
   }
-  const approve = sents.find((s) => APPROVE.test(s) && (TO_YOU.test(s) || /^(?:confirm|approve|say yes|reply yes)\b/i.test(s)) && !OFFER.test(s));
+  // "Reply with a yes and your choice of address, and I'll begin"
+  const approve = sents.find((s) => REPLY_WITH.test(s) || (APPROVE.test(s) && (TO_YOU.test(s) || /^(?:confirm|approve|say yes|reply yes)\b/i.test(s)) && !OFFER.test(s)));
   if (approve) return { reason: "approve", text: telling(approve, pars) };
-  const action = sents.find((s) => ACTION.test(s) && !OFFER.test(s));
+  const action = sents.find((s) => (ACTION.test(s) || YOURS.test(s)) && !OFFER.test(s));
   if (action) return { reason: "action", text: telling(action, pars) };
   const told = sents.some((s) => DO_IT.test(s)); // "Press Update all. I'll carry on when the update is done."
   const waits = sents.find((s, k) => /\b(waiting (?:for|on) you|i(?:'ll| will) (?:wait|continue|carry on|resume) (?:once|when|after|as soon as)|(?<!hand (?:it|this|them) )over to you)\b/i.test(unquoted(s)) && (told || !onItsOwnWork(s, sents[k - 1])));

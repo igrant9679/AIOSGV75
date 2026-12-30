@@ -482,4 +482,47 @@ t("rule 263: an assistant doesn't get a button that puts something live", () => 
   assert.equal(actionsFor([b("Fix it, then push the branch", 0)], "member").length, 1, "Daedalus's own prompts aren't judged");
   assert.equal(actionsFor(undefined, "member"), undefined);
 });
+
+t("rule 281: a sign-in is asked for, not mentioned", () => {
+  const signIn = [
+    "Your move: sign in at shop.example.com in the Browser pane and open the Orders app.",
+    "Sign in inside the Browser pane yourself, then tell me to begin.",
+    "Sign in to the web front in Chrome (the tab is already open there) and tell me.",
+    "- PC-04: sign in to Claude again, on that machine.",
+    "On PC-1, run claude auth login.",
+    "Two scheduled jobs will keep failing until you run claude in a terminal and type /login.",
+    "The remaining step, a live test, just needs you logged into the shop in the browser.",
+    "The prompts still need your sign-in on the browser pane so I can apply them.",
+    "I can't enter passwords for you, so please sign in to the shop and let me know.",
+    "What I need from you: open the Browser pane and sign in with your owner account in both tabs.",
+    "The Chrome tab I use is still on the sign-in page.",
+    "The pane's sign-in has since expired.",
+    "Tell me when the tool is installed on PC-06 and signed in, and I'll connect it.",
+  ];
+  for (const s of signIn) assert.equal(r(s), "sign-in", s);
+  const mentioned = [
+    "I'd change three things:\n- Someone already confirmed is told so and pointed to sign in.\n- Every link of the last 24 hours works.\n- An expired link offers a button to send a new one.",
+    "Nothing is published yet: the FAQ preview (you need to be signed in to WordPress).",
+    "The fixes are ready to review. The links need you signed in to WordPress.",
+    "When you're signed in to GitHub, the three drafts still appear on the Releases page.",
+    "If the machine is off or its sign-in has run out, the usual rules place the tasks.",
+    "I'd make it one account only, sign it in with its own login, and put it on staging first.",
+    "I'm waiting for the site to serve the new sign-in page and will report when it's live.",
+    "Once a visitor's session has expired, they land on the sign-in page.",
+    "One expired sign-in no longer stops everything.",
+    "You can renew a machine's sign-in from any browser now.",
+  ];
+  for (const s of mentioned) assert.notEqual(r(s), "sign-in", s);
+  for (const s of mentioned.slice(0, 2)) assert.equal(r(s), null, s);
+  // a question at the end comes before a sign-in in the list above it, unless that one is asked of the owner outright
+  assert.equal(r("To get more of them working:\n- PC-3: sign in to Hermes again.\n\nDo you want those fixed too, or is PC-6 alone enough?"), "question");
+  assert.equal(r("Please sign in to the shop first. Which of the two colours do you want?"), "sign-in");
+});
+
+t("rule 281: a closing list of what is the owner's is a wait", () => {
+  for (const s of ["Still yours: the secret on the server, and whether quotes go out by themselves.", "What I need from you:\n- Read the draft on the updates page.", "It is released. Your step: press Update all on both networks."]) assert.equal(r(s), "action", s);
+  assert.equal(r("Reply with a yes on the project and your choice of address, and I'll begin."), "approve");
+  assert.equal(r("The shop is yours to change from here."), null);
+});
+
 console.log(`${n} passed`);

@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 281, day: "2026-12-30", title: "“Sign-in needed” means just that", say: "A session that only mentions signing in, say in a design question, is no longer announced as one. One that plainly tells you to sign in, or closes with what it needs from you, is no longer missed.", href: "/inbox" },
   { rule: 280, day: "2026-12-30", title: "Your phone rings for less", say: "A computer you just switched on is no longer reported as not syncing for days. What Autopilot puts live by itself installs without an alert when all goes well; your morning brief names what is new.", href: "/inbox" },
   { rule: 279, day: "2026-12-30", title: "What Autopilot got done", say: "Every turn leaves one plain line of what it finished, newest first, on its card in the Inbox and on the session's page. The morning brief gets the last day's.", href: "/inbox" },
   { rule: 278, day: "2026-12-30", title: "Autopilot leaves you part of your plan", say: "It rests when 80% of your plan is used, unless you choose half or all of it, and goes on when the plan resets. If that takes long it asks once whether to use the rest.", href: "/inbox" },
