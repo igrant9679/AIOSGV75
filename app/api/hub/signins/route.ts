@@ -7,8 +7,8 @@ export const dynamic = "force-dynamic";
  * tasks fail to sign in), from every machine's own Health report: host, label, online, problem, since, the account's
  * name (never an address), checkedAt. This network only: it is what a managing network asks for every 15 minutes to
  * put "Sign in to Claude again on <machine>" in the owner's own Inbox.
- * GET → { at, machines }
- * GET ?elsewhere=1 → { networks: [{ id, name, at, machines }] }: the lists this network last got from the networks it
+ * GET → { at, machines, codex }   `codex` (rule 267): the machines whose Codex sign-in stopped working
+ * GET ?elsewhere=1 → { networks: [{ id, name, at, machines, codex }] }: the lists this network last got from the networks it
  * manages (owner only).
  */
 export async function GET(req: Request) {

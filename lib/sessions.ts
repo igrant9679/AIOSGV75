@@ -51,7 +51,7 @@ import { listAcpSessions } from "./acpStore";
  * lightweight "indexing" stub and is picked up by the next request.
  *
  * Credentials are never read: only ~/.claude.json's account label, never
- * ~/.claude/.credentials.json or ~/.codex/auth.json.
+ * ~/.claude/.credentials.json; from ~/.codex/auth.json only the account's id is taken (codexAccount below).
  */
 
 export type { SessionTool } from "./sessionTools";
@@ -119,7 +119,7 @@ export interface SubscriptionMeter {
   account?: string;
   /** the account's display name, for Fleet → Accounts */
   accountLabel?: string;
-  /** rule 256, Claude only: its sign-in can't be used on this machine, so nothing for Claude is sent here meanwhile */
+  /** Claude (rule 256) and Codex (rule 267): its sign-in can't be used on this machine, so none of its work is sent here meanwhile */
   signIn?: "out" | "failing";
 }
 
@@ -1120,6 +1120,12 @@ async function buildMeters(cache: CacheFile, foundTools: Set<SessionTool>): Prom
 
   let rl: CodexRateLimits | undefined;
   for (const e of Object.values(cache.entries)) if (e.rateLimits && (!rl || e.rateLimits.ts > rl.ts)) rl = e.rateLimits;
+  // rule 267: what OpenAI answered when this machine's sign-in was last tried, when that is newer than any session here
+  const { codexLimits, codexSignedOut } = await import("./codexSignIn");
+  const told = codexLimits();
+  const asked = !!told && (!rl || told.at > rl.ts);
+  if (told && asked) rl = { ts: told.at, plan: told.plan ?? rl?.plan, primary: told.primary, secondary: told.secondary, reached: told.reached };
+  const codexOut = codexSignedOut();
   const hasCodex = foundTools.has("codex");
   const codexIndexed = Object.values(cache.entries).some((e) => e.summary.tool === "codex");
   const window = rl?.secondary && (rl.secondary.used_percent ?? 0) > (rl.primary?.used_percent ?? 0) ? rl.secondary : rl?.primary;
@@ -1132,6 +1138,7 @@ async function buildMeters(cache: CacheFile, foundTools: Set<SessionTool>): Prom
     label: "ChatGPT · Codex",
     plan: codexPlanName(rl?.plan),
     account: hasCodex ? await codexAccount() : undefined,
+    ...(hasCodex && codexOut ? { signIn: codexOut } : {}),
     usedPercent: stale ? 0 : pct,
     windowLabel: window ? windowLabel(window.window_minutes) : undefined,
     resetsAt: stale ? undefined : resetsAt,
@@ -1140,10 +1147,14 @@ async function buildMeters(cache: CacheFile, foundTools: Set<SessionTool>): Prom
     status: !hasCodex ? "not_set_up" : rl?.reached ? "limited" : pct === undefined ? "unknown" : stale ? "ok" : pct >= 80 ? "near" : "ok",
     note: !hasCodex
       ? "No Codex sessions found on this machine."
+      : codexOut
+      ? "Codex's sign-in doesn't work on this machine: sign in again under Settings → Models & settings → Claude & Codex. No Codex work is sent here until then."
       : !codexIndexed
         ? "Codex sessions found — still indexing."
         : stale
         ? "That window has reset since Codex last reported — usage restarts from 0%."
+        : asked
+        ? "What OpenAI said when Daedalus last asked Codex here."
         : "From the usage limits Codex records in its session files.",
     observedAt: rl?.ts,
   });

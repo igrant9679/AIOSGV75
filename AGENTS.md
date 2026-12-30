@@ -155,6 +155,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   alerts close together ring once: rule 264),
   `peerWaitRules.ts` + `fleetAsk.ts` (no page waits for a machine that doesn't answer; one question to every machine; rule 265),
   `deltaRules.ts` (a page that looks again gets what changed; rule 266),
+  `codexSignIn.ts` + `codexSignInRules.ts` (is Codex's sign-in really good, and signing it in again from any browser; rule 267),
   `incidents.ts` + `incidentRules.ts` (/incidents: an app's failure alert → Autopilot fix → pull request → note to the people it hit; rule 191), `qr.ts` (the Inbox's Add your phone code; rule 119),
   `talos.ts` + `fleetSnapshot.ts` + `talosNotify.ts` + `telegramFailover.ts` (Talos on Telegram controls
   the whole fleet: snapshot, ask, get, confirm cards for any change, notifications, digest, failover; rule 47),
@@ -4707,6 +4708,30 @@ pm: it works in Claude Code's
       and what a machine sends unpacked is packed on the front as before.
     - A page that polls a long list should use this instead of fetching the list again. Entries need an id that is unique.
     Tests: scripts/test-delta.mjs, scripts/test-front-relay.mjs (the real front and the real relay), scripts/test-front-envs.mjs.
+
+267. **Codex's sign-in is really tried, and renewed from any browser.** (2026-12-30, tried with Codex 0.180 and made-up sign-ins
+    in throwaway folders.)
+    - `codex login status` PROVES NOTHING: it says "Logged in using ChatGPT" for any sign-in file, a made-up or long dead one too,
+      so Health's green line said nothing. The proof is `account/rateLimits/read` through `codex app-server` (JSON lines over
+      its standard input and output): it goes to OpenAI with that sign-in, answers in a second and uses nothing of the plan.
+      `proveCodex` (lib/codexSignIn.ts) asks twice a day, at once when the sign-in file changed, hourly while it fails; a no is
+      asked twice (another Codex may just have renewed it), and no network or a busy OpenAI changes nothing. Kept in
+      data/codex-signin.json: state, times, the plan's limits, a fingerprint of the account. No token, no address.
+    - NEVER RUN `codex login --device-auth` FOR THE OWNER: it deletes the old sign-in the moment it starts. The same sign-in
+      through the app-server (`account/login/start`, "chatgptDeviceCode") leaves it alone until the owner has approved: setup
+      action "codex-signin", Settings → Models & settings → Claude & Codex → Sign in again (`CONTROLS` 6, link #codex=<host>).
+      The owner enters a short code on OpenAI's page; nothing comes back to Daedalus, Codex hears it from OpenAI. The code lives
+      in memory for 15 minutes: never in the job, a log or the vault. Only OpenAI's own page is ever linked (`codexPageOk`).
+      Started only by the owner on the page, as rule 256's (the guard in app/api/controls/route.ts).
+    - A CARD, NO ALERT: a machine whose Codex worked and doesn't now gets **Sign in to Codex again on <machine>** (`told`: other
+      tools take its work, so nothing rings), also for managed networks. "Not needed there" puts it away until it breaks anew.
+      A machine that never had a Codex sign-in is no problem (Health "info").
+    - NO CODEX WORK GOES THERE meanwhile: `codexSignedOut()` is on the machine's meter (`signIn`), read by runPlacement,
+      dispatch, router, repoTasks, runs and fallback. A changed sign-in file lifts it at once.
+    - Codex's plan meter takes the newest of its own sessions and that answer, so it is right on a machine where nobody used it.
+    - OpenAI refuses device codes until the owner switches them on once in ChatGPT (Settings → Security); the page says so.
+    Tests: scripts/test-codex-signin.mjs (a stand-in app-server in the real one's words). To try it by hand set CODEX_HOME to a
+    throwaway folder, never the real one.
 
 ## Dev cycle (production server auto-starts at login)
 

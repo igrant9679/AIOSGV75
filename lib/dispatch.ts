@@ -81,9 +81,9 @@ export async function rankMachines(input: { project?: string; tool: SessionTool;
       const a = agentsOn.get(m.host)?.find((x) => x.id === input.agent);
       if (!a && !blocked) blocked = m.local || ("acpAgents" in m && m.acpAgents) ? `${input.agent ?? "that agent"} isn't switched on there` : "runs an older version without ACP agents";
       else if (a) reasons.push(`has ${a.label}`);
-    } else if (input.tool === "claude" && meter?.signIn) {
-      // rule 256: its Claude sign-in ran out, so whatever is sent there fails
-      if (!blocked) blocked = "Claude is signed out there (Settings → Models & settings → Claude & Codex: Sign in again)";
+    } else if ((input.tool === "claude" || input.tool === "codex") && meter?.signIn) {
+      // rules 256 and 267: its sign-in ran out, so whatever is sent there fails
+      if (!blocked) blocked = `${input.tool === "codex" ? "Codex" : "Claude"} is signed out there (Settings → Models & settings → Claude & Codex: Sign in again)`;
     } else if (!meter || meter.status === "not_set_up") {
       // Claude is the one tool every machine in the group is assumed to have
       if (!blocked && input.tool === "glm") blocked = meter ? "has no GLM Coding Plan key (Settings there)" : "runs an older version that doesn't know GLM";

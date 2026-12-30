@@ -414,7 +414,7 @@ export async function fleetPlaces(): Promise<Map<string, Place[]>> {
   // rule 256: a machine whose Claude sign-in ran out is no place for Claude: every task there would fail
   const claudeOk = (subs: { tool: string; signIn?: string }[]) => !subs.find((x) => x.tool === "claude")?.signIn;
   const localTools: { tool: SessionTool; agent?: string; agentLabel?: string; bot?: string }[] = claudeOk(snap.subscriptions) ? [{ tool: "claude" }] : [];
-  if (cliAvailable("codex") && snap.subscriptions.some((m) => m.tool === "codex" && m.status !== "not_set_up")) localTools.push({ tool: "codex" });
+  if (cliAvailable("codex") && snap.subscriptions.some((m) => m.tool === "codex" && m.status !== "not_set_up" && !m.signIn)) localTools.push({ tool: "codex" });
   for (const a of await acpAgentInfos().catch(() => [])) localTools.push({ tool: "acp", agent: a.id, agentLabel: a.label });
   const ws = await readWorkSettings();
   // the coding Bot and every Bot a job rule names are places; a Bot whose Google AI Ultra sign-in has run out (or never
@@ -442,7 +442,7 @@ export async function fleetPlaces(): Promise<Map<string, Place[]>> {
   // the other machines: a folder or project with the repository's name
   const toolsOf = (m: (typeof remote)[number]) => {
     const tools: { tool: SessionTool; agent?: string; agentLabel?: string; bot?: string }[] = claudeOk(m.subscriptions) ? [{ tool: "claude" }] : [];
-    if (m.subscriptions.some((x) => x.tool === "codex" && x.status !== "not_set_up")) tools.push({ tool: "codex" });
+    if (m.subscriptions.some((x) => x.tool === "codex" && x.status !== "not_set_up" && !x.signIn)) tools.push({ tool: "codex" });
     for (const a of m.acpAgents ?? []) tools.push({ tool: "acp", agent: a.id, agentLabel: a.label });
     for (const b of (m.hermesBots ?? []).filter((b) => wanted.includes(b.name) && signInUsable(b.signIn))) tools.push({ tool: "hermes", bot: b.name, agentLabel: `Hermes · ${b.name}` });
     for (const t of ruleTools) if (meterUsable(m.subscriptions.find((x) => x.tool === t)?.status)) tools.push({ tool: t as SessionTool });

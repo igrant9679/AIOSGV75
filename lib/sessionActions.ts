@@ -26,7 +26,7 @@ import { buildInfo, isSchedulerInstance, launchUpdate, readUpdateStatus, scriptA
 import { updateAtWork } from "./versionRules";
 import { isPaused } from "./fleetPause";
 import { applySetupAction, claudeTakesEffort, publishSetup, CONTROL_ACTIONS, SETUP_ACTIONS, setupTargetOk, SLOW_SETUP_ACTIONS, type SetupAction } from "./machineSetup";
-import { CLAUDE_SIGNIN_CONTROLS, controlTitle, SIGNIN_CONTROLS } from "./controlRules";
+import { CLAUDE_SIGNIN_CONTROLS, CODEX_SIGNIN_CONTROLS, controlTitle, SIGNIN_CONTROLS } from "./controlRules";
 import { readAiSettings } from "./aiModels";
 import { isCopyPathOf } from "./worktreeRules";
 import { createProject, isProjectFolder, purgeProject, removeProject, restoreProject, samePath, GITHUB_REPO_RE, PROJECT_NAME_RE } from "./projectFolders";
@@ -845,6 +845,7 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
       if (CONTROL_ACTIONS.includes(input.setupAction) && host !== me() && !remote.find((r) => r.host === host)?.controls) throw Object.assign(new Error(`${labelOf(host)} runs an older version that can't change this. Update it first (Fleet → Versions).`), { status: 400 });
       if (input.setupAction === "hermes-signin" && host !== me() && !((remote.find((r) => r.host === host)?.controls ?? 0) >= SIGNIN_CONTROLS)) throw Object.assign(new Error(`${labelOf(host)} runs an older version that can't start the sign-in. Update it first (Fleet → Versions).`), { status: 400 });
       if (input.setupAction === "claude-signin" && host !== me() && !((remote.find((r) => r.host === host)?.controls ?? 0) >= CLAUDE_SIGNIN_CONTROLS)) throw Object.assign(new Error(`${labelOf(host)} runs an older version that can't sign Claude in from here. Update it first (Fleet → Versions).`), { status: 400 });
+      if (input.setupAction === "codex-signin" && host !== me() && !((remote.find((r) => r.host === host)?.controls ?? 0) >= CODEX_SIGNIN_CONTROLS)) throw Object.assign(new Error(`${labelOf(host)} runs an older version that can't sign Codex in from here. Update it first (Fleet → Versions).`), { status: 400 });
       if (input.setupAction === "skill-install" && input.skillPackage?.name !== input.setupTarget) throw new Error("Pick a skill to copy.");
       job = { ...base, access: "edit", mode: "setup", tool: "claude", host, hostLabel: labelOf(host), cwd: "", title: controlTitle(input.setupAction, input.setupTarget) ?? `${input.setupAction} ${input.setupTarget}`, setupAction: input.setupAction, setupTarget: input.setupTarget, replace: input.replace === true ? true : undefined };
       if (input.setupAction === "project-new") {
@@ -1061,6 +1062,12 @@ async function finishSetup(job: SessionJob, pkg?: SkillPackage): Promise<Session
       const { runClaudeSignIn } = await import("./claudeSignIn");
       const say = (text: string) => void patchJob(job.id, { reply: text, progress: { text, steps: [], updatedAt: Date.now() } }).catch(() => {});
       return { status: "done", reply: await runClaudeSignIn(job.setupTarget!, (await readConfig().catch(() => null))?.label || me(), say) };
+    }
+    if (job.setupAction === "codex-signin") {
+      // rule 267: it waits for the owner at OpenAI, so it says where it stands
+      const { runCodexSignIn } = await import("./codexSignIn");
+      const say = (text: string) => void patchJob(job.id, { reply: text, progress: { text, steps: [], updatedAt: Date.now() } }).catch(() => {});
+      return { status: "done", reply: await runCodexSignIn(job.setupTarget!, (await readConfig().catch(() => null))?.label || me(), say) };
     }
     if (job.setupAction === "model-add") {
       // a model is gigabytes: say how far it has got, so the machine that asked can follow it (and doesn't give up)

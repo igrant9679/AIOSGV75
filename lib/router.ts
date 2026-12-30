@@ -3,6 +3,7 @@ import { listStandings } from "./arena";
 import { readUsage, type UsageEntry } from "./usage";
 import { hermesInstalled } from "./hermesSessions";
 import { cliAvailable } from "./cliAvailable";
+import { codexSignedOut } from "./codexSignIn";
 import { LLAMA_BASE_URL } from "./llamaCppRules";
 
 /**
@@ -199,8 +200,9 @@ export async function routablePool(): Promise<RoutablePool> {
   const candidates: Candidate[] = [
     // Hermes on a free Nous model: costs nothing, and a signed-out Hermes is caught by the health filter
     ...(hermesInstalled() ? [own(HERMES_FREE_ID, "Hermes (free model)", "free", FREE_COST_RANK)] : []),
-    // Codex on the ChatGPT plan: no per-call cost, but a weekly quota — dearer than free, cheaper than Claude
-    ...(cliAvailable("codex") ? [own(CODEX_CLI_ID, "Codex", "subscription", CODEX_COST_RANK)] : []),
+    // Codex on the ChatGPT plan: no per-call cost, but a weekly quota — dearer than free, cheaper than Claude. Not while its
+    // sign-in here is known not to work (rule 267)
+    ...(cliAvailable("codex") && !codexSignedOut() ? [own(CODEX_CLI_ID, "Codex", "subscription", CODEX_COST_RANK)] : []),
     {
       id: "claude",
       name: "Claude",

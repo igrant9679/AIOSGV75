@@ -560,6 +560,16 @@ async function routes(): Promise<Record<string, Handler>> {
       }
       return c.giveClaudeCode(b.code);
     },
+    // rule 267: the same for Codex: OpenAI's page and the code to enter there, for the owner's browser. Never logged
+    "GET /peer/codex-signin": async () => {
+      if ((await gate()).remoteReplies !== "edit") throw Object.assign(new Error("This machine doesn't allow changes from your other machines."), { status: 403 });
+      return (await import("./codexSignIn")).waitingCodexPage() ?? {};
+    },
+    "POST /peer/codex-signin": async (_q, body) => {
+      if ((await gate()).remoteReplies !== "edit") throw Object.assign(new Error("This machine doesn't allow changes from your other machines."), { status: 403 });
+      if ((body as { drop?: unknown })?.drop === true) (await import("./codexSignIn")).dropCodexSignIn();
+      return { ok: true };
+    },
     // Wake a machine that is off (rule 94): another of the owner's machines, on another network or the web front's,
     // asks this one to send the wake signal because it is on the target's network. The request names the machine
     // only: the card addresses come from THIS machine's own records, and only a machine on its network sends.

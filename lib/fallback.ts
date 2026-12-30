@@ -79,6 +79,7 @@ export async function stepReady(step: FallbackStep, meters: SubscriptionMeter[] 
     if (!cliAvailable("codex")) return { ok: false, why: "not installed" };
     // signed in = the file exists; it is never read here
     if (!fs.existsSync(path.join(os.homedir(), ".codex", "auth.json"))) return { ok: false, why: "not signed in" };
+    if (meters.some((m) => m.tool === "codex" && m.signIn)) return { ok: false, why: "signed out" }; // rule 267
     if (limited("codex")) return { ok: false, why: "at its limit" };
     return { ok: true };
   }

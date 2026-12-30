@@ -98,7 +98,7 @@ export function toolUsable(m: PlacementMachine, tool: SessionTool): boolean {
   // Claude is the one tool every machine in the group is assumed to have
   // (rule 256: except one whose Claude sign-in ran out: every task there fails until the owner signs in again)
   if (tool === "claude") return meter?.status !== "limited" && !meter?.signIn;
-  return !!meter && meter.status !== "not_set_up" && meter.status !== "limited";
+  return !!meter && meter.status !== "not_set_up" && meter.status !== "limited" && !meter.signIn; // Codex: rule 267
 }
 
 /** Why a machine cannot take the task with this tool, or null when it can. */
@@ -108,7 +108,7 @@ export function blockedReason(m: PlacementMachine, task: PlacementTask, tool: Se
   if (tool === "hermes" && task.bot) {
     // a Bot is its own sign-in (Google AI Ultra, say), not the Hermes meter: having it, signed in, is what counts
     if (!(m.bots ?? []).includes(task.bot)) return `Hermes · ${task.bot} is not there (or its sign-in ran out)`;
-  } else if (!toolUsable(m, tool)) return tool === "claude" && m.subs.find((s) => s.tool === tool)?.signIn ? "Claude is signed out there" : `${tool} is not available there`;
+  } else if (!toolUsable(m, tool)) return m.subs.find((s) => s.tool === tool)?.signIn ? `${tool === "codex" ? "Codex" : "Claude"} is signed out there` : `${tool} is not available there`;
   // a pin to one login holds on every machine, the run's own included
   const want = task.accounts?.[tool];
   if (want) {

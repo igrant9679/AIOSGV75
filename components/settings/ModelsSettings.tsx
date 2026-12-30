@@ -15,7 +15,9 @@ import Panel from "../ui/Panel";
 import { SmallButton } from "../hub/SessionPanel";
 import { useMe } from "../hub/PeoplePanel";
 import ClaudeSignIns from "./ClaudeSignIns";
+import CodexSignIns from "./CodexSignIns";
 import { claudeFromHash } from "@/lib/claudeSignInRules";
+import { codexFromHash } from "@/lib/codexSignInRules";
 
 /**
  * Settings → Models & settings (rule 204): what used to need a command line, for every machine of the network this page
@@ -109,9 +111,9 @@ export default function ModelsSettings() {
 
   // opened from a message about the AI tools: their part, not Hermes's
   useEffect(() => {
-    const read = () => (new URLSearchParams(window.location.search).get("part") === "sessions" || claudeFromHash(window.location.hash)) && setTab("sessions");
+    const read = () => (new URLSearchParams(window.location.search).get("part") === "sessions" || claudeFromHash(window.location.hash) || codexFromHash(window.location.hash)) && setTab("sessions");
     read();
-    // …or from a card about a machine's Claude sign-in (rule 256)
+    // …or from a card about a machine's Claude or Codex sign-in (rules 256 and 267)
     window.addEventListener("hashchange", read);
     return () => window.removeEventListener("hashchange", read);
   }, []);
@@ -242,7 +244,7 @@ function FrontDoorPick({ view, reload }: { view: View; reload: () => Promise<voi
 }
 
 function MachineCard({ m, view, send, busy, reload }: { m: ControlMachine; view: View; send: Send; busy: string | null; reload: () => Promise<void> }) {
-  const jobs = view.jobs.filter((j) => j.host === m.host && j.action !== "cli-update" && j.action !== "claude-signin" && (isActive(j) || Date.now() - (j.finishedAt ?? j.at) < 60 * 60_000)).slice(0, 3);
+  const jobs = view.jobs.filter((j) => j.host === m.host && j.action !== "cli-update" && j.action !== "claude-signin" && j.action !== "codex-signin" && (isActive(j) || Date.now() - (j.finishedAt ?? j.at) < 60 * 60_000)).slice(0, 3);
   return (
     <section className="rounded-xl border border-line">
       <header className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
@@ -629,6 +631,7 @@ function SessionsTab({ view, send, busy, reload }: { view: View; send: Send; bus
         </Card>
       </div>
       <ClaudeSignIns machines={view.machines} jobs={view.jobs} send={send} busy={busy} reload={reload} />
+      <CodexSignIns machines={view.machines} jobs={view.jobs} reload={reload} />
       <CliVersions view={view} send={send} busy={busy} />
     </div>
   );

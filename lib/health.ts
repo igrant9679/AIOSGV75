@@ -37,7 +37,8 @@ import { TOOL_TRIES } from "./hermesGatewayRules";
  * are opt-in: one message when a check starts failing, one when it recovers.
  *
  * Read-only toward credentials: `claude auth status` and `codex login status`
- * report sign-in state without spending quota; no login file is opened.
+ * report sign-in state without spending quota; no login file is opened. Codex's says "logged in" for any file, so its
+ * sign-in is also tried, twice a day, with a question to OpenAI that uses nothing of the plan (rule 267).
  */
 
 /** "info" = an optional install worth knowing about (not a problem; never alerts). */
@@ -58,6 +59,8 @@ export interface HealthCheck {
   action?: { label: string; body: Record<string, unknown> };
   /** rule 200, "claude-login" only: the sign-in can't be used ("out": signed out; "failing": says signed in, runs fail); "soon": it ends in days (rule 256) */
   signIn?: "out" | "failing" | "soon";
+  /** rule 267, "codex-login" only: how that sign-in stands and when it was really tried (lib/codexSignInRules.ts) */
+  codex?: import("./codexSignInRules").CodexLogin;
   /** rule 256: the last day the sign-in can last, and the first it may end, when Claude Code says so */
   endsAt?: number;
   endsFrom?: number;
@@ -418,7 +421,9 @@ async function checkHermesSignIn(): Promise<HealthCheck | null> {
 async function checkCodex(): Promise<HealthCheck> {
   const base = { id: "codex-login", label: "Codex CLI login", impact: "Codex workers and the ChatGPT usage meter stop updating." };
   const r = await run("codex", ["login", "status"]);
-  if (r.missing) return { ...base, level: "skip", detail: "Codex isn't installed on this machine." };
+  if (r.missing) return { ...base, level: "skip", detail: "Codex isn't installed on this machine.", codex: { state: "none" } };
+  const [{ proveCodex, codexAccountName }, { limitWords }] = await Promise.all([import("./codexSignIn"), import("./codexSignInRules")]);
+  const again = "In Daedalus: Settings → Models & settings → Claude & Codex, Sign in again under Codex (from any browser). Or open a new PowerShell window (not a terminal inside the Claude app), run `codex login` and sign in with ChatGPT. If PowerShell doesn't know codex: `& \"$env:APPDATA\\npm\\codex.cmd\" login`.";
   if (r.code === 0 && /logged in/i.test(r.out)) {
     const how = r.out.match(/logged in using ([^\r\n]+)/i)?.[1]?.trim();
     if (how && /api/i.test(how)) {
@@ -428,11 +433,20 @@ async function checkCodex(): Promise<HealthCheck> {
         detail: `Signed in using ${how}, not your ChatGPT subscription - every run here is billed per token.`,
         fix: "Open a terminal, run `codex logout`, then `codex login` and sign in with ChatGPT.",
         impact: "Codex runs on this machine are charged to an OpenAI API account.",
+        codex: { state: "api" },
       };
     }
-    return { ...base, level: "ok", detail: `Signed in${how ? ` using ${how}` : ""}.` };
+    const m = await proveCodex({ signedIn: true, fresh: freshRun }).catch(() => null);
+    const name = await codexAccountName(m?.account).catch(() => undefined);
+    const known = { ...(name ? { account: name } : {}), ...(limitWords(m?.limits) ? { plan: limitWords(m?.limits) } : {}) };
+    if (m?.state === "failing") return { ...base, level: "warn", detail: `Says it is signed in, but the sign-in doesn't work: ${m.error ?? "OpenAI doesn't accept it any more"} (first seen ${fmtAgo(m.since ?? m.at)}).`, fix: again, codex: { state: "failing", tried: m.at, since: m.since, error: m.error, ...known } };
+    const works = m?.state === "ok";
+    return { ...base, level: "ok", detail: `Signed in${how ? ` using ${how}` : ""}${works ? `${known.plan ? ` (${known.plan})` : ""}. OpenAI answered for it ${fmtAgo(m.at)}` : ". It couldn't be tried yet: OpenAI didn't answer"}.`, codex: { state: "ok", ...(works ? { tried: m.at } : {}), ...known } };
   }
-  return { ...base, level: "warn", detail: "Signed out.", fix: "Open a new PowerShell window (not a terminal inside the Claude app), run `codex login` and sign in with ChatGPT. If PowerShell doesn't know codex: `& \"$env:APPDATA\\npm\\codex.cmd\" login`." };
+  if (!/not logged in/i.test(r.out)) return { ...base, level: "warn", detail: `Couldn't read its login status${r.code === null ? " (timed out)" : ""}.`, fix: "Run `codex login status` in a terminal to see why.", codex: { state: "unknown" } };
+  const out = await proveCodex({ signedIn: false }).catch(() => null);
+  if (out?.state === "never") return { ...base, level: "info", detail: "Installed, and never signed in here. Nothing is wrong: Daedalus uses its other tools.", fix: again.replace("Sign in again under Codex", "Sign in under Codex"), codex: { state: "never" } };
+  return { ...base, level: "warn", detail: `Signed out${out?.since ? ` (first seen ${fmtAgo(out.since)})` : ""}.`, fix: again, codex: { state: "out", since: out?.since } };
 }
 
 /**

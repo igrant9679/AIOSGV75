@@ -13,8 +13,8 @@
  * vault, minutes later: without this the card stayed after it was done, and asked to be pressed again.
  */
 export const SIGNED_IN_RE = / is signed in to Claude again\b/;
-export function signedInSince(jobs: { setupAction?: string; host?: string; status?: string; reply?: string; finishedAt?: number }[], host: string, checkedAt: number): number | undefined {
-  const at = jobs.filter((j) => j.setupAction === "claude-signin" && j.status === "done" && j.host?.toLowerCase() === host.toLowerCase() && SIGNED_IN_RE.test(j.reply ?? "") && typeof j.finishedAt === "number" && j.finishedAt > checkedAt).map((j) => j.finishedAt!);
+export function signedInSince(jobs: { setupAction?: string; host?: string; status?: string; reply?: string; finishedAt?: number }[], host: string, checkedAt: number, action = "claude-signin", said = SIGNED_IN_RE): number | undefined {
+  const at = jobs.filter((j) => j.setupAction === action && j.status === "done" && j.host?.toLowerCase() === host.toLowerCase() && said.test(j.reply ?? "") && typeof j.finishedAt === "number" && j.finishedAt > checkedAt).map((j) => j.finishedAt!);
   return at.length ? Math.max(...at) : undefined;
 }
 

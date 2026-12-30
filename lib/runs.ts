@@ -13,6 +13,7 @@ import { sendTelegram } from "./telegram";
 import { readTasks, writeTasks, newTaskId } from "./tasks";
 import { pickHermesModel, readRunPicker, readWorkerModelSettings } from "./nousModels";
 import { cliAvailable } from "./cliAvailable";
+import { codexSignedOut } from "./codexSignIn";
 import { toolLabel, workerLabel, type SessionTool, type WorkerTool } from "./sessionTools";
 import { localChoice, localModelFits, servedLocalModel } from "./localModel";
 import { productName } from "./netSettings";
@@ -901,7 +902,7 @@ function placementMachines(run: Run, mySubs: SubscriptionMeter[], sessions: Sess
 
 /** Review from above: a routine task is checked by a subscription tool, everything else by Claude. */
 function reviewerFor(t: RunTask): { agent: string; name: string } {
-  if (t.workTier === "routine" && cliAvailable("codex")) return { agent: "codex-cli", name: "Codex" };
+  if (t.workTier === "routine" && cliAvailable("codex") && !codexSignedOut()) return { agent: "codex-cli", name: "Codex" };
   return { agent: "claude", name: "Claude" };
 }
 

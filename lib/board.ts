@@ -17,6 +17,7 @@ import { cleanGoing, shortGoing, type GoingTold } from "./keepGoingRules";
 import { stuckForOwner } from "./hubFollowRules";
 import { isSelfTestJob } from "./selfTestRules";
 import { handedOver, settleHanded, type HandedJob } from "./liveReplyRules";
+import { CODEX_CARD_RE } from "./codexSignInRules";
 import { actionsFor, answerOptions, ASK_LABEL, checkFixPrompt, opening } from "./needsYouRules";
 import type { SessionEvent } from "./sessionEvents";
 import { againBody, askedAgain, askedSince, cardAsk, cardCanRetry, cardStands, cardView, changeItHref, nothingDone, type FullText } from "./cardRules";
@@ -276,6 +277,22 @@ export async function buildBoard(): Promise<Board> {
     notes.push(`claude sign-in: ${(e as Error).message}`);
   }
 
+  // rule 267: a machine whose Codex worked and doesn't now. Other tools take its work, so it rings no phone (`told`), and it
+  // can be put away: not every machine needs Codex.
+  try {
+    const now = Date.now();
+    const [{ signInsElsewhere }, { codexCard, codexLink }] = await Promise.all([import("./signIns"), import("./codexSignInRules")]);
+    const front = (await import("./webFront").then((m) => m.readFront()).catch(() => null))?.url;
+    const add = (m: Parameters<typeof codexCard>[0], net: { id: string; name: string } | null, href: string | null) => {
+      const c = codexCard(href ? m : { ...m, button: undefined }, net, now);
+      items.push({ id: c.id, kind: "fleet", kindLabel: "Sign in again", title: c.title, detail: c.body, state: "waiting", told: true, machine: net ? `${m.label} (${net.name})` : m.label, ...(href ? { href, hrefLabel: "Sign in again" } : { href: net ? "/environments" : "/command" }), at: m.since ?? m.at, actions: [{ label: "Not needed there", method: "POST", path: "/api/board", body: { action: "dismiss", ids: [c.id] } }] });
+    };
+    for (const m of (await signInsP).codex) add(m, null, m.button ? codexLink(m.host) : null);
+    for (const n of signInsElsewhere()) for (const m of n.codex) add(m, n, m.button && front ? codexLink(m.host, { front, env: n.id }) : null);
+  } catch (e) {
+    notes.push(`codex sign-in: ${(e as Error).message}`);
+  }
+
   // rule 118: a machine strained by Claude sessions, with idle ones the owner can close in one tap
   try {
     const now = Date.now();
@@ -381,7 +398,7 @@ export async function buildBoard(): Promise<Board> {
       if (j.movedTo || j.againAs) continue; // moved to another machine (rule 115) or sent again (rule 249): that one is the request now
       if (state === "failed" && again.has(j.id)) continue;
       // rule 256: how a sign-in ended was said where it was pressed, and the "Sign in again" card stands while it is needed
-      if (state === "failed" && j.setupAction === "claude-signin") continue;
+      if (state === "failed" && (j.setupAction === "claude-signin" || j.setupAction === "codex-signin")) continue;
       if (state === "failed" && (settled.has(j.id) || folderGone(j))) continue;
       // a check that failed after a session's own turn is listed once, as that session waiting on you (rule 83)
       if (j.mode === "check" && state === "failed" && j.follows && items.some((i) => i.kind === "session" && i.sessionKey === j.follows && i.state === "waiting")) continue;
@@ -437,7 +454,7 @@ export async function buildBoard(): Promise<Board> {
   const dismissed = readDismissed();
   const unique = items
     .filter((i) => (seen.has(i.id) ? false : (seen.add(i.id), true)))
-    .filter((i) => !((i.state === "failed" || i.kind === "session" || i.kind === "agent") && dismissed[i.id]))
+    .filter((i) => !((i.state === "failed" || i.kind === "session" || i.kind === "agent" || CODEX_CARD_RE.test(i.id)) && dismissed[i.id]))
     .map((i) => (i.state === "failed" ? { ...i, actions: [...(i.actions ?? []), { label: "Dismiss", method: "POST" as const, path: "/api/board", body: { action: "dismiss", ids: [i.id] } }] } : i));
   const counts: Record<BoardState, number> = { waiting: 0, pending: 0, running: 0, done: 0, failed: 0 };
   for (const i of unique) counts[i.state]++;
@@ -468,7 +485,7 @@ export async function settledReplies<J extends HandedJob>(jobs: J[]): Promise<J[
 export function boardFor(b: Board, role: string): Board {
   if (role === "owner") return b;
   // agents are the owner's (rule 147); so are the networks the owner manages (rule 200: their machines' sign-ins)
-  const items = b.items.filter((i) => i.kind !== "agent" && !i.id.startsWith("fleet:signin-net:"));
+  const items = b.items.filter((i) => i.kind !== "agent" && !/^fleet:(?:signin|codex)-net:/.test(i.id));
   const counts: Record<BoardState, number> = { waiting: 0, pending: 0, running: 0, done: 0, failed: 0 };
   for (const i of items) counts[i.state]++;
   // what was asked in full, and sending it again, are the owner's (rule 249)

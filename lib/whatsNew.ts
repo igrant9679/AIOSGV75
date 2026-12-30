@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 267, day: "2026-12-30", title: "Sign Codex in again from your phone", say: "Beside each machine: get a short code, enter it on OpenAI's page in the browser you are in, done. The machine keeps its old sign-in until you have approved. Daedalus also really tries each Codex sign-in twice a day, which uses nothing of your plan, and gives its work to other tools when one stops working.", href: "/settings#models-settings" },
   { rule: 266, day: "2026-12-30", title: "Sessions, Fleet and Projects open at once", say: "Going from one of these pages to the next shows the list immediately, and after that only what changed is fetched. When you are away from home, a look used to send more than a megabyte from your house; now it is a few kilobytes.", href: "/projects" },
   { rule: 265, day: "2026-12-30", title: "A switched-off computer holds nothing up", say: "The Board, Work and Connections waited several seconds for a computer that was off, again and again. They now ask it briefly whether it is there, and show the last answer of one that is slow.", href: "/city" },
   { rule: 264, day: "2026-12-30", title: "Alerts close together ring once", say: "After your phone rings, what starts waiting in the next 10 minutes comes as one alert, from every network. Permission requests and changes that need your Yes still ring at once. In the Inbox you can choose 30 minutes, or every single one.", href: "/inbox" },

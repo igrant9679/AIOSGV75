@@ -3,8 +3,9 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { vaultInfo } from "./vault";
-import { CLAUDE_SIGNIN_CONTROLS } from "./controlRules";
+import { CLAUDE_SIGNIN_CONTROLS, CODEX_SIGNIN_CONTROLS } from "./controlRules";
 import { signedInSince } from "./claudeSignInRules";
+import { CODEX_SIGNED_IN_RE, cleanCodexMachines, codexLoginOf, codexProblems, type CodexLogin, type CodexMachine } from "./codexSignInRules";
 import { SETTLED, cleanSignIns, loginOf, signInsFrom, type ClaudeLogin, type SignInMachine } from "./signInRules";
 
 /**
@@ -12,6 +13,7 @@ import { SETTLED, cleanSignIns, loginOf, signInsFrom, type ClaudeLogin, type Sig
  * report) and on the networks this one manages (asked by the home master every 15 minutes, through the web front,
  * GET only: each network answers for itself with GET /api/hub/signins). Names, states and times only.
  * Rule 256: also which of them can be signed in from Daedalus (`button`), and every machine's Claude sign-in for Settings.
+ * Rule 267: the same for Codex, as a list of its own (`codex`): an older version reads `machines` as Claude's.
  */
 
 const healthDir = () => path.join(vaultInfo().base, "Cluster", "health");
@@ -32,9 +34,9 @@ async function reportsHere() {
   ]);
   const me = os.hostname();
   // the same three things a sign-in started from here asks for: it knows how, and lets this network change its setup
-  const button = (host: string) => host === me || remote.some((m) => m.host === host && (m.controls ?? 0) >= CLAUDE_SIGNIN_CONTROLS && m.acceptsReplies === "edit");
-  const nodes = c?.config.enabled ? c.nodes.map((n) => ({ host: n.host, label: n.label || n.host, online: n.self ? true : n.online, button: button(n.host) })) : [{ host: me, label: c?.config.label || me, online: true, button: true }];
-  const reports: Record<string, { checkedAt?: number; checks?: { id?: string; level?: string; detail?: string; cli?: string }[] }> = {};
+  const button = (host: string, from = CLAUDE_SIGNIN_CONTROLS) => host === me || remote.some((m) => m.host === host && (m.controls ?? 0) >= from && m.acceptsReplies === "edit");
+  const nodes = c?.config.enabled ? c.nodes.map((n) => ({ host: n.host, label: n.label || n.host, online: n.self ? true : n.online, button: button(n.host), codexButton: button(n.host, CODEX_SIGNIN_CONTROLS) })) : [{ host: me, label: c?.config.label || me, online: true, button: true, codexButton: true }];
+  const reports: Record<string, { checkedAt?: number; checks?: { id?: string; level?: string; detail?: string; cli?: string; codex?: unknown }[] }> = {};
   for (const n of nodes) {
     try {
       reports[n.host] = JSON.parse(await fsp.readFile(path.join(healthDir(), `${safe(n.host)}.json`), "utf8"));
@@ -52,6 +54,12 @@ async function reportsHere() {
   }
   // signed in from here since that report was made: it says otherwise until the machine's next one arrives
   const jobs = await import("./sessionActions").then((m) => m.listJobs()).catch(() => []);
+  const codex: typeof reports = {};
+  for (const n of nodes) {
+    codex[n.host] = reports[n.host];
+    const at = reports[n.host] && signedInSince(jobs, n.host, reports[n.host].checkedAt ?? 0, "codex-signin", CODEX_SIGNED_IN_RE);
+    if (at) codex[n.host] = { checkedAt: at, checks: [{ id: "codex-login", level: "ok", detail: SETTLED, codex: { state: "ok", tried: at } }] };
+  }
   for (const n of nodes) {
     const r = reports[n.host];
     const at = r && signedInSince(jobs, n.host, r.checkedAt ?? 0);
@@ -59,24 +67,24 @@ async function reportsHere() {
     const cli = r.checks?.find((c) => c.id === "claude-login")?.cli; // its Claude Code is still the one that report named
     reports[n.host] = { checkedAt: at, checks: [{ id: "claude-login", level: "ok", detail: SETTLED, ...(cli ? { cli } : {}) }] };
   }
-  return { nodes, reports };
+  return { nodes, reports, codex };
 }
 
-/** This network's machines with a Claude sign-in problem. */
-export async function signInsHere(): Promise<{ at: number; machines: SignInMachine[] }> {
+/** This network's machines with a Claude sign-in problem, and those with a Codex one. */
+export async function signInsHere(): Promise<{ at: number; machines: SignInMachine[]; codex: CodexMachine[] }> {
   const now = Date.now();
-  const { nodes, reports } = await reportsHere();
-  return { at: now, machines: signInsFrom(nodes, reports, now) };
+  const { nodes, reports, codex } = await reportsHere();
+  return { at: now, machines: signInsFrom(nodes, reports, now), codex: codexProblems(nodes.map((n) => ({ ...n, button: n.codexButton })), codex, now) };
 }
 
-/** Rule 256: every machine's Claude sign-in, as its own Health last said it (lower-case host → state). */
-export async function claudeLogins(): Promise<Map<string, ClaudeLogin>> {
-  const { nodes, reports } = await reportsHere();
-  return new Map(nodes.map((n) => [n.host.toLowerCase(), loginOf(reports[n.host])]));
+/** Rules 256 and 267: every machine's Claude and Codex sign-in, as its own Health last said it (lower-case host → state). */
+export async function toolLogins(): Promise<Map<string, { claude: ClaudeLogin; codex: CodexLogin }>> {
+  const { nodes, reports, codex } = await reportsHere();
+  return new Map(nodes.map((n) => [n.host.toLowerCase(), { claude: loginOf(reports[n.host]), codex: codexLoginOf(codex[n.host]) }]));
 }
 
 /** The networks this one manages, each with its last list (only lists fresh enough to act on). */
-export function signInsElsewhere(): { id: string; name: string; at: number; machines: SignInMachine[] }[] {
+export function signInsElsewhere(): { id: string; name: string; at: number; machines: SignInMachine[]; codex: CodexMachine[] }[] {
   let envs: { id: string; name: string }[] = [];
   try {
     envs = JSON.parse(fs.readFileSync(path.join(vaultInfo().base, "Cluster", "environments.json"), "utf8"))?.envs ?? [];
@@ -84,14 +92,15 @@ export function signInsElsewhere(): { id: string; name: string; at: number; mach
     return [];
   }
   const now = Date.now();
-  const out: { id: string; name: string; at: number; machines: SignInMachine[] }[] = [];
+  const out: { id: string; name: string; at: number; machines: SignInMachine[]; codex: CodexMachine[] }[] = [];
   for (const e of envs) {
     if (!e || typeof e.id !== "string" || !/^[\w-]{1,40}$/.test(e.id)) continue;
     try {
-      const j = JSON.parse(fs.readFileSync(path.join(elsewhereDir(), `${e.id}.json`), "utf8")) as { at?: number; machines?: unknown };
+      const j = JSON.parse(fs.readFileSync(path.join(elsewhereDir(), `${e.id}.json`), "utf8")) as { at?: number; machines?: unknown; codex?: unknown };
       if (typeof j.at !== "number" || now - j.at > ELSEWHERE_MAX_AGE_MS) continue;
       const machines = cleanSignIns(j, now);
-      if (machines.length) out.push({ id: e.id, name: String(e.name ?? e.id).slice(0, 60), at: j.at, machines });
+      const codex = cleanCodexMachines(j.codex, now);
+      if (machines.length || codex.length) out.push({ id: e.id, name: String(e.name ?? e.id).slice(0, 60), at: j.at, machines, codex });
     } catch {
       /* not asked yet */
     }
@@ -109,7 +118,7 @@ let asking = false;
 export async function signInsTick(isMaster: boolean): Promise<void> {
   if (!isMaster || asking || Date.now() - lastAsked < ELSEWHERE_SOON_MS) return;
   // "ends soon" is days away: only one that can't be used now is worth asking about this often
-  if (Date.now() - lastAsked < ELSEWHERE_EVERY_MS && !signInsElsewhere().some((n) => n.machines.some((m) => m.problem !== "soon"))) return;
+  if (Date.now() - lastAsked < ELSEWHERE_EVERY_MS && !signInsElsewhere().some((n) => n.codex.length || n.machines.some((m) => m.problem !== "soon"))) return;
   const { readEnvConfig } = await import("./environments");
   const envs = readEnvConfig().envs;
   if (!envs.length) return;
@@ -122,10 +131,11 @@ export async function signInsTick(isMaster: boolean): Promise<void> {
       try {
         const r = await envFetch(e.id, "/api/hub/signins", 60_000);
         if (r.status !== 200) continue; // older version, or the network's own switch says no
-        const machines = cleanSignIns(r.json, Date.now());
+        const at = Date.now();
+        const list = JSON.stringify({ at, machines: cleanSignIns(r.json, at), codex: cleanCodexMachines((r.json as { codex?: unknown } | null)?.codex, at) });
         const file = path.join(elsewhereDir(), `${e.id}.json`);
-        await fsp.writeFile(`${file}.tmp`, JSON.stringify({ at: Date.now(), machines }));
-        await fsp.rename(`${file}.tmp`, file).catch(async () => fsp.writeFile(file, JSON.stringify({ at: Date.now(), machines })));
+        await fsp.writeFile(`${file}.tmp`, list);
+        await fsp.rename(`${file}.tmp`, file).catch(async () => fsp.writeFile(file, list));
       } catch {
         /* not connected right now: the last list ages out by itself */
       }
