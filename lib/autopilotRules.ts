@@ -65,6 +65,8 @@ export interface RunFacts {
   rest?: PilotRest;
   /** until: the owner pressed Go on */
   go?: boolean;
+  /** until: what is kept for the owner */
+  forMe?: ForMe[];
 }
 
 /** Why a run that goes on until it is stopped isn't sending anything, and until when. `you`: only the owner can end it. */
@@ -85,7 +87,10 @@ export interface ForMe {
   at: number;
   /** the words that answer it, when the session named them ('say "push the release now"') */
   say?: string[];
-  done?: { at: number; how: "answered" | "left"; text?: string };
+  /** its number for the session, which is shown the open ones with every message (rule 282) */
+  n?: number;
+  /** `settled`: the session said it is done or no longer needed */
+  done?: { at: number; how: "answered" | "left" | "settled"; text?: string };
 }
 
 export interface LastTurn {
@@ -208,7 +213,7 @@ export function withoutLists(reply: string | undefined): string {
       inside = true;
       continue;
     }
-    if (/^\W*AUTOPILOT:\s*\w+\W*$/i.test(l.trim())) continue;
+    if (/^\W*AUTOPILOT:\s*\w+\W*$/i.test(l.trim()) || SETTLED.test(l)) continue;
     if (inside && (!l.trim() || /^\s*(?:[-*•]|\d+[.)])\s+/.test(l) || /^\s{2,}\S/.test(l))) continue;
     inside = false;
     out.push(l);
@@ -329,12 +334,31 @@ const NEXT = [
   "What's the next enhancement? Choose it yourself and build it.",
   "Read what you've done so far as a careful reviewer would. Fix what you find, then take the next step.",
 ];
+/** "SETTLED: 2, 5": the numbers of what the owner no longer has to answer, on a line of its own */
+const SETTLED = /^[\s>*_-]*SETTLED:[\s*_]*((?:(?:no\.?|#)?\s*\d{1,3}(?:\s*(?:,|and|&)\s*)?)+)[\s.*_]*$/i;
+export function settledNumbers(reply: string | undefined): number[] {
+  const out = new Set<number>();
+  for (const l of String(reply ?? "").split(/\r?\n/)) for (const d of SETTLED.exec(l)?.[1].match(/\d+/g) ?? []) out.add(Number(d));
+  return [...out];
+}
+
+/** The open lines as the session is shown them, so it doesn't ask the same again in other words, and takes back what is over. */
+function stillMine(list: ForMe[] | undefined): string {
+  const open = (list ?? []).filter((x) => !x.done && x.n);
+  if (!open.length) return "";
+  return [
+    "On my list from you already (I answer when I can). Don't write these under FOR ME: again:",
+    ...open.map((x) => `${x.n}. ${clean(x.text, 200)}`),
+    `If I have done one of them, or you no longer need it, say so with its number on a line of its own, like \`SETTLED: ${open[0].n}\`. Only when you have seen that it is so.`,
+  ].join("\n");
+}
+
 const LOOK_AGAIN = "Good. Now look at the whole again as the people who use it would: what is slow, unclear, missing or easy to get wrong? Choose what is worth most and do it. If there really is nothing, say so again.";
 const DECIDE = "I'm not here to answer that. If it has a sensible answer, choose it yourself, as I would, note it, and go on. If only I can decide it, put it under FOR ME: and go on with something that doesn't need it.";
 const SET_ASIDE = "I have that on my list and answer when I can. Go on with something that doesn't need it.";
 
 /** What every message of such a run ends with. */
-export function untilFooter(f: Pick<RunFacts, "goal" | "done" | "turns" | "until">): string {
+export function untilFooter(f: Pick<RunFacts, "goal" | "done" | "turns" | "until" | "forMe">): string {
   return [
     `${FOOT}, turn ${f.turns + 1}, until I stop you ---`,
     f.goal.trim() ? `Goal: ${clean(f.goal, 1500)}` : "",
@@ -346,6 +370,7 @@ export function untilFooter(f: Pick<RunFacts, "goal" | "done" | "turns" | "until
     "Never without me: what costs money, reaches other people (an email, a post, a message), deletes something or can't be undone, changes a sign-in, a key or a safety setting, or is a choice only I can make. Keep to this project's own rules.",
     SAY_DONE,
     "Don't stop to ask. Put what you need from me under a line `FOR ME:`, one per line starting with `- `, each clear enough to answer by itself, and go on with something that doesn't need it.",
+    stillMine(f.forMe),
     "End your reply with a line `TESTS:` followed by the new things a person or a tester should check because of this turn, one per line starting with `- ` (or `TESTS: none`).",
     `If nothing at all can go on before I answer, end with the line ${WAIT_MARK}. If you honestly see nothing left that is worth doing, end with the line ${DONE_MARK}`,
   ]
@@ -488,10 +513,33 @@ export const cleanKeep = (v: unknown): number | undefined => (typeof v === "numb
 /** what a run leaves the owner unless they pick something else */
 export const KEEP_DEFAULT = 20;
 
+const EMPTY = new Set("the a an and or but of to in on at by for from with is are be it its this that these those your you my i me we our please can could should may will would do does has have had not no yes so then than as if when which what how about still also too now today already".split(" "));
+const tokens = (t: string) => [...new Set(testKey(t).split(" ").filter((w) => w.length > 2 && !EMPTY.has(w)))];
+/**
+ * The same need in other words? Only when one says all the other says (one word in eight may differ): "connect Gmail on
+ * PC-1" and "connect the calendar on PC-1" are two. A name with a number in it (PC-1) is never the word that differs.
+ */
+export function sameNeed(a: string, b: string): boolean {
+  if (testKey(a) === testKey(b)) return true;
+  const names = (t: string) => (t.toLowerCase().match(/\b[a-z]+[a-z-]*\d+\b/g) ?? []).sort().join(" ");
+  if (names(a) !== names(b)) return false;
+  const [s, l] = [tokens(a), tokens(b)].sort((x, y) => x.length - y.length);
+  if (s.length < 4) return false;
+  const has = new Set(l);
+  return s.filter((w) => !has.has(w)).length <= Math.floor(s.length / 8);
+}
+
+/** Without what the session says is settled. */
+export function settleForMe(list: ForMe[], numbers: number[], now: number): ForMe[] {
+  return list.map((x) => (!x.done && x.n && numbers.includes(x.n) ? { ...x, done: { at: now, how: "settled" as const } } : x));
+}
+
 /** What is kept for the owner, with what a turn added. The same thing twice is one; what they said to leave stays away a while. */
 export function mergeForMe(list: ForMe[], found: { text: string; say?: string[] }[], turn: number, now: number, idOf: (i: number) => string): ForMe[] {
   const out = list.map((x) => ({ ...x }));
-  const same = (a: { text: string; say?: string[] }, b: { text: string; say?: string[] }) => (a.say?.length && b.say?.length ? a.say.join("|").toLowerCase() === b.say.join("|").toLowerCase() : testKey(a.text) === testKey(b.text));
+  const same = (a: { text: string; say?: string[] }, b: { text: string; say?: string[] }) => (a.say?.length && b.say?.length ? a.say.join("|").toLowerCase() === b.say.join("|").toLowerCase() : sameNeed(a.text, b.text));
+  const next = () => Math.max(0, ...out.map((o) => o.n ?? 0)) + 1;
+  for (const o of out) if (!o.done) o.n ??= next(); // kept by the version before
   found.forEach((n, i) => {
     const text = clean(n.text, 600);
     if (text.length < 4) return;
@@ -501,7 +549,7 @@ export function mergeForMe(list: ForMe[], found: { text: string; say?: string[] 
     if (had?.done) return;
     // the newest wording says what those words are for now
     if (had) return void Object.assign(had, item);
-    out.push({ id: idOf(i), ...item, turn, at: now });
+    out.push({ id: idOf(i), ...item, n: next(), turn, at: now });
   });
   const open = out.filter((o) => !o.done);
   const drop = new Set(open.slice(0, Math.max(0, open.length - FOR_ME_MAX)).map((o) => o.id));

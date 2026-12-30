@@ -4887,6 +4887,15 @@ pm: it works in Claude Code's
     - A question at the very end comes first when the sign-in only stands in a list above it.
     - A closing list of what is the owner's ("Still yours:", "What I need from you:", "Your step:") is a wait (YOURS).
     - Any change here: compare old and new on real endings first; they stay out of the repository.
+282. **What Autopilot keeps for the owner stays one short, true list.** (2026-12-30.) The session never saw what stood on it: it asked the
+    same again in other words, and a line that was over stayed until the owner pressed "Leave it".
+    - Every message of an until-run shows the open lines with their numbers (`stillMine` in `untilFooter`; `n` on a ForMe never changes or
+      comes back), and says not to write them again.
+    - `SETTLED: 2, 5` on a line of its own takes those off (`settledNumbers`, `settleForMe`); its log says which. Only the session's
+      own questions can go this way, never an answer, a card of Daedalus's or a test.
+    - The same need in other words replaces the line (`sameNeed`): one must say all the other says, a machine's name never
+      differs. Two that only look alike stay two: a line too many costs less than one lost.
+    Test: scripts/test-autopilot-until.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

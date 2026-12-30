@@ -11,6 +11,8 @@ import {
   harvestTests,
   HERE_MS,
   mergeForMe,
+  settleForMe,
+  settledNumbers,
   mergeTests,
   ownerStops,
   readTurn,
@@ -673,14 +675,19 @@ async function stepUntil(
     answers: run.answers,
   };
   const now = Date.now();
-  let d = decide(run, last, checks, now, facts);
+  /** what is kept for the owner after this turn; the next message shows it to the session (rule 282) */
+  const keptNow = (r: AutopilotRun) => mergeForMe(settleForMe((r.forMe ?? []).map(heard), settledNumbers(reply), now), kept, r.turns, now, (i) => `f-${now.toString(36)}${i}`);
+  // the words it waited for were said in the session itself; any other question stays until it is answered, left or settled
+  const heard = (x: ForMe): ForMe => (!x.done && x.say?.some((w) => hand.turn?.owner.some((m) => saysIt(m.text, w))) ? { ...x, done: { at: now, how: "answered" } } : x);
+  const shown = reply ? { ...run, forMe: keptNow(run) } : run;
+  let d = decide(shown, last, checks, now, facts);
   // how much of the plan is used matters only when a message would go now, or when it rests for that
   const keep = run.until!.keep ?? 0;
   const looks = d.action === "wait" && run.rest?.kind === "plan" && now - (planSeen.get(run.id) ?? 0) >= PLAN_LOOK_MS;
   if (keep > 0 && !run.go && now >= (run.free ?? 0) && (d.action === "nudge" || looks)) {
     planSeen.set(run.id, now);
     facts.spent = await spentOf(run, keep, now, d.action === "nudge" ? PLAN_FRESH_MS : undefined).catch(() => undefined);
-    if (facts.spent !== undefined) d = decide(run, last, checks, now, facts);
+    if (facts.spent !== undefined) d = decide(shown, last, checks, now, facts);
   }
 
   if (d.action === "wait") {
@@ -700,11 +707,12 @@ async function stepUntil(
   /** what the turn that just ended left behind */
   const harvest = (r: AutopilotRun) => {
     if (landed) r.key = landed;
-    // the words it waited for were said in the session itself; any other question stays until it is answered or left
-    for (const x of r.forMe ?? []) if (!x.done && x.say?.some((w) => hand.turn?.owner.some((m) => saysIt(m.text, w)))) x.done = { at: now, how: "answered" };
+    r.forMe = (r.forMe ?? []).map(heard);
     if (!reply) return;
     r.tests = mergeTests(r.tests, harvestTests(reply), r.turns, now, testId);
-    r.forMe = mergeForMe(r.forMe ?? [], kept, r.turns, now, (i) => `f-${now.toString(36)}${i}`);
+    const over = settledNumbers(reply).filter((n) => r.forMe?.some((x) => x.n === n && !x.done));
+    if (over.length) note(r, `It says this is settled: ${r.forMe!.filter((x) => x.n && over.includes(x.n)).map((x) => x.text.slice(0, 80)).join(" · ")}`);
+    r.forMe = keptNow(r);
     const text = needs.opening(plain, 300);
     if (text) r.last = { at: last?.finishedAt ?? now, text };
     const did = since === undefined && facts.worked !== false ? didLine(plain) : undefined;

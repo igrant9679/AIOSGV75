@@ -147,6 +147,33 @@ await t("what it keeps for the owner: read from the reply, once each, and not ag
   assert.equal(R.saysWaiting("I need the key.\nAUTOPILOT: WAITING"), true);
   assert.equal(R.saysWaiting("AUTOPILOT: WAITING means that I wait."), false);
 });
+await t("rule 282: the session sees what is on the owner's list, and takes back what is over", () => {
+  let i = 0;
+  const id = () => `f-bbbb${++i}`;
+  let list = R.mergeForMe([], [{ text: "Connect the shop's mailbox on PC-1: Email, Settings, + Mailbox." }, { text: "Which price should the small box have?" }], 1, now, id);
+  assert.deepEqual(list.map((x) => x.n), [1, 2]);
+  const foot = R.untilFooter({ goal: "", turns: 1, until: { live: false }, forMe: list });
+  assert.match(foot, /On my list from you already[^\n]*\n1\. Connect the shop's mailbox[^\n]*\n2\. Which price[^\n]*\nIf I have done one/);
+  assert.doesNotMatch(R.untilFooter({ goal: "", turns: 1, until: { live: false }, forMe: [] }), /On my list/);
+  // the same in other words is the same line, with the newest words
+  list = R.mergeForMe(list, [{ text: "On PC-1, connect the mailbox of the shop (Email, then Settings, then + Mailbox)." }], 2, now, id);
+  assert.deepEqual(list.map((x) => [x.n, x.text.slice(0, 8)]), [[1, "On PC-1,"], [2, "Which pr"]]);
+  // two needs that look alike are two
+  for (const [a, b] of [
+    ["Connect Gmail on PC-1: Email, Mailboxes & settings, + Gmail.", "Connect Apple mail on PC-1: Email, Mailboxes & settings, + Apple."],
+    ["Renew the Google sign-in on PC-1 in the Inbox.", "Renew the Google sign-in on PC-2 in the Inbox."],
+    ["Which price should the small box have?", "Which price should the large box have?"],
+    ["May I write to the supplier?", "May I write to the customer?"],
+  ]) assert.equal(R.sameNeed(a, b), false, `${a} / ${b}`);
+  assert.equal(R.sameNeed("Renew the Google sign-in on PC-1 by tonight (Inbox card).", "Tonight at the latest: renew the Google sign-in on PC-1, its card is in the Inbox."), true);
+  // settled by its number
+  assert.deepEqual(["SETTLED: 2", "**SETTLED:** 1, 3 and 4", "- SETTLED: #7."].map((x) => R.settledNumbers(`Built.\n${x}\nTESTS: none`)), [[2], [1, 3, 4], [7]]);
+  for (const x of ["It is settled: 2 prices.", "SETTLED: the price", "like `SETTLED: 1` says", "SETTLED:"]) assert.deepEqual(R.settledNumbers(x), [], x);
+  assert.equal(R.withoutLists("Built it.\nSETTLED: 2\n\nFOR ME:\n- Which colour?"), "Built it.");
+  const after = R.settleForMe(list, [2, 9], now);
+  assert.deepEqual(after.map((x) => x.done?.how), [undefined, "settled"]);
+  assert.equal(R.mergeForMe(after, [{ text: "Which price should the small box have?" }], 3, now, id).at(-1).n, 3, "asked again later: a new line with a number of its own");
+});
 await t("the owner's answers go in front of the next message", () => {
   const d = decide({}, said("x"), { worked: true, answers: [{ q: "Which price?", a: "12 euro" }, { q: "Say it", a: "push it", say: true }, { q: "", a: "Do the login page first", say: true }] });
   assert.match(d.prompt, /^Do the login page first\nMy answers to what you kept for me:\n- About "Which price\?": 12 euro\n- push it\n\n/);
@@ -350,6 +377,16 @@ await t("a session open in its own window: the next message waits for the END of
   assert.equal(jobs().length, 2);
   const v = await view();
   assert.deepEqual([v.forMe.map((x) => x.text), v.last.text, v.turns], [["Which price should the small box have?"], "The cart works.", 2]);
+  // the message that just went shows it the line it kept in the turn before; the next turn finds it settled
+  assert.match(jobs().at(-1).prompt, /On my list from you already[^\n]*\n1\. Which price should the small box have\?/);
+  taken();
+  await pass(5 * MIN);
+  windowEnds("The price stands on the old page: 4 euros.\n\nSETTLED: 1\n\nFOR ME:\n- Which colour?\n\nTESTS: none");
+  await pass(20_000);
+  const w = await view();
+  assert.deepEqual([w.forMe.map((x) => x.text), w.last.text], [["Which colour?"], "The price stands on the old page: 4 euros."]);
+  assert.ok(w.log.some((l) => /It says this is settled: Which price/.test(l.text)));
+  assert.match(jobs().at(-1).prompt, /already[^\n]*\n2\. Which colour\?\nIf I have/);
 });
 await t("a run with a goal had the same fault: it waits for the window now too", async () => {
   await A.autopilotStop(null, { id: (await view()).id });
