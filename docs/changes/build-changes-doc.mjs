@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "30 December 2026",
-  version: "5.76",
+  version: "5.77",
 };
 
 const SUMMARY = [
@@ -47,6 +47,19 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Quicker pages (30 Dec)",
+    intro: "With one computer switched off, the Board took up to 23 seconds and Work almost 5. Daedalus itself wasn't busy: it was waiting for the computer that was off, again and again. It no longer does (rule 265). And the pages with your sessions fetched the whole list, a megabyte, at every look; now they fetch what changed (rule 266). Built and tested on 30 December, not released yet.",
+    items: [
+      { name: "A computer that is off holds nothing up", date: "30 Dec", what: "Daedalus asks it briefly whether it is there, instead of waiting several seconds each time. What you press yourself is still really tried." },
+      { name: "A slow computer shows its last answer", date: "30 Dec", what: "A computer that is busy or far away is shown with what it said last, at most ten minutes old, while its new answer is on the way. Something you have just answered doesn't come back." },
+      { name: "The Board asks everyone at once", date: "30 Dec", what: "It used to ask one question after the other. With the same data and computers it took about 5 seconds when it had to wait; now about half a second, with the same list in the same order. **Connections** went from 4.6 to 0.7 seconds." },
+      { name: "Sessions, Projects and Fleet show at once", date: "30 Dec", what: "Going from one of these pages to another shows the list immediately. That goes for Workbench, Runs, Command, Timeline and Manager too." },
+      { name: "Much less to send when you are away", date: "30 Dec", what: "Away from home, one look sent about 1.4 MB from your house. The first look is now about 185 KB and a later one about 4 KB when nothing changed." },
+      { name: "Still takes a moment", date: "30 Dec", what: "The first Board after Daedalus restarts: about 7 seconds, it was 11 to 12." },
+      { name: "Checked", date: "30 Dec", what: "150 test files. The old and the new version were run side by side on a copy of the real data against the real computers. The pages were tried in a browser with made-up sessions: one that changed and one that was removed reached the page. Not yet tried on a phone away from home." },
+    ],
+  },
   {
     title: "Alerts close together ring once (30 Dec)",
     intro: "Your phone rang 90 times on 29 December, often several times within minutes. Alerts that come close together now arrive as one (rule 264). That day's alerts, played back through the new rule, make 70 rings with ten minutes and 48 with thirty. Built, tested and released on 30 December at your word (4f76158).",
@@ -1345,6 +1358,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Release: quicker pages", status: "to do", why: "Built and tested on 30 Dec (rules 265 and 266).", how: "Say \"push the release now\". Both networks then install it by themselves." },
   { item: "Release: alerts close together ring once", status: "done", why: "Released on 30 Dec (rule 264, 4f76158).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: the words to say are buttons", status: "done", why: "Released on 30 Dec (rule 263, 765e5ad), with the Autopilot repair.", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: answer what waits, one at a time", status: "done", why: "Released on 30 Dec (rule 262, 4d8f832).", how: "Nothing to do. Both networks install it by themselves." },
@@ -1465,6 +1479,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "30 Dec 2026", change: "5.77: no page waits for a machine that is switched off or slow, the Board asks everyone at once (rule 265); the pages with your sessions fetch only what changed, and the web front gets it packed (rule 266). Not released yet." },
   { date: "30 Dec 2026", change: "5.76: alerts that come close together ring once, every 10 minutes or every 30 at your choice; permission requests, changes that need your Yes and alerts about machines still ring at once (rule 264). Released 4f76158." },
   { date: "30 Dec 2026", change: "5.75: the words a session tells you to say are buttons that send exactly them; words that can't be taken back go into the answer box first; Autopilot never says the ones that put something live, and an assistant doesn't get them as buttons (rule 263). Released 765e5ad." },
   { date: "29 Dec 2026", change: "5.74: the Inbox shows what waits one card at a time; Do it on what a finished session offers; an alert about several things opens there; a permission alert names the command (rule 262). Released 4d8f832." },

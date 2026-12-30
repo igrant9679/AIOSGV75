@@ -177,8 +177,25 @@ export function sessionItem(n: SessionEvent): BoardItem {
 }
 
 export async function buildBoard(): Promise<Board> {
-  const { buildSnapshot } = await import("./fleetSnapshot");
-  const snap: Any = await buildSnapshot();
+  // Rule 265: whatever asks another machine or reads a lot starts here, side by side; below, each is awaited where its items
+  // belong, inside the same try as before. One after another, a build took the sum of everybody's slowest answer (23 s once).
+  const early = <T,>(f: () => Promise<T>): Promise<T> => {
+    const p = f();
+    p.catch(() => {}); // said where it is awaited
+    return p;
+  };
+  const snapP = early(async () => (await import("./fleetSnapshot")).buildSnapshot({ quick: true }));
+  const quietP = early(async () => (await import("./quietWatch")).quietNow());
+  const machinesP = early(async () => (await import("./sessionShare")).mergeRemoteSessions([]));
+  const signInsP = early(async () => (await import("./signIns")).signInsHere());
+  const eventsP = early(async () => (await import("./fleetLive")).fleetEvents());
+  const reportsP = early(async () => (await import("./projectReports")).allRecentReports(80));
+  const jobsP = early(async () => settledReplies<Any>(await (await import("./sessionActions")).listJobs()));
+  const stuckP = early(async () => (await import("./stuckRequests")).stuckFleet());
+  const cardsP = early(async () => (await import("./talos")).recentCards(60));
+  const agentsP = early(async () => (await import("./agentWaiting")).agentWaitingItems());
+
+  const snap: Any = await snapP;
   const items: BoardItem[] = [];
   const notes: string[] = [];
   let yours = 0;
@@ -213,16 +230,16 @@ export async function buildBoard(): Promise<Board> {
   }
 
   // rule 100: a watched machine went quiet and hasn't come back
-  for (const q of await import("./quietWatch").then((m) => m.quietNow()).catch(() => []))
+  for (const q of await quietP.catch(() => []))
     items.push({ id: `fleet:quiet:${q.host}:${q.since}`, kind: "fleet", kindLabel: "Fleet", title: q.text.title, detail: q.text.body, state: "waiting", machine: q.label, href: "/fleet", at: q.since });
 
   // rule 72: a Hermes Bot's Google AI Ultra sign-in ends soon or has run out, on any machine (7 days, never renewed by
   // itself). The card leads to the button that renews it (rule 222); an older version there has none: the command.
   try {
     const now = Date.now();
-    const [{ hermesBots }, { signInText, usesUltra }, { mergeRemoteSessions }, { readConfig }, { SIGNIN_CONTROLS }] = await Promise.all([import("./hermesBots"), import("./hermesSignInRules"), import("./sessionShare"), import("./cluster"), import("./controlRules")]);
+    const [{ hermesBots }, { signInText, usesUltra }, { readConfig }, { SIGNIN_CONTROLS }] = await Promise.all([import("./hermesBots"), import("./hermesSignInRules"), import("./cluster"), import("./controlRules")]);
     const mine = (await readConfig().catch(() => null))?.label || os.hostname();
-    const { remote } = await mergeRemoteSessions([]);
+    const { remote } = await machinesP;
     const places: { host: string; label: string; button: boolean; bots: { name: string; provider?: string; model?: string; signIn?: Parameters<typeof signInText>[2] }[] }[] = [
       { host: os.hostname(), label: mine, button: true, bots: hermesBots() },
       ...remote.filter((m) => !m.stale).map((m) => ({ host: m.host, label: m.label, button: (m.controls ?? 0) >= SIGNIN_CONTROLS, bots: m.hermesBots ?? [] })),
@@ -242,9 +259,9 @@ export async function buildBoard(): Promise<Board> {
   // network's Settings, or through the web front on the other network's. An older version there has none: the command.
   try {
     const now = Date.now();
-    const [{ signInsHere, signInsElsewhere }, { cardText, cardId }, { claudeLink }] = await Promise.all([import("./signIns"), import("./signInRules"), import("./claudeSignInRules")]);
+    const [{ signInsElsewhere }, { cardText, cardId }, { claudeLink }] = await Promise.all([import("./signIns"), import("./signInRules"), import("./claudeSignInRules")]);
     const front = (await import("./webFront").then((m) => m.readFront()).catch(() => null))?.url;
-    for (const m of (await signInsHere()).machines) {
+    for (const m of (await signInsP).machines) {
       const t = cardText(m, null, now);
       items.push({ id: cardId(m, null), kind: "fleet", kindLabel: "Sign in again", title: t.title, detail: t.body, state: "waiting", machine: m.label, ...(m.button ? { href: claudeLink(m.host), hrefLabel: "Sign in again" } : { href: "/command" }), at: m.since ?? m.checkedAt });
     }
@@ -290,11 +307,10 @@ export async function buildBoard(): Promise<Board> {
   // sessions waiting on the owner: a reply that ended by asking them to sign in / approve / answer / do something
   // (rule 68), or a Claude notification that isn't a permission prompt (those are listed above)
   try {
-    const { fleetEvents } = await import("./fleetLive");
     // a permission notice is skipped only when its Allow/Deny prompt is listed above: the Claude app's own cards
     // ("Claude needs your permission to use Propose Branch") never reach the permission hook, and were lost (2026-12-02)
     const permHosts = new Set((snap.permissionPrompts ?? []).map((p: { host?: string }) => String(p.host ?? "").toLowerCase()));
-    const ev = await fleetEvents();
+    const ev = await eventsP;
     // a wait the owner has just answered from here leaves at once (a mid-turn card can't be answered by a reply)
     const { answeredSince, wroteHere } = await import("./inboxRules");
     const sent: Any[] = await (await import("./sessionActions")).listJobs().catch(() => []);
@@ -319,16 +335,15 @@ export async function buildBoard(): Promise<Board> {
   }
   // rule 183: project reports written in the last day and a half (the Work home writes the scheduled ones)
   try {
-    const [{ allRecentReports }, { reportBoardItems }] = await Promise.all([import("./projectReports"), import("./projectReportRules")]);
-    items.push(...reportBoardItems(await allRecentReports(80), Date.now()));
+    const { reportBoardItems } = await import("./projectReportRules");
+    items.push(...reportBoardItems(await reportsP, Date.now()));
   } catch {}
 
   for (const m of snap.missions ?? []) items.push({ id: `mission:${m.id}`, kind: "mission", kindLabel: "Mission", title: m.title, detail: m.strategy, state: m.status === "running" ? "running" : m.status === "error" || m.status === "failed" ? "failed" : "done", href: "/missions" });
 
   // session jobs: this machine's list (what it started and what it was asked to run)
   try {
-    const { listJobs } = await import("./sessionActions");
-    const jobs: Any[] = await settledReplies(await listJobs());
+    const jobs: Any[] = await jobsP;
     const workJobIds = new Set<string>();
     // a failure a later job put right (the update that did reach the machine, the check that passes again) is not
     // something that "didn't finish" any more; nor is a check in a project folder this machine no longer has
@@ -383,8 +398,7 @@ export async function buildBoard(): Promise<Board> {
   // rules 116-117: a request nothing is going to start, from EVERY machine (each answers for its own), so the master's
   // Board (and the phone it tells) sees one sent from any machine; the buttons act on the machine that sent it
   try {
-    const { stuckFleet } = await import("./stuckRequests");
-    for (const r of await stuckFleet()) {
+    for (const r of await stuckP) {
       const elsewhere = r.from !== os.hostname();
       items.push({ id: `stuck:${r.id}`, kind: "job", kindLabel: "Not started", title: r.title, detail: `${r.why}${r.mode === "reply" ? " A reply has to run where its session is: stop it, or wait." : " Send it to another machine, or stop it."}${elsewhere ? ` (Sent from ${r.fromLabel}.)` : ""}`, state: "waiting", machine: r.hostLabel, engine: r.agentLabel ?? engineName(r.tool), at: r.createdAt, asked: r.prompt, href: elsewhere ? "/flow" : `/flow?track=${encodeURIComponent(`job:${r.id}`)}`, actions: [...(r.mode === "new" ? [{ label: "Send to another machine", style: "primary" as const, method: "POST" as const, path: "/api/hub/sessions", body: { action: "relocate", jobId: r.id, host: r.from } }] : []), { label: "Stop", style: "danger", method: "POST", path: "/api/hub/sessions", body: { action: "relocate", jobId: r.id, host: r.from, stop: true } }] });
     }
@@ -392,10 +406,9 @@ export async function buildBoard(): Promise<Board> {
     notes.push(`stuck requests: ${(e as Error).message}`);
   }
   try {
-    const { recentCards } = await import("./talos");
     const now = Date.now();
     const sent: Any[] = await (await import("./sessionActions")).listJobs().catch(() => []);
-    for (const c of await recentCards(60)) {
+    for (const c of await cardsP) {
       const stands = cardStands(c, now);
       const retry = cardCanRetry(c, now);
       if (stands === "over" && !retry) continue;
@@ -413,8 +426,7 @@ export async function buildBoard(): Promise<Board> {
   }
   // rule 147: what the owner's agents (email, watcher, meetings, spend, site health, client pulse) wait on them for
   try {
-    const { agentWaitingItems } = await import("./agentWaiting");
-    const a = await agentWaitingItems();
+    const a = await agentsP;
     items.push(...a.items);
     if (a.note) notes.push(a.note);
   } catch {}

@@ -3,21 +3,47 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import type { HubSnapshot, ActivitySource, ActivityStatus } from "@/lib/activity";
+import { mergeList, sameSource } from "@/lib/deltaRules";
 import type { SubscriptionMeter } from "@/lib/sessions";
 import { LAUNCH_SURFACE_META, type LaunchSurface } from "@/lib/launchSurface";
 import StatusOrb from "../ui/StatusOrb";
 
 /** Shared client plumbing for the second-brain pages. */
 
+/**
+ * Rule 266: the last answer, kept while you go from page to page. The next page shows it at once, and every later look asks only
+ * for what changed since (GET /api/hub?since=…): the whole answer is a megabyte.
+ */
+type HubAnswer = HubSnapshot & { rev?: string; delta?: { sessions?: string[]; items?: string[] } };
+let kept: HubAnswer | null = null;
+const KEEP_MS = 10 * 60_000;
+
+async function askHub(): Promise<HubSnapshot> {
+  const ask = async (since?: string): Promise<HubAnswer> => {
+    const res = await fetch(since ? `/api/hub?since=${encodeURIComponent(since)}` : "/api/hub");
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+    return body as HubAnswer;
+  };
+  let body = await ask(kept?.rev);
+  if (body.delta && !sameSource(kept?.rev, body.rev)) body = await ask(); // what it changes isn't what this page has any more
+  if (body.delta && kept) {
+    const { delta, ...rest } = body;
+    body = {
+      ...rest,
+      sessions: mergeList(kept.sessions, body.sessions, delta.sessions ?? [], (s) => s.key, (s) => s.updatedAt),
+      items: mergeList(kept.items, body.items, delta.items ?? [], (i) => i.id, (i) => i.ts),
+    };
+  }
+  return (kept = body);
+}
+
 export function useHub(intervalMs = 15_000) {
-  const [hub, setHub] = useState<HubSnapshot | null>(null);
+  const [hub, setHub] = useState<HubSnapshot | null>(() => (kept && Date.now() - kept.generatedAt < KEEP_MS ? kept : null));
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/hub");
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
-      setHub(body as HubSnapshot);
+      setHub(await askHub());
       setError(null);
     } catch (e) {
       setError((e as Error).message);

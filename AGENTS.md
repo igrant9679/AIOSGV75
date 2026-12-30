@@ -153,6 +153,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `inboxRules.ts` + `push.ts` + `pushCrypto.ts` (the Inbox, brief and phone notifications; rule 86; when a question waits for
   whoever sits at its session, and which notifications are taken away: rule 259; `alertRing.ts`: when the phone last rang, so
   alerts close together ring once: rule 264),
+  `peerWaitRules.ts` + `fleetAsk.ts` (no page waits for a machine that doesn't answer; one question to every machine; rule 265),
+  `deltaRules.ts` (a page that looks again gets what changed; rule 266),
   `incidents.ts` + `incidentRules.ts` (/incidents: an app's failure alert → Autopilot fix → pull request → note to the people it hit; rule 191), `qr.ts` (the Inbox's Add your phone code; rule 119),
   `talos.ts` + `fleetSnapshot.ts` + `talosNotify.ts` + `telegramFailover.ts` (Talos on Telegram controls
   the whole fleet: snapshot, ask, get, confirm cards for any change, notifications, digest, failover; rule 47),
@@ -4670,6 +4672,41 @@ pm: it works in Claude Code's
     - MEASURE ON THE REAL LOG, one minute at a time, with what was known at that minute: a first count that let answers count
       before Daedalus could see them promised far more than the rule gives. The log is private: never in this repository.
     Tests: scripts/test-alert-hold.mjs (the rule and the real tick), scripts/test-sealed-alerts.mjs (across networks).
+
+265. **Nobody waits for a machine that doesn't answer.** (2026-12-30, measured on the live app with one machine switched off: the
+    Board took up to 23 s and Work 4.7 s instead of 1. The server itself was never busy: all of it was waiting for others.)
+    - WHY IT TOOK SO LONG: a machine that hadn't answered was called again every 20 s and every caller waited its full time for
+      it; each route bundle found that out for itself; a machine with two addresses was waited for twice; and the Board put
+      its questions to all machines one after the other.
+    - `peerFetch` (lib/peer.ts, plan in lib/peerWaitRules.ts, pure): what is known about who answers is on globalThis. A machine
+      that didn't answer is left alone for 20 s and then asked "are you there?" (/peer/ping) first, 700 ms at most, one question
+      for everybody who wants to know; when its heartbeat stopped as well nobody waits at all, the answer counts for the next
+      call. Several unknown addresses are asked at once. `force` (what the owner pressed) is always really tried. A machine that
+      calls US is on: it is asked again at the next call.
+    - A REQUEST IS NEVER SENT TWICE: another address is tried only when the one that used to work is really dead.
+    - A NEW QUESTION TO EVERY MACHINE FOR A PAGE goes through `askMachines` (lib/fleetAsk.ts), never through a loop of
+      `peerFetch`: who answers within `waitMs` is shown as it is now, who doesn't with its last answer (at most `keepMs` old),
+      while the new one stands ready for the next look. AFTER CHANGING something on a machine call `forgetAnswers(host)`:
+      an answer from before the change must not come back, one still on its way included.
+    - THE BOARD asks for all its parts at once (`early` in lib/board.ts; `quick` in lib/fleetSnapshot.ts). The Agents page no
+      longer waits for the program that isn't installed to say so again (app/api/agents/route.ts).
+    - Same data, same machines, old code beside new: Board 4.7-5.1 s with the wait in it, now 0.4-0.6 s, the same 19 entries
+      in the same order; Connections 4.6 → 0.7 s; the first Board after a start 11-12 → 7 s (that rest is programs starting).
+    Tests: scripts/test-peer-wait.mjs (pretend machines; give them `peerPort: 9` or full addresses, or the test reaches the real
+    app on 3101).
+266. **A page that looks again gets what changed.** GET /api/hub was a megabyte (1,282 sessions, 600 entries) and Fleet, Workbench,
+    Projects, Sessions, Runs, Command, Timeline and Manager fetch it again every 5 to 30 s; in half a minute nothing in it had
+    changed. From away it travelled as 1.4 MB, because the machine sent it unpacked and the web front packed it.
+    - `?since=<rev>` (lib/deltaRules.ts, pure): only the sessions and entries changed after that look, and the ids that are gone
+      (`delta`). A `rev` from another machine, another start or too long ago gets everything, as a caller that sends none does.
+      The first look is 139 KB packed; one 20 s later 15 KB (3 packed).
+    - `useHub` (components/hub/common.tsx) keeps the last answer while you go from page to page (10 min): the next page shows it
+      at once and asks for what changed. Switching networks loads the page anew, so nothing is carried over.
+    - THE RELAY PACKS ON THE MACHINE: the front says `gz: 1` with a request when the browser takes gzip; the machine then sends
+      JSON packed and the front passes it on as it is. Either side may be older: a front that doesn't say it gets it as before,
+      and what a machine sends unpacked is packed on the front as before.
+    - A page that polls a long list should use this instead of fetching the list again. Entries need an id that is unique.
+    Tests: scripts/test-delta.mjs, scripts/test-front-relay.mjs (the real front and the real relay), scripts/test-front-envs.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

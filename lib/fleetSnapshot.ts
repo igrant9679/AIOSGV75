@@ -106,14 +106,38 @@ export function mergeWork(holders: Any[]): Any[] {
   return [merged];
 }
 
-/** The whole fleet, as seen from this machine (plus the other machines' local parts over the LAN). */
-export async function buildSnapshot(opts: { peers?: boolean } = {}): Promise<Any> {
+/**
+ * The whole fleet, as seen from this machine (plus the other machines' local parts over the LAN).
+ * `quick` (the Board): a machine that is slow to answer is shown with its last answer, and the schedules are left out.
+ */
+export async function buildSnapshot(opts: { peers?: boolean; quick?: boolean } = {}): Promise<Any> {
   const errors: string[] = [];
   const snap: Any = { at: Date.now(), from: os.hostname() };
 
-  const cluster: Any = await safe(async () => (await import("./cluster")).clusterStatus(), "machines", errors);
-  const remote: Any[] = (await safe(async () => (await import("./sessionShare")).readRemoteSessions(), "summaries", errors)) ?? [];
-  const local: Any = await safe(async () => (await import("./sessionShare")).localSummary(), "this machine", errors);
+  // Rule 265: every part starts now, side by side (none of them throws, see `safe`); each is awaited where it is used. One after
+  // another, a build took the sum of every machine's slowest answer.
+  const clusterP: Promise<Any> = safe(async () => (await import("./cluster")).clusterStatus(), "machines", errors);
+  const remoteP: Promise<Any> = safe(async () => (await import("./sessionShare")).readRemoteSessions(), "summaries", errors);
+  const localP: Promise<Any> = safe(async () => (await import("./sessionShare")).localSummary(), "this machine", errors);
+  const homesP: Promise<Any> = safe(async () => (await import("./projectHomes")).readHomes(), "project homes", errors);
+  const pauseP: Promise<Any> = safe(async () => (await import("./fleetPause")).readPause(), "pause", errors);
+  const liveP: Promise<Any> = safe(async () => (await (await import("./fleetLive")).fleetLive()).live, "live sessions", errors);
+  const jobsP: Promise<Any> = safe(async () => (await import("./sessionActions")).listJobs(), "jobs", errors);
+  const runsP: Promise<Any> = safe(async () => (await import("./runs")).listRuns(30), "runs", errors);
+  const missionsP: Promise<Any> = safe(async () => (await import("./missions")).listMissions(), "missions", errors);
+  const approvalsP: Promise<Any> = safe(async () => (await import("./approvals")).listApprovals(), "approvals", errors);
+  const permsP: Promise<Any> = safe(async () => (await import("./permissions")).pendingFleet(), "permission prompts", errors);
+  const meP: Promise<Any> = safe(() => localPart(), "this machine's work", errors);
+  const theirsP: Promise<Any[]> = (async () => {
+    if (opts.peers === false) return [];
+    const others = ((await clusterP)?.nodes ?? []).filter((n: Any) => n.host !== os.hostname() && n.online).map((n: Any) => ({ host: n.host, label: n.label ?? n.host }));
+    const { askMachines } = await import("./fleetAsk");
+    return askMachines<Any>("/peer/talos-local", others, { waitMs: opts.quick ? 900 : 8_000, timeoutMs: 6_000, keepMs: opts.quick ? 10 * 60_000 : 0 });
+  })().catch(() => []);
+
+  const cluster: Any = await clusterP;
+  const remote: Any[] = (await remoteP) ?? [];
+  const local: Any = await localP;
   const summaries = [...(local ? [local] : []), ...remote];
   const health: Record<string, Any> = {};
   await safe(async () => {
@@ -164,15 +188,15 @@ export async function buildSnapshot(opts: { peers?: boolean } = {}): Promise<Any
   snap.master = cluster?.master ?? null;
   // rule 199: where each project lives. A request about one of these goes to its home (POST /api/hub/sessions
   // { action: "new", home: <name>, prompt } starts a session there; leave host and folder out)
-  const homes = (await safe(async () => (await import("./projectHomes")).readHomes(), "project homes", errors)) ?? [];
+  const homes = (await homesP) ?? [];
   if (homes.length) snap.projectHomes = homes.map((h: Any) => ({ name: h.name, alsoCalled: h.words?.length ? h.words : undefined, repo: h.repo, machine: h.hostLabel ?? h.host, host: h.host, folder: h.code || h.folder, ...(h.code ? { notesFolder: h.folder } : {}) }));
-  snap.pause = await safe(async () => (await import("./fleetPause")).readPause(), "pause", errors);
+  snap.pause = await pauseP;
 
   // live sessions (every machine's summary) and jobs (this machine's view of what it sent and received)
   // Sessions open right now, from the same live list Command → Live sessions shows. "Open" includes the ones
   // sitting idle in an app or terminal: asked "do I have any active sessions?", the first version of this
   // counted only the ones mid-reply and said one when five were open (2026-11-28).
-  const live: Any[] = (await safe(async () => (await (await import("./fleetLive")).fleetLive()).live, "live sessions", errors)) ?? [];
+  const live: Any[] = (await liveP) ?? [];
   const openNow = live.length
     ? live.map((x: Any) => ({ key: x.key, machine: x.hostLabel ?? x.host, tool: x.tool, project: x.project, title: String(x.title ?? "").slice(0, 120), state: x.status === "running" ? "working" : x.status === "waiting" ? "waiting on the owner" : "idle (open, doing nothing)", openIn: x.interactive ? "an app or terminal" : "the background", lastActivityMinutesAgo: Math.max(0, Math.round((Date.now() - (x.lastActivity ?? x.since ?? Date.now())) / 60000)), stuck: x.stuck || x.looping || undefined }))
     : summaries.flatMap((s) => (s.sessions ?? []).filter((x: Any) => x.status === "running" || x.status === "waiting" || x.live).map((x: Any) => ({ key: x.key, machine: s.label, tool: x.tool, project: x.project, title: String(x.title ?? "").slice(0, 120), state: x.status === "running" ? "working" : x.status })));
@@ -182,25 +206,25 @@ export async function buildSnapshot(opts: { peers?: boolean } = {}): Promise<Any
     open: openNow.slice(0, 60),
     recentCount: summaries.reduce((a, s) => a + (s.sessions ?? []).filter((x: Any) => Date.now() - (x.updatedAt ?? 0) < 24 * 3600e3).length, 0),
   };
-  const jobs: Any[] = (await safe(async () => (await import("./sessionActions")).listJobs(), "jobs", errors)) ?? [];
+  const jobs: Any[] = (await jobsP) ?? [];
   snap.jobs = {
     active: jobs.filter((j) => ["queued", "sent", "running", "waiting"].includes(j.status)).map((j) => ({ id: j.id, mode: j.mode, machine: j.hostLabel, tool: j.tool, status: j.status, title: String(j.title ?? j.prompt ?? "").slice(0, 100), waitReason: j.waitReason })),
     // a job someone stopped on purpose isn't a failure
     failedLast24h: jobs.filter((j) => j.status === "error" && !/^stopped\b/i.test(String(j.error ?? "")) && Date.now() - (j.finishedAt ?? j.createdAt ?? 0) < 24 * 3600e3).slice(0, 20).map((j) => ({ id: j.id, mode: j.mode, machine: j.hostLabel, error: String(j.error ?? "").slice(0, 160) })),
   };
-  const runs: Any[] = (await safe(async () => (await import("./runs")).listRuns(30), "runs", errors)) ?? [];
+  const runs: Any[] = (await runsP) ?? [];
   snap.runs = runs.filter((r) => !["done", "failed", "stopped"].includes(r.status) || Date.now() - (r.updatedAt ?? 0) < 3 * 24 * 3600e3).map((r) => ({ id: r.id, title: r.title, status: r.status, machine: r.hostLabel, tasks: (r.tasks ?? []).length, done: (r.tasks ?? []).filter((t: Any) => t.status === "done").length }));
-  const missions: Any[] = (await safe(async () => (await import("./missions")).listMissions(), "missions", errors)) ?? [];
+  const missions: Any[] = (await missionsP) ?? [];
   snap.missions = missions.filter((m) => m.status === "running" || Date.now() - (m.createdAt ?? 0) < 24 * 3600e3).slice(0, 15).map((m) => ({ id: m.id, title: String(m.title ?? m.prompt ?? "").slice(0, 100), status: m.status, strategy: m.strategy }));
-  const approvals: Any[] = (await safe(async () => (await import("./approvals")).listApprovals(), "approvals", errors)) ?? [];
+  const approvals: Any[] = (await approvalsP) ?? [];
   snap.approvals = approvals.filter((a) => a.status === "pending").map((a) => ({ id: a.id, kind: a.kind, source: a.source, ageMinutes: Math.round((Date.now() - a.ts) / 60000), what: String(a.payload ?? "").slice(0, 200) }));
-  const perms: Any = await safe(async () => (await import("./permissions")).pendingFleet(), "permission prompts", errors);
+  const perms: Any = await permsP;
   snap.permissionPrompts = (perms?.items ?? []).map((p: Any) => ({ id: p.id, machine: p.hostLabel ?? p.host, host: p.host, tool: p.tool, what: String(p.summary ?? p.toolName ?? "").slice(0, 160), project: p.project }));
   // asked by one of the app's own runs, nobody answered in time: can still be approved (rule 86)
   snap.missedPermissions = (perms?.missed ?? []).map((p: Any) => ({ id: p.id, machine: p.hostLabel ?? p.host, host: p.host, what: String(p.summary ?? p.toolName ?? "").slice(0, 160), folder: String(p.cwd ?? "").split(/[\\/]/).pop() || undefined, key: p.key, at: p.createdAt }));
   // the list that RUNS: this machine's when it is the master, else the master's, read from it (rule 91)
   const schedules: Any[] =
-    (await safe(
+    (opts.quick ? null : await safe(
       async () => {
         const own = await (await import("./schedules")).listSchedules();
         const { scheduleHome, schedulesThere } = await import("./scheduleHome");
@@ -219,13 +243,11 @@ export async function buildSnapshot(opts: { peers?: boolean } = {}): Promise<Any
 
   // the machines' own local parts (Work, GitHub report, LevelUp link)
   const parts: Any[] = [];
-  const me = await localPart();
+  const me = (await meP) ?? { host: os.hostname() };
   if (me.work || me.github || me.levelup) parts.push({ ...me, label: snap.machines.find((m: Any) => m.host === me.host)?.label ?? me.host });
-  if (opts.peers !== false) {
-    const { peerFetch } = await import("./peer");
-    const others = snap.machines.filter((m: Any) => m.host !== os.hostname() && m.online);
-    const got = await Promise.all(others.map((m: Any) => peerFetch<Any>(m.host, "/peer/talos-local", { timeoutMs: 6000 }).then((p) => ({ ...p, label: m.label })).catch((e) => ({ host: m.host, label: m.label, unreachable: (e as Error).message.slice(0, 100) }))));
-    for (const p of got) if (p.work || p.github || p.levelup || p.unreachable) parts.push(p);
+  for (const a of await theirsP) {
+    const p: Any = a.value ? { ...a.value, label: a.label } : { host: a.host, label: a.label, unreachable: (a.error?.message ?? "no answer yet").slice(0, 100) };
+    if (p.work || p.github || p.levelup || p.unreachable) parts.push(p);
   }
   snap.work = mergeWork(parts.filter((p) => p.work).map((p) => ({ heldBy: p.label, ...p.work })));
   snap.github = parts.filter((p) => p.github).map((p) => ({ heldBy: p.label, ...p.github }))[0] ?? null;

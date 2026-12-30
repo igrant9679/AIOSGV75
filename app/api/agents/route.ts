@@ -34,7 +34,8 @@ interface ProbeResult {
 /**
  * Success is cached forever; failure only for 60s — at cold boot slow-waking
  * CLIs (Hermes' Python venv, npm shims) time out once and must be re-probed,
- * not marked offline for the whole server lifetime.
+ * not marked offline for the whole server lifetime. The new try runs behind the answer (rule 265): one that isn't here
+ * takes seconds to say so, and every page asked for this once a minute.
  */
 const cache = new Map<string, { result: ProbeResult; expires: number }>();
 const inFlight = new Map<string, Promise<ProbeResult>>();
@@ -45,7 +46,7 @@ function probe(binary: string, versionArgs: string[]): Promise<ProbeResult> {
     return Promise.resolve(cached.result);
   }
   const pending = inFlight.get(binary);
-  if (pending) return pending;
+  if (pending) return cached ? Promise.resolve(cached.result) : pending;
 
   const p = new Promise<ProbeResult>((resolve) => {
     execFile(binary, versionArgs, { shell: true, timeout: 45_000 }, (err, stdout) => {
@@ -59,7 +60,7 @@ function probe(binary: string, versionArgs: string[]): Promise<ProbeResult> {
     inFlight.delete(binary);
   });
   inFlight.set(binary, p);
-  return p;
+  return cached ? Promise.resolve(cached.result) : p;
 }
 
 export async function GET() {

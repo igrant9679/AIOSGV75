@@ -91,23 +91,43 @@ export async function localAgentItems(): Promise<AgentItem[]> {
   return agentItems(await gatherAgentFacts());
 }
 
-const g = globalThis as unknown as { __mcAgentWaiting?: { at: number; ok: boolean; items: AgentItem[]; host: string } };
+/** `__mcAgentGen` goes up when an action makes everything heard before it old (freshBoard, lib/boardCache.ts). */
+const g = globalThis as unknown as { __mcAgentWaiting?: { at: number; ok: boolean; items: AgentItem[]; host: string }; __mcAgentGen?: number };
 
 export async function agentWaitingItems(): Promise<{ items: AgentItem[]; note?: string }> {
-  const { agentHome, homeGet } = await import("./agentHome");
+  const { agentHome } = await import("./agentHome");
   const home = await agentHome();
   if (home.isThis) return { items: await localAgentItems() };
   const c = g.__mcAgentWaiting;
-  if (c && c.host === home.host && Date.now() - c.at < (c.ok ? 60_000 : 20_000)) return { items: c.items, note: c.ok ? undefined : `Couldn't read the agents on ${home.label}` };
+  const mine = c && c.host === home.host ? c : undefined;
+  if (mine && Date.now() - mine.at < (mine.ok ? 60_000 : 20_000)) return { items: mine.items, note: mine.ok ? undefined : `Couldn't read the agents on ${home.label}` };
+  const gen = g.__mcAgentGen ?? 0;
+  if (itemsAsked?.gen !== gen) {
+    const now = { gen, p: askItems(home, mine, gen).finally(() => itemsAsked === now && (itemsAsked = null)) };
+    itemsAsked = now;
+  }
+  const asked = itemsAsked.p;
+  // rule 265: a few minutes old is shown while the home answers; right after an action there is nothing old (freshBoard)
+  if (!mine?.ok || Date.now() - mine.at > 10 * 60_000) return asked;
+  return Promise.race([asked, new Promise<{ items: AgentItem[] }>((r) => setTimeout(() => r({ items: mine.items }), 900))]);
+}
+let itemsAsked: { gen: number; p: Promise<{ items: AgentItem[]; note?: string }> } | null = null;
+
+async function askItems(home: import("./agentHome").AgentHome, c: { items: AgentItem[] } | undefined, gen: number): Promise<{ items: AgentItem[]; note?: string }> {
+  const { homeGet } = await import("./agentHome");
+  // cleared while the home was answering (an action was taken): this answer is from before it and isn't kept
+  const keep = (x: { ok: boolean; items: AgentItem[] }) => {
+    if ((g.__mcAgentGen ?? 0) === gen) g.__mcAgentWaiting = { at: Date.now(), host: home.host, ...x };
+  };
   try {
     const r = await Promise.race([homeGet(home, "/api/agent-waiting?local=1"), new Promise<never>((_, no) => setTimeout(() => no(new Error("timeout")), 8000))]);
     const items = Array.isArray(r?.items) ? (r.items as AgentItem[]).filter((i) => i && i.kind === "agent" && typeof i.id === "string").slice(0, 60) : [];
-    g.__mcAgentWaiting = { at: Date.now(), ok: true, items, host: home.host };
+    keep({ ok: true, items });
     return { items };
   } catch {
     // an older home has no such endpoint: show nothing rather than an error on every Board
-    g.__mcAgentWaiting = { at: Date.now(), ok: false, items: c?.host === home.host ? c.items : [], host: home.host };
-    return { items: g.__mcAgentWaiting.items, note: `Couldn't read the agents on ${home.label}` };
+    keep({ ok: false, items: c?.items ?? [] });
+    return { items: c?.items ?? [], note: `Couldn't read the agents on ${home.label}` };
   }
 }
 

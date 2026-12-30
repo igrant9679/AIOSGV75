@@ -341,7 +341,11 @@ wss.on("connection", (ws) => {
       for (const h of ["content-type", "cache-control", "content-disposition"]) if (m.headers && typeof m.headers[h] === "string") headers[h] = m.headers[h];
       if (!headers["cache-control"]) headers["cache-control"] = "no-store";
       // Rule 258: lists and threads are text of up to a megabyte and shrink to about a tenth; the host sends what it is given.
-      if (p.gzip && /^application\/json\b/.test(headers["content-type"] || "")) {
+      // Rule 266: a machine that was told `gz` packs them itself, so they leave its house small too; passed on as they are.
+      if (p.gzip && m.headers && m.headers["content-encoding"] === "gzip") {
+        headers["content-encoding"] = "gzip";
+        headers.vary = "accept-encoding";
+      } else if (p.gzip && /^application\/json\b/.test(headers["content-type"] || "")) {
         headers["content-encoding"] = "gzip";
         headers.vary = "accept-encoding";
         p.zip = zlib.createGzip({ level: 5 });
@@ -444,7 +448,7 @@ async function relay(req, res, url) {
   });
   const sess = sessionOf(req);
   const person = sess?.person;
-  m.ws.send(JSON.stringify({ t: "req", id, method: req.method, path: url.pathname + url.search, ctype: req.headers["content-type"] || "", accept: req.headers.accept || "", body: body && body.length ? body.toString("base64") : "", ...(person ? { person } : {}), ...(sess?.authAt ? { authAt: sess.authAt } : {}) }));
+  m.ws.send(JSON.stringify({ t: "req", id, method: req.method, path: url.pathname + url.search, ctype: req.headers["content-type"] || "", accept: req.headers.accept || "", ...(p.gzip ? { gz: 1 } : {}), body: body && body.length ? body.toString("base64") : "", ...(person ? { person } : {}), ...(sess?.authAt ? { authAt: sess.authAt } : {}) }));
 }
 
 // ─── the Claude connector (rule 142, front/connector.mjs) ───

@@ -304,6 +304,12 @@ export async function decideLocal(id: string, behavior: "allow" | "deny", opts: 
   return r.ok;
 }
 
+/** A request on that machine is being answered (called before and after): neither the short memory nor its last answer (rule 265) may show it again. */
+async function changedOn(host: string): Promise<void> {
+  fleetCache = null;
+  if (host) (await import("./fleetAsk")).forgetAnswers(host);
+}
+
 let fleetCache: { at: number; items: PermissionRequest[]; unreachable: string[]; missed: PermissionRequest[] } | null = null;
 /** Waiting requests on every machine reachable over the LAN (this one included). */
 export async function pendingFleet(): Promise<{ items: PermissionRequest[]; unreachable: string[]; missed: PermissionRequest[] }> {
@@ -311,16 +317,13 @@ export async function pendingFleet(): Promise<{ items: PermissionRequest[]; unre
   const st = await clusterStatus().catch(() => null);
   const others = (st?.nodes ?? []).filter((n) => !n.self && n.online);
   const unreachable: string[] = [];
-  const remote = await Promise.all(
-    others.map((n) =>
-      peerFetch<{ items: PermissionRequest[]; missed?: PermissionRequest[] }>(n.host, "/peer/permissions", { timeoutMs: 1_500 })
-        .then((r) => ({ items: r.items ?? [], missed: r.missed ?? [] }))
-        .catch((e) => {
-          if (e instanceof PeerUnavailable) unreachable.push(n.label || n.host);
-          return { items: [] as PermissionRequest[], missed: [] as PermissionRequest[] };
-        }),
-    ),
-  );
+  // rule 265: a machine that is slow to answer is shown with its last answer (it runs out by itself, see expiresAt)
+  const { askMachines } = await import("./fleetAsk");
+  const got = await askMachines<{ items: PermissionRequest[]; missed?: PermissionRequest[] }>("/peer/permissions", others, { waitMs: 900, timeoutMs: 1_500, keepMs: 90_000 });
+  const remote = got.map((a) => {
+    if (a.error instanceof PeerUnavailable) unreachable.push(a.label);
+    return { items: (a.value?.items ?? []).filter((r) => !a.old || r.expiresAt > Date.now()), missed: a.value?.missed ?? [] };
+  });
   const items = [...(await pendingLocal()), ...remote.flatMap((r) => r.items)].sort((a, b) => a.createdAt - b.createdAt);
   const missed = [...(await missedLocal()), ...remote.flatMap((r) => r.missed)].sort((a, b) => b.createdAt - a.createdAt).slice(0, 40);
   fleetCache = { at: Date.now(), items, unreachable, missed };
@@ -329,14 +332,14 @@ export async function pendingFleet(): Promise<{ items: PermissionRequest[]; unre
 
 /** Approve a missed request on any machine, or take it off the list ("forget"). The caller then tells the session to carry on. */
 export async function reviveFleet(host: string, id: string, what: "revive" | "forget" = "revive", byName?: string): Promise<PermissionRequest> {
-  fleetCache = null;
+  await changedOn(host);
   const cfg = await readConfig().catch(() => null);
   const by = byName || cfg?.label || me();
   if (!host || host === me()) return what === "forget" ? forgetLocal(id) : reviveLocal(id, by);
   const { logRemote } = await import("./remoteLog");
   const entry = { id: `perm-${id.slice(0, 60)}`, dir: "out" as const, host, from: me(), fromLabel: by, kind: "permission" as const, via: "lan" as const };
   try {
-    const r = await peerFetch<{ request: PermissionRequest }>(host, "/peer/permission", { body: { id, behavior: what, by }, timeoutMs: 5_000 });
+    const r = await peerFetch<{ request: PermissionRequest }>(host, "/peer/permission", { body: { id, behavior: what, by }, timeoutMs: 5_000 }).finally(() => changedOn(host));
     const q = r.request;
     await logRemote({ ...entry, hostLabel: q.hostLabel, what: `${what === "forget" ? "dismissed a missed request" : "approved after it timed out"} ${q.toolName}: ${q.summary.slice(0, 80)}`, outcome: "accepted" });
     return q;
@@ -348,14 +351,14 @@ export async function reviveFleet(host: string, id: string, what: "revive" | "fo
 
 /** Answer a request on any machine (over the LAN for other machines). */
 export async function decideFleet(host: string, id: string, behavior: "allow" | "deny", opts: { always?: boolean; message?: string } = {}): Promise<PermissionRequest> {
-  fleetCache = null;
+  await changedOn(host);
   const cfg = await readConfig().catch(() => null);
   const by = cfg?.label || me();
   if (!host || host === me()) return decideLocal(id, behavior, { ...opts, by });
   const { logRemote } = await import("./remoteLog");
   const entry = { id: `perm-${id.slice(0, 60)}`, dir: "out" as const, host, from: me(), fromLabel: by, kind: "permission" as const, via: "lan" as const };
   try {
-    const r = await peerFetch<{ request: PermissionRequest }>(host, "/peer/permission", { body: { id, behavior, ...opts, by }, timeoutMs: 5_000 });
+    const r = await peerFetch<{ request: PermissionRequest }>(host, "/peer/permission", { body: { id, behavior, ...opts, by }, timeoutMs: 5_000 }).finally(() => changedOn(host));
     const q = r.request;
     await logRemote({ ...entry, hostLabel: q.hostLabel, what: `${behavior}${opts.always ? " (always)" : ""} ${q.toolName}: ${q.summary.slice(0, 80)}`, outcome: "accepted" });
     return q;

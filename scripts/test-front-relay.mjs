@@ -1,0 +1,113 @@
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import zlib from "node:zlib";
+import { registerHooks } from "node:module";
+import { fileURLToPath } from "node:url";
+
+// The machine's own end of the web front (lib/webFront.ts), for real: the real front, the real relay, and a small server in
+// place of the app. Rule 266: a list leaves the machine packed, and arrives as it was. Run: node --experimental-strip-types scripts/test-front-relay.mjs
+const ME = fileURLToPath(import.meta.url);
+const ROOT = path.join(path.dirname(ME), "..");
+if (!process.env.FRONTRELAY_TEST_DIR) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mc-frontrelay-"));
+  fs.mkdirSync(path.join(dir, "data"));
+  const r = spawnSync(process.execPath, ["--experimental-transform-types", "--no-warnings", ME], { cwd: dir, stdio: "inherit", env: { ...process.env, FRONTRELAY_TEST_DIR: dir } });
+  fs.rmSync(dir, { recursive: true, force: true });
+  process.exit(r.status ?? 1);
+}
+const stubs = {
+  "./cluster": `export const readConfig = async () => ({ label: "PC-1" }); export const isMasterNow = async () => true; export const heartbeatNow = async () => null;`,
+  "./environments": `export const envListForFront = async () => [];`,
+  "./netSettings": `export const productName = () => "Test"; export const effectiveNetSettings = () => ({ networkName: "Test" });`,
+  "./people": `export const readPeople = () => [];`,
+  "./remoteLog": `export const logRemote = async () => {};`,
+};
+registerHooks({
+  resolve: (s, c, next) => (s in stubs ? { url: `stub:${s}`, shortCircuit: true } : next(/^\.{1,2}\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c)),
+  load: (u, c, next) => (u.startsWith("stub:") ? { format: "module", source: stubs[u.slice(5)], shortCircuit: true } : next(u, c)),
+});
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// in place of the app
+const big = JSON.stringify({ list: Array.from({ length: 9_000 }, (_, i) => ({ id: i, title: `Session ${i} é ✓`, state: "idle" })) });
+const app = http.createServer((q, r) => {
+  if (q.url === "/api/big") return void r.writeHead(200, { "content-type": "application/json" }).end(big);
+  if (q.url === "/api/none") return void r.writeHead(500, { "content-type": "application/json" }).end();
+  if (q.url === "/api/words") return void r.writeHead(200, { "content-type": "text/plain" }).end("just words");
+  if (q.url === "/api/breaks") {
+    r.writeHead(200, { "content-type": "application/json" });
+    r.write(big.slice(0, 100_000));
+    return void setTimeout(() => r.destroy(), 100);
+  }
+  r.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ url: q.url }));
+});
+await new Promise((r) => app.listen(0, "127.0.0.1", r));
+process.env.PORT = String(app.address().port);
+
+const KEY = crypto.randomBytes(24).toString("hex");
+const SECRET = crypto.randomBytes(24).toString("hex");
+const PORT = 19_000 + Math.floor(Math.random() * 900);
+const front = spawn(process.execPath, [path.join(ROOT, "front", "server.mjs")], { env: { ...process.env, MC_RELAY_KEY: KEY, SESSION_SECRET: SECRET, PORT: String(PORT), FRONT_NO_NEXT: "1", PUBLIC_HOST: `127.0.0.1:${PORT}` }, stdio: ["ignore", "pipe", "pipe"] });
+let log = "";
+front.stdout.on("data", (d) => (log += d));
+front.stderr.on("data", (d) => (log += d));
+process.on("exit", () => front.kill());
+for (let i = 0; i < 80 && !log.includes("listening"); i++) await sleep(100);
+
+// what travels between the machine and the front
+let wire = 0;
+const RealWS = globalThis.WebSocket;
+globalThis.WebSocket = class extends RealWS {
+  send(x) {
+    wire += String(x).length;
+    super.send(x);
+  }
+};
+fs.writeFileSync("data/web-front.json", JSON.stringify({ url: `http://127.0.0.1:${PORT}`, key: KEY, mode: "full", passkeys: [] }));
+const wf = await import(new URL(`file:///${path.join(ROOT, "lib", "webFront.ts").replace(/\\/g, "/")}`).href);
+wf.startWebFront();
+for (let i = 0; i < 80 && !wf.frontLinked(); i++) await sleep(100);
+assert.ok(wf.frontLinked(), log);
+await sleep(200);
+
+const body = Buffer.from(JSON.stringify({ exp: Date.now() + 3600e3 })).toString("base64url");
+const cookie = `mcf=${body}.${crypto.createHmac("sha256", SECRET).update(body).digest("base64url")}`;
+const get = (p, enc) =>
+  new Promise((ok) => {
+    const from = wire;
+    http.get(`http://127.0.0.1:${PORT}${p}`, { headers: { cookie, ...(enc ? { "accept-encoding": enc } : {}) } }, (r) => {
+      const parts = [];
+      const end = (whole) => ok({ status: r.statusCode, enc: r.headers["content-encoding"] ?? null, body: Buffer.concat(parts), whole, wire: wire - from });
+      r.on("data", (d) => parts.push(d)).on("end", () => end(true)).on("error", () => end(false));
+    });
+  });
+
+const packed = await get("/api/big", "gzip, deflate, br");
+assert.deepEqual([packed.status, packed.enc], [200, "gzip"]);
+assert.equal(zlib.gunzipSync(packed.body).toString("utf8"), big, "arrives as it was");
+const plain = await get("/api/big");
+assert.deepEqual([plain.enc, plain.body.toString("utf8") === big], [null, true]);
+assert.ok(packed.wire * 6 < plain.wire, `${packed.wire} instead of ${plain.wire} characters left the machine`);
+console.log(`ok  a list leaves the machine packed and arrives as it was (${Math.round(packed.wire / 1024)} KB instead of ${Math.round(plain.wire / 1024)})`);
+
+const words = await get("/api/words", "gzip");
+assert.deepEqual([words.enc, words.body.toString()], [null, "just words"], "only JSON is packed");
+const many = await Promise.all(Array.from({ length: 12 }, (_, i) => get(`/api/x?n=${i}`, "gzip")));
+assert.deepEqual(many.map((r) => JSON.parse(zlib.gunzipSync(r.body).toString()).url), Array.from({ length: 12 }, (_, i) => `/api/x?n=${i}`));
+const none = await get("/api/none", "gzip");
+assert.deepEqual([none.status, none.body.length ? zlib.gunzipSync(none.body).length : 0], [500, 0]);
+console.log("ok  small answers, errors, words and twelve at once");
+
+const broke = await Promise.race([get("/api/breaks", "gzip"), sleep(8_000).then(() => null)]);
+assert.ok(broke, "an answer that breaks off ends, it doesn't hang");
+assert.throws(() => zlib.gunzipSync(broke.body), "and never looks complete");
+assert.ok(wf.frontLinked(), "the connection stands");
+assert.equal(zlib.gunzipSync((await get("/api/big", "gzip")).body).toString("utf8"), big);
+console.log("ok  an answer that breaks off ends there, and the next one is whole");
+console.log("front relay: all tests pass");
+process.exit(0);

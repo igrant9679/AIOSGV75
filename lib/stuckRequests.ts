@@ -46,16 +46,10 @@ export async function stuckFleet(): Promise<StuckRequest[]> {
   const c = G.__mcStuckFleet;
   if (c && Date.now() - c.at < 10_000) return c.items;
   const { clusterStatus } = await import("./cluster");
-  const { peerFetch } = await import("./peer");
+  const { askMachines } = await import("./fleetAsk");
   const st = await clusterStatus().catch(() => null);
   const others = (st?.nodes ?? []).filter((n) => !n.self && n.online);
-  const remote = await Promise.all(
-    others.map((n) =>
-      peerFetch<{ items?: unknown }>(n.host, "/peer/stuck", { timeoutMs: 2_000 })
-        .then((r) => cleanStuck(r.items, n.host))
-        .catch(() => [] as StuckRequest[]),
-    ),
-  );
+  const remote = (await askMachines<{ items?: unknown }>("/peer/stuck", others, { waitMs: 900, timeoutMs: 2_000, keepMs: 5 * 60_000 })).map((a) => (a.value ? cleanStuck(a.value.items, a.host) : []));
   const items = [...(await stuckLocal()), ...remote.flat()].sort((a, b) => a.createdAt - b.createdAt);
   G.__mcStuckFleet = { at: Date.now(), items };
   return items;
@@ -67,11 +61,15 @@ export type StuckAction = "relocate" | "stop";
 export async function actOnStuck(from: string, id: string, what: StuckAction, by?: string): Promise<{ ok: true; said: string }> {
   G.__mcStuckFleet = undefined;
   if (!from || from === me()) return actLocal(id, what);
+  const { forgetAnswers } = await import("./fleetAsk");
   const { peerFetch } = await import("./peer");
   const { logRemote } = await import("./remoteLog");
   const entry = { id: `stuck-${id.slice(0, 60)}`, dir: "out" as const, host: from, from: me(), fromLabel: by, kind: (what === "stop" ? "stop" : "new") as "stop" | "new", via: "lan" as const, what: `${what === "stop" ? "stop" : "send elsewhere"} a request that hadn't started` };
   try {
-    const r = await peerFetch<{ said?: string }>(from, "/peer/stuck", { body: { id, action: what, by }, timeoutMs: 40_000 });
+    const r = await peerFetch<{ said?: string }>(from, "/peer/stuck", { body: { id, action: what, by }, timeoutMs: 40_000 }).finally(() => {
+      G.__mcStuckFleet = undefined;
+      forgetAnswers(from); // what it said before this doesn't count any more (rule 265)
+    });
     await logRemote({ ...entry, outcome: "accepted" });
     return { ok: true, said: text(r.said, 200) || "Done." };
   } catch (e) {

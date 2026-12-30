@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import crypto from "node:crypto";
 import path from "node:path";
+import { gzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -35,6 +36,15 @@ function machine(hello, answer = (m) => ({ machine: hello.label, path: m.path })
   ws.onmessage = (ev) => {
     const f = JSON.parse(String(ev.data));
     got.push(f);
+    // rule 266: a machine that packs its answers itself when it is told the browser takes them so
+    if (f.t === "req" && f.path === "/api/packs") {
+      const body = Buffer.from(JSON.stringify({ gz: f.gz ?? null, list: "a session ".repeat(9000) }));
+      ws.send(JSON.stringify({ t: "head", id: f.id, status: 200, headers: { "content-type": "application/json", ...(f.gz === 1 ? { "content-encoding": "gzip" } : {}) } }));
+      const out = f.gz === 1 ? gzipSync(body) : body;
+      for (let i = 0; i < out.length; i += 100) ws.send(JSON.stringify({ t: "chunk", id: f.id, data: out.subarray(i, i + 100).toString("base64") }));
+      ws.send(JSON.stringify({ t: "end", id: f.id }));
+      return;
+    }
     if (f.t === "req") {
       ws.send(JSON.stringify({ t: "head", id: f.id, status: 200, headers: { "content-type": f.path === "/api/stream" ? "text/event-stream" : "application/json" } }));
       ws.send(JSON.stringify({ t: "chunk", id: f.id, data: Buffer.from(JSON.stringify(answer(f))).toString("base64") }));
@@ -143,6 +153,13 @@ try {
     assert.equal(plain.enc, null, "as it is to one that can't");
     assert.deepEqual(JSON.parse(plain.body.toString()), whole);
     assert.equal((await raw("/api/stream", { "accept-encoding": "gzip" })).enc, null, "a stream is passed on as it comes");
+    // rule 266: packed on the machine already, passed on as it is, and never packed twice
+    const self = await raw("/api/packs", { "accept-encoding": "gzip" });
+    assert.deepEqual([self.enc, self.vary], ["gzip", "accept-encoding"]);
+    assert.equal(JSON.parse(zlib.gunzipSync(self.body).toString()).gz, 1);
+    assert.ok(self.body.length < 2000, `${self.body.length} bytes`);
+    const plainSelf = await raw("/api/packs");
+    assert.deepEqual([plainSelf.enc, JSON.parse(plainSelf.body.toString()).gz], [null, null], "a browser that can't read it so: the machine isn't told to");
   });
   await t("one request can name its network without switching (rule 217), the owner's sign-in only", async () => {
     const to = async (net, env, init = {}) => {

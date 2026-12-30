@@ -12,6 +12,7 @@ import { PEER_PORT } from "./netAddrs";
 import { midUpdateError } from "./versionWatchRules";
 import { updateAtWork } from "./versionRules";
 import { handlePhone } from "./phoneAccess";
+import { BACKOFF_MS, callPlan, THERE_TIMEOUT_MS, thereWait } from "./peerWaitRules";
 
 /**
  * Direct machine-to-machine link over the local network, so the machine group
@@ -101,9 +102,39 @@ const safeEq = (a: string, b: string) => a.length === b.length && crypto.timingS
 
 // ─── client ───
 
-const good = new Map<string, string>(); // host → address that worked
-const bad = new Map<string, number>(); // host → don't retry before
-const BACKOFF_MS = 20_000;
+// on globalThis: each route is a bundle of its own, and each used to find out for itself that a machine is off (rule 265)
+const reach = ((globalThis as unknown as { __mcPeerReach?: { good: Map<string, string>; bad: Map<string, number>; asking: Map<string, Promise<string | null>> } }).__mcPeerReach ??= { good: new Map(), bad: new Map(), asking: new Map() });
+const { good, bad } = reach; // host → address that worked, with its port; host → not called again before
+const bare = (a: string) => a.replace(/:\d+$/, "");
+
+/** Is a machine there at this address? A renamed PC answering at its old name's address is not (see probePeer). */
+async function thereAt(host: string, address: string, key: string): Promise<string> {
+  const res = await fetch(`http://${address}/peer/ping`, { headers: { "x-mc-peer-key": key, "x-mc-peer-from": os.hostname() }, signal: AbortSignal.timeout(THERE_TIMEOUT_MS) });
+  const j = (await res.json().catch(() => ({}))) as { host?: string };
+  if (res.ok && j.host && j.host.toLowerCase() !== host.toLowerCase()) throw new Error(`that address now belongs to ${j.host}`);
+  return address;
+}
+/** Which of its addresses answers: all asked at once, one question for everybody who wants to know at that moment. */
+function findAddress(host: string, addrs: string[], key: string): Promise<string | null> {
+  const going = reach.asking.get(host);
+  if (going) return going;
+  const p = Promise.any(addrs.map((a) => thereAt(host, a, key)))
+    .then(
+      (a) => {
+        good.set(host, a);
+        bad.delete(host);
+        return a as string | null;
+      },
+      () => {
+        good.delete(host);
+        bad.set(host, Date.now() + BACKOFF_MS);
+        return null;
+      },
+    )
+    .finally(() => reach.asking.delete(host));
+  reach.asking.set(host, p);
+  return p;
+}
 
 /** Addresses to try for a host, best first; [] when it's Off-LAN or unknown. */
 export async function addressesFor(host: string): Promise<string[]> {
@@ -115,7 +146,7 @@ export async function addressesFor(host: string): Promise<string[]> {
   const node = st?.nodes.find((n) => n.host.toLowerCase() === host.toLowerCase()) as { lanAddrs?: string[]; peerPort?: number } | undefined;
   const port = node?.peerPort ?? PEER_PORT;
   const list = [manual, good.get(host), ...(node?.lanAddrs ?? [])].filter((a): a is string => Boolean(a));
-  return [...new Set(list)].map((a) => (/:\d+$/.test(a) && !a.includes("::") ? a : `${a}:${port}`));
+  return [...new Set(list.map((a) => (/:\d+$/.test(a) && !a.includes("::") ? a : `${a}:${port}`)))];
 }
 
 export class PeerUnavailable extends Error {}
@@ -123,7 +154,8 @@ export class PeerUnavailable extends Error {}
 /**
  * Call another machine's peer endpoint over the LAN. Throws PeerUnavailable
  * when it's Off-LAN, has no known address, or can't be reached (then it isn't
- * retried for a minute, so callers fall back to the vault without waiting).
+ * called again for 20 s, and after that asked whether it is there first, so
+ * callers fall back to the vault without waiting: rule 265, lib/peerWaitRules.ts).
  */
 /**
  * Peer calls that never go through the web front (rule 67): the full session summary and event broadcasts are fetched
@@ -151,13 +183,28 @@ export async function peerFetch<T>(host: string, p: string, init: { method?: "GE
   // A background ping that timed out must not block what the owner just clicked: a machine that is busy for
   // two seconds (just restarted, building) is not off. Found 2026-11-28: choosing an area in Work did nothing
   // because a 2-second ping to the Work home had failed a moment before.
-  if (!init.force && (bad.get(host) ?? 0) > Date.now()) return viaFront<T>(host, p, init, "unreachable on the LAN a moment ago");
+  const online = init.force ? undefined : (await clusterStatus().catch(() => null))?.nodes.find((n) => n.host.toLowerCase() === host.toLowerCase())?.online;
+  const quietUntil = bad.get(host);
+  const plan = callPlan({ force: Boolean(init.force), quietUntil, online, now: Date.now() });
+  if (plan === "skip") return viaFront<T>(host, p, init, "unreachable on the LAN a moment ago");
   const key = await peerKey();
   if (!key) return viaFront<T>(host, p, init, "vault unavailable (no shared key)");
   const addrs = await addressesFor(host);
   if (!addrs.length) return viaFront<T>(host, p, init, "Off-LAN or no LAN address known");
+  let tries = addrs;
+  if (plan === "ask") {
+    const a = await Promise.race([findAddress(host, addrs, key), new Promise<null>((r) => setTimeout(() => r(null), thereWait({ quietUntil, online })))]);
+    if (!a) return viaFront<T>(host, p, init, "unreachable on the LAN");
+    tries = [a];
+  } else if (addrs.length > 1 && !good.has(host)) {
+    // several addresses and none known to work: ask them all at once instead of waiting for each in turn
+    const a = await findAddress(host, addrs, key);
+    if (!a && !init.force) return viaFront<T>(host, p, init, "unreachable on the LAN");
+    if (a) tries = [a];
+  }
   let lastErr = "";
-  for (const a of addrs) {
+  for (let i = 0; i < tries.length; i++) {
+    const a = tries[i];
     try {
       const res = await fetch(`http://${a}${p}`, {
         method: init.method ?? (init.body === undefined ? "GET" : "POST"),
@@ -166,13 +213,19 @@ export async function peerFetch<T>(host: string, p: string, init: { method?: "GE
         signal: AbortSignal.timeout(init.timeoutMs ?? 2_500),
       });
       const data = (await res.json().catch(() => ({}))) as T & { error?: string };
-      good.set(host, a.replace(/:\d+$/, ""));
+      good.set(host, a);
       bad.delete(host);
       if (!res.ok) throw Object.assign(new Error(data?.error ?? `HTTP ${res.status}`), { peerAnswered: true, peerStatus: res.status, updating: (data as { updating?: boolean })?.updating === true });
       return data;
     } catch (e) {
       if ((e as { peerAnswered?: boolean }).peerAnswered) throw e; // it answered: a real error, not a network one
       lastErr = (e as Error).message;
+      // The address that used to work doesn't: has the machine another one now? Only when this one is really dead, so
+      // that a request to a slow machine is never sent to it twice.
+      if (i === 0 && tries.length === addrs.length && addrs.length > 1) {
+        const [here, other] = await Promise.all([thereAt(host, a, key).catch(() => null), Promise.any(addrs.slice(1).map((x) => thereAt(host, x, key))).catch(() => null)]);
+        tries = !here && other ? [a, other] : [a];
+      }
     }
   }
   bad.set(host, Date.now() + BACKOFF_MS);
@@ -257,14 +310,14 @@ export async function explainUnreachable(host: string, reason: string): Promise<
 
 /** Is this host reachable over the LAN right now? (Fleet → Network) */
 export async function probePeer(host: string): Promise<{ ok: boolean; ms?: number; address?: string; error?: string }> {
-  bad.delete(host);
   const t = Date.now();
   try {
-    const r = await peerFetch<{ host: string }>(host, "/peer/ping", { timeoutMs: 2_000 });
+    // `force`: really asked now. What others know about it stays: clearing that made them all wait for it again (rule 265)
+    const r = await peerFetch<{ host: string }>(host, "/peer/ping", { timeoutMs: 2_000, force: true });
     // a renamed PC answers at its old name's address: that is not the old name answering. CommunityForce's
     // NUCBOX_M5Ultra (renamed WIN-AI1) showed "on, OneDrive not syncing" because WIN-AI1 answered (2026-11-30)
     if (r?.host && r.host.toLowerCase() !== host.toLowerCase()) return { ok: false, error: `that address now belongs to ${r.host}` };
-    return { ok: true, ms: Date.now() - t, address: good.get(host) };
+    return { ok: true, ms: Date.now() - t, address: good.has(host) ? bare(good.get(host)!) : undefined };
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }
@@ -797,6 +850,9 @@ export function startPeerServer(): void {
       const key = await peerKey();
       const given = String(req.headers["x-mc-peer-key"] ?? "");
       if (!key || !given || !safeEq(given, key)) return send(401, { error: "not a Mission Control peer" });
+      // it is on: ask whether it can be reached at the next call instead of keeping it out for the rest of its 20 s
+      const caller = String(req.headers["x-mc-peer-from"] ?? "");
+      if ((bad.get(caller) ?? 0) > Date.now()) bad.set(caller, 0);
       const url = new URL(req.url ?? "/", "http://peer");
       // rule 124: the one endpoint that streams a file instead of answering JSON
       if (req.method === "GET" && url.pathname === "/peer/build-pack") return void (await (await import("./buildShare")).servePack(url.searchParams, res, String(req.headers["x-mc-peer-from"] ?? "")));

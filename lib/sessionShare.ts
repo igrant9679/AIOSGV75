@@ -386,22 +386,44 @@ export function summaryChanged(): void {
   summaryCache = null;
 }
 
-const lanCache = new Map<string, { at: number; f: SharedSessionsFile }>();
+// on globalThis: each route is a bundle of its own, and each used to ask every machine for itself (rule 265)
+const lanMem = ((globalThis as unknown as { __mcLanSummaries?: { cache: Map<string, { at: number; f: SharedSessionsFile }>; asking: Map<string, Promise<SharedSessionsFile | null>> } }).__mcLanSummaries ??= { cache: new Map(), asking: new Map() });
+const lanCache = lanMem.cache;
+/** Its last answer is shown when a new one takes longer than this; the new one is there at the next look (rule 265). */
+const LAN_SLOW_MS = 1_200;
 
 /** Ask LAN peers again on the next read instead of reusing their last answer: we just changed something on one of them. */
 export function forgetLanSummaries(): void {
   lanCache.clear();
+  lanMem.asking.clear();
 }
 
 /** A LAN peer's live summary (cached 15 s; a recent copy is reused for 2 min if it drops off). */
 async function lanSummary(host: string): Promise<SharedSessionsFile | null> {
   const c = lanCache.get(host);
   if (c && Date.now() - c.at < 15_000) return c.f;
+  let asking = lanMem.asking.get(host);
+  if (!asking) {
+    const mine: Promise<SharedSessionsFile | null> = askSummary(host, () => lanMem.asking.get(host) === mine).finally(() => {
+      if (lanMem.asking.get(host) === mine) lanMem.asking.delete(host);
+    });
+    lanMem.asking.set(host, mine);
+    asking = mine;
+  }
+  if (!c || Date.now() - c.at >= 2 * 60_000) return asking;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const slow = new Promise<SharedSessionsFile>((r) => (timer = setTimeout(() => r(c.f), LAN_SLOW_MS)));
+  return Promise.race([asking, slow]).finally(() => clearTimeout(timer));
+}
+
+/** `current`: false once the summaries were forgotten (a change was made there): this answer is from before it. */
+async function askSummary(host: string, current: () => boolean): Promise<SharedSessionsFile | null> {
+  const c = lanCache.get(host);
   try {
     const f = await peerFetch<SharedSessionsFile>(host, "/peer/summary", { timeoutMs: 4_000 });
     if (!f?.host || !Array.isArray(f.sessions)) return null;
     f.via = "lan";
-    lanCache.set(host, { at: Date.now(), f });
+    if (current()) lanCache.set(host, { at: Date.now(), f });
     return f;
   } catch {
     if (c && Date.now() - c.at < 2 * 60_000) return c.f;

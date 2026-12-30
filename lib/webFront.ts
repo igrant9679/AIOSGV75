@@ -2,6 +2,9 @@ import crypto from "crypto";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
+import { Readable } from "stream";
+import { pipeline } from "stream/promises";
+import zlib from "zlib";
 import { connectorAllows, describeRequest, frontAllows, SETUP_ALPHABET, type FrontMode } from "./webFrontRules";
 import { PERSON_ID_RE, roleAllows, type Actor } from "./peopleRules";
 import { readPeople } from "./people";
@@ -472,13 +475,25 @@ async function relay(c: FrontConfig, m: Frame, send: (f: Frame) => void, live: M
       const v = r.headers.get(h);
       if (v) headers[h] = v;
     }
+    const pass = (value: Uint8Array) => {
+      for (let i = 0; i < value.length; i += 200_000) send({ t: "chunk", id, data: Buffer.from(value.subarray(i, i + 200_000)).toString("base64") });
+    };
+    // rule 266: the front says when the browser takes packed answers (`gz`): a list then leaves this house at a tenth
+    const pack = m.gz === 1 && r.body !== null && /^application\/json\b/.test(headers["content-type"] ?? "");
+    if (pack) headers["content-encoding"] = "gzip";
     send({ t: "head", id, status: r.status, headers });
-    if (r.body) {
+    if (r.body && pack) {
+      const zip = zlib.createGzip({ level: 5 });
+      const done = pipeline(Readable.fromWeb(r.body as never), zip); // ends the packing with an error when the answer breaks off
+      done.catch(() => {});
+      for await (const part of zip) pass(part as Buffer);
+      await done;
+    } else if (r.body) {
       const reader = r.body.getReader();
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
-        for (let i = 0; i < value.length; i += 200_000) send({ t: "chunk", id, data: Buffer.from(value.subarray(i, i + 200_000)).toString("base64") });
+        pass(value);
       }
     }
     send({ t: "end", id });
