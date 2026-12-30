@@ -100,6 +100,9 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `updateAllRules.ts` (rule 217: what Update all says, one line per network, the message when it ends; one for all networks, rule 237),
   `morning.ts` + `morningRules.ts` + `morningOnce.ts` (one morning message with the written brief on top; what a brief and a weekly schedule are told; rule 238),
   `briefPointRules.ts` + `briefCheck.ts` + `components/BriefPoints.tsx` (the brief's points, ticked off during the day; rule 270),
+  `autopilotRules.ts` + `autopilot.ts` + `autopilotViewRules.ts` + `autopilotFleet.ts` + `components/hub/Pilot.tsx` (Autopilot, also until the owner stops it; rules 155, 276),
+  `snoozeRules.ts` + `snooze.ts` + `components/hub/SnoozeButton.tsx` (Inbox items put off until later; rule 275),
+  `cpuLookRules.ts` + `cpuLook.ts` (who uses the processor, exactly; rule 272), `giveWayRules.ts` + `giveWay.ts` (coding sessions run below normal priority; rule 273),
   `keepGoingRules.ts` ("Yes, and keep going": the owner's words that let a session take its next steps by itself, and how they
   are recognised again; rule 250),
   `liveReplyRules.ts` (what a session answered to a reply that went into its open window, rule 241; whether it has gone on
@@ -4775,6 +4778,61 @@ pm: it works in Claude Code's
     important mail keeps its own card.
     Tests for 268-271: scripts/test-less-repetition.mjs (the real passes with a pretend GitHub, Claude and clock), test-project-reports,
     test-teams-updates, test-brief-points, test-mail, test-agent-waiting, test-folder-rules.
+
+272. **Every program that uses the processor has a name.** (2026-12-30: WINAI5 was often at 100% and Daedalus could name 7 of the
+    57% in use at one moment.) Two blind spots: `Get-Process` gives no processor time for protected programs (212 of 501 on one
+    PC), which counted as zero, and a program that starts and ends between two samples a minute apart was never seen: a test run
+    starts a new one per file.
+    - The minute's sample (lib/machineLoad.ts) takes everybody's times from Windows' own list (WMI: 0.53 s for all, 0.50 s for
+      the 60 biggest before).
+    - `wantsLook` (lib/cpuLookRules.ts, pure, no imports): when the processor is busy and a good part of it has no name, one short exact
+      look (lib/cpuLook.ts, scripts/cpu-look.ps1: four readings a second for 20 seconds, exact totals for programs that
+      ended meanwhile). Kept in data/cpu-look.json, who and how much; command lines name the tool and are dropped.
+    - Shown in Health → Processor and, from 60% on, under the machine on Fleet.
+273. **Coding sessions give way.** (2026-12-30.) Tests may use a whole processor; what hurt was everything else waiting behind
+    them. A coding session that has run for a minute and all it started run one step below normal priority
+    (`givesWay`, lib/giveWayRules.ts; lib/giveWay.ts): they use what is free, and Daedalus, remote control and the owner's
+    programs go first. Never Daedalus itself. Measured on two full cores: another program's turn takes 6 ms instead of 11 in
+    the middle, 24 instead of 88 at worst. Windows only (elsewhere a lowered program can't be raised again without an administrator).
+    On by default; per machine Fleet → Setup → "Sessions give way" (data/give-way.json, actions giveway-on / giveway-off).
+274. **Health asks nothing it already knows the answer to.** (2026-12-30.) `hermes auth status` for a model server without a sign-in
+    (llama.cpp and the like: `NO_SIGN_IN`, lib/health.ts) took about 20 s of every Health run on WINAI5 and says nothing: skipped.
+275. **Snooze.** (2026-12-30, the owner: "give me a snooze button on the inbox items that I don't need to address
+    immediately".) lib/snoozeRules.ts (pure, client-safe, no imports), lib/snooze.ts (vault Cluster/inbox-snoozes.json, so
+    it holds on every machine), components/hub/SnoozeButton.tsx; POST /api/inbox {action:"snooze", id, until}, the owner's alone.
+    - 1 hour, 3 hours, this evening (6 PM), tomorrow or this morning (8 AM), Monday (8 AM), or a time of their own, at most 90 days.
+    - While it is snoozed it waits NOWHERE: not in the list, the menu's number, the Hub, the Board's Waiting column or a
+      round of One at a time, and no phone rings for it. It stands folded under the list ("Snoozed") and on the Board, with "Bring back now".
+    - Back on top at its time, with "Back from your snooze", and it rings once like a new one. Settled elsewhere meanwhile
+      = gone. A session that asks something ELSE meanwhile shows that question.
+    - It is not over: the brief's check (rule 270) never ticks a point because its item was snoozed, and the morning brief names what is snoozed.
+    - Not for a permission request: that program stands still until it is answered. New item kinds whose id changes while they
+      stay the same thing need `about`.
+276. **Autopilot until the owner stops it.** (2026-12-30, the owner: "I want sessions to continue on autopilot until I stop them
+    (the option at least)".) A run (rule 155) with `until: { live }`: no number of turns, no hours. `decideUntil`
+    (lib/autopilotRules.ts), `stepUntil` (lib/autopilot.ts).
+    - Started under a session's question ("Keep going after this" → How long → "Until I stop it"), on a session's own page
+      (`PilotBar`) or in the Workbench. ON ITS PC: builds, tests, commits, nothing goes live; words that put
+      something live are kept as a button. LIVE TOO: it may put each finished step live, one at a time, after every check.
+      Never without the owner, on either: money, other people, deleting or what can't be undone, a sign-in, a key or a safety
+      setting, a choice only they can make (`cantUndo`, lib/needsYouRules.ts, and the footer in words).
+    - KEPT FOR THE OWNER: what a turn lists under `FOR ME:` or asks at its end becomes one card per run in the Inbox (`forMe`),
+      each line answered by itself, while the work goes on. It rings only when nothing can go on without them. A line
+      stays until it is answered or left, or the words it waits for are said in the session itself (`saysIt`).
+    - It rests instead of ending: at the plan's limit until its reset (half an hour when no time is given), a sign-in that ran out,
+      after errors 5, 15 and 60 minutes, then it asks. Six failing checks in a row, or three turns that found nothing
+      to do: it asks. An until-run never ends by itself.
+    - THE OWNER'S HAND COMES FIRST: writing in the session's window holds it for 10 minutes; "stop" typed there or breaking a turn off
+      stops it; Stop is on the Inbox card, the Board, the session's page and the Workbench, and takes back a message that still waits.
+    - A TURN IS OVER WHEN THE SESSION SAYS SO (`lastTurn`). A message to a session open in its own window is settled the moment the window
+      takes it; until this rule that counted as the turn's end, for every run: replayed on d448ee1, ten messages in 3 min 20 s into a
+      session still at work on the first. One step at a time per run (`g.ticking`, and `lastJobId` is compared before sending).
+    - Across machines: GET /peer/autopilot, lib/autopilotFleet.ts, /api/autopilot (the owner's alone); lib/autopilotViewRules.ts makes the Board's
+      items. A machine that doesn't say `can: ["until"]` isn't sent one: it would take it for thirty turns. A Stop hook of a piloted
+      session is "finished", never a question. The machine is kept awake while a run is at work.
+    - With it, a repair of rule 270: an answer about the brief that can't be read is no look (the same facts were never asked about
+      again), and every look leaves its time and its error with the brief (`looked`, Inbox under the points).
+    Tests for 272-276: scripts/test-cpu-look.mjs, test-snooze, test-autopilot-until (the engine with a clock of its own), test-brief-check.
 
 ## Dev cycle (production server auto-starts at login)
 

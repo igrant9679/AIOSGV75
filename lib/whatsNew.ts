@@ -17,6 +17,10 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 276, day: "2026-12-30", title: "A session that goes on until you stop it", say: "Choose Until I stop it under a session's question, or Autopilot on its page. It finishes the agreed steps, then picks the next improvement itself. What only you can decide is kept in your Inbox while it goes on, and Stop is always there.", href: "/inbox" },
+  { rule: 275, day: "2026-12-30", title: "Snooze in the Inbox", say: "Put anything that can wait off for an hour, until this evening, tomorrow, Monday or a time you pick. Until then it isn't counted and nothing rings for it; then it is back on top.", href: "/inbox" },
+  { rule: 273, day: "2026-12-30", title: "Coding sessions give way", say: "Tests and builds of your sessions still use all the processor that is free, but Daedalus, remote control and your own programs go first. Per machine it can be switched off in Fleet, Setup.", href: "/fleet" },
+  { rule: 272, day: "2026-12-30", title: "What really uses the processor", say: "A busy computer now shows every program behind it, also Windows' own and the short-lived ones that a test run starts by the hundred. Before, most of it could go without a name.", href: "/fleet" },
   { rule: 271, day: "2026-12-30", title: "One card per email", say: "An important email that also asks you something used to stand in the Inbox twice. It is one card now, with what is asked on it, and one Done settles both.", href: "/inbox" },
   { rule: 270, day: "2026-12-30", title: "A morning brief that ticks itself off", say: "During the day Daedalus ticks off the points of your brief that are over and says how it knows. Tap a circle to tick one yourself, or to open it again. Once everything for today is done, the brief folds to one line.", href: "/inbox#brief" },
   { rule: 269, day: "2026-12-30", title: "One waiting draft per stream", say: "When newer work lands, the waiting draft is written again in its place instead of a second one beside it. Words you changed yourself are never replaced. After your Yes, other drafts about the same changes step back.", href: "/teams-updates" },

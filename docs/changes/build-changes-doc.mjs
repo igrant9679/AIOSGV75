@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "30 December 2026",
-  version: "5.79",
+  version: "5.80",
 };
 
 const SUMMARY = [
@@ -47,6 +47,23 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Go on until I stop you, Snooze, and a processor with names (30 Dec)",
+    intro: "Three things you asked for: a session that goes on until you stop it, a Snooze button in the Inbox, and the reason WINAI5's processor is so often full (rules 272 to 276). Built and tested on 30 December, not released yet.",
+    items: [
+      { name: "Until I stop it", date: "30 Dec", what: "Under a session's question, tick **Keep going after this** and choose **Until I stop it**; or press **Autopilot** on the session's own page or in the Workbench. It finishes the agreed steps, then picks the improvement that is worth most, and the next. No number of turns, no hours. It uses your plan as long as it runs, and rests at the limit until it resets." },
+      { name: "On its PC, or Live too", date: "30 Dec", what: "**On its PC**: it builds, tests, fixes and commits, and nothing is pushed, published or released until you say so. **Live too**: it also puts each finished step live once every check has passed, one at a time. The explanation stands beside the two choices now." },
+      { name: "What only you can decide is kept", date: "30 Dec", what: "Money, messages to other people, deleting, sign-ins and choices that are yours: it never does those alone. It keeps them as one card in the Inbox, each with its own answer, and works on something else meanwhile. Your phone rings only when it can't go on without you." },
+      { name: "Stop is always there", date: "30 Dec", what: "On the Inbox card, in the list **On Autopilot**, on the Board, on the session's page and in the Workbench. A message that was still waiting to be sent is taken back. Writing in the session's own window makes it wait 10 minutes for you, and *stop* typed there stops it." },
+      { name: "Repaired: Autopilot talked over a session at work", date: "30 Dec", what: "When a session was open in its own window, Autopilot took the message being accepted for the end of the turn and sent the next one 20 seconds later. Played back on the released version: 10 messages in 3 minutes 20 seconds, while the session was still busy with the first. It now waits until the session has finished." },
+      { name: "Snooze", date: "30 Dec", what: "On every Inbox card but a permission request: 1 hour, 3 hours, this evening, tomorrow, Monday or a time you pick. Until then it isn't counted anywhere and nothing rings. Then it is back on top and rings once. If it is settled meanwhile, it stays away." },
+      { name: "Why WINAI5 is so busy", date: "30 Dec", what: "It is the test runs of the coding sessions open there, four or five at a time. Each test file starts a program of its own that lives for seconds, and Daedalus only looked once a minute, so most of the load had no name: at one moment 7 of the 57% in use. A short exact look now names them, and Windows' own protected programs count too." },
+      { name: "Coding sessions give way", date: "30 Dec", what: "Their tests may still use everything that is free, but Daedalus, remote control and your own programs go first. In a test on two full cores another program got its turn in 6 instead of 11 thousandths of a second, and in 24 instead of 88 at worst. On by default; each machine has a switch in **Fleet → Setup**." },
+      { name: "A quicker Health check", date: "30 Dec", what: "One question to Hermes that took about 20 seconds on WINAI5 and told nothing is no longer asked." },
+      { name: "Repaired: the brief's points weren't ticked off", date: "30 Dec", what: "On 30 December the points of the brief stayed open although two of them were over. An answer that couldn't be read counted as a finished look. It is asked again now, and the brief says when its points were last checked, or why they couldn't be. The cause on the real machine isn't proven: the line under the brief will show it." },
+      { name: "Checked", date: "30 Dec", what: "157 test files, four of them new; the Autopilot one runs the real engine through many hours of made-up work with a clock of its own. The pages were clicked through in a browser on made-up sessions, on a phone's width, a phone on its side and a wide screen. Not tried yet: a real session on Autopilot over many hours." },
+    ],
+  },
   {
     title: "Less repetition (30 Dec)",
     intro: "The same thing used to reach you more than once: two reports about one change, two drafts about one release, one email on two cards, and a morning brief that still asked at noon for what was done at nine (rules 268 to 271). Built, tested and released on 30 December at your word (d448ee1).",
@@ -1385,6 +1402,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Release: until I stop it, Snooze, processor", status: "to do", why: "Rules 272 to 276 are built and tested, not released yet.", how: "Say “push the release now”. Both networks install it by themselves." },
   { item: "Release: less repetition", status: "done", why: "Released on 30 Dec (rules 268 to 271, d448ee1).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Sign in to Codex again on Legion7", status: "to do", why: "The first real check found that OpenAI no longer accepts that sign-in. Codex work goes elsewhere meanwhile.", how: "Inbox → Sign in to Codex again on IdrisLegion7 → Sign in again, or Not needed there." },
   { item: "Release: sign Codex in again from your phone", status: "done", why: "Released on 30 Dec (rule 267, 521c16b).", how: "Nothing to do. Both networks install it by themselves." },
@@ -1510,6 +1528,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "30 Dec 2026", change: "5.80: a session can go on until the owner stops it, Snooze in the Inbox, every program that uses the processor has a name, coding sessions give way (rules 272 to 276). Not released yet." },
   { date: "30 Dec 2026", change: "5.79: less repetition: one report per change, one waiting draft per stream, a morning brief that ticks off what is done, one card per email (rules 268 to 271). Released d448ee1." },
   { date: "30 Dec 2026", change: "5.78: Codex's sign-in on each computer is really tried twice a day and can be renewed from any browser with a short code; no Codex work goes to a computer where it doesn't work (rule 267). Released 521c16b." },
   { date: "30 Dec 2026", change: "5.77: no page waits for a machine that is switched off or slow, the Board asks everyone at once (rule 265); the pages with your sessions fetch only what changed, and the web front gets it packed (rule 266). Released 77fcd00." },
