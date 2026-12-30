@@ -17,6 +17,8 @@ export interface Snooze {
   ask?: string;
   /** what the item is about, when its id changes while it stays the same thing (`about` on the item) */
   about?: string;
+  /** when what it warns of happens, as it was known then: a later estimate must not send a card away that is back */
+  ends?: number;
   /** the session's own event: it is forgotten after three days, and a snooze may last longer */
   event?: unknown;
 }
@@ -32,6 +34,8 @@ export interface SnoozeRow {
   about?: string;
   /** it can't be answered after this moment */
   stands?: number;
+  /** what it warns of happens then (a sign-in that ends) */
+  ends?: number;
 }
 
 /** "Back from snooze" is said, and the phone may ring for it, this long after its time. */
@@ -50,6 +54,19 @@ export function isAbout(i: SnoozeRow, id: string, s: Snooze): boolean {
   if (s.about && s.about === i.about) return true;
   return Boolean(s.session && s.session === i.sessionKey && s.ask === i.kindLabel && i.id.split(":")[0] === id.split(":")[0] && i.wroteAt !== undefined && i.wroteAt < s.at);
 }
+
+/**
+ * The latest a warning may come back: what it warns of must not happen while it is put off. A day before; with less than
+ * three days to go, when a third of the time is left. Undefined = nothing to be back for (it has begun already: what comes
+ * of it is a card of its own).
+ */
+export function lastCall(ends: number | undefined, now: number): number | undefined {
+  if (ends === undefined || ends <= now) return undefined;
+  const at = ends - Math.min(DAY, (ends - now) / 3);
+  return Math.max(now + 1, Math.floor(at / (5 * MIN)) * 5 * MIN);
+}
+/** When a snoozed item is really back: its time, or before what it warns of. */
+export const backAt = (i: SnoozeRow, s: Snooze): number => Math.min(s.until, lastCall(s.ends ?? i.ends, s.at) ?? s.until);
 
 /** The snooze that counts for an item: the one pressed last. */
 export function snoozeOf(i: SnoozeRow, all: Snoozes): Snooze | undefined {
@@ -77,8 +94,9 @@ export function withSnoozes<S extends string, T extends Snoozable<S>>(items: T[]
     if (!canState(i)) return i;
     const s = snoozeOf(i, all);
     if (!s) return i;
-    if (now < s.until) return { ...i, state: "snoozed", snooze: { until: s.until, was: i.state as S } } as T;
-    return now - s.until < BACK_MS ? ({ ...i, back: s.until } as T) : i;
+    const until = backAt(i, s);
+    if (now < until) return { ...i, state: "snoozed", snooze: { until, was: i.state as S } } as T;
+    return now - until < BACK_MS ? ({ ...i, back: until } as T) : i;
   });
 }
 
@@ -98,6 +116,7 @@ const RUNS_OUT = /^perm:/;
 /** time left to answer it after it is back */
 const MARGIN = 30 * MIN;
 const fits = (at: number, stands?: number) => stands === undefined || at <= stands - MARGIN;
+const inTime = (at: number, last?: number) => last === undefined || at <= last;
 
 export interface SnoozeChoice {
   id: string;
@@ -107,8 +126,8 @@ export interface SnoozeChoice {
 const MORNING = 8;
 const EVENING = 18;
 
-/** The choices, in the time zone of the device that asks. `stands`: later ones aren't offered. */
-export function snoozeChoices(now: Date, stands?: number): SnoozeChoice[] {
+/** The choices, in the time zone of the device that asks. `stands`, `ends`: later ones aren't offered. */
+export function snoozeChoices(now: Date, stands?: number, ends?: number): SnoozeChoice[] {
   const t = now.getTime();
   const at = (days: number, hour: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, hour).getTime();
   const out: SnoozeChoice[] = [{ id: "hour", label: "1 hour", at: t + HOUR }];
@@ -121,18 +140,24 @@ export function snoozeChoices(now: Date, stands?: number): SnoozeChoice[] {
   const day = now.getDay(); // 0 = Sunday
   const toMonday = (8 - day) % 7 || 7;
   if (toMonday > 1 && !(night && day === 1)) out.push({ id: "monday", label: day === 1 ? "Next Monday" : "Monday", at: at(toMonday, MORNING) });
-  return out.filter((c) => fits(c.at, stands)).sort((a, b) => a.at - b.at);
+  const last = lastCall(ends, t);
+  const fit = out.filter((c) => fits(c.at, stands) && inTime(c.at, last)).sort((a, b) => a.at - b.at);
+  // instead of those that would be too late: as long as it can wait
+  if (last !== undefined && fits(last, stands) && fit.length < out.length && last - (fit.at(-1)?.at ?? t) >= HOUR) fit.push({ id: "before", label: "Before it ends", at: last });
+  return fit;
 }
 
 /** Is there anything to offer for this one? */
-export const canSnooze = (i: SnoozeRow & { state: string }, now: number): boolean => (canState(i) || i.state === "snoozed") && !RUNS_OUT.test(i.id) && fits(now + HOUR, i.stands);
+export const canSnooze = (i: SnoozeRow & { state: string }, now: number): boolean => (canState(i) || i.state === "snoozed") && !RUNS_OUT.test(i.id) && fits(now + HOUR, i.stands) && inTime(now + HOUR, lastCall(i.ends, now));
 
 /** A time that was asked for, or why not. */
-export function checkUntil(v: unknown, now: number, stands?: number): { at: number } | { why: string } {
+export function checkUntil(v: unknown, now: number, stands?: number, ends?: number): { at: number } | { why: string } {
   if (typeof v !== "number" || !Number.isFinite(v)) return { why: "Pick a day and a time." };
   if (v < now + MIN) return { why: "That time has passed already: pick a later one." };
   if (v > now + LONGEST_MS) return { why: "Three months is the longest." };
   if (!fits(v, stands)) return { why: "It can't be answered any more by then: pick an earlier time." };
+  const last = lastCall(ends, now);
+  if (last !== undefined && v > last + 10 * MIN) return { why: `It ends ${untilSay(ends!, now)}: pick a time before ${untilSay(last, now)}.` };
   return { at: v };
 }
 

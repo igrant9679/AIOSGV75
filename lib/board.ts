@@ -110,6 +110,8 @@ export interface BoardItem {
   about?: string;
   /** it can't be answered after this moment: no snooze lasts longer */
   stands?: number;
+  /** what it warns of happens then: a snooze is over before it */
+  ends?: number;
   /** rule 276: the Autopilot run it is about, with what it keeps for the owner */
   pilot?: PilotView;
 }
@@ -256,7 +258,7 @@ export async function buildBoard(): Promise<Board> {
   // itself). The card leads to the button that renews it (rule 222); an older version there has none: the command.
   try {
     const now = Date.now();
-    const [{ hermesBots }, { signInText, usesUltra }, { readConfig }, { SIGNIN_CONTROLS }] = await Promise.all([import("./hermesBots"), import("./hermesSignInRules"), import("./cluster"), import("./controlRules")]);
+    const [{ hermesBots }, { signInText, usesUltra, botEnds }, { readConfig }, { SIGNIN_CONTROLS }] = await Promise.all([import("./hermesBots"), import("./hermesSignInRules"), import("./cluster"), import("./controlRules")]);
     const mine = (await readConfig().catch(() => null))?.label || os.hostname();
     const { remote } = await machinesP;
     const places: { host: string; label: string; button: boolean; bots: { name: string; provider?: string; model?: string; signIn?: Parameters<typeof signInText>[2] }[] }[] = [
@@ -267,7 +269,7 @@ export async function buildBoard(): Promise<Board> {
       for (const b of p.bots) {
         if (b.name === "default" || !usesUltra(b)) continue;
         const t = signInText(b.name, p.label, b.signIn, now, p.button ? "button" : "command");
-        if (t) items.push({ id: `fleet:ultra:${p.host}:${b.name}:${b.signIn?.state}:${b.signIn?.since ?? 0}`, kind: "fleet", kindLabel: "Sign in again", title: t.title, detail: t.body, state: "waiting", machine: p.label, ...(p.button ? { href: `/settings?signin=${encodeURIComponent(`${p.host}/${b.name}`)}`, hrefLabel: "Sign in again" } : { href: "/work" }), at: b.signIn?.since ?? b.signIn?.at });
+        if (t) items.push({ id: `fleet:ultra:${p.host}:${b.name}:${b.signIn?.state}:${b.signIn?.since ?? 0}`, kind: "fleet", kindLabel: "Sign in again", title: t.title, detail: t.body, state: "waiting", machine: p.label, ...(p.button ? { href: `/settings?signin=${encodeURIComponent(`${p.host}/${b.name}`)}`, hrefLabel: "Sign in again" } : { href: "/work" }), at: b.signIn?.since ?? b.signIn?.at, ...botEnds(b.signIn, now) });
       }
   } catch (e) {
     notes.push(`hermes sign-in: ${(e as Error).message}`);
@@ -278,18 +280,18 @@ export async function buildBoard(): Promise<Board> {
   // network's Settings, or through the web front on the other network's. An older version there has none: the command.
   try {
     const now = Date.now();
-    const [{ signInsElsewhere }, { cardText, cardId }, { claudeLink }] = await Promise.all([import("./signIns"), import("./signInRules"), import("./claudeSignInRules")]);
+    const [{ signInsElsewhere }, { cardText, cardId, cardEnds }, { claudeLink }] = await Promise.all([import("./signIns"), import("./signInRules"), import("./claudeSignInRules")]);
     const front = (await import("./webFront").then((m) => m.readFront()).catch(() => null))?.url;
     for (const m of (await signInsP).machines) {
       const t = cardText(m, null, now);
-      items.push({ id: cardId(m, null), kind: "fleet", kindLabel: "Sign in again", title: t.title, detail: t.body, state: "waiting", machine: m.label, ...(m.button ? { href: claudeLink(m.host), hrefLabel: "Sign in again" } : { href: "/command" }), at: m.since ?? m.checkedAt });
+      items.push({ id: cardId(m, null), kind: "fleet", kindLabel: "Sign in again", title: t.title, detail: t.body, state: "waiting", machine: m.label, ...(m.button ? { href: claudeLink(m.host), hrefLabel: "Sign in again" } : { href: "/command" }), at: m.since ?? m.checkedAt, ...cardEnds(m) });
     }
     for (const n of signInsElsewhere())
       for (const m of n.machines) {
         // the button is on THEIR Settings, which this browser reaches through the web front only
         const there = m.button && front ? claudeLink(m.host, { front, env: n.id }) : null;
         const t = cardText(there ? m : { ...m, button: undefined }, n.name, now);
-        items.push({ id: cardId(m, n.id), kind: "fleet", kindLabel: "Sign in again", title: t.title, detail: t.body, state: "waiting", machine: `${m.label} (${n.name})`, ...(there ? { href: there, hrefLabel: "Sign in again" } : { href: "/environments" }), at: m.since ?? m.checkedAt });
+        items.push({ id: cardId(m, n.id), kind: "fleet", kindLabel: "Sign in again", title: t.title, detail: t.body, state: "waiting", machine: `${m.label} (${n.name})`, ...(there ? { href: there, hrefLabel: "Sign in again" } : { href: "/environments" }), at: m.since ?? m.checkedAt, ...cardEnds(m) });
       }
   } catch (e) {
     notes.push(`claude sign-in: ${(e as Error).message}`);

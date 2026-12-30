@@ -375,6 +375,11 @@ export function cardText(m: SignInMachine, network: string | null, now: number):
   return { title, body: `${what}${meanwhile}${who}${old}${how}${off}` };
 }
 
+/** When a sign-in that ends soon may end, from its first day on: the owner's snooze on its card is over before that (rule 275). */
+export const cardEnds = (m: SignInMachine): { ends?: number } => {
+  const ends = m.problem === "soon" ? (m.endsFrom ?? m.endsAt) : undefined;
+  return ends === undefined ? {} : { ends };
+};
 /** A Board id that changes when a new stretch starts, so a dismissed card comes back the next time. */
 export function cardId(m: SignInMachine, network: string | null): string {
   // "ends soon" is another card than "ran out", so dismissing the first never hides the second

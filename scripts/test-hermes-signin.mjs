@@ -136,4 +136,8 @@ assert.match(soon.body, /next to Hermes · neon on Legion7 in Settings/);
 assert.doesNotMatch(r.signInText("neon", "Legion7", { state: "soon", hoursLeft: 30, at: T0 }, T0, "button").body, /hermes\.exe/);
 assert.match(r.signInText("neon", "Legion7", { state: "out", at: T0 }, T0, "command").body, /In PowerShell on Legion7, run: &/);
 
+// what a snooze on its card may not outlast (rule 275)
+assert.deepEqual(r.botEnds({ state: "soon", hoursLeft: 6, at: T0 }, T0 + 3600e3), { ends: T0 + 6 * 3600e3 });
+for (const s of [undefined, { state: "ok", hoursLeft: 144, at: T0 }, { state: "expired", hoursLeft: 0, at: T0 }, { state: "soon", at: T0 }]) assert.deepEqual(r.botEnds(s, T0), {});
+
 console.log("hermes sign-in: all passed");

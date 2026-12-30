@@ -97,6 +97,34 @@ test("a time of one's own", () => {
   assert.match(R.untilSay(new Date(2027, 0, 4, 8).getTime(), now), /^\S+, 8:00/);
   assert.match(R.untilSay(new Date(2027, 1, 4, 8).getTime(), now), /4.*8:00/);
 });
+test("a warning is back before what it warns of happens, whatever was picked", () => {
+  // the owner put "Claude's sign-in ends soon" off until Monday 8:00, the day it ends
+  const ends = new Date(2027, 0, 4, 14, 22).getTime();
+  const monday = new Date(2027, 0, 4, 8).getTime();
+  const card = { id: "fleet:signin:PC-1:soon:4Jan", kindLabel: "Sign in again", title: "x", state: "waiting", at: now - H, ends };
+  const all = { [card.id]: { until: monday, at: now } }; // pressed before this was known
+  const sunday = new Date(2027, 0, 3, 14, 20).getTime();
+  assert.equal(R.withSnoozes([card], all, now + H)[0].snooze.until, sunday, "a day before");
+  assert.equal(R.withSnoozes([card], all, sunday - 60e3)[0].state, "snoozed");
+  assert.deepEqual([R.withSnoozes([card], all, sunday)[0].state, R.withSnoozes([card], all, sunday)[0].back], ["waiting", sunday]);
+  assert.equal(R.withSnoozes([{ ...card, ends: undefined }], all, sunday)[0].state, "snoozed", "anything else keeps the time that was picked");
+  // what is offered: Monday isn't, "Before it ends" is
+  const ids = (e, d = now) => R.snoozeChoices(new Date(d), undefined, e).map((c) => c.id);
+  assert.deepEqual(ids(ends), ["hour", "three", "evening", "tomorrow", "before"]);
+  assert.equal(R.snoozeChoices(new Date(now), undefined, ends).at(-1).at, sunday);
+  assert.deepEqual(ids(now + 30 * D), ["hour", "three", "evening", "tomorrow", "monday"], "all of them are in time");
+  assert.deepEqual(ids(now + 6 * H), ["hour", "three", "before"], "six hours to go: back when two are left");
+  assert.equal(R.lastCall(now + 6 * H, now), now + 4 * H);
+  assert.equal(R.canSnooze({ ...card, ends: now + 6 * H }, now), true);
+  assert.equal(R.canSnooze({ ...card, ends: now + 80 * 60e3 }, now), false, "over soon: it can't be put off");
+  assert.equal(R.canSnooze({ ...card, ends: now - H }, now), true, "it may have ended: what comes of it is another card");
+  assert.match(R.checkUntil(monday, now, undefined, ends).why, /^It ends .*: pick a time before Sunday, 2:20/);
+  assert.deepEqual(R.checkUntil(sunday, now + 5 * 60e3, undefined, ends), { at: sunday }, "read for five minutes first");
+  // an estimate that moves (hours left, rounded) doesn't send a card away again that is back
+  const est = { [card.id]: { until: now + 4 * H, at: now, ends: now + 6 * H } };
+  assert.equal(R.withSnoozes([{ ...card, ends: now + 7 * H }], est, now + 4 * H + 60e3)[0].state, "waiting");
+  assert.equal(R.withSnoozes([{ ...card, ends: now + 5 * H }], est, now + 3.5 * H)[0].state, "snoozed");
+});
 test("the phone: quiet while it is snoozed, its notification goes, and it rings once when it is back", () => {
   const all = { "needs:1": { until: now + H, at: now } };
   const seen = {};

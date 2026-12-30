@@ -213,6 +213,7 @@ test("a sign-in that ends soon is its own card, with the button where the machin
   assert.doesNotMatch(t.body, /PowerShell|claude auth login|@/);
   const out = { ...m, problem: "out", since: day(20) };
   assert.notEqual(S.cardId(m, null), S.cardId(out, null), "dismissing the first never hides the second");
+  assert.deepEqual([S.cardEnds(m), S.cardEnds({ ...m, endsFrom: undefined }), S.cardEnds(out)], [{ ends: day(17) }, { ends: day(20) }, {}], "what a snooze on it may not outlast");
   assert.match(S.cardId(m, "net1"), /^fleet:signin-net:net1:WIN-07:soon:20Jan$/);
   // an old Claude Code would lose the new sign-in too
   assert.match(S.cardText({ ...out, version: "2.1.210" }, null, day(21)).body, /Update Claude Code there first \(it has 2\.1\.210\)/);

@@ -64,6 +64,11 @@ export function currentState(s: BotSignIn | undefined, now: number): SignInState
   return left < SOON_HOURS ? "soon" : "ok";
 }
 
+/** When one that ends soon does, as far as Hermes says (a lower bound): the owner's snooze on its card is over before that (rule 275). */
+export function botEnds(s: BotSignIn | undefined, now: number): { ends?: number } {
+  return s && typeof s.hoursLeft === "number" && currentState(s, now) === "soon" ? { ends: s.at + s.hoursLeft * 3_600_000 } : {};
+}
+
 /** "about 5 days" / "about 20 hours" / "" */
 export function leftText(s: BotSignIn | undefined, now: number): string {
   if (!s || typeof s.hoursLeft !== "number" || s.state === "expired") return "";

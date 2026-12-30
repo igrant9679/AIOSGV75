@@ -4810,6 +4810,9 @@ pm: it works in Claude Code's
     - Back on top at its time, with "Back from your snooze", and it rings once like a new one. Settled elsewhere meanwhile
       = gone. A session that asks something ELSE meanwhile shows that question.
     - It is not over: the brief's check (rule 270) never ticks a point because its item was snoozed, and the morning brief names what is snoozed.
+    - A WARNING IS BACK BEFORE WHAT IT WARNS OF (30 Dec 2026: the owner put four "sign-in ends soon" cards off until Monday 8 AM, the day
+      they end). `ends` on the item; `lastCall`: a day before, or with a third of the time left. Later choices aren't offered
+      ("Before it ends" is), and `backAt` also brings back what was put off before this. New cards that warn of a moment need `ends`.
     - Not for a permission request: that program stands still until it is answered. New item kinds whose id changes while they
       stay the same thing need `about`.
 276. **Autopilot until the owner stops it.** (2026-12-30, the owner: "I want sessions to continue on autopilot until I stop them

@@ -56,11 +56,11 @@ export function snoozeItem(id: unknown, until: unknown): Promise<{ until: number
     if (until !== 0) {
       if (!item) throw new Error("It is no longer on the list: it was settled meanwhile.");
       if (!canSnooze(item, now)) throw new Error("This one runs out soon, so it can't be put off.");
-      const r = checkUntil(until, now, item.stands);
+      const r = checkUntil(until, now, item.stands, item.ends);
       if ("why" in r) throw new Error(r.why);
       at = r.at;
       const event = item.kind === "session" ? await eventOf(id) : undefined;
-      next = { ...others, [id]: { until: at, at: now, ...(item.kind === "session" ? { session: item.sessionKey, ask: item.kindLabel } : {}), ...(item.about ? { about: item.about } : {}), ...(event ? { event } : {}) } };
+      next = { ...others, [id]: { until: at, at: now, ...(item.kind === "session" ? { session: item.sessionKey, ask: item.kindLabel } : {}), ...(item.about ? { about: item.about } : {}), ...(item.ends ? { ends: item.ends } : {}), ...(event ? { event } : {}) } };
     }
     await fs.promises.mkdir(path.dirname(file()), { recursive: true });
     await (await import("./safeWrite")).replaceFile(file(), JSON.stringify({ v: 1, items: next }));

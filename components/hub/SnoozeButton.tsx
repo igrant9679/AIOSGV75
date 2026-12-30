@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ACCENTS } from "@/lib/accents";
 import type { BoardItem } from "@/lib/board";
-import { canSnooze, LONGEST_MS, snoozeChoices, untilSay, type SnoozeChoice } from "@/lib/snoozeRules";
+import { canSnooze, lastCall, LONGEST_MS, snoozeChoices, untilSay, type SnoozeChoice } from "@/lib/snoozeRules";
 import { Btn, Card, post } from "../InboxParts";
 
 /** `snoozed`: it was put off or brought back, which settles nothing. */
@@ -14,6 +14,7 @@ const local = (t: number) => new Date(t - new Date(t).getTimezoneOffset() * 60_0
 /** The day and time under a choice; what is today has the time alone. */
 const when = (c: SnoozeChoice, now: number) => {
   const s = untilSay(c.at, now);
+  if (c.id === "before") return s; // its name says no day
   return s.startsWith("tomorrow") || (c.id === "monday" && s.includes(",") && c.label === "Monday") ? s.replace(/^[^,]+, /, "") : s;
 };
 
@@ -62,7 +63,7 @@ export function SnoozeButton({ item, disabled, label = "Snooze", onDone }: { ite
       {open !== null && (
         <div className="order-last flex basis-full flex-col gap-2" role="group" aria-label="Snooze until">
           <div className="grid grid-cols-2 gap-2">
-            {snoozeChoices(new Date(open), item.stands).map((c) => (
+            {snoozeChoices(new Date(open), item.stands, item.ends).map((c) => (
               <button key={c.id} type="button" disabled={busy} onClick={() => void put(c.id === "hour" || c.id === "three" ? c.at - open + Date.now() : c.at)} className={box} style={{ borderColor: ACCENTS.violet.border, background: ACCENTS.violet.soft, color: ACCENTS.violet.base }}>
                 {c.label}
                 <span className="block text-[11px] font-normal text-ink-dim">{when(c, open)}</span>
@@ -75,7 +76,7 @@ export function SnoozeButton({ item, disabled, label = "Snooze", onDone }: { ite
           </div>
           {own !== null && (
             <div className="flex flex-wrap items-center gap-2">
-              <input type="datetime-local" aria-label="Snooze until" value={own} min={local(Date.now())} max={local(item.stands ?? Date.now() + LONGEST_MS)} onChange={(e) => setOwn(e.target.value)} className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-line bg-transparent px-3 text-[16px] text-ink outline-none focus:border-[var(--page-accent)]" />
+              <input type="datetime-local" aria-label="Snooze until" value={own} min={local(Date.now())} max={local(item.stands ?? lastCall(item.ends, Date.now()) ?? Date.now() + LONGEST_MS)} onChange={(e) => setOwn(e.target.value)} className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-line bg-transparent px-3 text-[16px] text-ink outline-none focus:border-[var(--page-accent)]" />
               <Btn small kind="primary" disabled={busy} onClick={pick}>Snooze until then</Btn>
             </div>
           )}
