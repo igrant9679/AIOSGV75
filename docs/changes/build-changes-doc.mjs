@@ -34,9 +34,9 @@ const { Document, Packer, Paragraph, TextRun, HeadingLevel, Table, TableRow, Tab
 
 const META = {
   title: "Mission Control: what changed this week",
-  period: "24 November to 29 December 2026",
+  period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
-  updated: "29 December 2026",
+  updated: "30 December 2026",
   version: "5.74",
 };
 
@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Answer what waits, one at a time (29 Dec)",
-    intro: "On 29 December, 48 of the 90 notifications on your phone were questions from sessions. An alert about one question already opened well; for all the others you had a list to scroll, with each session's message another press away (rule 262). Built and tested on 29 December, not released yet.",
+    intro: "On 29 December, 48 of the 90 notifications on your phone were questions from sessions. An alert about one question already opened well; for all the others you had a list to scroll, with each session's message another press away (rule 262). Built and tested on 29 December, released just after midnight on 30 December at your word (4d8f832).",
     items: [
       { name: "One at a time", date: "29 Dec", what: "A button at the top of the Inbox. It shows **one card with the session's whole message**, and the next one comes as soon as you answer. What holds work up comes first, the longest waiting first, sign-ins last. **Later** puts one off to the end, **Back** returns to it, **Show the list** takes you out." },
       { name: "A double tap can't answer the next question", date: "29 Dec", what: "The next card's buttons stand where the last one's stood, so they don't react for the first moment. If a question is settled on another device while you read it, the card says so." },
@@ -1320,8 +1320,8 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "Release: answer what waits, one at a time", status: "to do", why: "Built and tested on 29 Dec (rule 262), not released yet. The small repair below goes out with it.", how: "Say \"push the release now\". Both networks then install it by themselves." },
-  { item: "Release: calmer retries when a draft can't be replaced", status: "to do", why: "A repair to rule 261, built and tested on 29 Dec, not released yet.", how: "Say \"push the release now\". It isn't urgent: nothing is failing now." },
+  { item: "Release: answer what waits, one at a time", status: "done", why: "Released on 30 Dec (rule 262, 4d8f832).", how: "Nothing to do. Both networks install it by themselves." },
+  { item: "Release: calmer retries when a draft can't be replaced", status: "done", why: "Released on 30 Dec (a repair to rule 261, 4d8f832).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: Daedalus keeps writing while a machine is signed out of Claude", status: "done", why: "Released on 29 Dec (rule 261, b2b88ae).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Sign Claude in again on Legion7", status: "to do", why: "It ran out on 29 Dec at 4:31 PM. Tasks, replies and schedules on Legion7 fail until then. What Daedalus writes by itself goes on through another machine (rule 261).", how: "Inbox → Sign in to Claude again on Legion7 → Sign in again. It works from your phone." },
   { item: "Sign Claude in again on Raider18, Idris-2 and Area51 before 4 January", status: "to do", why: "Their sign-ins were already in use on 5 December and last 30 days at most.", how: "Settings → Models & settings → Claude & Codex → Sign in again, one machine at a time." },
@@ -1438,8 +1438,8 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "29 Dec 2026", change: "5.74: the Inbox shows what waits one card at a time; Do it on what a finished session offers; an alert about several things opens there; a permission alert names the command (rule 262). Not released yet." },
-  { date: "29 Dec 2026", change: "A draft that can't replace a waiting one is tried once an hour instead of every ten minutes, and never waits beside it (rule 261). Not released yet." },
+  { date: "29 Dec 2026", change: "5.74: the Inbox shows what waits one card at a time; Do it on what a finished session offers; an alert about several things opens there; a permission alert names the command (rule 262). Released 4d8f832." },
+  { date: "29 Dec 2026", change: "A draft that can't replace a waiting one is tried once an hour instead of every ten minutes, and never waits beside it (rule 261). Released 4d8f832." },
   { date: "29 Dec 2026", change: "5.73: while a machine is signed out of Claude, another one with the same sign-in writes Daedalus's own texts; a warning also for sign-ins without an end date; updates that couldn't be drafted are drafted again by themselves (rule 261). Released b2b88ae." },
   { date: "29 Dec 2026", change: "5.72: a clearer look and layout: the menu in groups, what waits and runs beside the Hub's box, the Inbox in two columns with filters, a list of parts on long pages, one colour for buttons (rule 260). Released 36ad701." },
   { date: "29 Dec 2026", change: "5.71: a question waits five minutes while you are writing in its session, and doesn't ring when you answer it there; notifications about settled things clear themselves (rule 259). Released f3af251." },
