@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Codex signed in again from your phone (30 Dec)",
-    intro: "The same kind of button as for Claude. While building it, two things came to light: Codex says it is signed in even when its sign-in is dead, and its own command for signing in with a code throws the old sign-in away before you have approved the new one. Daedalus now avoids both (rule 267). Built and tested on 30 December, not released yet.",
+    intro: "The same kind of button as for Claude. While building it, two things came to light: Codex says it is signed in even when its sign-in is dead, and its own command for signing in with a code throws the old sign-in away before you have approved the new one. Daedalus now avoids both (rule 267). Built, tested and released on 30 December at your word (521c16b).",
     items: [
       { name: "Sign in again, from any browser", date: "30 Dec", what: "**Settings → Models & settings → Claude & Codex** lists every computer's Codex sign-in. Press **Sign in again**, copy the short code, enter it on OpenAI's page and approve. There is nothing to bring back. Daedalus then tries the sign-in and tells you which plan answered." },
       { name: "The old sign-in stays until you approve", date: "30 Dec", what: "Cancel, or let the 15 minutes pass, and nothing has changed on that computer. Signing in with another ChatGPT account than before is said plainly." },
@@ -1372,7 +1372,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "Release: sign Codex in again from your phone", status: "to do", why: "Rule 267 is built and tested, not released yet.", how: "Say “push the release now”. Both networks install it by themselves." },
+  { item: "Release: sign Codex in again from your phone", status: "done", why: "Released on 30 Dec (rule 267, 521c16b).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Switch on device code login in ChatGPT", status: "optional", why: "OpenAI refuses the codes for Codex until you allow them once.", how: "ChatGPT → Settings → Security → device code login. Only needed when a Codex sign-in has to be renewed." },
   { item: "Release: quicker pages", status: "done", why: "Released on 30 Dec (rules 265 and 266, 77fcd00).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: alerts close together ring once", status: "done", why: "Released on 30 Dec (rule 264, 4f76158).", how: "Nothing to do. Both networks install it by themselves." },
@@ -1495,7 +1495,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "30 Dec 2026", change: "5.78: Codex's sign-in on each computer is really tried twice a day and can be renewed from any browser with a short code; no Codex work goes to a computer where it doesn't work (rule 267). Not released yet." },
+  { date: "30 Dec 2026", change: "5.78: Codex's sign-in on each computer is really tried twice a day and can be renewed from any browser with a short code; no Codex work goes to a computer where it doesn't work (rule 267). Released 521c16b." },
   { date: "30 Dec 2026", change: "5.77: no page waits for a machine that is switched off or slow, the Board asks everyone at once (rule 265); the pages with your sessions fetch only what changed, and the web front gets it packed (rule 266). Released 77fcd00." },
   { date: "30 Dec 2026", change: "5.76: alerts that come close together ring once, every 10 minutes or every 30 at your choice; permission requests, changes that need your Yes and alerts about machines still ring at once (rule 264). Released 4f76158." },
   { date: "30 Dec 2026", change: "5.75: the words a session tells you to say are buttons that send exactly them; words that can't be taken back go into the answer box first; Autopilot never says the ones that put something live, and an assistant doesn't get them as buttons (rule 263). Released 765e5ad." },
