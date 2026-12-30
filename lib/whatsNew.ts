@@ -17,6 +17,9 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 279, day: "2026-12-30", title: "What Autopilot got done", say: "Every turn leaves one plain line of what it finished, newest first, on its card in the Inbox and on the session's page. The morning brief gets the last day's.", href: "/inbox" },
+  { rule: 278, day: "2026-12-30", title: "Autopilot leaves you part of your plan", say: "It rests when 80% of your plan is used, unless you choose half or all of it, and goes on when the plan resets. If that takes long it asks once whether to use the rest.", href: "/inbox" },
+  { rule: 277, day: "2026-12-30", title: "How much of your Claude plan is used", say: "Fleet, Accounts now shows it in percent with the day it resets, counting all your computers and Claude's own apps. Before, there were only tokens and the moment you hit the limit.", href: "/fleet" },
   { rule: 276, day: "2026-12-30", title: "A session that goes on until you stop it", say: "Choose Until I stop it under a session's question, or Autopilot on its page. It finishes the agreed steps, then picks the next improvement itself. What only you can decide is kept in your Inbox while it goes on, and Stop is always there.", href: "/inbox" },
   { rule: 275, day: "2026-12-30", title: "Snooze in the Inbox", say: "Put anything that can wait off for an hour, until this evening, tomorrow, Monday or a time you pick. Until then it isn't counted and nothing rings for it; then it is back on top.", href: "/inbox" },
   { rule: 273, day: "2026-12-30", title: "Coding sessions give way", say: "Tests and builds of your sessions still use all the processor that is free, but Daedalus, remote control and your own programs go first. Per machine it can be switched off in Fleet, Setup.", href: "/fleet" },

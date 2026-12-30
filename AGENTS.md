@@ -100,7 +100,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `updateAllRules.ts` (rule 217: what Update all says, one line per network, the message when it ends; one for all networks, rule 237),
   `morning.ts` + `morningRules.ts` + `morningOnce.ts` (one morning message with the written brief on top; what a brief and a weekly schedule are told; rule 238),
   `briefPointRules.ts` + `briefCheck.ts` + `components/BriefPoints.tsx` (the brief's points, ticked off during the day; rule 270),
-  `autopilotRules.ts` + `autopilot.ts` + `autopilotViewRules.ts` + `autopilotFleet.ts` + `components/hub/Pilot.tsx` (Autopilot, also until the owner stops it; rules 155, 276),
+  `autopilotRules.ts` + `autopilot.ts` + `autopilotViewRules.ts` + `autopilotFleet.ts` + `components/hub/Pilot.tsx` (Autopilot, also until the owner stops it; rules 155, 276, 278, 279),
+  `planUseRules.ts` + `planUse.ts` (how much of the Claude plan is used, in percent; rule 277),
   `snoozeRules.ts` + `snooze.ts` + `components/hub/SnoozeButton.tsx` (Inbox items put off until later; rule 275),
   `cpuLookRules.ts` + `cpuLook.ts` (who uses the processor, exactly; rule 272), `giveWayRules.ts` + `giveWay.ts` (coding sessions run below normal priority; rule 273),
   `keepGoingRules.ts` ("Yes, and keep going": the owner's words that let a session take its next steps by itself, and how they
@@ -372,7 +373,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     and `withAccountLimits` (lib/accountUsage.ts) makes a limit seen on one machine count on all of them
     for placement and Run somewhere. Claude Code records no usage figure, only the moment a limit is hit
     (an `"error":"rate_limit"` line with "resets 6:10pm (Zone)"), so that is what the Claude meter uses;
-    the reset is the first such clock time AFTER the line. Test: scripts/test-account-usage.mjs.
+    the reset is the first such clock time AFTER the line. (Since rule 277 a headless run tells how much is used;
+    this stays for a limit hit between two readings.) Test: scripts/test-account-usage.mjs.
 35. **Log a cross-machine action on both ends, and trust neither end alone.** Requests can arrive through
     the vault, which anything syncing it can write. `acceptRequest` logs every request ("in", carried out
     or refused), `startJob` / `decideFleet` / the copy route log what was sent ("out"), and
@@ -2219,7 +2221,9 @@ pm: it works in Claude Code's
     other machines' /api/mail goes to the home over the LAN only (`lanOnly`), and an app password is refused through
     the web front. No npm package (an update installs on every machine): lib/mailImap.ts is a small IMAP client (TLS
     993; LOGIN, LIST, SELECT, UID SEARCH/FETCH with BODY.PEEK so nothing is marked read, CREATE, MOVE or COPY+EXPUNGE),
-    lib/mailSmtp.ts sends (465 TLS / 587 STARTTLS), lib/mailGraph.ts is Microsoft Graph with a device-code sign-in
+    lib/mailSmtp.ts sends (465 TLS / 587 STARTTLS), lib/mailCert.ts + mailCertRules.ts name the antivirus that stands in
+    for the mail server (30 Dec 2026: Norton's email scanning signs ports 993 and 465 with its own "Untrusted Root"; certificates
+    stay checked, never accept that one: the password would go through an unchecked line), lib/mailGraph.ts is Microsoft Graph with a device-code sign-in
     through the owner's own free Entra app (public client; Microsoft refuses passwords from apps). Each pass (every
     `everyMinutes`, 15) reads new inbox mail since the last one, oldest first (rule 244; first time: 2 days; "Sort the last 30 days" on
     request), classifies batches of 20 with Claude Haiku, every tool off, the mail fenced as DATA (`classifyPrompt`,
@@ -4833,6 +4837,28 @@ pm: it works in Claude Code's
     - With it, a repair of rule 270: an answer about the brief that can't be read is no look (the same facts were never asked about
       again), and every look leaves its time and its error with the brief (`looked`, Inbox under the points).
     Tests for 272-276: scripts/test-cpu-look.mjs, test-snooze, test-autopilot-until (the engine with a clock of its own), test-brief-check.
+
+277. **How much of the Claude plan is used, in percent.** (2026-12-30.) Claude Code writes it to no file, but a headless run with
+    `--output-format stream-json --verbose` prints a `rate_limit_event`: the share of the week (and of any other window it
+    names) that is used, and when it resets. The figure is the account's: other machines, the apps and the web are in it.
+    - `readRateEvent` / `mergeWindows` (lib/planUseRules.ts, pure, no imports); `noteRate` (lib/planUse.ts) is given every line of
+      `runClaudeText` (lib/runners.ts) and of a session's job (lib/sessionActions.ts) and keeps data/plan-use.json by
+      account fingerprint. Not for GLM: that is another plan.
+    - It travels with the subscription meters (`windows`), so every machine on a login shows the newest reading of any
+      of them: Fleet → Accounts, the machine's meters, placement (near from 80%). Codex's two windows come along the same way.
+    - `planOf(tool, freshMs)` asks Claude one tiny question (Haiku, no tools) only when nothing newer than `freshMs` is known.
+278. **Autopilot leaves the owner their part of the plan.** (2026-12-30.) `until.keep`: 20% unless they choose half or all of it
+    (`HowMuch`, components/hub/KeepGoing.tsx: the Inbox, a session's page, the Workbench).
+    - `spare()` (lib/autopilotRules.ts): with that share of the fullest window used it rests (`rest.kind: "plan"`) until that
+      window resets. Looked at before each turn with a figure of at most 30 minutes old. Not known = it goes on.
+    - A rest of more than 12 hours is one card, "Autopilot is resting", that rings once: "Go on, use the rest" (until the reset,
+      then the choice counts again: `free`), "Let it rest" (`fine`; it stays under On Autopilot) or Stop. An answer to something
+      kept for the owner is no leave to use their part.
+    - A machine that doesn't say `can: ["keep"]` isn't sent one, with words that say so.
+279. **What each turn got done.** (2026-12-30.) After hours on its own the owner saw only the last message. The footer asks for a first line
+    that says in plain words what the turn got done; `didLine` keeps it (`did`, the last 40), "What it got done" shows it on the Inbox
+    card, under On Autopilot, on the session's page and in the Workbench, and the morning brief is given the last day's.
+    Tests for 277-279: scripts/test-plan-use.mjs, test-account-usage, test-autopilot-until; test-mail-cert for the mail line.
 
 ## Dev cycle (production server auto-starts at login)
 
