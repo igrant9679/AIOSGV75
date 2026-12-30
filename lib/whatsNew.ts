@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 287, day: "2026-12-30", title: "The Hub is quick beside long sessions", say: "Daedalus read a session's whole file again whenever it grew by a line, 968 MB for one of yours. It now reads on from where it stopped: the Hub, the session pages and the search no longer slow your computer down while sessions work.", href: "/" },
   { rule: 286, day: "2026-12-30", title: "Open pages use far less data", say: "Work, Email, Teams & site updates and the agents' pages fetched everything again at every look. Now only what changed travels, usually a few hundred characters instead of hundreds of thousands, so they stay quick on a phone.", href: "/teams-updates" },
   { rule: 285, day: "2026-12-30", title: "Your lists are safe when a file is busy", say: "A virus scan or OneDrive can hold a file for a moment. Daedalus now waits for it, and tells you when a change couldn't be saved, instead of risking your schedules, tasks or rules. A damaged list is kept beside the new one.", href: "/schedule" },
   { rule: 284, day: "2026-12-30", title: "What a session asks permission for", say: "When Claude's auto mode refuses a step, such as merging a change, the alert now names that step instead of only “permission to use Bash”, and the card can show what the session said.", href: "/inbox" },

@@ -2,7 +2,6 @@ import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
-import readline from "readline";
 import { readConfig, isMasterNow } from "./cluster";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { sessionsSnapshot, cleanPromptText, textOf, type SessionSummary, type SessionTool } from "./sessions";
@@ -13,6 +12,7 @@ import { hookStatus, installHooks, removeHooks } from "./hooks";
 import { answeredByResult, askFromTool, asksOwner, ASK_LABEL, autoModeStopped, checkFailureText, opening, permissionSays, stoppedStep, suggestsNext, tapAnswers, waitLasts, type AskReason, type NextStep, type ToolAsk } from "./needsYouRules";
 import { cleanGoing, goingOf, type GoingPick, type GoingTold } from "./keepGoingRules";
 import { drainSpoolFile } from "./hookSpool";
+import { linesFrom } from "./growingFile";
 import { mustRead, readStored, renameOver, replaceFile } from "./safeWrite";
 
 /**
@@ -200,25 +200,17 @@ async function claudeTurnStats(file: string, at: number): Promise<TurnStats> {
   const st = await fsp.stat(file).catch(() => null);
   const out: TurnStats = { filesChanged: 0, toolCalls: 0, lastText: "" };
   if (!st) return out;
-  const start = Math.max(0, st.size - 3 * 1024 * 1024);
-  const rl = readline.createInterface({ input: fs.createReadStream(file, { encoding: "utf8", start }), crlfDelay: Infinity });
   let turnStart = 0;
   let files = new Set<string>();
   let calls = 0;
   let text = "";
   let toolAsk: ToolAsk | undefined;
   let askId = "";
-  let first = start > 0;
   let going: TurnStats["going"];
   const open = new Map<string, { name: string; input: unknown }>();
   let lastCall: { id: string; name: string; input: unknown } | undefined;
   let stopped: TurnStats["stopped"];
-  for await (const line of rl) {
-    if (first) {
-      first = false; // a partial line
-      continue;
-    }
-    if (!line.includes('"type":"user"') && !line.includes('"type":"assistant"')) continue;
+  for (const line of await linesFrom(file, Math.max(0, st.size - 3 * 1024 * 1024), ['"type":"user"', '"type":"assistant"'])) {
     let o: { type?: string; isMeta?: boolean; isSidechain?: boolean; isCompactSummary?: boolean; toolDenialKind?: unknown; timestamp?: string; message?: { content?: unknown } };
     try {
       o = JSON.parse(line);

@@ -1,13 +1,12 @@
-import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
-import readline from "readline";
 import { readConfig } from "./cluster";
 import { cleanPromptText, findSessionFile, liveClaudeProcesses, readCodexText, sessionsSnapshot, textOf, type SessionStatus, type SessionTool } from "./sessions";
 import { summarize } from "./sessionThread";
 import { launchSurface } from "./launchSurface";
 import { redactSecrets } from "./sessionDigest";
 import { claudeTranscript } from "./sessionTools";
+import { linesFrom } from "./growingFile";
 
 /**
  * What each OPEN session on this machine is doing right now - its current
@@ -62,19 +61,7 @@ interface Parsed {
 }
 
 async function tailLines(file: string): Promise<string[]> {
-  const st = await fsp.stat(file);
-  const start = Math.max(0, st.size - TAIL_BYTES);
-  const lines: string[] = [];
-  const rl = readline.createInterface({ input: fs.createReadStream(file, { encoding: "utf8", start }), crlfDelay: Infinity });
-  let first = start > 0;
-  for await (const line of rl) {
-    if (first) {
-      first = false;
-      continue;
-    }
-    if (line) lines.push(line);
-  }
-  return lines;
+  return linesFrom(file, Math.max(0, (await fsp.stat(file)).size - TAIL_BYTES), ['"type":"user"', '"type":"assistant"']);
 }
 
 function parseClaude(lines: string[]): Parsed {

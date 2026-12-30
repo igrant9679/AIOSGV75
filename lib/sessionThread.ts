@@ -1,10 +1,9 @@
-import fs from "fs";
-import readline from "readline";
 import { cleanPromptText, findSessionFile, readCodexText, textOf, type SessionSummary } from "./sessions";
 import { redactSecrets } from "./sessionDigest";
 import { hermesMessages } from "./hermesSessions";
 import { readAcpSession } from "./acpStore";
 import { claudeTranscript } from "./sessionTools";
+import { eachLine, readOn } from "./growingFile";
 
 /**
  * The COMPLETE thread of a Claude Code / Codex session, for the Projects page:
@@ -94,107 +93,134 @@ export async function readThreadImage(key: string, ref: string): Promise<{ media
   const file = await findSessionFile(key);
   if (!file) return null;
   const [ln, bi, pi] = ref.split(".").map(Number);
-  const rl = readline.createInterface({ input: fs.createReadStream(file, { encoding: "utf8" }), crlfDelay: Infinity });
-  let n = -1;
+  let found: { mediaType: string; data: string } | null = null;
   try {
-    for await (const line of rl) {
-      if (++n < ln) continue;
-      const o = JSON.parse(line) as { message?: { content?: unknown } };
-      const blocks = o.message?.content;
-      let b: unknown = Array.isArray(blocks) ? blocks[bi] : undefined;
-      if (pi !== undefined) {
-        const inner = (b as { content?: unknown })?.content;
-        b = Array.isArray(inner) ? inner[pi] : undefined;
-      }
-      const src = (b as { type?: string; source?: { type?: string; media_type?: string; data?: string } })?.source;
-      if (!isImage(b) || src?.type !== "base64" || typeof src.data !== "string" || src.data.length > MAX_IMAGE_B64) return null;
-      const mediaType = /^image\/(png|jpeg|webp|gif)$/.test(src.media_type ?? "") ? src.media_type! : "image/png";
-      return { mediaType, data: src.data };
-    }
+    await eachLine(
+      file,
+      (line) => {
+        const o = JSON.parse(line) as { message?: { content?: unknown } };
+        const blocks = o.message?.content;
+        let b: unknown = Array.isArray(blocks) ? blocks[bi] : undefined;
+        if (pi !== undefined) {
+          const inner = (b as { content?: unknown })?.content;
+          b = Array.isArray(inner) ? inner[pi] : undefined;
+        }
+        const src = (b as { type?: string; source?: { type?: string; media_type?: string; data?: string } })?.source;
+        if (isImage(b) && src?.type === "base64" && typeof src.data === "string" && src.data.length <= MAX_IMAGE_B64) {
+          found = { mediaType: /^image\/(png|jpeg|webp|gif)$/.test(src.media_type ?? "") ? src.media_type! : "image/png", data: src.data };
+        }
+        return false;
+      },
+      { fromLine: ln },
+    );
   } catch {
     return null;
-  } finally {
-    rl.close();
   }
-  return null;
+  return found;
 }
 
-async function claudeThread(file: string): Promise<ThreadEntry[]> {
-  const out: ThreadEntry[] = [];
-  const tools = new Map<string, Extract<ThreadEntry, { kind: "tool" }>>();
-  const rl = readline.createInterface({ input: fs.createReadStream(file, { encoding: "utf8" }), crlfDelay: Infinity });
-  let ln = -1;
-  for await (const line of rl) {
-    ln++;
-    if (!line || !(line.includes('"type":"user"') || line.includes('"type":"assistant"') || line.includes('"type":"system"'))) continue;
-    let o: {
-      type?: string;
-      subtype?: string;
-      content?: string;
-      isMeta?: boolean;
-      isSidechain?: boolean;
-      isCompactSummary?: boolean;
-      timestamp?: string;
-      message?: { content?: unknown };
-    };
-    try {
-      o = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    if (o.isSidechain) continue; // subagent chatter: its result comes back as the Task tool's output
-    const ts = o.timestamp ? Date.parse(o.timestamp) : 0;
-    if (o.type === "system") {
-      if (o.subtype === "compact_boundary") out.push({ kind: "note", ts, text: "Conversation compacted (earlier context summarized)" });
-      continue;
-    }
-    if (o.isCompactSummary) {
-      out.push({ kind: "note", ts, text: "Summary of the earlier conversation was loaded" });
-      continue;
-    }
-    if (o.isMeta || !o.message) continue;
-    const content = o.message.content;
-    if (o.type === "user") {
-      if (Array.isArray(content) && content.some((c) => (c as { type?: string })?.type === "tool_result")) {
-        (content as { type?: string; tool_use_id?: string; content?: unknown; is_error?: boolean }[]).forEach((c, ci) => {
-          if (c?.type !== "tool_result") return;
-          const t = c.tool_use_id ? tools.get(c.tool_use_id) : undefined;
-          const text = tidy(resultText(c.content), MAX_TOOL_OUT);
-          if (t) {
-            t.output = text;
-            t.isError = Boolean(c.is_error);
-            const imgs = Array.isArray(c.content) ? c.content.map((x, j) => (isImage(x) ? `${ln}.${ci}.${j}` : "")).filter(Boolean) : [];
-            if (imgs.length) t.images = imgs;
-          }
-        });
-        continue;
-      }
-      const text = cleanPromptText(textOf(content));
-      const pasted = Array.isArray(content) ? content.map((x, ci) => (isImage(x) ? `${ln}.${ci}` : "")).filter(Boolean) : [];
-      if (text || pasted.length) out.push({ kind: "user", ts, text: tidy(text, MAX_TEXT), ...(pasted.length ? { images: pasted } : {}) });
-    } else if (o.type === "assistant" && Array.isArray(content)) {
-      for (const c of content as { type?: string; text?: string; id?: string; name?: string; input?: unknown }[]) {
-        if (c?.type === "text" && c.text?.trim()) {
-          const last = out[out.length - 1];
-          // the model streams one reply as several records - keep it one bubble
-          if (last?.kind === "assistant") last.text = tidy(`${last.text}\n\n${c.text.trim()}`, MAX_TEXT);
-          else out.push({ kind: "assistant", ts, text: tidy(c.text.trim(), MAX_TEXT) });
-        } else if (c?.type === "tool_use" && c.name) {
-          const t: Extract<ThreadEntry, { kind: "tool" }> = {
-            kind: "tool",
-            ts,
-            id: c.id ?? `${ts}-${out.length}`,
-            name: c.name,
-            summary: redactSecrets(summarize(c.name, c.input)),
-            input: tidy(stringify(c.input ?? {}), MAX_TOOL_IN),
-          };
-          if (c.id) tools.set(c.id, t);
-          out.push(t);
+/** A thread as far as its file was read. `dropped`: entries before `out`, let go so a session of months doesn't fill the memory. */
+interface ThreadSoFar {
+  out: ThreadEntry[];
+  tools: Map<string, Extract<ThreadEntry, { kind: "tool" }>>;
+  dropped: number;
+}
+const freshThread = (): ThreadSoFar => ({ out: [], tools: new Map(), dropped: 0 });
+const THREAD_WANTED = ['"type":"user"', '"type":"assistant"', '"type":"system"'];
+/** what is kept of a thread between two looks (rule 287); whoever wants more reads the whole file */
+const KEEP_ENTRIES = 2_000;
+
+/** The newest `limit` entries (0 = all) and how many there are. */
+async function claudeThread(file: string, limit: number): Promise<{ entries: ThreadEntry[]; total: number }> {
+  if (limit <= 0 || limit > KEEP_ENTRIES) {
+    const t = freshThread();
+    await eachLine(file, (line, ln) => threadLine(t, line, ln), { want: THREAD_WANTED });
+    return { entries: limit > 0 ? t.out.slice(-limit) : t.out, total: t.out.length };
+  }
+  return readOn({
+    name: "thread",
+    file,
+    want: THREAD_WANTED,
+    fresh: freshThread,
+    take: (t, line, ln) => {
+      threadLine(t, line, ln);
+      if (t.out.length < KEEP_ENTRIES * 2) return;
+      const gone = t.out.splice(0, t.out.length - KEEP_ENTRIES);
+      t.dropped += gone.length;
+      for (const e of gone) if (e.kind === "tool") t.tools.delete(e.id);
+    },
+    // copies: a tool's result is written into its entry when it comes
+    done: (t) => ({ entries: t.out.slice(-limit).map((e) => ({ ...e })), total: t.dropped + t.out.length }),
+  });
+}
+
+function threadLine(t: ThreadSoFar, line: string, ln: number): void {
+  const { out, tools } = t;
+  let o: {
+    type?: string;
+    subtype?: string;
+    content?: string;
+    isMeta?: boolean;
+    isSidechain?: boolean;
+    isCompactSummary?: boolean;
+    timestamp?: string;
+    message?: { content?: unknown };
+  };
+  try {
+    o = JSON.parse(line);
+  } catch {
+    return;
+  }
+  if (o.isSidechain) return; // subagent chatter: its result comes back as the Task tool's output
+  const ts = o.timestamp ? Date.parse(o.timestamp) : 0;
+  if (o.type === "system") {
+    if (o.subtype === "compact_boundary") out.push({ kind: "note", ts, text: "Conversation compacted (earlier context summarized)" });
+    return;
+  }
+  if (o.isCompactSummary) {
+    out.push({ kind: "note", ts, text: "Summary of the earlier conversation was loaded" });
+    return;
+  }
+  if (o.isMeta || !o.message) return;
+  const content = o.message.content;
+  if (o.type === "user") {
+    if (Array.isArray(content) && content.some((c) => (c as { type?: string })?.type === "tool_result")) {
+      (content as { type?: string; tool_use_id?: string; content?: unknown; is_error?: boolean }[]).forEach((c, ci) => {
+        if (c?.type !== "tool_result") return;
+        const call = c.tool_use_id ? tools.get(c.tool_use_id) : undefined;
+        if (call) {
+          call.output = tidy(resultText(c.content), MAX_TOOL_OUT);
+          call.isError = Boolean(c.is_error);
+          const imgs = Array.isArray(c.content) ? c.content.map((x, j) => (isImage(x) ? `${ln}.${ci}.${j}` : "")).filter(Boolean) : [];
+          if (imgs.length) call.images = imgs;
         }
+      });
+      return;
+    }
+    const text = cleanPromptText(textOf(content));
+    const pasted = Array.isArray(content) ? content.map((x, ci) => (isImage(x) ? `${ln}.${ci}` : "")).filter(Boolean) : [];
+    if (text || pasted.length) out.push({ kind: "user", ts, text: tidy(text, MAX_TEXT), ...(pasted.length ? { images: pasted } : {}) });
+  } else if (o.type === "assistant" && Array.isArray(content)) {
+    for (const c of content as { type?: string; text?: string; id?: string; name?: string; input?: unknown }[]) {
+      if (c?.type === "text" && c.text?.trim()) {
+        const last = out[out.length - 1];
+        // the model streams one reply as several records - keep it one bubble
+        if (last?.kind === "assistant") last.text = tidy(`${last.text}\n\n${c.text.trim()}`, MAX_TEXT);
+        else out.push({ kind: "assistant", ts, text: tidy(c.text.trim(), MAX_TEXT) });
+      } else if (c?.type === "tool_use" && c.name) {
+        const call: Extract<ThreadEntry, { kind: "tool" }> = {
+          kind: "tool",
+          ts,
+          id: c.id ?? `${ts}-${t.dropped + out.length}`,
+          name: c.name,
+          summary: redactSecrets(summarize(c.name, c.input)),
+          input: tidy(stringify(c.input ?? {}), MAX_TOOL_IN),
+        };
+        if (c.id) tools.set(c.id, call);
+        out.push(call);
       }
     }
   }
-  return out;
 }
 
 async function codexThread(file: string): Promise<ThreadEntry[]> {
@@ -332,7 +358,11 @@ export async function readThread(s: Pick<SessionSummary, "key" | "tool">, limit 
   } else {
     const file = await findSessionFile(s.key);
     if (!file) return null;
-    all = claudeTranscript(s.tool) ? await claudeThread(file) : await codexThread(file);
+    if (claudeTranscript(s.tool)) {
+      const t = await claudeThread(file, limit);
+      return { key: s.key, entries: t.entries, total: t.total, truncated: t.entries.length < t.total };
+    }
+    all = await codexThread(file);
   }
   const entries = limit > 0 && all.length > limit ? all.slice(all.length - limit) : all;
   return { key: s.key, entries, total: all.length, truncated: entries.length < all.length };

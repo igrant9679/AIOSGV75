@@ -1,8 +1,6 @@
-import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
-import readline from "readline";
 import { readConfig } from "./cluster";
 import { vaultInfo } from "./vault";
 import { localSessionFiles, readCodexText, sessionsSnapshot, textOf, type SessionTool } from "./sessions";
@@ -10,6 +8,7 @@ import { readRemoteSessions } from "./sessionShare";
 import { PeerUnavailable, peerFetch } from "./peer";
 import { redactSecrets } from "./sessionDigest";
 import { claudeTranscript, toolOfKey } from "./sessionTools";
+import { eachLine } from "./growingFile";
 
 /**
  * Search the full threads of every session on every machine - messages,
@@ -122,14 +121,10 @@ export async function searchLocal(q: string, limit = 30): Promise<SearchHit[]> {
     };
     try {
       if (claudeTranscript(f.tool)) {
-        const rl = readline.createInterface({ input: fs.createReadStream(f.file, { encoding: "utf8" }), crlfDelay: Infinity });
-        for await (const line of rl) {
+        await eachLine(f.file, (line) => {
           consider(line);
-          if (snippets.length >= PER_SESSION) {
-            rl.close();
-            break;
-          }
-        }
+          return snippets.length < PER_SESSION;
+        });
       } else {
         for (const line of (await readCodexText(f.file)).split("\n")) {
           consider(line);

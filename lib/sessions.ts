@@ -3,7 +3,6 @@ import { productName } from "./netSettings";
 import fsp from "fs/promises";
 import path from "path";
 import os from "os";
-import readline from "readline";
 import zlib from "zlib";
 import crypto from "crypto";
 import { parseClaudeLimit, type ClaudeLimitHit } from "./accountUsage";
@@ -27,6 +26,7 @@ import { hermesHasModel, hermesInstalled, hermesSessions } from "./hermesSession
 import { abacusAccount, abacusBin, abacusCredits, abacusReady, abacusSessions } from "./abacusSessions";
 import { listAcpSessions } from "./acpStore";
 import { renameOver } from "./safeWrite";
+import { readOn, rests } from "./growingFile";
 
 /**
  * Native session reader — the "capture" layer of the second brain. Reads the
@@ -346,100 +346,113 @@ function idFromFile(file: string): string {
 
 const CLAUDE_WANTED = ['"type":"user"', '"type":"assistant"', '"type":"ai-title"', '"type":"custom-title"'];
 
-async function parseClaude(file: string, tool: SessionTool = "claude"): Promise<CachedEntry["summary"] & { samples: [number, number][]; limitHit?: ClaudeLimitHit }> {
-  const id = idFromFile(file);
-  const cwds = new Set<string>();
-  let firstPrompt = "";
-  let aiTitle = "";
-  let customTitle = "";
-  let startedAt = 0;
-  let updatedAt = 0;
-  let userTurns = 0;
-  let tokensIn = 0;
-  let tokensOut = 0;
-  let tokensCached = 0;
-  let model: string | undefined;
-  let origin: string | undefined;
-  const seen = new Set<string>();
-  const samples: [number, number][] = [];
-  const touched: string[] = [];
-  let limitHit: ClaudeLimitHit | undefined;
+/** What a transcript's lines add up to; kept between two readings of the same file (rule 287). */
+interface ClaudeSums {
+  cwds: Set<string>;
+  firstPrompt: string;
+  aiTitle: string;
+  customTitle: string;
+  startedAt: number;
+  updatedAt: number;
+  userTurns: number;
+  tokensIn: number;
+  tokensOut: number;
+  tokensCached: number;
+  model?: string;
+  origin?: string;
+  seen: Set<string>;
+  samples: [number, number][];
+  touched: string[];
+  limitHit?: ClaudeLimitHit;
+}
+const freshSums = (): ClaudeSums => ({ cwds: new Set(), firstPrompt: "", aiTitle: "", customTitle: "", startedAt: 0, updatedAt: 0, userTurns: 0, tokensIn: 0, tokensOut: 0, tokensCached: 0, seen: new Set(), samples: [], touched: [] });
 
-  const rl = readline.createInterface({ input: fs.createReadStream(file, { encoding: "utf8" }), crlfDelay: Infinity });
-  for await (const line of rl) {
-    if (!line || !CLAUDE_WANTED.some((w) => line.includes(w))) continue;
-    // Tool results are user-typed lines carrying file dumps — skip the parse.
-    const isUserLine = line.includes('"type":"user"') && !line.includes('"type":"assistant"');
-    if (isUserLine && (line.includes('"toolUseResult"') || line.includes('"sourceToolAssistantUUID"'))) continue;
-    let o: Record<string, unknown>;
-    try {
-      o = JSON.parse(line) as Record<string, unknown>;
-    } catch {
-      continue;
-    }
-    const type = o.type;
-    if (type === "ai-title" && typeof o.aiTitle === "string") {
-      aiTitle = o.aiTitle;
-      continue;
-    }
-    if (type === "custom-title" && typeof o.customTitle === "string") {
-      customTitle = o.customTitle;
-      continue;
-    }
-    if (o.isSidechain) continue;
-    const ts = typeof o.timestamp === "string" ? Date.parse(o.timestamp) : 0;
-    if (ts) {
-      if (!startedAt || ts < startedAt) startedAt = ts;
-      if (ts > updatedAt) updatedAt = ts;
-    }
-    if (typeof o.cwd === "string" && o.cwd) cwds.add(o.cwd);
-    if (!origin && typeof o.entrypoint === "string") origin = o.entrypoint;
-    const msg = o.message as { role?: string; content?: unknown; usage?: Record<string, number>; model?: string; id?: string } | undefined;
-    // "You've hit your session limit · resets 6:10pm (America/New_York)": the only limit Claude Code records
-    if (o.error === "rate_limit" && o.isApiErrorMessage && ts && (!limitHit || ts > limitHit.ts)) {
-      const txt = textOf(msg?.content);
-      if (/limit/i.test(txt)) limitHit = parseClaudeLimit(txt, ts);
-      continue;
-    }
-    if (type === "user" && !o.isMeta && msg) {
-      const content = msg.content;
-      const isToolResult = Array.isArray(content) && content.some((c) => c && typeof c === "object" && (c as { type?: string }).type === "tool_result");
-      if (isToolResult) continue;
-      const prompt = cleanPrompt(textOf(content));
-      if (!prompt) continue;
-      userTurns++;
-      if (!firstPrompt) firstPrompt = prompt;
-      continue;
-    }
-    if (type === "assistant" && Array.isArray(msg?.content) && touched.length < 600) {
-      // Which folders did this session actually work in? (file tools + shell paths)
-      for (const c of msg.content as { type?: string; input?: Record<string, unknown> }[]) {
-        if (c?.type !== "tool_use" || !c.input) continue;
-        for (const k of ["file_path", "notebook_path", "path"]) {
-          const v = c.input[k];
-          if (typeof v === "string" && v) touched.push(v);
-        }
-        if (typeof c.input.command === "string") touched.push(...pathsIn(c.input.command).slice(0, 6));
+function addLine(s: ClaudeSums, line: string): void {
+  // Tool results are user-typed lines carrying file dumps — skip the parse.
+  const isUserLine = line.includes('"type":"user"') && !line.includes('"type":"assistant"');
+  if (isUserLine && (line.includes('"toolUseResult"') || line.includes('"sourceToolAssistantUUID"'))) return;
+  let o: Record<string, unknown>;
+  try {
+    o = JSON.parse(line) as Record<string, unknown>;
+  } catch {
+    return;
+  }
+  const type = o.type;
+  if (type === "ai-title" && typeof o.aiTitle === "string") {
+    s.aiTitle = o.aiTitle;
+    return;
+  }
+  if (type === "custom-title" && typeof o.customTitle === "string") {
+    s.customTitle = o.customTitle;
+    return;
+  }
+  if (o.isSidechain) return;
+  const ts = typeof o.timestamp === "string" ? Date.parse(o.timestamp) : 0;
+  if (ts) {
+    if (!s.startedAt || ts < s.startedAt) s.startedAt = ts;
+    if (ts > s.updatedAt) s.updatedAt = ts;
+  }
+  if (typeof o.cwd === "string" && o.cwd) s.cwds.add(o.cwd);
+  if (!s.origin && typeof o.entrypoint === "string") s.origin = o.entrypoint;
+  const msg = o.message as { role?: string; content?: unknown; usage?: Record<string, number>; model?: string; id?: string } | undefined;
+  // "You've hit your session limit · resets 6:10pm (America/New_York)": the only limit Claude Code records
+  if (o.error === "rate_limit" && o.isApiErrorMessage && ts && (!s.limitHit || ts > s.limitHit.ts)) {
+    const txt = textOf(msg?.content);
+    if (/limit/i.test(txt)) s.limitHit = parseClaudeLimit(txt, ts);
+    return;
+  }
+  if (type === "user" && !o.isMeta && msg) {
+    const content = msg.content;
+    const isToolResult = Array.isArray(content) && content.some((c) => c && typeof c === "object" && (c as { type?: string }).type === "tool_result");
+    if (isToolResult) return;
+    const prompt = cleanPrompt(textOf(content));
+    if (!prompt) return;
+    s.userTurns++;
+    if (!s.firstPrompt) s.firstPrompt = prompt;
+    return;
+  }
+  if (type === "assistant" && Array.isArray(msg?.content) && s.touched.length < 600) {
+    // Which folders did this session actually work in? (file tools + shell paths)
+    for (const c of msg.content as { type?: string; input?: Record<string, unknown> }[]) {
+      if (c?.type !== "tool_use" || !c.input) continue;
+      for (const k of ["file_path", "notebook_path", "path"]) {
+        const v = c.input[k];
+        if (typeof v === "string" && v) s.touched.push(v);
       }
-    }
-    if (type === "assistant" && msg?.usage) {
-      const mid = msg.id ?? String(o.requestId ?? "");
-      if (mid && seen.has(mid)) continue; // one API message is written once per content block
-      if (mid) seen.add(mid);
-      const u = msg.usage;
-      const inT = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
-      tokensIn += inT;
-      tokensCached += u.cache_read_input_tokens ?? 0;
-      tokensOut += u.output_tokens ?? 0;
-      if (msg.model && msg.model !== "<synthetic>") model = msg.model;
-      if (ts) samples.push([ts, inT + (u.output_tokens ?? 0)]);
+      if (typeof c.input.command === "string") s.touched.push(...pathsIn(c.input.command).slice(0, 6));
     }
   }
+  if (type === "assistant" && msg?.usage) {
+    const mid = msg.id ?? String(o.requestId ?? "");
+    if (mid && s.seen.has(mid)) return; // one API message is written once per content block
+    if (mid) s.seen.add(mid);
+    const u = msg.usage;
+    const inT = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
+    s.tokensIn += inT;
+    s.tokensCached += u.cache_read_input_tokens ?? 0;
+    s.tokensOut += u.output_tokens ?? 0;
+    if (msg.model && msg.model !== "<synthetic>") s.model = msg.model;
+    if (ts) s.samples.push([ts, inT + (u.output_tokens ?? 0)]);
+  }
+}
+
+async function parseClaude(file: string, tool: SessionTool = "claude"): Promise<CachedEntry["summary"] & { samples: [number, number][]; limitHit?: ClaudeLimitHit }> {
+  const id = idFromFile(file);
+  const sums = await readOn({
+    name: "sums",
+    file,
+    want: CLAUDE_WANTED,
+    fresh: freshSums,
+    take: addLine,
+    done: ({ seen: _seen, ...s }) => ({ ...s, cwds: [...s.cwds], touched: [...s.touched], samples: compactSamples(s.samples) }),
+  });
+  const { cwds, firstPrompt, aiTitle, customTitle, userTurns, tokensIn, tokensOut, tokensCached, model, origin, samples, touched, limitHit } = sums;
+  let { startedAt, updatedAt } = sums;
 
   const st = await statSig(file);
   if (!updatedAt && st) updatedAt = st.mtimeMs;
   if (!startedAt) startedAt = updatedAt;
-  const cwd = livesIn(path.basename(path.dirname(file)), [...cwds], HOME);
+  const cwd = livesIn(path.basename(path.dirname(file)), cwds, HOME);
   return {
     key: `${tool}:${id}`,
     id,
@@ -459,7 +472,7 @@ async function parseClaude(file: string, tool: SessionTool = "claude"): Promise<
     tokensCached,
     model,
     origin,
-    samples: compactSamples(samples),
+    samples,
     limitHit,
   };
 }
@@ -712,7 +725,8 @@ export async function sessionsSnapshot(): Promise<SessionsSnapshot> {
     const e = cache.entries[f.file];
     return !e.lives && (f.tool === "claude" || f.tool === "glm") && !isProjectDirOf(path.basename(path.dirname(f.file)), e.summary.cwd);
   };
-  const pending = found.filter((f) => cache.entries[f.file]?.sig !== f.sig || movedSince(f));
+  // one that is slow to open and was read a moment ago (rule 287): its last summary will do until the next look
+  const pending = found.filter((f) => (cache.entries[f.file]?.sig !== f.sig || movedSince(f)) && !(cache.entries[f.file] && rests(f.file)));
   if (pending.length > 0) {
     if (!parsing) {
       parsing = (async () => {

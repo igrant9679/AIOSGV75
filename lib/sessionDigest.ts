@@ -3,7 +3,6 @@ import { productName } from "./netSettings";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
-import readline from "readline";
 import { shortGoing } from "./keepGoingRules";
 import { cleanPromptText, findSessionFile, readCodexText, textOf, type SessionSummary } from "./sessions";
 import { hermesMessages } from "./hermesSessions";
@@ -13,6 +12,7 @@ import { vaultInfo } from "./vault";
 import { HUB_DIGEST } from "./passageRules";
 import { aroundWords, pickMessages } from "./answerFitRules";
 import { renameOver } from "./safeWrite";
+import { eachLine } from "./growingFile";
 
 /**
  * Conversation digests: the readable part of a Claude Code / Codex session —
@@ -76,23 +76,21 @@ async function claudeTurns(file: string): Promise<Turn[]> {
     if (text) turns.push({ role: "assistant", ts: replyTs, text });
     reply = [];
   };
-  const rl = readline.createInterface({ input: fs.createReadStream(file, { encoding: "utf8" }), crlfDelay: Infinity });
-  for await (const line of rl) {
-    if (!line || !(line.includes('"type":"user"') || line.includes('"type":"assistant"'))) continue;
-    if (line.includes('"toolUseResult"') || line.includes('"sourceToolAssistantUUID"')) continue;
+  const take = (line: string) => {
+    if (line.includes('"toolUseResult"') || line.includes('"sourceToolAssistantUUID"')) return;
     let o: { type?: string; isMeta?: boolean; isSidechain?: boolean; isCompactSummary?: boolean; timestamp?: string; message?: { content?: unknown } };
     try {
       o = JSON.parse(line);
     } catch {
-      continue;
+      return;
     }
-    if (o.isSidechain || o.isMeta || o.isCompactSummary || !o.message) continue;
+    if (o.isSidechain || o.isMeta || o.isCompactSummary || !o.message) return;
     const ts = o.timestamp ? Date.parse(o.timestamp) : 0;
     const content = o.message.content;
     if (o.type === "user") {
-      if (Array.isArray(content) && content.some((c) => (c as { type?: string })?.type === "tool_result")) continue;
+      if (Array.isArray(content) && content.some((c) => (c as { type?: string })?.type === "tool_result")) return;
       const text = shortGoing(cleanPromptText(textOf(content))); // the same standing words under every message aren't news (rules 250, 276)
-      if (!text) continue;
+      if (!text) return;
       flush();
       turns.push({ role: "user", ts, text });
     } else if (o.type === "assistant" && Array.isArray(content)) {
@@ -103,7 +101,8 @@ async function claudeTurns(file: string): Promise<Turn[]> {
         }
       }
     }
-  }
+  };
+  await eachLine(file, take, { want: ['"type":"user"', '"type":"assistant"'] });
   flush();
   return turns;
 }

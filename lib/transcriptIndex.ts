@@ -1,9 +1,9 @@
 import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
-import readline from "readline";
 import { claudeTranscript } from "./sessionTools";
 import { renameOver } from "./safeWrite";
+import { readOn } from "./growingFile";
 
 /**
  * A word index of THIS machine's full session transcripts (rule 67): every word of every message, reply, tool call and
@@ -119,20 +119,24 @@ export async function transcriptIndexTick(): Promise<void> {
       if (!st) continue;
       const e = idx.entries[f.key];
       if (e && e.mtime === st.mtimeMs && e.size === st.size) continue;
-      const words = new Set<string>();
-      const take = (line: string) => {
+      let words = "";
+      const take = (words: Set<string>, line: string) => {
         if (words.size >= MAX_WORDS) return;
         for (const t of textsOfLine(line, f.tool)) for (const w of wordsOf(t.text)) if (words.size < MAX_WORDS) words.add(w);
       };
       try {
         if (claudeTranscript(f.tool)) {
-          const rl = readline.createInterface({ input: fs.createReadStream(f.file, { encoding: "utf8" }), crlfDelay: Infinity });
-          for await (const line of rl) take(line);
-        } else for (const line of (await readCodexText(f.file)).split("\n")) take(line);
+          // a session at work grows every minute: only its new lines are read (rule 287)
+          words = await readOn({ name: "words", file: f.file, want: ['"message"'], fresh: () => new Set<string>(), take, enough: (s) => s.size >= MAX_WORDS, done: (s) => [...s].join(" ") });
+        } else {
+          const all = new Set<string>();
+          for (const line of (await readCodexText(f.file)).split("\n")) take(all, line);
+          words = [...all].join(" ");
+        }
       } catch {
         continue;
       }
-      idx.entries[f.key] = { mtime: st.mtimeMs, size: st.size, words: ` ${[...words].join(" ")} ` };
+      idx.entries[f.key] = { mtime: st.mtimeMs, size: st.size, words: ` ${words} ` };
       changed = true;
     }
     if (!changed) return;

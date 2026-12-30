@@ -100,6 +100,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `updateAllRules.ts` (rule 217: what Update all says, one line per network, the message when it ends; one for all networks, rule 237),
   `safeWrite.ts` + `tellWhy.ts` + `hookSpool.ts` (how a list is read and saved without losing it, and how a refused change is told; rule 285),
   `answerPartsRules.ts` + `answerParts.ts` (a page that looks again gets only the parts that changed; the page's side is components/hub/useParts.ts; rule 286),
+  `growingFile.ts` (a session's transcript is read on from where the last reading stopped; every reader of one goes through it; rule 287),
   `morning.ts` + `morningRules.ts` + `morningOnce.ts` (one morning message with the written brief on top; what a brief and a weekly schedule are told; rule 238),
   `briefPointRules.ts` + `briefCheck.ts` + `components/BriefPoints.tsx` (the brief's points, ticked off during the day; rule 270),
   `autopilotRules.ts` + `autopilot.ts` + `autopilotViewRules.ts` + `autopilotFleet.ts` + `components/hub/Pilot.tsx` (Autopilot, also until the owner stops it; rules 155, 276, 278, 279),
@@ -4953,6 +4954,23 @@ pm: it works in Claude Code's
       (`runForPage`; the page says how many more). Whoever needs the text of an old update asks without it.
     - Not the same as rule 266 (`?since`): that one sends only the changed ROWS of one long list.
     Test: scripts/test-answer-parts.mjs.
+287. **A file that only grows is read on from where the last reading stopped.** (2026-12-30.) A session's transcript gets a line every
+    few seconds while it works, and the list of sessions, the word index and the session's page each read it from its start at every
+    look. One of them was 968 MB: `/api/hub` and `/api/hub/events` took 5 to 7 seconds, and in two minutes the server used 50 seconds of
+    processor and read 9.9 GB, for a handful of new lines.
+    - lib/growingFile.ts: `readOn({ name, file, want, fresh, take, done })` keeps what was worked out so far (on globalThis, at most 30
+      files, only ones changed in the last 6 hours) and takes only the new lines. `done` must hand out copies, never the state.
+    - It is read whole again when it is shorter, another file, or has other bytes at its start or just before the place we stopped.
+      A line without its line feed waits, unless it is whole JSON; then it is taken and nothing is kept.
+    - Everything that reads a Claude transcript goes through `readOn`, `eachLine` (once) or `linesFrom` (the end of a file): never
+      `readline`, which also breaks lines at U+2028 / U+2029. They stand unescaped inside JSON, and such a message was lost. The
+      pictures of a thread are named by line number, so both sides must count alike.
+    - `want` weeds out lines on their bytes before they are read as text: name every mark the reader looks for.
+    - A virus scanner reads a changed file whole before anyone may open it (0.5 s for 970 MB, and its own processor time). A file that was
+      slow to open is left alone for ten times as long, 15 s at most (`rests`): the list of sessions uses its last summary meanwhile.
+      A session's page and whoever settles a job always read it as it is now.
+    - Before a change here, compare the old and the new code on this machine's real sessions, and let copies grow in random pieces.
+    Test: scripts/test-growing-file.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

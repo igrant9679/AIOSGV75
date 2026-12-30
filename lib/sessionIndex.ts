@@ -4,7 +4,6 @@ import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
-import readline from "readline";
 import { vaultInfo } from "./vault";
 import { machineFolder } from "./machineBackupRules";
 import {
@@ -36,6 +35,7 @@ import { isSelfTestJob } from "./selfTestRules";
 import { ownerWords } from "./frontDoorRules";
 import { tidyRow } from "./folderRules";
 import { repoOfFolder } from "./folderRepo";
+import { eachLine } from "./growingFile";
 
 /**
  * The fleet's session record and session notes (rule 66; pure parts in lib/sessionIndexRules.ts).
@@ -313,8 +313,7 @@ async function scanTranscript(file: string, folder?: string): Promise<{ files: s
   const files: string[] = [];
   const commits: string[] = [];
   try {
-    const rl = readline.createInterface({ input: fs.createReadStream(file, { encoding: "utf8" }), crlfDelay: Infinity });
-    for await (const line of rl) {
+    const take = (line: string) => {
       if (line.includes('"tool_use"') && /"(Write|Edit|MultiEdit|NotebookEdit)"/.test(line)) {
         try {
           for (const b of JSON.parse(line)?.message?.content ?? []) {
@@ -330,7 +329,8 @@ async function scanTranscript(file: string, folder?: string): Promise<{ files: s
       } else if (commits.length < 10 && line.includes('"tool_result"') && /\[[\w./-]{1,60}(?: \(root-commit\))? [0-9a-f]{7,12}\]/.test(line)) {
         for (const c of commitsIn(line)) if (!commits.some((x) => x.split(" ")[1] === c.split(" ")[1])) commits.push(c);
       }
-    }
+    };
+    await eachLine(file, take, { want: ['"tool_use"', '"tool_result"'] });
   } catch {
     /* unreadable: no files or commits */
   }

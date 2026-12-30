@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "30 December 2026",
-  version: "5.84",
+  version: "5.85",
 };
 
 const SUMMARY = [
@@ -47,6 +47,17 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Long sessions no longer slow Daedalus or your computer (30 Dec)",
+    intro: "Chosen by Autopilot after it measured which page takes longest on the running app (rule 287). Built and tested on 30 December, not released yet.",
+    items: [
+      { name: "What was slow", date: "30 Dec", what: "The Hub's list and its events took 5 to 7 seconds. A working session writes to its file every few seconds, and Daedalus read that file from the start again each time; one of yours is 968 MB. In two minutes that cost this computer 50 seconds of processor time and 9.9 GB of reading." },
+      { name: "It reads on from where it stopped", date: "30 Dec", what: "Only the new lines are read now. With a copy of that same session the list went from 3.8 seconds to 0.03, and its page from 3.7 seconds to 0.6 after a new line; pages of ordinary sessions open in under a tenth of a second. The search index, which did the same every minute, reads on too." },
+      { name: "Kinder to the virus scanner", date: "30 Dec", what: "Norton reads a changed file whole before it lets a program open it, half a second for the big one. The list now leaves such a file alone for a few seconds between two looks. A session's own page always shows the newest." },
+      { name: "A message that could go missing", date: "30 Dec", what: "A message with one rare invisible character in it (a “line separator”, sometimes in text pasted from the web) was left out of a session's page and of the alerts. It is shown now." },
+      { name: "Checked", date: "30 Dec", what: "Old and new side by side on all 204 sessions of one computer: the same result for every one. Copies of nine real sessions, grown in random pieces, gave the same as a fresh reading. All 163 test files, one of them new." },
+    ],
+  },
   {
     title: "Open pages fetch only what changed (30 Dec)",
     intro: "Chosen by Autopilot because an open page is what you look at most from your phone (rule 286). Built and tested on 30 December, not released yet.",
@@ -1457,6 +1468,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Release: long sessions no longer slow Daedalus", status: "to do", why: "Rule 287 is built and tested, not released yet.", how: "Nothing to do: Autopilot puts it live, as you asked." },
   { item: "Release: open pages fetch only what changed", status: "to do", why: "Rule 286 is built and tested, not released yet.", how: "Nothing to do: Autopilot puts it live, as you asked." },
   { item: "Release: your lists are safe when a file is busy", status: "to do", why: "Rule 285 is built and tested, not released yet.", how: "Nothing to do: Autopilot puts it live, as you asked." },
   { item: "Release: your phone rings for less", status: "done", why: "Released on 30 Dec (rules 280 to 284, a025a24), by Autopilot, as you asked.", how: "Nothing to do. Both networks install it by themselves." },
@@ -1587,6 +1599,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "30 Dec 2026", change: "5.85: a session's file is read on from where the last reading stopped; the Hub answers at once beside a very long session (rule 287). Not released yet." },
   { date: "30 Dec 2026", change: "5.84: Work, Email, Teams & site updates and the agents' pages fetch only what changed (rule 286). Not released yet." },
   { date: "30 Dec 2026", change: "5.83: lists wait for a busy file and are never saved over with an empty one, a refused change says why, damaged lists are kept (rule 285). Not released yet." },
   { date: "30 Dec 2026", change: "5.82: no false OneDrive alarm for a computer that was off, no alert for Autopilot's own releases that go well, the brief names what is new, an alert says its text once, “Sign-in needed” only when you have to sign in, one short list from Autopilot, pages that wait out a restart, an alert that names the step it asks permission for (rules 280 to 284). Released a025a24." },
