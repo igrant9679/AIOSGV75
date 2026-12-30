@@ -294,6 +294,25 @@ await t("on the Board: one line with Stop; what it keeps is a card that rings on
   assert.match(V.pilotNow(pilot({ rest: { kind: "limit", why: "The plan is at its limit: resets 11pm", at: now, until: now + 3600_000 } }), now), /resets 11pm\. It goes on at /);
   assert.equal(V.pilotNow(pilot({ rest: { kind: "limit", why: "The plan is at its limit.", at: now, until: now + 3600_000 } }), now).startsWith("The plan is at its limit. It goes on at "), true);
 });
+await t("rule 292: a turn that runs tells what it has done so far; a turn that is over keeps what it committed", () => {
+  const p = pilot({ now: "Run the tests", did: [{ turn: 1, at: now - 90 * MIN, text: "The cart works.", steps: ["Add the cart", "Test the cart"] }, { turn: 2, at: now - 60 * MIN, text: "Prices.", steps: ["Prices"] }], sofar: { said: { at: now - 4 * MIN, text: "The menu folds on a phone." }, steps: [{ at: now - 20 * MIN, text: "Fold the menu" }, { at: now - 5 * MIN, text: "Darker footer" }] }, log: [{ at: 1, text: "Started: x." }, { at: 2, text: "Turn 1: first turn." }] });
+  assert.equal(V.pilotDone(p), 4);
+  assert.deepEqual(V.pilotStory(p).map((x) => [x.text, x.steps]), [["Darker footer", undefined], ["Fold the menu", undefined], ["Prices.", undefined], ["The cart works.", ["Add the cart", "Test the cart"]], ["Started: x.", undefined]]);
+  assert.equal(V.pilotSaid(p, now), "It wrote 4 min ago: The menu folds on a phone.");
+  assert.equal(V.pilotSaid({ ...p, state: "stopped" }, now), "");
+  assert.equal(V.pilotSaid({ ...p, sofar: { said: { at: now, text: "Hi." }, steps: [] } }, now), "It wrote just now: Hi.");
+  assert.match(V.pilotLines([p], now)[0], /got done: The cart works; Prices; Fold the menu; Darker footer\./);
+  const [c] = V.cleanPilots([{ ...p, sofar: { said: { at: 5, text: 7 }, steps: [{ at: 1, text: "x".repeat(300) }, null, { text: 4 }], more: 1 }, did: [{ turn: 1, at: 2, text: "A", steps: ["b", 4, null] }] }], "PC2", "Desk");
+  assert.deepEqual([c.sofar, c.did], [{ steps: [{ at: 1, text: "x".repeat(160) }] }, [{ turn: 1, at: 2, text: "A", steps: ["b"] }]]);
+  assert.equal("sofar" in V.cleanPilots([pilot()], "a", "b")[0], false);
+});
+await t("rule 292: a question already answered isn't kept again when the session repeats it before it has the answer", () => {
+  const q = { text: "Which price should the small box have?" };
+  const had = [{ id: "f-1", n: 1, turn: 1, at: 1, ...q, done: { at: now, how: "answered", text: "12" } }];
+  assert.equal(R.mergeForMe(had, [q], 1, now, () => "f-2").filter((x) => !x.done).length, 1);
+  assert.equal(R.mergeForMe(had, [q], 1, now, () => "f-2", [{ q: q.text }]).filter((x) => !x.done).length, 0);
+  assert.match(R.untilFooter({ goal: "", turns: 0, until: { live: false } }), /In a long turn, write that as soon as you know it, in a message between two steps: I see it at once\./);
+});
 await t("another machine's answer: only what is known, under that machine's name", () => {
   const [p] = V.cleanPilots([{ ...pilot({ host: "Evil", label: "Evil" }), secret: 1, forMe: [{ id: "f-abcd1", text: "Q", at: 1, say: ["yes", 4, "x".repeat(99)] }, { id: "../x", text: "no" }] }], "PC2", "Desk");
   assert.deepEqual([p.host, p.label, "secret" in p, p.forMe], ["PC2", "Desk", false, [{ id: "f-abcd1", text: "Q", at: 1, say: ["yes"] }]]);
@@ -387,6 +406,47 @@ await t("a session open in its own window: the next message waits for the END of
   assert.deepEqual([w.forMe.map((x) => x.text), w.last.text], [["Which colour?"], "The price stands on the old page: 4 euros."]);
   assert.ok(w.log.some((l) => /It says this is settled: Which price/.test(l.text)));
   assert.match(jobs().at(-1).prompt, /already[^\n]*\n2\. Which colour\?\nIf I have/);
+});
+await t("rule 292 in the engine: a long turn in its window shows its commits and its words, and its questions come at once, once", async () => {
+  await A.autopilotStop(null, { id: (await view()).id });
+  fresh();
+  await A.autopilotStart({ key: KEY, until: true, live: true });
+  await pass(0);
+  line({ type: "assistant", message: { content: [{ type: "tool_use", id: "t0", name: "Bash", input: { command: 'git commit -qm "Before this turn"' } }], stop_reason: "tool_use" } });
+  line({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t0", content: "" }] } });
+  clock += MIN;
+  taken();
+  assert.equal((await view()).sofar, undefined, "nothing yet");
+  const commit = (id, text) => {
+    line({ type: "assistant", message: { content: [{ type: "tool_use", id, name: "Bash", input: { command: `git commit -qm "${text}"` } }], stop_reason: "tool_use" } });
+    clock += 5_000;
+    line({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content: "" }] } });
+  };
+  const tells = (text) => line({ type: "assistant", message: { content: [{ type: "text", text }, { type: "tool_use", id: "e", name: "Edit", input: {} }], stop_reason: "tool_use" } });
+  clock += 9 * MIN;
+  commit("t1", "Add the cart");
+  tells("The cart works. On to the prices.\n\nFOR ME:\n- Which price should the small box have?");
+  await pass(MIN);
+  const v = await view();
+  assert.deepEqual([v.sofar.steps.map((x) => x.text), v.forMe.map((x) => x.text), v.turns, jobs().length], [["Add the cart"], ["Which price should the small box have?"], 1, 1]);
+  assert.equal(v.sofar.said.text, "The cart works. On to the prices.", "the question stands on the list, not here too");
+  // answered while it still works: the same lines in its record don't bring it back, nor does the end of the turn
+  assert.match((await A.autopilotTell({ id: v.id, what: "answer", item: v.forMe[0].id, text: "12 euro" })).reply, /when this turn is over/);
+  await pass(5 * MIN);
+  assert.equal((await view()).forMe.length, 0);
+  commit("t2", "Round the prices");
+  tells("Prices are rounded.\n\nFOR ME:\n- Which colour?");
+  await pass(5 * MIN);
+  assert.deepEqual((await view()).forMe.map((x) => x.text), ["Which colour?"]);
+  windowEnds("The cart and its prices work.\n\nFOR ME:\n- Which price should the small box have?\n- Which colour?");
+  await pass(20_000);
+  const w = await view();
+  assert.deepEqual([w.did.map((x) => [x.text, x.steps]), w.forMe.map((x) => x.text), w.sofar], [[["The cart and its prices work.", ["Add the cart", "Round the prices"]]], ["Which colour?"], undefined]);
+  assert.match(jobs().at(-1).prompt, /^My answers to what you kept for me:\n- About "Which price should the small box have\?": 12 euro/);
+  taken();
+  tells("SETTLED: 2");
+  await pass(MIN);
+  assert.equal((await view()).forMe.length, 0, "settled in the middle of a turn");
 });
 await t("a run with a goal had the same fault: it waits for the window now too", async () => {
   await A.autopilotStop(null, { id: (await view()).id });

@@ -105,6 +105,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `morning.ts` + `morningRules.ts` + `morningOnce.ts` (one morning message with the written brief on top; what a brief and a weekly schedule are told; rule 238),
   `briefPointRules.ts` + `briefCheck.ts` + `components/BriefPoints.tsx` (the brief's points, ticked off during the day; rule 270),
   `autopilotRules.ts` + `autopilot.ts` + `autopilotViewRules.ts` + `autopilotFleet.ts` + `components/hub/Pilot.tsx` (Autopilot, also until the owner stops it; rules 155, 276, 278, 279),
+  `turnSoFarRules.ts` (what a turn that is still running has committed and written; rule 292),
   `planUseRules.ts` + `planUse.ts` (how much of the Claude plan is used, in percent; rule 277),
   `snoozeRules.ts` + `snooze.ts` + `components/hub/SnoozeButton.tsx` (Inbox items put off until later; rule 275),
   `cpuLookRules.ts` + `cpuLook.ts` (who uses the processor, exactly; rule 272), `giveWayRules.ts` + `giveWay.ts` (coding sessions run below normal priority; rule 273),
@@ -5022,6 +5023,21 @@ pm: it works in Claude Code's
     - A blocking program start is a stop of the whole server: `where gemini` ran 5 times a minute through `spawnSync`, a tenth of a second
       each. `resolveAcpCommand` keeps what it found for ten minutes (scripts/test-acp-lookup.mjs). Look for `spawnSync` in anything that
       runs by itself.
+
+292. **A turn that runs for hours says what it has done so far, and asks at once.** (2026-12-30, found on this app's own run: three
+    hours and sixteen commits into its first turn the Inbox said "Turn 1: first turn.", because `did`, `forMe` and `last` were read
+    from the reply that ENDS a turn.)
+    - `lib/turnSoFarRules.ts` (pure) reads the session's own record as it grows (`readOn`, rule 287): the commits of this turn and
+      what the session last wrote between two steps. A commit is one whose command is `git commit` and whose result came back: git's
+      reply line names it, a quiet one (`-q`) is taken at its command's word when the command didn't fail. Text that only looks like
+      git's reply (a file, a log) is no commit. Thinking is not shown: only what the session wrote to the person.
+    - `PilotView.sofar` carries both to every page; a page waits at most 0.7 s for the first reading of a long record (1 GB: about a
+      second) and has it at the next look. When the turn ends its commits stay with its line (`did[].steps`).
+    - `keepSoFar`: lines under `FOR ME:` (and `SETTLED:`) written in the middle of a turn are taken over at once; `heardAt` says up to
+      where, so an answered question doesn't come back from the same text. `mergeForMe(…, given)`: the session repeats a question at
+      the end of its turn because it hasn't got the answer yet; that isn't a new question. They don't ring: the run goes on.
+    - Only Claude Code and GLM sessions have such a record; others show what they did before.
+    Tests: scripts/test-turn-so-far.mjs, scripts/test-autopilot-until.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

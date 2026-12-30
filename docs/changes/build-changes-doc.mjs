@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "30 December 2026",
-  version: "5.89",
+  version: "5.90",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "A long Autopilot turn tells what it has done (30 Dec)",
+    intro: "Chosen by Autopilot after seeing its own card: three hours and sixteen commits into its first turn it said “Turn 1: first turn.” (rule 292). Built and tested on 30 December, not released yet.",
+    items: [
+      { name: "What it has done so far", date: "30 Dec", what: "On Autopilot, in the Inbox, now shows what the session wrote last (“It wrote 4 min ago: …”) and, under **What it got done**, every step it has committed in the turn that still runs. The session's own page and the Workbench show the same, and the morning brief is given it." },
+      { name: "Its questions come at once", date: "30 Dec", what: "What a session needs from you used to reach your list when its turn was over, which can be hours later. Now it is there as soon as the session writes it down. Your phone still doesn't ring for it: the work goes on. The session gets your answer with its next message." },
+      { name: "Finished turns say more", date: "30 Dec", what: "A turn that is over keeps its one line, with the steps it committed under it." },
+      { name: "Checked", date: "30 Dec", what: "On this session's own record of 1 GB: all its commits of the turn, also the quiet ones, in about a second, and after that only the new lines are read. A test runs the whole engine through a long turn with two questions, one answered in the middle of it." },
+    ],
+  },
   {
     title: "Far less data while something runs (30 Dec)",
     intro: "Chosen by Autopilot after measuring what open pages fetch while nobody touches them (rule 291). Built and tested on 30 December, not released yet.",
@@ -1639,6 +1649,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "30 Dec 2026", change: "5.90: an Autopilot turn that still runs shows its commits and its last words, and its questions are on the list at once (rule 292). Not released yet." },
   { date: "30 Dec 2026", change: "5.89: a page that follows a job gets that job only, and the job list sends only what changed (rule 291). Not released yet." },
   { date: "30 Dec 2026", change: "5.88: updates that Daedalus writes by itself ring together, at most every 3 hours and not at night (rule 290). Not released yet." },
   { date: "30 Dec 2026", change: "5.87: Daedalus's own updates are one line in the finished lists; the Hub's questions and the project reports show the newest eight first; free local models are one line (rule 289). Not released yet." },

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
 import type { AutopilotRun, AutopilotView } from "@/lib/autopilot";
+import { pilotSaid, pilotStory } from "@/lib/autopilotViewRules";
 import type { TestItem, TestStatus } from "@/lib/autopilotRules";
 import { ago } from "../hub/common";
 import type { Going } from "@/lib/keepGoingRules";
@@ -113,6 +114,7 @@ export function AutopilotPanel({ place, sessionKey, sessionTitle, canChange, why
   );
 
   const tests = run?.tests ?? [];
+  const got = run ? pilotStory({ did: run.did ?? [], log: [], sofar: liveRun ? v.sofar : undefined }) : [];
   const open = tests.filter((t) => t.status === "open" || t.status === "failed" || t.status === "needs-you");
   const closed = tests.filter((t) => t.status === "passed");
 
@@ -128,6 +130,7 @@ export function AutopilotPanel({ place, sessionKey, sessionTitle, canChange, why
             {[run.until ? `turn ${run.turns}` : `turn ${run.turns} of ${run.maxTurns}`, `started ${ago(run.startedAt)} ago`, run.until ? `until you stop it, ${run.until.live ? "live too" : "on its PC"}${run.until.keep ? `, leaves you ${run.until.keep}% of the plan` : ""}` : `stops by ${run.maxHours} h`, run.branch ? `branch ${run.branch}` : "", run.permitAuto ? "runs commands" : "edits only"].filter(Boolean).join(" · ")}
           </p>
           {v.now && liveRun && <p className="text-[11px] text-ink-dim">{v.now}</p>}
+          {liveRun && v.sofar && <p className="break-words text-[11px] leading-4 text-ink">{pilotSaid({ state: liveRun.state, sofar: v.sofar }, Date.now())}</p>}
           {liveRun?.rest && <p className="text-[11px]" style={{ color: liveRun.rest.kind === "you" ? ACCENTS.amber.base : "var(--color-ink-dim)" }}>{liveRun.rest.why}</p>}
           {liveRun && kept.length > 0 && (
             <div className="text-[11px] leading-5 text-ink-dim">
@@ -142,12 +145,17 @@ export function AutopilotPanel({ place, sessionKey, sessionTitle, canChange, why
             </div>
           )}
           {run.why && !liveRun && <p className="text-[11px]" style={{ color: run.state === "needs-you" ? ACCENTS.amber.base : "var(--color-ink-dim)" }}>{run.why}</p>}
-          {!!run.did?.length && (
+          {got.length > 0 && (
             <details open={!liveRun}>
-              <summary className="cursor-pointer text-[10px] text-ink-faint">What it got done ({run.did.length})</summary>
+              <summary className="cursor-pointer text-[10px] text-ink-faint">What it got done ({got.length})</summary>
               <ul className="mt-1 flex flex-col gap-1">
-                {[...run.did].reverse().map((l) => (
-                  <li key={l.turn} className="break-words text-[11px] leading-4 text-ink"><span className="text-ink-faint">{ago(l.at)}</span> {l.text}</li>
+                {got.map((l, i) => (
+                  <li key={i} className="break-words text-[11px] leading-4 text-ink">
+                    <span className="text-ink-faint">{ago(l.at)}</span> {l.text}
+                    {l.steps?.map((s, j) => (
+                      <span key={j} className="block pl-3 text-ink-dim">· {s}</span>
+                    ))}
+                  </li>
                 ))}
               </ul>
             </details>

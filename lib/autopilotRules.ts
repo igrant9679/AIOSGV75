@@ -369,7 +369,7 @@ export function untilFooter(f: Pick<RunFacts, "goal" | "done" | "turns" | "until
       : "Build, test, fix and commit as you go, but don't push, publish or release anything unless I say so.",
     "Never without me: what costs money, reaches other people (an email, a post, a message), deletes something or can't be undone, changes a sign-in, a key or a safety setting, or is a choice only I can make. Keep to this project's own rules.",
     SAY_DONE,
-    "Don't stop to ask. Put what you need from me under a line `FOR ME:`, one per line starting with `- `, each clear enough to answer by itself, and go on with something that doesn't need it.",
+    "Don't stop to ask. Put what you need from me under a line `FOR ME:`, one per line starting with `- `, each clear enough to answer by itself, and go on with something that doesn't need it. In a long turn, write that as soon as you know it, in a message between two steps: I see it at once.",
     stillMine(f.forMe),
     "End your reply with a line `TESTS:` followed by the new things a person or a tester should check because of this turn, one per line starting with `- ` (or `TESTS: none`).",
     `If nothing at all can go on before I answer, end with the line ${WAIT_MARK}. If you honestly see nothing left that is worth doing, end with the line ${DONE_MARK}`,
@@ -499,7 +499,11 @@ export interface DidLine {
   turn: number;
   at: number;
   text: string;
+  /** what it committed in that turn, in the commits' own words, oldest first (rule 292) */
+  steps?: string[];
 }
+/** The commits of one turn as they are kept: the newest dozen, each on one line. */
+export const didSteps = (steps: { text: string }[]): string[] => steps.slice(-12).map((x) => clean(x.text, 140));
 export const DID_KEEP = 40;
 /** The list with what a turn got done: one line a turn (its last word counts), the same words twice running are one. */
 export function addDid(list: DidLine[], add: DidLine): DidLine[] {
@@ -535,7 +539,7 @@ export function settleForMe(list: ForMe[], numbers: number[], now: number): ForM
 }
 
 /** What is kept for the owner, with what a turn added. The same thing twice is one; what they said to leave stays away a while. */
-export function mergeForMe(list: ForMe[], found: { text: string; say?: string[] }[], turn: number, now: number, idOf: (i: number) => string): ForMe[] {
+export function mergeForMe(list: ForMe[], found: { text: string; say?: string[] }[], turn: number, now: number, idOf: (i: number) => string, given: { q: string }[] = []): ForMe[] {
   const out = list.map((x) => ({ ...x }));
   const same = (a: { text: string; say?: string[] }, b: { text: string; say?: string[] }) => (a.say?.length && b.say?.length ? a.say.join("|").toLowerCase() === b.say.join("|").toLowerCase() : sameNeed(a.text, b.text));
   const next = () => Math.max(0, ...out.map((o) => o.n ?? 0)) + 1;
@@ -547,6 +551,8 @@ export function mergeForMe(list: ForMe[], found: { text: string; say?: string[] 
     const item = { text, ...(say.length ? { say } : {}) };
     const had = out.find((o) => same(o, item) && (!o.done || (o.done.how === "left" && now - o.done.at < LEFT_MS)));
     if (had?.done) return;
+    // answered while the turn still ran (rule 292): the session asks again only because it hasn't got the answer yet
+    if (!had && given.some((a) => a.q && sameNeed(a.q, text))) return;
     // the newest wording says what those words are for now
     if (had) return void Object.assign(had, item);
     out.push({ id: idOf(i), ...item, n: next(), turn, at: now });

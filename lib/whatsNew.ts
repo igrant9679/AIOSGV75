@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 292, day: "2026-12-30", title: "A long Autopilot turn tells what it has done", say: "A turn can run for hours, and until now its card said only that it runs. You now see what the session wrote last and each step it has committed so far, and what it needs from you is on your list as soon as it writes it down.", href: "/inbox" },
   { rule: 291, day: "2026-12-30", title: "Far less data while something runs", say: "While a session or the Hub was at work, open pages fetched the whole list of jobs every second or so. Now they fetch only what moved, so following an answer on your phone costs next to nothing.", href: "/" },
   { rule: 290, day: "2026-12-30", title: "Fewer alerts about updates to post", say: "Updates for your Teams chats and forums that Daedalus writes by itself ring together now, at most every 3 hours and not during your quiet hours. One you asked for still rings as soon as it is ready. You can change it in the Inbox's notifications.", href: "/inbox" },
   { rule: 289, day: "2026-12-30", title: "Shorter lists that begin with the news", say: "The Inbox's finished list says once how often Daedalus was updated, so what your sessions finished is on it again. The Hub and the project reports show the newest eight with a button for the rest, and free local models are one line on Fleet.", href: "/inbox" },

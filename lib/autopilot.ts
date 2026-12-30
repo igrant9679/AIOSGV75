@@ -7,6 +7,7 @@ import {
   cleanKeep,
   decide,
   didLine,
+  didSteps,
   harvestForMe,
   harvestTests,
   HERE_MS,
@@ -30,7 +31,9 @@ import {
   type TurnRead,
 } from "./autopilotRules";
 import type { PilotView } from "./autopilotViewRules";
+import { readOn, rests } from "./growingFile";
 import { mustRead, readStored, replaceFile } from "./safeWrite";
+import { freshSoFar, SO_FAR_WANT, soFar, takeSoFar, writtenSince, type SoFar } from "./turnSoFarRules";
 
 /**
  * Autopilot (rule 155): a coding session that carries on by itself until its goal is met. It runs on the machine
@@ -46,7 +49,8 @@ import { mustRead, readStored, replaceFile } from "./safeWrite";
  * in the Inbox), stays on the branch the session is on, and with `until.live` the session may also put its steps live.
  * What the session needs from the owner is kept in `forMe` while it goes on; their answers go along with its next message.
  * Rule 278: `until.keep` percent of the plan is left to the owner: it rests when only that is left, until the plan starts
- * again or they say to use the rest. Rule 279: `did` has one line for each turn, in the session's own words.
+ * again or they say to use the rest. Rule 279: `did` has one line for each turn, in the session's own words. Rule 292: a turn
+ * that is still running shows what it has done so far, and what it needs from the owner is kept as soon as it writes it.
  */
 
 export interface AutopilotRun {
@@ -88,6 +92,8 @@ export interface AutopilotRun {
   last?: { at: number; text: string };
   /** what each turn got done, oldest first (rule 279) */
   did?: DidLine[];
+  /** what it wrote up to here in the middle of a turn has been looked through for the owner's questions (rule 292) */
+  heardAt?: number;
 }
 
 const FILE = path.join(process.cwd(), "data", "autopilot.json");
@@ -108,6 +114,7 @@ export const autopilotRuns = (): Promise<AutopilotRun[]> => readRuns();
 const G = globalThis as unknown as { __mcAutopilot?: { chain: Promise<unknown>; files: Map<string, { sig: string; turn: TurnRead }>; ticking: number; planSeen?: Map<string, number> } };
 const g = (G.__mcAutopilot ??= { chain: Promise.resolve(), files: new Map(), ticking: 0 });
 const planSeen = ((g as { planSeen?: Map<string, number> }).planSeen ??= new Map());
+const farSeen = ((g as { farSeen?: Map<string, { since: number; far: Far }> }).farSeen ??= new Map());
 function mutate<T>(fn: (runs: AutopilotRun[]) => T | Promise<T>): Promise<T> {
   const run = g.chain.then(async () => {
     const runs = await readRuns();
@@ -137,6 +144,8 @@ export interface AutopilotView {
   earlier: Omit<AutopilotRun, "log">[];
   /** what the session is doing right now, in words */
   now?: string;
+  /** what the turn that runs has done so far (rule 292) */
+  sofar?: PilotView["sofar"];
   canAuto: boolean;
   /** what this version can do that an older one would quietly leave out */
   can?: string[];
@@ -148,24 +157,54 @@ export async function autopilotView(folderIn: unknown): Promise<AutopilotView> {
   const folder = await resolveFolder(folderIn);
   const runs = (await readRuns()).filter((r) => sameFolder(r.folder, folder));
   const run = runs[0] ?? null;
-  const now = run && live(run) ? await doing(run) : undefined;
+  const { now, since } = run && live(run) ? await doing(run, await (await import("./sessionActions")).listJobs()) : { now: undefined, since: undefined };
+  const sofar = run && since ? shownFar(await farOf(run.key, since, 700)) : undefined;
   const { readLimits } = await import("./sessionLimits");
-  return { run, earlier: runs.slice(1, 8).map(({ log: _log, ...r }) => r), now, canAuto: readLimits().commands, can: PILOT_CAN };
+  return { run, earlier: runs.slice(1, 8).map(({ log: _log, ...r }) => r), now, ...(sofar ? { sofar } : {}), canAuto: readLimits().commands, can: PILOT_CAN };
 }
 
 /** What this version can do that an older one would quietly leave out: asked before a run is started on another machine. */
 export const PILOT_CAN = ["until", "keep"];
 
-/** What a live run is doing this moment, in words. */
-async function doing(run: AutopilotRun, jobs?: import("./sessionActions").SessionJob[]): Promise<string | undefined> {
-  const j = run.lastJobId ? (jobs ?? (await (await import("./sessionActions")).listJobs())).find((x) => x.id === run.lastJobId) : undefined;
-  if (!j || run.rest) return undefined;
-  if (j.status === "queued") return j.waitReason ? `Waits for ${j.waitReason}` : "Waiting for the session to be free";
+/** What a live run is doing this moment, in words, and since when when a turn is at work. */
+async function doing(run: AutopilotRun, jobs: import("./sessionActions").SessionJob[]): Promise<{ now?: string; since?: number }> {
+  const j = run.lastJobId ? jobs.find((x) => x.id === run.lastJobId) : undefined;
+  if (!j || run.rest) return {};
+  if (j.status === "queued") return { now: j.waitReason ? `Waits for ${j.waitReason}` : "Waiting for the session to be free" };
   if (j.live && j.status === "done") {
     const [s] = await (await import("./board")).settledReplies([j]);
-    return s.status === "running" ? ((s as { step?: string }).step ?? "Working in its open window") : undefined;
+    return s.status === "running" ? { now: (s as { step?: string }).step ?? "Working in its open window", since: turnStart(j) } : {};
   }
-  return j.status === "running" ? `Turn ${run.turns} is running${j.progress?.steps?.length ? `: ${j.progress.steps.slice(-1)[0]}` : ""}` : undefined;
+  return j.status === "running" ? { now: `Turn ${run.turns} is running${j.progress?.steps?.length ? `: ${j.progress.steps.slice(-1)[0]}` : ""}`, since: turnStart(j) } : {};
+}
+
+/** as a page shows it: without the whole texts, and not at all when there is nothing to tell yet */
+const shownFar = (far: Far | null): PilotView["sofar"] => (far && (far.said || far.steps.length) ? { ...(far.said ? { said: far.said } : {}), steps: far.steps } : undefined);
+
+/** When its turn began: a message to an open window is settled the moment the window takes it, any other when it ends. */
+const turnStart = (j: import("./sessionActions").SessionJob): number => ((j.live ? j.finishedAt : j.startedAt) ?? j.createdAt) - SLACK_MS;
+
+type Far = SoFar & { written: { at: number; text: string }[] };
+/**
+ * Rule 292: what the turn that began at `since` has done so far, from the session's own record, read on from where the last look
+ * stopped. `waitMs`: a page doesn't wait longer than this for the first reading of a long record; the next look has it.
+ */
+async function farOf(key: string | undefined, since: number, waitMs?: number): Promise<Far | null> {
+  if (!key || !/^(?:claude|glm):/.test(key)) return null;
+  const file = await (await import("./sessions")).findSessionFile(key).catch(() => null);
+  if (!file) return null;
+  const had = farSeen.get(key);
+  const known = had?.since === since ? had.far : null;
+  if (known && rests(file)) return known;
+  const read = readOn({ name: "turn-so-far", file, want: SO_FAR_WANT, fresh: freshSoFar, take: takeSoFar, done: (s): Far => ({ ...soFar(s, since, withoutLists), written: writtenSince(s, since) }) })
+    .then((far) => {
+      farSeen.delete(key);
+      farSeen.set(key, { since, far });
+      if (farSeen.size > 40) farSeen.delete(farSeen.keys().next().value!);
+      return far;
+    })
+    .catch(() => known);
+  return waitMs ? Promise.race([read, new Promise<Far | null>((r) => setTimeout(() => r(known), waitMs))]) : read;
 }
 
 /** Rule 276: this machine's runs that are going, and those that ended in the last day, for every machine's Inbox and Board. */
@@ -178,7 +217,8 @@ export async function pilotsHere(): Promise<PilotView[]> {
   const label = cfg?.label || os.hostname();
   return Promise.all(
     runs.map(async (r): Promise<PilotView> => {
-      const now = live(r) ? await doing(r, jobs).catch(() => undefined) : undefined;
+      const { now, since } = live(r) ? await doing(r, jobs).catch(() => ({ now: undefined, since: undefined })) : { now: undefined, since: undefined };
+      const sofar = since ? shownFar(await farOf(r.key, since, 700).catch(() => null)) : undefined;
       return {
         id: r.id,
         host: os.hostname(),
@@ -198,6 +238,7 @@ export async function pilotsHere(): Promise<PilotView[]> {
         ...(r.why ? { why: r.why } : {}),
         ...(r.rest ? { rest: r.rest } : {}),
         ...(now ? { now } : {}),
+        ...(sofar ? { sofar } : {}),
         ...(r.last ? { last: r.last } : {}),
         did: r.did ?? [],
         forMe: (r.forMe ?? []).filter((x) => !x.done).map(({ id, text, at, say }) => ({ id, text, at, ...(say ? { say } : {}) })),
@@ -542,6 +583,7 @@ async function step(id: string): Promise<void> {
   const d = hand.busy || (hand.owner?.here && at - (hand.owner.wroteAt ?? 0) < HERE_MS) ? ({ action: "wait", why: "You are in the session yourself." } as const) : decide(run, last, checks, at, { paused: isPaused(), asked: asked ? asked.text : null, suggest, owner: hand.owner });
   if (d.action === "rest") return; // only a run that goes on until it is stopped rests
 
+  const made = job?.status === "done" && !atWork ? didSteps((await farOf(run.key ?? job.resultKey, turnStart(job)))?.steps ?? []) : [];
   // what the last turn said: the session it landed in, and new things to test
   const harvest = (r: AutopilotRun) => {
     if (!job || job.status !== "done") return;
@@ -549,7 +591,7 @@ async function step(id: string): Promise<void> {
     const found = harvestTests(job.reply);
     if (found.length) r.tests = mergeTests(r.tests, found, r.turns, Date.now(), (i) => `t-${Date.now().toString(36)}${i}${Math.random().toString(36).slice(2, 4)}`);
     const did = didLine(withoutLists(last?.reply));
-    if (did) r.did = addDid(r.did ?? [], { turn: r.turns, at: last?.finishedAt ?? Date.now(), text: did });
+    if (did) r.did = addDid(r.did ?? [], { turn: r.turns, at: last?.finishedAt ?? Date.now(), text: did, ...(made.length ? { steps: made } : {}) });
   };
 
   if (d.action === "wait") {
@@ -621,6 +663,29 @@ async function spentOf(run: AutopilotRun, keep: number, now: number, freshMs?: n
   return w ? { used: w.used, words: windowWords(w.label), resetsAt: w.resetsAt } : null;
 }
 
+/**
+ * Rule 292: a turn can run for hours. What the session writes under FOR ME: between two steps is on the owner's list at once, not
+ * when the turn ends; an answer given meanwhile goes with the next message, like any other.
+ */
+async function keepSoFar(run: AutopilotRun, job: import("./sessionActions").SessionJob, needs: typeof import("./needsYouRules")): Promise<void> {
+  const fresh = ((await farOf(run.key, turnStart(job)))?.written ?? []).filter((x) => x.at > (run.heardAt ?? 0));
+  const kept = fresh.flatMap((x) => harvestForMe(x.text)).map((text) => withWords(text, needs));
+  const over = fresh.flatMap((x) => settledNumbers(x.text));
+  if (!kept.length && !over.length) return;
+  const now = Date.now();
+  await mutate((all) => {
+    const r = all.find((x) => x.id === run.id);
+    if (!r || !live(r) || r.lastJobId !== job.id || (r.heardAt ?? 0) >= fresh.at(-1)!.at) return;
+    r.forMe = mergeForMe(settleForMe(r.forMe ?? [], over, now), kept, r.turns, now, (i) => `f-${now.toString(36)}${i}`, r.answers);
+    r.heardAt = fresh.at(-1)!.at;
+  });
+}
+/** a kept line that names the words it waits for gets them as buttons, like any other question (rule 263) */
+const withWords = (text: string, needs: typeof import("./needsYouRules")): { text: string; say?: string[] } => {
+  const say = needs.namedWords(text, true)?.say;
+  return say?.length ? { text, say } : { text };
+};
+
 const testId = (i: number) => `t-${Date.now().toString(36)}${i}${Math.random().toString(36).slice(2, 4)}`;
 
 /** Rule 276: one step of a run that goes on until the owner stops it. */
@@ -639,11 +704,7 @@ async function stepUntil(
   const since = run.rest && (hand.turn?.saidAt ?? 0) > run.rest.at ? hand.turn!.said : undefined;
   const reply = since ?? (over ? last.reply : undefined);
   const plain = withoutLists(reply);
-  // a kept line that names the words it waits for gets them as buttons, like any other question (rule 263)
-  const kept = harvestForMe(reply).map((text): { text: string; say?: string[] } => {
-    const say = needs.namedWords(text, true)?.say;
-    return say?.length ? { text, say } : { text };
-  });
+  const kept = harvestForMe(reply).map((text) => withWords(text, needs));
   let asked: string | null = null;
   let own = false;
   let suggest: { prompt: string } | null = null;
@@ -677,7 +738,7 @@ async function stepUntil(
   };
   const now = Date.now();
   /** what is kept for the owner after this turn; the next message shows it to the session (rule 282) */
-  const keptNow = (r: AutopilotRun) => mergeForMe(settleForMe((r.forMe ?? []).map(heard), settledNumbers(reply), now), kept, r.turns, now, (i) => `f-${now.toString(36)}${i}`);
+  const keptNow = (r: AutopilotRun) => mergeForMe(settleForMe((r.forMe ?? []).map(heard), settledNumbers(reply), now), kept, r.turns, now, (i) => `f-${now.toString(36)}${i}`, r.answers);
   // the words it waited for were said in the session itself; any other question stays until it is answered, left or settled
   const heard = (x: ForMe): ForMe => (!x.done && x.say?.some((w) => hand.turn?.owner.some((m) => saysIt(m.text, w))) ? { ...x, done: { at: now, how: "answered" } } : x);
   const shown = reply ? { ...run, forMe: keptNow(run) } : run;
@@ -692,6 +753,7 @@ async function stepUntil(
   }
 
   if (d.action === "wait") {
+    if (job && last?.status === "running") await keepSoFar(run, job, needs).catch((e: Error) => console.error(`[mission-control] autopilot, a turn's questions: ${e.message}`));
     const held = o.paused || Boolean(run.rest);
     if (held !== (run.state === "held"))
       await mutate((all) => {
@@ -705,6 +767,7 @@ async function stepUntil(
 
   /** the session the last message landed in: the same one, or the one a new run started */
   const landed = job?.status === "done" && /^[a-z]+:[\w-]{6,80}$/.test(job.resultKey ?? "") ? job.resultKey : undefined;
+  const made = over && job && since === undefined ? didSteps((await farOf(landed ?? run.key, turnStart(job)))?.steps ?? []) : [];
   /** what the turn that just ended left behind */
   const harvest = (r: AutopilotRun) => {
     if (landed) r.key = landed;
@@ -717,7 +780,7 @@ async function stepUntil(
     const text = needs.opening(plain, 300);
     if (text) r.last = { at: last?.finishedAt ?? now, text };
     const did = since === undefined && facts.worked !== false ? didLine(plain) : undefined;
-    if (did) r.did = addDid(r.did ?? [], { turn: r.turns, at: last?.finishedAt ?? now, text: did });
+    if (did) r.did = addDid(r.did ?? [], { turn: r.turns, at: last?.finishedAt ?? now, text: did, ...(made.length ? { steps: made } : {}) });
   };
 
   if (d.action === "stop") {

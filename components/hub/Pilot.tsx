@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
-import { isBlocked, isOn, isSparing, pilotHow, pilotNow, pilotStory, type PilotView } from "@/lib/autopilotViewRules";
+import { isBlocked, isOn, isSparing, pilotDone, pilotHow, pilotNow, pilotSaid, pilotStory, type PilotView } from "@/lib/autopilotViewRules";
 import type { BoardItem } from "@/lib/board";
 import type { Going } from "@/lib/keepGoingRules";
 import { appendSpoken } from "@/lib/voiceRules";
@@ -106,17 +106,31 @@ function Kept({ p, onSettled }: { p: PilotView; onSettled?: (said: string) => vo
   );
 }
 
-/** Rule 279: what it got done, one line a turn, and between them what else happened. */
+/** Rule 292: what the turn that runs last wrote to the owner. */
+function Said({ p }: { p: PilotView }) {
+  const text = pilotSaid(p, Date.now());
+  return text ? <p className="mt-1 line-clamp-4 break-words text-[13px] leading-relaxed text-ink">{text}</p> : null;
+}
+
+/** Rules 279, 292: what it got done: the commits of the turn that runs, one line a turn before it, and what else happened. */
 function Story({ p }: { p: PilotView }) {
   const lines = pilotStory(p);
   if (!lines.length) return null;
+  const n = pilotDone(p);
   return (
     <details className="mt-1">
-      <summary className="min-h-[32px] cursor-pointer py-1.5 text-[12px] text-ink-dim">{p.did.length ? `What it got done (${p.did.length})` : "What it did"}</summary>
+      <summary className="min-h-[32px] cursor-pointer py-1.5 text-[12px] text-ink-dim">{n ? `What it got done (${n})` : "What it did"}</summary>
       <ul className="flex flex-col gap-1 pb-1">
         {lines.map((l, i) => (
           <li key={i} className={`break-words text-[12px] leading-snug ${l.done ? "text-ink" : "text-ink-faint"}`}>
             <span className="text-ink-faint">{ago(l.at)}</span> {l.text}
+            {l.steps && (
+              <ul className="flex flex-col gap-0.5 pt-0.5 pl-3 text-ink-dim">
+                {l.steps.map((s, j) => (
+                  <li key={j} className="break-words">· {s}</li>
+                ))}
+              </ul>
+            )}
           </li>
         ))}
       </ul>
@@ -213,6 +227,7 @@ export function PilotsOn({ pilots, onDone }: { pilots: PilotView[]; onDone: (m: 
           <p className="text-[11px] text-ink-faint">{[p.label, pilotHow(p, now)].join(" · ")}</p>
           <p className="mt-1 break-words text-[14px] font-medium text-ink">{p.title}</p>
           <p className="mt-1 line-clamp-3 break-words text-[12px] leading-relaxed text-ink-dim">{pilotNow(p, now)}</p>
+          <Said p={p} />
           <Story p={p} />
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Buttons p={p} onDone={onDone} />
@@ -274,6 +289,7 @@ export function PilotBar({ sessionKey, onChanged }: { sessionKey: string; onChan
             On Autopilot <span className="font-normal text-ink-dim">· {pilotHow(p, now)}</span>
           </p>
           <p className="mt-1 break-words text-[12px] leading-relaxed text-ink-dim">{pilotNow(p, now)}</p>
+          <Said p={p} />
           <Kept p={p} onSettled={(text) => heard({ text })} />
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Buttons p={p} both onDone={heard} />

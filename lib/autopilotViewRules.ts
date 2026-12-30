@@ -26,8 +26,10 @@ export interface PilotView {
   /** what it is doing this moment */
   now?: string;
   last?: { at: number; text: string };
-  /** what its turns got done, oldest first (rule 279) */
-  did: { turn: number; at: number; text: string }[];
+  /** what its turns got done, oldest first (rule 279), each with what it committed (rule 292) */
+  did: { turn: number; at: number; text: string; steps?: string[] }[];
+  /** rule 292: the turn that is running: what it last wrote, and what it has committed so far, oldest first */
+  sofar?: { said?: { at: number; text: string }; steps: { at: number; text: string }[] };
   /** kept for the owner */
   forMe: { id: string; text: string; at: number; say?: string[] }[];
   testsOpen: number;
@@ -68,14 +70,25 @@ export function pilotNow(p: PilotView, now: number): string {
   return p.now ?? (p.last ? `Last: ${p.last.text}` : "Starting.");
 }
 
+/** What the turn that is running last wrote: "It wrote 4 min ago: …". */
+export function pilotSaid(p: Pick<PilotView, "state" | "sofar">, now: number): string {
+  const s = isOn(p) ? p.sofar?.said : undefined;
+  return s ? `It wrote ${now - s.at < 60_000 ? "just now" : `${span(now - s.at)} ago`}: ${s.text}` : "";
+}
+
+/** How much there is to tell: a line for each turn that ended, and each commit of the one that runs. */
+export const pilotDone = (p: Pick<PilotView, "did" | "sofar">): number => p.did.length + (p.sofar?.steps.length ?? 0);
+
 /**
- * What it got done, newest first, one line a turn; between them what else happened (a rest, an answer of the owner's).
- * A run from before those lines has only its log. Not why it rests now (that stands beside it), and not that it started and nothing more.
+ * What it got done, newest first: the commits of the turn that runs, then one line a turn with what it committed (`steps`);
+ * between them what else happened (a rest, an answer of the owner's). A run from before those lines has only its log. Not why it rests now (that stands beside it), and not that it started and nothing more.
  */
-export function pilotStory(p: Pick<PilotView, "did" | "log" | "rest">): { at: number; text: string; done: boolean }[] {
-  const log = p.log.filter((l) => (!p.did.length || !/^Turn \d+:/.test(l.text)) && !(p.rest && l.at >= p.rest.at - 5_000 && l.text.endsWith(p.rest.why)));
-  if (!p.did.length && log.length < 2) return [];
-  return [...p.did.map((d) => ({ at: d.at, text: d.text, done: true })), ...log.map((l) => ({ at: l.at, text: l.text, done: false }))].sort((a, b) => b.at - a.at);
+export function pilotStory(p: Pick<PilotView, "did" | "log" | "rest" | "sofar">): { at: number; text: string; done: boolean; steps?: string[] }[] {
+  const news = p.sofar?.steps ?? [];
+  const log = p.log.filter((l) => (!pilotDone(p) || !/^Turn \d+:/.test(l.text)) && !(p.rest && l.at >= p.rest.at - 5_000 && l.text.endsWith(p.rest.why)));
+  if (!pilotDone(p) && log.length < 2) return [];
+  // a turn that made one commit said the same in its own line
+  return [...news.map((x) => ({ at: x.at, text: x.text, done: true })), ...p.did.map((d) => ({ at: d.at, text: d.text, done: true, ...((d.steps?.length ?? 0) > 1 ? { steps: d.steps } : {}) })), ...log.map((l) => ({ at: l.at, text: l.text, done: false }))].sort((a, b) => b.at - a.at);
 }
 
 const str = (v: unknown, n: number): string => (typeof v === "string" ? v.slice(0, n) : "");
@@ -109,7 +122,15 @@ export function cleanPilots(raw: unknown, host: string, label: string): PilotVie
       ...(rest ? { rest } : {}),
       ...(str(p.now, 300) ? { now: str(p.now, 300) } : {}),
       ...(p.last && str(p.last.text, 400) ? { last: { at: num(p.last.at), text: str(p.last.text, 400) } } : {}),
-      did: (Array.isArray(p.did) ? p.did : []).slice(-40).flatMap((d) => (d && str(d.text, 240) ? [{ turn: num(d.turn), at: num(d.at), text: str(d.text, 240) }] : [])),
+      did: (Array.isArray(p.did) ? p.did : []).slice(-40).flatMap((d) => (d && str(d.text, 240) ? [{ turn: num(d.turn), at: num(d.at), text: str(d.text, 240), ...(Array.isArray(d.steps) && d.steps.length ? { steps: d.steps.slice(0, 12).map((x) => str(x, 160)).filter(Boolean) } : {}) }] : [])),
+      ...(p.sofar && typeof p.sofar === "object"
+        ? {
+            sofar: {
+              ...(p.sofar.said && str(p.sofar.said.text, 400) ? { said: { at: num(p.sofar.said.at), text: str(p.sofar.said.text, 400) } } : {}),
+              steps: (Array.isArray(p.sofar.steps) ? p.sofar.steps : []).slice(-20).flatMap((x) => (x && str(x.text, 160) ? [{ at: num(x.at), text: str(x.text, 160) }] : [])),
+            },
+          }
+        : {}),
       forMe: (Array.isArray(p.forMe) ? p.forMe : [])
         .filter((x) => x && /^f-[a-z0-9]{4,30}$/.test(String(x.id ?? "")) && typeof x.text === "string")
         .slice(0, 12)
@@ -162,7 +183,7 @@ export function pilotItems(pilots: PilotView[], now: number) {
 /** For the morning brief: what is on, and what it got done in the last day (else what it said last). */
 export function pilotLines(pilots: PilotView[], now: number): string[] {
   const lately = (p: PilotView): string => {
-    const did = p.did.filter((d) => d.at > now - DAY);
+    const did = [...p.did, ...(p.sofar?.steps ?? [])].filter((d) => d.at > now - DAY);
     if (!did.length) return p.rest || !p.last ? "" : ` It said last: ${p.last.text}`;
     return ` In the last day it got done: ${did.slice(-6).map((d) => d.text.replace(/[.\s]+$/, "")).join("; ")}${did.length > 6 ? `; and ${did.length - 6} step${did.length === 7 ? "" : "s"} before that` : ""}.`;
   };
