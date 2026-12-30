@@ -4896,6 +4896,19 @@ pm: it works in Claude Code's
     - The same need in other words replaces the line (`sameNeed`): one must say all the other says, a machine's name never
       differs. Two that only look alike stay two: a line too many costs less than one lost.
     Test: scripts/test-autopilot-until.mjs.
+283. **The web front waits for a machine that is on its way back.** (2026-12-30.) Every release restarts the front, then the machines one after
+    the other. For some seconds nobody was connected: a page got "None of your machines is connected", the Claude connector "isn't
+    responding".
+    - `whenThere` (front/server.mjs) holds a request up to 25 s (`MC_FRONT_HOLD_MS`), only within 90 s after the front started or
+      the network's last machine left. A network that is simply off is told so at once.
+    - A machine that leaves before it answered: a GET (or a connector's op "get") is asked again of the next one. A change is
+      NEVER sent twice: it may have been made.
+    - Just after a start the front doesn't know the owner's other networks yet: a page that names one waits (`netUnsure`) and is
+      never answered by another network.
+    - Only the owner's machines know which Claude sign-ins were ended (`connectorEpoch`). With none connected a token of another
+      epoch gets 503, not 401, and a refresh 503, not invalid_grant: Claude would throw a good sign-in away. A call that waited
+      looks at the epoch AGAIN before it is sent (`still`), so an ended sign-in never slips through while nobody knew.
+    Tests: scripts/test-front-hold.mjs (the real front, pretend machines), scripts/test-connector.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

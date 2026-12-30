@@ -113,7 +113,8 @@ export function statusText(j) {
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 /**
- * h: { secret, json, readBody, sessionOf, originOf, limited, ipOf, epoch(), machineCall(method, path, body) → {status, text} }
+ * h: { secret, json, readBody, sessionOf, originOf, limited, ipOf, epoch(), homeThere() → is a machine of the owner's own
+ *      connected, or here in a moment; machineCall(method, path, body, net, still) → {status, text} }
  * Returns handle(req, res, url) → true when it answered.
  */
 export function makeConnector(h) {
@@ -158,6 +159,13 @@ export function makeConnector(h) {
     const auth = /^Bearer\s+(.+)$/i.exec(String(req.headers.authorization || ""));
     const tok = auth && S.read("at", auth[1].trim());
     const challenge = `Bearer resource_metadata="${base(req)}/.well-known/oauth-protected-resource"`;
+    // right after a restart nobody is connected who knows which sign-ins are void: wait for one of them, and when none
+    // comes that is no reason to call a sign-in void (rule 283)
+    const known = !tok || !h.homeThere || (await h.homeThere());
+    if (!known && tok.e !== h.epoch()) {
+      res.writeHead(503, { "content-type": "application/json", "retry-after": "10", "cache-control": "no-store" });
+      return res.end(JSON.stringify({ error: "none of the owner's machines is connected right now" }));
+    }
     if (!tok || tok.e !== h.epoch()) {
       res.writeHead(401, { "content-type": "application/json", "www-authenticate": `${challenge}${auth ? ', error="invalid_token"' : ""}`, "cache-control": "no-store" });
       return res.end(JSON.stringify({ error: "invalid_token" }));
@@ -196,7 +204,8 @@ export function makeConnector(h) {
         const result = (text, isError = false) => ok({ content: [{ type: "text", text }], isError });
         const net = typeof args.network === "string" && args.network.trim() ? args.network.trim().slice(0, 60) : undefined;
         const call = async (method, path, body) => {
-          const r = await h.machineCall(method, path, body, net);
+          // looked at again when it is sent: it may have waited for the machine that knows this sign-in was ended
+          const r = await h.machineCall(method, path, body, net, () => tok.e === h.epoch());
           let j;
           try {
             j = JSON.parse(r.text.trim() || "{}");
@@ -355,6 +364,8 @@ export function makeConnector(h) {
         const c = S.read("cd", b.code);
         if (!c || c.c !== ck || c.r !== b.redirect_uri || used.has(c.n)) return oauthErr(res, 400, "invalid_grant", "that code isn't valid"), true;
         if (!pkceOk(b.code_verifier, c.ch)) return oauthErr(res, 400, "invalid_grant", "PKCE check failed"), true;
+        if (h.homeThere && !(await h.homeThere())) return oauthErr(res, 503, "temporarily_unavailable", "none of the owner's machines is connected right now"), true;
+        if (used.has(c.n)) return oauthErr(res, 400, "invalid_grant", "that code isn't valid"), true;
         used.set(c.n, c.x);
         for (const [k, x] of used) if (x < Date.now()) used.delete(k);
         issue();
@@ -362,6 +373,7 @@ export function makeConnector(h) {
       }
       if (b.grant_type === "refresh_token") {
         const r = S.read("rt", b.refresh_token);
+        if (r && r.e !== h.epoch() && h.homeThere && !(await h.homeThere())) return oauthErr(res, 503, "temporarily_unavailable", "none of the owner's machines is connected right now"), true;
         if (!r || r.c !== ck || r.e !== h.epoch()) return oauthErr(res, 400, "invalid_grant", "signed out: connect again"), true;
         issue();
         return true;

@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Your phone rings for less (30 Dec)",
-    intro: "Chosen by Autopilot after reading two weeks of alerts: some of them told you nothing you needed, and a few said the wrong thing (rules 280 to 282). Built and tested on 30 December, not released yet.",
+    intro: "Chosen by Autopilot after reading two weeks of alerts: some of them told you nothing you needed, and a few said the wrong thing (rules 280 to 283). Built and tested on 30 December, not released yet.",
     items: [
       { name: "A computer you switch on isn't “out of sync”", date: "30 Dec", what: "On 28, 29 and 30 December you were told that a computer's OneDrive had not synced for up to 7,095 minutes. All three had only been switched off. The time a computer is off no longer counts; one that is on and really stops syncing is still reported." },
       { name: "Autopilot's own releases don't ring", date: "30 Dec", what: "When a session you let go on with **Live too** puts a step live and it installs well everywhere, no alert comes. Anything that goes wrong still does, and so does every release you ask for or start yourself." },
@@ -60,7 +60,8 @@ const SECTIONS = [
       { name: "What a session needs from you isn't missed", date: "30 Dec", what: "A reply that closes with “What I need from you”, “Still yours” or “Your step” counts as waiting for you, also without a question mark." },
       { name: "One short list from Autopilot", date: "30 Dec", what: "What a session on Autopilot needs from you stands on its card once. Before, it couldn't see that list, so it could ask the same again in other words, and a thing you had done stayed until you took it off. Now it takes the line off itself when it sees it is done." },
       { name: "Claude and Hermes find more in Daedalus", date: "30 Dec", what: "When they looked something up by the name of a value, such as “used percent”, Daedalus could answer that nothing had it although it was there. Now they get every item that has it." },
-      { name: "Checked", date: "30 Dec", what: "All 159 test files, nine of them extended, with the three false alarms and made-up versions of the real sentences as examples." },
+      { name: "Pages wait out a restart", date: "30 Dec", what: "Every release restarts the web front and then your computers, and for a few seconds none of them is connected. A page you opened just then, or Claude asking Daedalus something, failed. Now it waits up to 25 seconds for the first computer that is back. If a computer goes away while it is answering, a question is asked again of the next one; a change is never sent twice, and the page says so. A Claude sign-in you ended stays ended during a restart too." },
+      { name: "Checked", date: "30 Dec", what: "All 160 test files, one of them new and ten extended, with the three false alarms and made-up versions of the real sentences as examples." },
     ],
   },
   {
@@ -1431,7 +1432,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "Release: your phone rings for less", status: "to do", why: "Rules 280 to 282 are built and tested, not released yet.", how: "Nothing to do: Autopilot puts it live, as you asked." },
+  { item: "Release: your phone rings for less", status: "to do", why: "Rules 280 to 283 are built and tested, not released yet.", how: "Nothing to do: Autopilot puts it live, as you asked." },
   { item: "Release: your plan in percent, Autopilot's share", status: "done", why: "Released on 30 Dec (rules 277 to 279, c8afe22).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: until I stop it, Snooze, processor", status: "done", why: "Released on 30 Dec (rules 272 to 276, c1f1551).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: less repetition", status: "done", why: "Released on 30 Dec (rules 268 to 271, d448ee1).", how: "Nothing to do. Both networks install it by themselves." },
@@ -1559,7 +1560,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "30 Dec 2026", change: "5.82: no false OneDrive alarm for a computer that was off, no alert for Autopilot's own releases that go well, the brief names what is new, an alert says its text once, “Sign-in needed” only when you have to sign in, one short list from Autopilot (rules 280 to 282). Not released yet." },
+  { date: "30 Dec 2026", change: "5.82: no false OneDrive alarm for a computer that was off, no alert for Autopilot's own releases that go well, the brief names what is new, an alert says its text once, “Sign-in needed” only when you have to sign in, one short list from Autopilot, pages that wait out a restart (rules 280 to 283). Not released yet." },
   { date: "30 Dec 2026", change: "5.81: the Claude plan in percent, Autopilot leaves the owner a part of it and lists what each turn got done, clear words when an antivirus stands in for a mail server (rules 277 to 279). Released c8afe22." },
   { date: "30 Dec 2026", change: "5.80: a session can go on until the owner stops it, Snooze in the Inbox, every program that uses the processor has a name, coding sessions give way (rules 272 to 276). Released c1f1551." },
   { date: "30 Dec 2026", change: "5.79: less repetition: one report per change, one waiting draft per stream, a morning brief that ticks off what is done, one card per email (rules 268 to 271). Released d448ee1." },

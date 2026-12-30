@@ -167,6 +167,27 @@ function activeMachine(env = HOME, needPeople = false) {
   const up = [...machines.values()].filter((m) => m.env === env && m.ws.readyState === 1 && m.mode !== "off" && (!needPeople || m.people));
   return up.filter((m) => m.master).sort((a, b) => b.at - a.at)[0] || up.sort((a, b) => a.since - b.since)[0] || null;
 }
+/**
+ * Rule 283: every release restarts this front, and then one machine after the other. For a few seconds nobody is connected:
+ * what is asked just then waits for a machine instead of failing. Only while one is likely to come: soon after this front
+ * started, or after the network's last machine left.
+ */
+const SOON_MS = 90_000;
+const HOLD_MS = Math.min(60_000, Number(process.env.MC_FRONT_HOLD_MS) || 25_000);
+/** how long after the first of the owner's machines the networks it knows are taken as all of them */
+const SETTLE_MS = Math.min(3_000, HOLD_MS);
+const STARTED_AT = Date.now();
+const lastGone = new Map(); // network → when its last machine left
+const comingBack = (env) => Date.now() - Math.max(STARTED_AT, lastGone.get(env) ?? 0) < SOON_MS;
+/** What `pick` finds, now or within HOLD_MS; null when nobody comes, or `gone()` says nobody waits for it any more. */
+async function whenThere(pick, env = () => HOME, gone = () => false) {
+  for (const end = Date.now() + HOLD_MS; ; ) {
+    const m = pick();
+    if (m) return m;
+    if (Date.now() >= end || gone() || !comingBack(env())) return null;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
 /** passkey ids the owner removed on some machine: never accepted again, and every machine is told */
 const revoked = new Set();
 function noteRevoked(ids) {
@@ -369,6 +390,7 @@ wss.on("connection", (ws) => {
     clearTimeout(late);
     if (!me) return;
     if (machines.get(me.key) === me) machines.delete(me.key);
+    if (!activeMachine(me.env)) lastGone.set(me.env, Date.now());
     console.log(`[front] ${me.label} disconnected`);
     tellNodes(me.env);
     for (const [id, w] of peerWaits) {
@@ -382,6 +404,11 @@ wss.on("connection", (ws) => {
       clearTimeout(p.timer);
       if (p.origin) {
         if (p.origin !== me.ws && p.origin.readyState === 1) p.origin.send(JSON.stringify({ t: "eres", id: p.oid, k: "err", message: `${me.label} went away before answering` }));
+      } else if (!p.started && p.again) {
+        // only reading: asked again, of whoever is there next
+        pending.delete(id);
+        void p.again();
+        continue;
       } else if (!p.started) json(p.res, 502, { error: `${me.label} went away before answering. Try again.` });
       else (p.zip ?? p.res).end();
       pending.delete(id);
@@ -412,14 +439,33 @@ function netOf(req) {
   if (named === HOME) return HOME;
   return !sessionOf(req)?.person && envRegistry().has(named) ? named : null;
 }
+/** Right after a start the networks of the owner aren't known yet: a page of one of them must not be answered by another. */
+function netUnsure(req) {
+  const v = req.headers["x-mc-net"] ?? cookies(req).mcenv;
+  return Boolean(v) && v !== HOME && !sessionOf(req)?.person && !envRegistry().has(v) && comingBack(HOME) && !homeMachines().some((m) => Date.now() - m.since > SETTLE_MS);
+}
 async function relay(req, res, url) {
-  const env = netOf(req);
-  if (!env) return json(res, 404, { error: "Not one of your networks (or none of your own machines is connected to vouch for it)." });
+  const sess = sessionOf(req);
+  const person = sess?.person;
   // a person's request goes only to a machine that will apply their role (an older version would not)
-  const asPerson = Boolean(sessionOf(req)?.person);
-  const m = activeMachine(env, asPerson);
-  if (!m && asPerson && activeMachine(env)) return json(res, 503, { error: "The machines that are connected right now run an older version that can't check your role. Ask the owner to update them." });
-  if (!m) return json(res, 503, { error: env === HOME ? "None of your machines is connected to the web front right now." : `None of ${envRegistry().get(env)?.name || env}'s machines is connected to the web front right now.` });
+  const asPerson = Boolean(person);
+  let env = null;
+  let left = false;
+  res.on("close", () => (left = true));
+  // looked up anew each time: machines and networks come and go while it waits (rule 283)
+  const pick = () => {
+    env = netOf(req);
+    return env && !netUnsure(req) ? activeMachine(env, asPerson) : null;
+  };
+  const there = () => whenThere(pick, () => env || HOME, () => left || (asPerson && Boolean(env && activeMachine(env))));
+  const nobody = () => {
+    if (!env) return json(res, 404, { error: "Not one of your networks (or none of your own machines is connected to vouch for it)." });
+    if (asPerson && activeMachine(env)) return json(res, 503, { error: "The machines that are connected right now run an older version that can't check your role. Ask the owner to update them." });
+    return json(res, 503, { error: env === HOME ? "None of your machines is connected to the web front right now." : `None of ${envRegistry().get(env)?.name || env}'s machines is connected to the web front right now.` });
+  };
+  let m = await there();
+  if (left) return;
+  if (!m) return nobody();
   let body;
   try {
     body = req.method === "GET" || req.method === "HEAD" ? null : await readBody(req);
@@ -430,25 +476,37 @@ async function relay(req, res, url) {
   if (body !== null) {
     const o = req.headers.origin;
     if (o && o !== originOf(req)) return json(res, 403, { error: "bad origin" });
+    m = await there(); // reading it may have taken a while
+    if (left) return;
+    if (!m) return nobody();
   }
-  const id = crypto.randomBytes(12).toString("hex");
-  const p = { res, host: m.key, started: false, gzip: req.method !== "HEAD" && /\bgzip\b/.test(String(req.headers["accept-encoding"] || "")), timer: setTimeout(() => {
-    if (pending.get(id) === p && !p.started) {
-      pending.delete(id);
-      json(res, 504, { error: `${m.label} took too long to answer.` });
-    }
-  }, 150_000) };
-  pending.set(id, p);
-  res.on("close", () => {
-    if (pending.get(id) === p) {
-      pending.delete(id);
-      clearTimeout(p.timer);
-      if (m.ws.readyState === 1) m.ws.send(JSON.stringify({ t: "abort", id }));
-    }
-  });
-  const sess = sessionOf(req);
-  const person = sess?.person;
-  m.ws.send(JSON.stringify({ t: "req", id, method: req.method, path: url.pathname + url.search, ctype: req.headers["content-type"] || "", accept: req.headers.accept || "", ...(p.gzip ? { gz: 1 } : {}), body: body && body.length ? body.toString("base64") : "", ...(person ? { person } : {}), ...(sess?.authAt ? { authAt: sess.authAt } : {}) }));
+  const send = (to) => {
+    const id = crypto.randomBytes(12).toString("hex");
+    const p = { res, host: to.key, started: false, gzip: req.method !== "HEAD" && /\bgzip\b/.test(String(req.headers["accept-encoding"] || "")), timer: setTimeout(() => {
+      if (pending.get(id) === p && !p.started) {
+        pending.delete(id);
+        json(res, 504, { error: `${to.label} took too long to answer.` });
+      }
+    }, 150_000) };
+    // reading a second time does no harm; a change may have been made already, so it is never sent twice
+    if (body === null)
+      p.again = async () => {
+        const next = await there();
+        if (left || res.headersSent) return;
+        if (next) send(next);
+        else nobody();
+      };
+    pending.set(id, p);
+    res.on("close", () => {
+      if (pending.get(id) === p) {
+        pending.delete(id);
+        clearTimeout(p.timer);
+        if (to.ws.readyState === 1) to.ws.send(JSON.stringify({ t: "abort", id }));
+      }
+    });
+    to.ws.send(JSON.stringify({ t: "req", id, method: req.method, path: url.pathname + url.search, ctype: req.headers["content-type"] || "", accept: req.headers.accept || "", ...(p.gzip ? { gz: 1 } : {}), body: body && body.length ? body.toString("base64") : "", ...(person ? { person } : {}), ...(sess?.authAt ? { authAt: sess.authAt } : {}) }));
+  };
+  send(m);
 }
 
 // ─── the Claude connector (rule 142, front/connector.mjs) ───
@@ -475,8 +533,14 @@ function connectorNet(net) {
 /** One request to the owner's machine for a connector tool, answered in one piece. Only a machine that says it checks
  *  connector requests itself (`connector` in its hello) is used: an older one would treat it as the owner's own page.
  *  `net` picks the network (rule 162): that network's master, else its longest-connected machine, applies its OWN rules. */
-function machineCall(method, path, bodyObj, net) {
-  const env = connectorNet(net);
+async function machineCall(method, path, bodyObj, net, still = () => true, once = false) {
+  let env = connectorNet(net);
+  const ready = () => {
+    env = connectorNet(net);
+    return Boolean(env) && [...machines.values()].some((m) => m.env === env && m.ws.readyState === 1 && m.connector && m.mode !== "off");
+  };
+  await whenThere(ready, () => env || HOME);
+  if (!still()) return Promise.reject(new Error("this sign-in was ended in Daedalus: connect Daedalus again in Claude"));
   if (!env) return Promise.reject(new Error(`there is no network called "${String(net).slice(0, 40)}" (daedalus_networks lists them)`));
   const all = [...machines.values()].filter((m) => m.env === env);
   const up = all.filter((m) => m.ws.readyState === 1 && m.connector && m.mode !== "off");
@@ -489,7 +553,13 @@ function machineCall(method, path, bodyObj, net) {
     let cap;
     const res = { headersSent: false, writeHead(st) { status = st; this.headersSent = true; }, write(b) { chunks.push(Buffer.from(b)); }, end(b) { if (b) chunks.push(Buffer.from(b)); clearTimeout(cap); resolve({ status, text: Buffer.concat(chunks).toString("utf8") }); }, setHeader() {}, on() {} };
     const id = crypto.randomBytes(12).toString("hex");
-    const p = { res, host: m.key, started: false, timer: setTimeout(() => {
+    // reading only (an op "get" is one): asked again when the machine left before it answered
+    const reads = method === "GET" || bodyObj?.op === "get";
+    const again = () => {
+      clearTimeout(cap);
+      machineCall(method, path, bodyObj, net, still, true).then(resolve, reject);
+    };
+    const p = { res, host: m.key, started: false, again: reads && !once ? again : undefined, timer: setTimeout(() => {
       if (pending.get(id) === p && !p.started) {
         pending.delete(id);
         reject(new Error(`${m.label} took too long to answer`));
@@ -507,7 +577,9 @@ function machineCall(method, path, bodyObj, net) {
     m.ws.send(JSON.stringify({ t: "req", id, method, path, ctype: body ? "application/json" : "", accept: "application/json", body, connector: true }));
   });
 }
-const connector = makeConnector({ secret: SESSION_SECRET, json, readBody, sessionOf, originOf, limited, ipOf, epoch: connectorEpoch, machineCall, networks: connectorNetworks });
+/** is one of the owner's own machines connected, or here within a few seconds? Only they know which sign-ins are void */
+const homeThere = async () => Boolean(await whenThere(homeUp));
+const connector = makeConnector({ secret: SESSION_SECRET, json, readBody, sessionOf, originOf, limited, ipOf, epoch: connectorEpoch, homeThere, machineCall, networks: connectorNetworks });
 
 // ─── sign-in (passkeys) ───
 const challenges = new Map(); // temp id → { challenge, exp, register?: true }
@@ -554,7 +626,6 @@ function askSetup(code) {
   });
 }
 
-const STARTED_AT = Date.now();
 let builtCache; // the stamp scripts/stamp-build.mjs wrote when this deploy was built; read once, it cannot change under a running front
 function frontBuild() {
   if (builtCache !== undefined) return builtCache;
@@ -605,6 +676,7 @@ async function frontApi(req, res, url) {
 
   if (name === "login-options") {
     if (limited(`login:${ipOf(req)}`, 30)) return json(res, 429, { error: "Too many tries. Wait a few minutes." });
+    await homeThere();
     const keys = allPasskeys();
     if (!homeMachines().length) return json(res, 503, { error: "None of your machines is connected, so sign-in isn't possible right now." });
     if (!keys.length) return json(res, 409, { error: `No passkey is registered yet. Use a setup code from ${appName} on one of your machines.` });
@@ -740,7 +812,7 @@ const server = http.createServer(async (req, res) => {
     // a network with no machine connected: every request it made came back 503 and the app crashed ("This page
     // couldn't load"), and the cookie kept it there. Say so, with a way back, instead of loading the app.
     const env = envOf(req);
-    if (env !== HOME && !activeMachine(env) && req.method === "GET" && !p.startsWith("/_next/") && !req.headers.rsc && /text\/html/.test(String(req.headers.accept || ""))) {
+    if (env !== HOME && !activeMachine(env) && req.method === "GET" && !p.startsWith("/_next/") && !req.headers.rsc && /text\/html/.test(String(req.headers.accept || "")) && !(await whenThere(() => activeMachine(env), () => env))) {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'" });
       return res.end(offlinePage(envRegistry().get(env)?.name || env));
     }

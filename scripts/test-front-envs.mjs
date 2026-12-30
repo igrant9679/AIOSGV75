@@ -12,7 +12,7 @@ const RELAY_KEY = crypto.randomBytes(24).toString("hex");
 const SESSION_SECRET = crypto.randomBytes(24).toString("hex");
 const PORT = 18000 + Math.floor(Math.random() * 1000);
 const base = `http://127.0.0.1:${PORT}`;
-const front = spawn(process.execPath, [path.join(root, "front", "server.mjs")], { env: { ...process.env, MC_RELAY_KEY: RELAY_KEY, SESSION_SECRET, PORT: String(PORT), FRONT_NO_NEXT: "1", PUBLIC_HOST: `127.0.0.1:${PORT}` }, stdio: ["ignore", "pipe", "pipe"] });
+const front = spawn(process.execPath, [path.join(root, "front", "server.mjs")], { env: { ...process.env, MC_FRONT_HOLD_MS: "300", MC_RELAY_KEY: RELAY_KEY, SESSION_SECRET, PORT: String(PORT), FRONT_NO_NEXT: "1", PUBLIC_HOST: `127.0.0.1:${PORT}` }, stdio: ["ignore", "pipe", "pipe"] });
 let log = "";
 front.stdout.on("data", (d) => (log += d));
 front.stderr.on("data", (d) => (log += d));

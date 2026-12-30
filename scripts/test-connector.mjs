@@ -113,7 +113,7 @@ const RELAY_KEY = crypto.randomBytes(24).toString("hex");
 const SESSION_SECRET = crypto.randomBytes(24).toString("hex");
 const PORT = 19000 + Math.floor(Math.random() * 1000);
 const base = `http://127.0.0.1:${PORT}`;
-const front = spawn(process.execPath, [path.join(root, "front", "server.mjs")], { env: { ...process.env, MC_RELAY_KEY: RELAY_KEY, SESSION_SECRET, PORT: String(PORT), FRONT_NO_NEXT: "1", PUBLIC_HOST: `127.0.0.1:${PORT}` }, stdio: ["ignore", "pipe", "pipe"] });
+const front = spawn(process.execPath, [path.join(root, "front", "server.mjs")], { env: { ...process.env, MC_FRONT_HOLD_MS: "300", MC_RELAY_KEY: RELAY_KEY, SESSION_SECRET, PORT: String(PORT), FRONT_NO_NEXT: "1", PUBLIC_HOST: `127.0.0.1:${PORT}` }, stdio: ["ignore", "pipe", "pipe"] });
 let log = "";
 front.stdout.on("data", (d) => (log += d));
 front.stderr.on("data", (d) => (log += d));
@@ -271,6 +271,30 @@ try {
     assert.equal((await rpc(tokens.access_token, "tools/list", {})).status, 401);
     const r = await formPost("/_front/oauth/token", { grant_type: "refresh_token", refresh_token: tokens.refresh_token, client_id: clientId });
     assert.equal(r.status, 400);
+  });
+  await t("after a restart of the front, with nobody there who knows which sign-ins are void: none is called void, none gets through (rule 283)", async () => {
+    // a new sign-in, made after "Sign Claude out"
+    const page = await (await fetch(`${base}/_front/oauth/authorize?${q}`, { headers: { cookie: cookie({ a: Date.now() }) } })).text();
+    const yes = await formPost("/_front/oauth/approve", { t: /name="t" value="([^"]+)"/.exec(page)[1], yes: "1" }, { cookie: cookie({ a: Date.now() }) });
+    const fresh = await (await formPost("/_front/oauth/token", { grant_type: "authorization_code", code: new URL(yes.headers.get("location")).searchParams.get("code"), redirect_uri: CB, client_id: clientId, code_verifier: verifier })).json();
+    assert.equal((await rpc(fresh.access_token, "tools/list", {})).status, 200);
+    box.ws.close();
+    old.ws.close();
+    await sleep(300);
+    const refresh = () => formPost("/_front/oauth/token", { grant_type: "refresh_token", refresh_token: fresh.refresh_token, client_id: clientId });
+    assert.equal((await rpc(fresh.access_token, "tools/list", {})).status, 503, "not 401: Claude would throw the sign-in away");
+    assert.equal((await refresh()).status, 503);
+    // an ended one, asked while nobody knows: the machine that comes back does, and it is not sent
+    const ended = rpc(tokens.access_token, "tools/call", { name: "daedalus_machines", arguments: {} });
+    await sleep(700);
+    const back = machine({ label: "Legion7", connector: 1, connectorEpoch: 1 });
+    const was = await ended;
+    assert.equal(was.status, 200);
+    assert.match((await was.json()).result.content[0].text, /was ended/);
+    await sleep(200);
+    assert.equal(back.got.length, 0, "an ended sign-in never reaches a machine");
+    assert.equal((await rpc(fresh.access_token, "tools/list", {})).status, 200);
+    assert.equal((await refresh()).status, 200);
   });
   await t("the pages' sign-in is untouched: /api without a session is still refused", async () => {
     assert.equal((await fetch(`${base}/api/board`)).status, 401);
