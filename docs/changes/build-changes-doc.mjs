@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "A long Autopilot turn tells what it has done (30 Dec)",
-    intro: "Chosen by Autopilot after seeing its own card: three hours and sixteen commits into its first turn it said “Turn 1: first turn.” (rule 292). Built and tested on 30 December, not released yet.",
+    intro: "Chosen by Autopilot after seeing its own card: three hours and sixteen commits into its first turn it said “Turn 1: first turn.” (rule 292). Built, tested and put live by Autopilot on 30 December (bb330e7).",
     items: [
       { name: "What it has done so far", date: "30 Dec", what: "On Autopilot, in the Inbox, now shows what the session wrote last (“It wrote 4 min ago: …”) and, under **What it got done**, every step it has committed in the turn that still runs. The session's own page and the Workbench show the same, and the morning brief is given it." },
       { name: "Its questions come at once", date: "30 Dec", what: "What a session needs from you used to reach your list when its turn was over, which can be hours later. Now it is there as soon as the session writes it down. Your phone still doesn't ring for it: the work goes on. The session gets your answer with its next message." },
@@ -59,7 +59,7 @@ const SECTIONS = [
   },
   {
     title: "Far less data while something runs (30 Dec)",
-    intro: "Chosen by Autopilot after measuring what open pages fetch while nobody touches them (rule 291). Built and tested on 30 December, not released yet.",
+    intro: "Chosen by Autopilot after measuring what open pages fetch while nobody touches them (rule 291). Built, tested and put live by Autopilot on 30 December (bb330e7).",
     items: [
       { name: "Following one answer", date: "30 Dec", what: "While Hermes worked on a question in the Hub, the page fetched the list of the last 200 jobs, 361 KB, **every second**. One question cost a phone about 1 MB, already packed. Now it asks for the one job it follows: about half a kilobyte each time." },
       { name: "Sessions, Projects and Command", date: "30 Dec", what: "While any job ran they fetched the same list every second and a half. Now they fetch it once and then only what moved. In a test with 200 jobs, seven looks took 3 KB; before, they took over 2 MB. What waits on you and what each session does travel the same way." },
@@ -69,7 +69,7 @@ const SECTIONS = [
   },
   {
     title: "Fewer alerts about updates to post (30 Dec)",
-    intro: "Chosen by Autopilot after counting today's alerts (rule 290). Built and tested on 30 December, not released yet.",
+    intro: "Chosen by Autopilot after counting today's alerts (rule 290). Built, tested and put live by Autopilot on 30 December (bb330e7).",
     items: [
       { name: "They ring together", date: "30 Dec", what: "5 of today's 33 alerts said that an update for a chat or a forum was ready to post. Such an update can wait. Those that Daedalus writes by itself come as **one alert, at most every 3 hours**, and not during your quiet hours. What you answered before then doesn't ring at all." },
       { name: "What you asked for rings at once", date: "30 Dec", what: "Draft now, a question for members and “Draft when this session finishes” tell you as soon as the draft is ready. So does an update that couldn't be written or posted." },
@@ -79,7 +79,7 @@ const SECTIONS = [
   },
   {
     title: "Shorter lists that begin with the news (30 Dec)",
-    intro: "Chosen by Autopilot after looking at your live pages the way a phone shows them (rule 289). Built and tested on 30 December, not released yet.",
+    intro: "Chosen by Autopilot after looking at your live pages the way a phone shows them (rule 289). Built, tested and put live by Autopilot on 30 December (bb330e7).",
     items: [
       { name: "Inbox and Board: finished", date: "30 Dec", what: "Today that list was eleven times “Daedalus updated to …”, and nothing your sessions had finished. All of Daedalus's own updates are one line now, for example “Daedalus updated 11 times, now 41c45e3”." },
       { name: "Hub: recent questions", date: "30 Dec", what: "The newest eight, then “Show 32 more”. A search or a filter still shows everything it finds." },
@@ -90,7 +90,7 @@ const SECTIONS = [
   },
   {
     title: "What a session is doing, in plain words (30 Dec)",
-    intro: "Chosen by Autopilot after seeing its own card in the Inbox (rule 288). Built and tested on 30 December, not released yet.",
+    intro: "Chosen by Autopilot after seeing its own card in the Inbox (rule 288). Built, tested and put live by Autopilot on 30 December (bb330e7).",
     items: [
       { name: "What it said before", date: "30 Dec", what: "While a session worked, the Inbox, the Hub, Flow and the Sessions page showed the raw command, cut off before the part that mattered: “Running Bash: cd /c/Users/…”." },
       { name: "What it says now", date: "30 Dec", what: "“Run the tests”, “Changing page.tsx”, “Searching the files for …”, “Reading a page on example.com”, “Working in a browser”, “A helper is at work: …”. Claude describes nearly every command it runs (94% of 34,000 on one computer), and Daedalus now uses that description. Without one it shows the command, without the steps that only lead up to it." },
@@ -105,7 +105,7 @@ const SECTIONS = [
       { name: "It reads on from where it stopped", date: "30 Dec", what: "Only the new lines are read now. With a copy of that same session the list went from 3.8 seconds to 0.03, and its page from 3.7 seconds to 0.6 after a new line; pages of ordinary sessions open in under a tenth of a second. The search index, which did the same every minute, reads on too." },
       { name: "Kinder to the virus scanner", date: "30 Dec", what: "Norton reads a changed file whole before it lets a program open it, half a second for the big one. The list now leaves such a file alone for a few seconds between two looks. A session's own page always shows the newest." },
       { name: "A message that could go missing", date: "30 Dec", what: "A message with one rare invisible character in it (a “line separator”, sometimes in text pasted from the web) was left out of a session's page and of the alerts. It is shown now." },
-      { name: "Checked", date: "30 Dec", what: "Old and new side by side on all 204 sessions of one computer: the same result for every one. Copies of nine real sessions, grown in random pieces, gave the same as a fresh reading. All 163 test files, one of them new." },
+      { name: "Checked", date: "30 Dec", what: "Old and new side by side on all 204 sessions of one computer: the same result for every one. Copies of nine real sessions, grown in random pieces, gave the same as a fresh reading. All 163 test files, one of them new. Live, over two minutes on this computer: 15 seconds of processor time and half a gigabyte read, and the Hub's list in 0.3 seconds instead of 4 to 7." },
     ],
   },
   {
@@ -1649,11 +1649,11 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "30 Dec 2026", change: "5.90: an Autopilot turn that still runs shows its commits and its last words, and its questions are on the list at once (rule 292). Not released yet." },
-  { date: "30 Dec 2026", change: "5.89: a page that follows a job gets that job only, and the job list sends only what changed (rule 291). Not released yet." },
-  { date: "30 Dec 2026", change: "5.88: updates that Daedalus writes by itself ring together, at most every 3 hours and not at night (rule 290). Not released yet." },
-  { date: "30 Dec 2026", change: "5.87: Daedalus's own updates are one line in the finished lists; the Hub's questions and the project reports show the newest eight first; free local models are one line (rule 289). Not released yet." },
-  { date: "30 Dec 2026", change: "5.86: what a session is doing is said in plain words, with the exact command one step away (rule 288). Not released yet." },
+  { date: "30 Dec 2026", change: "5.90: an Autopilot turn that still runs shows its commits and its last words, and its questions are on the list at once (rule 292). Released bb330e7." },
+  { date: "30 Dec 2026", change: "5.89: a page that follows a job gets that job only, and the job list sends only what changed (rule 291). Released bb330e7." },
+  { date: "30 Dec 2026", change: "5.88: updates that Daedalus writes by itself ring together, at most every 3 hours and not at night (rule 290). Released bb330e7." },
+  { date: "30 Dec 2026", change: "5.87: Daedalus's own updates are one line in the finished lists; the Hub's questions and the project reports show the newest eight first; free local models are one line (rule 289). Released bb330e7." },
+  { date: "30 Dec 2026", change: "5.86: what a session is doing is said in plain words, with the exact command one step away (rule 288). Released bb330e7." },
   { date: "30 Dec 2026", change: "5.85: a session's file is read on from where the last reading stopped; the Hub answers at once beside a very long session (rule 287). Released 41c45e3." },
   { date: "30 Dec 2026", change: "5.84: Work, Email, Teams & site updates and the agents' pages fetch only what changed (rule 286). Released 41c45e3." },
   { date: "30 Dec 2026", change: "5.83: lists wait for a busy file and are never saved over with an empty one, a refused change says why, damaged lists are kept (rule 285). Released 41c45e3." },
