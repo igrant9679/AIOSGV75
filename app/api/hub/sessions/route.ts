@@ -1,4 +1,4 @@
-import { createHash } from "crypto";
+import { createHash, randomBytes } from "crypto";
 import os from "os";
 import { PeerUnavailable, peerFetch } from "@/lib/peer";
 import { sessionsSnapshot } from "@/lib/sessions";
@@ -10,11 +10,13 @@ import { SESSION_KEY_RE, asSessionTool } from "@/lib/sessionTools";
 import { startFanout } from "@/lib/fanout";
 import { actorOf } from "@/lib/people";
 import { goingOf } from "@/lib/keepGoingRules";
+import { deltaStep, newDelta, type DeltaState } from "@/lib/deltaRules";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const KEY_RE = SESSION_KEY_RE;
+const G = globalThis as unknown as { __mcJobsDelta?: DeltaState };
 
 /** A thread, or only "the same" when the page says it has this very one: an open one is asked for every 4 s, and is up to
  *  a third of a megabyte (rule 258). */
@@ -26,7 +28,10 @@ function threadAnswer(t: object, have: string | null): Response {
 }
 
 /**
- * GET                     → { host, jobs, remoteReplies }
+ * GET                     → { host, jobs, remoteReplies }: the newest 200 jobs, a third of a megabyte
+ * GET ?job=<id>[,<id>…]    → the same with only these jobs (up to 32): for whoever follows one (rule 291)
+ * GET ?since=<rev>        → the same with `rev`, `jobs` holding only what changed after that look and `delta` the ids that are gone;
+ *                           an empty or unknown `rev` gets them all, without `delta` (rules 266, 291)
  * GET ?thread=<key>       → full thread of a session on THIS machine (tool calls included)
  *        &limit=<n>          newest n entries (default 600, 0 = all)
  *        &have=<tag>         the `tag` of the thread the page has: { same: true } when nothing changed
@@ -65,7 +70,18 @@ export async function GET(req: Request) {
     }
     await refreshLanJobs().catch(() => {}); // in-flight jobs on LAN machines: fresh progress
     const [jobs, settings] = await Promise.all([listJobs(), readShareSettings()]);
-    return Response.json({ host: os.hostname(), jobs, remoteReplies: settings.remoteReplies });
+    const rest = { host: os.hostname(), remoteReplies: settings.remoteReplies };
+    const only = url.searchParams.get("job");
+    if (only !== null) {
+      const ids = new Set(only.split(",").slice(0, 32));
+      return Response.json({ ...rest, jobs: jobs.filter((j) => ids.has(j.id)) });
+    }
+    const since = url.searchParams.get("since");
+    if (since === null) return Response.json({ ...rest, jobs });
+    const st = (G.__mcJobsDelta ??= newDelta(randomBytes(6).toString("hex")));
+    const seen = new Set<string>();
+    const d = deltaStep(st, { jobs: jobs.filter((j) => !seen.has(j.id) && seen.add(j.id)) }, (_l, x) => (x as { id: string }).id, since);
+    return Response.json({ ...rest, jobs: d.lists.jobs, rev: d.rev, ...(d.full ? {} : { delta: d.gone.jobs }) });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });
   }

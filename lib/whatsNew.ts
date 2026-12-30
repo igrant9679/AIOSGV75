@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 291, day: "2026-12-30", title: "Far less data while something runs", say: "While a session or the Hub was at work, open pages fetched the whole list of jobs every second or so. Now they fetch only what moved, so following an answer on your phone costs next to nothing.", href: "/" },
   { rule: 290, day: "2026-12-30", title: "Fewer alerts about updates to post", say: "Updates for your Teams chats and forums that Daedalus writes by itself ring together now, at most every 3 hours and not during your quiet hours. One you asked for still rings as soon as it is ready. You can change it in the Inbox's notifications.", href: "/inbox" },
   { rule: 289, day: "2026-12-30", title: "Shorter lists that begin with the news", say: "The Inbox's finished list says once how often Daedalus was updated, so what your sessions finished is on it again. The Hub and the project reports show the newest eight with a button for the rest, and free local models are one line on Fleet.", href: "/inbox" },
   { rule: 288, day: "2026-12-30", title: "Sessions say what they do in plain words", say: "Where a session at work showed the raw command, cut off halfway, it now says what it is doing: “Run the tests”, “Changing page.tsx”, “Reading a page on example.com”. Hold the mouse over it, or open the row in the session, for the exact command. A request for permission still shows the command itself.", href: "/sessions" },

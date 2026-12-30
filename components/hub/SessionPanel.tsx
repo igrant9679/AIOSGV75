@@ -18,6 +18,7 @@ import type { Thread, ThreadEntry } from "@/lib/sessionThread";
 import type { HubSnapshot } from "@/lib/activity";
 import { ACCENTS } from "@/lib/accents";
 import { ownerWords } from "@/lib/frontDoorRules";
+import { mergeList, sameSource } from "@/lib/deltaRules";
 import { GOING_WORDS, goingIn, goingLabel, goingWordsOf, pilotFoot, saysNo, sentLine, shortGoing, toldLine, withGoing, type GoingPick, type GoingTold } from "@/lib/keepGoingRules";
 import { canPilot, KEEP_FIRST, KeepGoing } from "./KeepGoing";
 import { PilotBar } from "./Pilot";
@@ -49,13 +50,30 @@ export async function sessionsPost(body: object): Promise<{ ok?: boolean; error?
   }
 }
 
+/**
+ * Rule 291: the job list as this page has it. Every later look asks only for what changed: the whole list is a third of a
+ * megabyte, and was fetched every second and a half while any job was running.
+ */
+let kept: { jobs: SessionJob[]; rev?: string } | null = null;
+async function askJobs(): Promise<SessionJob[] | null> {
+  const ask = async (since = "") => {
+    const r = await fetch(`/api/hub/sessions?since=${encodeURIComponent(since)}`);
+    return r.ok ? ((await r.json()) as { jobs?: SessionJob[]; rev?: string; delta?: string[] }) : null;
+  };
+  let b = await ask(kept?.rev);
+  if (b?.delta && !sameSource(kept?.rev, b.rev)) b = await ask(); // what it changes isn't what this page has any more
+  if (!b?.jobs) return null;
+  kept = { jobs: b.delta && kept ? mergeList(kept.jobs, b.jobs, b.delta, (j) => j.id, (j) => j.createdAt) : b.jobs, rev: b.rev };
+  return kept.jobs;
+}
+
 /** Jobs started from the Projects page; polls fast while any is in flight. */
 export function useSessionJobs() {
-  const [jobs, setJobs] = useState<SessionJob[]>([]);
+  const [jobs, setJobs] = useState<SessionJob[]>(() => kept?.jobs ?? []);
   const load = useCallback(async () => {
     try {
-      const r = await fetch("/api/hub/sessions");
-      if (r.ok) setJobs(((await r.json()) as { jobs: SessionJob[] }).jobs ?? []);
+      const now = await askJobs();
+      if (now) setJobs(now);
     } catch {
       /* next poll */
     }

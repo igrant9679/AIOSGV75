@@ -1,12 +1,13 @@
 import { dismissEvents, ingestHook } from "@/lib/sessionEvents";
 import { fleetEvents } from "@/lib/fleetLive";
+import { answerParts } from "@/lib/answerParts";
 
 export const dynamic = "force-dynamic";
 
-/** GET → { needs, recent, settings } across every machine. */
-export async function GET() {
+/** GET → { needs, recent, settings } across every machine; ?have= → only the parts that changed (rule 286). */
+export async function GET(req: Request) {
   try {
-    return Response.json(await fleetEvents());
+    return answerParts(req, { ...(await fleetEvents()) });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });
   }

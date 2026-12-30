@@ -12,6 +12,7 @@ import { launchSurface } from "@/lib/launchSurface";
 import { PREFILL_MAX } from "@/lib/cardRules";
 import { useHub, SourcePill, ViaTag, StatusDot, HubError, IndexingNote, ago, fmtTokens, timesTitle } from "./common";
 import { SessionDetail, useSessionJobs } from "./SessionPanel";
+import { useParts } from "./useParts";
 import { FleetSearch, useSessionFilter } from "./ProjectTools";
 
 const WINDOW_KEY = "mc-sessions-window";
@@ -93,18 +94,18 @@ export default function SessionsSection() {
   };
 
   // what every open session is doing (fresh to the second on the LAN) and what waits on you
+  const askLive = useParts<{ live?: LiveSession[] }>("/api/hub/live", "live sessions");
+  const askEvents = useParts<Partial<EventsView>>("/api/hub/events", "session alerts");
   useEffect(() => {
     let on = true;
     const load = () => {
-      fetch("/api/hub/live")
-        .then((r) => (r.ok ? (r.json() as Promise<{ live: LiveSession[] }>) : null))
-        .then((v) => on && v?.live && setLive(v.live))
+      askLive()
+        .then((v) => on && v.live && setLive(v.live))
         .catch(() => {});
-      fetch("/api/hub/events")
-        .then((r) => (r.ok ? (r.json() as Promise<EventsView>) : null))
+      askEvents()
         // "long" needs are long runs that finished (worth a look), not waits
         .then((v) => {
-          if (!on || !v?.needs) return;
+          if (!on || !v.needs) return;
           setNeeds(v.needs.filter((n) => n.reason === "waiting"));
           setSuggestions(v.suggestions ?? []);
         })
@@ -117,7 +118,7 @@ export default function SessionsSection() {
       on = false;
       clearInterval(t);
     };
-  }, []);
+  }, [askLive, askEvents]);
 
   const label = (host: string) => (host === hub?.host ? "this machine" : (hub?.machines.find((m) => m.host === host)?.label ?? host));
 

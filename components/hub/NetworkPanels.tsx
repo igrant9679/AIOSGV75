@@ -11,6 +11,7 @@ import { askHref } from "@/lib/inboxRules";
 import type { AlertSettings, EventsView } from "@/lib/sessionEvents";
 import type { HookStatus } from "@/lib/hooks";
 import { SmallButton } from "./SessionPanel";
+import { useParts } from "./useParts";
 
 /**
  * Fleet page:
@@ -542,14 +543,14 @@ export function AlertsPanel() {
  */
 export function SessionAlertsWatcher() {
   const seen = useRef<Set<string> | null>(null);
+  const askEvents = useParts<Partial<EventsView>>("/api/hub/events", "session alerts");
   useEffect(() => {
     let stop = false;
     const tick = async () => {
       if (stop || !browserAlertsOn() || typeof Notification === "undefined" || Notification.permission !== "granted") return;
       try {
-        const r = await fetch("/api/hub/events");
-        if (!r.ok) return;
-        const v = (await r.json()) as EventsView;
+        const v = await askEvents();
+        if (!v.needs) return;
         const first = seen.current === null;
         let stored: string[] = [];
         try {
@@ -581,6 +582,6 @@ export function SessionAlertsWatcher() {
       stop = true;
       clearInterval(t);
     };
-  }, []);
+  }, [askEvents]);
   return null;
 }

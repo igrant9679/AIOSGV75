@@ -225,7 +225,7 @@ export default function HubSection() {
     for (let i = 0; i < 400; i++) {
       await new Promise((r) => setTimeout(r, 4000));
       try {
-        const j = await (await fetch("/api/hub/sessions")).json();
+        const j = await (await fetch(`/api/hub/sessions?job=${encodeURIComponent(id)}`)).json();
         const job = (j.jobs ?? []).find((x: { id: string }) => x.id === id);
         if (!job) continue;
         // rule 115: the machine that sent it moved it on (it hadn't started there): follow it to the new machine
@@ -306,11 +306,11 @@ export default function HubSection() {
   const toolName = () => (tool === "claude" ? "Claude Code" : tool === "glm" ? "GLM (Claude Code)" : tool === "abacus" ? "Abacus AI" : tool === "pi" ? "Pi (Qwen 4)" : tool === "hermes" ? (bot !== "default" ? `Hermes · ${allBots.find((b) => b.name === bot)?.title || bot}` : "Hermes") : tool === "codex" ? "Codex" : tool);
 
   // one request, several machines: a session on each, followed together (rule 73)
-  const followGroup = useCallback(async (gid: string) => {
+  const followGroup = useCallback(async (gid: string, ids: string[]) => {
     for (let i = 0; i < 400; i++) {
       await new Promise((r) => setTimeout(r, 5000));
       try {
-        const j = await (await fetch("/api/hub/sessions")).json();
+        const j = await (await fetch(`/api/hub/sessions?job=${ids.map(encodeURIComponent).join(",")}`)).json();
         const jobs = (j.jobs ?? []) as { id: string; status: string; reply?: string; error?: string; resultKey?: string; progress?: { text?: string } }[];
         const isEnd = (st: string) => ["done", "error", "expired"].includes(st);
         let open = 0;
@@ -348,7 +348,7 @@ export default function HubSection() {
       via: `${toolName()} · ${access === "edit" ? "may change files" : "answer only"}`,
       group: { id: r.group, items: started.map((x) => ({ jobId: x.job.id, machine: x.label, status: x.job.status })) },
     });
-    void followGroup(r.group);
+    void followGroup(r.group, started.map((x) => x.job.id));
   };
 
   // The old answer, used when Hermes can't give one: the fleet's own answer, or a model's.
@@ -380,7 +380,7 @@ export default function HubSection() {
       await new Promise((res) => setTimeout(res, Date.now() - started < 30_000 ? 1000 : 3000));
       const secs = Math.round((Date.now() - started) / 1000);
       try {
-        const j = await (await fetch("/api/hub/sessions")).json();
+        const j = await (await fetch(`/api/hub/sessions?job=${encodeURIComponent(job.id)}`)).json();
         const cur = (j.jobs ?? []).find((x: { id: string }) => x.id === job.id) as { status: string; reply?: string; error?: string; resultKey?: string; effort?: string; answeredWith?: string; progress?: { text?: string; steps?: string[] } } | undefined;
         if (cur && ["done", "error", "expired"].includes(cur.status)) {
           if (cur.status === "done" && cur.reply) {

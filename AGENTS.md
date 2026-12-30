@@ -163,7 +163,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   whoever sits at its session, and which notifications are taken away: rule 259; `alertRing.ts`: when the phone last rang, so
   alerts close together ring once: rule 264),
   `peerWaitRules.ts` + `fleetAsk.ts` (no page waits for a machine that doesn't answer; one question to every machine; rule 265),
-  `deltaRules.ts` (a page that looks again gets what changed; rule 266),
+  `deltaRules.ts` (a page that looks again gets what changed; rule 266; one job by itself, rule 291),
   `codexSignIn.ts` + `codexSignInRules.ts` (is Codex's sign-in really good, and signing it in again from any browser; rule 267),
   `incidents.ts` + `incidentRules.ts` (/incidents: an app's failure alert → Autopilot fix → pull request → note to the people it hit; rule 191), `qr.ts` (the Inbox's Add your phone code; rule 119),
   `talos.ts` + `fleetSnapshot.ts` + `talosNotify.ts` + `telegramFailover.ts` (Talos on Telegram controls
@@ -5007,6 +5007,19 @@ pm: it works in Claude Code's
     - A new kind of thing that Daedalus writes by itself and that can wait hours should ring this way, not by itself.
     Pure parts: `draftBell`, `draftsToTell`, `draftNote` in lib/teamsUpdatesRules.ts. Tests: scripts/test-teams-updates.mjs,
     scripts/test-less-repetition.mjs (the pass itself), scripts/test-alert-hold.mjs.
+
+291. **Whoever follows one thing asks for that one thing.** (2026-12-30, measured on open pages: Sessions and Projects fetched 1 MB in 75
+    seconds with nobody touching them; while any job ran they fetched the whole job list, 361 KB for 200 jobs, every second and a half,
+    and the Hub fetched it every second while Hermes answered: 4 to 9 MB for one question of 12 to 26 seconds. The web front packs an
+    answer to about a sixth on its way to a phone: about 1 MB there.)
+    - GET /api/hub/sessions?job=<id>[,<id>] answers with those jobs only: the Hub's followers use it. `?since=<rev>` answers with what
+      changed (rule 266's `deltaStep`): `useSessionJobs` (components/hub/SessionPanel.tsx) keeps the list and asks that way. A bare GET is
+      whole, as before, for Claude, Hermes and older pages; scripts/test-delta.mjs refuses a component that uses it.
+    - GET /api/hub/events and /api/hub/live answer `?have=` (rule 286); pages read them through `useParts`.
+    - To see what an open page costs: count `Network.dataReceived` per address for a minute (a headless Edge on the live app, GET only).
+    - A blocking program start is a stop of the whole server: `where gemini` ran 5 times a minute through `spawnSync`, a tenth of a second
+      each. `resolveAcpCommand` keeps what it found for ten minutes (scripts/test-acp-lookup.mjs). Look for `spawnSync` in anything that
+      runs by itself.
 
 ## Dev cycle (production server auto-starts at login)
 

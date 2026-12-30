@@ -71,4 +71,13 @@ const s = (id, t, title = "a") => ({ id, t, title });
   assert.ok(st.lists.sessions.gone.size <= 2_000);
 }
 assert.ok(sameSource("aaaa1111.4", "aaaa1111.9") && !sameSource("aaaa1111.4", "bbbb2222.4") && !sameSource(undefined, "a.1"));
+
+// rule 291: the job list is a third of a megabyte: a page names the job it follows (?job=) or what it has (?since=), never neither
+{
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const { fileURLToPath } = await import("node:url");
+  const root = fileURLToPath(new URL("../components", import.meta.url));
+  const bare = readdirSync(root, { recursive: true }).map(String).filter((f) => /\.tsx?$/.test(f) && /fetch\(["'`]\/api\/hub\/sessions["'`]\)/.test(readFileSync(`${root}/${f}`, "utf8")));
+  assert.deepEqual(bare, []);
+}
 console.log("delta: all tests pass");

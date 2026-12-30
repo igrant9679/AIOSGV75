@@ -74,6 +74,17 @@ export async function saveAcpAgents(list: unknown): Promise<AcpAgent[]> {
 export function resolveAcpCommand(command: string): string | null {
   if (path.isAbsolute(command)) return fs.existsSync(command) ? command : null;
   if (!/^[\w.-]+$/.test(command)) return null;
+  // Asked for every shared summary: `where` ran five times a minute, and the whole server stood still for a tenth of a
+  // second each time (2026-12-30). A place is kept for ten minutes and while the program is there, a miss for one.
+  const hit = found.get(command);
+  if (hit && hit.until > Date.now() && (!hit.at || !path.isAbsolute(hit.at) || fs.existsSync(hit.at))) return hit.at;
+  const at = lookUp(command);
+  found.set(command, { at, until: Date.now() + (at ? 10 : 1) * 60_000 });
+  return at;
+}
+const found = new Map<string, { at: string | null; until: number }>();
+
+function lookUp(command: string): string | null {
   if (process.platform === "win32") {
     // Always an absolute path to something cmd.exe can start. `where` also lists npm's extensionless
     // shell script (`gemini`), which cmd.exe can't run; and the server's PATH may not be your terminal's.

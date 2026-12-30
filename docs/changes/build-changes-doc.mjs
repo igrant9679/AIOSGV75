@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "30 December 2026",
-  version: "5.88",
+  version: "5.89",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Far less data while something runs (30 Dec)",
+    intro: "Chosen by Autopilot after measuring what open pages fetch while nobody touches them (rule 291). Built and tested on 30 December, not released yet.",
+    items: [
+      { name: "Following one answer", date: "30 Dec", what: "While Hermes worked on a question in the Hub, the page fetched the list of the last 200 jobs, 361 KB, **every second**. One question cost a phone about 1 MB, already packed. Now it asks for the one job it follows: about half a kilobyte each time." },
+      { name: "Sessions, Projects and Command", date: "30 Dec", what: "While any job ran they fetched the same list every second and a half. Now they fetch it once and then only what moved. In a test with 200 jobs, seven looks took 3 KB; before, they took over 2 MB. What waits on you and what each session does travel the same way." },
+      { name: "A small stop, five times a minute", date: "30 Dec", what: "On this computer Daedalus asked Windows five times a minute where Gemini is installed, and stood still for a tenth of a second each time. It remembers the place for ten minutes now." },
+    ],
+  },
   {
     title: "Fewer alerts about updates to post (30 Dec)",
     intro: "Chosen by Autopilot after counting today's alerts (rule 290). Built and tested on 30 December, not released yet.",
@@ -1629,6 +1638,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "30 Dec 2026", change: "5.89: a page that follows a job gets that job only, and the job list sends only what changed (rule 291). Not released yet." },
   { date: "30 Dec 2026", change: "5.88: updates that Daedalus writes by itself ring together, at most every 3 hours and not at night (rule 290). Not released yet." },
   { date: "30 Dec 2026", change: "5.87: Daedalus's own updates are one line in the finished lists; the Hub's questions and the project reports show the newest eight first; free local models are one line (rule 289). Not released yet." },
   { date: "30 Dec 2026", change: "5.86: what a session is doing is said in plain words, with the exact command one step away (rule 288). Not released yet." },

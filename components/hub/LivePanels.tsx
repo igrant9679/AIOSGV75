@@ -11,6 +11,7 @@ import type { EventsView, NeedsItem } from "@/lib/sessionEvents";
 import type { Candidate } from "@/lib/dispatch";
 import type { HubSnapshot } from "@/lib/activity";
 import { ago, fmtTokens, SourcePill } from "./common";
+import { useParts } from "./useParts";
 import { JobBubble, SmallButton, parseToolChoice, sessionsPost, toolChoices, useSessionJobs } from "./SessionPanel";
 import { SESSION_TOOL_IDS, isSessionTool, toolLabel, type SessionTool } from "@/lib/sessionTools";
 
@@ -30,21 +31,16 @@ const dur = (ms: number) => {
 
 export const sessionHref = (key: string) => `/projects?session=${encodeURIComponent(key)}`;
 
-function usePoll<T>(url: string, ms: number): { data: T | null; error: string | null; reload: () => Promise<void> } {
+function usePoll<T extends object>(url: string, ms: number, what: string): { data: T | null; error: string | null; reload: () => Promise<void> } {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const look = useParts<T & { error?: string }>(url, what);
   const reload = useCallback(async () => {
-    try {
-      const r = await fetch(url);
-      const b = (await r.json()) as T & { error?: string };
-      if (r.ok) {
-        setData(b);
-        setError(null);
-      } else setError(b.error ?? `HTTP ${r.status}`);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }, [url]);
+    const b = await look();
+    if (typeof b.error === "string") return setError(b.error);
+    setData(b);
+    setError(null);
+  }, [look]);
   useEffect(() => {
     reload();
     const t = setInterval(reload, ms);
@@ -83,7 +79,7 @@ function StopButton({ l, onDone }: { l: LiveSession; onDone: () => void }) {
 }
 
 export function LiveSessionsPanel() {
-  const { data, error, reload } = usePoll<{ live: LiveSession[]; machines: { host: string; label: string; via: string; at: number }[] }>("/api/hub/live", 10_000);
+  const { data, error, reload } = usePoll<{ live: LiveSession[]; machines: { host: string; label: string; via: string; at: number }[] }>("/api/hub/live", 10_000, "live sessions");
   const live = data?.live ?? [];
   const now = Date.now();
   return (
@@ -155,7 +151,7 @@ export interface AlertItem {
 }
 
 export function useSessionAlerts(): { items: AlertItem[]; dismiss: (ids: string[]) => Promise<void> } {
-  const { data, reload } = usePoll<EventsView>("/api/hub/events", 15_000);
+  const { data, reload } = usePoll<EventsView>("/api/hub/events", 15_000, "session alerts");
   const items = useMemo<AlertItem[]>(
     () =>
       (data?.needs ?? []).map((n: NeedsItem) => ({

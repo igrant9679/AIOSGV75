@@ -15,6 +15,7 @@ import { NewSessionPanel, SessionDetail, SmallButton, machineInfo, sessionsPost,
 import { BulkBar, FleetSearch, useSessionFilter } from "./ProjectTools";
 import { NewProjectPanel } from "./NewProject";
 import { ProjectHomesPanel } from "./ProjectHomes";
+import { useParts } from "./useParts";
 import { Sparkbars, perWeek } from "./Charts";
 import { ASK_LABEL } from "@/lib/needsYouRules";
 import type { EventsView, NeedsItem } from "@/lib/sessionEvents";
@@ -174,12 +175,12 @@ export default function ProjectsSection() {
   const [pendingOpen, setPendingOpen] = useState<string | null>(null);
   // sessions waiting on you (a permission prompt, or a reply that asked you to sign in / approve / answer: rule 68)
   const [waiting, setWaiting] = useState<Map<string, NeedsItem>>(new Map());
+  const askEvents = useParts<Partial<EventsView>>("/api/hub/events", "session alerts");
   useEffect(() => {
     let live = true;
     const load = () =>
-      fetch("/api/hub/events")
-        .then((r) => (r.ok ? (r.json() as Promise<EventsView>) : null))
-        .then((v) => live && v?.needs && setWaiting(new Map(v.needs.filter((n) => n.reason === "waiting").map((n) => [`${n.host}|${n.key}`, n]))))
+      askEvents()
+        .then((v) => live && v.needs && setWaiting(new Map(v.needs.filter((n) => n.reason === "waiting").map((n) => [`${n.host}|${n.key}`, n]))))
         .catch(() => {});
     load();
     const t = setInterval(load, 20_000);
@@ -187,7 +188,7 @@ export default function ProjectsSection() {
       live = false;
       clearInterval(t);
     };
-  }, []);
+  }, [askEvents]);
 
   // /projects?session=<key> (links from Command, alerts, notifications): open that session
   useEffect(() => {
