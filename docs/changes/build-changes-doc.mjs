@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Long sessions no longer slow Daedalus or your computer (30 Dec)",
-    intro: "Chosen by Autopilot after it measured which page takes longest on the running app (rule 287). Built and tested on 30 December, not released yet.",
+    intro: "Chosen by Autopilot after it measured which page takes longest on the running app (rule 287). Built, tested and put live by Autopilot on 30 December (41c45e3).",
     items: [
       { name: "What was slow", date: "30 Dec", what: "The Hub's list and its events took 5 to 7 seconds. A working session writes to its file every few seconds, and Daedalus read that file from the start again each time; one of yours is 968 MB. In two minutes that cost this computer 50 seconds of processor time and 9.9 GB of reading." },
       { name: "It reads on from where it stopped", date: "30 Dec", what: "Only the new lines are read now. With a copy of that same session the list went from 3.8 seconds to 0.03, and its page from 3.7 seconds to 0.6 after a new line; pages of ordinary sessions open in under a tenth of a second. The search index, which did the same every minute, reads on too." },
@@ -60,7 +60,7 @@ const SECTIONS = [
   },
   {
     title: "Open pages fetch only what changed (30 Dec)",
-    intro: "Chosen by Autopilot because an open page is what you look at most from your phone (rule 286). Built and tested on 30 December, not released yet.",
+    intro: "Chosen by Autopilot because an open page is what you look at most from your phone (rule 286). Built, tested and put live by Autopilot on 30 December (41c45e3).",
     items: [
       { name: "What it cost", date: "30 Dec", what: "Measured on the running app: an open Teams & site updates page fetched 641 KB every 15 seconds and Work 376 KB every 30 seconds, although almost nothing in them had changed." },
       { name: "Only the parts that changed", date: "30 Dec", what: "The page now says what it already has, and gets only the parts that are different. With 300 made-up tasks and 99 made-up updates, a look at Work went from 192 KB to 0.3 KB and a look at the updates page from 314 KB to 2.5 KB when nothing had changed. A change still shows at the next look, as before." },
@@ -72,7 +72,7 @@ const SECTIONS = [
   },
   {
     title: "Your lists are never lost to a busy file (30 Dec)",
-    intro: "Chosen by Autopilot after it found four saves on one computer that Windows had refused between 19 and 29 December (rule 285). Built and tested on 30 December, not released yet.",
+    intro: "Chosen by Autopilot after it found four saves on one computer that Windows had refused between 19 and 29 December (rule 285). Built, tested and put live by Autopilot on 30 December (41c45e3).",
     items: [
       { name: "What could happen", date: "30 Dec", what: "Windows, a virus scan, a backup or OneDrive can hold a file for a moment. About 70 places in Daedalus tried once and gave up. Some read a list they couldn't open as empty, and the next change would then have saved that empty list." },
       { name: "It waits, then says so", date: "30 Dec", what: "Your schedules, Work tasks, missions, mail rules, agents, people, phone sign-ups, passkeys and the other lists you fill are now read and saved with patience. If a file is still held after a few seconds, the change is refused in plain words (“couldn't be read just now, so nothing was changed. Try again in a moment.”) and the list stays as it was." },
@@ -1468,9 +1468,9 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "Release: long sessions no longer slow Daedalus", status: "to do", why: "Rule 287 is built and tested, not released yet.", how: "Nothing to do: Autopilot puts it live, as you asked." },
-  { item: "Release: open pages fetch only what changed", status: "to do", why: "Rule 286 is built and tested, not released yet.", how: "Nothing to do: Autopilot puts it live, as you asked." },
-  { item: "Release: your lists are safe when a file is busy", status: "to do", why: "Rule 285 is built and tested, not released yet.", how: "Nothing to do: Autopilot puts it live, as you asked." },
+  { item: "Release: long sessions no longer slow Daedalus", status: "done", why: "Released on 30 Dec (rule 287, 41c45e3), by Autopilot, as you asked.", how: "Nothing to do. Both networks install it by themselves." },
+  { item: "Release: open pages fetch only what changed", status: "done", why: "Released on 30 Dec (rule 286, 41c45e3), by Autopilot, as you asked.", how: "Nothing to do. Both networks install it by themselves." },
+  { item: "Release: your lists are safe when a file is busy", status: "done", why: "Released on 30 Dec (rule 285, 41c45e3), by Autopilot, as you asked.", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: your phone rings for less", status: "done", why: "Released on 30 Dec (rules 280 to 284, a025a24), by Autopilot, as you asked.", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: your plan in percent, Autopilot's share", status: "done", why: "Released on 30 Dec (rules 277 to 279, c8afe22).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: until I stop it, Snooze, processor", status: "done", why: "Released on 30 Dec (rules 272 to 276, c1f1551).", how: "Nothing to do. Both networks install it by themselves." },
@@ -1599,9 +1599,9 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "30 Dec 2026", change: "5.85: a session's file is read on from where the last reading stopped; the Hub answers at once beside a very long session (rule 287). Not released yet." },
-  { date: "30 Dec 2026", change: "5.84: Work, Email, Teams & site updates and the agents' pages fetch only what changed (rule 286). Not released yet." },
-  { date: "30 Dec 2026", change: "5.83: lists wait for a busy file and are never saved over with an empty one, a refused change says why, damaged lists are kept (rule 285). Not released yet." },
+  { date: "30 Dec 2026", change: "5.85: a session's file is read on from where the last reading stopped; the Hub answers at once beside a very long session (rule 287). Released 41c45e3." },
+  { date: "30 Dec 2026", change: "5.84: Work, Email, Teams & site updates and the agents' pages fetch only what changed (rule 286). Released 41c45e3." },
+  { date: "30 Dec 2026", change: "5.83: lists wait for a busy file and are never saved over with an empty one, a refused change says why, damaged lists are kept (rule 285). Released 41c45e3." },
   { date: "30 Dec 2026", change: "5.82: no false OneDrive alarm for a computer that was off, no alert for Autopilot's own releases that go well, the brief names what is new, an alert says its text once, “Sign-in needed” only when you have to sign in, one short list from Autopilot, pages that wait out a restart, an alert that names the step it asks permission for (rules 280 to 284). Released a025a24." },
   { date: "30 Dec 2026", change: "5.81: the Claude plan in percent, Autopilot leaves the owner a part of it and lists what each turn got done, clear words when an antivirus stands in for a mail server (rules 277 to 279). Released c8afe22." },
   { date: "30 Dec 2026", change: "5.80: a session can go on until the owner stops it, Snooze in the Inbox, every program that uses the processor has a name, coding sessions give way (rules 272 to 276). Released c1f1551." },
