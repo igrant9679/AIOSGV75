@@ -295,11 +295,14 @@ assert.notDeepEqual(encryptPush(text, ua.getPublicKey().toString("base64url"), a
   ];
   const f = foldFinished(list);
   assert.equal(f.looks, 4);
-  assert.deepEqual(f.items.map((i) => i.title), ["Daedalus updated to 32a8a82 on 3 machines", "Publisher app session (2 replies)", "Write the read-only mode of the editor", "Daedalus updated to 86c00b3"]);
+  assert.deepEqual(f.items.map((i) => i.title), ["Daedalus updated 2 times, now 32a8a82 on 3 machines", "Publisher app session (2 replies)", "Write the read-only mode of the editor"]);
   assert.equal(f.items[0].machine, undefined);
   assert.equal(f.items[0].detail, "Legion7, WINAI5, Raider18");
   assert.equal(f.items[1].machine, "WINAI5");
-  assert.equal(f.items[3].machine, "Legion7", "one machine keeps its name");
+  // rule 289: a day of releases is one line, so what sessions finished stays on the list
+  const busy = foldFinished([...Array.from({ length: 11 }, (_, k) => upd("Raider18", k, `a0000${10 + k}`)), job("z", "Write the page", 700)]);
+  assert.deepEqual(busy.items.map((i) => [i.title, i.machine]), [["Daedalus updated 11 times, now a000010", "Raider18"], ["Write the page", "Legion7"]]);
+  assert.deepEqual(foldFinished([upd("Legion7", 60, "86c00b3")]).items.map((i) => [i.title, i.machine]), [["Daedalus updated to 86c00b3", "Legion7"]], "one machine keeps its name");
   assert.equal(list[0].title, "Update Daedalus", "the Board's own items stay as they are");
   assert.equal(isLook({ kind: "session", title: "Notes (read only)" }), false, "a session on the Board is never a look");
   assert.equal(isLook({ kind: "job", title: "Look at the logs", asked: "A read-only look for the owner on this machine: …" }), true);
@@ -317,7 +320,7 @@ assert.notDeepEqual(encryptPush(text, ua.getPublicKey().toString("base64url"), a
   assert.equal(board.counts.done, f.items.length);
   assert.deepEqual([board.counts.waiting, board.counts.failed, board.notes[0]], [1, 1, "kept"]);
   assert.deepEqual(board.items.filter((i) => i.state !== "done").map((i) => i.id), ["job:w", "job:f"]);
-  assert.deepEqual(board.folded, { updates: list.filter((i) => i.kindLabel === "Update").length, lines: 2, looks: f.looks });
+  assert.deepEqual(board.folded, { updates: list.filter((i) => i.kindLabel === "Update").length, lines: 1, looks: f.looks });
   // one request on several machines; an update line keeps no machine's own answer; the names stay searchable
   const many = foldFinished([made("a", "New session", "Read the logs", "Legion7"), made("b", "New session", "Read the logs", "WINAI5"), made("c", "Update", "Update Daedalus", "Legion7", { detail: "abc1234 -> 32a8a82", answer: "abc1234 -> 32a8a82" }), made("d", "Update", "Update Daedalus", "WINAI5", { detail: "abc1234 -> 32a8a82" })]).items;
   assert.deepEqual(many.map((i) => i.title), ["Read the logs (on 2 machines)", "Daedalus updated to 32a8a82 on 2 machines"]);

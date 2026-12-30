@@ -32,7 +32,7 @@ const colorOf = (s: BoardState) => STATES.find((x) => x.key === s)!.color;
 function foldedSay(f: Board["folded"]): string {
   if (!f) return "";
   const parts: string[] = [];
-  if (f.updates > f.lines) parts.push(`${f.updates} machine updates are ${f.lines === 1 ? "one line" : `${f.lines} lines`} here.`);
+  if (f.updates > f.lines) parts.push(`${f.updates} machine updates are one line here.`);
   if (f.looks) parts.push(`${f.looks} read-only ${f.looks === 1 ? "look is" : "looks are"} left out.`);
   return parts.join(" ");
 }

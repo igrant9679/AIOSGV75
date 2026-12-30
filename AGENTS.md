@@ -4982,6 +4982,18 @@ pm: it works in Claude Code's
     - A description is what Claude SAYS a command does. A permission request, a refused step (rule 284) and the "Looping?" warning keep
       the exact call (`summarize`): what is allowed or refused is the command. Never show the description alone where the owner decides.
     Test: scripts/test-step-words.mjs.
+289. **A list begins with what is news, and is short until someone asks for more.** (2026-12-30, from looking at the live pages at phone
+    width.) On a day of eleven releases the Inbox's "Finished in the last day" was eleven times "Daedalus updated to …" and nothing a
+    session had finished; the Hub had forty old questions between the question box and the machines.
+    - `foldFinished` (lib/inboxRules.ts): every update of Daedalus together is ONE line at the newest one's place ("Daedalus updated 11
+      times, now 41c45e3"); one release alone still reads "updated to …". Anything that repeats by itself belongs in one line.
+    - The Hub's Recent questions and Reports → Project reports show the newest 8 (`FEW`), then "Show N more"; a search or a filter shows
+      all it finds. A report's folder is on hover: the path took three lines on a phone.
+    - Fleet → Accounts: a free model that runs on the machines themselves has no login and no limit, so it is one line, not a box each.
+    - A WAITING entry with status "to do" in the changes doc becomes a to-do of the OWNER's in Work (rule 45). A release that Autopilot
+      makes itself is nothing for them to do: it gets no entry.
+    - Look at the live pages at 440 px now and then (`document` heights over 3,000 px are a hint): such lists grow by themselves.
+    Test: scripts/test-inbox.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

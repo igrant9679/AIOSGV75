@@ -24,6 +24,9 @@ function leftOutLine(projects: ProjectInfo[]): string {
   return [...others, ...(tests ? [tests === 1 ? "a test folder" : `${tests} test folders`] : [])].join(", ");
 }
 
+/** how many reports stand there before "Show older" */
+const FEW = 8;
+
 export default function ProjectReportsPanel() {
   const [projects, setProjects] = useState<ProjectInfo[]>([]);
   const [recent, setRecent] = useState<Entry[]>([]);
@@ -39,6 +42,7 @@ export default function ProjectReportsPanel() {
   const [mailing, setMailing] = useState("");
   const [digest, setDigest] = useState<{ day?: string; sentAt?: number; error?: string; count?: number } | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [all, setAll] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -83,7 +87,9 @@ export default function ProjectReportsPanel() {
   const running = recent.some((e) => e.state === "running");
   // rule 268: a period with nothing to tell, or nothing new, is one folded line instead of a row of its own
   const without = (e: Entry) => e.by === "schedule" && (e.state === "empty" || e.state === "same" || e.state === "small");
-  const listed = recent.filter((e) => !without(e));
+  const every = recent.filter((e) => !without(e));
+  // rule 289: the newest few, and always the one that is being read
+  const listed = all || every.length <= FEW + 2 ? every : every.filter((e, i) => i < FEW || e.id === reading?.id || e.state === "running");
   const left = recent.filter(without);
   useEffect(() => {
     if (!running) return;
@@ -226,12 +232,12 @@ export default function ProjectReportsPanel() {
                       {e.state === "failed" && <span style={{ color: "var(--ac-rose)" }}>Didn&apos;t finish</span>}
                     </span>
                   </div>
-                  <span className="text-[11px] text-ink-faint">
+                  <span className="text-[11px] text-ink-faint" title={e.where ? `In Project outputs: ${e.where}` : undefined}>
                     {when(e.at)} · {e.by === "schedule" ? "by schedule" : "asked for"}
                     {e.hostLabel ? ` · on ${e.hostLabel}` : ""}
                     {typeof e.commits === "number" ? ` · ${e.commits} commit${e.commits === 1 ? "" : "s"}` : ""}
                     {typeof e.sessions === "number" ? ` · ${e.sessions} session${e.sessions === 1 ? "" : "s"}` : ""}
-                    {e.where ? ` · saved in Project outputs: ${e.where}` : ""}
+                    {e.where ? " · saved in Project outputs" : ""}
                     {e.state === "failed" && e.error ? ` · ${e.error}` : ""}
                     {e.emailedAt ? ` · emailed ${when(e.emailedAt)}` : e.state === "done" && e.emailError ? ` · not emailed yet: ${e.emailError}` : ""}
                   </span>
@@ -243,6 +249,11 @@ export default function ProjectReportsPanel() {
                 </li>
               ))}
             </ul>
+          )}
+          {listed.length < every.length && (
+            <button type="button" onClick={() => setAll(true)} className="mt-2 cursor-pointer text-[12px] text-ink-faint underline">
+              Show {every.length - listed.length} older
+            </button>
           )}
           {left.length > 0 && (
             <details className="mt-2 rounded-lg border border-line px-3 py-2">

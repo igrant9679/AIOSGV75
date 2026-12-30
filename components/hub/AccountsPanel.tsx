@@ -21,8 +21,11 @@ export default function AccountsPanel({ hub, labelOf }: { hub: HubSnapshot | nul
     ]);
   }, [hub, labelOf]);
 
+  // rule 289: a free model that runs on the machine itself has no login and no limit: one line, not a box per machine
+  const free = accounts.filter(isFree);
+  const freeLabels = [...new Set(free.map((a) => a.label))];
   const shared = accounts.filter((a) => a.known && a.machines.length > 1).length;
-  const unknown = accounts.filter((a) => !a.known).length;
+  const unknown = accounts.filter((a) => !a.known && !isFree(a)).length;
 
   return (
     <Panel title="Accounts" right={<span className="font-mono text-[10px] text-ink-faint">{shared > 0 ? `${shared} shared by several machines` : "usage per login"}</span>}>
@@ -32,9 +35,21 @@ export default function AccountsPanel({ hub, labelOf }: { hub: HubSnapshot | nul
           Run somewhere and project runs treat every machine on that login as limited until it resets.
         </p>
         {accounts.length === 0 && <p className="text-[11px] text-ink-faint">No subscriptions in use yet.</p>}
-        {accounts.map((a) => (
+        {accounts.filter((a) => !isFree(a)).map((a) => (
           <AccountRow key={a.key} a={a} />
         ))}
+        {freeLabels.map((label) => {
+          const on = free.filter((a) => a.label === label);
+          return (
+            <div key={label} className="flex flex-wrap items-center gap-2 rounded-xl border border-line px-3 py-2.5">
+              <SourcePill source={on[0].tool} label={on[0].tool} />
+              <span className="text-xs font-semibold text-ink">{label}</span>
+              <span className="text-[11px] text-ink-faint">
+                Free, no limit: it runs on {on.length === 1 ? "one of your machines" : `${on.length} of your machines`} ({on.flatMap((a) => a.machines.map((m) => m.label)).join(", ")}).
+              </span>
+            </div>
+          );
+        })}
         {unknown > 0 && (
           <p className="text-[10px] leading-4 text-ink-faint">
             Rows marked &quot;this machine only&quot; come from a machine that didn&apos;t say which login it uses (an older version, or no sign-in file), so they
@@ -45,6 +60,8 @@ export default function AccountsPanel({ hub, labelOf }: { hub: HubSnapshot | nul
     </Panel>
   );
 }
+
+const isFree = (a: AccountUsage) => !a.known && !!a.plan?.startsWith("free");
 
 function AccountRow({ a }: { a: AccountUsage }) {
   const accent: Accent = a.status === "limited" ? "rose" : a.status === "near" ? "amber" : "lime";

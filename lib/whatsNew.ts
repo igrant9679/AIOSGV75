@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 289, day: "2026-12-30", title: "Shorter lists that begin with the news", say: "The Inbox's finished list says once how often Daedalus was updated, so what your sessions finished is on it again. The Hub and the project reports show the newest eight with a button for the rest, and free local models are one line on Fleet.", href: "/inbox" },
   { rule: 288, day: "2026-12-30", title: "Sessions say what they do in plain words", say: "Where a session at work showed the raw command, cut off halfway, it now says what it is doing: “Run the tests”, “Changing page.tsx”, “Reading a page on example.com”. Hold the mouse over it, or open the row in the session, for the exact command. A request for permission still shows the command itself.", href: "/sessions" },
   { rule: 287, day: "2026-12-30", title: "The Hub is quick beside long sessions", say: "Daedalus read a session's whole file again whenever it grew by a line, 968 MB for one of yours. It now reads on from where it stopped: the Hub, the session pages and the search no longer slow your computer down while sessions work.", href: "/" },
   { rule: 286, day: "2026-12-30", title: "Open pages use far less data", say: "Work, Email, Teams & site updates and the agents' pages fetched everything again at every look. Now only what changed travels, usually a few hundred characters instead of hundreds of thousands, so they stay quick on a phone.", href: "/teams-updates" },

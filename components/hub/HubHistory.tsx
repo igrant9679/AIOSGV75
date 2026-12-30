@@ -16,6 +16,8 @@ const WAY: Record<HubEntry["route"], { l: string; c: string }> = {
   chat: { l: "Chat", c: "var(--ac-amber)" },
 };
 const ENDED = ["done", "error", "expired"];
+/** how many questions stand there before "Show more" */
+const FEW = 8;
 const CHANNEL_COLOUR: Record<HubChannel, string> = { telegram: "var(--ac-cyan)", jarvis: "var(--ac-magenta)", connector: "var(--ac-lime)", hermes: "var(--ac-amber)" };
 const chip = (e: HubEntry) => (e.channel ? { l: CHANNEL_NAME[e.channel].replace("Claude connector", "Claude"), c: CHANNEL_COLOUR[e.channel] } : WAY[e.route]);
 
@@ -29,6 +31,7 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
   const [from, setFrom] = useState<"" | "hub" | HubChannel>("");
   const [open, setOpen] = useState<string | null>(null);
   const [more, setMore] = useState(false);
+  const [all, setAll] = useState(false);
   const [err, setErr] = useState("");
 
   useEffect(() => {
@@ -85,7 +88,10 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
   };
 
   // always shown, empty or not: hiding it when there was nothing yet made it flash and vanish, which looked broken
-  const shown = entries ?? [];
+  const found = entries ?? [];
+  // rule 289: the newest few; forty rows stood between the question box and the machines on a phone
+  const short = !all && !q.trim() && !way && !from && found.length > FEW + 2;
+  const shown = short ? found.slice(0, FEW) : found;
   return (
     <div className="panel flex flex-col gap-3 p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -208,7 +214,12 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
           );
         })}
       </div>
-      {!more && total > shown.length && !q && !way && !from && (
+      {short && (
+        <button type="button" onClick={() => setAll(true)} className="cursor-pointer self-start text-[12px] text-ink-faint underline">
+          Show {found.length - FEW} more
+        </button>
+      )}
+      {!short && !more && total > shown.length && !q && !way && !from && (
         <button type="button" onClick={() => setMore(true)} className="cursor-pointer self-start text-[12px] text-ink-faint underline">
           Show older ({total - shown.length} more)
         </button>

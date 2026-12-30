@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "30 December 2026",
-  version: "5.86",
+  version: "5.87",
 };
 
 const SUMMARY = [
@@ -47,6 +47,17 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Shorter lists that begin with the news (30 Dec)",
+    intro: "Chosen by Autopilot after looking at your live pages the way a phone shows them (rule 289). Built and tested on 30 December, not released yet.",
+    items: [
+      { name: "Inbox and Board: finished", date: "30 Dec", what: "Today that list was eleven times “Daedalus updated to …”, and nothing your sessions had finished. All of Daedalus's own updates are one line now, for example “Daedalus updated 11 times, now 41c45e3”." },
+      { name: "Hub: recent questions", date: "30 Dec", what: "The newest eight, then “Show 32 more”. A search or a filter still shows everything it finds." },
+      { name: "Reports: project reports", date: "30 Dec", what: "The newest eight, then “Show older”. Hold the mouse over a report's small line to see the folder it is in." },
+      { name: "Fleet: accounts", date: "30 Dec", what: "The free model that runs on your machines themselves was a box per machine, each saying that its limit isn't reported. It has none: it is one line that names the machines." },
+      { name: "Work: no to-dos that aren't yours", date: "30 Dec", what: "A release that Autopilot puts live by itself no longer adds a to-do to your list. Three of those stood there today." },
+    ],
+  },
   {
     title: "What a session is doing, in plain words (30 Dec)",
     intro: "Chosen by Autopilot after seeing its own card in the Inbox (rule 288). Built and tested on 30 December, not released yet.",
@@ -1477,7 +1488,6 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
-  { item: "Release: what a session is doing, in plain words", status: "to do", why: "Rule 288 is built and tested, not released yet.", how: "Nothing to do: Autopilot puts it live, as you asked." },
   { item: "Release: long sessions no longer slow Daedalus", status: "done", why: "Released on 30 Dec (rule 287, 41c45e3), by Autopilot, as you asked.", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: open pages fetch only what changed", status: "done", why: "Released on 30 Dec (rule 286, 41c45e3), by Autopilot, as you asked.", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: your lists are safe when a file is busy", status: "done", why: "Released on 30 Dec (rule 285, 41c45e3), by Autopilot, as you asked.", how: "Nothing to do. Both networks install it by themselves." },
@@ -1609,6 +1619,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "30 Dec 2026", change: "5.87: Daedalus's own updates are one line in the finished lists; the Hub's questions and the project reports show the newest eight first; free local models are one line (rule 289). Not released yet." },
   { date: "30 Dec 2026", change: "5.86: what a session is doing is said in plain words, with the exact command one step away (rule 288). Not released yet." },
   { date: "30 Dec 2026", change: "5.85: a session's file is read on from where the last reading stopped; the Hub answers at once beside a very long session (rule 287). Released 41c45e3." },
   { date: "30 Dec 2026", change: "5.84: Work, Email, Teams & site updates and the agents' pages fetch only what changed (rule 286). Released 41c45e3." },

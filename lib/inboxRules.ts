@@ -78,12 +78,13 @@ export function isLook(i: { kind: string; title: string; asked?: string }): bool
 }
 
 /**
- * Finished work as a person would list it: one line for an update however many machines took it, one for the same
- * thing done several times, and no looks. Newest first; `items` hold only finished ones.
+ * Finished work as a person would list it: one line for Daedalus's own updates, however many there were and however many
+ * machines took them (rule 289: on a day of eleven releases they were the whole list, and nothing a session finished was on
+ * it), one for the same thing done several times, and no looks. Newest first; `items` hold only finished ones.
  */
 export function foldFinished<T extends InboxItem>(items: T[]): { items: T[]; looks: number } {
   const out: T[] = [];
-  const updates = new Map<string, { at: number; where: Set<string>; first: T }>();
+  const updates = new Map<string, { where: Set<string>; first: T }>();
   const same = new Map<string, { n: number; where: Set<string>; index: number }>();
   let looks = 0;
   for (const i of [...items].sort((a, b) => (b.at ?? 0) - (a.at ?? 0))) {
@@ -101,8 +102,8 @@ export function foldFinished<T extends InboxItem>(items: T[]): { items: T[]; loo
       const u = updates.get(to);
       if (u) u.where.add(i.machine ?? i.id);
       else {
-        updates.set(to, { at: i.at ?? 0, where: new Set([i.machine ?? i.id]), first: i });
-        out.push(i); // its place; the words are put in below
+        updates.set(to, { where: new Set([i.machine ?? i.id]), first: i });
+        if (updates.size === 1) out.push(i); // the newest stands for them all; the words are put in below
       }
       continue;
     }
@@ -116,10 +117,12 @@ export function foldFinished<T extends InboxItem>(items: T[]): { items: T[]; loo
     same.set(key, { n: 1, where: new Set(i.machine ? [i.machine] : []), index: out.length });
     out.push(i);
   }
-  for (const [to, u] of updates) {
-    const at = out.indexOf(u.first);
+  const [newest] = updates;
+  if (newest) {
+    const [to, u] = newest;
     const n = u.where.size;
-    out[at] = { ...u.first, title: `Daedalus updated${to ? ` to ${to}` : ""}${n > 1 ? ` on ${n} machines` : ""}`, detail: [...u.where].join(", "), answer: undefined, machine: n > 1 ? undefined : u.first.machine, ...(n > 1 ? { machines: [...u.where] } : {}), href: "/fleet#versions" };
+    const times = updates.size > 1 ? ` ${updates.size} times${to ? `, now ${to}` : ""}` : to ? ` to ${to}` : "";
+    out[out.indexOf(u.first)] = { ...u.first, title: `Daedalus updated${times}${n > 1 ? ` on ${n} machines` : ""}`, detail: [...u.where].join(", "), answer: undefined, machine: n > 1 ? undefined : u.first.machine, ...(n > 1 ? { machines: [...u.where] } : {}), href: "/fleet#versions" };
   }
   for (const s of same.values()) {
     if (s.n < 2) continue;
