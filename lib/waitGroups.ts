@@ -22,7 +22,7 @@ export type WaitGroup = (typeof WAIT_GROUPS)[number]["id"];
 
 export function waitGroup(i: WaitItem): WaitGroup {
   if (i.draft) return "drafts";
-  if (i.kind === "session") return "questions";
+  if (i.kind === "session" || /autopilot|^kept for you/i.test(i.kindLabel)) return "questions";
   if (i.kind === "permission" || i.kind === "approval" || i.kind === "card") return "approvals";
   if (/^incident/i.test(i.kindLabel)) return "incidents";
   if (/e-?mail/i.test(i.kindLabel)) return "email";

@@ -18,14 +18,16 @@ export const cleanMode = (v: unknown): KeepAwakeMode => (KEEP_AWAKE_MODES.includ
 
 /**
  * Auto keeps awake the machines the fleet depends on: the Work home and, with the machine group on, the primary and
- * the backup (the ones that hold or take over the master's duties). Workstations sleep as Windows says.
+ * the backup (the ones that hold or take over the master's duties). Workstations sleep as Windows says, but not while a
+ * session is at work on Autopilot there (rule 276): its owner started it to go on without them.
  */
-export function wantKeepAwake(mode: KeepAwakeMode, ctx: { groupOn: boolean; role?: string; workHome: boolean }): { want: boolean; why: string } {
+export function wantKeepAwake(mode: KeepAwakeMode, ctx: { groupOn: boolean; role?: string; workHome: boolean; /** rule 276: a session here is on Autopilot */ pilot?: boolean }): { want: boolean; why: string } {
   if (mode === "on") return { want: true, why: "switched on for this machine" };
   if (mode === "off") return { want: false, why: "switched off for this machine" };
   if (ctx.workHome) return { want: true, why: "it is the Work home" };
   if (ctx.groupOn && ctx.role === "primary") return { want: true, why: "it is the primary machine" };
   if (ctx.groupOn && ctx.role === "backup") return { want: true, why: "it is the backup machine" };
+  if (ctx.pilot) return { want: true, why: "a session here is on Autopilot" };
   return { want: false, why: "a workstation sleeps as Windows says" };
 }
 

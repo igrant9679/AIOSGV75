@@ -348,6 +348,13 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
   const [snap, cfg, settings] = await Promise.all([sessionsSnapshot().catch(() => null), readConfig().catch(() => null), readAlertSettings()]);
   const s: SessionSummary | undefined = snap?.sessions.find((x) => x.key === key);
   going ??= await toldToGo(key, stats);
+  // rule 276: Autopilot reads this turn itself and answers it, or keeps its question for the owner on a card of its own
+  const piloted = p.hook_event_name === "Stop" || tool === "codex" ? await import("./autopilot").then((m) => m.piloted(key)).catch(() => false) : false;
+  if (piloted) {
+    kind = "finished";
+    message = stats?.lastText ?? message;
+    [ask, suggest, options, said] = [undefined, null, [], ""];
+  }
   const ev: SessionEvent = {
     id: `ev-${at.toString(36)}-${sessionId.slice(0, 8)}-${kind[0]}`,
     host: me(),
@@ -370,7 +377,7 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
     ...(windowOnly ? { windowOnly } : {}),
     ...(going ? { going } : {}),
   };
-  ev.long = kind === "finished" && (ev.turnMs ?? 0) >= settings.longMinutes * 60_000;
+  ev.long = !piloted && kind === "finished" && (ev.turnMs ?? 0) >= settings.longMinutes * 60_000;
   await mutate((st) => {
     if (!st.own.some((e) => e.id === ev.id)) st.own.unshift(ev);
   });
@@ -397,7 +404,7 @@ export async function recordCheckResult(r: { key?: string; cwd: string; name: st
     if (r.passed) {
       if (!open.length) return null;
       key = open[0].key;
-    }
+    } else if (key && (await import("./autopilot").then((m) => m.piloted(key!)).catch(() => false))) return null; // Autopilot has it fixed (rule 276)
     const m = key ? /^([a-z]+):([\w-]{6,80})$/.exec(key) : null;
     if (!m || !key) return null;
     const [snap, cfg] = await Promise.all([sessionsSnapshot().catch(() => null), readConfig().catch(() => null)]);

@@ -55,7 +55,7 @@ const stubs = {
   "./telegram": `export const sendTelegram = async () => {};`,
   "./draftRewrite": `${w} export const isRewriting = () => w.rewriting; export const wishesFor = () => undefined;`,
   "./morning": `${w} export const todaysBrief = async () => w.brief; export const morningNow = async () => ({ facts: w.facts });`,
-  "./morningOnce": `${w} export const markPoints = async (at, marks) => { w.marked.push(marks); w.brief.marks = { ...(w.brief.marks ?? {}), ...marks }; return true; };`,
+  "./morningOnce": `${w} export const noteLooked = async () => {}; export const markPoints = async (at, marks) => { w.marked.push(marks); w.brief.marks = { ...(w.brief.marks ?? {}), ...marks }; return true; };`,
   "./talosNotify": `export const localDay = (d) => d.toISOString().slice(0, 10);`,
 };
 registerHooks({

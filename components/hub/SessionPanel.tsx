@@ -18,8 +18,10 @@ import type { Thread, ThreadEntry } from "@/lib/sessionThread";
 import type { HubSnapshot } from "@/lib/activity";
 import { ACCENTS } from "@/lib/accents";
 import { ownerWords } from "@/lib/frontDoorRules";
-import { GOING_WORDS, goingIn, goingLabel, goingWordsOf, sentLine, shortGoing, toldLine, withGoing, type GoingPick, type GoingTold } from "@/lib/keepGoingRules";
-import { KeepGoing } from "./KeepGoing";
+import { GOING_WORDS, goingIn, goingLabel, goingWordsOf, pilotFoot, saysNo, sentLine, shortGoing, toldLine, withGoing, type GoingPick, type GoingTold } from "@/lib/keepGoingRules";
+import { canPilot, KeepGoing } from "./KeepGoing";
+import { PilotBar } from "./Pilot";
+import { post } from "../InboxParts";
 import { useMe } from "./PeoplePanel";
 import MicButton from "../MicButton";
 import { appendSpoken } from "@/lib/voiceRules";
@@ -215,19 +217,22 @@ function ToolEntry({ e, onAnswer, imgBase }: { e: Extract<ThreadEntry, { kind: "
  * like a TOOL row, in amber, so a session that is idle but waiting on you says so where you read it. A question that
  * one word answers has its answers here, each sent in one tap (rule 242): an alert opens this page.
  */
-function WaitingEntry({ label, text, taps: named, told, onTap, offer }: { /** nothing waits: a finished reply named the words that take it further (rule 263) */ offer?: boolean; label: string; text: string; taps?: string[]; told?: GoingTold | null; onTap?: (answer: string, going: GoingPick, told?: GoingTold | null) => Promise<string | undefined> }) {
+function WaitingEntry({ label, text, taps: named, told, onTap, offer }: { /** nothing waits: a finished reply named the words that take it further (rule 263) */ offer?: boolean; label: string; text: string; taps?: string[]; told?: GoingTold | null; onTap?: (answer: string, going: GoingPick, told?: GoingTold | null, until?: boolean) => Promise<string | undefined> }) {
   const me = useMe();
   const owner = !me || me.role === "owner"; // until it answers, the owner is the usual case (rule 84); the words are shown either way
   // "push the release now" is the owner's to say (rule 263)
   const taps = owner ? named : actionsFor(named?.map((w) => ({ path: "/api/hub/sessions", body: { action: "reply", answers: 1, prompt: w } })), "member", offer ? text : undefined)?.map((a) => a.body.prompt);
   const [picked, setPicked] = useState<GoingPick | null>(null);
   const going: GoingPick = picked ?? (told && (owner || told.level === "pc") ? told.level : "ask"); // rule 250
+  const [forever, setForever] = useState(false); // rule 276: until the owner stops it
+  const until = forever && owner && going !== "ask";
   const [sent, setSent] = useState<{ text: string; bad?: boolean; busy?: boolean } | null>(null);
   const tap = async (answer: string) => {
     if (!onTap || sent?.busy) return;
     setSent({ text: `Sending "${answer}"…`, busy: true });
-    const err = await onTap(answer, going, told);
-    setSent(err ? { text: err, bad: true } : { text: sentLine(answer, going, told) });
+    const starts = until && !saysNo(answer);
+    const err = await onTap(answer, going, told, starts);
+    setSent(err ? { text: err, bad: true } : { text: starts ? `Sent "${answer}". It is on Autopilot until you stop it.` : sentLine(answer, going, told) });
   };
   return (
     <div className={`rounded-lg border px-2.5 py-1.5 text-[10.5px] ${offer ? "border-line" : ""}`} style={offer ? undefined : { borderColor: ACCENTS.amber.border, background: ACCENTS.amber.soft }}>
@@ -243,7 +248,7 @@ function WaitingEntry({ label, text, taps: named, told, onTap, offer }: { /** no
       {told && !(onTap && taps?.length) && <p className="pt-1 text-[12px] leading-snug text-ink-dim">{toldLine(told, ago(told.at))}</p>}
       {onTap && taps?.length && (!sent || sent.bad || sent.busy) ? (
         <div className="pt-2">
-          <KeepGoing pick={going} onPick={setPicked} told={told} owner={owner} disabled={sent?.busy} />
+          <KeepGoing pick={going} onPick={setPicked} until={forever} onUntil={owner ? setForever : undefined} told={told} owner={owner} disabled={sent?.busy} />
         </div>
       ) : null}
       {onTap && taps?.length && (!sent || sent.bad || sent.busy) ? (
@@ -257,7 +262,7 @@ function WaitingEntry({ label, text, taps: named, told, onTap, offer }: { /** no
               className="min-h-[44px] min-w-[5.5rem] cursor-pointer rounded-xl border px-4 py-2 text-[14px] font-medium leading-snug transition-opacity disabled:cursor-default disabled:opacity-40"
               style={{ borderColor: ACCENTS.violet.border, background: ACCENTS.violet.soft, color: ACCENTS.violet.base }}
             >
-              {goingLabel(o, going)}
+              {goingLabel(o, going, until)}
             </button>
           ))}
         </div>
@@ -268,7 +273,7 @@ function WaitingEntry({ label, text, taps: named, told, onTap, offer }: { /** no
 }
 
 /** Send a one-tap answer to the question asked at `askedAt` (rule 242); resolves to what went wrong, if anything. */
-type TapAnswer = (answer: string, askedAt: number, going: GoingPick, told?: GoingTold | null) => Promise<string | undefined>;
+type TapAnswer = (answer: string, askedAt: number, going: GoingPick, told?: GoingTold | null, until?: boolean) => Promise<string | undefined>;
 
 function ThreadEntries({ thread, tool, showTools, running, onAnswer, onTap, imgBase }: { thread: Thread; tool: string; showTools: boolean; running?: boolean; onAnswer?: (text: string) => void; onTap?: TapAnswer; imgBase?: string | null }) {
   const name = toolShort(tool);
@@ -289,7 +294,7 @@ function ThreadEntries({ thread, tool, showTools, running, onAnswer, onTap, imgB
           return (
             <div key={i} className="ml-6 rounded-xl px-3 py-2" style={{ background: "color-mix(in srgb, var(--page-accent) 12%, transparent)" }}>
               <p className="pb-1 font-mono text-[10px] font-semibold" style={{ color: "var(--page-accent)" }}>
-                You <span className="font-normal text-ink-faint">· {when(e.ts)}</span>
+                {pilotFoot(e.text) ? "Autopilot, for you" : "You"} <span className="font-normal text-ink-faint">· {when(e.ts)}</span>
               </p>
               {e.text && (
                 <div className="text-xs">
@@ -326,8 +331,8 @@ function ThreadEntries({ thread, tool, showTools, running, onAnswer, onTap, imgB
           </p>
         );
       })}
-      {ask && <WaitingEntry key={seenTo} label={ASK_LABEL[ask.reason]} text={ask.options?.length ? `${ask.text} (${ask.options.join(" / ")})` : ask.text} taps={tapAnswers(ask)} told={told} onTap={onTap && seenTo > 2_000 ? (a, g, t) => onTap(a, seenTo, g, t) : undefined} />}
-      {says && onTap && seenTo > 2_000 && <WaitingEntry key={`says${seenTo}`} offer label="Suggested next" text={says.text} taps={says.say} told={told} onTap={(a, g, t) => onTap(a, seenTo, g, t)} />}
+      {ask && <WaitingEntry key={seenTo} label={ASK_LABEL[ask.reason]} text={ask.options?.length ? `${ask.text} (${ask.options.join(" / ")})` : ask.text} taps={tapAnswers(ask)} told={told} onTap={onTap && seenTo > 2_000 ? (a, g, t, u) => onTap(a, seenTo, g, t, u) : undefined} />}
+      {says && onTap && seenTo > 2_000 && <WaitingEntry key={`says${seenTo}`} offer label="Suggested next" text={says.text} taps={says.say} told={told} onTap={(a, g, t, u) => onTap(a, seenTo, g, t, u)} />}
     </div>
   );
 }
@@ -1005,7 +1010,12 @@ export function SessionDetail({
   };
 
   // a tapped Yes / No goes in as the owner's next message, like the reply box's own default (rule 242)
-  const tapAnswer: TapAnswer = async (answer, askedAt, going, told) => {
+  const tapAnswer: TapAnswer = async (answer, askedAt, going, told, until) => {
+    if (until) {
+      const r = await post("/api/autopilot", { action: "start", key: s.key, say: answer, live: going === "live", answers: askedAt });
+      reloadJobs();
+      return r.error;
+    }
     const prompt = withGoing(answer, going, told);
     const edit = m.local || m.level === "edit";
     const r = await sessionsPost({ action: "reply", key: s.key, prompt, answers: askedAt, access: edit ? "edit" : "answer", ...(edit && going !== "ask" && prompt !== answer && (s.tool === "claude" || s.tool === "glm") ? { permit: "auto" } : {}), fork: false, same: true, whenFree: m.local || m.queue });
@@ -1116,6 +1126,8 @@ export function SessionDetail({
       </p>
 
       <ThreadView s={s} local={m.local} level={m.level} machineLabel={m.label} refresh={refresh} jobs={jobs} reloadJobs={reloadJobs} onAnswer={setAnswer} onTap={s.tool === "claude" && (m.local || m.level !== "off") ? tapAnswer : undefined} />
+
+      {(!me || me.role === "owner") && canPilot(s.key) && (m.local || m.level === "edit") && <PilotBar key={s.key} sessionKey={s.key} onChanged={reloadJobs} />}
 
       {showJobs.map((j) => (
         <JobBubble key={j.id} job={j} onOpenSession={onOpenSession} knownKeys={knownKeys} />

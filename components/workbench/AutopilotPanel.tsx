@@ -5,13 +5,16 @@ import { ACCENTS } from "@/lib/accents";
 import type { AutopilotRun, AutopilotView } from "@/lib/autopilot";
 import type { TestItem, TestStatus } from "@/lib/autopilotRules";
 import { ago } from "../hub/common";
+import type { Going } from "@/lib/keepGoingRules";
+import { HowFar, HowLong, StaysYours } from "../hub/KeepGoing";
 import { SmallButton } from "../hub/SessionPanel";
 import { codeGet, codePost, type Place } from "./api";
 
 /**
  * Autopilot (rule 155): give the session a goal and it carries on by itself ("What's next?", "Make it better",
- * "Keep going", "fix the failing check") until the goal is met, it needs you, or a cap is reached. Its list of
- * things to test grows as it goes. Everything runs on the machine that has the project (/api/code autopilot ops).
+ * "Keep going", "fix the failing check") until the goal is met, it needs you, or a cap is reached; or until you stop it
+ * (rule 276). Its list of things to test grows as it goes. Everything runs on the machine that has the project
+ * (/api/code autopilot ops).
  */
 
 const input = "w-full rounded-md border border-line bg-transparent px-2 py-1.5 text-xs text-ink outline-none focus:border-[var(--page-accent)]";
@@ -34,6 +37,8 @@ export function AutopilotPanel({ place, sessionKey, sessionTitle, canChange, why
   const [done, setDone] = useState("");
   const [turns, setTurns] = useState(30);
   const [hours, setHours] = useState(4);
+  const [until, setUntil] = useState(false);
+  const [level, setLevel] = useState<Going>("pc");
   const [auto, setAuto] = useState(true);
   const [branch, setBranch] = useState(true);
   const [useOpen, setUseOpen] = useState(true);
@@ -80,6 +85,8 @@ export function AutopilotPanel({ place, sessionKey, sessionTitle, canChange, why
   if (err) return <p className="px-4 py-3 text-xs" style={{ color: ACCENTS.rose.base }}>{/unknown (op|action)|older version/i.test(err) ? `${place.label} runs an older version without Autopilot. Update it first (Fleet → Versions).` : err}</p>;
   if (!v) return <p className="px-4 py-3 font-mono text-[10px] text-ink-faint">Reading Autopilot…</p>;
   const run = v.run;
+  const forever = until && Boolean(v.can?.includes("until")); // an older machine would take it for thirty turns
+  const kept = (run?.forMe ?? []).filter((x) => !x.done);
 
   const testRow = (t: TestItem) => (
     <li key={t.id} className="flex flex-col gap-1 border-t border-line py-1.5 first:border-t-0">
@@ -113,13 +120,26 @@ export function AutopilotPanel({ place, sessionKey, sessionTitle, canChange, why
       {run && (
         <div className="flex flex-col gap-1.5 rounded-lg border border-line px-3 py-2">
           <div className="flex items-center gap-2">
-            <span className="font-mono text-[10px] uppercase" style={{ color: STATE[run.state].color }}>{STATE[run.state].label}</span>
-            <span className="min-w-0 flex-1 truncate text-xs font-semibold text-ink" title={run.goal}>{run.goal}</span>
+            <span className="font-mono text-[10px] uppercase" style={{ color: STATE[run.state].color }}>{run.state === "held" && run.rest ? (run.rest.kind === "you" ? "waits for you" : "resting") : STATE[run.state].label}</span>
+            <span className="min-w-0 flex-1 truncate text-xs font-semibold text-ink" title={run.goal}>{run.goal || "Carrying on with this session's work"}</span>
           </div>
           <p className="font-mono text-[10px] text-ink-faint">
-            {[`turn ${run.turns} of ${run.maxTurns}`, `started ${ago(run.startedAt)} ago`, `stops by ${run.maxHours} h`, run.branch ? `branch ${run.branch}` : "", run.permitAuto ? "runs commands" : "edits only"].filter(Boolean).join(" · ")}
+            {[run.until ? `turn ${run.turns}` : `turn ${run.turns} of ${run.maxTurns}`, `started ${ago(run.startedAt)} ago`, run.until ? `until you stop it, ${run.until.live ? "live too" : "on its PC"}` : `stops by ${run.maxHours} h`, run.branch ? `branch ${run.branch}` : "", run.permitAuto ? "runs commands" : "edits only"].filter(Boolean).join(" · ")}
           </p>
           {v.now && liveRun && <p className="text-[11px] text-ink-dim">{v.now}</p>}
+          {liveRun?.rest && <p className="text-[11px]" style={{ color: liveRun.rest.kind === "you" ? ACCENTS.amber.base : "var(--color-ink-dim)" }}>{liveRun.rest.why}</p>}
+          {liveRun && kept.length > 0 && (
+            <div className="text-[11px] leading-5 text-ink-dim">
+              <p>
+                Kept for you: <a href="/inbox" className="underline">answer in the Inbox</a>
+              </p>
+              <ul className="list-disc pl-4">
+                {kept.map((x) => (
+                  <li key={x.id} className="break-words">{x.text}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           {run.why && !liveRun && <p className="text-[11px]" style={{ color: run.state === "needs-you" ? ACCENTS.amber.base : "var(--color-ink-dim)" }}>{run.why}</p>}
           {run.log.length > 0 && (
             <details>
@@ -164,17 +184,20 @@ export function AutopilotPanel({ place, sessionKey, sessionTitle, canChange, why
 
       {!liveRun && canChange && (
         <div className="flex flex-col gap-1.5 rounded-lg border border-dashed border-line px-3 py-2">
-          <p className="text-[11px] leading-5 text-ink-faint">Give a session a goal and it keeps going by itself: it asks &quot;what&apos;s next?&quot;, improves its work, fixes failing checks and lists what to test. It stops when the goal is met, it needs you, or it reaches its limits, and tells you on the Board and your phone. It never pushes, deploys or merges.</p>
+          <p className="text-[11px] leading-5 text-ink-faint">Give a session a goal and it keeps going by itself: it asks &quot;what&apos;s next?&quot;, improves its work, fixes failing checks and lists what to test. It stops when the goal is met, it needs you, or it reaches its limits, and tells you on the Board and your phone. It never pushes, deploys or merges, unless you let it go on until you stop it and choose Live too.</p>
           <textarea value={goal} onChange={(e) => setGoal(e.target.value)} rows={3} placeholder="The goal, e.g. Add CSV export to the reports page, with tests" aria-label="Autopilot goal" className={input} />
           <input value={done} onChange={(e) => setDone(e.target.value)} placeholder="Done means… (optional), e.g. all tests pass and the button works on mobile" aria-label="Definition of done" className={input} />
-          <div className="flex flex-wrap items-center gap-3 text-[11px] text-ink-dim">
+          {v.can?.includes("until") && <HowLong until={until} onPick={setUntil} goal />}
+          {forever && <HowFar now={level} onPick={(l) => { setLevel(l); setBranch(l !== "live"); /* what goes live is the main line */ }} />}
+          {forever && <StaysYours level={level} until />}
+          {!forever && <div className="flex flex-wrap items-center gap-3 text-[11px] text-ink-dim">
             <label className="flex items-center gap-1">
               at most <input type="number" min={1} max={90} value={turns} onChange={(e) => setTurns(Number(e.target.value))} className="w-14 rounded-md border border-line bg-transparent px-1 py-0.5 text-xs text-ink" aria-label="Most turns" /> turns
             </label>
             <label className="flex items-center gap-1">
               or <input type="number" min={0.25} max={24} step={0.25} value={hours} onChange={(e) => setHours(Number(e.target.value))} className="w-14 rounded-md border border-line bg-transparent px-1 py-0.5 text-xs text-ink" aria-label="Most hours" /> hours
             </label>
-          </div>
+          </div>}
           {sessionKey && (
             <label className="flex items-center gap-1.5 text-[11px] text-ink-dim">
               <input type="checkbox" checked={useOpen} onChange={(e) => setUseOpen(e.target.checked)} /> Continue {sessionTitle ? `“${sessionTitle.slice(0, 50)}”` : "the open session"} (untick for a new session)
@@ -187,7 +210,7 @@ export function AutopilotPanel({ place, sessionKey, sessionTitle, canChange, why
             <input type="checkbox" checked={auto && v.canAuto} disabled={!v.canAuto} onChange={(e) => setAuto(e.target.checked)} /> Let it run commands by itself (tests, builds){v.canAuto ? "" : ": off on this machine"}
           </label>
           <div>
-            <SmallButton accent disabled={goal.trim().length < 8 || busy === "start"} onClick={() => void post("start", "autopilot-start", { goal, done, maxTurns: turns, maxHours: hours, permitAuto: auto && v.canAuto, branch, ...(sessionKey && useOpen ? { key: sessionKey } : {}) }).then((ok) => ok && setGoal(""))}>
+            <SmallButton accent disabled={goal.trim().length < 8 || busy === "start"} onClick={() => void post("start", "autopilot-start", { goal, done, ...(forever ? { until: true, live: level === "live" } : { maxTurns: turns, maxHours: hours }), permitAuto: auto && v.canAuto, branch, ...(sessionKey && useOpen ? { key: sessionKey } : {}) }).then((ok) => ok && setGoal(""))}>
               {busy === "start" ? "Starting…" : "Start Autopilot"}
             </SmallButton>
           </div>
@@ -201,7 +224,7 @@ export function AutopilotPanel({ place, sessionKey, sessionTitle, canChange, why
           <ul className="mt-1 flex flex-col gap-0.5">
             {v.earlier.map((r) => (
               <li key={r.id} className="text-[10px] text-ink-dim">
-                <span style={{ color: STATE[r.state].color }}>{STATE[r.state].label}</span> · {r.turns} turns · {ago(r.startedAt)} ago · {r.goal.slice(0, 80)}
+                <span style={{ color: STATE[r.state].color }}>{STATE[r.state].label}</span> · {r.turns} turns · {ago(r.startedAt)} ago · {r.goal.slice(0, 80) || "a session's own work"}
               </li>
             ))}
           </ul>

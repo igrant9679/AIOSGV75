@@ -52,8 +52,8 @@ export function withGoing(answer: string, pick: GoingPick, told?: GoingTold | nu
 }
 
 /** What a one-tap answer's button reads: what it sends, in short. */
-export function goingLabel(label: string, pick: GoingPick): string {
-  return pick === "ask" || saysNo(label) ? label : `${label.replace(/[.!]+$/, "")}, and keep going`;
+export function goingLabel(label: string, pick: GoingPick, until = false): string {
+  return pick === "ask" || saysNo(label) ? label : `${label.replace(/[.!]+$/, "")}, and keep going${until ? " until I stop it" : ""}`;
 }
 
 /** The last thing one message says about it, or null when it says nothing. Only at the start of a line: a quote isn't an order. */
@@ -82,8 +82,18 @@ export function cleanGoing(v: unknown): GoingTold | undefined {
   return g && (g.level === "pc" || g.level === "live") && typeof g.at === "number" && Number.isFinite(g.at) ? { level: g.level, at: g.at } : undefined;
 }
 
+/** Rule 276: what Autopilot adds under every message it sends starts with this (lib/autopilotRules.ts FOOT; the test compares them). */
+const PILOT_FOOT = "--- Autopilot (Daedalus)";
+/** …that part of a message, or "". */
+export function pilotFoot(text: string | null | undefined): string {
+  const at = text ? text.lastIndexOf(PILOT_FOOT) : -1;
+  return at === 0 || (at > 0 && text![at - 1] === "\n") ? text!.slice(at).trim() : "";
+}
+
 /** A message as a list shows it: "Yes (and keep going, live too)" instead of the whole paragraph. */
-export function shortGoing(text: string): string {
+export function shortGoing(whole: string): string {
+  const foot = pilotFoot(whole);
+  const text = foot ? whole.slice(0, whole.lastIndexOf(PILOT_FOOT)).trim() : whole;
   const g = goingOf(text);
   if (!g) return text;
   const at = text.indexOf(LEAD[g]);
@@ -92,6 +102,8 @@ export function shortGoing(text: string): string {
 
 /** The added words by themselves, as this message carried them ("" when it carried none). */
 export function goingWordsOf(text: string | null | undefined): string {
+  const foot = pilotFoot(text);
+  if (foot) return foot;
   const g = goingOf(text);
   return g && text ? text.slice(text.indexOf(LEAD[g])).trim() : "";
 }

@@ -4,6 +4,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import readline from "readline";
+import { shortGoing } from "./keepGoingRules";
 import { cleanPromptText, findSessionFile, readCodexText, textOf, type SessionSummary } from "./sessions";
 import { hermesMessages } from "./hermesSessions";
 import { toolShort, claudeTranscript } from "./sessionTools";
@@ -89,7 +90,7 @@ async function claudeTurns(file: string): Promise<Turn[]> {
     const content = o.message.content;
     if (o.type === "user") {
       if (Array.isArray(content) && content.some((c) => (c as { type?: string })?.type === "tool_result")) continue;
-      const text = cleanPromptText(textOf(content));
+      const text = shortGoing(cleanPromptText(textOf(content))); // the same standing words under every message aren't news (rules 250, 276)
       if (!text) continue;
       flush();
       turns.push({ role: "user", ts, text });
@@ -120,7 +121,7 @@ async function codexTurns(file: string): Promise<Turn[]> {
     if (o.type !== "response_item" || p?.type !== "message") continue;
     const ts = o.timestamp ? Date.parse(o.timestamp) : 0;
     if (p.role === "user") {
-      const text = cleanPromptText(textOf(p.content));
+      const text = shortGoing(cleanPromptText(textOf(p.content)));
       if (text) turns.push({ role: "user", ts, text });
     } else if (p.role === "assistant") {
       const text = textOf(p.content).trim();

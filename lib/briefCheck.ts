@@ -39,6 +39,11 @@ const g = globalThis as { __mcBriefCheck?: boolean };
 export async function briefCheckTick(now = Date.now()): Promise<void> {
   if (g.__mcBriefCheck) return;
   g.__mcBriefCheck = true;
+  let at: number | undefined;
+  // on 30 Dec 2026 a day's brief stayed without one tick and nothing said why: the brief shows when it was looked at
+  const looked = async (error?: string) => {
+    if (at !== undefined) await (await import("./morningOnce")).noteLooked(at, { at: now, ...(error ? { error: error.replace(/\s+/g, " ").slice(0, 160) } : {}) });
+  };
   try {
     if (!(await import("./cluster").then((m) => m.isMasterNow()))) return;
     const { todaysBrief, morningNow } = await import("./morning");
@@ -49,6 +54,7 @@ export async function briefCheckTick(now = Date.now()): Promise<void> {
     const had = await readKept();
     const kept = had?.at === brief.at ? had : null;
     if (kept && !checkDue({ now, hour: new Date(now).getHours(), briefAt: brief.at, open: open.length, lastAt: kept.lastAt, checks: kept.checks })) return;
+    at = brief.at;
     if (kept && ((await import("./fleetPause")).isPaused() || (await (await import("./standIn")).claudeOut()))) return;
     const { facts } = await morningNow(brief.at);
     const { ownWaiting, problemsOf, standing, workNotes } = await import("./morningRules");
@@ -62,7 +68,10 @@ export async function briefCheckTick(now = Date.now()): Promise<void> {
     if (!kept) return void (await keep({ at: brief.at, then: state, checks: 0 }));
     const gone = goneSince(kept.then, state);
     const seen = crypto.createHash("sha256").update(JSON.stringify([gone, state.waiting.map((w) => w.id).sort(), facts.worked.map((w) => [w.title, w.said ?? "", w.summary ?? ""])])).digest("hex").slice(0, 16);
-    if (seen === kept.seen) return void (await keep({ ...kept, lastAt: now }));
+    if (seen === kept.seen) {
+      await keep({ ...kept, lastAt: now });
+      return void (await looked());
+    }
     // "say push the release now" is the commonest point of all, and no session need say its words again once it is out
     const { localDay } = await import("./talosNotify");
     const today = localDay(new Date(now));
@@ -71,13 +80,23 @@ export async function briefCheckTick(now = Date.now()): Promise<void> {
     const text = [...released, "OVER SINCE THE BRIEF", ...(gone.length ? gone : ["- nothing that was waiting is gone"]), "", standing(facts), "", workNotes(facts.worked, brief.at, null, 9_000)].join("\n");
     const { claudeNoTools, extractJson } = await import("./githubReport");
     const r = await claudeNoTools(checkPrompt(open, parts, text), modelFor("brief-check"));
-    await keep({ ...kept, lastAt: now, checks: kept.checks + 1, seen: r.error ? kept.seen : seen, error: r.error?.slice(0, 200) });
-    if (r.error) return;
-    const done = readCheck(extractJson(r.text), open, text);
+    let answer: { done?: unknown } | null = null;
+    try {
+      answer = r.error ? null : extractJson<{ done?: unknown }>(r.text);
+    } catch {}
+    // an answer that can't be read is no look: counted as one, the same facts were never asked about again
+    const error = r.error || (Array.isArray(answer?.done) ? undefined : "Claude's answer couldn't be read.");
+    await keep({ ...kept, lastAt: now, checks: kept.checks + 1, seen: error ? kept.seen : seen, error: error?.slice(0, 200) });
+    await looked(error);
+    if (error) return;
+    const done = readCheck(answer, open, text);
     if (!done.length) return;
     const { redactSecrets } = await import("./sessionDigest");
     const marks: PointMarks = Object.fromEntries(done.map((d) => [d.id, { done: true, by: "daedalus", at: now, why: redactSecrets(d.why) }]));
     await (await import("./morningOnce")).markPoints(brief.at, marks);
+  } catch (e) {
+    await looked((e as Error).message).catch(() => {});
+    throw e;
   } finally {
     g.__mcBriefCheck = false;
   }

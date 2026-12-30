@@ -1,0 +1,295 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { ACCENTS } from "@/lib/accents";
+import { isBlocked, isOn, pilotHow, pilotNow, type PilotView } from "@/lib/autopilotViewRules";
+import type { BoardItem } from "@/lib/board";
+import type { Going } from "@/lib/keepGoingRules";
+import { appendSpoken } from "@/lib/voiceRules";
+import MicButton from "../MicButton";
+import { Btn, Card, post } from "../InboxParts";
+import CardLink from "./CardLink";
+import { ago } from "./common";
+import { HowFar, StaysYours } from "./KeepGoing";
+import { SnoozeButton, type SnoozeMsg } from "./SnoozeButton";
+
+/**
+ * Rule 276: a session that goes on until its owner stops it, where the owner sees it: a card in the Inbox for what it keeps
+ * for them, a line for each one that is on, and a bar on the session's own page. Stop is in all three.
+ */
+const tell = (p: PilotView, body: Record<string, unknown>) => post("/api/autopilot", { host: p.host, id: p.id, ...body });
+const violet = { borderColor: ACCENTS.violet.border, background: ACCENTS.violet.soft, color: ACCENTS.violet.base };
+const link = "min-h-[36px] cursor-pointer text-[12px] text-ink underline disabled:cursor-default disabled:opacity-40";
+
+function Box({ hint, busy, onSend, children }: { hint: string; busy: boolean; onSend: (text: string) => void; children?: React.ReactNode }) {
+  const [text, setText] = useState("");
+  return (
+    <div className="mt-2 flex flex-col gap-2">
+      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} placeholder={hint} aria-label={hint} className="w-full resize-y rounded-xl border border-line bg-transparent px-3 py-2 text-[16px] text-ink outline-none focus:border-[var(--page-accent)]" />
+      <div className="flex items-center gap-3">
+        <MicButton size={9} onFinal={(t) => setText((x) => appendSpoken(x, t))} />
+        <Btn small kind="primary" disabled={busy || !text.trim()} onClick={() => onSend(text.trim())}>
+          {busy ? "Sending…" : "Send"}
+        </Btn>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** What it keeps for the owner, each answered by itself: the words it named, the owner's own, or nothing at all. */
+function Kept({ p, onSettled }: { p: PilotView; onSettled?: (said: string) => void }) {
+  const [did, setDid] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<{ id: string; text: string } | null>(null);
+  const [openBox, setOpenBox] = useState<string | null>(null);
+  if (!p.forMe.length) return null;
+  const send = async (id: string, body: Record<string, unknown>, mine: string) => {
+    setBusy(id);
+    setErr(null);
+    const r = await tell(p, { ...body, item: id });
+    setBusy(null);
+    if (r.error) return setErr({ id, text: r.error });
+    const next = { ...did, [id]: mine };
+    setDid(next);
+    if (p.forMe.every((x) => next[x.id] !== undefined)) onSettled?.(r.said ?? "Sent.");
+  };
+  return (
+    <div className="mt-3 flex flex-col gap-2">
+      {p.forMe.map((q) => {
+        const open = openBox === q.id || (p.forMe.length === 1 && !q.say?.length);
+        return (
+          <div key={q.id} className="rounded-xl border border-line px-3 py-2">
+            <p className="whitespace-pre-wrap break-words text-[14px] leading-relaxed text-ink">{q.text}</p>
+            {did[q.id] !== undefined ? (
+              <p className="pt-1 text-[12px] text-ink-dim">
+                <span style={{ color: ACCENTS.lime.base }}>✓</span> {did[q.id]}
+              </p>
+            ) : (
+              <>
+                {!!q.say?.length && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {q.say.map((w) => (
+                      <button key={w} type="button" disabled={busy !== null} onClick={() => void send(q.id, { action: "answer", text: w }, `You said “${w}”.`)} className={`min-h-[44px] cursor-pointer rounded-xl border px-3 py-2 text-left text-[14px] font-medium leading-snug disabled:cursor-default disabled:opacity-40 ${w.length > 18 ? "w-full" : "min-w-[45%] flex-1"}`} style={violet}>
+                        {w}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {open ? (
+                  <Box hint="Your answer…" busy={busy === q.id} onSend={(t) => void send(q.id, { action: "answer", text: t }, `You answered: ${t.length > 160 ? `${t.slice(0, 159)}…` : t}`)}>
+                    <button type="button" disabled={busy !== null} onClick={() => void send(q.id, { action: "leave" }, "Left. It isn't told anything.")} className={link}>
+                      Leave it
+                    </button>
+                  </Box>
+                ) : (
+                  <div className="flex gap-5">
+                    <button type="button" disabled={busy !== null} onClick={() => setOpenBox(q.id)} className={link}>
+                      {q.say?.length ? "Answer in your own words" : "Answer it"}
+                    </button>
+                    <button type="button" disabled={busy !== null} onClick={() => void send(q.id, { action: "leave" }, "Left. It isn't told anything.")} className={link}>
+                      Leave it
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+            {err?.id === q.id && (
+              <p role="alert" className="pt-1 text-[12px]" style={{ color: ACCENTS.rose.base }}>
+                {err.text}
+              </p>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Go on now (it rests), Stop, and (`both`) Stop with the turn at work. `onDone` hears what happened. */
+function Buttons({ p, both, onDone }: { p: PilotView; both?: boolean; onDone: (m: SnoozeMsg) => void }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const press = async (k: string, body: Record<string, unknown>) => {
+    setBusy(k);
+    const r = await tell(p, body);
+    setBusy(null);
+    onDone(r.error ? { text: r.error, bad: true } : { text: r.said ?? "Done." });
+  };
+  const blocked = isBlocked(p);
+  return (
+    <>
+      {p.rest && p.rest.kind !== "sign-in" && (
+        <Btn small kind={blocked ? "primary" : undefined} disabled={busy !== null} onClick={() => void press("go", { action: "go" })}>
+          {busy === "go" ? "…" : blocked ? "Go on" : "Go on now"}
+        </Btn>
+      )}
+      <Btn small kind="danger" disabled={busy !== null} onClick={() => void press("stop", { action: "stop" })}>
+        {busy === "stop" ? "Stopping…" : "Stop"}
+      </Btn>
+      {both && p.now?.startsWith("Turn ") && (
+        <Btn small disabled={busy !== null} onClick={() => void press("now", { action: "stop", now: true })}>
+          {busy === "now" ? "Stopping…" : "Stop, and its turn too"}
+        </Btn>
+      )}
+    </>
+  );
+}
+
+/** The Inbox's card: what a run keeps for the owner, or why it can't go on without them. */
+export function PilotCard({ item, canAct, onDone }: { item: BoardItem; canAct: boolean; onDone: (m: SnoozeMsg) => void }) {
+  const p = item.pilot!;
+  const now = Date.now();
+  const blocked = isBlocked(p);
+  const [busy, setBusy] = useState(false);
+  const why = blocked && !p.forMe.some((x) => x.text === p.rest?.why) ? p.rest?.why : null;
+  const goWith = async (text: string) => {
+    setBusy(true);
+    const r = await tell(p, { action: "go", text });
+    setBusy(false);
+    onDone(r.error ? { text: r.error, bad: true } : { text: r.said ?? "Sent." });
+  };
+  return (
+    <Card tone="amber">
+      <div className="flex items-center gap-2 text-[11px]">
+        <span className="rounded-md px-1.5 py-0.5 font-medium" style={{ background: ACCENTS.amber.soft, color: ACCENTS.amber.base }}>
+          {item.kindLabel}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-ink-faint">{p.label}</span>
+        {item.at ? <span className="shrink-0 text-ink-faint">{ago(item.at)}</span> : null}
+      </div>
+      {item.back !== undefined && <p className="mt-2 text-[11px] text-ink-faint">Back from your snooze</p>}
+      <p className={`${item.back !== undefined ? "mt-1" : "mt-2"} break-words text-[15px] font-medium leading-snug text-ink`}>{item.title}</p>
+      <p className="mt-1 text-[12px] text-ink-faint">{pilotHow(p, now)}</p>
+      {why && <p className="mt-2 whitespace-pre-wrap break-words text-[14px] leading-relaxed text-ink">{why}</p>}
+      {canAct && <Kept p={p} onSettled={(text) => onDone({ text })} />}
+      {canAct && blocked && !p.forMe.length && <Box hint="Tell it what to do next…" busy={busy} onSend={(t) => void goWith(t)} />}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {canAct && <Buttons p={p} onDone={onDone} />}
+        {item.href && (
+          <CardLink href={item.href} className="flex min-h-[36px] items-center rounded-xl border border-line px-3 text-[12px] text-ink-dim">
+            Open
+          </CardLink>
+        )}
+        {canAct && <SnoozeButton item={item} disabled={busy} onDone={onDone} />}
+      </div>
+    </Card>
+  );
+}
+
+/** The sessions that are on, one line of news each. */
+export function PilotsOn({ pilots, onDone }: { pilots: PilotView[]; onDone: (m: SnoozeMsg) => void }) {
+  if (!pilots.length) return null;
+  const now = Date.now();
+  return (
+    <>
+      <p className="mt-2 text-[12px] font-medium text-ink-dim">On Autopilot ({pilots.length})</p>
+      {pilots.map((p) => (
+        <Card key={p.id}>
+          <p className="text-[11px] text-ink-faint">{[p.label, pilotHow(p, now)].join(" · ")}</p>
+          <p className="mt-1 break-words text-[14px] font-medium text-ink">{p.title}</p>
+          <p className="mt-1 line-clamp-3 break-words text-[12px] leading-relaxed text-ink-dim">{pilotNow(p, now)}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Buttons p={p} onDone={onDone} />
+            {p.key && (
+              <CardLink href={`/projects?session=${encodeURIComponent(p.key)}`} className="flex min-h-[36px] items-center rounded-xl border border-line px-3 text-[12px] text-ink-dim">
+                Open
+              </CardLink>
+            )}
+          </div>
+        </Card>
+      ))}
+    </>
+  );
+}
+
+/** On a session's own page: put it on Autopilot, or see how it is getting on and stop it. The owner's. */
+export function PilotBar({ sessionKey, onChanged }: { sessionKey: string; onChanged: () => void }) {
+  const [p, setP] = useState<PilotView | null | undefined>(undefined);
+  const [form, setForm] = useState(false);
+  const [level, setLevel] = useState<Going>("pc");
+  const [say, setSay] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<SnoozeMsg | null>(null);
+  const load = useCallback(async () => {
+    const r = (await fetch(`/api/autopilot?key=${encodeURIComponent(sessionKey)}`).then((x) => x.json()).catch(() => null)) as { runs?: PilotView[] } | null;
+    if (r?.runs) setP(r.runs.find(isOn) ?? null);
+  }, [sessionKey]);
+  useEffect(() => {
+    setP(undefined);
+    setForm(false);
+    setMsg(null);
+    void load();
+    const t = setInterval(() => document.visibilityState === "visible" && void load(), 15_000);
+    return () => clearInterval(t);
+  }, [load]);
+  const heard = (m: SnoozeMsg) => {
+    setMsg(m);
+    void load();
+    onChanged();
+  };
+  const start = async () => {
+    setBusy(true);
+    const r = await post("/api/autopilot", { action: "start", key: sessionKey, live: level === "live", ...(say.trim() ? { say: say.trim() } : {}) });
+    setBusy(false);
+    if (!r.error) {
+      setForm(false);
+      setSay("");
+    }
+    heard(r.error ? { text: r.error, bad: true } : { text: r.said ?? "On Autopilot until you stop it." });
+  };
+  if (p === undefined) return null;
+  const now = Date.now();
+  return (
+    <div className="rounded-xl border border-line px-3 py-2" style={p || form ? { borderColor: ACCENTS.violet.border } : undefined}>
+      {p ? (
+        <>
+          <p className="text-[13px] font-medium text-ink">
+            On Autopilot <span className="font-normal text-ink-dim">· {pilotHow(p, now)}</span>
+          </p>
+          <p className="mt-1 break-words text-[12px] leading-relaxed text-ink-dim">{pilotNow(p, now)}</p>
+          <Kept p={p} onSettled={(text) => heard({ text })} />
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Buttons p={p} both onDone={heard} />
+          </div>
+          {p.log.length > 0 && (
+            <details className="mt-1">
+              <summary className="min-h-[32px] cursor-pointer py-1.5 text-[12px] text-ink-dim">What it did</summary>
+              <ul className="flex flex-col gap-0.5 pb-1">
+                {[...p.log].reverse().map((l, i) => (
+                  <li key={i} className="break-words text-[12px] leading-snug text-ink-dim">
+                    <span className="text-ink-faint">{ago(l.at)}</span> {l.text}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </>
+      ) : (
+        <>
+          <button type="button" aria-expanded={form} onClick={() => setForm((x) => !x)} className="flex min-h-[36px] w-full cursor-pointer items-center gap-2 text-left text-[13px] font-medium text-ink">
+            <span className="min-w-0 flex-1">Autopilot: let it go on until you stop it</span>
+            <span className="shrink-0 text-[11px] font-normal text-ink-faint">{form ? "hide" : "off"}</span>
+          </button>
+          {form && (
+            <div className="pb-1">
+              <p className="text-[12px] leading-snug text-ink-dim">After each turn it is told to take the next step: first what is left of what you agreed on, then the improvement that is worth most. It uses your plan as long as it runs, and rests at the limit until it resets.</p>
+              <HowFar now={level} onPick={setLevel} disabled={busy} />
+              <StaysYours level={level} until />
+              <textarea value={say} onChange={(e) => setSay(e.target.value)} rows={2} placeholder="What to start with (optional)…" aria-label="What to start with" className="mt-2 w-full resize-y rounded-xl border border-line bg-transparent px-3 py-2 text-[16px] text-ink outline-none focus:border-[var(--page-accent)]" />
+              <div className="mt-2 flex">
+                <Btn kind="primary" disabled={busy} onClick={() => void start()}>
+                  {busy ? "Starting…" : "Start Autopilot"}
+                </Btn>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+      {msg && (
+        <p role="status" className="pt-1 text-[12px] leading-snug" style={{ color: msg.bad ? ACCENTS.rose.base : "var(--color-ink-dim)" }}>
+          {msg.text}
+        </p>
+      )}
+    </div>
+  );
+}

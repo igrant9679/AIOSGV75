@@ -92,7 +92,7 @@ export async function keepAwakeTick(): Promise<void> {
   // only a Work home that was CHOSEN: isWorkHome() is also true when none is set (each machine its own), and auto
   // would then keep every lone install awake
   const home = readWorkHome();
-  const w = wantKeepAwake(mode, { groupOn: !!cfg?.enabled, role: cfg?.role, workHome: !!home && home.host === os.hostname() });
+  const w = wantKeepAwake(mode, { groupOn: !!cfg?.enabled, role: cfg?.role, workHome: !!home && home.host === os.hostname(), pilot: await import("./autopilot").then((m) => m.pilotAtWork()).catch(() => false) });
   const want = w.want && process.platform === "win32";
   if (want) start();
   else stop();

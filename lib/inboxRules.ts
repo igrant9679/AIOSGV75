@@ -45,7 +45,7 @@ export interface Brief {
   /** rule 150: today from the owner's standing agents (owner only; added by the route) */
   agents?: { lines: string[]; short: string } | null;
   /** rule 238: today's written brief, in Markdown (owner only; added by the route); `marks` (rule 270): its points that are done */
-  written?: { text: string; at: number; marks?: Record<string, { done: boolean; by: "daedalus" | "you"; at: number; why?: string }> } | null;
+  written?: { text: string; at: number; marks?: Record<string, { done: boolean; by: "daedalus" | "you"; at: number; why?: string }>; looked?: { at: number; error?: string } } | null;
   /** what "since" means for this brief */
   since: number;
   /** one sentence: the whole brief */

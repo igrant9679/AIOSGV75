@@ -11,11 +11,16 @@ import { mergeMarks, type PointMarks } from "./briefPointRules";
  * is no more private than the mission note the vault already keeps of it.
  */
 type Kind = "digest" | "brief";
+/** the day's check looked at the brief's points (rule 270), or couldn't: a check that fails must be seen to fail */
+export interface Looked {
+  at: number;
+  error?: string;
+}
 interface Morning {
   digest?: { day?: string; by?: string; at?: number };
   brief?: { day?: string; by?: string; at?: number };
   /** `marks` (rule 270): which of its points are done, by the day's check or the owner's tap */
-  written?: { day: string; by: string; at: number; text: string; marks?: PointMarks };
+  written?: { day: string; by: string; at: number; text: string; marks?: PointMarks; looked?: Looked };
 }
 
 async function file(): Promise<string | null> {
@@ -76,4 +81,9 @@ export async function markPoints(at: number, marks: PointMarks): Promise<boolean
     return { written: { ...m.written, marks: mergeMarks(m.written.marks, marks) } };
   });
   return ok;
+}
+
+/** Rule 270: when the check last looked at the brief written at `at`, and what stopped it. */
+export async function noteLooked(at: number, looked: Looked): Promise<void> {
+  await put((m) => (m.written?.at === at ? { written: { ...m.written, looked } } : {}));
 }

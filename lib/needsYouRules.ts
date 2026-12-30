@@ -600,6 +600,9 @@ export const ownersWord = (step: NextStep): boolean => onlyOwners(step.text) || 
 /** Words that put something live, or that can't be taken back: the owner's to say, whoever else may answer (rules 84, 263). */
 export const onlyOwners = (words: string): boolean => GOES_OUT.test(words) || HEAVY.test(words);
 
+/** …and those of them that can't be taken back, cost money or reach people: never said for the owner, whatever they allowed (rule 276). */
+export const cantUndo = (words: string): boolean => HEAVY.test(words);
+
 /**
  * A card's buttons for whoever looks at it. A session can't tell who pressed "push the release now", so nobody but the owner
  * gets that button; an assistant still has the box, and the job carries their name. `about`: an offer's own sentence, which

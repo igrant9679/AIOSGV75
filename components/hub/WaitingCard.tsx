@@ -14,7 +14,8 @@ import MicButton from "../MicButton";
 import { Btn, Card, FullWords, post } from "../InboxParts";
 import CardLink from "./CardLink";
 import { ago } from "./common";
-import { KeepGoing } from "./KeepGoing";
+import { canPilot, KeepGoing } from "./KeepGoing";
+import { PilotCard } from "./Pilot";
 import { SnoozeButton, type SnoozeMsg } from "./SnoozeButton";
 
 type Done = (msg: SnoozeMsg) => void;
@@ -75,7 +76,12 @@ function Said({ said, label }: { said: Words; label: string }) {
  * alert's tap brought the person here. A finished session's offer (rule 262) is the same card without the amber; in the
  * list it is `slim`: its box opens when it is wanted.
  */
-export function Waiting({ item, canAct, owner, onDone, view, onClose, slim }: { item: BoardItem; canAct: boolean; owner: boolean; onDone: Done; view?: Read | "asking"; onClose?: () => void; slim?: boolean }) {
+export function Waiting(props: { item: BoardItem; canAct: boolean; owner: boolean; onDone: Done; view?: Read | "asking"; onClose?: () => void; slim?: boolean }) {
+  // what a session on Autopilot keeps for the owner has a card of its own (rule 276)
+  return props.item.pilot ? <PilotCard item={props.item} canAct={props.canAct && props.owner} onDone={props.onDone} /> : <Asked {...props} />;
+}
+
+function Asked({ item, canAct, owner, onDone, view, onClose, slim }: { item: BoardItem; canAct: boolean; owner: boolean; onDone: Done; view?: Read | "asking"; onClose?: () => void; slim?: boolean }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [own, setOwn] = useState<Read | "asking" | null>(null);
   const whole = view ?? own;
@@ -98,13 +104,17 @@ export function Waiting({ item, canAct, owner, onDone, view, onClose, slim }: { 
   const [picked, setPicked] = useState<GoingPick | null>(null);
   const going: GoingPick = answerOnly ? "ask" : (picked ?? (item.going && (owner || item.going.level === "pc") ? item.going.level : "ask"));
   const told = answerOnly ? undefined : item.going;
+  // rule 276: …until the owner stops it: then the answer starts Autopilot on the session
+  const [forever, setForever] = useState(false);
+  const until = forever && owner && going !== "ask" && canPilot(item.sessionKey);
+  const pilot = (words: string, asked?: unknown) => post("/api/autopilot", { action: "start", key: item.sessionKey, say: words, live: going === "live", ...(typeof asked === "number" ? { answers: asked } : item.at ? { answers: item.at } : {}) });
   // going on by itself takes commands (tests, commits): asked for a session that is run from here; an open window has its own mode
   const mayRun = (item.sessionKey?.startsWith("claude:") || item.sessionKey?.startsWith("glm:")) && going !== "ask" ? { permit: "auto" } : {};
   const act = async (a: BoardAction, choice = false) => {
     setBusy(a.label);
     // the words it sends: the button's own, or the ones an offer's card shows
     const words = offer ? String(a.body.prompt ?? "") : a.label;
-    const r = await post(a.path, choice ? { ...a.body, prompt: withGoing(words, going, told), ...(saysNo(words) ? {} : mayRun) } : a.body, a.method);
+    const r = choice && until && !saysNo(words) ? await pilot(words, a.body.answers) : await post(a.path, choice ? { ...a.body, prompt: withGoing(words, going, told), ...(saysNo(words) ? {} : mayRun) } : a.body, a.method);
     setBusy(null);
     onDone(r.error ? { text: `${a.label}: ${r.error}`, bad: true } : { text: r.warning ?? (typeof r.said === "string" ? r.said : undefined) ?? (choice && !offer ? sentLine(a.label, going, told) : a.said) ?? `${a.label}: done.`, bad: Boolean(r.warning) });
   };
@@ -115,11 +125,12 @@ export function Waiting({ item, canAct, owner, onDone, view, onClose, slim }: { 
     // …and "keep going" is a yes to where it stands now, never to what it asks later
     const said = reply.trim();
     const full = withGoing(said, going, told);
-    const r = await post("/api/hub/sessions", { action: "reply", key: item.sessionKey, prompt: full, ...(item.at && (said.length <= 40 || full !== said) ? { answers: item.at } : {}), access: answerOnly ? "answer" : "edit", ...(full !== said ? mayRun : {}), fork: false, same: true, whenFree: true });
+    const starts = until && !saysNo(said);
+    const r = starts ? await pilot(said) : await post("/api/hub/sessions", { action: "reply", key: item.sessionKey, prompt: full, ...(item.at && (said.length <= 40 || full !== said) ? { answers: item.at } : {}), access: answerOnly ? "answer" : "edit", ...(full !== said ? mayRun : {}), fork: false, same: true, whenFree: true });
     setBusy(null);
     if (r.error) return onDone({ text: r.error, bad: true });
     setReply("");
-    onDone({ text: full !== said ? sentLine(said.length > 60 ? `${said.slice(0, 59)}…` : said, going, told) : "Sent. The session carries on with your answer." });
+    onDone({ text: starts ? (r.said ?? "On Autopilot until you stop it.") : full !== said ? sentLine(said.length > 60 ? `${said.slice(0, 59)}…` : said, going, told) : "Sent. The session carries on with your answer." });
   };
   const question = item.kind === "session" && Boolean(item.sessionKey) && !item.windowOnly;
   const readWhole = async () => {
@@ -175,7 +186,7 @@ export function Waiting({ item, canAct, owner, onDone, view, onClose, slim }: { 
       )}
       {question && open && canAct && !answerOnly && item.kindLabel !== ASK_LABEL.check && (
         <div className="mt-3">
-          <KeepGoing pick={going} onPick={setPicked} told={item.going} owner={owner} disabled={busy !== null} />
+          <KeepGoing pick={going} onPick={setPicked} until={forever} onUntil={owner && canPilot(item.sessionKey) ? setForever : undefined} told={item.going} owner={owner} disabled={busy !== null} />
         </div>
       )}
       {choices.length > 0 && (
@@ -189,7 +200,7 @@ export function Waiting({ item, canAct, owner, onDone, view, onClose, slim }: { 
               className={`min-h-[44px] cursor-pointer rounded-xl border px-3 py-2 text-left text-[14px] font-medium leading-snug transition-opacity disabled:cursor-default disabled:opacity-40 ${a.label.length > 18 ? "w-full" : "min-w-[45%] flex-1"}`}
               style={{ borderColor: ACCENTS.violet.border, background: ACCENTS.violet.soft, color: ACCENTS.violet.base }}
             >
-              {busy === a.label ? "Sending…" : goingLabel(a.label, going)}
+              {busy === a.label ? "Sending…" : goingLabel(a.label, going, until)}
             </button>
           ))}
         </div>

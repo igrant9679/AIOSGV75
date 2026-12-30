@@ -21,6 +21,7 @@ import { CODEX_CARD_RE } from "./codexSignInRules";
 import { actionsFor, answerOptions, ASK_LABEL, checkFixPrompt, opening } from "./needsYouRules";
 import type { SessionEvent } from "./sessionEvents";
 import { unsnoozed } from "./snoozeRules";
+import { isOn, pilotItems, type PilotView } from "./autopilotViewRules";
 import { againBody, askedAgain, askedSince, cardAsk, cardCanRetry, cardStands, cardView, pressUntil, changeItHref, nothingDone, type FullText } from "./cardRules";
 
 type Any = any;
@@ -109,6 +110,8 @@ export interface BoardItem {
   about?: string;
   /** it can't be answered after this moment: no snooze lasts longer */
   stands?: number;
+  /** rule 276: the Autopilot run it is about, with what it keeps for the owner */
+  pilot?: PilotView;
 }
 export interface Board {
   at: number;
@@ -206,6 +209,7 @@ export async function buildBoard(): Promise<Board> {
   const stuckP = early(async () => (await import("./stuckRequests")).stuckFleet());
   const cardsP = early(async () => (await import("./talos")).recentCards(60));
   const agentsP = early(async () => (await import("./agentWaiting")).agentWaitingItems());
+  const pilotsP = early(async () => (await import("./autopilotFleet")).pilotsFleet());
   // rule 275: what is snoozed stays on the list however old it gets
   const { readSnoozes, snoozedBoard, snoozeHolds } = await import("./snooze");
   const snoozes = readSnoozes();
@@ -345,13 +349,16 @@ export async function buildBoard(): Promise<Board> {
     // a wait the owner has just answered from here leaves at once (a mid-turn card can't be answered by a reply)
     const { answeredSince, wroteHere } = await import("./inboxRules");
     const sent: Any[] = await (await import("./sessionActions")).listJobs().catch(() => []);
+    // put on Autopilot since: the question it was started under has its answer, wherever that session runs (rule 276)
+    const piloted = new Map((await pilotsP.catch(() => [])).filter((p) => isOn(p) && p.key).map((p) => [p.key!, p.startedAt]));
+    const taken = (e: { key: string; ts: number }) => (piloted.get(e.key) ?? 0) >= e.ts;
     // a finished session's offered next step (never a wait): quiet, with the finished work; opens with it in the reply box
     for (const e of ev.suggestions ?? []) {
-      const o = answeredSince(sent, e.key, e.ts) ? null : offerItem(e);
+      const o = answeredSince(sent, e.key, e.ts) || taken(e) ? null : offerItem(e);
       if (o) items.push(o);
     }
     for (const n of ev.needs) {
-      if (n.windowOnly !== true && answeredSince(sent, n.key, n.ts)) continue;
+      if (n.windowOnly !== true && (answeredSince(sent, n.key, n.ts) || taken(n))) continue;
       if (n.reason !== "waiting" || (!n.ask && /permission/i.test(n.message) && permHosts.has(n.host.toLowerCase()))) continue;
       const hereAt = wroteHere(n, sent);
       items.push({ ...sessionItem(n), ...(hereAt !== undefined ? { hereAt } : {}) });
@@ -405,6 +412,7 @@ export async function buildBoard(): Promise<Board> {
     const folderGone = (j: Any) => j.mode === "check" && j.host === os.hostname() && typeof j.cwd === "string" && j.cwd.length > 3 && !fs.existsSync(j.cwd);
     for (const j of jobs) {
       if (["stop", "thread", "import", "export", "permission"].includes(j.mode)) continue;
+      if (j.origin === "autopilot") continue; // a run is one line, with what it is doing (rule 276), not a line for every turn
       if (isSelfTestJob(j)) continue; // rule 167: the daily self-test's own small tasks; a failed test is one item of its own
       const age = snoozeHolds(`job:${j.id}`, snoozes) ? 0 : Date.now() - (j.finishedAt ?? j.createdAt ?? 0);
       const state: BoardState | null = ["queued", "sent", "waiting"].includes(j.status) ? "pending" : j.status === "running" ? "running" : j.status === "done" ? (age < DAY ? "done" : null) : j.status === "error" || j.status === "expired" ? (age < DAY && !/^(stopped|cancelled)\b/i.test(String(j.error ?? "")) ? "failed" : null) : null;
@@ -454,6 +462,12 @@ export async function buildBoard(): Promise<Board> {
     }
   } catch {
     /* none */
+  }
+  // rule 276: sessions on Autopilot, on every machine: what is on, with Stop, and what one keeps for the owner
+  try {
+    items.push(...pilotItems(await pilotsP, Date.now()));
+  } catch (e) {
+    notes.push(`autopilot: ${(e as Error).message}`);
   }
   // rule 147: what the owner's agents (email, watcher, meetings, spend, site health, client pulse) wait on them for
   try {

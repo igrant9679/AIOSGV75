@@ -2,7 +2,14 @@
  * Autopilot (rule 155): keeps a coding session going on its own until its goal is met, by sending the nudges the
  * owner would ("What's next?", "Make it better", "Keep going", "fix the failing check") and collecting what needs
  * testing. Pure: what to do next from the run's state, the last turn and its checks. lib/autopilot.ts does it.
+ *
+ * Rule 276: a run can also go on UNTIL THE OWNER STOPS IT (`until`): no number of turns, no hours. When a step is done the
+ * session chooses the next one itself; what only the owner can decide is kept for them while it goes on with something
+ * else; a plan limit, a sign-in that ran out or trouble makes it rest and try again instead of ending.
  */
+
+/** the last paragraph of every message from here starts with this: how our own messages are known again */
+export const FOOT = "--- Autopilot (Daedalus)";
 
 export const DONE_MARK = "AUTOPILOT: DONE";
 export const TURNS_DEFAULT = 30;
@@ -45,6 +52,35 @@ export interface RunFacts {
   startedAt: number;
   checkFails: number;
   errors: number;
+  /** rule 276: it goes on until the owner stops it; `live`: it may also put each step live */
+  until?: { live: boolean };
+  /** until: the owner's own words it starts with (their answer to what the session asked) */
+  say?: string;
+  /** until: turns in a row that did nothing, or in which it saw nothing left to do */
+  idle?: number;
+  /** until: why nothing is sent for now */
+  rest?: PilotRest;
+  /** until: the owner pressed Go on */
+  go?: boolean;
+}
+
+/** Why a run that goes on until it is stopped isn't sending anything, and until when. `you`: only the owner can end it. */
+export interface PilotRest {
+  kind: "limit" | "sign-in" | "trouble" | "you";
+  why: string;
+  at: number;
+  until?: number;
+}
+
+/** Something only the owner can answer, kept for them while the run goes on. */
+export interface ForMe {
+  id: string;
+  text: string;
+  turn: number;
+  at: number;
+  /** the words that answer it, when the session named them ('say "push the release now"') */
+  say?: string[];
+  done?: { at: number; how: "answered" | "left"; text?: string };
 }
 
 export interface LastTurn {
@@ -65,7 +101,8 @@ export interface CheckFacts {
 
 export type Decision =
   | { action: "wait"; why: string }
-  | { action: "nudge"; prompt: string; why: string; checkFails: number; errors: number }
+  | { action: "nudge"; prompt: string; why: string; checkFails: number; errors: number; idle?: number }
+  | { action: "rest"; rest: PilotRest; checkFails: number; errors: number; idle: number }
   | { action: "stop"; state: Exclude<RunState, "running" | "held">; why: string; checkFails?: number };
 
 const NUDGES = [
@@ -81,7 +118,7 @@ const clean = (s: string | undefined, max: number) => String(s ?? "").replace(/\
 /** The standing instructions every Autopilot message ends with. */
 export function rulesFooter(f: Pick<RunFacts, "goal" | "done" | "turns" | "maxTurns">): string {
   return [
-    `--- Autopilot (Daedalus), turn ${f.turns + 1} of at most ${f.maxTurns} ---`,
+    `${FOOT}, turn ${f.turns + 1} of at most ${f.maxTurns} ---`,
     `Goal: ${clean(f.goal, 1500)}`,
     f.done?.trim() ? `Done means: ${clean(f.done, 800)}` : "",
     "Work on your own: nobody is watching each turn. Make reasonable choices yourself and note them. Only stop to ask me when you truly can't go on without me (a sign-in, a payment, a secret, or a decision only I can make), and then say exactly what you need.",
@@ -113,12 +150,18 @@ export const limitHit = (error: string | undefined): boolean => /usage limit|rat
  * The new things to test a reply lists after `TESTS:` (also "Tests to run:", "To test:", "Things to test:").
  * Bullets or numbers, until a blank line, the done mark or another heading. "none" lists nothing.
  */
-export function harvestTests(reply: string | undefined): string[] {
+export const harvestTests = (reply: string | undefined): string[] => harvest(reply, TESTS_HEAD);
+const TESTS_HEAD = /^\s*(?:#+\s*)?(?:\*\*)?(?:tests to run|things to test|what to test|to check by hand|to test|tests)(?:\*\*)?\s*:\s*(?:\*\*)?\s*(.*)$/i;
+const FOR_ME_HEAD = /^\s*(?:#+\s*)?(?:\*\*)?for (?:me|you)(?:\*\*)?\s*:\s*(?:\*\*)?\s*(.*)$/i;
+/** What a reply keeps for the owner under `FOR ME:` (a session writing to them may say "FOR YOU:"). */
+export const harvestForMe = (reply: string | undefined): string[] => harvest(reply, FOR_ME_HEAD);
+
+function harvest(reply: string | undefined, start: RegExp): string[] {
   if (!reply) return [];
   const lines = reply.split(/\r?\n/);
   const out: string[] = [];
   for (let i = 0; i < lines.length; i++) {
-    const head = /^\s*(?:#+\s*)?(?:\*\*)?(?:tests to run|things to test|what to test|to check by hand|to test|tests)(?:\*\*)?\s*:\s*(?:\*\*)?\s*(.*)$/i.exec(lines[i]);
+    const head = start.exec(lines[i]);
     if (!head) continue;
     const rest = head[1].replace(/\*+$/, "").trim();
     if (/^none\b/i.test(rest)) continue;
@@ -146,6 +189,23 @@ export function harvestTests(reply: string | undefined): string[] {
       return true;
     })
     .slice(0, 15);
+}
+
+/** A reply without the lists it was asked to end with: what is left is what it says to the owner. */
+export function withoutLists(reply: string | undefined): string {
+  const out: string[] = [];
+  let inside = false;
+  for (const l of String(reply ?? "").split(/\r?\n/)) {
+    if (TESTS_HEAD.test(l) || FOR_ME_HEAD.test(l)) {
+      inside = true;
+      continue;
+    }
+    if (/^\W*AUTOPILOT:\s*\w+\W*$/i.test(l.trim())) continue;
+    if (inside && (!l.trim() || /^\s*(?:[-*•]|\d+[.)])\s+/.test(l) || /^\s{2,}\S/.test(l))) continue;
+    inside = false;
+    out.push(l);
+  }
+  return out.join("\n").trim();
 }
 
 export const testKey = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -178,7 +238,9 @@ export function fixText(failed: CheckFacts["failed"]): string {
  * What to do now. `asked`: the last reply leaves the owner something only they can do (needsYouRules.asksOwner);
  * `suggest`: the reply offered a next step (suggestsNext). `paused`: the fleet is paused.
  */
-export function decide(f: RunFacts, last: LastTurn | null, checks: CheckFacts, now: number, extra: { paused?: boolean; asked?: string | null; suggest?: { prompt: string } | null } = {}): Decision {
+export function decide(f: RunFacts, last: LastTurn | null, checks: CheckFacts, now: number, extra: TurnFacts = {}): Decision {
+  if (f.until) return decideUntil(f, last, checks, now, extra);
+  if (extra.owner?.stop) return { action: "stop", state: "stopped", why: extra.owner.stop };
   if (extra.paused) return { action: "wait", why: "The fleet is paused." };
   if (!last) return { action: "nudge", prompt: firstPrompt(f), why: "first turn", checkFails: 0, errors: 0 };
   if (last.status === "queued" || last.status === "sent" || last.status === "running") return { action: "wait", why: last.status === "running" ? "The session is working." : "Waiting for the session to be free." };
@@ -203,6 +265,285 @@ export function decide(f: RunFacts, last: LastTurn | null, checks: CheckFacts, n
   if (extra.asked) return { action: "stop", state: "needs-you", why: clean(extra.asked, 300) };
   if (overCap(f, now)) return { action: "stop", state: "stopped", why: capText(f, now) };
   return { action: "nudge", prompt: `${nudgeText(f.turns, extra.suggest)}\n\n${rulesFooter(f)}`, why: extra.suggest?.prompt ? "its own suggestion" : "keep going", checkFails: 0, errors: 0 };
+}
+
+/** What is known about the last turn and the session, besides its reply. */
+export interface TurnFacts {
+  paused?: boolean;
+  /** the reply leaves the owner something: its words */
+  asked?: string | null;
+  /** …and it is something the session can very well settle itself (until) */
+  own?: boolean;
+  suggest?: { prompt: string } | null;
+  /** the owner's own hand in the session since it was put on Autopilot */
+  owner?: { stop?: string; /** they wrote there, in its window (`here`) or from elsewhere */ wroteAt?: number; here?: boolean };
+  /** the session is at work on what the owner wrote */
+  busy?: boolean;
+  /** this machine's sign-in for the tool ran out: what to say */
+  signedOut?: string | null;
+  /** when the plan's limit resets */
+  resetsAt?: number;
+  /** did the last turn do anything at all (undefined = not known) */
+  worked?: boolean;
+  /** the owner's answers to what was kept for them, not yet passed on */
+  answers?: { q: string; a: string; say?: boolean }[];
+}
+
+// ─── until the owner stops it (rule 276) ───
+
+export const WAIT_MARK = "AUTOPILOT: WAITING";
+/** the owner wrote in the session's own window this recently: they are in it themselves */
+export const HERE_MS = 10 * 60_000;
+/** turns in a row without anything done or left to do: it asks instead of going round */
+export const IDLE_MAX = 3;
+/** checks failing this many turns in a row, although it was told to step back at CHECK_FAILS_MAX */
+export const CHECKS_GIVE_UP = 6;
+/** how long it rests after its 1st, 2nd, 3rd… turn in a row that ended in an error; then it asks */
+export const TROUBLE_REST_MS = [0, 5 * 60_000, 15 * 60_000, 60 * 60_000];
+/** a plan limit without a time: look again after this */
+export const LIMIT_REST_MS = 30 * 60_000;
+export const FOR_ME_MAX = 12;
+/** what the owner said to leave isn't kept for them again this soon */
+const LEFT_MS = 12 * 3_600_000;
+
+const PAUSED = "The fleet is paused.";
+/** the turn was cut off from outside: nothing is wrong with the work */
+const CUT = /^Stopped after \d+ minutes|\brestarted while it ran\b/i;
+
+const NEXT = [
+  "What's next? Finish what is left of what we agreed on. If nothing is, choose the improvement that is worth most and make it.",
+  "How could this be better for the people who use it? Choose the best improvement and make it.",
+  "Look for bugs, rough edges and missing cases in what you built lately, and fix them.",
+  "What's the next enhancement? Choose it yourself and build it.",
+  "Read what you've done so far as a careful reviewer would. Fix what you find, then take the next step.",
+];
+const LOOK_AGAIN = "Good. Now look at the whole again as the people who use it would: what is slow, unclear, missing or easy to get wrong? Choose what is worth most and do it. If there really is nothing, say so again.";
+const DECIDE = "I'm not here to answer that. If it has a sensible answer, choose it yourself, as I would, note it, and go on. If only I can decide it, put it under FOR ME: and go on with something that doesn't need it.";
+const SET_ASIDE = "I have that on my list and answer when I can. Go on with something that doesn't need it.";
+
+/** What every message of such a run ends with. */
+export function untilFooter(f: Pick<RunFacts, "goal" | "done" | "turns" | "until">): string {
+  return [
+    `${FOOT}, turn ${f.turns + 1}, until I stop you ---`,
+    f.goal.trim() ? `Goal: ${clean(f.goal, 1500)}` : "",
+    f.done?.trim() ? `Done means: ${clean(f.done, 800)}` : "",
+    "Keep going on this work by yourself, one step after another, until I stop you. Nobody is watching each turn. When a step is done, choose the next one yourself, as I would: first what is left of what we agreed on, then the improvement that is worth most. Say in one line what you chose and why.",
+    f.until?.live
+      ? "Build, test, fix and commit as you go, and put each step live once every check has passed: one at a time, looking at the live result before the next. If the live result isn't right, put the last good version back where that is safe, and tell me."
+      : "Build, test, fix and commit as you go, but don't push, publish or release anything unless I say so.",
+    "Never without me: what costs money, reaches other people (an email, a post, a message), deletes something or can't be undone, changes a sign-in, a key or a safety setting, or is a choice only I can make. Keep to this project's own rules.",
+    "Don't stop to ask. Put what you need from me under a line `FOR ME:`, one per line starting with `- `, each clear enough to answer by itself, and go on with something that doesn't need it.",
+    "End your reply with a line `TESTS:` followed by the new things a person or a tester should check because of this turn, one per line starting with `- ` (or `TESTS: none`).",
+    `If nothing at all can go on before I answer, end with the line ${WAIT_MARK}. If you honestly see nothing left that is worth doing, end with the line ${DONE_MARK}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** It can't go on before the owner answers: on a line of its own at the end, like the done mark. */
+export function saysWaiting(reply: string | undefined): boolean {
+  return Boolean(reply) && reply!.split(/\r?\n/).slice(-8).some((l) => /^\W*AUTOPILOT:\s*WAITING\W*$/i.test(l.trim()));
+}
+
+/** What the owner answered, in front of the next message. */
+export function answersText(answers: NonNullable<TurnFacts["answers"]>): string {
+  const own = answers.filter((x) => !x.q).map((x) => x.a.trim().slice(0, 4000)); // their own words, not an answer to something it asked
+  const rest = answers.filter((x) => x.q);
+  return [...own, ...(rest.length ? ["My answers to what you kept for me:"] : []), ...rest.map((x) => (x.say ? `- ${x.a}` : `- About "${clean(x.q, 300)}": ${x.a.trim().slice(0, 4000)}`))].join("\n");
+}
+
+function decideUntil(f: RunFacts, last: LastTurn | null, checks: CheckFacts, now: number, x: TurnFacts): Decision {
+  const idleWas = f.idle ?? 0;
+  if (x.owner?.stop) return { action: "stop", state: "stopped", why: x.owner.stop };
+  if (x.paused) return { action: "wait", why: PAUSED };
+  if (last && (last.status === "queued" || last.status === "sent" || last.status === "running")) return { action: "wait", why: last.status === "running" ? "The session is working." : "Waiting for the session to be free." };
+  if (last?.status === "stopped") return { action: "stop", state: "stopped", why: "Its turn was stopped." };
+  const answered = Boolean(x.answers?.length);
+  const send = (prompt: string, why: string, n: { checkFails?: number; errors?: number; idle?: number } = {}): Decision => ({
+    action: "nudge",
+    prompt: `${answered ? `${answersText(x.answers!)}\n\n` : ""}${prompt}\n\n${untilFooter(f)}`,
+    why,
+    checkFails: n.checkFails ?? 0,
+    errors: n.errors ?? 0,
+    idle: n.idle ?? 0,
+  });
+  const rest = (r: Omit<PilotRest, "at">, n: { checkFails?: number; errors?: number; idle?: number } = {}): Decision => ({ action: "rest", rest: { ...r, at: now }, checkFails: n.checkFails ?? 0, errors: n.errors ?? 0, idle: n.idle ?? 0 });
+  if (x.busy) return { action: "wait", why: "The session is at work on what you wrote in it." };
+  // someone who sits at it isn't talked over: it goes on when they have left it alone for a while
+  if (x.owner?.here && x.owner.wroteAt && now - x.owner.wroteAt < HERE_MS && !f.go && !answered) return { action: "wait", why: "You are in it yourself. It goes on by itself 10 minutes after your last message." };
+
+  if (f.rest) {
+    const r = f.rest;
+    const pressed = f.go || answered || (x.owner?.wroteAt ?? 0) > r.at;
+    const over = pressed || (r.kind === "sign-in" ? !x.signedOut : r.until !== undefined && now >= r.until);
+    if (!over) return { action: "wait", why: r.why };
+    if (x.signedOut) return r.kind === "sign-in" ? { action: "wait", why: r.why } : rest({ kind: "sign-in", why: x.signedOut });
+    return send(last ? "Carry on where you stopped." : firstWords(f), "carrying on", r.kind === "trouble" && !pressed ? { errors: f.errors } : {});
+  }
+  if (x.signedOut) return rest({ kind: "sign-in", why: x.signedOut }, { checkFails: f.checkFails, idle: idleWas });
+  if (!last) return send(firstWords(f), "first turn");
+
+  if (last.status === "error") {
+    const say = clean(last.error, 200);
+    if (limitHit(last.error)) return rest({ kind: "limit", why: `The plan is at its limit: ${say}`, until: x.resetsAt && x.resetsAt > now ? x.resetsAt + 60_000 : now + LIMIT_REST_MS }, { checkFails: f.checkFails, idle: idleWas });
+    if (CUT.test(last.error ?? "")) return send("Your last turn was cut off before it was finished, by a time limit or a restart, not by me. See what is done and carry on with the rest, in smaller steps.", "cut off: carrying on", { checkFails: f.checkFails, errors: f.errors, idle: idleWas });
+    const errors = f.errors + 1;
+    if (errors > TROUBLE_REST_MS.length) return rest({ kind: "you", why: `Its turns failed ${errors} times in a row: ${say}` }, { errors });
+    const ms = TROUBLE_REST_MS[errors - 1];
+    if (ms) return rest({ kind: "trouble", why: `Its last turn failed (${say}). It tries again by itself.`, until: now + ms }, { checkFails: f.checkFails, errors, idle: idleWas });
+    return send("Your last turn ended with an error. Carry on where you stopped.", "the last turn failed: trying again", { checkFails: f.checkFails, errors, idle: idleWas });
+  }
+
+  const finished = last.finishedAt ?? now;
+  if (checks.expected && !checks.running && !checks.failed.length && now - finished < CHECK_GRACE_MS) return { action: "wait", why: "Waiting for the checks to start." };
+  if (checks.running && now - finished < CHECK_WAIT_MAX_MS) return { action: "wait", why: "The checks are running." };
+  if (checks.failed.length) {
+    const checkFails = f.checkFails + 1;
+    if (checkFails >= CHECKS_GIVE_UP) return rest({ kind: "you", why: `The checks failed after ${checkFails} turns in a row: ${clean(checks.failed[0].message, 240)}` }, { checkFails });
+    const back = checkFails === CHECK_FAILS_MAX ? "\n\nThey have failed three turns in a row now. Go back to your last commit where they passed, and take another way or a smaller step." : "";
+    return send(`${fixText(checks.failed)}${back}`, "checks failed", { checkFails });
+  }
+  if (saysWaiting(last.reply)) return rest({ kind: "you", why: x.asked ? clean(x.asked, 300) : "It can't go on before you answer." });
+  const done = saysDone(last.reply);
+  const idle = done || x.worked === false ? idleWas + 1 : 0;
+  if (idle >= IDLE_MAX) return rest({ kind: "you", why: "It found nothing more worth doing, three turns in a row. Tell it what to do next, or press Go on to let it look again." });
+  if (x.asked) return x.own ? send(DECIDE, "told to decide it itself", { idle }) : send(SET_ASIDE, "its question is kept for you", { idle });
+  if (done) return send(LOOK_AGAIN, "it saw nothing left: looking again", { idle });
+  if (x.suggest?.prompt) return send(`Yes: ${x.suggest.prompt.replace(/[.?!]*$/, "")}. Then take the next step.`, "its own suggestion", { idle });
+  return send(NEXT[f.turns % NEXT.length], "the next step", { idle });
+}
+
+const firstWords = (f: RunFacts) => f.say?.trim().slice(0, 20_000) || (f.goal.trim() ? `${f.goal.trim().slice(0, 4000)}\n\nWork towards this step by step: start with the most important part.` : "Carry on with this work: take the next step.");
+
+/** What is kept for the owner, with what a turn added. The same thing twice is one; what they said to leave stays away a while. */
+export function mergeForMe(list: ForMe[], found: { text: string; say?: string[] }[], turn: number, now: number, idOf: (i: number) => string): ForMe[] {
+  const out = list.map((x) => ({ ...x }));
+  const same = (a: { text: string; say?: string[] }, b: { text: string; say?: string[] }) => (a.say?.length && b.say?.length ? a.say.join("|").toLowerCase() === b.say.join("|").toLowerCase() : testKey(a.text) === testKey(b.text));
+  found.forEach((n, i) => {
+    const text = clean(n.text, 600);
+    if (text.length < 4) return;
+    const say = (n.say ?? []).map((s) => clean(s, 60)).filter(Boolean).slice(0, 4);
+    const item = { text, ...(say.length ? { say } : {}) };
+    const had = out.find((o) => same(o, item) && (!o.done || (o.done.how === "left" && now - o.done.at < LEFT_MS)));
+    if (had?.done) return;
+    // the newest wording says what those words are for now
+    if (had) return void Object.assign(had, item);
+    out.push({ id: idOf(i), ...item, turn, at: now });
+  });
+  const open = out.filter((o) => !o.done);
+  const drop = new Set(open.slice(0, Math.max(0, open.length - FOR_ME_MAX)).map((o) => o.id));
+  return out.filter((o) => (o.done ? now - o.done.at < LEFT_MS : !drop.has(o.id)));
+}
+
+/** Does this message of the owner's tell the session to stop? Only when that is all it says: "stop using tabs" is work. */
+export function ownerStops(text: string): boolean {
+  const t = text.trim().toLowerCase().replace(/[’]/g, "'");
+  if (t.startsWith("from now on, ask me before each next step again.")) return true;
+  return /^(?:ok(?:ay)?[,. ]+|please[, ]+)?(?:stop|pause|halt|hold(?: on)?|that's enough|enough|(?:stop|pause|end|turn off|switch off) (?:the )?autopilot|(?:turn|switch) (?:the )?autopilot off)(?:[,. ]+(?:now|here|please|for now|for today|working|it|this|there|thanks|thank you))*[.! ]*$/.test(t);
+}
+
+// ─── a turn, read from the end of the session's own record ───
+
+export interface TurnRead {
+  /** what it said last, after its last tool, and when */
+  said?: string;
+  saidAt?: number;
+  /** its last message ends a turn */
+  ended: boolean;
+  /** tools it used */
+  tools: number;
+  lastTool?: { name: string; input: unknown };
+  /** the turn ended in an error of the service (a plan limit) */
+  error?: string;
+  /** what the owner wrote there themselves, oldest first */
+  owner: { text: string; ts: number }[];
+  /** the owner broke its turn off, and nothing was written since */
+  interruptedAt?: number;
+  /** the newest thing in there */
+  at: number;
+  /** a dated line from before `since` was seen: nothing of the turn is missing */
+  whole: boolean;
+}
+
+const words = (c: unknown): string => (typeof c === "string" ? c : Array.isArray(c) ? c.map((b) => (b && typeof b === "object" && typeof (b as { text?: unknown }).text === "string" ? (b as { text: string }).text : "")).join("\n") : "");
+/** without what the tool adds around a message (reminders, notifications, the record of a slash command) */
+const typedOnly = (s: string): string => {
+  let t = s;
+  for (let i = 0; i < 4; i++) t = t.replace(/<([a-z][\w-]*)(?:\s[^>]*)?>[\s\S]*?<\/\1>/gi, "");
+  return t.trim();
+};
+
+/** Were these words said there, as words of their own? "push it" in "OK, push it!", not in "push items". */
+export function saysIt(typed: string, words: string): boolean {
+  const flat = (s: string) => ` ${s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+  return flat(words).trim() !== "" && flat(typed).includes(flat(words));
+}
+
+/** `lines`: the end of a Claude Code session file. Only what happened after `since` counts. */
+export function readTurn(lines: string[], since: number): TurnRead {
+  const out: TurnRead = { ended: false, tools: 0, owner: [], at: 0, whole: false };
+  let text: string[] = [];
+  for (const l of lines) {
+    if (!l.includes('"type":"user"') && !l.includes('"type":"assistant"') && !l.includes('"queued_command"')) continue;
+    let o: { type?: string; isMeta?: boolean; isSidechain?: boolean; isCompactSummary?: boolean; isApiErrorMessage?: boolean; timestamp?: string; origin?: { kind?: string }; attachment?: { type?: string; prompt?: unknown }; message?: { content?: unknown; stop_reason?: string | null } };
+    try {
+      o = JSON.parse(l);
+    } catch {
+      continue; // the cut first line, or one being written
+    }
+    const ts = Date.parse(o.timestamp ?? "");
+    if (!Number.isFinite(ts) || o.isSidechain) continue;
+    if (ts < since) {
+      out.whole = true;
+      continue;
+    }
+    const queued = o.type === "attachment" && o.attachment?.type === "queued_command";
+    if (o.type === "user" || queued) {
+      const c = queued ? o.attachment?.prompt : o.message?.content;
+      out.at = Math.max(out.at, ts);
+      if (Array.isArray(c) && c.some((b) => (b as { type?: string })?.type === "tool_result")) {
+        text = [];
+        continue;
+      }
+      const said = words(c);
+      if (/^\s*\[Request interrupted by user/.test(said)) {
+        out.interruptedAt = ts;
+        out.ended = true;
+        continue;
+      }
+      if (o.isMeta || o.isCompactSummary || (o.origin?.kind && o.origin.kind !== "human")) continue;
+      const typed = typedOnly(said);
+      if (!typed || /^This session is being continued from a previous conversation/.test(typed)) continue;
+      out.interruptedAt = undefined;
+      if (!queued) {
+        out.ended = false;
+        text = [];
+      }
+      if (!typed.includes(FOOT)) out.owner.push({ text: typed.slice(0, 2000), ts });
+    } else if (o.type === "assistant") {
+      out.at = Math.max(out.at, ts);
+      const c = o.message?.content;
+      if (o.isApiErrorMessage) {
+        out.error = words(c).trim().slice(0, 600) || "The service answered with an error.";
+        out.ended = true;
+        continue;
+      }
+      out.error = undefined;
+      for (const b of Array.isArray(c) ? (c as { type?: string; text?: string; name?: string; input?: unknown }[]) : []) {
+        if (b?.type === "tool_use") {
+          out.tools++;
+          out.lastTool = { name: String(b.name ?? ""), input: b.input };
+          text = [];
+        } else if (b?.type === "text" && b.text?.trim()) {
+          text.push(b.text.trim());
+          out.said = text.join("\n\n");
+          out.saidAt = ts;
+        }
+      }
+      out.ended = o.message?.stop_reason === "end_turn" || o.message?.stop_reason === "stop_sequence";
+    }
+  }
+  return out;
 }
 
 const overCap = (f: RunFacts, now: number) => f.turns >= f.maxTurns || now - f.startedAt >= f.maxHours * 3_600_000;

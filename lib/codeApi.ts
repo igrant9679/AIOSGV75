@@ -7,7 +7,7 @@ import * as ops from "./codeOps";
  * LAN link (GET /peer/code for reads, POST /peer/code for changes: edit access there, logged on both ends).
  */
 export const READ_OPS = ["status", "diff", "tree", "file", "pr-status", "checks", "copies", "autopilot"] as const;
-export const WRITE_OPS = ["branch", "commit", "push", "pull", "pr", "checkpoint", "restore", "discard", "check-run", "copy-new", "copy-merge", "copy-sync", "copy-remove", "autopilot-start", "autopilot-stop", "autopilot-test"] as const;
+export const WRITE_OPS = ["branch", "commit", "push", "pull", "pr", "checkpoint", "restore", "discard", "check-run", "copy-new", "copy-merge", "copy-sync", "copy-remove", "autopilot-start", "autopilot-stop", "autopilot-tell", "autopilot-test"] as const;
 export type ReadOp = (typeof READ_OPS)[number];
 export type WriteOp = (typeof WRITE_OPS)[number];
 export const isReadOp = (o: unknown): o is ReadOp => READ_OPS.includes(o as ReadOp);
@@ -65,6 +65,14 @@ export interface CodeBody extends CodeQuery {
   note?: unknown;
   text?: unknown;
   now?: unknown;
+  /** rule 276: until the owner stops it; its first words, what they answer, and what is done to one of its questions */
+  until?: unknown;
+  live?: unknown;
+  say?: unknown;
+  answers?: unknown;
+  run?: unknown;
+  what?: unknown;
+  item?: unknown;
   /** who asked, when it wasn't the owner (a person's name: rule 84); goes into the commit as a trailer */
   by?: unknown;
 }
@@ -106,16 +114,18 @@ export async function codeWrite(op: WriteOp, b: CodeBody): Promise<unknown> {
     case "autopilot-start":
       return (await import("./autopilot")).autopilotStart(b);
     case "autopilot-stop":
-      return (await import("./autopilot")).autopilotStop(b.folder, { now: b.now === true });
+      return (await import("./autopilot")).autopilotStop(b.folder, { now: b.now === true, id: b.run });
+    case "autopilot-tell":
+      return (await import("./autopilot")).autopilotTell({ id: b.run, what: b.what, item: b.item, text: b.text });
     case "autopilot-test":
-      return (await import("./autopilot")).autopilotTest(b.folder, { id: b.id, status: b.status, note: b.note, text: b.text, by: by?.name ?? "owner" });
+      return (await import("./autopilot")).autopilotTest(b.folder, { run: b.run, id: b.id, status: b.status, note: b.note, text: b.text, by: by?.name ?? "owner" });
   }
 }
 
 /** What a change was, in a few words, for the remote-actions log. */
 export function describeCode(op: string, b: CodeBody): string {
   const folder = typeof b.folder === "string" ? b.folder.split(/[\\/]/).filter(Boolean).pop() : "?";
-  const extra = op === "commit" ? `: ${String(b.message ?? "").split("\n")[0].slice(0, 60)}` : op === "autopilot-start" ? `: ${String(b.goal ?? "").replace(/\s+/g, " ").slice(0, 60)}` : op === "branch" || op === "check-run" || op === "copy-new" ? ` ${String(b.name ?? (op === "check-run" ? "(all)" : "")).slice(0, 60)}` : op === "discard" ? ` ${String(b.path ?? "").slice(0, 80)}` : "";
+  const extra = op === "commit" ? `: ${String(b.message ?? "").split("\n")[0].slice(0, 60)}` : op === "autopilot-start" ? (b.until === true ? `: until it is stopped, ${b.live === true ? "live too" : "on its PC"}` : `: ${String(b.goal ?? "").replace(/\s+/g, " ").slice(0, 60)}`) : op === "branch" || op === "check-run" || op === "copy-new" ? ` ${String(b.name ?? (op === "check-run" ? "(all)" : "")).slice(0, 60)}` : op === "discard" ? ` ${String(b.path ?? "").slice(0, 80)}` : "";
   return `code ${op} in ${folder}${extra}`;
 }
 

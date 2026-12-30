@@ -243,6 +243,8 @@ export interface MorningNow {
   /** rule 275: what the owner put off until later; it is still open */
   snoozed?: InboxItem[];
   worked: Worked[];
+  /** rule 276: sessions on Autopilot, one line each */
+  pilots?: string[];
   machines: MorningMachine[];
   /** jobs that didn't finish in the last day */
   failed: { machine: string; what: string; error?: string }[];
@@ -281,6 +283,7 @@ export function standing(o: MorningNow): string {
     ...list(own.slice(0, 12).map((i) => `${waitingLine(i, 400)}${i.at ? ` [since ${when(i.at)}]` : ""}`), rest ? "nothing in a session" : "nothing"),
     ...(rest ? [`- and ${rest} in Work, LevelUp or from the agents (listed for the owner under your text)`] : []),
     ...(put.length ? ["", `SNOOZED BY THE OWNER (${put.length}): still open, and put off on purpose until the time given. Leave them out of what to do now.`, ...put.slice(0, 12).map((i) => `- ${waitingLine(i, 160)}${i.snooze ? ` [until ${when(i.snooze.until)}]` : ""}`)] : []),
+    ...(o.pilots?.length ? ["", `ON AUTOPILOT (${o.pilots.length}): the owner lets these go on by themselves until they stop them. They need nothing done; say in a line how far they are.`, ...o.pilots.slice(0, 12).map((x) => `- ${x}`)] : []),
     "",
     `MACHINES (${o.machines.filter((m) => m.online).length} of ${o.machines.length} on)${o.paused ? " · the owner PAUSED the fleet" : ""}`,
     ...list([...off, ...wrong], "every check on every machine passes"),

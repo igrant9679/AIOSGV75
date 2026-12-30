@@ -4,6 +4,7 @@ import Link from "next/link";
 import CardLink from "./hub/CardLink";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
+import { isBlocked, type PilotView } from "@/lib/autopilotViewRules";
 import type { BoardItem } from "@/lib/board";
 import { askedIn, roundIn, type Brief } from "@/lib/inboxRules";
 import { firstPoints, plainWords } from "@/lib/morningRules";
@@ -20,6 +21,7 @@ import { Btn, Card, FullWords, post } from "./InboxParts";
 import { DraftCard } from "./hub/DraftCard";
 import { recount } from "./useWaiting";
 import { OneByOne } from "./hub/OneByOne";
+import { PilotsOn } from "./hub/Pilot";
 import { SnoozeButton, SnoozedList, type SnoozeMsg } from "./hub/SnoozeButton";
 import { AskedCard, Waiting } from "./hub/WaitingCard";
 import { useMe } from "./hub/PeoplePanel";
@@ -47,6 +49,8 @@ interface View {
   offers?: BoardItem[];
   finished: BoardItem[];
   running: number;
+  /** sessions on Autopilot, on every machine (rule 276); an older machine has none */
+  pilots?: PilotView[];
   brief: Brief;
   push: { publicKey: string | null; devices: { id: string; label: string; person?: string; at: number; /** says it is a Mac, may be an iPad or iPhone (rule 223) */ unsure?: boolean }[] };
   /** rule 197, the owner's only */
@@ -648,6 +652,8 @@ export default function InboxSection() {
   const failed = view.failed.filter((i) => !gone.includes(i.id));
   // many at once: by the kind of answer they want. A kind that has been dealt with lets go of the list by itself
   const filters = waitFilters(waiting);
+  // one that can't go on without the owner is a card above, with the same buttons
+  const piloted = (view.pilots ?? []).filter((p) => !(isBlocked(p) && waiting.some((i) => i.pilot?.id === p.id && i.pilot.host === p.host)));
   const kind = filters.some((f) => f.id === only) ? only : null;
   const offers = (view.offers ?? []).filter((i) => !gone.includes(i.id));
   const oneAtATime = Boolean(round && canAct && !first && !asked);
@@ -673,7 +679,7 @@ export default function InboxSection() {
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <h2 className="text-[17px] font-semibold tracking-tight text-ink">{waiting.length ? `${waiting.length} waiting on you` : view.checking ? "Looking at what waits on you…" : "Nothing waits on you"}</h2>
-            <p className="text-[11px] text-ink-faint">{view.checking ? `from ${ago(view.at)} ago, looking again…` : `${view.running} running${snoozed.length ? ` · ${snoozed.length} snoozed` : ""}`}</p>
+            <p className="text-[11px] text-ink-faint">{view.checking ? `from ${ago(view.at)} ago, looking again…` : `${view.running} running${piloted.length ? ` · ${piloted.length} on Autopilot` : ""}${snoozed.length ? ` · ${snoozed.length} snoozed` : ""}`}</p>
           </div>
           {canAct && !first && !asked && waiting.length > 1 && (
             <button type="button" onClick={start} className="min-h-[44px] shrink-0 cursor-pointer rounded-xl border px-4 text-[14px] font-medium" style={{ borderColor: ACCENTS.violet.border, background: ACCENTS.violet.soft, color: ACCENTS.violet.base }}>
@@ -726,6 +732,8 @@ export default function InboxSection() {
         i.draft && parseRef(i.draft) ? <DraftCard key={i.id} id={i.draft} item={i} canAct={canAct} onOpen={(o) => setReading((l) => [...l.filter((x) => x.id !== i.id), ...(o ? [i] : [])])} onDone={(m) => done(m, i.id)} /> : <Waiting key={i.id} item={i} canAct={canAct} owner={view.me.role === "owner"} onDone={(m) => done(m, i.id)} />,
       )}
       {waiting.length === 0 && !view.checking && <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-[13px] text-ink-dim">You&apos;re clear. Approvals, questions and permission requests from every machine show here as they come.</p>}
+
+      {!kind && view.me.role === "owner" && <PilotsOn pilots={piloted} onDone={done} />}
 
       {offers.length > 0 && !kind && (
         <>
@@ -792,6 +800,11 @@ export default function InboxSection() {
                 <p className="line-clamp-2">{(today.next.length ? today.next.map(plainWords) : firstPoints(b.written.text)).join(" · ")}</p>
               )}
             </div>
+          )}
+          {briefOpen && b.written?.looked && !today.all && (
+            <p className="mb-2 text-[11px] leading-snug text-ink-faint">
+              {`Daedalus ${b.written.looked.error ? "couldn't check" : "checked"} these points at ${new Date(b.written.looked.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${b.written.looked.error ? `: ${b.written.looked.error}` : "; it ticks off what is over."}`}
+            </p>
           )}
           {(briefOpen || !b.written) && <p className="mt-1 text-[14px] leading-relaxed text-ink-dim">{b.line}</p>}
           {(briefOpen || !b.written) && b.agents && b.agents.lines.length > 0 && (
