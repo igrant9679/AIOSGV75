@@ -113,6 +113,12 @@ export function netStands(v: UpdView | null, short: string): "same" | "updating"
 }
 export const netDone = (id: string, name: string, v: UpdView): NetDone => ({ id, name, updated: v.machines.filter((m) => m.online).length, off: v.machines.filter((m) => !m.online).map((m) => m.label) });
 
+/**
+ * Rule 280: an end that rings no phone: a step Autopilot put live by itself, installed by itself, everywhere it could be. The
+ * owner waits for nothing here; it stands under Finished in the Inbox, and the morning brief says what is new.
+ */
+export const quietEnd = (r: { state: string; auto?: boolean }, failed: string[], by: string | null): boolean => r.state === "done" && r.auto === true && !failed.length && by === "autopilot";
+
 /** What the owner is told when a rollout ends. `updated`: how many run it; `failed`, `off`: by label; `news`: what it brought (rule 230); `nets`: other networks that run it too (rule 237). */
 export function rolloutNote(r: { commit: string; state: string; note?: string; auto?: boolean; rest: unknown[] }, o: { updated: number; failed: string[]; off: string[]; news?: string; nets?: NetDone[] }): { title: string; body: string } | null {
   const v = r.commit.slice(0, 7);

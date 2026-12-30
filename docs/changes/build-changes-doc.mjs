@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "30 December 2026",
-  version: "5.81",
+  version: "5.82",
 };
 
 const SUMMARY = [
@@ -47,6 +47,18 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Your phone rings for less (30 Dec)",
+    intro: "Chosen by Autopilot after reading two weeks of alerts: some of them told you nothing you needed (rule 280). Built and tested on 30 December, not released yet.",
+    items: [
+      { name: "A computer you switch on isn't “out of sync”", date: "30 Dec", what: "On 28, 29 and 30 December you were told that a computer's OneDrive had not synced for up to 7,095 minutes. All three had only been switched off. The time a computer is off no longer counts; one that is on and really stops syncing is still reported." },
+      { name: "Autopilot's own releases don't ring", date: "30 Dec", what: "When a session you let go on with **Live too** puts a step live and it installs well everywhere, no alert comes. Anything that goes wrong still does, and so does every release you ask for or start yourself." },
+      { name: "The morning brief names what is new", date: "30 Dec", what: "One line about what Daedalus learned the day before, each thing once." },
+      { name: "An alert says it once", date: "30 Dec", what: "Short alerts used to show the same sentence as the title, cut off, and again below it. The first sentence is the title now and the rest stands under it." },
+      { name: "At least an hour between two", date: "30 Dec", what: "Every release restarts Daedalus on every computer for a moment. The release script now refuses a step from Autopilot within an hour of the last one, so small steps go out together." },
+      { name: "Checked", date: "30 Dec", what: "All 159 test files, six of them extended, with the three false alarms as examples." },
+    ],
+  },
   {
     title: "Your plan in percent, and Autopilot leaves you a part of it (30 Dec)",
     intro: "Autopilot can now go on for days, so it has to know how much of your plan it uses, and you have to see what came of it (rules 277 to 279). Built, tested and released on 30 December at your word (c8afe22).",
@@ -1415,6 +1427,7 @@ const FINDINGS = [
 
 // What the owner needs to do or decide. status: "to do" | "decision" | "optional" | "done"
 const WAITING = [
+  { item: "Release: your phone rings for less", status: "to do", why: "Rule 280 is built and tested, not released yet.", how: "Nothing to do: Autopilot puts it live, as you asked." },
   { item: "Release: your plan in percent, Autopilot's share", status: "done", why: "Released on 30 Dec (rules 277 to 279, c8afe22).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: until I stop it, Snooze, processor", status: "done", why: "Released on 30 Dec (rules 272 to 276, c1f1551).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: less repetition", status: "done", why: "Released on 30 Dec (rules 268 to 271, d448ee1).", how: "Nothing to do. Both networks install it by themselves." },
@@ -1542,6 +1555,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "30 Dec 2026", change: "5.82: no false OneDrive alarm for a computer that was off, no alert for Autopilot's own releases that go well, the brief names what is new, an alert says its text once (rule 280). Not released yet." },
   { date: "30 Dec 2026", change: "5.81: the Claude plan in percent, Autopilot leaves the owner a part of it and lists what each turn got done, clear words when an antivirus stands in for a mail server (rules 277 to 279). Released c8afe22." },
   { date: "30 Dec 2026", change: "5.80: a session can go on until the owner stops it, Snooze in the Inbox, every program that uses the processor has a name, coding sessions give way (rules 272 to 276). Released c1f1551." },
   { date: "30 Dec 2026", change: "5.79: less repetition: one report per change, one waiting draft per stream, a morning brief that ticks off what is done, one card per email (rules 268 to 271). Released d448ee1." },

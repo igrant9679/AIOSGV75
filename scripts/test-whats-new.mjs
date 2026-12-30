@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const { WHATS_NEW, newSince, newLine, newestRule, byDay } = await import(pathToFileURL(path.join(root, "lib", "whatsNew.ts")).href);
+const { WHATS_NEW, newSince, newLine, newestRule, newBetween, byDay } = await import(pathToFileURL(path.join(root, "lib", "whatsNew.ts")).href);
 
 // the list: newest first, one line per rule, each rule written down, each line opening a page of the app
 const agents = fs.readFileSync(path.join(root, "AGENTS.md"), "utf8");
@@ -33,5 +33,11 @@ assert.equal(newLine([]), "");
 assert.equal(newLine(newSince(3, list)), " New: E; D. Fleet → Versions has the list.");
 assert.equal(newLine(newSince(null, list)), " New: E; D; C; and 1 more. Fleet → Versions has the list.");
 assert.equal(newestRule(list), 5);
+{
+  const at = (d, h) => new Date(2026, 0, d, h).getTime();
+  const told = [1, 2, 3, 4, 5].map((d) => newBetween(at(d - 1, 8), at(d, 8), list).map((x) => x.rule));
+  assert.deepEqual(told, [[], [1], [], [5, 4, 3, 2], []], "every day once, on the morning after it");
+  assert.deepEqual(newBetween(at(1, 8), at(4, 8), list).map((x) => x.rule), [5, 4, 3, 2, 1], "after a weekend");
+}
 assert.deepEqual(byDay(list).map((d) => [d.day, d.things.length]), [["2026-01-03", 4], ["2026-01-01", 1]]);
 console.log("whats-new: ok");

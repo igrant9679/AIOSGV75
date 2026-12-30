@@ -36,6 +36,8 @@ export interface Rollout {
   by: string;
   /** rule 218: started by the network itself */
   auto?: boolean;
+  /** rule 280: Autopilot's own release, and it went well: no message was sent */
+  quiet?: boolean;
   startedAt: number;
   state: "testing" | "rest" | "held" | "done" | "cancelled";
   test?: { host: string; label: string; jobId?: string };

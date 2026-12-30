@@ -98,15 +98,23 @@ export function pushAllowed(mode: AlertsTo, test: boolean): boolean {
   return test || mode !== "telegram";
 }
 
-/** A Telegram text as a phone notification: its first line the title, the rest the body, both short. */
+/** Where the first sentence of a long line ends: "PC-1 has been offline for 10 minutes." and what follows it. */
+const sentences = (s: string): [string, string] => {
+  const m = /^(.{12,110}?[.!?])\s+(?=\S)/.exec(s);
+  return m ? [m[1], s.slice(m[0].length)] : [s, ""];
+};
+/**
+ * A Telegram text as a phone notification: its first line the title, the rest the body, both short. Of a text in one
+ * line the first sentence is the title (rule 280): it used to stand there twice, once cut off.
+ */
 export function mirrorNote(text: string): { title: string; body: string } {
   const lines = String(text ?? "")
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
-  const title = (lines[0] ?? "Daedalus").slice(0, 120);
-  const rest = lines.slice(1).join(" · ");
-  return { title, body: (rest || title).slice(0, 280) };
+  const [first, more] = lines.length > 1 ? [lines[0], lines.slice(1).join(" · ")] : sentences(lines[0] ?? "Daedalus");
+  const title = first.replace(/:$/, "").slice(0, 120);
+  return { title, body: (more || first).slice(0, 280) };
 }
 
 /**

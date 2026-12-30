@@ -1,6 +1,7 @@
 import { pilotLines } from "./autopilotViewRules";
 import { morningCarries, badStatus, isMorningBrief, standing, waitForBrief, weekOfWork, workedOn, workNotes, type BriefSchedule, type MorningNow } from "./morningRules";
 import { markedText, type PointMarks } from "./briefPointRules";
+import { newBetween } from "./whatsNew";
 
 /**
  * Rule 238: what the morning message and the brief at its top are made from (lib/morningRules.ts has the words). Runs on
@@ -33,6 +34,7 @@ export async function morningNow(since: number, snapIn?: Any): Promise<{ facts: 
       snoozed: board.items.filter((i) => i.state === "snoozed" && i.snooze?.was === "waiting"),
       worked: workedOn(rows, events, since),
       pilots: pilotLines([...new Map(board.items.flatMap((i) => (i.pilot ? [[i.pilot.id, i.pilot] as const] : []))).values()], now),
+      news: newBetween(since, now).map((x) => x.title),
       machines: machines.map((m) => ({ host: m.host, label: m.label, online: m.online === true, lastSeenMinutesAgo: m.lastSeenMinutesAgo, whyOffline: m.whyOffline, health: m.health ?? [] })),
       // the Board leaves out a failure that a later try put right (rule 86)
       failed: board.items.filter((i) => i.state === "failed" && !["work", "levelup", "agent"].includes(i.kind)).slice(0, 12).map((i) => ({ machine: i.machine ?? "a machine", what: `${i.kindLabel} "${i.title.replace(/\s+/g, " ").slice(0, 100)}"`, error: i.detail?.replace(/\s+/g, " ").slice(0, 200) })),

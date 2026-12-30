@@ -11,7 +11,7 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { NETS_WAIT_MS, cleanUpdView, netDone, netStands, rolloutNote, type NetDone } from "./updateAllRules";
+import { NETS_WAIT_MS, cleanUpdView, netDone, netStands, quietEnd, rolloutNote, type NetDone } from "./updateAllRules";
 import { cleanUpdatesTold, noteUpdateTold, type UpdatesTold } from "./netAlertRules";
 import { vaultInfo } from "./vault";
 import { blocksNewRollout, planRollout, rolloutStep, type Rollout, type RolloutMachine } from "./rolloutRules";
@@ -180,6 +180,11 @@ async function tellEnd(r: Rollout): Promise<void> {
   // off when it was sent, or waiting since an earlier Update all
   const { listUpdateWaits } = await import("./updateWaits");
   const waits = (await listUpdateWaits().catch(() => [])).filter((w) => !w.jobId && !r.rest.some((m) => m.host === w.host && m.unsent)).map((w) => w.label);
+  if (quietEnd(r, failed, r.auto ? await (await import("./selfUpdate")).releasedBy(r.commit) : null)) {
+    r.told = Date.now();
+    r.quiet = true;
+    return save(r);
+  }
   // rule 237: the other networks install the same release minutes apart, so a good end waits a little for them
   const others = r.state === "done" && !failed.length ? await otherNetworks(r.commit.slice(0, 7)) : { wait: false, nets: [] };
   if (others.wait && !r.tells && Date.now() - r.at < NETS_WAIT_MS) return;

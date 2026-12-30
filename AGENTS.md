@@ -2672,7 +2672,9 @@ pm: it works in Claude Code's
     stamps the file RELEASE (time + commit) and commits it, so the release time is the push, not when the work was
     written. `--fix` is one exception: a repair of that day's release, said as such in the commit. `--owner` is the other
     (2026-12-14: "send out tomorrow's release now"): only when the owner asked for another release that day in their
-    own words, never on an agent's judgment; the stamp and the commit say so. Without
+    own words, never on an agent's judgment; the stamp and the commit say so. `--autopilot` is the third (rule 280): a
+    session the owner let go on with "Live too" (rule 276) puts a finished step live, at least an hour after the release
+    before it; steps finished sooner go out together. Without
     `--go` it only checks. It updates no machine: Update all does that, biggest machine first (rule 128).
     Fleet -> Versions says when the last release was and that the next waits until tomorrow (`releaseNote`,
     lib/versionRules.ts, tested; `releaseAt` on the origin info: the RELEASE stamp, else the newest commit outside
@@ -4862,6 +4864,17 @@ pm: it works in Claude Code's
     that says in plain words what the turn got done; `didLine` keeps it (`did`, the last 40), "What it got done" shows it on the Inbox
     card, under On Autopilot, on the session's page and in the Workbench, and the morning brief is given the last day's.
     Tests for 277-279: scripts/test-plan-use.mjs, test-account-usage, test-autopilot-until; test-mail-cert for the mail line.
+
+280. **Every ring means something.** (2026-12-30.) Read from two weeks of the notification log (rule 113). Three things rang for nothing:
+    - TIME OFF ISN'T TIME WITHOUT SYNC: "OneDrive hasn't synced for 5616 minutes" (28, 29, 30 Dec) was each time a machine
+      that had just been switched on: its heartbeat file is as old as its time off. `lateSeen` (lib/talosNotify.ts, tested)
+      counts from when the master first saw it on AND late, without a break of 15 minutes in looking (`late` in the notify
+      state), like self-healing's `stalledSince`. A machine that was on all along is judged as before.
+    - AUTOPILOT'S OWN RELEASES: one that `release.mjs --autopilot` stamped, installed by the network itself, everywhere, sends no
+      "Update finished" (`quietEnd`, `releasedBy`; `quiet` on the rollout). A failure, a stop, a press or a release the owner asked for is told
+      as before. The brief gets what is new instead (`newBetween`: each day once, the morning after it).
+    - A TEXT IN ONE LINE stood in the notification twice, once cut off: its first sentence is the title now (`mirrorNote`).
+    Tests: test-talos, test-alert-route, test-update-all, test-release, test-whats-new, test-morning.
 
 ## Dev cycle (production server auto-starts at login)
 

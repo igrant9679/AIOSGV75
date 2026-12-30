@@ -149,6 +149,13 @@ export interface OriginInfo {
   released?: boolean;
 }
 
+/** Rule 280: who a release was made for, from the last word of its RELEASE stamp ("owner", "fix", "autopilot"). */
+export async function releasedBy(commit: string): Promise<string | null> {
+  if (!COMMIT_RE.test(commit)) return null;
+  const r = await run("git", ["show", `${commit}:RELEASE`], 10_000).catch(() => null);
+  return r?.code === 0 ? (/\s(owner|fix|autopilot)\s*$/.exec(r.out)?.[1] ?? null) : null;
+}
+
 let fetching: Promise<OriginInfo | null> | null = null;
 
 async function readOrigin(branch: string, fetchedAt: number, error?: string): Promise<OriginInfo> {

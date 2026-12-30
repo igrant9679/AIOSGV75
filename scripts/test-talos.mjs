@@ -71,6 +71,31 @@ t("events: one per thing, with stable keys; recent offline blips and switched-of
   assert.ok(!few.includes("review") && !few.includes("limit"));
 });
 
+t("rule 280: the time a machine was off is not time without sync", () => {
+  const s = { events: { offline: true } };
+  const t0 = Date.parse("2026-12-30T15:30:00Z"), M = 60_000;
+  const heal = { on: true, told: [] };
+  let late = {};
+  // looks at one machine that is on with an old file: what is said, at that moment
+  const look = (min, lag, over = {}) => {
+    const r = N.lateSeen([{ host: "S", label: "Laptop", online: true, oneDriveNotSyncing: true, syncLagMinutes: lag, ...over }], late, t0 + min * M);
+    late = r.late;
+    return N.eventsFrom({ machines: r.machines }, s, t0 + min * M, heal).map((e) => e.text);
+  };
+  assert.deepEqual(look(0, 5616), [], "switched on a moment ago, after four days");
+  for (let m = 2; m < 120; m += 2) assert.deepEqual(look(m, 5616 + m), [], `${m} minutes on`);
+  assert.match(look(120, 5736)[0], /hasn't synced for 120 minutes/, "two hours on and still late: that is news, with the time it was on");
+  assert.deepEqual(look(122, undefined, { oneDriveNotSyncing: undefined }), []);
+  assert.deepEqual(late, {}, "it caught up");
+  assert.deepEqual(look(124, 5740), [], "late again: counted anew");
+  assert.deepEqual(look(300, 5916), [], "nobody looked for hours (this machine was off itself): counted anew");
+  // one that was here all along: the file's own time stands
+  late = { S: { since: t0 - 600 * M, at: t0 - 2 * M } };
+  assert.match(look(0, 130)[0], /for 130 minutes/);
+  const plain = [{ host: "A", online: true }, { host: "B", online: false, syncLagMinutes: 3 }];
+  assert.deepEqual(N.lateSeen(plain, {}, t0), { late: {}, machines: plain });
+});
+
 t("failover: takes over only after the primary is quiet long enough, hands back as soon as it returns", () => {
   const base = { enabled: true, active: false, primaryAgeMin: 3, minutes: 10, isPrimary: false };
   assert.equal(F.failoverDecision(base), "none");

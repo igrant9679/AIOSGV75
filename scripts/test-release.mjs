@@ -108,6 +108,27 @@ try {
   assert.match(git("log", "-1", "--format=%s"), /asked for by the owner/);
   console.log("ok - a second release the owner asked for needs --owner and says so");
 
+  // a session on Autopilot puts its own steps live: an hour apart, and said in the stamp and the commit
+  write("app.txt", "three and three quarters\n");
+  git("commit", "-q", "-am", "a step of Autopilot");
+  const before = originMain();
+  r = release("--go", "--autopilot");
+  assert.equal(r.code, 1);
+  assert.match(r.out, /went out \d+ minutes? ago\. Autopilot leaves an hour/);
+  assert.equal(originMain(), before);
+  // the stamp of a release two hours ago
+  const old = new Date(Date.now() - 2 * 3600_000).toISOString();
+  write("RELEASE", `${old} abc1234 owner\n`);
+  assert.equal(spawnSync("git", ["commit", "-q", "-am", "the release before", "--date", old], { cwd: work, env: { ...process.env, GIT_COMMITTER_DATE: old } }).status, 0);
+  git("push", "-q", "origin", "HEAD:refs/heads/main");
+  write("app.txt", "three and four fifths\n");
+  git("commit", "-q", "-am", "the next step of Autopilot");
+  r = release("--go", "--autopilot");
+  assert.equal(r.code, 0, r.out);
+  assert.match(fs.readFileSync(path.join(work, "RELEASE"), "utf8"), / autopilot\n$/);
+  assert.match(git("log", "-1", "--format=%s"), /\(by Autopilot\)/);
+  console.log("ok - Autopilot's own releases are an hour apart and say so");
+
   // someone else moved main: never forced over
   const other = path.join(tmp, "other");
   assert.equal(sh(tmp, "git", "clone", "-q", origin, other).code, 0);
@@ -125,7 +146,7 @@ try {
   assert.match(r.out, /has commits this branch doesn't/);
   assert.equal(originMain(), moved);
   console.log("ok - a main that moved is never pushed over");
-  console.log("5 tests passed");
+  console.log("6 tests passed");
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 });
 }

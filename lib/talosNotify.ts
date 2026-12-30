@@ -123,6 +123,25 @@ export const SYNC_ALERT_MIN = 30;
  * when it is this late and self-healing itself has said nothing (it couldn't restart it there).
  */
 export const SYNC_HEAL_MIN = 120;
+/**
+ * Rule 280: a machine that was off comes back with an old heartbeat file, and its OneDrive needs a moment to bring a new
+ * one. The time it was off is not time without sync: on 28, 29 and 30 December each "hasn't synced for 5616 minutes" was a
+ * machine that had just been switched on. So the lateness counts from when this machine first saw it on AND late, without
+ * a break in looking (LATE_GAP_MS).
+ */
+export type LateSeen = Record<string, { since: number; at: number }>;
+const LATE_GAP_MS = 15 * 60_000;
+export function lateSeen(machines: Any[], prev: LateSeen, now: number): { late: LateSeen; machines: Any[] } {
+  const late: LateSeen = {};
+  const out = machines.map((m) => {
+    if (!m.oneDriveNotSyncing || !m.host) return m;
+    const p = prev[m.host];
+    const since = p && now - p.at < LATE_GAP_MS ? p.since : now;
+    late[m.host] = { since, at: now };
+    return typeof m.syncLagMinutes === "number" ? { ...m, syncLagMinutes: Math.min(m.syncLagMinutes, Math.round((now - since) / 60_000)) } : m;
+  });
+  return { late, machines: out };
+}
 /** Events that are waiting items on the Board as well: the Inbox's alert (lib/push.ts inboxPushTick) tells a phone. */
 export const inInbox = (key: string) => /^(perm|review|lu):/.test(key);
 
@@ -153,13 +172,13 @@ export function eventsFrom(snap: Any, s: TalosSettings, now = Date.now(), healin
 
 // ─── the tick (master only, scheduler instance) ───
 
-interface NotifyState { seeded: boolean; seen: Record<string, number>; held: string[]; lastDigest?: string; localDays?: boolean; digestTries?: DigestTries }
+interface NotifyState { seeded: boolean; seen: Record<string, number>; held: string[]; lastDigest?: string; localDays?: boolean; digestTries?: DigestTries; /** rule 280: machines seen on with a late OneDrive, since when */ late?: LateSeen }
 async function readState(): Promise<NotifyState> {
   try {
     const j = JSON.parse(await fsp.readFile(STATE, "utf8"));
     const tries = j.digestTries && typeof j.digestTries.day === "string" ? { day: j.digestTries.day, n: Number(j.digestTries.n) || 0, at: Number(j.digestTries.at) || 0 } : undefined;
     // rule 176: a state written before local days kept a UTC date; read it as the local day it stood for
-    return { seeded: !!j.seeded, seen: j.seen ?? {}, held: Array.isArray(j.held) ? j.held : [], lastDigest: j.localDays ? j.lastDigest : migratedDay(j.lastDigest), localDays: true, digestTries: tries };
+    return { seeded: !!j.seeded, seen: j.seen ?? {}, held: Array.isArray(j.held) ? j.held : [], lastDigest: j.localDays ? j.lastDigest : migratedDay(j.lastDigest), localDays: true, digestTries: tries, late: j.late && typeof j.late === "object" ? j.late : {} };
   } catch {
     return { seeded: false, seen: {}, held: [], localDays: true };
   }
@@ -221,8 +240,10 @@ export async function talosNotifyTick(): Promise<void> {
     // that keeps dropping off is said once as a pattern instead of every hour
     const [{ mayJudgeOthers }, { foldDrops }, { sentToday, noteSent }] = await Promise.all([import("./steady"), import("./steadyRules"), import("./morningOnce")]);
     const steady = !grouped || (await mayJudgeOthers());
+    const seen = lateSeen(snap.machines ?? [], state.late ?? {}, now.getTime());
+    state.late = seen.late;
     const names = Object.fromEntries((snap.machines ?? []).map((m: Any) => [m.host, m.label]));
-    const fresh = foldDrops(eventsFrom(snap, settings, now.getTime(), await healingOneDrive(now.getTime())).filter((ev) => steady || !ev.key.startsWith("off:")), state.seen, names, localDay(now), now.getTime()).filter((ev) => !state.seen[ev.key]);
+    const fresh = foldDrops(eventsFrom({ ...snap, machines: seen.machines }, settings, now.getTime(), await healingOneDrive(now.getTime())).filter((ev) => steady || !ev.key.startsWith("off:")), state.seen, names, localDay(now), now.getTime()).filter((ev) => !state.seen[ev.key]);
     for (const ev of fresh) state.seen[ev.key] = Date.now();
     if (state.seeded && settings.notify && fresh.length) {
       if (quiet) state.held.push(...fresh.map((f) => f.text));

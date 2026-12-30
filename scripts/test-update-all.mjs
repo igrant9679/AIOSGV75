@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 // Tests lib/updateAllRules.ts (rule 217): what Update all says, one line per network, and the message when it ends.
 // Run: node --experimental-strip-types scripts/test-update-all.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { updateAllSaid, networkLine, rolloutNote, listOf, cleanUpdView, netStands, netDone } = await import(pathToFileURL(path.join(here, "..", "lib", "updateAllRules.ts")).href);
+const { updateAllSaid, networkLine, rolloutNote, quietEnd, listOf, cleanUpdView, netStands, netDone } = await import(pathToFileURL(path.join(here, "..", "lib", "updateAllRules.ts")).href);
 
 const m = (label, behind = 0, extra = {}) => ({ label, online: true, selfUpdate: 2, acceptsReplies: "edit", updatesAllowed: true, compare: { behind, ahead: 0 }, job: { status: "done" }, ...extra });
 const origin = { short: "2d80c70", releaseAt: new Date(2026, 11, 25, 20, 3).getTime() };
@@ -42,6 +42,9 @@ assert.deepEqual(rolloutNote({ ...r, rest: [1] }, { updated: 0, failed: ["B"], o
 assert.match(rolloutNote(r, { updated: 4, failed: [], off: [], news: " New: X. Fleet → Versions has the list." }).body, /now run \w+\. New: X\. Fleet → Versions has the list\.$/);
 assert.equal(rolloutNote({ ...r, state: "rest" }, { updated: 0, failed: [], off: [] }), null);
 assert.equal(listOf(["A", "B", "C"]), "A, B and C");
+// rule 280: a step Autopilot put live, installed by itself: only when all went well, and nothing the owner asked for or pressed
+assert.equal(quietEnd({ ...r, auto: true }, [], "autopilot"), true);
+for (const [x, failed, by] of [[{ ...r, auto: true }, ["B"], "autopilot"], [{ ...r, auto: true, state: "held" }, [], "autopilot"], [r, [], "autopilot"], [{ ...r, auto: true }, [], "owner"], [{ ...r, auto: true }, [], "fix"], [{ ...r, auto: true }, [], null]]) assert.equal(quietEnd(x, failed, by), false);
 console.log("ok - finished, not everywhere, or stuck");
 
 // 4. rule 237: one message for every network

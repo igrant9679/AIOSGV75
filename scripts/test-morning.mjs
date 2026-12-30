@@ -94,6 +94,8 @@ t("the writer's facts: what waits, without what is private, and nothing made up 
   assert.match(s, /Shop site.*Shall I push it\?/);
   assert.ok(!/Secret repo|Invoice/.test(s) && /and 2 in Work, LevelUp or from the agents/.test(s));
   const calm = M.standing(facts());
+  assert.ok(!/NEW IN DAEDALUS/.test(calm));
+  assert.match(M.standing(facts({ news: ["Snooze a card", "Quicker pages"] })), /NEW IN DAEDALUS SINCE THEN \(2\)[^\n]*one line at most\.\n- Snooze a card\n- Quicker pages/);
   assert.match(calm, /WAITING ON THE OWNER \(0\)\n- nothing\n/);
   assert.match(calm, /every check on every machine passes/);
   const off = M.standing(facts({ machines: [mach({ online: false, lastSeenMinutesAgo: 60 * 50, whyOffline: "PC-ABC123 went to sleep" })], failed: [{ machine: "Kitchen", what: 'Reply "x"', error: "timed out" }] }));

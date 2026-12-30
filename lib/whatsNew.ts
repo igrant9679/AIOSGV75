@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 280, day: "2026-12-30", title: "Your phone rings for less", say: "A computer you just switched on is no longer reported as not syncing for days. What Autopilot puts live by itself installs without an alert when all goes well; your morning brief names what is new.", href: "/inbox" },
   { rule: 279, day: "2026-12-30", title: "What Autopilot got done", say: "Every turn leaves one plain line of what it finished, newest first, on its card in the Inbox and on the session's page. The morning brief gets the last day's.", href: "/inbox" },
   { rule: 278, day: "2026-12-30", title: "Autopilot leaves you part of your plan", say: "It rests when 80% of your plan is used, unless you choose half or all of it, and goes on when the plan resets. If that takes long it asks once whether to use the rest.", href: "/inbox" },
   { rule: 277, day: "2026-12-30", title: "How much of your Claude plan is used", say: "Fleet, Accounts now shows it in percent with the day it resets, counting all your computers and Claude's own apps. Before, there were only tokens and the moment you hit the limit.", href: "/fleet" },
@@ -88,6 +89,16 @@ export const WHATS_NEW: NewThing[] = [
 export function newSince(told: number | null | undefined, list: NewThing[] = WHATS_NEW): NewThing[] {
   if (typeof told === "number" && Number.isFinite(told)) return list.filter((x) => x.rule > told);
   return list.filter((x) => x.day === list[0]?.day);
+}
+
+/** Released from the day of `since` up to yesterday, the newest first: a day is all that is known of one, so a day is
+ *  told when it is over, and only once. */
+export function newBetween(since: number, now: number, list: NewThing[] = WHATS_NEW): NewThing[] {
+  const day = (t: number) => {
+    const d = new Date(t);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  return list.filter((x) => x.day >= day(since) && x.day < day(now));
 }
 
 /** " New: a, b, c and 4 more (Fleet → Versions)." or "" */
