@@ -24,14 +24,14 @@ function own(p: string): string | null {
   return /^[\\/]/.test(drive) ? null : drive;
 }
 
-/** Where it really lies, or null: not there, on another computer, or a way that leads up out of a link. */
-async function real(at: string, p: string): Promise<string | null> {
+/** Where it really lies; "gone": not there; "no": on another computer, or a way that can't be followed. */
+async function real(at: string, p: string): Promise<{ to: string } | "gone" | "no"> {
   const to = own(p);
-  if (to === null) return null;
+  if (to === null) return "no";
   const full = path.resolve(at, to);
-  if (/^[\\/]{2}/.test(full)) return null;
+  if (/^[\\/]{2}/.test(full)) return "no";
   const found = await fsp.realpath(full).catch(() => null);
-  return found && !/^[\\/]{2}/.test(found) ? found : null;
+  return !found ? "gone" : /^[\\/]{2}/.test(found) ? "no" : { to: found };
 }
 
 /** A drive, a home folder, or what lies above one: nobody means all of that. */
@@ -64,37 +64,57 @@ export async function nothingKept(folder: string, how: Search, until = Date.now(
   return true;
 }
 
+/** A folder the shell may stand in. `straight`: not reached through a link, after which ".." is one place for the shell and another for
+ *  the program */
+interface Spot {
+  at: string;
+  straight: boolean;
+}
+
+/** Is it a plain look from here? "gone": what it names isn't there. */
+async function fits(n: Exclude<Need, { cd: string }>, s: Spot, until: number): Promise<boolean | "gone"> {
+  const p = "names" in n ? n.names : "searched" in n ? n.searched : n.shows;
+  const r = await place(s, p);
+  if (typeof r === "string") return r === "gone" ? "gone" : false;
+  const { to } = r;
+  const st = await there(to);
+  if (!st) return "gone";
+  if ("names" in n) return !(n.deep && whole(to)) && !(st.isDirectory() ? keptFolder(to) : keyName(to));
+  if ("searched" in n) return st.isDirectory() ? !whole(to) && !keptFolder(to) && !hiddenName(to) && (await nothingKept(to, "which", until)) : plainFile(to);
+  // a second name for the same file: what the first one says isn't known here
+  if (st.isFile()) return plainFile(to) && plainFile(p) && st.nlink === 1;
+  return st.isDirectory() && n.below && !whole(to) && !keptFolder(to) && !hiddenName(to) && (await nothingKept(to, n.code ? "code" : "all", until));
+}
+
+const place = async (s: Spot, p: string) => (/(?:^|[\\/])\.\.(?:[\\/]|$)/.test(p) && !s.straight ? "no" : real(s.at, p));
+
 async function look(needs: Need[], cwd: string, until: number): Promise<boolean> {
   const start = await fsp.realpath(cwd).catch(() => null);
   if (!start) return false;
-  let at = start;
-  // from a folder that was reached through a link, ".." is one place for the shell and another for the program
-  let straight = same(start, path.resolve(cwd));
-  const place = async (p: string) => (/(?:^|[\\/])\.\.(?:[\\/]|$)/.test(p) && !straight ? null : real(at, p));
+  // the first is where it stands when every cd was done; the others where it stands when one of them wasn't, and it goes on all the
+  // same ("cd x; cat a.txt"): bash can't go everywhere this server can. It has to be harmless from each of them.
+  let spots: Spot[] = [{ at: start, straight: same(start, path.resolve(cwd)) }];
   for (const n of needs) {
     if (Date.now() > until) return false;
     if ("cd" in n) {
-      const to = await place(n.cd);
-      if (!to || !(await there(to))?.isDirectory() || keptFolder(to)) return false;
       const said = own(n.cd) ?? ".";
-      straight = (straight || path.isAbsolute(said)) && same(to, path.resolve(at, said));
-      at = to;
-    } else if ("names" in n) {
-      const to = await place(n.names);
-      if (!to || (n.deep && whole(to)) || ((await there(to))?.isDirectory() ? keptFolder(to) : keyName(to))) return false;
-    } else if ("searched" in n) {
-      const to = await place(n.searched);
-      const s = to && (await there(to));
-      if (!to || !s || (s.isDirectory() ? whole(to) || keptFolder(to) || hiddenName(to) || !(await nothingKept(to, "which", until)) : !plainFile(to))) return false;
-    } else {
-      const to = await place(n.shows);
-      const s = to && (await there(to));
-      if (!to || !s) return false;
-      if (s.isFile()) {
-        // a second name for the same file: what the first one says isn't known here
-        if (!plainFile(to) || !plainFile(n.shows) || s.nlink > 1) return false;
-      } else if (!s.isDirectory() || !n.below || whole(to) || keptFolder(to) || hiddenName(to) || !(await nothingKept(to, n.code ? "code" : "all", until))) return false;
-    }
+      const next: Spot[] = [];
+      for (const [i, s] of spots.entries()) {
+        const r = await place(s, n.cd);
+        const to = typeof r === "string" ? null : r.to;
+        if (to && (await there(to))?.isDirectory()) {
+          if (keptFolder(to)) return false;
+          next.push({ at: to, straight: (s.straight || path.isAbsolute(said)) && same(to, path.resolve(s.at, said)) });
+        } else if (!i || r === "no") return false;
+      }
+      if (n.unsure) next.push(...spots);
+      spots = next.filter((s, i) => next.findIndex((x) => same(x.at, s.at) && x.straight === s.straight) === i);
+      if (spots.length > 6) return false;
+    } else
+      for (const [i, s] of spots.entries()) {
+        const ok = await fits(n, s, until);
+        if (!ok || (ok === "gone" && !i)) return false;
+      }
   }
   return Date.now() <= until;
 }

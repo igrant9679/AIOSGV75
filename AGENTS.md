@@ -102,6 +102,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `answerPartsRules.ts` + `answerParts.ts` (a page that looks again gets only the parts that changed; the page's side is components/hub/useParts.ts; rule 286),
   `growingFile.ts` (a session's transcript is read on from where the last reading stopped; every reader of one goes through it; rule 287),
   `runQuiet.ts` + `onPath.ts` + `computerName.ts` (another program is run, or looked for, without the server waiting for it; rule 295),
+  `plainStart.ts` (a program that is given someone's words gets them exactly as they are, with no shell in between; rule 314),
   `quickFindRules.ts` + `quickFindItems.ts` + `app/api/find` + `components/CommandPalette.tsx` (the quick search: a page, a setting, an answer, a
   conversation or a project from one's own words; rule 296),
   `stepWords.ts` (what a session is doing right now, in plain words; rule 288),
@@ -5362,6 +5363,21 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - scripts/release.mjs runs its checks five at a time, so a slow test doesn't make a release slower: a test must not share ports,
       task names or folders with another.
     Tests: scripts/test-server-task.mjs (the real watchdog.ps1 with a stand-in server, port and task names), scripts/test-stops.mjs.
+314. **Words someone wrote never become part of a command line.** (2026-12-31, found by reading every place that starts a program.) The
+    message to Hermes and Talos, and an alert sent through OpenClaw where no bot token is set, were put between quotes (JSON.stringify)
+    and given to cmd.exe, which doesn't know \" for a quote sign: after ONE `"` in the text, `& something` in it ran as a command,
+    also when the program itself isn't installed. An alert holds an email's subject or an error's title, so the words needn't be the owner's.
+    - `howToStart(program, args)` and `startCommand(template, input)` (lib/plainStart.ts) say how: the program is started directly and
+      each argument arrives exactly as it is, line breaks included. An npm launcher (.cmd) is read for the script behind it and run
+      with node. Only a batch file someone wrote, or an owner's command with | & < > in it, still goes through cmd.exe: then the
+      words lose what could end their quotes (`"` becomes ', % becomes the wide ％, a line break a space), which holds however often a
+      shell reads them again. A program that isn't there is said in words, never given to a shell to look for.
+    - A shell is fine for FIXED words, checked ids and a prompt on stdin. scripts/test-plain-start.mjs lists every file that starts
+      something with one and why; a new one fails there. Never build `"${text}"` for a shell.
+    - Found with it: a Hermes goal could not start (`hermes chat` has no -z, and its words fell apart: now `-q`); the Telegram
+      standby ran OPENCLAW_CMD, the whole line for an agent message, with "gateway start" behind it (now the program alone).
+    - Don't try Hermes with a throwaway HERMES_HOME: its starter then begins to build a whole installation there.
+    Tests: scripts/test-plain-start.mjs.
 
 310. **What one session was refused is one card, answered once.** (2026-12-31. Eight missed approvals stood on one PC, seven of them one
     session's within an hour: seven cards, seven alerts, and seven messages to that session if each had been approved.)
@@ -5405,12 +5421,19 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       HEAD and a `commondir` is a project to git, `git show` in a partial clone fetches, history shows what a file used to hold. A session
       writes such files without asking. So a step with git in it asks, whatever it is; don't put it back command by command.
       PowerShell always asks (commas, colons, `Environment::` and short names mean things of their own there).
-    - A `cd` counts for what follows only when it is certain to happen: first, after `;`, or after other cds joined by `&&`; never in a pipe.
+    - A `cd` counts for what follows first, after `;`, or after other cds joined by `&&`; never in a pipe. What comes after it by `;`, a new
+      line or `||` also runs when the shell could NOT go there (`unsure` on its need), and bash can't go everywhere Node can (a folder's name
+      over 255 bytes): `cd <such a folder>; grep -rn = .` searched the folder the step already stood in. So `look` keeps every place the shell
+      may stand in (`Spot`, six at most), and the step has to be harmless from each of them.
     - WHAT MAY BE SHOWN is a list too (`plainFile`): code, writing, pictures and files known by their whole name (package.json). Settings, data and logs
       (.json, .yaml, .env, .log) ask: a sign-in can stand in any of them. Never a name that says keys (`keyName`), a hidden file or folder that
-      isn't known (`hiddenName`), other programs' folders (`keptFolder`), a search for a key (`seeksKeys`).
+      isn't known (`hiddenName`), other programs' folders (`keptFolder`), a search for a key (`seeksKeys`). A name in code that says a key
+      with something behind it (secret-key.ts, credentials_prod.py) is one too (`KEY_CODE_MORE`).
+    - THE NAME CHECKED MUST BE THE NAME OPENED (`pathOk`). Claude Code leaves out spaces around a path, a file system may take two spellings of
+      one letter for the same name, and past 255 bytes the shell and Node disagree: such a path asks. `diff -q` tells whether files are
+      the same, which is a search; `--include=*.ts` may stand without quotes only in that shape and before `--`.
     - BY WHAT STANDS THERE (`looksOnly`, lib/onlyReads.ts): everything named has to exist and is judged by where it really lies (links, 8.3 names; a
-      file with a second hard link asks); once a folder was reached through a link, `..` is a no until a whole path is given. A search
+      file with a second hard link asks, but one INSIDE a searched folder isn't looked for: making one takes a step that was allowed); once a folder was reached through a link, `..` is a no until a whole path is given. A search
       through a folder: `nothingKept` goes through it first and says no when a file in it holds keys by its name, also when only "which
       files have it?" is asked (six such questions told four letters of a key). It reads the folder a few names at a time and gives up at
       20,000. All of that within one second (`LOOK_MS`), else it asks: the hook waits three.

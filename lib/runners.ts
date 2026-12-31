@@ -6,6 +6,7 @@ import { productName } from "./netSettings";
 import { AGENT_DEFS } from "./agents-config";
 import { readRegistry, isLocalEndpoint, type LlmConfig } from "./registry";
 import { gatherContext, memoryBlock, memorySystemBlock, EMPTY_CONTEXT } from "./retrieval";
+import { startCommand } from "./plainStart";
 import { recordUsage } from "./usage";
 import path from "path";
 import fsp from "fs/promises";
@@ -103,7 +104,7 @@ export function agentCwd(): string {
  * for as long as it likes — a timed-out review was found still alive nine
  * minutes later.
  */
-function killTree(pid: number | undefined): void {
+export function killTree(pid: number | undefined): void {
   if (!pid) return;
   try {
     if (process.platform === "win32") spawn("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
@@ -198,14 +199,17 @@ export function runClaudeText(prompt: string, extraArgs: string[] = [], cwd?: st
 export function runCommandText(def: { commandTemplate: string }, input: string): Promise<RunResult> {
   const started = Date.now();
   const useStdin = !def.commandTemplate.includes("{input}");
-  const command = useStdin ? def.commandTemplate : def.commandTemplate.replace("{input}", JSON.stringify(input));
+  const [cwd, env] = [agentCwd(), cleanEnv()];
+  // rule 314: the words go to the program itself, never through a command line a shell reads
+  const s = startCommand(def.commandTemplate, input, { env, cwd });
+  if ("why" in s) return Promise.resolve({ text: "", ms: 0, error: s.why });
 
   return new Promise((resolve) => {
-    const child = spawn(command, [], { cwd: agentCwd(), shell: true, env: cleanEnv() });
+    const child = spawn(s.file, s.args, { cwd, env, shell: !!s.shell, windowsVerbatimArguments: !!s.verbatim, windowsHide: true });
     let out = "";
     let err = "";
     const timer = setTimeout(() => {
-      child.kill();
+      killTree(child.pid);
       resolve({ text: out.trim(), ms: Date.now() - started, error: "timed out" });
     }, CLI_TIMEOUT_MS);
 

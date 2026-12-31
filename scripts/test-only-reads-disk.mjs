@@ -53,6 +53,26 @@ try {
     if (hidden) assert.equal(await looksOnly("Read", { file_path: at("shop", hidden) }, cwd), false, "a short name for one that holds keys");
   }
 
+  // a "cd" the shell may not manage ("File name too long"): what comes after is then done here
+  put(at("bare", "a.txt"));
+  put(at("bare", "only.txt"));
+  put(at("bare", "sub", "b.txt"));
+  put(at("trap", "a.txt"));
+  put(at("trap", ".env"), "KEY=1");
+  for (const [command, from, ok] of [
+    ["cd ../bare && grep -rn = .", "trap", true],
+    ["cd ../bare; grep -rn = .", "trap", false],
+    ["cd ../bare\ngrep -rn = .", "trap", false],
+    ["cd ../bare && ls; grep -rn = .", "trap", false],
+    ["cd ../bare && grep -rn = . || ls", "trap", false],
+    ["cd sub; cd ../../trap; grep -rn = .", "bare", false],
+    ["cd ../trap; cd ../bare; cat a.txt only.txt", "trap", true],
+    ["cd ../bare; cat only.txt; ls sub", "trap", true],
+    ["cd ../bare; cat not-there.txt", "trap", false],
+    ["cd sub; cd ../sub && cat b.txt", "bare", true],
+    [`cd "${slashes(at("trap"))}"; cat a.txt`, "trap", true],
+  ]) assert.equal(await bash(command, at(from)), ok, `${command} (from ${from})`);
+
   // a link to where keys lie, in every way there
   assert.equal(await looksOnly("Read", { file_path: at("shop", "notes", "config.txt") }, cwd), false);
   assert.equal(await looksOnly("Grep", { pattern: "Host", path: "notes" }, cwd), false);
@@ -90,7 +110,7 @@ try {
   assert.deepEqual([await all("../plain", which), await all("../own", which), await all("../kept", which), await all("../other", which), await all("../plain/a.txt", which), await all("../kept/deep/.env", which)], [true, true, false, false, true, false]);
   for (const [command, ok] of [
     ["grep -rn = ../plain", true], ["grep -rn = ../kept", false], ["cd ../kept && grep -rn =", false], ["grep -rl = ../kept", false], ["grep -rl = ../own", true], ["grep -rn --include='*.ts' = ../kept", false], ["rg = ../kept", false], ["rg -t md = ../named", false], ["grep -rn --include='*.ts' = ../own ../plain", true],
-    ["grep -rn --include='*.js' = ../built", false], ["diff ../plain ../kept", false], ["diff ../plain/a.txt src/a.ts", true], ["diff -q ../plain ../kept", true], ["cat ../plain", false], ["ls -R ../plain", true], ["ls ../kept", true],
+    ["grep -rn --include='*.js' = ../built", false], ["diff ../plain ../kept", false], ["diff ../plain/a.txt src/a.ts", true], ["diff -q ../plain ../kept", false], ["diff -q ../plain ../plain", true], ["diff -q ../plain/a.txt ../kept/deep/.env", false], ["cat ../plain", false], ["ls -R ../plain", true], ["ls ../kept", true],
   ]) assert.equal(await bash(command), ok, command);
   fs.rmSync(at("built", "dist"), { recursive: true });
   assert.equal(await bash("grep -rn --include='*.js' = ../built"), true, "packages are no secrets by their names");
