@@ -147,6 +147,8 @@ assert.equal(mayReload(r, quiet), true);
 assert.equal(mayReload(r, { ...quiet, inField: true, lastInputAt: T - 60_000 }), false, "never under someone who is typing");
 assert.equal(mayReload(r, { ...quiet, inField: true, lastInputAt: T - 11 * 60_000 }), true, "a field left with text in it long ago does not hold the page for ever");
 assert.equal(mayReload(r, { ...quiet, reloadedFor: r.key }), false, "once for a build: never a loop");
+assert.equal(mayReload(r, { ...quiet, unsaved: 1 }), false, "rule 319: never while words are still on their way");
+assert.equal(mayReload(r, { ...quiet, unsaved: 0 }), true);
 assert.equal(SIGNED_OUT.kind, "signedOut");
 assert.equal(mayReload(SIGNED_OUT, quiet), false, "rule 258: a sign-in that ran out is said; the person presses Sign in");
 assert.equal(mayReload(r, { ...quiet, reloadedFor: "aaaaaaa:1" }), true);

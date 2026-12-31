@@ -77,6 +77,9 @@ try {
     assert.equal(wrong.closed?.code, 4003);
     const st = await (await fetch(`${base}/_front/api/state`)).json();
     assert.deepEqual([st.machines, st.hasPasskey], [1, false]);
+    assert.ok(!("env" in st), "which network is picked is told to the signed-in only");
+    const mine = async (env) => (await (await browser("/_front/api/state", env)).json()).env;
+    assert.deepEqual([await mine(null), await mine("cf"), await mine("gone")], ["home", "cf", "home"]);
   });
   await t("the front says which build of the pages it serves, to the signed-in only (rule 90)", async () => {
     assert.equal((await fetch(`${base}/_front/api/build`)).status, 401);

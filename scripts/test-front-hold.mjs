@@ -77,6 +77,9 @@ await t("after a restart, a page of another network waits for that network: neve
   one.ws.close();
   await stopFront();
   await startFront();
+  // rule 320: which network a page was opened for isn't known yet either, and a wrong word would stay with the page
+  const whose = async () => (await ask("/_front/api/state", { env: "shop" })).body.env;
+  assert.equal(await whose(), undefined);
   const r = ask("/api/board", { env: "shop" });
   const named = ask("/api/health", { headers: { "x-mc-net": "shop" } });
   await sleep(500);
@@ -85,6 +88,8 @@ await t("after a restart, a page of another network waits for that network: neve
   const shop = machine({ key: shopKey, label: "Shop-1", master: true });
   assert.deepEqual([(await r).body.machine, (await named).body.machine], ["Shop-1", "Shop-1"]);
   assert.equal(one.got.length, 0);
+  assert.equal(await whose(), "shop");
+  assert.equal((await ask("/_front/api/state")).body.env, "home");
   shop.ws.close();
 });
 await t("a machine that leaves before it answered: a read is asked again of the next one, a change is not", async () => {

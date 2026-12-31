@@ -655,7 +655,8 @@ async function frontApi(req, res, url) {
     return json(res, 200, { running: b, disk: b ? { commit: b.commit, short: b.short, builtAt: b.builtAt } : null, update: null });
   }
   // `env`: the network the page that asks was opened for; it names it in all it asks from then on (rule 320)
-  if (name === "state") return json(res, 200, { signedIn: hasSession(req), machines: homeMachines().length, hasPasskey: allPasskeys().length > 0, name: appName, ...(hasSession(req) ? { env: envOf(req) } : {}) });
+  // whose page this is (rule 320); right after a start that isn't known for every network, and then nothing is said: the page asks again
+  if (name === "state") return json(res, 200, { signedIn: hasSession(req), machines: homeMachines().length, hasPasskey: allPasskeys().length > 0, name: appName, ...(hasSession(req) && !netUnsure(req) ? { env: envOf(req) } : {}) });
   if (name === "status") {
     if (!hasSession(req)) return json(res, 401, { error: "sign in" });
     const env = envOf(req);
