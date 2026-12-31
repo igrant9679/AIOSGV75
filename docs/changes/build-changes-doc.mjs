@@ -105,6 +105,15 @@ const SECTIONS = [
     ],
   },
   {
+    title: "An Ollama update no longer stops Daedalus (31 Dec)",
+    intro: "Health on one PC said that somebody had closed Daedalus's window, or pressed Ctrl+C in it. It has no window. The logs of another PC showed what it really was (rule 315). Built, tested and put live by Autopilot on 31 December (054d234).",
+    items: [
+      { name: "What happened", date: "31 Dec", what: "When Ollama updates itself, it first stops the Ollama that runs, by sending Ctrl+C to the hidden console that one sits in. Had Daedalus started that Ollama, it was Daedalus's own console, and Daedalus stopped too, for up to five minutes. On one PC the two logs agree to the second. In the last two weeks five stops on four PCs carry the same mark; for the other four the cause can't be proved any more." },
+      { name: "Kept apart", date: "31 Dec", what: "Ollama, llama.cpp and Hermes's gateway now each get a hidden console of their own. Tried with a real Ollama: it starts, loads and unloads a model three times, and no window appears." },
+      { name: "The right words", date: "31 Dec", what: "Health and Fleet now say “another program's Ctrl+C reached it” when Daedalus ran without a window, instead of blaming somebody at the PC. A moment on another day reads “yesterday at 7:46 PM” instead of “at yesterday 7:46 PM”." },
+    ],
+  },
+  {
     title: "A message can never run as a command (31 Dec)",
     intro: "Found while looking for faults: a message or a task for Hermes or Talos was handed to Windows in a way that could make a part of the text run as a command (rule 314). It takes an unusual text, and whether one ever did can't be seen afterwards. Built, tested and put live by Autopilot on 31 December (56fe103).",
     items: [
@@ -1904,6 +1913,7 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "31 Dec 2026", change: "6.15: every setting and list is saved the careful way, and hours are written one way (rule 316). Not released yet." },
+  { date: "31 Dec 2026", change: "6.14: an Ollama update no longer stops Daedalus: what it starts in the background has a console of its own (rule 315). Released 054d234." },
   { date: "31 Dec 2026", change: "6.13: a message can never run as a command, and Hermes goals start again (rule 314). Released 56fe103." },
   { date: "31 Dec 2026", change: "6.12: one card asks which project an app is, for all of its failures (rule 313). Not released yet." },
   { date: "31 Dec 2026", change: "6.11: one permission question at a time on a phone, with its session's name, and “not now” (rule 312). Not released yet." },

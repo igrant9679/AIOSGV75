@@ -22,7 +22,7 @@ let d = downsFrom(raider, now);
 assert.equal(d.length, 1);
 assert.deepEqual(d[0], { kind: "restart", at: T("2026-12-06T14:57:53"), back: T("2026-12-06T14:58:59"), by: "StartMenuExperienceHost.exe", user: "idris" });
 assert.equal(causeOf(d[0]), "idris from the Start menu");
-assert.equal(downText(d[0], now), "restarted at 6 Dec 2:57 PM (idris from the Start menu)");
+assert.equal(downText(d[0], now), "restarted on 6 Dec at 2:57 PM (idris from the Start menu)");
 console.log("ok - a restart from the Start menu (Raider18's real log)");
 
 // Windows Update restarts at night, with its reason
@@ -126,7 +126,7 @@ console.log("ok - Health: the last one, the week's counts, warn on a stop withou
   assert.equal(s[1].powerBack, undefined, "woke the moment the power came back: not 'slept on'");
   assert.equal(s[2].unpluggedS, 28);
   assert.equal(s[2].powerBack, T("2026-12-17T19:14:52"));
-  assert.match(downText(s[2], n18), /^went to sleep 28 s after losing mains power at yesterday 7:14 PM \(a power cut or an unplug: its battery sleep timer had already run out\), and slept on 35 min after power came back, until yesterday 7:50 PM$/);
+  assert.match(downText(s[2], n18), /^went to sleep 28 s after losing mains power yesterday at 7:14 PM \(a power cut or an unplug: its battery sleep timer had already run out\), and slept on 35 min after power came back, until 7:50 PM$/);
   assert.deepEqual(cleanPower({ readAt: n18, downs: s }).downs[2], s[2]);
   assert.equal(cleanPower({ readAt: n18, downs: [{ ...s[2], unpluggedS: 9999, why: "evil", powerBack: "x" }] }).downs[0].unpluggedS, undefined);
 
