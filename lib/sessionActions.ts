@@ -2373,6 +2373,8 @@ async function updateJobsTick(): Promise<void> {
     return;
   }
   try {
+    // rule 327: from here on this server's own files are replaced under it
+    await (await import("./holdCode")).holdCode().catch(() => null);
     launchUpdate(job.id, job.requestedByLabel || "this machine");
   } catch (e) {
     await patchJob(job.id, { status: "error", error: (e as Error).message, finishedAt: now });

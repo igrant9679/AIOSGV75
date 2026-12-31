@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.30",
+  version: "6.31",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Fewer questions from Autopilot, and taps that hold during an update (31 Dec)",
+    intro: "Taken from what your two Autopilot sessions really asked: five of one session's twelve questions were of the same kind, and the lists of things to try had grown to 68 and 200 lines that nobody had tried (rules 325 and 326). The third part is the error you met while a machine updated (rule 327). Built and tested on 31 December, not released yet.",
+    items: [
+      { name: "One answer for every question like it", date: "31 Dec", what: "Under a yes or no question stands a tick: \"And for every question like it, from now on\". The session then does the same without asking, for the same kind of step only, no bigger and no dearer; in doubt it asks. **Your standing answers** on its card shows what it did by each one, with **Ask me again** to end it. All of them end when Autopilot stops." },
+      { name: "No question gets lost", date: "31 Dec", what: "A session's list held 12 questions, and the oldest ones over that were dropped without a word. Now it holds 40, the card shows the first six with a button for the rest, and anything that still doesn't fit is noted." },
+      { name: "A short list of things to try", date: "31 Dec", what: "The session tries by itself what it can, and lists only what is left. What needs a person, a real phone for instance, stands on top; then what didn't work. Long lists from before are looked through by the session, 25 lines at a time." },
+      { name: "Taps go through while a machine updates", date: "31 Dec", what: "In the last minutes of an update a tap could end in \"Cannot find module\". Now Daedalus loads all of its own code before its files are replaced. Tried with the files taken away: what you press and what runs in the background went on. A page that nobody had open yet can still fail for those minutes. The update that brings this is still started by the version before it, so it helps from the one after." },
+    ],
+  },
   {
     title: "Scheduled runs that aren't lost (31 Dec)",
     intro: "Twelve scheduled runs in a row came to nothing in October and November, because a Claude sign-in had ended: each one failed at its time, and the next chance was the next day or week. Now such a run is written by another machine, or it waits and is done later (rule 323). Built, tested and put live on your word on 31 December (32790da).",
@@ -2064,6 +2074,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "31 Dec 2026", change: "6.31: an answer that holds for every question like it (rule 325), a short list of things to try (rule 326), and taps that go through while a machine updates (rule 327)." },
   { date: "31 Dec 2026", change: "6.30: a scheduled run that can't be done at its time is written elsewhere or waits (rule 323), and the Overview agrees with the Inbox (rule 324)." },
   { date: "31 Dec 2026", change: "6.29: a page that couldn't read something says so instead of looking empty (rule 322). Released fa92cdb." },
   { date: "31 Dec 2026", change: "6.28: twenty-three more ways a note or a browser tab could have gone wrong, put right before the release (rules 319, 320). Released 6cf7a72." },

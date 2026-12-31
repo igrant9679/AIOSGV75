@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
-import { answerSay, isBlocked, isGone, isOn, isSparing, isStuck, openAsks, pilotDone, pilotHow, pilotNow, pilotSaid, pilotStory, quietSay, sentSay, SHUT, type PilotView, type Sent } from "@/lib/autopilotViewRules";
+import { answerSay, canStand, isBlocked, isGone, isOn, isSparing, isStuck, openAsks, pilotDone, pilotHow, pilotNow, pilotSaid, pilotStory, quietSay, sentSay, SHUT, type PilotView, type Sent } from "@/lib/autopilotViewRules";
 import type { BoardItem } from "@/lib/board";
 import { sureWords, twoTaps } from "@/lib/needsYouRules";
 import type { Going } from "@/lib/keepGoingRules";
@@ -25,8 +25,12 @@ const violet = { borderColor: ACCENTS.violet.border, background: ACCENTS.violet.
 /** rule 306: what the session would choose stands out */
 const advised = { borderColor: ACCENTS.violet.base, background: ACCENTS.violet.base, color: "var(--on-accent)" };
 const GO_BACK = "Not yet";
+/** so many of its questions stand there at first (rule 325) */
+const ASKS_FIRST = 6;
 /** a refused answer: what the page shows is old, so it looks again at once */
 export const LOOK_AGAIN = "mc-pilots-look";
+/** rule 325 */
+const EVERY = "And for every question like it, from now on";
 const link = "min-h-[36px] cursor-pointer text-[12px] text-ink underline disabled:cursor-default disabled:opacity-40";
 
 /** what is typed and not sent yet, by question: a card that is drawn anew (the run goes on, "Later", the list) still has it */
@@ -112,6 +116,9 @@ function Kept({ p, alone, given, onSettled, onDone }: { p: PilotView; /** the on
   /** rule 302: an answer that costs money, reaches people or can't be undone, tapped once. Only for the question as it was read */
   const [asks, setAsks] = useState<{ id: string; text: string; w: string } | null>(null);
   const [still, setStill] = useState(false);
+  /** rule 325: the question whose answer is to hold for every one like it */
+  const [every, setEvery] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const guard = useCallback(() => {
     setStill(true);
@@ -165,12 +172,18 @@ function Kept({ p, alone, given, onSettled, onDone }: { p: PilotView; /** the on
   /** its machine lets an answer be changed (an older version doesn't say what was answered) */
   const can = p.answered !== undefined;
   const anew = given !== undefined;
+  const shown = more || p.forMe.length <= ASKS_FIRST + 1 ? p.forMe : p.forMe.slice(0, ASKS_FIRST);
   return (
     <div className="mt-3 flex flex-col gap-2">
-      {p.forMe.map((q) => {
+      {shown.map((q) => {
         const say = (q.say ?? []).filter((w) => w !== given && sureWords(w) !== given);
         const sure = asks?.id === q.id && asks.text === q.text ? asks.w : null;
-        const answer = (w: string) => void send(q.id, { action: "answer", text: w, asked: q.text }, `You said “${w}”.`);
+        const held = p.standing?.some((s) => s.id === q.id) === true;
+        const mayStand = canStand(p, q);
+        const all = mayStand && every === q.id;
+        const extra = all ? { all: true } : {};
+        const also = all ? ", also for every question like it" : "";
+        const answer = (w: string) => void send(q.id, { action: "answer", text: w, asked: q.text, ...extra }, `You said “${w}”${also}.`);
         const button = (w: string, onClick: () => void, style: React.CSSProperties | undefined, more = "") => (
           <button key={w} type="button" disabled={busy !== null || still} onClick={onClick} className={`min-h-[44px] cursor-pointer rounded-xl border px-3 py-2 text-left text-[14px] font-medium leading-snug disabled:cursor-default disabled:opacity-40 ${w.length > 18 ? "w-full" : "min-w-[45%] flex-1"} ${more}`} style={style}>
             {w}
@@ -205,7 +218,7 @@ function Kept({ p, alone, given, onSettled, onDone }: { p: PilotView; /** the on
                     {sure !== null ? (
                       <>
                         <p ref={warning} tabIndex={-1} role="alert" className="w-full text-[13px] leading-relaxed text-ink outline-none">
-                          {/^(?:yes|no)$/i.test(sure) ? "" : `You chose “${sure}”. `}This may cost money, reach other people or be hard to undo. Are you sure?
+                          {/^(?:yes|no)$/i.test(sure) ? "" : `You chose “${sure}”. `}This may cost money, reach other people or be hard to undo.{all ? " It would then do the same for every question like it, without asking you." : ""} Are you sure?
                         </p>
                         {button(sureWords(sure), () => answer(sureWords(sure)), violet)}
                         {button(GO_BACK, () => ask(null), undefined, "border-line text-ink")}
@@ -215,8 +228,15 @@ function Kept({ p, alone, given, onSettled, onDone }: { p: PilotView; /** the on
                     )}
                   </div>
                 )}
+                {mayStand && sure === null && (
+                  <label className="mt-1 flex min-h-[36px] cursor-pointer items-center gap-2 text-[12px] leading-snug text-ink-dim">
+                    <input type="checkbox" checked={all} disabled={busy !== null} onChange={(e) => setEvery(e.target.checked ? q.id : null)} />
+                    {EVERY}
+                  </label>
+                )}
+                {anew && held && !all && <p className="text-[12px] leading-snug text-ink-dim">What you say now holds for this question only: it asks you about others like it again.</p>}
                 {open ? (
-                  <Box hint="Your answer…" keep={boxKey(q.id)} about={q.text} busy={busy === q.id} onSend={(t, asked) => void send(q.id, { action: "answer", text: t, asked }, `You answered: ${t.length > 160 ? `${t.slice(0, 159)}…` : t}`)}>
+                  <Box hint="Your answer…" keep={boxKey(q.id)} about={q.text} busy={busy === q.id} onSend={(t, asked) => void send(q.id, { action: "answer", text: t, asked, ...extra }, `You answered${also}: ${t.length > 160 ? `${t.slice(0, 159)}…` : t}`)}>
                     {!anew && (
                       <button type="button" disabled={busy !== null || still} onClick={() => void send(q.id, { action: "leave" }, "Left. It isn't told anything.")} className={link}>
                         Leave it
@@ -245,7 +265,55 @@ function Kept({ p, alone, given, onSettled, onDone }: { p: PilotView; /** the on
           </div>
         );
       })}
+      {shown.length < p.forMe.length && (
+        <button type="button" onClick={() => { setMore(true); guard(); }} className={`${link} self-start`}>
+          Show all {p.forMe.length} questions
+        </button>
+      )}
     </div>
+  );
+}
+
+/** Rule 325: what the owner said for every question like it, what the session did by that, and how to end it. */
+function Stands({ p, onDone }: { p: PilotView; onDone: (m: SnoozeMsg) => void }) {
+  const [busy, setBusy] = useState(false);
+  const list = [...(p.standing ?? [])].reverse();
+  if (!list.length || !isOn(p)) return null;
+  const end = async (item: string) => {
+    setBusy(true);
+    const r = await tell(p, { action: "ask-again", item });
+    setBusy(false);
+    onDone({ text: r.error ?? r.said ?? "It asks you about each of those again.", stay: true, ...(r.error ? { bad: true } : {}) });
+  };
+  return (
+    <details className="mt-1">
+      <summary className="min-h-[32px] cursor-pointer py-1.5 text-[12px] text-ink-dim">Your standing answers ({list.length})</summary>
+      <p className="pb-2 text-[12px] leading-snug text-ink-faint">Each holds for every question like it, until you end it here or Autopilot stops.</p>
+      <ul className="flex flex-col gap-3 pb-2">
+        {list.map((s) => (
+          <li key={s.id} className="border-l-2 pl-3" style={{ borderColor: ACCENTS.violet.border }}>
+            <p className="line-clamp-4 break-words text-[13px] leading-snug text-ink-dim">{s.q}</p>
+            <p className="break-words pt-0.5 text-[13px] leading-snug text-ink">
+              You said “{s.a.length > 200 ? `${s.a.slice(0, 199)}…` : s.a}” <span className="text-[11px] text-ink-faint">{ago(s.at)}</span>
+            </p>
+            {s.uses?.length ? (
+              <ul className="flex flex-col gap-0.5 pt-1">
+                {[...s.uses].reverse().map((u, i) => (
+                  <li key={i} className="break-words text-[12px] leading-snug text-ink-dim">
+                    <span style={{ color: ACCENTS.lime.base }}>→</span> {u.text} <span className="text-[11px] text-ink-faint">{ago(u.at)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="pt-0.5 text-[12px] leading-snug text-ink-faint">Nothing like it came up yet.</p>
+            )}
+            <button type="button" disabled={busy} onClick={() => void end(s.id)} className={link}>
+              Ask me again
+            </button>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -421,6 +489,7 @@ export function PilotCard({ item, canAct, onDone }: { item: BoardItem; canAct: b
       {why && <p className="mt-2 whitespace-pre-wrap break-words text-[14px] leading-relaxed text-ink">{why}</p>}
       {canAct && <Kept p={p} alone={Boolean(part)} onSettled={(text, back) => onDone({ text, ...(back ? { back } : {}) })} onDone={onDone} />}
       {canAct && blocked && !openAsks(p).length && <Box hint="Tell it what to do next…" busy={busy} onSend={(t) => void goWith(t)} />}
+      {canAct && !part && <Stands p={p} onDone={onDone} />}
       {canAct && !part && <Answered p={p} onDone={onDone} />}
       {(blocked || isSparing(p) || isStuck(p)) && !part && <Story p={p} />}
       <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -461,6 +530,7 @@ export function PilotsOn({ pilots, onDone }: { pilots: PilotView[]; onDone: (m: 
           <p className="mt-1 line-clamp-3 break-words text-[12px] leading-relaxed text-ink-dim">{pilotNow(p, now)}</p>
           <Said p={p} />
           {/* with a question left they are on its card */}
+          {!openAsks(p).length && <Stands p={p} onDone={onDone} />}
           {!openAsks(p).length && <Answered p={p} onDone={(m) => onDone({ ...m, stay: true })} />}
           <Story p={p} />
           <ToTry p={p} onDone={onDone} />
@@ -533,6 +603,7 @@ export function PilotBar({ sessionKey, onChanged }: { sessionKey: string; onChan
           <p className="mt-1 break-words text-[12px] leading-relaxed text-ink-dim">{pilotNow(p, now)}</p>
           <Said p={p} />
           <Kept p={p} onSettled={(text) => heard({ text })} onDone={heard} />
+          <Stands p={p} onDone={heard} />
           <Answered p={p} onDone={heard} />
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Buttons p={p} both onDone={heard} />

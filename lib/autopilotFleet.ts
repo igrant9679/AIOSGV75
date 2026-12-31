@@ -21,7 +21,7 @@ const SENT = path.join(process.cwd(), "data", "pilot-answers.json");
 const out = (F.__mcPilotsSent ??= { chain: Promise.resolve(), busy: false });
 
 /** what is worth a write at once: which runs, what they ask, what they rest for */
-const sigOf = (k: KeptPilots): string => JSON.stringify(Object.entries(k).flatMap(([h, x]) => x.runs.map((p) => [h, p.id, p.state, p.rest?.at, p.rest?.fine, p.stuck?.since, p.forMe.map((q) => q.id)])));
+const sigOf = (k: KeptPilots): string => JSON.stringify(Object.entries(k).flatMap(([h, x]) => x.runs.map((p) => [h, p.id, p.state, p.rest?.at, p.rest?.fine, p.stuck?.since, p.forMe.map((q) => q.id), p.standing?.map((s) => s.id)])));
 async function keptPilots(): Promise<{ kept: KeptPilots; sig: string; savedAt: number }> {
   if (F.__mcPilotsKept) return F.__mcPilotsKept;
   const kept = cleanKept(await readStored(KEPT).catch(() => ({})));
@@ -117,7 +117,7 @@ export async function forgetPilots(host?: string, did?: Pick<SentRow, "id" | "it
 const unreached = (e: unknown): boolean => (e as { status?: number }).status === 503 || (e as { updating?: boolean }).updating === true;
 const carry = async (x: SentRow, host?: string): Promise<string> => {
   const { codeCall } = await import("./codeApi");
-  const r = (await codeCall(host, x.what === "stop" ? "autopilot-stop" : "autopilot-tell", { run: x.id, ...(x.what === "stop" ? { now: x.now === true } : { what: x.what, item: x.item, text: x.text, ...(x.asked ? { asked: x.asked } : {}) }) })) as { reply?: string };
+  const r = (await codeCall(host, x.what === "stop" ? "autopilot-stop" : "autopilot-tell", { run: x.id, ...(x.what === "stop" ? { now: x.now === true } : { what: x.what, item: x.item, text: x.text, ...(x.asked ? { asked: x.asked } : {}), ...(x.all ? { all: true } : {}) }) })) as { reply?: string };
   await forgetPilots(host, x);
   return r.reply ?? "Done.";
 };
@@ -164,6 +164,15 @@ export async function backPilot(x: { host: string; id: string; item?: string }):
   const r = (await codeCall(x.host === os.hostname() ? undefined : x.host, "autopilot-tell", { run: x.id, what: "back", item: x.item })) as { reply?: string };
   await forgetPilots(x.host === os.hostname() ? undefined : x.host);
   return { said: r.reply ?? "Taken back." };
+}
+
+/** Rule 325: an answer the owner gave for every question like it holds no more. Not kept for later: until its machine says so, it still holds there. */
+export async function endStanding(x: { host: string; id: string; item?: string }): Promise<{ said: string }> {
+  const { codeCall } = await import("./codeApi");
+  const to = x.host === os.hostname() ? undefined : x.host;
+  const r = (await codeCall(to, "autopilot-tell", { run: x.id, what: "ask-again", item: x.item })) as { reply?: string };
+  await forgetPilots(to);
+  return { said: r.reply ?? "It asks you about each of those again." };
 }
 
 /** Rule 308: what a run built, to be tried: the list, from its machine. */

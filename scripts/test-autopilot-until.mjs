@@ -773,6 +773,116 @@ await t("rule 307: an answer is taken back before the session has it, changed af
   await A.autopilotStart({ key: KEY, until: true, live: true });
   await pass(0);
 });
+await t("rule 325 in the engine: an answer for every question like it, what it did by it, and the end of it", async () => {
+  await A.autopilotStop(null, { id: (await view()).id });
+  fresh();
+  await A.autopilotStart({ key: KEY, until: true });
+  await pass(0);
+  assert.deepEqual((await view()).standing, [], "said even when there is none: this version can hold one");
+  headless("Built.\n\nFOR ME:\n- May I press “Write a new one” for the spring page?\n- May I drop the old lists?\n- Which colour?");
+  await pass(20_000);
+  const { id, forMe } = await view();
+  const tell = (what, k, text, more = {}) => ((clock += 1000), A.autopilotTell({ id, what, item: forMe[k].id, text, ...more }));
+  const holds = async () => (await view()).standing.map((x) => [x.a, x.uses?.length ?? 0]);
+  const next = async (reply) => {
+    clock += MIN;
+    headless(reply);
+    await pass(20_000);
+    return jobs().at(-1).prompt;
+  };
+  await tell("answer", 0, "Yes", { all: true });
+  assert.deepEqual(await holds(), [["Yes", 0]]);
+  // a slip of the finger: taken back before it heard of it
+  await tell("back", 0);
+  assert.deepEqual([await holds(), (await view()).forMe.length], [[], 3]);
+  await tell("answer", 0, "Yes", { all: true });
+  await tell("answer", 1, "No");
+  let p = await next("More built.");
+  assert.match(p, /- About "May I press “Write a new one” for the spring page\?": Yes\. That holds for every question like it: see my standing answers\.\n- About "May I drop the old lists\?": No\n/);
+  assert.match(p, /My standing answers\.[^\n]*\n1\. May I press “Write a new one” for the spring page\? I said: Yes\n/);
+  // it says what it did by it, and the next message still names it
+  p = await next("Wrote the summer page.\nSTANDING 1: pressed it for the summer page.");
+  assert.deepEqual((await view()).standing[0].uses.map((x) => x.text), ["Pressed it for the summer page."]);
+  assert.equal((await view()).did.at(-1).text, "Wrote the summer page.");
+  assert.match(p, /My standing answers\./);
+  assert.doesNotMatch(p, /My answers to what you kept/);
+  // the same answer, now for all like it, isn't a change of mind
+  await tell("answer", 1, "No", { all: true });
+  assert.deepEqual(await holds(), [["Yes", 1], ["No", 0]]);
+  p = await next("On it.");
+  assert.match(p, /- About "May I drop the old lists\?": No\. That holds for every question like it/);
+  assert.doesNotMatch(p, /changed my mind/);
+  assert.match((await tell("answer", 1, "No", { all: true })).reply, /already has that answer/);
+  // other words for that question only: the one for all ends
+  await tell("answer", 1, "Yes");
+  assert.deepEqual(await holds(), [["Yes", 1]]);
+  await tell("back", 1);
+  assert.deepEqual(await holds(), [["Yes", 1], ["No", 0]], "taken back: it holds as before");
+  await tell("answer", 1, "Yes");
+  p = await next("Fine.");
+  assert.match(p, /I changed my mind: Yes\. Before, I said "No"\.[^\n]* It holds no more for others like it: ask me about those again\./);
+  // ended by hand: it is told, and what was done stays
+  assert.match((await tell("ask-again", 0)).reply, /^It asks you about each of those again\./);
+  assert.deepEqual(await holds(), []);
+  assert.match((await tell("ask-again", 0)).reply, /isn't one of your standing answers/);
+  p = await next("Good.");
+  assert.match(p, /^Ask me again before each step like this one: “May I press “Write a new one” for the spring page\?” What I said about it \(“Yes”\) holds no more/);
+  assert.doesNotMatch(p, /My standing answers\./);
+  // given and ended before the session heard of it: it hears the plain answer only
+  await tell("answer", 2, "Blue", { all: true });
+  await tell("ask-again", 2);
+  p = await next("Painted.");
+  assert.match(p, /- About "Which colour\?": Blue\n/);
+  assert.doesNotMatch(p, /every question like it|Ask me again/);
+  // more questions than fit: the run says which one fell off
+  const words = Array.from({ length: 44 }, (_, i) => `Which word${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))} goes on sign${i}x?`);
+  const asks = (list) => next(`Asked.\n\nFOR ME:\n${list.map((w) => `- ${w}`).join("\n")}`);
+  await asks(words.slice(0, 30));
+  await asks(words.slice(30));
+  const v = await view();
+  assert.equal(v.forMe.length, 40);
+  assert.ok(v.log.some((l) => /^Your list was full, so its oldest question fell off: Which word/.test(l.text)));
+});
+await t("rule 326 in the engine: a long list of things to try is gone through once, and what only a person can do is said", async () => {
+  await A.autopilotStop(null, { id: (await view()).id });
+  fresh();
+  await A.autopilotStart({ key: KEY, until: true });
+  await pass(0);
+  const next = async (reply) => {
+    clock += MIN;
+    headless(reply);
+    await pass(20_000);
+    return jobs().at(-1).prompt;
+  };
+  const things = ["The list opens", "The price shows", "The form sends", "The basket keeps two", "The search finds shoes", "The sale ends at noon", "The photo turns", "The map loads", "The menu folds"];
+  let p = await next(`Built.\n\nTESTS:\n${things.map((x) => `- ${x}`).join("\n")}\n- Scan the code [needs a real phone]`);
+  assert.doesNotMatch(p, /Nobody has tried these/, "it has just built them");
+  assert.match(p, /only what you couldn't try/);
+  p = await next("Built the filter.\n\nTESTS: none");
+  assert.match(p, /Nobody has tried these yet[^\n]*\nT1\. The menu folds\nT2\. The map loads\n/);
+  const id = (await view()).id;
+  p = await next("Went through them.\nTRIED: T1–T5, T7\nOVER: T6\nPERSON T8: a card reader\nTESTS: none");
+  assert.doesNotMatch(p, /Nobody has tried these/, "once");
+  const { tests } = await A.autopilotTests(id);
+  const n = (s) => tests.filter((x) => x.status === s).map((x) => x.text);
+  assert.deepEqual([n("passed").length, n("open"), n("needs-you").sort(), tests.length], [6, ["The list opens"], ["Scan the code", "The price shows"], 9]);
+  assert.ok((await view()).log.some((l) => l.text === "It says 1 thing to try is out of date."));
+  assert.deepEqual([(await view()).tests.person, (await view()).tests.open], [2, 1]);
+  // where a tester goes through them while it works, it is asked for something else, and not to go through them itself
+  await A.autopilotStop(null, { id });
+  fresh();
+  await A.autopilotStart({ key: KEY, until: true, live: true });
+  await pass(0);
+  await A.autopilotTell({ id: (await view()).id, what: "app", text: "shop.example.net", live: true });
+  await next(`Built.\n\nTESTS:\n${things.map((x) => `- ${x}`).join("\n")}`);
+  p = await next("Built more.\n\nTESTS: none");
+  assert.doesNotMatch(p, /Nobody has tried these/);
+  assert.match(p, /what a tester should try in a browser/);
+  await A.autopilotStop(null, { id: (await view()).id });
+  fresh();
+  await A.autopilotStart({ key: KEY, until: true, live: true });
+  await pass(0);
+});
 await t("words that put things live: with Live too it goes on, on its PC they are kept for the owner as a button", async () => {
   const reply = 'All checks pass. Say "push the release now" and I put it live.';
   headless(reply);

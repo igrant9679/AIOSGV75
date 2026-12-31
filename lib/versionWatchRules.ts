@@ -106,6 +106,12 @@ export function midUpdateError(message: unknown, atWork = true): string | null {
   return "That machine is in the middle of updating Daedalus and can't answer this for a few minutes. Try again shortly.";
 }
 
+/** Rule 327: an answer whose reason is the loader's own sentence (a build made by hand, an older version there) says it in words. */
+export function inWords<T>(answer: T): T {
+  const busy = midUpdateError((answer as { error?: unknown } | null)?.error);
+  return busy ? { ...answer, error: busy } : answer;
+}
+
 /** What a browser says when a page asks for a file that an update or a redeploy has replaced. */
 const STALE_FILE = /ChunkLoadError|Loading (CSS )?chunk [\w-]+ failed|Failed to load chunk|dynamically imported module|Importing a module script failed|client reference manifest|Failed to find Server Action/i;
 export const staleFileError = (message: unknown): boolean => typeof message === "string" && STALE_FILE.test(message);

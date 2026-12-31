@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 // Tests lib/versionWatchRules.ts: what an open page says while its machine updates, and when it reloads (rule 90).
 // Run: node --experimental-strip-types scripts/test-version-watch.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { versionSay, mayReload, midUpdateError, crashSay, staleFileError, SIGNED_OUT, UPDATE_FRESH_MS } = await import(pathToFileURL(path.join(here, "..", "lib", "versionWatchRules.ts")).href);
+const { versionSay, mayReload, inWords, midUpdateError, crashSay, staleFileError, SIGNED_OUT, UPDATE_FRESH_MS } = await import(pathToFileURL(path.join(here, "..", "lib", "versionWatchRules.ts")).href);
 
 const T = 1_800_000_000_000;
 const oldBuild = { commit: "aaaaaaa", builtAt: T - 9_000_000, startedAt: T - 8_000_000 };
@@ -98,6 +98,8 @@ assert.equal(midUpdateError("Cannot find module './chunkstore'"), null, "only th
 assert.equal(midUpdateError("Off-LAN or no LAN address known"), null);
 assert.equal(midUpdateError("Cannot find module 'sharp'"), null, "a missing package is a real fault, not an update");
 assert.equal(midUpdateError(undefined), null);
+assert.deepEqual(inWords({ error: "Cannot find module './chunks/7691.0c1f9a2b.js'\nRequire stack:\n- C:\\x\\.next\\server\\webpack-runtime.js", id: 1 }), { error: midUpdateError("Failed to load chunk x"), id: 1 });
+assert.deepEqual([inWords(null), inWords({ error: "No room." }), inWords({ said: "Sent." })], [null, { error: "No room." }, { said: "Sent." }]);
 console.log("ok - a request that fails mid-update says so");
 
 // a page that crashed into its error screen

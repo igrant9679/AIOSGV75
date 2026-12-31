@@ -140,7 +140,8 @@ export function sitesIn(texts: string[]): string[] {
   for (const t of texts)
     for (const m of String(t ?? "").matchAll(SITE)) {
       const host = m[2].toLowerCase();
-      if (!NOT_ONES_OWN.test(host)) n.set(host, (n.get(host) ?? 0) + 1);
+      // a government's site is where the data comes from, not what was built (rule 326)
+      if (!NOT_ONES_OWN.test(host) && !/\.(?:gov|mil)$/.test(host)) n.set(host, (n.get(host) ?? 0) + 1);
     }
   return [...n.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([h]) => `https://${h}`);
 }

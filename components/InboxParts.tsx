@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { inWords } from "@/lib/versionWatchRules";
 import { ACCENTS } from "@/lib/accents";
 import type { FullText } from "@/lib/cardRules";
 
@@ -9,7 +10,7 @@ import type { FullText } from "@/lib/cardRules";
 export const post = async (path: string, body: object, method = "POST") => {
   try {
     const r = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    return (await r.json()) as { ok?: boolean; error?: string; warning?: string; message?: string; publicKey?: string; said?: string; known?: boolean; kept?: boolean; id?: string; label?: string };
+    return inWords(await r.json()) as { ok?: boolean; error?: string; warning?: string; message?: string; publicKey?: string; said?: string; known?: boolean; kept?: boolean; id?: string; label?: string };
   } catch (e) {
     return { error: (e as Error).message };
   }

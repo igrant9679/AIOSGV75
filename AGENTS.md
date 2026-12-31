@@ -137,9 +137,10 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `asked.ts` + `askedRules.ts` (one session's question by itself, for whoever tapped its alert, or what became of it; rule 258),
   `oneByOneRules.ts` + `components/hub/OneByOne.tsx` (what waits, one card at a time; the offers of finished sessions; rule 262;
   each question an Autopilot run keeps: rule 301; its buttons, `quickAnswers` in needsYouRules.ts: rule 302; what the session would choose, `adviceIn` in autopilotRules.ts: rule 306;
-  what was answered, changed or taken back, and what came of it: rule 307),
+  what was answered, changed or taken back, and what came of it: rule 307; an answer that holds for every question like it: rule 325),
+  `holdCode.ts` (the running server loads all of its own code before an update replaces it; rule 327),
   `components/hub/ToTry.tsx` + `testerRules.ts` + `tester.ts` + `scripts/tester-browser.mjs` (what an Autopilot run said to try: by the tester,
-  also while the run goes on, or by the owner; rules 157, 308),
+  also while the run goes on, or by the owner; rules 157, 308; what is on that list, and in which order: rule 326),
   `pointRules.ts` + `components/PointAt.tsx` (point at anything on a page, Help says what it means there; rule 303),
   `waitLineRules.ts` (which message to a session goes before which, and what an open window holds up; rule 304;
   when an Autopilot run stands still because of one; rule 305),
@@ -5764,6 +5765,36 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     with six.) Its Needs Attention card looks at approvals, missions and schedules only. It now takes the menu's own count too (`useWaiting`):
     something in the Inbox is said with a link, and all is well only when both have looked and found nothing. A page that says "nothing" about
     something the Inbox also counts must ask that count.
+325. **What the owner said once needn't be asked again.** (2026-12-31, from the live runs: five of the twelve questions of one session were of one
+    kind, may it press this or that button of the owner's app once.) A question of yes or no that an `until` run keeps has a tick, "And for every
+    question like it, from now on"; the answer then stands in `standing` of the run (lib/autopilotRules.ts, 20 at most) until the owner ends it or the
+    run stops.
+    - The session decides what is like it, so it is told narrowly (`standingText`): the same kind of step, no bigger and no dearer, that reaches
+      nobody and loses nothing that one wouldn't; in doubt it asks. It goes with every message, and each use comes back as `STANDING <n>: what
+      it did`, listed under **Your standing answers** with **Ask me again**. An answer that is asked twice (rule 302) says that it would do the
+      same without asking. This is no button that takes all the advice at once (rule 306): the owner says it of one question.
+    - A machine takes it only when its run says that it can hold one (`canStand`: `standing` in the view; rule 25). The tick isn't offered on a choice.
+    - No question leaves the list without a word: a reply brought 15 at most and the list held 12, and what was over was dropped in silence. Now
+      both are 40, and one that still doesn't fit is written into the run's notes. The card shows six, then "Show all N questions".
+    Tests: scripts/test-standing-answers.mjs, scripts/test-autopilot-until.mjs.
+326. **The list of things to try holds what somebody still has to try.** (2026-12-31: two live runs had 68 and 200 lines on it, none of them tried;
+    200 is the most it keeps, so new ones pushed out old ones that nobody had looked at.) A session with no tester at its app is asked to try what it
+    built, and to list only what it couldn't, three at most (`TESTS_LEFT`); with one, five for a browser. What needs a person ends in
+    `[needs a real phone]` and stands on top, then what didn't work, then the rest; what worked is last.
+    - Eight or more left from earlier turns: the session is given them with their numbers, 25 at a time, to try, strike out as passed over or mark
+      as needing a person (`toLookThrough`, `triedLines`). "The session saw it work." is said as that, never as the tester's or the owner's word.
+    - The tester doesn't offer an address of a public authority (`sitesIn`): a government site named in a line is a source, not the app.
+327. **A server holds all of its own code before an update replaces it.** (2026-12-31, the owner's screenshot: "Cannot find module
+    './chunks/…'" under a question they had just answered.) An update builds in place (rule 90); a part that the running server hadn't needed yet
+    could not be loaded any more, for the minutes until the restart. Measured with the files taken away: 99 of 192 addresses failed.
+    - `holdCode` (lib/holdCode.ts) loads every server part right before `launchUpdate`, by the folder and the name that webpack-runtime.js asks
+      by, so that Node gives it out later without the disk: 968 parts, 2.3 s, 70 MB until the restart. Taps, lists and background work go on.
+      It must stay free of imports from lib, and it works for webpack's build, the default on every machine (scripts/next-build.mjs).
+    - Pages are still read from disk (their HTML and their manifests), so one that nobody had open may fail in those minutes; the open ones say
+      what goes on (rule 90). What still slips through is told as an update and not as a module's name: `tellWhy` answers 503 with `updating`,
+      and `inWords` (lib/versionWatchRules.ts) does it for the Inbox's own taps.
+    - The version that starts an update is the old one: a change here helps from the update after the one that brings it.
+    Tests: scripts/test-held-code.mjs, scripts/test-version-watch.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

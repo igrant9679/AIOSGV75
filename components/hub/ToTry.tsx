@@ -13,6 +13,8 @@ import type { SnoozeMsg } from "./SnoozeButton";
  * app is; whoever tries one here says whether it works, and what doesn't goes to the session with its next message.
  */
 const FIRST = 4;
+/** what needs somebody stands there at once, up to this many */
+const TOLD = 12;
 const link = "min-h-[36px] cursor-pointer text-[12px] text-ink underline disabled:cursor-default disabled:opacity-40";
 const name = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 
@@ -65,6 +67,7 @@ function One({ t, busy, onSaid }: { t: TestItem; busy: boolean; onSaid: (status:
       <li className="border-l-2 border-line pl-3">
         <p className="break-words text-[13px] leading-snug text-ink-dim">
           <span style={{ color: ACCENTS.lime.base }}>✓</span> {t.text}
+          {t.by === "session" && <span className="text-[11px] text-ink-faint"> The session saw it work.</span>}
         </p>
         <button type="button" disabled={busy} onClick={() => void onSaid("open")} className={link}>
           Put it back on the list
@@ -136,10 +139,10 @@ export function ToTry({ p, onDone }: { p: PilotView; onDone: (m: SnoozeMsg) => v
     onDone({ text: r.error ?? said ?? r.said ?? "Saved.", stay: true, ...(r.error ? { bad: true } : {}) });
     return !r.error;
   };
-  const wants = (list ?? []).filter((x) => x.status !== "passed");
-  // what worked comes last, and only when the whole list is asked for
-  const sorted = ["failed", "needs-you", "open", "passed"].flatMap((s) => (list ?? []).filter((x) => x.status === s));
-  const shown = all ? sorted : sorted.slice(0, Math.max(FIRST, wants.filter((x) => x.status === "failed").length));
+  // rule 326: what only a person can do first, then what doesn't work; what worked comes last, and only when the whole list is asked for
+  const sorted = ["needs-you", "failed", "open", "passed"].flatMap((s) => (list ?? []).filter((x) => x.status === s));
+  const first = sorted.filter((x) => x.status === "needs-you" || x.status === "failed").length;
+  const shown = all ? sorted : sorted.slice(0, Math.max(FIRST, Math.min(first, TOLD)));
   const canSet = isOn(p) && Boolean(p.until) && t.sites !== undefined;
   return (
     <details className="mt-1" onToggle={(e) => setOpen(e.currentTarget.open)}>

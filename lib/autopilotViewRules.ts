@@ -36,6 +36,8 @@ export interface PilotView {
   forMe: { id: string; text: string; at: number; say?: string[]; /** rule 302: a yes takes a second tap; "all": a no as well */ sure?: true | "all"; /** rule 306: what the session would choose, and which button that is */ advice?: string; pick?: string; sent?: Sent; /** rule 299: it has to be answered by then (read here, from its words) */ due?: number }[];
   /** rule 307: what the owner answered (`a`) or left there lately, newest first; `got`: the session has it, `became`: what came of it. Missing: an older version */
   answered?: { id: string; text: string; at: number; how: "answered" | "left"; a?: string; say?: string[]; sure?: true | "all"; got?: true; became?: string; sent?: Sent }[];
+  /** rule 325: what the owner answered for every question like it, oldest first, and what it did by that. Missing: an older version, or a run with a goal of its own */
+  standing?: { id: string; q: string; a: string; at: number; uses?: { at: number; text: string }[] }[];
   testsOpen: number;
   /** rule 308: what it built, to be tried: how many are open, worked, didn't, need a person; the address the tester opens (or those the session names) */
   tests?: { open: number; worked: number; failed: number; person: number; app?: { url: string; live?: true; login?: true; /** its work isn't at that address before the run stops */ after?: true }; sites?: string[]; trying?: number };
@@ -51,6 +53,8 @@ export interface Sent {
   what: "answer" | "leave" | "go" | "stop" | "rest";
   at: number;
   text?: string;
+  /** rule 325: the answer holds for every question like it */
+  all?: true;
   /** the turn at work is to stop too */
   now?: boolean;
   /** it was brought there and not taken, and why: the owner has it to do again */
@@ -68,6 +72,11 @@ export interface SentRow extends Sent {
 /** still on its way */
 const under = (s: Sent | undefined): boolean => Boolean(s && !s.why);
 export const ANSWERED_SHOWN = 12;
+/** as many as a run keeps (FOR_ME_MAX, STANDING_MAX in autopilotRules.ts) */
+const ASKS_SHOWN = 40;
+const STANDING_SHOWN = 20;
+/** Rule 325: may this answer be given for every question like it? The run must know how to hold one, and the question be one of yes or no. */
+export const canStand = (p: Pick<PilotView, "standing" | "until">, q: Pick<PilotView["forMe"][number], "say">): boolean => p.standing !== undefined && Boolean(p.until) && Boolean(q.say?.length) && q.say!.every((w) => /^(?:yes|no)\b/i.test(w));
 /** what still wants an answer */
 export const openAsks = (p: Pick<PilotView, "forMe">): PilotView["forMe"] => p.forMe.filter((x) => !under(x.sent));
 
@@ -108,7 +117,7 @@ export function sentSay(s: Sent | undefined, label: string, now: number): string
   if (s.why) return `${s.what === "answer" ? `Your answer${words}` : s.what === "leave" ? "That you leave this" : s.what === "stop" ? "Your Stop" : s.what === "rest" ? "Your “Let it rest”" : `Your “Go on”${words && `, with${words},`}`} didn't get through on ${label}: ${full(s.why)}`;
   const at = clock(s.at, now);
   if (s.what === "stop") return `You stopped it at ${at}. It stops as soon as ${label} answers again.`;
-  const did = s.what === "answer" ? `You answered${words}` : s.what === "leave" ? "You left this" : s.what === "rest" ? "You let it rest" : `You said go on${words && `, with${words}`}`;
+  const did = s.what === "answer" ? `You answered${words}${s.all ? ", also for every question like it," : ""}` : s.what === "leave" ? "You left this" : s.what === "rest" ? "You let it rest" : `You said go on${words && `, with${words}`}`;
   return `${did} at ${at}. ${label} gets that as soon as it answers again.`;
 }
 
@@ -122,7 +131,7 @@ export function cleanSent(raw: unknown): SentRow[] {
     if (!x || !HOST.test(String(x.host ?? "")) || !RUN_ID.test(String(x.id ?? "")) || !["answer", "leave", "go", "stop", "rest"].includes(String(x.what)) || !num(x.at)) return [];
     const item = x.what === "answer" || x.what === "leave";
     if (item !== ITEM_ID.test(String(x.item ?? "")) || (x.what === "answer" && !str(x.text, 4_000).trim())) return [];
-    return [{ host: x.host!, id: x.id!, what: x.what!, at: x.at!, ...(item ? { item: x.item } : {}), ...(str(x.text, 4_000).trim() ? { text: str(x.text, 4_000).trim() } : {}), ...(item && str(x.asked, 900) ? { asked: str(x.asked, 900) } : {}), ...(x.now === true ? { now: true } : {}), ...(str(x.why, 300) ? { why: str(x.why, 300) } : {}) }];
+    return [{ host: x.host!, id: x.id!, what: x.what!, at: x.at!, ...(item ? { item: x.item } : {}), ...(str(x.text, 4_000).trim() ? { text: str(x.text, 4_000).trim() } : {}), ...(item && str(x.asked, 900) ? { asked: str(x.asked, 900) } : {}), ...(x.what === "answer" && x.all === true ? { all: true as const } : {}), ...(x.now === true ? { now: true } : {}), ...(str(x.why, 300) ? { why: str(x.why, 300) } : {}) }];
   });
 }
 const sameSent = (a: SentRow, b: Pick<SentRow, "host" | "id" | "item">): boolean => a.host.toLowerCase() === b.host.toLowerCase() && a.id === b.id && a.item === b.item;
@@ -145,7 +154,7 @@ export function withSent(list: PilotView[], rows: (SentRow & { here?: boolean })
   if (!rows.length) return list;
   const of = (p: PilotView, item?: string): Sent | undefined => {
     const r = rows.filter((x) => sameSent(x, { host: p.host, id: p.id, item })).sort((a, b) => b.at - a.at)[0];
-    return r && { what: r.what, at: r.at, ...(r.text ? { text: r.text } : {}), ...(r.now ? { now: true } : {}), ...(r.why ? { why: r.why } : {}), ...(r.here ? { here: true } : {}) };
+    return r && { what: r.what, at: r.at, ...(r.text ? { text: r.text } : {}), ...(r.all ? { all: true as const } : {}), ...(r.now ? { now: true } : {}), ...(r.why ? { why: r.why } : {}), ...(r.here ? { here: true } : {}) };
   };
   return list.map((p) => {
     const sent = of(p);
@@ -273,7 +282,7 @@ export function cleanPilots(raw: unknown, host: string, label: string): PilotVie
         : {}),
       forMe: (Array.isArray(p.forMe) ? p.forMe : [])
         .filter((x) => x && /^f-[a-z0-9]{4,30}$/.test(String(x.id ?? "")) && typeof x.text === "string")
-        .slice(0, 12)
+        .slice(0, ASKS_SHOWN)
         .map((x) => ({ id: x.id, text: str(x.text, 900), at: num(x.at), ...(Array.isArray(x.say) ? { say: x.say.filter((s): s is string => typeof s === "string" && s.length > 0 && s.length <= 60).slice(0, 4) } : {}) })),
       ...(Array.isArray(p.answered)
         ? {
@@ -281,6 +290,14 @@ export function cleanPilots(raw: unknown, host: string, label: string): PilotVie
               .filter((x) => x && ITEM_ID.test(String(x.id ?? "")) && str(x.text, 900) && (x.how === "left" || (x.how === "answered" && str(x.a, 4_000))))
               .slice(0, ANSWERED_SHOWN)
               .map((x) => ({ id: x.id, text: str(x.text, 900), at: num(x.at), how: x.how, ...(x.how === "answered" ? { a: str(x.a, 4_000) } : {}), ...(Array.isArray(x.say) ? { say: x.say.filter((s): s is string => typeof s === "string" && s.length > 0 && s.length <= 60).slice(0, 4) } : {}), ...(x.got === true ? { got: true as const } : {}), ...(str(x.became, 600) ? { became: str(x.became, 600) } : {}) })),
+          }
+        : {}),
+      ...(Array.isArray(p.standing)
+        ? {
+            standing: p.standing
+              .filter((x) => x && ITEM_ID.test(String(x.id ?? "")) && str(x.q, 600) && str(x.a, 600))
+              .slice(0, STANDING_SHOWN)
+              .map((x) => ({ id: x.id, q: str(x.q, 600), a: str(x.a, 600), at: num(x.at), ...(Array.isArray(x.uses) && x.uses.length ? { uses: x.uses.slice(-20).flatMap((u) => (u && str(u.text, 600) ? [{ at: num(u.at), text: str(u.text, 600) }] : [])) } : {}) })),
           }
         : {}),
       testsOpen: num(p.testsOpen),
@@ -306,9 +323,9 @@ function cleanTests(t: NonNullable<PilotView["tests"]>): NonNullable<PilotView["
   };
 }
 
-/** Rule 308: "What to try" in few words: what is open, and what came of the rest. */
+/** Rule 308: "What to try" in few words: what is open, and what came of the rest; what only a person can do first (rule 326). */
 export function trySay(t: NonNullable<PilotView["tests"]>): string {
-  return [t.open ? `${t.open} open` : "", t.failed ? `${t.failed} didn't work` : "", t.person ? `${t.person} ${t.person === 1 ? "needs" : "need"} a person` : "", t.worked ? `${t.worked} worked` : ""].filter(Boolean).join(" · ");
+  return [t.person ? `${t.person} ${t.person === 1 ? "needs" : "need"} a person` : "", t.failed ? `${t.failed} didn't work` : "", t.open ? `${t.open} open` : "", t.worked ? `${t.worked} worked` : ""].filter(Boolean).join(" · ");
 }
 
 const DAY = 86_400_000;

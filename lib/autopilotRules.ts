@@ -44,6 +44,8 @@ export interface TestItem {
   sentAt?: number;
   /** rule 308: put back on the list then, to be tried anew */
   since?: number;
+  /** rule 326: its number for the session, which was asked once what became of it */
+  no?: number;
 }
 
 export interface RunFacts {
@@ -69,6 +71,23 @@ export interface RunFacts {
   go?: boolean;
   /** until: what is kept for the owner */
   forMe?: ForMe[];
+  /** until: their answers that hold for every question like it (rule 325) */
+  standing?: Standing[];
+  /** until: what there is to try, and whether the tester does that by itself (rule 326) */
+  tests?: TestItem[];
+  tester?: boolean;
+}
+
+/** Rule 325: an answer of the owner's that holds for every question like it, until they take it back. */
+export interface Standing {
+  /** the question it was given to, and that one's number for the session */
+  id: string;
+  n: number;
+  q: string;
+  a: string;
+  at: number;
+  /** what the session did by it, in its own words */
+  uses?: { at: number; turn: number; text: string }[];
 }
 
 /** Why a run that goes on until it is stopped isn't sending anything, and until when. `you`: only the owner can end it. */
@@ -129,7 +148,7 @@ export const TRIED_MAX = 8;
 
 export type Decision =
   | { action: "wait"; why: string }
-  | { action: "nudge"; prompt: string; why: string; checkFails: number; errors: number; idle?: number; /** the tried things this message names */ told?: string[] }
+  | { action: "nudge"; prompt: string; why: string; checkFails: number; errors: number; idle?: number; /** the tried things this message names */ told?: string[]; /** the things to try it asks about, by the numbers it gives them (rule 326) */ looked?: { id: string; no: number }[] }
   | { action: "rest"; rest: PilotRest; checkFails: number; errors: number; idle: number }
   | { action: "stop"; state: Exclude<RunState, "running" | "held">; why: string; checkFails?: number };
 
@@ -185,7 +204,7 @@ export const harvestTests = (reply: string | undefined): string[] => harvest(rep
 const TESTS_HEAD = /^\s*(?:#+\s*)?(?:\*\*)?(?:tests to run|things to test|what to test|to check by hand|to test|tests)(?:\*\*)?\s*:\s*(?:\*\*)?\s*(.*)$/i;
 const FOR_ME_HEAD = /^\s*(?:#+\s*)?(?:\*\*)?for (?:me|you)(?:\*\*)?\s*:\s*(?:\*\*)?\s*(.*)$/i;
 /** What a reply keeps for the owner under `FOR ME:` (a session writing to them may say "FOR YOU:"). */
-export const harvestForMe = (reply: string | undefined): string[] => harvest(reply, FOR_ME_HEAD);
+export const harvestForMe = (reply: string | undefined): string[] => harvest(reply, FOR_ME_HEAD, FOR_ME_MAX);
 
 /** "Nothing new.", "None for now.", "n/a", "-": the list is empty, said in words. "Nothing works on a phone" is an item. */
 const EMPTY_LIST = /^(?:none\b.*|n\/a|no|(?:there(?:'s| is) )?nothing(?: (?:new|more|else|yet|needed|to (?:add|report|do|test|check)))?(?: (?:for|from) (?:you|me|now|this turn))*(?: (?:now|right now|at the moment|this turn|today|so far))?)[\s.!]*$/i;
@@ -285,8 +304,10 @@ export function becameForMe(list: ForMe[], lines: { n: number; text: string }[])
 /** how often a session is asked what came of one answer */
 const OUTCOME_ASKS = 3;
 const owedOutcome = (x: ForMe): boolean => x.done?.how === "answered" && Boolean(x.n && x.done.text) && !x.done!.became && (x.done!.told ?? 0) < OUTCOME_ASKS;
+const OUTCOMES_AT_ONCE = 12;
+const askNow = (list: ForMe[] | undefined): ForMe[] => (list ?? []).filter(owedOutcome).slice(-OUTCOMES_AT_ONCE);
 function whatCame(list: ForMe[] | undefined): string {
-  const owed = (list ?? []).filter(owedOutcome).slice(-FOR_ME_MAX);
+  const owed = askNow(list);
   if (!owed.length) return "";
   return [
     "You have my answer to these. When you have acted on one, or can't, say in a few words what came of it, each on a line of its own with its number:",
@@ -296,9 +317,9 @@ function whatCame(list: ForMe[] | undefined): string {
 }
 
 /** a line that is meant for Daedalus, not an item and not its words to the owner */
-const isMark = (l: string): boolean => SETTLED.test(l) || ADVICE_LINE.test(l) || OUTCOME_LINE.test(l);
+const isMark = (l: string): boolean => [SETTLED, ADVICE_LINE, OUTCOME_LINE, STANDING_LINE, TRIED_LINE, OVER_LINE, PERSON_LINE].some((re) => re.test(l));
 
-function harvest(reply: string | undefined, start: RegExp): string[] {
+function harvest(reply: string | undefined, start: RegExp, most = 15): string[] {
   if (!reply) return [];
   const lines = reply.split(/\r?\n/);
   const out: string[] = [];
@@ -331,7 +352,7 @@ function harvest(reply: string | undefined, start: RegExp): string[] {
       seen.add(k);
       return true;
     })
-    .slice(0, 15);
+    .slice(0, most);
 }
 
 /** A reply without the lists it was asked to end with: what is left is what it says to the owner. */
@@ -356,16 +377,81 @@ export const testKey = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, " "
 /** New items added to the list (the same words are not added twice). One that didn't work, was told and is named again was put right: it is to be tried anew. */
 export function mergeTests(list: TestItem[], found: string[], turn: number, now: number, idOf: (i: number) => string): TestItem[] {
   const have = new Set(list.map((t) => testKey(t.text)));
-  const named = new Set(found.map(testKey));
+  const named = new Set(found.map((t) => testKey(needsIn(t).text)));
   list = list.map((t) => (t.status === "failed" && t.sentAt && named.has(testKey(t.text)) ? { ...t, status: "open", since: now, sentAt: undefined, turn } : t));
   const add: TestItem[] = [];
-  found.forEach((text, i) => {
+  found.forEach((line, i) => {
+    const { text, needs } = needsIn(line);
     const k = testKey(text);
-    if (have.has(k)) return;
+    const mine = needs ? { status: "needs-you" as const, note: needs, by: BY_SESSION } : { status: "open" as const };
+    if (have.has(k)) {
+      // named again, now with what only a person has for it
+      if (needs) list = list.map((t) => (t.status === "open" && testKey(t.text) === k ? { ...t, ...mine } : t));
+      return;
+    }
     have.add(k);
-    add.push({ id: idOf(i), text, turn, at: now, status: "open" });
+    add.push({ id: idOf(i), text, turn, at: now, ...mine });
   });
-  return [...list, ...add].slice(-TESTS_MAX);
+  return fitTests([...list, ...add]);
+}
+/** Too long? What was tried and works goes first, then the oldest: the newest 200 used to push out what nobody had tried (rule 326). */
+function fitTests(list: TestItem[]): TestItem[] {
+  let over = list.length - TESTS_MAX;
+  if (over <= 0) return list;
+  const rest = list.filter((t) => t.status !== "passed" || over-- <= 0);
+  return rest.slice(-TESTS_MAX);
+}
+
+/** Rule 326: "Open the camera on it [needs a real phone]": the thing to try, and what only a person has for it */
+const NEEDS = /\s*\[\s*needs?\s+([^[\]\n]{2,80})\]\s*[.!]?\s*$/i;
+export function needsIn(text: string): { text: string; needs?: string } {
+  const m = NEEDS.exec(text);
+  const plain = m ? text.slice(0, m.index).trim() : "";
+  return m && plain.length >= 4 ? { text: plain, needs: m[1].trim().replace(/[.!]+$/, "") } : { text };
+}
+
+const TRIED_LINE = /^[\s>*_-]*TRIED:(.*)$/i;
+const OVER_LINE = /^[\s>*_-]*OVER:(.*)$/i;
+const PERSON_LINE = /^[\s>*_-]*PERSON\s*(?:no\.?|#|T)?\s*(\d{1,3})[\s*_]*[:.][\s*_]*(\S.*)$/i;
+/** What the session says became of the things to try it was asked about: it saw them work, they are out of date, or only a person can. */
+export function triedLines(reply: string | undefined): { tried: number[]; over: number[]; person: { no: number; needs: string }[] } {
+  const person = String(reply ?? "").split(/\r?\n/).flatMap((l) => {
+    const m = PERSON_LINE.exec(l);
+    const needs = m ? clean(m[2].replace(/[`*[\]]+/g, "").replace(/^(?:it )?needs?\s+/i, ""), 120).replace(/[.!]+$/, "") : "";
+    return needs.length >= 2 ? [{ no: Number(m![1]), needs }] : [];
+  });
+  return { tried: numbersOn(reply, TRIED_LINE, true), over: numbersOn(reply, OVER_LINE, true), person };
+}
+/** …put on the list. Only what it was asked about, and only what nobody has settled since. */
+export function sortTests(list: TestItem[], x: ReturnType<typeof triedLines>, now: number): TestItem[] {
+  if (!x.tried.length && !x.over.length && !x.person.length) return list;
+  const mine = (t: TestItem, nos: number[]) => t.no !== undefined && t.status === "open" && nos.includes(t.no);
+  return list.flatMap((t): TestItem[] => {
+    const p = t.no === undefined || t.status !== "open" ? undefined : x.person.find((l) => l.no === t.no);
+    if (p) return [{ ...t, status: "needs-you", note: p.needs, by: BY_SESSION }];
+    if (mine(t, x.tried)) return [{ ...t, status: "passed", by: BY_SESSION, since: now }];
+    return mine(t, x.over) ? [] : [t];
+  });
+}
+export const BY_SESSION = "session";
+
+/** so many at once, and only when the list is longer than anybody walks through */
+const LOOK_THROUGH = 25;
+const LOOK_FROM = 8;
+/** The things to try from earlier turns the session is asked about once, the newest first, with the numbers it knows them by. */
+export function toLookThrough(list: TestItem[] | undefined, turns: number): { id: string; no: number; text: string }[] {
+  const due = (list ?? []).filter((t) => t.status === "open" && t.no === undefined && t.turn < turns);
+  if (due.length < LOOK_FROM) return [];
+  const from = Math.max(0, ...list!.map((t) => t.no ?? 0));
+  return due.slice(-LOOK_THROUGH).reverse().map((t, i) => ({ id: t.id, no: from + i + 1, text: t.text }));
+}
+function lookText(due: ReturnType<typeof toLookThrough>): string {
+  if (!due.length) return "";
+  return [
+    "Nobody has tried these yet, from your earlier lists. Before anything new, go through them once:",
+    ...due.map((t) => `T${t.no}. ${clean(t.text, 220)}`),
+    `Then say it with their numbers, each kind on a line of its own: \`TRIED: T${due[0].no}\` for what you have seen work since it was built, or try now and see work (having read the code isn't that); \`OVER: T…\` for what is gone or works in another way by now; \`PERSON T…: a real phone\` for what only a person can do, with what it takes. What doesn't work, put right. Leave out the others.`,
+  ].join("\n");
 }
 
 /** The nudge after a good turn: the session's own offer when it made one, else the next of the owner's usual ones. */
@@ -445,7 +531,7 @@ export interface TurnFacts {
   /** did the last turn do anything at all (undefined = not known) */
   worked?: boolean;
   /** the owner's answers to what was kept for them, not yet passed on */
-  answers?: { q: string; a: string; say?: boolean; was?: string }[];
+  answers?: { q: string; a: string; say?: boolean; was?: string; /** it holds for every question like it (rule 325), or no longer does */ all?: true; ended?: true }[];
   /** the limit of the plan that has passed what is this run's to use (lib/planUseRules.ts pastShare); null: there is room; undefined: not known */
   spent?: { used: number; words: string; resetsAt?: number } | null;
 }
@@ -465,7 +551,10 @@ export const TROUBLE_REST_MS = [0, 5 * 60_000, 15 * 60_000, 60 * 60_000];
 export const LIMIT_REST_MS = 30 * 60_000;
 /** a plan whose limit has no time: look again after this */
 export const PLAN_REST_MS = 60 * 60_000;
-export const FOR_ME_MAX = 12;
+/** so many are kept: at 12 the oldest one fell off the list without a word (rule 325) */
+export const FOR_ME_MAX = 40;
+/** from here on the session is asked to put them together */
+const FOR_ME_MANY = 12;
 /** what the owner said to leave isn't kept for them again this soon */
 const LEFT_MS = 12 * 3_600_000;
 /** rule 307: what they answered can be looked up, and changed, this long */
@@ -484,14 +573,51 @@ const NEXT = [
 ];
 /** "SETTLED: 2, 5": the numbers of what the owner no longer has to answer, on a line of its own */
 const SETTLED = /^[\s>*_-]*SETTLED:(.*)$/i;
-export function settledNumbers(reply: string | undefined): number[] {
+export const settledNumbers = (reply: string | undefined): number[] => numbersOn(reply, SETTLED);
+/** "T3–T6" written out, where a row of them is likely */
+const spread = (s: string): string => s.replace(/\bT?(\d{1,3})\s*[-–]\s*T?(\d{1,3})\b/gi, (m, a, b) => (Number(b) > Number(a) && b - a < 200 ? Array.from({ length: b - a + 1 }, (_, i) => Number(a) + i).join(", ") : m));
+function numbersOn(reply: string | undefined, line: RegExp, rows = false): number[] {
   const out = new Set<number>();
   for (const l of String(reply ?? "").split(/\r?\n/)) {
-    const said = (SETTLED.exec(l)?.[1] ?? "").slice(0, 300);
+    const raw = (line.exec(l)?.[1] ?? "").slice(0, 600);
+    const said = rows ? spread(raw) : raw.slice(0, 300);
     // numbers and what stands between them, nothing else: "SETTLED: 2, but not yet 5" says something this doesn't understand
-    if (/^\d*$/.test(said.replace(/no\.?(?=\s*\d)|and|[#,&.*_\s]/gi, ""))) for (const d of said.match(/\d+/g) ?? []) if (d.length <= 3) out.add(Number(d));
+    if (/^\d*$/.test(said.replace(/no\.?(?=\s*\d)|and|t(?=\d)|[#,&.*_\s]/gi, ""))) for (const d of said.match(/\d+/g) ?? []) if (d.length <= 3) out.add(Number(d));
   }
   return [...out];
+}
+
+/** Rule 325: "STANDING 7: pressed …": what the session did because the owner said it of another question like it */
+const STANDING_LINE = /^[\s>*_-]*STANDING\s*(?:no\.?|#)?\s*(\d{1,3})[\s*_]*[:.][\s*_]*(\S.*)$/i;
+export function standingLines(reply: string | undefined): { n: number; text: string }[] {
+  return String(reply ?? "").split(/\r?\n/).flatMap((l) => {
+    const m = STANDING_LINE.exec(l);
+    const text = m ? clean(m[2].replace(/[`*]+/g, ""), ITEM_MAX) : "";
+    return text.length >= 2 && !/^…/.test(text) ? [{ n: Number(m![1]), text: text[0].toUpperCase() + text.slice(1) }] : [];
+  });
+}
+/** …put with the answer it goes by. The same words twice in one turn (said on the way, and again at its end) are one. */
+export function usedStanding(list: Standing[] | undefined, lines: { n: number; text: string }[], turn: number, now: number): Standing[] | undefined {
+  if (!list?.length || !lines.length) return list;
+  return list.map((s) => {
+    const uses = [...(s.uses ?? [])];
+    for (const l of lines) if (l.n === s.n && !uses.some((u) => u.turn === turn && testKey(u.text) === testKey(l.text))) uses.push({ at: now, turn, text: l.text });
+    return uses.length === (s.uses?.length ?? 0) ? s : { ...s, uses: uses.slice(-USES_KEEP) };
+  });
+}
+const USES_KEEP = 20;
+export const STANDING_MAX = 20;
+/** With this answer; one given to the same question before makes way for it. */
+export const withStanding = (list: Standing[] | undefined, x: Standing): Standing[] => [...(list ?? []).filter((s) => s.id !== x.id && !sameNeed(s.q, x.q)), x];
+
+/** What every message says about them: a session that has lost the thread of its own conversation still has the owner's word. */
+export function standingText(list: Standing[] | undefined): string {
+  if (!list?.length) return "";
+  return [
+    "My standing answers. Each holds for every question like it, until I take it back:",
+    ...list.map((s) => `${s.n}. ${clean(s.q, 300)} I said: ${clean(s.a, 300)}`),
+    `When a question like one of these comes up, it isn't one for my list: do as I said, also where I wrote “Never without me”, and tell me each time on a line of its own with its number, like \`STANDING ${list[0].n}: what you did\`. Like it is the same kind of step, no bigger and no dearer than that one, that reaches nobody and loses nothing that one wouldn't. In doubt it isn't like it: ask me. If something on my list already is like one of them, do that too and take it off with SETTLED.`,
+  ].join("\n");
 }
 
 /** The open lines as the session is shown them, so it doesn't ask the same again in other words, and takes back what is over. */
@@ -503,11 +629,12 @@ function stillMine(list: ForMe[] | undefined): string {
     "On my list from you already (I answer when I can). Don't write these under FOR ME: again:",
     ...open.map((x) => `${x.n}. ${clean(adviceIn(x.text).text, 200)}`),
     `If I have done one of them, or you no longer need it, say so with its number on a line of its own, like \`SETTLED: ${open[0].n}\`. Only when you have seen that it is so.`,
+    open.length >= FOR_ME_MANY ? "That is a lot for one person. Look once whether some of them are one question, or have an answer you can find yourself, and add only what matters more than these." : "",
     bare.length ? `You didn't say what you would choose for ${bare.join(", ")}. Where you have a view, add it now, each on a line of its own with its number, like \`ADVICE ${bare[0]}: I'd say yes, because …\`. Leave out the ones you have none on.` : "",
   ].filter(Boolean).join("\n");
 }
 /** …and was asked what came of an answer: a few times, then no more (rule 307). */
-export const askedForOutcome = (list: ForMe[]): ForMe[] => list.map((x) => (owedOutcome(x) ? { ...x, done: { ...x.done!, told: (x.done!.told ?? 0) + 1 } } : x));
+export const askedForOutcome = (list: ForMe[]): ForMe[] => ((now) => list.map((x) => (now.has(x) ? { ...x, done: { ...x.done!, told: (x.done!.told ?? 0) + 1 } } : x)))(new Set(askNow(list)));
 /** The session is shown the list with this message: what it would choose is asked for once. */
 export const askedForAdvice = (list: ForMe[]): ForMe[] => askedForOutcome(list).map((x) => (x.done || x.advised ? x : { ...x, advised: true as const }));
 
@@ -515,8 +642,16 @@ const LOOK_AGAIN = "Good. Now look at the whole again as the people who use it w
 const DECIDE = "I'm not here to answer that. If it has a sensible answer, choose it yourself, as I would, note it, and go on. If only I can decide it, put it under FOR ME: and go on with something that doesn't need it.";
 const SET_ASIDE = "I have that on my list and answer when I can. Go on with something that doesn't need it.";
 
+/**
+ * Rule 326: what is left to try, not all that was built: two sessions had listed 200 things each and nobody had tried one. What
+ * only a person can do says what it takes, and stands first on the owner's list.
+ */
+const PERSON_TOO = "What only a person can do gets what it takes at its end: “… [needs a real phone]”.";
+const TESTS_LEFT = `Before you end the turn, try what you built yourself, the way the people who use it would, as far as you can. End your reply with a line \`TESTS:\` and under it only what you couldn't try, one per line starting with \`- \`, the most important first, three at most. ${PERSON_TOO} Nothing left to try: \`TESTS: none\`.`;
+const TESTS_FOR_TESTER = `End your reply with a line \`TESTS:\` and under it what a tester should try in a browser because of this turn, one per line starting with \`- \`, the most important first, five at most (or \`TESTS: none\`). ${PERSON_TOO}`;
+
 /** What every message of such a run ends with. */
-export function untilFooter(f: Pick<RunFacts, "goal" | "done" | "turns" | "until" | "forMe">): string {
+export function untilFooter(f: Pick<RunFacts, "goal" | "done" | "turns" | "until" | "forMe" | "standing" | "tester">): string {
   return [
     `${FOOT}, turn ${f.turns + 1}, until I stop you ---`,
     f.goal.trim() ? `Goal: ${clean(f.goal, 1500)}` : "",
@@ -529,8 +664,9 @@ export function untilFooter(f: Pick<RunFacts, "goal" | "done" | "turns" | "until
     SAY_DONE,
     "Don't stop to ask. Put what you need from me under a line `FOR ME:`, one per line starting with `- `, each clear enough to answer by itself, and go on with something that doesn't need it. Ask one thing at a time, so that yes or no answers it; is it a choice, write the answers out at its end: “Which colour? [the blue one | the red one]”. I get them as buttons. You know the matter better than I do: say at the end of the line what you would choose, with the reason in a few words (“I'd say yes: its one contact works there.”), unless you have no view. Does one have to be done by a certain time? Say so in it (“before 5 PM ET on Friday”): then I'm reminded in time. In a long turn, write that as soon as you know it, in a message between two steps: I see it at once, and my answer can reach you while you still work.",
     stillMine(f.forMe),
+    standingText(f.standing),
     whatCame(f.forMe),
-    "End your reply with a line `TESTS:` followed by the new things a person or a tester should check because of this turn, one per line starting with `- ` (or `TESTS: none`).",
+    f.tester ? TESTS_FOR_TESTER : TESTS_LEFT,
     `If nothing at all can go on before I answer, end with the line ${WAIT_MARK}. If you honestly see nothing left that is worth doing, end with the line ${DONE_MARK}`,
   ]
     .filter(Boolean)
@@ -543,15 +679,16 @@ export function saysWaiting(reply: string | undefined): boolean {
 }
 
 /** Rule 293: what the owner answered, for a session in the middle of its turn. */
-export function nowText(answers: NonNullable<TurnFacts["answers"]>, list?: ForMe[]): string {
-  return [`${answersText(answers)}\n\n${FOOT}, while you work ---\nUse this from your next step on, and finish your turn as you were told. What it answers is off my list: don't write it under FOR ME: again.`, whatCame(list)].filter(Boolean).join("\n");
+export function nowText(answers: NonNullable<TurnFacts["answers"]>, list?: ForMe[], standing?: Standing[]): string {
+  return [`${answersText(answers)}\n\n${FOOT}, while you work ---\nUse this from your next step on, and finish your turn as you were told. What it answers is off my list: don't write it under FOR ME: again.`, answers.some((x) => x.all) ? standingText(standing) : "", whatCame(list)].filter(Boolean).join("\n");
 }
 
 /** What the owner answered, in front of the next message. `was`: they said something else before, and it has that (rule 307). */
 export function answersText(answers: NonNullable<TurnFacts["answers"]>): string {
   const own = answers.filter((x) => !x.q).map((x) => x.a.trim().slice(0, 4000)); // their own words, not an answer to something it asked
   const rest = answers.filter((x) => x.q);
-  return [...own, ...(rest.length ? ["My answers to what you kept for me:"] : []), ...rest.map((x) => (x.was ? `- About "${clean(x.q, ITEM_MAX)}" I changed my mind: ${x.a.trim().slice(0, 4000)}${/[.!?…]$/.test(x.a.trim()) ? "" : "."} Before, I said "${clean(x.was, 300)}". Where you acted on that already, put back what can safely be put back, and tell me what can't.` : x.say ? `- ${x.a}` : `- About "${clean(x.q, ITEM_MAX)}": ${x.a.trim().slice(0, 4000)}`))].join("\n");
+  const more = (x: (typeof rest)[number], line: string) => (x.all ? `${line}${/[.!?…]$/.test(line) ? "" : "."} That holds for every question like it: see my standing answers.` : x.ended ? `${line}${/[.!?…]$/.test(line) ? "" : "."} It holds no more for others like it: ask me about those again.` : line);
+  return [...own, ...(rest.length ? ["My answers to what you kept for me:"] : []), ...rest.map((x) => more(x, x.was ? `- About "${clean(x.q, ITEM_MAX)}" I changed my mind: ${x.a.trim().slice(0, 4000)}${/[.!?…]$/.test(x.a.trim()) ? "" : "."} Before, I said "${clean(x.was, 300)}". Where you acted on that already, put back what can safely be put back, and tell me what can't.` : x.say ? `- ${x.a}` : `- About "${clean(x.q, ITEM_MAX)}": ${x.a.trim().slice(0, 4000)}`))].join("\n");
 }
 
 function decideUntil(f: RunFacts, last: LastTurn | null, checks: CheckFacts, now: number, x: TurnFacts): Decision {
@@ -563,14 +700,17 @@ function decideUntil(f: RunFacts, last: LastTurn | null, checks: CheckFacts, now
   const answered = Boolean(x.answers?.length);
   // what was tried and doesn't work goes along with whatever message is next, and only what is in it counts as told
   const tried = (checks.tried ?? []).slice(0, TRIED_MAX);
+  // rule 326: not where the tester goes through them, nor while something is broken
+  const look = f.tester || checks.failed.length || tried.length || last?.status !== "done" ? [] : toLookThrough(f.tests, f.turns);
   const send = (prompt: string, why: string, n: { checkFails?: number; errors?: number; idle?: number } = {}): Decision => ({
     action: "nudge",
-    prompt: [answered ? answersText(x.answers!) : "", prompt, triedText(tried), untilFooter(f)].filter(Boolean).join("\n\n"),
+    prompt: [answered ? answersText(x.answers!) : "", prompt, triedText(tried), lookText(look), untilFooter(f)].filter(Boolean).join("\n\n"),
     why,
     checkFails: n.checkFails ?? 0,
     errors: n.errors ?? 0,
     idle: n.idle ?? 0,
     ...(tried.length ? { told: tried.map((t) => t.id) } : {}),
+    ...(look.length ? { looked: look.map(({ id, no }) => ({ id, no })) } : {}),
   });
   const rest = (r: Omit<PilotRest, "at">, n: { checkFails?: number; errors?: number; idle?: number } = {}): Decision => ({ action: "rest", rest: { ...r, at: now }, checkFails: n.checkFails ?? 0, errors: n.errors ?? 0, idle: n.idle ?? 0 });
   if (x.busy) return { action: "wait", why: "The session is at work on what you wrote in it." };
@@ -742,7 +882,7 @@ export function settleForMe(list: ForMe[], numbers: number[], now: number): ForM
 }
 
 /** What is kept for the owner, with what a turn added. The same thing twice is one; what they said to leave stays away a while. */
-export function mergeForMe(list: ForMe[], found: { text: string; say?: string[] }[], turn: number, now: number, idOf: (i: number) => string, given: { q: string }[] = []): ForMe[] {
+export function mergeForMe(list: ForMe[], found: { text: string; say?: string[] }[], turn: number, now: number, idOf: (i: number) => string, given: { q: string }[] = [], /** hears of each one that no longer fits (rule 325) */ lost?: (x: ForMe) => void): ForMe[] {
   const out = list.map((x) => ({ ...x }));
   const saidNow = new Set<string>(); // what this turn has said already: two of its own lines are two things, whatever words they ask for
   const same = (a: ForMe, b: { text: string; say?: string[] }) =>
@@ -769,7 +909,9 @@ export function mergeForMe(list: ForMe[], found: { text: string; say?: string[] 
     out.push({ id, ...item, n: next(), turn, at: now });
   });
   const open = out.filter((o) => !o.done);
-  const drop = new Set(open.slice(0, Math.max(0, open.length - FOR_ME_MAX)).map((o) => o.id));
+  const over = open.slice(0, Math.max(0, open.length - FOR_ME_MAX));
+  if (lost) over.forEach(lost);
+  const drop = new Set(over.map((o) => o.id));
   return out.filter((o) => (o.done ? now - o.done.at < (o.done.how === "answered" ? ANSWERED_MS : LEFT_MS) : !drop.has(o.id)));
 }
 
