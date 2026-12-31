@@ -255,11 +255,14 @@ function Asked({ item, canAct, owner, onDone, view, onClose, slim }: { item: Boa
         </div>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        {others.map((a) => (
-          <Btn key={a.label} kind={a.style} small={question && a.label === "Dismiss"} long={a.label.length > 12} disabled={!canAct || busy !== null || (steps.length > 0 && !ticked.length)} onClick={() => void act(a)}>
-            {busy === a.label ? "…" : steps.length ? forTicked(a.label, ticked.length, steps.length) : a.label}
-          </Btn>
-        ))}
+        {others.map((a) => {
+          const says = steps.length ? forTicked(a.label, ticked.length, steps.length) : a.label;
+          return (
+            <Btn key={a.label} kind={a.style} small={question && a.label === "Dismiss"} long={says.length > 8} disabled={!canAct || busy !== null || (steps.length > 0 && !ticked.length)} onClick={() => void act(a)}>
+              {busy === a.label ? "…" : says}
+            </Btn>
+          );
+        })}
         {item.href && (
           <CardLink href={item.href} className={item.hrefLabel ? "flex min-h-[44px] items-center rounded-xl border px-4 text-[14px] font-medium" : "flex min-h-[36px] items-center rounded-xl border border-line px-3 text-[12px] text-ink-dim"} style={item.hrefLabel ? { borderColor: ACCENTS.violet.border, background: ACCENTS.violet.soft, color: ACCENTS.violet.base } : undefined}>
             {item.hrefLabel ?? "Open"}
