@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
-import { isBlocked, isOn, isSparing, pilotDone, pilotHow, pilotNow, pilotSaid, pilotStory, type PilotView } from "@/lib/autopilotViewRules";
+import { isBlocked, isOn, isSparing, openAsks, pilotDone, pilotHow, pilotNow, pilotSaid, pilotStory, quietSay, sentSay, type PilotView, type Sent } from "@/lib/autopilotViewRules";
 import type { BoardItem } from "@/lib/board";
 import type { Going } from "@/lib/keepGoingRules";
 import { appendSpoken } from "@/lib/voiceRules";
@@ -37,8 +37,46 @@ function Box({ hint, busy, onSend, children }: { hint: string; busy: boolean; on
   );
 }
 
+/** Rule 297: what the owner told it while its machine was silent: on its way (to be taken back until then), or not taken there. */
+function OnItsWay({ p, sent, item, asked, onDone }: { p: PilotView; sent?: Sent; item?: string; /** in a list of several: the question, and only the owner's words */ asked?: string; onDone?: (m: SnoozeMsg) => void }) {
+  const [busy, setBusy] = useState(false);
+  if (!sent) return null;
+  const back = async () => {
+    setBusy(true);
+    const r = await tell(p, { action: "unsend", ...(item ? { item } : {}) });
+    setBusy(false);
+    onDone?.(r.error ? { text: r.error, bad: true } : { text: r.said ?? "Taken back." });
+  };
+  return (
+    <p role={sent.why ? "alert" : undefined} className="mt-1 break-words text-[12px] leading-relaxed" style={{ color: sent.why ? ACCENTS.rose.base : "var(--color-ink-dim)" }}>
+      {asked ? (
+        <>
+          {asked} <span className="text-ink">{sent.what === "leave" ? "Left without an answer." : sent.text}</span>
+        </>
+      ) : (
+        sentSay(sent, p.label, Date.now())
+      )}{" "}
+      {!sent.why && sent.here && onDone && (
+        <button type="button" disabled={busy} onClick={() => void back()} className="cursor-pointer py-1 text-ink underline disabled:cursor-default disabled:opacity-40">
+          {busy ? "Taking it back…" : "Take it back"}
+        </button>
+      )}
+    </p>
+  );
+}
+
+/** …and since when that machine is silent. */
+function Quiet({ p }: { p: PilotView }) {
+  const text = quietSay(p, Date.now());
+  return text ? (
+    <p className="mt-1 break-words text-[12px] leading-relaxed" style={{ color: ACCENTS.amber.base }}>
+      {text}
+    </p>
+  ) : null;
+}
+
 /** What it keeps for the owner, each answered by itself: the words it named, the owner's own, or nothing at all. */
-function Kept({ p, onSettled }: { p: PilotView; onSettled?: (said: string) => void }) {
+function Kept({ p, onSettled, onDone }: { p: PilotView; onSettled?: (said: string) => void; onDone?: (m: SnoozeMsg) => void }) {
   const [did, setDid] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<{ id: string; text: string } | null>(null);
@@ -50,9 +88,9 @@ function Kept({ p, onSettled }: { p: PilotView; onSettled?: (said: string) => vo
     const r = await tell(p, { ...body, item: id });
     setBusy(null);
     if (r.error) return setErr({ id, text: r.error });
-    const next = { ...did, [id]: mine };
+    const next = { ...did, [id]: r.kept ? `${/[.!?…]["”)]?$/.test(mine) ? mine : `${mine}.`} ${r.said}` : mine };
     setDid(next);
-    if (p.forMe.every((x) => next[x.id] !== undefined)) onSettled?.(r.said ?? "Sent.");
+    if (openAsks(p).every((x) => next[x.id] !== undefined)) onSettled?.(r.said ?? "Sent.");
   };
   return (
     <div className="mt-3 flex flex-col gap-2">
@@ -65,8 +103,11 @@ function Kept({ p, onSettled }: { p: PilotView; onSettled?: (said: string) => vo
               <p className="pt-1 text-[12px] text-ink-dim">
                 <span style={{ color: ACCENTS.lime.base }}>✓</span> {did[q.id]}
               </p>
+            ) : q.sent && !q.sent.why ? (
+              <OnItsWay p={p} sent={q.sent} item={q.id} onDone={onDone} />
             ) : (
               <>
+                <OnItsWay p={p} sent={q.sent} />
                 {!!q.say?.length && (
                   <div className="mt-2 flex flex-wrap gap-2">
                     {q.say.map((w) => (
@@ -149,6 +190,7 @@ function Buttons({ p, both, onDone }: { p: PilotView; both?: boolean; onDone: (m
   };
   const blocked = isBlocked(p);
   const spares = p.rest?.kind === "plan";
+  if (p.sent && !p.sent.why) return null;
   return (
     <>
       {p.rest && p.rest.kind !== "sign-in" && (
@@ -198,9 +240,11 @@ export function PilotCard({ item, canAct, onDone }: { item: BoardItem; canAct: b
       {item.back !== undefined && <p className="mt-2 text-[11px] text-ink-faint">Back from your snooze</p>}
       <p className={`${item.back !== undefined ? "mt-1" : "mt-2"} break-words text-[15px] font-medium leading-snug text-ink`}>{item.title}</p>
       <p className="mt-1 text-[12px] text-ink-faint">{pilotHow(p, now)}</p>
+      <Quiet p={p} />
+      <OnItsWay p={p} sent={p.sent} onDone={onDone} />
       {why && <p className="mt-2 whitespace-pre-wrap break-words text-[14px] leading-relaxed text-ink">{why}</p>}
-      {canAct && <Kept p={p} onSettled={(text) => onDone({ text })} />}
-      {canAct && blocked && !p.forMe.length && <Box hint="Tell it what to do next…" busy={busy} onSend={(t) => void goWith(t)} />}
+      {canAct && <Kept p={p} onSettled={(text) => onDone({ text })} onDone={onDone} />}
+      {canAct && blocked && !openAsks(p).length && <Box hint="Tell it what to do next…" busy={busy} onSend={(t) => void goWith(t)} />}
       {(blocked || isSparing(p)) && <Story p={p} />}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {canAct && <Buttons p={p} onDone={onDone} />}
@@ -226,6 +270,17 @@ export function PilotsOn({ pilots, onDone }: { pilots: PilotView[]; onDone: (m: 
         <Card key={p.id}>
           <p className="text-[11px] text-ink-faint">{[p.label, pilotHow(p, now)].join(" · ")}</p>
           <p className="mt-1 break-words text-[14px] font-medium text-ink">{p.title}</p>
+          <Quiet p={p} />
+          <OnItsWay p={p} sent={p.sent} onDone={onDone} />
+          {/* with a question left it is said on its card */}
+          {p.forMe.length > 0 && !openAsks(p).length && (
+            <>
+              <p className="mt-1 text-[12px] leading-relaxed text-ink-dim">{p.label} gets your {p.forMe.length === 1 ? "answer" : "answers"} as soon as it answers again:</p>
+              {p.forMe.map((q) => (
+                <OnItsWay key={q.id} p={p} sent={q.sent} item={q.id} asked={q.text} onDone={onDone} />
+              ))}
+            </>
+          )}
           <p className="mt-1 line-clamp-3 break-words text-[12px] leading-relaxed text-ink-dim">{pilotNow(p, now)}</p>
           <Said p={p} />
           <Story p={p} />
@@ -288,9 +343,11 @@ export function PilotBar({ sessionKey, onChanged }: { sessionKey: string; onChan
           <p className="text-[13px] font-medium text-ink">
             On Autopilot <span className="font-normal text-ink-dim">· {pilotHow(p, now)}</span>
           </p>
+          <Quiet p={p} />
+          <OnItsWay p={p} sent={p.sent} onDone={heard} />
           <p className="mt-1 break-words text-[12px] leading-relaxed text-ink-dim">{pilotNow(p, now)}</p>
           <Said p={p} />
-          <Kept p={p} onSettled={(text) => heard({ text })} />
+          <Kept p={p} onSettled={(text) => heard({ text })} onDone={heard} />
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Buttons p={p} both onDone={heard} />
           </div>

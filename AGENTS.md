@@ -107,7 +107,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `stepWords.ts` (what a session is doing right now, in plain words; rule 288),
   `morning.ts` + `morningRules.ts` + `morningOnce.ts` (one morning message with the written brief on top; what a brief and a weekly schedule are told; rule 238),
   `briefPointRules.ts` + `briefCheck.ts` + `components/BriefPoints.tsx` (the brief's points, ticked off during the day; rule 270),
-  `autopilotRules.ts` + `autopilot.ts` + `autopilotViewRules.ts` + `autopilotFleet.ts` + `components/hub/Pilot.tsx` (Autopilot, also until the owner stops it; rules 155, 276, 278, 279),
+  `autopilotRules.ts` + `autopilot.ts` + `autopilotViewRules.ts` + `autopilotFleet.ts` + `components/hub/Pilot.tsx` (Autopilot, also until the owner stops it; rules 155, 276, 278, 279;
+  a machine that doesn't answer keeps its cards, and the owner's answers wait for it: rule 297),
   `turnSoFarRules.ts` (what a turn that is still running has committed and written; rule 292),
   `midTurnRules.ts` (words for a session at work, and what the owner typed while it worked; rules 293, 294),
   `planUseRules.ts` + `planUse.ts` (how much of the Claude plan is used, in percent; rule 277),
@@ -5111,6 +5112,24 @@ pm: it works in Claude Code's
       A link to a page with tabs names the tab (Left to set up and "isn't being read" do).
     - The last lines hand the words to Help (asked at once: the person pressed it) or the Hub (typed in, never sent by itself).
     Tests: scripts/test-quick-find.mjs, test-controls.mjs (every address in SETTING_PLACES has its panel or tab).
+
+297. **A machine that goes quiet takes nothing off the owner's list.** (2026-12-30. WINAI5 didn't answer for five minutes, and two
+    cards with 14 questions its Autopilot sessions kept for the owner were gone from the Inbox: "1 waiting on you".)
+    - What a page shows of another machine's is what that machine LAST said, marked with when that was, never "nothing" because it
+      didn't answer. `look` (lib/autopilotFleet.ts) keeps every machine's last answer (data/fleet-pilots.json: a release restarts
+      every server, so memory alone isn't enough) for 7 days; `keepPilots` (lib/autopilotViewRules.ts, pure) decides. A machine
+      that ANSWERS and has none, or says "unknown peer endpoint", has none; one missing from the group's list for a moment is
+      still kept (a heartbeat file that can't be read looks the same), one the owner took out isn't.
+    - The card keeps its id, so the phone neither rings again nor takes its notification away. `quietSay` says since when, only
+      after 90 s (an update is over by then); the Board counts such a run as pending, not running: that isn't known.
+    - What the owner says to it (answer, leave, go on, rest, Stop) is kept in data/pilot-answers.json on the machine whose page
+      they used (`tellPilot`), at once when the machine is known to be silent, else after one try. `pilotAnswersTick`
+      (scheduler, every 30 s) brings it there when that machine answers, unless the question was settled or the run ended
+      meanwhile. A Stop stands for everything else of that run. "Take it back" works until then. A refusal there is said on
+      the question, which is open again. Every machine's GET /peer/autopilot lists what it keeps, so all pages show it.
+    - "FOR ME: Nothing new." made a question "Nothing new." of itself: a list that is empty in words is empty (`EMPTY_LIST`,
+      lib/autopilotRules.ts).
+    Tests: scripts/test-autopilot-quiet.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

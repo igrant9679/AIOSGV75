@@ -90,6 +90,8 @@ export function startScheduler(): void {
   setInterval(() => void sessionJobsTick().catch(() => {}), 15_000);
   // Rule 155: Autopilot moves each of this machine's runs on (a turn ends -> its checks -> the next nudge, or stop)
   setInterval(() => void import("./autopilot").then((m) => m.autopilotTick()).catch((e: Error) => console.error(`[mission-control] autopilot: ${e.message}`)), 20_000);
+  // Rule 297: what the owner told a run whose machine didn't answer goes there when it does
+  setInterval(() => void import("./autopilotFleet").then((m) => m.pilotAnswersTick()).catch((e: Error) => console.error(`[mission-control] autopilot, kept answers: ${e.message}`)), 30_000);
   // Rule 115: a Hub request on Auto that its machine hasn't started in 4 minutes moves to the next machine (page open or not)
   setInterval(() => void import("./autoMove").then((m) => m.autoMoveTick()).catch((e: Error) => console.error(`[mission-control] auto-move: ${e.message}`)), 30_000);
   // Work: follow tasks handed to the fleet (and start the next one if "start automatically" is on)

@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "30 December 2026",
-  version: "5.93",
+  version: "5.94",
 };
 
 const SUMMARY = [
@@ -47,6 +47,18 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Questions stay when a computer goes quiet (30 Dec)",
+    intro: "Found by Autopilot while looking at the live Inbox: one computer didn't answer for five minutes, and 14 questions its sessions kept for you were gone from the list in that time (rule 297). Built and tested on 30 December, not released yet.",
+    items: [
+      { name: "The cards stay", date: "30 Dec", what: "What an Autopilot session keeps for you, and why it waits, stays in your Inbox and on the Board for a week when its computer doesn't answer, also after Daedalus itself restarted. The card says since when: “hasn't answered since 7:46 PM. What you see here is from then.”" },
+      { name: "You can answer meanwhile", date: "30 Dec", what: "Your answer, **Leave it**, **Go on** or **Stop** is kept and passed on within a minute after that computer answers again. Before, you got an error and had to remember to try again." },
+      { name: "Take it back", date: "30 Dec", what: "Until it has gone there it stands under *On Autopilot* with **Take it back**. If the question was settled in the meantime, your older answer isn't sent after it. If the computer refuses it, the question is back on your list with the reason." },
+      { name: "No second alert", date: "30 Dec", what: "It is the same card when the computer is back, so your phone doesn't ring for it again." },
+      { name: "“Nothing new” is not a question", date: "30 Dec", what: "A session that ended with “For me: nothing new.” put “Nothing new.” on your list as if it were one. Such lines are left out, the one already there too." },
+      { name: "Checked", date: "30 Dec", what: "With a pretend computer that is off: answered, left, stopped and taken back on a computer, a phone and a phone held sideways. Twelve new tests, among them a restart of Daedalus in between. Not yet seen: a real computer coming back with a real answer waiting for it." },
+    ],
+  },
   {
     title: "Search in your own words (30 Dec)",
     intro: "Chosen by Autopilot because “where do I…?” is asked so often, and the answers were already in Daedalus but hard to find (rule 296). Built and tested on 30 December, not released yet.",
@@ -1687,6 +1699,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "30 Dec 2026", change: "5.94: what Autopilot keeps for you stays in the Inbox when its computer goes quiet, and your answer waits for it (rule 297). Not released yet." },
   { date: "30 Dec 2026", change: "5.93: the search box finds settings, answers, conversations and projects from your own words (rule 296). Not released yet." },
   { date: "30 Dec 2026", change: "5.92: Work, Agents, Connections and GitHub no longer make a computer's Daedalus stand still at every look (rule 295). Released 61ec454." },
   { date: "30 Dec 2026", change: "5.91: a session at work reads your reply at its next step; what was typed while it worked stands in its conversation; “stop” from the phone stops Autopilot (rules 293 and 294). Released 61ec454." },

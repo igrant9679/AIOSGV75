@@ -31,17 +31,43 @@ export interface PilotView {
   /** rule 292: the turn that is running: what it last wrote, and what it has committed so far, oldest first */
   sofar?: { said?: { at: number; text: string }; steps: { at: number; text: string }[] };
   /** kept for the owner */
-  forMe: { id: string; text: string; at: number; say?: string[] }[];
+  forMe: { id: string; text: string; at: number; say?: string[]; sent?: Sent }[];
   testsOpen: number;
   log: { at: number; text: string }[];
+  /** rule 297: its machine doesn't answer now; all of this is what it said then */
+  quiet?: number;
+  /** rule 297: what the owner told the run itself (stop, go on, let it rest) and its machine hasn't got yet */
+  sent?: Sent;
 }
+
+/** Rule 297: what the owner said to a run whose machine didn't answer. It is delivered when that machine is back. */
+export interface Sent {
+  what: "answer" | "leave" | "go" | "stop" | "rest";
+  at: number;
+  text?: string;
+  /** the turn at work is to stop too */
+  now?: boolean;
+  /** it was brought there and not taken, and why: the owner has it to do again */
+  why?: string;
+  /** kept on the machine that shows this page, so it can be taken back here */
+  here?: boolean;
+}
+export interface SentRow extends Sent {
+  host: string;
+  id: string;
+  item?: string;
+}
+/** still on its way */
+const under = (s: Sent | undefined): boolean => Boolean(s && !s.why);
+/** what still wants an answer */
+export const openAsks = (p: Pick<PilotView, "forMe">): PilotView["forMe"] => p.forMe.filter((x) => !under(x.sent));
 
 export const isOn = (p: Pick<PilotView, "state">): boolean => p.state === "running" || p.state === "held";
 /** it can't go on before the owner does something */
-export const isBlocked = (p: PilotView): boolean => isOn(p) && p.rest?.kind === "you";
+export const isBlocked = (p: PilotView): boolean => isOn(p) && p.rest?.kind === "you" && !under(p.sent) && !p.forMe.some((x) => under(x.sent) && x.sent!.what === "answer");
 const HOUR = 3_600_000;
 /** It rests to leave the owner their part of the plan, for longer than a night: they may rather have it go on (rule 278). */
-export const isSparing = (p: PilotView): boolean => isOn(p) && p.rest?.kind === "plan" && !p.rest.fine && (p.rest.until ?? 0) - p.rest.at > 12 * HOUR;
+export const isSparing = (p: PilotView): boolean => isOn(p) && p.rest?.kind === "plan" && !p.rest.fine && !under(p.sent) && (p.rest.until ?? 0) - p.rest.at > 12 * HOUR;
 
 /** another sentence may follow it */
 const full = (s: string): string => (/[.!?…]["”)]?$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
@@ -53,8 +79,99 @@ const clock = (t: number, now: number): string => {
   const d = new Date(t);
   const at = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
   if (d.toDateString() === new Date(now).toDateString()) return at;
-  return `${d.toLocaleDateString("en-US", t - now > 6 * 24 * HOUR ? { month: "short", day: "numeric" } : { weekday: "short" })} ${at}`;
+  return `${d.toLocaleDateString("en-US", Math.abs(t - now) > 6 * 24 * HOUR ? { month: "short", day: "numeric" } : { weekday: "short" })} ${at}`;
 };
+
+/** An update or a missed answer is over within a minute: nothing is said of it. */
+const BLIP_MS = 90_000;
+export const isQuiet = (p: Pick<PilotView, "quiet">, now: number): boolean => p.quiet !== undefined && now - p.quiet > BLIP_MS;
+/** Rule 297: "Kitchen PC hasn't answered since 7:46 PM. What you see here is from then." */
+export const quietSay = (p: Pick<PilotView, "quiet" | "label">, now: number): string => (isQuiet(p, now) ? `${p.label} hasn't answered since ${clock(p.quiet!, now)}. What you see here is from then.` : "");
+
+const short = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+/** Rule 297: what became of the owner's word: on its way, or not taken there. */
+export function sentSay(s: Sent | undefined, label: string, now: number): string {
+  if (!s) return "";
+  const words = s.text ? ` “${short(s.text, 160)}”` : "";
+  if (s.why) return `${s.what === "answer" ? `Your answer${words}` : s.what === "leave" ? "That you leave this" : s.what === "stop" ? "Your Stop" : s.what === "rest" ? "Your “Let it rest”" : `Your “Go on”${words && `, with${words},`}`} didn't get through on ${label}: ${full(s.why)}`;
+  const at = clock(s.at, now);
+  if (s.what === "stop") return `You stopped it at ${at}. It stops as soon as ${label} answers again.`;
+  const did = s.what === "answer" ? `You answered${words}` : s.what === "leave" ? "You left this" : s.what === "rest" ? "You let it rest" : `You said go on${words && `, with${words}`}`;
+  return `${did} at ${at}. ${label} gets that as soon as it answers again.`;
+}
+
+const RUN_ID = /^ap-[a-z0-9]{4,30}$/;
+const ITEM_ID = /^f-[a-z0-9]{4,30}$/;
+const HOST = /^[\w.-]{1,64}$/;
+/** What was kept, from the file here or from another machine: only what this knows. */
+export function cleanSent(raw: unknown): SentRow[] {
+  return (Array.isArray(raw) ? raw : []).slice(0, 200).flatMap((r): SentRow[] => {
+    const x = r as Partial<SentRow> | null;
+    if (!x || !HOST.test(String(x.host ?? "")) || !RUN_ID.test(String(x.id ?? "")) || !["answer", "leave", "go", "stop", "rest"].includes(String(x.what)) || !num(x.at)) return [];
+    const item = x.what === "answer" || x.what === "leave";
+    if (item !== ITEM_ID.test(String(x.item ?? "")) || (x.what === "answer" && !str(x.text, 4_000).trim())) return [];
+    return [{ host: x.host!, id: x.id!, what: x.what!, at: x.at!, ...(item ? { item: x.item } : {}), ...(str(x.text, 4_000).trim() ? { text: str(x.text, 4_000).trim() } : {}), ...(x.now === true ? { now: true } : {}), ...(str(x.why, 300) ? { why: str(x.why, 300) } : {}) }];
+  });
+}
+const sameSent = (a: SentRow, b: Pick<SentRow, "host" | "id" | "item">): boolean => a.host.toLowerCase() === b.host.toLowerCase() && a.id === b.id && a.item === b.item;
+/** The owner's newest word about a thing is the one that counts; a Stop takes the place of everything else for that run. */
+export const addSent = (rows: SentRow[], x: SentRow): SentRow[] => [...rows.filter((r) => !(sameSent(r, x) || (x.what === "stop" && sameSent({ ...r, item: undefined }, { ...x, item: undefined })))), x];
+export const dropSent = (rows: SentRow[], x: Pick<SentRow, "host" | "id" | "item">): SentRow[] => rows.filter((r) => !sameSent(r, x));
+/** as long as a silent machine's cards stay; one that wasn't taken is said for a day */
+export const freshSent = (rows: SentRow[], now: number): SentRow[] => rows.filter((r) => now - r.at < (r.why ? DAY : QUIET_KEEP_MS));
+
+/** The runs with what the owner told them meanwhile. */
+export function withSent(list: PilotView[], rows: (SentRow & { here?: boolean })[]): PilotView[] {
+  if (!rows.length) return list;
+  const of = (p: PilotView, item?: string): Sent | undefined => {
+    const r = rows.filter((x) => sameSent(x, { host: p.host, id: p.id, item })).sort((a, b) => b.at - a.at)[0];
+    return r && { what: r.what, at: r.at, ...(r.text ? { text: r.text } : {}), ...(r.now ? { now: true } : {}), ...(r.why ? { why: r.why } : {}), ...(r.here ? { here: true } : {}) };
+  };
+  return list.map((p) => {
+    const sent = of(p);
+    return { ...p, ...(sent ? { sent } : {}), forMe: p.forMe.map((q) => ((s) => (s ? { ...q, sent: s } : q))(of(p, q.id))) };
+  });
+}
+
+/** Rule 297: a silent machine's runs stay this long. */
+export const QUIET_KEEP_MS = 7 * 24 * HOUR;
+export interface KeptPilots {
+  [host: string]: { at: number; label: string; runs: PilotView[] };
+}
+/**
+ * Who answered is as it says; who didn't is as it last said, with when that was. `runs` missing: no answer (off, or not
+ * reached). One the owner took out of the group (`gone`) is forgotten; one that is merely missing from the list isn't: a
+ * heartbeat file that can't be read for a moment looks the same.
+ */
+export function keepPilots(kept: KeptPilots, asked: { host: string; label: string; runs?: PilotView[]; at?: number }[], gone: string[], now: number): { kept: KeptPilots; list: PilotView[] } {
+  const next: KeptPilots = {};
+  for (const [host, k] of Object.entries(kept)) if (now - k.at < QUIET_KEEP_MS && !gone.includes(host)) next[host] = k;
+  for (const a of asked) if (a.runs) next[a.host] = { at: a.at ?? now, label: a.label, runs: a.runs };
+  const heard = new Set(asked.filter((a) => a.runs).map((a) => a.host));
+  const label = new Map(asked.map((a) => [a.host, a.label]));
+  // a PC that was given another name answers under that one, with the same runs
+  const alive = new Set(asked.flatMap((a) => (a.runs ?? []).map((p) => p.id)));
+  const list = Object.entries(next).flatMap(([host, k]) => (heard.has(host) ? k.runs.map((p) => (now - k.at > BLIP_MS ? { ...p, quiet: k.at } : p)) : k.runs.filter((p) => !alive.has(p.id)).map((p) => ({ ...p, label: label.get(host) ?? k.label, quiet: k.at }))));
+  return { kept: next, list };
+}
+/** From the file: runs as another machine's answer is read. */
+export function cleanKept(raw: unknown): KeptPilots {
+  const out: KeptPilots = {};
+  for (const [host, k] of Object.entries(raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, { at?: unknown; label?: unknown; runs?: unknown } | null>) : {})) if (HOST.test(host) && k && num(k.at)) out[host] = { at: num(k.at), label: str(k.label, 80) || host, runs: cleanPilots(k.runs, host, str(k.label, 80) || host) };
+  return out;
+}
+/** What was just done there, for what is kept of it: an answered question doesn't come back when the machine then goes quiet. */
+export function settleKept(kept: KeptPilots, x: Pick<SentRow, "host" | "id" | "item" | "what">): KeptPilots {
+  const k = kept[x.host];
+  if (!k) return kept;
+  const runs = k.runs.flatMap((p): PilotView[] => {
+    if (p.id !== x.id) return [p];
+    if (x.what === "stop") return [];
+    if (x.item) return [{ ...p, forMe: p.forMe.filter((q) => q.id !== x.item), ...(x.what === "answer" && p.rest?.kind === "you" ? { rest: undefined } : {}) }];
+    return [x.what === "rest" ? { ...p, ...(p.rest ? { rest: { ...p.rest, fine: true } } : {}) } : { ...p, rest: undefined }];
+  });
+  return { ...kept, [x.host]: { ...k, runs } };
+}
 
 /** How long and how far, in one line: "until you stop it, on its PC · turn 12 · on for 3 h". */
 export function pilotHow(p: PilotView, now: number): string {
@@ -153,22 +270,25 @@ export function pilotItems(pilots: PilotView[], now: number) {
   const out = [];
   for (const p of pilots) {
     const at = { host: p.host, id: p.id };
+    const quiet = isQuiet(p, now);
+    const asks = openAsks(p);
     const base = { kind: "agent" as const, title: p.title, machine: p.label, href: p.key ? `/projects?session=${encodeURIComponent(p.key)}` : `/workbench?folder=${encodeURIComponent(p.folder)}&host=${encodeURIComponent(p.host)}` };
     const stop = post("Stop", { action: "stop", ...at }, "Autopilot stopped. A turn already running finishes; nothing new is sent.", "danger");
     if (isOn(p)) {
       const blocked = isBlocked(p);
       const sparing = isSparing(p);
       const card = blocked || sparing;
-      if (!card) out.push({ ...base, id: `pilot:${p.host}:${p.id}`, kindLabel: "On Autopilot", detail: `${full(pilotNow(p, now))} ${pilotHow(p, now).replace(/^./, (c) => c.toUpperCase())}`, state: "running" as const, at: p.startedAt, actions: [stop], pilot: p });
-      if (card || p.forMe.length)
+      // whether it still runs isn't known while its machine says nothing (rule 297)
+      if (!card) out.push({ ...base, id: `pilot:${p.host}:${p.id}`, kindLabel: "On Autopilot", detail: `${[quietSay(p, now), sentSay(p.sent, p.label, now), full(pilotNow(p, now))].filter(Boolean).join(" ")} ${pilotHow(p, now).replace(/^./, (c) => c.toUpperCase())}`, state: quiet ? ("pending" as const) : ("running" as const), at: p.startedAt, actions: under(p.sent) ? [] : [stop], pilot: p });
+      if (card || (asks.length && !(under(p.sent) && p.sent!.what === "stop")))
         out.push({
           ...base,
           id: `pilot-ask:${p.host}:${p.id}${card ? `:${p.rest!.at}` : ""}`,
           about: `pilot-ask:${p.host}:${p.id}${blocked ? ":stands" : sparing ? ":spares" : ""}`,
-          kindLabel: blocked ? "Autopilot waits for you" : sparing ? "Autopilot is resting" : "Kept for you, it goes on meanwhile",
-          detail: blocked ? p.rest!.why : sparing ? pilotNow(p, now) : p.forMe.map((x) => x.text).join(" · ").slice(0, 600),
+          kindLabel: blocked ? "Autopilot waits for you" : sparing ? "Autopilot is resting" : quiet ? "Kept for you" : "Kept for you, it goes on meanwhile",
+          detail: blocked ? p.rest!.why : sparing ? pilotNow(p, now) : asks.map((x) => x.text).join(" · ").slice(0, 600),
           state: "waiting" as const,
-          at: card ? p.rest!.at : Math.max(...p.forMe.map((x) => x.at)),
+          at: card ? p.rest!.at : Math.max(...asks.map((x) => x.at)),
           ...(card ? {} : { told: true }),
           actions: blocked ? [post("Go on", { action: "go", ...at }, "It goes on now.", "primary"), stop] : sparing ? [post("Go on, use the rest", { action: "go", ...at }, "It goes on now and uses the rest of your plan.", "primary"), post("Let it rest", { action: "rest", ...at }, "It rests until the plan resets.")] : [],
           pilot: p,
@@ -187,5 +307,8 @@ export function pilotLines(pilots: PilotView[], now: number): string[] {
     if (!did.length) return p.rest || !p.last ? "" : ` It said last: ${p.last.text}`;
     return ` In the last day it got done: ${did.slice(-6).map((d) => d.text.replace(/[.\s]+$/, "")).join("; ")}${did.length > 6 ? `; and ${did.length - 6} step${did.length === 7 ? "" : "s"} before that` : ""}.`;
   };
-  return pilots.filter(isOn).map((p) => `"${p.title}" on ${p.label}: ${pilotHow(p, now)}.${p.rest ? ` ${pilotNow(p, now)}` : ""}${lately(p)}${p.forMe.length ? ` It keeps ${p.forMe.length} question${p.forMe.length === 1 ? "" : "s"} for the owner.` : ""}`.trim());
+  return pilots.filter(isOn).map((p) => {
+    const n = openAsks(p).length;
+    return `"${p.title}" on ${p.label}: ${pilotHow(p, now)}.${isQuiet(p, now) ? ` ${quietSay(p, now)}` : ""}${p.rest ? ` ${pilotNow(p, now)}` : ""}${lately(p)}${n ? ` It keeps ${n} question${n === 1 ? "" : "s"} for the owner.` : ""}`.trim();
+  });
 }

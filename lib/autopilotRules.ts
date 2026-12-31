@@ -169,6 +169,12 @@ const FOR_ME_HEAD = /^\s*(?:#+\s*)?(?:\*\*)?for (?:me|you)(?:\*\*)?\s*:\s*(?:\*\
 /** What a reply keeps for the owner under `FOR ME:` (a session writing to them may say "FOR YOU:"). */
 export const harvestForMe = (reply: string | undefined): string[] => harvest(reply, FOR_ME_HEAD);
 
+/** "Nothing new.", "None for now.", "n/a", "-": the list is empty, said in words. "Nothing works on a phone" is an item. */
+const EMPTY_LIST = /^(?:none\b.*|n\/a|no|(?:there(?:'s| is) )?nothing(?: (?:new|more|else|yet|needed|to (?:add|report|do|test|check)))?(?: (?:for|from) (?:you|me|now|this turn))*(?: (?:now|right now|at the moment|this turn|today|so far))?)[\s.!]*$/i;
+
+/** an item an older version took from such a line */
+export const saysNothing = (t: string): boolean => EMPTY_LIST.test(t.trim());
+
 function harvest(reply: string | undefined, start: RegExp): string[] {
   if (!reply) return [];
   const lines = reply.split(/\r?\n/);
@@ -177,7 +183,7 @@ function harvest(reply: string | undefined, start: RegExp): string[] {
     const head = start.exec(lines[i]);
     if (!head) continue;
     const rest = head[1].replace(/\*+$/, "").trim();
-    if (/^none\b/i.test(rest)) continue;
+    if (EMPTY_LIST.test(rest)) continue;
     if (rest && !/^[-*•]/.test(rest)) out.push(rest);
     for (let j = i + 1; j < lines.length; j++) {
       const l = lines[j].trim();
@@ -194,7 +200,7 @@ function harvest(reply: string | undefined, start: RegExp): string[] {
   const seen = new Set<string>();
   return out
     .map((t) => t.replace(/`/g, "").replace(/\*\*/g, "").replace(/\s+/g, " ").trim().slice(0, 300))
-    .filter((t) => t.length >= 4 && !/^none\b/i.test(t))
+    .filter((t) => t.length >= 4 && !EMPTY_LIST.test(t))
     .filter((t) => {
       const k = testKey(t);
       if (seen.has(k)) return false;

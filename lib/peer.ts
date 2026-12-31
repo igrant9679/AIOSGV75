@@ -710,7 +710,7 @@ async function routes(): Promise<Record<string, Handler>> {
     // rule 276: this machine's Autopilot runs (lib/autopilotFleet.ts), and what this version can do with one
     "GET /peer/autopilot": async () => {
       await gate();
-      return await import("./autopilot").then(async (m) => ({ can: m.PILOT_CAN, runs: await m.pilotsHere() }));
+      return await import("./autopilot").then(async (m) => ({ can: m.PILOT_CAN, runs: await m.pilotsHere(), sent: await (await import("./autopilotFleet")).sentHere() }));
     },
     "GET /peer/stuck": async () => {
       await gate();

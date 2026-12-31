@@ -30,6 +30,7 @@ import {
   type TestStatus,
   type TurnFacts,
   type TurnRead,
+  saysNothing,
 } from "./autopilotRules";
 import type { PilotView } from "./autopilotViewRules";
 import { readOn, rests } from "./growingFile";
@@ -253,7 +254,7 @@ export async function pilotsHere(): Promise<PilotView[]> {
         ...(sofar ? { sofar } : {}),
         ...(r.last ? { last: r.last } : {}),
         did: r.did ?? [],
-        forMe: (r.forMe ?? []).filter((x) => !x.done).map(({ id, text, at, say }) => ({ id, text, at, ...(say ? { say } : {}) })),
+        forMe: (r.forMe ?? []).filter((x) => !x.done && !saysNothing(x.text)).map(({ id, text, at, say }) => ({ id, text, at, ...(say ? { say } : {}) })),
         testsOpen: r.tests.filter((t) => t.status === "open").length,
         log: r.log.slice(-12),
       };
