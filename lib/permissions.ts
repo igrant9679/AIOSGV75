@@ -9,6 +9,7 @@ import { sendTelegram } from "./telegram";
 import { productName } from "./netSettings";
 import { mustRead, readStored, renameOver } from "./safeWrite";
 import { askText, askTold, askWhole, pathSaid, reviveWords, trimmed } from "./missedRules";
+import { onThisClock } from "./promptCardRules";
 
 /**
  * Permission prompts answered from the app.
@@ -46,6 +47,8 @@ export interface PermissionRequest {
   headless: boolean;
   createdAt: number;
   expiresAt: number;
+  /** as it is handed out: how long it still waits, by the clock of whoever hands it out (rule 312) */
+  leftMs?: number;
   status: PermissionStatus;
   /** what the session is called on its machine (rule 312) */
   session?: string;
@@ -334,7 +337,7 @@ export async function waitForDecision(id: string, maxMs = 25_000): Promise<{ sta
 /** Requests on this machine still waiting for an answer. */
 export async function pendingLocal(): Promise<PermissionRequest[]> {
   const now = Date.now();
-  return (await readAll()).filter((r) => r.status === "pending" && r.expiresAt > now);
+  return (await readAll()).filter((r) => r.status === "pending" && r.expiresAt > now).map((r) => ({ ...r, leftMs: r.expiresAt - now }));
 }
 
 /** Answer a request on this machine. */
@@ -372,7 +375,7 @@ export async function pendingFleet(): Promise<{ items: PermissionRequest[]; unre
   const got = await askMachines<{ items: PermissionRequest[]; missed?: PermissionRequest[] }>("/peer/permissions", others, { waitMs: 900, timeoutMs: 1_500, keepMs: 90_000 });
   const remote = got.map((a) => {
     if (a.error instanceof PeerUnavailable) unreachable.push(a.label);
-    return { items: (a.value?.items ?? []).filter((r) => !a.old || r.expiresAt > Date.now()), missed: a.value?.missed ?? [] };
+    return { items: onThisClock(a.value?.items ?? [], Date.now() - (a.old ?? 0)).filter((r) => !a.old || r.expiresAt > Date.now()), missed: a.value?.missed ?? [] };
   });
   const items = [...(await pendingLocal()), ...remote.flatMap((r) => r.items)].sort((a, b) => a.createdAt - b.createdAt);
   const missed = [...(await missedLocal()), ...remote.flatMap((r) => r.missed)].sort((a, b) => b.createdAt - a.createdAt).slice(0, 40);
