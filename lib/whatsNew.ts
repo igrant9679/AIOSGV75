@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 303, day: "2026-12-30", title: "Point at anything to have it explained", say: "Not sure what a button, a word or a message on a page means? Press Help, then “Point at something on this page”, and tap it. Nothing is pressed, and a few seconds later you read what it means right there and what you can do.", href: "/guide" },
   { rule: 302, day: "2026-12-30", title: "Answer Autopilot with one tap", say: "Almost everything an Autopilot session keeps for you now has the fitting answers as buttons: Yes and No, It’s done for something you were to do, or the choices it names. A yes that may cost money, reach other people or be hard to undo asks once more before it is sent.", href: "/inbox" },
   { rule: 301, day: "2026-12-30", title: "Autopilot's questions, one at a time", say: "“One at a time” showed all the questions an Autopilot session keeps for you on one long card. Now each is a card of its own: answer it, leave it, or put just that one off, and the next one comes.", href: "/inbox" },
   { rule: 300, day: "2026-12-30", title: "A wrong address leads on", say: "Type a page's name as its address, like /email or /networks, and that page opens. Any other address that doesn't exist now shows the nearest pages, settings and answers instead of a bare “404”.", href: "/guide" },

@@ -5,12 +5,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import Markdown from "./Markdown";
+import PointAt, { startPointing } from "./PointAt";
 import { brandText, useProductName } from "./useNetSettings";
 import { metaForPath } from "@/lib/accents";
 import { GUIDE_SECTIONS } from "@/lib/guideContent";
 import { answerOf, knownItems } from "@/lib/quickFindItems";
 import { quickFind, readItems, type FindIndex } from "@/lib/quickFindRules";
 import { GLOSSARY, HELP_INTRO, HOW_TO, START_HERE, WHICH_PAGE, helpForPath } from "@/lib/helpContent";
+import type { Pointed } from "@/lib/pointRules";
 
 /**
  * The Help panel: a side drawer on every page. Opened by the Help button in the
@@ -19,7 +21,7 @@ import { GLOSSARY, HELP_INTRO, HOW_TO, START_HERE, WHICH_PAGE, helpForPath } fro
  *   Start here · the orientation, and which page to use for what
  *   How do I…  · searchable answers (also searches the glossary and the Guide)
  *   Glossary   · the app's words in plain language
- *   Ask        · a question in your own words, answered from the manual
+ *   Ask        · a question in your own words, answered from the manual; or about something pointed at on the page (rule 303)
  * Content: lib/helpContent.ts. Full reference: /guide.
  */
 
@@ -33,9 +35,9 @@ const TABS: [Tab, string][] = [
 ];
 
 const OPEN_EVENT = "mc-help-open";
-/** Open the Help panel from anywhere, optionally on a tab; with a question, the Ask tab answers it at once. */
-export function openHelp(tab?: Tab, question?: string): void {
-  window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: { tab, question } }));
+/** Open the Help panel from anywhere, optionally on a tab; with a question, the Ask tab answers it at once. `about`: what it is about, pointed at on the page. */
+export function openHelp(tab?: Tab, question?: string, about?: Pointed): void {
+  window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: { tab, question, about } }));
 }
 
 const WELCOME_KEY = "mc-help-welcomed";
@@ -55,11 +57,18 @@ export default function HelpDrawer() {
   const [tab, setTab] = useState<Tab>("page");
   const [welcome, setWelcome] = useState(false);
   const [question, setQuestion] = useState("");
+  const [about, setAbout] = useState<Pointed | null>(null);
+  /** the panel leaves, and the page under it can be pointed at */
+  const point = () => {
+    setOpen(false);
+    startPointing();
+  };
 
   useEffect(() => {
     const onOpen = (e: Event) => {
-      const { tab: t, question: said } = (e as CustomEvent<{ tab?: Tab; question?: string }>).detail ?? {};
+      const { tab: t, question: said, about: what } = (e as CustomEvent<{ tab?: Tab; question?: string; about?: Pointed }>).detail ?? {};
       setQuestion(said ?? "");
+      setAbout(what ?? null);
       setTab(t ?? (helpForPath(window.location.pathname) ? "page" : "start"));
       setOpen(true);
       setWelcome(false);
@@ -143,9 +152,11 @@ export default function HelpDrawer() {
         )}
       </AnimatePresence>
 
+      <PointAt onPick={(said, what) => openHelp("ask", said, what)} />
+
       <AnimatePresence>
         {open && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[85] bg-black/40 backdrop-blur-[2px]" onClick={() => setOpen(false)}>
+          <motion.div data-point-ui initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[85] bg-black/40 backdrop-blur-[2px]" onClick={() => setOpen(false)}>
             <motion.aside
               role="dialog"
               aria-modal="true"
@@ -191,11 +202,11 @@ export default function HelpDrawer() {
 
               {/* the app's base styles strip list markers; answers and steps need their numbers back */}
               <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 text-[13px] leading-6 text-ink-dim [&_.md-body_ol]:list-decimal [&_.md-body_ol]:pl-5 [&_.md-body_ul]:list-disc [&_.md-body_ul]:pl-5 [&_.md-body_li]:my-0.5">
-                {tab === "page" && <PageTab pathname={pathname} b={b} onTab={setTab} />}
+                {tab === "page" && <PageTab pathname={pathname} b={b} onTab={setTab} onPoint={point} />}
                 {tab === "start" && <StartTab b={b} />}
                 {tab === "howto" && <HowToTab b={b} />}
                 {tab === "glossary" && <GlossaryTab b={b} />}
-                {tab === "ask" && <AskTab pathname={pathname} first={question} />}
+                {tab === "ask" && <AskTab pathname={pathname} first={question} about={about} onPoint={point} />}
               </div>
 
               <footer className="border-t border-line px-5 py-2 text-[11px] text-ink-faint">
@@ -234,13 +245,29 @@ function GuideLinks({ ids, b }: { ids?: string[]; b: (t: string) => string }) {
   );
 }
 
-function PageTab({ pathname, b, onTab }: { pathname: string; b: (t: string) => string; onTab: (t: Tab) => void }) {
+/** Rule 303: the way in to pointing at something. */
+function PointButton({ onPoint, again }: { onPoint: () => void; again?: boolean }) {
+  return (
+    <button type="button" onClick={onPoint} className="point-start">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M9 9l5.5 12 1.8-4.7L21 14.5 9 9zM4 9H2.5M5.5 5.5l-1-1M9 4V2.5M12.5 5.5l1-1" />
+      </svg>
+      <span>
+        <b>{again ? "Point at something else" : "Point at something on this page"}</b>
+        {!again && <small>A word, a button, a message: tap it and Help says what it means there.</small>}
+      </span>
+    </button>
+  );
+}
+
+function PageTab({ pathname, b, onTab, onPoint }: { pathname: string; b: (t: string) => string; onTab: (t: Tab) => void; onPoint: () => void }) {
   const h = helpForPath(pathname);
   const title = metaForPath(pathname).title;
   if (!h) {
     return (
       <div className="flex flex-col gap-3">
         <p>There&apos;s no page-specific help for {title} yet.</p>
+        <PointButton onPoint={onPoint} />
         <button type="button" onClick={() => onTab("start")} className="self-start cursor-pointer rounded-lg border border-line px-3 py-1.5 text-[12px] hover:text-ink">
           Start here →
         </button>
@@ -249,7 +276,8 @@ function PageTab({ pathname, b, onTab }: { pathname: string; b: (t: string) => s
   }
   return (
     <div>
-      <p className="text-[15px] leading-6 font-medium text-ink">{b(h.what)}</p>
+      <p className="mb-3 text-[15px] leading-6 font-medium text-ink">{b(h.what)}</p>
+      <PointButton onPoint={onPoint} />
       {h.simple && (
         <details className="mt-3 rounded-lg border border-line px-3 py-2" open>
           <summary className="cursor-pointer text-[13px] font-semibold text-ink">In plain words</summary>
@@ -473,7 +501,7 @@ function GlossaryTab({ b }: { b: (t: string) => string }) {
   );
 }
 
-function AskTab({ pathname, first }: { pathname: string; first: string }) {
+function AskTab({ pathname, first, about, onPoint }: { pathname: string; first: string; about: Pointed | null; onPoint: () => void }) {
   const [q, setQ] = useState(first);
   const [busy, setBusy] = useState(false);
   const [res, setRes] = useState<{ question: string; answer?: string; error?: string; sections?: { id: string; title: string }[] } | null>(null);
@@ -484,7 +512,7 @@ function AskTab({ pathname, first }: { pathname: string; first: string }) {
     setBusy(true);
     setRes({ question });
     try {
-      const r = await fetch("/api/help/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, path: pathname }) });
+      const r = await fetch("/api/help/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, path: pathname, ...(about ? { about } : {}) }) });
       const j = await r.json();
       setRes({ question, answer: j.answer, error: j.error, sections: j.sections });
     } catch (e) {
@@ -503,7 +531,14 @@ function AskTab({ pathname, first }: { pathname: string; first: string }) {
   }, [first]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-[12.5px]">Ask anything about how to use the app, in your own words. Claude answers from the manual (it uses a little of your Claude plan, and takes a few seconds).</p>
+      {about ? (
+        <p className="text-[12.5px]">
+          You pointed at <b className="text-ink">{about.label.length > 90 ? `${about.label.slice(0, 89)}…` : about.label}</b>
+          {about.heading ? ` in “${about.heading.length > 60 ? `${about.heading.slice(0, 59)}…` : about.heading}”` : ""}. Change the question if you want to know something else about it.
+        </p>
+      ) : (
+        <p className="text-[12.5px]">Ask anything about how to use the app, in your own words. Claude answers from the manual (it uses a little of your Claude plan, and takes a few seconds).</p>
+      )}
       <textarea
         ref={ref}
         value={q}
@@ -526,7 +561,7 @@ function AskTab({ pathname, first }: { pathname: string; first: string }) {
         className="self-start cursor-pointer rounded-lg px-4 py-1.5 text-[12px] font-semibold text-white disabled:cursor-default disabled:opacity-50"
         style={{ background: "var(--page-accent)" }}
       >
-        {busy ? "Looking it up…" : "Ask"}
+        {busy ? "Looking it up…" : about && res ? "Ask again" : "Ask"}
       </button>
       {res && (
         <div className="rounded-xl border border-line px-4 py-3">
@@ -550,6 +585,7 @@ function AskTab({ pathname, first }: { pathname: string; first: string }) {
           ) : null}
         </div>
       )}
+      <PointButton onPoint={onPoint} again={Boolean(about)} />
     </div>
   );
 }

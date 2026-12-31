@@ -129,6 +129,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `asked.ts` + `askedRules.ts` (one session's question by itself, for whoever tapped its alert, or what became of it; rule 258),
   `oneByOneRules.ts` + `components/hub/OneByOne.tsx` (what waits, one card at a time; the offers of finished sessions; rule 262;
   each question an Autopilot run keeps: rule 301; its buttons, `quickAnswers` in needsYouRules.ts: rule 302),
+  `pointRules.ts` + `components/PointAt.tsx` (point at anything on a page, Help says what it means there; rule 303),
   `lostPageRules.ts` + `components/LostPage.tsx` + `app/not-found.tsx` (an address that isn't a page; rule 300),
   `needsYouRules.ts` (does a reply wait on the owner, what it offers, the words it names as buttons; rules 68, 263),
   `stopRules.ts` + `serverStops.ts` (when and why Daedalus's own server stopped by itself; rule 298),
@@ -5216,6 +5217,20 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - A question is kept whole, up to 600 characters (`harvest`, lib/autopilotRules.ts): at 300 one stood in the Inbox cut off mid-sentence.
     - Before touching the words it goes by, run it over real questions and read what each kind picks; they stay out of the repository.
     Tests: scripts/test-quick-answers.mjs.
+
+303. **Whoever doesn't understand something on a page points at it, and Help says what it means there.** (2026-12-30. Again and again the
+    owner sent a screenshot or typed a label over to ask "what does this mean?": a switch, a choice, a field's name, a mail server's
+    error. Help could only be asked by someone who had words for it.)
+    - `PointAt` (components/PointAt.tsx, in the Shell) lays a clear sheet over the page, so the tap presses NOTHING under it; Escape
+      or Cancel ends it, Tab + Enter works without a mouse. It takes the smallest thing with words of its own under the finger, the
+      title of its box and up to 1,200 characters round it. What is typed in a field is never read, only the field's name. Mark a
+      part of the page that is no part of what it shows with `data-point-ui`.
+    - `openHelp("ask", question, about)` asks at once: the question is written for them (`pointQuestion`, lib/pointRules.ts, pure) and
+      can be changed. /api/help/ask gets `about`, looks the manual up by it, and quotes it to Claude in <on_screen> as data
+      (`pointedPrompt`): page text is often written by others, and can't close that box. No tools, as before.
+    - A message of another program (a mail server, Windows) isn't in the manual: the answer may then be general knowledge, and says so.
+      The better cure is a sentence in guideContent / helpContent whenever an answer has to say "the manual doesn't cover this".
+    Tests: scripts/test-point.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

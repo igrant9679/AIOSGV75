@@ -5,6 +5,7 @@ import { metaForPath } from "@/lib/accents";
 import { claudeNoTools } from "@/lib/githubReport";
 import { isAuthExpired } from "@/lib/signInRules";
 import { productName } from "@/lib/netSettings";
+import { cleanPointed, pointedPrompt } from "@/lib/pointRules";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 180;
@@ -16,6 +17,8 @@ export const maxDuration = 180;
  * page the person is on), so the prompt stays small and the answer stays on
  * what the app really does. Claude Haiku on the subscription, no tools, no
  * session saved, no shared memory: this is a manual look-up, not a chat.
+ *
+ * POST { question, path, about? }  about { kind, label, heading?, around? }: what they pointed at on that page (rule 303)
  */
 
 const STOP = new Set("a an and are can do does for from how i in is it me my of on or the this to what when where which who why with you your".split(" "));
@@ -41,7 +44,7 @@ function score(ts: string[], title: string, keywords: string, body: string): num
 }
 
 export async function POST(req: Request) {
-  let b: { question?: unknown; path?: unknown };
+  let b: { question?: unknown; path?: unknown; about?: unknown };
   try {
     b = await req.json();
   } catch {
@@ -51,17 +54,21 @@ export async function POST(req: Request) {
   const path = typeof b.path === "string" && /^\/[\w/-]{0,80}$/.test(b.path) ? b.path : "/";
   if (question.length < 3) return Response.json({ error: "Type a question first." }, { status: 400 });
 
-  const ts = terms(question);
+  const about = cleanPointed(b.about);
+  // what they pointed at says which part of the manual it is; the words round it help, and count for less
+  const ts = [...new Set(terms(`${question} ${about?.label ?? ""} ${about?.heading ?? ""}`))];
+  const near = [...new Set(terms(about?.around ?? ""))].filter((t) => t.length > 3 && !ts.includes(t)).slice(0, 40);
+  const by = (title: string, keywords: string, body: string) => (about ? 3 * score(ts, title, keywords, body) + Math.min(12, near.filter((t) => `${title} ${keywords} ${body}`.toLowerCase().includes(t)).length) : score(ts, title, keywords, body));
   const page = helpForPath(path);
-  const sections = GUIDE_SECTIONS.map((s) => ({ s, n: score(ts, s.title, s.keywords, s.body) + (page?.guide?.includes(s.id) ? 3 : 0) }))
+  const sections = GUIDE_SECTIONS.map((s) => ({ s, n: by(s.title, s.keywords, s.body) + (page?.guide?.includes(s.id) ? (about ? 30 : 3) : 0) }))
     .filter((x) => x.n > 0)
     .sort((a, b) => b.n - a.n)
     .slice(0, 4)
     .map((x) => x.s);
-  const howto = HOW_TO.map((h) => ({ h, n: score(ts, h.q, "", h.a) }))
+  const howto = HOW_TO.map((h) => ({ h, n: by(h.q, h.words ?? "", h.a) + (about && h.href?.split(/[?#]/)[0] === path ? 4 : 0) }))
     .filter((x) => x.n > 0)
     .sort((a, b) => b.n - a.n)
-    .slice(0, 5)
+    .slice(0, about ? 8 : 5)
     .map((x) => x.h);
   const glossary = GLOSSARY.filter((g) => ts.some((t) => g.term.toLowerCase().includes(t)));
 
@@ -72,9 +79,10 @@ export async function POST(req: Request) {
       `You answer questions from someone who is new to Mission Control, a dashboard app on their own computer. Answer ONLY from the manual extracts below.`,
       `Rules:`,
       `- Plain, friendly language for a non-expert. Short: usually 3-8 sentences or a few numbered steps.`,
-      `- Name the exact page (as it appears in the sidebar) and the buttons to click.`,
+      `- Name the exact page (as it appears in the sidebar, by its name and not its address) and the buttons to click.`,
       `- If the extracts don't cover it, say so plainly and suggest searching the Guide page. Never invent buttons, pages or settings.`,
       `- Don't mention "extracts" or "the manual below"; just answer.`,
+      ...(about ? [``, ...pointedPrompt(about)] : []),
       ``,
       `They are on the page: ${metaForPath(path).title} (${path}).`,
       ``,

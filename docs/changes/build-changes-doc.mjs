@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "30 December 2026",
-  version: "5.99",
+  version: "6.00",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Point at anything to have it explained (30 Dec)",
+    intro: "Several of your questions lately were a screenshot, or a label typed over, with “what does this mean?”. Autopilot chose this step so that the page itself can answer them (rule 303). Built and tested on 30 December, not released yet.",
+    items: [
+      { name: "How it works", date: "30 Dec", what: "Press **Help**, then **Point at something on this page**, and tap a button, a choice, a word, a field or an error message. The question is written for you and answered at once; change it to ask something else about the same thing." },
+      { name: "Nothing is pressed", date: "30 Dec", what: "While you point, a tap presses nothing on the page. **Cancel** or Escape ends it. What you typed into a field is never read or sent." },
+      { name: "What it answers", date: "30 Dec", what: "What it means right there, what you can do about it and what happens if you leave it. A message from another program that the manual doesn't cover is explained from general knowledge, and the answer says so." },
+      { name: "Checked", date: "30 Dec", what: "Clicked through on a phone's width, sideways and on a computer. Twelve real answers were read, among them the four things you had asked about yourself: “Let it act on its own”, “Live too”, the address field for Gmail and “self-signed certificate in certificate chain”. They took 3 to 9 seconds." },
+    ],
+  },
   {
     title: "Answer Autopilot with one tap (30 Dec)",
     intro: "In the evening two Autopilot sessions kept 17 questions for you, and every one of them had to be typed. Autopilot chose this step because it saves you the most: 15 of the 17 now have their answers as buttons (rule 302). Built, tested and put live by Autopilot on 30 December (9d5b85d).",
@@ -1748,6 +1758,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "30 Dec 2026", change: "6.00: point at anything on a page and Help says what it means there (rule 303). Not released yet." },
   { date: "30 Dec 2026", change: "5.99: what Autopilot keeps for you has its answers as buttons; a yes that matters asks twice (rule 302). Released 9d5b85d." },
   { date: "30 Dec 2026", change: "5.98: one at a time, every question an Autopilot session keeps is a card of its own (rule 301). Released 9d5b85d." },
   { date: "30 Dec 2026", change: "5.97: an address that isn't a page opens the page of that name, or offers the nearest ones (rule 300). Released 9d5b85d." },
