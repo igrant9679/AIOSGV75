@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "An Ollama update no longer stops Daedalus (31 Dec)",
-    intro: "Health on one PC said that somebody had closed Daedalus's window, or pressed Ctrl+C in it. It has no window. The logs of another PC showed what it really was (rule 315). Built and tested on 31 December, not released yet.",
+    intro: "Health on one PC said that somebody had closed Daedalus's window, or pressed Ctrl+C in it. It has no window. The logs of another PC showed what it really was (rule 315). Built, tested and put live by Autopilot on 31 December (054d234).",
     items: [
       { name: "What happened", date: "31 Dec", what: "When Ollama updates itself, it first stops the Ollama that runs, by sending Ctrl+C to the hidden console that one sits in. Had Daedalus started that Ollama, it was Daedalus's own console, and Daedalus stopped too, for up to five minutes. On one PC the two logs agree to the second. In the last two weeks five stops on four PCs carry the same mark; for the other four the cause can't be proved any more." },
       { name: "Kept apart", date: "31 Dec", what: "Ollama, llama.cpp and Hermes's gateway now each get a hidden console of their own. Tried with a real Ollama: it starts, loads and unloads a model three times, and no window appears." },
@@ -1855,7 +1855,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "31 Dec 2026", change: "6.14: an Ollama update no longer stops Daedalus: what it starts in the background has a console of its own (rule 315). Not released yet." },
+  { date: "31 Dec 2026", change: "6.14: an Ollama update no longer stops Daedalus: what it starts in the background has a console of its own (rule 315). Released 054d234." },
   { date: "31 Dec 2026", change: "6.13: a message can never run as a command, and Hermes goals start again (rule 314). Released 56fe103." },
   { date: "31 Dec 2026", change: "6.08: Daedalus runs in a Windows task of its own, where a coding session's time limit is far less likely to end it by mistake (rule 309). Released 56fe103." },
   { date: "30 Dec 2026", change: "6.07: the tester tries what an Autopilot session built while the session goes on, only looking where people use the app for real (rule 308). Released ccf41b3." },
