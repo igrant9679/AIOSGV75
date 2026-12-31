@@ -17,6 +17,8 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 305, day: "2026-12-30", title: "Autopilot says when it can't go on", say: "A session on Autopilot that waits for its own open window stood still without a word. After ten minutes it now has a card in your Inbox that says why, with “Close that window”: the conversation is kept, and Autopilot goes on.", href: "/inbox" },
+  { rule: 304, day: "2026-12-30", title: "A new branch no longer blocks its session", say: "A reply sent “as a new branch” could wait for hours until you closed the session's window, and held up everything you sent to that session after it, Autopilot included. A branch is a copy, so now it goes at once, and nothing waits for it.", href: "/projects" },
   { rule: 302, day: "2026-12-30", title: "Answer Autopilot with one tap", say: "Almost everything an Autopilot session keeps for you now has the fitting answers as buttons: Yes and No, It’s done for something you were to do, or the choices it names. A yes that may cost money, reach other people or be hard to undo asks once more before it is sent.", href: "/inbox" },
   { rule: 301, day: "2026-12-30", title: "Autopilot's questions, one at a time", say: "“One at a time” showed all the questions an Autopilot session keeps for you on one long card. Now each is a card of its own: answer it, leave it, or put just that one off, and the next one comes.", href: "/inbox" },
   { rule: 300, day: "2026-12-30", title: "A wrong address leads on", say: "Type a page's name as its address, like /email or /networks, and that page opens. Any other address that doesn't exist now shows the nearest pages, settings and answers instead of a bare “404”.", href: "/guide" },

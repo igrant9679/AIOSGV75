@@ -28,14 +28,16 @@ if (!process.env.PILOT_TEST_DIR) {
 const DIR = process.env.PILOT_TEST_DIR;
 
 /** the pretend machine */
-const W = (globalThis.__w = { jobs: [], open: [], events: [], notes: [], out: null, commands: true, paused: false, slow: 0, fail: null, n: 0, files: {}, sessions: [], plan: [], planAsked: [], planFails: false });
+const W = (globalThis.__w = { jobs: [], open: [], events: [], notes: [], out: null, commands: true, paused: false, slow: 0, fail: null, n: 0, files: {}, sessions: [], plan: [], planAsked: [], planFails: false, killed: [], live: new Map() });
 const stubs = {
   "./sessionActions": `const w = globalThis.__w;
     export const newJobId = () => "job-" + ++w.n;
     export const listJobs = async () => w.jobs.map((j) => ({ ...j }));
+    export const killTree = (pid) => { w.killed.push(pid); w.live.clear(); };
+    export const lineMoves = async () => { w.moves = (w.moves ?? 0) + 1; };
     export const withdrawJob = async (id, why) => { const j = w.jobs.find((x) => x.id === id); j.status = "error"; j.error = why; j.withdrawn = true; };
     export const startJob = async (b) => { if (b.mode === "stop") { w.jobs.find((x) => x.id === b.jobId).status = "stopped"; return {}; } if (w.slow) await new Promise((r) => setTimeout(r, w.slow)); if (w.fail) throw new Error(w.fail); const j = { status: "running", createdAt: Date.now(), startedAt: Date.now(), ...b, id: b.id ?? newJobId() }; w.jobs.push(j); return j; };`,
-  "./sessions": `const w = globalThis.__w; export const sessionsSnapshot = async () => ({ sessions: w.sessions }); export const findSessionFile = async (k) => w.files[k];`,
+  "./sessions": `const w = globalThis.__w; export const sessionsSnapshot = async () => ({ sessions: w.sessions }); export const findSessionFile = async (k) => w.files[k]; export const liveClaudeProcesses = async () => w.live;`,
   "./cluster": `export const readConfig = async () => ({ label: "Kitchen" });`,
   "./sessionLimits": `const w = globalThis.__w; export const readLimits = () => ({ commands: w.commands, autoChecks: false });`,
   "./projectChecks": `export const readChecks = async () => [];`,
@@ -295,6 +297,23 @@ await t("rule 279: the list on the pages, and the last day of it in the morning 
   assert.deepEqual(V.cleanPilots([{ ...pilot(), did: [{ turn: 1, at: 2, text: "A", x: 1 }, null, { turn: 2 }] }], "a", "b")[0].did, [{ turn: 1, at: 2, text: "A" }]);
 });
 
+await t("rule 305: a run that stands still is a card of its own that rings, with the way out", () => {
+  const stuck = { since: now - MIN, why: "It can't go on: the session is open in a window on Kitchen PC.", shut: true };
+  const [i, ...more] = V.pilotItems([pilot({ stuck, now: "Waits for the session to close (it is open now)" })], now);
+  assert.equal(more.length, 0);
+  assert.deepEqual([i.state, i.told, i.kindLabel, i.detail, i.at, i.actions.map((a) => a.label)], ["waiting", undefined, "Autopilot stands still", stuck.why, stuck.since, ["Close that window", "Stop"]]);
+  assert.deepEqual(V.pilotItems([pilot({ stuck: { ...stuck, shut: undefined } })], now)[0].actions.map((a) => a.label), ["Stop"], "something is asked there");
+  assert.equal(V.pilotNow(pilot({ stuck }), now), stuck.why);
+  for (const x of [{ state: "held" }, { state: "done", endedAt: now }, { rest: { kind: "limit", why: "x", at: now } }, { sent: { what: "stop", at: now } }]) assert.equal(V.isStuck(pilot({ stuck, ...x })), false);
+  // one at a time: its questions stay cards of their own beside it
+  const q = [{ id: "f-abcd1", text: "Which price?", at: now - 5 * MIN }];
+  const cards = V.askByAsk(V.pilotItems([pilot({ stuck, forMe: q })], now), now, 1);
+  assert.deepEqual(cards.map((c) => [Boolean(c.part), c.pilot.forMe.length]), [[false, 0], [true, 1]]);
+  assert.match(V.pilotLines([pilot({ stuck })], now)[0], /It can't go on/);
+  // from another machine: only what this knows
+  assert.deepEqual(V.cleanPilots([{ ...pilot(), stuck: { ...stuck, x: 1 } }], "PC1", "Kitchen")[0].stuck, stuck);
+  for (const bad of [{ since: "1", why: "x" }, { since: 1 }, "x"]) assert.equal(V.cleanPilots([{ ...pilot(), stuck: bad }], "PC1", "Kitchen")[0].stuck, undefined);
+});
 await t("on the Board: one line with Stop; what it keeps is a card that rings only when it can't go on", () => {
   const on = V.pilotItems([pilot({ now: "Turn 3 is running" })], now);
   assert.deepEqual(on.map((i) => [i.id, i.state, i.actions.map((a) => a.label)]), [["pilot:PC1:ap-abcd12", "running", ["Stop"]]]);
@@ -743,6 +762,36 @@ await t("rule 279 in the engine: a turn that did nothing has no line, and a run 
   headless("Half a cart is there.");
   await pass(20_000);
   assert.deepEqual((await view()).did.map((x) => x.text), ["Half a cart is there."]);
+});
+await t("rule 305 in the engine: its message waits for a window; the owner closes it from here, and only when nothing happens in it", async () => {
+  await A.autopilotStop(null, { id: (await view()).id });
+  fresh();
+  await A.autopilotStart({ key: KEY, until: true, permitAuto: true });
+  await pass(0);
+  const id = (await view()).id;
+  const j = jobs().at(-1);
+  Object.assign(j, { status: "queued", waitReason: "the session to close (it is open now)" });
+  const sid = KEY.slice("claude:".length);
+  const opened = (status, updatedAt) => (W.live = new Map([[sid, { pid: 4711, status, updatedAt }]]));
+  opened("idle", clock);
+  assert.equal((await view()).stuck, undefined, "not at once");
+  await assert.rejects(A.autopilotTell({ id, what: "shut" }), /stays open/);
+  clock += 11 * MIN;
+  assert.equal((await view()).stuck.shut, true);
+  // somebody works in it again
+  opened("busy", clock);
+  await assert.rejects(A.autopilotTell({ id, what: "shut" }), /stays open/);
+  opened("idle", clock - MIN);
+  await assert.rejects(A.autopilotTell({ id, what: "shut" }), /stays open/);
+  assert.deepEqual(W.killed, []);
+  opened("idle", clock - 11 * MIN);
+  assert.match((await A.autopilotTell({ id, what: "shut" })).reply, /^That window is closed\. It goes on now/);
+  assert.deepEqual([W.killed, W.moves], [[4711], 1]);
+  assert.match((await A.autopilotTell({ id, what: "shut" })).reply, /closed already/);
+  assert.deepEqual(W.killed, [4711]);
+  Object.assign(j, { status: "running", waitReason: undefined });
+  assert.equal((await view()).stuck, undefined);
+  headless("Built the shelf.");
 });
 await t("a machine that doesn't let sessions run commands: it goes on with files only, and says so", async () => {
   await A.autopilotStop(null, { id: (await view()).id });

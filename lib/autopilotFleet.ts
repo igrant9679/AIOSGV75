@@ -20,7 +20,7 @@ const SENT = path.join(process.cwd(), "data", "pilot-answers.json");
 const out = (F.__mcPilotsSent ??= { chain: Promise.resolve(), busy: false });
 
 /** what is worth a write at once: which runs, what they ask, what they rest for */
-const sigOf = (k: KeptPilots): string => JSON.stringify(Object.entries(k).flatMap(([h, x]) => x.runs.map((p) => [h, p.id, p.state, p.rest?.at, p.rest?.fine, p.forMe.map((q) => q.id)])));
+const sigOf = (k: KeptPilots): string => JSON.stringify(Object.entries(k).flatMap(([h, x]) => x.runs.map((p) => [h, p.id, p.state, p.rest?.at, p.rest?.fine, p.stuck?.since, p.forMe.map((q) => q.id)])));
 async function keptPilots(): Promise<{ kept: KeptPilots; sig: string; savedAt: number }> {
   if (F.__mcPilotsKept) return F.__mcPilotsKept;
   const kept = cleanKept(await readStored(KEPT).catch(() => ({})));
@@ -132,6 +132,14 @@ export async function tellPilot(x: Omit<SentRow, "at" | "why" | "here">): Promis
   F.__mcPilots = undefined;
   void pilotAnswersTick().catch(() => {});
   return { said: x.what === "stop" ? `Kept. ${run.label} isn't answering. It stops there as soon as it answers again.` : `Kept. ${run.label} isn't answering. It gets this as soon as it answers again.`, kept: true };
+}
+
+/** Rule 305: the owner closes the window a run waits for, on its machine. Not kept for later: by then somebody may be working in it. */
+export async function shutWindow(x: { host: string; id: string }): Promise<{ said: string }> {
+  const { codeCall } = await import("./codeApi");
+  const r = (await codeCall(x.host === os.hostname() ? undefined : x.host, "autopilot-tell", { run: x.id, what: "shut" })) as { reply?: string };
+  await forgetPilots(x.host === os.hostname() ? undefined : x.host);
+  return { said: r.reply ?? "That window is closed." };
 }
 
 /** The owner takes back what hasn't gone there yet. */

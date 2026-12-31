@@ -4,7 +4,7 @@ import Link from "next/link";
 import CardLink from "./hub/CardLink";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
-import { askByAsk, isBlocked, isSparing, type PilotView } from "@/lib/autopilotViewRules";
+import { askByAsk, isBlocked, isSparing, isStuck, type PilotView } from "@/lib/autopilotViewRules";
 import { SOON_MS } from "@/lib/deadlineRules";
 import type { BoardItem } from "@/lib/board";
 import { askedIn, roundIn, type Brief } from "@/lib/inboxRules";
@@ -662,7 +662,7 @@ export default function InboxSection() {
   // many at once: by the kind of answer they want. A kind that has been dealt with lets go of the list by itself
   const filters = waitFilters(waiting);
   // one that can't go on without the owner, or rests for days, is a card above, with the same buttons
-  const piloted = (view.pilots ?? []).filter((p) => !((isBlocked(p) || isSparing(p)) && waiting.some((i) => i.pilot?.id === p.id && i.pilot.host === p.host)));
+  const piloted = (view.pilots ?? []).filter((p) => !((isBlocked(p) || isSparing(p) || isStuck(p)) && waiting.some((i) => i.pilot?.id === p.id && i.pilot.host === p.host)));
   const kind = filters.some((f) => f.id === only) ? only : null;
   const offers = (view.offers ?? []).filter((i) => !gone.includes(i.id));
   const oneAtATime = Boolean(round && canAct && !first && !asked);
