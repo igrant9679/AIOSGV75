@@ -654,7 +654,8 @@ async function frontApi(req, res, url) {
     const b = frontBuild();
     return json(res, 200, { running: b, disk: b ? { commit: b.commit, short: b.short, builtAt: b.builtAt } : null, update: null });
   }
-  if (name === "state") return json(res, 200, { signedIn: hasSession(req), machines: homeMachines().length, hasPasskey: allPasskeys().length > 0, name: appName });
+  // `env`: the network the page that asks was opened for; it names it in all it asks from then on (rule 320)
+  if (name === "state") return json(res, 200, { signedIn: hasSession(req), machines: homeMachines().length, hasPasskey: allPasskeys().length > 0, name: appName, ...(hasSession(req) ? { env: envOf(req) } : {}) });
   if (name === "status") {
     if (!hasSession(req)) return json(res, 401, { error: "sign in" });
     const env = envOf(req);

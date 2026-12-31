@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Panel from "./ui/Panel";
 import StatusOrb from "./ui/StatusOrb";
-import NotRead, { askFor } from "./ui/NotRead";
+import NotRead from "./ui/NotRead";
 import { useCaret, useKept } from "./ui/useKept";
-import { mergeText } from "@/lib/noteMergeRules";
+import { memoryNotes } from "@/lib/noteKinds";
 import GlowTile from "./ui/GlowTile";
 import EmptyState from "./ui/EmptyState";
 import MicButton, { type MicState } from "./MicButton";
@@ -75,23 +75,11 @@ function VaultSearchPanel() {
 
 /** Shared memory editor — the one file every agent reads and writes. */
 export default function MemorySection() {
-  const { memory, memoryWhy, refreshMemory, vaultOk, addEvent } = useMission();
+  const { memory, memoryWhy, memoryFrom, refreshMemory, vaultOk, addEvent } = useMission();
   const [mic, setMic] = useState<MicState>({ listening: false, interim: "" });
   const box = useRef<HTMLTextAreaElement>(null);
   const keepCaret = useRef<(before: string, after: string) => void>(() => {});
-  const { value: content, state: saveState, open, change, isDirty } = useKept<string, string>({
-    empty: "",
-    wait: 900,
-    merge: mergeText,
-    save: async (_of, mine, was, tried) => {
-      const { data, why } = await askFor<{ content?: string }>("/api/memory", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: mine, was, tried }),
-      });
-      if (!why) void refreshMemory();
-      return { now: data?.content, why };
-    },
+  const { value: content, state: saveState, open, change } = useKept(memoryNotes, {
     failed: (why) => addEvent("MEMORY", `Not saved yet, it tries again by itself: ${why}`, "rose"),
     onMerged: (before, after) => keepCaret.current(before, after),
   });
@@ -99,11 +87,15 @@ export default function MemorySection() {
 
   // what an agent just remembered shows here too, unless somebody is writing: then it comes with the next save
   useEffect(() => {
-    if (memoryWhy === "" && !isDirty()) open("memory", memory);
-  }, [memory, memoryWhy, open, isDirty]);
+    if (memoryWhy === "") open("memory", memory, memoryFrom);
+  }, [memory, memoryWhy, memoryFrom, open]);
+  // the chats read it from the store
+  useEffect(() => {
+    if (saveState === "saved") void refreshMemory();
+  }, [saveState, content, refreshMemory]);
 
   const scheduleSave = useCallback(
-    (next: string) => {
+    (next: string | ((now: string) => string)) => {
       if (memoryWhy === "") change(next); // not read yet: what is typed now would be all that is left of the note
     },
     [change, memoryWhy],
@@ -114,9 +106,9 @@ export default function MemorySection() {
       const now = new Date(); // this clock's time, as in the lines the agents add
       const stamp = new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 16).replace("T", " ");
       const line = `- [${stamp} · You] ${phrase}`;
-      scheduleSave(content ? `${content.replace(/\s+$/, "")}\n${line}` : line);
+      scheduleSave((had) => (had ? `${had.replace(/\s+$/, "")}\n${line}` : line));
     },
-    [content, scheduleSave],
+    [scheduleSave],
   );
 
   const saveLabel = saveState === "saving" ? "saving…" : saveState === "saved" ? "saved to vault" : saveState === "error" ? "not saved yet, trying again" : "";

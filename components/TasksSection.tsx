@@ -6,7 +6,7 @@ import { ACCENTS, type Accent } from "@/lib/accents";
 import type { BoardTask, BoardStatus } from "@/lib/tasks";
 import Panel from "./ui/Panel";
 import NumberTicker from "./ui/NumberTicker";
-import { askFor } from "./ui/NotRead";
+import { askFor } from "@/lib/askFor";
 import EmptyState from "./ui/EmptyState";
 import { celebrate } from "./ui/Celebration";
 import OrchestratorPanel from "./OrchestratorPanel";

@@ -1,7 +1,11 @@
 // Rule 319: a note that saves itself while it is being written. Run: node --experimental-strip-types scripts/test-use-kept.mjs
-// The real components/ui/useKept.ts, on a stand-in for React that draws a moment later, as a browser does after an answer came.
+// The real components/ui/useKept.ts, lib/keptNotes.ts and lib/noteSaves.ts, on a stand-in for React that draws a moment later, as a
+// browser does after an answer came.
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { registerHooks } from "node:module";
+import os from "node:os";
+import path from "node:path";
 
 const react = `
 let slots = [], i = 0, due = false;
@@ -16,6 +20,7 @@ export const useRef = (v) => slot(() => ({ ref: { current: v } })).ref;
 export const useCallback = (f, d) => { const s = slot(() => ({})); if (!same(s.d, d)) { s.f = f; s.d = d; } return s.f; };
 export const useLayoutEffect = (f, d) => { const s = slot(() => ({})); if (!d || !same(s.d, d)) { s.fx = f; s.d = d; s.now = true; } };
 export const useEffect = useLayoutEffect;
+export const useSyncExternalStore = (sub, get) => { const s = slot(() => ({})); s.off ??= sub(later); return get(); };
 `;
 const REACT = `data:text/javascript,${encodeURIComponent(react)}`;
 registerHooks({
@@ -29,7 +34,13 @@ const seen = {};
 globalThis.document = { visibilityState: "visible", addEventListener: (k, f) => (seen[k] = f), removeEventListener: () => {} };
 const { H, start } = await import(REACT);
 const { useKept } = await import("../components/ui/useKept.ts");
+const { keptNotes } = await import("../lib/keptNotes.ts");
 const { mergeText, mergeTicks } = await import("../lib/noteMergeRules.ts");
+const home = process.cwd();
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "mc-kept-"));
+process.chdir(temp);
+const { saveInfo, saveOnce, thisMachine } = await import("../lib/noteSaves.ts");
+process.chdir(home);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (what, f) => {
@@ -48,21 +59,25 @@ const t = async (what, f) => {
 /** a page with one kind of note; `files` is the vault */
 const page = (files, { merge = mergeText, delay = 0, empty = "" } = {}) => {
   const p = { mode: "ok", failed: [], puts: [], slow: 0 };
-  const o = {
+  let turn = Promise.resolve();
+  const kept = keptNotes({
+    name: "test",
     empty,
     wait: 30,
     merge,
-    failed: (why) => p.failed.push(why),
-    save: async (key, mine, was, tried) => {
+    save: async ({ key, mine, was, id, tried, from }) => {
       const mode = p.mode;
       p.puts.push(key);
       if (p.slow) await sleep(p.slow);
       if (mode === "down") return { why: "Daedalus isn't answering just now." };
-      files[key] = merge(was, mine, files[key], tried);
-      return mode === "cut" ? { why: "Daedalus isn't answering just now." } : { now: files[key] };
+      const mineTurn = turn.then(() => saveOnce({ info: saveInfo({ id, tried, from }), was, mine, read: async () => files[key], merge, write: async (next) => void (files[key] = next) }));
+      turn = mineTurn.catch(() => {});
+      const now = await mineTurn;
+      return mode === "cut" ? { why: "Daedalus isn't answering just now." } : { now, on: thisMachine() };
     },
-  };
-  start(() => useKept(o), delay);
+  });
+  start(() => useKept(kept, { failed: (why) => p.failed.push(why) }), delay);
+  p.kept = kept;
   return p;
 };
 const type = (words) => H.out.change(H.out.value + words);
@@ -158,7 +173,7 @@ await t("another note opened after a failed save: the words are saved all the sa
   assert.equal(H.out.value, "B");
   H.out.open("a", "A\nentry");
   await sleep(5);
-  assert.equal(H.out.value, "A that matters\nentry", "opened again before it was saved");
+  assert.equal(H.out.value, "A that matters", "opened again before it was saved: what was typed here");
   H.out.close();
   files.a = "A\nentry";
   p.mode = "ok";
@@ -220,5 +235,6 @@ await t("typed on while a slow save runs, with somebody else in the note", async
   assert.equal(lines.filter((l) => l.startsWith("one")).length, 1, files.a);
   for (let k = 0; k < words.length; k++) if (words[k] === " ") assert.equal(lines.filter((l) => l === `entry ${k + 1}`).length, 1, files.a);
 });
+fs.rmSync(temp, { recursive: true, force: true });
 console.log(`${n} ok`);
 process.exit(0);

@@ -5,9 +5,10 @@ import { motion } from "framer-motion";
 import { ACCENTS } from "@/lib/accents";
 import Panel from "./ui/Panel";
 import StatusOrb from "./ui/StatusOrb";
-import NotRead, { askFor } from "./ui/NotRead";
+import NotRead from "./ui/NotRead";
 import { useCaret, useKept } from "./ui/useKept";
-import { mergeText } from "@/lib/noteMergeRules";
+import { askFor } from "@/lib/askFor";
+import { journalNotes } from "@/lib/noteKinds";
 import MicButton, { type MicState } from "./MicButton";
 import { useMission } from "./store";
 
@@ -102,42 +103,34 @@ export default function JournalSection() {
   const [mic, setMic] = useState<MicState>({ listening: false, interim: "" });
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const keepCaret = useRef<(before: string, after: string) => void>(() => {});
-  const { value: content, state: saveState, open, close, change, settle } = useKept<string, string>({
-    empty: "",
-    wait: 900,
-    merge: mergeText,
-    save: async (of, mine, was, tried) => {
-      const [day, space] = [of.slice(0, 10), of.slice(11)];
-      const { data, why } = await askFor<{ content?: string }>("/api/vault/journal", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ date: day, content: mine, was, tried, workspace: space }),
-      });
-      return { now: data?.content, why };
-    },
+  const { value: content, state: saveState, open, close, change, settle } = useKept(journalNotes, {
     failed: (why) => addEvent("VAULT", `Journal not saved yet, it tries again by itself: ${why}`, "rose"),
     onMerged: (before, after) => keepCaret.current(before, after),
   });
   keepCaret.current = useCaret(textareaRef, content);
 
   const asked = useRef(0);
+  /** the workspace of the day that is open */
+  const openIn = useRef<string | null>(null);
   const load = useCallback(
     async (d?: string) => {
       const n = ++asked.current;
       // the last words of the day that is open; couldn't they be saved, it stays open with them
-      if ((await settle()) && d) return;
+      if ((await settle()) && d && openIn.current === workspace) return;
       if (n !== asked.current) return;
       setLoaded(false);
       const params = new URLSearchParams();
       if (d) params.set("date", d);
       params.set("workspace", workspace);
-      const { data, why } = await askFor<{ date: string; content: string; dates: string[]; today: string }>(`/api/vault/journal?${params}`);
+      const at = Date.now();
+      const { data, why } = await askFor<{ date: string; content: string; dates: string[]; today: string; on?: string }>(`/api/vault/journal?${params}`);
       if (n !== asked.current) return; // another day was opened meanwhile
       setMissed(why ? { day: d, why } : null);
       // not read: nothing to type in, or the words of another day (or workspace) would be saved as this one's
       setDate(data?.date ?? null);
+      openIn.current = data ? workspace : null;
       if (!data) return close();
-      open(`${data.date} ${workspace}`, data.content);
+      open(`${data.date} ${workspace}`, data.content, { asked: at, on: data.on });
       setToday(data.today);
       setDates(data.dates.includes(data.today) ? data.dates : [data.today, ...data.dates]);
       setLoaded(true);
@@ -149,11 +142,32 @@ export default function JournalSection() {
     load();
   }, [load]);
 
+  // left open past midnight: the list gets its new day, and the one that is open isn't called today any more
+  useEffect(() => {
+    if (!today) return;
+    let was = stampOf(new Date());
+    const look = async () => {
+      if (document.hidden || stampOf(new Date()) === was) return;
+      was = stampOf(new Date());
+      const { data } = await askFor<{ dates: string[]; today: string }>(`/api/vault/journal?${new URLSearchParams({ workspace })}`);
+      if (!data) return void (was = "");
+      setToday(data.today);
+      setDates(data.dates.includes(data.today) ? data.dates : [data.today, ...data.dates]);
+    };
+    const timer = setInterval(() => void look(), 60_000);
+    const back = () => void look();
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", back);
+    };
+  }, [today, workspace]);
+
   const dictate = useCallback(
     (phrase: string) => {
       if (!date) return;
-      const next = content ? `${content.replace(/\s+$/, "")} ${phrase}` : phrase;
-      change(next);
+      // two phrases may come before the page is drawn again: each goes on from what is there by then
+      change((now) => (now ? `${now.replace(/\s+$/, "")} ${phrase}` : phrase));
       // keep the caret at the end so follow-up typing continues naturally
       requestAnimationFrame(() => {
         const el = textareaRef.current;
@@ -163,7 +177,7 @@ export default function JournalSection() {
         }
       });
     },
-    [content, date, change],
+    [date, change],
   );
 
   const words = content.trim() ? content.trim().split(/\s+/).length : 0;

@@ -13,7 +13,7 @@ import {
 import type { Accent } from "@/lib/accents";
 import type { AgentInfo, ConsoleEntry, RegistryInfo, RunStats, SystemStats } from "@/lib/types";
 import { renderChatMarkdown } from "@/lib/chatMarkdown";
-import { askFor } from "./ui/NotRead";
+import { askFor } from "@/lib/askFor";
 import { REMEMBER_RE, GOAL_RE, JOURNAL_RE, MISSION_RE } from "@/lib/memoryPrompt";
 
 export interface FeedEvent {
@@ -65,6 +65,8 @@ interface MissionStore {
   memory: string;
   /** "" = the shared memory has been read; null = not yet; else why it couldn't be */
   memoryWhy: string | null;
+  /** when `memory` was asked for, and the machine that said it (rule 319) */
+  memoryFrom: { asked: number; on?: string };
   refreshMemory: () => Promise<void>;
   workspace: string;
   setWorkspace: (w: string) => void;
@@ -237,9 +239,14 @@ export function MissionProvider({ children }: { children: ReactNode }) {
   // shared memory (Agentic OS/Memory.md)
   const [memory, setMemory] = useState("");
   const [memoryWhy, setMemoryWhy] = useState<string | null>(null);
+  const [memoryFrom, setMemoryFrom] = useState<{ asked: number; on?: string }>({ asked: 0 });
   const refreshMemory = useCallback(async () => {
-    const { data, why } = await askFor<{ content: string }>("/api/memory");
-    if (data) setMemory(data.content ?? "");
+    const asked = Date.now();
+    const { data, why } = await askFor<{ content: string; on?: string }>("/api/memory");
+    if (data) {
+      setMemory(data.content ?? "");
+      setMemoryFrom({ asked, on: data.on });
+    }
     // read once is enough to write in it: a later look that fails leaves what is there
     setMemoryWhy((was) => (data ? "" : was === "" ? was : (why ?? "")));
   }, []);
@@ -448,6 +455,7 @@ export function MissionProvider({ children }: { children: ReactNode }) {
       refreshRegistry,
       memory,
       memoryWhy,
+      memoryFrom,
       refreshMemory,
       workspace,
       setWorkspace,

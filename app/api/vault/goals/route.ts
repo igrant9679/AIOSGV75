@@ -1,6 +1,7 @@
 import { addGoal, changeGoals, readGoals, vaultAvailable, type GoalTask } from "@/lib/vault";
 import { WORKSPACE_RE } from "@/lib/registry";
 import { tellWhy } from "@/lib/tellWhy";
+import { saveInfo, thisMachine } from "@/lib/noteSaves";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +13,7 @@ function wsParam(value: string | null | undefined): string | undefined {
 export const GET = tellWhy(async (request: Request) => {
   if (!(await vaultAvailable())) return Response.json({ error: "vault not reachable" }, { status: 503 });
   const ws = wsParam(new URL(request.url).searchParams.get("workspace"));
-  return Response.json({ tasks: await readGoals(ws) });
+  return Response.json({ tasks: await readGoals(ws), on: thisMachine() });
 });
 
 /** Their words as they are: one cut short here couldn't be found in the note again. A new one is put right where it is saved. */
@@ -28,14 +29,14 @@ export const POST = tellWhy(async (request: Request) => {
 });
 
 /**
- * Save the whole list: { tasks, was?, tried?, workspace? }. `was` = the list it was made from: what others added or ticked meanwhile
- * stays (rule 319); `tried` = lists sent before that no answer came to.
+ * Save the whole list: { tasks, was?, id?, tried?, from?, workspace? }. `was` = the list it was made from: what others added or ticked
+ * meanwhile stays (rule 319); `id`, `tried` and `from` as for the journal (PUT /api/vault/journal).
  */
 export const PUT = tellWhy(async (request: Request) => {
-  const body = (await request.json()) as { tasks?: GoalTask[]; was?: GoalTask[]; tried?: GoalTask[][]; workspace?: string };
+  const body = (await request.json()) as { tasks?: GoalTask[]; was?: GoalTask[]; id?: string; tried?: unknown; from?: string; workspace?: string };
   if (!Array.isArray(body.tasks)) return Response.json({ error: "tasks required" }, { status: 400 });
   if (!(await vaultAvailable())) return Response.json({ error: "vault not reachable" }, { status: 503 });
 
-  const tried = Array.isArray(body.tried) ? body.tried.slice(0, 4).map(clean) : undefined;
-  return Response.json({ ok: true, tasks: await changeGoals(clean(body.tasks), Array.isArray(body.was) ? clean(body.was) : undefined, wsParam(body.workspace), tried) });
+  const tasks = await changeGoals(clean(body.tasks), Array.isArray(body.was) ? clean(body.was) : undefined, wsParam(body.workspace), saveInfo(body));
+  return Response.json({ ok: true, tasks, on: thisMachine() });
 });

@@ -12,19 +12,47 @@ export interface Tick {
 }
 /** the longest goal; the page's box takes no more either */
 export const GOAL_MAX = 2000;
+/** a new goal's words: one line, and not a whole document. The page puts them right too, or it couldn't find its own goal again. */
+export const goalWords = (text: string): string => text.replace(/\s+/g, " ").trim().slice(0, GOAL_MAX);
 
-/** The save whose answer never came back, when the note has it all the same: what was changed since is measured from that. */
-const from = <T>(was: T, tried: readonly T[] | undefined, saved: (sent: T) => boolean): T => tried?.find(saved) ?? was;
-/** …as a request brings them */
-export const triedTexts = (x: unknown): string[] => (Array.isArray(x) ? x.filter((t): t is string => typeof t === "string").slice(0, 4) : []);
-const sameTicks = (a: readonly Tick[], b: readonly Tick[]): boolean => a.length === b.length && a.every((t, i) => t.text === b[i].text && t.done === b[i].done);
+/** What a text was made from, said as the piece of it that differs: a note is sent once then, not twice. */
+export interface WasCut {
+  head: number;
+  tail: number;
+  text: string;
+}
+export function cutWas(was: string, mine: string): WasCut {
+  const most = Math.min(was.length, mine.length);
+  let head = 0;
+  while (head < most && was[head] === mine[head]) head++;
+  let tail = 0;
+  while (tail < most - head && was[was.length - 1 - tail] === mine[mine.length - 1 - tail]) tail++;
+  return { head, tail, text: was.slice(head, was.length - tail) };
+}
+/** …and put together again; undefined when that isn't what came */
+export function wasFrom(cut: unknown, mine: string): string | undefined {
+  const c = cut as Partial<WasCut> | null;
+  if (!c || typeof c !== "object" || typeof c.text !== "string" || !Number.isInteger(c.head) || !Number.isInteger(c.tail)) return undefined;
+  const [head, tail] = [c.head as number, c.tail as number];
+  return head < 0 || tail < 0 || head + tail > mine.length ? undefined : mine.slice(0, head) + c.text + mine.slice(mine.length - tail);
+}
 
 /**
  * The page ticks, removes and adds: just that is done to the list as it is now, so its order and what others added stay.
- * `tried`: saves the page never got an answer to.
+ * `apart`: `now` is another machine's copy, older or newer than the one the page has. One that is missing there wasn't taken out,
+ * and one that is ticked in either stays ticked.
  */
-export function mergeTicks(was: readonly Tick[], mine: readonly Tick[], now: readonly Tick[], tried?: readonly (readonly Tick[])[]): Tick[] {
-  if (tried?.length) return mergeTicks(from(was, tried, (sent) => sameTicks(mergeTicks(was, sent, now), now)), mine, now);
+export function mergeTicks(was: readonly Tick[], mine: readonly Tick[], now: readonly Tick[], apart = false): Tick[] {
+  if (apart) {
+    const there = [...now];
+    const both = was.filter((t) => {
+      const i = there.findIndex((x) => x.text === t.text);
+      if (i >= 0) there.splice(i, 1);
+      return i >= 0;
+    });
+    const ticked = new Set(mine.filter((t) => t.done).map((t) => t.text));
+    return mergeTicks(both, mine, now).map((t) => (ticked.has(t.text) ? { text: t.text, done: true } : t));
+  }
   const of = (list: readonly Tick[], text: string) => list.filter((t) => t.text === text);
   const out: (Tick | null)[] = now.map((t) => ({ text: t.text, done: t.done }));
   const added: Tick[] = [];
@@ -132,10 +160,32 @@ function pairsOf(a: string[], b: string[]): [number, number][] {
   return out;
 }
 
+/** The same line, typed on or with something changed in it: at least half of the longer one is in both, at its two ends. */
+function alike(a: string, b: string): boolean {
+  const [x, y] = [known(a), known(b)];
+  const most = Math.min(x.length, y.length);
+  if (!x.trim() || !y.trim()) return false;
+  let head = 0;
+  while (head < most && x[head] === y[head]) head++;
+  let tail = 0;
+  while (tail < most - head && x[x.length - 1 - tail] === y[y.length - 1 - tail]) tail++;
+  return head === most || (head + tail) * 2 >= Math.max(x.length, y.length);
+}
 function hunksOf(was: string[], next: string[], pairs: [number, number][]): Hunk[] {
   const out: Hunk[] = [];
   let [i, j] = [0, 0];
   for (const [a, b] of [...pairs, [was.length, next.length]]) {
+    // several lines in a row changed: each that is the same line still is a change of its own, so a line put between two of them is
+    // no change of both
+    if (a > i && b > j && (a - i > 1 || b - j > 1) && (a - i) * (b - j) <= 10_000)
+      for (let k = i; k < a; k++) {
+        let l = j;
+        while (l < b && !alike(was[k], next[l])) l++;
+        if (l === b) continue;
+        if (k > i || l > j) out.push({ from: i, to: k, lines: next.slice(j, l) });
+        out.push({ from: k, to: k + 1, lines: [next[l]] });
+        [i, j] = [k + 1, l + 1];
+      }
     if (a > i || b > j) out.push({ from: i, to: a, lines: next.slice(j, b) });
     [i, j] = [a + 1, b + 1];
   }
@@ -144,14 +194,14 @@ function hunksOf(was: string[], next: string[], pairs: [number, number][]): Hunk
 
 /** two changes that touch the same lines; one that only puts lines in between touches those around it, not the ones before or after */
 const touch = (a: Hunk, b: { from: number; to: number }): boolean => (a.from < b.to && a.to > b.from) || (a.from === a.to && b.from === b.to && a.from === b.from);
-const applied = (was: string[], hunks: Hunk[], from: number, to: number): string[] => {
+/** What one side made of these lines. One the OTHER side changed or took out isn't its own: it doesn't come back with it. */
+const made = (base: string[], own: Hunk[], other: Hunk[], from: number, to: number): string[] => {
   const out: string[] = [];
-  let at = from;
-  for (const h of hunks) {
-    out.push(...was.slice(at, h.from), ...h.lines);
-    at = h.to;
+  for (let k = from; k <= to; k++) {
+    for (const h of own) if (h.from === k) out.push(...h.lines);
+    if (k < to && ![...own, ...other].some((h) => h.from <= k && k < h.to)) out.push(base[k]);
   }
-  return [...out, ...was.slice(at, to)];
+  return out;
 };
 const blank = (lines: string[]): boolean => lines.every((l) => !l.trim());
 const starts = (long: string[], short: string[]): boolean => short.length <= long.length && short.every((l, i) => known(l) === known(long[i]));
@@ -169,16 +219,24 @@ const ended = (lines: string[]): { body: string[]; tail: string[] } => {
 
 /**
  * `mine` was made from `was`; the note says `now` by this time. What was changed on either side, in one text.
- * `tried`: texts the page sent and never got an answer to; one that is in the note already isn't put into it again.
+ * `apart`: `now` is another machine's copy, older or newer than the one the page has. Only what stands in both is what `mine` was made
+ * from then: a line that is missing there wasn't taken out by anybody.
  */
-export function mergeText(was: string, mine: string, now: string, tried?: readonly string[]): string {
-  if (tried?.length) return mergeText(from(was, tried, (sent) => plain(linesOf(mergeText(was, sent, now))) === plain(linesOf(now))), mine, now);
+export function mergeText(was: string, mine: string, now: string, apart = false): string {
+  if (apart) {
+    const [a, b] = [linesOf(was), linesOf(now)];
+    return merged(plain(pairsOf(a.map(known), b.map(known)).map(([i]) => a[i])), mine, now, true);
+  }
+  return merged(was, mine, now, false);
+}
+/** `typedOn`: lines both sides added at one place, and one goes on from the other: the same one, typed on */
+function merged(was: string, mine: string, now: string, typedOn: boolean): string {
   const [whole, ofMine, ofNow] = [linesOf(was), linesOf(mine), linesOf(now)];
   if (plain(ofNow) === plain(whole) || plain(ofNow) === plain(ofMine)) return mine;
   if (plain(ofMine) === plain(whole)) return now;
   const [{ body: w, tail: wEnd }, { body: m, tail: mEnd }, { body: n, tail: nEnd }] = [ended(whole), ended(ofMine), ended(ofNow)];
   // an empty page somebody else began to write on as well: what is typed here stays on top, where it is being typed
-  if (!w.length) return !m.length || starts(n, m) ? now : !n.length || goesOn(m, n) ? mine : plain([...m, ...mEnd, "", ...n.slice(n.findIndex((l) => l.trim())), ...nEnd]);
+  if (!w.length) return !m.length || starts(n, m) ? now : !n.length || starts(m, n) || (typedOn && goesOn(m, n)) ? mine : plain([...m, ...mEnd, "", ...n.slice(n.findIndex((l) => l.trim())), ...nEnd]);
   const pairs = pairsOf(w.map(known), m.map(known));
   const [ours, theirs] = [hunksOf(w, m, pairs), hunksOf(w, n, pairsOf(w.map(known), n.map(known)))];
   // a line nobody changed stays as the page has it, with the blank that was just typed at its end
@@ -227,19 +285,24 @@ export function mergeText(was: string, mine: string, now: string, tried?: readon
     at = Math.max(at, span.to);
     const before = b.length ? beforeTheirs(b[0]) : undefined;
     const atEnd = b.length > 0 && b.every((h) => h.from === w.length);
-    const [x, y] = [applied(base, a, span.from, span.to), applied(base, b, span.from, span.to)];
+    const x = made(base, a, b, span.from, span.to);
+    const y = b.flatMap((h) => h.lines);
+    // a line that stood there before and goes on differently now; what both only added are lines of their own, however they begin
+    const changed = typedOn || !blank(w.slice(span.from, span.to));
     if (!b.length) put(x, "mine", undefined, false);
-    else if (!a.length) put(y, "theirs", before, atEnd);
-    // the same change twice, one that goes on from the other, or a line one side only took out: once is enough
-    else if (blank(x)) put(y, "theirs", before, atEnd);
-    else if (blank(y) || goesOn(x, y)) put(x, "mine", undefined, false);
-    else if (starts(y, x)) {
-      put(x, "mine", undefined, false);
-      put(y.slice(x.length), "theirs", undefined, atEnd);
-    } else if (goesOn(y, x) && !blank(w.slice(span.from, span.to))) put(y, "theirs", before, atEnd);
+    else if (!a.length || blank(x)) put(y, "theirs", before, atEnd);
+    else if (changed && goesOn(y, x)) put(y, "theirs", before, atEnd);
     else {
       put(x, "mine", undefined, false);
-      put(y, "theirs", before, atEnd);
+      // what both sides wrote: once is enough, and so is the beginning of a line that goes on here
+      const mineToo = x.map(known);
+      const rest = y.flatMap((l, i) => {
+        const same = l.trim() ? mineToo.indexOf(known(l)) : -1;
+        if (same >= 0) mineToo.splice(same, 1);
+        return same >= 0 ? [] : [i];
+      });
+      const first = rest.find((i) => y[i].trim());
+      if (first !== undefined && !(changed && goesOn(x, y))) put(rest.filter((i) => i >= first).map((i) => y[i]), "theirs", first ? y[first - 1] : before, atEnd);
     }
   }
   if (at < w.length) {
@@ -258,5 +321,24 @@ export function caretIn(before: string, after: string, caret: number): number {
   if (caret <= p) return caret;
   let z = 0;
   while (z < before.length - p && z < after.length - p && before[before.length - 1 - z] === after[after.length - 1 - z]) z++;
-  return before.length - caret <= z ? after.length - (before.length - caret) : Math.min(caret, after.length);
+  if (before.length - caret <= z) return after.length - (before.length - caret);
+  // changed above it and below it: by its line
+  const [a, b] = [before.split("\n"), after.split("\n")];
+  let [line, col] = [0, caret];
+  while (col > a[line].length) col -= a[line++].length + 1;
+  const startOf = (j: number): number => b.slice(0, j).reduce((n, l) => n + l.length + 1, 0);
+  const pairs = pairsOf(a.map(known), b.map(known));
+  const same = pairs.find(([i]) => i === line);
+  if (same) return startOf(same[1]) + Math.min(col, b[same[1]].length);
+  // that line was changed itself: among those that stand where it stood, the one that goes on from what is before the caret
+  const above = pairs.reduce((n, [i, j]) => (i < line ? j : n), -1);
+  const below = pairs.find(([i]) => i > line)?.[1] ?? b.length;
+  const typed = a[line].slice(0, col);
+  let best = { at: Math.min(caret, after.length), like: -1 };
+  for (let j = above + 1; j < below; j++) {
+    let like = 0;
+    while (like < typed.length && typed[like] === b[j][like]) like++;
+    if (like > best.like) best = { at: startOf(j) + Math.min(col, b[j].length), like };
+  }
+  return best.at;
 }

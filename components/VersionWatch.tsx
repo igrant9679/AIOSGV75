@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import StatusOrb from "./ui/StatusOrb";
 import { mayReload, SIGNED_OUT, versionSay, type BuildPoint, type VersionSay, type Where } from "@/lib/versionWatchRules";
 import { askBuild, rememberPageBuild } from "@/lib/buildAsk";
+import { unsavedNotes } from "@/lib/keptNotes";
 
 /**
  * Says so when Daedalus is updating or restarting where this page came from, and reloads the page once the new
@@ -76,7 +77,7 @@ export default function VersionWatch() {
       } catch {
         /* storage off: the page still reloads once, because the next page starts from the new build */
       }
-      if (s.kind === "reload" && mayReload(s, { lastInputAt: lastInput.current, inField: inField(), reloadedFor, nowMs: Date.now() })) {
+      if (s.kind === "reload" && mayReload(s, { lastInputAt: lastInput.current, inField: inField(), unsaved: unsavedNotes(), reloadedFor, nowMs: Date.now() })) {
         try {
           sessionStorage.setItem(RELOADED_FOR, s.key);
         } catch {

@@ -7,9 +7,11 @@ import RingDial from "./ui/RingDial";
 import NumberTicker from "./ui/NumberTicker";
 import EmptyState from "./ui/EmptyState";
 import StatusOrb from "./ui/StatusOrb";
-import NotRead, { askFor } from "./ui/NotRead";
+import NotRead from "./ui/NotRead";
 import { useKept } from "./ui/useKept";
-import { GOAL_MAX, mergeTicks } from "@/lib/noteMergeRules";
+import { askFor } from "@/lib/askFor";
+import { goalNotes } from "@/lib/noteKinds";
+import { GOAL_MAX, goalWords } from "@/lib/noteMergeRules";
 import MicButton, { type MicState } from "./MicButton";
 import { IconPlus, IconCheck, IconTrash } from "./icons";
 import { useMission } from "./store";
@@ -19,8 +21,6 @@ interface Task {
   done: boolean;
 }
 
-const NONE: Task[] = [];
-
 export default function GoalsSection() {
   const { addEvent, vaultOk, registry, workspace, setWorkspace } = useMission();
   const [loaded, setLoaded] = useState(false);
@@ -29,18 +29,7 @@ export default function GoalsSection() {
   const [draft, setDraft] = useState("");
   const [mic, setMic] = useState<MicState>({ listening: false, interim: "" });
   const inputRef = useRef<HTMLInputElement>(null);
-  const { value: tasks, state: saveState, open, close, change, settle } = useKept<Task[], string>({
-    empty: NONE,
-    wait: 500,
-    merge: mergeTicks,
-    save: async (of, mine, was, tried) => {
-      const { data, why } = await askFor<{ tasks?: Task[] }>("/api/vault/goals", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tasks: mine, was, tried, workspace: of }),
-      });
-      return { now: data?.tasks, why };
-    },
+  const { value: tasks, state: saveState, open, close, change, settle } = useKept(goalNotes, {
     failed: (why) => addEvent("VAULT", `Goals not saved yet, it tries again by itself: ${why}`, "rose"),
   });
 
@@ -49,9 +38,10 @@ export default function GoalsSection() {
     setLoaded(false);
     void (async () => {
       await settle();
-      const { data, why } = await askFor<{ tasks: Task[] }>(`/api/vault/goals?workspace=${encodeURIComponent(workspace)}`);
+      const at = Date.now();
+      const { data, why } = await askFor<{ tasks: Task[]; on?: string }>(`/api/vault/goals?workspace=${encodeURIComponent(workspace)}`);
       if (gone) return;
-      if (data) open(workspace, data.tasks ?? []);
+      if (data) open(workspace, data.tasks ?? [], { asked: at, on: data.on });
       else close();
       setWhy(why ?? "");
       setLoaded(Boolean(data));
@@ -70,7 +60,7 @@ export default function GoalsSection() {
 
   const addTask = useCallback(
     (text: string) => {
-      const t = text.trim();
+      const t = goalWords(text);
       if (!t || !loaded) return;
       setDraft("");
       persist([...tasks, { text: t, done: false }]);

@@ -152,9 +152,9 @@ export function crashSay(o: { message: unknown; first: BuildPoint | null; now: B
   return { kind: "stay" };
 }
 
-/** Reload by itself? Not while the person is typing, and only once for a build. */
-export function mayReload(say: VersionSay, o: { lastInputAt: number; inField: boolean; reloadedFor: string | null; nowMs: number }): boolean {
-  if (say.kind !== "reload") return false;
+/** Reload by itself? Not while the person is typing or a note is still being saved (rule 319), and only once for a build. */
+export function mayReload(say: VersionSay, o: { lastInputAt: number; inField: boolean; unsaved?: number; reloadedFor: string | null; nowMs: number }): boolean {
+  if (say.kind !== "reload" || o.unsaved) return false;
   if (o.reloadedFor === say.key) return false;
   if (o.inField && o.nowMs - o.lastInputAt < 10 * 60_000) return false;
   return true;

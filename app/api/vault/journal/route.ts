@@ -1,7 +1,8 @@
 import { readJournal, changeJournal, todayStamp, vaultAvailable, DATE_RE, appendJournalEntry } from "@/lib/vault";
 import { WORKSPACE_RE } from "@/lib/registry";
 import { tellWhy } from "@/lib/tellWhy";
-import { triedTexts } from "@/lib/noteMergeRules";
+import { wasFrom } from "@/lib/noteMergeRules";
+import { saveInfo, thisMachine } from "@/lib/noteSaves";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +18,7 @@ export const GET = tellWhy(async (request: Request) => {
   if (!DATE_RE.test(date)) return Response.json({ error: "bad date" }, { status: 400 });
   const ws = wsParam(url.searchParams.get("workspace"));
   const { content, dates } = await readJournal(date, ws);
-  return Response.json({ date, content, dates, today: todayStamp() });
+  return Response.json({ date, content, dates, today: todayStamp(), on: thisMachine() });
 });
 
 /** Append a timestamped entry to today's journal (used by OS verbs). */
@@ -33,16 +34,20 @@ export const POST = tellWhy(async (request: Request) => {
 });
 
 /**
- * Save a whole day: { content, was?, tried?, date?, workspace? }. `was` = the text it was made from: what others wrote meanwhile stays
- * (rule 319); `tried` = texts sent before that no answer came to.
+ * Save a whole day: { content, was? | wasCut?, id?, tried?, from?, date?, workspace? }. `was` = the text it was made from: what others wrote
+ * meanwhile stays (rule 319); `wasCut` = the same, as { head, tail, text } of what differs from `content`; `id` = this save's number,
+ * `tried` = the numbers no answer came to; `from` = the machine that text came from.
  */
 export const PUT = tellWhy(async (request: Request) => {
-  const body = (await request.json()) as { date?: string; content?: string; was?: string; tried?: unknown; workspace?: string };
+  const body = (await request.json()) as { date?: string; content?: string; was?: string; wasCut?: unknown; id?: string; tried?: unknown; from?: string; workspace?: string };
   const date = body.date ?? todayStamp();
   const content = (body.content ?? "").toString();
   if (!DATE_RE.test(date)) return Response.json({ error: "bad date" }, { status: 400 });
   if (content.length > 1_000_000) return Response.json({ error: "too large" }, { status: 413 });
   if (!(await vaultAvailable())) return Response.json({ error: "vault not reachable" }, { status: 503 });
 
-  return Response.json({ ok: true, content: await changeJournal(date, content, typeof body.was === "string" ? body.was : undefined, wsParam(body.workspace), triedTexts(body.tried)) });
+  const was = typeof body.was === "string" ? body.was : wasFrom(body.wasCut, content);
+  // without it the whole note would be replaced
+  if (was === undefined && body.wasCut !== undefined) return Response.json({ error: "bad wasCut" }, { status: 400 });
+  return Response.json({ ok: true, content: await changeJournal(date, content, was, wsParam(body.workspace), saveInfo(body)), on: thisMachine() });
 });

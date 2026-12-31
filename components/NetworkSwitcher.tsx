@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useNetSettings } from "./useNetSettings";
 import { useModules } from "./useModules";
+import { netNow } from "@/lib/pageNet";
 
 /**
  * The network switcher at the top left, under the logo (rule 62: the owner's word for an environment is a
@@ -37,7 +38,8 @@ export default function NetworkSwitcher() {
         if (live)
           setS({
             front: true,
-            current: st.env ?? HOME,
+            // the network this page was opened for; another tab may have switched to another one since (rule 320)
+            current: netNow() ?? st.env ?? HOME,
             frontUrl: location.origin,
             // names come from the front: while another network is showing, this page's settings are ITS settings
             nets: st.envs.map((e: { id: string; name: string; machines: number }) => ({ id: e.id, name: e.name || (e.id === HOME ? homeName : e.id), machines: e.machines })),
