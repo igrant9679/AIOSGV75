@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Questions stay when a computer goes quiet (30 Dec)",
-    intro: "Found by Autopilot while looking at the live Inbox: one computer didn't answer for five minutes, and 14 questions its sessions kept for you were gone from the list in that time (rule 297). Built and tested on 30 December, not released yet.",
+    intro: "Found by Autopilot while looking at the live Inbox: one computer didn't answer for five minutes, and 14 questions its sessions kept for you were gone from the list in that time (rule 297). Built, tested and put live by Autopilot on 30 December (a4537d8).",
     items: [
       { name: "The cards stay", date: "30 Dec", what: "What an Autopilot session keeps for you, and why it waits, stays in your Inbox and on the Board for a week when its computer doesn't answer, also after Daedalus itself restarted. The card says since when: “hasn't answered since 7:46 PM. What you see here is from then.”" },
       { name: "You can answer meanwhile", date: "30 Dec", what: "Your answer, **Leave it**, **Go on** or **Stop** is kept and passed on within a minute after that computer answers again. Before, you got an error and had to remember to try again." },
@@ -61,7 +61,7 @@ const SECTIONS = [
   },
   {
     title: "Search in your own words (30 Dec)",
-    intro: "Chosen by Autopilot because “where do I…?” is asked so often, and the answers were already in Daedalus but hard to find (rule 296). Built and tested on 30 December, not released yet.",
+    intro: "Chosen by Autopilot because “where do I…?” is asked so often, and the answers were already in Daedalus but hard to find (rule 296). Built, tested and put live by Autopilot on 30 December (a4537d8).",
     items: [
       { name: "One box for everything", date: "30 Dec", what: "**Ctrl K**, the search box at the top, or the magnifier on a phone. Type a question or a few words: it finds pages, settings, ready answers, the steps of every page, and your conversations and projects by name. Before, it knew only the names of pages." },
       { name: "The answer opens right there", date: "30 Dec", what: "With a button to the place itself: the right tab of Email, Meetings and Client pulse, or the notifications part of the Inbox, not just the page." },
@@ -1699,8 +1699,8 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "30 Dec 2026", change: "5.94: what Autopilot keeps for you stays in the Inbox when its computer goes quiet, and your answer waits for it (rule 297). Not released yet." },
-  { date: "30 Dec 2026", change: "5.93: the search box finds settings, answers, conversations and projects from your own words (rule 296). Not released yet." },
+  { date: "30 Dec 2026", change: "5.94: what Autopilot keeps for you stays in the Inbox when its computer goes quiet, and your answer waits for it (rule 297). Released a4537d8." },
+  { date: "30 Dec 2026", change: "5.93: the search box finds settings, answers, conversations and projects from your own words (rule 296). Released a4537d8." },
   { date: "30 Dec 2026", change: "5.92: Work, Agents, Connections and GitHub no longer make a computer's Daedalus stand still at every look (rule 295). Released 61ec454." },
   { date: "30 Dec 2026", change: "5.91: a session at work reads your reply at its next step; what was typed while it worked stands in its conversation; “stop” from the phone stops Autopilot (rules 293 and 294). Released 61ec454." },
   { date: "30 Dec 2026", change: "5.90: an Autopilot turn that still runs shows its commits and its last words, and its questions are on the list at once (rule 292). Released bb330e7." },
