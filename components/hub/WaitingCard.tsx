@@ -6,9 +6,10 @@ import { ACCENTS } from "@/lib/accents";
 import type { AskedView } from "@/lib/asked";
 import { endOf, endsAsking, saysMore, settledSay, type Words } from "@/lib/askedRules";
 import type { BoardAction, BoardItem } from "@/lib/board";
-import { forTicked } from "@/lib/missedRules";
+import { firstTicks, forTicked, ticksOf } from "@/lib/missedRules";
 import { goingLabel, saysNo, sentLine, withGoing, type GoingPick } from "@/lib/keepGoingRules";
 import { ASK_LABEL } from "@/lib/needsYouRules";
+import { leftSaid } from "@/lib/promptCardRules";
 import { appendSpoken } from "@/lib/voiceRules";
 import Markdown from "../Markdown";
 import MicButton from "../MicButton";
@@ -18,6 +19,7 @@ import { ago } from "./common";
 import { DueBy } from "./DueBy";
 import { canPilot, KEEP_FIRST, KeepGoing } from "./KeepGoing";
 import { PilotCard } from "./Pilot";
+import { promptAnswered, useShowsPrompt } from "./promptsOnPage";
 import { SnoozeButton, type SnoozeMsg } from "./SnoozeButton";
 
 type Done = (msg: SnoozeMsg) => void;
@@ -28,6 +30,8 @@ type Read = AskedView & { failed?: true };
 const READ_FOR_MS = 5 * 60_000;
 const read = new Map<string, { at: number; v: Read }>();
 const typed = new Map<string, string>();
+/** rule 310: the steps whose tick a hand set or took away; approving some gives the rest a card of its own, with these kept */
+const byHand = new Map<string, boolean>();
 const known = (id: string): Read | null => {
   const r = read.get(id);
   return r && Date.now() - r.at < READ_FOR_MS ? r.v : null;
@@ -53,6 +57,20 @@ const askFor = async (id: string, session: string): Promise<Read> => {
   }
 };
 
+/** Rule 312: a question that gives up by itself says how long it still waits; the list it stands in is made every ten seconds only. */
+function TimeLeft({ until }: { until: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <p className="mt-1 text-[12px] font-medium" style={{ color: until > now ? ACCENTS.amber.base : "var(--color-ink-faint)" }}>
+      {until > now ? `Answer within ${leftSaid(until, now)}` : "Its time is up."}
+    </p>
+  );
+}
+
 /** What a session said, as it said it: the end first when it is long, because its question stands there. */
 function Said({ said, label }: { said: Words; label: string }) {
   const [all, setAll] = useState(false);
@@ -72,6 +90,19 @@ function Said({ said, label }: { said: Words; label: string }) {
   );
 }
 
+/** Rule 310: a step whose line leaves something out, to be read whole before it is approved. */
+function StepWhole({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="-mt-2 pb-2 pl-6">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((x) => !x)} className="min-h-[32px] cursor-pointer text-[12px] text-ink underline">
+        {open ? "Show less" : "Show all of it"}
+      </button>
+      {open && <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-lg border border-line p-2 text-[12px] leading-relaxed text-ink [overflow-wrap:anywhere]">{text}</pre>}
+    </div>
+  );
+}
+
 /**
  * A waiting item: what it is, where, and the buttons that settle it. A session that asked something also takes a reply,
  * and shows the whole message its question stands at the end of (rule 258): asked for, or at once (`view`) when an
@@ -86,6 +117,7 @@ export function Waiting(props: { item: BoardItem; canAct: boolean; owner: boolea
 function Asked({ item, canAct, owner, onDone, view, onClose, slim }: { item: BoardItem; canAct: boolean; owner: boolean; onDone: Done; view?: Read | "asking"; onClose?: () => void; slim?: boolean }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [own, setOwn] = useState<Read | "asking" | null>(null);
+  useShowsPrompt(item);
   const whole = view ?? own;
   const said = whole && whole !== "asking" ? whole.said : undefined;
   // the notice about a refused step is none of its own words (rule 284)
@@ -116,15 +148,22 @@ function Asked({ item, canAct, owner, onDone, view, onClose, slim }: { item: Boa
   const mayRun = (item.sessionKey?.startsWith("claude:") || item.sessionKey?.startsWith("glm:")) && going !== "ask" ? { permit: "auto" } : {};
   // rule 310: several steps of one session: the buttons are for the ticked ones, the rest stays
   const steps = item.steps ?? [];
-  const [unticked, setUnticked] = useState<string[]>([]);
-  const ticked = steps.filter((x) => !unticked.includes(x.id)).map((x) => x.id);
+  const [first] = useState(() => firstTicks(item.steps?.map((x) => x.id) ?? (item.actions ?? []).map((a) => String(a.body.id ?? "")), byHand));
+  const [, ticks] = useState(0);
+  const ticked = ticksOf(steps.map((x) => x.id), first, byHand);
+  const tick = (id: string, on: boolean) => (byHand.set(id, on), ticks((n) => n + 1));
   const act = async (a: BoardAction, choice = false) => {
     setBusy(a.label);
-    if (Array.isArray(a.body.ids)) a = { ...a, body: { ...a.body, ids: a.body.ids.filter((id) => !unticked.includes(String(id))) } };
+    if (Array.isArray(a.body.ids)) {
+      a = { ...a, body: { ...a.body, ids: a.body.ids.filter((id) => ticked.includes(String(id))) } };
+      // what stays keeps standing there without its tick, whatever card it comes back on
+      for (const x of steps) if (!ticked.includes(x.id)) byHand.set(x.id, false);
+    }
     // the words it sends: the button's own, or the ones an offer's card shows
     const words = offer ? String(a.body.prompt ?? "") : a.label;
     const r = choice && until && !saysNo(words) ? await pilot(words, a.body.answers) : await post(a.path, choice ? { ...a.body, prompt: withGoing(words, going, told), ...(saysNo(words) ? {} : mayRun) } : a.body, a.method);
     setBusy(null);
+    if (!r.error) promptAnswered(item.id);
     onDone(r.error ? { text: `${a.label}: ${r.error}`, bad: true } : { text: r.warning ?? (typeof r.said === "string" ? r.said : undefined) ?? (choice && !offer ? sentLine(a.label, going, told) : a.said) ?? `${a.label}: done.`, bad: Boolean(r.warning) });
   };
   const send = async () => {
@@ -171,6 +210,7 @@ function Asked({ item, canAct, owner, onDone, view, onClose, slim }: { item: Boa
       {item.back !== undefined && <p className="mt-2 text-[11px] text-ink-faint">Back from your snooze</p>}
       <p className={`${item.back !== undefined ? "mt-1" : "mt-2"} break-words text-[15px] font-medium leading-snug text-ink`}>{item.title}</p>
       <DueBy due={item.due} className="mt-1" />
+      {item.id.startsWith("perm:") && item.stands && <TimeLeft until={item.stands} />}
       {view && view !== "asking" && view.newer && <p className="mt-1 text-[12px] text-ink-dim">The question in the alert is settled. It has asked this since.</p>}
       {more && <Said said={said!} label="What it said" />}
       {offer && item.detail && (
@@ -191,13 +231,17 @@ function Asked({ item, canAct, owner, onDone, view, onClose, slim }: { item: Boa
       {item.words && <FullWords words={item.words} />}
       {steps.length > 0 && (
         <fieldset className="mt-2 min-w-0 rounded-xl border border-line px-3 py-1">
-          <legend className="px-1 text-[11px] text-ink-faint">What it asked for{unticked.length ? " · the unticked ones stay here" : ""}</legend>
+          <legend className="px-1 text-[11px] text-ink-faint">What it asked for{ticked.length < steps.length ? " · the unticked ones stay here" : ""}</legend>
           {steps.map((x) => (
-            <label key={x.id} className="flex min-h-[40px] cursor-pointer items-start gap-2.5 border-b border-line py-2 text-[13px] leading-snug text-ink last:border-b-0">
-              <input type="checkbox" className="mt-0.5 shrink-0" disabled={!canAct || busy !== null} checked={!unticked.includes(x.id)} onChange={(e) => setUnticked((l) => (e.target.checked ? l.filter((id) => id !== x.id) : [...l, x.id]))} />
-              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{x.what}</span>
-              {x.at ? <span className="shrink-0 text-[11px] text-ink-faint">{ago(x.at)}</span> : null}
-            </label>
+            <div key={x.id} className="border-b border-line last:border-b-0">
+              <label className="flex min-h-[40px] cursor-pointer items-start gap-2.5 py-2 text-[13px] leading-snug text-ink">
+                <input type="checkbox" className="mt-0.5 shrink-0" disabled={!canAct || busy !== null} checked={ticked.includes(x.id)} onChange={(e) => tick(x.id, e.target.checked)} />
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{x.what}</span>
+                {!first.has(x.id) && !byHand.has(x.id) && <span className="shrink-0 text-[11px]" style={{ color: ACCENTS.amber.base }}>new</span>}
+                {x.at ? <span className="shrink-0 text-[11px] text-ink-faint">{ago(x.at)}</span> : null}
+              </label>
+              {x.full && <StepWhole text={x.full} />}
+            </div>
           ))}
         </fieldset>
       )}

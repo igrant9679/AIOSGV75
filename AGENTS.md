@@ -5371,7 +5371,15 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       understands it), then the session gets ONE reply with every step in full (`reviveWords`: only the very same ask is allowed). What was
       settled meanwhile is named, and doesn't stop the rest.
     - In the Inbox the steps have ticks, and the buttons are for the ticked ones (`forTicked`). The Claude app's panel leads to the Inbox
-      for such a card: nobody approves a list they can't see.
+      for such a card: nobody approves a list they can't see. `ticksOf` decides: ticked are the steps that stood there when the card was
+      first shown (`firstTicks`); one that joins while it is open starts without, and one left over stays without on the next card
+      (`byHand`).
+    - READ BEFORE YES: a line holds 140 characters, so a request also carries `full` (`askWhole`) whenever the line leaves something out:
+      the end of a command, its line breaks, what an edit changes. The Inbox and the Board show it on request, for a permission card and
+      for each step; the snapshot that goes to a model or another network never has it (`quick` only).
+    - THE SAME ASK is judged by a fingerprint of all of it (`ask`, `askText`), not by the stored input, which ends at 4,000 characters:
+      a line break is not a blank, leaving the sandbox is another ask, and how much of the same file is read is not. The session is told
+      everything that counts (`askTold`): told only the path of a search, it would have asked for something else and been refused again.
     - A step names its file from the session's folder on, and the WHOLE path when it lies outside (`pathSaid`): that is why it asks.
     Tests: scripts/test-missed.mjs.
 
@@ -5381,21 +5389,30 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - Bypass permissions (rule 111) has a level between off and runs: `reads`. It answers for Daedalus's own runs only, and only what
       `looksOnly` says merely looks; whatever else is asked waits as before. Off until the owner chooses it, machine by machine. A machine
       on an older version doesn't know the word and stays off: `setBypass` says so instead of showing a setting that isn't there (rule 25).
-    - BY ITS WORDS (`onlyReads`, lib/onlyReadsRules.ts, pure): Read, Glob, Grep, LS, and a command of which EVERY part is on the list
-      (cat, ls, grep, git log …). A list of what is allowed, never of what is forbidden: a new command waits. What the reader can't follow
-      is a no: $…, backticks, a file name with * or ?, a redirect to a file, an option that writes or starts a program. The one loop it
-      follows is `for x in a b; do …; done` over plain names, written out first (`writtenOut`).
-    - NEVER: files and folders that hold keys or sign-ins (`holdsKeys`: judged as written, as the shell joins it, and by where a link
-      really leads), a search for one, a whole drive or home folder, another computer's share (opening one sends this PC's sign-in there).
-    - WHAT IS IN EVERY FILE OF A FOLDER (a search that shows the lines, a comparison of two folders) could show a key file's lines without
-      ever naming it: allowed when plain kinds of files are named (`plainKinds`: "*.ts", not "*.json") or only names and counts are
-      asked for; otherwise `nothingKept` looks through the folder first (a key file by its name, a link, .git, or over 5,000 entries
-      = it asks). git diff on anything outside its project compares any two folders of the disk, so it asks.
-    - BY WHAT STANDS THERE (`looksOnly`, lib/onlyReads.ts): git runs programs its store's settings name, so each folder it is started in
-      must be an ordinary project (`plainRepo`), not a folder made to look like git's own store.
-    - A missed approval whose steps all merely looked says that this could have been allowed (`looks`, `READS_HINT`), only while that
-      machine stands on off. The setting itself is the owner's: never switch it on for them, never from the web front.
-    Tests: scripts/test-only-reads.mjs, test-only-reads-disk.mjs, test-permission-bypass.mjs, test-missed.mjs.
+    - ALL OF IT HAS TO BE UNDERSTOOD (`plan`, lib/onlyReadsRules.ts, pure). The first version knew what is dangerous and cut the rest out
+      of the text (comments, redirects, backslashes, loops), and a second reader got `rm` past it in a dozen ways before it was live: `echo \'; rm -rf x;
+      echo \'`, `ls # look` with a redirect on the next line, `for PATH in ./tools; do …`, `uniq -- a.txt -out`, `sort --outp=x`. A check
+      that reads a command must never change its text and never guess. So now: only characters whose meaning is known (`CHARS`), words as bash
+      reads them or no answer (`partsOf`: no backslash outside quotes, no $…, no *, no comment, no loop), each program with a list of its own
+      options written out whole and a rule for each option's value (`told`), each git command with its own. What isn't on a list asks. A new
+      program or option: read its manual for what it writes, starts or reads by name, add it with the case that must ask.
+      PowerShell always asks (commas, colons, `Environment::` and short names mean things of their own there).
+    - A `cd` counts for what follows only when it is certain to happen: first, after `;`, or after other cds joined by `&&`; never in a pipe.
+    - WHAT MAY BE SHOWN is a list too (`plainFile`): code, writing, pictures and files known by their whole name (package.json). Settings, data and logs
+      (.json, .yaml, .env, .log) ask: a sign-in can stand in any of them. Never a name that says keys (`keyName`), a hidden file or folder that
+      isn't known (`hiddenName`), other programs' folders (`keptFolder`), a search for a key (`seeksKeys`).
+    - AN OLDER STATE of a file (`git show HEAD:a.ts`, `git diff`, `git log -p`) only for files named one by one: history holds what was deleted since.
+      `git show` of a file's own number prints the file, --stat or not: what it is given must be commits (`commits`).
+    - BY WHAT STANDS THERE (`looksOnly`, lib/onlyReads.ts): everything named has to exist and is judged by where it really lies (links, 8.3 names);
+      from a folder reached through a link `..` is a no; git only in an ordinary project (`plainRepo`: HEAD and objects in its .git), not in a
+      folder made to look like git's own store. The lines of every file in a folder: `nothingKept` looks through it first, unless only
+      names and counts are asked for. All of that within one second (`LOOK_MS`), else it asks: the hook waits three.
+    - A missed approval whose steps all merely looked says that this could have been allowed (`READS_HINT`), only while that machine stands on
+      off. The machine itself judges it after the request is written down (`looks` on the request): another one can't see its disk.
+      The setting itself is the owner's: never switch it on for them, never from the web front.
+    - The list of requests is kept short by dropping what a setting answered first (`trimmed`, `stillWanted`): 200 reads allowed by themselves
+      used to push out the missed ones the owner still had to see.
+    Tests: scripts/test-only-reads.mjs (every way past the first version is a case), test-only-reads-disk.mjs, test-permission-bypass.mjs, test-missed.mjs.
 
 312. **A question that floats over the page is one question, and it can be put aside.** (2026-12-31. Three AIs asked at once: three cards
     filled a phone's screen over whatever page was open, with Allow or Deny as the only way to see it again, and none said which session
@@ -5404,10 +5421,17 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       than 640 px or lower than 700, so also a phone held sideways) it is one card and "+ 4 more after this"; elsewhere up to three
       (`.prompt-roomy` / `.prompt-tight` in globals.css).
     - "Not now" folds what stands there into one line ("4 questions: allow or deny? 7 min left") that opens it again; a new question comes
-      up by itself. It answers nothing, and is kept for that tab only (sessionStorage). The Inbox lists them itself, so nothing floats there.
+      up by itself. It answers nothing, and is kept for that tab only (sessionStorage).
+    - A question floats UNTIL IT HAS A CARD ON THE PAGE (`useShowsPrompt`, components/hub/promptsOnPage.ts: each card of the Inbox says so
+      itself), not "nowhere on the Inbox": that list is made every ten seconds and takes up to nine, and a question from a terminal
+      gives up after sixty. Filtered out or one at a time, it floats again. One that was answered in the list doesn't float up once more
+      while the next look is on its way (`promptAnswered`). Its card says how long it still waits (`stands`) and has **Always allow** where
+      the floating one has it; not for a member (`boardFor`): that is a lasting rule.
     - A card that has just come under the finger takes no tap for `SETTLE_MS`: the second half of a double tap on Allow would otherwise say
-      yes to the next question, unread. Any list whose buttons move up after a press needs the same.
-    - The machine that has the session writes its title into the request (`session`, within a second, never a reason to wait). The Board's
+      yes to the next question, unread. Any list whose buttons move up after a press needs the same (`useSettled`; the Inbox's list has it).
+      It compares what stands there with what stood still, while drawing: an effect that switches buttons off comes one moment too late.
+    - The machine that has the session writes its title into the request (`session`, within a second, beside rule 311's look at the disk and
+      not after it: the hook gives up after three). The Board's
       card said no project at all: the snapshot read `project`, which a request doesn't have; it is the folder's name.
     Tests: scripts/test-prompt-cards.mjs.
 

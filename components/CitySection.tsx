@@ -233,7 +233,7 @@ function Card({ item, act, busy }: { item: BoardItem; act: (i: BoardItem, a: Boa
       {item.answer ? <p className="line-clamp-4 text-[12px] leading-4 text-ink-dim"><span className="text-ink-faint">Answer: </span>{item.answer}</p> : item.detail && <p className="line-clamp-3 text-[12px] leading-4 text-ink-dim">{item.detail}</p>}
       {item.words && (
         <details className="text-[12px] leading-4 text-ink-dim">
-          <summary className="cursor-pointer text-ink underline">{item.words.label === "The message" ? "Read the message" : item.words.label === "What you asked" ? "Read what you asked" : "See exactly what it sends"}</summary>
+          <summary className="cursor-pointer text-ink underline">{item.words.label === "The message" ? "Read the message" : item.words.label === "What you asked" ? "Read what you asked" : item.kind === "permission" ? "See all of it" : "See exactly what it sends"}</summary>
           <p className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-line p-2 text-ink">{item.words.text}</p>
         </details>
       )}
@@ -242,7 +242,7 @@ function Card({ item, act, busy }: { item: BoardItem; act: (i: BoardItem, a: Boa
           <summary className="cursor-pointer text-ink underline">See the {item.steps.length} steps</summary>
           <ul className="mt-1 max-h-72 list-disc overflow-auto rounded-lg border border-line p-2 pl-6 text-ink [overflow-wrap:anywhere]">
             {item.steps.map((x) => (
-              <li key={x.id}>{x.what}</li>
+              <li key={x.id} className="whitespace-pre-wrap">{x.full ?? x.what}</li>
             ))}
           </ul>
         </details>
