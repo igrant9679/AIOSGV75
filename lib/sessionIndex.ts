@@ -36,7 +36,7 @@ import { ownerWords } from "./frontDoorRules";
 import { tidyRow } from "./folderRules";
 import { repoOfFolder } from "./folderRepo";
 import { eachLine } from "./growingFile";
-import { readStoredSync, replaceFile, replaceFileSync } from "./safeWrite";
+import { readStored, readStoredSync, readToChange, replaceFile, replaceFileSync } from "./safeWrite";
 
 /**
  * The fleet's session record and session notes (rule 66; pure parts in lib/sessionIndexRules.ts).
@@ -75,19 +75,13 @@ async function saveIn(file: string, text: string): Promise<void> {
   await replaceFile(file, text);
 }
 
-/** A month file, or null when missing; "bad" when it exists but won't parse (mid-sync): never overwrite that. */
+/** A month file, or null when missing; "bad" when it is there but can't be read (mid-sync, open elsewhere): never overwrite that. */
 async function readMonth(file: string): Promise<IndexMonth | null | "bad"> {
-  let text: string;
   try {
-    text = await fsp.readFile(file, "utf8");
-  } catch {
-    return null;
-  }
-  try {
-    const m = JSON.parse(text) as IndexMonth;
+    const m = (await readStored(file)) as IndexMonth;
     return m && typeof m.sessions === "object" ? m : "bad";
-  } catch {
-    return "bad";
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "ENOENT" ? null : "bad";
   }
 }
 
@@ -102,13 +96,10 @@ export interface MachineIndex {
   rows: Record<string, IndexRow>;
 }
 
+/** Null when there are none. Can't be read now: it throws, because whoever changes or removes the file must not take that for none. */
 async function readBackupNotes(host: string): Promise<{ notes: Record<string, SessionNote>; label?: string } | null> {
-  try {
-    const j = JSON.parse(await fsp.readFile(path.join(hostDir(host), "from-backup.json"), "utf8")) as { notes?: Record<string, SessionNote>; label?: string };
-    return { notes: j.notes ?? {}, label: j.label };
-  } catch {
-    return null;
-  }
+  const j = (await readToChange(path.join(hostDir(host), "from-backup.json"))) as { notes?: Record<string, SessionNote>; label?: string } | undefined;
+  return j ? { notes: j.notes ?? {}, label: j.label } : null;
 }
 
 /** A machine's whole record (every month), with notes made from its backup added where it has none. */
@@ -126,7 +117,7 @@ export async function readIndex(host: string, withBackup = true): Promise<Machin
     if (m.updatedAt > updatedAt) [updatedAt, label] = [m.updatedAt, m.label || label];
   }
   if (withBackup) {
-    const b = await readBackupNotes(host);
+    const b = await readBackupNotes(host).catch(() => null);
     if (b) rows = overlayBackupNotes(rows, b.notes);
   }
   return { host, label, updatedAt, rows };
@@ -216,10 +207,11 @@ export function publishIndex(local: SessionSummary[], label: string, complete: b
     const next = mergeRows(prev, current, complete, now);
     for (const [k, r] of Object.entries(next)) next[k] = tidyRow(r);
     let written = 0;
+    let missed = 0;
     for (const [month, sessions] of Object.entries(byMonth(next))) {
-      if (await writeMonth(host, label, month, sessions, prevMonths[month] ?? null).catch(() => false)) written++;
+      if (await writeMonth(host, label, month, sessions, prevMonths[month] ?? null).catch(() => (missed++, false))) written++;
     }
-    if (backup) {
+    if (backup && !missed) {
       await fsp.unlink(path.join(hostDir(host), "from-backup.json")).catch(() => {});
       if (backup.label) await writeParts(notesDir(backup.label), "From backup", []).catch(() => {});
       if (backup.label) await fsp.unlink(path.join(notesDir(backup.label), "From backup.md")).catch(() => {});

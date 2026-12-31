@@ -6,7 +6,7 @@ import path from "path";
 import { randomBytes } from "crypto";
 import { fitAll, fitAnswer, splitAsk, type FitAsk } from "./answerFitRules";
 import { YES_MS, cardCanRetry, cardStands, sameCard, type CardAbout } from "./cardRules";
-import { mustRead, readStored, replaceFile } from "./safeWrite";
+import { mustRead, readStored, readSwitch, replaceFile, replaceWhole } from "./safeWrite";
 
 /**
  * Talos ↔ Mission Control (rule 47). The owner controls the whole fleet from Telegram through Talos
@@ -310,16 +310,16 @@ const DOOR = path.join(DATA, "local-door.json");
 /** This machine's switch for routine changes without a confirm card (on unless switched off). Read fresh each time (rule 1). */
 export async function readLocalDoor(): Promise<{ routine: boolean }> {
   try {
-    const j = await readStored(DOOR);
+    const j = await readSwitch(DOOR);
     return { routine: j?.routine !== false };
   } catch {
-    return { routine: true };
+    return { routine: false }; // there, but never read yet: it asks with a card
   }
 }
 
 export async function saveLocalDoor(routine: boolean): Promise<{ routine: boolean }> {
   await fsp.mkdir(DATA, { recursive: true });
-  await replaceFile(DOOR, JSON.stringify({ routine: routine !== false, at: Date.now() }));
+  await replaceWhole(DOOR, JSON.stringify({ routine: routine !== false, at: Date.now() }));
   return { routine: routine !== false };
 }
 

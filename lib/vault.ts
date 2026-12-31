@@ -3,6 +3,7 @@ import { productName } from "./netSettings";
 import path from "path";
 import os from "os";
 import { agentDisplayName, agentWikilink } from "./chatMarkdown";
+import { readText, replaceFile } from "./safeWrite";
 
 /**
  * Obsidian vault bridge. Everything the app writes lives under
@@ -58,11 +59,14 @@ export async function ensureAgentPage(agentId: string, tagline?: string): Promis
   try {
     await fs.access(file);
   } catch {
+    // "wx": one that is there after all is never written over
     await fs.writeFile(
       file,
       `# ${name}\n\n#agentic-os/agent\n\n${tagline ?? `AI agent on the ${productName()} deck.`}\n\nChats, missions, and memories from this agent link back here — open the backlinks pane or graph view to see everything ${name} has touched. Part of [[Agentic OS/Home|Agentic OS]].\n`,
-      "utf8",
-    );
+      { encoding: "utf8", flag: "wx" },
+    ).catch((e: NodeJS.ErrnoException) => {
+      if (e.code !== "EEXIST") throw e;
+    });
   }
 }
 
@@ -229,12 +233,13 @@ export interface AgentRules {
  * cache), so an edit in Obsidian applies to the next message on every machine
  * as soon as OneDrive has delivered it.
  */
+let lastRules = "";
 export async function readRules(): Promise<AgentRules> {
   let body = "";
   try {
-    body = stripRulesChrome(await fs.readFile(safeJoin("Rules.md"), "utf8"));
+    body = lastRules = stripRulesChrome((await readText(safeJoin("Rules.md"))) ?? "");
   } catch {
-    /* missing or vault offline */
+    body = lastRules; // there, but busy: the owner's rules as they were a moment ago, not the built-in ones
   }
   if (!body) return { text: DEFAULT_RULES, source: "default", truncated: false };
   const truncated = body.length > RULES_MAX_CHARS;
@@ -245,17 +250,16 @@ export async function readRules(): Promise<AgentRules> {
 
 const MEMORY_HEADER = `# Shared Memory\n\n#agentic-os/memory\n\nFacts saved by your AI agents. Every agent reads this before answering and can append via <remember> tags.\n`;
 
+/*
+ * This note, the goals, the journal and the profile are read, changed and written back WHOLE: one that is busy at that moment is
+ * told ("try again"), never taken for empty, or the change alone would be all that is left of it (rule 316).
+ */
 export async function readMemory(): Promise<string> {
-  try {
-    return await fs.readFile(safeJoin("Memory.md"), "utf8");
-  } catch {
-    return "";
-  }
+  return (await readText(safeJoin("Memory.md"))) ?? "";
 }
 
 export async function writeMemory(content: string): Promise<void> {
-  await ensureDir(BASE);
-  await fs.writeFile(safeJoin("Memory.md"), content, "utf8");
+  await replaceFile(safeJoin("Memory.md"), content);
 }
 
 /**
@@ -266,16 +270,11 @@ export async function writeMemory(content: string): Promise<void> {
  * profile prose from crowding out the specific fact a query actually needed.
  */
 export async function readUserProfile(): Promise<string> {
-  try {
-    return await fs.readFile(safeJoin("User Profile.md"), "utf8");
-  } catch {
-    return "";
-  }
+  return (await readText(safeJoin("User Profile.md"))) ?? "";
 }
 
 export async function writeUserProfile(content: string): Promise<void> {
-  await ensureDir(BASE);
-  await fs.writeFile(safeJoin("User Profile.md"), content, "utf8");
+  await replaceFile(safeJoin("User Profile.md"), content);
 }
 
 export async function appendMemory(entry: string, source: string): Promise<void> {
@@ -388,42 +387,30 @@ export interface GoalTask {
 const TASK_RE = /^\s*-\s*\[( |x|X)\]\s*(.*)$/;
 
 export async function readGoals(workspace?: string): Promise<GoalTask[]> {
-  const file = safeJoin(...wsParts(workspace), "Goals.md");
-  try {
-    const raw = await fs.readFile(file, "utf8");
-    const tasks: GoalTask[] = [];
-    for (const line of raw.split(/\r?\n/)) {
-      const m = line.match(TASK_RE);
-      if (m) tasks.push({ done: m[1].toLowerCase() === "x", text: m[2].trim() });
-    }
-    return tasks;
-  } catch {
-    return [];
+  const raw = (await readText(safeJoin(...wsParts(workspace), "Goals.md"))) ?? "";
+  const tasks: GoalTask[] = [];
+  for (const line of raw.split(/\r?\n/)) {
+    const m = line.match(TASK_RE);
+    if (m) tasks.push({ done: m[1].toLowerCase() === "x", text: m[2].trim() });
   }
+  return tasks;
 }
 
 export async function writeGoals(tasks: GoalTask[], workspace?: string): Promise<void> {
   const file = safeJoin(...wsParts(workspace), "Goals.md");
-  await ensureDir(path.dirname(file));
 
   // Preserve any non-task lines the user added in Obsidian; the checkbox
   // block itself is fully managed by the app.
-  let preamble = `# Goals\n\n#agentic-os/goals\n`;
-  try {
-    const raw = await fs.readFile(file, "utf8");
-    const kept = raw
-      .split(/\r?\n/)
-      .filter((line) => !TASK_RE.test(line))
-      .join("\n")
-      .replace(/\n{3,}/g, "\n\n")
-      .trimEnd();
-    if (kept) preamble = kept;
-  } catch {
-    /* first write */
-  }
+  const kept = ((await readText(file)) ?? "")
+    .split(/\r?\n/)
+    .filter((line) => !TASK_RE.test(line))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trimEnd();
+  const preamble = kept || `# Goals\n\n#agentic-os/goals\n`;
 
   const body = tasks.map((t) => `- [${t.done ? "x" : " "}] ${t.text.replace(/\r?\n/g, " ")}`).join("\n");
-  await fs.writeFile(file, `${preamble}\n\n${body}\n`, "utf8");
+  await replaceFile(file, `${preamble}\n\n${body}\n`);
 }
 
 export async function readJournal(date: string, workspace?: string): Promise<{ content: string; dates: string[] }> {
@@ -431,12 +418,7 @@ export async function readJournal(date: string, workspace?: string): Promise<{ c
   const dir = safeJoin(...wsParts(workspace), "Journal");
   await ensureDir(dir);
 
-  let content = "";
-  try {
-    content = await fs.readFile(path.join(dir, `${date}.md`), "utf8");
-  } catch {
-    /* no entry yet */
-  }
+  const content = (await readText(path.join(dir, `${date}.md`))) ?? "";
 
   const files = await fs.readdir(dir);
   const dates = files
@@ -450,7 +432,5 @@ export async function readJournal(date: string, workspace?: string): Promise<{ c
 
 export async function writeJournal(date: string, content: string, workspace?: string): Promise<void> {
   if (!DATE_RE.test(date)) throw new Error("bad date");
-  const dir = safeJoin(...wsParts(workspace), "Journal");
-  await ensureDir(dir);
-  await fs.writeFile(path.join(dir, `${date}.md`), content, "utf8");
+  await replaceFile(path.join(safeJoin(...wsParts(workspace), "Journal"), `${date}.md`), content);
 }

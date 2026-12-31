@@ -188,7 +188,7 @@ export function startScheduler(): void {
   setTimeout(() => void import("./daemons").then((m) => m.trimDaemonLogs()).catch(() => {}), 3 * 60_000);
   setInterval(() => void import("./daemons").then((m) => m.trimDaemonLogs()).catch(() => {}), 60 * 60_000);
   // copies of a list that a server stopped in the middle of a save left behind (rule 316)
-  setTimeout(() => void Promise.all([import("./safeWrite"), import("./vault")]).then(async ([m, v]) => m.sweepAll((await v.vaultAvailable()) ? path.join(v.vaultInfo().base, "Cluster") : undefined)).then((n) => n && console.log(`[mission-control] ${n} unfinished ${n === 1 ? "copy" : "copies"} from an earlier stop removed`), () => {}), 4 * 60_000);
+  setTimeout(() => void Promise.all([import("./safeWrite"), import("./vault")]).then(async ([m, v]) => m.sweepAll((await v.vaultAvailable()) ? v.vaultInfo().base : undefined)).then((n) => n && console.log(`[mission-control] ${n} unfinished ${n === 1 ? "copy" : "copies"} from an earlier stop removed`), () => {}), 4 * 60_000);
   // after every install or update: the Daedalus panel in the Claude app (lib/machineUpkeep.ts), once per build
   setTimeout(() => void import("./machineUpkeep").then((m) => m.upkeepTick()).catch((e: Error) => console.error(`[mission-control] upkeep: ${e.message}`)), 90_000);
   // Machine backup (rule 65): this machine's sessions, Claude data and skills, nightly after the owner's hour or when asked

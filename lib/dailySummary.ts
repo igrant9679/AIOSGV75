@@ -10,7 +10,7 @@ import { eventsBetween, readAlertSettings } from "./sessionEvents";
 import { listJobs } from "./sessionActions";
 import { sendTelegram } from "./telegram";
 import { SESSION_TOOL_IDS, toolLabel } from "./sessionTools";
-import { replaceFile } from "./safeWrite";
+import { readToChange, replaceFile } from "./safeWrite";
 
 /**
  * Once a day (after 6 AM, run by the master) a note on what every machine did
@@ -103,10 +103,12 @@ export async function maybeDailySummary(): Promise<void> {
   const y = new Date(now);
   y.setDate(y.getDate() - 1);
   const key = dayKey(y);
-  const state = await fsp
-    .readFile(STATE, "utf8")
-    .then((t) => JSON.parse(t) as { lastDate?: string })
-    .catch(() => ({}) as { lastDate?: string });
+  let state: { lastDate?: string };
+  try {
+    state = ((await readToChange(STATE)) as { lastDate?: string } | undefined) ?? {};
+  } catch {
+    return; // busy: taken for "not yet", yesterday's summary would be sent once more
+  }
   if (state.lastDate === key || !(await vaultAvailable())) return;
   await replaceFile(STATE, JSON.stringify({ lastDate: key, at: Date.now() })); // claim first: never twice
   const { markdown, short } = await buildDailySummary(y);

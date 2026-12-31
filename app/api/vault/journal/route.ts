@@ -9,7 +9,7 @@ function wsParam(value: string | null | undefined): string | undefined {
   return WORKSPACE_RE.test(value) ? value : undefined;
 }
 
-export async function GET(request: Request) {
+export const GET = tellWhy(async (request: Request) => {
   if (!(await vaultAvailable())) return Response.json({ error: "vault not reachable" }, { status: 503 });
   const url = new URL(request.url);
   const date = url.searchParams.get("date") ?? todayStamp();
@@ -17,7 +17,7 @@ export async function GET(request: Request) {
   const ws = wsParam(url.searchParams.get("workspace"));
   const { content, dates } = await readJournal(date, ws);
   return Response.json({ date, content, dates, today: todayStamp() });
-}
+});
 
 /** Append a timestamped entry to today's journal (used by OS verbs). */
 export const POST = tellWhy(async (request: Request) => {

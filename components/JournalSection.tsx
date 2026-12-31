@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { ACCENTS } from "@/lib/accents";
 import Panel from "./ui/Panel";
 import StatusOrb from "./ui/StatusOrb";
+import NotRead, { askFor } from "./ui/NotRead";
 import MicButton, { type MicState } from "./MicButton";
 import { useMission } from "./store";
 
@@ -96,26 +97,30 @@ export default function JournalSection() {
   const [dates, setDates] = useState<string[]>([]);
   const [content, setContent] = useState("");
   const [loaded, setLoaded] = useState(false);
+  const [missed, setMissed] = useState<{ day?: string; why: string } | null>(null);
   const [saveState, setSaveState] = useState<"idle" | "dirty" | "saving" | "saved" | "error">("idle");
   const [mic, setMic] = useState<MicState>({ listening: false, interim: "" });
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
+  const asked = useRef(0);
   const load = useCallback(
     async (d?: string) => {
       setLoaded(false);
       const params = new URLSearchParams();
       if (d) params.set("date", d);
       params.set("workspace", workspace);
-      const res = await fetch(`/api/vault/journal?${params}`);
-      if (res.ok) {
-        const data = (await res.json()) as { date: string; content: string; dates: string[]; today: string };
-        setDate(data.date);
-        setToday(data.today);
-        setContent(data.content);
-        setDates(data.dates.includes(data.today) ? data.dates : [data.today, ...data.dates]);
-        setSaveState("idle");
-      }
+      const n = ++asked.current;
+      const { data, why } = await askFor<{ date: string; content: string; dates: string[]; today: string }>(`/api/vault/journal?${params}`);
+      if (n !== asked.current) return; // another day was opened meanwhile
+      setMissed(why ? { day: d, why } : null);
+      // not read: nothing to type in, or the words of another day (or workspace) would be saved as this one's
+      setDate(data?.date ?? null);
+      setContent(data?.content ?? "");
+      if (!data) return;
+      setToday(data.today);
+      setDates(data.dates.includes(data.today) ? data.dates : [data.today, ...data.dates]);
+      setSaveState("idle");
       setLoaded(true);
     },
     [workspace],
@@ -132,18 +137,13 @@ export default function JournalSection() {
       if (saveTimer.current) clearTimeout(saveTimer.current);
       saveTimer.current = setTimeout(async () => {
         setSaveState("saving");
-        try {
-          const res = await fetch("/api/vault/journal", {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ date: forDate, content: next, workspace }),
-          });
-          setSaveState(res.ok ? "saved" : "error");
-          if (!res.ok) addEvent("VAULT", "Journal save failed", "rose");
-        } catch {
-          setSaveState("error");
-          addEvent("VAULT", "Journal save failed", "rose");
-        }
+        const { why } = await askFor("/api/vault/journal", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ date: forDate, content: next, workspace }),
+        });
+        setSaveState(why ? "error" : "saved");
+        if (why) addEvent("VAULT", `Journal not saved: ${why}`, "rose");
       }, 900);
     },
     [addEvent, workspace],
@@ -201,6 +201,7 @@ export default function JournalSection() {
           </div>
         }
       >
+        {missed && <NotRead what="This day" why={missed.why} again={() => void load(missed.day)} />}
         <div className="relative">
           <textarea
             ref={textareaRef}

@@ -13,7 +13,7 @@ import { midUpdateError } from "./versionWatchRules";
 import { updateAtWork } from "./versionRules";
 import { handlePhone } from "./phoneAccess";
 import { BACKOFF_MS, callPlan, THERE_TIMEOUT_MS, thereWait } from "./peerWaitRules";
-import { readStored, replaceFile } from "./safeWrite";
+import { readStored, readText, replaceFile } from "./safeWrite";
 
 /**
  * Direct machine-to-machine link over the local network, so the machine group
@@ -85,13 +85,20 @@ let keyCache: { key: string; at: number } | null = null;
 async function peerKey(): Promise<string | null> {
   if (keyCache && Date.now() - keyCache.at < 60_000) return keyCache.key;
   if (!(await vaultAvailable())) return null;
-  let key = (await fsp.readFile(keyFile(), "utf8").catch(() => "")).trim();
+  let key: string;
+  try {
+    key = ((await readText(keyFile(), 3)) ?? "").trim();
+  } catch {
+    return keyCache?.key ?? null; // busy: the one from before. Taken for none, a made-up key would shut every machine out for a minute
+  }
   if (!key) {
     key = crypto.randomBytes(24).toString("hex");
     await fsp.mkdir(clusterDir(), { recursive: true });
     // wx: if another machine created it at the same moment, keep theirs
     await fsp.writeFile(keyFile(), key, { encoding: "utf8", flag: "wx" }).catch(() => {});
-    key = (await fsp.readFile(keyFile(), "utf8").catch(() => key)).trim();
+    const theirs = (await readText(keyFile(), 3).catch(() => null))?.trim();
+    if (!theirs) return null; // not sure whose it is: asked again at the next call
+    key = theirs;
   }
   keyCache = { key, at: Date.now() };
   return key;

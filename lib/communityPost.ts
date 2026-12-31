@@ -555,7 +555,7 @@ async function markPlanNote(note: string | undefined, state: string): Promise<vo
     const { vaultInfo } = await import("./vault");
     const file = path.join(vaultInfo().base, "Product Plans", note);
     const text = await fsp.readFile(file, "utf8");
-    await fsp.writeFile(file, text.replace(/^state: .*$/m, `state: ${state}`), "utf8");
+    await replaceFile(file, text.replace(/^state: .*$/m, `state: ${state}`));
   } catch {}
 }
 

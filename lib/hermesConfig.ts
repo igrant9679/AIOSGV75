@@ -127,7 +127,8 @@ export async function writeHermesChain(primaryModel: string, fallbacks: HermesCh
   let original: string;
   try {
     original = await fs.readFile(p, "utf8");
-  } catch {
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") return { ok: false, error: "Hermes's config.yaml can't be read just now, so nothing was changed. Try again in a moment." };
     return { ok: false, error: `Hermes config not found at ${p} — is Hermes installed on this machine?` };
   }
 

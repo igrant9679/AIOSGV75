@@ -1593,7 +1593,7 @@ async function applyCommands(id: string): Promise<void> {
     } catch {
       // half-arrived, or open elsewhere for a moment: a "stop" must not be lost to that. Still so after ten minutes = junk, dropped.
       const st = await fsp.stat(file).catch(() => null);
-      if (st && Date.now() - Math.max(st.mtimeMs, st.ctimeMs) < 10 * 60_000) continue;
+      if (st && Date.now() - Math.max(st.mtimeMs, st.ctimeMs) < 10 * 60_000) return; // the ones after it wait too: a "resume" must not go before its "pause"
     }
     await fsp.unlink(file).catch(() => {});
     const by = cmd.by || "someone";

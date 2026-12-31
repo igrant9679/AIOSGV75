@@ -7,7 +7,7 @@ import { Imap, IMAP_SERVERS, RCPT_HEADERS } from "./mailImap";
 import { GRAPH_SCOPES, answerEvent, createDraft, messageText, folderId, forgetFolders, inInbox, inboxHeaders, inboxIds, inboxSince, inviteEvent, messagesFrom, sendGraphMime, sentRecipients, folderTree, markRead, me as graphMe, moveTo, pollDeviceSignIn, refreshTokens, sendGraphMail, startDeviceSignIn } from "./mailGraph";
 import { findCalendar, localParts, parseIcs, replyIcs, whenText, type Invite } from "./inviteRules";
 import { buildMime } from "./mimeRules";
-import { readStored, replaceFile } from "./safeWrite";
+import { readStored, readToChange, replaceFile } from "./safeWrite";
 import { smtpSend } from "./mailSmtp";
 import {
   DEFAULT_FOLDERS,
@@ -374,15 +374,14 @@ const typedName = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim().sl
 const whole = (j: Partial<State>): State => ({ activity: [], pending: [], followups: [], seen: [], reports: [], ...j });
 /** what the file held when a state was read: saving it keeps what others changed in the file since (`mergeSaved`) */
 const readFrom = new WeakMap<State, string>();
+/** Null when there is none yet. Busy: it says so ("try again"), never the empty state: everything the agent did and what waits for an answer is in here (rule 316). */
+const rawState = async (): Promise<string | null> => {
+  const j = (await readToChange(STATE)) as Partial<State> | undefined;
+  return j === undefined ? null : JSON.stringify(j);
+};
 async function readState(): Promise<State> {
-  const raw = await fsp.readFile(STATE, "utf8").catch(() => "{}");
-  let j: Partial<State> = {};
-  try {
-    j = JSON.parse(raw) as Partial<State>;
-  } catch {
-    /* unreadable: the empty state */
-  }
-  const st = whole(j);
+  const raw = (await rawState()) ?? "{}";
+  const st = whole(JSON.parse(raw) as Partial<State>);
   readFrom.set(st, raw);
   return st;
 }
@@ -393,17 +392,13 @@ async function saveState(s: State): Promise<void> {
   const b = busy();
   const next = b.write.then(async () => {
     const base = readFrom.get(s);
-    const now = await fsp.readFile(STATE, "utf8").catch(() => null);
+    const now = await rawState();
     if (base !== undefined && now !== null && now !== base) {
-      try {
-        const m = mergeSaved(whole(JSON.parse(base) as Partial<State>), s, whole(JSON.parse(now) as Partial<State>));
-        for (const k of Object.keys(s)) if (!(k in m)) delete (s as unknown as Record<string, unknown>)[k];
-        Object.assign(s, m);
-      } catch {
-        /* one of the two isn't readable: save as it is */
-      }
+      const m = mergeSaved(whole(JSON.parse(base) as Partial<State>), s, whole(JSON.parse(now) as Partial<State>));
+      for (const k of Object.keys(s)) if (!(k in m)) delete (s as unknown as Record<string, unknown>)[k];
+      Object.assign(s, m);
     }
-    readFrom.set(s, await writeState(s));
+    readFrom.set(s, JSON.stringify(JSON.parse(await writeState(s))));
   });
   b.write = next.catch(() => {});
   return next;

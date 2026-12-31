@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Panel from "./ui/Panel";
 import StatusOrb from "./ui/StatusOrb";
+import NotRead, { askFor } from "./ui/NotRead";
 import GlowTile from "./ui/GlowTile";
 import EmptyState from "./ui/EmptyState";
 import MicButton, { type MicState } from "./MicButton";
@@ -72,7 +73,7 @@ function VaultSearchPanel() {
 
 /** Shared memory editor — the one file every agent reads and writes. */
 export default function MemorySection() {
-  const { memory, refreshMemory, vaultOk, addEvent } = useMission();
+  const { memory, memoryWhy, refreshMemory, vaultOk, addEvent } = useMission();
   const [content, setContent] = useState(memory);
   const [dirty, setDirty] = useState(false);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
@@ -86,27 +87,24 @@ export default function MemorySection() {
 
   const scheduleSave = useCallback(
     (next: string) => {
+      if (memoryWhy !== "") return; // not read yet: what is typed now would be all that is left of the note
       setContent(next);
       setDirty(true);
       setSaveState("saving");
       if (saveTimer.current) clearTimeout(saveTimer.current);
       saveTimer.current = setTimeout(async () => {
-        try {
-          const res = await fetch("/api/memory", {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ content: next }),
-          });
-          setSaveState(res.ok ? "saved" : "error");
-          setDirty(false);
-          if (res.ok) refreshMemory();
-          else addEvent("MEMORY", "Save failed", "rose");
-        } catch {
-          setSaveState("error");
-        }
+        const { why } = await askFor("/api/memory", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ content: next }),
+        });
+        setSaveState(why ? "error" : "saved");
+        if (why) return addEvent("MEMORY", `Not saved: ${why}`, "rose"); // stays "being edited": the words stay on the page
+        setDirty(false);
+        void refreshMemory();
       }, 900);
     },
-    [refreshMemory, addEvent],
+    [refreshMemory, addEvent, memoryWhy],
   );
 
   const dictate = useCallback(
@@ -134,11 +132,12 @@ export default function MemorySection() {
           </div>
         }
       >
+        {memoryWhy && <NotRead what="The shared memory" why={memoryWhy} again={() => void refreshMemory()} />}
         <div className="relative">
           <textarea
             value={mic.listening && mic.interim ? `${content.replace(/\s+$/, "")}\n- ${mic.interim}` : content}
             onChange={(e) => scheduleSave(e.target.value)}
-            disabled={!vaultOk}
+            disabled={!vaultOk || memoryWhy !== ""}
             placeholder={"Facts every agent should know.\n\n- [date · source] the fact…\n\nAgents add here automatically when they reply with <remember> tags — or dictate a fact with the mic."}
             aria-label="Shared memory"
             className="h-[calc(100dvh-19rem)] min-h-96 w-full resize-none bg-transparent px-6 py-5 font-mono text-[13px] leading-7 text-ink outline-none placeholder:text-ink-faint disabled:opacity-50"

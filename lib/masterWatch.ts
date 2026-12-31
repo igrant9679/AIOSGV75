@@ -4,7 +4,7 @@ import os from "os";
 import path from "path";
 import { backText, baseHashes, gapText, handBack, handBackText, isAnnouncer, masterGap, mirrorPlan, NO_MASTER_ALERT_MS, slotFile, type MasterGap } from "./masterWatchRules";
 import { BACK_TRIES, claim, mayTell, mayTry, settle, wasTold, type Claim } from "./steadyRules";
-import { readStored, readStoredSync, replaceFile, replaceFileSync } from "./safeWrite";
+import { mustRead, readStored, readStoredSync, replaceFile, replaceFileSync } from "./safeWrite";
 
 /**
  * Rule 95: say when nothing is master, and let a backup take the master's schedules with it.
@@ -250,6 +250,7 @@ async function takeBackTick(): Promise<void> {
     const t = raw?.takeover;
     const adoptedAt = typeof t?.adoptedAt === "number" ? t.adoptedAt : 0;
     const state = readHandBack();
+    mustRead(HANDBACK()); // or what was taken back already would be taken back again, over what the owner changed since
     if (!adoptedAt || state.seen[b.host] === adoptedAt || !t?.base || typeof t.base !== "object") continue;
     const base = Object.fromEntries(Object.entries(t.base as Record<string, unknown>).filter(([k, v]) => typeof v === "string" && k.length <= 60)) as Record<string, string>;
     const theirs = cleanRemoteSchedules(raw, { full: true });
@@ -258,7 +259,7 @@ async function takeBackTick(): Promise<void> {
     try {
       mine = readStoredSync(SCHEDULES());
     } catch {
-      /* none */
+      mustRead(SCHEDULES()); // none is fine; busy waits for the next look
     }
     const r = handBack(Array.isArray(mine) ? mine : [], theirs, base);
     const now = Date.now();
