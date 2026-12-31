@@ -48,6 +48,15 @@ const SUMMARY = [
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
   {
+    title: "One question per app when several things fail (31 Dec)",
+    intro: "Two failures of the same app stood in the Inbox, each asking which project the app is. Answering one left the other asking (rule 313). Built and tested on 31 December, not released yet.",
+    items: [
+      { name: "Asked once", date: "31 Dec", what: "An app that isn't on your **Project map** has one card, with everything that failed on it. Your answer places all of it, and **Close all** closes all of it. A failure that comes later joins the card." },
+      { name: "Nothing starts by surprise", date: "31 Dec", what: "The investigation starts for the newest failure, the one you answered. The others wait for **Investigate & fix**, or start by themselves where you allowed that for the app." },
+      { name: "The name once", date: "31 Dec", what: "The app's name no longer stands twice in a title." },
+    ],
+  },
+  {
     title: "Allow or Deny no longer covers your phone (31 Dec)",
     intro: "When three sessions asked for permission at the same time, three cards filled the phone's screen over whatever page was open. The only way to get rid of them was to answer, and none said which session was asking (rule 312). Built and tested on 31 December, not released yet.",
     items: [
@@ -1864,6 +1873,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "31 Dec 2026", change: "6.12: one card asks which project an app is, for all of its failures (rule 313). Not released yet." },
   { date: "31 Dec 2026", change: "6.11: one permission question at a time on a phone, with its session's name, and “not now” (rule 312). Not released yet." },
   { date: "31 Dec 2026", change: "6.10: a computer can let Daedalus's own runs read outside their folder without asking (rule 311). Not released yet." },
   { date: "31 Dec 2026", change: "6.09: what one session was refused while nobody answered is one card, answered once (rule 310). Not released yet." },

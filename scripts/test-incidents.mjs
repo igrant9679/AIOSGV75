@@ -181,6 +181,35 @@ t("the Board: each state's buttons", () => {
   incident.state = "unplaced";
   incident.suggest = [{ repo: "acme/exampleapp", host: "pc", hostLabel: "PC" }];
   assert.deepEqual(items([]).map((i) => i.actions.map((a) => a.label))[0], ["It's exampleapp on PC", "It's Other Net's", "Close"]);
+  // rule 313: another failure of the same app is the same question
+  incident.app = undefined;
+  assert.equal(items([])[0].id, "agent:incident:app-exampleapp:unplaced");
+  const second = structuredClone({ ...incident, id: "inc-second00001", title: "ExampleApp: Search is failing", lastAt: NOW + 60_000, count: 1, suggest: undefined });
+  const other = structuredClone({ ...incident, id: "inc-third000001", appName: "Other", title: "Other is failing", suggest: undefined });
+  list.push(second, other);
+  const one = items([]);
+  assert.deepEqual(one.map((i) => i.title), ["ExampleApp: 2 failures", "Other is failing"]);
+  assert.match(one[0].detail, /^Search is failing \(1×, last 1 min ago\) · Partner portal is failing \(\d+×, [^)]*\) · .*project map yet\. One answer is for all of them\.$/);
+  assert.equal(one[0].id, "agent:incident:app-exampleapp:unplaced", "a second failure doesn't make a new card");
+  assert.deepEqual(one[0].actions.map((a) => a.label), ["It's exampleapp on PC", "It's Other Net's", "Close all 2"]);
+  assert.equal(one[0].actions[0].body.id, "inc-second00001");
+  assert.deepEqual(one[0].actions[2].body, { action: "close", id: "inc-second00001", also: [incident.id] });
+  // the answer, for all of them; none starts because its neighbour was tapped
+  const copy = structuredClone(list);
+  copy[0].trusted = false;
+  assert.equal(R.goAlong(copy, app(), NOW, "inc-second00001"), 1);
+  assert.deepEqual(copy.map((i) => i.state), ["new", "unplaced", "unplaced"]);
+  assert.match(copy[0].why, /waiting for your tap/);
+  assert.match(copy[0].log.at(-1).text, /Placed with ExampleApp's other failures/);
+  assert.equal(R.goAlong(copy, app(), NOW), 1, "the one left out before");
+  assert.equal(copy[2].state, "unplaced", "another app's stays");
+  assert.equal(R.goAlong(structuredClone(list), app({ repo: undefined }), NOW), 0, "without a repository they still wait");
+  list.splice(1);
+  incident.app = "exampleapp";
+  assert.equal(R.withApp("Shop", "Shop: Checkout is failing"), "Shop: Checkout is failing");
+  assert.equal(R.withApp("Shop", "Shop is failing"), "Shop is failing");
+  assert.equal(R.withApp("Shop", "Shopping list is failing"), "Shop: Shopping list is failing");
+  assert.equal(R.withApp("", "It broke"), "It broke");
   incident.state = "elsewhere";
   assert.equal(items([app({ network: "cf" })])[0].href, "https://front/x#report=1");
   incident.state = "review";

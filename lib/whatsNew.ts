@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 313, day: "2026-12-31", title: "One question per app when several things fail", say: "When an app that isn't on your project map fails in more than one way, the Inbox asks once which project it is. Your answer is for all of its failures.", href: "/incidents" },
   { rule: 312, day: "2026-12-31", title: "Allow or Deny no longer covers your phone", say: "When several sessions asked at once, their cards filled the whole screen. Now you see one at a time, the most urgent first, with the name of the session that asks. Press not now to fold it into a small line. A double tap can't answer the next one by mistake.", href: "/fleet#session-alerts" },
   { rule: 311, day: "2026-12-31", title: "Runs may read without asking, if you allow it", say: "A session at work by itself asks for every look outside its own folder and waits ten minutes each time. You can now allow just the reading, for each computer: whatever changes something still asks, and so do files that hold keys or sign-ins. It is off until you choose it.", href: "/fleet#session-alerts" },
   { rule: 310, day: "2026-12-31", title: "Missed approvals of one session on one card", say: "A session that asked several times while you were away put a card in your Inbox for each step. Now it is one card that lists them all: untick what you don't want, press once, and the session is told once to carry on.", href: "/inbox" },

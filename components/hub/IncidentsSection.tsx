@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { causeAndFix, readHandoff } from "@/lib/incidentRules";
+import { causeAndFix, readHandoff, withApp } from "@/lib/incidentRules";
 import { SmallButton } from "./SessionPanel";
 import StandingWishes, { SayLink } from "./StandingWishes";
 import { agentInput, ago, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
@@ -118,7 +118,7 @@ export default function IncidentsSection() {
         <button type="button" className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2.5 text-left" onClick={() => setOpen(isOpen ? null : i.id)}>
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-ink">
-              {app?.name ?? i.appName}: {i.title}
+              {withApp(app?.name ?? i.appName, i.title)}
               {i.back ? <span className="ml-2 text-[11px]" style={ROSE}>came back ×{i.back}</span> : null}
             </p>
             <p className="truncate text-[12px] text-ink-faint">
@@ -156,7 +156,9 @@ export default function IncidentsSection() {
 
             {i.state === "unplaced" && (
               <div className="flex flex-col gap-2 rounded-md border border-line p-3">
-                <p className="text-ink">Which project is {i.appName}?</p>
+                <p className="text-ink">
+                  Which project is {i.appName}?{all.filter((x) => x.state === "unplaced" && x.appName === i.appName).length > 1 ? " The answer is for all of its failures that wait." : ""}
+                </p>
                 <div className="flex flex-wrap gap-2">
                   {(i.suggest ?? []).map((s) => (
                     <SmallButton key={s.repo} accent disabled={!!busy} onClick={() => act(k("place"), { action: "place", id: i.id, repo: s.repo })}>

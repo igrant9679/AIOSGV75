@@ -5410,6 +5410,15 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - The machine that has the session writes its title into the request (`session`, within a second, never a reason to wait). The Board's
       card said no project at all: the snapshot read `project`, which a request doesn't have; it is the folder's name.
     Tests: scripts/test-prompt-cards.mjs.
+313. **"Which project?" is asked once for an app, not once for each of its failures.** (2026-12-31, found by looking at the live Inbox: two
+    failures of one unmapped app stood there as two cards with the same question, and an answer to one left the other asking, saying the
+    app "isn't on your project map yet" when it was. A question about X that several items share belongs on one card, by X.)
+    - `incidentItems` (lib/incidentRules.ts) makes one card per app (id `agent:incident:app-<app>:unplaced`, so a later failure joins it):
+      what waits for the answer, newest first, and "Close all N". `goAlong` places the others too, on the tap and when the map is saved,
+      by the name their alert gave (its text only when it gave none: it may mention another app). Each goes on by its own trust; none
+      starts because its neighbour was tapped.
+    - `withApp`: an alert's title often begins with the app ("Shop: checkout is failing"); don't write the name twice.
+    Tests: scripts/test-incidents.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

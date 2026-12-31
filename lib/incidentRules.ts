@@ -440,6 +440,29 @@ export function placeOf(inc: Incident, app: App | undefined): { state: IncidentS
   return { state: "new", why: start ? "starting the investigation" : inc.trusted ? "waiting for your tap (starting by itself is off for this app)" : "waiting for your tap (its sender isn't one you gave this app)", start };
 }
 
+/**
+ * Rule 313: an app is placed once. Its other failures that waited for the same answer (or went to another network) go on
+ * from where they are, by their own trust: none starts because its neighbour was tapped. How many had been waiting.
+ */
+export function goAlong(list: Incident[], app: App, now: number, except?: string): number {
+  let n = 0;
+  for (const i of list) {
+    if (i.id === except || (i.state !== "unplaced" && i.state !== "elsewhere")) continue;
+    // by the name its alert gave; the alert's text only when it gave none (it may well mention another app)
+    if (i.app !== app.id && (i.app || !matchApp([app], i.appName ? { appName: i.appName } : { text: i.text }))) continue;
+    const before = i.state;
+    i.app = app.id;
+    i.appName = app.name;
+    const p = placeOf(i, app);
+    i.state = p.state;
+    i.why = p.why;
+    if (before !== "unplaced" || p.state === "unplaced") continue;
+    n++;
+    i.log = [...i.log, { at: now, text: `Placed with ${app.name}'s other failures.` }].slice(-40);
+  }
+  return n;
+}
+
 // ─── the fix ───
 
 const fence = (tag: string, body: string) => `<${tag}>\n${body.replace(new RegExp(`</?${tag}\\b`, "gi"), "‹")}\n</${tag}>`;
@@ -601,11 +624,26 @@ const ago = (t: number, now: number) => {
   return m < 60 ? `${Math.max(1, m)} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`;
 };
 
+/** "Shop: checkout is failing", but not "Shop: Shop: checkout is failing" when an alert's own title begins with its app. */
+export function withApp(name: string, title: string): string {
+  const [n, t] = [name.trim(), title.trim()];
+  if (!n) return t;
+  return lc(t).startsWith(lc(n)) && !/[a-z0-9]/i.test(t[n.length] ?? " ") ? t : `${n}: ${t}`;
+}
+/** The title without its app in front, for a list under the app's name. */
+const bare = (name: string, title: string) => {
+  const t = title.trim();
+  return name && lc(t).startsWith(`${lc(name.trim())}:`) ? t.slice(name.trim().length + 1).trim() || t : t;
+};
+
 /** What waits on the owner, as Board items (`href` opens the incident; a hand-off link when it lives elsewhere). */
 export function incidentItems(list: Incident[], apps: App[], o: { now: number; networks: Record<string, string>; handoff?: (inc: Incident, network: string) => string | null }): IncidentItem[] {
   const out: IncidentItem[] = [];
   const page = (i: Incident) => `/incidents?open=${encodeURIComponent(i.id)}`;
   const facts = (i: Incident) => [`${i.error}`, i.where ? atWhere(i.where) : "", `${i.count}×, last ${ago(i.lastAt, o.now)}`, i.affected.length ? `hit ${i.affected.slice(0, 3).join(", ")}${i.affected.length > 3 ? ` and ${i.affected.length - 3} more` : ""}` : ""].filter(Boolean).join(" · ");
+  // rule 313: "which project?" is one question for an app, however many of its failures wait for the answer
+  const asked = new Set<string>();
+  const appKey = (i: Incident) => i.app || lc(i.appName).trim() || i.id;
   for (const i of list) {
     const app = apps.find((a) => a.id === i.app);
     const name = app?.name ?? i.appName;
@@ -613,31 +651,50 @@ export function incidentItems(list: Incident[], apps: App[], o: { now: number; n
     const close = act("Close", { action: "close", id: i.id });
     switch (i.state) {
       case "new":
-        out.push({ ...base, kindLabel: i.back ? "Incident: came back" : "Incident", title: `${name}: ${i.title}`, detail: `${facts(i)}${i.why ? ` · ${i.why}` : ""}`, actions: [act("Investigate & fix", { action: "investigate", id: i.id }, { style: "primary", said: "Autopilot is starting on its own branch on the machine with the repository." }), act("Mute a day", { action: "mute", id: i.id, hours: 24 }), close] });
+        out.push({ ...base, kindLabel: i.back ? "Incident: came back" : "Incident", title: withApp(name, i.title), detail: `${facts(i)}${i.why ? ` · ${i.why}` : ""}`, actions: [act("Investigate & fix", { action: "investigate", id: i.id }, { style: "primary", said: "Autopilot is starting on its own branch on the machine with the repository." }), act("Mute a day", { action: "mute", id: i.id, hours: 24 }), close] });
         break;
       case "unplaced": {
-        const picks = (i.suggest ?? []).slice(0, 2).map((s) => act(`It's ${s.repo.split("/")[1]} on ${s.hostLabel}`, { action: "place", id: i.id, repo: s.repo }, { style: "primary", said: "Saved on your project map; the investigation starts now." }));
-        const nets = Object.entries(o.networks).slice(0, 2).map(([id, label]) => act(`It's ${label}'s`, { action: "place", id: i.id, network: id }, { said: `Saved on your project map: open it to hand it to ${label}.` }));
-        out.push({ ...base, kindLabel: "Incident: which project?", title: `${name}: ${i.title}`, detail: `${facts(i)} · ${i.why ?? "not on your project map yet"}`, actions: [...picks, ...nets, close] });
+        if (asked.has(appKey(i))) break;
+        asked.add(appKey(i));
+        const same = list.filter((x) => x.state === "unplaced" && appKey(x) === appKey(i)).sort((a, c) => c.lastAt - a.lastAt);
+        const lead = same[0];
+        const more = same.length > 1;
+        const suggest = same.find((x) => x.suggest?.length)?.suggest ?? [];
+        const picks = suggest.slice(0, 2).map((s) => act(`It's ${s.repo.split("/")[1]} on ${s.hostLabel}`, { action: "place", id: lead.id, repo: s.repo }, { style: "primary", said: "Saved on your project map; the investigation starts now." }));
+        const nets = Object.entries(o.networks).slice(0, 2).map(([id, label]) => act(`It's ${label}'s`, { action: "place", id: lead.id, network: id }, { said: `Saved on your project map: open it to hand it to ${label}.` }));
+        const why = lead.why ?? "not on your project map yet";
+        out.push({
+          ...base,
+          // one card per app: a second failure joins it instead of asking (and ringing) again
+          id: `agent:incident:app-${slug(appKey(i)) || i.id}:unplaced`,
+          at: lead.lastAt,
+          href: page(lead),
+          kindLabel: "Incident: which project?",
+          title: more ? `${name}: ${same.length} failures` : withApp(name, lead.title),
+          detail: more
+            ? `${same.slice(0, 4).map((x) => `${bare(name, x.title)} (${x.count}×, last ${ago(x.lastAt, o.now)})`).join(" · ")}${same.length > 4 ? ` · and ${same.length - 4} more` : ""} · ${why}. One answer is for all of them.`
+            : `${facts(lead)} · ${why}`,
+          actions: [...picks, ...nets, more ? act(`Close all ${same.length}`, { action: "close", id: lead.id, also: same.slice(1).map((x) => x.id) }) : act("Close", { action: "close", id: lead.id })],
+        });
         break;
       }
       case "elsewhere": {
         const net = app ? (o.networks[app.network] ?? app.network) : "another network";
-        out.push({ ...base, href: (app && o.handoff?.(i, app.network)) || page(i), kindLabel: `Incident for ${net}`, title: `${name}: ${i.title}`, detail: `${facts(i)} · Open it to hand it to ${net}'s Daedalus, where its project is fixed.`, actions: [close] });
+        out.push({ ...base, href: (app && o.handoff?.(i, app.network)) || page(i), kindLabel: `Incident for ${net}`, title: withApp(name, i.title), detail: `${facts(i)} · Open it to hand it to ${net}'s Daedalus, where its project is fixed.`, actions: [close] });
         break;
       }
       case "review": {
         const passed = (i.fix?.tests ?? []).filter((t) => t.status === "passed").length;
         const failed = (i.fix?.tests ?? []).filter((t) => t.status === "failed").length;
         const cf = causeAndFix(i.fix?.summary ?? "");
-        out.push({ ...base, kindLabel: "Incident: fix ready", title: `${name}: ${i.title}`, detail: [cf.cause ? `Cause: ${cf.cause}` : "", cf.fix ? `Fix: ${cf.fix}` : "", i.fix?.tests?.length ? `Tests: ${passed} passed${failed ? `, ${failed} failed` : ""}, ${i.fix.tests.length - passed - failed} open` : "", i.fix ? `On ${i.fix.branch ?? "its branch"}, ${i.fix.hostLabel}` : ""].filter(Boolean).join(" · ").slice(0, 900), actions: [act("Ship it (pull request)", { action: "ship", id: i.id }, { style: "primary", said: "Pushed the branch and opened a pull request: merge it on GitHub to make it live." }), act("Try again", { action: "investigate", id: i.id }), close] });
+        out.push({ ...base, kindLabel: "Incident: fix ready", title: withApp(name, i.title), detail: [cf.cause ? `Cause: ${cf.cause}` : "", cf.fix ? `Fix: ${cf.fix}` : "", i.fix?.tests?.length ? `Tests: ${passed} passed${failed ? `, ${failed} failed` : ""}, ${i.fix.tests.length - passed - failed} open` : "", i.fix ? `On ${i.fix.branch ?? "its branch"}, ${i.fix.hostLabel}` : ""].filter(Boolean).join(" · ").slice(0, 900), actions: [act("Ship it (pull request)", { action: "ship", id: i.id }, { style: "primary", said: "Pushed the branch and opened a pull request: merge it on GitHub to make it live." }), act("Try again", { action: "investigate", id: i.id }), close] });
         break;
       }
       case "stuck":
-        out.push({ ...base, kindLabel: "Incident: fix stopped", title: `${name}: ${i.title}`, detail: `${i.why ?? "Autopilot stopped"} · ${facts(i)}`, actions: [act("Try again", { action: "investigate", id: i.id }, { style: "primary" }), close] });
+        out.push({ ...base, kindLabel: "Incident: fix stopped", title: withApp(name, i.title), detail: `${i.why ?? "Autopilot stopped"} · ${facts(i)}`, actions: [act("Try again", { action: "investigate", id: i.id }, { style: "primary" }), close] });
         break;
       case "shipping":
-        out.push({ ...base, href: i.pr?.url || page(i), kindLabel: "Incident: merge to ship", title: `${name}: ${i.title}`, detail: `Pull request${i.pr?.number ? ` #${i.pr.number}` : ""} is open: merge it on GitHub and it goes live (Daedalus notices the merge).`, actions: [act("It's live now", { action: "live", id: i.id }), close] });
+        out.push({ ...base, href: i.pr?.url || page(i), kindLabel: "Incident: merge to ship", title: withApp(name, i.title), detail: `Pull request${i.pr?.number ? ` #${i.pr.number}` : ""} is open: merge it on GitHub and it goes live (Daedalus notices the merge).`, actions: [act("It's live now", { action: "live", id: i.id }), close] });
         break;
       case "live": {
         const n = i.note;

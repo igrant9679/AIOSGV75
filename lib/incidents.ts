@@ -20,7 +20,9 @@ import {
   matchApp,
   notePrompt,
   parseAlert,
+  goAlong,
   placeOf,
+  withApp,
   prMerged,
   prText,
   quietLongEnough,
@@ -208,7 +210,7 @@ export async function report(a: Alert): Promise<Incident> {
         await tell(
           "new",
           i,
-          `${name}: ${i.title}`,
+          withApp(name, i.title),
           `${facts(i)}\n${i.state === "investigating" ? `Investigating on ${i.fix?.hostLabel ?? "the project's machine"}: you'll hear when a fix is ready.` : i.state === "elsewhere" ? "It belongs to another network: open it on the Board to hand it over." : i.state === "unplaced" ? "Which project is it? Answer on the Board." : "Tap Investigate & fix on the Board."}`,
         );
     });
@@ -505,6 +507,7 @@ export async function incidentsPost(b: Record<string, unknown>): Promise<unknown
       const nets = Object.keys(await networks());
       const repo = typeof b.repo === "string" ? b.repo.toLowerCase() : undefined;
       const network = typeof b.network === "string" ? b.network : "here";
+      let went = 0;
       await change((x) => {
         const i = x.incidents.find((y) => y.id === id)!;
         let a = x.apps.find((y) => y.id === i.app);
@@ -524,10 +527,16 @@ export async function incidentsPost(b: Record<string, unknown>): Promise<unknown
         i.state = p.state;
         i.why = p.why;
         log(i, `You placed it: ${a.network === "here" ? a.repo : `another network (${a.network})`}.`);
+        // the answer is about the app: its other failures that waited for it go along (rule 313)
+        went = goAlong(x.incidents, a, Date.now(), id);
       });
       const now = (await one()).inc;
-      if (now.state === "new") return startFix(id, { by: "owner" });
-      return { said: now.state === "elsewhere" ? "Saved on your project map: open it on the Board to hand it to that network." : `Saved on your project map${inc.appName ? ` for ${inc.appName}` : ""}.` };
+      const along = went ? ` ${went === 1 ? "Its other failure went" : `Its other ${went} failures went`} along.` : "";
+      if (now.state === "new") {
+        const r = await startFix(id, { by: "owner" });
+        return along ? { ...r, said: `${r.said}${along}` } : r;
+      }
+      return { said: `${now.state === "elsewhere" ? "Saved on your project map: open it on the Board to hand it to that network." : `Saved on your project map${inc.appName ? ` for ${inc.appName}` : ""}.`}${along}` };
     }
     case "ship": {
       const { inc, app } = await one();
@@ -610,7 +619,8 @@ export async function incidentsPost(b: Record<string, unknown>): Promise<unknown
       return { said: "Done." };
     case "mute":
     case "close":
-    case "reopen":
+    case "reopen": {
+      const also = Array.isArray(b.also) ? b.also.filter((v): v is string => typeof v === "string").slice(0, 50) : [];
       await change((x) => {
         const i = x.incidents.find((y) => y.id === id);
         if (!i) throw fail("No such incident.", 404);
@@ -620,9 +630,12 @@ export async function incidentsPost(b: Record<string, unknown>): Promise<unknown
           i.mutedUntil = Date.now() + h * 3_600_000;
           log(i, `Muted for ${h} h.`);
         } else if (b.action === "close") {
-          i.state = "closed";
-          i.closedAt = Date.now();
-          log(i, "You closed it.");
+          // one card for an app's failures closes the ones it names (rule 313)
+          for (const c of x.incidents.filter((y) => y === i || (also.includes(y.id) && y.state === "unplaced"))) {
+            c.state = "closed";
+            c.closedAt = Date.now();
+            log(c, "You closed it.");
+          }
         } else {
           i.state = i.fix?.endedAt ? (i.pr ? "shipping" : "review") : "new";
           i.closedAt = undefined;
@@ -632,18 +645,14 @@ export async function incidentsPost(b: Record<string, unknown>): Promise<unknown
       });
       if (b.action === "close") await workTask(id, "dismissed").catch(() => {});
       return { said: b.action === "mute" ? "Muted: repeats are counted quietly." : b.action === "close" ? "Closed." : "Opened again." };
+    }
     case "app-save": {
       const app = cleanApp(b.app, Object.keys(await networks()));
       if (!app) throw fail("Give the app a name.");
       await change((x) => {
         x.apps = [...x.apps.filter((a) => a.id !== app.id), app].slice(0, 60);
         // incidents waiting for this app go on from where they are
-        for (const i of x.incidents.filter((y) => (y.app === app.id || (!y.app && matchApp([app], { appName: y.appName, text: y.text }))) && (y.state === "unplaced" || y.state === "elsewhere"))) {
-          i.app = app.id;
-          const p = placeOf(i, app);
-          i.state = p.state;
-          i.why = p.why;
-        }
+        goAlong(x.incidents, app, Date.now());
       });
       return { said: `${app.name} saved.` };
     }
