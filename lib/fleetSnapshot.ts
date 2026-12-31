@@ -220,7 +220,7 @@ export async function buildSnapshot(opts: { peers?: boolean; quick?: boolean } =
   const approvals: Any[] = (await approvalsP) ?? [];
   snap.approvals = approvals.filter((a) => a.status === "pending").map((a) => ({ id: a.id, kind: a.kind, source: a.source, ageMinutes: Math.round((Date.now() - a.ts) / 60000), what: String(a.payload ?? "").slice(0, 200) }));
   const perms: Any = await permsP;
-  snap.permissionPrompts = (perms?.items ?? []).map((p: Any) => ({ id: p.id, machine: p.hostLabel ?? p.host, host: p.host, tool: p.tool, what: String(p.summary ?? p.toolName ?? "").slice(0, 160), project: p.project }));
+  snap.permissionPrompts = (perms?.items ?? []).map((p: Any) => ({ id: p.id, machine: p.hostLabel ?? p.host, host: p.host, tool: String(p.key ?? "").split(":")[0] || undefined, what: String(p.summary ?? p.toolName ?? "").slice(0, 160), project: String(p.cwd ?? "").split(/[\\/]/).filter(Boolean).pop(), key: p.key, at: p.createdAt, session: p.session }));
   // asked by one of the app's own runs, nobody answered in time: can still be approved (rule 86)
   const named = new Map(summaries.flatMap((s) => (s.sessions ?? []).map((x: Any) => [x.key, String(x.title ?? "").slice(0, 120)])));
   // rule 311: a look that a setting of its machine would have answered
@@ -236,7 +236,7 @@ export async function buildSnapshot(opts: { peers?: boolean; quick?: boolean } =
       return false; // its stored words were cut short
     }
   };
-  snap.missedPermissions = (perms?.missed ?? []).map((p: Any) => ({ ...(looks(p) ? { looks: true } : {}), session: named.get(p.key) || undefined, id: p.id, machine: p.hostLabel ?? p.host, host: p.host, what: String(p.summary ?? p.toolName ?? "").slice(0, 160), folder: String(p.cwd ?? "").split(/[\\/]/).pop() || undefined, key: p.key, at: p.createdAt }));
+  snap.missedPermissions = (perms?.missed ?? []).map((p: Any) => ({ ...(looks(p) ? { looks: true } : {}), session: named.get(p.key) || p.session || undefined, id: p.id, machine: p.hostLabel ?? p.host, host: p.host, what: String(p.summary ?? p.toolName ?? "").slice(0, 160), folder: String(p.cwd ?? "").split(/[\\/]/).pop() || undefined, key: p.key, at: p.createdAt }));
   // the list that RUNS: this machine's when it is the master, else the master's, read from it (rule 91)
   const schedules: Any[] =
     (opts.quick ? null : await safe(

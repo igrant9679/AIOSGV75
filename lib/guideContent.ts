@@ -253,7 +253,7 @@ Settings are stored in this browser (\`localStorage\`: \`mc-appearance\`, theme 
 - Open any session (Projects): if it's still running, the thread refreshes every few seconds ("● live"). Sessions on another machine are read straight over the LAN when it's reachable ("live from <machine> over the LAN"); otherwise use *Load full thread* (through OneDrive).
 
 **Answer permission prompts from the app** (Fleet → Session alerts → *Permission prompts from the app*, shared by every machine)
-- When Claude Code wants permission (run a command, edit a file…), a card pops up on every page of every machine's app: **Allow**, **Always allow** (adds Claude Code's suggested rule so it stops asking for that), or **Deny** - with a countdown and the full details.
+- When Claude Code wants permission (run a command, edit a file…), a card pops up on every page of every machine's app, with the session that asks and the time that is left (one at a time on a phone; *not now* folds it into a line until you want it, and the Inbox lists them all): **Allow**, **Always allow** (adds Claude Code's suggested rule so it stops asking for that), or **Deny** - with a countdown and the full details.
 - *Off* - answer at the machine; the app's own runs can't ask (anything needing permission is denied).
 - *Mission Control's own runs* (default) - replies and new sessions started from the app wait up to 10 minutes for your answer. Terminal sessions answer in the terminal as usual.
 - *All sessions, terminals too* - a terminal session waits the chosen time (15 s - 10 min) for your answer from the app, then shows its normal prompt. While it waits, the prompt isn't shown at the machine.

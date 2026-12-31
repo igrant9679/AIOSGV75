@@ -43,6 +43,8 @@ export interface PermissionRequest {
   createdAt: number;
   expiresAt: number;
   status: PermissionStatus;
+  /** what the session is called on its machine (rule 312) */
+  session?: string;
   decidedAt?: number;
   decidedBy?: string;
   always?: boolean;
@@ -146,6 +148,8 @@ export async function askPermission(a: HookAsk): Promise<{ id: string; waitMs: n
   const looks = level === "reads" && headless && (await (await import("./onlyReads")).looksOnly(req.toolName, input, req.cwd || process.cwd()).catch(() => false));
   const bypass = bypassAnswer(level, headless, req.toolName, input, looks);
   if (bypass?.held) req.summary = `${req.summary} (asked even with Bypass permissions on: it ${bypass.held})`.slice(0, 600);
+  // whose question it is: looked up on the machine that has the session, and never a reason to keep it waiting
+  if (!bypass?.allow) req.session = await titleOf(req.key);
   // approved after it timed out (rule 86): the session was told to carry on, and this is it asking again
   const settled = await mutate((all) => {
     const g = headless ? all.find((x) => x.grantUntil && x.grantUntil > Date.now() && sameAsk(x, req)) : undefined;
@@ -169,6 +173,14 @@ export async function askPermission(a: HookAsk): Promise<{ id: string; waitMs: n
     void sendTelegram(`🔐 Permission needed on ${req.hostLabel} (${where}):\n${req.summary}\n\nAnswer in ${productName()} (Fleet or any page) within ${Math.round(waitMs / 1000)}s.`, { pushed: true }).catch(() => false);
   }
   return { id: req.id, waitMs };
+}
+
+/** What a session is called here, when that is known within a second. */
+async function titleOf(key: string): Promise<string | undefined> {
+  const { sessionsSnapshot } = await import("./sessions");
+  const found = sessionsSnapshot().then((s) => s.sessions.find((x) => x.key === key)?.title, () => undefined);
+  const title = await Promise.race([found, new Promise<undefined>((r) => setTimeout(() => r(undefined), 1_000))]);
+  return title?.replace(/\s+/g, " ").trim().slice(0, 120) || undefined;
 }
 
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();

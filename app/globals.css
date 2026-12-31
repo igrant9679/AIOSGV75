@@ -1207,6 +1207,14 @@ body {
 /* a card or notice pinned to the bottom sits above the phone tab bar, not over it */
 @media (max-width: 767px) { .above-phone-tabs { bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px)) !important; } }
 
+/* rule 312: the questions of AIs float over the page: one at a time where a second would cover it (a phone, also sideways) */
+.prompt-cards { max-height: calc(100dvh - 7rem); overflow-y: auto; }
+.prompt-roomy { display: none; }
+@media (min-width: 640px) and (min-height: 700px) {
+  .prompt-roomy { display: block; }
+  .prompt-tight { display: none; }
+}
+
 /* rule 303: point at something and Help says what it means */
 .point-sheet { position: fixed; inset: 0; z-index: 2147483000; cursor: help; background: transparent; touch-action: pan-y; }
 .point-box { position: fixed; z-index: 2147483001; pointer-events: none; border: 2px solid var(--ac-violet); border-radius: 10px; background: color-mix(in srgb, var(--ac-violet) 14%, transparent); }

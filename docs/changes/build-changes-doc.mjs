@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.10",
+  version: "6.11",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Allow or Deny no longer covers your phone (31 Dec)",
+    intro: "When three sessions asked for permission at the same time, three cards filled the phone's screen over whatever page was open. The only way to get rid of them was to answer, and none said which session was asking (rule 312). Built and tested on 31 December, not released yet.",
+    items: [
+      { name: "One at a time", date: "31 Dec", what: "On a phone you see one question, the one whose time runs out first, with “+ 4 more after this” below it. On a computer up to three stand side by side as before." },
+      { name: "Not now", date: "31 Dec", what: "Every card has **not now**. It folds what stands there into a small line, “4 questions: allow or deny? 7 min left”, that opens it again. Nothing is answered by it, and a new question still comes up. On the Inbox nothing floats, because the list there has them all." },
+      { name: "Whose question", date: "31 Dec", what: "The card and the Inbox name the session that asks. The Inbox and the Board now also say which project it is about; they were meant to all along." },
+      { name: "A double tap answers one", date: "31 Dec", what: "When you answer, the next question moves to the same place. Its buttons wait a moment, so the second half of a double tap can't say yes to something you haven't read." },
+    ],
+  },
   {
     title: "Let a run read without asking (31 Dec)",
     intro: "All eight approvals missed on one PC were for looking at something: a file one folder up, a search, a line of the project's history. A session at work by itself may read in its own folder; each look outside it asks, and waits ten minutes when nobody answers. The setting that would have helped allowed everything (rule 311, an addition to rule 111). Built and tested on 31 December, not released yet.",
@@ -1852,6 +1862,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "31 Dec 2026", change: "6.11: one permission question at a time on a phone, with its session's name, and “not now” (rule 312). Not released yet." },
   { date: "31 Dec 2026", change: "6.10: a computer can let Daedalus's own runs read outside their folder without asking (rule 311). Not released yet." },
   { date: "31 Dec 2026", change: "6.09: what one session was refused while nobody answered is one card, answered once (rule 310). Not released yet." },
   { date: "31 Dec 2026", change: "6.08: Daedalus runs in a Windows task of its own, where a coding session's time limit can't end it by mistake (rule 309). Not released yet." },

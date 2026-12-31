@@ -1,19 +1,41 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
 import type { PermissionRequest } from "@/lib/permissions";
+import { foldedSaid, inTurn, leftSaid, PROMPTS_WIDE, SETTLE_MS, standing } from "@/lib/promptCardRules";
+
+const ASIDE = "mc-prompts-aside";
+const readAside = (): string[] => {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(ASIDE) ?? "[]");
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+};
+const keepAside = (ids: string[]) => {
+  try {
+    sessionStorage.setItem(ASIDE, JSON.stringify(ids.slice(-50)));
+  } catch {}
+};
 
 /**
  * Permission prompts waiting on any machine (lib/permissions.ts), shown on every page:
- * Allow / Always allow / Deny. Mounted once in the app shell.
+ * Allow / Always allow / Deny. Mounted once in the app shell. Rule 312: one at a time on a phone, and "Not now" folds them
+ * into a line that stays. Not on the Inbox: it lists them itself.
  */
 export default function PermissionPrompts() {
   const [items, setItems] = useState<PermissionRequest[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<Record<string, string>>({});
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [aside, setAside] = useState<string[]>([]);
+  const [opened, setOpened] = useState(false);
+  const [settled, setSettled] = useState(true);
   const [, tick] = useState(0);
+  const listed = usePathname() === "/inbox";
   const notified = useRef(new Set<string>());
 
   const load = useCallback(async () => {
@@ -37,6 +59,7 @@ export default function PermissionPrompts() {
     }
   }, []);
 
+  useEffect(() => setAside(readAside()), []);
   useEffect(() => {
     void load();
     const t = setInterval(() => {
@@ -65,21 +88,52 @@ export default function PermissionPrompts() {
     }
   };
 
-  if (!items.length) return null;
+  const now = Date.now();
+  const waiting = inTurn(items, now);
+  const { cards, folded } = standing(waiting, aside, opened);
+  // the cards move up when one is answered or another arrives: a tap meant for the one before must not reach the next
+  const order = cards.map((p) => p.id).join(" ");
+  useEffect(() => {
+    if (!order) return;
+    setSettled(false);
+    const t = setTimeout(() => setSettled(true), SETTLE_MS);
+    return () => clearTimeout(t);
+  }, [order]);
+
+  const notNow = () => {
+    const ids = [...new Set([...aside, ...cards.map((p) => p.id)])];
+    setAside(ids);
+    keepAside(ids);
+    setOpened(false);
+  };
+
+  if (!waiting.length || listed) return null;
   return (
-    <div className="above-phone-tabs fixed inset-x-3 bottom-3 z-[60] flex flex-col gap-2 sm:inset-x-auto sm:right-4 sm:w-[26rem]" role="region" aria-label="Permission prompts">
-      {items.slice(0, 4).map((p) => {
-        const left = Math.max(0, Math.round((p.expiresAt - Date.now()) / 1000));
+    <div className="prompt-cards above-phone-tabs fixed inset-x-3 bottom-3 z-[60] flex flex-col gap-2 sm:inset-x-auto sm:right-4 sm:w-[26rem]" role="region" aria-label="Permission prompts">
+      {folded.length > 0 && (
+        <button
+          type="button"
+          onClick={() => setOpened(true)}
+          className="flex min-h-[40px] cursor-pointer items-center gap-2 self-end rounded-full border bg-panel px-4 text-[12px] font-semibold text-ink shadow-xl"
+          style={{ borderColor: ACCENTS.amber.base }}
+        >
+          <span className="inline-block h-2 w-2 rounded-full" style={{ background: ACCENTS.amber.base }} />
+          {foldedSaid(folded, now)}
+        </button>
+      )}
+      {cards.slice(0, PROMPTS_WIDE).map((p, i) => {
+        const off = busy === p.id || !settled;
         const where = p.cwd.split(/[\\/]/).filter(Boolean).pop() ?? p.cwd;
         return (
-          <div key={p.id} className="rounded-2xl border bg-panel p-3 shadow-xl" style={{ borderColor: ACCENTS.amber.base }}>
+          <div key={p.id} className={`rounded-2xl border bg-panel p-3 shadow-xl ${i ? "prompt-roomy" : ""}`} style={{ borderColor: ACCENTS.amber.base }}>
             <div className="flex items-center gap-2">
               <span className="inline-block h-2 w-2 animate-pulse rounded-full" style={{ background: ACCENTS.amber.base }} />
               <p className="min-w-0 flex-1 truncate text-[12px] font-semibold text-ink">Claude wants permission · {p.hostLabel}</p>
               <span className="font-mono text-[10px] text-ink-faint" title="After this it goes back to the terminal (or is denied for a run with nobody at a terminal)">
-                {left >= 60 ? `${Math.floor(left / 60)}m ${left % 60}s` : `${left}s`}
+                {leftSaid(p.expiresAt, now)}
               </span>
             </div>
+            {p.session && <p className="mt-0.5 truncate text-[11px] text-ink-dim">“{p.session}”</p>}
             <p className="mt-0.5 truncate font-mono text-[10px] text-ink-faint">
               {where}
               {p.headless ? " · a run started from the app" : " · terminal session"}
@@ -93,9 +147,9 @@ export default function PermissionPrompts() {
             <div className="mt-2 flex flex-wrap gap-1.5">
               <button
                 type="button"
-                disabled={busy === p.id}
+                disabled={off}
                 onClick={() => decide(p, "allow")}
-                className="h-8 flex-1 cursor-pointer rounded-lg px-3 text-xs font-semibold text-white disabled:opacity-40"
+                className="h-11 flex-1 sm:h-8 cursor-pointer rounded-lg px-3 text-xs font-semibold text-white disabled:opacity-40"
                 style={{ background: ACCENTS.lime.base }}
               >
                 Allow
@@ -103,31 +157,41 @@ export default function PermissionPrompts() {
               {p.suggestions && (
                 <button
                   type="button"
-                  disabled={busy === p.id}
+                  disabled={off}
                   onClick={() => decide(p, "allow", true)}
                   title="Allow, and add Claude Code's suggested rule so it doesn't ask again for this"
-                  className="h-8 cursor-pointer rounded-lg border border-line px-3 text-xs text-ink-dim hover:bg-white/[0.06] disabled:opacity-40"
+                  className="h-11 cursor-pointer rounded-lg border border-line px-3 text-xs text-ink-dim sm:h-8 hover:bg-white/[0.06] disabled:opacity-40"
                 >
                   Always allow
                 </button>
               )}
               <button
                 type="button"
-                disabled={busy === p.id}
+                disabled={off}
                 onClick={() => decide(p, "deny")}
-                className="h-8 cursor-pointer rounded-lg border px-3 text-xs disabled:opacity-40"
+                className="h-11 cursor-pointer sm:h-8 rounded-lg border px-3 text-xs disabled:opacity-40"
                 style={{ borderColor: ACCENTS.rose.base, color: ACCENTS.rose.base }}
               >
                 Deny
               </button>
-              <a href={`/projects?session=${encodeURIComponent(p.key)}`} className="flex h-8 items-center px-1 font-mono text-[10px] text-ink-faint underline">
+              <a href={`/projects?session=${encodeURIComponent(p.key)}`} className="flex h-11 items-center px-1 font-mono text-[10px] text-ink-faint underline sm:h-8">
                 session
               </a>
+              {i === 0 && (
+                <button type="button" onClick={notNow} title="Fold this away; it stays in the Inbox until its time is up" className="h-11 cursor-pointer px-1 font-mono text-[10px] text-ink-faint underline sm:h-8">
+                  not now
+                </button>
+              )}
             </div>
           </div>
         );
       })}
-      {items.length > 4 && <p className="text-right font-mono text-[10px] text-ink-faint">+ {items.length - 4} more waiting</p>}
+      {cards.length > 1 && (
+        <p className={`self-end rounded-full bg-panel px-2 py-0.5 font-mono text-[10px] text-ink-faint ${cards.length > PROMPTS_WIDE ? "" : "prompt-tight"}`}>
+          <span className="prompt-tight">+ {cards.length - 1} more after this</span>
+          <span className="prompt-roomy">+ {cards.length - PROMPTS_WIDE} more waiting</span>
+        </p>
+      )}
     </div>
   );
 }

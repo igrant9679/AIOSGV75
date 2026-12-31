@@ -155,7 +155,7 @@ export function eventsFrom(snap: Any, s: TalosSettings, now = Date.now(), healin
     if (e.levelup) for (const t of w.levelupWaitingApproval ?? []) out.push({ key: `lu:${t.id}`, text: `🗂 LevelUp hand-off waiting for your approval: ${t.title}${t.who && t.who !== "nobody" ? ` (plan: ${t.who})` : ""}. Reply "approve it" or open LevelUp → Fleet.` });
   }
   if (e.failures) for (const j of snap.jobs?.failedLast24h ?? []) out.push({ key: `fail:${j.id}`, text: `⚠️ Didn't finish on ${j.machine}: ${j.mode}${j.error ? ` — ${j.error}` : ""}` });
-  if (e.permissions) for (const p of snap.permissionPrompts ?? []) out.push({ key: `perm:${p.host}:${p.id}`, text: `🔐 ${p.tool ?? "An AI"} on ${p.machine} asks permission${p.project ? ` in ${p.project}` : ""}: ${p.what}. Reply allow or deny.` });
+  if (e.permissions) for (const p of snap.permissionPrompts ?? []) out.push({ key: `perm:${p.host}:${p.id}`, text: `🔐 ${p.session ? `“${p.session}”` : "An AI"} on ${p.machine} asks permission${p.project ? ` in ${p.project}` : ""}: ${p.what}. Reply allow or deny.` });
   if (e.offline)
     for (const m of snap.machines ?? []) {
       if (m.oneDriveNotSyncing) {

@@ -139,6 +139,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `needsYouRules.ts` (does a reply wait on the owner, what it offers, the words it names as buttons; rules 68, 263),
   `missedRules.ts` (a session's missed approvals as one card, answered once; rule 310),
   `onlyReadsRules.ts` + `onlyReads.ts` (does a step only look at something? The mildest level of Bypass permissions; rule 311),
+  `promptCardRules.ts` + `components/hub/PermissionPrompts.tsx` (the Allow / Deny cards that float over every page: which one shows,
+  "not now", and when a tap counts; rule 312),
   `stopRules.ts` + `serverStops.ts` (when and why Daedalus's own server stopped by itself; rule 298; ended by a coding session's Git
   Bash, and the server's own scheduled task in watchdog.ps1 that keeps it out of reach: rule 309),
   `restarts.ts` + `restartRules.ts` (rule 131: why a machine was gone: restarts, crashes, sleep from its System log),
@@ -5376,6 +5378,20 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - A missed approval whose steps all merely looked says that this could have been allowed (`looks`, `READS_HINT`), only while that
       machine stands on off. The setting itself is the owner's: never switch it on for them, never from the web front.
     Tests: scripts/test-only-reads.mjs, test-only-reads-disk.mjs, test-permission-bypass.mjs, test-missed.mjs.
+
+312. **A question that floats over the page is one question, and it can be put aside.** (2026-12-31. Three AIs asked at once: three cards
+    filled a phone's screen over whatever page was open, with Allow or Deny as the only way to see it again, and none said which session
+    asked.)
+    - `inTurn` (lib/promptCardRules.ts, pure): the one that runs out first stands in front. Where a second would cover the page (narrower
+      than 640 px or lower than 700, so also a phone held sideways) it is one card and "+ 4 more after this"; elsewhere up to three
+      (`.prompt-roomy` / `.prompt-tight` in globals.css).
+    - "Not now" folds what stands there into one line ("4 questions: allow or deny? 7 min left") that opens it again; a new question comes
+      up by itself. It answers nothing, and is kept for that tab only (sessionStorage). The Inbox lists them itself, so nothing floats there.
+    - A card that has just come under the finger takes no tap for `SETTLE_MS`: the second half of a double tap on Allow would otherwise say
+      yes to the next question, unread. Any list whose buttons move up after a press needs the same.
+    - The machine that has the session writes its title into the request (`session`, within a second, never a reason to wait). The Board's
+      card said no project at all: the snapshot read `project`, which a request doesn't have; it is the folder's name.
+    Tests: scripts/test-prompt-cards.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 
