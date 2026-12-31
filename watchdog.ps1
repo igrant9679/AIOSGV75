@@ -11,6 +11,9 @@
 #   .\watchdog.ps1 -Uninstall   remove the task
 #   .\watchdog.ps1 -Status      show the task + last result + log tail
 #
+# The server itself runs in a task of its own, "Mission Control Server" (no
+# schedule: this script starts it). Why: see Start-Server below.
+#
 # Guards, so it never fights you:
 #   * data\watchdog.pause  -> skip while the file exists (auto-expires after 2h,
 #     so a forgotten pause cannot disable the watchdog forever).
@@ -36,6 +39,7 @@ $ErrorActionPreference = 'Stop'
 $Repo     = $PSScriptRoot
 $Port     = 3000
 $TaskName = 'Mission Control Watchdog'
+$ServerTask = 'Mission Control Server'
 $DataDir  = Join-Path $Repo 'data'
 $LogFile  = Join-Path $DataDir 'watchdog.log'
 $PauseFile = Join-Path $DataDir 'watchdog.pause'
@@ -78,6 +82,75 @@ function Test-DevCycleRunning {
 }
 
 # --------------------------------------------------------------------------
+# Starting the server
+# --------------------------------------------------------------------------
+# Through a Scheduled Task of its own (rule 309), so that every program above it
+# lives as long as it does: Windows' own scheduler -> conhost -> cmd -> node.
+# Started from here (Start-Process), the program above server.cmd is this
+# PowerShell, which ends a minute later, and Windows soon gives its number to
+# another program. Git Bash ends a program by its number AND everything whose
+# "started by" number is that one, without looking at who was there first: a
+# time limit running out in a coding session took WINAI5's server along
+# (2026-12-30, exit code 143).
+function Get-ServerArguments {
+  # rule 107: 16 file-reading threads, not Node's 4, so reads stuck behind OneDrive on a busy machine don't hold up every other read
+  # Without a single quote: conhost takes the line apart and puts it together again without them. So the folder is the
+  # task's working directory, not part of the line, and may have a space in its name.
+  return '--headless cmd.exe /d /c set UV_THREADPOOL_SIZE=16&& .\server.cmd --log'
+}
+
+function Set-ServerTask {
+  # Registered once, and again only when something about it changed (the folder moved, a newer version).
+  $want = Get-ServerArguments
+  $t = Get-ScheduledTask -TaskName $ServerTask -ErrorAction SilentlyContinue
+  if ($t) {
+    # Starting one that is switched off says nothing and does nothing. (Not by its State: "Running" while an old one ends.)
+    if (-not $t.Settings.Enabled) { throw 'it is switched off in Task Scheduler' }
+    $a = @($t.Actions)[0]
+    if ($a.Execute -eq 'conhost.exe' -and $a.Arguments -eq $want -and $a.WorkingDirectory -eq $Repo -and
+        $t.Settings.Priority -eq 5 -and $t.Settings.ExecutionTimeLimit -eq 'PT0S' -and $t.Settings.MultipleInstances -eq 'Parallel') { return }
+  }
+  $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument $want -WorkingDirectory $Repo
+  # No time limit (the default ends it after three days) and ordinary priority (the default is below it).
+  # Parallel: after an update the old server.cmd is still there for a minute when the new one has to start;
+  # what keeps two servers apart is the port, here and in server.cmd.
+  $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+                -MultipleInstances Parallel -ExecutionTimeLimit (New-TimeSpan -Seconds 0) -Priority 5 -Hidden
+  $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+  $principal = New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive -RunLevel Limited
+  Register-ScheduledTask -TaskName $ServerTask -Action $action -Settings $settings -Principal $principal -Force `
+    -Description "Runs Mission Control's server ($ServerCmd). It has no schedule: '$TaskName' starts it when nothing answers on 127.0.0.1:$Port." | Out-Null
+  Write-Log "registered the task '$ServerTask'"
+}
+
+function Test-ServerStarted([datetime]$since) {
+  if (Test-PortListening) { return $true }
+  $procs = Get-CimInstance Win32_Process -Filter "Name = 'cmd.exe'" -ErrorAction SilentlyContinue
+  foreach ($p in $procs) {
+    if ($p.CreationDate -ge $since -and $p.CommandLine -and $p.CommandLine.IndexOf('.\server.cmd --log', [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true }
+  }
+  return $false
+}
+
+function Start-Server {
+  try {
+    Set-ServerTask
+    $since = (Get-Date).AddSeconds(-1)
+    Start-ScheduledTask -TaskName $ServerTask
+    $until = (Get-Date).AddSeconds(15)
+    while ((Get-Date) -lt $until) {
+      if (Test-ServerStarted $since) { return }
+      Start-Sleep -Milliseconds 500
+    }
+    Write-Log "the task '$ServerTask' started nothing within 15s - starting server.cmd directly"
+  } catch {
+    Write-Log "couldn't use the task '$ServerTask' ($($_.Exception.Message.Trim())) - starting server.cmd directly"
+  }
+  $env:UV_THREADPOOL_SIZE = '16'
+  Start-Process -FilePath $ServerCmd -ArgumentList '--log' -WorkingDirectory $Repo -WindowStyle Hidden
+}
+
+# --------------------------------------------------------------------------
 # Task management
 # --------------------------------------------------------------------------
 function Install-Watchdog {
@@ -115,6 +188,9 @@ function Install-Watchdog {
   $oldVbs = Join-Path ([Environment]::GetFolderPath('Startup')) 'Mission Control Server.vbs'
   if (Test-Path $oldVbs) { Remove-Item $oldVbs -Force -ErrorAction SilentlyContinue; Write-Host "Removed the old Startup launcher ($oldVbs) - the task starts the server at login now." }
 
+  # the server's own task: the check makes it too, when it needs it
+  try { Set-ServerTask } catch { Write-Log "couldn't register the task '$ServerTask' ($($_.Exception.Message.Trim()))" }
+
   Write-Log "installed task '$TaskName' as $me (at login + every 5 min, repo $Repo)"
   Write-Host "Installed '$TaskName' for $me - at login and every 5 minutes, repo: $Repo"
   Show-Status
@@ -129,6 +205,12 @@ function Uninstall-Watchdog {
   } else {
     Write-Host "'$TaskName' is not installed."
   }
+  # Only the registration: a server that is running goes on.
+  if (Get-ScheduledTask -TaskName $ServerTask -ErrorAction SilentlyContinue) {
+    Unregister-ScheduledTask -TaskName $ServerTask -Confirm:$false
+    Write-Log "uninstalled task '$ServerTask'"
+    Write-Host "Removed '$ServerTask'."
+  }
 }
 
 function Show-Status {
@@ -140,6 +222,8 @@ function Show-Status {
     Write-Host ("Last run:  {0}  result 0x{1:X}" -f $i.LastRunTime, $i.LastTaskResult)
     Write-Host ("Next run:  {0}" -f $i.NextRunTime)
   }
+  $st = Get-ScheduledTask -TaskName $ServerTask -ErrorAction SilentlyContinue
+  Write-Host ("Server:    {0}" -f $(if (-not $st) { "no task of its own yet (made at the next start)" } elseif (-not $st.Settings.Enabled) { "the task '$ServerTask' is switched off, so it starts without it" } elseif ("$($st.State)" -eq 'Running') { "runs in the task '$ServerTask'" } else { "the task '$ServerTask' is $($st.State)" }))
   Write-Host ("Port {0}:  {1}" -f $Port, $(if (Test-PortListening) { 'LISTENING' } else { 'not listening' }))
   if (Test-Path $PauseFile) { Write-Host "PAUSED:    $PauseFile exists (since $((Get-Item $PauseFile).LastWriteTime))" }
   if (Test-Path $LogFile) {
@@ -225,9 +309,7 @@ function Invoke-Check {
 
   Write-Log "port $Port not listening - relaunching server.cmd"
   Write-StopClues
-  # rule 107: 16 file-reading threads, not Node's 4, so reads stuck behind OneDrive on a busy machine don't hold up every other read
-  $env:UV_THREADPOOL_SIZE = '16'
-  Start-Process -FilePath $ServerCmd -ArgumentList '--log' -WorkingDirectory $Repo -WindowStyle Hidden
+  Start-Server
 
   # confirm, rather than launch blind (a silent-start bug once hid behind that)
   $deadline = (Get-Date).AddSeconds(90)

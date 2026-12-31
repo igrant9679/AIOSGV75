@@ -290,6 +290,7 @@ $startupDir = [Environment]::GetFolderPath('Startup')
 $vbs = Join-Path $startupDir 'Mission Control Server.vbs'
 $server = Join-Path $RepoDir 'server.cmd'
 $WatchdogTask = 'Mission Control Watchdog'
+$ServerTask = 'Mission Control Server'   # the server runs in it; the watchdog makes and starts it (rule 309)
 $PeerRule = 'Mission Control LAN link'
 function Test-ClockAuto {
   # "Set time automatically" = Windows Time syncing from NTP (or from the domain). Readable without admin.
@@ -553,6 +554,7 @@ function Invoke-Uninstall {
   Stop-MissionControl
   if (Test-Path $vbs) { Remove-Item $vbs -Force; Done "removed start-at-login" }
   if (Get-ScheduledTask -TaskName $WatchdogTask -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $WatchdogTask -Confirm:$false; Done "removed the watchdog task" }
+  if (Get-ScheduledTask -TaskName $ServerTask -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $ServerTask -Confirm:$false; Done "removed the server's own task" }
   if (Get-NetFirewallRule -DisplayName $PeerRule -ErrorAction SilentlyContinue) { Remove-NetFirewallRule -DisplayName $PeerRule -ErrorAction SilentlyContinue; Done "removed the LAN firewall rule" }
 
   # Leave the machine group (only this machine's own files in the vault)
@@ -1203,6 +1205,7 @@ if (-not $wantAuto) {
   else {
     if (Test-Path $vbs) { Remove-Item $vbs -Force }
     if (Get-ScheduledTask -TaskName $WatchdogTask -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $WatchdogTask -Confirm:$false }
+    if (Get-ScheduledTask -TaskName $ServerTask -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $ServerTask -Confirm:$false }
     Done "auto-start and watchdog turned off - start it with server.cmd when you need it"
   }
 }

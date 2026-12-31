@@ -50,6 +50,15 @@ const f = (code, more = {}) => ({ ...none, events, log: log(code), updateLog, ..
   assert.equal(stopsFrom(f(1, { dumps: [T("2026-12-30T19:46:39")] }), now)[0].kind, "crash", "a crash file written at that moment wins over the number");
   assert.equal(stopsFrom(f(1, { dumps: [T("2026-12-30T12:00:00")] }), now)[0].kind, "ended", "an old crash file says nothing about this stop");
   assert.equal(kindOf({ code: 3, exit: 3 }), "left");
+  // Git Bash's own numbers (rule 309): a time limit in a coding session, by a program number that had been given out again
+  const bash = stopsFrom(f(143), now)[0];
+  assert.equal(bash.kind, "ended");
+  assert.equal(stopText(bash, now), "stopped at 7:46 PM and was back at 7:50 PM: a time limit or a “kill” in a coding session's Git Bash took it along (code 143). The computer's memory was 91% full shortly before");
+  assert.match(serverSummary({ readAt: now, downs: [], stops: [bash] }, now).fix, /install-watchdog\.cmd/);
+  assert.equal(kindOf({ code: 143, exit: 143 }), "left", "it said goodbye itself: nobody ended it");
+  assert.equal(stopsFrom(f(130), now)[0].kind, "closed");
+  assert.equal(stopsFrom(f(128), now)[0].kind, "left");
+  assert.equal(kindOf({ code: 128, exit: 128, signal: "SIGHUP" }), "closed", "its window was closed: the app writes that down itself");
   console.log("ok - the exit code, a crash file and a crash report each say what it was");
 }
 {

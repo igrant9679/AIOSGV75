@@ -137,7 +137,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   when an Autopilot run stands still because of one; rule 305),
   `lostPageRules.ts` + `components/LostPage.tsx` + `app/not-found.tsx` (an address that isn't a page; rule 300),
   `needsYouRules.ts` (does a reply wait on the owner, what it offers, the words it names as buttons; rules 68, 263),
-  `stopRules.ts` + `serverStops.ts` (when and why Daedalus's own server stopped by itself; rule 298),
+  `stopRules.ts` + `serverStops.ts` (when and why Daedalus's own server stopped by itself; rule 298; ended by a coding session's Git
+  Bash, and the server's own scheduled task in watchdog.ps1 that keeps it out of reach: rule 309),
   `restarts.ts` + `restartRules.ts` (rule 131: why a machine was gone: restarts, crashes, sleep from its System log),
   `lightMode.ts` (rule 130: a small machine's optional background work off),
   `buildRepair.ts` (rule 127: a build left incomplete by an update that died is noticed, said, and repaired by the machine itself),
@@ -5314,11 +5315,34 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       (GET /api/autopilot?tests=<run>, READ op "autopilot-tests"). A run on an older version sends no counts: nothing is shown.
     Tests: scripts/test-tester.mjs, scripts/test-tester-look-only.mjs (a real browser against a made-up shop; skipped without one).
 
+309. **The server runs in a scheduled task of its own, so that nothing above it ever goes away.** (2026-12-30. WINAI5's server, "ended by
+    itself (code 143)" in rule 298's words, had been ended by a coding session on that PC, to the second when its `timeout 115 node …` ran
+    out.)
+    - WHY: Git Bash (msys2 / Cygwin, `exit_process_tree` in exit_process.h) ends a Windows program by its number AND every program whose
+      recorded PARENT number is one of those, without comparing start times. Windows gives numbers out again within seconds on a busy PC
+      (a stand-in's came back after 540 program starts, and `timeout` on an unrelated tree then ended the stand-in: reproduced
+      2026-12-30). Started by watchdog.ps1 with Start-Process, server.cmd's parent was that PowerShell, gone a minute later. The exit
+      code is 128 + the signal: 143 for `timeout` and `kill`, 137 for `kill -9`; Ctrl+C there gives 130, like a closed window.
+    - HOW: `Start-Server` (watchdog.ps1) starts the task "Mission Control Server" (no trigger, no time limit, priority 5 = normal,
+      Interactive / Limited, MultipleInstances PARALLEL: after an update the old server.cmd is still in its minute's wait when the new
+      one has to start; the port keeps two servers apart). The chain is svchost -> conhost -> cmd -> node, all alive as long as the server.
+      `Set-ServerTask` makes it when it is missing or differs, without an administrator. No quotes in its command line: conhost
+      --headless drops them, so the folder is the task's working directory. When the task can't be made or started, or is
+      switched off, the old Start-Process is used and data/watchdog.log says so.
+    - WORDS: `kindOf` counts 129 / 131 / 137 / 143 without an exit line of the app's own as "ended"; `stopText` and Health name Git
+      Bash. Health's watchdog line says when the server runs in its own task; `watchdog.ps1 -Status` too.
+    - Don't start a long-lived program from a script that ends, where a coding session's time limit must not reach it. Ollama and the
+      Hermes dashboard (rule 89's `launch`) still have a parent that is gone.
+    - scripts/release.mjs runs its checks five at a time, so a slow test doesn't make a release slower: a test must not share ports,
+      task names or folders with another.
+    Tests: scripts/test-server-task.mjs (the real watchdog.ps1 with a stand-in server, port and task names), scripts/test-stops.mjs.
+
 ## Dev cycle (production server auto-starts at login)
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"
-  Scheduled Task (`conhost --headless` → `watchdog.ps1` → `server.cmd` →
-  `npm start -- -H 127.0.0.1`); the same task re-checks every 5 minutes. No
+  Scheduled Task (`conhost --headless` → `watchdog.ps1`), which starts the task
+  "Mission Control Server" (`server.cmd` → `node … next start -H 127.0.0.1`,
+  rule 309); the first one re-checks every 5 minutes. No
   .vbs launchers: Smart App Control blocks them.
 - Run `stop.cmd` **before** `npm run dev` (port conflict). Note `stop.cmd`
   ends with a `pause` — don't chain it in scripts without piping input.

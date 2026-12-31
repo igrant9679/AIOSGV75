@@ -279,6 +279,8 @@ export function downText(d: Down, now = Date.now()): string {
 }
 
 const gb = (mb: number) => `${Math.round(mb / 102.4) / 10} GB`;
+/** Ended with one of Git Bash's own numbers (rule 309): a time limit or a kill command in a coding session, not Task Manager. */
+const byBash = (s: ServerStop) => s.kind === "ended" && /^(129|131|137|143)$/.test(s.code ?? "");
 /** One stop of Daedalus's own server, without a subject: "stopped at 7:46 PM and was back at 7:50 PM: it crashed". */
 export function stopText(s: ServerStop, now = Date.now()): string {
   const secs = Math.round((s.back - (s.at ?? s.last)) / 1000);
@@ -286,7 +288,9 @@ export function stopText(s: ServerStop, now = Date.now()): string {
   const why: Record<StopKind, string> = {
     crash: `it crashed${s.code ? ` (code ${s.code})` : ""}`,
     memory: `it ran out of memory${s.rssMb && s.rssMb >= 1500 ? ` (it had grown to ${gb(s.rssMb)})` : ""}`,
-    ended: "something outside ended it (another program, Task Manager or stop.cmd)",
+    ended: byBash(s)
+      ? `a time limit or a “kill” in a coding session's Git Bash took it along (code ${s.code})`
+      : "something outside ended it (another program, Task Manager or stop.cmd)",
     closed: "its window was closed, or Ctrl+C was pressed in it",
     left: `it ended by itself${s.code ? ` (code ${s.code})` : ""}`,
     unknown: "why wasn't recorded",
@@ -303,6 +307,8 @@ const STOP_FIX: Record<StopKind, string> = {
   left: "Nothing to do when it happens once. If it keeps happening, data\\server.log on this machine has the last thing it said.",
   unknown: "Nothing to do when it happens once. If it keeps happening, look at the antivirus's history on this machine: ending a program together with the one that started it leaves no reason behind.",
 };
+const BASH_FIX =
+  "Nothing to do when it happens once. Git Bash ends programs by their number, and Windows gives a number out again, so a time limit in a coding session can hit Daedalus by mistake. Daedalus now runs where that can't reach it. If it happens again: run install-watchdog.cmd in its folder on this machine, then restart Daedalus (Settings → This network → Restart now).";
 /** Three stops within a day are worth a message; one is only shown. */
 export const STOPS_TELL = 3;
 
@@ -315,7 +321,7 @@ export function serverSummary(info: PowerInfo | undefined, now = Date.now()): { 
   const more = day > 1 ? ` That makes ${day} times in the last 24 hours.` : info.stops.length > 1 ? ` ${info.stops.length} times in the last two weeks.` : "";
   const text = `It ${stopText(last, now)}.${more}`;
   if (!day) return { level: "ok", text };
-  return { level: day >= STOPS_TELL ? "fail" : "warn", text, fix: STOP_FIX[last.kind] };
+  return { level: day >= STOPS_TELL ? "fail" : "warn", text, fix: byBash(last) ? BASH_FIX : STOP_FIX[last.kind] };
 }
 
 /** Was this read after the silence began, so it can speak for the whole of it? */

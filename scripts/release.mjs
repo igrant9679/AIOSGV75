@@ -12,7 +12,7 @@
 // It refuses when: the working tree has changes, origin/main is not an ancestor of HEAD (never a
 // force push), a release already went out today (without --fix, --owner or --autopilot), or any check fails.
 // It updates no machine: Fleet -> Versions -> Update all does that, the biggest machine first (rule 128).
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -52,21 +52,50 @@ export function lastRelease() {
   return code.code === 0 && /^\d+$/.test(code.out) ? Number(code.out) * 1000 : 0;
 }
 
-function checks() {
+/** How many checks run side by side: each is a small program of its own, and one after the other they took minutes. */
+const AT_ONCE = 5;
+
+/** One check. Never throws: a check that can't be started, or takes over ten minutes, has failed. */
+const runCheck = ({ name, file, extra = [] }) =>
+  new Promise((done) => {
+    let said = "";
+    let ended = false;
+    const p = spawn(process.execPath, [file, ...extra], { cwd: root, windowsHide: true, timeout: 10 * 60_000 });
+    for (const s of [p.stdout, p.stderr]) s.setEncoding("utf8").on("data", (x) => (said = (said + x).slice(-20_000)));
+    const end = (ok) => {
+      if (ended) return;
+      ended = true;
+      console.log(`${ok ? "ok  " : "FAIL"} ${name}`);
+      done(ok ? "" : `${name}\n${said.trim().split(/\r?\n/).slice(-12).join("\n")}`);
+    };
+    p.on("error", (e) => {
+      said += `\n${e.message}`;
+      end(false);
+    });
+    p.on("close", (code) => end(code === 0)); // null = stopped, by the time limit or from outside
+  });
+
+/** Every check, a few at a time; what failed, in the order of the list. */
+async function checks() {
+  const list = [
+    { name: "types (tsc --noEmit)", file: path.join(root, "node_modules", "typescript", "bin", "tsc"), extra: ["--noEmit"] },
+    { name: "check-jsx-space", file: path.join(root, "scripts", "check-jsx-space.mjs") },
+    ...fs
+      .readdirSync(path.join(root, "scripts"))
+      .filter((n) => /^test-[\w-]+\.mjs$/.test(n))
+      .sort()
+      .map((n) => ({ name: n, file: path.join(root, "scripts", n) })),
+  ];
   const failed = [];
-  const run = (name, file, extra = []) => {
-    const r = spawnSync(process.execPath, [file, ...extra], { cwd: root, encoding: "utf8", windowsHide: true, timeout: 10 * 60_000 });
-    const ok = r.status === 0;
-    console.log(`${ok ? "ok  " : "FAIL"} ${name}`);
-    if (!ok) failed.push(`${name}\n${`${r.stdout ?? ""}\n${r.stderr ?? ""}`.trim().split(/\r?\n/).slice(-12).join("\n")}`);
+  let next = 0;
+  const worker = async () => {
+    for (let i = next++; i < list.length; i = next++) failed[i] = await runCheck(list[i]);
   };
-  run("types (tsc --noEmit)", path.join(root, "node_modules", "typescript", "bin", "tsc"), ["--noEmit"]);
-  run("check-jsx-space", path.join(root, "scripts", "check-jsx-space.mjs"));
-  for (const f of fs.readdirSync(path.join(root, "scripts")).filter((n) => /^test-[\w-]+\.mjs$/.test(n)).sort()) run(f, path.join(root, "scripts", f));
-  return failed;
+  await Promise.all(Array.from({ length: AT_ONCE }, worker));
+  return failed.filter(Boolean);
 }
 
-function main() {
+async function main() {
   if (GO && SKIP) stop("--skip-tests can't be used with --go.");
   const branch = git("branch", "--show-current").out;
   const fetched = git("fetch", "--quiet", "origin", TARGET);
@@ -87,7 +116,7 @@ function main() {
   console.log(`Branch ${branch || "(detached)"}: ${ahead} commit${ahead === 1 ? "" : "s"} to release. Last release: ${last ? new Date(last).toString().slice(0, 21) : "unknown"}.${FIX ? " (--fix: a repair of today's release)" : OWNER ? " (--owner: the owner asked for another release today)" : PILOT ? " (--autopilot: a finished step of a session the owner let go live)" : ""}\n`);
 
   if (!SKIP) {
-    const failed = checks();
+    const failed = await checks();
     if (failed.length) stop(`${failed.length} check${failed.length === 1 ? "" : "s"} failed:\n\n${failed.join("\n\n")}`);
     console.log("\nEvery check passed.");
   }
@@ -112,4 +141,4 @@ function main() {
   console.log("Next: Fleet -> Versions -> Update all. It goes to the biggest machine first and to the rest once that one runs it (rule 128).");
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

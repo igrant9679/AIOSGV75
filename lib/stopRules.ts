@@ -94,6 +94,8 @@ export function meantFrom(updateLog: string, watchdogLog: string): number[] {
 const CTRL_C = 0xc000013a;
 /** Windows' own error codes begin with 0xC; cmd.exe prints them as negative numbers. */
 const isNt = (code: number) => code >>> 0 >= 0xc0000000 && code >>> 0 < 0xd0000000;
+/** Git Bash ends a Windows program with 128 + the signal: SIGHUP, SIGQUIT, SIGKILL, SIGTERM (its Ctrl+C, 130, is "closed"). */
+const BASH = new Set([129, 131, 137, 143]);
 
 /** What ended it, from its exit code and what it wrote itself. */
 export function kindOf(o: { code?: number; exit?: number; signal?: string; dump?: boolean; report?: string }): StopKind {
@@ -104,7 +106,7 @@ export function kindOf(o: { code?: number; exit?: number; signal?: string; dump?
   if (o.code === 134) return "memory";
   if (o.code !== undefined && isNt(o.code)) return "crash";
   if (o.exit !== undefined) return "left";
-  if (o.code === 1 || o.code === -1) return "ended";
+  if (o.code === 1 || o.code === -1 || (o.code !== undefined && BASH.has(o.code))) return "ended";
   return o.code === undefined ? "unknown" : "left";
 }
 
