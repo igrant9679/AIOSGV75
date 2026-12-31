@@ -425,7 +425,7 @@ export async function incidentsTick(): Promise<void> {
     for (const i of s.incidents.filter((x) => isOpen(x) && !x.told.new && Date.now() - x.firstAt < 86_400_000))
       await change(async (x) => {
         const y = x.incidents.find((z) => z.id === i.id);
-        if (y) await tell("new", y, `${x.apps.find((a) => a.id === y.app)?.name ?? y.appName}: ${y.title}`, facts(y));
+        if (y) await tell("new", y, withApp(x.apps.find((a) => a.id === y.app)?.name ?? y.appName, y.title), facts(y));
       });
     for (const i of s.incidents.filter((x) => x.state === "new" && /^held:/.test(x.why ?? ""))) {
       const app = s.apps.find((a) => a.id === i.app);
