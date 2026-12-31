@@ -1,6 +1,6 @@
 // Rule 310: a session's missed approvals as one card. Run: node --experimental-strip-types scripts/test-missed.mjs
 import assert from "node:assert/strict";
-import { READS_HINT, askText, askTold, askWhole, firstTicks, forTicked, idsIn, missedCards, missedSaid, pathSaid, reviveWords, ticksOf, trimmed, MISSED_KEEP_MS, grantStands } from "../lib/missedRules.ts";
+import { READS_HINT, askText, askTold, askWhole, firstTicks, forTicked, idsIn, missedCards, missedSaid, pathSaid, reviveWords, ticksOf, trimmed, MISSED_KEEP_MS, grantStands, grantOpen } from "../lib/missedRules.ts";
 import { freshWaiting, settledTags, waitingNote } from "../lib/inboxRules.ts";
 
 const NOW = Date.UTC(2026, 11, 31, 5);
@@ -144,6 +144,8 @@ assert.deepEqual(missedSaid("revive", 5, ["Already approved.", "Already approved
   assert.equal(grantStands(g, turn(NOW + 5 * HOUR, { prompt: "Carry on, please." }), NOW + 5 * HOUR + MIN), false, "another turn of that session");
   assert.equal(grantStands(g, turn(NOW + 5 * HOUR, { createdAt: NOW + 3 * HOUR }), NOW + 5 * HOUR + MIN), false, "the message of another yes");
   assert.equal(grantStands(g, { ...turn(0), startedAt: undefined }, NOW + 5 * HOUR), false);
+  assert.deepEqual([1, 24, 26].map((h) => grantOpen(g, NOW + h * HOUR)), [true, true, false], "it stays on the list while its message may wait");
+  assert.equal(grantOpen({ revivedAt: NOW }, NOW + HOUR), false);
   const two = reviveWords([{ tool: "Read", ask: "D:/a.md", at: NOW - HOUR }, { tool: "Read", ask: "D:/b.md", at: NOW - HOUR }], NOW);
   assert.equal(grantStands(g, turn(NOW + 5 * HOUR, { prompt: two }), NOW + 5 * HOUR + MIN), true);
 }
