@@ -16,7 +16,7 @@ async function put(url: string, body: object): Promise<{ data?: Answer; why?: st
   return askFor<Answer>(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 }
 
-const dayWords = (day: string): string => new Date(`${day}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+const dayWords = (day: string): string => new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "long" });
 
 /** a day of the journal: key "<day> <workspace>" */
 export const journalNotes: Kept<string> = keptNotes<string>({
