@@ -318,6 +318,25 @@ await t("a damaged file that is asked for all the time is put aside as well", as
     // an older page doesn't say what it started from: as before
     const whole = `${before}${"a line of its own\n".repeat(60)}`;
     assert.equal(await vault.changeMemory(whole), whole);
+    // a long goal, an empty one and the 600th are found again by their words
+    const long = "a goal of many words ".repeat(40).trim();
+    fs.writeFileSync(path.join(base, "Goals.md"), `# Goals\n\n- [ ] ${long}\n- [ ] \n${many.map((i) => `- [ ] goal ${i}${" and more".repeat(15)}\n`).join("")}`);
+    const all = await vault.readGoals();
+    assert.equal((await vault.changeGoals(all.map((g, i) => (i ? g : { ...g, done: true })), all))[0].done, true);
+    const less = await vault.changeGoals(all.slice(2), all);
+    assert.deepEqual([less.length, less[0].text], [many.length, all[2].text], "both removed");
+    assert.deepEqual((await vault.changeGoals([...less, { text: " two\n lines ", done: false }, { text: "  ", done: false }], less)).slice(-2).map((g) => g.text), [all.at(-1).text, "two lines"]);
+    // the last line has no line end, or a blank somebody just typed: what is added stands below it, and it stays as it was
+    fs.writeFileSync(path.join(base, "Memory.md"), "# Shared Memory\n\n- closes at five");
+    await vault.appendMemory("moved", "claude");
+    assert.match(await vault.readMemory(), /\n- closes at five\n- \[[^\n]+ moved\n$/);
+    const page = (words) => fs.writeFileSync(path.join(base, "Journal", `${day}.md`), words);
+    for (const [words, between] of [["by Friday and ", "\n\n"], ["one\n", "\n"], ["one\n\n", "\n\n"], ["one\r\n", "\n"], ["\n", null]]) {
+      page(words);
+      await vault.appendJournalEntry("entry", "claude");
+      const after = (await vault.readJournal(day)).content;
+      assert.ok(after.startsWith(between === null ? "**" : `${words}${between}**`) && after.endsWith("entry\n"), JSON.stringify(after));
+    }
     // the profile was put right by hand while it was being written anew
     fs.writeFileSync(path.join(base, "User Profile.md"), "mine\n");
     assert.equal(await vault.writeUserProfile("written anew\n", "older\n"), false);

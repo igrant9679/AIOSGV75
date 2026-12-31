@@ -106,16 +106,16 @@ export default function JournalSection() {
     empty: "",
     wait: 900,
     merge: mergeText,
-    save: async (of, mine, was) => {
+    save: async (of, mine, was, tried) => {
       const [day, space] = [of.slice(0, 10), of.slice(11)];
       const { data, why } = await askFor<{ content?: string }>("/api/vault/journal", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ date: day, content: mine, was, workspace: space }),
+        body: JSON.stringify({ date: day, content: mine, was, tried, workspace: space }),
       });
       return { now: data?.content, why };
     },
-    failed: (why) => addEvent("VAULT", `Journal not saved: ${why}`, "rose"),
+    failed: (why) => addEvent("VAULT", `Journal not saved yet, it tries again by itself: ${why}`, "rose"),
     onMerged: (before, after) => keepCaret.current(before, after),
   });
   keepCaret.current = useCaret(textareaRef, content);
@@ -173,7 +173,7 @@ export default function JournalSection() {
       : saveState === "saved"
         ? "saved to vault"
         : saveState === "error"
-          ? "save failed"
+          ? "not saved yet, trying again"
           : "";
 
   return (
@@ -207,6 +207,7 @@ export default function JournalSection() {
             ref={textareaRef}
             value={mic.listening && mic.interim ? `${content ? content.replace(/\s+$/, "") + " " : ""}${mic.interim}` : content}
             onChange={(e) => date && change(e.target.value)}
+            readOnly={mic.listening && Boolean(mic.interim)}
             disabled={!loaded || !vaultOk}
             placeholder={
               mic.listening

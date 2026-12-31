@@ -53,7 +53,8 @@ const SECTIONS = [
     items: [
       { name: "Both stay", date: "31 Dec", what: "A save now puts in only what you changed, on top of the note as it is at that moment. New lines from others appear on the page while you type, and the cursor stays where it is." },
       { name: "The same line, changed twice", date: "31 Dec", what: "Then both versions stay, one under the other. Nothing is thrown away, and you delete the one you don't want." },
-      { name: "The last words before you leave", date: "31 Dec", what: "Opening another day of the journal, or another workspace, first saves what you typed last." },
+      { name: "The last words before you leave", date: "31 Dec", what: "Opening another day of the journal, or another workspace, first saves what you typed last. Putting the phone away does too." },
+      { name: "Without a connection", date: "31 Dec", what: "The page says **not saved yet, trying again** and saves by itself once the connection is back. A save whose answer got lost on the way is recognised, so nothing goes in twice." },
     ],
   },
   {

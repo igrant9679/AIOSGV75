@@ -1180,7 +1180,9 @@ Obsidian's own graph view works too (filter \`path:"Agentic OS"\`), and any agen
 
 If a note can't be read just then (a virus scan or OneDrive has it open), Goals, Journal and Shared Memory say so and wait: press **Try again**. Nothing can be written until the note is there, so an empty page can never replace it.
 
-An agent, a chat, your phone or Obsidian may change the same note while you have it open. Your next save puts both together: what you changed and what they changed. Did both change the very same line, you find the two versions one under the other; delete the one you don't want.`,
+An agent, a chat, your phone or Obsidian may change the same note while you have it open. Your next save puts both together: what you changed and what they changed. Did both change the very same line, you find the two versions one under the other; delete the one you don't want.
+
+Without a connection the page says **not saved yet, trying again** and saves by itself as soon as it can. Leave the page open until that line is gone.`,
   },
   {
     id: "arena-analytics-evals",

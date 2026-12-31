@@ -10,9 +10,21 @@ export interface Tick {
   text: string;
   done: boolean;
 }
+/** the longest goal; the page's box takes no more either */
+export const GOAL_MAX = 2000;
 
-/** The page ticks, removes and adds: just that is done to the list as it is now, so its order and what others added stay. */
-export function mergeTicks(was: readonly Tick[], mine: readonly Tick[], now: readonly Tick[]): Tick[] {
+/** The save whose answer never came back, when the note has it all the same: what was changed since is measured from that. */
+const from = <T>(was: T, tried: readonly T[] | undefined, saved: (sent: T) => boolean): T => tried?.find(saved) ?? was;
+/** …as a request brings them */
+export const triedTexts = (x: unknown): string[] => (Array.isArray(x) ? x.filter((t): t is string => typeof t === "string").slice(0, 4) : []);
+const sameTicks = (a: readonly Tick[], b: readonly Tick[]): boolean => a.length === b.length && a.every((t, i) => t.text === b[i].text && t.done === b[i].done);
+
+/**
+ * The page ticks, removes and adds: just that is done to the list as it is now, so its order and what others added stay.
+ * `tried`: saves the page never got an answer to.
+ */
+export function mergeTicks(was: readonly Tick[], mine: readonly Tick[], now: readonly Tick[], tried?: readonly (readonly Tick[])[]): Tick[] {
+  if (tried?.length) return mergeTicks(from(was, tried, (sent) => sameTicks(mergeTicks(was, sent, now), now)), mine, now);
   const of = (list: readonly Tick[], text: string) => list.filter((t) => t.text === text);
   const out: (Tick | null)[] = now.map((t) => ({ text: t.text, done: t.done }));
   const added: Tick[] = [];
@@ -24,8 +36,11 @@ export function mergeTicks(was: readonly Tick[], mine: readonly Tick[], now: rea
       let k = 0;
       w.forEach((t, i) => {
         const stays = k < m.length && (t.done === m[k].done || w.length - i <= m.length - k);
+        if (places[i] !== undefined) {
+          if (!stays) out[places[i]] = null;
+          else if (t.done !== m[k].done) out[places[i]]!.done = m[k].done;
+        }
         if (stays) k++;
-        else if (places[i] !== undefined) out[places[i]] = null;
       });
       continue;
     }
@@ -47,37 +62,82 @@ interface Hunk {
   lines: string[];
 }
 const linesOf = (text: string): string[] => text.replace(/\r\n/g, "\n").split("\n");
-/** more than this many pairs of lines: the changed stretch counts as one change */
+const plain = (lines: string[]): string => lines.join("\n");
+/** What a line is known by. The blank just typed at its end is no change of it. */
+const known = (line: string): string => line.trimEnd();
+/** more than this many pairs of lines: first cut into pieces, at lines that stand once in both */
 const MAX_PAIRS = 4_000_000;
 
-function hunksOf(was: string[], next: string[]): Hunk[] {
-  let a = 0;
-  while (a < was.length && a < next.length && was[a] === next[a]) a++;
-  let z = 0;
-  while (z < was.length - a && z < next.length - a && was[was.length - 1 - z] === next[next.length - 1 - z]) z++;
-  const [w, n] = [was.slice(a, was.length - z), next.slice(a, next.length - z)];
-  if (!w.length && !n.length) return [];
-  if (!w.length || !n.length || w.length * n.length > MAX_PAIRS) return [{ from: a, to: a + w.length, lines: n }];
-  // how many lines are the same from here on: the longest common run of lines, the usual way
-  const width = n.length + 1;
-  const same = new Uint32Array((w.length + 1) * width);
-  for (let i = w.length - 1; i >= 0; i--) for (let j = n.length - 1; j >= 0; j--) same[i * width + j] = w[i] === n[j] ? same[(i + 1) * width + j + 1] + 1 : Math.max(same[(i + 1) * width + j], same[i * width + j + 1]);
+/** The lines of `a` that stand in `b` too, as pairs of places, in order. */
+function pairsOf(a: string[], b: string[]): [number, number][] {
+  const out: [number, number][] = [];
+  const walk = (a0: number, a1: number, b0: number, b1: number): void => {
+    while (a0 < a1 && b0 < b1 && a[a0] === b[b0]) out.push([a0++, b0++]);
+    let z = 0;
+    while (z < a1 - a0 && z < b1 - b0 && a[a1 - 1 - z] === b[b1 - 1 - z]) z++;
+    const [ae, be] = [a1 - z, b1 - z];
+    if (a0 < ae && b0 < be) {
+      if ((ae - a0) * (be - b0) <= MAX_PAIRS) common(a0, ae, b0, be);
+      else {
+        const marks = once(a0, ae, b0, be);
+        let [x, y] = [a0, b0];
+        for (const [i, j] of marks) {
+          walk(x, i, y, j);
+          out.push([i, j]);
+          [x, y] = [i + 1, j + 1];
+        }
+        if (marks.length) walk(x, ae, y, be);
+      }
+    }
+    for (let k = 0; k < z; k++) out.push([ae + k, be + k]);
+  };
+  /** the longest common run of lines, the usual way */
+  const common = (a0: number, a1: number, b0: number, b1: number): void => {
+    const width = b1 - b0 + 1;
+    const same = new Uint32Array((a1 - a0 + 1) * width);
+    for (let i = a1 - a0 - 1; i >= 0; i--) for (let j = b1 - b0 - 1; j >= 0; j--) same[i * width + j] = a[a0 + i] === b[b0 + j] ? same[(i + 1) * width + j + 1] + 1 : Math.max(same[(i + 1) * width + j], same[i * width + j + 1]);
+    let [i, j] = [0, 0];
+    while (i < a1 - a0 && j < b1 - b0) {
+      if (a[a0 + i] === b[b0 + j]) out.push([a0 + i++, b0 + j++]);
+      else if (same[i * width + j + 1] >= same[(i + 1) * width + j]) j++;
+      else i++;
+    }
+  };
+  /** lines that stand once in both, as many of them as are in the same order */
+  const once = (a0: number, a1: number, b0: number, b1: number): [number, number][] => {
+    const places = (list: string[], from: number, to: number) => {
+      const at = new Map<string, number>();
+      for (let i = from; i < to; i++) at.set(list[i], at.has(list[i]) ? -1 : i);
+      return at;
+    };
+    const [inA, inB] = [places(a, a0, a1), places(b, b0, b1)];
+    const both = [...inA].flatMap(([line, i]): [number, number][] => (i >= 0 && (inB.get(line) ?? -1) >= 0 ? [[i, inB.get(line)!]] : []));
+    const ends: number[] = []; // the pair a run of this length ends with, the earliest one
+    const before: number[] = [];
+    both.forEach(([, j], k) => {
+      let [lo, hi] = [0, ends.length];
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (both[ends[mid]][1] < j) lo = mid + 1;
+        else hi = mid;
+      }
+      before[k] = lo ? ends[lo - 1] : -1;
+      ends[lo] = k;
+    });
+    const run: [number, number][] = [];
+    for (let k = ends.length ? ends[ends.length - 1] : -1; k >= 0; k = before[k]) run.unshift(both[k]);
+    return run;
+  };
+  walk(0, a.length, 0, b.length);
+  return out;
+}
+
+function hunksOf(was: string[], next: string[], pairs: [number, number][]): Hunk[] {
   const out: Hunk[] = [];
-  let open: Hunk | null = null;
   let [i, j] = [0, 0];
-  while (i < w.length || j < n.length) {
-    if (i < w.length && j < n.length && w[i] === n[j]) {
-      open = null;
-      i++;
-      j++;
-      continue;
-    }
-    if (!open) out.push((open = { from: a + i, to: a + i, lines: [] }));
-    if (j < n.length && (i >= w.length || same[i * width + j + 1] >= same[(i + 1) * width + j])) open.lines.push(n[j++]);
-    else {
-      i++;
-      open.to = a + i;
-    }
+  for (const [a, b] of [...pairs, [was.length, next.length]]) {
+    if (a > i || b > j) out.push({ from: i, to: a, lines: next.slice(j, b) });
+    [i, j] = [a + 1, b + 1];
   }
   return out;
 }
@@ -94,26 +154,49 @@ const applied = (was: string[], hunks: Hunk[], from: number, to: number): string
   return [...out, ...was.slice(at, to)];
 };
 const blank = (lines: string[]): boolean => lines.every((l) => !l.trim());
-const starts = (long: string[], short: string[]): boolean => short.every((l, i) => l === long[i]);
+const starts = (long: string[], short: string[]): boolean => short.length <= long.length && short.every((l, i) => known(l) === known(long[i]));
+/** …also in the middle of its last line: the same words, typed on */
+const goesOn = (long: string[], short: string[]): boolean => {
+  const last = short.length - 1;
+  return last >= 0 && last < long.length && starts(long, short.slice(0, last)) && long[last].startsWith(known(short[last]));
+};
+/** a note's lines, and the empty ones at its end */
+const ended = (lines: string[]): { body: string[]; tail: string[] } => {
+  let z = lines.length;
+  while (z > 0 && !lines[z - 1].trim()) z--;
+  return { body: lines.slice(0, z), tail: lines.slice(z) };
+};
 
-/** `mine` was made from `was`; the note says `now` by this time. What was changed on either side, in one text. */
-export function mergeText(was: string, mine: string, now: string): string {
-  const [w, m, n] = [linesOf(was), linesOf(mine), linesOf(now)];
-  const plain = (lines: string[]) => lines.join("\n");
-  if (plain(n) === plain(w) || plain(n) === plain(m)) return mine;
-  if (plain(m) === plain(w)) return now;
+/**
+ * `mine` was made from `was`; the note says `now` by this time. What was changed on either side, in one text.
+ * `tried`: texts the page sent and never got an answer to; one that is in the note already isn't put into it again.
+ */
+export function mergeText(was: string, mine: string, now: string, tried?: readonly string[]): string {
+  if (tried?.length) return mergeText(from(was, tried, (sent) => plain(linesOf(mergeText(was, sent, now))) === plain(linesOf(now))), mine, now);
+  const [whole, ofMine, ofNow] = [linesOf(was), linesOf(mine), linesOf(now)];
+  if (plain(ofNow) === plain(whole) || plain(ofNow) === plain(ofMine)) return mine;
+  if (plain(ofMine) === plain(whole)) return now;
+  const [{ body: w, tail: wEnd }, { body: m, tail: mEnd }, { body: n, tail: nEnd }] = [ended(whole), ended(ofMine), ended(ofNow)];
   // an empty page somebody else began to write on as well: what is typed here stays on top, where it is being typed
-  if (blank(w)) return blank(m) ? now : blank(n) ? mine : `${plain(m).replace(/\s+$/, "")}\n\n${plain(n).replace(/^\s+/, "")}`;
-  const [ours, theirs] = [hunksOf(w, m), hunksOf(w, n)];
+  if (!w.length) return !m.length || starts(n, m) ? now : !n.length || goesOn(m, n) ? mine : plain([...m, ...mEnd, "", ...n.slice(n.findIndex((l) => l.trim())), ...nEnd]);
+  const pairs = pairsOf(w.map(known), m.map(known));
+  const [ours, theirs] = [hunksOf(w, m, pairs), hunksOf(w, n, pairsOf(w.map(known), n.map(known)))];
+  // a line nobody changed stays as the page has it, with the blank that was just typed at its end
+  const base = [...w];
+  for (const [i, j] of pairs) base[i] = m[j];
   const out: string[] = [];
   let at = 0;
-  let mineLast = false;
-  const put = (lines: string[], theirOwn: boolean, before: string | undefined) => {
+  let last = "" as "mine" | "theirs" | "";
+  const put = (lines: string[], who: "mine" | "theirs", before: string | undefined, atEnd: boolean) => {
     if (!lines.length) return;
-    // theirs began a new paragraph: it still does after a line that was typed here
-    if (theirOwn && mineLast && before !== undefined && !before.trim() && lines[0].trim() && out.length && out[out.length - 1].trim()) out.push("");
+    if (who === "theirs") {
+      // theirs began a new paragraph: it still does after a line that was typed here
+      if (last === "mine" && before !== undefined && !before.trim() && lines[0].trim() && out.length && out[out.length - 1].trim()) out.push("");
+      // the empty lines somebody made at the end to write on stay above it, with one between
+      if (atEnd && mEnd.length > 1) for (let k = lines.findIndex((l) => l.trim()); k <= mEnd.length; k++) out.push("");
+    }
     out.push(...lines);
-    mineLast = !theirOwn;
+    last = who;
   };
   /** the line that stands before a change in the note as it is now */
   const beforeTheirs = (h: Hunk): string | undefined => {
@@ -138,32 +221,40 @@ export function mergeText(was: string, mine: string, now: string): string {
         }
     }
     if (span.from > at) {
-      out.push(...w.slice(at, span.from));
-      mineLast = false;
+      out.push(...base.slice(at, span.from));
+      last = "";
     }
     at = Math.max(at, span.to);
     const before = b.length ? beforeTheirs(b[0]) : undefined;
-    if (!b.length) put(applied(w, a, span.from, span.to), false, undefined);
-    else if (!a.length) put(applied(w, b, span.from, span.to), true, before);
+    const atEnd = b.length > 0 && b.every((h) => h.from === w.length);
+    const [x, y] = [applied(base, a, span.from, span.to), applied(base, b, span.from, span.to)];
+    if (!b.length) put(x, "mine", undefined, false);
+    else if (!a.length) put(y, "theirs", before, atEnd);
+    // the same change twice, one that goes on from the other, or a line one side only took out: once is enough
+    else if (blank(x)) put(y, "theirs", before, atEnd);
+    else if (blank(y) || goesOn(x, y)) put(x, "mine", undefined, false);
+    else if (starts(y, x)) {
+      put(x, "mine", undefined, false);
+      put(y.slice(x.length), "theirs", undefined, atEnd);
+    } else if (goesOn(y, x) && !blank(w.slice(span.from, span.to))) put(y, "theirs", before, atEnd);
     else {
-      const [x, y] = [applied(w, a, span.from, span.to), applied(w, b, span.from, span.to)];
-      // the same change twice, one that goes on from the other, or a line one side only took out: once is enough
-      if (blank(x) || (y.length > x.length && starts(y, x))) put(y, true, before);
-      else if (blank(y) || starts(x, y)) put(x, false, undefined);
-      else {
-        put(x, false, undefined);
-        put(y, true, before);
-      }
+      put(x, "mine", undefined, false);
+      put(y, "theirs", before, atEnd);
     }
   }
-  out.push(...w.slice(at));
-  return plain(out);
+  if (at < w.length) {
+    out.push(...base.slice(at));
+    last = "";
+  }
+  return plain([...out, ...(last === "theirs" || plain(mEnd) === plain(wEnd) ? nEnd : mEnd)]);
 }
 
 /** Where the caret belongs once the text around it was put together with what others wrote. */
 export function caretIn(before: string, after: string, caret: number): number {
   let p = 0;
   while (p < before.length && p < after.length && before[p] === after[p]) p++;
+  // on an empty line at the very end, and theirs begins right there: the next word belongs below it, not into it
+  if (caret === before.length && p === caret && (!caret || before[caret - 1] === "\n") && caret < after.length && after[caret] !== "\n") return after.length;
   if (caret <= p) return caret;
   let z = 0;
   while (z < before.length - p && z < after.length - p && before[before.length - 1 - z] === after[after.length - 1 - z]) z++;

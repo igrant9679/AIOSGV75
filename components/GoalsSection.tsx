@@ -9,7 +9,7 @@ import EmptyState from "./ui/EmptyState";
 import StatusOrb from "./ui/StatusOrb";
 import NotRead, { askFor } from "./ui/NotRead";
 import { useKept } from "./ui/useKept";
-import { mergeTicks } from "@/lib/noteMergeRules";
+import { GOAL_MAX, mergeTicks } from "@/lib/noteMergeRules";
 import MicButton, { type MicState } from "./MicButton";
 import { IconPlus, IconCheck, IconTrash } from "./icons";
 import { useMission } from "./store";
@@ -33,15 +33,15 @@ export default function GoalsSection() {
     empty: NONE,
     wait: 500,
     merge: mergeTicks,
-    save: async (of, mine, was) => {
+    save: async (of, mine, was, tried) => {
       const { data, why } = await askFor<{ tasks?: Task[] }>("/api/vault/goals", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tasks: mine, was, workspace: of }),
+        body: JSON.stringify({ tasks: mine, was, tried, workspace: of }),
       });
       return { now: data?.tasks, why };
     },
-    failed: (why) => addEvent("VAULT", `Goals not saved: ${why}`, "rose"),
+    failed: (why) => addEvent("VAULT", `Goals not saved yet, it tries again by itself: ${why}`, "rose"),
   });
 
   useEffect(() => {
@@ -92,7 +92,7 @@ export default function GoalsSection() {
   const frac = tasks.length > 0 ? doneCount / tasks.length : 0;
 
   const saveLabel =
-    saveState === "saving" ? "saving…" : saveState === "saved" ? "synced to vault" : saveState === "error" ? "save failed" : "";
+    saveState === "saving" ? "saving…" : saveState === "saved" ? "synced to vault" : saveState === "error" ? "not saved yet, trying again" : "";
 
   return (
     <div className="grid gap-4 xl:grid-cols-[1fr_300px]">
@@ -130,6 +130,8 @@ export default function GoalsSection() {
               ref={inputRef}
               value={mic.listening && mic.interim ? `${draft ? draft + " " : ""}${mic.interim}` : draft}
               onChange={(e) => setDraft(e.target.value)}
+              readOnly={mic.listening && Boolean(mic.interim)}
+              maxLength={GOAL_MAX}
               onKeyDown={(e) => {
                 if (e.key === "Enter") addTask(draft);
               }}

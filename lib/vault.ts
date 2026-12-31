@@ -4,7 +4,7 @@ import path from "path";
 import os from "os";
 import { agentDisplayName, agentWikilink } from "./chatMarkdown";
 import { readText, replaceFile } from "./safeWrite";
-import { mergeText, mergeTicks } from "./noteMergeRules";
+import { GOAL_MAX, mergeText, mergeTicks } from "./noteMergeRules";
 
 /**
  * Obsidian vault bridge. Everything the app writes lives under
@@ -271,11 +271,14 @@ export async function readMemory(): Promise<string> {
   return (await readText(safeJoin("Memory.md"))) ?? "";
 }
 
-/** Save the note as a page has it. `was`: what the page started from; what others wrote since stays (rule 319). Answers what the note says now. */
-export const changeMemory = (content: string, was?: string): Promise<string> =>
+/**
+ * Save the note as a page has it. `was`: what the page started from; what others wrote since stays (rule 319). `tried`: what it sent
+ * before and never got an answer to. Answers what the note says now.
+ */
+export const changeMemory = (content: string, was?: string, tried?: string[]): Promise<string> =>
   inTurn(safeJoin("Memory.md"), async () => {
     const now = await readMemory();
-    const next = was === undefined ? content : mergeText(was, content, now);
+    const next = was === undefined ? content : mergeText(was, content, now, tried);
     if (next !== now) await replaceFile(safeJoin("Memory.md"), next);
     return next;
   });
@@ -302,17 +305,16 @@ export const writeUserProfile = (content: string, was?: string): Promise<boolean
 export async function appendMemory(entry: string, source: string): Promise<void> {
   await ensureDir(BASE);
   const file = safeJoin("Memory.md");
-  let header = "";
-  try {
-    await fs.access(file);
-  } catch {
-    header = MEMORY_HEADER;
-  }
   const d = new Date();
   const stamp = `${todayStamp()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   await ensureAgentPage(source).catch(() => {});
   const line = `- [${stamp} · ${agentWikilink(source)}] ${entry.replace(/\r?\n/g, " ").trim()}`;
-  await inTurn(file, () => fs.appendFile(file, `${header}${line}\n`, "utf8"));
+  await inTurn(file, async () => {
+    const now = await readText(file).catch(() => "\n"); // there, but busy: a line can still be put at its end
+    // somebody's last line without a line end stays a line of its own
+    const lead = now === null ? MEMORY_HEADER : !now || /\n[ \t]*$/.test(now) ? "" : "\n";
+    await fs.appendFile(file, `${lead}${line}\n`, "utf8");
+  });
 }
 
 /**
@@ -362,7 +364,9 @@ export async function appendJournalEntry(entry: string, source: string, workspac
   const file = journalFile(date, workspace);
   await inTurn(file, async () => {
     const content = (await readText(file)) ?? "";
-    await replaceFile(file, content ? `${content.replace(/\s+$/, "")}\n\n${line}\n` : `${line}\n`);
+    // what stands there stays as it is, to the last blank: somebody may be writing at its end just now
+    const between = !content.trim() ? "" : /[^\s][ \t]*\r?\n$/.test(content) ? "\n" : "\n\n";
+    await replaceFile(file, `${between ? content : ""}${between}${line}\n`);
   });
 }
 
@@ -421,10 +425,19 @@ export async function readGoals(workspace?: string): Promise<GoalTask[]> {
   return tasks;
 }
 
-/** The list as a page has it. `was`: what the page started from; what others added or ticked since stays (rule 319). Answers the list as it is now. */
-export const changeGoals = (tasks: GoalTask[], was?: GoalTask[], workspace?: string): Promise<GoalTask[]> =>
+/** a new goal's words: one line, and not a whole document */
+const goalWords = (text: string): string => text.replace(/\s+/g, " ").trim().slice(0, GOAL_MAX);
+
+/**
+ * The list as a page has it. `was`: what the page started from; what others added or ticked since stays (rule 319). `tried`: what it
+ * sent before and never got an answer to. One that stands in the note already keeps its words exactly, or it couldn't be found again
+ * to tick it. Answers the list as it is now.
+ */
+export const changeGoals = (tasks: GoalTask[], was?: GoalTask[], workspace?: string, tried?: GoalTask[][]): Promise<GoalTask[]> =>
   inTurn(safeJoin(...wsParts(workspace), "Goals.md"), async () => {
-    const next = was ? mergeTicks(was, tasks, await readGoals(workspace)) : tasks;
+    const now = await readGoals(workspace);
+    const there = new Set(now.map((t) => t.text));
+    const next = (was ? mergeTicks(was, tasks, now, tried) : tasks).map((t) => (there.has(t.text) ? t : { ...t, text: goalWords(t.text) })).filter((t) => t.text || there.has(t.text));
     await writeGoals(next, workspace);
     return next;
   });
@@ -432,7 +445,7 @@ export const changeGoals = (tasks: GoalTask[], was?: GoalTask[], workspace?: str
 /** One more goal, whatever else happens to the list just now. One that is there and still open isn't added twice. */
 export const addGoal = (text: string, workspace?: string): Promise<GoalTask[]> =>
   inTurn(safeJoin(...wsParts(workspace), "Goals.md"), async () => {
-    const [now, words] = [await readGoals(workspace), text.replace(/\s+/g, " ").trim().slice(0, 500)];
+    const [now, words] = [await readGoals(workspace), goalWords(text)];
     if (now.some((t) => !t.done && t.text === words)) return now;
     const next = [...now, { text: words, done: false }];
     await writeGoals(next, workspace);
@@ -478,11 +491,11 @@ export async function readJournal(date: string, workspace?: string): Promise<{ c
   return { content, dates };
 }
 
-/** A day as a page has it. `was`: what the page started from; what others wrote since stays (rule 319). Answers what the day says now. */
-export const changeJournal = (date: string, content: string, was?: string, workspace?: string): Promise<string> =>
+/** A day as a page has it; `was` and `tried` as for the shared memory (rule 319). Answers what the day says now. */
+export const changeJournal = (date: string, content: string, was?: string, workspace?: string, tried?: string[]): Promise<string> =>
   inTurn(journalFile(date, workspace), async () => {
     const now = (await readText(journalFile(date, workspace))) ?? "";
-    const next = was === undefined ? content : mergeText(was, content, now);
+    const next = was === undefined ? content : mergeText(was, content, now, tried);
     if (next !== now) await replaceFile(journalFile(date, workspace), next);
     return next;
   });

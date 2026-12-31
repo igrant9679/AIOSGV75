@@ -15,11 +15,8 @@ export const GET = tellWhy(async (request: Request) => {
   return Response.json({ tasks: await readGoals(ws) });
 });
 
-const clean = (tasks: GoalTask[]): GoalTask[] =>
-  tasks
-    .filter((t) => t && typeof t.text === "string" && t.text.trim())
-    .map((t) => ({ text: t.text.trim().slice(0, 500), done: Boolean(t.done) }))
-    .slice(0, 500);
+/** Their words as they are: one cut short here couldn't be found in the note again. A new one is put right where it is saved. */
+const clean = (tasks: unknown): GoalTask[] => (Array.isArray(tasks) ? (tasks as GoalTask[]) : []).filter((t) => t && typeof t.text === "string").map((t) => ({ text: t.text, done: Boolean(t.done) }));
 
 /** Add one goal: { text, workspace? }. What else changes in the list just then stays. */
 export const POST = tellWhy(async (request: Request) => {
@@ -30,11 +27,15 @@ export const POST = tellWhy(async (request: Request) => {
   return Response.json({ ok: true, tasks: await addGoal(text, wsParam(body.workspace)) });
 });
 
-/** Save the whole list: { tasks, was?, workspace? }. `was` = the list it was made from: what others added or ticked meanwhile stays (rule 319). */
+/**
+ * Save the whole list: { tasks, was?, tried?, workspace? }. `was` = the list it was made from: what others added or ticked meanwhile
+ * stays (rule 319); `tried` = lists sent before that no answer came to.
+ */
 export const PUT = tellWhy(async (request: Request) => {
-  const body = (await request.json()) as { tasks?: GoalTask[]; was?: GoalTask[]; workspace?: string };
+  const body = (await request.json()) as { tasks?: GoalTask[]; was?: GoalTask[]; tried?: GoalTask[][]; workspace?: string };
   if (!Array.isArray(body.tasks)) return Response.json({ error: "tasks required" }, { status: 400 });
   if (!(await vaultAvailable())) return Response.json({ error: "vault not reachable" }, { status: 503 });
 
-  return Response.json({ ok: true, tasks: await changeGoals(clean(body.tasks), Array.isArray(body.was) ? clean(body.was) : undefined, wsParam(body.workspace)) });
+  const tried = Array.isArray(body.tried) ? body.tried.slice(0, 4).map(clean) : undefined;
+  return Response.json({ ok: true, tasks: await changeGoals(clean(body.tasks), Array.isArray(body.was) ? clean(body.was) : undefined, wsParam(body.workspace), tried) });
 });

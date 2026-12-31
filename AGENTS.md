@@ -5616,13 +5616,23 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       The same lines changed on both sides: both stay, nobody is asked. `mergeTicks` does what the page did (tick, remove, add) to
       the list as it is now. `caretIn`: where the caret belongs afterwards.
     - PUT /api/vault/goals, /api/vault/journal and /api/memory take `was` (what the page started from) and answer what the note says now.
+      They also take `tried`: up to four texts of saves whose answer never came. Such a save may have arrived all the same; the note is then
+      judged from it, or the same lines went in twice.
       Without `was` (an older page, another program) it is as before: the whole note is replaced. POST /api/vault/goals { text } adds one
       goal: never read the list, add to it and send it back for that.
     - lib/vault.ts: every change of one note waits for the one before it (`inTurn`), agents' lines included. A new one that writes a note goes
       through it too. The profile that was put right by hand while it was being written anew stays as it is (`writeUserProfile`'s `was`).
     - components/ui/useKept.ts: one save at a time, each from what the last one left; `useCaret` keeps caret and scroll. A page that lets
       somebody write in a note uses both. Opening another day first saves the last words of this one, and stays when that fails.
-    Tests: scripts/test-note-merge.mjs (7,000 random changes on both sides), scripts/test-safe-write.mjs.
+    - What a second reader found before it went out, ten things, all put right: lines are compared without their trailing blanks, so words typed
+      after a pause aren't doubled, and the page's own line is the one that is kept; `appendMemory` and `appendJournalEntry` strip nothing and
+      start a new line where the note has no line end; a goal that is there already keeps its words however long or empty it is
+      (`GOAL_MAX` is for new ones); two equal goals are told apart; very long notes are compared in pieces, cut at lines that stand once in both.
+    - A save that fails says so once ("not saved yet, trying again") and tries again by itself after 5, 15, 30 and then every 60 seconds,
+      also for a day or workspace that isn't open any more; what couldn't be saved is there when that note is opened again. When the page is put
+      away (`visibilitychange`) the last words go out at once. All of it is in `useKept`: don't write a second timer in a page.
+    Tests: scripts/test-note-merge.mjs (thousands of random changes on both sides, with and without a lost answer), scripts/test-use-kept.mjs
+    (the page's side, with a stand-in for React), scripts/test-safe-write.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

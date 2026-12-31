@@ -83,16 +83,16 @@ export default function MemorySection() {
     empty: "",
     wait: 900,
     merge: mergeText,
-    save: async (_of, mine, was) => {
+    save: async (_of, mine, was, tried) => {
       const { data, why } = await askFor<{ content?: string }>("/api/memory", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: mine, was }),
+        body: JSON.stringify({ content: mine, was, tried }),
       });
       if (!why) void refreshMemory();
       return { now: data?.content, why };
     },
-    failed: (why) => addEvent("MEMORY", `Not saved: ${why}`, "rose"),
+    failed: (why) => addEvent("MEMORY", `Not saved yet, it tries again by itself: ${why}`, "rose"),
     onMerged: (before, after) => keepCaret.current(before, after),
   });
   keepCaret.current = useCaret(box, content);
@@ -111,14 +111,15 @@ export default function MemorySection() {
 
   const dictate = useCallback(
     (phrase: string) => {
-      const stamp = new Date().toISOString().slice(0, 16).replace("T", " ");
+      const now = new Date(); // this clock's time, as in the lines the agents add
+      const stamp = new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 16).replace("T", " ");
       const line = `- [${stamp} · You] ${phrase}`;
       scheduleSave(content ? `${content.replace(/\s+$/, "")}\n${line}` : line);
     },
     [content, scheduleSave],
   );
 
-  const saveLabel = saveState === "saving" ? "saving…" : saveState === "saved" ? "saved to vault" : saveState === "error" ? "save failed" : "";
+  const saveLabel = saveState === "saving" ? "saving…" : saveState === "saved" ? "saved to vault" : saveState === "error" ? "not saved yet, trying again" : "";
   const factCount = content.split(/\r?\n/).filter((l) => l.trim().startsWith("- ")).length;
 
   return (
@@ -140,6 +141,7 @@ export default function MemorySection() {
             ref={box}
             value={mic.listening && mic.interim ? `${content.replace(/\s+$/, "")}\n- ${mic.interim}` : content}
             onChange={(e) => scheduleSave(e.target.value)}
+            readOnly={mic.listening && Boolean(mic.interim)}
             disabled={!vaultOk || memoryWhy !== ""}
             placeholder={"Facts every agent should know.\n\n- [date · source] the fact…\n\nAgents add here automatically when they reply with <remember> tags — or dictate a fact with the mic."}
             aria-label="Shared memory"
