@@ -161,7 +161,9 @@ export function OneByOne({ round, setRound, waiting, offers, checking, canAct, o
         ) : /^(?:needs|next):/.test(item.id) ? (
           <AskedCard asked={{ id: item.id, session: item.sessionKey }} listed={item} ready left={left} canAct={canAct} owner={owner} onDone={done} />
         ) : (
-          <Waiting item={item} canAct={canAct} owner={owner} onDone={(m) => done(m)} />
+          <div inert={left} className={left ? "opacity-60" : undefined}>
+            <Waiting item={item} canAct={canAct} owner={owner} onDone={(m) => done(m)} />
+          </div>
         )}
         <div className="flex items-center gap-2">
           {canGoBack && (

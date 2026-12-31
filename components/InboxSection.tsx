@@ -23,7 +23,7 @@ import { Btn, Card, FullWords, post } from "./InboxParts";
 import { DraftCard } from "./hub/DraftCard";
 import { recount } from "./useWaiting";
 import { OneByOne } from "./hub/OneByOne";
-import { PilotsOn } from "./hub/Pilot";
+import { LOOK_AGAIN, PilotsOn } from "./hub/Pilot";
 import { SnoozeButton, SnoozedList, type SnoozeMsg } from "./hub/SnoozeButton";
 import { AskedCard, Waiting } from "./hub/WaitingCard";
 import { useMe } from "./hub/PeoplePanel";
@@ -596,10 +596,13 @@ export default function InboxSection() {
     void tick();
     const vis = () => document.visibilityState === "visible" && void load();
     document.addEventListener("visibilitychange", vis);
+    const again = () => void load(true);
+    window.addEventListener(LOOK_AGAIN, again);
     return () => {
       on = false;
       if (timer.current) clearTimeout(timer.current);
       document.removeEventListener("visibilitychange", vis);
+      window.removeEventListener(LOOK_AGAIN, again);
     };
   }, [load]);
 
@@ -762,7 +765,7 @@ export default function InboxSection() {
       )}
       <Steady ids={rows.map((i) => i.id).join(" ")}>
       {rows.map((i) =>
-        i.draft && parseRef(i.draft) ? <DraftCard key={i.id} id={i.draft} item={i} canAct={canAct} onOpen={(o) => setReading((l) => [...l.filter((x) => x.id !== i.id), ...(o ? [i] : [])])} onDone={(m) => done(m, i.id)} /> : <Waiting key={i.id} item={i} canAct={canAct} owner={view.me.role === "owner"} onDone={(m) => done(m, i.id)} />,
+        i.draft && parseRef(i.draft) ? <DraftCard key={i.id} id={i.draft} item={i} canAct={canAct} onOpen={(o) => setReading((l) => [...l.filter((x) => x.id !== i.id), ...(o ? [i] : [])])} onDone={(m) => done(m, i.id)} /> : <Waiting key={i.pilot && i.id.startsWith("pilot-ask:") ? `pilot-ask:${i.pilot.host}:${i.pilot.id}` : i.id} item={i} canAct={canAct} owner={view.me.role === "owner"} onDone={(m) => done(m, i.id)} />,
       )}
       {waiting.length === 0 && !view.checking && <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-[13px] text-ink-dim">You&apos;re clear. Approvals, questions and permission requests from every machine show here as they come.</p>}
 

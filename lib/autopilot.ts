@@ -38,8 +38,10 @@ import {
   askedForOutcome,
   becameForMe,
   outcomeLines,
+  sameWording,
+  standsAlone,
 } from "./autopilotRules";
-import { ANSWERED_SHOWN, type PilotView } from "./autopilotViewRules";
+import { ANSWERED_SHOWN, GONE_SAYS, type PilotView } from "./autopilotViewRules";
 import { readOn, rests } from "./growingFile";
 import { mustRead, readStored, replaceFile } from "./safeWrite";
 import { freshSoFar, SO_FAR_WANT, soFar, takeSoFar, writtenSince, type SoFar } from "./turnSoFarRules";
@@ -458,7 +460,7 @@ export async function autopilotStop(folderIn: unknown, opts: { now?: boolean; id
 }
 
 /** Rule 276: the owner says go on (it rests, or it asked), with a word on what to do if they like, answers something kept for them, or leaves it. */
-export async function autopilotTell(b: { id?: unknown; what?: unknown; item?: unknown; text?: unknown; live?: unknown }): Promise<{ reply: string }> {
+export async function autopilotTell(b: { id?: unknown; what?: unknown; item?: unknown; text?: unknown; asked?: unknown; live?: unknown }): Promise<{ reply: string }> {
   if (b.what === "shut") return shutFor(b.id);
   if (b.what === "app") {
     const run = (await readRuns()).find((x) => x.id === b.id);
@@ -471,7 +473,7 @@ export async function autopilotTell(b: { id?: unknown; what?: unknown; item?: un
   const soon = Boolean(at?.key?.startsWith("claude:")) && (await (await import("./sessionInbox")).takesNow(at!.key!.slice("claude:".length)));
   const reply = await mutate((all) => {
     const r = all.find((x) => x.id === b.id);
-    if (!r || !live(r)) throw Object.assign(new Error("Autopilot has stopped there. Answer in the session itself."), { status: 409 });
+    if (!r || !live(r)) throw Object.assign(new Error(GONE_SAYS.stopped), { status: 409 });
     if (b.what === "go") {
       r.go = true;
       // rule 278: "use the rest" counts until that limit starts again; then it leaves them their part as before
@@ -488,7 +490,7 @@ export async function autopilotTell(b: { id?: unknown; what?: unknown; item?: un
       return "It rests. You find it under On Autopilot meanwhile.";
     }
     const item = (r.forMe ?? []).find((x) => x.id === b.item);
-    if (!item) throw Object.assign(new Error("That is no longer on its list."), { status: 409 });
+    if (!item) throw Object.assign(new Error(GONE_SAYS.off), { status: 409 });
     if (b.what === "leave") {
       // from a page that didn't know of the answer yet: that stands
       if (item.done?.how === "answered") return "You answered that already. It is under Your answers.";
@@ -510,11 +512,14 @@ export async function autopilotTell(b: { id?: unknown; what?: unknown; item?: un
       return "Taken back. The question is on the list again.";
     }
     if (b.what !== "answer" || !text) throw new Error("Write an answer first.");
+    // from a page that showed it before: settled since, or in other words by now (an older page doesn't say what it showed)
+    if (item.done?.how === "settled") throw Object.assign(new Error(GONE_SAYS.settled), { status: 409 });
+    if (typeof b.asked === "string" && b.asked.trim() && !sameWording(item.text, b.asked)) throw Object.assign(new Error("It asks this in other words now, so nothing was sent. Read it again, then answer."), { status: 409 });
     // answered on another page in the meantime: the same words don't go twice, other words do
     if (item.done?.how === "answered" && item.done.text === text) return "It already has that answer.";
     const was = waits ? waits.was : item.done?.how === "answered" ? item.done.text : undefined;
     item.done = { at: Date.now(), how: "answered", text };
-    const say = item.say?.includes(text) === true;
+    const say = item.say?.includes(text) === true && standsAlone(text);
     if (was !== undefined && was === text) {
       // back to what it has
       r.answers = r.answers!.filter((x) => x !== waits);

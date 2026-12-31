@@ -5246,6 +5246,16 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - "Answer before Monday, 8 AM." after the question is only its deadline (rule 299 asks sessions to write it), not a call for the
       owner's own words (`BY_WHEN`): two real models asked that way in a rehearsal, and those questions had no buttons. And "Should the
       newsletter go to the 212 customers?" reaches people without the word "send" (`REACHES`): its yes asks twice too.
+    - THE NO MAY BE WHAT COSTS (2026-12-31, a second reader): "May I keep the old photos? If not, I delete them for good." and "Is the old
+      list still needed? If it isn't, I delete it." went on a single No. `sure` is `true` (the yes) or `"all"` (both: what follows a no is said to be costly, or the
+      question is about how things are, not about doing something); `twoTaps` says which taps ask, `sureWords` what the second one says
+      (**Yes, go ahead** / **No, I’m sure**; **Not yet** goes back). "Would you mind if …?" has no buttons: there a no lets it happen.
+    - The second button stands where the first one was: for 0.7 s after the buttons changed, whatever changed them, a tap does nothing (`GUARD_MS`).
+    - AN ANSWER GOES ONLY TO THE QUESTION AS IT WAS READ. The page sends the words it showed (`asked`); a question in other words by now, or
+      settled, is refused with the reason (`GONE_SAYS`: said at the top, because the card goes) and the page looks again at once (`LOOK_AGAIN`).
+      `sameWording` lets a version that cut or tidied the text pass. A typed answer remembers the question it was begun under.
+    - `sameNeed` decides whether two lines are one question: names, numbers and "not" are never the word that may differ. Two lines of one
+      reply are two things.
     - Before touching the words it goes by, run it over real questions and read what each kind picks; they stay out of the repository.
     Tests: scripts/test-quick-answers.mjs.
 
@@ -5293,7 +5303,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     session had known when it asked.)
     - It ends the line with it: "May I rename it? I'd say yes: its one contact works there." (`untilFooter`). `adviceIn`
       (lib/autopilotRules.ts, pure) takes it off the question, `adviceButton` says which button it means: only one it names outright
-      ("Not yet: …" is none). Read in `dressAsks` (lib/autopilotFleet.ts); an older version shows it as the question's last sentence.
+      ("Not yet: …", "Yes, but …" and "Yes and no" are none; advice inside quotation marks is somebody else's). Read in `dressAsks` (lib/autopilotFleet.ts); an older version shows it as the question's last sentence.
     - Shown as "Its advice · …" with that button filled (`Kept`, components/hub/Pilot.tsx). A yes that costs something still asks
       twice (`sure`, also when only the advice speaks of the cost). No button takes all the advice at once, on purpose: each of these is
       the owner's to decide.
