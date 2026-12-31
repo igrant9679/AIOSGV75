@@ -212,11 +212,13 @@ export default function FleetSection() {
             <div className="flex flex-col gap-2 rounded-xl border border-line p-3">
               <p className="panel-title">Send work here</p>
               <p className="text-[11px] leading-4 text-ink-faint">
-                Assigning a task to a specific machine and account arrives with the roles board (roadmap phase 6). Today you can run work on this
-                machine from the Board page.
+                {`Write @${machines.find((m) => m.host === selected.host)?.label ?? selected.host} in front of what you want done, in the Hub. Or choose the machine and the AI yourself under Run somewhere.`}
               </p>
-              <Link href="/board" className="rounded-lg border border-line px-3 py-1.5 text-center font-mono text-[11px] text-ink-dim transition-colors hover:bg-white/[0.06]">
-                Open board →
+              <Link href="/" className="rounded-lg border border-line px-3 py-1.5 text-center font-mono text-[11px] text-ink-dim transition-colors hover:bg-white/[0.06]">
+                Open the Hub
+              </Link>
+              <Link href="/command#run-somewhere" className="rounded-lg border border-line px-3 py-1.5 text-center font-mono text-[11px] text-ink-dim transition-colors hover:bg-white/[0.06]">
+                Run somewhere
               </Link>
             </div>
           </div>

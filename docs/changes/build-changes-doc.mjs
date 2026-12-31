@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.22",
+  version: "6.23",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Nothing cut off on a phone (31 Dec)",
+    intro: "Every page was checked at three phone sizes, this time also for what a panel silently cuts off at its edge (rule 57). Built and tested on 31 December, not released yet.",
+    items: [
+      { name: "Fields you couldn't reach", date: "31 Dec", what: "On Work, Runs, Fleet, Missions and Conversations some lists and fields ran past the edge of the screen, and on Watcher the button that adds a channel did. They now stay inside." },
+      { name: "Long folder names", date: "31 Dec", what: "A long path goes on in the next line instead of disappearing at the edge." },
+      { name: "Send work here", date: "31 Dec", what: "The card for one machine on Fleet still said that sending work to a machine was planned for later. It now says how: with **@** and the machine's name in the Hub, or under **Run somewhere**." },
+    ],
+  },
   {
     title: "Two hands in one note (31 Dec)",
     intro: "Goals, Journal and Shared Memory save themselves while you write, and each time the whole note was saved as the page had it. What an agent, a chat or Obsidian had added since the page was opened was gone with that (rule 319). Built and tested on 31 December, not released yet.",
@@ -1971,6 +1980,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "31 Dec 2026", change: "6.23: nothing cut off on a phone any more (rule 57). Not released yet." },
   { date: "31 Dec 2026", change: "6.22: Goals, Journal and Shared Memory keep what others write while the page is open (rule 319). Not released yet." },
   { date: "31 Dec 2026", change: "6.21: A session's conversation comes light and only what is new; an opened step stays open (rule 318). Not released yet." },
   { date: "31 Dec 2026", change: "6.20: your own notes (task board, goals, journal, shared memory) and the nightly copy to GitHub are held to the same care as every other save (rule 316). Not released yet." },

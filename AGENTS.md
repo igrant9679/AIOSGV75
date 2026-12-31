@@ -704,6 +704,10 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     max-width 1023px) narrows the menu to 13rem and applies the same guards, and the Hub's wiring diagram
     stacks by a container query on its own panel (.hub-wire-box, 680px), not by the screen. Check 852x393 too.
     Something that needs a set width of its own should do the same: stack by its container, not the screen.
+    A page that isn't wider than the screen can still lose things: `.panel` hides what sticks out of it, so on Work, Runs, Fleet, Missions,
+    Conversations and Watcher a field or a button ran past the edge where nobody could reach it, and the page measured fine (2026-12-31).
+    `node scripts/phone-widths.mjs [address] [sizes] [pages]` opens every page of a running Daedalus at 390, 440 and 852 px, presses
+    nothing, and names what is cut off or too wide. Run it when a page or a shared style changed.
 58. **The Claude app panel ships with the app and is installed by Claude's own installer, per machine.**
     claude-mods/ is a plugin marketplace folder (claude-mods/.claude-plugin/marketplace.json, one plugin:
     claude-mods/daedalus, a hooks module for the Claude app: a pane fed every 15 s from this machine's

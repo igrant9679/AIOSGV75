@@ -132,7 +132,7 @@ export default function WatcherSection() {
               ))}
               <div className="flex gap-1.5">
                 <input value={chName} onChange={(e) => setChName(e.target.value)} placeholder="Name" className="h-9 w-24 rounded-lg border border-line bg-panel-2 px-2 font-mono text-[11px] text-ink outline-none focus:border-line-bright" />
-                <input value={chId} onChange={(e) => setChId(e.target.value)} placeholder="UC… channel id" className="h-9 flex-1 rounded-lg border border-line bg-panel-2 px-2 font-mono text-[11px] text-ink outline-none focus:border-line-bright" />
+                <input value={chId} onChange={(e) => setChId(e.target.value)} placeholder="UC… channel id" className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-panel-2 px-2 font-mono text-[11px] text-ink outline-none focus:border-line-bright" />
                 <button onClick={addChannel} aria-label="Add channel" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line text-ink-dim hover:bg-white/[0.06]">
                   <IconPlus width={14} height={14} />
                 </button>
@@ -149,7 +149,7 @@ export default function WatcherSection() {
                 ))}
               </div>
               <div className="flex gap-1.5">
-                <input value={kw} onChange={(e) => setKw(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addKeyword()} placeholder="add a keyword…" className="h-9 flex-1 rounded-lg border border-line bg-panel-2 px-2 font-mono text-[11px] text-ink outline-none focus:border-line-bright" />
+                <input value={kw} onChange={(e) => setKw(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addKeyword()} placeholder="add a keyword…" className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-panel-2 px-2 font-mono text-[11px] text-ink outline-none focus:border-line-bright" />
                 <button onClick={addKeyword} aria-label="Add keyword" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line text-ink-dim hover:bg-white/[0.06]">
                   <IconPlus width={14} height={14} />
                 </button>

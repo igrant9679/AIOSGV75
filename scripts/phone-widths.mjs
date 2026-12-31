@@ -1,0 +1,110 @@
+// Rule 57: does every page hold a phone's width? Looks at each page of a RUNNING Daedalus in a browser without a window and names what
+// runs past the screen's edge or is cut off there (a panel hides what sticks out of it, so the page itself measures fine).
+//   node scripts/phone-widths.mjs [http://localhost:3000] [390x844,440x950,852x393] [/work,/runs]
+// It only opens pages and presses nothing. Class names and sizes are printed, never a page's words. Needs Microsoft Edge or Chrome.
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const [base = "http://localhost:3000", sizes = "390x844,440x950,852x393", only] = process.argv.slice(2);
+const SIDE_BY_SIDE = 4;
+const LOAD_MS = 4500;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const root = path.join(import.meta.dirname, "..", "app");
+/** every folder with a page of its own, but for those that need something in their address */
+const walk = (dir, at = "") =>
+  fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
+    d.isDirectory() && !/^(api|\[)/.test(d.name) ? walk(path.join(dir, d.name), d.name.startsWith("(") ? at : `${at}/${d.name}`) : d.name === "page.tsx" ? [at || "/"] : [],
+  );
+const pages = only ? only.split(",") : walk(root).sort();
+
+const browser = [
+  "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+  "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
+  "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "/usr/bin/google-chrome",
+  "/usr/bin/chromium",
+].find((p) => fs.existsSync(p));
+if (!browser) throw new Error("No Edge or Chrome found here.");
+
+/** runs in the page */
+function measure() {
+  const W = document.documentElement.clientWidth;
+  /** what holds a thing that sticks out: "auto" / "scroll" can be scrolled to, "hidden" cuts it off, "" pushes the page wide */
+  const heldBy = (e) => {
+    for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) {
+      const how = getComputedStyle(p).overflowX;
+      // …: a line that is shortened on purpose
+      if (how !== "visible" && p.getBoundingClientRect().right <= W + 1) return getComputedStyle(p).textOverflow === "ellipsis" ? "auto" : how;
+    }
+    return "";
+  };
+  const found = [];
+  for (const e of document.querySelectorAll("body *")) {
+    const b = e.getBoundingClientRect();
+    const s = getComputedStyle(e);
+    if (!b.width || !b.height || b.right <= W + 2 || b.left >= W || s.position === "fixed" || s.visibility === "hidden" || s.opacity === "0") continue;
+    if (e.parentElement && found.some((f) => f.e.contains(e))) continue;
+    const how = heldBy(e);
+    if (how !== "auto" && how !== "scroll") found.push({ e, text: `${how ? "cut off" : "too wide"}: ${e.tagName.toLowerCase()} ${Math.round(b.left)}–${Math.round(b.right)} "${String(e.className.baseVal ?? e.className).slice(0, 60)}"` });
+  }
+  return { wide: document.documentElement.scrollWidth, screen: W, found: found.map((f) => f.text).slice(0, 5) };
+}
+
+async function look(list) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "phone-widths-"));
+  const child = spawn(browser, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${home}`, "--no-first-run", "--disable-extensions", "--disable-sync", "--disable-features=msImplicitSignin", "about:blank"], { stdio: "ignore" });
+  const out = [];
+  try {
+    const at = path.join(home, "DevToolsActivePort");
+    for (let i = 0; i < 60 && !fs.existsSync(at); i++) await sleep(250);
+    const port = fs.readFileSync(at, "utf8").split("\n")[0].trim();
+    const tab = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === "page");
+    const ws = new WebSocket(tab.webSocketDebuggerUrl);
+    await new Promise((r) => (ws.onopen = r));
+    let id = 0;
+    const waits = new Map();
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      waits.get(m.id)?.(m.result ?? {});
+    };
+    const ask = (method, params = {}) => new Promise((r) => (waits.set(++id, r), ws.send(JSON.stringify({ id, method, params }))));
+    await ask("Page.enable");
+    await ask("Page.addScriptToEvaluateOnNewDocument", { source: "try{localStorage.setItem('mc-help-welcomed','1')}catch{}" });
+    for (const page of list) {
+      await ask("Page.navigate", { url: base + page });
+      await sleep(LOAD_MS);
+      for (const size of sizes.split(",")) {
+        const [width, height] = size.split("x").map(Number);
+        await ask("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true });
+        await sleep(500);
+        const { result } = await ask("Runtime.evaluate", { expression: `(${measure})()`, returnByValue: true });
+        const v = result?.value;
+        if (!v) out.push(`${page} at ${size}: couldn't be measured`);
+        else if (v.wide > v.screen || v.found.length) out.push([`${page} at ${size}: the page is ${v.wide} wide on ${v.screen}`, ...v.found].join("\n    "));
+      }
+    }
+    ws.close();
+  } finally {
+    child.kill();
+    for (let i = 0; i < 10; i++) {
+      try {
+        fs.rmSync(home, { recursive: true, force: true });
+        break;
+      } catch {
+        await sleep(300);
+      }
+    }
+  }
+  return out;
+}
+
+await fetch(base).catch(() => {
+  throw new Error(`Nothing answers at ${base}.`);
+});
+const said = (await Promise.all(Array.from({ length: SIDE_BY_SIDE }, (_, k) => look(pages.filter((_, i) => i % SIDE_BY_SIDE === k))))).flat();
+console.log(said.length ? said.join("\n") : `All ${pages.length} pages hold ${sizes.replaceAll(",", ", ")}.`);
+process.exitCode = said.length ? 1 : 0;

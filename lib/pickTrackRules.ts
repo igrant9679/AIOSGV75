@@ -176,7 +176,10 @@ export function pickStats(records: PickRecord[], since = 0): PickStat[] {
 export function pickSummary(stats: PickStat[]): string {
   const judged = stats.reduce((n, s) => n + s.done + s.escalated + s.failed, 0);
   if (!stats.length) return "No picks yet: they appear here once Smart assign or a run's picker has chosen a worker.";
-  if (!judged) return `${stats.reduce((n, s) => n + s.total, 0)} picks so far; none has finished yet.`;
+  if (!judged) {
+    const all = stats.reduce((n, s) => n + s.total, 0);
+    return all === 1 ? "One pick so far; it hasn't finished yet." : `${all} picks so far; none has finished yet.`;
+  }
   const done = stats.reduce((n, s) => n + s.done, 0);
   return `${done} of ${judged} picked workers finished their task on the first try (${Math.round((done / judged) * 100)}%).`;
 }

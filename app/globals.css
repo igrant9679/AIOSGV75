@@ -350,6 +350,9 @@ body {
   animation: mic-pulse 1.4s ease-out infinite;
 }
 
+/* a word longer than its line (a folder, a commit, an address) goes on in the next one: panels hide what sticks out (rule 57) */
+main { overflow-wrap: break-word; }
+
 /* ---- rendered agent markdown ---- */
 .md-body {
   font-size: 13.5px;
@@ -1152,6 +1155,10 @@ body {
   /* a grid cell is as wide as its widest word unless told otherwise: that is what pushed Tools and Overview off the screen */
   main .grid > * { min-width: 0; }
   main .panel { max-width: 100%; }
+  /* the same in a row that wraps: a labelled field wider than the row ran past the panel's edge, where nothing scrolls. No
+     min-width: 0 on the row's own things: buttons that share a line would shrink below their words */
+  main .flex-wrap > *, main label { max-width: 100%; }
+  main label > :is(select, input) { min-width: 0; }
   :root[data-shell="studio"] main table { display: block; max-width: 100%; overflow-x: auto; }
   :root[data-shell="studio"] main pre { max-width: 100%; overflow-x: auto; }
   :root[data-shell="studio"] main input, :root[data-shell="studio"] main select, :root[data-shell="studio"] main textarea { max-width: 100%; font-size: 16px; }

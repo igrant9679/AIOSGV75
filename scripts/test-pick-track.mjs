@@ -110,7 +110,8 @@ t("stats per picker and choice, with a rate and an average time", () => {
   assert.equal(R.pickStats(all, T0 - 30 * 86_400_000).some((x) => x.choice === "Codex"), false, "the period drops older picks");
   assert.match(R.pickSummary(s), /^3 of 5 picked workers finished their task on the first try \(60%\)\.$/);
   assert.match(R.pickSummary([]), /No picks yet/);
-  assert.match(R.pickSummary(R.pickStats([rec("Codex", "waiting")])), /1 picks so far; none has finished yet/);
+  assert.match(R.pickSummary(R.pickStats([rec("Codex", "waiting")])), /^One pick so far; it hasn't finished yet\.$/);
+  assert.match(R.pickSummary(R.pickStats([rec("Codex", "waiting"), rec("Claude", "waiting")])), /^2 picks so far; none has finished yet\.$/);
 });
 
 console.log(`${n} passed`);
