@@ -1,4 +1,4 @@
-import { ghAccounts } from "@/lib/github";
+import { ghAccountsKept } from "@/lib/github";
 import { readGithubProgress, readGithubReport, refreshGithubReport } from "@/lib/githubReport";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET() {
   try {
-    const [report, progress, signin] = [await readGithubReport(), readGithubProgress(), ghAccounts()];
+    const [report, progress, signin] = [await readGithubReport(), readGithubProgress(), await ghAccountsKept()];
     return Response.json({ report, progress, signin });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });

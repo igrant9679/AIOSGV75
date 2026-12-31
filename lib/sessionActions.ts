@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from "child_process";
+import { findOnPath } from "./onPath";
 import { productName } from "./netSettings";
 import fs from "fs";
 import fsp from "fs/promises";
@@ -2589,8 +2590,7 @@ export async function readJobThread(id: string): Promise<Thread | null> {
 export type OpenWhat = "terminal" | "folder" | "editor";
 
 function haveCommand(cmd: string): boolean {
-  const r = spawnSync(process.platform === "win32" ? "where" : "which", [cmd], { stdio: "ignore" });
-  return r.status === 0;
+  return findOnPath(cmd).length > 0;
 }
 
 function launchDetached(cmd: string, args: string[], opts: { cwd?: string; verbatim?: boolean; shell?: boolean } = {}): void {

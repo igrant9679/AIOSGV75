@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 295, day: "2026-12-30", title: "Work, Agents and Connections open faster", say: "Each look at these pages made that computer's Daedalus stand still for up to a second, and every other page with it. It no longer waits for anything there, nor while it fetches newer code before a task.", href: "/work" },
   { rule: 294, day: "2026-12-30", title: "Everything you said in a session is there", say: "What you typed while Claude was at work was missing from the conversation here, from the search and from the notes. It shows now, also for older sessions. And “stop”, sent from your phone, now stops Autopilot in a session that is open in its own window.", href: "/sessions" },
   { rule: 293, day: "2026-12-30", title: "Tell a session something while it works", say: "Your reply, or your answer to an Autopilot question, now reaches a session at its next step instead of when its turn is over. Choose the other under the reply box if it should finish first. It works in sessions opened from now on, with Claude Code 2.1.358 or newer.", href: "/sessions" },
   { rule: 292, day: "2026-12-30", title: "A long Autopilot turn tells what it has done", say: "A turn can run for hours, and until now its card said only that it runs. You now see what the session wrote last and each step it has committed so far, and what it needs from you is on your list as soon as it writes it down.", href: "/inbox" },

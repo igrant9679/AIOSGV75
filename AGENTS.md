@@ -101,6 +101,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `safeWrite.ts` + `tellWhy.ts` + `hookSpool.ts` (how a list is read and saved without losing it, and how a refused change is told; rule 285),
   `answerPartsRules.ts` + `answerParts.ts` (a page that looks again gets only the parts that changed; the page's side is components/hub/useParts.ts; rule 286),
   `growingFile.ts` (a session's transcript is read on from where the last reading stopped; every reader of one goes through it; rule 287),
+  `runQuiet.ts` + `onPath.ts` + `computerName.ts` (another program is run, or looked for, without the server waiting for it; rule 295),
   `stepWords.ts` (what a session is doing right now, in plain words; rule 288),
   `morning.ts` + `morningRules.ts` + `morningOnce.ts` (one morning message with the written brief on top; what a brief and a weekly schedule are told; rule 238),
   `briefPointRules.ts` + `briefCheck.ts` + `components/BriefPoints.tsx` (the brief's points, ticked off during the day; rule 270),
@@ -5073,6 +5074,22 @@ pm: it works in Claude Code's
     - A command can hold texts for other programs (`<<'E'`): commits written there are nobody's. `ownWords` (lib/turnSoFarRules.ts)
       leaves them out; only what `git commit` itself is handed is read, as text.
     Tests: scripts/test-mid-turn.mjs, test-turn-so-far.mjs, test-autopilot-until.mjs.
+
+295. **Looking at a page never makes the server wait.** (2026-12-30. /api/work took 1.5 to 3 seconds, /api/connections and
+    /api/fleet-agents 0.7 to 1.4, and everything else on that machine stood still for most of it: pages, replies, heartbeats.)
+    - `os.hostname()` costs an eighth of a millisecond on Windows, and "is this session here?" asked it for every session of every
+      machine: 200 ms of processor time per look for Work alone, and about 60 such loops exist. `rememberComputerName`
+      (lib/computerName.ts), the first thing instrumentation.ts does, asks once and puts the answer on Node's own `os`, which
+      every bundle shares. Windows gives a renamed PC its new name with a restart, so it can't go stale.
+    - `spawnSync` / `execFileSync` stop the whole process until the program is done. Use `runQuiet` (lib/runQuiet.ts), and
+      `findOnPath` (lib/onPath.ts) instead of starting `where`: same answers, no program. A test lists the few that may stay
+      (a Stop somebody pressed, a server only just starting) and fails on a new one.
+    - `gh auth status` asks GitHub, half a second each time: pages take `ghAccountsKept` (five minutes, one when nobody is
+      signed in); Test connection and the report ask now. A folder's repository comes from its .git files (`repoOfFolder`).
+      `freshenFolder` waits for `git fetch` without holding anything up.
+    - Health's line about schedules on a machine that isn't the master no longer tells of runs that failed there long ago.
+    To find the next one: `node --cpu-prof` around the function a slow endpoint calls, on a copy of data/.
+    Tests: scripts/test-standing-still.mjs, test-git-fresh.mjs, test-acp-lookup.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

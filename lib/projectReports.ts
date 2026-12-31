@@ -296,7 +296,7 @@ interface GhCommitFull { stats?: { additions?: number; deletions?: number }; fil
 
 async function commitsFromGithub(repo: string, account: string | undefined, p: Period): Promise<{ list: CommitFact[]; note?: string } | null> {
   const { ghToken, rest } = await import("./github");
-  const token = account ? ghToken(account) : null;
+  const token = account ? await ghToken(account) : null;
   if (!token) return null;
   const list: CommitFact[] = [];
   const since = new Date(p.from).toISOString();

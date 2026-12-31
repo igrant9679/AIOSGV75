@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "30 December 2026",
-  version: "5.91",
+  version: "5.92",
 };
 
 const SUMMARY = [
@@ -47,6 +47,17 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Nothing stands still for a page (30 Dec)",
+    intro: "Chosen by Autopilot after timing every page: Work took 1.5 to 3 seconds to answer, Agents and Connections about one (rule 295). Built and tested on 30 December, not released yet.",
+    items: [
+      { name: "Why they were slow", date: "30 Dec", what: "For Work, Daedalus asked Windows for this computer's name once per session in the list, thousands of times a look. For Agents, Connections and GitHub it asked GitHub who is signed in, half a second each time. All other pages, replies and signals on that computer waited too." },
+      { name: "Work, Agents, Connections and GitHub", date: "30 Dec", what: "The computer's name is asked for once, when Daedalus starts. Who is signed in to GitHub is remembered for five minutes and looked up behind the page; **Test** on Connections still asks at that moment." },
+      { name: "Before a task starts", date: "30 Dec", what: "Work brings a project folder up to date with GitHub first. Everything else on the computer now goes on while it does." },
+      { name: "Health on a computer that isn't the master", date: "30 Dec", what: "It no longer tells of scheduled jobs that failed there weeks ago, when it still ran them." },
+      { name: "Checked", date: "30 Dec", what: "On a copy of one computer's real data, finding where Work's tasks can run went from about 250 to 60 thousandths of a second. Its 47 project folders are recognised exactly as before. All 168 test files, one of them new: it fails when somebody adds a step that makes Daedalus stand still." },
+    ],
+  },
   {
     title: "Tell a session something while it works (30 Dec)",
     intro: "Chosen by Autopilot because an answer to one of its questions waited until its turn was over, which can take hours (rules 293 and 294). Built and tested on 30 December, not released yet.",
@@ -1663,6 +1674,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "30 Dec 2026", change: "5.92: Work, Agents, Connections and GitHub no longer make a computer's Daedalus stand still at every look (rule 295). Not released yet." },
   { date: "30 Dec 2026", change: "5.91: a session at work reads your reply at its next step; what was typed while it worked stands in its conversation; “stop” from the phone stops Autopilot (rules 293 and 294). Not released yet." },
   { date: "30 Dec 2026", change: "5.90: an Autopilot turn that still runs shows its commits and its last words, and its questions are on the list at once (rule 292). Released bb330e7." },
   { date: "30 Dec 2026", change: "5.89: a page that follows a job gets that job only, and the job list sends only what changed (rule 291). Released bb330e7." },

@@ -1,7 +1,8 @@
-import { spawn, spawnSync } from "child_process";
+import { spawn } from "child_process";
 import net from "net";
 import fs from "fs";
 import { exeExists } from "./exeExists";
+import { findOnPath } from "./onPath";
 import path from "path";
 import { endIfStuck, launchLine, looksOldLaunch, quietEnough, type Listener, type LoadedModel } from "./daemonRules";
 import { routerDaemonArgs } from "./llamaCpp";
@@ -138,17 +139,7 @@ function resolveBin(bin: string): string | null {
   if (hit && hit.expires > Date.now()) return hit.at;
   let at: string | null = null;
   if (/^[\w.-]+$/.test(bin)) {
-    try {
-      const r = spawnSync("where", [bin], { encoding: "utf8", windowsHide: true, timeout: 5_000 });
-      if (r.status === 0)
-        at =
-          String(r.stdout)
-            .split(/\r?\n/)
-            .map((l) => l.trim())
-            .find((l) => /\.exe$/i.test(l) && fs.existsSync(l)) ?? null;
-    } catch {
-      /* not found */
-    }
+    at = findOnPath(bin).find((l) => /\.exe$/i.test(l) && fs.existsSync(l)) ?? null;
     if (!at && /^ollama(\.exe)?$/i.test(bin)) {
       const own = path.join(process.env.LOCALAPPDATA ?? "", "Programs", "Ollama", "ollama.exe");
       if (process.env.LOCALAPPDATA && fs.existsSync(own)) at = own;

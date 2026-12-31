@@ -4,7 +4,7 @@ import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
-import { GitHubError, ghAccounts, ghToken, graphql, rest } from "./github";
+import { GitHubError, ghAccounts, ghAccountsKept, ghToken, graphql, rest } from "./github";
 import { docScore, docxText, extractWaiting } from "./githubDocs";
 import { runClaudeText } from "./runners";
 import type { SyncCount } from "./workStepRules";
@@ -611,10 +611,10 @@ export async function refreshGithubReport(days = 7): Promise<void> {
   setProgress({});
   const errors: string[] = [];
   try {
-    const gh = ghAccounts();
+    const gh = await ghAccounts();
     const tokens = new Map<string, string>();
     for (const a of gh.accounts) {
-      const t = ghToken(a.login);
+      const t = await ghToken(a.login);
       if (t) tokens.set(a.login, t);
       else errors.push(`Couldn't get ${a.login}'s sign-in from the GitHub CLI.`);
     }
@@ -795,12 +795,12 @@ async function reread(): Promise<SyncCount | null> {
   const { readTasks, syncTasksFromReport, readWorkSettings, autoAssign } = await import("./repoTasks");
   const open = (await readTasks()).filter((t) => (t.status === "inbox" || t.status === "todo") && (t.source.kind === "github" || t.source.kind === "issue") && t.source.url);
   const repos = report.repos.filter((r) => r.docs.length || open.some((t) => t.repo === r.id));
-  if (!repos.length || !ghAccounts().accounts.length) return null;
-  const tokens = new Map<string, string | null>();
+  if (!repos.length || !(await ghAccountsKept()).accounts.length) return null;
+  const tokens = new Map<string, Promise<string | null>>();
   const settled: Record<string, string> = { ...(report.settled ?? {}) };
   await pool(repos, 3, async (r) => {
     if (!tokens.has(r.account)) tokens.set(r.account, ghToken(r.account));
-    const token = tokens.get(r.account);
+    const token = await tokens.get(r.account);
     if (!token) return;
     if (r.docs.length) {
       const read = await readDocs(token, r, r.docs.map((d) => d.path), r.docs).catch(() => [] as DocInfo[]);
@@ -855,6 +855,6 @@ export async function githubDailyTick(): Promise<void> {
   const rep = await readGithubReport();
   if (rep && Date.now() - Date.parse(rep.generatedAt) < 20 * 3_600_000) return;
   // only where someone signed the CLI in: a machine without it would just list public repositories
-  if (!ghAccounts().accounts.length) return;
+  if (!(await ghAccountsKept()).accounts.length) return;
   await refreshGithubReport(rep?.days ?? 7).catch((e: Error) => console.error(`[mission-control] github report: ${e.message}`));
 }

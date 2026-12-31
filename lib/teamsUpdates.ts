@@ -196,7 +196,7 @@ async function ghFor(repo: string): Promise<string | undefined> {
   const { readGithubReport } = await import("./githubReport");
   const rep = await readGithubReport().catch(() => null);
   const account = rep?.repos.find((r) => r.id === repo)?.account ?? repo.split("/")[0];
-  return ghToken(account) ?? undefined;
+  return (await ghToken(account)) ?? undefined;
 }
 
 async function rawFile(repo: string, branch: string, p: string, token?: string): Promise<string | null> {

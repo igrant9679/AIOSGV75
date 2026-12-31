@@ -1,5 +1,5 @@
-import { spawnSync } from "child_process";
 import { cleanEnv } from "./runners";
+import { runQuiet, type Ran } from "./runQuiet";
 
 /**
  * GitHub access for the GitHub dashboard (lib/githubReport.ts), through the official GitHub CLI's
@@ -19,14 +19,39 @@ export interface GhAccount {
 
 const API = "https://api.github.com";
 
-function gh(args: string[], timeoutMs = 15_000): { out: string; err: string; code: number | null } {
-  const r = spawnSync("gh", args, { encoding: "utf8", env: cleanEnv(), windowsHide: true, timeout: timeoutMs });
-  return { out: r.stdout ?? "", err: r.stderr ?? "", code: r.error ? -1 : r.status };
+const gh = (args: string[], timeoutMs = 15_000): Promise<Ran> => runQuiet("gh", args, { timeoutMs, env: cleanEnv() });
+
+export interface GhSignIn {
+  installed: boolean;
+  accounts: GhAccount[];
+  note?: string;
 }
 
-/** The accounts the GitHub CLI is signed in to on github.com. */
-export function ghAccounts(): { installed: boolean; accounts: GhAccount[]; note?: string } {
-  const r = gh(["auth", "status", "--hostname", "github.com"]);
+const kept = ((globalThis as unknown as { __mcGh?: { at: number; asking: Promise<GhSignIn> | null; is?: GhSignIn } }).__mcGh ??= { at: 0, asking: null });
+const KEEP_MS = 5 * 60_000;
+
+/**
+ * The same, for a page: `gh auth status` asks GitHub about every account, half a second each time, and nothing a page
+ * shows changes that fast. The last answer is given at once and looked at again behind the page after five minutes, or
+ * after one when nobody was signed in: the owner may be signing in right now (rules 2, 295).
+ */
+export async function ghAccountsKept(): Promise<GhSignIn> {
+  const age = Date.now() - kept.at;
+  if (kept.is && age < (kept.is.accounts.length ? KEEP_MS : 60_000)) return kept.is;
+  const now = (kept.asking ??= ghAccounts().finally(() => (kept.asking = null)));
+  return kept.is?.accounts.length && age < 60 * 60_000 ? kept.is : now;
+}
+
+/** The accounts the GitHub CLI is signed in to on github.com, asked now. */
+export async function ghAccounts(): Promise<GhSignIn> {
+  const is = await askAccounts();
+  kept.at = Date.now();
+  kept.is = is;
+  return is;
+}
+
+async function askAccounts(): Promise<GhSignIn> {
+  const r = await gh(["auth", "status", "--hostname", "github.com"]);
   if (r.code === -1) return { installed: false, accounts: [], note: "The GitHub CLI (gh) isn't installed on this machine." };
   const text = `${r.out}\n${r.err}`;
   const accounts: GhAccount[] = [];
@@ -39,9 +64,9 @@ export function ghAccounts(): { installed: boolean; accounts: GhAccount[]; note?
 }
 
 /** That account's token, from the CLI, for this collection only. */
-export function ghToken(login: string): string | null {
+export async function ghToken(login: string): Promise<string | null> {
   if (!/^[\w-]{1,39}$/.test(login)) return null;
-  const r = gh(["auth", "token", "--hostname", "github.com", "--user", login]);
+  const r = await gh(["auth", "token", "--hostname", "github.com", "--user", login]);
   const tok = r.out.trim();
   return r.code === 0 && /^[\w-]{20,}$/.test(tok) ? tok : null;
 }

@@ -1,4 +1,5 @@
-import { spawn, spawnSync } from "child_process";
+import { spawn } from "child_process";
+import { runQuiet } from "./runQuiet";
 import crypto from "crypto";
 import fs from "fs";
 import fsp from "fs/promises";
@@ -77,9 +78,9 @@ function busy(batches: Batch[], s: TesterSettings): Batch | undefined {
   return batches.find((b) => b.state === "running" && Date.now() - b.at < (s.minutes + 10) * 60_000);
 }
 
-function gitRemote(folder: string): string | null {
-  const r = spawnSync("git", ["-C", folder, "remote", "get-url", "origin"], { encoding: "utf8", windowsHide: true, timeout: 10_000 });
-  return r.status === 0 ? r.stdout.trim() || null : null;
+async function gitRemote(folder: string): Promise<string | null> {
+  const r = await runQuiet("git", ["-C", folder, "remote", "get-url", "origin"], { timeoutMs: 10_000 });
+  return r.code === 0 ? r.out.trim() || null : null;
 }
 
 // ─── the view ───
@@ -180,7 +181,7 @@ async function execute(id: string, s: TesterSettings): Promise<void> {
   const [{ autopilotRuns, autopilotTest }, { LOGINS_FILE, listLogins }] = await Promise.all([import("./autopilot"), import("./testerLogins")]);
   const run = (await autopilotRuns()).find((r) => r.id === batch.runId);
   if (!run) throw new Error("The Autopilot run was removed.");
-  const app = appFor(run.folder, gitRemote(run.folder), s.apps);
+  const app = appFor(run.folder, await gitRemote(run.folder), s.apps);
   const login = app?.loginId && (await listLogins()).some((l) => l.id === app.loginId) ? app.loginId : undefined;
 
   // the project's own dev server when there's no staging address

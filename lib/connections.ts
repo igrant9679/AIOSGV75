@@ -130,7 +130,7 @@ export async function testConnection(id: string): Promise<{ ok: boolean; detail:
     }
     if (id === "github") {
       const { ghAccounts } = await import("./github");
-      const g = ghAccounts();
+      const g = await ghAccounts();
       if (!g.installed) return out(false, "The GitHub CLI isn't installed on this machine.");
       return g.accounts.length ? out(true, `GitHub answered: signed in as ${g.accounts.map((a: Any) => a.login).join(", ")}.`) : out(false, "The GitHub CLI is installed but not signed in here.");
     }
@@ -170,11 +170,11 @@ export async function connectionsView(): Promise<Any> {
   const snap: Any = await buildSnapshot();
   const { readRegistry, isLocalEndpoint } = await import("./registry");
   const reg: { llms: Any[] } = await readRegistry().catch(() => ({ llms: [] as Any[] }));
-  const { ghAccounts } = await import("./github");
+  const { ghAccountsKept } = await import("./github");
   const { telegramTransport } = await import("./telegram");
   let gh: { installed: boolean; accounts: Any[] } = { installed: false, accounts: [] };
   try {
-    gh = ghAccounts();
+    gh = await ghAccountsKept();
   } catch {
     /* not installed */
   }

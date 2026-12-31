@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
+import { registerHooks } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -9,6 +10,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 // an "origin", and clones of it that are current, behind, behind with local changes, and ahead.
 // Run: node scripts/test-git-fresh.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
+// lib/gitFresh.ts asks lib/runQuiet.ts for its git, without the ending the app's own files leave out
+registerHooks({ resolve: (s, c, next) => next(s === "./runQuiet" ? "./runQuiet.ts" : s, c) });
 const { freshenFolder } = await import(pathToFileURL(path.join(here, "..", "lib", "gitFresh.ts")).href);
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mc-gitfresh-"));
@@ -44,34 +47,34 @@ git(ahead, "add", "b.txt");
 git(ahead, ...id, "commit", "-q", "-m", "local only");
 
 let n = 0;
-const t = (name, fn) => {
-  fn();
+const t = async (name, fn) => {
+  await fn();
   console.log(`ok ${++n} - ${name}`);
 };
 try {
-  t("a current folder is left alone", () => {
-    assert.deepEqual(freshenFolder(current), { behind: 0, updated: false });
+  await t("a current folder is left alone", async () => {
+    assert.deepEqual(await freshenFolder(current), { behind: 0, updated: false });
   });
-  t("a clean folder that is behind is fast-forwarded", () => {
-    const r = freshenFolder(behind);
+  await t("a clean folder that is behind is fast-forwarded", async () => {
+    const r = await freshenFolder(behind);
     assert.equal(r.behind, 2);
     assert.equal(r.updated, true);
     assert.equal(fs.readFileSync(path.join(behind, "a.txt"), "utf8").trim(), "3"); // git may check out with CRLF on Windows
   });
-  t("uncommitted changes: not updated, nothing touched", () => {
-    const r = freshenFolder(dirty);
+  await t("uncommitted changes: not updated, nothing touched", async () => {
+    const r = await freshenFolder(dirty);
     assert.equal(r.updated, false);
     assert.equal(r.behind, 2);
     assert.match(r.note, /uncommitted changes/);
     assert.equal(fs.readFileSync(path.join(dirty, "a.txt"), "utf8").trim(), "my local edit");
   });
-  t("local commits GitHub doesn't have: not updated", () => {
-    const r = freshenFolder(ahead);
+  await t("local commits GitHub doesn't have: not updated", async () => {
+    const r = await freshenFolder(ahead);
     assert.equal(r.updated, false);
     assert.match(r.note, /1 commit GitHub doesn't have/);
   });
-  t("not a git folder: nothing to do", () => {
-    assert.deepEqual(freshenFolder(tmp), { behind: 0, updated: false });
+  await t("not a git folder: nothing to do", async () => {
+    assert.deepEqual(await freshenFolder(tmp), { behind: 0, updated: false });
   });
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });

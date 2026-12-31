@@ -1,8 +1,8 @@
 import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
-import { spawnSync } from "child_process";
 import path from "path";
+import { findOnPath } from "./onPath";
 import { cliAvailable } from "./cliAvailable";
 import { ACP_AGENT_RE } from "./sessionTools";
 import { ACP_PRESETS, presetFor, type AcpAgentInfo } from "./acpPresets";
@@ -74,8 +74,7 @@ export async function saveAcpAgents(list: unknown): Promise<AcpAgent[]> {
 export function resolveAcpCommand(command: string): string | null {
   if (path.isAbsolute(command)) return fs.existsSync(command) ? command : null;
   if (!/^[\w.-]+$/.test(command)) return null;
-  // Asked for every shared summary: `where` ran five times a minute, and the whole server stood still for a tenth of a
-  // second each time (2026-12-30). A place is kept for ten minutes and while the program is there, a miss for one.
+  // Asked for every shared summary. A place is kept for ten minutes and while the program is there, a miss for one.
   const hit = found.get(command);
   if (hit && hit.until > Date.now() && (!hit.at || !path.isAbsolute(hit.at) || fs.existsSync(hit.at))) return hit.at;
   const at = lookUp(command);
@@ -86,15 +85,10 @@ const found = new Map<string, { at: string | null; until: number }>();
 
 function lookUp(command: string): string | null {
   if (process.platform === "win32") {
-    // Always an absolute path to something cmd.exe can start. `where` also lists npm's extensionless
-    // shell script (`gemini`), which cmd.exe can't run; and the server's PATH may not be your terminal's.
-    try {
-      const r = spawnSync("where", [command], { encoding: "utf8", windowsHide: true, timeout: 5_000 });
-      const hit = (r.stdout || "").split(/\r?\n/).map((l) => l.trim()).find((l) => /\.(exe|cmd|bat)$/i.test(l));
-      if (hit) return hit;
-    } catch {
-      /* fall through to the usual folders */
-    }
+    // Always an absolute path to something cmd.exe can start, never npm's shell script without an ending
+    // (`gemini`), which it can't run; and the server's PATH may not be your terminal's.
+    const hit = findOnPath(command).find((l) => /\.(exe|cmd|bat)$/i.test(l));
+    if (hit) return hit;
   } else if (cliAvailable(command)) return command;
   const home = os.homedir();
   const dirs =

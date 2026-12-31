@@ -1,4 +1,4 @@
-import { spawnSync } from "child_process";
+import { findOnPath } from "./onPath";
 
 /**
  * "Is this command-line tool installed?" for routing decisions.
@@ -13,12 +13,7 @@ export function cliAvailable(name: string): boolean {
   if (!/^[\w.-]+$/.test(name)) return false;
   const hit = cache.get(name);
   if (hit && hit.expires > Date.now()) return hit.ok;
-  let ok = false;
-  try {
-    ok = spawnSync(process.platform === "win32" ? "where" : "which", [name], { stdio: "ignore", windowsHide: true, timeout: 5_000 }).status === 0;
-  } catch {
-    ok = false;
-  }
+  const ok = findOnPath(name).length > 0; // no program is started for it (rule 295)
   cache.set(name, { ok, expires: ok ? Infinity : Date.now() + 60_000 });
   return ok;
 }

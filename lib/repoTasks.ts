@@ -1,11 +1,10 @@
 import { modelFor } from "./aiModels";
-import { spawnSync } from "child_process";
 import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { readGithubReport, claudeNoTools, extractJson, type GithubReport } from "./githubReport";
-import { taskId, repoOfRemote, suggestAssignee, pickPlace, preferCoder, cleanCoder, cleanRoutes, cleanPicker, applyRoutes, routeBots, routeTools, meterUsable, checkPick, modelMenu, MODEL_NAME_RE, type Coder, type Route, type Picker } from "./repoTaskRules";
+import { taskId, suggestAssignee, pickPlace, preferCoder, cleanCoder, cleanRoutes, cleanPicker, applyRoutes, routeBots, routeTools, meterUsable, checkPick, modelMenu, MODEL_NAME_RE, type Coder, type Route, type Picker } from "./repoTaskRules";
 import { choiceOf, type WorkPick } from "./pickTrackRules";
 import { applySources, splitStep, type SyncCount } from "./workStepRules";
 import { sessionsSnapshot } from "./sessions";
@@ -18,6 +17,7 @@ import { isPaused } from "./fleetPause";
 import { cliAvailable } from "./cliAvailable";
 import type { SessionTool } from "./sessionTools";
 import { freshenFolder } from "./gitFresh";
+import { repoOfFolder } from "./folderRepo";
 import { mustRead, readStored, renameOver } from "./safeWrite";
 
 /**
@@ -144,7 +144,6 @@ export interface Place {
 const DATA = path.join(process.cwd(), "data");
 const FILE = path.join(DATA, "repo-tasks.json");
 const SETTINGS = path.join(DATA, "repo-tasks-settings.json");
-const FOLDER_CACHE = path.join(DATA, "repo-folders.json");
 /** dismissed or done tasks the owner put away (restorable), and ids of tasks deleted for good (never synced in again) */
 const ARCHIVE = path.join(DATA, "repo-tasks-archive.json");
 const DELETED = path.join(DATA, "repo-tasks-deleted.json");
@@ -355,21 +354,8 @@ export async function syncTasksFromReport(report?: GithubReport | null, { signal
 
 // ─── where each repository lives in the fleet ───
 
-function localRemote(folder: string, cache: Record<string, { repo: string | null; at: number }>): string | null {
-  const hit = cache[folder];
-  if (hit && Date.now() - hit.at < 12 * 3_600_000) return hit.repo;
-  let repo: string | null = null;
-  try {
-    if (fs.existsSync(path.join(folder, ".git"))) {
-      const r = spawnSync("git", ["-C", folder, "config", "--get", "remote.origin.url"], { encoding: "utf8", windowsHide: true, timeout: 5_000 });
-      repo = r.status === 0 ? repoOfRemote(r.stdout) : null;
-    }
-  } catch {
-    repo = null;
-  }
-  cache[folder] = { repo, at: Date.now() };
-  return repo;
-}
+/** Read from the folder's own .git files, so no program is started for it (rule 295). */
+const localRemote = (folder: string): string | null => repoOfFolder(folder)?.toLowerCase() ?? null;
 
 /** Hermes Bots on the machines Work can use, by name, for Work → "Coding jobs go to" (names and machine labels only). */
 export interface FleetBot { name: string; title?: string; model?: string; provider?: string; machines: string[]; on: { host: string; label: string; model?: string }[]; signIns?: { machine: string; state: string; left: string }[] }
@@ -400,12 +386,6 @@ export async function fleetPlaces(): Promise<Map<string, Place[]>> {
   const { sessions, remote } = await mergeRemoteSessions(snap.sessions);
   const cfg = await readConfig().catch(() => null);
   const myLabel = cfg?.label || me();
-  let cache: Record<string, { repo: string | null; at: number }> = {};
-  try {
-    cache = JSON.parse(fs.readFileSync(FOLDER_CACHE, "utf8"));
-  } catch {
-    /* first time */
-  }
   const out = new Map<string, Place[]>();
   const add = (repo: string, p: Place) => {
     const list = out.get(repo) ?? [];
@@ -430,16 +410,10 @@ export async function fleetPlaces(): Promise<Map<string, Place[]>> {
   const localFolders = new Set(sessions.filter((s) => s.host === me()).map((s) => s.folder || s.cwd).filter((f): f is string => !!f && f !== "~"));
   const folderRepo = new Map<string, string>(); // host|folder → repo
   for (const f of localFolders) {
-    const repo = localRemote(f, cache);
+    const repo = localRemote(f);
     if (!repo) continue;
     folderRepo.set(`${me()}|${f}`, repo);
     for (const t of localTools) add(repo, { kind: "machine", key: `${me()}|${t.tool}${t.agent ? `:${t.agent}` : t.bot ? `:${t.bot}` : ""}|${f}`, label: `${myLabel} · ${t.agentLabel ?? toolName(t.tool)}`, host: me(), hostLabel: myLabel, local: true, lan: true, tool: t.tool, agent: t.agent, agentLabel: t.agentLabel, bot: t.bot, folder: f, edit: true, account: snap.subscriptions.find((x) => x.tool === t.tool)?.account });
-  }
-  try {
-    fs.mkdirSync(DATA, { recursive: true });
-    fs.writeFileSync(FOLDER_CACHE, JSON.stringify(cache), "utf8");
-  } catch {
-    /* cache only */
   }
   // the other machines: a folder or project with the repository's name
   const toolsOf = (m: (typeof remote)[number]) => {
@@ -795,7 +769,7 @@ export async function startTask(id: string): Promise<RepoTask> {
     }
     let stale: string | undefined;
     if (a.host === me() && a.folder !== "~") {
-      const fr = freshenFolder(a.folder);
+      const fr = await freshenFolder(a.folder);
       if (fr.note) freshness = fr.note;
       if (fr.behind && !fr.updated) {
         // an edit made on old code would collide with what's on GitHub; an answer can still be useful if it knows
