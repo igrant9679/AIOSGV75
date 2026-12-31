@@ -3,7 +3,8 @@ import fs from "fs/promises";
 import path from "path";
 import os from "os";
 import { sendTelegram } from "./telegram";
-import { cleanEnv } from "./runners";
+import { howToStart } from "./plainStart";
+import { cleanEnv, killTree } from "./runners";
 import { readStored, replaceFile } from "./safeWrite";
 
 /**
@@ -73,7 +74,7 @@ export async function stopGoalRun(id: string): Promise<boolean> {
   const run = live.get(id) ?? (await readDisk()).find((g) => g.id === id);
   if (!run) return false;
   if (proc) {
-    proc.kill();
+    killTree(proc.pid); // Hermes and what it started
     procs.delete(id);
   }
   if (run.status === "running") {
@@ -104,12 +105,20 @@ export async function startGoalRun(goal: string, maxTurns: number): Promise<Goal
   live.set(id, run);
   await save(run);
 
-  // hermes chat --yolo --max-turns N, prompt via -z, in its own scratch dir
-  const child = spawn(
-    hermesBin(),
-    ["chat", "--yolo", "--max-turns", String(maxTurns), "-z", goal],
-    { cwd: scratchDir, shell: true, env: cleanEnv() }
-  );
+  // hermes chat --yolo --max-turns N -q <goal>, in its own scratch dir. (`chat` has no -z, and through a shell a goal of
+  // several words fell apart into arguments: no goal could start. Rule 314: the goal reaches Hermes whole.)
+  const env = cleanEnv();
+  const s = howToStart(hermesBin(), ["chat", "--yolo", "--max-turns", String(maxTurns), "-q", goal], { env, cwd: scratchDir });
+  if ("why" in s) {
+    run.status = "error";
+    run.log = s.why;
+    run.finishedAt = Date.now();
+    await save(run);
+    live.delete(id);
+    throw Object.assign(new Error(s.why), { status: 409 });
+  }
+  const child = spawn(s.file, s.args, { cwd: scratchDir, env, windowsVerbatimArguments: !!s.verbatim, windowsHide: true });
+  child.stdin?.end(); // nobody is there to type
   procs.set(id, child);
 
   let lastSave = 0;

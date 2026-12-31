@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.08",
+  version: "6.13",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "A message can never run as a command (31 Dec)",
+    intro: "Found while looking for faults: a message or a task for Hermes or Talos was handed to Windows in a way that could make a part of the text run as a command (rule 314). It takes an unusual text, and whether one ever did can't be seen afterwards. Built and tested on 31 December, not released yet.",
+    items: [
+      { name: "Your words arrive as they are", date: "31 Dec", what: "A program that is given a text now gets it directly, with every sign and line break in it. Before, one quotation mark followed by an & was enough to begin a command. The same was true of alerts sent through OpenClaw, which can hold someone else's words, such as an email's subject. Neither of your networks sends its alerts that way today." },
+      { name: "A check for every place", date: "31 Dec", what: "A test now goes through all the places where Daedalus starts another program. A new one that hands someone's words to Windows' command line can't be released." },
+      { name: "Hermes goals start again", date: "31 Dec", what: "A goal of more than one word fell apart, and the way it was handed over no longer exists in Hermes. Stopping a goal now also stops what Hermes had started for it." },
+      { name: "The Telegram stand-by starts", date: "31 Dec", what: "On a computer with its own OpenClaw command in the settings, the stand-by would have sent the words “gateway start” to the agent instead of starting the gateway. It only matters where the stand-by is switched on." },
+    ],
+  },
   {
     title: "A coding session is far less likely to stop Daedalus by mistake (31 Dec)",
     intro: "On 30 December Daedalus stopped on one PC for four minutes. The first answer was that it had ended by itself. That was wrong: a command in a coding session on the same PC ran out of time in that very second, and took Daedalus along (rule 309). Built and tested on 31 December, not released yet.",
@@ -1836,6 +1846,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "31 Dec 2026", change: "6.13: a message can never run as a command, and Hermes goals start again (rule 314). Not released yet." },
   { date: "31 Dec 2026", change: "6.08: Daedalus runs in a Windows task of its own, where a coding session's time limit is far less likely to end it by mistake (rule 309). Not released yet." },
   { date: "30 Dec 2026", change: "6.07: the tester tries what an Autopilot session built while the session goes on, only looking where people use the app for real (rule 308). Released ccf41b3." },
   { date: "30 Dec 2026", change: "6.06: an answer given to Autopilot can be taken back or changed, and says what came of it (rule 307). Released 4e28c8d." },
