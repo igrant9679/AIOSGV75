@@ -71,12 +71,12 @@ export const dressAsks = (p: PilotView, now: number): PilotView =>
         ...(p.answered ? { answered: p.answered.map((q) => (({ advice: _a, pick: _p, ...x }) => x)(dress(q))) } : {}),
       }
     : p;
-const dress = <Q extends { text: string; say?: string[] }>(q: Q): Q & { advice?: string; pick?: string; sure?: boolean } => {
+const dress = <Q extends { text: string; say?: string[] }>(q: Q): Q & { advice?: string; pick?: string; sure?: true | "all" } => {
   const { text, advice } = adviceIn(q.text);
   const fits = quickAnswers(text);
-  const sure = fits.sure || (fits.say.includes("Yes") && isCostly(advice ?? ""));
+  const sure = fits.sure ?? (fits.say.includes("Yes") && isCostly(advice ?? "") ? (true as const) : undefined);
   const pick = adviceButton(advice, q.say?.length ? q.say : fits.say);
-  return { ...q, text: fits.text, ...(advice ? { advice } : {}), ...(pick ? { pick } : {}), ...(q.say?.length ? {} : { say: fits.say, ...(sure ? { sure: true } : {}) }) };
+  return { ...q, text: fits.text, ...(advice ? { advice } : {}), ...(pick ? { pick } : {}), ...(q.say?.length ? {} : { say: fits.say, ...(sure ? { sure } : {}) }) };
 };
 
 /** Every machine asked now: the runs, and who answered. */
@@ -117,7 +117,7 @@ export async function forgetPilots(host?: string, did?: Pick<SentRow, "id" | "it
 const unreached = (e: unknown): boolean => (e as { status?: number }).status === 503 || (e as { updating?: boolean }).updating === true;
 const carry = async (x: SentRow, host?: string): Promise<string> => {
   const { codeCall } = await import("./codeApi");
-  const r = (await codeCall(host, x.what === "stop" ? "autopilot-stop" : "autopilot-tell", { run: x.id, ...(x.what === "stop" ? { now: x.now === true } : { what: x.what, item: x.item, text: x.text }) })) as { reply?: string };
+  const r = (await codeCall(host, x.what === "stop" ? "autopilot-stop" : "autopilot-tell", { run: x.id, ...(x.what === "stop" ? { now: x.now === true } : { what: x.what, item: x.item, text: x.text, ...(x.asked ? { asked: x.asked } : {}) }) })) as { reply?: string };
   await forgetPilots(host, x);
   return r.reply ?? "Done.";
 };
@@ -125,7 +125,13 @@ const carry = async (x: SentRow, host?: string): Promise<string> => {
 /** The owner tells a run something. Its machine doesn't answer: it is kept here and brought there when it does (rule 297). */
 export async function tellPilot(x: Omit<SentRow, "at" | "why" | "here">): Promise<{ said: string; kept?: true }> {
   const row: SentRow = { ...x, at: Date.now() };
-  if (!x.host || x.host === os.hostname()) return { said: await carry(row) };
+  if (!x.host || x.host === os.hostname())
+    return {
+      said: await carry(row).catch(async (e) => {
+        await forgetPilots().catch(() => {}); // it said why not: the page looks again at once
+        throw e;
+      }),
+    };
   const run = (await pilotsFleet()).find((p) => p.host === x.host && p.id === x.id);
   // known to be silent: nobody waits half a minute at a button to hear that again
   if (!run || !isQuiet(run, Date.now()))
@@ -134,6 +140,7 @@ export async function tellPilot(x: Omit<SentRow, "at" | "why" | "here">): Promis
       if ((await readSent()).length) await changeSent((rows) => dropSent(rows, row)).catch(() => {});
       return { said };
     } catch (e) {
+      if (!unreached(e)) await forgetPilots(x.host).catch(() => {});
       if (!unreached(e) || !run) throw e;
     }
   if (!cleanSent([row]).length) throw Object.assign(new Error("Write an answer first."), { status: 400 });
