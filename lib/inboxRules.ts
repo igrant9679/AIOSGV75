@@ -175,7 +175,8 @@ export function briefFrom(board: { items: InboxItem[]; machines?: { label: strin
   const running = board.items.filter((i) => i.state === "running").length;
   const ms = board.machines ?? [];
   const down = ms.filter((m) => !m.online).map((m) => m.label);
-  const parts = [waiting ? `${plural(waiting, "thing is", "things are")} waiting on you` : "Nothing is waiting on you", `${finished.length} finished`];
+  const parts = [waiting ? `${plural(waiting, "thing is", "things are")} waiting on you` : "Nothing is waiting on you"];
+  if (finished.length) parts.push(`${finished.length} finished`);
   if (failed.length) parts.push(`${failed.length} didn't finish`);
   if (running) parts.push(`${running} running now`);
   if (down.length) parts.push(`${down.length === 1 ? `${down[0]} is` : `${down.length} machines are`} off`);

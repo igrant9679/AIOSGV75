@@ -56,6 +56,7 @@ const SECTIONS = [
       { name: "Whose question", date: "31 Dec", what: "The card and the Inbox name the session that asks. The Inbox and the Board now also say which project it is about; they were meant to all along." },
       { name: "A double tap answers one", date: "31 Dec", what: "When you answer, the next question moves to the same place. Its buttons wait a moment, so the second half of a double tap can't say yes to something you haven't read. The Inbox's list does the same when a card leaves it or a new one arrives." },
       { name: "First in the list", date: "31 Dec", what: "A question with minutes left now stands above everything else in the Inbox, on the Hub and one at a time. Before, it could stand behind one that had until tomorrow." },
+      { name: "Small words", date: "31 Dec", what: "**Yes** and **No** are written the same way on every question, the brief no longer says “0 finished”, and a session with one message says “1 prompt”." },
       { name: "How long is left", date: "31 Dec", what: "In the Inbox the question now says “Answer within 9 min” and has **Always allow** too. A question from a terminal waits only a minute, and half of it could pass before the list showed it: until then it floats there as well." },
     ],
   },

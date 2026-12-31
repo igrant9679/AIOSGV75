@@ -195,7 +195,7 @@ export default function FleetSection() {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-xs font-semibold text-ink">{s.title}</span>
                     <span className="block truncate font-mono text-[10px] text-ink-faint">
-                      {s.project} · changed {ago(s.updatedAt)} ago{s.lastOpenedAt ? ` · opened ${ago(s.lastOpenedAt)} ago` : ""} · {s.userTurns} prompts · {fmtTokens(s.tokensIn + s.tokensOut)} tokens
+                      {s.project} · changed {ago(s.updatedAt)} ago{s.lastOpenedAt ? ` · opened ${ago(s.lastOpenedAt)} ago` : ""} · {s.userTurns} {s.userTurns === 1 ? "prompt" : "prompts"} · {fmtTokens(s.tokensIn + s.tokensOut)} tokens
                     </span>
                   </span>
                   <ConversationButton open={reading === s.key} onClick={() => setReading(reading === s.key ? null : s.key)} />

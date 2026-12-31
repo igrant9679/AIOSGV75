@@ -74,6 +74,8 @@ test("what one tap wouldn't answer whole has the box alone", () =>
   ]));
 test("answers a session writes out are its buttons, and leave the question's text", () => {
   assert.deepEqual(quickAnswers("Which colour should the sign have? [blue | red | as it is]"), { text: "Which colour should the sign have?", say: ["blue", "red", "as it is"] });
+  assert.deepEqual(quickAnswers("May I hide it? [yes | no | yes, but later]").say, ["Yes", "No", "Yes, but later"], "the same Yes and No as beside every other question");
+  assert.deepEqual(quickAnswers("Which street? [north | yesterday's]").say, ["north", "yesterday's"]);
   // not a list of answers: the text stays as it is
   for (const q of ["See the page [here](https://example.com/a|b)", "Which one? [blue]", "Which one? [blue | ]", `Which one? [blue | ${"x".repeat(61)}]`]) {
     assert.equal(quickAnswers(q).text, q);

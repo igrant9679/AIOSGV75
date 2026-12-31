@@ -818,7 +818,7 @@ export default function InboxSection() {
         <Card>
           <button type="button" className="flex w-full cursor-pointer items-center gap-2 text-left" onClick={toggleBrief} aria-expanded={briefOpen}>
             <span className="text-[13px] font-medium text-ink">Brief</span>
-            <span className="text-[11px] text-ink-faint">{b.written ? `written ${new Date(b.written.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${today.done && !today.all ? ` · ${today.done} of ${today.today} done` : ""}` : `since ${ago(b.since)} ago`}</span>
+            <span className="text-[11px] text-ink-faint">{b.written ? `written ${new Date(b.written.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${today.done && !today.all ? ` · ${today.done} of ${today.today} done` : ""}` : `the last ${Math.max(1, Math.round((Date.now() - b.since) / 3_600_000))} hours`}</span>
             <span className="flex-1" />
             <span className="text-[11px] text-ink-faint">{briefOpen ? "hide" : "show"}</span>
           </button>
