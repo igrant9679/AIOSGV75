@@ -87,7 +87,7 @@ export function plain(s: string): string {
 export function opening(s: string, max: number): string {
   // a heading is a sentence of its own ("Done. The numbers are in…"); list items keep a mark between them: "Three things: the header · the footer"
   const headed = s.replace(/^#{1,6}[ \t]+(.*?)[ \t]*$/gm, (_, h: string) => (/[.!?:]$/.test(h) ? h : `${h}.`));
-  const t = (plain(headed) || s).replace(/([:;])?\s*\n+\s*[-*•]\s+/g, (_, c?: string) => (c ? `${c} ` : " · ")).replace(/\s+/g, " ").trim();
+  const t = (plain(headed) || s).replace(/([:;])?[^\S\n]*\n\s*[-*•]\s+/g, (_, c?: string) => (c ? `${c} ` : " · ")).replace(/\s+/g, " ").trim();
   return t.length > max ? `${t.slice(0, max - 1).replace(/\s+\S*$/, "")}…` : t;
 }
 

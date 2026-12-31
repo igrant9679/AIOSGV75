@@ -5109,6 +5109,10 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - The shared copy of a session's conversation (lib/sessionDigest.ts) is made anew every five minutes while the session works, and
       each time its whole transcript was read: 1 GB and two seconds of processor for one of them. `claudeTurns` reads on (rule 287).
     - Health's line about schedules on a machine that isn't the master no longer tells of runs that failed there long ago.
+    - A pattern can hold the server up as well, and for ever: `(?:"[^"]*"|\S*)\s+` repeated reads `""` in two ways, so thirty of them
+      have 2^30 ways to fail. Three such patterns were live for a day (31 Dec 2026), all over what a session at work says or does.
+      Inside a repeated group every sign must be readable in ONE way only (`[^\s"']` where a quote has a way of its own);
+      scripts/test-patterns.mjs makes texts from every pattern in the code and fails on one that never ends.
     To find the next one: `node --cpu-prof` around the function a slow endpoint calls, on a copy of data/; for the disk, the
     server's ReadTransferCount (Win32_Process) every second shows when a big reading happens.
     Tests: scripts/test-standing-still.mjs, test-git-fresh.mjs, test-acp-lookup.mjs.
