@@ -24,7 +24,7 @@ function Where({ p, busy, onSet, onKeep }: { p: PilotView; busy: boolean; onSet:
   const [live, setLive] = useState(true);
   return (
     <div className="mt-1 rounded-xl border border-line px-3 py-2">
-      <p className="text-[13px] leading-relaxed text-ink">The tester can try these by itself while the session goes on. Where does it open the app?</p>
+      <p className="text-[13px] leading-relaxed text-ink">The tester can try these by itself{p.until?.live ? " while the session goes on" : ""}. Where does it open the app?</p>
       {!!sites.length && (
         <div className="mt-2 flex flex-wrap gap-2">
           {sites.map((s) => (
@@ -148,7 +148,7 @@ export function ToTry({ p, onDone }: { p: PilotView; onDone: (m: SnoozeMsg) => v
       </summary>
       {t.app && !move && (
         <p className="break-words text-[12px] leading-relaxed text-ink-dim">
-          {t.trying ? `The tester is trying ${t.trying} of them now, at ${name(t.app.url)}.` : `The tester opens ${name(t.app.url)} and tries them while the session goes on.`}
+          {t.trying ? `The tester is trying ${t.trying} of them now, at ${name(t.app.url)}.` : t.app.after ? `The tester opens ${name(t.app.url)} and tries them when Autopilot stops: until then the work stays on its PC.` : `The tester opens ${name(t.app.url)} and tries them while the session goes on.`}
           {t.app.live ? " It only looks there, and changes nothing." : ""}
           {!!t.person && !t.app.login && (
             <>

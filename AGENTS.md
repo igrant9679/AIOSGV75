@@ -5302,12 +5302,21 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     had ever been tried. A stopped run with more than twelve got one batch and no more.)
     - `dueRuns`: a stopped run until everything was tried; one that goes on every 20 minutes at most (`GAP_MS`), not while it rests to spare
       the plan, and only where `canTry` says so: the app has a known address, and either the run puts its work live or the address is on that
-      PC (else the tester would judge an old version). What failed is told with the run's next message and tried anew after that turn, four
-      times at most (`toRetry`, `TRIES`). Newest turn first (`openTests`).
+      PC (else the tester would judge an old version; the card then says "when Autopilot stops", `after`). What failed is told with the run's
+      next message and tried anew after that turn, four times at most (`toRetry`, `TRIES`). Newest turn first (`openTests`).
+    - WHAT FAILED IS NOT A FAILED CHECK (`CheckFacts.tried`, `triedText`): counted as one, three turns of findings sent a session back to its
+      last good commit and six stopped it. It goes along with whatever message is next (after a rest, a limit, a broken turn too), eight at
+      most, and only what the message NAMES counts as told (`Decision.told`): before, "Carry on where you stopped." marked them all. It
+      also ends a wait for having nothing left to do. A session that names a told point under TESTS: again has put it right: open anew.
     - ONLY LOOKING (`TesterApp.live`, on unless the owner unticks it): "People use it for real". The browser itself refuses, not the prompt:
       every request that isn't GET / HEAD / OPTIONS is stopped (except while `login` runs), and so is an address that does something by being
       opened (`actsWhenOpened`: a verb with the one thing it is for, /orders/5/delete); service workers are bypassed and a page's own line to
       its server can't send. The tester is told what was stopped and marks such a point "needs a person". Never loosen this in words.
+      The gate stands before EVERYTHING that can send, not only the first tab: another tab, a frame of another site, a shared or service
+      worker each arrive standing still (`Target.setAutoAttach`, `waitForDebuggerOnStart`) and run only once they are held (`arrived`); the
+      browser is ended before the line to it closes, or what stands still would go on. The tester follows a click into a new tab, and the
+      browser's own boxes ("Are you sure?") are answered: Cancel, or OK when the click says so (one used to hold it up for good).
+    - Two projects may both be called "web": a new app gets an id of its own (`freeId`), or it took the other's address and sign-in.
     - The owner says where it opens the app, in one tap: `sitesIn` offers the address the session itself names most (no mail addresses, no
       services); nothing is opened before that tap. **It works / It doesn't** beside each point settles it by hand; a wrong tap can be put back.
     - The tester's own Claude session is known beforehand (`--session-id`, `testersOwn`): its hooks make no event, or each batch would ring.
