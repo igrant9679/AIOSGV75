@@ -12,6 +12,7 @@ export const dynamic = "force-dynamic";
  * Rule 160: GET reads EVERY machine's history (this one's plus each machine that is on, over the LAN), each entry with
  *   host + machine; `machines` says which answered and why one didn't. local=1 reads only this machine's.
  * GET [?q=words] [&route=fleet|agent|chat] [&from=hub|telegram|jarvis|connector|hermes] [&since=7d|24h] [&limit=50]
+ *   mine=1 leaves out what Claude sessions asked through the connector (not while searching: rule 317); `claude` counts those.
  *   → { entries[] {id, at, when (local time), q, route, via, answer, card {text, state}, job {machine, status, key}, group {items[]}, channel (telegram|jarvis|connector; absent = the Hub)}, total }
  *   Since rule 159 it also holds what was asked of Talos on Telegram, JARVIS and the Claude connector.
  *   Every word of q must appear in the question, the answer or who answered; questions that contain the words come first.
@@ -28,6 +29,7 @@ export async function GET(req: Request) {
       q: (u.get("q") ?? "").slice(0, 200),
       route: u.get("route") ?? undefined,
       channel: u.get("from") ?? undefined,
+      mine: u.get("mine") === "1",
       since: cleanSince(u.get("since"), Date.now()),
       who: me.role === "owner" ? undefined : me.id,
       limit: Number(u.get("limit")) || 50,

@@ -21,6 +21,24 @@ t("a new entry is cleaned; no question, no entry", () => {
   assert.equal(H.newEntry({ q: "x".repeat(9000) }, "h3", now).q.length, H.Q_MAX);
 });
 
+t("the list holds what people asked; a search, or the choice of Claude's, finds the rest (rule 317)", () => {
+  const e = (id, q, channel) => H.newEntry({ q, answer: "Fine." }, id, now, channel ? { channel } : {});
+  const all = [e("a1", "Read only: which version runs?", "connector"), e("a2", "Which version runs?"), e("a3", "And on Legion7?", "telegram")];
+  const ids = (o) => H.searchHistory(all, o).map((x) => x.id).sort();
+  assert.deepEqual(ids({ mine: true }), ["a2", "a3"]);
+  assert.deepEqual(ids({ mine: true, q: "version" }), ["a1", "a2"]);
+  assert.deepEqual(ids({}), ["a1", "a2", "a3"]);
+  assert.deepEqual(ids({ channel: "connector" }), ["a1"]);
+  const from = (mine) => H.mergeHistories([{ host: "PC1", machine: "Desk", entries: all }], { mine }).length; // also from a machine that doesn't leave them out yet
+  assert.deepEqual([from(true), from(false)], [2, 3]);
+});
+
+t("a number in a search counts, and is meant whole", () => {
+  const all = ["How is machine 3 doing?", "How is machine 13 doing?", "How is machine 1 doing?", "Release 2.9 is out"].map((q, i) => H.newEntry({ q, answer: "Fine." }, `n${i}`, now));
+  const qs = (q) => H.searchHistory(all, { q }).map((x) => x.id);
+  assert.deepEqual([qs("machine 3"), qs("machine 13"), qs("2.9"), qs("machine a")], [["n0"], ["n1"], ["n3"], ["n0", "n1", "n2"]]);
+});
+
 t("a patch changes the answer, card and job only", () => {
   const e = H.newEntry({ q: "Do it", route: "agent", answer: "Started on Legion7." , job: { id: "j1", machine: "Legion7", status: "sent" } }, "h1", now);
   const p = H.applyPatch(e, { q: "changed?", route: "chat", answer: "Done it.", job: { id: "j1", machine: "Legion7", status: "done", key: "claude:abc" } }, now + 5);

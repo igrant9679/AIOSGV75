@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.18",
+  version: "6.19",
 };
 
 const SUMMARY = [
@@ -47,6 +47,14 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Recent questions shows your own (31 Dec)",
+    intro: "Coding sessions ask Daedalus things too, through the Claude connector, and each of those questions was kept like yours. The short list under the Hub was full of them (rule 317). Built and tested on 31 December, not released yet.",
+    items: [
+      { name: "What people asked", date: "31 Dec", what: "**Recent questions** now lists what was asked in the Hub, on Telegram, to JARVIS and through Hermes." },
+      { name: "Claude's are one tap away", date: "31 Dec", what: "A line under the list says how many were asked through Claude, with **Show them**. A search still looks through all of them, and **Asked anywhere** lists everything together." },
+    ],
+  },
   {
     title: "Your settings and lists are saved more safely (31 Dec)",
     intro: "A virus scan, a backup or OneDrive can have a file open just when Daedalus wants to save it. There was one careful way to save, but many places still did it their own way (rule 316). Built and tested on 31 December, not released yet.",
@@ -1941,6 +1949,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "31 Dec 2026", change: "6.19: Recent questions lists what people asked; what Claude sessions asked is one tap away (rule 317). Not released yet." },
   { date: "31 Dec 2026", change: "6.18: the reading side of every save: a busy file never counts as empty, and a switch that is off stays off (rule 316). Not released yet." },
   { date: "31 Dec 2026", change: "6.17: repaired: answers with one tap (rules 301, 302, 306 and 307). Not released yet." },
   { date: "31 Dec 2026", change: "6.16: repaired: a message could start while its session was at work, and a time to answer by could be the wrong day (rules 299, 304, 314). Released 8929855." },

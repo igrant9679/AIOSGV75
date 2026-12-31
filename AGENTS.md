@@ -5566,6 +5566,15 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     and a site check that ran for nobody says so instead of "nothing serious" (lib/agentWaitingRules.ts).
     Tests: scripts/test-safe-write.mjs, scripts/test-hour-words.mjs, scripts/test-agent-waiting.mjs.
 
+317. **The owner's list of questions is the owner's.** (2026-12-31. A coding session that looks something up through the Claude connector
+    asks the Hub like a person does, and rule 158 keeps every question: the newest ones in Recent questions were nearly all a session's
+    "Read only: …", and what the owner had asked stood below them.) GET /api/hub/history?mine=1 leaves out what came through the
+    connector, on every machine, and `claude` says how many there are; `searchHistory`'s `mine` counts only while nobody searches,
+    because whoever looks for words wants them wherever they are. Recent questions asks for `mine` unless another choice is made
+    under **Asked from** ("Without Claude's" first, "Asked anywhere" for everything), and a line under the list says how many are left out,
+    with **Show them**. A machine that doesn't know `mine` yet sends them all: `mergeHistories` leaves them out again.
+    Test: scripts/test-hub-history.mjs.
+
 ## Dev cycle (production server auto-starts at login)
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

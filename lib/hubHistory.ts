@@ -104,14 +104,14 @@ export async function keepAsked(q: string, answer: { say?: string; card?: { id: 
   await addEntry({ q, route: "fleet", answer: a, via: "Daedalus", ...("card" in answer && answer.card ? { card: answer.card } : {}) }, who).catch(() => {});
 }
 
-export async function historyView(o: { q?: string; route?: string; channel?: string; since?: number | null; who?: string; limit?: number }): Promise<{ entries: HubEntry[]; total: number }> {
+export async function historyView(o: Query): Promise<{ entries: HubEntry[]; total: number; claude: number }> {
   await fillIn().catch(() => {});
   const all = await readAll();
   const visible = o.who === undefined ? all : all.filter((e) => (e.by ?? "owner") === o.who);
-  return { entries: searchHistory(all, o), total: visible.length };
+  return { entries: searchHistory(all, o), total: visible.length, claude: visible.filter((e) => e.channel === "connector").length };
 }
 
-type Query = { q?: string; route?: string; channel?: string; since?: number | null; who?: string; limit?: number };
+type Query = { q?: string; route?: string; channel?: string; mine?: boolean; since?: number | null; who?: string; limit?: number };
 
 /** The machine's own clock and time zone, so whoever reads it (Fleet's model too) needn't work it out. */
 export const whenOf = (t: number) => new Date(t).toLocaleString("en-US", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
@@ -121,7 +121,7 @@ export const whenOf = (t: number) => new Date(t).toLocaleString("en-US", { weekd
  * the LAN only (peer link, its own "replies from my other machines" setting applies). A machine that can't be asked,
  * or is on a version without the history, is named in `machines` with why. Nothing is copied or kept elsewhere.
  */
-export async function fleetHistoryView(o: Query, params: URLSearchParams): Promise<{ entries: HubEntry[]; total: number; machines: HistoryCoverage[] }> {
+export async function fleetHistoryView(o: Query, params: URLSearchParams): Promise<{ entries: HubEntry[]; total: number; claude: number; machines: HistoryCoverage[] }> {
   const me = os.hostname();
   const [{ clusterStatus }, { peerFetch }] = await Promise.all([import("./cluster"), import("./peer")]);
   const st = await clusterStatus().catch(() => null);
@@ -131,6 +131,7 @@ export async function fleetHistoryView(o: Query, params: URLSearchParams): Promi
   const local = await historyView({ ...o, limit });
   const parts: { host: string; machine: string; entries: HubEntry[] }[] = [{ host: me, machine: myLabel, entries: local.entries.map((e) => ({ ...e, when: whenOf(e.at) })) }];
   const machines: HistoryCoverage[] = [{ machine: myLabel, host: me, ok: true, total: local.total }];
+  let claude = local.claude;
   const q = new URLSearchParams(params);
   q.set("local", "1");
   q.set("limit", String(limit));
@@ -142,9 +143,10 @@ export async function fleetHistoryView(o: Query, params: URLSearchParams): Promi
       const machine = n.label || n.host;
       if (n.online === false) return void machines.push({ machine, host: n.host, ok: false, why: "off" });
       try {
-        const r = (await peerFetch(n.host, `/peer/talos-get?path=${encodeURIComponent(path)}`, { timeoutMs: 12_000, lanOnly: true })) as { entries?: HubEntry[]; total?: number };
+        const r = (await peerFetch(n.host, `/peer/talos-get?path=${encodeURIComponent(path)}`, { timeoutMs: 12_000, lanOnly: true })) as { entries?: HubEntry[]; total?: number; claude?: number };
         if (!Array.isArray(r?.entries)) return void machines.push({ machine, host: n.host, ok: false, why: "on a version without the Hub history" });
         parts.push({ host: n.host, machine, entries: r.entries });
+        claude += Number(r.claude) || 0;
         machines.push({ machine, host: n.host, ok: true, total: Number(r.total) || r.entries.length });
       } catch (e) {
         const m = (e as Error).message || "";
@@ -153,5 +155,5 @@ export async function fleetHistoryView(o: Query, params: URLSearchParams): Promi
     }),
   );
   const entries = mergeHistories(parts, { ...o, limit });
-  return { entries, total: machines.reduce((s, m) => s + (m.total ?? 0), 0), machines };
+  return { entries, total: machines.reduce((s, m) => s + (m.total ?? 0), 0), claude, machines };
 }

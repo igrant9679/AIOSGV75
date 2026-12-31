@@ -67,7 +67,7 @@ export interface HistoryCoverage {
  * Entries from several machines into one list: tagged with their machine, ranked as one search, and the same entry
  * never twice (a machine answering for itself through another is counted once).
  */
-export function mergeHistories(parts: { host: string; machine: string; entries: HubEntry[] }[], o: { q?: string; route?: string; channel?: string; since?: number | null; who?: string; limit?: number }): HubEntry[] {
+export function mergeHistories(parts: { host: string; machine: string; entries: HubEntry[] }[], o: { q?: string; route?: string; channel?: string; mine?: boolean; since?: number | null; who?: string; limit?: number }): HubEntry[] {
   const seen = new Set<string>();
   const all: HubEntry[] = [];
   for (const p of parts)
@@ -216,27 +216,31 @@ export function cleanSince(raw: unknown, now: number): number | null {
 
 /**
  * Search: every word must appear (in the question, the answer or who answered); words in the question rank first.
- * `who` limits it to one person's entries (a team member sees only their own).
+ * `who` limits it to one person's entries (a team member sees only their own). `mine` leaves out what Claude sessions asked through
+ * the connector (rule 317), but never from a search: whoever looks for words wants them wherever they are.
  */
-export function searchHistory(entries: HubEntry[], o: { q?: string; route?: string; channel?: string; since?: number | null; who?: string; limit?: number } = {}): HubEntry[] {
+export function searchHistory(entries: HubEntry[], o: { q?: string; route?: string; channel?: string; mine?: boolean; since?: number | null; who?: string; limit?: number } = {}): HubEntry[] {
   const words = String(o.q ?? "")
     .toLowerCase()
     .split(/\s+/)
     .map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""))
-    .filter((w) => w.length > 1);
+    .filter((w) => w.length > 1 || /^\d$/.test(w));
+  // a number is meant whole: "machine 3" isn't machine 13
+  const has = (t: string, w: string) => (/^\d+$/.test(w) ? ((t.match(/\d+/g) ?? []) as string[]).includes(w) : t.includes(w));
   const route = o.route === "fleet" || o.route === "agent" || o.route === "chat" ? o.route : null;
   const limit = Math.max(1, Math.min(200, o.limit ?? 50));
   const hits = entries.filter((e) => {
     if (route && e.route !== route) return false;
     if (o.channel && (o.channel === "hub" ? !!e.channel : e.channel !== o.channel)) return false;
+    if (o.mine && !words.length && e.channel === "connector") return false;
     if (o.since && e.at < o.since) return false;
     if (o.who !== undefined && (e.by ?? "owner") !== o.who) return false;
     if (!words.length) return true;
     const t = entryText(e);
-    return words.every((w) => t.includes(w));
+    return words.every((w) => has(t, w));
   });
   if (!words.length) return hits.sort((a, b) => b.at - a.at).slice(0, limit);
-  const score = (e: HubEntry) => words.filter((w) => e.q.toLowerCase().includes(w)).length;
+  const score = (e: HubEntry) => words.filter((w) => has(e.q.toLowerCase(), w)).length;
   return hits.sort((a, b) => score(b) - score(a) || b.at - a.at).slice(0, limit);
 }
 

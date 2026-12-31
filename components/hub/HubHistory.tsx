@@ -28,7 +28,9 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
   const key = (e: HubEntry) => `${e.host ?? ""}|${e.id}`;
   const [q, setQ] = useState("");
   const [way, setWay] = useState<"" | HubEntry["route"]>("");
-  const [from, setFrom] = useState<"" | "hub" | HubChannel>("");
+  // "": what people asked. The questions of Claude sessions had pushed the owner's own out of the short list (rule 317)
+  const [from, setFrom] = useState<"" | "any" | "hub" | HubChannel>("");
+  const [claude, setClaude] = useState(0);
   const [open, setOpen] = useState<string | null>(null);
   const [more, setMore] = useState(false);
   const [all, setAll] = useState(false);
@@ -41,7 +43,8 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
         const u = new URLSearchParams({ limit: more ? "200" : "40" });
         if (q.trim()) u.set("q", q.trim());
         if (way) u.set("route", way);
-        if (from) u.set("from", from);
+        if (!from) u.set("mine", "1");
+        else if (from !== "any") u.set("from", from);
         fetch(`/api/hub/history?${u}`)
           .then((r) => r.json())
           .then((j) => {
@@ -50,6 +53,7 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
             setErr("");
             setEntries(j.entries ?? []);
             setTotal(j.total ?? 0);
+            setClaude(j.claude ?? 0);
             setMachines(j.machines ?? []);
           })
           .catch((e) => live && setErr((e as Error).message));
@@ -72,7 +76,7 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
   }, [waiting, tick]);
   useEffect(() => {
     if (!tick) return;
-    fetch(`/api/hub/history?limit=${more ? 200 : 40}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}${way ? `&route=${way}` : ""}${from ? `&from=${from}` : ""}`)
+    fetch(`/api/hub/history?limit=${more ? 200 : 40}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}${way ? `&route=${way}` : ""}${!from ? "&mine=1" : from !== "any" ? `&from=${from}` : ""}`)
       .then((r) => r.json())
       .then((j) => j.entries && setEntries(j.entries))
       .catch(() => {});
@@ -90,8 +94,9 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
   // always shown, empty or not: hiding it when there was nothing yet made it flash and vanish, which looked broken
   const found = entries ?? [];
   // rule 289: the newest few; forty rows stood between the question box and the machines on a phone
-  const short = !all && !q.trim() && !way && !from && found.length > FEW + 2;
+  const short = !all && !q.trim() && !way && (!from || from === "any") && found.length > FEW + 2;
   const shown = short ? found.slice(0, FEW) : found;
+  const older = total - (from ? 0 : claude) - shown.length;
   return (
     <div className="panel flex flex-col gap-3 p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -106,7 +111,7 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
           ))}
         </span>
         <select value={from} onChange={(e) => setFrom(e.target.value as typeof from)} aria-label="Asked from" title="Where it was asked" className="h-8 rounded-lg border border-line bg-transparent px-2 text-[12px] text-ink">
-          {([["", "Asked anywhere"], ["hub", "In the Hub"], ["telegram", "On Telegram"], ["jarvis", "To JARVIS"], ["connector", "Through Claude"], ["hermes", "Through Hermes"]] as const).map(([v, l]) => (
+          {([["", "Without Claude’s"], ["any", "Asked anywhere"], ["hub", "In the Hub"], ["telegram", "On Telegram"], ["jarvis", "To JARVIS"], ["connector", "Through Claude"], ["hermes", "Through Hermes"]] as const).map(([v, l]) => (
             <option key={v || "any"} value={v} style={{ background: "var(--color-panel)" }}>
               {l}
             </option>
@@ -127,7 +132,7 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
       )}
       {err && <p className="text-[12px]" style={{ color: "var(--ac-rose)" }}>{err}</p>}
       {entries === null && <p className="text-[12px] text-ink-faint">Loading…</p>}
-      {entries && !shown.length && <p className="text-[12px] text-ink-faint">{q || way || from ? "Nothing matches." : "Nothing asked yet. From now on, every question you ask here, on Telegram, to JARVIS or through Claude is kept, on whichever machine answered it, and listed here from all your machines. Questions from before 10 Dec weren't saved."}</p>}
+      {entries && !shown.length && <p className="text-[12px] text-ink-faint">{q || way || from ? "Nothing matches." : claude > 0 ? "You haven't asked anything yet." : "Nothing asked yet. From now on, every question you ask here, on Telegram, to JARVIS or through Claude is kept, on whichever machine answered it, and listed here from all your machines. Questions from before 10 Dec weren't saved."}</p>}
       <div className="flex flex-col">
         {shown.map((e) => {
           const isOpen = open === key(e);
@@ -219,9 +224,14 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
           Show {found.length - FEW} more
         </button>
       )}
-      {!short && !more && total > shown.length && !q && !way && !from && (
+      {!short && !more && older > 0 && !q && !way && (!from || from === "any") && (
         <button type="button" onClick={() => setMore(true)} className="cursor-pointer self-start text-[12px] text-ink-faint underline">
-          Show older ({total - shown.length} more)
+          Show older ({older} more)
+        </button>
+      )}
+      {!from && !q.trim() && claude > 0 && (
+        <button type="button" onClick={() => setFrom("connector")} className="cursor-pointer self-start text-left text-[12px] text-ink-faint">
+          {claude} asked through Claude {claude === 1 ? "isn’t" : "aren’t"} listed here. <span className="underline">Show {claude === 1 ? "it" : "them"}</span>
         </button>
       )}
     </div>
