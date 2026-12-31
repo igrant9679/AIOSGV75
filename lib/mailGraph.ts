@@ -329,12 +329,14 @@ export interface GraphEvent {
   location?: { displayName?: string };
   bodyPreview?: string;
   organizer?: { emailAddress?: { name?: string; address?: string } };
-  attendees?: { emailAddress?: { name?: string; address?: string } }[];
+  attendees?: { emailAddress?: { name?: string; address?: string }; status?: { response?: string } }[];
+  /** what the owner answered to the invitation */
+  responseStatus?: { response?: string };
   onlineMeeting?: { joinUrl?: string } | null;
 }
 /** The calendar's events between two times (recurring ones expanded by Microsoft), times in UTC. */
 export async function calendarView(token: string, from: number, to: number): Promise<GraphEvent[]> {
-  const sel = "id,subject,start,end,isAllDay,isCancelled,location,bodyPreview,organizer,attendees,onlineMeeting";
+  const sel = "id,subject,start,end,isAllDay,isCancelled,location,bodyPreview,organizer,attendees,onlineMeeting,responseStatus";
   let url: string | undefined = `/me/calendarView?startDateTime=${new Date(from).toISOString()}&endDateTime=${new Date(to).toISOString()}&$select=${sel}&$top=100`;
   const out: GraphEvent[] = [];
   while (url && out.length < 300) {

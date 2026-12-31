@@ -7,6 +7,8 @@
 export interface Person {
   name?: string;
   email?: string;
+  /** said no to the invitation */
+  no?: true;
 }
 export interface CalEvent {
   /** uid + start: one occurrence */
@@ -22,6 +24,8 @@ export interface CalEvent {
   attendees: Person[];
   link?: string;
   cancelled?: boolean;
+  /** the owner said no to it */
+  declined?: boolean;
   source: string;
 }
 
@@ -206,7 +210,7 @@ export function expandRule(rule: string, first: Wall, toUtc: (w: Wall) => number
 const LINK_RE = /https:\/\/[^\s<>"']*(zoom\.us\/[jw]\/|teams\.microsoft\.com\/l\/meetup-join|teams\.live\.com\/meet|meet\.google\.com\/|webex\.com\/|whereby\.com\/|gotomeet)[^\s<>"']*/i;
 export const meetingLink = (...texts: (string | undefined)[]) => texts.map((t) => (t ? LINK_RE.exec(t)?.[0] : undefined)).find(Boolean);
 
-const person = (p: Prop): Person => ({ name: p.params.CN?.slice(0, 80), email: /^mailto:/i.test(p.value) ? p.value.replace(/^mailto:/i, "").trim().toLowerCase().slice(0, 120) : undefined });
+const person = (p: Prop): Person => ({ name: p.params.CN?.slice(0, 80), email: /^mailto:/i.test(p.value) ? p.value.replace(/^mailto:/i, "").trim().toLowerCase().slice(0, 120) : undefined, ...(/^DECLINED$/i.test(p.params.PARTSTAT ?? "") ? { no: true as const } : {}) });
 
 /** Events in [from, to] from an .ics feed, repeating ones expanded, moved / cancelled occurrences applied. */
 export function parseIcs(ics: string, from: number, to: number, source: string): CalEvent[] {
@@ -298,12 +302,53 @@ export function parseIcs(ics: string, from: number, to: number, source: string):
 
 // ─── which meetings, and the prompts ───
 
-/** A real meeting: timed, not cancelled, under 8 hours, with someone else in it or a call link. */
-export function wantsBrief(e: CalEvent, mine: string[], onlyWithOthers = true): boolean {
-  if (e.allDay || e.cancelled || e.end - e.start > 8 * 3600e3) return false;
-  const others = othersIn(e, mine);
-  return !onlyWithOthers || others.length > 0 || Boolean(e.link);
+/** The owner's own word on an entry, for every one of that name (rule 321). */
+export type BriefChoice = "always" | "never";
+/** One name for all of a series: without what a calendar puts in front, and without its spacing and case. */
+export const seriesOf = (title: string) => title.replace(/^\s*(?:(?:updated|canceled|cancelled|invitation|accepted|tentative|fwd?|re):\s*)+/i, "").replace(/\s+/g, " ").trim().toLowerCase().slice(0, 160);
+
+// A name with one of these is a conversation, whatever else it says ("Reminder: call with the bank").
+const TALKS =
+  /\b(?:meet|meeting|meetings|meetup|call|calls|sync|stand-?up|scrum|interview|review|demo|workshop|session|webinar|kick-?off|check-?in|1:1|1-1|one-on-one|discuss|discussion|debrief|briefing|planning|huddle|cadence|consultation|presentation|pitch|town ?hall|retro|retrospective|onboarding|intro|introduction|conference|training|negotiation|handover|hand-?off)\b/i;
+// Things to remember, and time spent together. Most of these words also name somebody's work ("Holiday campaign with Acme",
+// "Wedding venue website", "Deadline extension"), so they count only where they end the thought: at the end, before a sign, or
+// before "at", "for", "to" ... A missed brief says nothing, a needless one is only a nuisance: when in doubt it is a meeting.
+const OFF_WORK = /\b(?:pto|ooo|day off|out of (?:the )?office|office closed|no school)\b/i;
+const REMINDS =
+  /(?<!\b(?:third|first|second|working)[- ])\b(?:reminders?|due|deadline|time ?sheets?|time ?cards?|trash|garbage|recycling|laundry|groceries|birthday|bday|anniversary|wedding|funeral|holidays?|vacation|party)(?=\s*(?:$|[:;,.!?()[\]/&–—-]|(?:at|by|for|of|on|to|in|from|due|date|today|tonight|tomorrow|this|next)\b))/i;
+const CHORE = /^\W*(?:renew|submit|send|buy|pick up|drop off|take out|remember|don['\u2019]?t forget|pay (?:the|my|our|for|off|rent|bills?|taxes))\b/i;
+
+/**
+ * Rule 321: someone else on an entry doesn't make it a meeting. "Trash to the curb" with the family on it got a brief,
+ * then a drafted follow-up email (2026-12-24). Why this one is no meeting, in words for the page; null when it is one. A
+ * call link always makes it one, and so does a name that says people talk.
+ */
+export function notAMeeting(e: Pick<CalEvent, "title" | "start" | "end" | "link">): string | null {
+  if (e.link) return null;
+  if (e.end - e.start < 5 * 60_000) return "it has no length, so it reads like a reminder";
+  const t = seriesOf(e.title);
+  if (TALKS.test(t)) return null;
+  if (OFF_WORK.test(t) || REMINDS.test(t) || CHORE.test(t)) return "its name reads like a reminder or a private date";
+  return null;
 }
+
+/** Does this entry get a brief by itself, and if not, why. A real meeting: timed, on, under 8 hours, with someone else in it or a call link. */
+export function briefWhy(e: CalEvent, mine: string[], onlyWithOthers = true, choice?: BriefChoice): { wants: boolean; why?: string } {
+  const no = (why: string) => ({ wants: false, why });
+  if (e.cancelled) return no("it was cancelled");
+  if (e.allDay) return no("it lasts all day");
+  if (choice === "never") return no("you said so");
+  const me = new Set(mine.map((x) => x.toLowerCase()));
+  if (e.declined || e.attendees.some((p) => p.no && p.email && me.has(p.email.toLowerCase()))) return no("you declined it");
+  if (choice === "always") return { wants: true };
+  if (e.end - e.start > 8 * 3600e3) return no("it is longer than 8 hours");
+  const others = othersIn(e, mine);
+  if (onlyWithOthers && !others.length && !e.link) return no("nobody else is on it");
+  if (others.length && others.every((p) => p.no)) return no("everyone else declined it");
+  const why = notAMeeting(e);
+  return why ? no(why) : { wants: true };
+}
+export const wantsBrief = (e: CalEvent, mine: string[], onlyWithOthers = true, choice?: BriefChoice): boolean => briefWhy(e, mine, onlyWithOthers, choice).wants;
 export function othersIn(e: CalEvent, mine: string[]): Person[] {
   const me = new Set(mine.map((x) => x.toLowerCase()));
   const all = [...(e.organizer ? [e.organizer] : []), ...e.attendees];

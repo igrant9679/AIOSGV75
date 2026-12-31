@@ -10,8 +10,8 @@ import { agentInput, agentNumber, ago, AMBER, ROSE, useAgentApi, when } from "./
 import { useTabInAddress } from "./useTabInAddress";
 
 type Person = { name?: string; email?: string };
-type Upcoming = { key: string; title: string; start: number; end: number; allDay: boolean; cancelled?: boolean; link?: string; location?: string; source: string; others: Person[]; wants: boolean; briefed: boolean; asked: boolean };
-type Brief = { key: string; title: string; start: number; end: number; others: Person[]; client?: string | null; text?: string; error?: string; at: number; sources: string[]; notes?: string; followUp?: { to: string; subject: string; text: string; at: number; sentAt?: number; sentFrom?: string; error?: string } };
+type Upcoming = { key: string; title: string; start: number; end: number; allDay: boolean; cancelled?: boolean; link?: string; location?: string; source: string; others: Person[]; wants: boolean; why?: string; briefed: boolean; asked: boolean };
+type Brief = { key: string; title: string; start: number; end: number; others: Person[]; client?: string | null; text?: string; error?: string; at: number; sources: string[]; notes?: string; followUp?: { to: string; subject: string; text: string; at: number; sentAt?: number; sentFrom?: string; error?: string }; choice?: "always" | "never" };
 type View = {
   error?: string;
   home?: { label: string; isThis: boolean };
@@ -26,6 +26,15 @@ type View = {
 };
 const who = (ps: Person[]) => ps.map((p) => p.name || p.email).filter(Boolean).join(", ") || "no one else listed";
 const time = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+
+/** Rule 321: the owner's own word on whether entries of this name get a brief by themselves. */
+function Choice({ title, to, busy, run, children }: { title: string; to: "always" | "never"; busy: string | null; run: ReturnType<typeof useAgentApi<View>>["run"]; children: string }) {
+  return (
+    <button type="button" disabled={!!busy} className="min-h-[28px] cursor-pointer text-left underline hover:text-ink disabled:opacity-40" onClick={() => void run(`c${title}`, { action: "choice", title, choice: to }, () => (to === "never" ? `Saved: no brief for “${title}” from now on.` : `Saved: “${title}” gets a brief each time.`))}>
+      {children}
+    </button>
+  );
+}
 
 function FollowUp({ b, busy, run, redrafting }: { b: Brief; busy: string | null; run: ReturnType<typeof useAgentApi<View>>["run"]; redrafting: boolean }) {
   const f = b.followUp;
@@ -83,7 +92,7 @@ export default function MeetingsSection() {
     <div className="flex flex-col gap-4">
       <div className="panel flex flex-col gap-2 p-4 text-[13px] text-ink-dim">
         <p className="max-w-3xl leading-relaxed">
-          {s?.leadMinutes ?? 60} minutes before a meeting with someone else, Daedalus sends a brief to your phone and Telegram: who they are, where things stand, open items and questions to ask, from your email, past sessions and chats and Work items. After it, a follow-up email is drafted from your notes; only your Send sends it. Calendar and email text is read by Claude with no tools, as data. {v?.home && !v.home.isThis ? `It runs on ${v.home.label}.` : ""}
+          {s?.leadMinutes ?? 60} minutes before a meeting with someone else, Daedalus sends a brief to your phone and Telegram: who they are, where things stand, open items and questions to ask, from your email, past sessions and chats and Work items. After it, a follow-up email is drafted from your notes; only your Send sends it. Reminders, deadlines and private dates in your calendar get no brief, and each entry says why. Calendar and email text is read by Claude with no tools, as data. {v?.home && !v.home.isThis ? `It runs on ${v.home.label}.` : ""}
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <SmallButton accent={tab === "briefs"} onClick={() => setTab("briefs")}>Meetings &amp; briefs</SmallButton>
@@ -104,11 +113,17 @@ export default function MeetingsSection() {
             <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">Coming up (next 36 hours)</p>
             {!next.length && <p className="px-4 py-3 text-[13px] text-ink-faint">No meetings.</p>}
             {next.map((e) => (
-              <div key={e.key} className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2 text-[13px] last:border-b-0">
-                <span className="w-32 shrink-0 text-[12px] text-ink-faint">{when(e.start)}</span>
+              <div key={e.key} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-2 text-[13px] last:border-b-0">
+                <span className="w-full shrink-0 text-[12px] text-ink-faint sm:w-32">{when(e.start)}</span>
                 <div className="min-w-0 flex-1">
                   <p className="text-ink">{e.title}</p>
                   <p className="truncate text-[12px] text-ink-faint">{who(e.others)} · {e.source}{e.link ? " · call link" : e.location ? ` · ${e.location}` : ""}</p>
+                  {s?.briefs && (
+                    <p className="flex flex-wrap items-center gap-x-3 text-[12px] text-ink-faint">
+                      {!e.wants && e.why && <span>No brief by itself: {e.why}.</span>}
+                      {e.wants ? <Choice title={e.title} to="never" busy={busy} run={run}>Never brief it</Choice> : e.why !== "you declined it" && <Choice title={e.title} to="always" busy={busy} run={run}>Brief it each time</Choice>}
+                    </p>
+                  )}
                 </div>
                 {e.briefed ? <span className="text-[12px] text-ink-faint">brief ready</span> : e.asked ? <span className="text-[12px]" style={AMBER}>writing…</span> : <SmallButton disabled={!!busy} onClick={() => void run(`b${e.key}`, { action: "brief", key: e.key }, () => "Writing the brief: a minute or two.")}>{e.wants ? "Brief now" : "Brief anyway"}</SmallButton>}
               </div>
@@ -123,6 +138,9 @@ export default function MeetingsSection() {
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-ink">{b.title}</p>
                     <p className="text-[12px] text-ink-faint">{when(b.start)}–{time(b.end)} · {who(b.others)}{b.client ? ` · ${b.client}` : ""}{b.sources.length ? ` · from ${b.sources.join(", ")}` : ""}</p>
+                    <p className="flex flex-wrap items-center gap-x-3 text-[12px] text-ink-faint">
+                      {b.choice === "never" ? <><span>It gets no more briefs.</span><Choice title={b.title} to="always" busy={busy} run={run}>Brief it each time</Choice></> : <Choice title={b.title} to="never" busy={busy} run={run}>Never brief it again</Choice>}
+                    </p>
                   </div>
                   <SmallButton onClick={() => setOpen(isOpen ? "" : b.key)}>{isOpen ? "Hide" : "Show"}</SmallButton>
                   <SmallButton disabled={!!busy} onClick={() => void run(`d${b.key}`, { action: "dismiss", key: b.key }, () => "Hidden.")}>Dismiss</SmallButton>

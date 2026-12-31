@@ -79,7 +79,7 @@ async function statusOf(id: BuiltinId): Promise<{ status: string; setup?: string
     case "meetings": {
       const v = await (await import("./meetings")).meetingsView();
       const sources = v.calendars.filter((c) => c.enabled).length + v.microsoft.length;
-      const next = v.upcoming.find((e) => e.start > Date.now() && !e.allDay && !e.cancelled);
+      const next = v.upcoming.find((e) => e.start > Date.now() && e.wants);
       return {
         status: sources ? `${sources} calendar${sources === 1 ? "" : "s"} · ${next ? `next: ${next.title} ${new Date(next.start).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" })}` : "no meetings in the next 36 hours"}` : "No calendar yet",
         setup: sources ? undefined : "Add a calendar's secret address, or connect a Microsoft mailbox to the email agent (Open → Calendars & settings).",

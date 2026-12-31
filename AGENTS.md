@@ -2380,7 +2380,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     Windows names (`WINDOWS_TZ`), UTC and floating times, all-day, DURATION, RRULE (DAILY / WEEKLY BYDAY / MONTHLY BYDAY
     incl. -1FR and BYMONTHDAY / YEARLY, INTERVAL, COUNT, UNTIL), EXDATE, RECURRENCE-ID overrides, STATUS:CANCELLED.
     Events for the next 36 hours are read every 10 minutes. A brief is written `leadMinutes` (60) before a timed meeting
-    under 8 hours with someone else in it or a call link (`wantsBrief`, `othersIn` drops the owner's own addresses and
+    under 8 hours with someone else in it or a call link (`wantsBrief`, and what is no meeting: rule 321; `othersIn` drops the owner's own addresses and
     resource calendars), one per minute, 20 a day at most, held by the fleet pause. Context: `mailAbout` (the email
     agent's notes on those addresses), `searchNotes` and `recallPassages` (exported from lib/talos.ts), Work items for the
     client (`clientInText` over title, names and domains). Claude Sonnet with tools off, everything fenced; the brief
@@ -5683,6 +5683,19 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - Not covered: pictures and downloads that are plain links (Builds, Studio, a report's export, the Tester's pictures) go by the cookie.
       They only read, and find nothing in the wrong network. A new link that changes something must be a request.
     Tests: scripts/test-page-net.mjs, scripts/test-front-envs.mjs, scripts/test-front-hold.mjs (right after a restart).
+
+321. **Someone else on a calendar entry doesn't make it a meeting.** (2026-12-31, seen in the owner's own calendar.) Rule 144 briefed every timed
+    entry with another person on it. Of six such entries in 36 hours one was a meeting; the others were the trash, a party, a timesheet that was
+    due. "Trash and Recycling to curb" had rung with a brief about who would be there, and 70 minutes later with a follow-up email to send.
+    - `briefWhy` (lib/meetingRules.ts, pure) says yes, or in a few words why not; the page shows the words under the entry. No brief: no length
+      (under 5 minutes); a name that reads like a reminder or a private date; the owner declined it, or everybody else did (Graph's
+      `responseStatus`, an .ics file's PARTSTAT). A call link, or a name that says people talk ("Reminder: call with the bank"), makes it one.
+    - The words count only where they end the thought ("Grant deadline", "Party at ..."), not in front of a noun: "Holiday campaign with ...",
+      "Deadline extension", "Wedding venue website" are work. A missed brief says nothing, a needless one is a nuisance: in doubt it is a meeting.
+    - The owner's own word goes before all of it, for every entry of that name (`choices` in data/meetings.json, `seriesOf`): Never brief it /
+      Brief it each time, under the entry and on a brief. Only what is cancelled, lasts all day or was declined gets none all the same.
+    - A brief the owner asked for on something that is no meeting (`onlyAsked`) gets no follow-up by itself.
+    Tests: scripts/test-meetings.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.26",
+  version: "6.27",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Briefs for meetings only (31 Dec)",
+    intro: "Every calendar entry with someone else on it got a brief on your phone, and a follow-up email drafted afterwards (rule 321). Built and tested on 31 December, not released yet.",
+    items: [
+      { name: "A reminder is no meeting", date: "31 Dec", what: "An entry without a length, a reminder, a deadline or a private date gets no brief any more, and no follow-up email. In your calendar only one of six entries with other people on them was a real meeting. A call link, or a name that says people talk, always makes it one." },
+      { name: "What you declined is left alone", date: "31 Dec", what: "A meeting you said no to still got its brief. Now it gets none, and neither does one that everybody else declined." },
+      { name: "You decide, once", date: "31 Dec", what: "Meeting prep shows under each entry why it gets no brief. \"Never brief it\" and \"Brief it each time\" settle it for every entry of that name." },
+    ],
+  },
   {
     title: "Small things put right (31 Dec)",
     intro: "Found while going through every page on a phone and through your Inbox (rules 57, 308). Built and tested on 31 December, not released yet.",
@@ -2018,6 +2027,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "31 Dec 2026", change: "6.27: briefs and follow-ups only for real meetings, with a choice per entry (rule 321). Not released yet." },
   { date: "31 Dec 2026", change: "6.26: the tester never asks for permission (rule 308); squeezed texts on a phone and the wrong word for one (rule 57). Not released yet." },
   { date: "31 Dec 2026", change: "6.25: words in Goals, Journal and Shared Memory survive a lost connection, a reload and another machine stepping in (rule 319), and each browser tab stays with its network (rule 320). Not released yet." },
   { date: "31 Dec 2026", change: "6.24: a message to a session shows its own answer, also after a very long turn (rule 241). Not released yet." },

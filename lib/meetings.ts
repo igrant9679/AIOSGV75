@@ -5,7 +5,7 @@ import { draftHref } from "./draftRules";
 import crypto from "crypto";
 import fsp from "fs/promises";
 import path from "path";
-import { briefPrompt, followUpPrompt, meetingLink, othersIn, parseDraft, parseIcs, wantsBrief, type CalEvent, type Person } from "./meetingRules";
+import { briefPrompt, briefWhy, followUpPrompt, meetingLink, othersIn, parseDraft, parseIcs, seriesOf, wantsBrief, type BriefChoice, type CalEvent, type Person } from "./meetingRules";
 
 /**
  * Rule 144: meeting prep. Runs on the agents' home (lib/agentHome.ts) with the email agent. Calendars are read from
@@ -59,6 +59,8 @@ export interface Brief {
   followUp?: { to: string; subject: string; text: string; at: number; sentAt?: number; sentFrom?: string; error?: string };
   followUpTried?: number;
   dismissed?: boolean;
+  /** rule 321: the owner asked for this brief, the entry itself is no meeting: no follow-up by itself */
+  onlyAsked?: true;
 }
 interface Store {
   settings: MeetingSettings;
@@ -71,6 +73,8 @@ interface Store {
   /** brief keys asked to draft the follow-up again (with the owner's notes) */
   redraft: string[];
   refreshAsked?: number;
+  /** rule 321: the owner's own word per entry's name (`seriesOf`), newest last */
+  choices: Record<string, BriefChoice>;
 }
 const DEFAULTS: MeetingSettings = { leadMinutes: 60, briefs: true, followups: true, onlyWithOthers: true };
 
@@ -87,7 +91,7 @@ async function writeJson(f: string, v: unknown): Promise<void> {
 }
 async function read(): Promise<Store> {
   const j = await readJson<Partial<Store>>(FILE, {});
-  return { settings: { ...DEFAULTS, ...(j.settings ?? {}) }, events: j.events ?? [], refreshedAt: j.refreshedAt, sourceErrors: j.sourceErrors ?? [], briefs: j.briefs ?? [], asked: j.asked ?? [], redraft: j.redraft ?? [], refreshAsked: j.refreshAsked };
+  return { settings: { ...DEFAULTS, ...(j.settings ?? {}) }, events: j.events ?? [], refreshedAt: j.refreshedAt, sourceErrors: j.sourceErrors ?? [], briefs: j.briefs ?? [], asked: j.asked ?? [], redraft: j.redraft ?? [], refreshAsked: j.refreshAsked, choices: j.choices ?? {} };
 }
 /** Read-modify-write, so the route's small changes and the tick's long work don't overwrite each other. */
 async function update(fn: (s: Store) => void): Promise<Store> {
@@ -148,9 +152,10 @@ function fromGraph(e: import("./mailGraph").GraphEvent, source: string): CalEven
     location: e.location?.displayName?.slice(0, 300),
     description: e.bodyPreview?.slice(0, 3000),
     organizer: e.organizer ? p(e.organizer) : undefined,
-    attendees: (e.attendees ?? []).map(p).filter((x) => x.email || x.name).slice(0, 60),
+    attendees: (e.attendees ?? []).map((a): Person => ({ ...p(a), ...(a.status?.response === "declined" ? { no: true as const } : {}) })).filter((x) => x.email || x.name).slice(0, 60),
     link: e.onlineMeeting?.joinUrl || meetingLink(e.bodyPreview, e.location?.displayName),
     cancelled: Boolean(e.isCancelled),
+    ...(e.responseStatus?.response === "declined" ? { declined: true } : {}),
     source,
   };
 }
@@ -293,6 +298,7 @@ async function makeBrief(e: CalEvent, mine: string[], asked: boolean): Promise<v
   const text = r.text.trim().slice(0, 6000);
   const b: Brief = { key: e.key, title: e.title, start: e.start, end: e.end, others, client, text: text || undefined, error: text ? undefined : r.error || "No answer came back.", at: Date.now(), sources };
   await update((s) => {
+    if (asked && !wantsBrief(e, mine, s.settings.onlyWithOthers, s.choices[seriesOf(e.title)])) b.onlyAsked = true;
     s.briefs = [b, ...s.briefs.filter((x) => x.key !== e.key)];
     s.asked = s.asked.filter((k) => k !== e.key);
   });
@@ -343,7 +349,7 @@ export async function meetingsTick(): Promise<void> {
     const today = s.briefs.filter((b) => b.at > now - 86_400_000).length;
     // a brief asked for on the page, else the next meeting within its lead time (one per minute)
     const asked = s.events.find((e) => s.asked.includes(e.key));
-    const due = s.settings.briefs && today < MAX_BRIEFS_A_DAY ? s.events.find((e) => !done.has(e.key) && e.start > now - 5 * 60_000 && e.start - now <= s.settings.leadMinutes * 60_000 && wantsBrief(e, mine, s.settings.onlyWithOthers)) : undefined;
+    const due = s.settings.briefs && today < MAX_BRIEFS_A_DAY ? s.events.find((e) => !done.has(e.key) && e.start > now - 5 * 60_000 && e.start - now <= s.settings.leadMinutes * 60_000 && wantsBrief(e, mine, s.settings.onlyWithOthers, s.choices[seriesOf(e.title)])) : undefined;
     // rule 261: what comes by itself waits while nothing can write; what was just asked for says why it can't
     const out = asked || !(due || s.settings.followups) ? null : await import("./standIn").then((m) => m.claudeOut());
     const next = asked ?? (out ? undefined : due);
@@ -352,7 +358,7 @@ export async function meetingsTick(): Promise<void> {
       return;
     }
     // follow-ups: 10 minutes after the end (within 6 hours), or asked again with notes
-    const fu = s.briefs.find((b) => s.redraft.includes(b.key)) ?? (s.settings.followups && !out ? s.briefs.find((b) => !b.dismissed && !b.followUp && !b.followUpTried && b.text && now > b.end + 10 * 60_000 && now < b.end + 6 * 3600e3 && b.others.some((p) => p.email)) : undefined);
+    const fu = s.briefs.find((b) => s.redraft.includes(b.key)) ?? (s.settings.followups && !out ? s.briefs.find((b) => !b.dismissed && !b.followUp && !b.followUpTried && !b.onlyAsked && s.choices[seriesOf(b.title)] !== "never" && b.text && now > b.end + 10 * 60_000 && now < b.end + 6 * 3600e3 && b.others.some((p) => p.email)) : undefined);
     if (fu) await makeFollowUp(fu);
   } finally {
     busy = false;
@@ -377,8 +383,8 @@ export async function meetingsView() {
     microsoft,
     refreshedAt: s.refreshedAt ?? null,
     sourceErrors: s.sourceErrors,
-    upcoming: s.events.filter((e) => e.end > now - 6 * 3600e3).slice(0, 80).map((e) => ({ key: e.key, title: e.title, start: e.start, end: e.end, allDay: e.allDay, cancelled: e.cancelled, link: e.link, location: e.location, source: e.source, others: othersIn(e, mine).slice(0, 12), wants: wantsBrief(e, mine, s.settings.onlyWithOthers), briefed: briefKeys.has(e.key), asked: s.asked.includes(e.key) })),
-    briefs: s.briefs.filter((b) => !b.dismissed).slice(0, 60),
+    upcoming: s.events.filter((e) => e.end > now - 6 * 3600e3).slice(0, 80).map((e) => ({ key: e.key, title: e.title, start: e.start, end: e.end, allDay: e.allDay, cancelled: e.cancelled, link: e.link, location: e.location, source: e.source, others: othersIn(e, mine).slice(0, 12), ...briefWhy(e, mine, s.settings.onlyWithOthers, s.choices[seriesOf(e.title)]), briefed: briefKeys.has(e.key), asked: s.asked.includes(e.key) })),
+    briefs: s.briefs.filter((b) => !b.dismissed).slice(0, 60).map((b) => ({ ...b, choice: s.choices[seriesOf(b.title)] })),
     redraft: s.redraft,
   };
 }
@@ -431,6 +437,17 @@ export async function meetingsPost(b: Record<string, unknown>): Promise<unknown>
         if (!s.asked.includes(key)) s.asked.push(key);
       });
       return { ok: true };
+    case "choice": {
+      // rule 321: the owner's own word on entries of this name, from now on
+      const series = seriesOf(String(b.title ?? ""));
+      const choice = b.choice === "always" || b.choice === "never" ? b.choice : null;
+      if (!series || !choice) throw Object.assign(new Error("Which entry, and always or never?"), { status: 400 });
+      await update((s) => {
+        delete s.choices[series];
+        s.choices = Object.fromEntries([...Object.entries(s.choices), [series, choice] as const].slice(-300));
+      });
+      return { ok: true };
+    }
     case "notes":
       await update((s) => {
         const x = s.briefs.find((y) => y.key === key);
