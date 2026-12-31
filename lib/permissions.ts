@@ -7,7 +7,7 @@ import { clusterStatus, readConfig } from "./cluster";
 import { PeerUnavailable, peerFetch } from "./peer";
 import { sendTelegram } from "./telegram";
 import { productName } from "./netSettings";
-import { mustRead, readStored, replaceFile, renameOver } from "./safeWrite";
+import { mustRead, readStored, replaceFile } from "./safeWrite";
 import { askText, askTold, askWhole, pathSaid, reviveWords, trimmed, grantStands } from "./missedRules";
 import { onThisClock } from "./promptCardRules";
 
