@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Nothing stands still for a page (30 Dec)",
-    intro: "Chosen by Autopilot after timing every page: Work took 1.5 to 3 seconds to answer, Agents and Connections about one (rule 295). Built and tested on 30 December, not released yet.",
+    intro: "Chosen by Autopilot after timing every page: Work took 1.5 to 3 seconds to answer, Agents and Connections about one (rule 295). Built, tested and put live by Autopilot on 30 December (61ec454).",
     items: [
       { name: "Why they were slow", date: "30 Dec", what: "For Work, Daedalus asked Windows for this computer's name once per session in the list, thousands of times a look. For Agents, Connections and GitHub it asked GitHub who is signed in, half a second each time. All other pages, replies and signals on that computer waited too." },
       { name: "Work, Agents, Connections and GitHub", date: "30 Dec", what: "The computer's name is asked for once, when Daedalus starts. Who is signed in to GitHub is remembered for five minutes and looked up behind the page; **Test** on Connections still asks at that moment." },
@@ -61,7 +61,7 @@ const SECTIONS = [
   },
   {
     title: "Tell a session something while it works (30 Dec)",
-    intro: "Chosen by Autopilot because an answer to one of its questions waited until its turn was over, which can take hours (rules 293 and 294). Built and tested on 30 December, not released yet.",
+    intro: "Chosen by Autopilot because an answer to one of its questions waited until its turn was over, which can take hours (rules 293 and 294). Built, tested and put live by Autopilot on 30 December (61ec454).",
     items: [
       { name: "Your reply at its next step", date: "30 Dec", what: "Under a Claude session that is at work, the reply box now asks when it should read yours: **At its next step** or **When its turn is over**. The first is as if you typed in its window: it reads your message between two steps and goes on with its turn. Until then your message stands under the conversation; before, it left the page when you sent it." },
       { name: "From everywhere", date: "30 Dec", what: "The notes you send from the Workbench go in at the next step. Ask the Hub, Telegram or Claude to tell a working session something, and they can choose it too; the card you confirm says which." },
@@ -1675,8 +1675,8 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "30 Dec 2026", change: "5.92: Work, Agents, Connections and GitHub no longer make a computer's Daedalus stand still at every look (rule 295). Not released yet." },
-  { date: "30 Dec 2026", change: "5.91: a session at work reads your reply at its next step; what was typed while it worked stands in its conversation; “stop” from the phone stops Autopilot (rules 293 and 294). Not released yet." },
+  { date: "30 Dec 2026", change: "5.92: Work, Agents, Connections and GitHub no longer make a computer's Daedalus stand still at every look (rule 295). Released 61ec454." },
+  { date: "30 Dec 2026", change: "5.91: a session at work reads your reply at its next step; what was typed while it worked stands in its conversation; “stop” from the phone stops Autopilot (rules 293 and 294). Released 61ec454." },
   { date: "30 Dec 2026", change: "5.90: an Autopilot turn that still runs shows its commits and its last words, and its questions are on the list at once (rule 292). Released bb330e7." },
   { date: "30 Dec 2026", change: "5.89: a page that follows a job gets that job only, and the job list sends only what changed (rule 291). Released bb330e7." },
   { date: "30 Dec 2026", change: "5.88: updates that Daedalus writes by itself ring together, at most every 3 hours and not at night (rule 290). Released bb330e7." },
