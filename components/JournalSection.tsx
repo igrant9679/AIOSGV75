@@ -6,6 +6,8 @@ import { ACCENTS } from "@/lib/accents";
 import Panel from "./ui/Panel";
 import StatusOrb from "./ui/StatusOrb";
 import NotRead, { askFor } from "./ui/NotRead";
+import { useCaret, useKept } from "./ui/useKept";
+import { mergeText } from "@/lib/noteMergeRules";
 import MicButton, { type MicState } from "./MicButton";
 import { useMission } from "./store";
 
@@ -95,65 +97,63 @@ export default function JournalSection() {
   const [date, setDate] = useState<string | null>(null);
   const [today, setToday] = useState<string | null>(null);
   const [dates, setDates] = useState<string[]>([]);
-  const [content, setContent] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [missed, setMissed] = useState<{ day?: string; why: string } | null>(null);
-  const [saveState, setSaveState] = useState<"idle" | "dirty" | "saving" | "saved" | "error">("idle");
   const [mic, setMic] = useState<MicState>({ listening: false, interim: "" });
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const keepCaret = useRef<(before: string, after: string) => void>(() => {});
+  const { value: content, state: saveState, open, close, change, settle } = useKept<string, string>({
+    empty: "",
+    wait: 900,
+    merge: mergeText,
+    save: async (of, mine, was) => {
+      const [day, space] = [of.slice(0, 10), of.slice(11)];
+      const { data, why } = await askFor<{ content?: string }>("/api/vault/journal", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ date: day, content: mine, was, workspace: space }),
+      });
+      return { now: data?.content, why };
+    },
+    failed: (why) => addEvent("VAULT", `Journal not saved: ${why}`, "rose"),
+    onMerged: (before, after) => keepCaret.current(before, after),
+  });
+  keepCaret.current = useCaret(textareaRef, content);
 
   const asked = useRef(0);
   const load = useCallback(
     async (d?: string) => {
+      const n = ++asked.current;
+      // the last words of the day that is open; couldn't they be saved, it stays open with them
+      if ((await settle()) && d) return;
+      if (n !== asked.current) return;
       setLoaded(false);
       const params = new URLSearchParams();
       if (d) params.set("date", d);
       params.set("workspace", workspace);
-      const n = ++asked.current;
       const { data, why } = await askFor<{ date: string; content: string; dates: string[]; today: string }>(`/api/vault/journal?${params}`);
       if (n !== asked.current) return; // another day was opened meanwhile
       setMissed(why ? { day: d, why } : null);
       // not read: nothing to type in, or the words of another day (or workspace) would be saved as this one's
       setDate(data?.date ?? null);
-      setContent(data?.content ?? "");
-      if (!data) return;
+      if (!data) return close();
+      open(`${data.date} ${workspace}`, data.content);
       setToday(data.today);
       setDates(data.dates.includes(data.today) ? data.dates : [data.today, ...data.dates]);
-      setSaveState("idle");
       setLoaded(true);
     },
-    [workspace],
+    [workspace, settle, open, close],
   );
 
   useEffect(() => {
     load();
   }, [load]);
 
-  const scheduleSave = useCallback(
-    (next: string, forDate: string) => {
-      setContent(next);
-      setSaveState("dirty");
-      if (saveTimer.current) clearTimeout(saveTimer.current);
-      saveTimer.current = setTimeout(async () => {
-        setSaveState("saving");
-        const { why } = await askFor("/api/vault/journal", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ date: forDate, content: next, workspace }),
-        });
-        setSaveState(why ? "error" : "saved");
-        if (why) addEvent("VAULT", `Journal not saved: ${why}`, "rose");
-      }, 900);
-    },
-    [addEvent, workspace],
-  );
-
   const dictate = useCallback(
     (phrase: string) => {
       if (!date) return;
       const next = content ? `${content.replace(/\s+$/, "")} ${phrase}` : phrase;
-      scheduleSave(next, date);
+      change(next);
       // keep the caret at the end so follow-up typing continues naturally
       requestAnimationFrame(() => {
         const el = textareaRef.current;
@@ -163,12 +163,12 @@ export default function JournalSection() {
         }
       });
     },
-    [content, date, scheduleSave],
+    [content, date, change],
   );
 
   const words = content.trim() ? content.trim().split(/\s+/).length : 0;
   const saveLabel =
-    saveState === "dirty" || saveState === "saving"
+    saveState === "saving"
       ? "saving…"
       : saveState === "saved"
         ? "saved to vault"
@@ -206,7 +206,7 @@ export default function JournalSection() {
           <textarea
             ref={textareaRef}
             value={mic.listening && mic.interim ? `${content ? content.replace(/\s+$/, "") + " " : ""}${mic.interim}` : content}
-            onChange={(e) => date && scheduleSave(e.target.value, date)}
+            onChange={(e) => date && change(e.target.value)}
             disabled={!loaded || !vaultOk}
             placeholder={
               mic.listening

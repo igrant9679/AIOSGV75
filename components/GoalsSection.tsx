@@ -8,6 +8,8 @@ import NumberTicker from "./ui/NumberTicker";
 import EmptyState from "./ui/EmptyState";
 import StatusOrb from "./ui/StatusOrb";
 import NotRead, { askFor } from "./ui/NotRead";
+import { useKept } from "./ui/useKept";
+import { mergeTicks } from "@/lib/noteMergeRules";
 import MicButton, { type MicState } from "./MicButton";
 import { IconPlus, IconCheck, IconTrash } from "./icons";
 import { useMission } from "./store";
@@ -17,50 +19,53 @@ interface Task {
   done: boolean;
 }
 
-let saveTimer: ReturnType<typeof setTimeout> | null = null;
+const NONE: Task[] = [];
 
 export default function GoalsSection() {
   const { addEvent, vaultOk, registry, workspace, setWorkspace } = useMission();
-  const [tasks, setTasks] = useState<Task[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [why, setWhy] = useState(""); // the list couldn't be read: an empty one here would be saved over the real one
   const [again, setAgain] = useState(0);
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [draft, setDraft] = useState("");
   const [mic, setMic] = useState<MicState>({ listening: false, interim: "" });
   const inputRef = useRef<HTMLInputElement>(null);
+  const { value: tasks, state: saveState, open, close, change, settle } = useKept<Task[], string>({
+    empty: NONE,
+    wait: 500,
+    merge: mergeTicks,
+    save: async (of, mine, was) => {
+      const { data, why } = await askFor<{ tasks?: Task[] }>("/api/vault/goals", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tasks: mine, was, workspace: of }),
+      });
+      return { now: data?.tasks, why };
+    },
+    failed: (why) => addEvent("VAULT", `Goals not saved: ${why}`, "rose"),
+  });
 
   useEffect(() => {
     let gone = false;
     setLoaded(false);
-    void askFor<{ tasks: Task[] }>(`/api/vault/goals?workspace=${encodeURIComponent(workspace)}`).then(({ data, why }) => {
+    void (async () => {
+      await settle();
+      const { data, why } = await askFor<{ tasks: Task[] }>(`/api/vault/goals?workspace=${encodeURIComponent(workspace)}`);
       if (gone) return;
-      setTasks(data?.tasks ?? []);
+      if (data) open(workspace, data.tasks ?? []);
+      else close();
       setWhy(why ?? "");
       setLoaded(Boolean(data));
-    });
+    })();
     return () => {
       gone = true;
     };
-  }, [workspace, again]);
+  }, [workspace, again, settle, open, close]);
 
   const persist = useCallback(
     (next: Task[]) => {
-      if (!loaded) return;
-      setTasks(next);
-      setSaveState("saving");
-      if (saveTimer) clearTimeout(saveTimer);
-      saveTimer = setTimeout(async () => {
-        const { why } = await askFor("/api/vault/goals", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ tasks: next, workspace }),
-        });
-        setSaveState(why ? "error" : "saved");
-        if (why) addEvent("VAULT", `Goals not saved: ${why}`, "rose");
-      }, 500);
+      if (loaded) change(next);
     },
-    [addEvent, workspace, loaded],
+    [change, loaded],
   );
 
   const addTask = useCallback(

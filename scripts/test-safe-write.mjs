@@ -254,9 +254,9 @@ await t("a damaged file that is asked for all the time is put aside as well", as
   assert.ok(base.startsWith(home), "a made-up vault");
   const day = vault.todayStamp();
   const notes = [
-    ["the goals", path.join(base, "Goals.md"), async () => vault.writeGoals([...(await vault.readGoals()), { text: "new", done: false }])],
+    ["the goals", path.join(base, "Goals.md"), () => vault.addGoal("new")],
     ["the journal", path.join(base, "Journal", `${day}.md`), () => vault.appendJournalEntry("new", "claude")],
-    ["the shared memory", path.join(base, "Memory.md"), async () => vault.writeMemory(`${await vault.readMemory()}new\n`)],
+    ["the shared memory", path.join(base, "Memory.md"), async () => vault.changeMemory(`${await vault.readMemory()}new\n`)],
     ["the profile", path.join(base, "User Profile.md"), async () => vault.writeUserProfile(`${await vault.readUserProfile()}new\n`)],
   ];
   const before = "# Mine\n\nwords of my own\n\n- [ ] one\n- [x] two\n";
@@ -285,6 +285,46 @@ await t("a damaged file that is asked for all the time is put aside as well", as
         assert.equal(fs.readFileSync(file, "utf8"), before, name);
       }));
     });
+  await t("two hands in one note: a page's save and what others write at that moment, all of it is there (rule 319)", async () => {
+    for (const [, file] of notes) fs.writeFileSync(file, before);
+    const [goals, memory, journal] = [await vault.readGoals(), before, before];
+    const many = Array.from({ length: 12 }, (_, i) => i);
+    await Promise.all([
+      ...many.map((i) => vault.addGoal(`added ${i}`)),
+      vault.changeGoals([{ text: "one", done: true }, { text: "two", done: true }, { text: "from the page", done: false }], goals),
+      ...many.map((i) => vault.appendMemory(`fact ${i}`, "claude")),
+      vault.changeMemory(memory.replace("words of my own", "words of my own, longer"), memory),
+      ...many.map((i) => vault.appendJournalEntry(`entry ${i}`, "claude")),
+      vault.changeJournal(day, `${journal}typed on the page`, journal),
+    ]);
+    const now = await vault.readGoals();
+    assert.deepEqual(now.map((g) => g.text).sort(), ["one", "two", "from the page", ...many.map((i) => `added ${i}`)].sort());
+    assert.equal(now.find((g) => g.text === "one").done, true);
+    assert.match(fs.readFileSync(path.join(base, "Goals.md"), "utf8"), /words of my own/);
+    const mem = await vault.readMemory();
+    const { content } = await vault.readJournal(day);
+    for (const i of many) {
+      assert.equal(mem.split(`fact ${i}\n`).length, 2, `fact ${i}`);
+      assert.equal(content.split(`entry ${i}\n`).length, 2, `entry ${i}`);
+    }
+    assert.match(mem, /words of my own, longer/);
+    assert.match(content, /typed on the page/);
+    // one that is there and open isn't added twice; one that is done may be a goal again
+    await vault.addGoal(" added   3 ");
+    await vault.addGoal("two");
+    const later = (await vault.readGoals()).map((g) => g.text);
+    assert.equal(later.filter((x) => x === "added 3").length, 1);
+    assert.equal(later.filter((x) => x === "two").length, 2);
+    // an older page doesn't say what it started from: as before
+    const whole = `${before}${"a line of its own\n".repeat(60)}`;
+    assert.equal(await vault.changeMemory(whole), whole);
+    // the profile was put right by hand while it was being written anew
+    fs.writeFileSync(path.join(base, "User Profile.md"), "mine\n");
+    assert.equal(await vault.writeUserProfile("written anew\n", "older\n"), false);
+    assert.equal(await vault.readUserProfile(), "mine\n");
+    assert.equal(await vault.writeUserProfile("written anew\n", "mine\n"), true);
+    assert.equal(await vault.readUserProfile(), "written anew\n");
+  });
   await t("a text that isn't there is none; one that is busy is told", async () => {
     assert.equal(await readText(path.join(base, "Nothing.md")), null);
     const real = fs.promises.readFile;

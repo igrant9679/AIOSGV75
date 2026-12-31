@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Panel from "./ui/Panel";
 import StatusOrb from "./ui/StatusOrb";
 import NotRead, { askFor } from "./ui/NotRead";
+import { useCaret, useKept } from "./ui/useKept";
+import { mergeText } from "@/lib/noteMergeRules";
 import GlowTile from "./ui/GlowTile";
 import EmptyState from "./ui/EmptyState";
 import MicButton, { type MicState } from "./MicButton";
@@ -74,37 +76,37 @@ function VaultSearchPanel() {
 /** Shared memory editor — the one file every agent reads and writes. */
 export default function MemorySection() {
   const { memory, memoryWhy, refreshMemory, vaultOk, addEvent } = useMission();
-  const [content, setContent] = useState(memory);
-  const [dirty, setDirty] = useState(false);
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [mic, setMic] = useState<MicState>({ listening: false, interim: "" });
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const keepCaret = useRef<(before: string, after: string) => void>(() => {});
+  const { value: content, state: saveState, open, change, isDirty } = useKept<string, string>({
+    empty: "",
+    wait: 900,
+    merge: mergeText,
+    save: async (_of, mine, was) => {
+      const { data, why } = await askFor<{ content?: string }>("/api/memory", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: mine, was }),
+      });
+      if (!why) void refreshMemory();
+      return { now: data?.content, why };
+    },
+    failed: (why) => addEvent("MEMORY", `Not saved: ${why}`, "rose"),
+    onMerged: (before, after) => keepCaret.current(before, after),
+  });
+  keepCaret.current = useCaret(box, content);
 
-  // adopt store updates (e.g. an agent just remembered something) unless mid-edit
+  // what an agent just remembered shows here too, unless somebody is writing: then it comes with the next save
   useEffect(() => {
-    if (!dirty) setContent(memory);
-  }, [memory, dirty]);
+    if (memoryWhy === "" && !isDirty()) open("memory", memory);
+  }, [memory, memoryWhy, open, isDirty]);
 
   const scheduleSave = useCallback(
     (next: string) => {
-      if (memoryWhy !== "") return; // not read yet: what is typed now would be all that is left of the note
-      setContent(next);
-      setDirty(true);
-      setSaveState("saving");
-      if (saveTimer.current) clearTimeout(saveTimer.current);
-      saveTimer.current = setTimeout(async () => {
-        const { why } = await askFor("/api/memory", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ content: next }),
-        });
-        setSaveState(why ? "error" : "saved");
-        if (why) return addEvent("MEMORY", `Not saved: ${why}`, "rose"); // stays "being edited": the words stay on the page
-        setDirty(false);
-        void refreshMemory();
-      }, 900);
+      if (memoryWhy === "") change(next); // not read yet: what is typed now would be all that is left of the note
     },
-    [refreshMemory, addEvent, memoryWhy],
+    [change, memoryWhy],
   );
 
   const dictate = useCallback(
@@ -135,6 +137,7 @@ export default function MemorySection() {
         {memoryWhy && <NotRead what="The shared memory" why={memoryWhy} again={() => void refreshMemory()} />}
         <div className="relative">
           <textarea
+            ref={box}
             value={mic.listening && mic.interim ? `${content.replace(/\s+$/, "")}\n- ${mic.interim}` : content}
             onChange={(e) => scheduleSave(e.target.value)}
             disabled={!vaultOk || memoryWhy !== ""}

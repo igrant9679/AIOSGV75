@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 319, day: "2026-12-31", title: "Write in a note while an agent does too", say: "Goals, Journal and Shared Memory saved the whole page as you had opened it, so what an agent added meanwhile could disappear. Now both stay: your words and theirs, and the new lines show up while you type.", href: "/journal" },
   { rule: 318, day: "2026-12-31", title: "Long conversations open much faster", say: "The page of a long session loaded everything again every four seconds while the session worked. Now it opens with a small part of that and gets only what is new, which also helps on a phone. A step you opened to read stays open while the session goes on.", href: "/projects" },
   { rule: 317, day: "2026-12-31", title: "Recent questions shows your own", say: "Coding sessions ask Daedalus things too, and their questions had pushed yours out of the short list under the Hub. It now lists what people asked, and one line at its end shows Claude's as well.", href: "/" },
   { rule: 316, day: "2026-12-31", title: "Your settings and notes are saved more safely", say: "When a virus scan or a backup had a file open at the wrong moment, a change could get lost, or your goals, a journal day or the task board could end up with one line in it. Every save now waits its turn, or says it didn't work and leaves everything as it was.", href: "/settings" },

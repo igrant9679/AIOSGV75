@@ -302,13 +302,10 @@ export function MissionProvider({ children }: { children: ReactNode }) {
           },
           goal: async (payload: string) => {
             try {
-              // a list that couldn't be read is not an empty one: this goal would be all that is left of it
-              const { data, why } = await askFor<{ tasks: { text: string; done: boolean }[] }>(`/api/vault/goals?workspace=${encodeURIComponent(workspace)}`);
-              if (!data) throw new Error(why);
               const saved = await askFor("/api/vault/goals", {
-                method: "PUT",
+                method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ tasks: [...(data.tasks ?? []), { text: payload, done: false }], workspace }),
+                body: JSON.stringify({ text: payload, workspace }),
               });
               if (saved.why) throw new Error(saved.why);
               addEvent("GOALS", `${chatId} added a goal: ${payload.slice(0, 70)}`, "lime");

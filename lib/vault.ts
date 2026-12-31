@@ -4,6 +4,7 @@ import path from "path";
 import os from "os";
 import { agentDisplayName, agentWikilink } from "./chatMarkdown";
 import { readText, replaceFile } from "./safeWrite";
+import { mergeText, mergeTicks } from "./noteMergeRules";
 
 /**
  * Obsidian vault bridge. Everything the app writes lives under
@@ -254,13 +255,30 @@ const MEMORY_HEADER = `# Shared Memory\n\n#agentic-os/memory\n\nFacts saved by y
  * This note, the goals, the journal and the profile are read, changed and written back WHOLE: one that is busy at that moment is
  * told ("try again"), never taken for empty, or the change alone would be all that is left of it (rule 316).
  */
+/** One change of a note at a time: what was read for it is still what stands there when it is saved (rule 319). */
+const noteTurns = ((globalThis as { __mcNoteTurns?: Map<string, Promise<unknown>> }).__mcNoteTurns ??= new Map<string, Promise<unknown>>());
+function inTurn<T>(file: string, run: () => Promise<T>): Promise<T> {
+  const mine = (noteTurns.get(file) ?? Promise.resolve()).catch(() => {}).then(run);
+  noteTurns.set(file, mine);
+  const over = () => {
+    if (noteTurns.get(file) === mine) noteTurns.delete(file);
+  };
+  mine.then(over, over);
+  return mine;
+}
+
 export async function readMemory(): Promise<string> {
   return (await readText(safeJoin("Memory.md"))) ?? "";
 }
 
-export async function writeMemory(content: string): Promise<void> {
-  await replaceFile(safeJoin("Memory.md"), content);
-}
+/** Save the note as a page has it. `was`: what the page started from; what others wrote since stays (rule 319). Answers what the note says now. */
+export const changeMemory = (content: string, was?: string): Promise<string> =>
+  inTurn(safeJoin("Memory.md"), async () => {
+    const now = await readMemory();
+    const next = was === undefined ? content : mergeText(was, content, now);
+    if (next !== now) await replaceFile(safeJoin("Memory.md"), next);
+    return next;
+  });
 
 /**
  * The maintained user profile — "who you are working with", distinct from
@@ -273,9 +291,13 @@ export async function readUserProfile(): Promise<string> {
   return (await readText(safeJoin("User Profile.md"))) ?? "";
 }
 
-export async function writeUserProfile(content: string): Promise<void> {
-  await replaceFile(safeJoin("User Profile.md"), content);
-}
+/** `was`: the note it was written from. Changed by hand since then: it stays, and false is the answer (rule 319). */
+export const writeUserProfile = (content: string, was?: string): Promise<boolean> =>
+  inTurn(safeJoin("User Profile.md"), async () => {
+    if (was !== undefined && (await readUserProfile()) !== was) return false;
+    await replaceFile(safeJoin("User Profile.md"), content);
+    return true;
+  });
 
 export async function appendMemory(entry: string, source: string): Promise<void> {
   await ensureDir(BASE);
@@ -290,7 +312,7 @@ export async function appendMemory(entry: string, source: string): Promise<void>
   const stamp = `${todayStamp()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   await ensureAgentPage(source).catch(() => {});
   const line = `- [${stamp} · ${agentWikilink(source)}] ${entry.replace(/\r?\n/g, " ").trim()}`;
-  await fs.appendFile(file, `${header}${line}\n`, "utf8");
+  await inTurn(file, () => fs.appendFile(file, `${header}${line}\n`, "utf8"));
 }
 
 /**
@@ -333,12 +355,15 @@ export async function recentNotesDigest(days = 7, maxChars = 17_000): Promise<st
 /** Append a timestamped, agent-attributed entry to today's journal. */
 export async function appendJournalEntry(entry: string, source: string, workspace?: string): Promise<void> {
   const date = todayStamp();
-  const { content } = await readJournal(date, workspace);
   const d = new Date();
   const stamp = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   await ensureAgentPage(source).catch(() => {});
   const line = `**${stamp} · ${agentWikilink(source)}:** ${entry}`;
-  await writeJournal(date, content ? `${content.replace(/\s+$/, "")}\n\n${line}\n` : `${line}\n`, workspace);
+  const file = journalFile(date, workspace);
+  await inTurn(file, async () => {
+    const content = (await readText(file)) ?? "";
+    await replaceFile(file, content ? `${content.replace(/\s+$/, "")}\n\n${line}\n` : `${line}\n`);
+  });
 }
 
 /* ---- mission logs ---- */
@@ -396,7 +421,25 @@ export async function readGoals(workspace?: string): Promise<GoalTask[]> {
   return tasks;
 }
 
-export async function writeGoals(tasks: GoalTask[], workspace?: string): Promise<void> {
+/** The list as a page has it. `was`: what the page started from; what others added or ticked since stays (rule 319). Answers the list as it is now. */
+export const changeGoals = (tasks: GoalTask[], was?: GoalTask[], workspace?: string): Promise<GoalTask[]> =>
+  inTurn(safeJoin(...wsParts(workspace), "Goals.md"), async () => {
+    const next = was ? mergeTicks(was, tasks, await readGoals(workspace)) : tasks;
+    await writeGoals(next, workspace);
+    return next;
+  });
+
+/** One more goal, whatever else happens to the list just now. One that is there and still open isn't added twice. */
+export const addGoal = (text: string, workspace?: string): Promise<GoalTask[]> =>
+  inTurn(safeJoin(...wsParts(workspace), "Goals.md"), async () => {
+    const [now, words] = [await readGoals(workspace), text.replace(/\s+/g, " ").trim().slice(0, 500)];
+    if (now.some((t) => !t.done && t.text === words)) return now;
+    const next = [...now, { text: words, done: false }];
+    await writeGoals(next, workspace);
+    return next;
+  });
+
+async function writeGoals(tasks: GoalTask[], workspace?: string): Promise<void> {
   const file = safeJoin(...wsParts(workspace), "Goals.md");
 
   // Preserve any non-task lines the user added in Obsidian; the checkbox
@@ -412,6 +455,11 @@ export async function writeGoals(tasks: GoalTask[], workspace?: string): Promise
   const body = tasks.map((t) => `- [${t.done ? "x" : " "}] ${t.text.replace(/\r?\n/g, " ")}`).join("\n");
   await replaceFile(file, `${preamble}\n\n${body}\n`);
 }
+
+const journalFile = (date: string, workspace?: string): string => {
+  if (!DATE_RE.test(date)) throw new Error("bad date");
+  return path.join(safeJoin(...wsParts(workspace), "Journal"), `${date}.md`);
+};
 
 export async function readJournal(date: string, workspace?: string): Promise<{ content: string; dates: string[] }> {
   if (!DATE_RE.test(date)) throw new Error("bad date");
@@ -430,7 +478,11 @@ export async function readJournal(date: string, workspace?: string): Promise<{ c
   return { content, dates };
 }
 
-export async function writeJournal(date: string, content: string, workspace?: string): Promise<void> {
-  if (!DATE_RE.test(date)) throw new Error("bad date");
-  await replaceFile(path.join(safeJoin(...wsParts(workspace), "Journal"), `${date}.md`), content);
-}
+/** A day as a page has it. `was`: what the page started from; what others wrote since stays (rule 319). Answers what the day says now. */
+export const changeJournal = (date: string, content: string, was?: string, workspace?: string): Promise<string> =>
+  inTurn(journalFile(date, workspace), async () => {
+    const now = (await readText(journalFile(date, workspace))) ?? "";
+    const next = was === undefined ? content : mergeText(was, content, now);
+    if (next !== now) await replaceFile(journalFile(date, workspace), next);
+    return next;
+  });

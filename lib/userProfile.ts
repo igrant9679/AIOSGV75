@@ -269,7 +269,11 @@ tags: [agentic-os, user-profile]
 
 ${body}
 `;
-  await writeUserProfile(note);
+  if (!(await writeUserProfile(note, existing))) {
+    const err = "the note was changed by hand while it was being written, so it stays as it is; the next refresh takes your change in";
+    await writeProfileState({ lastRun: Date.now() - REFRESH_INTERVAL_MS + 3_600_000, lastStatus: `not refreshed · ${err}`, writer: writerAgentId }); // again in an hour
+    return { ok: false, error: err, sources: counts };
+  }
   await writeProfileState({
     lastRun: Date.now(),
     lastStatus: `updated · ${body.length} chars`,

@@ -1,7 +1,7 @@
 import fs from "fs/promises";
 import path from "path";
 import { searchVault } from "./vaultSearch";
-import { appendMemory, readGoals, writeGoals, appendJournalEntry, vaultInfo } from "./vault";
+import { addGoal, appendMemory, readGoals, appendJournalEntry, vaultInfo } from "./vault";
 import { createApproval } from "./approvals";
 import { webSearch, formatResults, isWebSearchReady } from "./webSearch";
 
@@ -168,8 +168,7 @@ export async function executeTool(name: string, argsJson: string, source: string
       case "add_goal": {
         const task = String(args.task ?? "").trim();
         if (!task) return "error: task is empty";
-        const tasks = await readGoals();
-        await writeGoals([...tasks, { text: task.slice(0, 500), done: false }]);
+        await addGoal(task);
         return "goal added";
       }
       case "list_goals": {

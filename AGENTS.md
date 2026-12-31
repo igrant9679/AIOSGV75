@@ -99,6 +99,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `autoUpdate.ts` + `autoUpdateRules.ts` (rule 218: a network installs releases by itself, when switched on),
   `updateAllRules.ts` (rule 217: what Update all says, one line per network, the message when it ends; one for all networks, rule 237),
   `safeWrite.ts` + `tellWhy.ts` + `hookSpool.ts` (how a list is read and saved without losing it, and how a refused change is told; rule 285; every save goes through it, rule 316),
+  `noteMergeRules.ts` + `components/ui/useKept.ts` (Goals, Journal and Shared Memory while somebody else writes in the same note; rule 319),
   `answerPartsRules.ts` + `answerParts.ts` (a page that looks again gets only the parts that changed; the page's side is components/hub/useParts.ts; rule 286),
   `growingFile.ts` (a session's transcript is read on from where the last reading stopped; every reader of one goes through it; rule 287),
   `threadPartsRules.ts` (the session page's conversation: what is folded away is left out, and only its blocks that changed travel; rule 318),
@@ -5604,6 +5605,21 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - A row is named by its place in the session (`from + i`), and SaidEntry / ToolEntry are `memo`: an unchanged entry is the same object.
     Measured on a made-up session of 800 steps: 83 KB to open it instead of 2.3 MB, half a kilobyte per look while nothing is new, two
     to four for the next steps. Test: scripts/test-thread-parts.mjs.
+
+319. **Two hands in one note: only what was changed on the page goes into it.** (2026-12-31, found while going through every save. Goals,
+    Journal and Shared Memory save the WHOLE note a moment after the last key, so an agent's journal line, a goal added from a chat or
+    a line typed in Obsidian since the page was opened was gone with the next letter typed.)
+    - lib/noteMergeRules.ts, pure: `mergeText(was, mine, now)` works out by lines what each side changed since `was` and puts both in.
+      The same lines changed on both sides: both stay, nobody is asked. `mergeTicks` does what the page did (tick, remove, add) to
+      the list as it is now. `caretIn`: where the caret belongs afterwards.
+    - PUT /api/vault/goals, /api/vault/journal and /api/memory take `was` (what the page started from) and answer what the note says now.
+      Without `was` (an older page, another program) it is as before: the whole note is replaced. POST /api/vault/goals { text } adds one
+      goal: never read the list, add to it and send it back for that.
+    - lib/vault.ts: every change of one note waits for the one before it (`inTurn`), agents' lines included. A new one that writes a note goes
+      through it too. The profile that was put right by hand while it was being written anew stays as it is (`writeUserProfile`'s `was`).
+    - components/ui/useKept.ts: one save at a time, each from what the last one left; `useCaret` keeps caret and scroll. A page that lets
+      somebody write in a note uses both. Opening another day first saves the last words of this one, and stays when that fails.
+    Tests: scripts/test-note-merge.mjs (7,000 random changes on both sides), scripts/test-safe-write.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

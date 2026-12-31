@@ -1,4 +1,4 @@
-import { readGoals, writeGoals, vaultAvailable, type GoalTask } from "@/lib/vault";
+import { addGoal, changeGoals, readGoals, vaultAvailable, type GoalTask } from "@/lib/vault";
 import { WORKSPACE_RE } from "@/lib/registry";
 import { tellWhy } from "@/lib/tellWhy";
 
@@ -15,15 +15,26 @@ export const GET = tellWhy(async (request: Request) => {
   return Response.json({ tasks: await readGoals(ws) });
 });
 
-export const PUT = tellWhy(async (request: Request) => {
-  const body = (await request.json()) as { tasks?: GoalTask[]; workspace?: string };
-  if (!Array.isArray(body.tasks)) return Response.json({ error: "tasks required" }, { status: 400 });
-  if (!(await vaultAvailable())) return Response.json({ error: "vault not reachable" }, { status: 503 });
-
-  const tasks = body.tasks
+const clean = (tasks: GoalTask[]): GoalTask[] =>
+  tasks
     .filter((t) => t && typeof t.text === "string" && t.text.trim())
     .map((t) => ({ text: t.text.trim().slice(0, 500), done: Boolean(t.done) }))
     .slice(0, 500);
-  await writeGoals(tasks, wsParam(body.workspace));
-  return Response.json({ ok: true });
+
+/** Add one goal: { text, workspace? }. What else changes in the list just then stays. */
+export const POST = tellWhy(async (request: Request) => {
+  const body = (await request.json()) as { text?: string; workspace?: string };
+  const text = String(body.text ?? "").trim();
+  if (!text) return Response.json({ error: "text required" }, { status: 400 });
+  if (!(await vaultAvailable())) return Response.json({ error: "vault not reachable" }, { status: 503 });
+  return Response.json({ ok: true, tasks: await addGoal(text, wsParam(body.workspace)) });
+});
+
+/** Save the whole list: { tasks, was?, workspace? }. `was` = the list it was made from: what others added or ticked meanwhile stays (rule 319). */
+export const PUT = tellWhy(async (request: Request) => {
+  const body = (await request.json()) as { tasks?: GoalTask[]; was?: GoalTask[]; workspace?: string };
+  if (!Array.isArray(body.tasks)) return Response.json({ error: "tasks required" }, { status: 400 });
+  if (!(await vaultAvailable())) return Response.json({ error: "vault not reachable" }, { status: 503 });
+
+  return Response.json({ ok: true, tasks: await changeGoals(clean(body.tasks), Array.isArray(body.was) ? clean(body.was) : undefined, wsParam(body.workspace)) });
 });

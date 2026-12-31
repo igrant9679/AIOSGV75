@@ -1,4 +1,4 @@
-import { readMemory, writeMemory, appendMemory, vaultAvailable } from "@/lib/vault";
+import { readMemory, changeMemory, appendMemory, vaultAvailable } from "@/lib/vault";
 import { tellWhy } from "@/lib/tellWhy";
 
 export const dynamic = "force-dynamic";
@@ -8,13 +8,13 @@ export const GET = tellWhy(async () => {
   return Response.json({ content: await readMemory() });
 });
 
+/** Save the whole note: { content, was? }. `was` = the text it was made from: what others wrote meanwhile stays (rule 319). */
 export const PUT = tellWhy(async (request: Request) => {
-  const body = (await request.json()) as { content?: string };
+  const body = (await request.json()) as { content?: string; was?: string };
   const content = (body.content ?? "").toString();
   if (content.length > 500_000) return Response.json({ error: "too large" }, { status: 413 });
   if (!(await vaultAvailable())) return Response.json({ error: "vault not reachable" }, { status: 503 });
-  await writeMemory(content);
-  return Response.json({ ok: true });
+  return Response.json({ ok: true, content: await changeMemory(content, typeof body.was === "string" ? body.was : undefined) });
 });
 
 export async function POST(request: Request) {
