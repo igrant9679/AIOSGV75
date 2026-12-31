@@ -5594,12 +5594,15 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     while the session worked: rule 258's `have` helps only while nothing happens. And a row was named by its place in the window, so each
     new entry closed the row somebody was reading.) lib/threadPartsRules.ts, pure:
     - GET /api/hub/sessions?thread= | lanThread= | jobThread= with `light=1`: `blocksOf` puts the entries in blocks of 40 by their place in
-      the WHOLE session (`total` never moves an old entry), rule 286's `partsOf` sends the blocks whose print changed, `threadOf` puts them
+      the WHOLE session (a newer one moves no older one, but for a record that throws its oldest away: ACP's, after 1,500), rule 286's `partsOf` sends the blocks whose print changed, `threadOf` puts them
       together on the page. A page may name 60 parts, so a very long session gets bigger blocks (`BLOCKS`).
     - `lighten`: a long tool call comes with its line and `more`. A question's input stays (its words and choices are read from it), a short
       call comes whole, and a call without a result still has no `output`, which is how the page knows. Whoever reads `input` or `output`
       of a thread must not ask with `light`: the Hub, the connector, the digest and lib/asked.ts don't.
-    - `&entry=<id>`: one call whole, when its row is opened, and again when its result comes. Also on GET /peer/thread.
+    - `&entry=<id>&at=<place>`: one call whole, when its row is opened, and again when its result comes. Also on GET /peer/thread. An id alone
+      isn't enough: some models count their calls from 0 in every reply, and Hermes calls without an id are numbered the same way, so the row
+      "first" opened with the input and result of "second" (found by the independent reader). `entryOf` takes the one nearest to the place, and
+      what a row fetched is kept with the step it was for.
     - An older machine sends everything (with `tag`): the machine that asked it makes it light, and a page asking an older one still draws it.
     - A row is named by its place in the session (`from + i`), and SaidEntry / ToolEntry are `memo`: an unchanged entry is the same object.
     Measured on a made-up session of 800 steps: 83 KB to open it instead of 2.3 MB, half a kilobyte per look while nothing is new, two

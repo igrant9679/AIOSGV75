@@ -62,11 +62,21 @@ export function threadOf(a: Record<string, unknown>): LightThread {
   return { key: String(a.key), entries, total, truncated: entries.length < total, from: Number(a.from) || 0 };
 }
 
-/** One tool call whole, for the row that was opened. */
-export function entryOf(entries: readonly ThreadEntry[], id: string): { input: string; output?: string } | null {
-  for (let i = entries.length - 1; i >= 0; i--) {
-    const e = entries[i];
-    if (e.kind === "tool" && e.id === id) return { input: e.input, output: e.output };
+/**
+ * One tool call whole, for the row that was opened. `at`: the row's place in the whole session. Some models count their calls from 0
+ * in every reply, so an id may be that of many: the one at that place is meant, or the nearest to it.
+ */
+export function entryOf(t: { entries: readonly ThreadEntry[]; total: number }, id: string, at?: number): { input: string; output?: string } | null {
+  const place = t.total - t.entries.length;
+  let far = Infinity;
+  let found: { input: string; output?: string } | null = null;
+  for (const [i, e] of t.entries.entries()) {
+    const off = at === undefined ? 0 : Math.abs(place + i - at);
+    if (e.kind !== "tool" || e.id !== id || off > far) continue;
+    far = off;
+    found = { input: e.input, output: e.output };
   }
-  return null;
+  return found;
 }
+/** …as a request names it: `&at=` */
+export const placeOf = (x: string | null): number | undefined => (x && /^\d{1,9}$/.test(x) ? Number(x) : undefined);
