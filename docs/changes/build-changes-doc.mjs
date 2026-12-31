@@ -82,7 +82,7 @@ const SECTIONS = [
   },
   {
     title: "A message can never run as a command (31 Dec)",
-    intro: "Found while looking for faults: a message or a task for Hermes or Talos was handed to Windows in a way that could make a part of the text run as a command (rule 314). It takes an unusual text, and whether one ever did can't be seen afterwards. Built and tested on 31 December, not released yet.",
+    intro: "Found while looking for faults: a message or a task for Hermes or Talos was handed to Windows in a way that could make a part of the text run as a command (rule 314). It takes an unusual text, and whether one ever did can't be seen afterwards. Built, tested and put live by Autopilot on 31 December (56fe103).",
     items: [
       { name: "Your words arrive as they are", date: "31 Dec", what: "A program that is given a text now gets it directly, with every sign and line break in it. Before, one quotation mark followed by an & was enough to begin a command. The same was true of alerts sent through OpenClaw, which can hold someone else's words, such as an email's subject. Neither of your networks sends its alerts that way today." },
       { name: "A check for every place", date: "31 Dec", what: "A test now goes through all the places where Daedalus starts another program. A new one that hands someone's words to Windows' command line can't be released." },
@@ -92,7 +92,7 @@ const SECTIONS = [
   },
   {
     title: "A coding session is far less likely to stop Daedalus by mistake (31 Dec)",
-    intro: "On 30 December Daedalus stopped on one PC for four minutes. The first answer was that it had ended by itself. That was wrong: a command in a coding session on the same PC ran out of time in that very second, and took Daedalus along (rule 309). Built and tested on 31 December, not released yet.",
+    intro: "On 30 December Daedalus stopped on one PC for four minutes. The first answer was that it had ended by itself. That was wrong: a command in a coding session on the same PC ran out of time in that very second, and took Daedalus along (rule 309). Built, tested and put live by Autopilot on 31 December (56fe103).",
     items: [
       { name: "What happened", date: "31 Dec", what: "The Git Bash window that coding sessions work in ends programs by their number, together with every program that says it was started by that number. Windows gives numbers out again within seconds, and the program that had started Daedalus was long gone, so its number could belong to anything. Reproduced with a stand-in: a time limit on an unrelated program ended it." },
       { name: "A task of its own", date: "31 Dec", what: "Daedalus now runs in a Windows task of its own, **Mission Control Server**. The programs that started it stay there as long as it does. Only at the very top, in Windows itself, is there one that ended when the computer started. Measured on one PC: in 3,000 program starts its number was never given out, while a number that had just come free was usually back after about 370. So it can still happen, but hardly ever, and then Daedalus is back within five minutes. The watchdog makes the task by itself, without asking for an administrator; where that isn't possible it starts Daedalus the old way and writes that down." },
@@ -1879,11 +1879,11 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "31 Dec 2026", change: "6.13: a message can never run as a command, and Hermes goals start again (rule 314). Not released yet." },
+  { date: "31 Dec 2026", change: "6.13: a message can never run as a command, and Hermes goals start again (rule 314). Released 56fe103." },
   { date: "31 Dec 2026", change: "6.11: one permission question at a time on a phone, with its session's name, and “not now” (rule 312). Not released yet." },
   { date: "31 Dec 2026", change: "6.10: a computer can let Daedalus's own runs read outside their folder without asking (rule 311). Not released yet." },
   { date: "31 Dec 2026", change: "6.09: what one session was refused while nobody answered is one card, answered once; each step can be read whole first (rule 310). Not released yet." },
-  { date: "31 Dec 2026", change: "6.08: Daedalus runs in a Windows task of its own, where a coding session's time limit is far less likely to end it by mistake (rule 309). Not released yet." },
+  { date: "31 Dec 2026", change: "6.08: Daedalus runs in a Windows task of its own, where a coding session's time limit is far less likely to end it by mistake (rule 309). Released 56fe103." },
   { date: "30 Dec 2026", change: "6.07: the tester tries what an Autopilot session built while the session goes on, only looking where people use the app for real (rule 308). Released ccf41b3." },
   { date: "30 Dec 2026", change: "6.06: an answer given to Autopilot can be taken back or changed, and says what came of it (rule 307). Released 4e28c8d." },
   { date: "30 Dec 2026", change: "6.05: under what Autopilot keeps for you stands what the session would choose, and that button stands out (rule 306). Released 45720a5." },
