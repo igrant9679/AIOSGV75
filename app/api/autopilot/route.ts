@@ -14,7 +14,7 @@ export const maxDuration = 240;
  * POST { action: "stop", host, id, now? }               the turn at work finishes; now: that is stopped too
  * POST { action: "go", host, id }                       go on now (it rests, or it found nothing more to do); one that spares the plan uses the rest of it, until the plan resets
  * POST { action: "rest", host, id }                     let it rest: its card goes away (rule 278)
- * POST { action: "answer", host, id, item, text }       answer something it kept for the owner: it goes along with its next message
+ * POST { action: "answer", host, id, item, text, asked? } answer something it kept for the owner: it goes along with its next message. asked: the question as it was read; refused (409) when it asks something else by now
  * POST { action: "leave", host, id, item }              take that off the list without an answer
  *   Any of these for a machine that doesn't answer is kept and brought there when it does: { said, kept: true } (rule 297)
  * POST { action: "shut", host, id }                     its next message waits for a window that takes none: close that window there (rule 305). Never kept for later
@@ -68,10 +68,11 @@ export async function POST(req: Request) {
       dropBoard();
       return Response.json(r);
     }
-    const r = b.action === "shut" ? await fleet.shutWindow(of) : b.action === "back" ? await fleet.backPilot(of) : what ? await fleet.tellPilot({ ...of, what, ...(typeof b.text === "string" ? { text: b.text } : {}), ...(b.now === true ? { now: true } : {}) }) : await fleet.untellPilot(of);
+    const r = b.action === "shut" ? await fleet.shutWindow(of) : b.action === "back" ? await fleet.backPilot(of) : what ? await fleet.tellPilot({ ...of, what, ...(typeof b.text === "string" ? { text: b.text } : {}), ...(typeof b.asked === "string" ? { asked: b.asked.slice(0, 900) } : {}), ...(b.now === true ? { now: true } : {}) }) : await fleet.untellPilot(of);
     dropBoard();
     return Response.json(r);
   } catch (e) {
+    dropBoard();
     const { PeerUnavailable } = await import("@/lib/peer");
     const lan = e instanceof PeerUnavailable;
     return Response.json({ error: lan ? `That machine can't be reached right now (${(e as Error).message}).` : (e as Error).message }, { status: lan ? 503 : ((e as { status?: number }).status ?? 400) });

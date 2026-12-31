@@ -384,6 +384,24 @@ const MORE_THAN_YES = /\bor\b|\beither\b|\bwhich\b|\binstead of asking\b|(?:,|\b
 const HEAVY =
   /\b(?:delet\w*|eras(?:e|es|ing)|wip(?:e|es|ing)|purg\w+|destroy\w*|drop(?:ping)? the|overwrit\w+|reset\w*|reformat\w*|factory|force[- ]push\w*|for good|permanent\w*|irreversibl\w*|can(?:'t|not) be undone|pay|pays|paying|payments?|buy\w*|purchas\w*|refund\w*|charg(?:e|es|ing)|spend\w*|transfer\w*|invoice\w*|subscri\w+|send|sends|sending|e-?mails?|emailing|messag(?:e|ing) (?:them|him|her|the|your|every)\b|text (?:them|him|her)|invit(?:e|es|ing)|unsubscrib\w*|password\w*|(?:switch|turn)(?:ing)? off|disabl\w+|uninstall\w*|cents?|dollars?)\b|[$€£]\s?\d/i;
 
+/** …said in other words: "post it on the shop's page", "reply to the customer", "order 200 boxes", "they can't be brought back" */
+const PEOPLE = "(?:customers?|clients?|members?|users?|subscribers?|suppliers?|visitors?|guests?|buyers?|sellers?|staff|team|everyone|everybody|people|them|him|her)";
+const HEAVY_TOO = new RegExp(
+  [
+    "\\b(?:can(?:['’]t|not)|can not|could(?:n['’]t| not)|won['’]t|never) be (?:undone|brought back|got back|taken back|restored|recovered|put back|reversed)\\b|\\bno way back\\b",
+    "\\b(?:i|to|and|then) post\\b|\\bpost(?:ed|ing) (?:it|this|that|them|on|to|in)\\b",
+    `\\b(?:reply|respond|write|writing|speak|talk|answer)(?:ing)? (?:back )?to (?:(?:the|our|your|all|every|each) )?(?:\\w+ )?${PEOPLE}\\b`,
+    `\\b(?:tell|notify|inform|contact|call|phone|ring|text|remind|warn) (?:(?:the|our|your|all|every|each) )?(?:\\w+ )?${PEOPLE}\\b(?! (?:page|list|table|field|file|name))`,
+    "\\bshar(?:e|ing|ed) (?:\\w+ ){1,4}with\\b",
+    "\\b(?:i|to|and|then) (?:re)?order\\b(?! (?:\\w+ ){0,3}(?:by|alphabetically)\\b)|\\bordered (?:from|at)\\b",
+    "\\b(?:i|to|and|then) (?:book|rent|hire|renew)\\b|\\bcancel(?:s|led|ed|ling|ing)?\\b",
+    "\\bremov(?:e|es|ed|ing) (?:\\w+ ){0,5}(?:records?|orders?|customers?|clients?|members?|users?|accounts?|photos?|pictures?|files?|folders?|data|bookings?|comments?|messages?|backups?|history|people)\\b",
+  ].join("|"),
+  "i",
+);
+const TO_SOMEONE = /\b(?:[Rr]eply|[Rr]espond|[Ww]rit(?:e|ing)) (?:back )?to (?:M(?:r|s|rs|x)\.? )?[A-Z][a-z]+\b/;
+const heavy = (t: string): boolean => HEAVY.test(t) || HEAVY_TOO.test(t) || TO_SOMEONE.test(t);
+
 /**
  * Can this closing question be answered by "Yes" or "No" and nothing else? "Shall I commit and push it?" got a typed
  * yes 15 times out of 19 on Raider18, never a no (2026-12-27). Buttons only when a yes can mean ONE thing: the only
@@ -391,7 +409,7 @@ const HEAVY =
  * money or goes to other people. Anything else keeps the reply box alone.
  */
 function plainYesNo(question: string, pars: string[], shown: string, goOn = false): boolean {
-  if (!shown.endsWith("?") || !(goOn || MAY_I.test(question)) || MORE_THAN_YES.test(question) || HEAVY.test(shown) || HEAVY.test(question)) return false;
+  if (!shown.endsWith("?") || !(goOn || MAY_I.test(question)) || MORE_THAN_YES.test(question) || heavy(shown) || heavy(question)) return false;
   // another question near it ("1. … ? 2. … ?", "Two decisions: …?") would leave open which one was answered
   const near = pars.slice(-4).flatMap((p) => p.split("\n")).join(" ").replace(/["“][^"”]*["”]/g, "");
   return (near.match(/\?(?=\s|$|[)*])/g) ?? []).length === 1;
@@ -665,15 +683,22 @@ export const cantUndo = (words: string): boolean => HEAVY.test(words);
 /** a question that yes or no can answer starts with one of these */
 const CLOSED = /^(?:(?:so|and|also|then|now),?\s+)?(?:is|are|am|was|were|does|do|did|has|have|can|could|will|would|should|shall|may)\b/i;
 /** …and asks to let the session do something, or asks the owner to do it */
-const LET_ME = /\b(?:shall|should|may|can|could) i\b|\bok(?:ay)? (?:to|if)\b/i;
-const WOULD_YOU = /^(?:can|could|would|will) you\b/i;
+const LET_ME = /\b(?:shall|should|may|can|could) i\b|\bok(?:ay)? (?:to|if)\b|\b(?:like|want|prefer) me to\b/i;
+/** no would be the word that lets it happen: "Do you mind if I …?", "Any objection to …?", "Is there a reason not to …?" */
+const NO_IS_YES = /\bmind\b|\b(?:you|anyone|anybody|they) object\b|\bobjections?\b|\breasons? (?:not|why not|against)\b|\b(?:speaks?|anything|something|are you) against\b|\bproblem (?:with|if)\b|\bbother\b|\bopposed\b/i;
 /** yes leaves open which one, how many or what: only the no is a whole answer */
 const ONLY_NO = /\bany\b|^(?:do|have) you (?:have|got)\b|^(?:is|are) there\b/i;
+/** "Could you say …", "Would you describe …": only their own words answer that */
+const IN_WORDS = /^(?:(?:so|and|also|then|now),?\s+)?(?:can|could|would|will) you (?:please |also |maybe |perhaps |quickly )?(?:tell|say|name|describe|explain|suggest|choose|pick|decide|give|show|share|write|list|send me)\b/i;
 const OPEN = /\b(?:know|say|tell|decide[ds]?|sure|remember|ask|chosen?|choose|see|find)\b[^?]*\b(?:who|whom|whose|how|why|where|what|when)\b/i;
 const TO_DO =
   "add|allow|approve|attach|book|buy|call|cancel|change|check|clear|click|close|connect|copy|create|delete|download|email|empty|enable|enter|finish|go|install|invite|log|make|mark|merge|move|open|order|paste|pay|phone|plug|post|press|print|publish|put|read|remove|rename|renew|replace|reply|restart|review|run|save|scan|send|set|sign|start|stop|submit|switch|tap|test|tick|top up|transfer|turn|type|unplug|update|upload|upgrade|verify|visit|watch";
+/** "Order 1042 is still unpaid.", "Open orders stay as they are.": it says something, and asks for nothing */
+const SAYS_SO = `(?:${TO_DO})\\s+(?:(?!(?:the|an?|your|my|our|its?|this|that|these|those|all|both|each|every|them|and|or|in|on|up|out|off|to|again|for|from|with|at|so|if|when|where|which|who|because)\\b)[\\w#’'-]+\\s+){1,2}(?:is|are|was|were|has|have|had|stays?|stands?|comes?|goes|needs?|will|can|must|should|does|did|shows?|looks?|works?|belongs?|remains?|costs?)\\b`;
 /** an order to the owner: "Press …", "Before 5 PM, open …", "For the sign-up page, paste …", "If so, add …" */
-const ORDER = new RegExp(`^(?:[^:.?!]{1,60}:\\s+)?(?:(?:please|first|then|now|also),?\\s+)*(?:(?:before|by|for|to|when|once|if|in|on|at|after|until|with|from)\\b[^.?!]{0,160}?,\\s+(?:please\\s+)?)?(?:${TO_DO})\\b(?!:)`, "i");
+const ORDER = new RegExp(`^(?:[^:.?!]{1,60}:\\s+)?(?:(?:please|first|then|now|also),?\\s+)*(?:(?:before|by|for|to|when|once|if|in|on|at|after|until|with|from)\\b[^.?!]{0,160}?,\\s+(?:please\\s+)?)?(?!${SAYS_SO})(?:${TO_DO})\\b(?!:)`, "i");
+/** "Would you sign it?" asks them to do it; "Would you like …?" and "Can you see …?" ask yes or no */
+const WOULD_YOU = new RegExp(`^(?:(?:so|and|also|then|now),?\\s+)?(?:can|could|would|will) you (?:please |also |maybe |perhaps |quickly )?(?:${TO_DO})\\b`, "i");
 /** …and one that only their own words answer */
 const OWN_WORDS = /\b(?:tell|give|send|show|write)\s+me\b(?!\s+(?:if|when|once)\b)|\blet me know\b(?!\s+(?:if|when|once)\b)|(?:^|[.!?:;]\s+|,\s+)(?:please\s+)?(?:choose|pick|decide|name|say|describe|confirm|answer)\b/i;
 const COSTS = /\b(?:costs?|credits?|fees?)\b/i;
@@ -681,18 +706,33 @@ const COSTS = /\b(?:costs?|credits?|fees?)\b/i;
 const REACHES = /\b(?:newsletters?|mailings?|publish\w*|announc\w+|sign(?:ing)? (?:a|the|this) contract)\b|\bgo(?:es)?(?: out| live)?(?: again)? to\b[^?.!]*\b(?:customers?|clients?|members?|users?|subscribers?|suppliers?|everyone|everybody)\b/i;
 /** "Answer before Monday 4 January, 8 AM.": by when, not what (rule 299 asks sessions to say it) */
 const BY_WHEN = /^(?:please\s+)?(?:answer|decide|reply|respond|confirm|say(?: so)?|let me know)\s+(?:(?:it|this|me|please)\s+)?(?:by|before|until|no later than)\b(?![^]*\b(?:which|what|who|whom|whose|how|why|where|and|with|or)\b)[^:;?]*$/i;
-/** "… [the blue one | the red one]": the answers it offers, written out by the session */
-const CHOICES = /\s*\[([^\[\]\n]*\|[^\[\]\n]*)\]\s*$/;
+/** "… [the blue one | the red one]": the answers it offers, written out by the session; by when may stand behind them */
+const CHOICES = /\[([^\[\]\n|]*(?:\|[^\[\]\n|]*)+)\](?!\()/g;
+/** putting something live, said as something to do: a "live chart" or "the post" isn't */
+const GO_LIVE = /\b(?:i|to|and|then|be) (?:push|merge|deploy|release|launch|ship|submit|post|publish)(?:e?d)?\b|\bdeploy\w*|\b(?:go|goes|going|put|puts|putting|make|bring|set|switch) (?:\w+ ){0,4}live\b|\broll(?:s|ing|ed)? (?:\w+ ){0,3}out\b/i;
+/** what follows is what happens after a no */
+const IF_NOT = /\bif (?:not|no\b|you (?:don['’]t|do not|say no))|\bif (?:it|they|that|this) (?:isn['’]t|aren['’]t|is not|are not|doesn['’]t|don['’]t)\b|\botherwise\b|\bor else\b|\bunless\b|\bwithout (?:an? )?(?:yes|ok(?:ay)?|answer|word)\b/i;
+/** a yes keeps things as they are, so it may be the no that costs */
+const KEEP = /\b(?:keep|kept|stays?|remains?|retain|leave|left|still (?:need|use|want)(?:ed)?)\b/i;
+/** …or a question about how things are, not about doing something */
+const ABOUT_DOING = /^(?:(?:so|and|also|then|now),?\s+)?(?:may|shall|should|can|could|do you (?:still )?(?:want|wish)|would you (?:like|prefer|want|rather))\b|\b(?:ok|okay|all right|alright|fine|good) (?:to|if|with|that)\b|\b(?:sounds?|looks?) (?:good|right|ok|okay|fine)\b/i;
 
 /** What stands under a kept question as buttons; each says exactly what is sent. */
 export const DONE_IT = "It’s done";
 export const YES_SURE = "Yes, go ahead";
+export const NO_SURE = "No, I’m sure";
+/** the answers that leave everything as it is */
+const LEAVES_IT = /^(?:no|none|neither|nothing|not|leave|keep|stay|wait|later|skip|don['’]t|as (?:it is|they are|before))\b/i;
+/** Does this answer take a second tap? `sure`: the question's; "all": there a no may cost as much as a yes. */
+export const twoTaps = (sure: QuickAnswers["sure"], w: string): boolean => Boolean(sure) && (sure === "all" || !LEAVES_IT.test(w) || (!/^no$/i.test(w) && isCostly(w)));
+/** What the second button says, and sends: "Yes" as "Yes, go ahead", any other answer in its own words. */
+export const sureWords = (w: string): string => (/^yes$/i.test(w) ? YES_SURE : /^no$/i.test(w) ? NO_SURE : w);
 export interface QuickAnswers {
   /** the question without the answers it wrote out */
   text: string;
   say: string[];
-  /** a yes here costs money, reaches people or can't be undone: it takes a second tap */
-  sure?: true;
+  /** a yes here costs money, reaches people or can't be undone: it takes a second tap; "all": so may a no */
+  sure?: true | "all";
 }
 
 /**
@@ -702,10 +742,15 @@ export interface QuickAnswers {
  * answers out has those.
  */
 export function quickAnswers(text: string): QuickAnswers {
-  const own = CHOICES.exec(text);
+  const own = [...text.matchAll(CHOICES)].at(-1);
   if (own) {
-    const say = answerOptions(own[1].split("|"));
-    if (say.length > 1 && say.length === own[1].split("|").length) return { text: text.slice(0, own.index).trim(), say };
+    const rest = text.slice(own.index + own[0].length).replace(/^[.!]/, "").trim();
+    const say = answerOptions(own[1].split("|"), false);
+    // a list that can't be buttons is still a list: yes or no wouldn't answer it
+    if (say.length < 2 || say.length !== own[1].split("|").length || (rest && !BY_WHEN.test(rest))) return { text, say: [] };
+    const asked = [text.slice(0, own.index).trim(), rest].filter(Boolean).join(" ");
+    const sure = costs(asked, true) ?? (say.some(isCostly) ? true : undefined);
+    return { text: asked, say, ...(sure ? { sure } : {}) };
   }
   const plain = text.replace(/“[^”]*”|"[^"\n]*"/g, "“…”").replace(/[*_`]+/g, "").replace(/\s+/g, " ").trim();
   const parts = plain.split(/(?<=[.!?])\s+/).filter((x) => !BY_WHEN.test(x));
@@ -713,18 +758,29 @@ export function quickAnswers(text: string): QuickAnswers {
   const none = { text, say: [] };
   if (asks.length > 1 || (plain.match(/\?(?=\s|$|[)*])/g) ?? []).length > 1) return none;
   if (!asks.length) return parts.some((x) => ORDER.test(x)) && !OWN_WORDS.test(parts.join(" ")) ? { text, say: [DONE_IT] } : none;
-  const q = asks[0];
-  const after = parts.slice(parts.indexOf(q) + 1);
-  if (!(CLOSED.test(q) || MAY_I.test(q)) || MORE_THAN_YES.test(q) || OPEN.test(q) || /^\w+(?:n['’]t| not)\b/i.test(q) || OWN_WORDS.test(q)) return none;
-  if (ONLY_NO.test(q)) return { text, say: ["No"] };
+  const q = asks[0].replace(/^(?:so|and|also|then|now),?\s+/i, ""); // "So, can you …?" is one question, not a second one
+  const after = parts.slice(parts.indexOf(asks[0]) + 1);
+  if (!(CLOSED.test(q) || MAY_I.test(q)) || MORE_THAN_YES.test(q) || OPEN.test(q) || NO_IS_YES.test(q) || IN_WORDS.test(q) || /^\w+(?:n['’]t| not)\b/i.test(q) || OWN_WORDS.test(q)) return none;
+  const sure = costs(text);
+  if (ONLY_NO.test(q)) return { text, say: ["No"], ...(sure ? { sure: "all" as const } : {}) };
   const words = OWN_WORDS.test(after.join(" "));
   // a yes here is something the owner does: "Would you sign it?", "Do you want card payments? If so, add the number."
-  if (WOULD_YOU.test(q) || after.some((x) => ORDER.test(x))) return words || LET_ME.test(q) ? none : { text, say: [DONE_IT, "No"] };
+  if (WOULD_YOU.test(q) || after.some((x) => ORDER.test(x))) return words || LET_ME.test(q) || /\b(?:whether|if|which|what)\b/i.test(WOULD_YOU.test(q) ? q : "") ? none : { text, say: [DONE_IT, "No"] };
   if (words) return none;
-  return { text, say: YES_NO, ...(isCostly(text) ? { sure: true as const } : {}) };
+  return { text, say: YES_NO, ...(sure ? { sure } : {}) };
+}
+/** Which answer to it costs money, reaches people or can't be undone: a yes, or perhaps the no as well ("Keep them? If not, I delete them.") */
+function costs(text: string, /** its answers are written out, so each says what it does */ named = false): QuickAnswers["sure"] {
+  if (!isCostly(text)) return undefined;
+  const plain = text.replace(/\s+/g, " ");
+  const not = IF_NOT.exec(plain);
+  if (not && isCostly(plain.slice(not.index))) return "all";
+  if (named) return true;
+  const q = plain.split(/(?<=[.!?])\s+/).find((x) => /\?[)”"]*$/.test(x)) ?? plain;
+  return !ABOUT_DOING.test(q) || (KEEP.test(q) && !isCostly(q)) ? "all" : true;
 }
 /** Its words speak of money, of other people or of what can't be undone. */
-export const isCostly = (text: string): boolean => HEAVY.test(text) || COSTS.test(text) || REACHES.test(text);
+export const isCostly = (text: string): boolean => heavy(text) || COSTS.test(text) || REACHES.test(text) || GO_LIVE.test(text);
 
 /**
  * A card's buttons for whoever looks at it. A session can't tell who pressed "push the release now", so nobody but the owner
@@ -754,7 +810,7 @@ const OWN_BUTTONS = new Set(["dismiss", "open", "ask it to fix this", "send answ
  * vault, so this is run again where the buttons are made: only plain one-line strings, no duplicates, none that
  * reads like one of Daedalus's own buttons, six at most. Pure: tested.
  */
-export function answerOptions(raw: unknown): string[] {
+export function answerOptions(raw: unknown, /** they stand among the card's own buttons ("Open", "Dismiss") */ among = true): string[] {
   if (!Array.isArray(raw)) return [];
   const out: string[] = [];
   for (const x of raw) {
@@ -762,7 +818,7 @@ export function answerOptions(raw: unknown): string[] {
     const s = x.replace(/\s+/g, " ").trim();
     if (!s || s.length > ANSWER_OPTION_CHARS || /[\u0000-\u001f\u007f]/.test(s)) continue;
     const k = s.toLowerCase();
-    if (OWN_BUTTONS.has(k) || out.some((o) => o.toLowerCase() === k)) continue;
+    if ((among && OWN_BUTTONS.has(k)) || out.some((o) => o.toLowerCase() === k)) continue;
     out.push(s);
     if (out.length >= ANSWER_OPTIONS_MAX) break;
   }
