@@ -71,7 +71,7 @@ const SECTIONS = [
   },
   {
     title: "Take back an answer, and see what came of it (30 Dec)",
-    intro: "One tap answers a question of Autopilot's and brings the next one. A tap on the wrong button was gone from the page at once, and of the right ones you never heard again. Autopilot chose this step because answering quickly is only pleasant when a slip can be put right (rule 307). Built and tested on 30 December, not released yet.",
+    intro: "One tap answers a question of Autopilot's and brings the next one. A tap on the wrong button was gone from the page at once, and of the right ones you never heard again. Autopilot chose this step because answering quickly is only pleasant when a slip can be put right (rule 307). Built and tested on 30 December, put live by Autopilot on 31 December (4e28c8d).",
     items: [
       { name: "Take it back", date: "30 Dec", what: "The green line that says your answer was sent now has **Take it back**. The question is on your list again and the session never hears of the first answer, as long as it hasn't read it." },
       { name: "Your answers", date: "30 Dec", what: "On the session's card, under **On Autopilot** and on the session's own page: each question of the last three days with what you said, whether the session has read it, and what came of it in its own words (“→ All 212 prices end in .95 now”)." },
@@ -1837,7 +1837,7 @@ const WAITING = [
 const HISTORY = [
   { date: "31 Dec 2026", change: "6.08: Daedalus runs in a Windows task of its own, where a coding session's time limit is far less likely to end it by mistake (rule 309). Not released yet." },
   { date: "30 Dec 2026", change: "6.07: the tester tries what an Autopilot session built while the session goes on, only looking where people use the app for real (rule 308). Not released yet." },
-  { date: "30 Dec 2026", change: "6.06: an answer given to Autopilot can be taken back or changed, and says what came of it (rule 307). Not released yet." },
+  { date: "30 Dec 2026", change: "6.06: an answer given to Autopilot can be taken back or changed, and says what came of it (rule 307). Released 4e28c8d." },
   { date: "30 Dec 2026", change: "6.05: under what Autopilot keeps for you stands what the session would choose, and that button stands out (rule 306). Released 45720a5." },
   { date: "30 Dec 2026", change: "6.04: a reminder about a question with a time opens that question by itself (rule 299). Released 45720a5." },
   { date: "30 Dec 2026", change: "6.03: a sign-in that ran out is told once, by its card (rule 237). Released 45720a5." },
