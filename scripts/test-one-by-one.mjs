@@ -142,6 +142,10 @@ console.log("ok - the link of an alert about several");
   assert.equal(roundOrder(rows, ["needs:PC1:x"])[0], "needs:PC1:x");
   assert.deepEqual(roundOrder([rows[0], rows[1], rows[3]], ["pilot-ask:PC2:ap-1"]), ["pilot-ask:PC2:ap-1#a", "pilot-ask:PC2:ap-1#c", "needs:PC1:x"], "an alert names the card: all its questions come first");
 
+  // rule 299: the reminder names the card, and what can still be answered in time stands before what is too late already
+  const times = askByAsk([card(run([q("a", 4), q("late", 4, { due: now - H }), q("b", 4, { due: now + 3 * H })]))], now, 24 * H).map((i) => ({ id: i.id, at: i.at, group: "questions", ...(i.soon ? { due: i.due } : {}), of: i.part.of }));
+  assert.deepEqual(roundOrder(times, ["pilot-ask:PC2:ap-1"]), ["pilot-ask:PC2:ap-1#b", "pilot-ask:PC2:ap-1#a", "pilot-ask:PC2:ap-1#late"]);
+
   // it stands still: every question says why; the id stays the same when it goes on again
   const still = askByAsk([card(run([q("a", 4), q("b", 4)], { state: "held", rest: { kind: "you", why: "It can't go on before you choose.", at: now } }), `pilot-ask:PC2:ap-1:${now}`)], now, 24 * H);
   assert.deepEqual(still.map((x) => [x.id, x.part.why, x.part.of]), [["pilot-ask:PC2:ap-1#a", "It can't go on before you choose.", `pilot-ask:PC2:ap-1:${now}`], ["pilot-ask:PC2:ap-1#b", "It can't go on before you choose.", `pilot-ask:PC2:ap-1:${now}`]]);

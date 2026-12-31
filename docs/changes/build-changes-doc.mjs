@@ -52,6 +52,7 @@ const SECTIONS = [
     intro: "Your phone rings two hours before a question has to be answered, but for something an Autopilot run keeps for you the tap opened its whole card, with up to twelve questions on it (an addition to rule 299). Built and tested on 30 December, not released yet.",
     items: [
       { name: "Now", date: "30 Dec", what: "The tap opens **One at a time** with that very question on screen, with its answers as buttons. The others follow it if you want to go on. A session's own question opens as it did, with the whole message above it." },
+      { name: "Too late already", date: "30 Dec", what: "A question whose time has passed no longer stands before one that can still be answered in time. It stays among the run's others and says that it was needed." },
     ],
   },
   {
