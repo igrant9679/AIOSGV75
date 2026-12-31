@@ -53,7 +53,7 @@ export const SETTING_PLACES: SettingPlace[] = [
   p("Session notes", "Notes on finished sessions: how many a day, and whether a new session is told about earlier ones.", "Fleet → Session notes", "/fleet#session-notes", "memory summary"),
   p("Project outputs", "The folder finished work is copied to.", "Fleet → Project outputs", "/fleet#project-outputs", "deliverables sharepoint folder"),
   p("Backups", "The vault to GitHub, and each machine's own sessions and setup.", "Fleet → Vault backup, Machine backup", "/fleet#vault-backup", "restore github copy"),
-  p("Wake and power cuts", "Which machines can be woken, and what stops one.", "Fleet → Wake & power cuts", "/fleet#wake-power-cuts", "wake on lan sleep"),
+  p("Wake and power cuts", "Which machines can be woken, and what stops one.", "Fleet → Wake & power cuts", "/fleet#wake-power-cuts", "wake on lan sleep stopped crashed by itself why off quiet"),
   p("People", "Your assistants, their role and sign-in.", "Fleet → People", "/fleet#people", "assistant member viewer passkey user"),
   p("Talos and routine work", "What Hermes and Talos may do without a yes, and the morning digest.", "Fleet → Talos", "/fleet#talos", "telegram digest confirm hermes routine", true),
   p("Web front", "The address you open from any browser, and what it may do on each machine.", "Fleet → Web front", "/fleet#web-front", "remote browser railway passkey", true),

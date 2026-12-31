@@ -745,6 +745,23 @@ async function checkRestarts(): Promise<HealthCheck | null> {
   };
 }
 
+/** Rule 298: did Daedalus's own server stop by itself while the computer ran on, when, and why? */
+async function checkServerStops(): Promise<HealthCheck | null> {
+  if (process.platform !== "win32") return null;
+  const { readPowerInfo } = await import("./restarts");
+  const { serverSummary } = await import("./restartRules");
+  const s = serverSummary(readPowerInfo());
+  if (!s) return null;
+  return {
+    id: "server-stops",
+    label: `${productName()} keeps running`,
+    impact: "While it is stopped, nothing starts or answers on this machine, and the others can't reach it.",
+    level: s.level,
+    detail: s.text,
+    ...(s.fix ? { fix: s.fix } : {}),
+  };
+}
+
 /**
  * This PC's clock against the internet's. Heartbeats carry the writer's time, so a clock a few minutes off makes
  * a running machine look off to the others, and the machine itself only sees the OTHERS as wrong (CommunityForce's
@@ -1349,6 +1366,7 @@ export function runHealthChecks(opts: { fresh?: boolean } = {}): Promise<HealthR
       timed("clock", "Clock", checkClock),
       timed("wake", "Wake from Daedalus, power cuts", checkWake),
       timed("restarts", "Restarts and sleep", checkRestarts),
+      timed("server-stops", `${productName()} keeps running`, checkServerStops),
       timed("hook", "Session alerts hook", checkHook),
       timed("vault-sync", "OneDrive sync (the shared brain)", checkVaultSync),
       timed("startup-files", "Startup files", checkStartupFiles),

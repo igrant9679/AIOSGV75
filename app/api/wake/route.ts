@@ -13,6 +13,7 @@ export const maxDuration = 60;
  *   network, else through a machine that is (POST /peer/wake there). Names the machine only.
  * Each machine also carries `sleep` {level, text, mode, self-only}: whether Daedalus keeps it awake while plugged in (rule 184),
  * and `cutSleep` {level, text} | null: a sleep a power cut caused this week (on battery its sleep timer had run out).
+ * and `stopped` {level, text} | null: Daedalus's own server stopped by itself there this week, when and why (rule 298).
  * POST { action: "keep-awake", mode: "auto" | "on" | "off" } → { mode, state }: THIS machine's choice. Auto keeps the
  *   Work home, the primary and the backup awake while plugged in; the screen can still turn off; no Windows setting changes.
  */
@@ -21,7 +22,7 @@ export async function GET() {
   const { knownMachine, readWakeInfo } = await import("@/lib/wake");
   const { keepAwakeState } = await import("@/lib/keepAwake");
   const { cleanKeepAwake, keepAwakeText } = await import("@/lib/keepAwakeRules");
-  const { cleanPower, powerCutSleep } = await import("@/lib/restartRules");
+  const { cleanPower, powerCutSleep, serverSummary } = await import("@/lib/restartRules");
   const { readPowerInfo } = await import("@/lib/restarts");
   const nodes = (await clusterStatus()).nodes as { host: string; label?: string; online?: boolean; platform?: string; keepAwake?: unknown; power?: unknown }[];
   const list = nodes.length ? nodes : [{ host: os.hostname(), label: os.hostname(), online: true, platform: process.platform }];
@@ -34,8 +35,12 @@ export async function GET() {
       const said = self && !ka ? { level: "info" as const, text: "Sleep: Daedalus is still starting here; this shows within a minute." } : keepAwakeText(ka, (self ? process.platform : n.platform) || "win32");
       const sleep = { ...said, mode: ka?.mode ?? (self ? (await import("@/lib/keepAwake")).readMode() : null) };
       // a sleep a power cut caused this week (its own System log, carried in its heartbeat)
-      const cutSleep = powerCutSleep(self ? readPowerInfo() : cleanPower(n.power), { keptOnBattery: !!ka?.want }) ?? null;
-      return { host: n.host, label: n.label || n.host, online: self || n.online === true, self, recorded: !!w?.adapters.length, ...a, sleep, cutSleep };
+      const power = self ? readPowerInfo() : cleanPower(n.power);
+      const cutSleep = powerCutSleep(power, { keptOnBattery: !!ka?.want }) ?? null;
+      const last = power?.stops?.[power.stops.length - 1];
+      const st = last && Date.now() - last.back < 7 * 86_400_000 ? serverSummary(power) : undefined;
+      const stopped = st ? { level: st.level === "ok" ? ("info" as const) : ("warn" as const), text: st.text } : null;
+      return { host: n.host, label: n.label || n.host, online: self || n.online === true, self, recorded: !!w?.adapters.length, ...a, sleep, cutSleep, stopped };
     }),
   );
   return NextResponse.json({ machines });

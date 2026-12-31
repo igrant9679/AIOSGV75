@@ -2,7 +2,7 @@ import os from "os";
 import fs from "fs";
 import path from "path";
 import { quietLine } from "./cpuRules";
-import { cleanPower, downText } from "./restartRules";
+import { cleanPower, downText, stopText } from "./restartRules";
 
 /**
  * One picture of the whole fleet for Talos (lib/talos.ts) and the digest (lib/talosNotify.ts): machines,
@@ -171,7 +171,8 @@ export async function buildSnapshot(opts: { peers?: boolean; quick?: boolean } =
       ...(() => {
         const p = cleanPower(n.power);
         const last = p?.downs[p.downs.length - 1];
-        return p ? { runningSince: p.bootAt ? new Date(p.bootAt).toISOString() : undefined, lastDown: last ? `${downText(last)}.` : "none in two weeks", powerReadMinutesAgo: Math.round((Date.now() - p.readAt) / 60000) } : {};
+        const stop = p?.stops?.[p.stops.length - 1];
+        return p ? { ...(p.stops ? { daedalusLastStoppedByItself: stop ? `${stopText(stop)}.` : "not in two weeks" } : {}), runningSince: p.bootAt ? new Date(p.bootAt).toISOString() : undefined, lastDown: last ? `${downText(last)}.` : "none in two weeks", powerReadMinutesAgo: Math.round((Date.now() - p.readAt) / 60000) } : {};
       })(),
       lan: n.lanAddrs?.length ? "yes" : "no",
       load: n.load ? { cpu: n.load.cpu, memUsed: n.load.memUsed, commitUsed: n.load.commitUsed, memTotalGb: n.load.memTotalGb } : null,

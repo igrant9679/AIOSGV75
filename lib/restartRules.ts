@@ -51,6 +51,25 @@ const SLEEP_WHY: Record<string, SleepWhy> = { "0": "button", "4": "app", "7": "i
 /** A sleep this soon after losing mains power is the power loss's doing. */
 export const UNPLUG_SLEEP_S = 120;
 
+export type StopKind = "crash" | "memory" | "ended" | "closed" | "left" | "unknown";
+/** Rule 298: one time Daedalus's own server stopped without anybody meaning it to, while the computer ran on (lib/stopRules.ts). */
+export interface ServerStop {
+  kind: StopKind;
+  /** when it stopped; missing when only its last sign of life is known */
+  at?: number;
+  /** its last sign of life (one every 10 minutes) */
+  last: number;
+  /** when it was running again */
+  back: number;
+  /** the number it ended with ("0xc0000409", "1") */
+  code?: string;
+  /** how full the computer's memory was at its last sign of life, in percent */
+  memPct?: number;
+  /** its own memory then, in MB */
+  rssMb?: number;
+}
+export const MAX_STOPS = 10;
+
 export interface PowerInfo {
   /** when the machine last read its log */
   readAt: number;
@@ -58,6 +77,8 @@ export interface PowerInfo {
   bootAt?: number;
   /** newest last, at most MAX_DOWNS, over the last DOWN_DAYS days */
   downs: Down[];
+  /** rule 298: Daedalus's own server, newest last; missing = this machine (or its version) can't tell */
+  stops?: ServerStop[];
 }
 
 export const MAX_DOWNS = 20;
@@ -158,6 +179,24 @@ export function downsFrom(events: RawEvent[], now = Date.now()): Down[] {
   return out.filter((d) => d.back >= from && d.back <= now + 60_000).sort((x, y) => x.back - y.back).slice(-MAX_DOWNS);
 }
 
+const STOPS: StopKind[] = ["crash", "memory", "ended", "closed", "left", "unknown"];
+function cleanStops(raw: unknown): ServerStop[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+  const out: ServerStop[] = [];
+  for (const x of raw.slice(-MAX_STOPS)) {
+    const d = x as Record<string, unknown>;
+    if (!d || !STOPS.includes(d.kind as StopKind) || !num(d.last) || !num(d.back) || d.last > d.back) continue;
+    const s: ServerStop = { kind: d.kind as StopKind, last: d.last, back: d.back };
+    if (num(d.at) && d.at <= d.back) s.at = d.at;
+    if (typeof d.code === "string" && /^(0x[0-9a-f]{1,8}|-?\d{1,10})$/i.test(d.code)) s.code = d.code;
+    if (num(d.memPct) && d.memPct >= 0 && d.memPct <= 100) s.memPct = Math.round(d.memPct);
+    if (num(d.rssMb) && d.rssMb >= 0 && d.rssMb < 1_000_000) s.rssMb = Math.round(d.rssMb);
+    out.push(s);
+  }
+  return out;
+}
+
 const KINDS: DownKind[] = ["restart", "shutdown", "unexpected", "crash", "sleep"];
 
 /** A heartbeat's `power`, checked field by field (it comes from another machine through the vault or the front). */
@@ -181,7 +220,8 @@ export function cleanPower(raw: unknown): PowerInfo | undefined {
     if (typeof d.powerBack === "number" && Number.isFinite(d.powerBack) && d.powerBack <= d.back) c.powerBack = d.powerBack;
     downs.push(c);
   }
-  return { readAt: r.readAt, ...(typeof r.bootAt === "number" && Number.isFinite(r.bootAt) ? { bootAt: r.bootAt } : {}), downs };
+  const stops = cleanStops(r.stops);
+  return { readAt: r.readAt, ...(typeof r.bootAt === "number" && Number.isFinite(r.bootAt) ? { bootAt: r.bootAt } : {}), downs, ...(stops ? { stops } : {}) };
 }
 
 const UPDATE_PROGRAMS = /^(trustedinstaller|mousocoreworker|usoclient|wuauclt|musnotification\w*|updateorchestrator\w*|sihclient|setuphost)\.exe$/i;
@@ -238,6 +278,46 @@ export function downText(d: Down, now = Date.now()): string {
   }
 }
 
+const gb = (mb: number) => `${Math.round(mb / 102.4) / 10} GB`;
+/** One stop of Daedalus's own server, without a subject: "stopped at 7:46 PM and was back at 7:50 PM: it crashed". */
+export function stopText(s: ServerStop, now = Date.now()): string {
+  const secs = Math.round((s.back - (s.at ?? s.last)) / 1000);
+  const time = s.at === undefined ? `stopped some time after ${when(s.last, now)} and was back at ${when(s.back, now)}` : `stopped at ${when(s.at, now)} and was back ${secs < 90 ? `${Math.max(1, secs)} seconds later` : `at ${when(s.back, now)}`}`;
+  const why: Record<StopKind, string> = {
+    crash: `it crashed${s.code ? ` (code ${s.code})` : ""}`,
+    memory: `it ran out of memory${s.rssMb && s.rssMb >= 1500 ? ` (it had grown to ${gb(s.rssMb)})` : ""}`,
+    ended: "something outside ended it (another program, Task Manager or stop.cmd)",
+    closed: "its window was closed, or Ctrl+C was pressed in it",
+    left: `it ended by itself${s.code ? ` (code ${s.code})` : ""}`,
+    unknown: "why wasn't recorded",
+  };
+  return `${time}: ${why[s.kind]}${s.memPct !== undefined && s.memPct >= 90 ? `. The computer's memory was ${s.memPct}% full shortly before` : ""}`;
+}
+
+/** What to do about it, by what it was. */
+const STOP_FIX: Record<StopKind, string> = {
+  crash: "Nothing to do when it happens once: it starts again by itself. If it keeps happening, ask on the Hub for this machine's crashes to be looked into: the details are in data\\server-events.log and data\\reports there.",
+  memory: "Close idle coding sessions on this machine, or restart it. It starts again by itself each time.",
+  ended: "If nobody stopped it on purpose: a coding session's clean-up command that ends every Node program can do this, and so can an antivirus. Ask the session that was at work there at that time, and look at the antivirus's history.",
+  closed: "Close a window called Mission Control Server only to stop Daedalus. Started by the watchdog, it has no window.",
+  left: "Nothing to do when it happens once. If it keeps happening, data\\server.log on this machine has the last thing it said.",
+  unknown: "Nothing to do when it happens once. If it keeps happening, look at the antivirus's history on this machine: ending a program together with the one that started it leaves no reason behind.",
+};
+/** Three stops within a day are worth a message; one is only shown. */
+export const STOPS_TELL = 3;
+
+/** Health's line about Daedalus's own server on one machine. Undefined: it can't tell (an older version). */
+export function serverSummary(info: PowerInfo | undefined, now = Date.now()): { level: "ok" | "warn" | "fail"; text: string; fix?: string } | undefined {
+  if (!info?.stops) return undefined;
+  const last = info.stops[info.stops.length - 1];
+  if (!last) return { level: "ok", text: "It hasn't stopped by itself in the last two weeks." };
+  const day = info.stops.filter((s) => now - s.back < 86_400_000).length;
+  const more = day > 1 ? ` That makes ${day} times in the last 24 hours.` : info.stops.length > 1 ? ` ${info.stops.length} times in the last two weeks.` : "";
+  const text = `It ${stopText(last, now)}.${more}`;
+  if (!day) return { level: "ok", text };
+  return { level: day >= STOPS_TELL ? "fail" : "warn", text, fix: STOP_FIX[last.kind] };
+}
+
 /** Was this read after the silence began, so it can speak for the whole of it? */
 export function coversSince(info: PowerInfo | undefined, since: number): boolean {
   return !!info && info.readAt > since + 60_000;
@@ -247,11 +327,13 @@ export function coversSince(info: PowerInfo | undefined, since: number): boolean
  * Why a machine was silent from `since` (last heard) to `until` (heard again): the down that falls in that time, or,
  * when the machine's own read covers it and there was none, that Windows kept running. Undefined: not known yet.
  */
-export function explainGap(info: PowerInfo | undefined, since: number, until: number, now = Date.now()): { kind: DownKind | "running"; text: string } | undefined {
+export function explainGap(info: PowerInfo | undefined, since: number, until: number, now = Date.now()): { kind: DownKind | "stopped" | "running"; text: string } | undefined {
   if (!info) return undefined;
   const slack = 3 * 60_000;
   const hit = info.downs.filter((d) => d.back >= since - slack && d.back <= until + slack && (d.at ?? d.back) <= until + slack).pop();
   if (hit) return { kind: hit.kind, text: `It ${downText(hit, now)}.` };
+  const stop = info.stops?.filter((s) => s.back >= since - slack && (s.at ?? s.last) <= until + slack).pop();
+  if (stop) return { kind: "stopped", text: `Daedalus itself ${stopText(stop, now)}. Windows kept running.` };
   if (!coversSince(info, since)) return undefined;
   if (info.bootAt && info.bootAt > since - slack) return { kind: "restart", text: `It restarted at ${when(info.bootAt, now)} (Windows didn't record why).` };
   return { kind: "running", text: "Windows kept running the whole time (no restart or sleep), so its network or Daedalus stopped answering." };

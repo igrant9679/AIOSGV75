@@ -37,4 +37,14 @@ if exist "data\server.log" for %%F in ("data\server.log") do if %%~zF GTR 524288
 echo.>> "data\server.log"
 echo ===== %date% %time% server.cmd: starting =====>> "data\server.log"
 node "%NEXT_BIN%" start -H 127.0.0.1 >> "data\server.log" 2>&1
-echo ===== %date% %time% server.cmd: server ended, exit code %errorlevel% =====>> "data\server.log"
+set "MC_CODE=%errorlevel%"
+echo ===== %date% %time% server.cmd: server ended, exit code %MC_CODE% =====>> "data\server.log"
+rem Rule 298: don't wait for the watchdog's next round (up to 5 minutes): ask it to look now. It decides, as always:
+rem nothing during an update, a build or a pause, and nothing when the server is up again. Code -1 is Stop-Process: an
+rem update, stop.cmd or update.cmd, which start it themselves, so it gets a minute. data\server.steady is written by a
+rem server that has run for two minutes: one that dies at once is left to the 5-minute round, or it would go on for ever.
+rem ONLY ADD LINES BELOW THE "node" LINE ABOVE: cmd.exe reads this file while it runs, by position.
+if not exist "data\server.steady" exit /b
+del "data\server.steady" >nul 2>&1
+if "%MC_CODE%"=="-1" ("%SystemRoot%\System32\ping.exe" -n 61 127.0.0.1 >nul) else ("%SystemRoot%\System32\ping.exe" -n 4 127.0.0.1 >nul)
+"%SystemRoot%\System32\schtasks.exe" /run /tn "Mission Control Watchdog" >nul 2>&1

@@ -30,6 +30,17 @@ function uptime(): string {
   return s < 120 ? `${s}s` : s < 7200 ? `${Math.round(s / 60)}m` : `${(s / 3600).toFixed(1)}h`;
 }
 
+/** How full the computer's memory is (RAM or commit, the fuller one), from the last minute's measurement. */
+function computerMem(): string {
+  try {
+    const l = JSON.parse(fs.readFileSync(path.join(DATA, "load.json"), "utf8")) as { memUsed?: number; commitUsed?: number };
+    const p = Math.max(l.memUsed ?? 0, l.commitUsed ?? 0);
+    return p > 0 && p <= 100 ? `, computer: memory ${Math.round(p)}%` : "";
+  } catch {
+    return "";
+  }
+}
+
 export function serverEvent(msg: string): void {
   try {
     fs.mkdirSync(DATA, { recursive: true });
@@ -81,7 +92,17 @@ export function startServerLog(): void {
   }
 
   // a memory reading every 10 minutes shows a leak building up before an out-of-memory crash
-  setInterval(() => serverEvent(`alive ${uptime()} - ${mem()}`), 10 * 60_000).unref();
+  setInterval(() => serverEvent(`alive ${uptime()} - ${mem()}${computerMem()}`), 10 * 60_000).unref();
+
+  // rule 298: this run is a good one. When it ends, server.cmd has the watchdog look at once instead of within 5 minutes;
+  // a server that dies as soon as it starts leaves no such file, so nothing starts it over and over
+  setTimeout(() => {
+    try {
+      fs.writeFileSync(path.join(DATA, "server.steady"), "");
+    } catch {
+      /* the watchdog's own round then finds it */
+    }
+  }, 2 * 60_000).unref();
 
   normalPriority();
   startCrashMonitor();

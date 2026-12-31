@@ -127,6 +127,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `asked.ts` + `askedRules.ts` (one session's question by itself, for whoever tapped its alert, or what became of it; rule 258),
   `oneByOneRules.ts` + `components/hub/OneByOne.tsx` (what waits, one card at a time; the offers of finished sessions; rule 262),
   `needsYouRules.ts` (does a reply wait on the owner, what it offers, the words it names as buttons; rules 68, 263),
+  `stopRules.ts` + `serverStops.ts` (when and why Daedalus's own server stopped by itself; rule 298),
   `restarts.ts` + `restartRules.ts` (rule 131: why a machine was gone: restarts, crashes, sleep from its System log),
   `lightMode.ts` (rule 130: a small machine's optional background work off),
   `buildRepair.ts` (rule 127: a build left incomplete by an update that died is noticed, said, and repaired by the machine itself),
@@ -5130,6 +5131,26 @@ pm: it works in Claude Code's
     - "FOR ME: Nothing new." made a question "Nothing new." of itself: a list that is empty in words is empty (`EMPTY_LIST`,
       lib/autopilotRules.ts).
     Tests: scripts/test-autopilot-quiet.mjs.
+
+298. **A server that stopped by itself is back in seconds, and says why it stopped.** (2026-12-30. WINAI5's server was gone from 7:46
+    to 7:50 PM while the computer ran on. Rule 131 knows Windows' reasons only, Health said all was well, and the reason stood in
+    log files on that machine that nothing shows.)
+    - WHY: `stopsFrom` (lib/stopRules.ts, pure) reads data/server-events.log (starts, a sign of life every 10 minutes, now with how
+      full the computer's memory is, exits), server.cmd's line with the exit code in data/server.log, crash files and Node's crash
+      reports. An update's restart, a restart asked for in the app, update.cmd (-1 and back within a minute) and Windows' own
+      restarts are not stops. `kindOf`: -1 / 1 = ended from outside (Stop-Process, Task Manager, taskkill), 0xC… = a crash,
+      134 = no memory left for Node, 0xC000013A / 130 = its window closed. A stop is found by the server that starts after it, so
+      the files are read once per start (lib/serverStops.ts) and travel in the heartbeat as `power.stops` (missing = an older
+      version, which is not "never").
+    - WHERE: Health "Daedalus keeps running" (warns for a day; three in a day fail, which is the only time it rings: rule 237),
+      Fleet -> Wake & power cuts per machine, the "is back" message (`explainGap`, kind "stopped"), the Hub's snapshot.
+    - SOONER: when its server ends, server.cmd has the watchdog task look at once (`schtasks /run`) instead of within 5 minutes.
+      The watchdog decides as always (pause, build, port in use), so asking it once too often does nothing. After -1 it waits a
+      minute: whoever used Stop-Process starts it themselves. Only when data/server.steady is there, written by a server that has
+      run for two minutes: one that dies as it starts is left to the 5-minute round.
+    - server.cmd is read by cmd.exe WHILE it runs, by position in the file, and an update replaces it under the running one. Add
+      lines only BELOW the line that starts node; one byte more above it and the old cmd.exe goes on in the middle of a word.
+    Tests: scripts/test-stops.mjs, scripts/test-server-cmd.mjs (runs the real file with a stand-in server, also replaced midway).
 
 ## Dev cycle (production server auto-starts at login)
 

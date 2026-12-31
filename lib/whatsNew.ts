@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 298, day: "2026-12-30", title: "Daedalus is back in seconds when it stops by itself", say: "When Daedalus stopped on a computer that stayed on, it took up to five minutes to start again, and nothing said why. Now it is usually back within ten seconds or so, and Health says when it stopped and why: a crash, no memory left, or something that ended it.", href: "/fleet#wake-power-cuts" },
   { rule: 297, day: "2026-12-30", title: "Questions stay when a computer goes quiet", say: "What an Autopilot session keeps for you left your Inbox while its computer didn't answer. It stays now and says since when that computer is silent. Answer it, or press Stop: Daedalus passes that on as soon as the computer is back, and until then you can take it back.", href: "/inbox" },
   { rule: 296, day: "2026-12-30", title: "Search in your own words", say: "Press Ctrl K, or the magnifier on a phone, and type what you look for: “add a mailbox”, “my phone rings too much”, or the name of a conversation. The answer opens right there, with a button to the place itself.", href: "/" },
   { rule: 295, day: "2026-12-30", title: "Work, Agents and Connections open faster", say: "Each look at these pages made that computer's Daedalus stand still for up to a second, and every other page with it. It no longer waits for anything there, nor while it fetches newer code before a task.", href: "/work" },

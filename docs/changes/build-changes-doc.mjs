@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "30 December 2026",
-  version: "5.94",
+  version: "5.95",
 };
 
 const SUMMARY = [
@@ -47,6 +47,18 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Back in seconds, and it says why (30 Dec)",
+    intro: "Found by Autopilot: on one computer Daedalus stopped at 7:46 in the evening and was gone for over four minutes while the computer ran on, and nothing anywhere said so (rule 298). Built and tested on 30 December, not released yet.",
+    items: [
+      { name: "It starts again at once", date: "30 Dec", what: "When Daedalus stops by itself, its watchdog now looks at once instead of on its next round, which could take five minutes. It is usually back within ten seconds or so. During an update, a build or a pause nothing changes, and a Daedalus that can't start at all isn't started over and over." },
+      { name: "It says when and why", date: "30 Dec", what: "**Fleet → Wake & power cuts** has a line per computer for a week: when Daedalus stopped, when it was back, and whether it crashed, ran out of memory, had its window closed or was ended by something else, and how full the computer's memory was when that was over 90 percent. Updates and restarts you asked for are left out." },
+      { name: "Health looks at it too", date: "30 Dec", what: "**Daedalus keeps running** warns for a day and says what to do about it. Only three stops within a day are worth a message to your phone." },
+      { name: "“Is back” knows it", date: "30 Dec", what: "The message that a computer is back used to say “the network or Daedalus”. It now says that Daedalus itself stopped, and why. You can also ask on the Hub." },
+      { name: "It looks back", date: "30 Dec", what: "The first start after this update reads the last two weeks from the files each computer already had, so earlier stops are listed too." },
+      { name: "Checked", date: "30 Dec", what: "The file every computer starts Daedalus with was run for real with a stand-in server: a crash, a planned stop, a server that can't start, and an update that replaces the file while it is in use. On this computer's own files of the last two weeks it found one stop, a closed window on 25 December, and rightly left out every update." },
+    ],
+  },
   {
     title: "Questions stay when a computer goes quiet (30 Dec)",
     intro: "Found by Autopilot while looking at the live Inbox: one computer didn't answer for five minutes, and 14 questions its sessions kept for you were gone from the list in that time (rule 297). Built, tested and put live by Autopilot on 30 December (a4537d8).",
@@ -1699,6 +1711,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "30 Dec 2026", change: "5.95: Daedalus is back in seconds when it stops by itself, and every computer says when and why (rule 298). Not released yet." },
   { date: "30 Dec 2026", change: "5.94: what Autopilot keeps for you stays in the Inbox when its computer goes quiet, and your answer waits for it (rule 297). Released a4537d8." },
   { date: "30 Dec 2026", change: "5.93: the search box finds settings, answers, conversations and projects from your own words (rule 296). Released a4537d8." },
   { date: "30 Dec 2026", change: "5.92: Work, Agents, Connections and GitHub no longer make a computer's Daedalus stand still at every look (rule 295). Released 61ec454." },

@@ -9,6 +9,7 @@ import { spawn } from "child_process";
 import fs from "fs";
 import path from "path";
 import { cleanPower, downsFrom, DOWN_DAYS, type PowerInfo, type RawEvent } from "./restartRules";
+import { serverStops } from "./serverStops";
 
 const FILE = () => path.join(process.cwd(), "data", "power-info.json");
 
@@ -68,6 +69,8 @@ export async function refreshPowerInfo(): Promise<PowerInfo | undefined> {
     const events = Array.isArray(j.events) ? j.events : j.events ? [j.events] : [];
     const now = Date.now();
     const info: PowerInfo = { readAt: now, ...(typeof j.boot === "number" ? { bootAt: j.boot } : {}), downs: downsFrom(events.map((e) => ({ ...e, a: Array.isArray(e.a) ? e.a : e.a != null ? [String(e.a)] : [] })), now) };
+    const stops = await serverStops(info); // rule 298
+    if (stops) info.stops = stops;
     fs.mkdirSync(path.dirname(FILE()), { recursive: true });
     fs.writeFileSync(FILE() + ".tmp", JSON.stringify(info, null, 2));
     fs.renameSync(FILE() + ".tmp", FILE());

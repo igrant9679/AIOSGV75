@@ -10,7 +10,7 @@ import { SmallButton } from "./SessionPanel";
  * to it after a power cut, from each machine's own records; a Wake button for the ones that are off.
  */
 
-type Machine = { host: string; label: string; online: boolean; self: boolean; recorded: boolean; canWake: boolean; level: "ok" | "info" | "warn"; wake: string; powerCut: string; fixes: string[]; sleep?: { level: "ok" | "info" | "warn"; text: string; mode: "auto" | "on" | "off" | null }; cutSleep?: { level: "info" | "warn"; text: string } | null };
+type Machine = { host: string; label: string; online: boolean; self: boolean; recorded: boolean; canWake: boolean; level: "ok" | "info" | "warn"; wake: string; powerCut: string; fixes: string[]; sleep?: { level: "ok" | "info" | "warn"; text: string; mode: "auto" | "on" | "off" | null }; cutSleep?: { level: "info" | "warn"; text: string } | null; stopped?: { level: "info" | "warn"; text: string } | null };
 const MODE_LABEL = { auto: "Auto", on: "Always awake", off: "Let it sleep" } as const;
 
 export default function WakePanel() {
@@ -88,6 +88,11 @@ export default function WakePanel() {
             {m.cutSleep && (
               <span className={m.cutSleep.level === "warn" ? "" : "text-ink-dim"} style={m.cutSleep.level === "warn" ? { color: "var(--ac-amber)" } : undefined}>
                 {`Power cut: ${m.cutSleep.text}`}
+              </span>
+            )}
+            {m.stopped && (
+              <span className={m.stopped.level === "warn" ? "" : "text-ink-dim"} style={m.stopped.level === "warn" ? { color: "var(--ac-amber)" } : undefined}>
+                {`Daedalus: ${m.stopped.text}`}
               </span>
             )}
             {said[m.host] && <span style={{ color: said[m.host].ok ? "var(--ac-lime)" : "var(--ac-rose)" }}>{said[m.host].text}</span>}
