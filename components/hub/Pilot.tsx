@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
 import { isBlocked, isOn, isSparing, openAsks, pilotDone, pilotHow, pilotNow, pilotSaid, pilotStory, quietSay, sentSay, type PilotView, type Sent } from "@/lib/autopilotViewRules";
 import type { BoardItem } from "@/lib/board";
+import { YES_SURE } from "@/lib/needsYouRules";
 import type { Going } from "@/lib/keepGoingRules";
 import { appendSpoken } from "@/lib/voiceRules";
 import MicButton from "../MicButton";
@@ -20,6 +21,7 @@ import { SnoozeButton, type SnoozeMsg } from "./SnoozeButton";
  */
 const tell = (p: PilotView, body: Record<string, unknown>) => post("/api/autopilot", { host: p.host, id: p.id, ...body });
 const violet = { borderColor: ACCENTS.violet.border, background: ACCENTS.violet.soft, color: ACCENTS.violet.base };
+const NOT_YET = "Not yet";
 const link = "min-h-[36px] cursor-pointer text-[12px] text-ink underline disabled:cursor-default disabled:opacity-40";
 
 function Box({ hint, busy, onSend, children }: { hint: string; busy: boolean; onSend: (text: string) => void; children?: React.ReactNode }) {
@@ -82,6 +84,8 @@ function Kept({ p, alone, onSettled, onDone }: { p: PilotView; /** the only thin
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<{ id: string; text: string } | null>(null);
   const [openBox, setOpenBox] = useState<string | null>(null);
+  /** rule 302: a yes that costs money, reaches people or can't be undone, tapped once */
+  const [asks, setAsks] = useState<string | null>(null);
   if (!p.forMe.length) return null;
   const send = async (id: string, body: Record<string, unknown>, mine: string) => {
     setBusy(id);
@@ -112,8 +116,16 @@ function Kept({ p, alone, onSettled, onDone }: { p: PilotView; /** the only thin
                 <OnItsWay p={p} sent={q.sent} />
                 {!!q.say?.length && (
                   <div className="mt-2 flex flex-wrap gap-2">
-                    {q.say.map((w) => (
-                      <button key={w} type="button" disabled={busy !== null} onClick={() => void send(q.id, { action: "answer", text: w }, `You said “${w}”.`)} className={`min-h-[44px] cursor-pointer rounded-xl border px-3 py-2 text-left text-[14px] font-medium leading-snug disabled:cursor-default disabled:opacity-40 ${w.length > 18 ? "w-full" : "min-w-[45%] flex-1"}`} style={violet}>
+                    {asks === q.id && <p className="w-full text-[13px] leading-relaxed text-ink">This may cost money, reach other people or be hard to undo. Are you sure?</p>}
+                    {(asks === q.id ? [YES_SURE, NOT_YET] : q.say).map((w) => (
+                      <button
+                        key={w}
+                        type="button"
+                        disabled={busy !== null}
+                        onClick={() => (w === NOT_YET ? setAsks(null) : q.sure && asks !== q.id && w !== "No" ? setAsks(q.id) : void send(q.id, { action: "answer", text: w }, `You said “${w}”.`))}
+                        className={`min-h-[44px] cursor-pointer rounded-xl border px-3 py-2 text-left text-[14px] font-medium leading-snug disabled:cursor-default disabled:opacity-40 ${w.length > 18 ? "w-full" : "min-w-[45%] flex-1"} ${w === NOT_YET ? "border-line text-ink" : ""}`}
+                        style={w === NOT_YET ? undefined : violet}
+                      >
                         {w}
                       </button>
                     ))}

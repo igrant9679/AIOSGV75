@@ -660,20 +660,64 @@ export const onlyOwners = (words: string): boolean => GOES_OUT.test(words) || HE
 /** …and those of them that can't be taken back, cost money or reach people: never said for the owner, whatever they allowed (rule 276). */
 export const cantUndo = (words: string): boolean => HEAVY.test(words);
 
-/** what follows a question when a yes alone doesn't do: "If so, add the key", "Connect one in Settings" */
-const THEN_YOU = /(?:^|[.!:;]\s+)(?:if (?:so|yes|you do|not)\b|(?:please\s+)?(?:add|connect|open|paste|press|tap|tick|sign|enter|type|set|choose|pick|tell|send|copy|give|name|make|turn|log|create|say|write|let me know)\b)/i;
+// ─── what the owner is asked, standing by itself, answered in one tap (rules 299, 302) ───
+
+/** a question that yes or no can answer starts with one of these */
+const CLOSED = /^(?:(?:so|and|also|then|now),?\s+)?(?:is|are|am|was|were|does|do|did|has|have|can|could|will|would|should|shall|may)\b/i;
+/** …and asks to let the session do something, or asks the owner to do it */
+const LET_ME = /\b(?:shall|should|may|can|could) i\b|\bok(?:ay)? (?:to|if)\b/i;
+const WOULD_YOU = /^(?:can|could|would|will) you\b/i;
+/** yes leaves open which one, how many or what: only the no is a whole answer */
+const ONLY_NO = /\bany\b|^(?:do|have) you (?:have|got)\b|^(?:is|are) there\b/i;
+const OPEN = /\b(?:know|say|tell|decide[ds]?|sure|remember|ask|chosen?|choose|see|find)\b[^?]*\b(?:who|whom|whose|how|why|where|what|when)\b/i;
+const TO_DO =
+  "add|allow|approve|attach|book|buy|call|cancel|change|check|clear|click|close|connect|copy|create|delete|download|email|empty|enable|enter|finish|go|install|invite|log|make|mark|merge|move|open|order|paste|pay|phone|plug|post|press|print|publish|put|read|remove|rename|renew|replace|reply|restart|review|run|save|scan|send|set|sign|start|stop|submit|switch|tap|test|tick|top up|transfer|turn|type|unplug|update|upload|upgrade|verify|visit|watch";
+/** an order to the owner: "Press …", "Before 5 PM, open …", "For the sign-up page, paste …", "If so, add …" */
+const ORDER = new RegExp(`^(?:[^:.?!]{1,60}:\\s+)?(?:(?:please|first|then|now|also),?\\s+)*(?:(?:before|by|for|to|when|once|if|in|on|at|after|until|with|from)\\b[^.?!]{0,160}?,\\s+(?:please\\s+)?)?(?:${TO_DO})\\b(?!:)`, "i");
+/** …and one that only their own words answer */
+const OWN_WORDS = /\b(?:tell|give|send|show|write)\s+me\b(?!\s+(?:if|when|once)\b)|\blet me know\b(?!\s+(?:if|when|once)\b)|(?:^|[.!?:;]\s+|,\s+)(?:please\s+)?(?:choose|pick|decide|name|say|describe|confirm|answer)\b/i;
+const COSTS = /\b(?:costs?|credits?|fees?)\b/i;
+/** "… [the blue one | the red one]": the answers it offers, written out by the session */
+const CHOICES = /\s*\[([^\[\]\n]*\|[^\[\]\n]*)\]\s*$/;
+
+/** What stands under a kept question as buttons; each says exactly what is sent. */
+export const DONE_IT = "It’s done";
+export const YES_SURE = "Yes, go ahead";
+export interface QuickAnswers {
+  /** the question without the answers it wrote out */
+  text: string;
+  say: string[];
+  /** a yes here costs money, reaches people or can't be undone: it takes a second tap */
+  sure?: true;
+}
+
 /**
- * Rule 299: a question an Autopilot run keeps for the owner, standing by itself, which Yes or No answers whole: "May I rename
- * the shop to Oakfield? That is what its sign says." The limits of rule 242 hold here too: one question, no choice in it, and
- * nothing that can't be undone, costs money or reaches people.
+ * Rule 302: the answers that fit something kept for the owner, read from its own words. The question goes along with the
+ * answer, so a tap can't land on another one (what rule 242 has to fear); what is left out is a question a button wouldn't
+ * answer whole. A plain question has Yes and No, "any of them?" only No, something to do "It’s done", and one that wrote its
+ * answers out has those.
  */
-export function yesNoAsk(text: string): boolean {
-  const plain = text.replace(/“[^”]*”|"[^"\n]*"/g, "“…”").replace(/\s+/g, " ").trim();
-  if ((plain.match(/\?(?=\s|$|[)*])/g) ?? []).length !== 1) return false;
-  const end = plain.indexOf("?") + 1;
-  const question = plain.slice(0, end).split(/(?<=[.!])\s+/).pop()!;
-  if (!(MAY_I.test(question) || /^should (?!i\b|we\b|you\b)\S/i.test(question)) || MORE_THAN_YES.test(question) || /\b(?:any|who|how)\b/i.test(question)) return false;
-  return !HEAVY.test(text) && !THEN_YOU.test(plain.slice(end).trim());
+export function quickAnswers(text: string): QuickAnswers {
+  const own = CHOICES.exec(text);
+  if (own) {
+    const say = answerOptions(own[1].split("|"));
+    if (say.length > 1 && say.length === own[1].split("|").length) return { text: text.slice(0, own.index).trim(), say };
+  }
+  const plain = text.replace(/“[^”]*”|"[^"\n]*"/g, "“…”").replace(/[*_`]+/g, "").replace(/\s+/g, " ").trim();
+  const parts = plain.split(/(?<=[.!?])\s+/);
+  const asks = parts.filter((x) => /\?[)”"]*$/.test(x));
+  const none = { text, say: [] };
+  if (asks.length > 1 || (plain.match(/\?(?=\s|$|[)*])/g) ?? []).length > 1) return none;
+  if (!asks.length) return parts.some((x) => ORDER.test(x)) && !OWN_WORDS.test(plain) ? { text, say: [DONE_IT] } : none;
+  const q = asks[0];
+  const after = parts.slice(parts.indexOf(q) + 1);
+  if (!(CLOSED.test(q) || MAY_I.test(q)) || MORE_THAN_YES.test(q) || OPEN.test(q) || /^\w+(?:n['’]t| not)\b/i.test(q) || OWN_WORDS.test(q)) return none;
+  if (ONLY_NO.test(q)) return { text, say: ["No"] };
+  const words = OWN_WORDS.test(after.join(" "));
+  // a yes here is something the owner does: "Would you sign it?", "Do you want card payments? If so, add the number."
+  if (WOULD_YOU.test(q) || after.some((x) => ORDER.test(x))) return words || LET_ME.test(q) ? none : { text, say: [DONE_IT, "No"] };
+  if (words) return none;
+  return { text, say: YES_NO, ...(HEAVY.test(text) || COSTS.test(text) ? { sure: true as const } : {}) };
 }
 
 /**

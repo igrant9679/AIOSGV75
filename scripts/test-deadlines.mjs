@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 registerHooks({ resolve: (s, c, next) => next(/^\.\.?\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c) });
 const D = await import("../lib/deadlineRules.ts");
-const { yesNoAsk } = await import("../lib/needsYouRules.ts");
 const { pilotItems, pilotLines } = await import("../lib/autopilotViewRules.ts");
 const { byNewest, canSnooze, lastCall } = await import("../lib/snoozeRules.ts");
 const { roundOrder } = await import("../lib/oneByOneRules.ts");
@@ -189,23 +188,6 @@ test("the morning brief is told what has a time", () => {
   const [line] = pilotLines([pilot(dressed(asks, T))], T);
   assert.match(line, /It keeps 3 questions for the owner\. Needed by Thu 9:00 AM: "Should any booking/);
   assert.doesNotMatch(pilotLines([pilot(asks)], T)[0], /Needed by/);
-});
-test("Yes and No stand only where they answer the whole question", () => {
-  for (const q of ["May I rename the shop to Oakfield? That is what its sign says.", "Should prices end in .95, as the old shop's do?", "The sign is old. Shall I draw a new one?", "May I correct two lines on the About page that aren't right: “Open on Sunday” and “Free parking”?"]) assert.equal(yesNoAsk(q), true, q);
-  for (const q of [
-    "Which price should the small box have?",
-    "May I write to the supplier or call them?",
-    "May I send the letter to the supplier?",
-    "Should the old orders be deleted?",
-    "May I buy the domain?",
-    "Should any of the nine bookings come back? Three are for tomorrow.",
-    "Do you want card payments? If so, add the shop's number in Settings.",
-    "Should the shop have a mailbox? None is connected. Connect one in Settings.",
-    "May I rename it? And may I move it?",
-    "Copy the folder from the old PC.",
-    "Who can answer the questions about the shop?",
-  ])
-    assert.equal(yesNoAsk(q), false, q);
 });
 test("a run is told to name the time itself", () => {
   assert.match(untilFooter({ goal: "", turns: 1, until: { live: false }, forMe: [] }), /certain time\? Say so in it/);

@@ -31,7 +31,7 @@ export interface PilotView {
   /** rule 292: the turn that is running: what it last wrote, and what it has committed so far, oldest first */
   sofar?: { said?: { at: number; text: string }; steps: { at: number; text: string }[] };
   /** kept for the owner */
-  forMe: { id: string; text: string; at: number; say?: string[]; sent?: Sent; /** rule 299: it has to be answered by then (read here, from its words) */ due?: number }[];
+  forMe: { id: string; text: string; at: number; say?: string[]; /** rule 302: a yes takes a second tap */ sure?: boolean; sent?: Sent; /** rule 299: it has to be answered by then (read here, from its words) */ due?: number }[];
   testsOpen: number;
   log: { at: number; text: string }[];
   /** rule 297: its machine doesn't answer now; all of this is what it said then */
