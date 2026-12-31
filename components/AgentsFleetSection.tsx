@@ -136,7 +136,7 @@ export default function AgentsFleetSection() {
             </label>
             <label className="flex flex-col gap-1 text-[12px] font-semibold text-ink-dim">
               Standing task (say the whole job; you can add a note for each run)
-              <textarea value={draft.task} onChange={(e) => set({ task: e.target.value })} rows={4} placeholder="Every morning, read the new issues in the usip repository and list the ones that need me, most urgent first." className={field} />
+              <textarea value={draft.task} onChange={(e) => set({ task: e.target.value })} rows={4} placeholder="Every morning, read the new issues in my shop’s repository and list the ones that need me, most urgent first." className={field} />
               <span className="self-end font-normal text-ink-faint">{draft.task.length} of 4,000</span>
             </label>
             <div className="flex flex-wrap items-center gap-4 text-[12px] text-ink-dim">

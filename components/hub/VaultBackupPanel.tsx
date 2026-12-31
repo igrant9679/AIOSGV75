@@ -13,11 +13,11 @@ const field = "rounded-md border border-line bg-transparent px-2 py-1 font-mono 
 
 export default function VaultBackupPanel() {
   const [v, setV] = useState<View | null>(null);
-  const [repo, setRepo] = useState("igrant9679/daedalus-vault-backup");
+  const [repo, setRepo] = useState("");
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => {
-    fetch("/api/vault-backup").then((r) => r.json()).then((j: View) => !j.error && setV(j)).catch(() => {});
+    fetch("/api/vault-backup").then((r) => r.json()).then((j: View) => (j.error ? setMsg({ text: j.error, bad: true }) : setV(j))).catch(() => {});
   }, []);
   useEffect(() => load(), [load]);
   const post = async (body: object, ok: (r: Record<string, unknown>) => string) => {
@@ -48,11 +48,13 @@ export default function VaultBackupPanel() {
             {c.lastResult && <span className={c.lastResult.startsWith("Didn't") ? "text-neon-rose" : ""}>{c.lastResult}</span>}
             <span>{v?.canHere ? "This machine can make the copy." : "This machine's GitHub CLI isn't signed in as the owner: another machine makes the copy."}</span>
           </div>
+        ) : !v ? (
+          !msg && <span className="font-mono text-[11px] text-ink-faint">Looking at the last copy…</span>
         ) : (
           <div className="flex flex-wrap items-end gap-2">
             <label className="flex flex-col gap-1 font-mono text-[10px]">
               Private repository (owner/name; made if it doesn&apos;t exist)
-              <input className={`${field} w-80 max-w-full`} value={repo} onChange={(e) => setRepo(e.target.value)} />
+              <input className={`${field} w-80 max-w-full`} value={repo} placeholder="your-github-name/vault-backup" onChange={(e) => setRepo(e.target.value.trim())} />
             </label>
             <SmallButton accent disabled={busy || !repo.includes("/")} onClick={() => void post({ action: "setup", repo }, () => "Set up. The first copy is made within half an hour, or press Copy now.")}>
               Set up

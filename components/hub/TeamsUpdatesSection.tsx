@@ -169,7 +169,7 @@ function StreamForm({ s, v, busy, run, done }: { s?: Stream; v: View | null; bus
     <div className="flex flex-col gap-2 rounded-md border border-line p-3 text-[12px]">
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex min-w-0 flex-1 basis-56 flex-col gap-1">Name
-          <input className={`${agentInput} w-full`} value={name} placeholder="e.g. Velocity for members" onChange={(e) => setName(e.target.value)} />
+          <input className={`${agentInput} w-full`} value={name} placeholder="e.g. Our app, for members" onChange={(e) => setName(e.target.value)} />
         </label>
         {!s && (
           <label className="flex flex-col gap-1">Area
@@ -402,7 +402,7 @@ function StreamCard({ s, v, busy, run, asked, asking, areas }: { s: Stream; v: V
       {site && (
         <div className="flex flex-col gap-1.5 border-t border-line pt-2">
           <p className="text-[12px] text-ink-faint">Ask members something: say what you want to learn, and Daedalus drafts the question post for your Yes. Their replies are read from the topic, and you can have them summed up.</p>
-          <textarea className={`${agentInput} min-h-16`} placeholder="e.g. Ask Velocity users whether a weekly summary email would help, and what they'd want in it" value={gist} onChange={(e) => setGist(e.target.value)} />
+          <textarea className={`${agentInput} min-h-16`} placeholder="e.g. Ask the app’s users whether a weekly summary email would help, and what they'd want in it" value={gist} onChange={(e) => setGist(e.target.value)} />
           <div className="flex flex-wrap items-center gap-2">
             <SmallButton disabled={!!busy || gist.trim().length < 10} onClick={() => void run(`q${s.id}`, { action: "question", stream: s.id, gist }, (j) => String(j.said ?? "Drafting.")).then((j) => j && setGist(""))}>Draft the question</SmallButton>
             {asking > 0 && <span className="text-[12px]" style={AMBER}>{asking} question{asking === 1 ? "" : "s"} being drafted…</span>}

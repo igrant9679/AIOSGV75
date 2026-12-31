@@ -68,7 +68,7 @@ export default function MachineBackupPanel() {
         <div className="flex flex-wrap items-end gap-2">
           <label className="flex flex-col gap-1 font-mono text-[10px]">
             The folder, as it is on this machine (made if it isn&apos;t there)
-            <input className={`${field} w-[28rem] max-w-full`} placeholder="D:\LSI Media LLC\Working Files Idris - Documents\Machine Backups" value={folder} onChange={(e) => setFolder(e.target.value)} />
+            <input className={`${field} w-[28rem] max-w-full`} placeholder="D:\Your company\Documents\Machine Backups" value={folder} onChange={(e) => setFolder(e.target.value)} />
           </label>
           <SmallButton accent disabled={busy || !folder.trim()} onClick={() => void post({ action: "settings", folder }, () => (setFolder(""), "Saved for every machine. Each one backs up into the same folder in its own copy of the library."))}>
             {c ? "Change" : "Use this folder"}

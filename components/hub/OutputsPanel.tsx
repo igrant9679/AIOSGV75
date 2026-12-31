@@ -52,7 +52,7 @@ export default function OutputsPanel() {
         <div className="flex flex-wrap items-end gap-2">
           <label className="flex flex-col gap-1 font-mono text-[10px]">
             The folder, as it is on this machine
-            <input className={`${field} w-[28rem] max-w-full`} placeholder="D:\LSI Media LLC\Working Files Idris - Documents\Fleet Outputs" value={folder} onChange={(e) => setFolder(e.target.value)} />
+            <input className={`${field} w-[28rem] max-w-full`} placeholder="D:\Your company\Documents\Fleet Outputs" value={folder} onChange={(e) => setFolder(e.target.value)} />
           </label>
           <SmallButton disabled={busy || !folder.trim()} onClick={() => void post({ action: "check", folder }, (r) => String(r.detail ?? ""))}>
             Check

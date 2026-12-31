@@ -57,6 +57,7 @@ const SECTIONS = [
       { name: "A check for every place", date: "31 Dec", what: "A test goes through all the places that save something. A new one that does it its own way doesn't pass." },
       { name: "Hours written one way", date: "31 Dec", what: "Some pages said “06 AM”, others “6 AM”. All of them say **6 AM** now." },
       { name: "A site nobody checked", date: "31 Dec", what: "When your sites hadn't been checked for two days, the **Agents** page still said that nothing serious was found. It now says that they weren't checked." },
+      { name: "Examples in empty fields", date: "31 Dec", what: "The fields for the nightly copy, the backup folder and a few others showed names from your own company as their example, also on another network. **Vault backup** even had a repository filled in. The examples are neutral now, and that field starts empty." },
     ],
   },
   {

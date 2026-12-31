@@ -147,7 +147,7 @@ export default function EnvironmentsSection() {
           <div className="flex flex-wrap items-end gap-2">
             <label className="flex flex-col gap-1 font-mono text-[10px]">
               Name
-              <input className={`${field} w-64`} value={name} placeholder="CommunityForce" onChange={(e) => setName(e.target.value)} />
+              <input className={`${field} w-64`} value={name} placeholder="A company or a client" onChange={(e) => setName(e.target.value)} />
             </label>
             <SmallButton accent disabled={!!busy || !name.trim()} onClick={() => void post("add", { action: "add", name }, (r) => { const env = r.env as { id: string; name: string }; setKey({ id: env.id, name: env.name, key: String(r.key) }); setName(""); return `Added ${env.name}. Copy its key now: it is shown once.`; })}>
               Add

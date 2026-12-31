@@ -95,7 +95,7 @@ export default function TalosPanel() {
               <p className="text-[12px] font-semibold text-ink">Telegram failover (this machine)</p>
               <p className="text-ink-faint">Only one machine may poll the bot. With this on, THIS machine starts its OpenClaw gateway when the primary has been quiet for the minutes below, and stops it as soon as the primary is back.</p>
               <label className="flex items-center gap-1">
-                primary <input defaultValue={s.failover.primaryHost} key={s.failover.primaryHost} onBlur={(e) => e.target.value !== s.failover.primaryHost && void save({ failover: { primaryHost: e.target.value.trim() } })} placeholder="e.g. IdrisLegion7" className={`${field} w-40`} />
+                primary <input defaultValue={s.failover.primaryHost} key={s.failover.primaryHost} onBlur={(e) => e.target.value !== s.failover.primaryHost && void save({ failover: { primaryHost: e.target.value.trim() } })} placeholder="the computer’s name" className={`${field} w-40`} />
                 after <input type="number" min={3} max={60} defaultValue={s.failover.minutes} key={`m${s.failover.minutes}`} onBlur={(e) => void save({ failover: { minutes: Number(e.target.value) } })} className={`${field} w-14`} /> min
               </label>
               <label className="flex cursor-pointer items-center gap-1">
