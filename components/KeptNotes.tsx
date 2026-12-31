@@ -11,26 +11,25 @@ const BUTTON = "rounded-lg border border-line px-3 py-1.5 text-[12px] text-ink h
 
 /** Words that won't be taken however often they are sent: whoever wrote them takes them somewhere else, or gives them up. */
 function Refused({ note }: { note: Unsent }) {
-  const [text, setText] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    const words = note.text();
-    await navigator.clipboard.writeText(words).then(
-      () => setCopied(true),
-      () => setText(words), // this browser doesn't let a page copy: then they stand here
+  const [shown, setShown] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
+  const words = note.text;
+  const copy = () =>
+    navigator.clipboard.writeText(words).then(
+      () => setCopied(words),
+      () => setShown(true), // this browser doesn't let a page copy: then they stand here
     );
-  };
   return (
     <div role="status" className={BOX}>
       <p>
         Not saved: what you wrote in {note.what}. {note.why} It is still in this browser.
       </p>
-      {text !== null && <textarea readOnly rows={6} value={text} aria-label={`What you wrote in ${note.what}`} className="mt-2 w-full rounded-lg border border-line bg-transparent p-2 text-[13px]" />}
+      {shown && <textarea readOnly rows={6} value={words} aria-label={`What you wrote in ${note.what}`} className="mt-2 w-full rounded-lg border border-line bg-transparent p-2 text-[13px]" />}
       <div className="mt-2 flex flex-wrap gap-2">
         <button type="button" className={BUTTON} onClick={() => void copy()}>
-          {copied ? "Copied" : "Copy"}
+          {copied === words ? "Copied" : "Copy"}
         </button>
-        <button type="button" className={BUTTON} onClick={() => window.confirm(`Throw away what you wrote in ${note.what}? It isn't saved anywhere else.`) && note.drop()}>
+        <button type="button" className={BUTTON} onClick={() => window.confirm(`Throw away what you wrote in ${note.what}? ${copied === words ? "You copied it before." : "It isn't saved anywhere else."}`) && note.drop()}>
           Throw away
         </button>
       </div>
@@ -61,7 +60,7 @@ export default function KeptNotes() {
   const which = waiting.length > 1 ? `${waiting.slice(0, -1).join(", ")} and ${waiting[waiting.length - 1]}` : waiting[0];
   return (
     <>
-      {unsent.map((u, i) => u.why && <Refused key={`${u.what}${i}`} note={u} />)}
+      {unsent.map((u) => u.why && <Refused key={u.id} note={u} />)}
       {which && (
         <p role="status" className={BOX}>
           Not saved yet: what you wrote in {which}. It is kept in this browser, and Daedalus tries again by itself.

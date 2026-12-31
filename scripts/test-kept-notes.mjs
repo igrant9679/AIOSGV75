@@ -42,7 +42,7 @@ globalThis.document = {
   addEventListener: (k, f) => (who.getStore().seen[k] = f),
   removeEventListener: () => {},
 };
-globalThis.window = { addEventListener: (k, f) => (who.getStore().seen[k] = f) };
+globalThis.window = { addEventListener: (k, f) => ((who.getStore() ?? { seen: {} }).seen[k] = f) };
 globalThis.fetch = async () => ({ status: 404, ok: false });
 // 5 seconds and more until the next try: here some milliseconds
 globalThis.setTimeout = (f, ms, ...a) => real(f, ms >= 5000 ? 6 + ms / 5000 : ms === 400 ? 3 : ms, ...a);
@@ -294,7 +294,7 @@ await t("a save that is refused for good isn't sent again and again: the words s
   p.do(() => p.kept.close());
   await until("sent once more", () => sent.length === 2);
   await sleep(20);
-  assert.deepEqual(p.unsent().map((u) => [u.what, u.why, u.text()]), [["d", "You may look, not change.", "x my words"]]);
+  assert.deepEqual(p.unsent().map((u) => [u.what, u.why, u.text]), [["d", "You may look, not change.", "x my words"]]);
   // the page is loaded again: once more, and then it says so again
   p.end();
   const q = await page(net, storage, new Storage());
@@ -321,6 +321,72 @@ await t("a save that is refused for good isn't sent again and again: the words s
   await until("saved", () => q.do(() => q.kept.shown().state) === "saved");
   assert.equal(sent.at(-1), "y one two");
 });
+await t("refused, and another tab is open: they stay with the page they were typed on, as they stand there now; nobody else's page takes them", async () => {
+  const storage = new Storage();
+  const sent = [];
+  const net = async (send) => (sent.push(send.mine), { why: "No.", refused: true });
+  const p = await page(net, storage, new Storage());
+  p.do(() => p.kept.open("d", "x", { on: "A" }));
+  p.type((x) => `${x} my words`);
+  await until("refused", () => p.unsent().length);
+  const q = await page(net, storage, new Storage());
+  for (let k = 0; k < 4; k++) {
+    ahead += 60_000;
+    await sleep(40); // it says again that it still has them
+    q.resume();
+  }
+  await sleep(20);
+  assert.deepEqual([sent.length, q.unsent().length, p.unsent().length], [1, 0, 1]);
+  // what can be copied is what stands there now
+  const [first] = p.unsent();
+  p.type((x) => `${x} and more`);
+  assert.deepEqual([p.unsent()[0].text, p.unsent()[0].id === first.id, first.text], ["x my words and more", true, "x my words"]);
+  // somebody else wrote in the note meanwhile; thrown away, it says what they wrote
+  p.do(() => p.kept.open("d", "x\nentry", { asked: Date.now() + 1, on: "A" }));
+  assert.equal(p.do(() => p.kept.shown().value), "x my words and more");
+  await until("refused again", () => p.unsent()[0]?.text === "x my words and more" && sent.length === 2);
+  p.do(() => p.unsent()[0].drop());
+  assert.equal(p.do(() => p.kept.shown().value), "x\nentry");
+  // the page is gone, and somebody else signed in at this browser: not theirs to send
+  p.type((x) => `${x} mine`);
+  await until("refused", () => p.unsent().length);
+  p.end();
+  const [slot] = Object.keys(storage).filter((k) => storage[k].includes(" mine"));
+  storage[slot] = JSON.stringify({ ...JSON.parse(storage[slot]), person: "ann" });
+  ahead += 100_000;
+  const before = sent.length;
+  q.resume();
+  await sleep(20);
+  assert.deepEqual([sent.length, q.unsent().length, slot in storage], [before, 0, true]);
+  ahead = 0;
+});
+await t("the record of a save can't be read just now: that is no proof that it never arrived, so the page sends it again", async () => {
+  const dir = path.join(temp, `held${++count}`);
+  fs.mkdirSync(dir);
+  let note = "Morning.\n";
+  const start = async () => {
+    process.chdir(dir);
+    delete globalThis.__mcNoteSaves;
+    const saves = await lib("noteSaves", `?m=${++count}`);
+    return (id, tried, mine) => saves.saveOnce({ info: saves.saveInfo({ id, tried }), was: "Morning.\n", mine, read: async () => note, merge: mergeText, write: async (next) => void (note = next) });
+  };
+  try {
+    const [one, two] = [`${Date.now().toString(36)}aaaaaaaaaa`, `${Date.now().toString(36)}bbbbbbbbbb`];
+    await (await start())(one, [], "Morning.\nCall Ann\n"); // its answer is missed, and the server starts again
+    const save = await start();
+    const file = path.join(dir, "data", "note-saves", `${one}.txt`);
+    fs.renameSync(file, `${file}.away`);
+    fs.mkdirSync(file); // there, and not to be read
+    await assert.rejects(save(two, [one], "Morning.\nCall Ann about the lease\n"), { status: 503 });
+    assert.equal(note, "Morning.\nCall Ann\n", "nothing was changed");
+    fs.rmdirSync(file);
+    fs.renameSync(`${file}.away`, file);
+    await save(two, [one], "Morning.\nCall Ann about the lease\n");
+    assert.equal(note, "Morning.\nCall Ann about the lease\n");
+  } finally {
+    process.chdir(home);
+  }
+});
 await t("words that never got through are given up 60 days after the first of them, however often they were tried", async () => {
   const storage = new Storage();
   let tries = 0;
@@ -339,6 +405,22 @@ await t("words that never got through are given up 60 days after the first of th
     q.end();
   }
   ahead = 0;
+});
+await t("which note it was is said with its workspace, unless it is the one everybody begins with", async () => {
+  await who.run({ storage: new Storage(), session: new Storage(), seen: {} }, async () => {
+    globalThis.fetch = async () => Response.json({ error: "No." }, { status: 403 });
+    const { goalNotes, journalNotes } = await lib("noteKinds", "?w=1");
+    const { unsentNotes } = await lib("keptNotes");
+    const said = [];
+    for (const [kind, key, words] of [[goalNotes, "Default", [{ text: "a", done: false }]], [goalNotes, "Shop", [{ text: "b", done: false }]], [journalNotes, "2026-12-30 Default", "c"], [journalNotes, "2026-12-30 Shop", "d"]]) {
+      kind.open(key, kind === goalNotes ? [] : "");
+      kind.change(words);
+      await until("refused", () => unsentNotes().length);
+      said.push(unsentNotes()[0].what.replace(/of .*?(?= \(|$)/, "of that day"));
+      unsentNotes()[0].drop();
+    }
+    assert.deepEqual(said, ["Goals", "Goals (Shop)", "the journal of that day", "the journal of that day (Shop)"]);
+  });
 });
 await t("a machine that isn't updated yet is asked with PATCH: it says 405, and nothing is written over the note", async () => {
   const asked = [];

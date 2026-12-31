@@ -444,6 +444,10 @@ function netOf(req) {
   if (named === HOME) return HOME;
   return !sessionOf(req)?.person && envRegistry().has(named) ? named : null;
 }
+function whosePage(req) {
+  const env = netOf(req) ?? envOf(req);
+  return { env, person: sessionOf(req)?.person ?? "owner", ...(env !== HOME && env !== envOf(req) && !activeMachine(env) ? { away: true } : {}) };
+}
 /** Right after a start the networks of the owner aren't known yet: a page of one of them must not be answered by another. */
 function netUnsure(req) {
   const v = namedNet(req) ?? cookies(req).mcenv;
@@ -661,7 +665,8 @@ async function frontApi(req, res, url) {
   }
   // `env`: whose page this is, which it names in all it asks from then on (rule 320): the network its tab was on before (x-mc-net), else the
   // picked one. Right after a start the networks aren't all known yet; then nothing is said, and the page asks again.
-  if (name === "state") return json(res, 200, { signedIn: hasSession(req), machines: homeMachines().length, hasPasskey: allPasskeys().length > 0, name: appName, ...(hasSession(req) && !netUnsure(req) ? { env: netOf(req) ?? envOf(req) } : {}) });
+  // `away`: that network has no machine connected, and as another one is picked the page was opened all the same (see offlinePage).
+  if (name === "state") return json(res, 200, { signedIn: hasSession(req), machines: homeMachines().length, hasPasskey: allPasskeys().length > 0, name: appName, ...(hasSession(req) && !netUnsure(req) ? whosePage(req) : {}) });
   if (name === "status") {
     if (!hasSession(req)) return json(res, 401, { error: "sign in" });
     const env = netOf(req) ?? envOf(req);
@@ -772,7 +777,8 @@ document.getElementById("home").onclick=function(){fetch("/_front/api/env",{meth
 document.getElementById("again").onclick=function(){location.reload()};
 // loaded again in a tab that belongs to another network, while a new one was picked elsewhere (rule 320): back to its own
 try{var was=sessionStorage.getItem("mc-net"),nav=performance.getEntriesByType("navigation")[0];
-if(was&&was!==${JSON.stringify(id)}&&!(nav&&nav.type==="navigate"&&nav.redirectCount))fetch("/_front/api/env",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({env:was})}).then(function(r){if(r.ok)location.reload()})}catch(e){}
+if(nav&&nav.redirectCount)sessionStorage.setItem("mc-net",${JSON.stringify(id)});
+else if(was&&was!==${JSON.stringify(id)})fetch("/_front/api/env",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({env:was})}).then(function(r){if(r.ok)location.reload()})}catch(e){}
 setTimeout(function(){location.reload()},30000);
 </script></body></html>`;
 }

@@ -5672,7 +5672,11 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       one with words when lines are compared, or a paragraph is paired with a blank.
     - A save the server won't take however often it comes (400, 403, 413: `refused`) isn't tried again by itself and doesn't keep the page from
       loading a new version; `KeptNotes` says why, on every page, with Copy and Throw away. Unsaved words are given up 60 days after the
-      FIRST of them (`since`), not after the last try.
+      FIRST of them (`since`), not after the last try. A page that holds refused words says so every 40 s (`hold`), or another tab takes them
+      for a dead page's and both show them; what is copied is what stands there now, and "Copied" is taken back when it is typed on.
+    - Whose words they are is kept with them (`personNow`, with the network): somebody else who signs in at that browser neither sees nor sends them.
+    - A record of a save that can't be read just now (data/note-saves, held by a virus scan or a backup) proves nothing: 503, and the page sends
+      again. Taken for "it never arrived" it wrote the words twice.
     - Whatever changes a note by an event (a key, a dictated phrase) hands `change` a function: several can come before the page is drawn again.
     Tests: scripts/test-note-merge.mjs (thousands of random changes on both sides, with and without a lost answer), scripts/test-use-kept.mjs
     (the page's side, with a stand-in for React), scripts/test-kept-notes.mjs [seed] [runs] (random days on two devices, with lost requests,
@@ -5688,7 +5692,11 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - The TAB remembers its network (sessionStorage `mc-net`, `pickNet`): loaded again, by hand or after an update, it is still that one's,
       whatever another tab picked since. It is read before anything on the page asks and named from the first request on: before that a tab at
       home showed the other network's goals after a reload, and saved one of them at home. A link that opens a network (/_front/env/…, seen by its
-      redirect) goes before it. Is it none of theirs any more, the page takes the picked one and loads once more.
+      redirect) goes before it, also when the worker's offline page stood in for it and loaded the address again (a "reload" with a redirect).
+      Is it none of theirs any more, the page takes the picked one and loads once more. The browser's Back to a page it had kept as it was
+      (`pageshow`, persisted) runs none of its code again: the tab is put on that page's network then.
+    - A tab whose network has no machine connected, while another network is picked, gets the app and only errors in it: the front can't see the
+      tab when it answers the page. /_front/api/state says so (`away`), the page picks its network and loads the "isn't connected yet" page.
     - `netNow()`: undefined = not known yet, null = a machine's own page. What a page keeps in the browser is kept WITH its network.
     - A picture or a file that the browser fetches by its address (`src`, `href`) can't send a header: `ofNet` writes the network into the
       address (?mc-net=, GET only). The test refuses a plain one. A link that changes something must be a request.

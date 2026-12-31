@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { Apart } from "./noteMergeRules";
-import { replaceWhole } from "./safeWrite";
+import { readText, replaceWhole } from "./safeWrite";
 
 /**
  * Rule 319: which saves of a note arrived. A page whose answer never came asks with its next save (`tried`): the one that did arrive is what
@@ -37,19 +37,19 @@ export function saveInfo(body: { id?: unknown; tried?: unknown; from?: unknown }
 }
 
 const oldOnes = (): Promise<Set<string>> =>
-  (store.old ??= fs.readFile(OLD, "utf8").then(
-    (t) => new Set(t.split("\n").filter((id) => ID_RE.test(id))),
-    (e: NodeJS.ErrnoException) => {
-      if (e.code !== "ENOENT") store.old = undefined; // busy: asked again next time
-      return new Set<string>();
+  (store.old ??= readText(OLD).then(
+    (t) => new Set((t ?? "").split("\n").filter((id) => ID_RE.test(id))),
+    (e: Error) => {
+      store.old = undefined; // asked again next time
+      throw e;
     },
   ));
-/** The text a save came with; null when it arrived too long ago for that; undefined when it never did. */
+/** The text a save came with; null when it arrived too long ago for that; undefined when it never did. A file that can't be read just now
+ *  proves neither: the save is refused with that (503), and the page sends it again. */
 async function textOf(id: string): Promise<string | null | undefined> {
   const held = store.texts.get(id);
   if (held !== undefined) return held;
-  const text = await fs.readFile(path.join(DIR, `${id}.txt`), "utf8").catch(() => undefined);
-  return text ?? ((await oldOnes()).has(id) ? null : undefined);
+  return (await readText(path.join(DIR, `${id}.txt`))) ?? ((await oldOnes()).has(id) ? null : undefined);
 }
 async function sweep(): Promise<void> {
   const gone: string[] = [];
@@ -67,7 +67,6 @@ async function sweep(): Promise<void> {
     store.texts.delete(id);
     await fs.unlink(path.join(DIR, `${id}.txt`)).catch(() => {});
   }
-  if (!store.old) return; // it couldn't be read just now: nothing is left out of it then
   const stay = [...old].filter((id) => Date.now() - madeAt(id) < OLD_MS);
   if (old.size - stay.length < 500) return;
   await replaceWhole(OLD, stay.map((id) => `${id}\n`).join("")).catch(() => {});
@@ -81,7 +80,7 @@ async function arrived(id: string, text: string): Promise<void> {
   await replaceWhole(path.join(DIR, `${id}.txt`), text).catch(() => {});
   if (Date.now() - store.swept < 3_600_000) return;
   store.swept = Date.now();
-  await sweep();
+  await sweep().catch(() => {}); // in an hour, then
 }
 
 /**

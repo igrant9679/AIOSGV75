@@ -265,6 +265,28 @@ try {
     const html = await r.text();
     assert.match(html, /Idle\s+Co isn't connected yet/); // names are cleaned by the front, then escaped
     assert.match(html, /Back to /);
+    // a tab of that network while another one is picked got the app: it is told, to open this page instead
+    const told = async (was, env) => {
+      const { env: whose, person, away } = await (await browser("/_front/api/state", env, { headers: { "x-mc-net": was } })).json();
+      return [whose, person, away ?? false];
+    };
+    assert.deepEqual([await told("idle", null), await told("idle", "idle"), await told("home", "idle")], [["idle", "owner", true], ["idle", "owner", false], ["home", "owner", false]]);
+    // whose tab it is: a link that opened this network makes it this network's; else it goes back to its own
+    const script = /<script>([\s\S]*)<\/script>/.exec(html)[1];
+    const opened = async (redirectCount, type, was) => {
+      const [tab, posted] = [{ "mc-net": was }, []];
+      const page = {
+        document: { getElementById: () => ({}) },
+        performance: { getEntriesByType: () => [{ redirectCount, type }] },
+        sessionStorage: { getItem: (k) => tab[k] ?? null, setItem: (k, v) => (tab[k] = v) },
+        fetch: async (url, init) => (posted.push(JSON.parse(init.body).env), { ok: false }),
+        location: { reload() {} },
+        setTimeout: () => 0,
+      };
+      new Function(...Object.keys(page), script)(...Object.values(page));
+      return [tab["mc-net"], ...posted];
+    };
+    assert.deepEqual([await opened(1, "navigate", "home"), await opened(1, "reload", "home"), await opened(0, "reload", "home"), await opened(0, "reload", "idle")], [["idle"], ["idle"], ["home", "home"], ["idle"]]);
     // the app's own data requests and home still go through as before
     assert.equal((await browser("/api/system", "idle")).status, 503);
     assert.notEqual((await browser("/", null, { headers: { accept: "text/html" } })).status, 200);
@@ -280,6 +302,7 @@ try {
     assert.equal(r.status, 503);
     assert.match((await r.json()).error, /older version/);
     assert.equal((await browser("/api/system", null)).status, 200); // the owner is served as before
+    assert.equal((await (await asDana("/_front/api/state", null)).json()).person, "dana", "words kept in a browser are the person's who typed them");
   });
   const dk = { id: "d".repeat(22), publicKey: "k".repeat(44), counter: 0, person: "dana" };
   const newer = machine({ key: RELAY_KEY, label: "Area51", people: 1, passkeys: [dk] });

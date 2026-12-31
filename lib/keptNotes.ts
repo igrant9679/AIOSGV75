@@ -1,4 +1,4 @@
-import { netNow } from "./pageNet";
+import { netNow, personNow } from "./pageNet";
 
 /**
  * Rule 319: notes that are changed on a page and save themselves. This is the keeper of them, outside the page: what was typed is still
@@ -37,11 +37,12 @@ export interface Saved<T> {
 }
 /** Words that couldn't be saved: refused for good, or their page was left. */
 export interface Unsent {
+  id: string;
   what: string;
   /** they were refused, in the server's words; without it Daedalus goes on trying */
   why?: string;
   /** the whole note as it was typed */
-  text: () => string;
+  text: string;
   /** the owner gives them up */
   drop: () => void;
 }
@@ -76,6 +77,8 @@ interface Note<T> {
   refused?: string;
   /** when its first word that isn't saved was typed */
   since: number;
+  /** what the note said when it was opened again with words here that aren't saved */
+  fresh?: { now: T; on?: string };
   /** others' words that came in while the page still `shown` this */
   late?: { shown: T; theirs: T };
   /** where the browser keeps it */
@@ -89,7 +92,7 @@ interface Watcher<T> {
   merged: (after: T, before?: T) => void;
 }
 /** what the browser keeps: words on their way, or a note for their page that somebody else sent them */
-type Put<T> = { at: number; since?: number; net: string | null; was: T; mine: T; from?: string; id: string; tried: string[] } | { at: number; taken: string };
+type Put<T> = { at: number; since: number; net: string | null; person: string | null; was: T; mine: T; from?: string; id: string; tried: string[] } | { at: number; taken: string };
 
 /** a save that failed is tried again by itself, after so long */
 const AGAIN_MS = [5_000, 15_000, 30_000, 60_000];
@@ -97,6 +100,9 @@ const MAX_TRIED = 300;
 const PREFIX = "mc-kept|";
 /** words of a page that may still be open are left to it; it would have come back to them by now */
 const THEIRS_MS = 90_000;
+/** …and a page that doesn't send its words any more, because they were refused, says this often that it still has them (a page in the
+ *  background is let run once a minute) */
+const STILL_MS = 40_000;
 const DAY_MS = 86_400_000;
 
 const newId = (): string => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}${Math.random().toString(36).slice(2, 12)}`;
@@ -165,7 +171,7 @@ let unsent: Unsent[] = [];
 const unsentViews = new Set<() => void>();
 const lookUnsent = (): void => {
   const now = [...keepers].flatMap((k) => k.unsent());
-  const said = (list: Unsent[]): string => JSON.stringify(list.map((u) => [u.what, u.why]));
+  const said = (list: Unsent[]): string => JSON.stringify(list.map((u) => [u.id, u.why, u.why && u.text]));
   if (said(now) === said(unsent)) return;
   unsent = now;
   for (const v of [...unsentViews]) v();
@@ -220,7 +226,16 @@ export function keptNotes<T>(kind: Kind<T>): Kept<T> {
     if (there && "taken" in there && there.taken !== note.id && !note.tried.includes(there.taken)) note.tried.unshift(there.taken);
     const net = netNow();
     if (net === undefined) return; // whose words they are isn't known yet
-    writePut<T>(note.slot, { at: Date.now(), since: note.since, net, was: note.was, mine: note.mine, from: note.from, id: note.id, tried: note.tried });
+    writePut<T>(note.slot, { at: Date.now(), since: note.since, net, person: personNow(), was: note.was, mine: note.mine, from: note.from, id: note.id, tried: note.tried });
+  };
+  /** …and says so again and again, or another open page would take them for the words of one that is gone */
+  const hold = (note: Note<T>): void => {
+    if (!note.refused) return;
+    store(note);
+    note.putAway = setTimeout(() => {
+      note.putAway = undefined;
+      hold(note);
+    }, STILL_MS);
   };
   const forget = (note: Note<T>): void => {
     if (note.putAway) clearTimeout(note.putAway);
@@ -258,11 +273,13 @@ export function keptNotes<T>(kind: Kind<T>): Kept<T> {
           if (!refused) note.timer ??= setTimeout(() => void flush(note), AGAIN_MS[Math.min(note.fails, AGAIN_MS.length - 1)]);
           publish(note, refused ? "refused" : "error");
           if (!note.fails++) to.failed(why, Boolean(refused));
+          hold(note);
           lookUnsent();
           return why;
         }
         note.was = now ?? sent;
         note.from = on;
+        note.fresh = undefined;
         note.tried = [];
         note.fails = 0;
         note.dirty = note.mine !== sent; // typed on while it was saved
@@ -316,7 +333,7 @@ export function keptNotes<T>(kind: Kind<T>): Kept<T> {
       const old = last !== undefined && how?.asked !== undefined && how.asked < last.at;
       const [text, on] = old ? [last.now, last.on] : [now, how?.on];
       if (cur?.key === key) {
-        if (busy(cur)) return; // its own save brings in what others wrote
+        if (busy(cur)) return void (cur.fresh = { now: text, on }); // its own save brings in what others wrote
         cur.from = on;
         if (cur.was === text) return;
         cur.was = text;
@@ -327,6 +344,7 @@ export function keptNotes<T>(kind: Kind<T>): Kept<T> {
       const own = [...left].find((n) => n.key === key);
       if (own) {
         left.delete(own);
+        own.fresh = { now: text, on };
         cur = own;
         if (!own.saving) own.timer ??= setTimeout(() => void flush(own), kind.wait);
         lookUnsent();
@@ -370,7 +388,10 @@ export function keptNotes<T>(kind: Kind<T>): Kept<T> {
       publish(note, stateOf(note));
       if (note.timer) clearTimeout(note.timer);
       note.timer = setTimeout(() => void flush(note), kind.wait);
-      note.putAway ??= setTimeout(() => store(note), 400);
+      if (note.refused) {
+        hold(note);
+        lookUnsent(); // what can be copied is what stands there now
+      } else note.putAway ??= setTimeout(() => store(note), 400);
     },
     isDirty: () => Boolean(cur && busy(cur)),
   };
@@ -382,15 +403,17 @@ export function keptNotes<T>(kind: Kind<T>): Kept<T> {
       [...left, ...(cur?.refused ? [cur] : [])]
         .filter((n) => n.fails > 0)
         .map((n) => ({
+          id: n.slot,
           what: kind.called(n.key),
           why: n.refused,
-          text: () => kind.text(n.mine),
+          text: kind.text(n.mine),
           drop: () => {
             if (n.timer) clearTimeout(n.timer);
             n.run++; // an answer still on its way says nothing any more
             left.delete(n);
             forget(n);
-            Object.assign(n, { dirty: false, saving: undefined, timer: undefined, id: "", tried: [], fails: 0, refused: undefined, since: 0 });
+            if (n.fresh) [n.was, n.from] = [n.fresh.now, n.fresh.on];
+            Object.assign(n, { fresh: undefined, dirty: false, saving: undefined, timer: undefined, id: "", tried: [], fails: 0, refused: undefined, since: 0 });
             show(n, n.was, "idle");
             lookUnsent();
           },
@@ -421,7 +444,8 @@ export function keptNotes<T>(kind: Kind<T>): Kept<T> {
           writePut(slot, null);
           continue;
         }
-        if ("taken" in put || put.net !== net || (page !== before && age < THEIRS_MS)) continue;
+        // somebody else's words, or another network's, wait until they are back
+        if ("taken" in put || put.net !== net || put.person !== personNow() || (page !== before && age < THEIRS_MS)) continue;
         const note = noteOf(rest.join("|"), put.was, put.from);
         Object.assign(note, { mine: put.mine, dirty: true, since: put.since || put.at, id: put.id || newId(), tried: Array.isArray(put.tried) ? put.tried : [] });
         // kept as this page's own first; only then is the other one told

@@ -17,9 +17,15 @@ async function page(answers, tab = {}, nav = { type: "navigate", redirectCount: 
   const sent = [];
   const named = [];
   const data = {};
+  const seen = {};
+  const posted = [];
   const fetch = async (input, init) => {
     const url = typeof input === "object" && "url" in input ? input.url : String(input);
-    if (!url.endsWith("/_front/api/state")) return void sent.push([url, new Headers(init?.headers ?? input.headers).get("x-mc-net")]);
+    if (!url.endsWith("/_front/api/state")) {
+      sent.push([url, new Headers(init?.headers ?? input.headers).get("x-mc-net")]);
+      if (init?.body) posted.push(JSON.parse(init.body));
+      return Response.json({ ok: true });
+    }
     named.push(new Headers(init?.headers).get("x-mc-net"));
     const a = answers.length > 1 ? answers.shift() : answers[0];
     if (a === "down") throw new TypeError("Failed to fetch");
@@ -29,10 +35,10 @@ async function page(answers, tab = {}, nav = { type: "navigate", redirectCount: 
   Object.defineProperty(globalThis, "performance", { configurable: true, value: { getEntriesByType: () => [nav] } });
   Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: sessionStorage });
   let loads = 0;
-  Object.assign(globalThis, { window: { fetch }, location: { origin: O, reload: () => void loads++ }, document: { documentElement: { dataset: data } } });
+  Object.assign(globalThis, { window: { fetch, addEventListener: (k, f) => (seen[k] = f) }, location: { origin: O, reload: () => void loads++ }, document: { documentElement: { dataset: data } } });
   globalThis.fetch = fetch;
   const lib = await import(`../lib/pageNet.ts?page=${++pages}`);
-  return { lib, sent, data, named, tab, loads: () => loads };
+  return { lib, sent, data, named, tab, seen, posted, loads: () => loads };
 }
 let pages = 0;
 const { namedFor } = await import("../lib/pageNet.ts");
@@ -95,6 +101,32 @@ await t("a link that opens a network goes before what the tab remembers, also wh
   void p.lib.pageNet();
   await new Promise((r) => real(r, 3));
   assert.deepEqual([p.named[0], tab], [null, {}]);
+  // the web front was starting again when the link was tapped: the page that stood in for it loaded the address once more
+  const again = await page([{ body: { machines: 2, env: "home" } }], { "mc-net": "shop" }, { type: "reload", redirectCount: 1 });
+  assert.equal(await again.lib.pageNet(), "home");
+  assert.deepEqual([again.named, again.tab, again.loads()], [[null], { "mc-net": "home" }, 0]);
+});
+await t("back to a page the browser had kept: the tab is on that page's network again", async () => {
+  const p = await page([{ body: { machines: 2, env: "shop" } }]);
+  p.seen.pageshow({ persisted: true });
+  assert.deepEqual(p.tab, {}, "not known yet: nothing to say");
+  await p.lib.pageNet();
+  p.lib.pickNet("home"); // the switcher, and another page
+  p.seen.pageshow({ persisted: false });
+  assert.deepEqual(p.tab, { "mc-net": "home" }, "a page that was only loaded");
+  p.seen.pageshow({ persisted: true });
+  assert.deepEqual(p.tab, { "mc-net": "shop" });
+});
+await t("none of the tab's network's machines is connected: that network is picked, and the page loaded again shows so", async () => {
+  const p = await page([{ body: { machines: 2, env: "shop", away: true } }], { "mc-net": "shop" }, { type: "reload", redirectCount: 0 });
+  assert.equal(await p.lib.pageNet(), "shop");
+  assert.deepEqual([p.sent, p.posted, p.loads()], [[["/_front/api/env", null]], [{ env: "shop" }], 1]);
+});
+await t("who is signed in is known with the network", async () => {
+  const p = await page([{ body: { machines: 2, env: "home", person: "ann" } }]);
+  assert.equal(p.lib.personNow(), null);
+  await p.lib.pageNet();
+  assert.equal(p.lib.personNow(), "ann");
 });
 await t("the tab's network isn't one of theirs any more: the picked one, and the page is loaded once more", async () => {
   const tab = { "mc-net": "shop" };

@@ -62,7 +62,7 @@ const page = (files, { merge = mergeText, delay = 0, empty = "" } = {}) => {
   let turn = Promise.resolve();
   const kept = keptNotes({
     name: "test",
-    called: (key) => `note ${key}`,
+    called: (key) => `note ${key}`, text: (note) => String(note),
     empty,
     wait: 30,
     merge,

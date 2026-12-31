@@ -23,12 +23,14 @@ async function put(url: string, body: object): Promise<{ data?: Answer; why?: st
   return { data, why: status === 413 ? "It is longer than one note can be." : why, refused: REFUSED.includes(status ?? 0) };
 }
 
+/** which workspace, when it isn't the one everybody begins with */
+const of = (workspace: string): string => (workspace === "Default" ? "" : ` (${workspace})`);
 const dayWords = (day: string): string => new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "long" });
 
 /** a day of the journal: key "<day> <workspace>" */
 export const journalNotes: Kept<string> = keptNotes<string>({
   name: "journal",
-  called: (key) => `the journal of ${dayWords(key.slice(0, 10))}`,
+  called: (key) => `the journal of ${dayWords(key.slice(0, 10))}${of(key.slice(11))}`,
   text: (note) => note,
   empty: "",
   wait: 900,
@@ -56,7 +58,7 @@ const NONE: Tick[] = [];
 /** the goals of a workspace */
 export const goalNotes: Kept<Tick[]> = keptNotes<Tick[]>({
   name: "goals",
-  called: () => "Goals",
+  called: (key) => `Goals${of(key)}`,
   text: (list) => list.map((t) => `- [${t.done ? "x" : " "}] ${t.text}`).join("\n"),
   empty: NONE,
   wait: 500,

@@ -15,8 +15,12 @@ let net: string | null | undefined;
 let asking: Promise<string | null> | undefined;
 /** what requests are named with */
 let named: string | undefined;
+/** who is signed in on the web front ("owner", or a person's id); null at a machine */
+let person: string | null = null;
 
 export const netNow = (): string | null | undefined => net;
+/** Known as soon as the network is. */
+export const personNow = (): string | null => person;
 
 /** This tab goes to another network: the page it loads next belongs to that one. */
 export function pickNet(id: string): void {
@@ -26,11 +30,12 @@ export function pickNet(id: string): void {
     /* no storage: then the cookie says it, as for a new tab */
   }
 }
-/** The network this tab was on before the page was loaded; none in a new tab. A link that opens a network (/_front/env/…, a redirect) goes before it. */
+/** The network this tab was on before the page was loaded; none in a new tab. A link that opens a network (/_front/env/…, a redirect) goes
+ *  before it, also when it was offline.html that loaded that address again. */
 function tabNet(): string | null {
   try {
     const [nav] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
-    if (nav?.type === "navigate" && nav.redirectCount) sessionStorage.removeItem(TAB);
+    if (nav?.redirectCount) sessionStorage.removeItem(TAB);
     return sessionStorage.getItem(TAB);
   } catch {
     return null;
@@ -63,6 +68,11 @@ function nameAll(id: string): void {
 // before anything on the page asks: an answer for the network another tab picked would be shown here, and saved here
 const tab = typeof window === "undefined" ? null : tabNet();
 if (tab) nameAll(tab);
+if (typeof window !== "undefined")
+  // the way back to a page the browser had kept as it was: the tab is on that one's network again
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted && named) pickNet(named);
+  });
 
 /** The address of something the browser fetches by itself (a picture, a file to save): it can't name the network another way. */
 export const ofNet = (href: string): string => (named ? `${href}${href.includes("?") ? "&" : "?"}mc-net=${encodeURIComponent(named)}` : href);
@@ -75,11 +85,18 @@ async function look(): Promise<string | null | undefined> {
     root.dataset.where = "machine";
     return null;
   }
-  const j = r?.ok ? ((await r.json().catch(() => null)) as { machines?: unknown; env?: unknown } | null) : null;
+  const j = r?.ok ? ((await r.json().catch(() => null)) as { machines?: unknown; env?: unknown; person?: unknown; away?: unknown } | null) : null;
   if (!j || typeof j.machines !== "number") return undefined;
   root.dataset.front = "1";
   root.dataset.where = "front";
-  return typeof j.env === "string" ? j.env : undefined; // signed out: whose page it is comes with the sign-in
+  if (typeof j.env !== "string") return undefined; // signed out: whose page it is comes with the sign-in
+  person = typeof j.person === "string" ? j.person : null;
+  if (j.away) {
+    // none of this network's machines is connected, and the front looked at another one for this page: it has a page of its own for that
+    const told = await fetch("/_front/api/env", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ env: j.env }) }).catch(() => null);
+    if (told?.ok) location.reload();
+  }
+  return j.env;
 }
 
 /** The network this page was opened for, as soon as it is known; null at a machine. */
