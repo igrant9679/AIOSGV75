@@ -473,10 +473,14 @@ const NEXT = [
   "Read what you've done so far as a careful reviewer would. Fix what you find, then take the next step.",
 ];
 /** "SETTLED: 2, 5": the numbers of what the owner no longer has to answer, on a line of its own */
-const SETTLED = /^[\s>*_-]*SETTLED:[\s*_]*((?:(?:no\.?|#)?\s*\d{1,3}(?:\s*(?:,|and|&)\s*)?)+)[\s.*_]*$/i;
+const SETTLED = /^[\s>*_-]*SETTLED:(.*)$/i;
 export function settledNumbers(reply: string | undefined): number[] {
   const out = new Set<number>();
-  for (const l of String(reply ?? "").split(/\r?\n/)) for (const d of SETTLED.exec(l)?.[1].match(/\d+/g) ?? []) out.add(Number(d));
+  for (const l of String(reply ?? "").split(/\r?\n/)) {
+    const said = (SETTLED.exec(l)?.[1] ?? "").slice(0, 300);
+    // numbers and what stands between them, nothing else: "SETTLED: 2, but not yet 5" says something this doesn't understand
+    if (/^\d*$/.test(said.replace(/no\.?(?=\s*\d)|and|[#,&.*_\s]/gi, ""))) for (const d of said.match(/\d+/g) ?? []) if (d.length <= 3) out.add(Number(d));
+  }
   return [...out];
 }
 
