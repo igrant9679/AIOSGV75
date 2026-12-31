@@ -30,6 +30,12 @@ test("a snoozed item leaves the list until its time, and is back on top with a m
   assert.deepEqual([...after].sort(R.byNewest).map((i) => i.id), ["needs:1", "needs:2"]);
   assert.equal(R.withSnoozes([q("1")], all, now + H + D + 1)[0].back, undefined, "after a day it is an item like any other");
 });
+test("an AI's permission request gives up within minutes: it stands before all else, the one that ends first in front (rule 312)", () => {
+  const M = 60_000;
+  const list = [q("new", { at: now }), q("soon", { at: now - H, soon: true, due: now + 5 * H }), { id: "missed:pc:s1", state: "waiting", at: now - D, stands: now + D }, { id: "perm:pc:2", state: "waiting", at: now - M, stands: now + 9 * M }, { id: "perm:pc:1", state: "waiting", at: now - 30_000, stands: now + 30_000 }, { id: "perm:pc:3", state: "waiting", at: now - 5 * M }];
+  assert.deepEqual([...list].sort(R.byNewest).map((i) => i.id), ["perm:pc:1", "perm:pc:3", "perm:pc:2", "needs:soon", "needs:new", "missed:pc:s1"]);
+  assert.equal(R.givesUp(list[2]), undefined, "one that was missed waits two days");
+});
 test("doing it twice changes nothing, and taking the snooze away puts everything back", () => {
   const all = { "needs:1": { until: now + H, at: now }, "job:9": { until: now + H, at: now } };
   const items = [q("1"), { id: "job:9", kindLabel: "Reply", title: "x", state: "failed", at: now - H }];

@@ -21,6 +21,12 @@ assert.deepEqual(roundOrder(rows, ["mail", "q-new", "gone"]).slice(0, 3), ["mail
 assert.deepEqual(roundOrder(rows, [], { ok: T - 1000, "q-old": T - 5000 }), ["q-new", "mail", "odd", "sign", "q-old", "ok"], "put off before: last, the longest ago first");
 assert.equal(roundOrder(rows, ["ok"], { ok: T })[0], "ok", "an alert about it brings it back to the front");
 assert.deepEqual(roundOrder([], ["x"]), []);
+{
+  // rule 312: what gives up within minutes stands before what has until tomorrow, and before a missed one that is older
+  const list = [{ ...row("soon", "questions", 60), due: T + 3 * 3_600_000 }, row("missed", "approvals", 600), { ...row("perm-b", "approvals", 1), ends: T + 9 * 60_000 }, { ...row("perm-a", "approvals", 4), ends: T + 6 * 60_000 }];
+  assert.deepEqual(roundOrder(list, []), ["perm-a", "perm-b", "soon", "missed"]);
+  assert.deepEqual(roundOrder(list, ["missed"]), ["missed", "perm-a", "perm-b", "soon"], "what the alert named is what was tapped");
+}
 for (const g of ["approvals", "questions", "incidents", "drafts", "email", "signins"]) assert.ok(roundOrder([row("o", "other", 1), row("g", g, 1)], []).length === 2, g);
 // every kind the Inbox has is one the order knows (an unknown one goes with "other")
 for (const i of [{ id: "needs:1", kind: "session" }, { id: "fleet:1", kind: "approval" }, { id: "x", kind: "agent" }]) assert.equal(typeof waitGroup(i), "string");

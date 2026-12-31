@@ -5450,6 +5450,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - `inTurn` (lib/promptCardRules.ts, pure): the one that runs out first stands in front. Where a second would cover the page (narrower
       than 640 px or lower than 700, so also a phone held sideways) it is one card and "+ 4 more after this"; elsewhere up to three
       (`.prompt-roomy` / `.prompt-tight` in globals.css).
+    - The LISTS follow (`givesUp`, lib/snoozeRules.ts, in `byNewest` and `roundOrder`): the Inbox had a question with six minutes left
+      behind one that had until tomorrow, and one at a time even behind a missed one, which waits two days.
     - "Not now" folds what stands there into one line ("4 questions: allow or deny? 7 min left") that opens it again; a new question comes
       up by itself. It answers nothing, and is kept for that tab only (sessionStorage).
     - A question floats UNTIL IT HAS A CARD ON THE PAGE (`useShowsPrompt`, components/hub/promptsOnPage.ts: each card of the Inbox says so
