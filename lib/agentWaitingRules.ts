@@ -69,7 +69,7 @@ export interface AgentFacts {
 
 const DAY = 86_400_000;
 const PLACEHOLDER = /\[(what we agreed|next steps)\]/i;
-const nameOf = (from: string) => (/^\s*"?([^"<]+?)"?\s*</.exec(from)?.[1] ?? from).trim().slice(0, 60);
+const nameOf = (from: string) => (/^\s*"?([^"<]+?)"?\s*</.exec(from.slice(0, 300))?.[1] ?? from).trim().slice(0, 60);
 /** draftHref in lib/draftRules.ts, written out: this file imports nothing (scripts/test-drafts.mjs keeps them the same) */
 const toDraft = (ref: string) => ((u) => (u.length > 200 ? "/inbox" : u))(`/inbox?draft=${encodeURIComponent(ref)}`);
 const board = (id: string): AgentAction => ({ label: "Dismiss", method: "POST", path: "/api/board", body: { action: "dismiss", ids: [id] } });
