@@ -5304,8 +5304,9 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       PC (else the tester would judge an old version). What failed is told with the run's next message and tried anew after that turn, four
       times at most (`toRetry`, `TRIES`). Newest turn first (`openTests`).
     - ONLY LOOKING (`TesterApp.live`, on unless the owner unticks it): "People use it for real". The browser itself refuses, not the prompt:
-      every request that isn't GET / HEAD / OPTIONS is stopped (except while `login` runs), service workers are bypassed and a page's own
-      line to its server can't send. The tester is told what was stopped and marks such a point "needs a person". Never loosen this in words.
+      every request that isn't GET / HEAD / OPTIONS is stopped (except while `login` runs), and so is an address that does something by being
+      opened (`actsWhenOpened`: a verb with the one thing it is for, /orders/5/delete); service workers are bypassed and a page's own line to
+      its server can't send. The tester is told what was stopped and marks such a point "needs a person". Never loosen this in words.
     - The owner says where it opens the app, in one tap: `sitesIn` offers the address the session itself names most (no mail addresses, no
       services); nothing is opened before that tap. **It works / It doesn't** beside each point settles it by hand; a wrong tap can be put back.
     - The tester's own Claude session is known beforehand (`--session-id`, `testersOwn`): its hooks make no event, or each batch would ring.

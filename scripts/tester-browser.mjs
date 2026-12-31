@@ -119,10 +119,27 @@ function cdp(method, params = {}) {
 /** the saved test account is being signed in: that alone may send something */
 let signingIn = false;
 const stopped = [];
+const DOES = /^(delete|remove|destroy|trash|archive|restore|cancel|approve|reject|accept|decline|confirm|verify|unsubscribe|opt-?out|activate|deactivate|enable|disable|publish|unpublish|send|resend|submit|pay|refund)$/i;
+/** On some sites opening an address is enough to do something: /orders/5/delete, /unsubscribe?token=… A verb by itself is
+ *  a page like any other (/publish/); with the one thing it is meant for, it is the doing. */
+function actsWhenOpened(url) {
+  try {
+    const u = new URL(url);
+    const q = [...u.searchParams];
+    if (q.some(([k, v]) => /^(action|do|op|cmd|task)$/i.test(k) && DOES.test(v))) return true;
+    const parts = u.pathname.split("/").filter(Boolean);
+    const one = (x) => /^\d+$/.test(x) || (x.length >= 8 && /\d/.test(x) && !x.includes("."));
+    return parts.some((x) => DOES.test(x)) && (parts.some(one) || q.some(([k]) => /^(id|.*token|key|code|.*nonce|hash|sig|signature|e|email|u|uid)$/i.test(k)));
+  } catch {
+    return false;
+  }
+}
 function gate(p) {
-  const read = /^(GET|HEAD|OPTIONS)$/i.test(p.request.method);
+  const read = /^(GET|HEAD|OPTIONS)$/i.test(p.request.method) && !actsWhenOpened(p.request.url);
   if (read || signingIn) return void cdp("Fetch.continueRequest", { requestId: p.requestId }).catch(() => {});
-  cdp("Fetch.failRequest", { requestId: p.requestId, errorReason: "BlockedByClient" }).catch(() => {});
+  // "nothing to show" leaves the page where it is; a refusal would put the browser's own error page in its place
+  if (p.resourceType === "Document") cdp("Fetch.fulfillRequest", { requestId: p.requestId, responseCode: 204 }).catch(() => {});
+  else cdp("Fetch.failRequest", { requestId: p.requestId, errorReason: "BlockedByClient" }).catch(() => {});
   if (p.resourceType === "Ping") return;
   try {
     const u = new URL(p.request.url);
@@ -473,7 +490,7 @@ rl.on("line", async (raw) => {
         const content = typeof out === "string" ? [{ type: "text", text: out + stoppedSay() }] : [{ type: "image", data: out.image, mimeType: "image/png" }, { type: "text", text: out.text + stoppedSay() }];
         return send({ jsonrpc: "2.0", id: m.id, result: { content } });
       } catch (e) {
-        return send({ jsonrpc: "2.0", id: m.id, result: { isError: true, content: [{ type: "text", text: clip(e?.message ?? e, 400) }] } });
+        return send({ jsonrpc: "2.0", id: m.id, result: { isError: true, content: [{ type: "text", text: clip(e?.message ?? e, 400) + stoppedSay() }] } });
       }
     }
     send({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "method not found" } });

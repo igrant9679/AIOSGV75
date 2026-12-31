@@ -19,6 +19,8 @@ const PAGE = `<!doctype html><title>Shop</title><h1>Prices</h1><p id="n">3 price
 <button onclick="fetch('/api/save',{method:'POST',body:'x'}).then(()=>say('Saved'),()=>say('Not saved'))">Save</button>
 <button onclick="fetch('/api/thing',{method:'DELETE'}).then(()=>say('Gone'),()=>say('Still there'))">Delete</button>
 <button onclick="navigator.sendBeacon('/api/seen','x')">Beacon</button>
+<a href="/orders/5/delete">Take away order 5</a> <a href="/unsubscribe?token=ab12">Leave the list</a> <a href="/list?action=approve&amp;row=2">Approve row 2</a>
+<a href="/publish/">About publishing</a>
 <form method="post" action="/api/form"><button>Send form</button></form><p id="s"></p>
 <script>const say=(t)=>document.getElementById('s').textContent=t;</script>`;
 const server = http.createServer((q, r) => {
@@ -63,7 +65,18 @@ try {
     assert.match(await call("click", { text: "Delete" }), /stopped DELETE/);
     await call("click", { text: "Beacon" });
     assert.match(await call("click", { text: "Send form" }), /stopped POST/);
+    assert.match(await call("read"), /All 12 prices/, "the page is still there after a form that wasn't sent");
+    // where opening an address is enough to do something
+    for (const [link, at] of [["Take away order 5", "/orders/5/delete"], ["Leave the list", "/unsubscribe"], ["Approve row 2", "/list"]]) {
+      const said = await call("click", { text: link });
+      assert.ok(said.includes("Look only") && said.includes(at), said);
+    }
+    const asked = await call("open", { url: `${url}orders/7/cancel` });
+    assert.ok(asked.includes("Look only") && asked.includes("/orders/7/cancel"), asked);
+    await call("click", { text: "About publishing" });
   });
+  assert.ok(got.includes("GET /publish/"), "a page that is only named after something is a page");
+  assert.deepEqual(got.filter((g) => /delete|unsubscribe|approve/.test(g)), []);
   assert.deepEqual(got.filter((g) => !g.startsWith("GET ")), [], "nothing but plain reads arrived");
   console.log("ok 1 - at an address people use, nothing but reading gets through, and the tester is told so");
 
