@@ -9,6 +9,7 @@ import StatusOrb from "./ui/StatusOrb";
 import EmptyState from "./ui/EmptyState";
 import { IconStudio, IconSpark, IconTrash, IconMic, IconRocket } from "./icons";
 import { useMission } from "./store";
+import { ofNet } from "@/lib/pageNet";
 
 type Kind = "image" | "voice" | "video";
 
@@ -355,16 +356,16 @@ export default function StudioSection() {
                 <div key={item.id} className="flex flex-col overflow-hidden rounded-xl border border-line bg-white/[0.02]">
                   {/* media */}
                   {item.status === "done" && item.kind === "image" && (
-                    <a href={`/api/studio/media?id=${item.id}`} target="_blank" rel="noreferrer">
+                    <a href={ofNet(`/api/studio/media?id=${item.id}`)} target="_blank" rel="noreferrer">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={`/api/studio/media?id=${item.id}`} alt={item.prompt} className="aspect-square w-full object-cover" />
+                      <img src={ofNet(`/api/studio/media?id=${item.id}`)} alt={item.prompt} className="aspect-square w-full object-cover" />
                     </a>
                   )}
                   {item.status === "done" && item.kind === "voice" && (
-                    <audio controls preload="none" src={`/api/studio/media?id=${item.id}`} className="w-full px-3 pt-3" />
+                    <audio controls preload="none" src={ofNet(`/api/studio/media?id=${item.id}`)} className="w-full px-3 pt-3" />
                   )}
                   {item.status === "done" && item.kind === "video" && (
-                    <video controls preload="metadata" src={`/api/studio/media?id=${item.id}`} className="aspect-video w-full bg-black object-contain" />
+                    <video controls preload="metadata" src={ofNet(`/api/studio/media?id=${item.id}`)} className="aspect-video w-full bg-black object-contain" />
                   )}
                   {item.status === "generating" && (
                     <div className="flex aspect-square w-full items-center justify-center bg-white/[0.02]">
@@ -393,7 +394,7 @@ export default function StudioSection() {
                       <div className="ml-auto flex items-center gap-1">
                         {item.status === "done" && (
                           <a
-                            href={`/api/studio/media?id=${item.id}`}
+                            href={ofNet(`/api/studio/media?id=${item.id}`)}
                             download
                             aria-label="Download"
                             className="cursor-pointer rounded p-1 text-ink-faint transition-colors hover:bg-white/[0.06] hover:text-neon-cyan"

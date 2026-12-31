@@ -1,8 +1,8 @@
 /** nobody waits longer than this for a note: a request that never ends would hold up every save after it */
 const PATIENCE_MS = 30_000;
 
-/** The answer of a request as it is, or why there is none, in the words the server gave for it. */
-export async function askFor<T>(url: string, init?: RequestInit, patience = PATIENCE_MS): Promise<{ data?: T; why?: string }> {
+/** The answer of a request as it is, or why there is none, in the words the server gave for it. `status` when a server answered. */
+export async function askFor<T>(url: string, init?: RequestInit, patience = PATIENCE_MS): Promise<{ data?: T; why?: string; status?: number }> {
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), patience);
   try {
@@ -11,8 +11,11 @@ export async function askFor<T>(url: string, init?: RequestInit, patience = PATI
     const res = await fetch(url, { ...init, signal: stop.signal, ...(leaving ? { keepalive: true } : {}) });
     const j = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
     if (stop.signal.aborted) return { why: "Daedalus took too long to answer. Try again in a moment." };
-    if (res.ok && j) return { data: j };
-    return { why: j?.error || "Daedalus didn't answer as it should. Try again in a moment." };
+    const status = res.status;
+    if (res.ok && j) return { data: j, status };
+    // this page is newer than the machine that answers: machines update minutes apart
+    if (status === 405) return { why: "The machine that answers still runs an older version and can't do this yet. It works once that machine is updated.", status };
+    return { why: j?.error || "Daedalus didn't answer as it should. Try again in a moment.", status };
   } catch {
     return { why: stop.signal.aborted ? "Daedalus took too long to answer. Try again in a moment." : "Daedalus isn't answering just now. Try again in a moment." };
   } finally {

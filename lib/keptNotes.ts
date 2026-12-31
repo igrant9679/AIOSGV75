@@ -9,7 +9,7 @@ import { netNow } from "./pageNet";
  *   names the numbers before it (`tried`), and the machine knows which of them arrived: nothing has to be guessed from the words.
  * - What isn't saved yet is also kept in the browser, and sent on the next visit if this page ends first.
  */
-export type KeptState = "idle" | "saving" | "saved" | "error";
+export type KeptState = "idle" | "saving" | "saved" | "error" | "refused";
 export interface Shown<T> {
   key: string | null;
   value: T;
@@ -32,11 +32,25 @@ export interface Saved<T> {
   /** the machine that says so */
   on?: string;
   why?: string;
+  /** it won't be taken however often it is sent: it isn't allowed, or it is too long */
+  refused?: boolean;
+}
+/** Words that couldn't be saved: refused for good, or their page was left. */
+export interface Unsent {
+  what: string;
+  /** they were refused, in the server's words; without it Daedalus goes on trying */
+  why?: string;
+  /** the whole note as it was typed */
+  text: () => string;
+  /** the owner gives them up */
+  drop: () => void;
 }
 export interface Kind<T> {
   name: string;
   /** what the note is called in a sentence: “the journal of 30 December” */
   called: (key: string) => string;
+  /** what it says, as text to take somewhere else */
+  text: (value: T) => string;
   empty: T;
   /** a save starts this long after the last key */
   wait: number;
@@ -58,6 +72,10 @@ interface Note<T> {
   /** which save counts: the answer to an earlier one says nothing any more */
   run: number;
   fails: number;
+  /** why the last save was refused for good; what is typed next is sent all the same */
+  refused?: string;
+  /** when its first word that isn't saved was typed */
+  since: number;
   /** others' words that came in while the page still `shown` this */
   late?: { shown: T; theirs: T };
   /** where the browser keeps it */
@@ -66,12 +84,12 @@ interface Note<T> {
 }
 interface Watcher<T> {
   /** said once, not with every try */
-  failed: (why: string) => void;
+  failed: (why: string, forGood: boolean) => void;
   /** others' words come onto the page: `after` is what it says then, `before` what it says now, if that isn't what it was drawn with */
   merged: (after: T, before?: T) => void;
 }
 /** what the browser keeps: words on their way, or a note for their page that somebody else sent them */
-type Put<T> = { at: number; net: string | null; was: T; mine: T; from?: string; id: string; tried: string[] } | { at: number; taken: string };
+type Put<T> = { at: number; since?: number; net: string | null; was: T; mine: T; from?: string; id: string; tried: string[] } | { at: number; taken: string };
 
 /** a save that failed is tried again by itself, after so long */
 const AGAIN_MS = [5_000, 15_000, 30_000, 60_000];
@@ -116,8 +134,8 @@ function writePut<T>(slot: string, put: Put<T> | null): boolean {
 
 interface Keeper {
   unsaved: () => number;
-  /** notes that aren't on the page any more and couldn't be saved so far */
-  unsent: () => string[];
+  /** notes that couldn't be saved so far and aren't on the page any more, or were refused */
+  unsent: () => Unsent[];
   saveAll: (leaving: boolean) => void;
   resume: () => void;
 }
@@ -143,16 +161,17 @@ export const resumeNotes = (): void => {
   for (const k of keepers) k.resume();
 };
 
-let unsent: string[] = [];
+let unsent: Unsent[] = [];
 const unsentViews = new Set<() => void>();
 const lookUnsent = (): void => {
-  const now = [...new Set([...keepers].flatMap((k) => k.unsent()))];
-  if (now.join("|") === unsent.join("|")) return;
+  const now = [...keepers].flatMap((k) => k.unsent());
+  const said = (list: Unsent[]): string => JSON.stringify(list.map((u) => [u.what, u.why]));
+  if (said(now) === said(unsent)) return;
   unsent = now;
   for (const v of [...unsentViews]) v();
 };
-/** Notes with words that couldn't be saved, whose page was left: nothing else on the screen says so. */
-export const unsentNotes = (): string[] => unsent;
+/** Notes with words that couldn't be saved, whose page was left, or that were refused: nothing else on the screen says why. */
+export const unsentNotes = (): Unsent[] => unsent;
 export const watchUnsent = (view: () => void): (() => void) => {
   unsentViews.add(view);
   return () => void unsentViews.delete(view);
@@ -184,13 +203,14 @@ export function keptNotes<T>(kind: Kind<T>): Kept<T> {
   let count = 0;
 
   const busy = (n: Note<T>): boolean => n.dirty || Boolean(n.saving);
+  const stateOf = (n: Note<T>): KeptState => (n.refused ? "refused" : n.fails ? "error" : "saving");
   const publish = (note: Note<T> | null, state: KeptState): void => {
     if (cur !== note) return;
     shown = note ? { key: note.key, value: note.mine, state } : nothing;
     for (const v of [...views]) v();
   };
   const slotFor = (key: string): string => `${PREFIX}${pageIds().mine}|${kind.name}|${++count}|${key}`;
-  const noteOf = (key: string, was: T, from: string | undefined): Note<T> => ({ key, was, from, mine: was, dirty: false, id: "", tried: [], run: 0, fails: 0, slot: slotFor(key) });
+  const noteOf = (key: string, was: T, from: string | undefined): Note<T> => ({ key, was, from, mine: was, dirty: false, id: "", tried: [], run: 0, fails: 0, since: 0, slot: slotFor(key) });
 
   /** …and with a note there that somebody else sent these words meanwhile (this page was asleep), theirs counts as one of its own */
   const store = (note: Note<T>): void => {
@@ -200,7 +220,7 @@ export function keptNotes<T>(kind: Kind<T>): Kept<T> {
     if (there && "taken" in there && there.taken !== note.id && !note.tried.includes(there.taken)) note.tried.unshift(there.taken);
     const net = netNow();
     if (net === undefined) return; // whose words they are isn't known yet
-    writePut<T>(note.slot, { at: Date.now(), net, was: note.was, mine: note.mine, from: note.from, id: note.id, tried: note.tried });
+    writePut<T>(note.slot, { at: Date.now(), since: note.since, net, was: note.was, mine: note.mine, from: note.from, id: note.id, tried: note.tried });
   };
   const forget = (note: Note<T>): void => {
     if (note.putAway) clearTimeout(note.putAway);
@@ -230,13 +250,14 @@ export function keptNotes<T>(kind: Kind<T>): Kept<T> {
     const answer = kind
       .save({ key: note.key, mine: sent, was: note.was, id: note.id, tried: [...note.tried], from: note.from })
       .catch((): Saved<T> => ({ why: "Daedalus isn't answering just now." }))
-      .then(({ now, on, why }): string | undefined | Promise<string | undefined> => {
+      .then(({ now, on, why, refused }): string | undefined | Promise<string | undefined> => {
         if (run !== note.run) return note.saving; // sent once more since: that one's answer counts
         note.saving = undefined;
+        note.refused = refused ? why : undefined;
         if (why) {
-          note.timer ??= setTimeout(() => void flush(note), AGAIN_MS[Math.min(note.fails, AGAIN_MS.length - 1)]);
-          publish(note, "error");
-          if (!note.fails++) to.failed(why);
+          if (!refused) note.timer ??= setTimeout(() => void flush(note), AGAIN_MS[Math.min(note.fails, AGAIN_MS.length - 1)]);
+          publish(note, refused ? "refused" : "error");
+          if (!note.fails++) to.failed(why, Boolean(refused));
           lookUnsent();
           return why;
         }
@@ -245,10 +266,12 @@ export function keptNotes<T>(kind: Kind<T>): Kept<T> {
         note.tried = [];
         note.fails = 0;
         note.dirty = note.mine !== sent; // typed on while it was saved
+        note.since = note.dirty ? Date.now() : 0;
         if (!note.dirty) note.id = "";
         heard.set(note.key, { at: Date.now(), now: note.was, on });
         if (heard.size > 40) heard.delete(heard.keys().next().value as string);
         show(note, note.dirty ? kind.merge(sent, note.mine, note.was) : note.was, note.dirty ? "saving" : "saved");
+        lookUnsent();
         if (note.dirty) {
           store(note);
           note.timer ??= setTimeout(() => void flush(note), kind.wait);
@@ -307,7 +330,7 @@ export function keptNotes<T>(kind: Kind<T>): Kept<T> {
         cur = own;
         if (!own.saving) own.timer ??= setTimeout(() => void flush(own), kind.wait);
         lookUnsent();
-        return publish(own, own.fails ? "error" : "saving");
+        return publish(own, stateOf(own));
       }
       cur = noteOf(key, text, on);
       publish(cur, "idle");
@@ -343,7 +366,8 @@ export function keptNotes<T>(kind: Kind<T>): Kept<T> {
       }
       note.mine = full;
       note.dirty = true;
-      publish(note, note.fails ? "error" : "saving");
+      note.since ||= Date.now();
+      publish(note, stateOf(note));
       if (note.timer) clearTimeout(note.timer);
       note.timer = setTimeout(() => void flush(note), kind.wait);
       note.putAway ??= setTimeout(() => store(note), 400);
@@ -352,8 +376,25 @@ export function keptNotes<T>(kind: Kind<T>): Kept<T> {
   };
 
   keepers.add({
-    unsaved: () => left.size + (cur && busy(cur) ? 1 : 0),
-    unsent: () => [...left].filter((n) => n.fails > 0).map((n) => kind.called(n.key)),
+    // one that is refused doesn't keep the page from loading anew: it is in the browser, and is sent once more then
+    unsaved: () => [...left, ...(cur && busy(cur) ? [cur] : [])].filter((n) => !n.refused || !readPut(n.slot)).length,
+    unsent: () =>
+      [...left, ...(cur?.refused ? [cur] : [])]
+        .filter((n) => n.fails > 0)
+        .map((n) => ({
+          what: kind.called(n.key),
+          why: n.refused,
+          text: () => kind.text(n.mine),
+          drop: () => {
+            if (n.timer) clearTimeout(n.timer);
+            n.run++; // an answer still on its way says nothing any more
+            left.delete(n);
+            forget(n);
+            Object.assign(n, { dirty: false, saving: undefined, timer: undefined, id: "", tried: [], fails: 0, refused: undefined, since: 0 });
+            show(n, n.was, "idle");
+            lookUnsent();
+          },
+        })),
     saveAll: (leaving) => {
       for (const note of new Set(cur ? [...left, cur] : left)) {
         if (busy(note)) void flush(note, leaving);
@@ -374,13 +415,15 @@ export function keptNotes<T>(kind: Kind<T>): Kept<T> {
         const put = readPut<T>(slot);
         const age = Date.now() - (put?.at ?? 0);
         if (page === mine) continue;
-        if (!put || age > 60 * DAY_MS || ("taken" in put && age > 3 * DAY_MS)) {
+        // from its first word: each try writes it down anew
+        const old = Date.now() - ((put && "since" in put && put.since) || put?.at || 0) > 60 * DAY_MS;
+        if (!put || old || ("taken" in put && age > 3 * DAY_MS)) {
           writePut(slot, null);
           continue;
         }
         if ("taken" in put || put.net !== net || (page !== before && age < THEIRS_MS)) continue;
         const note = noteOf(rest.join("|"), put.was, put.from);
-        Object.assign(note, { mine: put.mine, dirty: true, id: put.id || newId(), tried: Array.isArray(put.tried) ? put.tried : [] });
+        Object.assign(note, { mine: put.mine, dirty: true, since: put.since || put.at, id: put.id || newId(), tried: Array.isArray(put.tried) ? put.tried : [] });
         // kept as this page's own first; only then is the other one told
         store(note);
         writePut(slot, { at: Date.now(), taken: note.id });

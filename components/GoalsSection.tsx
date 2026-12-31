@@ -30,7 +30,7 @@ export default function GoalsSection() {
   const [mic, setMic] = useState<MicState>({ listening: false, interim: "" });
   const inputRef = useRef<HTMLInputElement>(null);
   const { value: tasks, state: saveState, open, close, change } = useKept(goalNotes, {
-    failed: (why) => addEvent("VAULT", `Goals not saved yet, it tries again by itself: ${why}`, "rose"),
+    failed: (why, forGood) => addEvent("VAULT", `Goals not saved${forGood ? "" : " yet, it tries again by itself"}: ${why}`, "rose"),
   });
 
   useEffect(() => {
@@ -51,7 +51,7 @@ export default function GoalsSection() {
   }, [workspace, again, open, close]);
 
   const persist = useCallback(
-    (next: Task[]) => {
+    (next: Task[] | ((now: Task[]) => Task[])) => {
       if (loaded) change(next);
     },
     [change, loaded],
@@ -62,11 +62,12 @@ export default function GoalsSection() {
       const t = goalWords(text);
       if (!t || !loaded) return;
       setDraft("");
-      persist([...tasks, { text: t, done: false }]);
+      // on what is there by now: one breath of dictation can bring several goals before the page is drawn again
+      persist((now) => [...now, { text: t, done: false }]);
       addEvent("GOALS", `New goal: ${t.slice(0, 60)}`, "cyan");
       inputRef.current?.focus();
     },
-    [tasks, persist, addEvent, loaded],
+    [persist, addEvent, loaded],
   );
 
   const toggle = (i: number) => {
@@ -81,7 +82,7 @@ export default function GoalsSection() {
   const frac = tasks.length > 0 ? doneCount / tasks.length : 0;
 
   const saveLabel =
-    saveState === "saving" ? "saving…" : saveState === "saved" ? "synced to vault" : saveState === "error" ? "not saved yet, trying again" : "";
+    saveState === "saving" ? "saving…" : saveState === "saved" ? "synced to vault" : saveState === "error" ? "not saved yet, trying again" : saveState === "refused" ? "not saved" : "";
 
   return (
     <div className="grid gap-4 xl:grid-cols-[1fr_300px]">

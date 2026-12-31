@@ -191,7 +191,7 @@ test("find and part come out of an address; the endpoint never sees them", () =>
 
 test("whatever the shape, the answer stays inside its limit and is still JSON", () => {
   let s = 42;
-  const rnd = (n) => ((s = (s * 1103515245 + 12345) % 2147483648) / 2147483648 * n) | 0;
+  const rnd = (n) => ((s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff) / 0x80000000 * n) | 0;
   let nodes = 0; // how much one made-up answer may hold, or a few of them would be gigabytes
   const make = (d) => {
     nodes += 1;

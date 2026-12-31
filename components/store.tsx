@@ -309,11 +309,13 @@ export function MissionProvider({ children }: { children: ReactNode }) {
           },
           goal: async (payload: string) => {
             try {
-              const saved = await askFor("/api/vault/goals", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ text: payload, workspace }),
-              });
+              const send = (method: string, body: object) => askFor("/api/vault/goals", { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, workspace }) });
+              let saved: { why?: string; status?: number } = await send("POST", { text: payload });
+              if (saved.status === 405) {
+                // a machine that isn't updated yet takes only the whole list
+                const there = await askFor<{ tasks?: { text: string; done: boolean }[] }>(`/api/vault/goals?workspace=${encodeURIComponent(workspace)}`);
+                saved = there.data?.tasks ? await send("PUT", { tasks: [...there.data.tasks, { text: payload, done: false }] }) : there;
+              }
               if (saved.why) throw new Error(saved.why);
               addEvent("GOALS", `${chatId} added a goal: ${payload.slice(0, 70)}`, "lime");
             } catch (e) {

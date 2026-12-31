@@ -104,7 +104,7 @@ export default function JournalSection() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const keepCaret = useRef<(before: string, after: string) => void>(() => {});
   const { value: content, state: saveState, open, close, change } = useKept(journalNotes, {
-    failed: (why) => addEvent("VAULT", `Journal not saved yet, it tries again by itself: ${why}`, "rose"),
+    failed: (why, forGood) => addEvent("VAULT", `Journal not saved${forGood ? "" : " yet, it tries again by itself"}: ${why}`, "rose"),
     onMerged: (before, after) => keepCaret.current(before, after),
   });
   keepCaret.current = useCaret(textareaRef, content);
@@ -182,7 +182,9 @@ export default function JournalSection() {
         ? "saved to vault"
         : saveState === "error"
           ? "not saved yet, trying again"
-          : "";
+          : saveState === "refused"
+            ? "not saved"
+            : "";
 
   return (
     <div className="grid gap-4 xl:grid-cols-[1fr_300px]">
@@ -202,7 +204,7 @@ export default function JournalSection() {
                 </option>
               ))}
             </select>
-            <StatusOrb accent={vaultOk ? (saveState === "error" ? "rose" : "lime") : "rose"} size={8} pulsing={saveState === "saving"} />
+            <StatusOrb accent={vaultOk ? (saveState === "error" || saveState === "refused" ? "rose" : "lime") : "rose"} size={8} pulsing={saveState === "saving"} />
             <span className="font-mono text-[10px] text-ink-dim" aria-live="polite">
               {vaultOk ? (saveLabel || `Journal/${date ?? "…"}.md`) : "vault offline"}
             </span>

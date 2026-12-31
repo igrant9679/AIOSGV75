@@ -9,6 +9,11 @@ import os from "node:os";
 import path from "node:path";
 
 registerHooks({ resolve: (s, c, next) => next(/^\.\.?\//.test(s) && !/\.\w+(\?.*)?$/.test(s) ? `${s}.ts` : s, c) });
+/** the moment it is for everybody */
+let ahead = 0;
+const clock = Date.now;
+Date.now = () => clock() + ahead;
+const DAY = 86_400_000;
 const lib = (name, q = "") => import(new URL(`../lib/${name}.ts${q}`, import.meta.url).href);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const real = setTimeout;
@@ -44,7 +49,7 @@ globalThis.setTimeout = (f, ms, ...a) => real(f, ms >= 5000 ? 6 + ms / 5000 : ms
 
 const { pageNet } = await lib("pageNet");
 await who.run({ seen: {} }, pageNet);
-const { mergeText } = await lib("noteMergeRules");
+const { mergeText, mergeTicks } = await lib("noteMergeRules");
 os.hostname = () => who.getStore()?.machine ?? "nobody";
 
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "mc-kept-"));
@@ -77,10 +82,11 @@ async function page(net, storage, session) {
   const me = { dead: false, hidden: false, storage, session, seen: {}, failed: [] };
   const run = (f) => who.run(me, f);
   await run(async () => {
-    const { keptNotes, resumeNotes, unsavedNotes } = await lib("keptNotes", `?p=${++count}`);
+    const { keptNotes, resumeNotes, unsavedNotes, unsentNotes } = await lib("keptNotes", `?p=${++count}`);
     me.kept = keptNotes({
       name: "journal",
       called: (key) => key,
+      text: (note) => note,
       empty: "",
       wait: 4,
       merge: mergeText,
@@ -89,6 +95,7 @@ async function page(net, storage, session) {
     me.kept.watch({ failed: (why) => me.failed.push(why), merged: () => {} });
     me.resume = () => run(resumeNotes);
     me.unsaved = () => run(unsavedNotes);
+    me.unsent = () => run(unsentNotes);
   });
   me.do = run;
   me.hide = () => {
@@ -232,15 +239,144 @@ await t("two dictated phrases before the page is drawn again", async () => {
   assert.equal(a.files.d, "Note: first second");
 });
 
+await t("a browser that comes back after days with words that arrived then: they don't come back, also when nobody knows the text any more", async () => {
+  for (const [what, merge, start, mine, later, then] of [
+    ["finished on another device", mergeText, "Morning.\n", "Morning.\nLunch with Ann", "Morning.\nLunch with Ann and Bob at one\n"],
+    ["taken out", mergeText, "- fact 1\n", "- fact 1\n- the code is 1234\n", "- fact 1\n"],
+    ["a goal taken out", mergeTicks, [{ text: "one", done: false }], [{ text: "one", done: false }, { text: "call Ann", done: false }], [{ text: "one", done: false }]],
+    // …and typed on after the save whose answer was missed: one line, as far as it got
+    ["typed on", mergeText, "Morning.\n", "Morning.\nLunch", "Morning.\nLunch", "Morning.\nLunch with Ann"],
+  ])
+    for (const days of [0, 2, 5, 58]) {
+      const dir = path.join(temp, `old${++count}`);
+      fs.mkdirSync(dir);
+      let note = start;
+      const saver = async () => {
+        process.chdir(dir);
+        delete globalThis.__mcNoteSaves; // the server was started again
+        const saves = await lib("noteSaves", `?m=${++count}`);
+        process.chdir(home);
+        return (send) => saves.saveOnce({ info: saves.saveInfo({ tried: [], ...send }), was: start, mine: send.mine, read: async () => note, merge, write: async (next) => void (note = next) });
+      };
+      const first = `${Date.now().toString(36)}aaaaaaaaaa`;
+      await (await saver())({ id: first, mine });
+      assert.deepEqual(note, mine);
+      note = later;
+      // every day somebody saves something, and what is older than three days is cleared away
+      for (let d = 1; d <= days; d++) {
+        ahead = d * DAY;
+        for (const f of fs.readdirSync(path.join(dir, "data", "note-saves"))) fs.utimesSync(path.join(dir, "data", "note-saves", f), new Date(clock() - 1000 * (days - d)), new Date(f.startsWith(first) ? clock() : Date.now()));
+        const keep = note;
+        await (await saver())({ id: `${Date.now().toString(36)}bbbbbbbbbb${d}`, mine: keep });
+        note = keep;
+      }
+      assert.equal(fs.existsSync(path.join(dir, "data", "note-saves", `${first}.txt`)), days <= 3, `${days} days`);
+      await (await saver())(then ? { id: `${Date.now().toString(36)}cccccccccc`, tried: [first], mine: then } : { id: first, mine });
+      assert.deepEqual(note, then ?? later, `${what}, after ${days} days`);
+      ahead = 0;
+    }
+});
+await t("a save that is refused for good isn't sent again and again: the words stay in the browser, to be taken or thrown away", async () => {
+  const storage = new Storage();
+  const sent = [];
+  let answer = { why: "You may look, not change.", refused: true };
+  const net = async (send) => (sent.push(send.mine), answer ?? { now: send.mine, on: "A" });
+  const p = await page(net, storage, new Storage());
+  p.do(() => p.kept.open("d", "x", { on: "A" }));
+  p.type((x) => `${x} my words`);
+  await until("refused", () => p.failed.length);
+  assert.deepEqual(p.failed, ["You may look, not change."]);
+  await sleep(60);
+  assert.equal(sent.length, 1);
+  assert.equal(p.unsaved(), 0, "the page may load a new version: the words are in the browser");
+  assert.equal(p.do(() => p.kept.shown().state), "refused");
+  assert.equal(p.unsent().length, 1, "also while it is open: with why, and what can be done");
+  p.do(() => p.kept.close());
+  await until("sent once more", () => sent.length === 2);
+  await sleep(20);
+  assert.deepEqual(p.unsent().map((u) => [u.what, u.why, u.text()]), [["d", "You may look, not change.", "x my words"]]);
+  // the page is loaded again: once more, and then it says so again
+  p.end();
+  const q = await page(net, storage, new Storage());
+  for (const k of Object.keys(storage)) storage[k] = JSON.stringify({ ...JSON.parse(storage[k]), at: Date.now() - 100_000 });
+  const before = sent.length;
+  q.resume();
+  await until("said again", () => q.unsent().length === 1);
+  await sleep(60);
+  assert.equal(sent.length, before + 1);
+  q.do(() => q.unsent()[0].drop());
+  assert.deepEqual([q.unsent(), Object.keys(storage).filter((k) => !storage[k].includes("taken"))], [[], []], "thrown away");
+  // thrown away while it is open: what the note says without it
+  q.do(() => q.kept.open("f", "z", { on: "A" }));
+  q.type((x) => `${x} one`);
+  await until("refused", () => q.do(() => q.kept.shown().state) === "refused");
+  q.do(() => q.unsent()[0].drop());
+  assert.deepEqual([q.do(() => q.kept.shown()), q.unsent()], [{ key: "f", value: "z", state: "idle" }, []]);
+  // refused, and then it may: the next key takes it all with it
+  q.do(() => q.kept.open("e", "y", { on: "A" }));
+  q.type((x) => `${x} one`);
+  await until("refused", () => q.do(() => q.kept.shown().state) === "refused");
+  answer = null;
+  q.type((x) => `${x} two`);
+  await until("saved", () => q.do(() => q.kept.shown().state) === "saved");
+  assert.equal(sent.at(-1), "y one two");
+});
+await t("words that never got through are given up 60 days after the first of them, however often they were tried", async () => {
+  const storage = new Storage();
+  let tries = 0;
+  const net = async () => (tries++, NO);
+  const p = await page(net, storage, new Storage());
+  p.do(() => p.kept.open("d", "x", { on: "A" }));
+  p.type((x) => `${x} my words`);
+  await until("tried", () => tries);
+  p.end();
+  for (const [days, there] of [[30, 1], [59, 1], [61, 0]]) {
+    ahead = days * DAY;
+    const q = await page(net, storage, new Storage());
+    q.resume();
+    await sleep(10);
+    assert.equal(q.unsent().length, there, `${days} days`);
+    q.end();
+  }
+  ahead = 0;
+});
+await t("a machine that isn't updated yet is asked with PATCH: it says 405, and nothing is written over the note", async () => {
+  const asked = [];
+  let old = true;
+  await who.run({ storage: new Storage(), session: new Storage(), seen: {} }, async () => {
+    globalThis.fetch = async (url, init) => {
+      asked.push([url, init.method, JSON.parse(init.body)]);
+      return old ? new Response(null, { status: 405 }) : Response.json({ content: "the note", tasks: [], on: "A" });
+    };
+    const { memoryNotes, journalNotes, goalNotes } = await lib("noteKinds");
+    const failed = [];
+    for (const k of [memoryNotes, journalNotes, goalNotes]) k.watch({ failed: (why) => failed.push(why), merged: () => {} });
+    memoryNotes.open("memory", "- fact\n");
+    memoryNotes.change("- fact\n- mine\n");
+    journalNotes.open("2026-12-30 personal", "");
+    journalNotes.change("a line");
+    goalNotes.open("personal", []);
+    goalNotes.change([{ text: "one", done: false }]);
+    await until("asked", () => failed.length === 3);
+    assert.deepEqual([...new Set(asked.map((a) => a[1]))], ["PATCH"]);
+    assert.match(failed[0], /older version/);
+    old = false;
+    await until("saved", () => [memoryNotes, journalNotes, goalNotes].every((k) => k.shown().state === "saved"));
+    assert.equal(memoryNotes.shown().value, "the note");
+  });
+  for (const f of ["vault/goals", "vault/journal", "memory"]) assert.match(fs.readFileSync(new URL(`../app/api/${f}/route.ts`, import.meta.url), "utf8"), /export const PATCH = PUT;/);
+});
+
 /* ---- at random ---- */
 const [seed, runs] = [Number(process.argv[2] ?? 1), Number(process.argv[3] ?? 150)];
 async function day(s, moves) {
-  const rnd = ((x) => () => ((x = (x * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff))(s * 7919 + 3);
+  const rnd = ((x) => () => ((x = (Math.imul(x, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff))(s * 7919 + 3);
   const pick = (k) => Math.floor(rnd() * k);
   const [a, b] = [await machine("A", { d: "start\n" }), await machine("B", { d: "start\n" })];
   let [to, calm] = [a, false];
   // words that don't begin like one another, or one line could be taken for another, typed on
-  const word = () => `${Math.floor(rnd() * 1e9).toString(36)}${s}`;
+  let made = 0;
+  const word = () => `${Math.floor(rnd() * 1e9).toString(36)}x${++made}x${s}`;
   const log = [];
   const net = async (send, me) => {
     const at = to;

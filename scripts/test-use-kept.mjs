@@ -171,7 +171,7 @@ await t("another note opened after a failed save: the words are saved all the sa
   H.out.open("b", files.b);
   await sleep(5);
   assert.equal(H.out.value, "B");
-  await until("said", () => unsentNotes().join() === "note a");
+  await until("said", () => unsentNotes().map((u) => u.what).join() === "note a");
   H.out.open("a", "A\nentry");
   await sleep(5);
   assert.equal(H.out.value, "A that matters", "opened again before it was saved: what was typed here");

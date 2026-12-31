@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useNetSettings } from "./useNetSettings";
 import { useModules } from "./useModules";
-import { netNow } from "@/lib/pageNet";
+import { pageNet, pickNet } from "@/lib/pageNet";
 
 /**
  * The network switcher at the top left, under the logo (rule 62: the owner's word for an environment is a
@@ -35,11 +35,12 @@ export default function NetworkSwitcher() {
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null);
       if (st && Array.isArray(st.envs)) {
+        const mine = await pageNet();
         if (live)
           setS({
             front: true,
-            // the network this page was opened for; another tab may have switched to another one since (rule 320)
-            current: netNow() ?? st.env ?? HOME,
+            // the network this page belongs to; another tab may have switched to another one since (rule 320)
+            current: mine ?? st.env ?? HOME,
             frontUrl: location.origin,
             // names come from the front: while another network is showing, this page's settings are ITS settings
             nets: st.envs.map((e: { id: string; name: string; machines: number }) => ({ id: e.id, name: e.name || (e.id === HOME ? homeName : e.id), machines: e.machines })),
@@ -92,7 +93,10 @@ export default function NetworkSwitcher() {
     setOpen(false);
     if (n.id === s.current) return;
     if (s.front) {
-      void fetch("/_front/api/env", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ env: n.id }) }).then(() => location.assign("/"));
+      void fetch("/_front/api/env", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ env: n.id }) }).then((r) => {
+        if (r.ok) pickNet(n.id);
+        location.assign("/");
+      });
     } else if (s.frontUrl) {
       window.open(`${s.frontUrl}/_front/env/${n.id}`, "_blank", "noopener");
     } else {
@@ -153,7 +157,10 @@ export default function NetworkSwitcher() {
               // networks are managed from YOUR network: switch back to it first
               if (s.front && away) {
                 e.preventDefault();
-                void fetch("/_front/api/env", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ env: HOME }) }).then(() => location.assign("/environments"));
+                void fetch("/_front/api/env", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ env: HOME }) }).then((r) => {
+                  if (r.ok) pickNet(HOME);
+                  location.assign("/environments");
+                });
               }
             }}
             role="menuitem" className="block border-t px-3 py-2 text-[11px] text-ink-dim hover:bg-white/[0.06] hover:text-ink" style={{ borderColor: "var(--tone-line)" }}>

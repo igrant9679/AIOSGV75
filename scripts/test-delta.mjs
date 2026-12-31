@@ -37,7 +37,7 @@ const s = (id, t, title = "a") => ({ id, t, title });
 {
   const st = newDelta("0123456789ab");
   let seed = 7;
-  const rnd = (n) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n;
+  const rnd = (n) => (seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) % n;
   let now = Array.from({ length: 40 }, (_, i) => s(`s${i}`, i));
   const pages = [{}, {}, {}];
   let clock = 100;

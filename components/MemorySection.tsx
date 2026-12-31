@@ -80,7 +80,7 @@ export default function MemorySection() {
   const box = useRef<HTMLTextAreaElement>(null);
   const keepCaret = useRef<(before: string, after: string) => void>(() => {});
   const { value: content, state: saveState, open, change } = useKept(memoryNotes, {
-    failed: (why) => addEvent("MEMORY", `Not saved yet, it tries again by itself: ${why}`, "rose"),
+    failed: (why, forGood) => addEvent("MEMORY", `Not saved${forGood ? "" : " yet, it tries again by itself"}: ${why}`, "rose"),
     onMerged: (before, after) => keepCaret.current(before, after),
   });
   keepCaret.current = useCaret(box, content);
@@ -111,7 +111,7 @@ export default function MemorySection() {
     [scheduleSave],
   );
 
-  const saveLabel = saveState === "saving" ? "saving…" : saveState === "saved" ? "saved to vault" : saveState === "error" ? "not saved yet, trying again" : "";
+  const saveLabel = saveState === "saving" ? "saving…" : saveState === "saved" ? "saved to vault" : saveState === "error" ? "not saved yet, trying again" : saveState === "refused" ? "not saved" : "";
   const factCount = content.split(/\r?\n/).filter((l) => l.trim().startsWith("- ")).length;
 
   return (
@@ -120,7 +120,7 @@ export default function MemorySection() {
         title="Shared Memory"
         right={
           <div className="flex items-center gap-2">
-            <StatusOrb accent={vaultOk ? (saveState === "error" ? "rose" : "lime") : "rose"} size={8} pulsing={saveState === "saving"} />
+            <StatusOrb accent={vaultOk ? (saveState === "error" || saveState === "refused" ? "rose" : "lime") : "rose"} size={8} pulsing={saveState === "saving"} />
             <span className="font-mono text-[10px] text-ink-dim" aria-live="polite">
               {vaultOk ? saveLabel || "Agentic OS/Memory.md" : "vault offline"}
             </span>

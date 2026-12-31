@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.27",
+  version: "6.28",
 };
 
 const SUMMARY = [
@@ -47,6 +47,17 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Notes and tabs, looked at once more (31 Dec)",
+    intro: "Before the change to Goals, Journal and Shared Memory went out, a second pair of eyes looked for ways it could still lose or double something, and found eight (rules 319 and 320). Built and tested on 31 December, not released yet.",
+    items: [
+      { name: "While machines update one after the other", date: "31 Dec", what: "The pages are new at once, the machines within half an hour. In between, words that were waiting to be saved could have replaced a whole note on a machine that wasn't updated yet. Now they wait for the update." },
+      { name: "A browser that comes back after days", date: "31 Dec", what: "If a page was closed right after typing and opened again more than three days later, a line that had been finished or taken out elsewhere could come back. Now it doesn't." },
+      { name: "A tab stays with its network after a reload", date: "31 Dec", what: "A tab that was loaded again moved to the network last picked in another tab, and could show that network's goals and save them in yours. Now it stays where it was, from its first moment on. Pictures and downloads follow it too." },
+      { name: "When a note is refused", date: "31 Dec", what: "A note that can't be saved at all, because it is too long or the person may only look, was sent again without end. Now the page says why and offers \"Copy\" and \"Throw away\"." },
+      { name: "Two goals said in one breath", date: "31 Dec", what: "Of three goals dictated in a row the second could go missing. Now all three are there." },
+    ],
+  },
   {
     title: "Briefs for meetings only (31 Dec)",
     intro: "Every calendar entry with someone else on it got a brief on your phone, and a follow-up email drafted afterwards (rule 321). Built and tested on 31 December, not released yet.",
@@ -2027,6 +2038,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "31 Dec 2026", change: "6.28: eight more ways a note or a browser tab could have gone wrong, put right before the release (rules 319, 320). Not released yet." },
   { date: "31 Dec 2026", change: "6.27: briefs and follow-ups only for real meetings, with a choice per entry (rule 321). Not released yet." },
   { date: "31 Dec 2026", change: "6.26: the tester never asks for permission (rule 308); squeezed texts on a phone and the wrong word for one (rule 57). Not released yet." },
   { date: "31 Dec 2026", change: "6.25: words in Goals, Journal and Shared Memory survive a lost connection, a reload and another machine stepping in (rule 319), and each browser tab stays with its network (rule 320). Not released yet." },

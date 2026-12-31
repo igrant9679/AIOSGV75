@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { Batch, LoginMeta, TesterApp } from "@/lib/testerRules";
 import { agentInput, ago, AMBER, ROSE, useAgentApi } from "./useAgentApi";
+import { ofNet } from "@/lib/pageNet";
 
 /**
  * Rule 157: the tester's page (Agents → Tester → Open). Per machine: the Autopilot runs with things to test, what the
@@ -104,9 +105,9 @@ export default function TesterSection() {
                 {b.shots.length > 0 && !remote && (
                   <div className="flex flex-wrap gap-2 pt-1">
                     {b.shots.map((f) => (
-                      <a key={f} href={`/api/tester?shot=${b.id}/${f}`} target="_blank" rel="noreferrer" title={f}>
+                      <a key={f} href={ofNet(`/api/tester?shot=${b.id}/${f}`)} target="_blank" rel="noreferrer" title={f}>
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={`/api/tester?shot=${b.id}/${f}`} alt={f} className="h-24 rounded border border-line object-cover object-top" style={{ width: 150 }} />
+                        <img src={ofNet(`/api/tester?shot=${b.id}/${f}`)} alt={f} className="h-24 rounded border border-line object-cover object-top" style={{ width: 150 }} />
                       </a>
                     ))}
                   </div>

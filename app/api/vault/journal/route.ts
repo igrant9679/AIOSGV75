@@ -51,3 +51,5 @@ export const PUT = tellWhy(async (request: Request) => {
   if (was === undefined && body.wasCut !== undefined) return Response.json({ error: "bad wasCut" }, { status: 400 });
   return Response.json({ ok: true, content: await changeJournal(date, content, was, wsParam(body.workspace), saveInfo(body)), on: thisMachine() });
 });
+/** The same, as the pages ask for it since rule 319: a machine from before it answers 405, instead of writing over the note. */
+export const PATCH = PUT;

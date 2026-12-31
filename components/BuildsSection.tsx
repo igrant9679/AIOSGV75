@@ -12,6 +12,7 @@ import EmptyState from "./ui/EmptyState";
 import MicButton from "./MicButton";
 import { IconTrash } from "./icons";
 import { useMission } from "./store";
+import { ofNet } from "@/lib/pageNet";
 
 /** The Builds shelf — commission single-file games & apps, play them in-place. */
 
@@ -204,7 +205,7 @@ export default function BuildsSection() {
                     ▶ Play
                   </button>
                   <a
-                    href={`/api/builds?id=${encodeURIComponent(b.id)}&raw=1`}
+                    href={ofNet(`/api/builds?id=${encodeURIComponent(b.id)}&raw=1`)}
                     target="_blank"
                     className="cursor-pointer rounded-lg border border-line px-3 py-1.5 text-xs text-ink-dim transition-colors hover:bg-white/[0.06]"
                   >
@@ -224,7 +225,7 @@ export default function BuildsSection() {
               <span className="text-sm font-semibold text-ink">{playing.title}</span>
               <span className="flex items-center gap-2">
                 <a
-                  href={`/api/builds?id=${encodeURIComponent(playing.id)}&raw=1`}
+                  href={ofNet(`/api/builds?id=${encodeURIComponent(playing.id)}&raw=1`)}
                   target="_blank"
                   className="rounded-md border border-line px-2 py-0.5 font-mono text-[10px] text-ink-dim hover:bg-white/[0.06]"
                 >

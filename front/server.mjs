@@ -430,18 +430,23 @@ function envOf(req) {
   const v = cookies(req).mcenv;
   return v && v !== HOME && envRegistry().has(v) ? v : HOME;
 }
+/** The network a request names: in x-mc-net, or, for a picture or a file the browser fetches by its address, in there. */
+function namedNet(req) {
+  const inside = () => (req.method === "GET" && /[?&]mc-net=/.test(String(req.url)) ? new URL(req.url, "http://x").searchParams.get("mc-net") ?? undefined : undefined);
+  return req.headers["x-mc-net"] ?? inside();
+}
 /** The network one request is for: the one the page names in x-mc-net (rule 217: Update every network asks each of
  *  them without switching), else the one the owner picked. Null = it names one that isn't the owner's, or isn't theirs
  *  to name: never answered by another network instead. A page of another site can't send that header. */
 function netOf(req) {
-  const named = req.headers["x-mc-net"];
+  const named = namedNet(req);
   if (named === undefined) return envOf(req);
   if (named === HOME) return HOME;
   return !sessionOf(req)?.person && envRegistry().has(named) ? named : null;
 }
 /** Right after a start the networks of the owner aren't known yet: a page of one of them must not be answered by another. */
 function netUnsure(req) {
-  const v = req.headers["x-mc-net"] ?? cookies(req).mcenv;
+  const v = namedNet(req) ?? cookies(req).mcenv;
   return Boolean(v) && v !== HOME && !sessionOf(req)?.person && !envRegistry().has(v) && comingBack(HOME) && !homeMachines().some((m) => Date.now() - m.since > SETTLE_MS);
 }
 async function relay(req, res, url) {
@@ -654,12 +659,12 @@ async function frontApi(req, res, url) {
     const b = frontBuild();
     return json(res, 200, { running: b, disk: b ? { commit: b.commit, short: b.short, builtAt: b.builtAt } : null, update: null });
   }
-  // `env`: the network the page that asks was opened for; it names it in all it asks from then on (rule 320)
-  // whose page this is (rule 320); right after a start that isn't known for every network, and then nothing is said: the page asks again
-  if (name === "state") return json(res, 200, { signedIn: hasSession(req), machines: homeMachines().length, hasPasskey: allPasskeys().length > 0, name: appName, ...(hasSession(req) && !netUnsure(req) ? { env: envOf(req) } : {}) });
+  // `env`: whose page this is, which it names in all it asks from then on (rule 320): the network its tab was on before (x-mc-net), else the
+  // picked one. Right after a start the networks aren't all known yet; then nothing is said, and the page asks again.
+  if (name === "state") return json(res, 200, { signedIn: hasSession(req), machines: homeMachines().length, hasPasskey: allPasskeys().length > 0, name: appName, ...(hasSession(req) && !netUnsure(req) ? { env: netOf(req) ?? envOf(req) } : {}) });
   if (name === "status") {
     if (!hasSession(req)) return json(res, 401, { error: "sign in" });
-    const env = envOf(req);
+    const env = netOf(req) ?? envOf(req);
     const a = activeMachine(env);
     const reg = envRegistry();
     const envs = [{ id: HOME, name: homeName() }, ...[...reg].map(([id, e]) => ({ id, name: e.name }))].map((e) => ({ ...e, machines: [...machines.values()].filter((m) => m.env === e.id && m.ws.readyState === 1).length }));
@@ -751,7 +756,7 @@ if (!NO_NEXT) {
 
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 /** Shown instead of the app while the chosen network has no machine connected. */
-function offlinePage(name) {
+function offlinePage(name, id) {
   const n = esc(name), home = esc(homeName());
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${n} isn't connected</title>
 <style>body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:#f7f6fb;color:#1c1830;display:grid;place-items:center;min-height:100vh;padding:16px;box-sizing:border-box}
@@ -763,8 +768,11 @@ function offlinePage(name) {
 <p>To connect it: on one of ${n}'s machines open <b>Fleet &rarr; Web front</b>, paste this web front's address and the ${n} key (Networks &rarr; New key on one of your machines), then press <b>Connect</b>. This page opens its app by itself once it is connected.</p>
 <div class="row"><button id="home">Back to ${home}</button><button class="ghost" id="again">Try again</button></div></div>
 <script>
-document.getElementById("home").onclick=function(){fetch("/_front/api/env",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({env:"home"})}).then(function(){location.assign("/")})};
+document.getElementById("home").onclick=function(){fetch("/_front/api/env",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({env:"home"})}).then(function(){try{sessionStorage.setItem("mc-net","home")}catch(e){}location.assign("/")})};
 document.getElementById("again").onclick=function(){location.reload()};
+// loaded again in a tab that belongs to another network, while a new one was picked elsewhere (rule 320): back to its own
+try{var was=sessionStorage.getItem("mc-net"),nav=performance.getEntriesByType("navigation")[0];
+if(was&&was!==${JSON.stringify(id)}&&!(nav&&nav.type==="navigate"&&nav.redirectCount))fetch("/_front/api/env",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({env:was})}).then(function(r){if(r.ok)location.reload()})}catch(e){}
 setTimeout(function(){location.reload()},30000);
 </script></body></html>`;
 }
@@ -816,7 +824,7 @@ const server = http.createServer(async (req, res) => {
     const env = envOf(req);
     if (env !== HOME && !activeMachine(env) && req.method === "GET" && !p.startsWith("/_next/") && !req.headers.rsc && /text\/html/.test(String(req.headers.accept || "")) && !(await whenThere(() => activeMachine(env), () => env))) {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'" });
-      return res.end(offlinePage(envRegistry().get(env)?.name || env));
+      return res.end(offlinePage(envRegistry().get(env)?.name || env, env));
     }
     if (!handle) return json(res, 404, { error: "pages are off in this mode" });
     return await handle(req, res);

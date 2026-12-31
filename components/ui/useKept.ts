@@ -10,7 +10,7 @@ export type { KeptState };
  * Rule 319: a note that is changed on a page and saves itself. What is typed is kept by lib/keptNotes.ts, not by the page: a section that
  * is left, or loaded again, loses nothing. The page shows what the note says now.
  */
-export function useKept<T>(kept: Kept<T>, o: { failed: (why: string) => void; onMerged?: (before: T, after: T) => void }) {
+export function useKept<T>(kept: Kept<T>, o: { failed: (why: string, forGood: boolean) => void; onMerged?: (before: T, after: T) => void }) {
   const shown = useSyncExternalStore(kept.subscribe, kept.shown, kept.blank);
   /** what the page shows at this moment: a key pressed now changes THAT, whatever came in since */
   const drawn = useRef(shown);
@@ -20,9 +20,9 @@ export function useKept<T>(kept: Kept<T>, o: { failed: (why: string) => void; on
     opts.current = o;
   });
   useLayoutEffect(() => {
-    kept.watch({ failed: (why) => opts.current.failed(why), merged: (after, before) => opts.current.onMerged?.(before ?? drawn.current.value, after) });
+    kept.watch({ failed: (why, forGood) => opts.current.failed(why, forGood), merged: (after, before) => opts.current.onMerged?.(before ?? drawn.current.value, after) });
     return () => {
-      kept.watch({ failed: (why) => opts.current.failed(why), merged: () => {} });
+      kept.watch({ failed: (why, forGood) => opts.current.failed(why, forGood), merged: () => {} });
       kept.close();
     };
   }, [kept]);

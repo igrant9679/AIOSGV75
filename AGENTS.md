@@ -5638,7 +5638,9 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - lib/noteMergeRules.ts, pure: `mergeText(was, mine, now)` works out by lines what each side changed since `was` and puts both in.
       The same lines changed on both sides: both stay, nobody is asked. `mergeTicks` does what the page did (tick, remove, add) to
       the list as it is now. `caretIn`: where the caret belongs afterwards.
-    - PUT /api/vault/goals, /api/vault/journal and /api/memory take `was` (what the page started from) and answer what the note says now.
+    - PATCH /api/vault/goals, /api/vault/journal and /api/memory take `was` (what the page started from) and answer what the note says now.
+      PATCH and not PUT, though both do the same here: a machine from before this rule has only PUT, and that writes the whole text over the
+      note. It answers PATCH with 405, and the words wait until it is updated (machines update minutes apart, pages come from the front at once).
       Only what differs travels (`wasCut`, `cutWas`/`wasFrom`). Without `was` (an older page, another program) it is as before: the whole
       note is replaced. POST /api/vault/goals { text } adds one
       goal: never read the list, add to it and send it back for that.
@@ -5646,7 +5648,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       through it too. The profile that was put right by hand while it was being written anew stays as it is (`writeUserProfile`'s `was`).
     - Every save has a number. A save whose answer never came may have arrived all the same, and that can't be told from the words: the next
       one names the numbers before it (`tried`), and the machine knows which of them arrived (`saveOnce`, lib/noteSaves.ts: the texts are
-      kept three days in data/note-saves). One that comes in late, after a newer one, does nothing. The note is read last, right before it is
+      kept three days in data/note-saves, then 65 days their numbers alone in old.txt: the browser comes back with its words for 60). One that comes in late, after a newer one, does nothing. The note is read last, right before it is
       written: whatever stands between the two is time in which another program's line is lost.
     - The web front may answer from another machine, whose copy of the note is older until OneDrive has caught up. A line that is missing there
       was not taken out by anybody: the page says which machine it has the note from (`on` → `from`), and `mergeText(…, apart)` then only
@@ -5668,6 +5670,10 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - A second reader found twelve more in the finished rule and a random test of two devices with a bad connection six: a merge takes only
       what each side really CHANGED (`made`), never its whole stretch, or lines somebody took out come back; an empty line is worth less than
       one with words when lines are compared, or a paragraph is paired with a blank.
+    - A save the server won't take however often it comes (400, 403, 413: `refused`) isn't tried again by itself and doesn't keep the page from
+      loading a new version; `KeptNotes` says why, on every page, with Copy and Throw away. Unsaved words are given up 60 days after the
+      FIRST of them (`since`), not after the last try.
+    - Whatever changes a note by an event (a key, a dictated phrase) hands `change` a function: several can come before the page is drawn again.
     Tests: scripts/test-note-merge.mjs (thousands of random changes on both sides, with and without a lost answer), scripts/test-use-kept.mjs
     (the page's side, with a stand-in for React), scripts/test-kept-notes.mjs [seed] [runs] (random days on two devices, with lost requests,
     lost answers, late arrivals and reloads, also with a second machine: run it with a few hundred days when the merge or the keeper
@@ -5679,9 +5685,13 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       the page names it (x-mc-net), whoever makes it. A request that names a network itself keeps its own. At a machine (404) nothing is named.
     - Until it is known nothing is assumed: a note is not saved, and what is kept in the browser is not sent. The front says nothing about it
       for the first seconds after a start (`netUnsure`): it doesn't know the other networks yet and would have said "your own".
+    - The TAB remembers its network (sessionStorage `mc-net`, `pickNet`): loaded again, by hand or after an update, it is still that one's,
+      whatever another tab picked since. It is read before anything on the page asks and named from the first request on: before that a tab at
+      home showed the other network's goals after a reload, and saved one of them at home. A link that opens a network (/_front/env/…, seen by its
+      redirect) goes before it. Is it none of theirs any more, the page takes the picked one and loads once more.
     - `netNow()`: undefined = not known yet, null = a machine's own page. What a page keeps in the browser is kept WITH its network.
-    - Not covered: pictures and downloads that are plain links (Builds, Studio, a report's export, the Tester's pictures) go by the cookie.
-      They only read, and find nothing in the wrong network. A new link that changes something must be a request.
+    - A picture or a file that the browser fetches by its address (`src`, `href`) can't send a header: `ofNet` writes the network into the
+      address (?mc-net=, GET only). The test refuses a plain one. A link that changes something must be a request.
     Tests: scripts/test-page-net.mjs, scripts/test-front-envs.mjs, scripts/test-front-hold.mjs (right after a restart).
 
 321. **Someone else on a calendar entry doesn't make it a meeting.** (2026-12-31, seen in the owner's own calendar.) Rule 144 briefed every timed

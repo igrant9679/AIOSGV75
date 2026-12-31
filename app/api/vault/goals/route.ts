@@ -40,3 +40,5 @@ export const PUT = tellWhy(async (request: Request) => {
   const tasks = await changeGoals(clean(body.tasks), Array.isArray(body.was) ? clean(body.was) : undefined, wsParam(body.workspace), saveInfo(body));
   return Response.json({ ok: true, tasks, on: thisMachine() });
 });
+/** The same, as the pages ask for it since rule 319: a machine from before it answers 405, instead of writing over the note. */
+export const PATCH = PUT;

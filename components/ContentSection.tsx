@@ -11,6 +11,7 @@ import EmptyState from "./ui/EmptyState";
 import RingGauge from "./ui/RingGauge";
 import { IconRocket, IconTrash, IconCheck, IconSpark, IconStudio } from "./icons";
 import { useMission } from "./store";
+import { ofNet } from "@/lib/pageNet";
 
 interface SeoCheck {
   label: string;
@@ -332,7 +333,7 @@ export default function ContentSection() {
                       <p className={labelCls}>HERO IMAGE</p>
                       {item.heroImageId ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={`/api/studio/media?id=${item.heroImageId}`} alt="hero" className="max-h-56 rounded-lg border border-line object-cover" />
+                        <img src={ofNet(`/api/studio/media?id=${item.heroImageId}`)} alt="hero" className="max-h-56 rounded-lg border border-line object-cover" />
                       ) : (
                         <div className="flex items-center gap-3">
                           <button

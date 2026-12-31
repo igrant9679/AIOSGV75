@@ -1,11 +1,14 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import type { Apart } from "./noteMergeRules";
 import { replaceWhole } from "./safeWrite";
 
 /**
  * Rule 319: which saves of a note arrived. A page whose answer never came asks with its next save (`tried`): the one that did arrive is what
- * its new text was made from. Each text is kept a few days under its number in data/note-saves (this machine only, never the vault).
+ * its new text was made from. Each text is kept a few days under its number in data/note-saves (this machine only, never the vault), and
+ * then its number alone: a browser that was closed too early comes back with the same words for 60 days (lib/keptNotes.ts), and by then
+ * they may have been changed or taken out by somebody else.
  */
 export interface SaveInfo {
   id?: string;
@@ -17,8 +20,13 @@ export interface SaveInfo {
 const DIR = path.join(process.cwd(), "data", "note-saves");
 const ID_RE = /^[a-z0-9]{10,60}$/;
 const KEEP_MS = 3 * 86_400_000;
-const g = globalThis as { __mcNoteSaves?: { texts: Map<string, string>; late: Set<string>; swept: number } };
-const store = (g.__mcNoteSaves ??= { texts: new Map(), late: new Set(), swept: 0 });
+/** the numbers whose text isn't kept any more, one on a line */
+const OLD = path.join(DIR, "old.txt");
+const OLD_MS = 65 * 86_400_000;
+/** a number begins with the moment it was made (`newId`, lib/keptNotes.ts) */
+const madeAt = (id: string): number => parseInt(id.slice(0, 8), 36) || 0;
+const g = globalThis as { __mcNoteSaves?: { texts: Map<string, string>; late: Set<string>; swept: number; old?: Promise<Set<string>> } };
+const store: NonNullable<typeof g.__mcNoteSaves> = (g.__mcNoteSaves ??= { texts: new Map(), late: new Set(), swept: 0 });
 
 export const thisMachine = (): string => os.hostname();
 
@@ -28,10 +36,42 @@ export function saveInfo(body: { id?: unknown; tried?: unknown; from?: unknown }
   return { id: ok(body.id) ? body.id : undefined, tried: Array.isArray(body.tried) ? body.tried.filter(ok).slice(0, 400) : [], from: typeof body.from === "string" ? body.from.slice(0, 100) : undefined };
 }
 
-async function textOf(id: string): Promise<string | undefined> {
+const oldOnes = (): Promise<Set<string>> =>
+  (store.old ??= fs.readFile(OLD, "utf8").then(
+    (t) => new Set(t.split("\n").filter((id) => ID_RE.test(id))),
+    (e: NodeJS.ErrnoException) => {
+      if (e.code !== "ENOENT") store.old = undefined; // busy: asked again next time
+      return new Set<string>();
+    },
+  ));
+/** The text a save came with; null when it arrived too long ago for that; undefined when it never did. */
+async function textOf(id: string): Promise<string | null | undefined> {
   const held = store.texts.get(id);
   if (held !== undefined) return held;
-  return fs.readFile(path.join(DIR, `${id}.txt`), "utf8").catch(() => undefined);
+  const text = await fs.readFile(path.join(DIR, `${id}.txt`), "utf8").catch(() => undefined);
+  return text ?? ((await oldOnes()).has(id) ? null : undefined);
+}
+async function sweep(): Promise<void> {
+  const gone: string[] = [];
+  for (const f of await fs.readdir(DIR).catch(() => [] as string[])) {
+    const st = ID_RE.test(f.slice(0, -4)) ? await fs.stat(path.join(DIR, f)).catch(() => null) : null;
+    if (st && Date.now() - st.mtimeMs > KEEP_MS) gone.push(f.slice(0, -4));
+  }
+  if (!gone.length) return;
+  const old = await oldOnes();
+  // its number is written down before its text goes
+  const noted = await fs.appendFile(OLD, gone.map((id) => `${id}\n`).join("")).then(() => true, () => false);
+  if (!noted) return;
+  for (const id of gone) {
+    old.add(id);
+    store.texts.delete(id);
+    await fs.unlink(path.join(DIR, `${id}.txt`)).catch(() => {});
+  }
+  if (!store.old) return; // it couldn't be read just now: nothing is left out of it then
+  const stay = [...old].filter((id) => Date.now() - madeAt(id) < OLD_MS);
+  if (old.size - stay.length < 500) return;
+  await replaceWhole(OLD, stay.map((id) => `${id}\n`).join("")).catch(() => {});
+  store.old = Promise.resolve(new Set(stay));
 }
 async function arrived(id: string, text: string): Promise<void> {
   store.texts.set(id, text);
@@ -41,11 +81,7 @@ async function arrived(id: string, text: string): Promise<void> {
   await replaceWhole(path.join(DIR, `${id}.txt`), text).catch(() => {});
   if (Date.now() - store.swept < 3_600_000) return;
   store.swept = Date.now();
-  for (const f of await fs.readdir(DIR).catch(() => [] as string[])) {
-    const file = path.join(DIR, f);
-    const st = await fs.stat(file).catch(() => null);
-    if (st && Date.now() - st.mtimeMs > KEEP_MS) await fs.unlink(file).catch(() => {});
-  }
+  await sweep();
 }
 
 /**
@@ -58,7 +94,7 @@ export async function saveOnce<T>(o: {
   mine: T;
   /** what the note says; asked for last, so that hardly anything can come between that and the writing */
   read: () => Promise<T>;
-  merge: (was: T, mine: T, now: T, apart?: boolean) => T;
+  merge: (was: T, mine: T, now: T, apart?: Apart) => T;
   write: (next: T) => Promise<void>;
 }): Promise<T> {
   const { id, tried, from } = o.info ?? { tried: [] };
@@ -66,11 +102,13 @@ export async function saveOnce<T>(o: {
   if (id && (store.late.has(id) || (await textOf(id)) !== undefined)) return o.read();
   let was = o.was;
   // another machine's copy of the note may be older or newer than this one's: nothing in either counts as taken out
-  let apart = Boolean(from && from !== thisMachine());
+  let apart: Apart = Boolean(from && from !== thisMachine());
   for (const t of tried) {
     const text = await textOf(t);
     if (text === undefined) continue;
-    [was, apart] = [JSON.parse(text) as T, false];
+    // too long ago to say what it said: what the page began with, then, and a line that goes on from one there is that same line
+    if (text === null) apart ||= "typedOn";
+    else [was, apart] = [JSON.parse(text) as T, false];
     break;
   }
   for (const t of tried) if (!store.texts.has(t)) store.late.add(t);

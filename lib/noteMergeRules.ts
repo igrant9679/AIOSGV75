@@ -37,13 +37,15 @@ export function wasFrom(cut: unknown, mine: string): string | undefined {
   return head < 0 || tail < 0 || head + tail > mine.length ? undefined : mine.slice(0, head) + c.text + mine.slice(mine.length - tail);
 }
 
+/** true: another machine's copy. "typedOn": part of `mine` got there before, and nobody knows any more how far it was then. */
+export type Apart = boolean | "typedOn";
 /**
  * The page ticks, removes and adds: just that is done to the list as it is now, so its order and what others added stay.
  * `apart`: `now` is another machine's copy, older or newer than the one the page has. One that is missing there wasn't taken out,
  * and one that is ticked in either stays ticked.
  */
-export function mergeTicks(was: readonly Tick[], mine: readonly Tick[], now: readonly Tick[], apart = false): Tick[] {
-  if (apart) {
+export function mergeTicks(was: readonly Tick[], mine: readonly Tick[], now: readonly Tick[], apart: Apart = false): Tick[] {
+  if (apart === true) {
     const there = [...now];
     const both = was.filter((t) => {
       const i = there.findIndex((x) => x.text === t.text);
@@ -222,12 +224,12 @@ const ended = (lines: string[]): { body: string[]; tail: string[] } => {
  * `apart`: `now` is another machine's copy, older or newer than the one the page has. Only what stands in both is what `mine` was made
  * from then: a line that is missing there wasn't taken out by anybody.
  */
-export function mergeText(was: string, mine: string, now: string, apart = false): string {
-  if (apart) {
+export function mergeText(was: string, mine: string, now: string, apart: Apart = false): string {
+  if (apart === true) {
     const [a, b] = [linesOf(was), linesOf(now)];
     return merged(plain(pairsOf(a.map(known), b.map(known)).map(([i]) => a[i])), mine, now, true);
   }
-  return merged(was, mine, now, false);
+  return merged(was, mine, now, apart === "typedOn");
 }
 /** `typedOn`: lines both sides added at one place, and one goes on from the other: the same one, typed on */
 function merged(was: string, mine: string, now: string, typedOn: boolean): string {

@@ -80,6 +80,9 @@ try {
     assert.ok(!("env" in st), "which network is picked is told to the signed-in only");
     const mine = async (env) => (await (await browser("/_front/api/state", env)).json()).env;
     assert.deepEqual([await mine(null), await mine("cf"), await mine("gone")], ["home", "cf", "home"]);
+    // a tab says which network it was on before it was loaded again (rule 320): that goes before the picked one, if it is still one of theirs
+    const tab = async (path, env, was) => (await (await browser(path, env, { headers: { "x-mc-net": was } })).json()).env;
+    for (const path of ["/_front/api/state", "/_front/api/status"]) assert.deepEqual([await tab(path, "cf", "home"), await tab(path, null, "cf"), await tab(path, "cf", "gone")], ["home", "cf", "cf"], path);
   });
   await t("the front says which build of the pages it serves, to the signed-in only (rule 90)", async () => {
     assert.equal((await fetch(`${base}/_front/api/build`)).status, 401);
@@ -175,6 +178,13 @@ try {
     assert.deepEqual(await to("cf", null, { method: "POST", body: "{}", headers: { "content-type": "application/json", origin: base } }), [200, "CF-1"]);
     assert.deepEqual((await to("cf", null, { method: "POST", body: "{}", headers: { "content-type": "application/json", origin: "https://elsewhere.test" } }))[0], 403);
     assert.equal((await fetch(`${base}/api/hub/updates`, { headers: { "x-mc-net": "cf" } })).status, 401, "still needs the sign-in");
+    // a picture or a file the browser fetches by its address says it there; a change never does
+    const at = async (path, env, init = {}) => {
+      const r = await browser(path, env, init);
+      return [r.status, (await r.json()).machine];
+    };
+    assert.deepEqual([await at("/api/reports/export?id=1&mc-net=cf", null), await at("/api/reports/export?mc-net=home", "cf"), await at("/api/x?mc-net=nope", "cf")], [[200, "CF-1"], [200, "Legion7"], [404, undefined]]);
+    assert.deepEqual(await at("/api/x?mc-net=cf", null, { method: "POST", body: "{}", headers: { "content-type": "application/json", origin: base } }), [200, "Legion7"]);
     // an assistant's sign-in: their own network only
     const body = Buffer.from(JSON.stringify({ exp: Date.now() + 3600e3, p: "sam" })).toString("base64url");
     const sam = `${body}.${crypto.createHmac("sha256", SESSION_SECRET).update(body).digest("base64url")}`;

@@ -99,7 +99,7 @@ if (!isMainThread) {
   };
   // the same texts each time: a test that fails now and then helps nobody
   let seed = 7;
-  const pick = (n) => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) >> 8) % n;
+  const pick = (n) => ((seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) >> 8) % n;
   const inside = (n) => (n.is === "again" ? [n.of] : n.is === "either" ? n.ways : n.is === "row" ? n.parts : []);
   const holds = (n, x) => n === x || inside(n).some((k) => holds(k, x));
   const repeated = (n) => [...(n.is === "again" && n.max > 8 && n.of.is !== "sign" ? [n] : []), ...inside(n).flatMap(repeated)];

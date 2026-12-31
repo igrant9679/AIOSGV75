@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { hourText } from "@/lib/hourWords";
 import Panel from "./ui/Panel";
 import Markdown from "./Markdown";
+import { ofNet } from "@/lib/pageNet";
 
 interface ProjectInfo { key: string; name: string; alias?: string; repo?: string; client?: string; lastActive?: number; sessions90: number; leftOut?: string }
 interface Entry { id: string; key: string; project: string; kind: string; label: string; at: number; state: "running" | "done" | "failed" | "empty" | "same" | "small"; note?: string; by: "schedule" | "you"; where?: string; file?: string; commits?: number; sessions?: number; error?: string; host?: string; hostLabel?: string; emailedAt?: number; emailError?: string; emailTries?: number }
@@ -15,7 +16,7 @@ const KIND_LABEL: Record<Kind, string> = { daily: "Yesterday", weekly: "Last wee
 const SCHEDULE_LABEL: Record<"daily" | "weekly" | "monthly", string> = { daily: "Daily (yesterday)", weekly: "Weekly (Monday to Sunday)", monthly: "Monthly" };
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 /** The address of a report's file: on another machine (the Work home writes the scheduled ones), through this one. */
-const fileUrl = (e: { id: string; host?: string }, fmt: "docx" | "md") => `/api/project-reports?file=${encodeURIComponent(e.id)}&fmt=${fmt}${e.host ? `&host=${encodeURIComponent(e.host)}` : ""}`;
+const fileUrl = (e: { id: string; host?: string }, fmt: "docx" | "md") => ofNet(`/api/project-reports?file=${encodeURIComponent(e.id)}&fmt=${fmt}${e.host ? `&host=${encodeURIComponent(e.host)}` : ""}`);
 const when = (t: number) => new Date(t).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 /** "the nightly copy of the notes, 10 test folders" (their names are in the line's tooltip and the Project list). */

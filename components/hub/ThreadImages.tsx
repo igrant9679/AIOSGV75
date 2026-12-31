@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { Thread } from "@/lib/sessionThread";
+import { ofNet } from "@/lib/pageNet";
 
 /**
  * Pictures in a session's thread (rule 77): the screenshots Claude took, the images it read and the ones you
@@ -11,7 +12,7 @@ import type { Thread } from "@/lib/sessionThread";
 
 /** Where a session's pictures are read from; null when they can't be (another machine that isn't on the LAN). */
 export function imageBase(key: string, host?: string): string {
-  return `/api/hub/session-image?key=${encodeURIComponent(key)}${host ? `&host=${encodeURIComponent(host)}` : ""}`;
+  return ofNet(`/api/hub/session-image?key=${encodeURIComponent(key)}${host ? `&host=${encodeURIComponent(host)}` : ""}`);
 }
 
 function Lightbox({ src, caption, onClose }: { src: string; caption?: string; onClose: () => void }) {

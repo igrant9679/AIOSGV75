@@ -32,7 +32,7 @@ const t = (text, done = false) => ({ text, done });
 }
 {
   // whatever the page did, with nobody else about, is what is saved
-  const rnd = ((s) => () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff))(7);
+  const rnd = ((s) => () => ((s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff))(7);
   for (let i = 0; i < 3000; i++) {
     const was = Array.from({ length: Math.floor(rnd() * 6) }, () => t("abc"[Math.floor(rnd() * 3)], rnd() < 0.5));
     let mine = was.map((x) => ({ ...x }));
@@ -99,7 +99,7 @@ const t = (text, done = false) => ({ text, done });
 }
 {
   // nothing anybody wrote may be missing: random notes, random changes on both sides
-  const rnd = ((s) => () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff))(11);
+  const rnd = ((s) => () => ((s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff))(11);
   const pick = (k) => Math.floor(rnd() * k);
   let id = 0;
   const change = (lines, who) => {
@@ -187,7 +187,7 @@ const t = (text, done = false) => ({ text, done });
 }
 {
   // the text before, sent as the piece that differs
-  const rnd = ((s) => () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff))(5);
+  const rnd = ((s) => () => ((s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff))(5);
   const word = () => Array.from({ length: Math.floor(rnd() * 7) }, () => ["a", "b", "\n", "\u{1F600}", "é"][Math.floor(rnd() * 5)]).join("");
   for (let i = 0; i < 5000; i++) {
     const [was, mine] = [word(), word()];

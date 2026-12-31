@@ -12,6 +12,7 @@ import ProjectReportsPanel from "./ProjectReportsPanel";
 import { useMission } from "./store";
 import { IconPulse } from "./icons";
 import { ReportChartView, Sparkline, type ChartKind } from "./ReportCharts";
+import { ofNet } from "@/lib/pageNet";
 
 /** The form a chart takes: its own kind, else read from its title, so the older reports get the richer forms too. */
 function kindOf(c: ReportData["charts"][number]): ChartKind {
@@ -175,13 +176,13 @@ export default function ReportsSection() {
                     {thinking ? "Writing insights…" : report.insights ? "✦ Rewrite insights" : "✦ Insights"}
                   </button>
                   <a
-                    href={`/api/reports/export?id=${report.id}&format=md${report.days ? `&days=${report.days}` : ""}`}
+                    href={ofNet(`/api/reports/export?id=${report.id}&format=md${report.days ? `&days=${report.days}` : ""}`)}
                     className="cursor-pointer rounded-md border border-line px-2 py-1 font-mono text-[10px] text-ink-dim transition-colors hover:bg-white/[0.06]"
                   >
                     ↓ Markdown
                   </a>
                   <a
-                    href={`/api/reports/export?id=${report.id}&format=html${report.days ? `&days=${report.days}` : ""}`}
+                    href={ofNet(`/api/reports/export?id=${report.id}&format=html${report.days ? `&days=${report.days}` : ""}`)}
                     className="cursor-pointer rounded-md border border-line px-2 py-1 font-mono text-[10px] text-ink-dim transition-colors hover:bg-white/[0.06]"
                   >
                     ↓ HTML
