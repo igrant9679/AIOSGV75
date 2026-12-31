@@ -35,7 +35,8 @@ export const SO_FAR_WANT = ['"type":"assistant"', '"tool_result"'];
 const flat = (s: string) => s.replace(/\s+/g, " ").trim();
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).replace(/\s+\S*$/, "").replace(/[,;:\s]+$/, "")}…` : s);
 
-const GIT_COMMIT = /\bgit\b(?:\s+-[cC]\s+(?:"[^"]*"|'[^']*'|[^\s"'])+|\s+--?[\w-]+(?:=\S+)?)*\s+commit\b(?![-/.\w])/g;
+// each word can be read in one way only: where two ways were open ("--x" as "-" + "-x"), a line with thirty of them kept the server busy for ever
+const GIT_COMMIT = /\bgit\b(?:\s+-[cC]\s+(?:"[^"]*"|'[^']*'|[^\s"'])+|\s+-(?![cC]\s)[\w-]+(?:=\S+)?)*\s+commit\b(?![-/.\w])/g;
 /**
  * A command without the texts it hands to other programs: a script or a note written with `<<'E'` can be full of commits that nobody
  * makes (30 Dec 2026: a test's own examples stood in the list of what a session had done). What git itself is handed stays,
@@ -62,7 +63,7 @@ function ownWords(command: string): string {
   return out.join("\n");
 }
 /** where a command can begin: a line, or after what joins two commands; variables may be set for it */
-const BEGINS = /(?:^|[\n;&|({`]|\b(?:then|do|else|time|sudo)\s)\s*(?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|\S*)\s+)*$/;
+const BEGINS = /(?:^|[\n;&|({`]|\b(?:then|do|else|time|sudo)\s)\s*(?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|[^\s"'])*\s+)*$/;
 
 /** The commits a command makes, each with its first line when the command names it. */
 export function commitsOf(whole: string): Commit[] {
