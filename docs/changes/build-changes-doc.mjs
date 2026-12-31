@@ -79,7 +79,7 @@ const SECTIONS = [
   },
   {
     title: "Autopilot says what it would choose (30 Dec)",
-    intro: "Twenty questions waited for you in two Autopilot sessions. They were clear and nearly all had buttons, but for each you had to work out alone what the session had known when it asked. Autopilot chose this step because it makes a long list quick to get through (rule 306). Built and tested on 30 December, not released yet.",
+    intro: "Twenty questions waited for you in two Autopilot sessions. They were clear and nearly all had buttons, but for each you had to work out alone what the session had known when it asked. Autopilot chose this step because it makes a long list quick to get through (rule 306). Built and tested on 30 December, put live by Autopilot on 31 December (45720a5).",
     items: [
       { name: "Its advice", date: "30 Dec", what: "Under a question now stands what the session would choose and why, in a few words: “Its advice · Yes: its one contact works there.” The button it means is filled, the others are as they were." },
       { name: "You decide", date: "30 Dec", what: "Nothing is ever pressed for you, and there is no button that takes all the advice at once. A yes that may cost money, reach other people or be hard to undo still asks twice." },
@@ -90,7 +90,7 @@ const SECTIONS = [
   },
   {
     title: "A reminder opens the question it is about (30 Dec)",
-    intro: "Your phone rings two hours before a question has to be answered, but for something an Autopilot run keeps for you the tap opened its whole card, with up to twelve questions on it (an addition to rule 299). Built and tested on 30 December, not released yet.",
+    intro: "Your phone rings two hours before a question has to be answered, but for something an Autopilot run keeps for you the tap opened its whole card, with up to twelve questions on it (an addition to rule 299). Built and tested on 30 December, put live by Autopilot on 31 December (45720a5).",
     items: [
       { name: "Now", date: "30 Dec", what: "The tap opens **One at a time** with that very question on screen, with its answers as buttons. The others follow it if you want to go on. A session's own question opens as it did, with the whole message above it." },
       { name: "Too late already", date: "30 Dec", what: "A question whose time has passed no longer stands before one that can still be answered in time. It stays among the run's others and says that it was needed." },
@@ -98,14 +98,14 @@ const SECTIONS = [
   },
   {
     title: "One alert when a sign-in runs out (30 Dec)",
-    intro: "When a Google sign-in for a Hermes Bot ran out, your phone was told twice within a minute: by its card in the Inbox and by Health (an addition to rule 237). Built and tested on 30 December, not released yet.",
+    intro: "When a Google sign-in for a Hermes Bot ran out, your phone was told twice within a minute: by its card in the Inbox and by Health (an addition to rule 237). Built and tested on 30 December, put live by Autopilot on 31 December (45720a5).",
     items: [
       { name: "Now", date: "30 Dec", what: "The card with **Sign in again** tells you, and Health says nothing more about it. Health still speaks for everything that has no card of its own, such as a missing program or OneDrive standing still." },
     ],
   },
   {
     title: "Point at anything to have it explained (30 Dec)",
-    intro: "Several of your questions lately were a screenshot, or a label typed over, with “what does this mean?”. Autopilot chose this step so that the page itself can answer them (rule 303). Built and tested on 30 December, not released yet.",
+    intro: "Several of your questions lately were a screenshot, or a label typed over, with “what does this mean?”. Autopilot chose this step so that the page itself can answer them (rule 303). Built and tested on 30 December, put live by Autopilot on 31 December (45720a5).",
     items: [
       { name: "How it works", date: "30 Dec", what: "Press **Help**, then **Point at something on this page**, and tap a button, a choice, a word, a field or an error message. The question is written for you and answered at once; change it to ask something else about the same thing." },
       { name: "Nothing is pressed", date: "30 Dec", what: "While you point, a tap presses nothing on the page. **Cancel** or Escape ends it. What you typed into a field is never read or sent." },
@@ -1836,12 +1836,12 @@ const HISTORY = [
   { date: "31 Dec 2026", change: "6.08: Daedalus runs in a Windows task of its own, where a coding session's time limit can't end it by mistake (rule 309). Not released yet." },
   { date: "30 Dec 2026", change: "6.07: the tester tries what an Autopilot session built while the session goes on, only looking where people use the app for real (rule 308). Not released yet." },
   { date: "30 Dec 2026", change: "6.06: an answer given to Autopilot can be taken back or changed, and says what came of it (rule 307). Not released yet." },
-  { date: "30 Dec 2026", change: "6.05: under what Autopilot keeps for you stands what the session would choose, and that button stands out (rule 306). Not released yet." },
-  { date: "30 Dec 2026", change: "6.04: a reminder about a question with a time opens that question by itself (rule 299). Not released yet." },
-  { date: "30 Dec 2026", change: "6.03: a sign-in that ran out is told once, by its card (rule 237). Not released yet." },
+  { date: "30 Dec 2026", change: "6.05: under what Autopilot keeps for you stands what the session would choose, and that button stands out (rule 306). Released 45720a5." },
+  { date: "30 Dec 2026", change: "6.04: a reminder about a question with a time opens that question by itself (rule 299). Released 45720a5." },
+  { date: "30 Dec 2026", change: "6.03: a sign-in that ran out is told once, by its card (rule 237). Released 45720a5." },
   { date: "30 Dec 2026", change: "6.02: a session on Autopilot that waits for its own open window says so in the Inbox, with a button that closes the window (rule 305). Released 10272ae." },
   { date: "30 Dec 2026", change: "6.01: a reply as a new branch waits for no window and holds nothing up; it had stopped an Autopilot run for hours (rule 304). Released 10272ae." },
-  { date: "30 Dec 2026", change: "6.00: point at anything on a page and Help says what it means there (rule 303). Not released yet." },
+  { date: "30 Dec 2026", change: "6.00: point at anything on a page and Help says what it means there (rule 303). Released 45720a5." },
   { date: "30 Dec 2026", change: "5.99: what Autopilot keeps for you has its answers as buttons; a yes that matters asks twice (rule 302). Released 9d5b85d." },
   { date: "30 Dec 2026", change: "5.98: one at a time, every question an Autopilot session keeps is a card of its own (rule 301). Released 9d5b85d." },
   { date: "30 Dec 2026", change: "5.97: an address that isn't a page opens the page of that name, or offers the nearest ones (rule 300). Released 9d5b85d." },
