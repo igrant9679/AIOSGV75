@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Pages that couldn't look say so (31 Dec)",
-    intro: "Every page was opened while the server couldn't answer. 28 of the 61 said nothing of it and simply looked empty, or as if all were well (rule 322). Built and tested on 31 December, not released yet.",
+    intro: "Every page was opened while the server couldn't answer. 28 of the 61 said nothing of it and simply looked empty, or as if all were well (rule 322). Built, tested and put live on your word on 31 December (fa92cdb).",
     items: [
       { name: "\"What looks empty here may not be\"", date: "31 Dec", what: "A line at the top of the page says when Daedalus couldn't read everything, with a button \"Load again\". In normal use it never shows. When a machine still runs an older version that doesn't know all of a new page, the line says that instead." },
       { name: "No good news without having looked", date: "31 Dec", what: "The Overview said \"All systems nominal. Nothing is blocked on you\" before the first answer was there, and also when none came. Now it says that it is looking, or that it couldn't." },
@@ -2053,7 +2053,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "31 Dec 2026", change: "6.29: a page that couldn't read something says so instead of looking empty (rule 322). Not released yet." },
+  { date: "31 Dec 2026", change: "6.29: a page that couldn't read something says so instead of looking empty (rule 322). Released fa92cdb." },
   { date: "31 Dec 2026", change: "6.28: twenty-three more ways a note or a browser tab could have gone wrong, put right before the release (rules 319, 320). Released 6cf7a72." },
   { date: "31 Dec 2026", change: "6.27: briefs and follow-ups only for real meetings, with a choice per entry (rule 321). Released 6cf7a72." },
   { date: "31 Dec 2026", change: "6.26: the tester never asks for permission (rule 308); squeezed texts on a phone and the wrong word for one (rule 57). Released 6cf7a72." },
