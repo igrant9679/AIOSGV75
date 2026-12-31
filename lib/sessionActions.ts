@@ -47,6 +47,7 @@ import { splitAcpId } from "./sessionTools";
 import { ANSWERED, answeredAlready, TOO_LATE } from "./liveReplyRules";
 import { STEP_LATER, STEP_SENT, stepRead } from "./midTurnRules";
 import { stepWords } from "./stepWords";
+import { goesBefore, sessionHolds } from "./waitLineRules";
 import { redactSecrets } from "./sessionDigest";
 import { goingOf } from "./keepGoingRules";
 import { handoffPrompt, isLimitError, nextSteps, type CarryEntry } from "./fallbackPlan";
@@ -1967,8 +1968,8 @@ async function runAcp(job: SessionJob, cwd: string, setPid: (pid?: number) => vo
 
 /**
  * Why a queued job can't start yet, or undefined when it can. Only "send when free" replies wait:
- *  - an earlier message to the same session is still running or waiting (they go in order)
- *  - the session is open now (a terminal, the app, or a run of another tool)
+ *  - an earlier message to the same session is still running or waiting (they go in order; a branch stands in nobody's way)
+ *  - the session is open now (a terminal, the app, or a run of another tool); a branch waits only for a reply being written
  *  - its login is at its limit on this machine (until the reset)
  */
 async function waitReasons(jobs: SessionJob[]): Promise<Map<string, string>> {
@@ -1978,16 +1979,18 @@ async function waitReasons(jobs: SessionJob[]): Promise<Map<string, string>> {
   const snap = await sessionsSnapshot();
   const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   for (const j of waiting) {
-    const ahead = jobs.find((x) => x.id !== j.id && x.host === me() && isActive(x) && (x.key === j.key || x.resultKey === j.key || x.liveKey === j.key) && (x.status === "running" || x.createdAt < j.createdAt));
+    const ahead = jobs.find((x) => x.host === me() && isActive(x) && goesBefore(x, j));
     if (ahead) {
       out.set(j.id, ahead.status === "running" ? "an earlier message to this session to finish" : "an earlier message to this session to go first");
       continue;
     }
     const s = snap.sessions.find((x) => x.key === j.key);
     // an open session whose own window is listening takes the message itself: nothing to wait for (rule 59)
-    if (s && s.status !== "ended" && !j.forkAsked && j.tool === "claude" && (await (await import("./sessionInbox")).listening(j.sessionId))) continue;
-    if (s && s.status !== "ended") {
-      out.set(j.id, `the session to close (it is ${s.status === "idle" ? "open" : s.status} now)`);
+    // …and a branch only for the reply that is being written (rule 304)
+    const takes = Boolean(s && s.status !== "ended") && !j.forkAsked && j.tool === "claude" && (await (await import("./sessionInbox")).listening(j.sessionId));
+    if (takes) continue;
+    if (s && sessionHolds(s.status, j, takes)) {
+      out.set(j.id, j.forkAsked ? "the reply it is writing now" : `the session to close (it is ${s.status === "idle" ? "open" : s.status} now)`);
       continue;
     }
     const meter = snap.subscriptions.find((m) => m.tool === j.tool && m.status === "limited");
@@ -2070,7 +2073,7 @@ async function pump(minAgeMs = 0): Promise<void> {
         const j = [...jobs].reverse().find((x) => x.host === me() && x.status === "queued" && (x.mode === "reply" || x.mode === "new" || x.mode === "check" || (x.mode === "local" && !localBusy)) && !held(x) && !waits.has(x.id) && Date.now() - x.createdAt >= minAgeMs);
         if (!j) return undefined;
         // the next "send when free" message to the same session waits for this one
-        for (const x of jobs) if (x.whenFree && x.status === "queued" && x.id !== j.id && x.key && x.key === j.key) waits.set(x.id, "an earlier message to this session to finish");
+        for (const x of jobs) if (x.whenFree && x.status === "queued" && goesBefore({ ...j, status: "running" }, x)) waits.set(x.id, "an earlier message to this session to finish");
         j.status = "running";
         j.waitReason = undefined;
         j.startedAt = Date.now();

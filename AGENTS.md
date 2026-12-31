@@ -129,6 +129,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `asked.ts` + `askedRules.ts` (one session's question by itself, for whoever tapped its alert, or what became of it; rule 258),
   `oneByOneRules.ts` + `components/hub/OneByOne.tsx` (what waits, one card at a time; the offers of finished sessions; rule 262;
   each question an Autopilot run keeps: rule 301; its buttons, `quickAnswers` in needsYouRules.ts: rule 302),
+  `waitLineRules.ts` (which message to a session goes before which, and what an open window holds up; rule 304),
   `lostPageRules.ts` + `components/LostPage.tsx` + `app/not-found.tsx` (an address that isn't a page; rule 300),
   `needsYouRules.ts` (does a reply wait on the owner, what it offers, the words it names as buttons; rules 68, 263),
   `restarts.ts` + `restartRules.ts` (rule 131: why a machine was gone: restarts, crashes, sleep from its System log),
@@ -415,7 +416,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
 38. **"Send when free" waits on the machine that has the session, and only a machine that says it can.**
     `whenFree` replies stay "queued" with a `waitReason` until `waitReasons()` finds nothing ahead of them
     on the same key, the session ended, and its meter not limited; then they continue the session (no
-    fork). They expire after 24 hours, and the requester's 30-minute expiry is stretched for them. A remote
+    fork; a branch: rule 304). They expire after 24 hours, and the requester's 30-minute expiry is stretched for them. A remote
     target must advertise `queue` (QUEUE in lib/sessionShare.ts, rule 25): an older one would drop the
     field and fork at once. Bump QUEUE if the contract changes.
 39. **An ACP agent is named by id; its command is the machine's own.** data/acp-agents.json is changed only
@@ -5195,6 +5196,16 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - A question is kept whole, up to 600 characters (`harvest`, lib/autopilotRules.ts): at 300 one stood in the Inbox cut off mid-sentence.
     - Before touching the words it goes by, run it over real questions and read what each kind picks; they stay out of the repository.
     Tests: scripts/test-quick-answers.mjs.
+
+304. **A branch is a copy: it waits for no window, and nobody waits for it.** (2026-12-30. A reply "as a new branch" that also waited its
+    turn, the default then, waited for the session's window to be closed. Every later message to that session, an Autopilot run's
+    first turn among them, had to let it go first: the run stood still for hours and no page said that it did.)
+    - Who goes before whom, and what a session holds up, are pure: `goesBefore`, `inTalk`, `sessionHolds` (lib/waitLineRules.ts), used by
+      `waitReasons` and `pump` (lib/sessionActions.ts). "The same conversation" means the one a job goes ON in (its result or live key);
+      a branch has only read the other one.
+    - A branch with "when it's free" waits for the reply being written now, so the copy has it, and for a plan at its limit. No more.
+    - In the reply box, ticking **as a new branch** unticks **when it's free**; the owner may tick it again.
+    Tests: scripts/test-wait-line.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 
