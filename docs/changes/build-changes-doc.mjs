@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Repaired: messages in line, and times to answer by (31 Dec)",
-    intro: "A second reader looked for faults in what was built since 29 December. These were live (rules 299, 304 and 314). Built and tested on 31 December, not released yet.",
+    intro: "A second reader looked for faults in what was built since 29 December. These were live (rules 299, 304 and 314). Built, tested and put live by Autopilot on 31 December (8929855).",
     items: [
       { name: "A message could start too early", date: "31 Dec", what: "A message sent **when it's free** could start while the session was still at work, if you sent it in the very second Daedalus was looking at the line. It now waits for the next look, which follows at once." },
       { name: "The right day", date: "31 Dec", what: "“By 5 PM your time on Friday” and “by 5 PM on Fri” were taken for today, so the phone rang days too early. They are Friday now. A day that Daedalus doesn't understand for sure, like “next Friday”, counts as no time at all." },
@@ -1865,7 +1865,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "31 Dec 2026", change: "6.16: repaired: a message could start while its session was at work, and a time to answer by could be the wrong day (rules 299, 304, 314). Not released yet." },
+  { date: "31 Dec 2026", change: "6.16: repaired: a message could start while its session was at work, and a time to answer by could be the wrong day (rules 299, 304, 314). Released 8929855." },
   { date: "31 Dec 2026", change: "6.14: an Ollama update no longer stops Daedalus: what it starts in the background has a console of its own (rule 315). Released 054d234." },
   { date: "31 Dec 2026", change: "6.13: a message can never run as a command, and Hermes goals start again (rule 314). Released 56fe103." },
   { date: "31 Dec 2026", change: "6.08: Daedalus runs in a Windows task of its own, where a coding session's time limit is far less likely to end it by mistake (rule 309). Released 56fe103." },
