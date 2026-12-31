@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
@@ -207,7 +208,7 @@ export default function OverviewSection() {
                     {row.days.map((n, i) => (
                       <span
                         key={i}
-                        title={`${n} runs`}
+                        title={counted(n, "run")}
                         className="rounded-full"
                         style={{
                           width: 10 + Math.round((n / max) * 8),
@@ -219,7 +220,7 @@ export default function OverviewSection() {
                     ))}
                   </span>
                   <span className="w-28 shrink-0 text-right font-mono text-[10px] text-ink-faint">
-                    {row.runs} runs · {row.successPct}%
+                    {counted(row.runs, "run")} · {row.successPct}%
                   </span>
                   <span className="w-14 shrink-0 text-right font-mono text-[10px] text-ink-dim">{agoShort(row.lastTs)} ago</span>
                 </div>
@@ -258,7 +259,7 @@ export default function OverviewSection() {
                 {hourBuckets.map((n, i) => (
                   <span
                     key={i}
-                    title={`${n} runs`}
+                    title={counted(n, "run")}
                     className="w-[5px] rounded-t-sm"
                     style={{
                       height: n === 0 ? 2 : 4 + Math.round((n / maxBucket) * 12),

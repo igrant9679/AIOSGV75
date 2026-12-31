@@ -189,7 +189,7 @@ export default function SelfTestPanel({ full = false }: { full?: boolean }) {
         );
       })}
 
-      <Panel title={`The last ${v.history.length || 0} runs`}>
+      <Panel title={v.history.length === 1 ? "The last run" : `The last ${v.history.length || 0} runs`}>
         <div className="flex flex-col gap-2 p-4 text-[11px]">
           {v.history.length === 0 ? (
             <span className="text-ink-faint">No run has finished yet.</span>

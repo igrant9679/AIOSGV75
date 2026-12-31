@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import { useCallback, useEffect, useState } from "react";
 import { readAnswer } from "@/lib/apiAnswer";
 import type { WatchChange, WatchState, WebWatch } from "@/lib/webWatchRules";
@@ -45,7 +46,7 @@ export default function WebWatchSection() {
     try {
       const j = await post(body);
       if (done) setMsg(done);
-      else if (j.result) setMsg(j.result.error ? `Couldn't read it: ${j.result.error}` : j.result.blocked ? j.result.blocked : j.result.first ? `First read: ${j.result.lines} lines saved. Changes are reported from now on.` : j.result.changed ? `Changed: ${j.result.change?.summary}` : "No change since the last read.");
+      else if (j.result) setMsg(j.result.error ? `Couldn't read it: ${j.result.error}` : j.result.blocked ? j.result.blocked : j.result.first ? `First read: ${counted(j.result.lines ?? 0, "line")} saved. Changes are reported from now on.` : j.result.changed ? `Changed: ${j.result.change?.summary}` : "No change since the last read.");
       load();
       return j;
     } catch (e) {

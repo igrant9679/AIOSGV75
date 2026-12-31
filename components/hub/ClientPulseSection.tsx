@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import { useState } from "react";
 import { hourText } from "@/lib/hourWords";
 import Markdown from "../Markdown";
@@ -31,7 +32,7 @@ function DraftCard({ d, to0, busy, run }: { d: Draft; to0: string; busy: string 
     <div className="panel flex flex-col p-0">
       <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2.5">
         <div className="min-w-[14rem] flex-1">
-          <p className="text-sm font-semibold text-ink">{d.client} <span className="text-[12px] font-normal text-ink-faint">· {d.week} · {when(d.at)} · {d.facts} facts{d.edited ? " · edited" : ""}</span></p>
+          <p className="text-sm font-semibold text-ink">{d.client} <span className="text-[12px] font-normal text-ink-faint">· {d.week} · {when(d.at)} · {counted(d.facts, "fact")}{d.edited ? " · edited" : ""}</span></p>
           {d.subject && !editing && <p className="text-[13px] text-ink-dim">{d.subject}</p>}
         </div>
         {d.text && !d.sentAt && <SayLink draft={`pulse:${d.id}`} />}

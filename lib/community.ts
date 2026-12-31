@@ -1,3 +1,4 @@
+import { counted } from "./countWords";
 import { modelFor } from "./aiModels";
 import { isAuthExpired } from "./signInRules";
 import fsp from "fs/promises";
@@ -171,7 +172,7 @@ async function followBuilds(): Promise<void> {
     const run = v.run;
     if (!run || run.state === "running" || run.state === "held") continue;
     const open = run.tests.filter((t) => t.status === "open").map((t) => `- ${t.text}`);
-    const text = `Autopilot ${run.state} after ${run.turns} turns${run.why ? `: ${run.why}` : ""}.${run.branch ? ` Branch: ${run.branch} on ${l.hostLabel}.` : ""}${open.length ? `\nTo test:\n${open.slice(0, 12).join("\n")}` : ""}`;
+    const text = `Autopilot ${run.state} after ${counted(run.turns, "turn")}${run.why ? `: ${run.why}` : ""}.${run.branch ? ` Branch: ${run.branch} on ${l.hostLabel}.` : ""}${open.length ? `\nTo test:\n${open.slice(0, 12).join("\n")}` : ""}`;
     await mutateTasks((all) => {
       const t = all.find((x) => x.id === l.id);
       if (!t) return;

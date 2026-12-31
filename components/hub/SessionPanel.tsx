@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useProductName } from "../useNetSettings";
 import Markdown from "../Markdown";
@@ -545,7 +546,7 @@ function ThreadView({ s, local, level, machineLabel, refresh, jobs, reloadJobs, 
         <span className="panel-title">Thread</span>
         {thread && (
           <span>
-            {msgs} messages · {tools} tool calls
+            {counted(msgs, "message")} · {counted(tools, "tool call")}
             {thread.truncated ? ` · newest ${thread.entries.length} of ${thread.total}` : ""}
             {!local && lan !== "up" && fetched?.finishedAt ? ` · fetched from ${machineLabel} ${ago(fetched.finishedAt)} ago` : ""}
           </span>

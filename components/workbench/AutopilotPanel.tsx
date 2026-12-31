@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import { useCallback, useEffect, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
 import type { AutopilotRun, AutopilotView } from "@/lib/autopilot";
@@ -244,7 +245,7 @@ export function AutopilotPanel({ place, sessionKey, sessionTitle, canChange, why
           <ul className="mt-1 flex flex-col gap-0.5">
             {v.earlier.map((r) => (
               <li key={r.id} className="text-[10px] text-ink-dim">
-                <span style={{ color: STATE[r.state].color }}>{STATE[r.state].label}</span> · {r.turns} turns · {ago(r.startedAt)} ago · {r.goal.slice(0, 80) || "a session's own work"}
+                <span style={{ color: STATE[r.state].color }}>{STATE[r.state].label}</span> · {counted(r.turns, "turn")} · {ago(r.startedAt)} ago · {r.goal.slice(0, 80) || "a session's own work"}
               </li>
             ))}
           </ul>

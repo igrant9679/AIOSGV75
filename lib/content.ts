@@ -1,3 +1,4 @@
+import { counted } from "./countWords";
 import fs from "fs/promises";
 import path from "path";
 import { runAgentText } from "./runners";
@@ -109,7 +110,7 @@ export function scoreSeo(a: {
     { label: "Keyword in meta", pass: has(a.metaDescription), detail: has(a.metaDescription) ? "present" : "missing" },
     { label: "Keyword in intro", pass: firstChunk.includes(kw), detail: "first ~120 words" },
     { label: "≥2 H2 sections", pass: h2 >= 2, detail: `${h2} found` },
-    { label: "≥600 words", pass: wordCount >= 600, detail: `${wordCount} words` },
+    { label: "≥600 words", pass: wordCount >= 600, detail: counted(wordCount, "word") },
     { label: "Slug is clean + keyworded", pass: /^[a-z0-9]+(-[a-z0-9]+)*$/.test(a.slug) && a.slug.includes(kw.split(/\s+/)[0] || ""), detail: a.slug },
     { label: "≥3 secondary keywords", pass: a.secondaryKeywords.length >= 3, detail: `${a.secondaryKeywords.length} given` },
   ];

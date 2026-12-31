@@ -1196,6 +1196,12 @@ main { overflow-wrap: break-word; }
   :root[data-shell="studio"] main input, :root[data-shell="studio"] main select, :root[data-shell="studio"] main textarea { max-width: 100%; font-size: 16px; }
 }
 
+/* Rule 57: in a row that wraps, the text that takes what is left was squeezed to a letter's width before anything went to the next line.
+   On a phone it has room for some words first, and the rest of the row wraps. */
+@media (max-width: 700px), (orientation: landscape) and (max-height: 500px) and (max-width: 1023px) {
+  main .flex-wrap > .min-w-0.flex-1:not([class*="basis-"]) { flex-basis: min(100%, 10rem); }
+}
+
 /* The web front (rule 55): what only works at a machine is hidden there, and a note says where to do it. */
 .front-note { display: none; }
 :root[data-front] .front-note { display: block; }

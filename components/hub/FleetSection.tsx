@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import Link from "next/link";
 import { useProductName } from "../useNetSettings";
 import { useEffect, useMemo, useState } from "react";
@@ -180,7 +181,7 @@ export default function FleetSection() {
       </Panel>
 
       {selected && detail && (
-        <Panel title={`${machines.find((m) => m.host === selected.host)?.label ?? selected.host} · ${detail.meter?.label ?? selected.tool} · ${detail.sessions.length} sessions`} right={detail.sessions.length > 1 ? sessionSort.control : undefined}>
+        <Panel title={`${machines.find((m) => m.host === selected.host)?.label ?? selected.host} · ${detail.meter?.label ?? selected.tool} · ${counted(detail.sessions.length, "session")}`} right={detail.sessions.length > 1 ? sessionSort.control : undefined}>
           <div className="grid gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_260px]">
             <div className="flex flex-col">
               {detail.sessions.length === 0 && (

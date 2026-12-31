@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
@@ -283,7 +284,7 @@ export default function ContentSection() {
                       {item.status === "drafting" ? `Drafting “${item.keyword}”…` : item.title || item.keyword}
                     </p>
                     <p className="truncate font-mono text-[10px] text-ink-faint">
-                      {item.status === "error" ? item.error : `${item.keyword} · ${item.wordCount} words · ${item.agent}`}
+                      {item.status === "error" ? item.error : `${item.keyword} · ${counted(item.wordCount, "word")} · ${item.agent}`}
                     </p>
                   </button>
                   {item.status === "published" && (

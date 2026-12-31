@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import Link from "next/link";
 import { hourText } from "@/lib/hourWords";
 import { useEffect, useState } from "react";
@@ -56,7 +57,7 @@ export default function SessionActivityPanel() {
               ))}
             </div>
             <div className="overflow-x-auto">
-              <p className="mb-1.5 text-[11px] text-ink-faint">When sessions happen (last activity, your local time) · {v.grid.total} sessions</p>
+              <p className="mb-1.5 text-[11px] text-ink-faint">When sessions happen (last activity, your local time) · {counted(v.grid.total, "session")}</p>
               <div className="inline-grid min-w-[560px] gap-[3px]" style={{ gridTemplateColumns: "34px repeat(24, minmax(16px, 1fr))" }}>
                 <span />
                 {Array.from({ length: 24 }, (_, h) => (

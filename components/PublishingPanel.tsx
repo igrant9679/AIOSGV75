@@ -263,7 +263,7 @@ export default function PublishingPanel() {
         {section(
           <>
             <TargetHeader label="WEBFLOW" st={status?.webflow} />
-            <div className="grid gap-3 md:grid-cols-[2fr_2fr_1fr]">
+            <div className="grid gap-3 md:grid-cols-[2fr_2fr_minmax(8.5rem,1fr)]">
               <div>
                 <label className={labelCls} htmlFor="wf-token">
                   API TOKEN{" "}

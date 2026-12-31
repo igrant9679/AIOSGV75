@@ -1,3 +1,4 @@
+import { counted } from "./countWords";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
@@ -1041,7 +1042,7 @@ async function finish(id: string, state: Exclude<RunState, "running" | "held">, 
   if (!r?.key || (r.until && state === "stopped")) return;
   const open = r.tests.filter((t) => t.status === "open").length;
   const tests = open ? ` ${open} thing${open === 1 ? "" : "s"} to test on its list (Workbench → Autopilot).` : "";
-  const msg = state === "done" ? `Autopilot finished after ${r.turns} turns: ${why}${tests}` : state === "needs-you" ? `Autopilot needs you (turn ${r.turns}): ${why}${tests}` : `Autopilot stopped after ${r.turns} turns: ${why}${tests}`;
+  const msg = state === "done" ? `Autopilot finished after ${counted(r.turns, "turn")}: ${why}${tests}` : state === "needs-you" ? `Autopilot needs you (turn ${r.turns}): ${why}${tests}` : `Autopilot stopped after ${counted(r.turns, "turn")}: ${why}${tests}`;
   await (await import("./sessionEvents")).recordSessionNote({ key: r.key, cwd: r.folder, message: msg, needsYou: state !== "done", ask: ask ?? "action" });
 }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import Link from "next/link";
 import { SmallButton } from "./SessionPanel";
 import { ago, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
@@ -78,7 +79,7 @@ export default function SpendSection() {
                 {s.mark === "cancel" && <span className="ml-2 text-[12px]" style={AMBER}>to cancel</span>}
                 {s.mark === "keep" && <span className="ml-2 text-[12px] text-ink-faint">keeping</span>}
               </p>
-              <p className="text-[12px] text-ink-faint">{s.count} payments since {new Date(s.first).toLocaleDateString()} · last {new Date(s.last).toLocaleDateString()}{s.next ? ` · next about ${new Date(s.next).toLocaleDateString()}` : ""}{s.domain ? ` · ${s.domain}` : ""}</p>
+              <p className="text-[12px] text-ink-faint">{counted(s.count, "payment")} since {new Date(s.first).toLocaleDateString()} · last {new Date(s.last).toLocaleDateString()}{s.next ? ` · next about ${new Date(s.next).toLocaleDateString()}` : ""}{s.domain ? ` · ${s.domain}` : ""}</p>
             </div>
             <div className="flex gap-1">
               <SmallButton disabled={!!busy} accent={s.mark === "keep"} onClick={() => void run(`k${s.key}`, { action: "mark", key: s.key, mark: s.mark === "keep" ? "clear" : "keep" }, () => "Saved.")}>Keep</SmallButton>

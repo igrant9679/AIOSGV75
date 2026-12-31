@@ -1,3 +1,4 @@
+import { counted } from "./countWords";
 import { productName } from "./netSettings";
 import fsp from "fs/promises";
 import os from "os";
@@ -198,7 +199,7 @@ export function digestMarkdown(s: SessionSummary, turns: Turn[], machine: string
   const body: string[] = [
     `# ${s.title}`,
     "",
-    `${toolName} session on **${machine}** · project **${s.project}** · ${when(s.startedAt)} → ${when(s.updatedAt)} · ${s.userTurns} prompts`,
+    `${toolName} session on **${machine}** · project **${s.project}** · ${when(s.startedAt)} → ${when(s.updatedAt)} · ${counted(s.userTurns, "prompt")}`,
     "",
     `> Your messages and the replies only — tool calls and their output are left out, and likely secrets are redacted. Written by ${productName()}; edits here are overwritten.`,
     "",
@@ -232,7 +233,7 @@ export function foundMarkdown(s: SessionSummary, turns: Turn[], machine: string,
   const heads = turns.map((t) => `### ${t.role === "user" ? "You" : toolName}${t.ts ? ` · ${when(t.ts)}` : ""}`);
   const texts = turns.map((t) => redactSecrets(t.text));
   const hit = pickMessages(texts.map((t, i) => `${heads[i]}\n${t}`), find);
-  const out = [`# ${s.title}`, `${toolName} session on **${machine}** · project **${s.project}** · ${when(s.startedAt)} → ${when(s.updatedAt)} · ${turns.length} messages`];
+  const out = [`# ${s.title}`, `${toolName} session on **${machine}** · project **${s.project}** · ${when(s.startedAt)} → ${when(s.updatedAt)} · ${counted(turns.length, "message")}`];
   let last = -1;
   for (const i of hit.keep) {
     if (i > last + 1) out.push(`*… ${i - last - 1} message${i - last - 1 === 1 ? "" : "s"} without these words …*`);

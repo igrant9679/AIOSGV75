@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import { useState } from "react";
 import Link from "next/link";
 import { fixPrompt } from "@/lib/siteHealthRules";
@@ -79,7 +80,7 @@ export default function SiteHealthSection() {
                 {r ? (
                   <>
                     {r.error ? <span style={ROSE}>{r.error}</span> : !r.issues.length ? <span style={{ color: "var(--ac-lime)" }}>All good</span> : (["high", "medium", "low"] as const).filter((k) => counts[k]).map((k) => <span key={k} style={SEV[k]}>{counts[k]} {k}</span>)}
-                    <span className="text-ink-faint">· {r.pages} pages, {r.links} links · {ago(r.at)}</span>
+                    <span className="text-ink-faint">· {counted(r.pages, "page")}, {counted(r.links, "link")} · {ago(r.at)}</span>
                   </>
                 ) : (
                   <span className="text-ink-faint">{v?.requested?.[s.id] ? "Check queued" : "Not checked yet"}</span>
@@ -96,7 +97,7 @@ export default function SiteHealthSection() {
               <div className="flex flex-wrap gap-x-5 gap-y-1 px-4 py-2 text-[12px] text-ink-dim">
                 {typeof r.homeMs === "number" && <span>Home page {(r.homeMs / 1000).toFixed(1)} s</span>}
                 {r.slowest && <span>Slowest {(r.slowest.ms / 1000).toFixed(1)} s</span>}
-                {typeof r.certDays === "number" && <span style={r.certDays < 14 ? ROSE : undefined}>Certificate: {r.certDays} days left</span>}
+                {typeof r.certDays === "number" && <span style={r.certDays < 14 ? ROSE : undefined}>Certificate: {counted(r.certDays, "day")} left</span>}
                 {r.wordpress?.version && <span style={r.wordpress.latest && r.wordpress.latest !== r.wordpress.version ? AMBER : undefined}>WordPress {r.wordpress.version}{r.wordpress.latest && r.wordpress.latest !== r.wordpress.version ? ` (${r.wordpress.latest} is out)` : ""}</span>}
                 {(r.added || r.fixed) ? <span>Since last check: {r.added ?? 0} new, {r.fixed ?? 0} fixed</span> : null}
                 <span className="text-ink-faint">took {Math.round(r.tookMs / 1000)} s</span>

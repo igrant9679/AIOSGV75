@@ -42,6 +42,8 @@ function readStdin() {
 }
 
 async function permission() {
+  // the tester has all it may use from the start: what else it reaches for is refused at once, and nobody is asked (rule 308)
+  if (process.env.MC_NO_ASK === "1") return;
   const raw = await readStdin();
   if (!raw || !raw.trim().startsWith("{")) return;
   const payload = JSON.parse(raw);

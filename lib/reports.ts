@@ -1,3 +1,4 @@
+import { counted } from "./countWords";
 import fs from "fs/promises";
 import path from "path";
 import os from "os";
@@ -237,7 +238,7 @@ const buildFleetPerformance: Builder = async (def) => {
       rows: agents.map((a) => [a.agent, a.runs, pct(a.ok, a.runs), (a.ms / a.runs / 1000).toFixed(1), num(a.tokens), usd(a.cost)]),
     },
   ];
-  if (agents[0]) r.notes.push(`Workhorse: **${agents[0].agent}** with ${num(agents[0].runs)} runs (${pct(agents[0].runs, entries.length)} of all traffic).`);
+  if (agents[0]) r.notes.push(`Workhorse: **${agents[0].agent}** with ${counted(agents[0].runs, "run", "runs", num)} (${pct(agents[0].runs, entries.length)} of all traffic).`);
   return r;
 };
 
@@ -416,7 +417,7 @@ const buildConversationInsights: Builder = async (def) => {
     },
   ];
   r.notes.push(
-    `Records: busiest day **${a.records.busiestDay}** (${a.records.busiestDayCount} exchanges) · deepest thread ${a.records.deepestTurns} turns · avg ${a.records.avgWords} words/exchange · top agent **${a.records.topAgent}**.`,
+    `Records: busiest day **${a.records.busiestDay}** (${counted(a.records.busiestDayCount, "exchange")}) · deepest thread ${counted(a.records.deepestTurns, "turn")} · avg ${a.records.avgWords} words/exchange · top agent **${a.records.topAgent}**.`,
   );
   return r;
 };
@@ -430,7 +431,7 @@ const buildTopicLandscape: Builder = async (def) => {
   }
   r.kpis = [
     { label: "Distinct topics tracked", value: num(a.topKeywords.length), accent: "magenta" },
-    { label: "Top topic", value: a.topKeywords[0]?.term ?? "—", accent: "cyan", hint: a.topKeywords[0] ? `${a.topKeywords[0].count} conversations` : undefined },
+    { label: "Top topic", value: a.topKeywords[0]?.term ?? "—", accent: "cyan", hint: a.topKeywords[0] ? counted(a.topKeywords[0].count, "conversation") : undefined },
     { label: "Conversations mined", value: num(a.totals.exchanges), accent: "violet" },
   ];
   r.charts = [{ title: "Topic frequency (top 16)", bars: a.topKeywords.slice(0, 16).map((k) => ({ label: k.term, value: k.count })) }];
@@ -550,9 +551,9 @@ const buildWritingRhythm: Builder = async (def) => {
   const last30 = wrote.filter((d) => Date.now() - new Date(`${d}T12:00:00`).getTime() < 30 * DAY);
   r.kpis = [
     { label: "Days logged (all time)", value: num(wrote.length), accent: "rose" },
-    { label: "Streak", value: `${streakOf(wrote, today)} days`, accent: "amber" },
+    { label: "Streak", value: counted(streakOf(wrote, today), "day"), accent: "amber" },
     { label: "Days / last 30", value: `${last30.length}`, accent: "lime" },
-    { label: "Today", value: j.content.trim() ? `${j.content.trim().split(/\s+/).length} words` : "not yet", accent: "cyan" },
+    { label: "Today", value: j.content.trim() ? counted(j.content.trim().split(/\s+/).length, "word") : "not yet", accent: "cyan" },
   ];
   const weekday = new Map<number, number>();
   for (const d of wrote) weekday.set(new Date(`${d}T12:00:00`).getDay(), (weekday.get(new Date(`${d}T12:00:00`).getDay()) ?? 0) + 1);
@@ -775,8 +776,8 @@ const buildExecutiveBrief: Builder = async (def) => {
   r.charts = [{ title: "Runs per day (7d)", bars: dailySeries(entries, 7, () => 1) }];
   const busiest = usageByAgent(entries)[0];
   r.notes = [
-    busiest ? `Busiest agent this week: **${busiest.agent}** (${busiest.runs} runs, ${pct(busiest.ok, busiest.runs)} success).` : "No runs recorded this week.",
-    convos ? `Brain: ${num(convos.totals.exchanges)} conversations across ${convos.totals.agents} agents; top topic "${convos.topKeywords[0]?.term ?? "—"}".` : "Vault unreachable.",
+    busiest ? `Busiest agent this week: **${busiest.agent}** (${counted(busiest.runs, "run")}, ${pct(busiest.ok, busiest.runs)} success).` : "No runs recorded this week.",
+    convos ? `Brain: ${counted(convos.totals.exchanges, "conversation", "conversations", num)} across ${counted(convos.totals.agents, "agent")}; top topic "${convos.topKeywords[0]?.term ?? "—"}".` : "Vault unreachable.",
     `Pipeline: ${items.filter((i) => i.stage === "gate").length} item(s) waiting at the Human Gate.`,
     `Content: ${content.length} article(s), ${content.filter((c) => c.status === "published").length} published.`,
   ];

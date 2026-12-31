@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import { BypassPermissions } from "./BypassPermissions";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useProductName } from "../useNetSettings";
@@ -563,7 +564,7 @@ export function SessionAlertsWatcher() {
           if (seen.current.has(n.id)) continue;
           seen.current.add(n.id);
           if (first && stored.length === 0) continue; // first run: don't replay what's already open
-          const body = n.reason === "waiting" ? n.message || "Needs your answer" : `Finished after ${Math.round((n.turnMs ?? 0) / 60_000)} min${n.filesChanged ? ` · ${n.filesChanged} files changed` : ""}`;
+          const body = n.reason === "waiting" ? n.message || "Needs your answer" : `Finished after ${Math.round((n.turnMs ?? 0) / 60_000)} min${n.filesChanged ? ` · ${counted(n.filesChanged, "file")} changed` : ""}`;
           const note = new Notification(`${n.hostLabel} · ${n.title}`, { body, tag: n.id });
           note.onclick = () => {
             window.focus();

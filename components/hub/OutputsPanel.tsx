@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import { useCallback, useEffect, useState } from "react";
 import Panel from "../ui/Panel";
 import { SmallButton } from "./SessionPanel";
@@ -82,7 +83,7 @@ export default function OutputsPanel() {
                 />
               </label>
             ))}
-            <SmallButton disabled={busy || !lim} onClick={() => void post({ action: "limits", ...lim }, (r) => { setLim(null); const l = (r.config as View["config"])?.limits; return l ? `Saved for every machine: up to ${l.files} files, ${l.fileMB} MB each, ${l.totalMB} MB per job. Anything over is listed in the job's README as not copied.` : "Saved."; })}>
+            <SmallButton disabled={busy || !lim} onClick={() => void post({ action: "limits", ...lim }, (r) => { setLim(null); const l = (r.config as View["config"])?.limits; return l ? `Saved for every machine: up to ${counted(l.files, "file")}, ${l.fileMB} MB each, ${l.totalMB} MB per job. Anything over is listed in the job's README as not copied.` : "Saved."; })}>
               Save limits
             </SmallButton>
           </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useProductName } from "./useNetSettings";
 import { motion } from "framer-motion";
@@ -273,7 +274,7 @@ export default function MastermindSection() {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-xs font-semibold text-ink">{c.title}</span>
                   <span className="font-mono text-[10px] text-ink-faint">
-                    {c.roomIds.length} agents · {c.turnCount} turns · {ago(c.updatedAt)}
+                    {counted(c.roomIds.length, "agent")} · {counted(c.turnCount, "turn")} · {ago(c.updatedAt)}
                   </span>
                 </span>
                 <button

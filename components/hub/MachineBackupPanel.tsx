@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import { useCallback, useEffect, useState } from "react";
 import { hourText } from "@/lib/hourWords";
 import Panel from "../ui/Panel";
@@ -118,7 +119,7 @@ export default function MachineBackupPanel() {
                 </span>
                 <span>
                   {Object.entries(s.perCategory ?? {})
-                    .map(([k, r]) => `${v!.categories.find((x) => x.id === k)?.label ?? k}: ${r.files} files${r.copied ? `, ${r.copied} copied` : ""}`)
+                    .map(([k, r]) => `${v!.categories.find((x) => x.id === k)?.label ?? k}: ${counted(r.files, "file")}${r.copied ? `, ${r.copied} copied` : ""}`)
                     .join(" · ")}
                 </span>
                 {s.leftOut?.length ? <span title={s.leftOut.join("\n")}>Left out on purpose: {s.leftOut.length} (hover to see)</span> : null}

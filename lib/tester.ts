@@ -197,7 +197,7 @@ const q = (a: string) => (/[\s"&|<>^()]/.test(a) ? `"${a.replace(/"/g, '\\"')}"`
 function runTester(prompt: string, args: string[], cwd: string, ms: number): Promise<{ text: string; session?: string; error?: string }> {
   return new Promise((resolve) => {
     void import("./runners").then(({ cleanEnv }) => {
-      const child = spawn(["claude", ...args].map(q).join(" "), [], { shell: true, cwd, env: cleanEnv(), windowsHide: true });
+      const child = spawn(["claude", ...args].map(q).join(" "), [], { shell: true, cwd, env: { ...cleanEnv(), MC_NO_ASK: "1" }, windowsHide: true });
       let out = "";
       let err = "";
       const timer = setTimeout(() => {

@@ -10,8 +10,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 // an "origin", and clones of it that are current, behind, behind with local changes, and ahead.
 // Run: node scripts/test-git-fresh.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-// lib/gitFresh.ts asks lib/runQuiet.ts for its git, without the ending the app's own files leave out
-registerHooks({ resolve: (s, c, next) => next(s === "./runQuiet" ? "./runQuiet.ts" : s, c) });
+// lib/gitFresh.ts names its neighbours without the ending the app's own files leave out
+registerHooks({ resolve: (s, c, next) => next(/^\.\.?\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c) });
 const { freshenFolder } = await import(pathToFileURL(path.join(here, "..", "lib", "gitFresh.ts")).href);
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mc-gitfresh-"));

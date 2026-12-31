@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useProductName } from "./useNetSettings";
 import { motion } from "framer-motion";
@@ -305,7 +306,7 @@ export default function ConversationsSection() {
                           )}
                           {group === "session" && <span className="text-neon-cyan/80">{r.exchangeCount} exchange{r.exchangeCount === 1 ? "" : "s"}</span>}
                           {r.kind === "chat" && r.turns > 1 && <span>{r.turns} turns</span>}
-                          <span>{r.wordCount} words</span>
+                          <span>{counted(r.wordCount, "word")}</span>
                           {r.tags?.slice(0, 4).map((t) => (
                             <span key={t} className="rounded bg-white/[0.06] px-1 py-px text-ink-dim">#{t}</span>
                           ))}
@@ -445,7 +446,7 @@ function AnalyticsView({ analytics, onTopic }: { analytics: Analytics | null; on
                 onClick={() => onTopic(k.term)}
                 className="cursor-pointer rounded-lg border border-line px-2.5 py-1 text-ink-dim transition-colors hover:border-neon-cyan hover:text-neon-cyan"
                 style={{ fontSize: `${11 + Math.round((k.count / maxKw) * 10)}px` }}
-                title={`${k.count} conversations`}
+                title={counted(k.count, "conversation")}
               >
                 {k.term} <span className="font-mono text-[9px] text-ink-faint">{k.count}</span>
               </button>

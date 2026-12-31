@@ -1,3 +1,4 @@
+import { counted } from "./countWords";
 import fsp from "fs/promises";
 import { productName } from "./netSettings";
 import os from "os";
@@ -60,13 +61,13 @@ export async function buildDailySummary(day: Date): Promise<{ markdown: string; 
     lines.push(
       `## ${labelOf(h)}`,
       "",
-      `- **${mine.length} sessions active** (${toolCounts}) · ${started} started that day`,
+      `- **${counted(mine.length, "session")} active** (${toolCounts}) · ${started} started that day`,
       `- Projects: ${top.map(([p, n]) => `${p} (${n})`).join(", ") || "—"}`,
-      ev.length ? `- ${ev.filter((e) => e.kind === "finished").length} turns finished${files ? ` · ${files} file edits` : ""} · waited on you ${waited} time${waited === 1 ? "" : "s"}` : "- No session alerts recorded (the hook may not be installed there yet)",
-      ...finishedLong.map((e) => `  - Long run: **${e.title}** - ${Math.round((e.turnMs ?? 0) / 60_000)} min${e.filesChanged ? `, ${e.filesChanged} files changed` : ""}`),
+      ev.length ? `- ${counted(ev.filter((e) => e.kind === "finished").length, "turn")} finished${files ? ` · ${counted(files, "file edit")}` : ""} · waited on you ${waited} time${waited === 1 ? "" : "s"}` : "- No session alerts recorded (the hook may not be installed there yet)",
+      ...finishedLong.map((e) => `  - Long run: **${e.title}** - ${Math.round((e.turnMs ?? 0) / 60_000)} min${e.filesChanged ? `, ${counted(e.filesChanged, "file")} changed` : ""}`),
       "",
     );
-    short.push(`• ${labelOf(h)}: ${mine.length} sessions · ${top.slice(0, 3).map(([p]) => p).join(", ") || "—"}${finishedLong.length ? ` · ${finishedLong.length} long runs` : ""}${waited ? ` · waited ${waited}×` : ""}`);
+    short.push(`• ${labelOf(h)}: ${counted(mine.length, "session")} · ${top.slice(0, 3).map(([p]) => p).join(", ") || "—"}${finishedLong.length ? ` · ${counted(finishedLong.length, "long run")}` : ""}${waited ? ` · waited ${waited}×` : ""}`);
   }
   const mc = jobs.filter((j) => j.createdAt >= from && j.createdAt < to && !j.requestedBy);
   if (mc.length) {

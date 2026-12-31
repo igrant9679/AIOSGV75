@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import { useCallback } from "react";
 import { streamSSE } from "@/lib/sse";
 import type { PermissionMode } from "@/lib/types";
@@ -162,7 +163,7 @@ export default function ClaudeConsole({ heightClass = "h-[calc(100dvh-21rem)] mi
             appendChat(CHAT_ID, { role: "error", text: `Run failed · ${secs}s · ${ev.result ?? "see output above"}` });
             addEvent("CLAUDE", "Run failed — see console", "rose");
           } else {
-            appendChat(CHAT_ID, { role: "system", text: `done · ${secs}s · ${ev.num_turns} turns · ${cost}` });
+            appendChat(CHAT_ID, { role: "system", text: `done · ${secs}s · ${counted(Number(ev.num_turns ?? 0), "turn")} · ${cost}` });
             addEvent("CLAUDE", `Run finished in ${secs}s (${cost})`, "lime");
           }
           return;

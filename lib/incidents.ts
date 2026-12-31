@@ -1,3 +1,4 @@
+import { counted } from "./countWords";
 import { modelFor } from "./aiModels";
 import { mustRead, readStored, replaceFile } from "./safeWrite";
 import crypto from "crypto";
@@ -349,7 +350,7 @@ async function follow(s: Store): Promise<void> {
           const next = afterRun(run);
           i.state = next.state;
           i.why = next.why;
-          log(i, next.state === "review" ? `A fix is ready on ${run.branch ?? "its branch"} after ${run.turns} turns.` : `Autopilot stopped: ${next.why}`);
+          log(i, next.state === "review" ? `A fix is ready on ${run.branch ?? "its branch"} after ${counted(run.turns, "turn")}.` : `Autopilot stopped: ${next.why}`);
           const app = x.apps.find((a) => a.id === i.app);
           if (next.state === "review") await tell("review", i, `${app?.name ?? i.appName}: a fix is ready`, `${i.title}\nShip it (a pull request) from the Board.`);
           else await tell("stuck", i, `${app?.name ?? i.appName}: the fix stopped`, `${i.title}\n${next.why}`);

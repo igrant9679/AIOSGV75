@@ -1,3 +1,4 @@
+import { counted } from "./countWords";
 import fsp from "fs/promises";
 import path from "path";
 import { findSubscriptions, flagsFor, monthlyTotals, subscriptionTotals, type Flag } from "./spendRules";
@@ -105,7 +106,7 @@ export async function spendTick(): Promise<void> {
     const now = new Date();
     const last = months[1];
     if (now.getDate() === 1 && now.getHours() >= 9 && st.lastMonthly !== last?.month && last?.count) {
-      await tell(`Spending in ${last.month}`, [`${money(last.totals)} across ${last.count} payments seen in your mail.`], "spend-month");
+      await tell(`Spending in ${last.month}`, [`${money(last.totals)} across ${counted(last.count, "payment")} seen in your mail.`], "spend-month");
       const st2 = await read();
       st2.lastMonthly = last.month;
       await write(st2);

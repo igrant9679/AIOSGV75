@@ -1,3 +1,4 @@
+import { counted } from "./countWords";
 import { modelFor } from "./aiModels";
 import crypto from "crypto";
 import fsp from "fs/promises";
@@ -2098,7 +2099,7 @@ export async function cleanoutScan(account: string, days = 180): Promise<string>
       if (h) unsubs[x.key] = { u: h.u, p: h.p };
     }
     c.scans[a.id] = { at: Date.now(), days: d, scanned: heads.length, senders, unsubs };
-    return `Scanned ${heads.length} messages: ${senders.length} bulk senders, ${senders.reduce((n, x) => n + x.count, 0)} messages from them.`;
+    return `Scanned ${counted(heads.length, "message")}: ${counted(senders.length, "bulk sender")}, ${counted(senders.reduce((n, x) => n + x.count, 0), "message")} from them.`;
   });
 }
 
@@ -2158,7 +2159,7 @@ export async function cleanoutApply(account: string, keys: string[], unsubscribe
     }
     const sc = c.scans[a.id];
     if (sc) sc.senders = sc.senders.filter((x) => !keys.includes(x.key));
-    return `Moved ${moved} messages from ${pick.length} sender${pick.length === 1 ? "" : "s"} to ${shownFolder(folder)}${unsubscribe ? `, unsubscribed from ${unsubbed}` : ""}.`;
+    return `Moved ${counted(moved, "message")} from ${pick.length} sender${pick.length === 1 ? "" : "s"} to ${shownFolder(folder)}${unsubscribe ? `, unsubscribed from ${unsubbed}` : ""}.`;
   });
 }
 
@@ -2191,6 +2192,6 @@ export async function cleanoutPutBack(id: string): Promise<string> {
     const row = c.done.find((x) => x.id === id);
     if (row) row.undone = Date.now();
     await step();
-    return `Put ${n} messages from ${d.sender} back in the inbox${d.unsubscribed ? " (the unsubscribe stays: subscribe again on their site if you want it back)" : ""}.`;
+    return `Put ${counted(n, "message")} from ${d.sender} back in the inbox${d.unsubscribed ? " (the unsubscribe stays: subscribe again on their site if you want it back)" : ""}.`;
   });
 }

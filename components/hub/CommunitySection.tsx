@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import { useState } from "react";
 import type { QueueThread, ForumPost, Triage, CommunityItem } from "@/lib/communityRules";
 import { agentInput, ago, ROSE, useAgentApi, when } from "./useAgentApi";
@@ -112,7 +113,7 @@ export default function CommunitySection() {
               <a href={t.url} target="_blank" rel="noreferrer" className="text-[13px] text-ink hover:underline">{t.title}</a>
             </div>
             <p className="text-[11px] text-ink-faint">
-              {t.raised_by}{t.created_at ? ` · ${when(Date.parse(t.created_at))}` : ""}{t.due_at && !CLOSED.includes(t.status) ? ` · decision due ${when(Date.parse(t.due_at))}` : ""}{t.signal_count ? ` · ${t.signal_count} say it costs them too` : ""}{t.reply_count ? ` · ${t.reply_count} replies` : ""}{t.repo ? ` · ${t.repo}` : ""}
+              {t.raised_by}{t.created_at ? ` · ${when(Date.parse(t.created_at))}` : ""}{t.due_at && !CLOSED.includes(t.status) ? ` · decision due ${when(Date.parse(t.due_at))}` : ""}{t.signal_count ? ` · ${counted(t.signal_count, "says", "say")} it costs them too` : ""}{t.reply_count ? ` · ${counted(t.reply_count, "reply", "replies")}` : ""}{t.repo ? ` · ${t.repo}` : ""}
             </p>
             <TriageNote t={t.triage} />
             {t.task && <p className="text-[11px] text-ink-dim">{t.task.status === "doing" ? `Being built by Autopilot on ${t.task.hostLabel}.` : t.task.note ?? `Build ${t.task.status}.`}</p>}

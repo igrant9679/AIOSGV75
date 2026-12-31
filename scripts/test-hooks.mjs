@@ -3,6 +3,7 @@
 // a byte-order mark, which made the hook read as "missing" for good on Legion7 (2026-12-22). Runs against a throwaway
 // home folder: the real ~/.claude is never touched.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import { registerHooks } from "node:module";
@@ -87,6 +88,15 @@ try {
     const after = JSON.parse(read());
     assert.deepEqual(Object.keys(after.hooks), ["Stop"]);
     assert.equal(after.hooks.Stop[0].hooks[0].command, "echo mine");
+  });
+  await test("the tester asks nobody for permission; any other session's question still arrives (rule 308)", async () => {
+    // the real hook with a stand-in for the way to Daedalus
+    const ask = (env) =>
+      spawnSync(process.execPath, ["--import", "data:text/javascript,globalThis.fetch=async(u)=>{console.log('asked '+u);return Response.json({})}", "scripts/mc-hook.mjs", "permission"], { input: JSON.stringify({ tool_name: "Bash", tool_input: { command: "git status" } }), encoding: "utf8", env: { ...process.env, ...env } });
+    assert.match(ask({ MC_NO_ASK: "" }).stdout, /asked .*\/api\/hub\/permissions/);
+    const own = ask({ MC_NO_ASK: "1" });
+    assert.deepEqual([own.status, own.stdout, own.stderr], [0, "", ""]);
+    assert.match(fs.readFileSync("lib/tester.ts", "utf8"), /MC_NO_ASK: "1"/);
   });
 } finally {
   fs.rmSync(home, { recursive: true, force: true });

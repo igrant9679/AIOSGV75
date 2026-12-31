@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
@@ -101,8 +102,8 @@ export default function ImportSection() {
       if (!res.ok || j.error) setErr(j.error ?? `${action} failed`);
       else {
         setSum(j);
-        if (action === "scan") addEvent("IMPORT", `Scanned ${j.total} conversations`, "cyan");
-        if (action === "distill") addEvent("IMPORT", j.job.status === "running" ? `Distilling ${j.job.total} conversations` : j.job.note ?? "distill", "violet");
+        if (action === "scan") addEvent("IMPORT", `Scanned ${counted(j.total, "conversation")}`, "cyan");
+        if (action === "distill") addEvent("IMPORT", j.job.status === "running" ? `Distilling ${counted(j.job.total, "conversation")}` : j.job.note ?? "distill", "violet");
       }
     } catch (e) {
       setErr((e as Error).message);

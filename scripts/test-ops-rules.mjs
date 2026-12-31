@@ -25,7 +25,7 @@ t("usage: runs, cost, average and the last failure", () => {
   const out = R.usageLines(rows, since);
   assert.equal(out.length, 2);
   assert.match(out.find((l) => l.includes("hermes-free")), /2 runs, avg 66\.0s, 2 failed \(last failure 2026-12-11\)/);
-  assert.equal(out.find((l) => l.includes("claude")), "- claude: 1 runs, $0.30, avg 30.0s, 0 failed");
+  assert.equal(out.find((l) => l.includes("claude")), "- claude: 1 run, $0.30, avg 30.0s, 0 failed");
 });
 
 t("usage: failures that stopped are said to have stopped", () => {
@@ -51,10 +51,10 @@ t("jobs: the front door, Bots, local tasks; only AI work that ended", () => {
   const out = R.jobLines(jobs, since);
   assert.deepEqual(out, [
     "- hermes · neon (front door): 2 runs, avg 59.0s, 0 failed",
-    "- hermes · neon: 1 runs, 1 failed (last failure 2026-12-13)",
-    "- claude: 1 runs, avg 20.0s, 0 failed",
-    "- local model task: 1 runs, 0 failed",
-    "- hermes: 1 runs, 0 failed",
+    "- hermes · neon: 1 run, 1 failed (last failure 2026-12-13)",
+    "- claude: 1 run, avg 20.0s, 0 failed",
+    "- local model task: 1 run, 0 failed",
+    "- hermes: 1 run, 0 failed",
   ]);
 });
 

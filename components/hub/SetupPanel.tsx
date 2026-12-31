@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Panel from "../ui/Panel";
@@ -511,7 +512,7 @@ export default function SetupPanel() {
                     accent={p.enabled ? "lime" : undefined}
                     dim={!p.enabled}
                     title={`${p.id}${p.version ? ` ${p.version}` : ""}${p.mcp.length ? ` · MCP: ${p.mcp.join(", ")}` : ""}${p.skills.length ? ` · skills: ${p.skills.join(", ")}` : ""}${lockTitle ? `\n${lockTitle}` : `\nClick to turn it ${p.enabled ? "off" : "on"}`}`}
-                    onClick={canChange ? () => ask(m, p.enabled ? "plugin-off" : "plugin-on", p.id, `Turn ${p.enabled ? "off" : "on"} the plugin ${short(p.id)}${p.mcp.length || p.skills.length ? ` (${[p.mcp.length ? `MCP ${p.mcp.join(", ")}` : "", p.skills.length ? `${p.skills.length} skills` : ""].filter(Boolean).join(", ")})` : ""}`) : undefined}
+                    onClick={canChange ? () => ask(m, p.enabled ? "plugin-off" : "plugin-on", p.id, `Turn ${p.enabled ? "off" : "on"} the plugin ${short(p.id)}${p.mcp.length || p.skills.length ? ` (${[p.mcp.length ? `MCP ${p.mcp.join(", ")}` : "", p.skills.length ? counted(p.skills.length, "skill") : ""].filter(Boolean).join(", ")})` : ""}`) : undefined}
                   >
                     {p.enabled ? "●" : "○"} {short(p.id)}
                   </Chip>
@@ -733,7 +734,7 @@ export default function SetupPanel() {
                       <span className="font-mono text-ink-faint">no blocks in 7 days</span>
                     ) : (
                       m.winsec.blocked.slice(0, 3).map((b) => (
-                        <Chip key={b.file} accent="rose" title={`${b.file}\nblocked ${m.winsec!.capped ? "at least " : ""}${b.count} times in the last 7 days${b.lastAt ? `, last ${ago(b.lastAt)} ago` : ""}${m.winsec!.capped ? "\n(Windows logged more than the 200 blocks read, so the counts are at least these)" : ""}`}>
+                        <Chip key={b.file} accent="rose" title={`${b.file}\nblocked ${m.winsec!.capped ? "at least " : ""}${counted(b.count, "time")} in the last 7 days${b.lastAt ? `, last ${ago(b.lastAt)} ago` : ""}${m.winsec!.capped ? "\n(Windows logged more than the 200 blocks read, so the counts are at least these)" : ""}`}>
                           ⊘ {fileName(b.file)} ×{b.count}
                           {m.winsec!.capped || b.count >= 200 ? "+" : ""}
                         </Chip>

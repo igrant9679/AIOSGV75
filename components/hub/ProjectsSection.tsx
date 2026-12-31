@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useProductName, brandText } from "../useNetSettings";
 import Panel from "../ui/Panel";
@@ -469,7 +470,7 @@ export default function ProjectsSection() {
                 </span>
               </div>
               <p className="pt-1 font-mono text-[11px] text-ink-faint">
-                {[...current.hosts].join(", ")} · {current.sessions.length} sessions · {fmtTokens(current.tokens)} tokens · {brandText(SOURCE_LABEL[currentSource], product)}
+                {[...current.hosts].join(", ")} · {counted(current.sessions.length, "session")} · {fmtTokens(current.tokens)} tokens · {brandText(SOURCE_LABEL[currentSource], product)}
               </p>
               {currentFolder && (
                 <p className="truncate pt-0.5 font-mono text-[10px] text-ink-faint">

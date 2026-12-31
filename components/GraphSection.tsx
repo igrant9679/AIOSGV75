@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Accent } from "@/lib/accents";
 import Panel from "./ui/Panel";
@@ -342,7 +343,7 @@ export default function GraphSection() {
         const w = toWorld(e);
         const n = nodeAt(w.x, w.y);
         hover.current = n;
-        setHoverName(n ? `${n.id} · ${n.deg} links` : null);
+        setHoverName(n ? `${n.id} · ${counted(n.deg, "link")}` : null);
         canvas.style.cursor = n ? "pointer" : "grab";
       }
     };

@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import { useEffect, useState } from "react";
 import { causeAndFix, namedApp, placeKey, readHandoff, withApp } from "@/lib/incidentRules";
 import { SmallButton } from "./SessionPanel";
@@ -201,7 +202,7 @@ export default function IncidentsSection() {
                 <p className="text-ink">
                   The fix: Autopilot on {i.fix.hostLabel}
                   {i.fix.branch ? `, branch ${i.fix.branch}` : ""}
-                  {i.fix.turns ? `, ${i.fix.turns} turns` : ""}
+                  {i.fix.turns ? `, ${counted(i.fix.turns, "turn")}` : ""}
                   {i.fix.state && i.fix.state !== "running" ? ` (${i.fix.state})` : ""}
                 </p>
                 {cf.cause && <p>Cause: {cf.cause}</p>}

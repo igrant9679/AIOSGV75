@@ -5,8 +5,9 @@
  */
 import type { IndexRow } from "./sessionIndexRules";
 
-// as in lib/hourWords.ts (this file imports types only)
+// as in lib/hourWords.ts and lib/countWords.ts (this file imports types only)
 const hourText = (h: number) => `${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`;
+const counted = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 export interface MRow {
   machine: string;
@@ -137,8 +138,8 @@ export function sessionInsights(all: MRow[], now: number, days: number): Parts {
       },
     ],
     notes: [
-      `${rows.length} sessions with at least one prompt were active in ${period(days)} across ${new Set(rows.map((x) => x.machine)).size} machines${prev.length ? ` (${prev.length} in the ${days} days before)` : ""}.`,
-      projects.find((b) => b.label === "Unsorted") ? `${projects.find((b) => b.label === "Unsorted")!.value} sessions have no project (mostly headless runs); they are counted in the totals and left out of the project charts.` : "",
+      `${counted(rows.length, "session")} with at least one prompt ${rows.length === 1 ? "was" : "were"} active in ${period(days)} across ${counted(new Set(rows.map((x) => x.machine)).size, "machine")}${prev.length ? ` (${prev.length} in the ${days} days before)` : ""}.`,
+      projects.find((b) => b.label === "Unsorted") ? `${counted(projects.find((b) => b.label === "Unsorted")!.value, "session")} without a project (mostly headless runs): counted in the totals and left out of the project charts.` : "",
       noted.length < rows.length ? `${rows.length - noted.length} of them have no note yet: notes are written once a session has been quiet for a while, at most a set number a day per machine.` : "Every session in the period has a note.",
       outcomes.length ? `Outcomes of the noted ones: ${outcomes.map((o) => `${o.value} ${o.label}`).join(", ")}.` : "",
     ].filter(Boolean),
@@ -213,7 +214,7 @@ export function openLoops(all: MRow[], now: number, days: number): Parts {
       },
     ],
     notes: [
-      items.length ? `${items.length} open items across ${rows.length} sessions; ${owner} read as steps only you can take (pasting a key, signing in, approving, merging).` : `Nothing left open in the notes for ${period(days)}.`,
+      items.length ? `${counted(items.length, "open item")} across ${counted(rows.length, "session")}; ${owner} read as steps only you can take (pasting a key, signing in, approving, merging).` : `Nothing left open in the notes for ${period(days)}.`,
       "Ask the Hub \"continue the session about …\" to pick one up: it offers a card that continues that session on its own machine.",
     ],
   };
@@ -243,7 +244,7 @@ export function projectPulse(all: MRow[], now: number, days: number): Parts {
   return {
     kpis: [
       { label: "Active projects", value: String(table.length), accent: "cyan" },
-      { label: "Busiest", value: table[0]?.p ?? "-", hint: table[0] ? `${table[0].prompts} prompts` : "", accent: "violet" },
+      { label: "Busiest", value: table[0]?.p ?? "-", hint: table[0] ? counted(table[0].prompts, "prompt") : "", accent: "violet" },
       { label: "Most open", value: [...table].sort((a, b) => b.open - a.open)[0]?.p ?? "-", accent: "rose" },
       { label: "Unsorted sessions", value: String(by.get("Unsorted")?.length ?? 0), hint: "no project", accent: "amber" },
     ],
@@ -258,7 +259,7 @@ export function projectPulse(all: MRow[], now: number, days: number): Parts {
         rows: table.map((t) => [t.p, t.sessions, t.prompts, t.done, t.open, day(t.last), t.machines, t.topics]),
       },
     ],
-    notes: table.slice(0, 5).map((t) => `**${t.p}**: ${t.sessions} sessions, ${t.prompts} prompts, ${t.done} done, ${t.open} open, last ${day(t.last)} (${t.machines}).`),
+    notes: table.slice(0, 5).map((t) => `**${t.p}**: ${counted(t.sessions, "session")}, ${counted(t.prompts, "prompt")}, ${t.done} done, ${t.open} open, last ${day(t.last)} (${t.machines}).`),
   };
 }
 
@@ -295,7 +296,7 @@ export function machineActivity(all: MRow[], now: number, days: number, extra: R
           .sort((a, b) => Number(b[2]) - Number(a[2])),
       },
     ],
-    notes: [peak?.value ? `Most sessions end around ${peak.label}.` : "", `${machines.length} machines keep a session record; a machine on an older version keeps none until it is updated.`].filter(Boolean),
+    notes: [peak?.value ? `Most sessions end around ${peak.label}.` : "", `${counted(machines.length, "machine")} ${machines.length === 1 ? "keeps" : "keep"} a session record; a machine on an older version keeps none until it is updated.`].filter(Boolean),
   };
 }
 
@@ -311,7 +312,7 @@ export function topicTrends(all: MRow[], now: number, days: number): Parts {
   return {
     kpis: [
       { label: "Topics", value: String(c.length), accent: "magenta" },
-      { label: "Top topic", value: c[0]?.label ?? "-", hint: c[0] ? `${c[0].value} sessions` : "", accent: "cyan" },
+      { label: "Top topic", value: c[0]?.label ?? "-", hint: c[0] ? counted(c[0].value, "session") : "", accent: "cyan" },
       { label: "Rising", value: rising[0]?.label ?? "-", accent: "lime" },
       { label: "Fading", value: fading[0]?.label ?? "-", accent: "amber" },
     ],

@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import Link from "next/link";
 import { useProductName } from "../useNetSettings";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -159,7 +160,7 @@ export function useSessionAlerts(): { items: AlertItem[]; dismiss: (ids: string[
         label:
           n.reason === "waiting"
             ? `${n.hostLabel} · ${n.title} is waiting for you`
-            : `${n.hostLabel} · ${n.title} finished after ${dur(n.turnMs ?? 0)}${n.filesChanged ? `, ${n.filesChanged} files changed` : ""}`,
+            : `${n.hostLabel} · ${n.title} finished after ${dur(n.turnMs ?? 0)}${n.filesChanged ? `, ${counted(n.filesChanged, "file")} changed` : ""}`,
         detail: n.message || (n.reason === "waiting" ? "Needs your answer" : "Done"),
         ts: n.ts,
         href: sessionHref(n.key),

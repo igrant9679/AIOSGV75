@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import { useCallback, useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { ACCENTS } from "@/lib/accents";
@@ -152,7 +153,7 @@ export default function BuildsSection() {
       </Panel>
 
       <Panel
-        title={`The Shelf · ${done.length} builds · click to play`}
+        title={`The Shelf · ${counted(done.length, "build")} · click to play`}
         right={
           <span style={{ color: ACCENTS.magenta.base }}>
             <NumberTicker value={builds.length} className="font-mono text-[11px] font-bold" />

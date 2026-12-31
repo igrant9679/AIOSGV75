@@ -715,7 +715,9 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     A page that isn't wider than the screen can still lose things: `.panel` hides what sticks out of it, so on Work, Runs, Fleet, Missions,
     Conversations and Watcher a field or a button ran past the edge where nobody could reach it, and the page measured fine (2026-12-31).
     `node scripts/phone-widths.mjs [address] [sizes] [pages]` opens every page of a running Daedalus at 390, 440 and 852 px, presses
-    nothing, and names what is cut off or too wide. Run it when a page or a shared style changed.
+    nothing, and names what is cut off, too wide or squeezed to a few letters' width, and a number with the wrong word ("1 runs": use
+    `counted`, lib/countWords.ts). Run it when a page or a shared style changed. In a row that wraps, a text that takes what is left
+    (`min-w-0 flex-1`) gets 10rem on a phone before the rest goes to the next line (app/globals.css); without that it never wraps.
 58. **The Claude app panel ships with the app and is installed by Claude's own installer, per machine.**
     claude-mods/ is a plugin marketplace folder (claude-mods/.claude-plugin/marketplace.json, one plugin:
     claude-mods/daedalus, a hooks module for the Claude app: a pane fed every 15 s from this machine's
@@ -5372,6 +5374,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - The owner says where it opens the app, in one tap: `sitesIn` offers the address the session itself names most (no mail addresses, no
       services); nothing is opened before that tap. **It works / It doesn't** beside each point settles it by hand; a wrong tap can be put back.
     - The tester's own Claude session is known beforehand (`--session-id`, `testersOwn`): its hooks make no event, or each batch would ring.
+      It asks nobody for permission either (`MC_NO_ASK`, scripts/mc-hook.mjs): it has all it may use from the start, and what else it reached
+      for became a "Missed approval" card after a ten-minute wait (2026-12-31).
     - The list travels with the run's card as counts only (`PilotView.tests`); the points are fetched when the list is opened
       (GET /api/autopilot?tests=<run>, READ op "autopilot-tests"). A run on an older version sends no counts: nothing is shown.
     Tests: scripts/test-tester.mjs, scripts/test-tester-look-only.mjs (a real browser against a made-up shop; skipped without one).

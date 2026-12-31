@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import { useCallback, useEffect, useState } from "react";
 import { useProductName } from "../useNetSettings";
 import Panel from "../ui/Panel";
@@ -91,7 +92,7 @@ export default function SharingPanel({ onShared }: { onShared?: () => void }) {
   const lastLine = view.last
     ? view.last.summaries === "skipped"
       ? "waiting for this machine's session index to finish"
-      : `last shared ${ago(view.last.at)} ago${view.last.digests ? ` · ${view.last.digests} conversations updated` : ""}${view.last.memoryFiles ? ` · ${view.last.memoryFiles} memory files updated` : ""}`
+      : `last shared ${ago(view.last.at)} ago${view.last.digests ? ` · ${counted(view.last.digests, "conversation")} updated` : ""}${view.last.memoryFiles ? ` · ${counted(view.last.memoryFiles, "memory file")} updated` : ""}`
     : "not shared yet — runs every 5 minutes";
 
   return (
@@ -175,7 +176,7 @@ export default function SharingPanel({ onShared }: { onShared?: () => void }) {
                 <span className="min-w-0 flex-1">
                   <span className="block text-xs font-semibold text-ink">{r.label}</span>
                   <span className="block font-mono text-[10px] text-ink-faint">
-                    {r.sessions} sessions · published {ago(r.publishedAt)} ago{mem ? ` · ${mem.claude + mem.codex} memory files` : ""} · replies{" "}
+                    {counted(r.sessions, "session")} · published {ago(r.publishedAt)} ago{mem ? ` · ${counted(mem.claude + mem.codex, "memory file")}` : ""} · replies{" "}
                     {r.acceptsReplies === "edit" ? "with edits" : r.acceptsReplies === "answer" ? "answers only" : "off"}
                   </span>
                 </span>

@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.25",
+  version: "6.26",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Small things put right (31 Dec)",
+    intro: "Found while going through every page on a phone and through your Inbox (rules 57, 308). Built and tested on 31 December, not released yet.",
+    items: [
+      { name: "The tester asks nobody", date: "31 Dec", what: "When Daedalus's tester reached for something it may not use, it waited ten minutes for a permission and then left a missed approval in your Inbox. Now that is refused at once and it goes on testing." },
+      { name: "Room for words on a phone", date: "31 Dec", what: "In some rows a text was squeezed to a column a few letters wide, and some fields to half a word: on Connections, Agents, Fleet, Meetings, Self-test and Watcher. The rest of such a row now goes to the next line." },
+      { name: "One is one", date: "31 Dec", what: "\"1 runs\", \"1 files changed\", \"1 payments\" and about 60 more like them now use the right word." },
+    ],
+  },
   {
     title: "Each tab stays with its network (31 Dec)",
     intro: "On the web front the network you pick was shared by all tabs of the browser. With two tabs open, switching one of them also changed where the other one sent what you pressed or typed, though it still showed the first network (rule 320). Built and tested on 31 December, not released yet.",
@@ -2009,6 +2018,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "31 Dec 2026", change: "6.26: the tester never asks for permission (rule 308); squeezed texts on a phone and the wrong word for one (rule 57). Not released yet." },
   { date: "31 Dec 2026", change: "6.25: words in Goals, Journal and Shared Memory survive a lost connection, a reload and another machine stepping in (rule 319), and each browser tab stays with its network (rule 320). Not released yet." },
   { date: "31 Dec 2026", change: "6.24: a message to a session shows its own answer, also after a very long turn (rule 241). Not released yet." },
   { date: "31 Dec 2026", change: "6.23: nothing cut off on a phone any more (rule 57). Not released yet." },

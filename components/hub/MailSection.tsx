@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { hourText } from "@/lib/hourWords";
 import { readAnswer } from "@/lib/apiAnswer";
@@ -650,7 +651,7 @@ function CleanoutTab(p: { v: View | null; busy: string | null; run: RunFn; clean
         <div className="panel flex flex-col p-0">
           <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
             <p className="min-w-0 flex-1 text-sm font-semibold text-ink">
-              {scan.senders.length} bulk senders · {scan.scanned} messages read · last {scan.days} days · {when(scan.at)}
+              {counted(scan.senders.length, "bulk sender")} · {counted(scan.scanned, "message")} read · last {scan.days} days · {when(scan.at)}
             </p>
             <SmallButton onClick={() => setTicked(ticked.size ? new Set() : new Set(scan.senders.map((x) => x.key)))}>{ticked.size ? "Untick all" : "Tick all"}</SmallButton>
             <SmallButton disabled={!ticked.size || live} onClick={() => apply(true)}>

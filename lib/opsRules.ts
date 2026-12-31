@@ -45,7 +45,7 @@ function line(name: string, t: Tally): string {
     if (t.lastOk && t.lastOk > t.lastFail) fails += `; it has worked since, last on ${day(t.lastOk)}`;
     fails += ")";
   }
-  return `- ${name}: ${t.runs} runs${cost}${avg}${fails}`;
+  return `- ${name}: ${t.runs} run${t.runs === 1 ? "" : "s"}${cost}${avg}${fails}`;
 }
 
 /** Direct agent calls (lib/usage.ts entries) since `since`. */

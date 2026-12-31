@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import Link from "next/link";
 import { useState } from "react";
 import Markdown from "../Markdown";
@@ -161,7 +162,7 @@ export default function MeetingsSection() {
               <div key={c.id} className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2 text-[13px]">
                 <div className="min-w-0 flex-1">
                   <p className="text-ink">{c.name}{!c.enabled && <span className="ml-2 text-[11px] text-ink-faint">off</span>}</p>
-                  <p className="text-[12px] text-ink-faint">{c.host}{c.lastOk ? ` · read ${ago(c.lastOk)}, ${c.events ?? 0} events` : ""}</p>
+                  <p className="text-[12px] text-ink-faint">{c.host}{c.lastOk ? ` · read ${ago(c.lastOk)}, ${counted(c.events ?? 0, "event")}` : ""}</p>
                   {c.lastError && <p className="text-[12px]" style={ROSE}>{c.lastError}</p>}
                 </div>
                 <SmallButton disabled={!!busy} onClick={() => void run(`t${c.id}`, { action: "calendar-toggle", id: c.id }, () => "Saved.")}>{c.enabled ? "Turn off" : "Turn on"}</SmallButton>

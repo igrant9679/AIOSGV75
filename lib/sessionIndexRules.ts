@@ -376,7 +376,7 @@ export function renderMonth(label: string, month: string, rows: IndexRow[], prod
     sections.push(lines.join("\n"));
   }
   if (rest.length) {
-    const list = rest.slice(0, 300).map((r) => `- ${day(r.updatedAt)} · ${r.tool} · ${r.project || "none"} · ${r.title || "(untitled)"} (${r.userTurns} prompts)`);
+    const list = rest.slice(0, 300).map((r) => `- ${day(r.updatedAt)} · ${r.tool} · ${r.project || "none"} · ${r.title || "(untitled)"} (${r.userTurns} prompt${r.userTurns === 1 ? "" : "s"})`);
     if (rest.length > 300) list.push(`- … and ${rest.length - 300} more`);
     sections.push(["## Not noted yet", "", ...list].join("\n"));
   }

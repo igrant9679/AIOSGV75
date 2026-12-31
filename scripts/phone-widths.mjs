@@ -1,7 +1,8 @@
 // Rule 57: does every page hold a phone's width? Looks at each page of a RUNNING Daedalus in a browser without a window and names what
-// runs past the screen's edge or is cut off there (a panel hides what sticks out of it, so the page itself measures fine).
+// runs past the screen's edge or is cut off there (a panel hides what sticks out of it, so the page itself measures fine), what is squeezed
+// to a few letters' width, and a number with the wrong word ("1 runs", lib/countWords.ts).
 //   node scripts/phone-widths.mjs [http://localhost:3000] [390x844,440x950,852x393] [/work,/runs]
-// It only opens pages and presses nothing. Class names and sizes are printed, never a page's words. Needs Microsoft Edge or Chrome.
+// It only opens pages and presses nothing. Class names and sizes are printed, of a page's words only the "1 runs". Needs Edge or Chrome.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -51,7 +52,27 @@ function measure() {
     const how = heldBy(e);
     if (how !== "auto" && how !== "scroll") found.push({ e, text: `${how ? "cut off" : "too wide"}: ${e.tagName.toLowerCase()} ${Math.round(b.left)}–${Math.round(b.right)} "${String(e.className.baseVal ?? e.className).slice(0, 60)}"` });
   }
-  return { wide: document.documentElement.scrollWidth, screen: W, found: found.map((f) => f.text).slice(0, 5) };
+  const say = found.map((f) => f.text).slice(0, 5);
+  const cls = (e) => `"${String(e.className.baseVal ?? e.className).slice(0, 60)}"`;
+  for (const e of document.querySelectorAll("main p, main span, main div, main li")) {
+    const own = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim();
+    const [b, s] = [e.getBoundingClientRect(), getComputedStyle(e)];
+    if (own.length < 40 || !b.width || s.whiteSpace === "nowrap" || s.position === "absolute") continue;
+    if (b.width < 110 && b.height > 80) say.push(`squeezed: ${e.tagName.toLowerCase()} ${Math.round(b.width)} wide, ${Math.round(b.height)} high ${cls(e)}`);
+  }
+  for (const e of document.querySelectorAll("main input:is([type=text], [type=password], [type=search], :not([type])), main textarea")) {
+    const w = e.getBoundingClientRect().width;
+    if (w && w < 110) say.push(`a field of only ${Math.round(w)}: ${cls(e)}`);
+  }
+  const words = new Set();
+  const texts = document.createTreeWalker(document.querySelector("main") ?? document.body, NodeFilter.SHOW_TEXT);
+  for (let t = texts.nextNode(); t; t = texts.nextNode()) {
+    const e = t.parentElement?.closest("p, li, button, a, h1, h2, h3, td, span, div");
+    if (!e || /^(SCRIPT|STYLE|TEXTAREA|PRE|CODE)$/.test(t.parentElement.tagName)) continue;
+    for (const m of e.textContent.matchAll(/(?<![\d.,:/-])\b1 (?:run|file|session|prompt|conversation|message|turn|commit|payment|repo|event|item|word|build|link|repl|request|task|machine|agent|page|day|hour|minute|step|fact)(?:s|ies)\b/g)) words.add(m[0]);
+  }
+  for (const w of words) say.push(`the wrong word for one: "${w}"`);
+  return { wide: document.documentElement.scrollWidth, screen: W, found: say.slice(0, 8) };
 }
 
 async function look(list) {

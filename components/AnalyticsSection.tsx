@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import type { UsageEntry } from "@/lib/usage";
@@ -249,7 +250,7 @@ export default function AnalyticsSection() {
           <div className="grid gap-4 p-4 md:grid-cols-2">
             <div>
               <p className="panel-title mb-2">Runs / day</p>
-              <Bars data={stats.days.map((d) => ({ label: d.label, value: d.runs }))} accent="cyan" format={(v) => `${v} runs`} />
+              <Bars data={stats.days.map((d) => ({ label: d.label, value: d.runs }))} accent="cyan" format={(v) => counted(v, "run")} />
             </div>
             <div>
               <p className="panel-title mb-2">Spend / day</p>
@@ -301,7 +302,7 @@ export default function AnalyticsSection() {
                         )}
                       </p>
                       <p className="shrink-0 font-mono text-[10px] text-ink-dim">
-                        {r.runs} runs · {(r.avgMs / 1000).toFixed(1)}s avg
+                        {counted(r.runs, "run")} · {(r.avgMs / 1000).toFixed(1)}s avg
                         {r.spend > 0 ? (billing[r.agent] === "subscription" ? ` · ~$${r.spend.toFixed(2)} est` : ` · $${r.spend.toFixed(2)}`) : ""}
                         {r.tokens > 0 ? ` · ${r.tokens.toLocaleString()} tok` : ""}
                         {r.fails > 0 ? ` · ${r.fails} failed` : ""}

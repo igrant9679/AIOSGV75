@@ -217,7 +217,7 @@ export function communityItems(f: CommunityFacts, now = Date.now()): CommunityIt
     const dd = ts(t.due_at);
     if (t.type === "problem" && (t.status === "posted" || t.status === "under_review") && Number.isFinite(dd) && dd - now < 2 * 86_400_000) {
       const id = `agent:community:decide:${t.id}`;
-      if (!f.dismissed[id]) out.push({ id, kindLabel: dd < now ? "MeYouSocial: decision overdue" : "MeYouSocial: decision due", title: `Decide: ${clip(t.title, 120)} (${t.product_name})`, detail: `Due ${new Date(dd).toUTCString().slice(0, 16)}${t.signal_count ? ` · ${t.signal_count} members say it costs them too (~${t.signal_hours} h a week)` : ""}${sum}`, at: dd, href: t.url, actions: [dismiss(id)] });
+      if (!f.dismissed[id]) out.push({ id, kindLabel: dd < now ? "MeYouSocial: decision overdue" : "MeYouSocial: decision due", title: `Decide: ${clip(t.title, 120)} (${t.product_name})`, detail: `Due ${new Date(dd).toUTCString().slice(0, 16)}${t.signal_count ? ` · ${t.signal_count} ${t.signal_count === 1 ? "member says" : "members say"} it costs them too (~${t.signal_hours} h a week)` : ""}${sum}`, at: dd, href: t.url, actions: [dismiss(id)] });
     }
     // decided: build it (the owner's tap starts it; the steward's decision alone never does)
     if (BUILD_STATUSES.includes(t.status) && !f.tasks[String(t.id)]) {

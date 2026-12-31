@@ -890,7 +890,7 @@ export function readTurn(lines: string[], since: number): TurnRead {
 }
 
 const overCap = (f: RunFacts, now: number) => f.turns >= f.maxTurns || now - f.startedAt >= f.maxHours * 3_600_000;
-const capText = (f: RunFacts, now: number) => (f.turns >= f.maxTurns ? `Reached its ${f.maxTurns}-turn limit.` : `Reached its ${f.maxHours}-hour limit after ${f.turns} turns (${Math.round((now - f.startedAt) / 60_000)} minutes).`);
+const capText = (f: RunFacts, now: number) => (f.turns >= f.maxTurns ? `Reached its ${f.maxTurns}-turn limit.` : `Reached its ${f.maxHours}-hour limit after ${f.turns} turn${f.turns === 1 ? "" : "s"} (${Math.round((now - f.startedAt) / 60_000)} minutes).`);
 
 /** Caps as given, made safe. */
 export function cleanCaps(maxTurns: unknown, maxHours: unknown): { maxTurns: number; maxHours: number } {

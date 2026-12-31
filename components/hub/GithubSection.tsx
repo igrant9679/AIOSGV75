@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Panel from "../ui/Panel";
 import GlowTile from "../ui/GlowTile";
@@ -84,7 +85,7 @@ export default function GithubSection() {
             {view?.signin.accounts.map((a) => (
               <span key={a.login} className="rounded-md border px-2 py-0.5" style={{ borderColor: ACCENTS.lime.border, color: ACCENTS.lime.base }}>
                 ✓ {a.login}
-                {rep?.accounts.find((x) => x.login === a.login)?.repos !== undefined ? ` · ${rep?.accounts.find((x) => x.login === a.login)?.repos} repos` : ""}
+                {rep?.accounts.find((x) => x.login === a.login)?.repos !== undefined ? ` · ${counted(rep?.accounts.find((x) => x.login === a.login)?.repos ?? 0, "repository", "repositories")}` : ""}
               </span>
             ))}
             {view && !signedIn && <span style={{ color: ACCENTS.amber.base }}>not signed in: public repositories only</span>}
@@ -253,7 +254,7 @@ function WaitingPanel({ items }: { items: (Waiting & { repo: string })[] }) {
   const kinds = [...new Set(items.map((w) => w.kind))];
   const shown = items.filter((w) => !kind || w.kind === kind);
   return (
-    <Panel title="Waiting on you" right={<span className="font-mono text-[10px] text-ink-faint">{items.length} items across every repository</span>}>
+    <Panel title="Waiting on you" right={<span className="font-mono text-[10px] text-ink-faint">{counted(items.length, "item")} across every repository</span>}>
       <div className="flex flex-col gap-3 p-4">
         <p className="text-[11px] leading-4 text-ink-faint">
           From GitHub itself (reviews asked of you, your pull requests that need something, issues assigned to you or waiting for your reply, failing checks, security alerts) and from the “waiting on you”, “for you to do” and “next steps” sections of each repository&apos;s status documents.
@@ -378,7 +379,7 @@ function RepoCard({ r, days, status }: { r: RepoReport; days: number; status: st
       {r.summary ? (
         <p className="text-[12.5px] leading-5 text-ink">{r.summary.week}</p>
       ) : (
-        <p className="text-[12px] italic text-ink-faint">{r.commits.total ? `${r.commits.total} commits in the last ${days} days.` : r.activityCount ? `${r.activityCount} of your GitHub events here in the last ${days} days${r.errors.length ? " (sign in for its details)" : ""}.` : `No changes in the last ${days} days.`}{r.summaryError ? ` (No written report: ${r.summaryError})` : ""}</p>
+        <p className="text-[12px] italic text-ink-faint">{r.commits.total ? `${counted(r.commits.total, "commit")} in the last ${days} days.` : r.activityCount ? `${r.activityCount} of your GitHub events here in the last ${days} days${r.errors.length ? " (sign in for its details)" : ""}.` : `No changes in the last ${days} days.`}{r.summaryError ? ` (No written report: ${r.summaryError})` : ""}</p>
       )}
       {waitingText.length > 0 && (
         <div className="rounded-lg px-2.5 py-1.5" style={{ background: "color-mix(in srgb, var(--ac-rose) 7%, transparent)" }}>
@@ -397,7 +398,7 @@ function RepoCard({ r, days, status }: { r: RepoReport; days: number; status: st
       {r.summary?.health && <p className="text-[11px] text-ink-faint">{r.summary.health}</p>}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] text-ink-dim">
         <span>
-          <b className="text-ink">{r.commits.total}</b> commits{r.commits.total ? ` (+${fmt(r.commits.additions)} / −${fmt(r.commits.deletions)})` : ""}
+          <b className="text-ink">{r.commits.total}</b> {r.commits.total === 1 ? "commit" : "commits"}{r.commits.total ? ` (+${fmt(r.commits.additions)} / −${fmt(r.commits.deletions)})` : ""}
         </span>
         <span>
           <b className="text-ink">{r.prs.merged.length}</b> merged · {r.prs.openCount} open PRs
@@ -409,7 +410,7 @@ function RepoCard({ r, days, status }: { r: RepoReport; days: number; status: st
         {r.ci && <span style={{ color: ciAccent ? ACCENTS[ciAccent].base : undefined }}>checks: {r.ci.toLowerCase()}</span>}
         {r.alerts?.count ? <span style={{ color: ACCENTS.rose.base }}>{r.alerts.count} security alerts</span> : null}
         {r.docs.length > 0 && <span>{r.docs.length} status doc{r.docs.length === 1 ? "" : "s"}</span>}
-        {r.activityCount ? <span>your activity: {r.activityCount} events</span> : null}
+        {r.activityCount ? <span>your activity: {counted(r.activityCount, "event")}</span> : null}
         <span className="flex-1" />
         <button type="button" onClick={() => setOpen(!open)} className="cursor-pointer underline">
           {open ? "less" : "details"}
@@ -538,7 +539,7 @@ function ActivityPanel({ rep }: { rep: GithubReport }) {
   const list = rep.activity.filter((a) => !acct || a.account === acct);
   const byType = list.reduce<Record<string, number>>((m, a) => ((m[a.type] = (m[a.type] ?? 0) + 1), m), {});
   return (
-    <Panel title="Your activity" right={<span className="font-mono text-[10px] text-ink-faint">{list.length} events in {rep.days} days</span>}>
+    <Panel title="Your activity" right={<span className="font-mono text-[10px] text-ink-faint">{counted(list.length, "event")} in {rep.days} days</span>}>
       <div className="flex flex-col gap-3 p-4">
         <div className="flex flex-wrap items-center gap-1.5">
           <Chip active={!acct} onClick={() => setAcct("")}>

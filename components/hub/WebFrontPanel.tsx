@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import Product from "@/components/Product";
 import { useCallback, useEffect, useState } from "react";
 import Panel from "../ui/Panel";
@@ -70,7 +71,7 @@ export default function WebFrontPanel() {
                     {v.url.replace(/^https?:\/\//, "")}
                   </a>
                   {!v.state.connected && v.state.note && <span>({v.state.note})</span>}
-                  {v.state.connected && typeof v.state.served === "number" && <span>· {v.state.served} requests since it connected</span>}
+                  {v.state.connected && typeof v.state.served === "number" && <span>· {counted(v.state.served, "request")} since it connected</span>}
                 </>
               ) : (
                 <span>Not set up on this machine.</span>

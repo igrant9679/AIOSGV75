@@ -65,7 +65,7 @@ const day = (t: number) => (t > 0 ? new Date(t).toISOString().slice(0, 10) : "?"
 function noteText(x: PRow): string {
   const n: SessionNote = x.r.note!;
   return [
-    `### ${x.r.title} (${day(x.r.startedAt)} → ${day(x.r.updatedAt)}, ${x.machine}, ${x.r.userTurns} prompts, outcome ${n.outcome})`,
+    `### ${x.r.title} (${day(x.r.startedAt)} → ${day(x.r.updatedAt)}, ${x.machine}, ${x.r.userTurns} prompt${x.r.userTurns === 1 ? "" : "s"}, outcome ${n.outcome})`,
     n.summary,
     n.done.length ? `Done: ${n.done.join("; ")}` : "",
     n.open.length ? `Open: ${n.open.join("; ")}` : "",

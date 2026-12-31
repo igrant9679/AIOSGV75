@@ -1,3 +1,4 @@
+import { counted } from "./countWords";
 import fs from "fs";
 import path from "path";
 import { runQuiet } from "./runQuiet";
@@ -18,8 +19,8 @@ export async function freshenFolder(folder: string): Promise<{ behind: number; u
   const [ahead, behind] = counts.out.trim().split(/\s+/).map(Number);
   if (!behind) return { behind: 0, updated: false };
   const dirty = (await git(["status", "--porcelain", "--untracked-files=no"])).out.trim().length > 0;
-  if (dirty || ahead) return { behind, updated: false, note: `it is ${behind} commits behind GitHub and wasn't updated: it has ${dirty ? "uncommitted changes" : ""}${dirty && ahead ? " and " : ""}${ahead ? `${ahead} commit${ahead === 1 ? "" : "s"} GitHub doesn't have` : ""}` };
+  if (dirty || ahead) return { behind, updated: false, note: `it is ${counted(behind, "commit")} behind GitHub and wasn't updated: it has ${dirty ? "uncommitted changes" : ""}${dirty && ahead ? " and " : ""}${ahead ? `${ahead} commit${ahead === 1 ? "" : "s"} GitHub doesn't have` : ""}` };
   const m = await git(["merge", "--ff-only", "-q", "@{u}"], 120_000);
-  if (m.code !== 0) return { behind, updated: false, note: `it is ${behind} commits behind GitHub and the update failed (${(m.err || "").trim().split("\n")[0].slice(0, 120)})` };
-  return { behind, updated: true, note: `brought up to date with GitHub first (${behind} commits)` };
+  if (m.code !== 0) return { behind, updated: false, note: `it is ${counted(behind, "commit")} behind GitHub and the update failed (${(m.err || "").trim().split("\n")[0].slice(0, 120)})` };
+  return { behind, updated: true, note: `brought up to date with GitHub first (${counted(behind, "commit")})` };
 }
