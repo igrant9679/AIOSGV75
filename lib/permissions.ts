@@ -8,7 +8,7 @@ import { PeerUnavailable, peerFetch } from "./peer";
 import { sendTelegram } from "./telegram";
 import { productName } from "./netSettings";
 import { mustRead, readStored, renameOver } from "./safeWrite";
-import { askText, askTold, askWhole, pathSaid, reviveWords, trimmed, grantStands } from "./missedRules";
+import { askText, askTold, askWhole, pathSaid, reviveWords, trimmed, grantOpen, grantStands } from "./missedRules";
 
 /**
  * Permission prompts answered from the app.
@@ -209,7 +209,7 @@ const MISSED_KEEP_MS = 48 * 3600e3;
 const GRANT_MS = 60 * 60_000;
 /** Waits for the owner still, or was approved and not used yet: not to be pushed out of the list by steps that were answered by a setting. */
 function stillWanted(all: PermissionRequest[], r: PermissionRequest, i: number, now: number): boolean {
-  if (r.status === "pending" || (r.grantUntil ?? 0) > now) return true;
+  if (r.status === "pending" || grantOpen(r, now)) return true;
   return r.status === "expired" && Boolean(r.headless) && !r.revivedAt && !r.forgotAt && now - r.createdAt <= MISSED_KEEP_MS && !all.slice(i + 1).some((x) => sameAsk(x, r));
 }
 /**
