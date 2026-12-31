@@ -22,6 +22,7 @@ import PermissionPrompts from "./hub/PermissionPrompts";
 import { FleetPauseBar } from "./hub/FleetPause";
 import FleetLookSync from "./FleetLookSync";
 import FrontFlag from "./FrontFlag";
+import CouldntRead from "./CouldntRead";
 import KeptNotes from "./KeptNotes";
 import VersionWatch from "./VersionWatch";
 import { ModuleGate } from "./useModules";
@@ -82,6 +83,7 @@ function DeckFrame({ children }: { children: ReactNode }) {
             <div className="page-body">
               <PageJump />
               <div className="page-content">
+                <CouldntRead />
                 <KeptNotes />
                 <PersonGate>
                   <ModuleGate>{children}</ModuleGate>

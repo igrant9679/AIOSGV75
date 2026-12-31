@@ -13,7 +13,7 @@ import {
 import type { Accent } from "@/lib/accents";
 import type { AgentInfo, ConsoleEntry, RegistryInfo, RunStats, SystemStats } from "@/lib/types";
 import { renderChatMarkdown } from "@/lib/chatMarkdown";
-import { askFor } from "@/lib/askFor";
+import { askFor, untilAnswered } from "@/lib/askFor";
 import { REMEMBER_RE, GOAL_RE, JOURNAL_RE, MISSION_RE } from "@/lib/memoryPrompt";
 
 export interface FeedEvent {
@@ -221,20 +221,16 @@ export function MissionProvider({ children }: { children: ReactNode }) {
   // registry (custom LLMs, command agents, workspaces)
   const [registry, setRegistry] = useState<RegistryInfo>({ llms: [], commandAgents: [], workspaces: ["Default"] });
   const [registryRead, setRegistryRead] = useState(false);
-  const refreshRegistry = useCallback(async () => {
-    try {
-      const res = await fetch("/api/registry");
-      if (res.ok) {
-        setRegistry((await res.json()) as RegistryInfo);
-        setRegistryRead(true);
-      }
-    } catch {
-      /* server not ready */
+  const readRegistry = useCallback(async () => {
+    const { data } = await askFor<RegistryInfo>("/api/registry");
+    if (data) {
+      setRegistry(data);
+      setRegistryRead(true);
     }
+    return Boolean(data);
   }, []);
-  useEffect(() => {
-    refreshRegistry();
-  }, [refreshRegistry]);
+  const refreshRegistry = useCallback(async () => void (await readRegistry()), [readRegistry]);
+  useEffect(() => untilAnswered(readRegistry), [readRegistry]);
 
   // shared memory (Agentic OS/Memory.md)
   const [memory, setMemory] = useState("");
@@ -267,15 +263,17 @@ export function MissionProvider({ children }: { children: ReactNode }) {
 
   // vault status probe
   const [vaultOk, setVaultOk] = useState<boolean | null>(null);
-  useEffect(() => {
-    fetch("/api/vault/status")
-      .then((r) => r.json())
-      .then((s: { ok: boolean; base: string }) => {
+  useEffect(
+    () =>
+      untilAnswered(async () => {
+        const { data: s } = await askFor<{ ok: boolean; base: string }>("/api/vault/status");
+        if (!s) return false; // Daedalus didn't answer: that says nothing about the vault
         setVaultOk(s.ok);
         addEvent("VAULT", s.ok ? `Obsidian vault linked — ${s.base}` : "Obsidian vault not reachable", s.ok ? "lime" : "rose");
-      })
-      .catch(() => setVaultOk(false));
-  }, [addEvent]);
+        return true;
+      }),
+    [addEvent],
+  );
 
   // After each run settles: harvest <remember> tags into shared memory, strip
   // them from the chat, and auto-save the exchange to the vault (one md/day).

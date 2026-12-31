@@ -474,7 +474,7 @@ export default function GraphSection() {
               React remount it when vaultOk flipped, orphaning the sim loop */}
           <div ref={wrapRef} className="relative overflow-hidden rounded-xl border border-line bg-white/[0.015]">
             <canvas ref={canvasRef} aria-label="Knowledge graph of vault notes" />
-            {!vaultOk && (
+            {vaultOk === false && (
               <p className="absolute inset-0 flex items-center justify-center text-sm text-ink-faint">
                 Vault offline — the graph reads your Obsidian notes.
               </p>

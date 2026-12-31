@@ -101,7 +101,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `safeWrite.ts` + `tellWhy.ts` + `hookSpool.ts` (how a list is read and saved without losing it, and how a refused change is told; rule 285; every save goes through it, rule 316),
   `noteMergeRules.ts` + `keptNotes.ts` + `noteKinds.ts` + `noteSaves.ts` + `components/ui/useKept.ts` + `components/KeptNotes.tsx` (Goals,
   Journal and Shared Memory while somebody else writes in the same note, the connection fails or the page is left; rule 319),
-  `askFor.ts` (one request of a page, with a time limit and the server's own words when it fails), `pageNet.ts` (a page names the network it
+  `askFor.ts` (one request of a page, with a time limit and the server's own words when it fails; asked again until answered: `untilAnswered`),
+  `readWatch.ts` + `components/CouldntRead.tsx` (a page that couldn't read something says so; rule 322), `pageNet.ts` (a page names the network it
   was opened for in every request; rule 320),
   `answerPartsRules.ts` + `answerParts.ts` (a page that looks again gets only the parts that changed; the page's side is components/hub/useParts.ts; rule 286),
   `growingFile.ts` (a session's transcript is read on from where the last reading stopped; every reader of one goes through it; rule 287),
@@ -5714,6 +5715,19 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       Brief it each time, under the entry and on a brief. Only what is cancelled, lasts all day or was declined gets none all the same.
     - A brief the owner asked for on something that is no meeting (`onlyAsked`) gets no follow-up by itself.
     Tests: scripts/test-meetings.mjs.
+322. **An empty list is only empty when somebody has looked.** (2026-12-31, by opening all 61 pages while the server answered 503.) 28 of them
+    said nothing at all of it, and what they showed was wrong: "ALL SYSTEMS NOMINAL. Nothing is blocked on you", "NOTHING SCHEDULED", an
+    empty vault, no engines. In normal use not one read of any page fails, so one that does is worth a line.
+    - lib/readWatch.ts wraps `window.fetch` and notes, for the page that is open, every GET /api that has had NO answer yet (no connection,
+      408, 429, 5xx). components/CouldntRead.tsx, above every page, then says that what looks empty may not be, with "Load again", unless the
+      page says so by itself (its text holds the server's words, or one of the usual ones: `pageSays`). A 404 that isn't JSON is an address
+      that the machine doesn't know: an older version, said as that. A later look that fails says nothing: what was read is still there.
+    - A new page needs nothing for this. It should still not CLAIM anything before its first answer: "Looking...", not "all is well"
+      (AttentionPanel). A read of the frame that every page is empty without goes in `FRAME`, one that no page shows in `ASIDE`.
+    - What is asked only once is asked again until there is an answer (`untilAnswered`): the list of engines and the vault's state were read once
+      for the whole visit, so one bad moment left "No agents" or "vault offline", and a server's error was told as "vault not reachable".
+      `vaultOk` null means nobody knows: only `false` is "offline".
+    Tests: scripts/test-read-watch.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

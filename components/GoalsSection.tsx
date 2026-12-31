@@ -104,7 +104,7 @@ export default function GoalsSection() {
             </select>
             <StatusOrb accent={vaultOk ? "lime" : "rose"} size={8} pulsing={false} />
             <span className="font-mono text-[10px] text-ink-dim">
-              {vaultOk ? (saveLabel || "Goals.md") : "vault offline"}
+              {vaultOk === false ? "vault offline" : saveLabel || "Goals.md"}
             </span>
           </div>
         }

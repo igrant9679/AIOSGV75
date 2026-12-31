@@ -122,7 +122,7 @@ export default function MemorySection() {
           <div className="flex items-center gap-2">
             <StatusOrb accent={vaultOk ? (saveState === "error" || saveState === "refused" ? "rose" : "lime") : "rose"} size={8} pulsing={saveState === "saving"} />
             <span className="font-mono text-[10px] text-ink-dim" aria-live="polite">
-              {vaultOk ? saveLabel || "Agentic OS/Memory.md" : "vault offline"}
+              {vaultOk === false ? "vault offline" : saveLabel || "Agentic OS/Memory.md"}
             </span>
           </div>
         }

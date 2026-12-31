@@ -206,7 +206,7 @@ export default function JournalSection() {
             </select>
             <StatusOrb accent={vaultOk ? (saveState === "error" || saveState === "refused" ? "rose" : "lime") : "rose"} size={8} pulsing={saveState === "saving"} />
             <span className="font-mono text-[10px] text-ink-dim" aria-live="polite">
-              {vaultOk ? (saveLabel || `Journal/${date ?? "…"}.md`) : "vault offline"}
+              {vaultOk === false ? "vault offline" : saveLabel || `Journal/${date ?? "…"}.md`}
             </span>
           </div>
         }

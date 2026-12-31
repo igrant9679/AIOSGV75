@@ -22,3 +22,18 @@ export async function askFor<T>(url: string, init?: RequestInit, patience = PATI
     clearTimeout(timer);
   }
 }
+
+/** For what a page asks only once: again after 5, 10, 20… and then every 60 seconds, until there is an answer. Gives back how to stop. */
+export function untilAnswered(ask: () => Promise<boolean>): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let gone = false;
+  const go = async (wait: number): Promise<void> => {
+    if ((await ask().catch(() => false)) || gone) return;
+    timer = setTimeout(() => void go(Math.min(wait * 2, 60_000)), wait);
+  };
+  void go(5_000);
+  return () => {
+    gone = true;
+    clearTimeout(timer);
+  };
+}

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ACCENTS, type Accent } from "@/lib/accents";
+import { askFor } from "@/lib/askFor";
 import type { AttentionItem } from "@/lib/attention";
 import Panel from "./ui/Panel";
 import StatusOrb from "./ui/StatusOrb";
@@ -25,14 +26,13 @@ function ago(ts: number): string {
 
 export default function AttentionPanel({ delay = 0 }: { delay?: number }) {
   const [items, setItems] = useState<AttentionItem[]>([]);
+  /** "Nothing is blocked on you" only once somebody has looked */
+  const [looked, setLooked] = useState<"not yet" | "no answer" | "yes">("not yet");
 
   const load = useCallback(async () => {
-    try {
-      const res = await fetch("/api/attention");
-      if (res.ok) setItems(((await res.json()) as { items: AttentionItem[] }).items ?? []);
-    } catch {
-      /* ignore */
-    }
+    const { data } = await askFor<{ items: AttentionItem[] }>("/api/attention");
+    if (data) setItems(data.items ?? []);
+    setLooked((was) => (data ? "yes" : was === "yes" ? was : "no answer"));
   }, []);
 
   useEffect(() => {
@@ -57,7 +57,8 @@ export default function AttentionPanel({ delay = 0 }: { delay?: number }) {
       delay={delay}
     >
       <div className="flex flex-col gap-2 p-4">
-        {items.length === 0 && (
+        {looked !== "yes" && <p className="py-5 text-center text-[11px] text-ink-faint">{looked === "not yet" ? "Looking…" : "Couldn't look just now. It tries again by itself."}</p>}
+        {looked === "yes" && items.length === 0 && (
           <div className="flex flex-col items-center gap-2 py-5">
             <div className="relative flex h-14 w-14 items-center justify-center">
               <span aria-hidden className="absolute inset-0 rounded-full" style={{ background: ACCENTS.lime.soft }} />

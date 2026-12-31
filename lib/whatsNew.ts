@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 322, day: "2026-12-31", title: "A page says when it couldn't look", say: "When Daedalus had a bad moment, some pages looked empty, and the Overview said that nothing waits for you though nobody had looked. Now a line at the top says that what looks empty may not be, with a button to load it again.", href: "/overview" },
   { rule: 321, day: "2026-12-31", title: "No more briefs for the trash", say: "Every calendar entry with someone else on it got a brief and a drafted follow-up email, also a reminder, a deadline or a party. Now only real meetings do. Each entry says why it gets none, and one tap changes that for good.", href: "/meetings" },
   { rule: 320, day: "2026-12-31", title: "Two networks in two tabs no longer mix", say: "Switching the network in one browser tab also changed where the other tabs sent what you pressed, though they still showed the first network. Now each tab stays with the network it was opened for, also after you load it again.", href: "/environments" },
   { rule: 319, day: "2026-12-31", title: "Write in a note while an agent does too", say: "Goals, Journal and Shared Memory saved the whole page as you had opened it, so what an agent added meanwhile could disappear. Now both stay: your words and theirs, and the new lines show up while you type. What can't be saved just then is kept and saved later, also when you leave the page.", href: "/journal" },

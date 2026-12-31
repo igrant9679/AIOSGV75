@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.28",
+  version: "6.29",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Pages that couldn't look say so (31 Dec)",
+    intro: "Every page was opened while the server couldn't answer. 28 of the 61 said nothing of it and simply looked empty, or as if all were well (rule 322). Built and tested on 31 December, not released yet.",
+    items: [
+      { name: "\"What looks empty here may not be\"", date: "31 Dec", what: "A line at the top of the page says when Daedalus couldn't read everything, with a button \"Load again\". In normal use it never shows. When a machine still runs an older version that doesn't know all of a new page, the line says that instead." },
+      { name: "No good news without having looked", date: "31 Dec", what: "The Overview said \"All systems nominal. Nothing is blocked on you\" before the first answer was there, and also when none came. Now it says that it is looking, or that it couldn't." },
+      { name: "One bad moment no longer lasts", date: "31 Dec", what: "The list of your engines and the state of the vault were read once per visit. If that failed, the page went on without engines, or said \"vault offline\", until you loaded it again. Now it asks again by itself." },
+    ],
+  },
   {
     title: "Notes and tabs, looked at once more (31 Dec)",
     intro: "Before the change to Goals, Journal and Shared Memory went out, a second pair of eyes looked twice for ways it could still lose or double something, and found seventeen (rules 319 and 320). These are the ones you could have met. Built and tested on 31 December, not released yet.",
@@ -2041,6 +2050,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "31 Dec 2026", change: "6.29: a page that couldn't read something says so instead of looking empty (rule 322). Not released yet." },
   { date: "31 Dec 2026", change: "6.28: seventeen more ways a note or a browser tab could have gone wrong, put right before the release (rules 319, 320). Not released yet." },
   { date: "31 Dec 2026", change: "6.27: briefs and follow-ups only for real meetings, with a choice per entry (rule 321). Not released yet." },
   { date: "31 Dec 2026", change: "6.26: the tester never asks for permission (rule 308); squeezed texts on a phone and the wrong word for one (rule 57). Not released yet." },
