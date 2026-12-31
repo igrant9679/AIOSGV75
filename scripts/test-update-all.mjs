@@ -38,6 +38,8 @@ assert.deepEqual(rolloutNote(r, { updated: 3, failed: ["B (couldn't be sent)"], 
 assert.match(rolloutNote({ ...r, state: "held", note: "A couldn't update to 2d80c70: no space." }, { updated: 0, failed: [], off: [] }).body, /^A couldn't update.*other 3 keep the version they have.*send it to the rest anyway/);
 assert.match(rolloutNote({ ...r, auto: true }, { updated: 4, failed: [], off: [] }).body, /^Installed by itself\. 4 machines now run/, "rule 218");
 assert.deepEqual(rolloutNote({ ...r, rest: [1] }, { updated: 1, failed: [], off: [] }), { title: "Update finished", body: "1 machine now runs 2d80c70." });
+assert.match(rolloutNote(r, { updated: 3, failed: ["B"], off: [], again: true }).body, /Didn't update: B\. Daedalus asks it again in about two hours\.$/);
+assert.match(rolloutNote(r, { updated: 3, failed: ["B", "C"], off: [], again: true }).body, /asks them again/);
 assert.deepEqual(rolloutNote({ ...r, rest: [1] }, { updated: 0, failed: ["B"], off: [] }), { title: "The update didn't work", body: "B keeps the version it had. Fleet → Versions says why." });
 assert.match(rolloutNote(r, { updated: 4, failed: [], off: [], news: " New: X. Fleet → Versions has the list." }).body, /now run \w+\. New: X\. Fleet → Versions has the list\.$/);
 assert.equal(rolloutNote({ ...r, state: "rest" }, { updated: 0, failed: [], off: [] }), null);

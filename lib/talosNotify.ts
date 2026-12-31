@@ -244,6 +244,10 @@ export async function talosNotifyTick(): Promise<void> {
     const seen = lateSeen(snap.machines ?? [], state.late ?? {}, now.getTime());
     state.late = seen.late;
     const names = Object.fromEntries((snap.machines ?? []).map((m: Any) => [m.host, m.label]));
+    // an update that a rollout sent: the rollout's end says who didn't update (one failure rang the phone twice in 12 seconds,
+    // 2026-12-31). Counted as told for good, or it would ring when the next rollout takes this one's place
+    const sent = await Promise.all([import("./rollout"), import("./rolloutRules")]).then(([a, b]) => b.rolloutJobs(a.readRollout()), () => []);
+    for (const id of sent) state.seen[`fail:${id}`] ??= now.getTime();
     const fresh = foldDrops(eventsFrom({ ...snap, machines: seen.machines }, settings, now.getTime(), await healingOneDrive(now.getTime())).filter((ev) => steady || !ev.key.startsWith("off:")), state.seen, names, localDay(now), now.getTime()).filter((ev) => !state.seen[ev.key]);
     for (const ev of fresh) state.seen[ev.key] = Date.now();
     if (state.seeded && settings.notify && fresh.length) {
