@@ -21,6 +21,8 @@ import { SnoozeButton, type SnoozeMsg } from "./SnoozeButton";
  */
 const tell = (p: PilotView, body: Record<string, unknown>) => post("/api/autopilot", { host: p.host, id: p.id, ...body });
 const violet = { borderColor: ACCENTS.violet.border, background: ACCENTS.violet.soft, color: ACCENTS.violet.base };
+/** rule 306: what the session would choose stands out */
+const advised = { borderColor: ACCENTS.violet.base, background: ACCENTS.violet.base, color: "var(--on-accent)" };
 const NOT_YET = "Not yet";
 const link = "min-h-[36px] cursor-pointer text-[12px] text-ink underline disabled:cursor-default disabled:opacity-40";
 
@@ -114,6 +116,11 @@ function Kept({ p, alone, onSettled, onDone }: { p: PilotView; /** the only thin
             ) : (
               <>
                 <OnItsWay p={p} sent={q.sent} />
+                {q.advice && asks !== q.id && (
+                  <p className="break-words pt-1.5 text-[13px] leading-relaxed text-ink-dim">
+                    <span className="text-ink-faint">Its advice ·</span> {q.advice}
+                  </p>
+                )}
                 {!!q.say?.length && (
                   <div className="mt-2 flex flex-wrap gap-2">
                     {asks === q.id && <p className="w-full text-[13px] leading-relaxed text-ink">This may cost money, reach other people or be hard to undo. Are you sure?</p>}
@@ -124,7 +131,7 @@ function Kept({ p, alone, onSettled, onDone }: { p: PilotView; /** the only thin
                         disabled={busy !== null}
                         onClick={() => (w === NOT_YET ? setAsks(null) : q.sure && asks !== q.id && w !== "No" ? setAsks(q.id) : void send(q.id, { action: "answer", text: w }, `You said “${w}”.`))}
                         className={`min-h-[44px] cursor-pointer rounded-xl border px-3 py-2 text-left text-[14px] font-medium leading-snug disabled:cursor-default disabled:opacity-40 ${w.length > 18 ? "w-full" : "min-w-[45%] flex-1"} ${w === NOT_YET ? "border-line text-ink" : ""}`}
-                        style={w === NOT_YET ? undefined : violet}
+                        style={w === NOT_YET ? undefined : w === q.pick && asks !== q.id ? advised : violet}
                       >
                         {w}
                       </button>

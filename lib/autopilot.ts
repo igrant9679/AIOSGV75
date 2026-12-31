@@ -8,6 +8,9 @@ import {
   decide,
   didLine,
   didSteps,
+  adviceLines,
+  adviseForMe,
+  askedForAdvice,
   harvestForMe,
   harvestTests,
   HERE_MS,
@@ -755,12 +758,13 @@ async function keepSoFar(run: AutopilotRun, job: import("./sessionActions").Sess
   const fresh = ((await farOf(run.key, turnStart(job)))?.written ?? []).filter((x) => x.at > (run.heardAt ?? 0));
   const kept = fresh.flatMap((x) => harvestForMe(x.text)).map((text) => withWords(text, needs));
   const over = fresh.flatMap((x) => settledNumbers(x.text));
-  if (!kept.length && !over.length) return;
+  const advice = fresh.flatMap((x) => adviceLines(x.text));
+  if (!kept.length && !over.length && !advice.length) return;
   const now = Date.now();
   await mutate((all) => {
     const r = all.find((x) => x.id === run.id);
     if (!r || !live(r) || r.lastJobId !== job.id || (r.heardAt ?? 0) >= fresh.at(-1)!.at) return;
-    r.forMe = mergeForMe(settleForMe(r.forMe ?? [], over, now), kept, r.turns, now, (i) => `f-${now.toString(36)}${i}`, toldOf(r));
+    r.forMe = mergeForMe(adviseForMe(settleForMe(r.forMe ?? [], over, now), advice), kept, r.turns, now, (i) => `f-${now.toString(36)}${i}`, toldOf(r));
     r.heardAt = fresh.at(-1)!.at;
   });
 }
@@ -822,7 +826,7 @@ async function stepUntil(
   };
   const now = Date.now();
   /** what is kept for the owner after this turn; the next message shows it to the session (rule 282) */
-  const keptNow = (r: AutopilotRun) => mergeForMe(settleForMe((r.forMe ?? []).map(heard), settledNumbers(reply), now), kept, r.turns, now, (i) => `f-${now.toString(36)}${i}`, toldOf(r));
+  const keptNow = (r: AutopilotRun) => mergeForMe(adviseForMe(settleForMe((r.forMe ?? []).map(heard), settledNumbers(reply), now), adviceLines(reply)), kept, r.turns, now, (i) => `f-${now.toString(36)}${i}`, toldOf(r));
   // the words it waited for were said in the session itself; any other question stays until it is answered, left or settled
   const heard = (x: ForMe): ForMe => (!x.done && x.say?.some((w) => hand.turn?.owner.some((m) => saysIt(m.text, w))) ? { ...x, done: { at: now, how: "answered" } } : x);
   const shown = reply ? { ...run, forMe: keptNow(run) } : run;
@@ -899,7 +903,7 @@ async function stepUntil(
     // an answer given while this was being worked out goes with the next one
     const passed = new Set((facts.answers ?? []).map((x) => `${x.q}\n${x.a}`));
     r.answers = (r.answers ?? []).filter((x) => !passed.has(`${x.q}\n${x.a}`));
-    Object.assign(r, { state: "running", rest: undefined, go: undefined, say: undefined, told: undefined, key, lastJobId: jobId, turns: r.turns + 1, checkFails: d.checkFails, errors: d.errors, idle: d.idle ?? 0 });
+    Object.assign(r, { state: "running", rest: undefined, go: undefined, say: undefined, told: undefined, key, lastJobId: jobId, turns: r.turns + 1, checkFails: d.checkFails, errors: d.errors, idle: d.idle ?? 0, forMe: askedForAdvice(r.forMe ?? []) });
     note(r, `Turn ${r.turns}: ${d.why}.`);
     return true;
   });

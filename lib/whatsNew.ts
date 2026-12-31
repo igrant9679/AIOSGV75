@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 306, day: "2026-12-31", title: "Autopilot says what it would choose", say: "Under a question an Autopilot session keeps for you now stands its advice, with the reason in a few words, and the button it means stands out. You still decide: nothing is pressed for you, and a yes that costs something still asks twice.", href: "/inbox" },
   { rule: 305, day: "2026-12-30", title: "Autopilot says when it can't go on", say: "A session on Autopilot that waits for its own open window stood still without a word. After ten minutes it now has a card in your Inbox that says why, with “Close that window”: the conversation is kept, and Autopilot goes on.", href: "/inbox" },
   { rule: 304, day: "2026-12-30", title: "A new branch no longer blocks its session", say: "A reply sent “as a new branch” could wait for hours until you closed the session's window, and held up everything you sent to that session after it, Autopilot included. A branch is a copy, so now it goes at once, and nothing waits for it.", href: "/projects" },
   { rule: 303, day: "2026-12-30", title: "Point at anything to have it explained", say: "Not sure what a button, a word or a message on a page means? Press Help, then “Point at something on this page”, and tap it. Nothing is pressed, and a few seconds later you read what it means right there and what you can do.", href: "/guide" },

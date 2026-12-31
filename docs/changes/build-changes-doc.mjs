@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "30 December 2026",
-  version: "6.04",
+  version: "6.05",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Autopilot says what it would choose (30 Dec)",
+    intro: "Twenty questions waited for you in two Autopilot sessions. They were clear and nearly all had buttons, but for each you had to work out alone what the session had known when it asked. Autopilot chose this step because it makes a long list quick to get through (rule 306). Built and tested on 30 December, not released yet.",
+    items: [
+      { name: "Its advice", date: "30 Dec", what: "Under a question now stands what the session would choose and why, in a few words: “Its advice · Yes: its one contact works there.” The button it means is filled, the others are as they were." },
+      { name: "You decide", date: "30 Dec", what: "Nothing is ever pressed for you, and there is no button that takes all the advice at once. A yes that may cost money, reach other people or be hard to undo still asks twice." },
+      { name: "Questions you have already", date: "30 Dec", what: "Each session is asked once to add its advice to the questions it kept for you before this. Where it has no view, nothing is shown." },
+      { name: "Checked", date: "30 Dec", what: "Clicked through with a made-up session on a phone's width, sideways and on a computer, light and dark. Among 69 real texts none was mistaken for advice. Not yet seen: a real session's own advice, which comes with its first turn after the update." },
+    ],
+  },
   {
     title: "A reminder opens the question it is about (30 Dec)",
     intro: "Your phone rings two hours before a question has to be answered, but for something an Autopilot run keeps for you the tap opened its whole card, with up to twelve questions on it (an addition to rule 299). Built and tested on 30 December, not released yet.",
@@ -1791,6 +1801,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "30 Dec 2026", change: "6.05: under what Autopilot keeps for you stands what the session would choose, and that button stands out (rule 306). Not released yet." },
   { date: "30 Dec 2026", change: "6.04: a reminder about a question with a time opens that question by itself (rule 299). Not released yet." },
   { date: "30 Dec 2026", change: "6.03: a sign-in that ran out is told once, by its card (rule 237). Not released yet." },
   { date: "30 Dec 2026", change: "6.02: a session on Autopilot that waits for its own open window says so in the Inbox, with a button that closes the window (rule 305). Released 10272ae." },

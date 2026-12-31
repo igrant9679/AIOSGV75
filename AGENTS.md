@@ -128,7 +128,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `components/hub/HubNow.tsx` (what waits and runs, on the Hub), `components/ui/Choices.tsx` (one of a few); rule 260,
   `asked.ts` + `askedRules.ts` (one session's question by itself, for whoever tapped its alert, or what became of it; rule 258),
   `oneByOneRules.ts` + `components/hub/OneByOne.tsx` (what waits, one card at a time; the offers of finished sessions; rule 262;
-  each question an Autopilot run keeps: rule 301; its buttons, `quickAnswers` in needsYouRules.ts: rule 302),
+  each question an Autopilot run keeps: rule 301; its buttons, `quickAnswers` in needsYouRules.ts: rule 302; what the session would choose, `adviceIn` in autopilotRules.ts: rule 306),
   `pointRules.ts` + `components/PointAt.tsx` (point at anything on a page, Help says what it means there; rule 303),
   `waitLineRules.ts` (which message to a session goes before which, and what an open window holds up; rule 304;
   when an Autopilot run stands still because of one; rule 305),
@@ -5259,6 +5259,20 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       that has the window, and refused when something was done or is asked there. Never kept for a machine that doesn't answer (rule
       297): by the time it does, somebody may be at work in that window.
     Tests: scripts/test-wait-line.mjs, scripts/test-autopilot-until.mjs.
+
+306. **A session on Autopilot says what it would choose, and that answer stands out; nothing is ever pressed for the owner.** (2026-12-30.
+    Twenty questions waited in two runs, all clear and nearly all with buttons, and for each the owner had to work out alone what the
+    session had known when it asked.)
+    - It ends the line with it: "May I rename it? I'd say yes: its one contact works there." (`untilFooter`). `adviceIn`
+      (lib/autopilotRules.ts, pure) takes it off the question, `adviceButton` says which button it means: only one it names outright
+      ("Not yet: …" is none). Read in `dressAsks` (lib/autopilotFleet.ts); an older version shows it as the question's last sentence.
+    - Shown as "Its advice · …" with that button filled (`Kept`, components/hub/Pilot.tsx). A yes that costs something still asks
+      twice (`sure`, also when only the advice speaks of the cost). No button takes all the advice at once, on purpose: each of these is
+      the owner's to decide.
+    - Questions asked before: the next message asks ONCE (`advised`) for a view on those without one, by number: "ADVICE 3: I'd say
+      yes, because …" (`adviceLines`, `adviseForMe`), also in the middle of a turn. Such a line is no new question and not in its last words.
+    - Alerts and the brief carry the question alone. The same question asked again without advice keeps the one it had.
+    Tests: scripts/test-advice.mjs, scripts/test-autopilot-until.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

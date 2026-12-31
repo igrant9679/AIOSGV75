@@ -440,6 +440,20 @@ await t("a session open in its own window: the next message waits for the END of
   assert.deepEqual([w.forMe.map((x) => x.text), w.last.text], [["Which colour?"], "The price stands on the old page: 4 euros."]);
   assert.ok(w.log.some((l) => /It says this is settled: Which price/.test(l.text)));
   assert.match(jobs().at(-1).prompt, /already[^\n]*\n2\. Which colour\?\nIf I have/);
+  // rule 306: it was asked with that message what it would choose, and says so, while it works or at the end of its turn
+  assert.match(jobs().at(-1).prompt, /choose for 2\. .*`ADVICE 2: /);
+  taken();
+  await pass(5 * MIN);
+  windowEnds("The colours are in one place now.\n\nADVICE 2: I'd say blue, because the old page has it.\n\nFOR ME:\n- May I drop the old page? I'd say yes: nobody opened it this year.\n\nTESTS: none");
+  await pass(20_000);
+  const x = await view();
+  assert.deepEqual([x.forMe.map((q) => q.text), x.last.text], [["Which colour? I'd say blue, because the old page has it.", "May I drop the old page? I'd say yes: nobody opened it this year."], "The colours are in one place now."]);
+  assert.doesNotMatch(jobs().at(-1).prompt, /ADVICE/, "asked for once");
+  assert.match(jobs().at(-1).prompt, /\n2\. Which colour\?\n3\. May I drop the old page\?\n/);
+  taken();
+  line({ type: "assistant", message: { content: [{ type: "text", text: "ADVICE 3: no, a link to it turned up" }, { type: "tool_use", id: "e", name: "Edit", input: {} }], stop_reason: "tool_use" } });
+  await pass(MIN);
+  assert.equal((await view()).forMe[1].text, "May I drop the old page? I'd say no, a link to it turned up.");
 });
 await t("rule 292 in the engine: a long turn in its window shows its commits and its words, and its questions come at once, once", async () => {
   await A.autopilotStop(null, { id: (await view()).id });

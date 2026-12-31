@@ -2,7 +2,8 @@ import { promises as fsp } from "fs";
 import os from "os";
 import path from "path";
 import { deadlineOf, dueFirst } from "./deadlineRules";
-import { quickAnswers } from "./needsYouRules";
+import { adviceButton, adviceIn } from "./autopilotRules";
+import { isCostly, quickAnswers } from "./needsYouRules";
 import { addSent, cleanKept, cleanPilots, cleanSent, dropSent, freshSent, isOn, isQuiet, keepPilots, settleKept, withSent, type KeptPilots, type PilotView, type SentRow } from "./autopilotViewRules";
 import { mustRead, readStored, replaceFile } from "./safeWrite";
 
@@ -52,8 +53,8 @@ function changeSent(fn: (rows: SentRow[]) => SentRow[]): Promise<void> {
 }
 
 /**
- * Rules 299, 302: what a run keeps for the owner, as its own words say it: the time it must be answered by (those first), and the
- * answers that fit it as buttons. Read here and not where it was asked, so runs on machines with an older version have it too.
+ * Rules 299, 302, 306: what a run keeps for the owner, as its own words say it: the time it must be answered by (those first), the
+ * answers that fit it as buttons, and which of them the session would choose. Read here and not where it was asked, so runs on machines with an older version have it too.
  */
 export const dressAsks = (p: PilotView, now: number): PilotView =>
   p.forMe.length
@@ -62,8 +63,11 @@ export const dressAsks = (p: PilotView, now: number): PilotView =>
         forMe: dueFirst(
           p.forMe.map((q) => {
             const due = deadlineOf(q.text, q.at);
-            const fits = quickAnswers(q.text);
-            return { ...q, text: fits.text, ...(due ? { due } : {}), ...(q.say?.length ? {} : { say: fits.say, ...(fits.sure ? { sure: true } : {}) }) };
+            const { text, advice } = adviceIn(q.text);
+            const fits = quickAnswers(text);
+            const sure = fits.sure || (fits.say.includes("Yes") && isCostly(advice ?? ""));
+            const pick = adviceButton(advice, q.say?.length ? q.say : fits.say);
+            return { ...q, text: fits.text, ...(due ? { due } : {}), ...(advice ? { advice } : {}), ...(pick ? { pick } : {}), ...(q.say?.length ? {} : { say: fits.say, ...(sure ? { sure: true } : {}) }) };
           }),
           now,
         ),

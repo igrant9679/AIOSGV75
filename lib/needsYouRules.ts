@@ -717,8 +717,10 @@ export function quickAnswers(text: string): QuickAnswers {
   // a yes here is something the owner does: "Would you sign it?", "Do you want card payments? If so, add the number."
   if (WOULD_YOU.test(q) || after.some((x) => ORDER.test(x))) return words || LET_ME.test(q) ? none : { text, say: [DONE_IT, "No"] };
   if (words) return none;
-  return { text, say: YES_NO, ...(HEAVY.test(text) || COSTS.test(text) ? { sure: true as const } : {}) };
+  return { text, say: YES_NO, ...(isCostly(text) ? { sure: true as const } : {}) };
 }
+/** Its words speak of money, of other people or of what can't be undone. */
+export const isCostly = (text: string): boolean => HEAVY.test(text) || COSTS.test(text);
 
 /**
  * A card's buttons for whoever looks at it. A session can't tell who pressed "push the release now", so nobody but the owner

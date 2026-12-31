@@ -89,6 +89,8 @@ export interface ForMe {
   say?: string[];
   /** its number for the session, which is shown the open ones with every message (rule 282) */
   n?: number;
+  /** the session was asked once what it would choose (rule 306) */
+  advised?: true;
   /** `settled`: the session said it is done or no longer needed */
   done?: { at: number; how: "answered" | "left" | "settled"; text?: string };
 }
@@ -179,6 +181,66 @@ export const saysNothing = (t: string): boolean => EMPTY_LIST.test(t.trim());
 const ITEM_MAX = 600;
 const fit = (t: string): string => (t.length <= ITEM_MAX ? t : `${t.slice(0, ITEM_MAX - 1).replace(/\s+\S*$/, "")}…`);
 
+// ─── what the session itself would choose (rule 306) ───
+
+/** the answers a question wrote out at its end */
+const OFFERED = /\s*\[[^\[\]\n]*\|[^\[\]\n]*\]\s*$/;
+/** "I'd say yes: …", "I would go with the red one, because …", as a sentence of its own */
+const WOULD = /(?:^|[.?!…)\]”"]\s+|\s[–—-]\s+|\s\()I(?:['’]d| would)\s+(?:say|choose|pick|suggest|advise|recommend|go (?:for|with))\b\s*[:,]?\s+/gi;
+const ADVICE_MAX = 260;
+
+/** A kept question and, apart from it, what the session would choose: the last thing it says, never a question itself. */
+export function adviceIn(text: string): { text: string; advice?: string } {
+  const offered = OFFERED.exec(text)?.[0] ?? "";
+  const body = offered ? text.slice(0, -offered.length) : text;
+  const m = [...body.matchAll(WOULD)].at(-1);
+  if (!m) return { text };
+  const said = body.slice(m.index + m[0].length).trim();
+  const lead = m[0].slice(0, m[0].search(/I(?:['’]d| would)/i));
+  const says = (lead.trimEnd().endsWith("(") ? said.replace(/\)\s*[.!]?$/, "") : said).trim();
+  // what stands before it: with the mark that ended it, without the dash or bracket that led to the advice
+  const before = (body.slice(0, m.index) + lead.replace(/[\s(–—-]+$/, "")).trim();
+  if (!before || !says || says.length > ADVICE_MAX || says.includes("?")) return { text };
+  const advice = says[0].toUpperCase() + says.slice(1);
+  return { text: `${before}${offered}`, advice: /[.!…]$/.test(advice) ? advice : `${advice}.` };
+}
+
+/** The question with this advice at its end, in place of what it said before. */
+export function withAdvice(text: string, advice: string): string {
+  const plain = adviceIn(text).text;
+  const offered = OFFERED.exec(plain)?.[0] ?? "";
+  const body = (offered ? plain.slice(0, -offered.length) : plain).trimEnd();
+  const line = body + (/[.?!…)]$/.test(body) ? "" : ".");
+  const said = clean(advice, ADVICE_MAX);
+  const own = adviceIn(`${line} ${said}`).advice ?? adviceIn(`${line} I'd say ${said}`).advice;
+  return own ? `${line} I'd say ${own[0].toLowerCase()}${own.slice(1)}${offered}` : text;
+}
+
+/** Which of its answers the advice names: "Yes, because …" is Yes, "The red one: …" is "the red one". Nothing sure, no button. */
+export function adviceButton(advice: string | undefined, say: string[]): string | undefined {
+  const norm = (s: string) => s.toLowerCase().replace(/[“”"'‘’*]+/g, "").replace(/^the\s+/, "").trim();
+  const a = norm(advice ?? "");
+  if (!a) return undefined;
+  return [...say].sort((x, y) => y.length - x.length).find((w) => {
+    const o = norm(w);
+    return Boolean(o) && a.startsWith(o) && /^(?:$|\s*[.,:;!…–—(-]|\s+(?:because|since|as|so|for|to|if|but|and|unless|until|once|when)\b)/.test(a.slice(o.length));
+  });
+}
+
+/** "ADVICE 3: I'd say yes, because …": about something the owner has already, by its number, on a line of its own */
+const ADVICE_LINE = /^[\s>*_-]*ADVICE\s*(?:no\.?|#)?\s*(\d{1,3})[\s*_]*[:.][\s*_]*(\S.*)$/i;
+export function adviceLines(reply: string | undefined): { n: number; text: string }[] {
+  return String(reply ?? "").split(/\r?\n/).flatMap((l) => {
+    const m = ADVICE_LINE.exec(l);
+    const text = m ? clean(m[2].replace(/[`*]+/g, ""), ADVICE_MAX) : "";
+    return text.length >= 2 && !text.includes("?") ? [{ n: Number(m![1]), text }] : [];
+  });
+}
+/** …put where it belongs. */
+export function adviseForMe(list: ForMe[], lines: { n: number; text: string }[]): ForMe[] {
+  return lines.length ? list.map((x) => { const a = x.done || !x.n ? undefined : lines.filter((l) => l.n === x.n).at(-1); return a ? { ...x, text: withAdvice(x.text, a.text) } : x; }) : list;
+}
+
 function harvest(reply: string | undefined, start: RegExp): string[] {
   if (!reply) return [];
   const lines = reply.split(/\r?\n/);
@@ -198,7 +260,7 @@ function harvest(reply: string | undefined, start: RegExp): string[] {
       if (/^\W*AUTOPILOT:\s*DONE/i.test(l)) break;
       const item = /^(?:[-*•]|\d+[.)])\s+(?:\[[ x]\]\s*)?(.+)$/i.exec(l);
       if (!item) break;
-      out.push(item[1]);
+      if (!SETTLED.test(l) && !ADVICE_LINE.test(l)) out.push(item[1]);
     }
   }
   const seen = new Set<string>();
@@ -224,7 +286,7 @@ export function withoutLists(reply: string | undefined): string {
       inside = true;
       continue;
     }
-    if (/^\W*AUTOPILOT:\s*\w+\W*$/i.test(l.trim()) || SETTLED.test(l)) continue;
+    if (/^\W*AUTOPILOT:\s*\w+\W*$/i.test(l.trim()) || SETTLED.test(l) || ADVICE_LINE.test(l)) continue;
     if (inside && (!l.trim() || /^\s*(?:[-*•]|\d+[.)])\s+/.test(l) || /^\s{2,}\S/.test(l))) continue;
     inside = false;
     out.push(l);
@@ -357,12 +419,16 @@ export function settledNumbers(reply: string | undefined): number[] {
 function stillMine(list: ForMe[] | undefined): string {
   const open = (list ?? []).filter((x) => !x.done && x.n);
   if (!open.length) return "";
+  const bare = open.filter((x) => !x.advised && x.text.includes("?") && !adviceIn(x.text).advice).map((x) => x.n!);
   return [
     "On my list from you already (I answer when I can). Don't write these under FOR ME: again:",
-    ...open.map((x) => `${x.n}. ${clean(x.text, 200)}`),
+    ...open.map((x) => `${x.n}. ${clean(adviceIn(x.text).text, 200)}`),
     `If I have done one of them, or you no longer need it, say so with its number on a line of its own, like \`SETTLED: ${open[0].n}\`. Only when you have seen that it is so.`,
-  ].join("\n");
+    bare.length ? `You didn't say what you would choose for ${bare.join(", ")}. Where you have a view, add it now, each on a line of its own with its number, like \`ADVICE ${bare[0]}: I'd say yes, because …\`. Leave out the ones you have none on.` : "",
+  ].filter(Boolean).join("\n");
 }
+/** The session is shown the list with this message: what it would choose is asked for once. */
+export const askedForAdvice = (list: ForMe[]): ForMe[] => list.map((x) => (x.done || x.advised ? x : { ...x, advised: true as const }));
 
 const LOOK_AGAIN = "Good. Now look at the whole again as the people who use it would: what is slow, unclear, missing or easy to get wrong? Choose what is worth most and do it. If there really is nothing, say so again.";
 const DECIDE = "I'm not here to answer that. If it has a sensible answer, choose it yourself, as I would, note it, and go on. If only I can decide it, put it under FOR ME: and go on with something that doesn't need it.";
@@ -380,7 +446,7 @@ export function untilFooter(f: Pick<RunFacts, "goal" | "done" | "turns" | "until
       : "Build, test, fix and commit as you go, but don't push, publish or release anything unless I say so.",
     "Never without me: what costs money, reaches other people (an email, a post, a message), deletes something or can't be undone, changes a sign-in, a key or a safety setting, or is a choice only I can make. Keep to this project's own rules.",
     SAY_DONE,
-    "Don't stop to ask. Put what you need from me under a line `FOR ME:`, one per line starting with `- `, each clear enough to answer by itself, and go on with something that doesn't need it. Ask one thing at a time, so that yes or no answers it; is it a choice, write the answers out at its end: “Which colour? [the blue one | the red one]”. I get them as buttons. Does one have to be done by a certain time? Say so in it (“before 5 PM ET on Friday”): then I'm reminded in time. In a long turn, write that as soon as you know it, in a message between two steps: I see it at once, and my answer can reach you while you still work.",
+    "Don't stop to ask. Put what you need from me under a line `FOR ME:`, one per line starting with `- `, each clear enough to answer by itself, and go on with something that doesn't need it. Ask one thing at a time, so that yes or no answers it; is it a choice, write the answers out at its end: “Which colour? [the blue one | the red one]”. I get them as buttons. You know the matter better than I do: say at the end of the line what you would choose, with the reason in a few words (“I'd say yes: its one contact works there.”), unless you have no view. Does one have to be done by a certain time? Say so in it (“before 5 PM ET on Friday”): then I'm reminded in time. In a long turn, write that as soon as you know it, in a message between two steps: I see it at once, and my answer can reach you while you still work.",
     stillMine(f.forMe),
     "End your reply with a line `TESTS:` followed by the new things a person or a tester should check because of this turn, one per line starting with `- ` (or `TESTS: none`).",
     `If nothing at all can go on before I answer, end with the line ${WAIT_MARK}. If you honestly see nothing left that is worth doing, end with the line ${DONE_MARK}`,
@@ -557,7 +623,7 @@ export function settleForMe(list: ForMe[], numbers: number[], now: number): ForM
 /** What is kept for the owner, with what a turn added. The same thing twice is one; what they said to leave stays away a while. */
 export function mergeForMe(list: ForMe[], found: { text: string; say?: string[] }[], turn: number, now: number, idOf: (i: number) => string, given: { q: string }[] = []): ForMe[] {
   const out = list.map((x) => ({ ...x }));
-  const same = (a: { text: string; say?: string[] }, b: { text: string; say?: string[] }) => (a.say?.length && b.say?.length ? a.say.join("|").toLowerCase() === b.say.join("|").toLowerCase() : sameNeed(a.text, b.text));
+  const same = (a: { text: string; say?: string[] }, b: { text: string; say?: string[] }) => (a.say?.length && b.say?.length ? a.say.join("|").toLowerCase() === b.say.join("|").toLowerCase() : sameNeed(adviceIn(a.text).text, adviceIn(b.text).text));
   const next = () => Math.max(0, ...out.map((o) => o.n ?? 0)) + 1;
   for (const o of out) if (!o.done) o.n ??= next(); // kept by the version before
   found.forEach((n, i) => {
@@ -568,9 +634,12 @@ export function mergeForMe(list: ForMe[], found: { text: string; say?: string[] 
     const had = out.find((o) => same(o, item) && (!o.done || (o.done.how === "left" && now - o.done.at < LEFT_MS)));
     if (had?.done) return;
     // answered while the turn still ran (rule 292): the session asks again only because it hasn't got the answer yet
-    if (!had && given.some((a) => a.q && sameNeed(a.q, text))) return;
-    // the newest wording says what those words are for now
-    if (had) return void Object.assign(had, item);
+    if (!had && given.some((a) => a.q && sameNeed(adviceIn(a.q).text, adviceIn(text).text))) return;
+    // the newest wording says what those words are for now; the advice stays when it is left out this time
+    if (had) {
+      const was = adviceIn(had.text).advice;
+      return void Object.assign(had, item, was && !adviceIn(text).advice ? { text: withAdvice(text, was) } : {});
+    }
     out.push({ id: idOf(i), ...item, n: next(), turn, at: now });
   });
   const open = out.filter((o) => !o.done);
