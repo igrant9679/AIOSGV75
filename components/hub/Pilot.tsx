@@ -14,6 +14,7 @@ import { ago } from "./common";
 import { DueBy } from "./DueBy";
 import { HowFar, HowMuch, KEEP_FIRST, StaysYours } from "./KeepGoing";
 import { SnoozeButton, type SnoozeMsg } from "./SnoozeButton";
+import { ToTry } from "./ToTry";
 
 /**
  * Rule 276: a session that goes on until its owner stops it, where the owner sees it: a card in the Inbox for what it keeps
@@ -403,6 +404,7 @@ export function PilotsOn({ pilots, onDone }: { pilots: PilotView[]; onDone: (m: 
           {/* with a question left they are on its card */}
           {!openAsks(p).length && <Answered p={p} onDone={(m) => onDone({ ...m, stay: true })} />}
           <Story p={p} />
+          <ToTry p={p} onDone={onDone} />
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Buttons p={p} onDone={onDone} />
             {p.key && (
@@ -472,6 +474,7 @@ export function PilotBar({ sessionKey, onChanged }: { sessionKey: string; onChan
             <Buttons p={p} both onDone={heard} />
           </div>
           <Story p={p} />
+          <ToTry p={p} onDone={heard} />
         </>
       ) : (
         <>

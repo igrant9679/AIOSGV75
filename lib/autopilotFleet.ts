@@ -159,6 +159,21 @@ export async function backPilot(x: { host: string; id: string; item?: string }):
   return { said: r.reply ?? "Taken back." };
 }
 
+/** Rule 308: what a run built, to be tried: the list, from its machine. */
+export async function pilotTests(x: { host: string; id: string }): Promise<unknown> {
+  const { codeCall } = await import("./codeApi");
+  return codeCall(x.host === os.hostname() ? undefined : x.host, "autopilot-tests", { run: x.id });
+}
+
+/** Rule 308: the owner tried one of them (what doesn't work goes to the session with its next message), or says where the tester opens the app. */
+export async function pilotTried(x: { host: string; id: string } & ({ item: string; status: string; note?: string } | { url: string; live: boolean })): Promise<{ said: string }> {
+  const { codeCall } = await import("./codeApi");
+  const to = x.host === os.hostname() ? undefined : x.host;
+  const r = (await ("url" in x ? codeCall(to, "autopilot-tell", { run: x.id, what: "app", text: x.url, live: x.live }) : codeCall(to, "autopilot-test", { run: x.id, id: x.item, status: x.status, note: x.note }))) as { reply?: string };
+  await forgetPilots(to);
+  return { said: r.reply ?? "Saved." };
+}
+
 /** The owner takes back what hasn't gone there yet. */
 export async function untellPilot(x: Pick<SentRow, "host" | "id" | "item">): Promise<{ said: string }> {
   let had = false;

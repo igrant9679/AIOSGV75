@@ -17,6 +17,8 @@ import { createInterface } from "node:readline";
 const SHOTS = process.env.TESTER_SHOTS || "";
 const LOGINS = process.env.TESTER_LOGINS || "";
 const LOGIN_ID = process.env.TESTER_LOGIN || "";
+// Rule 308: people use this address for real. Every request that isn't a plain read is stopped here, whatever is clicked.
+const LOOK_ONLY = process.env.TESTER_LOOK_ONLY === "1";
 
 const clip = (s, n) => {
   const t = String(s ?? "").replace(/\s+/g, " ").trim();
@@ -86,6 +88,14 @@ async function start() {
       m.error ? p.rej(new Error(m.error.message || "browser error")) : p.res(m.result);
     } else if (m.method) for (const l of browser.listeners) l(m);
   });
+  if (LOOK_ONLY) {
+    browser.listeners.add((m) => m.method === "Fetch.requestPaused" && gate(m.params));
+    await cdp("Fetch.enable", { patterns: [{ urlPattern: "*", requestStage: "Request" }] });
+    // two ways around it: a service worker's own requests, and what goes over a socket
+    await cdp("Network.enable");
+    await cdp("Network.setBypassServiceWorker", { bypass: true });
+    await cdp("Page.addScriptToEvaluateOnNewDocument", { source: "WebSocket.prototype.send = function () {};" });
+  }
   await cdp("Page.enable");
   await cdp("Runtime.enable");
   await cdp("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -105,6 +115,25 @@ function cdp(method, params = {}) {
     }, 30_000);
   });
 }
+
+/** the saved test account is being signed in: that alone may send something */
+let signingIn = false;
+const stopped = [];
+function gate(p) {
+  const read = /^(GET|HEAD|OPTIONS)$/i.test(p.request.method);
+  if (read || signingIn) return void cdp("Fetch.continueRequest", { requestId: p.requestId }).catch(() => {});
+  cdp("Fetch.failRequest", { requestId: p.requestId, errorReason: "BlockedByClient" }).catch(() => {});
+  if (p.resourceType === "Ping") return;
+  try {
+    const u = new URL(p.request.url);
+    const what = `${p.request.method} ${u.host}${u.pathname}`.slice(0, 160);
+    if (!stopped.includes(what) && stopped.length < 6) stopped.push(what);
+  } catch {
+    /* not an address */
+  }
+}
+/** what was stopped since the last answer, said once */
+const stoppedSay = () => (stopped.length ? `\n(Look only: your browser stopped ${stopped.splice(0).join(", ")}. That is this browser's doing, not a fault of the app.)` : "");
 
 function kill(proc) {
   if (!proc?.pid) return;
@@ -412,7 +441,16 @@ async function run(name, a) {
     }
     return { image: r.data, text: `Screenshot of ${await where()}${saved ? `, saved as ${saved}` : ""}.` };
   }
-  if (name === "login") return login(a);
+  if (name === "login") {
+    signingIn = true;
+    try {
+      const said = await login(a);
+      if (LOOK_ONLY) await sleep(2500);
+      return said;
+    } finally {
+      signingIn = false;
+    }
+  }
 }
 
 const send = (m) => process.stdout.write(`${JSON.stringify(m)}\n`);
@@ -432,7 +470,7 @@ rl.on("line", async (raw) => {
     if (m.method === "tools/call") {
       try {
         const out = await run(m.params?.name, m.params?.arguments ?? {});
-        const content = typeof out === "string" ? [{ type: "text", text: out }] : [{ type: "image", data: out.image, mimeType: "image/png" }, { type: "text", text: out.text }];
+        const content = typeof out === "string" ? [{ type: "text", text: out + stoppedSay() }] : [{ type: "image", data: out.image, mimeType: "image/png" }, { type: "text", text: out.text + stoppedSay() }];
         return send({ jsonrpc: "2.0", id: m.id, result: { content } });
       } catch (e) {
         return send({ jsonrpc: "2.0", id: m.id, result: { isError: true, content: [{ type: "text", text: clip(e?.message ?? e, 400) }] } });

@@ -299,10 +299,18 @@ export async function pilotsHere(): Promise<PilotView[]> {
         forMe: (r.forMe ?? []).filter((x) => !x.done && !saysNothing(x.text)).map(({ id, text, at, say }) => ({ id, text, at, ...(say ? { say } : {}) })),
         answered: answeredOf(r),
         testsOpen: r.tests.filter((t) => t.status === "open").length,
+        ...(r.tests.length ? { tests: await testsSeen(r) } : {}),
         log: r.log.slice(-12),
       };
     }),
   );
+}
+
+/** Rule 308: how many things it built were tried, by whom next, and where. The list itself is asked for when somebody opens it. */
+async function testsSeen(r: AutopilotRun): Promise<NonNullable<PilotView["tests"]>> {
+  const n = (s: TestStatus) => r.tests.filter((t) => t.status === s).length;
+  const how = live(r) ? await (await import("./tester")).tryingOf(r).catch(() => ({})) : {};
+  return { open: n("open"), worked: n("passed"), failed: n("failed"), person: n("needs-you"), ...how };
 }
 
 /** Rule 307: what the owner answered or left there, newest first. Words said in the session itself are not among them: they are in it. */
@@ -447,8 +455,13 @@ export async function autopilotStop(folderIn: unknown, opts: { now?: boolean; id
 }
 
 /** Rule 276: the owner says go on (it rests, or it asked), with a word on what to do if they like, answers something kept for them, or leaves it. */
-export async function autopilotTell(b: { id?: unknown; what?: unknown; item?: unknown; text?: unknown }): Promise<{ reply: string }> {
+export async function autopilotTell(b: { id?: unknown; what?: unknown; item?: unknown; text?: unknown; live?: unknown }): Promise<{ reply: string }> {
   if (b.what === "shut") return shutFor(b.id);
+  if (b.what === "app") {
+    const run = (await readRuns()).find((x) => x.id === b.id);
+    if (!run) throw Object.assign(new Error("That Autopilot run isn't on this machine any more."), { status: 404 });
+    return { reply: await (await import("./tester")).tryAt(run, b.text, b.live !== false) };
+  }
   const text = typeof b.text === "string" ? b.text.trim().slice(0, 4000) : "";
   const at = (await readRuns()).find((x) => x.id === b.id);
   // rule 293: a session that can read while it works has this at its next step
@@ -552,6 +565,21 @@ export async function answersRead(sessionId: string, id: string): Promise<void> 
 /** its turn ended with an answer on its way in: a moment for the panel to say it was read, or it would hear it twice */
 const HANDED_MS = 45_000;
 
+/** Rule 308: a line in a run's own story, from the tester. */
+export async function autopilotNote(id: string, text: string): Promise<void> {
+  await mutate((all) => {
+    const r = all.find((x) => x.id === id);
+    if (r) note(r, text);
+  });
+}
+
+/** Rule 308: everything on a run's list of things to try, the newest turn's first. */
+export async function autopilotTests(id: unknown): Promise<{ tests: AutopilotRun["tests"] }> {
+  const r = (await readRuns()).find((x) => x.id === id);
+  if (!r) throw Object.assign(new Error("That Autopilot run isn't on this machine any more."), { status: 404 });
+  return { tests: r.tests.map((t, i) => ({ t, i })).sort((a, b) => b.t.turn - a.t.turn || a.i - b.i).map(({ t }) => t) };
+}
+
 /** Mark an item on a run's test list (owner or tester), or add one by hand. */
 export async function autopilotTest(folderIn: unknown, b: { run?: unknown; id?: unknown; status?: unknown; note?: unknown; text?: unknown; by?: unknown }): Promise<{ reply: string }> {
   const folder = typeof b.run === "string" ? "" : await (await import("./codeOps")).resolveFolder(folderIn);
@@ -568,6 +596,7 @@ export async function autopilotTest(folderIn: unknown, b: { run?: unknown; id?: 
     if (!t || !status) throw new Error("That test isn't on the list.");
     t.status = status;
     t.sentAt = undefined;
+    if (status === "open") t.since = Date.now();
     t.note = typeof b.note === "string" && b.note.trim() ? b.note.trim().slice(0, 1000) : t.note;
     t.by = typeof b.by === "string" ? b.by.slice(0, 30) : "owner";
     return status === "failed" ? "Marked failed. If Autopilot is running, its next turn is told to fix it." : "Saved.";

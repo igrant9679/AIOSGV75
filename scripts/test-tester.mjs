@@ -33,15 +33,78 @@ t("an app is picked by repository or folder name", () => {
   assert.equal(T.appFor("C:/Projects/other", null, apps), null);
 });
 
-t("due: stopped recently, open tests, not tested since it stopped", () => {
+t("due: stopped recently, with something on its list that wasn't tried", () => {
   const now = Date.parse("2026-12-11T12:00:00Z");
   const run = (o) => ({ id: "r1", folder: "C:/p", goal: "g", state: "done", endedAt: now - 60_000, tests: [{ id: "t1", text: "a", status: "open" }], ...o });
   assert.equal(T.dueRuns([run()], [], now).length, 1);
   assert.equal(T.dueRuns([run({ state: "running" })], [], now).length, 0);
   assert.equal(T.dueRuns([run({ tests: [{ id: "t1", text: "a", status: "passed" }] })], [], now).length, 0);
   assert.equal(T.dueRuns([run({ endedAt: now - 4 * 86_400_000 })], [], now).length, 0);
-  assert.equal(T.dueRuns([run()], [{ runId: "r1", at: now - 30_000 }], now).length, 0, "tested after it stopped");
-  assert.equal(T.dueRuns([run()], [{ runId: "r1", at: now - 120_000 }], now).length, 1, "tested before it stopped again");
+  const had = (o) => ({ runId: "r1", at: now - 30_000, state: "done", tests: [{ id: "t1", text: "a" }], ...o });
+  assert.equal(T.dueRuns([run()], [had()], now).length, 0, "tried, and the tester said nothing of it");
+  assert.equal(T.dueRuns([run()], [had({ tests: [{ id: "t0", text: "z" }] })], now).length, 1, "the first twelve were tried, this one wasn't");
+  assert.equal(T.dueRuns([run()], [had({ state: "error" })], now).length, 1, "a batch that broke off gets one more go");
+  assert.equal(T.dueRuns([run()], [had({ state: "error" }), had({ state: "error" })], now).length, 0);
+  assert.equal(T.dueRuns([run({ tests: [{ id: "t1", text: "a", status: "open", since: now - 10_000 }] })], [had()], now).length, 1, "put back on the list");
+});
+
+const NOW = Date.parse("2026-12-31T01:00:00Z");
+const MIN = 60_000;
+const on = (o) => ({ id: "r1", folder: "C:/p/shop", goal: "", state: "running", until: { live: true }, last: { at: NOW - 5 * MIN }, tests: [{ id: "t1", text: "a", status: "open", turn: 1, at: NOW - 60 * MIN }], ...o });
+const APP = { url: "https://shop.example.net" };
+
+t("rule 308: a run without an end is tried while it goes on, where its work can be seen", () => {
+  assert.equal(T.canTry(on(), APP), true);
+  assert.equal(T.canTry(on(), null), false, "the owner hasn't said where");
+  assert.equal(T.canTry(on({ until: { live: false } }), APP), false, "its work stays on its PC, so it isn't at that address");
+  assert.equal(T.canTry(on({ until: { live: false } }), { url: "http://localhost:4000/" }), true);
+  assert.equal(T.canTry(on({ until: undefined }), APP), false, "a run with a goal is tested when it is done");
+  const due = (r, b = [], open = ["r1"]) => T.dueRuns([r], b, NOW, new Set(open)).length;
+  assert.equal(due(on()), 1);
+  assert.equal(due(on(), [], []), 0);
+  assert.equal(due(on({ state: "held", rest: { kind: "you" } })), 1, "it waits for the owner: the plan is free");
+  assert.equal(due(on({ state: "held", rest: { kind: "plan" } })), 0, "it spares the owner's plan, and so does the tester");
+  assert.equal(due(on(), [{ runId: "r1", at: NOW - 10 * MIN, state: "done", tests: [{ id: "t0" }] }]), 0, "a batch every 20 minutes at most");
+  assert.equal(due(on(), [{ runId: "r1", at: NOW - 21 * MIN, state: "done", tests: [{ id: "t0" }] }]), 1);
+  assert.equal(due(on(), [{ runId: "r2", at: NOW - 1 * MIN, state: "done", tests: [{ id: "t1" }] }]), 1, "another run's batch");
+});
+
+t("rule 308: what was broken is tried anew after the turn that was told, four times at most", () => {
+  const broken = { id: "t1", text: "a", status: "failed", by: "tester", sentAt: NOW - 30 * MIN };
+  const b = (n) => Array.from({ length: n }, (_, i) => ({ runId: "r1", at: NOW - (100 - i) * MIN, state: "done", tests: [{ id: "t1" }] }));
+  assert.deepEqual(T.toRetry(on({ tests: [broken] }), b(1)), ["t1"]);
+  assert.deepEqual(T.toRetry(on({ tests: [broken], last: { at: NOW - 40 * MIN } }), b(1)), [], "that turn still runs");
+  assert.deepEqual(T.toRetry(on({ tests: [{ ...broken, sentAt: undefined }] }), b(1)), [], "it hasn't been told yet");
+  assert.deepEqual(T.toRetry(on({ tests: [{ ...broken, by: "owner" }] }), b(1)), [], "the owner's own finding is theirs to close");
+  assert.deepEqual(T.toRetry(on({ tests: [broken] }), b(4)), []);
+  assert.deepEqual(T.toRetry(on({ tests: [broken], state: "done" }), b(1)), []);
+});
+
+t("rule 308: the newest turn's things first, and what wasn't tried before what was", () => {
+  const r = on({ tests: [{ id: "a1", text: "1", status: "open", turn: 1 }, { id: "a2", text: "2", status: "open", turn: 1 }, { id: "c1", text: "3", status: "open", turn: 3 }, { id: "c2", text: "4", status: "open", turn: 3 }] });
+  assert.deepEqual(T.openTests(r).map((x) => x.id), ["c1", "c2", "a1", "a2"]);
+  assert.deepEqual(T.openTests(r, [{ runId: "r1", at: NOW - 60 * MIN, state: "done", tests: [{ id: "c1" }] }]).map((x) => x.id), ["c2", "a1", "a2", "c1"]);
+});
+
+t("rule 308: the address a session names is offered, never a service's or a mail address", () => {
+  assert.deepEqual(T.sitesIn(["All of it is live on myshop.app.", "On myshop.app open Orders, then https://myshop.app/orders?x=1", "See github.com/a/b and docs.google.com", "Mail pat@corner.net", "lib/shop.ts, index.app.js and next.config.js"]), ["https://myshop.app"]);
+  assert.deepEqual(T.sitesIn(["Both are on staging.corner.net and corner.net.", "corner.net again"]), ["https://corner.net", "https://staging.corner.net"]);
+  assert.deepEqual(T.sitesIn(["Checked on the real site.", ""]), []);
+});
+
+t("rule 308: at an address people use it only looks", () => {
+  const p = (live) => T.testerPrompt({ goal: "g", tests: [{ id: "t-1", text: "x" }], app: { name: "Shop", url: "https://shop.example.net", login: false, live }, folder: "C:/p" });
+  assert.match(p(true), /People use this address for real, so you only look/);
+  assert.ok(!/People use this address/.test(p(false)));
+  assert.equal(T.cleanApp({ name: "Shop", url: "https://shop.example.net", live: true }, []).live, true);
+  assert.equal(T.cleanApp({ name: "Shop", url: "https://shop.example.net", live: "yes" }, []).live, undefined);
+  assert.ok(T.isLocal("http://localhost:3000/") && T.isLocal("http://shop.test") && !T.isLocal("https://localhost.example.net") && !T.isLocal("no"));
+});
+
+t("rule 308: what a batch found, in the run's story", () => {
+  const r = (...s) => ({ results: s.map((status) => ({ status })) });
+  assert.equal(T.triedLine(r("passed", "passed", "failed", "needs-you")), "The tester tried 4 things: 2 worked, 1 didn't, 1 needs a person.");
+  assert.equal(T.triedLine(r("passed")), "The tester tried 1 thing: 1 worked.");
 });
 
 t("a batch takes the open tests only, at most 12", () => {

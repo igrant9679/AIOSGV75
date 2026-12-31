@@ -117,7 +117,7 @@ export function setupItems(f: SetupFacts, skips: string[] = [], now = Date.now()
     href: "/incidents", link: "Open Incidents",
   });
 
-  add(f.testerLogins, { id: "tester", done: Boolean(f.testerLogins), title: "Test accounts for the Tester", why: "It can then try the pages of your apps that need a sign-in.", how: `Make an ordinary account (not an administrator) in each app, then type its sign-in on the Tester page at ${f.home}'s own screen.`, href: "/tester", link: "Open the Tester", atMachine: true });
+  add(f.testerLogins, { id: "tester", done: Boolean(f.testerLogins), title: "Test accounts for the Tester", why: "It can then try the pages of your apps that need a sign-in, also for a session that is still on Autopilot.", how: `Make an ordinary account (not an administrator) in each app, then type its sign-in on the Tester page at ${f.home}'s own screen.`, href: "/tester", link: "Open the Tester", atMachine: true });
 
   const cm = own(f.community);
   add(cm, { id: "community", done: Boolean(cm), title: "The AI team's account on your site", why: "First replies and answers can then be posted under the AI team's name instead of yours.", how: `Make the account on the site, then type its Application Password on the Feedback page at ${f.home}'s own screen.`, href: "/feedback", link: "Open Feedback", atMachine: true });

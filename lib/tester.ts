@@ -4,7 +4,7 @@ import crypto from "crypto";
 import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
-import { appFor, batchLine, cleanApp, dueRuns, openTests, parseResults, testerPrompt, type Batch, type TesterApp } from "./testerRules";
+import { appFor, batchLine, canTry, cleanApp, cleanUrl, dueRuns, isLocal, openTests, parseResults, sitesIn, testerPrompt, toRetry, triedLine, type Batch, type RunLike, type TesterApp } from "./testerRules";
 import { readStored, renameOver } from "./safeWrite";
 
 /**
@@ -18,6 +18,8 @@ import { readStored, renameOver } from "./safeWrite";
  * Verdicts go onto the run's test list (by "tester"): a failure goes back to a running Autopilot by itself, and for a
  * finished run it leaves the session waiting on the owner with "Ask it to fix this" (Board, Inbox, phone).
  * One batch at a time per machine, held by the fleet pause, at most `perDay` started by itself.
+ * Rule 308: a run that goes on until it is stopped is tried meanwhile, a batch every GAP_MS at most, once the owner has said where
+ * the app is (`tryAt`, one tap on the session's card). At an address people use (`live`) the browser lets nothing be changed.
  */
 
 const DIR = path.join(process.cwd(), "data");
@@ -73,6 +75,51 @@ function mutate<T>(fn: (b: Batch[]) => T): Promise<T> {
   return run;
 }
 
+/** Is this the tester's own session? What it says at its end is a report for Daedalus: it is nobody's to answer, and rings nowhere. */
+export async function testersOwn(sessionId: string): Promise<boolean> {
+  return (await readBatches()).some((b) => b.session === `claude:${sessionId}`);
+}
+
+/** a folder's remote, asked once in ten minutes: every page that shows a run wants to know which app it is */
+const remotes = ((globalThis as unknown as { __mcRemotes?: Map<string, { at: number; url: string | null }> }).__mcRemotes ??= new Map());
+async function appOf(folder: string, apps: TesterApp[]): Promise<TesterApp | null> {
+  if (!apps.length) return null;
+  const had = remotes.get(folder);
+  const url = had && Date.now() - had.at < 10 * 60_000 ? had.url : await gitRemote(folder).catch(() => null);
+  if (url !== had?.url || !had) remotes.set(folder, { at: Date.now(), url });
+  return appFor(folder, url, apps);
+}
+
+/** Rule 308: what a run's card says about trying out what it built. */
+export async function tryingOf(run: RunLike & { did?: { text: string }[]; forMe?: { text: string }[]; last?: { at: number; text?: string } }): Promise<{ app?: { url: string; live?: true; login?: true }; sites?: string[]; trying?: number }> {
+  const { moduleOn } = await import("./modules");
+  if (!moduleOn("tester") || !run.until) return {};
+  const [s, batches] = await Promise.all([readSettings(), readBatches()]);
+  if (!s.auto) return {};
+  const app = await appOf(run.folder, s.apps);
+  if (!app) return { sites: sitesIn([...(run.did ?? []), ...(run.forMe ?? []), ...run.tests, ...(run.last?.text ? [{ text: run.last.text }] : [])].map((x) => x.text)) };
+  const b = busy(batches, s);
+  return { app: { url: app.url, ...(app.live ? { live: true as const } : {}), ...(app.loginId ? { login: true as const } : {}) }, ...(b?.runId === run.id ? { trying: b.tests.length } : {}) };
+}
+
+/** Rule 308: the owner says where the tester opens what this run builds. `live`: people use it, so it only looks. */
+export async function tryAt(run: { id: string; folder: string }, urlIn: unknown, live: boolean): Promise<string> {
+  const raw = String(urlIn ?? "").trim();
+  const url = cleanUrl(/^https?:/i.test(raw) ? raw : raw ? `https://${raw}` : "");
+  if (!url || !/^https?:\/\/(localhost|[^/]+\.[^/]+|\[::1\])/i.test(url)) throw Object.assign(new Error("Give the app's address, like https://app.example.com."), { status: 400 });
+  const cur = await readSettings();
+  const had = await appOf(run.folder, cur.apps);
+  const repo = ((await gitRemote(run.folder)) ?? "").toLowerCase().replace(/\.git$/, "").replace(/^.*github\.com[:/]/, "");
+  const base = path.basename(run.folder);
+  const app = cleanApp({ id: had?.id, name: had?.name ?? base, url, match: had?.match ?? [/^[\w.-]+\/[\w.-]+$/.test(repo) ? repo : base], loginId: had?.loginId, live: live && !isLocal(url) }, (await (await import("./testerLogins")).listLogins()).map((l) => l.id));
+  if (!app) throw Object.assign(new Error("Give the app's address, like https://app.example.com."), { status: 400 });
+  // a sign-in belongs to one site only
+  if (had && new URL(had.url).origin !== new URL(url).origin) delete app.loginId;
+  await writeJson(SETTINGS, { ...cur, apps: [...cur.apps.filter((a) => a.id !== app.id), app].slice(-30) });
+  void testerTick().catch(() => {});
+  return `The tester opens ${url.replace(/^https:\/\//, "").replace(/\/$/, "")} and starts within a few minutes.${app.live ? " It only looks there, and changes nothing." : ""}`;
+}
+
 /** A batch still marked running long after its time limit died with an earlier server. */
 function busy(batches: Batch[], s: TesterSettings): Batch | undefined {
   return batches.find((b) => b.state === "running" && Date.now() - b.at < (s.minutes + 10) * 60_000);
@@ -88,7 +135,8 @@ async function gitRemote(folder: string): Promise<string | null> {
 export async function testerView() {
   const [{ autopilotRuns }, { listLogins, canStore }, s, batches] = await Promise.all([import("./autopilot"), import("./testerLogins"), readSettings(), readBatches()]);
   const runs = await autopilotRuns();
-  const due = new Set(dueRuns(runs, batches, Date.now()).map((r) => r.id));
+  const apps = new Map(await Promise.all(runs.map(async (r) => [r.id, await appOf(r.folder, s.apps)] as const)));
+  const due = new Set(dueRuns(runs, batches, Date.now(), new Set(runs.filter((r) => canTry(r, apps.get(r.id) ?? null)).map((r) => r.id))).map((r) => r.id));
   const browser = (() => {
     const c = [process.env.CHROME_PATH, "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe", "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"].filter((x): x is string => !!x);
     return c.find((p) => fs.existsSync(p)) ?? null;
@@ -103,7 +151,7 @@ export async function testerView() {
     runs: runs
       .filter((r) => r.tests.length)
       .slice(0, 12)
-      .map((r) => ({ id: r.id, folder: r.folder, project: path.basename(r.folder), goal: r.goal.slice(0, 200), state: r.state, endedAt: r.endedAt, key: r.key, open: r.tests.filter((t) => t.status === "open").length, failed: r.tests.filter((t) => t.status === "failed").length, passed: r.tests.filter((t) => t.status === "passed").length, needsYou: r.tests.filter((t) => t.status === "needs-you").length, due: due.has(r.id), app: appFor(r.folder, null, s.apps)?.name ?? null })),
+      .map((r) => ({ id: r.id, folder: r.folder, project: path.basename(r.folder), goal: r.goal.slice(0, 200), state: r.state, endedAt: r.endedAt, key: r.key, open: r.tests.filter((t) => t.status === "open").length, failed: r.tests.filter((t) => t.status === "failed").length, passed: r.tests.filter((t) => t.status === "passed").length, needsYou: r.tests.filter((t) => t.status === "needs-you").length, due: due.has(r.id), app: apps.get(r.id)?.name ?? null, goesOn: Boolean(r.until), canNow: canTry(r, apps.get(r.id) ?? null) })),
   };
 }
 
@@ -113,10 +161,11 @@ export async function testRun(runId: unknown, opts: { by: string; auto?: boolean
   const [{ autopilotRuns }, s] = await Promise.all([import("./autopilot"), readSettings()]);
   const run = (await autopilotRuns()).find((r) => r.id === runId);
   if (!run) throw Object.assign(new Error("That Autopilot run isn't on this machine."), { status: 404 });
-  if (run.state === "running" || run.state === "held") throw Object.assign(new Error("Autopilot is still working on it. The tester starts by itself when it stops (or stop Autopilot first)."), { status: 409 });
-  const tests = openTests(run);
-  if (!tests.length) return { said: "Nothing on its test list is open." };
+  if ((run.state === "running" || run.state === "held") && !canTry(run, await appOf(run.folder, s.apps)))
+    throw Object.assign(new Error(run.until ? (run.until.live ? "Say where the app is first (Apps it tests, below), so that it can be tried while the session goes on." : "Its work stays on its PC, so it isn't at that address yet. The tester starts by itself when Autopilot stops.") : "Autopilot is still working on it. The tester starts by itself when it stops (or stop Autopilot first)."), { status: 409 });
   const all = await readBatches();
+  const tests = openTests(run, all);
+  if (!tests.length) return { said: "Nothing on its test list is open." };
   const b0 = busy(all, s);
   if (b0) throw Object.assign(new Error(`The tester is already testing ${path.basename(b0.folder)} on this machine. One at a time.`), { status: 409 });
   if (opts.auto && all.filter((b) => b.by === "tester" && Date.now() - b.at < 86_400_000).length >= s.perDay) return { said: `The tester has started ${s.perDay} batches by itself today; press Test now to run more.` };
@@ -181,7 +230,7 @@ async function execute(id: string, s: TesterSettings): Promise<void> {
   const [{ autopilotRuns, autopilotTest }, { LOGINS_FILE, listLogins }] = await Promise.all([import("./autopilot"), import("./testerLogins")]);
   const run = (await autopilotRuns()).find((r) => r.id === batch.runId);
   if (!run) throw new Error("The Autopilot run was removed.");
-  const app = appFor(run.folder, await gitRemote(run.folder), s.apps);
+  const app = await appOf(run.folder, s.apps);
   const login = app?.loginId && (await listLogins()).some((l) => l.id === app.loginId) ? app.loginId : undefined;
 
   // the project's own dev server when there's no staging address
@@ -204,14 +253,16 @@ async function execute(id: string, s: TesterSettings): Promise<void> {
 
   const shots = path.join(WORK, "shots", id);
   const mcpFile = path.join(WORK, `mcp-${id}.json`);
-  await writeJson(mcpFile, { mcpServers: { tester: { command: process.execPath, args: [SCRIPT], env: { TESTER_SHOTS: shots, ...(login ? { TESTER_LOGINS: LOGINS_FILE, TESTER_LOGIN: login } : {}) } } } });
+  await writeJson(mcpFile, { mcpServers: { tester: { command: process.execPath, args: [SCRIPT], env: { TESTER_SHOTS: shots, ...(app?.live ? { TESTER_LOOK_ONLY: "1" } : {}), ...(login ? { TESTER_LOGINS: LOGINS_FILE, TESTER_LOGIN: login } : {}) } } } });
+  // named beforehand, so that its last words are known for the tester's when they come
+  const sid = crypto.randomUUID();
   await mutate((b) => {
     const x = b.find((y) => y.id === id);
-    if (x) Object.assign(x, { app: app?.name, url: app?.url ?? preview ?? undefined });
+    if (x) Object.assign(x, { app: app?.name, url: app?.url ?? preview ?? undefined, session: `claude:${sid}` });
   });
 
-  const prompt = testerPrompt({ goal: run.goal, tests: batch.tests, app: app ? { name: app.name, url: app.url, login: !!login } : null, preview, folder: run.folder });
-  const args = ["-p", "--output-format", "json", "--model", s.model, "--strict-mcp-config", "--mcp-config", mcpFile, "--allowedTools", "mcp__tester", "--disallowedTools", "Bash,PowerShell,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch,Task"];
+  const prompt = testerPrompt({ goal: run.goal || (run.did ?? []).slice(-5).map((d) => d.text).join(" ") || path.basename(run.folder), tests: batch.tests, app: app ? { name: app.name, url: app.url, login: !!login, live: app.live } : null, preview, folder: run.folder });
+  const args = ["-p", "--output-format", "json", "--session-id", sid, "--model", s.model, "--strict-mcp-config", "--mcp-config", mcpFile, "--allowedTools", "mcp__tester", "--disallowedTools", "Bash,PowerShell,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch,Task"];
   let r: Awaited<ReturnType<typeof runTester>>;
   try {
     r = await runTester(prompt, args, run.folder, Math.max(3, Math.min(60, s.minutes)) * 60_000);
@@ -228,11 +279,12 @@ async function execute(id: string, s: TesterSettings): Promise<void> {
     });
     return;
   }
-  for (const x of results) await autopilotTest(run.folder, { id: x.id, status: x.status, note: x.note, by: "tester" }).catch(() => {});
+  for (const x of results) await autopilotTest(run.folder, { run: run.id, id: x.id, status: x.status, note: x.note, by: "tester" }).catch(() => {});
   await mutate((b) => {
     const x = b.find((y) => y.id === id);
     if (x) Object.assign(x, { state: "done", results, summary, endedAt: Date.now(), shots: shotFiles, ...(r.session ? { session: `claude:${r.session}` } : {}) });
   });
+  await (await import("./autopilot")).autopilotNote(run.id, triedLine({ results })).catch(() => {});
 
   // a finished run whose tests failed: the session waits on the owner, with Ask it to fix this
   const failed = results.filter((x) => x.status === "failed");
@@ -248,7 +300,7 @@ async function execute(id: string, s: TesterSettings): Promise<void> {
 
 let ticking = false;
 
-/** Every minute on every machine: test a run that stopped with open tests (auto), one at a time. */
+/** Every minute on every machine: test a run that stopped with open tests, or one that goes on without an end (rule 308), one batch at a time. */
 export async function testerTick(): Promise<void> {
   if (ticking) return;
   ticking = true;
@@ -266,8 +318,16 @@ export async function testerTick(): Promise<void> {
         for (const b of all) if (dead.some((d) => d.id === b.id)) Object.assign(b, { state: "error", error: "Daedalus restarted while it was testing.", endedAt: Date.now() });
       });
     const { autopilotRuns, autopilotTest } = await import("./autopilot");
-    const runs = await autopilotRuns();
-    const due = dueRuns(runs, batches, Date.now());
+    let runs = await autopilotRuns();
+    // rule 308: what it found broken in a run that goes on, after the run has had a turn to put it right
+    const open = new Set<string>();
+    for (const r of runs) {
+      if (!r.until || !r.tests.length || !canTry(r, await appOf(r.folder, s.apps))) continue;
+      open.add(r.id);
+      for (const id of toRetry(r, batches)) await autopilotTest(r.folder, { run: r.id, id, status: "open", note: `Tried again after the next turn (was: ${r.tests.find((t) => t.id === id)?.note ?? "failed"})`, by: "tester" }).catch(() => {});
+    }
+    if (open.size) runs = await autopilotRuns();
+    const due = dueRuns(runs, batches, Date.now(), open);
     if (due.length) {
       await testRun(due[0].id, { by: "tester", auto: true }).catch((e: Error) => console.error(`[mission-control] tester: ${e.message}`));
       return;
@@ -282,7 +342,7 @@ export async function testerTick(): Promise<void> {
       if (!last?.endedAt || Date.now() - last.endedAt > 7 * 86_400_000) continue;
       const fixed = jobs.some((j) => j.mode === "reply" && j.status === "done" && (j.key === r.key || j.resultKey === r.key) && (j.finishedAt ?? 0) > last.endedAt!);
       if (!fixed) continue;
-      for (const t of failed) await autopilotTest(r.folder, { id: t.id, status: "open", note: `Testing again after a fix (was: ${t.note ?? "failed"})`, by: "tester" }).catch(() => {});
+      for (const t of failed) await autopilotTest(r.folder, { run: r.id, id: t.id, status: "open", note: `Testing again after a fix (was: ${t.note ?? "failed"})`, by: "tester" }).catch(() => {});
       await testRun(r.id, { by: "tester", auto: true }).catch((e: Error) => console.error(`[mission-control] tester: ${e.message}`));
       return;
     }
@@ -314,6 +374,7 @@ export async function testerPost(b: Record<string, unknown>, req: Request): Prom
   if (b.action === "app-save") {
     const ids = (await logins.listLogins()).map((l) => l.id);
     const app = cleanApp(b.app, ids);
+    if (app && isLocal(app.url)) delete app.live;
     if (!app) throw Object.assign(new Error("Give the app a name and its address (https://…)."), { status: 400 });
     const cur = await readSettings();
     await writeJson(SETTINGS, { ...cur, apps: [...cur.apps.filter((a) => a.id !== app.id), app].slice(0, 30) });

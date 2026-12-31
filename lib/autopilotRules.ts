@@ -42,6 +42,8 @@ export interface TestItem {
   by?: string;
   /** a failure was passed to the session to fix */
   sentAt?: number;
+  /** rule 308: put back on the list then, to be tried anew */
+  since?: number;
 }
 
 export interface RunFacts {

@@ -37,6 +37,8 @@ export interface PilotView {
   /** rule 307: what the owner answered (`a`) or left there lately, newest first; `got`: the session has it, `became`: what came of it. Missing: an older version */
   answered?: { id: string; text: string; at: number; how: "answered" | "left"; a?: string; say?: string[]; sure?: boolean; got?: true; became?: string; sent?: Sent }[];
   testsOpen: number;
+  /** rule 308: what it built, to be tried: how many are open, worked, didn't, need a person; the address the tester opens (or those the session names) */
+  tests?: { open: number; worked: number; failed: number; person: number; app?: { url: string; live?: true; login?: true }; sites?: string[]; trying?: number };
   log: { at: number; text: string }[];
   /** rule 297: its machine doesn't answer now; all of this is what it said then */
   quiet?: number;
@@ -272,10 +274,31 @@ export function cleanPilots(raw: unknown, host: string, label: string): PilotVie
           }
         : {}),
       testsOpen: num(p.testsOpen),
+      ...(p.tests && typeof p.tests === "object" ? { tests: cleanTests(p.tests) } : {}),
       log: (Array.isArray(p.log) ? p.log : []).slice(-12).map((l) => ({ at: num(l?.at), text: str(l?.text, 400) })),
     });
   }
   return out;
+}
+
+const SITE_RE = /^https?:\/\/[^\s"'<>]{3,300}$/;
+function cleanTests(t: NonNullable<PilotView["tests"]>): NonNullable<PilotView["tests"]> {
+  const url = str(t.app?.url, 300);
+  const sites = (Array.isArray(t.sites) ? t.sites : []).filter((x) => typeof x === "string" && SITE_RE.test(x)).slice(0, 2);
+  return {
+    open: num(t.open),
+    worked: num(t.worked),
+    failed: num(t.failed),
+    person: num(t.person),
+    ...(SITE_RE.test(url) ? { app: { url, ...(t.app!.live === true ? { live: true as const } : {}), ...(t.app!.login === true ? { login: true as const } : {}) } } : {}),
+    ...(Array.isArray(t.sites) ? { sites } : {}),
+    ...(num(t.trying) ? { trying: num(t.trying) } : {}),
+  };
+}
+
+/** Rule 308: "What to try" in few words: what is open, and what came of the rest. */
+export function trySay(t: NonNullable<PilotView["tests"]>): string {
+  return [t.open ? `${t.open} open` : "", t.failed ? `${t.failed} didn't work` : "", t.person ? `${t.person} ${t.person === 1 ? "needs" : "need"} a person` : "", t.worked ? `${t.worked} worked` : ""].filter(Boolean).join(" · ");
 }
 
 const DAY = 86_400_000;

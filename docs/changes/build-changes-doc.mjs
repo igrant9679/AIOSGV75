@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "30 December 2026",
-  version: "6.06",
+  version: "6.07",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "The tester tries what Autopilot builds, while it builds (30 Dec)",
+    intro: "Every Autopilot turn ends with things worth trying. The tester was made for that, but it began when a session stopped, and a session “until I stop it” doesn't: two of them had 89 things on their lists and not one had ever been tried. Autopilot chose this step because work nobody tries is work you can't trust (rule 308). Built and tested on 30 December, not released yet.",
+    items: [
+      { name: "What to try", date: "30 Dec", what: "On the session's card, under **On Autopilot** and on the session's own page: what it says is worth trying, with what didn't work first, then what needs a person, then what nobody tried yet. **It works** and **It doesn't** settle one by hand; what doesn't work goes to the session with its next message." },
+      { name: "Say once where the app is", date: "30 Dec", what: "The address the session itself names most is offered as a button; **Another address** takes any other. From then on the tester opens the app there and tries the newest things first, at most every 20 minutes and 12 times a day on each PC. What it finds broken is tried again after the session has worked on it." },
+      { name: "Only looking", date: "30 Dec", what: "**People use it for real** is ticked to begin with. The tester's browser then lets nothing through that could change something: no form is sent, nothing is ordered, saved or deleted. What can't be tried that way is left for a person, with the reason." },
+      { name: "Checked", date: "30 Dec", what: "A real Claude tester on a made-up shop with one planted fault: it found the fault, saw that another thing worked, and left two to a person, in 15 seconds; not one request that could change something reached the shop. Clicked through on a phone's width, sideways and on a computer. Not yet seen: one of your own apps, which begins with your tap on its address." },
+    ],
+  },
   {
     title: "Take back an answer, and see what came of it (30 Dec)",
     intro: "One tap answers a question of Autopilot's and brings the next one. A tap on the wrong button was gone from the page at once, and of the right ones you never heard again. Autopilot chose this step because answering quickly is only pleasant when a slip can be put right (rule 307). Built and tested on 30 December, not released yet.",
@@ -1812,6 +1822,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "30 Dec 2026", change: "6.07: the tester tries what an Autopilot session built while the session goes on, only looking where people use the app for real (rule 308). Not released yet." },
   { date: "30 Dec 2026", change: "6.06: an answer given to Autopilot can be taken back or changed, and says what came of it (rule 307). Not released yet." },
   { date: "30 Dec 2026", change: "6.05: under what Autopilot keeps for you stands what the session would choose, and that button stands out (rule 306). Not released yet." },
   { date: "30 Dec 2026", change: "6.04: a reminder about a question with a time opens that question by itself (rule 299). Not released yet." },

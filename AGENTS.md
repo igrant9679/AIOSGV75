@@ -130,6 +130,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `oneByOneRules.ts` + `components/hub/OneByOne.tsx` (what waits, one card at a time; the offers of finished sessions; rule 262;
   each question an Autopilot run keeps: rule 301; its buttons, `quickAnswers` in needsYouRules.ts: rule 302; what the session would choose, `adviceIn` in autopilotRules.ts: rule 306;
   what was answered, changed or taken back, and what came of it: rule 307),
+  `components/hub/ToTry.tsx` + `testerRules.ts` + `tester.ts` + `scripts/tester-browser.mjs` (what an Autopilot run said to try: by the tester,
+  also while the run goes on, or by the owner; rules 157, 308),
   `pointRules.ts` + `components/PointAt.tsx` (point at anything on a page, Help says what it means there; rule 303),
   `waitLineRules.ts` (which message to a session goes before which, and what an open window holds up; rule 304;
   when an Autopilot run stands still because of one; rule 305),
@@ -2511,7 +2513,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     module `tester`, agent card "Tester", page /tester (machine picker), GET/POST /api/tester (`host` = another machine
     through /peer/talos-get|talos-call). PER MACHINE, because Autopilot runs (data/autopilot.json) and folders are. The
     scheduler's `testerTick` (every minute, module on, not paused, settings.auto, one batch at a time, `perDay` 12) tests
-    a run that stopped within 3 days with open tests and no batch since it stopped (`dueRuns`), and re-tests a run's
+    a run that stopped within 3 days with things not tried yet, or one that goes on (`dueRuns`, rule 308), and re-tests a run's
     tester-failed items once a reply to its session finished after the last batch (the owner's "Ask it to fix this").
     A batch is ONE `claude -p` (Sonnet by default) in the project folder with `--strict-mcp-config` and only our MCP
     server, `--allowedTools mcp__tester`, and Bash/PowerShell/Edit/Write/MultiEdit/NotebookEdit/WebFetch/WebSearch/Task
@@ -5292,6 +5294,23 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - "back" is not kept for a silent machine (by then the session may have the answer); a changed answer is (rule 297), and goes there unless
       it was answered anew since (`stillWanted`). A run on an older version sends no `answered`: there is nothing to press.
     Tests: scripts/test-given-answers.mjs, scripts/test-autopilot-until.mjs.
+
+308. **What an Autopilot run built is tried while the run goes on, by looking only where people use the app for real.** (2026-12-30. The
+    tester (rule 157) began when a run STOPPED, and a run "until I stop it" (rule 276) doesn't: two of them had 89 things to try and not one
+    had ever been tried. A stopped run with more than twelve got one batch and no more.)
+    - `dueRuns`: a stopped run until everything was tried; one that goes on every 20 minutes at most (`GAP_MS`), not while it rests to spare
+      the plan, and only where `canTry` says so: the app has a known address, and either the run puts its work live or the address is on that
+      PC (else the tester would judge an old version). What failed is told with the run's next message and tried anew after that turn, four
+      times at most (`toRetry`, `TRIES`). Newest turn first (`openTests`).
+    - ONLY LOOKING (`TesterApp.live`, on unless the owner unticks it): "People use it for real". The browser itself refuses, not the prompt:
+      every request that isn't GET / HEAD / OPTIONS is stopped (except while `login` runs), service workers are bypassed and a page's own
+      line to its server can't send. The tester is told what was stopped and marks such a point "needs a person". Never loosen this in words.
+    - The owner says where it opens the app, in one tap: `sitesIn` offers the address the session itself names most (no mail addresses, no
+      services); nothing is opened before that tap. **It works / It doesn't** beside each point settles it by hand; a wrong tap can be put back.
+    - The tester's own Claude session is known beforehand (`--session-id`, `testersOwn`): its hooks make no event, or each batch would ring.
+    - The list travels with the run's card as counts only (`PilotView.tests`); the points are fetched when the list is opened
+      (GET /api/autopilot?tests=<run>, READ op "autopilot-tests"). A run on an older version sends no counts: nothing is shown.
+    Tests: scripts/test-tester.mjs, scripts/test-tester-look-only.mjs (a real browser against a made-up shop; skipped without one).
 
 ## Dev cycle (production server auto-starts at login)
 

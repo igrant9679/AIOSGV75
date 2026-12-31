@@ -368,6 +368,9 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
   }
   if (!/^[\w-]{6,80}$/.test(sessionId)) return null;
 
+  // the tester's own session (rule 308): its report is read by Daedalus, up to a dozen times a day
+  if (tool === "claude" && (await import("./tester").then((m) => m.testersOwn(sessionId)).catch(() => false))) return null;
+
   const key = `${tool}:${sessionId}`;
   const [snap, cfg, settings] = await Promise.all([sessionsSnapshot().catch(() => null), readConfig().catch(() => null), readAlertSettings()]);
   const s: SessionSummary | undefined = snap?.sessions.find((x) => x.key === key);

@@ -20,6 +20,9 @@ export const maxDuration = 240;
  * POST { action: "shut", host, id }                     its next message waits for a window that takes none: close that window there (rule 305). Never kept for later
  * POST { action: "back", host, id, item }               an answer the session hasn't got yet is taken back, or one that was left is on the list again (rule 307); answer with other words changes one it has
  * POST { action: "unsend", host, id, item? }            take back what was kept and hasn't gone there yet
+ * GET ?tests=<run id>[&host=]                           → { tests: [{ id, text, turn, at, status: "open"|"passed"|"failed"|"needs-you", note?, by? }] }  what a run built, to be tried, the newest first (rule 308)
+ * POST { action: "tried", host, id, item, status, note? }  one of them was tried: "passed", "failed" (note: what happened; the session is told with its next message) or "open" again
+ * POST { action: "app", host, id, url, live? }          where the tester opens what this run builds; live (the default): people use it, so it only looks and changes nothing
  * A run with a goal of its own (30 turns / 4 hours, its own branch) is started from the Workbench: POST /api/code { op: "autopilot-start" }.
  */
 const RUN_RE = /^ap-[a-z0-9]{4,30}$/;
@@ -30,6 +33,15 @@ export async function GET(req: Request) {
   const q = new URL(req.url).searchParams;
   const of = q.get("plan");
   if (of !== null) return Response.json({ plan: KEY_RE.test(of) ? await (await import("@/lib/autopilotFleet")).planOfSession(of).catch(() => null) : null });
+  const tests = q.get("tests");
+  if (tests !== null) {
+    if (!RUN_RE.test(tests)) return Response.json({ error: "bad run" }, { status: 400 });
+    try {
+      return Response.json(await (await import("@/lib/autopilotFleet")).pilotTests({ host: q.get("host") || os.hostname(), id: tests }));
+    } catch (e) {
+      return Response.json({ error: (e as Error).message }, { status: (e as { status?: number }).status ?? 502 });
+    }
+  }
   const key = q.get("key");
   const runs = await (await import("@/lib/autopilotFleet")).pilotsFleet();
   return Response.json({ runs: key ? runs.filter((r) => r.key === key) : runs });
@@ -48,8 +60,14 @@ export async function POST(req: Request) {
     }
     if (typeof b.id !== "string" || !RUN_RE.test(b.id) || (b.host !== undefined && typeof b.host !== "string")) return Response.json({ error: "host and id required" }, { status: 400 });
     const what = (["stop", "go", "answer", "leave", "rest"] as const).find((x) => x === b.action);
-    if (!what && b.action !== "unsend" && b.action !== "shut" && b.action !== "back") return Response.json({ error: "unknown action" }, { status: 400 });
+    if (!what && !["unsend", "shut", "back", "tried", "app"].includes(String(b.action))) return Response.json({ error: "unknown action" }, { status: 400 });
     const of = { host: (b.host as string) || os.hostname(), id: b.id, ...(typeof b.item === "string" ? { item: b.item } : {}) };
+    if (b.action === "tried" && (!of.item || !["open", "passed", "failed"].includes(String(b.status)))) return Response.json({ error: "item and status required" }, { status: 400 });
+    if (b.action === "tried" || b.action === "app") {
+      const r = await fleet.pilotTried(b.action === "app" ? { host: of.host, id: of.id, url: String(b.url ?? "").slice(0, 500), live: b.live !== false } : { host: of.host, id: of.id, item: of.item!, status: String(b.status), ...(typeof b.note === "string" ? { note: b.note.slice(0, 1000) } : {}) });
+      dropBoard();
+      return Response.json(r);
+    }
     const r = b.action === "shut" ? await fleet.shutWindow(of) : b.action === "back" ? await fleet.backPilot(of) : what ? await fleet.tellPilot({ ...of, what, ...(typeof b.text === "string" ? { text: b.text } : {}), ...(b.now === true ? { now: true } : {}) }) : await fleet.untellPilot(of);
     dropBoard();
     return Response.json(r);

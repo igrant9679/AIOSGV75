@@ -9,9 +9,9 @@ export const maxDuration = 120;
  * tests and the saved test sign-ins (names and sites only). `host` asks another machine (LAN, its own settings apply).
  * GET [?host=]                                  → { settings, logins[], runs[], batches[], running, browser, machines[] }
  * GET ?shot=<batch>/<file.png>                  a screenshot the tester took here
- * POST { action: "run", runId }                 test a stopped run's open items now
+ * POST { action: "run", runId }                 test a run's open items now (one that goes on: where rule 308 allows it)
  * POST { action: "settings", settings: { auto?, model?, minutes?, preview?, perDay? } }
- * POST { action: "app-save", app: { id?, name, url, match, loginId? } } | { action: "app-remove", id }
+ * POST { action: "app-save", app: { id?, name, url, match, loginId?, live? } } | { action: "app-remove", id }
  * POST { action: "login-save", label, site, username, password, id? } | { action: "login-remove", id }
  *   (this machine's own screen only: never the web front, Talos, another machine or a session)
  */

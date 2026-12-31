@@ -6,7 +6,7 @@ import * as ops from "./codeOps";
  * it. `codeRead` / `codeWrite` run on THIS machine; `codeCall` sends a request to the machine named, over the
  * LAN link (GET /peer/code for reads, POST /peer/code for changes: edit access there, logged on both ends).
  */
-export const READ_OPS = ["status", "diff", "tree", "file", "pr-status", "checks", "copies", "autopilot"] as const;
+export const READ_OPS = ["status", "diff", "tree", "file", "pr-status", "checks", "copies", "autopilot", "autopilot-tests"] as const;
 export const WRITE_OPS = ["branch", "commit", "push", "pull", "pr", "checkpoint", "restore", "discard", "check-run", "copy-new", "copy-merge", "copy-sync", "copy-remove", "autopilot-start", "autopilot-stop", "autopilot-tell", "autopilot-test"] as const;
 export type ReadOp = (typeof READ_OPS)[number];
 export type WriteOp = (typeof WRITE_OPS)[number];
@@ -17,6 +17,7 @@ export interface CodeQuery {
   folder?: unknown;
   path?: unknown;
   base?: unknown;
+  run?: unknown;
 }
 
 export async function codeRead(op: ReadOp, q: CodeQuery, remote = false): Promise<unknown> {
@@ -38,6 +39,8 @@ export async function codeRead(op: ReadOp, q: CodeQuery, remote = false): Promis
       return (await import("./worktrees")).copiesView(q.folder);
     case "autopilot":
       return (await import("./autopilot")).autopilotView(q.folder);
+    case "autopilot-tests":
+      return (await import("./autopilot")).autopilotTests(q.run);
   }
 }
 
@@ -116,7 +119,7 @@ export async function codeWrite(op: WriteOp, b: CodeBody): Promise<unknown> {
     case "autopilot-stop":
       return (await import("./autopilot")).autopilotStop(b.folder, { now: b.now === true, id: b.run });
     case "autopilot-tell":
-      return (await import("./autopilot")).autopilotTell({ id: b.run, what: b.what, item: b.item, text: b.text });
+      return (await import("./autopilot")).autopilotTell({ id: b.run, what: b.what, item: b.item, text: b.text, live: b.live });
     case "autopilot-test":
       return (await import("./autopilot")).autopilotTest(b.folder, { run: b.run, id: b.id, status: b.status, note: b.note, text: b.text, by: by?.name ?? "owner" });
   }
@@ -151,7 +154,7 @@ export async function codeCall(host: unknown, op: string, b: CodeBody): Promise<
   if (isReadOp(op)) {
     if (here) return codeRead(op, b);
     const { peerFetch } = await import("./peer");
-    const q = new URLSearchParams({ op, folder: String(b.folder ?? ""), ...(typeof b.path === "string" ? { path: b.path } : {}), ...(typeof b.base === "string" ? { base: b.base } : {}) });
+    const q = new URLSearchParams({ op, folder: String(b.folder ?? ""), ...(typeof b.path === "string" ? { path: b.path } : {}), ...(typeof b.base === "string" ? { base: b.base } : {}), ...(typeof b.run === "string" ? { run: b.run } : {}) });
     return askPeer(host as string, () => peerFetch(host as string, `/peer/code?${q}`, { timeoutMs: 45_000, force: true }));
   }
   if (!isWriteOp(op)) throw new Error("unknown action");
