@@ -5,6 +5,7 @@ import Markdown from "../Markdown";
 import { SmallButton } from "./SessionPanel";
 import StandingWishes, { SayLink } from "./StandingWishes";
 import { agentInput, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
+import { useTabInAddress } from "./useTabInAddress";
 
 type Draft = { id: string; client: string; week: string; at: number; subject?: string; text?: string; quiet?: boolean; error?: string; facts: number; sentAt?: number; sentTo?: string; edited?: boolean };
 type View = {
@@ -62,7 +63,7 @@ function DraftCard({ d, to0, busy, run }: { d: Draft; to0: string; busy: string 
 
 export default function ClientPulseSection() {
   const { v, msg, busy, run } = useAgentApi<View>("/api/client-pulse", 15_000, "the client pulse agent");
-  const [tab, setTab] = useState<"drafts" | "settings">("drafts");
+  const [tab, setTab] = useTabInAddress(["drafts", "settings"]);
   const [client, setClient] = useState<string>("all");
   const s = v?.settings;
   const drafts = (v?.drafts ?? []).filter((d) => client === "all" || d.client === client);

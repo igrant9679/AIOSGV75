@@ -65,13 +65,13 @@ export function setupItems(f: SetupFacts, skips: string[] = [], now = Date.now()
     title: "Alerts on your phone",
     why: `A question, a failure or something ready for your yes reaches you wherever you are.${a?.telegram ? " Until then Telegram gets them." : ""}`,
     how: `${a?.unsure ? `“${a.unsure}” on the list may be your iPad or iPhone: press Test beside it in the Inbox to find out. Otherwise, on` : "On"} your phone open Daedalus from the home screen, pick this network at the top, then Inbox → Switch on.`,
-    href: "/inbox", link: "Open the Inbox",
+    href: "/inbox#notifications", link: "Open the Inbox",
   });
 
   const mail = own(f.mail);
   const out1 = (mail ?? []).filter((m) => !m.signedIn).map((m) => m.label);
   if (out1.length)
-    add(mail, { id: "mail-sign-in", when: "now", done: false, title: `Sign in again: ${names(out1)}`, why: "The Email agent can't read it until then.", how: "On the Email page: sign in to it again (Microsoft), or give it a new app password (Gmail, Apple).", href: "/mail", link: "Open Email" });
+    add(mail, { id: "mail-sign-in", when: "now", done: false, title: `Sign in again: ${names(out1)}`, why: "The Email agent can't read it until then.", how: "On the Email page: sign in to it again (Microsoft), or give it a new app password (Gmail, Apple).", href: "/mail?tab=settings", link: "Open Email" });
 
   const st = own(f.streams);
   add(st, {
@@ -97,14 +97,14 @@ export function setupItems(f: SetupFacts, skips: string[] = [], now = Date.now()
     title: "Your mailboxes",
     why: "Mail sorted into folders, junk cleared, and what needs you put in one place.",
     how: `Add each one on the Email page: Microsoft with a sign-in code; Gmail and Apple with an app password, typed on one of your machines.`,
-    href: "/mail", link: "Open Email", atMachine: true,
+    href: "/mail?tab=settings", link: "Open Email", atMachine: true,
   });
   const trial = (mail ?? []).filter((m) => m.signedIn && m.trial).map((m) => m.label);
   if (trial.length)
     add(mail, { id: "mail-trial", done: false, title: `Let the Email agent sort ${names(trial)}`, why: "It is on trial: it shows what it would do and moves nothing, except by your own rules.", how: "Look over its choices on the Email page. When they are right, press Let it act on its own.", href: "/mail", link: "Open Email" });
 
   const c = own(f.calendars);
-  add(c, { id: "calendars", done: Boolean(c), title: "Your calendars", why: "A brief before each meeting, and the follow-ups after it.", how: "On the Meetings page add a calendar's private address, or sign a Microsoft mailbox in again with its calendar.", href: "/meetings", link: "Open Meetings", atMachine: true });
+  add(c, { id: "calendars", done: Boolean(c), title: "Your calendars", why: "A brief before each meeting, and the follow-ups after it.", how: "On the Meetings page add a calendar's private address, or sign a Microsoft mailbox in again with its calendar.", href: "/meetings?tab=calendars", link: "Open Meetings", atMachine: true });
 
   add(f.projectHomes, { id: "project-homes", done: Boolean(f.projectHomes), title: "Where each project lives", why: "Work, Incidents, the Hub and Hermes then send a project's work to the right machine and folder.", how: "Projects → Project homes: pick a project, its machine and its folder.", href: "/projects?homes=1", link: "Open Project homes" });
 

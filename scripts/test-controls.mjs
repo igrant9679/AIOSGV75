@@ -80,10 +80,16 @@ const x = await import("../lib/settingsIndex.ts");
 const root = path.join(import.meta.dirname, "..");
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : /\.tsx$/.test(e.name) ? [path.join(d, e.name)] : []));
 const ids = new Set(walk(path.join(root, "components")).flatMap((f) => [...fs.readFileSync(f, "utf8").matchAll(/<Panel\b[^>]*?\btitle=(?:"([^"]+)"|\{(?:[^`"}]*)[`"]([^`"$]+))/gs)].map((m) => x.panelId(m[1] ?? m[2]))));
+const tsx = walk(path.join(root, "components")).map((f) => fs.readFileSync(f, "utf8"));
+for (const t of tsx) for (const m of t.matchAll(/<Anchor\b[^>]*?\bid="([^"]+)"/g)) ids.add(m[1]);
+// a tab named in an address (/mail?tab=rules, rule 296) is one a page has
+const tabs = new Set(tsx.flatMap((t) => [...t.matchAll(/useTabInAddress\(\[([^\]]+)\]/g)].flatMap((m) => [...m[1].matchAll(/"([^"]+)"/g)].map((y) => y[1]))));
 for (const s of x.SETTING_PLACES) {
   const [p, hash] = s.href.split("#");
   const page = p.split("?")[0];
   assert.ok(page === "/" || fs.existsSync(path.join(root, "app", page.slice(1), "page.tsx")), `${s.label}: ${page} is not a page`);
+  const tab = new URLSearchParams(p.split("?")[1] ?? "").get("tab");
+  if (tab) assert.ok(tabs.has(tab), `${s.label}: no tab "${tab}"`);
   if (hash) assert.ok(ids.has(hash), `${s.label}: no panel "${hash}"`);
 }
 assert.equal(x.panelId("Agents & fallback · this machine"), "agents-fallback");

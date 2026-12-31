@@ -45,7 +45,7 @@ export default function SpendSection() {
         </div>
         {v && !v.error && !v.mailboxes && (
           <p className="text-[12px]" style={AMBER}>
-            No mailbox is connected yet: connect one in <Link className="underline" href="/mail">Email</Link> first.
+            No mailbox is connected yet: connect one in <Link className="underline" href="/mail?tab=settings">Email</Link> first.
           </p>
         )}
         {v?.error && <p className="text-[12px]" style={ROSE}>{v.error}</p>}

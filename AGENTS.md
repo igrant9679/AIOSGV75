@@ -102,6 +102,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `answerPartsRules.ts` + `answerParts.ts` (a page that looks again gets only the parts that changed; the page's side is components/hub/useParts.ts; rule 286),
   `growingFile.ts` (a session's transcript is read on from where the last reading stopped; every reader of one goes through it; rule 287),
   `runQuiet.ts` + `onPath.ts` + `computerName.ts` (another program is run, or looked for, without the server waiting for it; rule 295),
+  `quickFindRules.ts` + `quickFindItems.ts` + `app/api/find` + `components/CommandPalette.tsx` (the quick search: a page, a setting, an answer, a
+  conversation or a project from one's own words; rule 296),
   `stepWords.ts` (what a session is doing right now, in plain words; rule 288),
   `morning.ts` + `morningRules.ts` + `morningOnce.ts` (one morning message with the written brief on top; what a brief and a weekly schedule are told; rule 238),
   `briefPointRules.ts` + `briefCheck.ts` + `components/BriefPoints.tsx` (the brief's points, ticked off during the day; rule 270),
@@ -5093,6 +5095,22 @@ pm: it works in Claude Code's
     To find the next one: `node --cpu-prof` around the function a slow endpoint calls, on a copy of data/; for the disk, the
     server's ReadTransferCount (Win32_Process) every second shows when a big reading happens.
     Tests: scripts/test-standing-still.mjs, test-git-fresh.mjs, test-acp-lookup.mjs.
+
+296. **One box finds everything, asked in one's own words.** (2026-12-30. The owner kept asking "where do I…?" in chat for things that
+    had a ready answer; Ctrl K knew the names of pages only.)
+    - `knownItems` (lib/quickFindItems.ts): every page (`FIND_PAGES`; a new page goes there too, the test compares it with the menu),
+      every setting (`SETTING_PLACES`), every ready answer (`HOW_TO`) and every step of a page's own help. An answer that isn't
+      found by the words someone would use gets `words` in helpContent, not a rule in the ranking.
+    - `quickFind` (lib/quickFindRules.ts, pure, no imports): rare words weigh more, a word's forms meet by `stem`, other words for the
+      same thing count a little less, and an answer that covers too little of the question isn't shown. No model, a letter
+      typed is answered at once. Try a change on the questions in scripts/test-quick-find.mjs: they are real ones.
+    - Conversations and projects by NAME only, from GET /api/find (the sessions list this machine has anyway: no machine is
+      asked). A question about the app shows a conversation only when its name holds every word.
+    - An answer opens in place; its button goes to the place itself. A step says where with `at` ("tab=rules",
+      "#notifications"); a page's tabs are in its address through `useTabInAddress`, a part that isn't a Panel gets `Anchor`.
+      A link to a page with tabs names the tab (Left to set up and "isn't being read" do).
+    - The last lines hand the words to Help (asked at once: the person pressed it) or the Hub (typed in, never sent by itself).
+    Tests: scripts/test-quick-find.mjs, test-controls.mjs (every address in SETTING_PLACES has its panel or tab).
 
 ## Dev cycle (production server auto-starts at login)
 

@@ -8,6 +8,8 @@ import Markdown from "./Markdown";
 import { brandText, useProductName } from "./useNetSettings";
 import { metaForPath } from "@/lib/accents";
 import { GUIDE_SECTIONS } from "@/lib/guideContent";
+import { answerOf, knownItems } from "@/lib/quickFindItems";
+import { quickFind, readItems, type FindIndex } from "@/lib/quickFindRules";
 import { GLOSSARY, HELP_INTRO, HOW_TO, START_HERE, WHICH_PAGE, helpForPath } from "@/lib/helpContent";
 
 /**
@@ -31,9 +33,9 @@ const TABS: [Tab, string][] = [
 ];
 
 const OPEN_EVENT = "mc-help-open";
-/** Open the Help panel from anywhere, optionally on a tab. */
-export function openHelp(tab?: Tab): void {
-  window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: { tab } }));
+/** Open the Help panel from anywhere, optionally on a tab; with a question, the Ask tab answers it at once. */
+export function openHelp(tab?: Tab, question?: string): void {
+  window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: { tab, question } }));
 }
 
 const WELCOME_KEY = "mc-help-welcomed";
@@ -52,10 +54,12 @@ export default function HelpDrawer() {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<Tab>("page");
   const [welcome, setWelcome] = useState(false);
+  const [question, setQuestion] = useState("");
 
   useEffect(() => {
     const onOpen = (e: Event) => {
-      const t = (e as CustomEvent<{ tab?: Tab }>).detail?.tab;
+      const { tab: t, question: said } = (e as CustomEvent<{ tab?: Tab; question?: string }>).detail ?? {};
+      setQuestion(said ?? "");
       setTab(t ?? (helpForPath(window.location.pathname) ? "page" : "start"));
       setOpen(true);
       setWelcome(false);
@@ -191,11 +195,11 @@ export default function HelpDrawer() {
                 {tab === "start" && <StartTab b={b} />}
                 {tab === "howto" && <HowToTab b={b} />}
                 {tab === "glossary" && <GlossaryTab b={b} />}
-                {tab === "ask" && <AskTab pathname={pathname} />}
+                {tab === "ask" && <AskTab pathname={pathname} first={question} />}
               </div>
 
               <footer className="border-t border-line px-5 py-2 text-[11px] text-ink-faint">
-                <kbd className="font-mono">F1</kbd> opens Help · <kbd className="font-mono">Ctrl+K</kbd> jumps to any page · <kbd className="font-mono">?</kbd> keyboard shortcuts · <kbd className="font-mono">Esc</kbd> closes
+                <kbd className="font-mono">F1</kbd> opens Help · <kbd className="font-mono">Ctrl+K</kbd> finds anything · <kbd className="font-mono">?</kbd> keyboard shortcuts · <kbd className="font-mono">Esc</kbd> closes
               </footer>
               </div>
             </motion.aside>
@@ -364,6 +368,19 @@ function StartTab({ b }: { b: (t: string) => string }) {
   );
 }
 
+/** the ready answers and every page's own steps, found the way the quick search finds them (rule 296) */
+let howIndex: FindIndex | null = null;
+interface HowRow {
+  q: string;
+  a: string;
+  href?: string;
+  guide?: string;
+}
+function findHow(q: string): HowRow[] {
+  howIndex ??= readItems(knownItems().filter((x) => x.kind === "how"));
+  return quickFind(howIndex, q, 12).map(({ item }) => ({ q: item.label, a: answerOf(item.id) ?? "", href: item.href, guide: item.id.startsWith("how:") ? HOW_TO[Number(item.id.slice(4))]?.guide : undefined }));
+}
+
 function HowToTab({ b }: { b: (t: string) => string }) {
   const [q, setQ] = useState("");
   const [openQ, setOpenQ] = useState<string | null>(null);
@@ -371,7 +388,7 @@ function HowToTab({ b }: { b: (t: string) => string }) {
   useEffect(() => ref.current?.focus(), []);
   const words = q.toLowerCase().split(/\s+/).filter((w) => w.length > 1);
   const match = (text: string) => words.every((w) => text.toLowerCase().includes(w));
-  const items = useMemo(() => (words.length ? HOW_TO.filter((h) => match(`${h.q} ${h.a}`)) : HOW_TO), [q]); // eslint-disable-line react-hooks/exhaustive-deps
+  const items = useMemo<HowRow[]>(() => (words.length ? findHow(q) : HOW_TO), [q]); // eslint-disable-line react-hooks/exhaustive-deps
   const terms = words.length ? GLOSSARY.filter((g) => match(`${g.term} ${g.def}`)).slice(0, 4) : [];
   const guide = words.length ? GUIDE_SECTIONS.filter((s) => match(`${s.title} ${s.keywords}`)).slice(0, 5) : [];
   return (
@@ -380,7 +397,7 @@ function HowToTab({ b }: { b: (t: string) => string }) {
         ref={ref}
         value={q}
         onChange={(e) => setQ(e.target.value)}
-        placeholder="Type what you want to do, e.g. schedule, approve, phone…"
+        placeholder="Type what you want to do, in your own words"
         aria-label="Search help"
         className="w-full rounded-lg border border-line bg-transparent px-3 py-2 text-[13px] text-ink outline-none focus:border-line-bright"
       />
@@ -456,14 +473,13 @@ function GlossaryTab({ b }: { b: (t: string) => string }) {
   );
 }
 
-function AskTab({ pathname }: { pathname: string }) {
-  const [q, setQ] = useState("");
+function AskTab({ pathname, first }: { pathname: string; first: string }) {
+  const [q, setQ] = useState(first);
   const [busy, setBusy] = useState(false);
   const [res, setRes] = useState<{ question: string; answer?: string; error?: string; sections?: { id: string; title: string }[] } | null>(null);
   const ref = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => ref.current?.focus(), []);
-  const ask = async () => {
-    const question = q.trim();
+  const ask = async (words = q) => {
+    const question = words.trim();
     if (question.length < 3 || busy) return;
     setBusy(true);
     setRes({ question });
@@ -476,6 +492,15 @@ function AskTab({ pathname }: { pathname: string }) {
     }
     setBusy(false);
   };
+  // a question that came with the opening (the quick search's "Ask Help") was asked there: once
+  const begun = useRef("");
+  useEffect(() => {
+    if (!first) return void ref.current?.focus();
+    if (begun.current === first) return;
+    begun.current = first;
+    setQ(first);
+    void ask(first);
+  }, [first]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="flex flex-col gap-3">
       <p className="text-[12.5px]">Ask anything about how to use the app, in your own words. Claude answers from the manual (it uses a little of your Claude plan, and takes a few seconds).</p>

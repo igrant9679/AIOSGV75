@@ -12,7 +12,7 @@ import { MeBadge } from "./hub/PeoplePanel";
 
 /**
  * The Studio frame's top bar (Appearance → Frame → Studio): the page's title, one search box that opens the
- * command palette (Ctrl/⌘ K), an engine that isn't ready, light / dark, Help. The title stands here and nowhere else, so
+ * quick search (Ctrl/⌘ K, rule 296), an engine that isn't ready, light / dark, Help. The title stands here and nowhere else, so
  * it is still there once the page has scrolled; how many things wait on you stands beside the Inbox, in the menu or on
  * the phone's tab bar, and nowhere else (rule 260). On a phone this is the only bar at the top.
  * Shown by CSS (.studio-only) so there is no flash; the Deck frame keeps Header.tsx.
@@ -50,9 +50,9 @@ export default function TopBar() {
       <h1 className="studio-bar-title">{meta.title}</h1>
       <MeBadge />
       <span className="flex-1" />
-      <button type="button" className="studio-search" onClick={() => window.dispatchEvent(new Event("mc-open-palette"))} aria-label="Search or run a command">
+      <button type="button" className="studio-search" onClick={() => window.dispatchEvent(new Event("mc-open-palette"))} aria-label="Find anything, or ask how">
         <IconSearch width={14} height={14} />
-        <span className="studio-search-text">Search, or go anywhere</span>
+        <span className="studio-search-text">Find anything, or ask how</span>
         <span className="studio-kbd">Ctrl K</span>
       </button>
       {missing.length > 0 && (

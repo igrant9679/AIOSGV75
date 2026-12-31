@@ -27,7 +27,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
 
 **New here? Press Help.** The **Help** button at the top right of every page (or **F1**) opens a side panel with: *This page* (what the page you are on is for and how to use it, step by step), *Start here* (a short tour and a "which page do I use for…" chooser), *How do I…* (searchable answers with a Go there button), *Glossary* (the app's words in plain language) and *Ask* (type a question in your own words; Claude Haiku answers from this manual, using a little of your Claude plan). A first-time visitor gets a small "New to Mission Control?" card pointing at it, once per browser.
 
-**Finding your way** — press **Ctrl/⌘+K** for the command palette (jump to any page or agent) and **?** for the keyboard-shortcut overlay. The next section, *The Deck*, explains the visual language — what the colors, rings, and animations mean.
+**Finding your way** — press **Ctrl/⌘+K** (on a phone: the magnifier at the top) for the quick search and type in your own words what you look for: a page, a setting, how something is done, a conversation or a project. **?** is for the keyboard-shortcut overlay. The next section, *The Deck*, explains the visual language — what the colors, rings, and animations mean.
 
 **After code changes** — the background server serves a production build; run \`npm run build\` then restart (stop.cmd → desktop shortcut) to pick up changes.`,
   },
@@ -47,7 +47,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
 - **Empty panels show a small radar sweep** ("scanning") instead of blank space — that means the feature works and simply has no data yet.
 
 **Interactions.**
-- **?** — keyboard-shortcut overlay · **Ctrl/⌘+K** — command palette · **Esc** closes either.
+- **?** — keyboard-shortcut overlay · **Ctrl/⌘+K** — quick search · **Esc** closes either.
 - The footer's left side is a **live ticker** of the latest event — click it to jump to the page it came from.
 - On **Tasks**, drag cards between kanban lanes (the ◀ ▶ buttons still work); the target lane lights up as you hover.
 - Finishing a task, landing a mission, shipping a pipeline item, or crowning an Arena winner fires a small **confetti burst** — automatically disabled if your OS requests reduced motion.
@@ -978,7 +978,7 @@ The task list lives on this computer (data/repo-tasks.json): its text can come f
     keywords: "mastermind group chat room agents mention builds games apps shelf play goal mode hermes autonomous long horizon walk away youtube watcher trends signals titles angles command palette ctrl k",
     body: `The studio suite — capability surfaces adapted from larger agent OSes, all on your local stack:
 
-**🕹 Command palette** — press **Ctrl/⌘+K** anywhere to jump to any page or agent by name. Fuzzy match, arrow keys, Enter.
+**🔎 Quick search** — press **Ctrl/⌘+K** anywhere, or the search box at the top (on a phone: the magnifier), and type what you look for in your own words: “add a mailbox”, “my phone rings too much”, “update all”, the name of a project or a conversation. It knows every page, every setting, the ready answers and each page's own steps, and the names of your conversations on every machine. An **answer** opens in place, with a button to where it is done; anything else opens at once. When nothing fits, the last lines hand your words to **Help** (answers from this manual) or to the **Hub** (about your machines and work; it opens with your words typed in, and nothing is sent until you press Send). Before you type it shows what you opened from here last. Arrow keys and Enter work.
 
 **🗣 Mastermind (/mastermind)** — one room, every agent, each a *different real model*. They reply **in turn** (not in parallel), so each sees the earlier replies and genuinely riffs or pushes back — name an agent with **@claude** to ask just them. Vault-aware, history saved. Best for "what should I build next?" or stress-testing a decision from many model-perspectives at once.
 

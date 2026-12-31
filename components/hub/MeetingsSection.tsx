@@ -6,6 +6,7 @@ import Markdown from "../Markdown";
 import { SmallButton } from "./SessionPanel";
 import StandingWishes, { SayLink } from "./StandingWishes";
 import { agentInput, ago, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
+import { useTabInAddress } from "./useTabInAddress";
 
 type Person = { name?: string; email?: string };
 type Upcoming = { key: string; title: string; start: number; end: number; allDay: boolean; cancelled?: boolean; link?: string; location?: string; source: string; others: Person[]; wants: boolean; briefed: boolean; asked: boolean };
@@ -68,7 +69,7 @@ function FollowUp({ b, busy, run, redrafting }: { b: Brief; busy: string | null;
 
 export default function MeetingsSection() {
   const { v, msg, busy, run } = useAgentApi<View>("/api/meetings", 15_000, "meeting prep");
-  const [tab, setTab] = useState<"briefs" | "calendars">("briefs");
+  const [tab, setTab] = useTabInAddress(["briefs", "calendars"]);
   const [cal, setCal] = useState({ url: "", name: "" });
   const [open, setOpen] = useState<string | null>(null);
   const atFront = typeof document !== "undefined" && document.documentElement.dataset.where === "front";
@@ -90,7 +91,7 @@ export default function MeetingsSection() {
           {v?.refreshedAt && <span className="text-[12px] text-ink-faint">read {ago(v.refreshedAt)}</span>}
           {msg && <span className="text-[12px] text-ink">{msg}</span>}
         </div>
-        {v && !v.error && !sources && <p className="text-[12px]" style={AMBER}>No calendar yet: add one under Calendars &amp; settings, or sign in a Microsoft mailbox in <Link className="underline" href="/mail">Email</Link>.</p>}
+        {v && !v.error && !sources && <p className="text-[12px]" style={AMBER}>No calendar yet: add one under Calendars &amp; settings, or sign in a Microsoft mailbox in <Link className="underline" href="/mail?tab=settings">Email</Link>.</p>}
         {v?.sourceErrors?.map((e) => <p key={e.source} className="text-[12px]" style={ROSE}>{e.source}: {e.error}</p>)}
         {v?.error && <p className="text-[12px]" style={ROSE}>{v.error}</p>}
       </div>

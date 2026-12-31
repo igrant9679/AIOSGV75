@@ -1613,7 +1613,7 @@ async function tellTrouble(s: MailSettings, accounts: MailAccount[]): Promise<vo
   for (const t of tell) await patchAccount(t.id, { errorTold: Date.now() });
   const title = tell.length === 1 ? `${tell[0].label} isn't being read` : `${tell.length} mailboxes aren't being read`;
   const line = (t: (typeof tell)[number]) => `${tell.length > 1 ? `${t.label}: ` : ""}${t.signIn ? "its sign-in ended. Sign in again under Email, Mailboxes & settings." : t.error.slice(0, 200)}`;
-  await import("./push").then((m) => m.sendPush({ title, body: line(tell[0]).slice(0, 280) + (tell.length > 1 ? ` (and ${tell.length - 1} more)` : ""), tag: "mail-trouble", url: "/mail" })).catch(() => {});
+  await import("./push").then((m) => m.sendPush({ title, body: line(tell[0]).slice(0, 280) + (tell.length > 1 ? ` (and ${tell.length - 1} more)` : ""), tag: "mail-trouble", url: tell.every((t) => t.signIn) ? "/mail?tab=settings" : "/mail" })).catch(() => {});
   await import("./telegram").then((m) => m.sendTelegram([`📭 ${title}`, ...tell.slice(0, 8).map((t) => `- ${line(t)}`)].join("\n"), { pushed: true })).catch(() => {});
 }
 

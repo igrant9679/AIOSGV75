@@ -14,6 +14,7 @@ import { keptRound, startRound, type Round } from "@/lib/oneByOneRules";
 import { byNewest } from "@/lib/snoozeRules";
 import { waitFilters, waitGroup, type WaitGroup } from "@/lib/waitGroups";
 import Markdown from "./Markdown";
+import Anchor from "./ui/Anchor";
 import { ago } from "./hub/common";
 import { NotifySent } from "./hub/NotifySent";
 import { qrPath } from "@/lib/qr";
@@ -877,9 +878,9 @@ export default function InboxSection() {
       )}
 
       {view.me.role === "owner" && <SetupLeftLine />}
-      <div className="mt-2">
+      <Anchor id="notifications" className="mt-2">
         <Notifications view={view} reload={() => void load()} />
-      </div>
+      </Anchor>
       {view.me.role === "owner" && <NotifySent />}
       {view.notes.length > 0 && <p className="text-[11px] text-ink-faint">{view.notes.join(" · ")}</p>}
       <p className="pb-6 text-center text-[11px] text-ink-faint">

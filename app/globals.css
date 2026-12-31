@@ -970,6 +970,24 @@ body {
 /* .studio-chip sets display, which beats Tailwind's `hidden`: the engines chip is shown by this rule alone */
 .studio-bar .studio-engines { display: none; }
 @media (min-width: 1280px) { .studio-bar .studio-engines { display: inline-flex; } }
+/* the quick search (rule 296): on a phone it stands at the top, so the keyboard leaves room for what it found */
+.find-back { position: fixed; inset: 0; z-index: 80; display: flex; align-items: flex-start; justify-content: center; padding: 12vh 0.75rem 1rem; background: rgb(0 0 0 / 0.4); backdrop-filter: blur(4px); }
+.find-box { width: 100%; max-width: 40rem; overflow: hidden; border-radius: 16px; border: 1px solid var(--tone-line-bright); box-shadow: 0 24px 60px rgb(0 0 0 / 0.28); }
+.find-list { max-height: min(64vh, 34rem); overflow-y: auto; overscroll-behavior: contain; padding: 0.5rem; }
+.find-head { padding: 0.6rem 0.75rem 0.25rem; font-size: 11px; color: var(--color-ink-faint); }
+.find-row { display: flex; width: 100%; align-items: center; gap: 0.75rem; padding: 0.5rem 0.75rem; border-radius: 12px; text-align: left; cursor: pointer; }
+.find-dot { width: 0.5rem; height: 0.5rem; flex-shrink: 0; border-radius: 99px; }
+.find-text { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
+.find-name { font-size: 14px; line-height: 1.35; font-weight: 600; color: var(--color-ink); overflow-wrap: anywhere; }
+.find-hint { font-size: 12px; line-height: 1.35; color: var(--color-ink-faint); overflow-wrap: anywhere; }
+.find-kind { flex-shrink: 0; font-size: 11px; color: var(--color-ink-faint); }
+.find-answer { margin: 0 0.75rem 0.6rem 2rem; padding: 0.6rem 0.9rem 0.75rem; border-left: 2px solid var(--ac-lime); font-size: 13px; line-height: 1.55; color: var(--color-ink-dim); }
+.find-go { margin-top: 0.6rem; padding: 0.4rem 0.9rem; border-radius: 9px; background: var(--ac-violet); color: var(--on-accent); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+@media (max-width: 700px), (orientation: landscape) and (max-height: 500px) {
+  .find-back { padding: calc(env(safe-area-inset-top, 0px) + 0.6rem) 0.6rem 0.6rem; }
+  .find-list { max-height: calc(100dvh - 6rem); }
+  .find-answer { margin-left: 0.75rem; }
+}
 .studio-kbd { margin-left: auto; flex-shrink: 0; font-family: var(--font-mono); font-size: 10px; padding: 1px 5px; border: 1px solid var(--tone-line); border-radius: 5px; }
 .studio-seg { display: inline-flex; padding: 2px; border: 1px solid var(--tone-line); border-radius: 10px; background: var(--surface-panel); }
 /* a labelled row of choices (the Hub's Engine row lists every engine: 11 of them ran ~970px wide, past a 1024px window

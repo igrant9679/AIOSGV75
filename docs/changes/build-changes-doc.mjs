@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "30 December 2026",
-  version: "5.92",
+  version: "5.93",
 };
 
 const SUMMARY = [
@@ -47,6 +47,18 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Search in your own words (30 Dec)",
+    intro: "Chosen by Autopilot because “where do I…?” is asked so often, and the answers were already in Daedalus but hard to find (rule 296). Built and tested on 30 December, not released yet.",
+    items: [
+      { name: "One box for everything", date: "30 Dec", what: "**Ctrl K**, the search box at the top, or the magnifier on a phone. Type a question or a few words: it finds pages, settings, ready answers, the steps of every page, and your conversations and projects by name. Before, it knew only the names of pages." },
+      { name: "The answer opens right there", date: "30 Dec", what: "With a button to the place itself: the right tab of Email, Meetings and Client pulse, or the notifications part of the Inbox, not just the page." },
+      { name: "When nothing fits", date: "30 Dec", what: "The last lines hand your words to **Help**, which answers from the manual, or to the **Hub**, where they are typed in and wait for your Send." },
+      { name: "Tabs keep their place", date: "30 Dec", what: "On Email, Meetings and Client pulse a reload or the Back button returns to the tab you were on. *Left to set up* and *a mailbox isn't being read* open the tab where it is done." },
+      { name: "New answers", date: "30 Dec", what: "Who gets an update by email, posting an update to a Teams chat now, and the difference between *On its PC* and *Live too*." },
+      { name: "Checked", date: "30 Dec", what: "23 questions like the ones you asked, each finds its answer among the first three. Clicked through on a computer, a phone and a phone held sideways, in light and dark. All 169 test files, one of them new." },
+    ],
+  },
   {
     title: "Nothing stands still for a page (30 Dec)",
     intro: "Chosen by Autopilot after timing every page: Work took 1.5 to 3 seconds to answer, Agents and Connections about one (rule 295). Built, tested and put live by Autopilot on 30 December (61ec454).",
@@ -1675,6 +1687,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "30 Dec 2026", change: "5.93: the search box finds settings, answers, conversations and projects from your own words (rule 296). Not released yet." },
   { date: "30 Dec 2026", change: "5.92: Work, Agents, Connections and GitHub no longer make a computer's Daedalus stand still at every look (rule 295). Released 61ec454." },
   { date: "30 Dec 2026", change: "5.91: a session at work reads your reply at its next step; what was typed while it worked stands in its conversation; “stop” from the phone stops Autopilot (rules 293 and 294). Released 61ec454." },
   { date: "30 Dec 2026", change: "5.90: an Autopilot turn that still runs shows its commits and its last words, and its questions are on the list at once (rule 292). Released bb330e7." },

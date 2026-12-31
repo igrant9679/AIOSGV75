@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readAnswer } from "@/lib/apiAnswer";
 import { useParts } from "./useParts";
+import { useTabInAddress } from "./useTabInAddress";
 import FolderPicker, { useMailFolders, type FolderLists } from "./FolderPicker";
 import MailRulesTab, { type RuleRun, type RuleSeed } from "./MailRulesTab";
 import type { SuggestView } from "./MailSuggestions";
@@ -73,7 +74,7 @@ export default function MailSection() {
   const [busy, setBusy] = useState<string | null>(null);
   const [adding, setAdding] = useState<null | "gmail" | "icloud" | "microsoft">(null);
   const [form, setForm] = useState({ address: "", secret: "", label: "" });
-  const [tab, setTab] = useState<"today" | "rules" | "activity" | "cleanout" | "settings">("today");
+  const [tab, setTab] = useTabInAddress(["today", "rules", "activity", "cleanout", "settings"]);
   const [cleanAcc, setCleanAcc] = useState("");
   const [cleanDays, setCleanDays] = useState(180);
   const [ticked, setTicked] = useState<Set<string>>(new Set());

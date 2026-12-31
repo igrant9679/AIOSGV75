@@ -1,169 +1,240 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { ACCENTS, type Accent } from "@/lib/accents";
-import { useMission } from "./store";
-import { useMe } from "./hub/PeoplePanel";
+import { FIND_PAGES, answerOf, knownItems, type PageItem } from "@/lib/quickFindItems";
+import { isQuestion, quickFind, readItems, worthAsking, type FindIndex, type FindItem } from "@/lib/quickFindRules";
 import { pageShown } from "@/lib/peopleRules";
+import Markdown from "./Markdown";
+import { openHelp } from "./HelpDrawer";
+import { useMission } from "./store";
+import { brandText, useProductName } from "./useNetSettings";
+import { useMe } from "./hub/PeoplePanel";
 
 /**
- * ⌘K / Ctrl+K command palette: fuzzy jump to any page or agent.
- * Rendered globally from Shell.
+ * The quick search (⌘K / Ctrl+K, the box in the top bar, the magnifier on a phone; rule 296): a page, a setting, how
+ * something is done, a conversation or a project, from the words someone would use. An answer opens in place, with a button
+ * to where it is done. When nothing fits, the same words go to Help or the Hub. Ranking: lib/quickFindRules.ts; what is
+ * known by heart: lib/quickFindItems.ts; conversations and projects: GET /api/find. Rendered globally from Shell.
  */
-interface Command {
-  id: string;
-  label: string;
-  hint: string;
-  accent: Accent;
-  href: string;
-}
+const KIND: Record<FindItem["kind"], { say: string; accent: Accent }> = {
+  page: { say: "Page", accent: "violet" },
+  setting: { say: "Setting", accent: "cyan" },
+  how: { say: "Answer", accent: "lime" },
+  project: { say: "Project", accent: "magenta" },
+  session: { say: "Conversation", accent: "amber" },
+  agent: { say: "Chat", accent: "violet" },
+};
+const RECENT = "mc-find-recent";
+/** before anything is typed: what was opened from here last, then the pages of every day */
+const EVERYDAY = ["/inbox", "/sessions", "/work", "/projects", "/mail", "/fleet", "/settings"];
 
-const PAGES: Command[] = [
-  { id: "overview", label: "Overview", hint: "fleet & vitals", accent: "cyan", href: "/overview" },
-  { id: "command", label: "Command", hint: "second brain · what needs you", accent: "cyan", href: "/command" },
-  { id: "timeline", label: "Timeline", hint: "every AI action, one stream", accent: "violet", href: "/timeline" },
-  { id: "projects", label: "Projects", hint: "brain by project", accent: "magenta", href: "/projects" },
-  { id: "fleet", label: "Fleet", hint: "machines × subscriptions", accent: "lime", href: "/fleet" },
-  { id: "board", label: "Board", hint: "manager · workers · reviewer", accent: "amber", href: "/board" },
-  { id: "runs", label: "Runs", hint: "projects done by workers", accent: "violet", href: "/runs" },
-  { id: "work", label: "Work", hint: "tasks from your repositories: assign them to you or the fleet", accent: "lime", href: "/work" },
-  { id: "github", label: "GitHub", hint: "every repository: changes and what's waiting on you", accent: "lime", href: "/github" },
-  { id: "mastermind", label: "Mastermind", hint: "all agents, one room", accent: "cyan", href: "/mastermind" },
-  { id: "jarvis", label: "JARVIS", hint: "voice command center", accent: "cyan", href: "/jarvis" },
-  { id: "pipeline", label: "Pipeline", hint: "inbox → shipped", accent: "violet", href: "/pipeline" },
-  { id: "builds", label: "Builds", hint: "games & apps shelf", accent: "magenta", href: "/builds" },
-  { id: "studio", label: "Studio", hint: "image · voice · video", accent: "magenta", href: "/studio" },
-  { id: "content", label: "Content", hint: "seo drafts → publish", accent: "violet", href: "/content" },
-  { id: "import", label: "Import", hint: "fold in AI chat history", accent: "cyan", href: "/import" },
-  { id: "watcher", label: "YouTube Watcher", hint: "trend radar", accent: "rose", href: "/watcher" },
-  { id: "hermeslab", label: "Hermes Lab", hint: "goal mode · control room", accent: "amber", href: "/hermes-lab" },
-  { id: "missions", label: "Missions", hint: "multi-agent tasks", accent: "cyan", href: "/missions" },
-  { id: "tasks", label: "Tasks", hint: "kanban + orchestrator", accent: "amber", href: "/tasks" },
-  { id: "schedule", label: "Schedule", hint: "cron calendar", accent: "lime", href: "/schedule" },
-  { id: "library", label: "Library", hint: "vault documents", accent: "violet", href: "/library" },
-  { id: "conversations", label: "Conversations", hint: "search every chat", accent: "cyan", href: "/conversations" },
-  { id: "graph", label: "Graph", hint: "knowledge graph", accent: "magenta", href: "/graph" },
-  { id: "arena", label: "Arena", hint: "model battles", accent: "rose", href: "/arena" },
-  { id: "analytics", label: "Analytics", hint: "cost & usage", accent: "amber", href: "/analytics" },
-  { id: "reports", label: "Reports", hint: "exportable intelligence", accent: "lime", href: "/reports" },
-  { id: "evals", label: "Evals", hint: "model report cards", accent: "violet", href: "/evals" },
-  { id: "goals", label: "Goals", hint: "checkbox targets", accent: "lime", href: "/goals" },
-  { id: "journal", label: "Journal", hint: "one file per day", accent: "rose", href: "/journal" },
-  { id: "memory", label: "Memory", hint: "shared brain", accent: "violet", href: "/memory" },
-  { id: "settings", label: "Settings", hint: "LLMs · agents · spaces", accent: "cyan", href: "/settings" },
-  { id: "hub", label: "Hub", hint: "one box for everything", accent: "violet", href: "/" },
-  { id: "city", label: "Board", hint: "live · office · waiting on you", accent: "violet", href: "/city" },
-  { id: "inbox", label: "Inbox", hint: "needs you · approve · answer · morning brief · phone notifications", accent: "amber", href: "/inbox" },
-  { id: "workbench", label: "Workbench", hint: "code · what changed · commit · push · pull request · undo", accent: "cyan", href: "/workbench" },
-  { id: "mail", label: "Email", hint: "mailboxes · paid · due · asked · junk", accent: "cyan", href: "/mail" },
-  { id: "community", label: "Community", hint: "MeYouSocial queue · forums · AI team account", accent: "violet", href: "/feedback" },
-  { id: "incidents", label: "Incidents", hint: "app failures · alert → fix → pull request → customer note · project map", accent: "rose", href: "/incidents" },
-  { id: "watch", label: "Website watcher", hint: "pages you watch · auctions · changes", accent: "violet", href: "/watch" },
-  { id: "sites", label: "Site health", hint: "websites · broken links · certificate · plugins", accent: "lime", href: "/sites" },
-  { id: "meetings", label: "Meeting prep", hint: "calendar · briefs · follow-up emails", accent: "amber", href: "/meetings" },
-  { id: "spend", label: "Subscriptions & spend", hint: "receipts · renewals · monthly totals", accent: "rose", href: "/spend" },
-  { id: "pulse", label: "Client pulse", hint: "weekly client status updates", accent: "magenta", href: "/pulse" },
-  { id: "teams-updates", label: "Teams & site updates", hint: "what's new and question posts to Teams chats and MeYouSocial, held for your Yes", accent: "magenta", href: "/teams-updates" },
-  { id: "selftest", label: "Daily self-test", hint: "orchestration · shared memory · context · reporting, proved each day", accent: "lime", href: "/selftest" },
-  { id: "flow", label: "Flow", hint: "every request · its place in line · which machine · result", accent: "violet", href: "/flow" },
-  { id: "sessions", label: "Sessions", hint: "every conversation on every machine · running · last 1-24 h", accent: "violet", href: "/sessions" },
-  { id: "agents-fleet", label: "Agents", hint: "your standing agents", accent: "violet", href: "/agents" },
-  { id: "tools", label: "Tools", hint: "skills as short forms", accent: "violet", href: "/tools" },
-  { id: "connections", label: "Connections", hint: "sign-ins · services · subscriptions", accent: "violet", href: "/connections" },
-  { id: "levelup", label: "LevelUp", hint: "hand-offs from your planner", accent: "violet", href: "/levelup" },
-  { id: "modules", label: "Modules", hint: "switch features on or off", accent: "cyan", href: "/modules" },
-  { id: "appearance", label: "Appearance", hint: "theme · colors · fonts · layout", accent: "magenta", href: "/appearance" },
-  { id: "guide", label: "Guide", hint: "searchable manual", accent: "magenta", href: "/guide" },
-];
+interface Named {
+  q: string;
+  sessions: FindItem[];
+  projects: FindItem[];
+}
+const NONE: Named = { q: "", sessions: [], projects: [] };
+
+const readRecent = (): FindItem[] => {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT) ?? "[]") as FindItem[];
+    return Array.isArray(list) ? list.filter((x) => x && typeof x.id === "string" && typeof x.label === "string" && typeof x.href === "string" && x.href.startsWith("/") && x.kind in KIND).slice(0, 5) : [];
+  } catch {
+    return [];
+  }
+};
 
 export default function CommandPalette() {
   const router = useRouter();
+  const pathname = usePathname();
   const { registry, agents } = useMission();
   const me = useMe();
+  const product = useProductName();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
+  const [shownAnswer, setShownAnswer] = useState<string | null>(null);
+  const [named, setNamed] = useState<Named>(NONE);
+  const [recent, setRecent] = useState<FindItem[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const owner = !me || me.role === "owner";
 
-  const commands = useMemo<Command[]>(
-    () => [
-      ...PAGES,
-      { id: "claude", label: "Claude", hint: "chat · operator", accent: "violet", href: "/claude" },
-      { id: "auto", label: "Auto", hint: "chat · smart router", accent: "cyan", href: "/auto" },
-      ...agents.map((a) => ({ id: a.id, label: a.name, hint: `chat · ${a.tagline.slice(0, 30)}`, accent: a.accent, href: `/${a.id}` })),
-      ...registry.llms.map((l) => ({ id: l.id, label: l.name, hint: `chat · ${l.model}`, accent: l.accent, href: `/agent/${l.id}` })),
-      ...registry.commandAgents.map((c) => ({ id: c.id, label: c.name, hint: `chat · ${c.tagline.slice(0, 30)}`, accent: c.accent, href: `/agent/${c.id}` })),
-    ],
-    [agents, registry]
+  // read the first time it is opened: 350 items, a few milliseconds
+  const known = useMemo<FindIndex | null>(() => {
+    if (!open) return null;
+    const all: FindItem[] = [
+      { id: "chat:claude", kind: "agent", label: "Claude", hint: "chat · operator", href: "/claude" },
+      { id: "chat:auto", kind: "agent", label: "Auto", hint: "chat · smart router", href: "/auto" },
+      ...agents.map((a) => ({ id: `chat:${a.id}`, kind: "agent" as const, label: a.name, hint: `chat · ${a.tagline.slice(0, 30)}`, href: `/${a.id}` })),
+      ...registry.llms.map((l) => ({ id: `chat:${l.id}`, kind: "agent" as const, label: l.name, hint: `chat · ${l.model}`, href: `/agent/${l.id}` })),
+      ...registry.commandAgents.map((c) => ({ id: `chat:${c.id}`, kind: "agent" as const, label: c.name, hint: `chat · ${c.tagline.slice(0, 30)}`, href: `/agent/${c.id}` })),
+    ];
+    const chats = all.filter((c, i) => all.findIndex((x) => x.href === c.href) === i);
+    // a member or viewer is offered their own pages only (rule 84)
+    return readItems([...knownItems(), ...chats].filter((c) => !c.href || pageShown(me?.role, c.href)));
+  }, [open, agents, registry, me?.role]);
+
+  // conversations and projects, by name: asked once the typing pauses
+  useEffect(() => {
+    const q = query.trim();
+    if (!open || !worthAsking(q)) return setNamed(NONE);
+    const stop = new AbortController();
+    const t = setTimeout(() => {
+      fetch(`/api/find?q=${encodeURIComponent(q)}`, { signal: stop.signal })
+        .then((r) => r.json())
+        .then((r: Named) => setNamed({ q, sessions: r.sessions ?? [], projects: r.projects ?? [] }))
+        .catch(() => {});
+    }, 180);
+    return () => {
+      clearTimeout(t);
+      stop.abort();
+    };
+  }, [open, query]);
+
+  const rows = useMemo(() => {
+    const q = query.trim();
+    if (!known) return { list: [] as FindItem[], head: new Map<string, string>() };
+    const head = new Map<string, string>();
+    if (!q) {
+      const seen = new Set(recent.map((r) => r.href));
+      const pages = EVERYDAY.map((h) => FIND_PAGES.find((p) => p.href === h)).filter((p): p is PageItem => !!p && !seen.has(p.href) && pageShown(me?.role, p.href!));
+      if (recent.length) head.set(recent[0].id, "Opened last");
+      if (pages.length && recent.length) head.set(pages[0].id, "Pages");
+      return { list: [...recent, ...pages], head };
+    }
+    const found = quickFind(known, q, 8);
+    const mine = [...named.projects, ...named.sessions];
+    const first = found.map((f) => f.item);
+    // the name of something of the owner's, and nothing here goes by it: theirs first
+    const theirs = mine.length > 0 && !isQuestion(q) && (found[0]?.score ?? 0) < 6.5;
+    if (mine.length) head.set(mine[0].id, "Yours");
+    if (mine.length && first.length && theirs) head.set(first[0].id, "In the app");
+    return { list: theirs ? [...mine, ...first] : [...first, ...mine], head };
+  }, [known, query, named, recent, me?.role]);
+
+  const q = query.trim();
+  // the same words, handed on: for a question, or when little fits
+  const asks = q.length > 2 && (isQuestion(q) || q.split(/\s+/).length > 2 || rows.list.length < 3);
+  const total = rows.list.length + (asks ? (owner ? 2 : 1) : 0);
+  const at = Math.min(index, Math.max(0, total - 1));
+
+  const close = useCallback(() => {
+    setOpen(false);
+    setQuery("");
+    setShownAnswer(null);
+    setIndex(0);
+  }, []);
+
+  const goTo = useCallback(
+    (href: string, item?: FindItem) => {
+      if (item) {
+        const kept = [{ id: item.id, kind: item.kind, label: item.label, hint: item.hint, href }, ...readRecent().filter((r) => r.href !== href)].slice(0, 5);
+        try {
+          localStorage.setItem(RECENT, JSON.stringify(kept));
+        } catch {
+          /* private window: nothing is remembered */
+        }
+      }
+      close();
+      const [path, hash] = href.split("#");
+      // a page reads "?session=…" when it is opened: the one we are on has to be opened again
+      if (path.includes("?") && path.split("?")[0] === pathname) return window.location.assign(href);
+      router.push(href);
+      if (hash && path === pathname) setTimeout(() => window.dispatchEvent(new HashChangeEvent("hashchange")), 60);
+    },
+    [close, pathname, router]
   );
 
-  const matches = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    // a member or viewer is offered their own pages only (rule 84)
-    const shown = commands.filter((c) => !c.href || pageShown(me?.role, c.href));
-    if (!q) return shown;
-    // fuzzy-ish: every query char must appear in order
-    const fuzzy = (text: string) => {
-      let i = 0;
-      for (const ch of text.toLowerCase()) if (ch === q[i]) i++;
-      return i === q.length;
-    };
-    return shown
-      .filter((c) => c.label.toLowerCase().includes(q) || c.hint.toLowerCase().includes(q) || fuzzy(c.label))
-      .sort((a, b) => Number(b.label.toLowerCase().startsWith(q)) - Number(a.label.toLowerCase().startsWith(q)));
-  }, [commands, query, me?.role]);
-
-  const go = useCallback(
-    (cmd: Command | undefined) => {
-      if (!cmd) return;
-      setOpen(false);
-      setQuery("");
-      router.push(cmd.href);
+  const press = useCallback(
+    (i: number) => {
+      const item = rows.list[i];
+      if (!item) {
+        if (!asks) return;
+        const said = q;
+        if (i === rows.list.length) {
+          close();
+          return openHelp("ask", said);
+        }
+        return goTo(`/?ask=${encodeURIComponent(said)}`);
+      }
+      if (item.kind === "how" && shownAnswer !== item.id) return setShownAnswer(item.id);
+      if (item.href) goTo(item.href, item);
+      else setShownAnswer(null);
     },
-    [router]
+    [rows.list, asks, q, shownAnswer, close, goTo]
   );
 
   useEffect(() => {
+    const show = () => {
+      setQuery("");
+      setIndex(0);
+      setShownAnswer(null);
+      setRecent(readRecent());
+    };
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        show();
         setOpen((o) => !o);
-        setQuery("");
-        setIndex(0);
       } else if (e.key === "Escape") {
         setOpen(false);
       }
     };
     // the Studio top bar's search box opens it too
     const onOpen = () => {
+      show();
       setOpen(true);
-      setQuery("");
-      setIndex(0);
     };
     window.addEventListener("mc-open-palette", onOpen);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mc-open-palette", onOpen);
+      window.removeEventListener("keydown", onKey);
+    };
   }, []);
 
   useEffect(() => {
     if (open) setTimeout(() => inputRef.current?.focus(), 30);
   }, [open]);
 
-  useEffect(() => setIndex(0), [query]);
+  useEffect(() => {
+    setIndex(0);
+    setShownAnswer(null);
+  }, [query]);
+
+  // the arrows can go past what is in view
+  useEffect(() => {
+    listRef.current?.querySelector(`[data-row="${at}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [at, shownAnswer]);
 
   if (!open) return null;
 
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 pt-[18vh] backdrop-blur-sm"
-      onClick={() => setOpen(false)}
-      role="dialog"
-      aria-label="Command palette"
+  const row = (i: number, accent: Accent, label: string, hint: string, kind: string, extra?: { expanded?: boolean }) => (
+    <button
+      type="button"
+      data-row={i}
+      onClick={() => press(i)}
+      onMouseMove={() => index !== i && setIndex(i)}
+      aria-expanded={extra?.expanded}
+      className="find-row"
+      style={i === at ? { background: ACCENTS[accent].soft } : undefined}
     >
-      <div className="panel w-full max-w-lg overflow-hidden rounded-2xl border border-line-bright shadow-2xl" onClick={(e) => e.stopPropagation()}>
+      <span className="find-dot" style={{ background: ACCENTS[accent].base }} aria-hidden />
+      <span className="find-text">
+        <span className="find-name">{label}</span>
+        {hint && <span className="find-hint">{hint}</span>}
+      </span>
+      <span className="find-kind">{kind}</span>
+    </button>
+  );
+
+  return (
+    <div className="find-back" onClick={close} role="dialog" aria-modal="true" aria-label="Find anything, or ask how">
+      <div className="panel find-box" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2 border-b border-line px-4 py-3">
-          <span className="font-mono text-[10px] tracking-[0.2em] text-ink-faint">GO TO</span>
           <input
             ref={inputRef}
             value={query}
@@ -171,37 +242,55 @@ export default function CommandPalette() {
             onKeyDown={(e) => {
               if (e.key === "ArrowDown") {
                 e.preventDefault();
-                setIndex((i) => Math.min(matches.length - 1, i + 1));
+                setIndex(Math.min(total - 1, at + 1));
               } else if (e.key === "ArrowUp") {
                 e.preventDefault();
-                setIndex((i) => Math.max(0, i - 1));
-              } else if (e.key === "Enter") {
-                go(matches[index]);
+                setIndex(Math.max(0, at - 1));
+              } else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                press(at);
               }
             }}
-            placeholder="page or agent…"
-            aria-label="Search pages and agents"
-            className="w-full bg-transparent text-sm text-ink outline-none placeholder:text-ink-faint"
+            placeholder="Find anything, or ask how…"
+            aria-label="Find a page, a setting, a conversation, or ask how something is done"
+            autoComplete="off"
+            spellCheck={false}
+            enterKeyHint="go"
+            className="w-full bg-transparent text-[16px] text-ink outline-none placeholder:text-ink-faint"
           />
-          <kbd className="rounded border border-line px-1.5 py-0.5 font-mono text-[10px] text-ink-faint">esc</kbd>
+          <button type="button" onClick={close} className="shrink-0 cursor-pointer rounded border border-line px-1.5 py-0.5 text-[11px] text-ink-faint hover:text-ink" aria-label="Close the search">
+            Esc
+          </button>
         </div>
-        <div className="max-h-72 overflow-y-auto p-2">
-          {matches.length === 0 && <p className="py-6 text-center text-xs text-ink-faint">No matches.</p>}
-          {matches.slice(0, 12).map((cmd, i) => (
-            <button
-              key={cmd.id + cmd.href}
-              onClick={() => go(cmd)}
-              onMouseEnter={() => setIndex(i)}
-              className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-left"
-              style={i === index ? { background: ACCENTS[cmd.accent].soft } : undefined}
-            >
-              <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: ACCENTS[cmd.accent].base }} />
-              <span className="flex-1 text-sm font-semibold" style={{ color: i === index ? ACCENTS[cmd.accent].base : "var(--color-ink)" }}>
-                {cmd.label}
-              </span>
-              <span className="font-mono text-[10px] text-ink-faint">{cmd.hint}</span>
-            </button>
-          ))}
+        <div className="find-list" ref={listRef}>
+          {q !== "" && rows.list.length === 0 && <p className="px-3 py-3 text-[13px] text-ink-dim">Nothing here goes by those words. Ask with them instead:</p>}
+          {rows.list.map((item, i) => {
+            const isOpen = shownAnswer === item.id;
+            const answer = isOpen ? answerOf(item.id) : undefined;
+            return (
+              <div key={item.id}>
+                {rows.head.has(item.id) && <p className="find-head">{rows.head.get(item.id)}</p>}
+                {row(i, KIND[item.kind].accent, brandText(item.label, product), item.hint, KIND[item.kind].say, item.kind === "how" ? { expanded: isOpen } : undefined)}
+                {answer && (
+                  <div className="find-answer">
+                    <Markdown>{brandText(answer, product)}</Markdown>
+                    {item.href && (
+                      <button type="button" onClick={() => goTo(item.href!, item)} className="find-go">
+                        {item.hint ? `Open ${item.hint}` : "Open it"}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {asks && (
+            <>
+              <p className="find-head">Ask with these words</p>
+              {row(rows.list.length, "lime", "Ask Help how it works", "answers from the manual, in a few seconds", "Help")}
+              {owner && row(rows.list.length + 1, "violet", "Ask the Hub", "about your machines, work and past conversations", "Hub")}
+            </>
+          )}
         </div>
       </div>
     </div>

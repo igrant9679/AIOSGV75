@@ -5,7 +5,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { panelId } from "@/lib/settingsIndex";
 
 /** Opened by a link to this panel (/fleet#versions): scroll to it, again while the panels above still load. */
-function useScrollTo(id: string | undefined) {
+export function useScrollTo(id: string | undefined) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!id) return;

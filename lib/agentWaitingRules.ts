@@ -110,7 +110,7 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
       title: `${t.label.slice(0, 80)} isn't being read`,
       detail: t.signIn ? "Its sign-in ended: open Email, Mailboxes & settings, and sign in again. New mail there isn't sorted or watched until then." : t.error.slice(0, 200),
       at: t.since,
-      href: "/mail",
+      href: t.signIn ? "/mail?tab=settings" : "/mail",
       actions: [],
     });
   // email: something of the owner's reported a failure (one item per sender, the newest five)

@@ -194,6 +194,9 @@ export default function ProjectsSection() {
   useEffect(() => {
     const k = new URLSearchParams(window.location.search).get("session");
     if (k) setPendingOpen(k);
+    // /projects?project=<name> (the quick search): that project
+    const p = new URLSearchParams(window.location.search).get("project");
+    if (p) setSelected(p);
   }, []);
 
   const loadNaming = useCallback(async () => {
